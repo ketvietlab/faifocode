@@ -3,6 +3,7 @@
 #include "runtime/SessionHost.h"
 #include "teams/TeamRules.h"
 
+#include "RetiredProviders.h"
 #include "agents/ReviewerPolicy.h"
 
 #include <QJsonArray>
@@ -130,6 +131,9 @@ QJsonObject SessionHost::addTeamMembers(const qint64 teamId, const QJsonObject& 
     QString provider = payload.value(QStringLiteral("provider")).toString();
     if (provider.isEmpty())
         provider = team->provider;
+    if (retired_providers::contains(provider))
+        return failure(retired_providers::errorCode(), retired_providers::message(provider, false),
+                       role);
     const QString model = payload.value(QStringLiteral("model")).toString();
     const QString effort = payload.value(QStringLiteral("effort")).toString();
     if (!teams::rules::knownProvider(provider))

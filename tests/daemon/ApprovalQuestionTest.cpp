@@ -1,7 +1,9 @@
 // What a person reads before a command runs: the exact copy for this machine and SSH, and the
 // redacted one that the journal, the relay and phones get.
 #include "runtime/ApprovalQuestion.h"
+#include "ApprovalLeaves.h"
 #include "FakeCodex.h"
+#include "LocalJobSupport.h"
 #include "TaskCommands.h"
 #include "VisibleText.h"
 #include "cloud/CloudEventProjection.h"
@@ -254,6 +256,123 @@ class ApprovalQuestionTest final : public QObject {
         const auto question = processQuestion(
             {{"argv", QJsonArray{"rm", "a b", "c"}}, {"cwd", "/w"}, {"env_delta", QJsonObject{}}});
         QCOMPARE(question.local.value("command").toString(), "[\"rm\",\"a b\",\"c\"]");
+        QCOMPARE(question.outgoing.value("command"), question.local.value("command"));
+        QVERIFY(question.outgoing.value("command_complete").toBool());
+    }
+
+    // As a list, an option and its value are two entries.
+    void argumentsAreRedactedOneByOne() {
+        const QString secret = "made-up-" + QString::number(918273645);
+        const auto question = processQuestion(
+            {{"argv", QJsonArray{"deploy", "--token", secret + "-1", "in " + secret + "-2", "c"}},
+             {"cwd", "/w"},
+             {"env_delta", QJsonObject{{"PLACE", secret + "-2"}}}});
+        QVERIFY(question.local.value("command").toString().contains(secret + "-1"));
+        QVERIFY(question.local.value("command_complete").toBool());
+        QCOMPARE(question.outgoing.value("command").toString(),
+                 R"(["deploy","--token","[redacted]","in [redacted]","c"])");
+        QVERIFY(!json(question.outgoing).contains(secret.toUtf8()));
+        QVERIFY(!question.outgoing.value("command_complete").toBool(true));
+    }
+
+    void aToolNameIsRedactedToo() {
+        const QString secret = "made-up-" + QString::number(918273645);
+        const auto question =
+            toolCallQuestion("Run --token " + secret, {{"command", "ls"}}, {{"reason", "Look"}});
+        QVERIFY(question.local.value("command").toString().contains(secret));
+        QCOMPARE(question.outgoing.value("command").toString(), "Run --token [redacted]: ls");
+        QVERIFY(!question.outgoing.value("command_complete").toBool(true));
+    }
+
+    // The agent writes the title, and the question repeats it.
+    void aTitleIsRedactedToo() {
+        const QString secret = "made-up-" + QString::number(918273645);
+        const auto question = processQuestion(shellExecution("make", {{"PLACE", secret}}),
+                                              "Deploy to " + secret + " now");
+        QCOMPARE(question.local.value("title").toString(), "Deploy to " + secret + " now");
+        QCOMPARE(question.outgoing.value("title").toString(), "Deploy to [redacted] now");
+        QVERIFY(question.outgoing.value("reason").toString().startsWith(
+            "Run in the background: Deploy to [redacted] now?"));
+        QVERIFY(!json(question.outgoing).contains(secret.toUtf8()));
+        QVERIFY(!question.outgoing.value("command_complete").toBool(true));
+    }
+
+    // Every text of a job and of a tool call, one at a time. The outgoing copy has no field that
+    // is not listed here.
+    void noTextOfAJobOrToolCallGoesOutUnredacted_data() {
+        QTest::addColumn<QJsonObject>("source");
+        QTest::addColumn<QStringList>("fields");
+        const QStringList job{"background_task", "command", "command_complete", "cwd", "reason",
+                              "task_id",         "title"};
+        const auto source = [](const QString& kind, const QJsonObject& execution) {
+            return QJsonObject{{"title", "Run it"}, {"kind", kind}, {"execution", execution}};
+        };
+        QTest::newRow("shell") << source("process", shellExecution("make", {{"PLACE", "north"}}))
+                               << job;
+        QTest::newRow("arguments") << source("process", {{"argv", QJsonArray{"make", "all"}},
+                                                         {"cwd", "/w"},
+                                                         {"env_delta", QJsonObject{}}})
+                                   << job;
+        QTest::newRow("agent") << source("agent", {{"prompt", "Read it"},
+                                                   {"provider", "codex"},
+                                                   {"model", "m"},
+                                                   {"effort", "high"},
+                                                   {"cwd", "/w"}})
+                               << job;
+        QTest::newRow("github") << source("github", {{"host", "example.com"},
+                                                     {"repository", "a/b"},
+                                                     {"cwd", "/w"}})
+                                << job;
+        QTest::newRow("setup") << source("setup", {{"commands", "npm ci"}, {"cwd", "/w"}}) << job;
+        QTest::newRow("tool") << QJsonObject{{"kind", "tool"},
+                                             {"tool", "Bash"},
+                                             {"input", QJsonObject{{"command", "ls"},
+                                                                   {"description", "List"},
+                                                                   {"items", QJsonArray{"a"}}}}}
+                              << QStringList{"command", "command_complete", "reason",
+                                             "request_type"};
+    }
+    void noTextOfAJobOrToolCallGoesOutUnredacted() {
+        QFETCH(QJsonObject, source);
+        QFETCH(QStringList, fields);
+        const auto kind = source.value("kind").toString();
+        const auto ask = [&kind](const QJsonObject& from) {
+            if (kind == "tool") {
+                const auto tool = from.value("tool").toString();
+                return toolCallQuestion(tool, from.value("input").toObject(),
+                                        {{"reason", "Claude wants to use " + tool + "."},
+                                         {"request_type", "claude_tool"}});
+            }
+            QJsonObject task{{"task_id", "t-1"}, {"kind", kind}, {"title", from.value("title")}};
+            const auto execution = from.value("execution").toObject();
+            if (kind != "setup")
+                return managedTaskQuestion(task, execution, false);
+            task.insert("kind", "process");
+            task.insert("execution",
+                        QJsonObject{{"worktree_setup",
+                                     QJsonObject{{"commands", execution.value("commands")}}}});
+            return managedTaskQuestion(
+                task, {{"shell_command", "sh setup"}, {"cwd", execution.value("cwd")}}, true);
+        };
+        QCOMPARE(ask(source).outgoing.keys(), fields);
+        const QString secret = "made-up-" + QString::number(918273645);
+        for (const auto& text : textsWithSecret(secret)) {
+            for (const auto& [where, changed] : withEachText(source, text)) {
+                if (where == "kind")
+                    continue;
+                const auto question = ask(changed.toObject());
+                const auto outgoing = json(question.outgoing);
+                QVERIFY2(json(question.local).contains(secret.toUtf8()), qPrintable(where));
+                QVERIFY2(!outgoing.contains(secret.toUtf8()),
+                         qPrintable(where + ": " + QString::fromUtf8(outgoing)));
+                QCOMPARE(question.outgoing.keys(), fields);
+                // Every copy names the variables; that their values are not here goes without
+                // saying.
+                if (!where.contains("env_delta"))
+                    QVERIFY2(!question.outgoing.value("command_complete").toBool(),
+                             qPrintable(where));
+            }
+        }
     }
 
     void aSetupShowsItsCommandsUnlessTheirRecordWasCut() {
@@ -316,7 +435,7 @@ class ApprovalQuestionTest final : public QObject {
             "Bash", {{"command", QString(6000, 'y')}, {"description", "Build"}}, {});
         QVERIFY(question.local.value("command_complete").toBool());
         QVERIFY(question.local.value("command").toString().contains("\"description\": \"Build\""));
-        QCOMPARE(question.outgoing.value("command").toString().size(), 4000);
+        QCOMPARE(question.outgoing.value("command").toString().size(), outgoingCommandCharacters);
         QVERIFY(question.outgoing.value("reason").toString().contains("more characters"));
         // The provider already waits, so even a huge input is asked about, and says it was cut.
         const auto huge = toolCallQuestion("Write", {{"content", QString(400000, 'z')}}, {});
@@ -398,6 +517,7 @@ class ApprovalQuestionTest final : public QObject {
 
     // Through the daemon: who gets which copy, and what reaches the disk.
     void onlyLocalClientsGetTheExactCopy() {
+        REQUIRE_LOCAL_JOBS();
         QTemporaryDir directory;
         const auto cwd = QFileInfo(directory.path()).canonicalFilePath();
         QVERIFY(writeFakeCodex(directory.filePath(fixtureName("fake-codex")),
@@ -426,7 +546,15 @@ class ApprovalQuestionTest final : public QObject {
                     .toBool());
 
         const QString secret = "exact-copy-only-91827364";
+#ifdef Q_OS_WIN
+        // cmd.exe takes one line, so the daemon refuses more. The value ends at the space.
+        const QString command = "echo token=" + secret + " && echo done";
+        const QString redactedCommand = "echo token=[redacted] && echo done";
+#else
+        // A value may go on in the next line, so what touches it is hidden as well.
         const QString command = "echo token=" + secret + "\necho done";
+        const QString redactedCommand = "echo token=[redacted] done";
+#endif
         const QJsonObject spec{
             {"client_request_id", "ask"},
             {"kind", "process"},
@@ -457,8 +585,7 @@ class ApprovalQuestionTest final : public QObject {
         const auto relayed = host.handleCommand(request("session.pending_approvals", {}, "owner"),
                                                 "cloud-control-v2");
         const auto remote = relayed.value("pending_approvals").toArray().first().toObject();
-        // A value may go on in the next line, so what touches it is hidden as well.
-        QCOMPARE(remote.value("command").toString(), "echo token=[redacted] done");
+        QCOMPARE(remote.value("command").toString(), redactedCommand);
         QVERIFY(!remote.value("command_complete").toBool(true));
         QVERIFY(!json(relayed).contains(secret.toUtf8()));
         for (const auto* type : {"session.transcript_window", "session.events_after"}) {

@@ -3,6 +3,7 @@
 #include "providers/CodexAdapter.h"
 #include "runtime/SessionHost.h"
 
+#include "RetiredProviders.h"
 #include <QCryptographicHash>
 #include <QDateTime>
 #include <QDir>
@@ -90,6 +91,8 @@ class SessionPreparationHostTest final : public QObject {
     QByteArray oldLogInput_;
   private slots:
     void initTestCase() {
+        // Cursor is retired; this covers the code that stays.
+        faifocode::retired_providers::list().clear();
         QStandardPaths::setTestModeEnabled(true);
         QCoreApplication::setOrganizationName("dev.faifocode.tests.preparation");
         QSettings::setDefaultFormat(QSettings::IniFormat);

@@ -3,7 +3,6 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
-#include <QSet>
 
 namespace faifocode::git_parser {
 namespace {
@@ -48,35 +47,6 @@ QString rootWithin(const QString& path, const QString& prefix) {
         return path;
     const QString inside = QLatin1Char('/') + prefix.chopped(1);
     return path.endsWith(inside) ? path.chopped(inside.size()) : QString();
-}
-
-std::optional<QStringList> repositoryFilterOverrides(const QByteArray& output) {
-    QStringList arguments;
-    QSet<QByteArray> seen;
-    const QList<QByteArray> fields = output.split('\0');
-    for (qsizetype index = 0; index + 1 < fields.size(); index += 2) {
-        const QByteArray& scope = fields.at(index);
-        if (scope != "local" && scope != "worktree")
-            continue;
-        const QByteArray& key = fields.at(index + 1);
-        constexpr qsizetype prefix = 7; // "filter."
-        const qsizetype end = key.lastIndexOf('.');
-        if (end <= prefix) // filter.<key> names no driver.
-            continue;
-        const QByteArray driver = key.mid(prefix, end - prefix);
-        if (seen.contains(driver))
-            continue;
-        seen.insert(driver);
-        // `-c` splits at the first '=', so such a name would override something else.
-        if (driver.contains('=') || driver.contains('\n'))
-            return std::nullopt;
-        const QString name = QStringLiteral("filter.%1.").arg(QString::fromUtf8(driver));
-        if (name.toUtf8() != "filter." + driver + '.')
-            return std::nullopt;
-        for (const auto* command : {"clean=", "smudge=", "process=", "required=false"})
-            arguments << QStringLiteral("-c") << name + QLatin1StringView(command);
-    }
-    return arguments;
 }
 
 } // namespace faifocode::git_parser

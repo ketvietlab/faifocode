@@ -28,6 +28,11 @@ struct PasteGuardSettings final {
 struct PasteReview final {
     int lines{0};
     int controlCharacters{0};
+    // Characters that are not seen or change the order text is shown in. The joiners that emoji
+    // and scripts such as Arabic or Devanagari are written with do not count.
+    int hiddenCharacters{0};
+    // Characters past the end of the preview.
+    qsizetype unshownCharacters{0};
     // The text has a line break and the program has not enabled bracketed paste, so the break
     // arrives as if Return was pressed.
     bool runsLines{false};
@@ -35,7 +40,7 @@ struct PasteReview final {
     int exceededLimit{0};
 
     [[nodiscard]] bool risky() const noexcept {
-        return runsLines || controlCharacters > 0 || exceededLimit > 0;
+        return runsLines || controlCharacters > 0 || hiddenCharacters > 0 || exceededLimit > 0;
     }
 };
 
@@ -49,7 +54,8 @@ namespace paste_guard {
 // The lines joined with single spaces, without blank lines or a shell's line continuations.
 [[nodiscard]] QString asOneLine(const QString& text);
 [[nodiscard]] bool hasLineBreak(const QString& text);
-// The start of the text for display, with a visible symbol for each control character.
+// The start of the text for display, with a visible symbol for each control character and
+// \u{...}, the Unicode number, for each hidden one.
 [[nodiscard]] QString preview(const QString& text);
 
 } // namespace paste_guard

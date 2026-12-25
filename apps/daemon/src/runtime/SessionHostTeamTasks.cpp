@@ -8,6 +8,7 @@
 #include "runtime/TeamGit.h"
 #include "runtime/TeamPullRequestStreams.h"
 #include "runtime/TeamPullRequests.h"
+#include "runtime/TeamRepositoryOrigins.h"
 #include "teams/TeamBranchNames.h"
 #include "teams/TeamCompletionPolicy.h"
 
@@ -89,8 +90,8 @@ std::optional<bool> SessionHost::branchTaken(const QString& repository,
 // A prepared command's git runs on the thread of the team's other questions, in their order.
 void SessionHost::askWorktree(const teams::Team& team, const teams::Task& task,
                               teams::WorktreeDone done) {
-    teamGit_.start([guard = QPointer<SessionHost>(this), team, task,
-                    busy = busyIntegrationCheckouts(), done = std::move(done)]() mutable {
+    teamGit_.start([guard = QPointer<SessionHost>(this), team, task, busy = checkoutUse(),
+                    done = std::move(done)]() mutable {
         teams::WorktreeAnswer answer;
         // Only a failed fetch holds the assignment: a task starts from origin's integration
         // branch, whatever the user's own checkout of the local branch holds.
@@ -100,24 +101,16 @@ void SessionHost::askWorktree(const teams::Team& team, const teams::Task& task,
                 QStringLiteral("Could not fetch origin/%1. Check the remote and try again.")
                     .arg(scope.integrationBranch);
         else
-            (void)team_git::syncLocalIntegration(scope, busy);
-        const QString syncError = answer.error;
+            (void)team_git::syncLocalIntegration(scope, *busy);
         if (answer.error.isEmpty() && task.branch.isEmpty())
             answer = team_git::createWorktree(team, task);
         QMetaObject::invokeMethod(
             guard,
-            [guard, teamId = team.id, syncError, done = std::move(done), answer] {
-                if (!guard)
-                    return;
-                const auto* current = guard->teams_->team(teamId);
-                const auto* leader =
-                    current ? current->memberWithRole(teams::role::leader) : nullptr;
-                if (leader && !syncError.isEmpty()) {
-                    const auto session = guard->sessions_.find(leader->sessionId);
-                    if (session != guard->sessions_.end())
-                        guard->noteLeaderCheckoutResult(*session, syncError);
-                }
-                done(answer);
+            [guard, done = std::move(done), answer] {
+                // A failed fetch refuses the assignment, which says so to whoever asked. It says
+                // nothing about the leader's own checkout.
+                if (guard)
+                    done(answer);
             },
             Qt::QueuedConnection);
         if (!answer.worktree)
@@ -289,8 +282,9 @@ void SessionHost::askTasks(const teams::Team& team, const QList<teams::Task>& ta
 }
 
 namespace {
+// `origin` gives a repository's origin and is asked once for each repository.
 team_pull_requests::MonitoredBranches
-monitoredBranches(const teams::Team& team, const std::function<QString(const teams::Task&)>& origin,
+monitoredBranches(const teams::Team& team, const std::function<QString(const QString&)>& origin,
                   const QStringList& urls = {}) {
     team_pull_requests::MonitoredBranches branches;
     QHash<QString, QString> origins;
@@ -303,23 +297,68 @@ monitoredBranches(const teams::Team& team, const std::function<QString(const tea
             continue;
         const auto scope = teams::taskScope(team, task);
         if (!origins.contains(scope.repository))
-            origins.insert(scope.repository, origin(task));
+            origins.insert(scope.repository, origin(scope.repository));
         if (origins.value(scope.repository) == teams::completion::repositoryId(route))
             branches.insert(route, {.branch = task.branch, .integration = scope.integrationBranch});
     }
     return branches;
 }
+
+// The repositories whose origin monitoredBranches() needs.
+QStringList monitoredRepositories(const teams::Team& team) {
+    QStringList repositories;
+    (void)monitoredBranches(team, [&repositories](const QString& repository) {
+        repositories.append(repository);
+        return QString{};
+    });
+    return repositories;
+}
 } // namespace
 
+// Runs whenever a team changes, so the event loop never waits for git here: a worker reads the
+// origins, and the answer is applied to the team as it is by then.
 void SessionHost::watchPullRequests(const teams::Team& team) {
-    const auto branches = monitoredBranches(team, [this, &team](const teams::Task& task) {
-        return completionRepository(team, task).value_or(QString{});
+    const QStringList repositories = monitoredRepositories(team);
+    if (repositories.isEmpty()) {
+        if (pullRequestStreams_)
+            pullRequestStreams_->watch(team.id, {});
+        return;
+    }
+    if (pullRequestOriginReads_.contains(team.id))
+        return;
+    pullRequestOriginReads_.insert(team.id);
+    teamGit_.start([guard = QPointer<SessionHost>(this), id = team.id, repositories,
+                    reader = pullRequestOrigins_, stopping = teamRemoteStopping_] {
+        QHash<QString, QString> origins;
+        for (const QString& repository : repositories) {
+            if (stopping->load())
+                return;
+            origins.insert(repository, reader->origin(repository));
+        }
+        QMetaObject::invokeMethod(
+            guard, [guard, id, origins] { guard->pullRequestOriginsRead(id, origins); },
+            Qt::QueuedConnection);
     });
-    QSet<QString> routes;
-    for (auto it = branches.keyBegin(); it != branches.keyEnd(); ++it)
-        routes.insert(*it);
+}
+
+void SessionHost::pullRequestOriginsRead(const qint64 teamId,
+                                         const QHash<QString, QString>& origins) {
+    pullRequestOriginReads_.remove(teamId);
+    const teams::Team* team = teams_ ? teams_->team(teamId) : nullptr;
+    if (!team)
+        return;
+    // A task that joined during the read may be in a repository it did not cover.
+    const QStringList repositories = monitoredRepositories(*team);
+    if (std::any_of(repositories.cbegin(), repositories.cend(),
+                    [&origins](const QString& path) { return !origins.contains(path); })) {
+        watchPullRequests(*team);
+        return;
+    }
+    const auto branches =
+        monitoredBranches(*team, [&origins](const QString& path) { return origins.value(path); });
+    const QSet<QString> routes(branches.keyBegin(), branches.keyEnd());
     if (pullRequestStreams_ || !routes.isEmpty())
-        githubStreams()->watch(team.id, routes);
+        githubStreams()->watch(teamId, routes);
 }
 
 TeamPullRequestStreams* SessionHost::githubStreams() {
@@ -335,27 +374,35 @@ TeamPullRequestStreams* SessionHost::githubStreams() {
 }
 
 // ADR 0118: the remote is asked on its own worker, bounded per request and per batch, so a
-// slow network holds no question to git and no client.
+// slow network holds no question to git and no client. The repositories' origins are read there
+// too.
 void SessionHost::askPullRequests(const teams::Team& team, const QStringList& urls,
                                   teams::PullRequestsDone done) {
-    auto branches = monitoredBranches(
-        team,
-        [this, &team](const teams::Task& task) {
-            return completionRepository(team, task).value_or(QString{});
-        },
-        urls);
     QList<workspace_pull_requests::Link> links;
     if (workspacePullRequests_.contains(QStringLiteral("team:") + QString::number(team.id))) {
         links = workspace_pull_requests::teamLinks(team);
         links.removeIf([&urls](const auto& link) { return !urls.contains(link.url); });
     }
     teamRemote_.start([guard = QPointer<SessionHost>(this), team, urls, links = std::move(links),
-                       branches = std::move(branches), stopping = teamRemoteStopping_,
+                       origins = pullRequestOrigins_, stopping = teamRemoteStopping_,
                        done = std::move(done)]() mutable {
+        const auto branches = monitoredBranches(
+            team,
+            [&origins, &stopping](const QString& path) {
+                return stopping->load() ? QString{} : origins->origin(path);
+            },
+            urls);
         const auto pinned = workspace_pull_requests::pinLinks(links);
         const auto readAt = QDateTime::currentDateTimeUtc();
         QHash<QString, teams::PullRequestFact> facts =
             team_pull_requests::ask(team.repository, urls, {}, {}, stopping.get(), branches);
+        // The plan's answer is compared with the origin, which is read here too.
+        if (const auto plan = facts.find(team.planPullRequest);
+            plan != facts.end() && team.planningPullRequestOpen() && !stopping->load()) {
+            const teams::Task task{.id = QStringLiteral("plan"), .branch = team.planBranch()};
+            plan->originRepository = teams::taskScope(team, task).repository;
+            plan->originId = origins->read(plan->originRepository);
+        }
         const auto rows = workspace_pull_requests::project(pinned, facts, readAt);
         QMetaObject::invokeMethod(
             guard,
@@ -371,13 +418,16 @@ void SessionHost::askPullRequests(const teams::Team& team, const QStringList& ur
 void SessionHost::askPullRequestLinks(const teams::Team& team, const QList<teams::Task>& tasks,
                                       teams::PullRequestLinksDone done) {
     QList<team_pull_requests::Lookup> lookups;
-    for (const teams::Task& task : tasks)
+    for (const teams::Task& task : tasks) {
+        const auto scope = teams::taskScope(team, task);
         lookups.append({.taskId = task.id,
-                        .directory = teams::taskScope(team, task).repository,
-                        .branch = task.branch});
+                        .directory = scope.repository,
+                        .branch = task.branch,
+                        .integration = scope.integrationBranch});
+    }
     teamRemote_.start([guard = QPointer<SessionHost>(this), lookups = std::move(lookups),
                        stopping = teamRemoteStopping_, done = std::move(done)]() mutable {
-        QHash<QString, QString> links =
+        QHash<QString, teams::PullRequestLink> links =
             team_pull_requests::findLinks(lookups, {}, {}, stopping.get());
         QMetaObject::invokeMethod(
             guard, [done = std::move(done), links = std::move(links)] { done(links); },

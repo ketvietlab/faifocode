@@ -21,6 +21,40 @@ QJsonObject list(const QString& description) {
         {QStringLiteral("description"), description}};
 }
 
+QJsonObject choice(const QStringList& values) {
+    return {{QStringLiteral("type"), QStringLiteral("string")},
+            {QStringLiteral("enum"), QJsonArray::fromStringList(values)}};
+}
+
+QJsonObject flag(const QString& description) {
+    return {{QStringLiteral("type"), QStringLiteral("boolean")},
+            {QStringLiteral("description"), description}};
+}
+
+QJsonObject records(const QJsonObject& properties, const QStringList& required,
+                    const QString& description) {
+    return {{QStringLiteral("type"), QStringLiteral("array")},
+            {QStringLiteral("maxItems"), 50},
+            {QStringLiteral("items"),
+             QJsonObject{{QStringLiteral("type"), QStringLiteral("object")},
+                         {QStringLiteral("properties"), properties},
+                         {QStringLiteral("required"), QJsonArray::fromStringList(required)}}},
+            {QStringLiteral("description"), description}};
+}
+
+// ADR 0140: the places a member reports for a task, and the leader's record of cleaning them.
+QJsonObject placeProperties() {
+    return {{QStringLiteral("machine"),
+             text(QStringLiteral("Short name. Default: local, this computer."))},
+            {QStringLiteral("path"), text(QStringLiteral("Absolute folder, or simulator UDID."))},
+            {QStringLiteral("kind"),
+             choice({QStringLiteral("checkout"), QStringLiteral("build"), QStringLiteral("cache"),
+                     QStringLiteral("log"), QStringLiteral("temp"), QStringLiteral("simulator"),
+                     QStringLiteral("app")})},
+            {QStringLiteral("shared"), flag(QStringLiteral("Existed before, or others use it."))},
+            {QStringLiteral("reopen"), flag(QStringLiteral("In use again after cleaning."))}};
+}
+
 // ADR 2026-12-09: one step of a task, with its own criteria.
 QJsonObject stepProperties() {
     return {{QStringLiteral("title"), text(QStringLiteral("What the step delivers."))},
@@ -30,11 +64,6 @@ QJsonObject stepProperties() {
                                  "otherwise."))},
             {QStringLiteral("criteria"),
              list(QStringLiteral("The step's acceptance criteria, in order; at least one."))}};
-}
-
-QJsonObject flag(const QString& description) {
-    return {{QStringLiteral("type"), QStringLiteral("boolean")},
-            {QStringLiteral("description"), description}};
 }
 
 QJsonObject number(const QString& description, const int minimum, const int maximum = 0) {
@@ -79,6 +108,8 @@ const QStringList& names() {
                                    QStringLiteral("team_task_step_remove"),
                                    QStringLiteral("team_task_fold"),
                                    QStringLiteral("team_task_close"),
+                                   QStringLiteral("team_task_cleanup"),
+                                   QStringLiteral("team_task_places"),
                                    QStringLiteral("team_review_void"),
                                    QStringLiteral("team_review_decide"),
                                    QStringLiteral("team_lane_set"),
@@ -377,6 +408,35 @@ QJsonArray teamTools() {
                text(QStringLiteral("The exact accepted head or recorded PR to verify."))},
               {QStringLiteral("note"), text(QStringLiteral("Why completion should be checked."))}},
              {QStringLiteral("task_id"), QStringLiteral("evidence"), QStringLiteral("note")}),
+        tool(QStringLiteral("team_task_cleanup"),
+             QStringLiteral(
+                 "Leader: remove the worktrees of merged tasks and what is provably theirs on this "
+                 "computer. Give task_ids or all_merged. Every call runs every check; what stays "
+                 "comes with the reason and what to do next. There is no force. Logs stay 14 days; "
+                 "other machines are never touched. Answers within about 20 seconds; call again "
+                 "with what is pending."),
+             {{QStringLiteral("task_ids"), list(QStringLiteral("Merged tasks, up to 200."))},
+              {QStringLiteral("all_merged"),
+               flag(QStringLiteral("Every merged task with something left."))}}),
+        tool(QStringLiteral("team_task_places"),
+             QStringLiteral(
+                 "Report folders and iOS simulators you made outside the task's worktree, on any "
+                 "machine, for the leader to clean up. No secrets in a path."),
+             {{QStringLiteral("task_id"), taskId},
+              {QStringLiteral("places"),
+               records(placeProperties(), {QStringLiteral("path"), QStringLiteral("kind")},
+                       QStringLiteral("Added or updated."))},
+              {QStringLiteral("withdraw"), list(QStringLiteral("Ids reported by mistake."))},
+              {QStringLiteral("confirm"), flag(QStringLiteral("The list is complete."))},
+              {QStringLiteral("cleaned"),
+               records({{QStringLiteral("id"), text(QStringLiteral("Such as W-2."))},
+                        {QStringLiteral("state"),
+                         choice({QStringLiteral("removed"), QStringLiteral("kept"),
+                                 QStringLiteral("unreachable")})},
+                        {QStringLiteral("reason"), text(QStringLiteral("Needed unless removed."))}},
+                       {QStringLiteral("id"), QStringLiteral("state")},
+                       QStringLiteral("Places you cleaned yourself."))}},
+             {QStringLiteral("task_id")}),
         tool(QStringLiteral("team_review_void"),
              QStringLiteral("Leader: void the last recorded review verdict of a task that should "
                             "not have counted. The round counter goes back by one and the task "
@@ -475,6 +535,8 @@ QJsonObject forRole(QJsonObject tool, const QString& role) {
     QStringList refused;
     if (name == QStringLiteral("team_status") && !leader)
         refused = {QStringLiteral("updates_before")};
+    if (name == QStringLiteral("team_task_places") && !leader)
+        refused = {QStringLiteral("cleaned")};
     if (name == QStringLiteral("team_task_update")) {
         refused = leader ? QStringList{QStringLiteral("state"), QStringLiteral("question"),
                                        QStringLiteral("head_commit"), QStringLiteral("met")}

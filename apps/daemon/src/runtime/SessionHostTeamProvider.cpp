@@ -3,6 +3,7 @@
 // provider handoff of startTurn (a fresh native context with the conversation's transcript).
 #include "runtime/SessionHost.h"
 
+#include "RetiredProviders.h"
 #include "agents/ReviewerPolicy.h"
 #include "teams/TeamRules.h"
 
@@ -26,6 +27,8 @@ QString providerTitle(const QString& provider) {
         return QStringLiteral("Cursor");
     if (provider == QStringLiteral("copilot"))
         return QStringLiteral("Copilot");
+    if (provider == QStringLiteral("grok"))
+        return QStringLiteral("Grok Build");
     if (provider == QStringLiteral("antigravity"))
         return QStringLiteral("Antigravity");
     return provider;
@@ -58,6 +61,8 @@ QJsonObject SessionHost::providerNotReady(const QString& provider) const {
     if (!teams::rules::knownProvider(provider))
         return failure(QStringLiteral("invalid_payload"),
                        QStringLiteral("Choose the agent the team works with."));
+    if (retired_providers::contains(provider))
+        return retired_providers::refusal(provider, false);
     if (availableProvider(provider) == nullptr)
         return failure(QStringLiteral("provider_unavailable"), missingProviderMessage(provider));
     if (const QString reason = blockingState(readiness_.reportedState(provider)); !reason.isEmpty())

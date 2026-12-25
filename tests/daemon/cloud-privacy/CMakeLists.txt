@@ -11,6 +11,11 @@ get_filename_component(REPO "${CMAKE_CURRENT_SOURCE_DIR}/../../.." ABSOLUTE)
 include("${REPO}/cmake/Warnings.cmake")
 configure_file("${REPO}/cmake/FaifoCodeProductVersion.h.in" "${CMAKE_CURRENT_BINARY_DIR}/FaifoCodeProductVersion.h" @ONLY)
 include("${REPO}/cmake/WebRtc.cmake")
+# What modules/tools takes from core; the rest of core is compiled below.
+add_library(r03_core STATIC "${REPO}/core/src/core/GitInspection.cpp")
+target_include_directories(r03_core PUBLIC "${REPO}/core/src")
+target_link_libraries(r03_core PUBLIC Qt6::Core)
+add_library(FaifoCodeCM::core ALIAS r03_core)
 add_subdirectory("${REPO}/modules/tools" "${CMAKE_CURRENT_BINARY_DIR}/tools")
 set(DAEMON "${REPO}/apps/daemon/src")
 # The daemon's own source lists, so this build cannot fall behind the daemon it characterizes.
@@ -27,7 +32,7 @@ add_library(r03_privacy_core STATIC MemoryCredentials.cpp ${FAIFOCODE_DAEMON_COR
   "${REPO}/modules/remote/src/TeamLanguage.cpp"
   "${REPO}/modules/remote/src/TranscriptVisibility.cpp"
   "${REPO}/modules/remote/src/Schedule.cpp"
-  "${REPO}/modules/remote/src/cloud/CloudCrypto.cpp" "${REPO}/modules/remote/src/cloud/CryptoPrimitives.cpp" "${REPO}/modules/remote/src/cloud/BrowserSignIn.cpp"
+  "${REPO}/modules/remote/src/cloud/CloudCrypto.cpp" "${REPO}/modules/remote/src/cloud/WorktreeCatalogSeal.cpp" "${REPO}/modules/remote/src/cloud/CryptoPrimitives.cpp" "${REPO}/modules/remote/src/cloud/BrowserSignIn.cpp"
   "${REPO}/modules/computer/src/ComputerAgentInstructions.cpp"
   "${REPO}/modules/computer/src/ComputerToolLaunch.cpp"
   "${REPO}/modules/remote/src/DaemonCredentialFile.cpp"

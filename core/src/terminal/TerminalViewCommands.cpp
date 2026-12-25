@@ -199,13 +199,13 @@ QColor TerminalView::commandColor(const TerminalCommand& command) const {
     if (command.isRunning())
         return cursorColor_;
     if (!command.exitCode) {
-        QColor color = foreground_;
+        QColor color = textColors_.readable(foreground_, background_);
         color.setAlpha(150);
         return color;
     }
     VTermColor color;
     vterm_color_indexed(&color, *command.exitCode == 0 ? ansiGreen : ansiRed);
-    return colorFor(color, true);
+    return textColors_.readable(colorFor(color, true), background_);
 }
 
 QFont TerminalView::noteFont() const {
@@ -290,7 +290,7 @@ void TerminalView::paintCommands(QPainter& painter,
         painter.strokePath(sign, QPen(color, 1.6, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin));
 
         if (const QRectF label = commandLabelRect(command); !label.isEmpty()) {
-            QColor text = foreground_;
+            QColor text = textColors_.readable(foreground_, background_);
             text.setAlpha(170);
             painter.setFont(noteFont());
             painter.setPen(command.exitCode.value_or(0) != 0 ? color : text);

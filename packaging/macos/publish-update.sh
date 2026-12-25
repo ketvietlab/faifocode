@@ -73,6 +73,10 @@ if [[ "$bundle_id" != "dev.faifocode.pro" ]]; then
         fail "expected the FaifoCode IDE bundle identifier, got $bundle_id"
     fi
 fi
+if [[ "$mode" == release ]]; then
+    python3 "$(dirname "$0")/../component_sbom.py" check --stage "$app" ||
+        fail "the app failed the component SBOM check"
+fi
 version="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$plist")"
 [[ "$version" =~ ^[0-9][A-Za-z0-9.+_-]*$ ]] ||
     fail "CFBundleShortVersionString must be a nonempty filename-safe version starting with a digit"

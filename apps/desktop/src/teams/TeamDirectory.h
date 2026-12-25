@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QHash>
+#include <QJsonArray>
 #include <QJsonObject>
 #include <QList>
 #include <QObject>
@@ -29,6 +30,18 @@ class TeamDirectory final : public QObject {
     explicit TeamDirectory(QObject* parent = nullptr);
 
     void setTransport(Transport transport);
+    // ADR 0144: the Linux machine whose daemon owns these teams. Its paths are never resolved
+    // on This Mac, and its team ids are numbered apart from every other machine's.
+    void setMachine(const QString& id, const QString& name);
+    [[nodiscard]] bool onMachine() const noexcept { return !machineId_.isEmpty(); }
+    // A Linux machine's teams while its daemon cannot take a change: shown as last known.
+    [[nodiscard]] bool isReadOnly() const noexcept { return onMachine() && !available_; }
+    // Why nothing can be changed now; empty while the daemon takes requests.
+    [[nodiscard]] QString unavailableReason() const;
+    // A repository as the sidebar groups it, on the machine that has it.
+    [[nodiscard]] QString repositoryKey(const QString& path) const;
+    // Where the drafts of a team's decision answers are kept (QSettings).
+    [[nodiscard]] QString decisionDraftsKey(const QString& teamId) const;
     // Only a daemon that advertises teams/1 has teams. Turning it off forgets them.
     void setAvailable(bool available);
     [[nodiscard]] bool isAvailable() const noexcept { return available_; }
@@ -75,6 +88,19 @@ class TeamDirectory final : public QObject {
     // sent once (TeamCommands.h). Shared by the team page, its dialogs and the window.
     [[nodiscard]] TeamCommands* commands();
 
+    // Sends the user's answers, `{decision_id, answer}` each, and shows them as answered at once:
+    // every read below leaves those decisions out of what waits. The ones the daemon refuses, or
+    // all of them when it cannot be reached, wait again with decisionRefusal() saying why
+    // (TeamDirectoryDecisions.cpp). Answers already on their way are not sent again.
+    void answerDecisions(const QString& teamId, const QJsonArray& answers, Reply reply = {});
+    [[nodiscard]] bool isAnswering(const QString& teamId, const QString& decisionId) const;
+    // Answers on their way for longer than TeamCommands::stillWaitingMs.
+    [[nodiscard]] bool answersWaitLong(const QString& teamId) const;
+    // Why the last answers sent for this team were refused; empty once new ones are sent.
+    [[nodiscard]] QString decisionRefusal(const QString& teamId) const {
+        return decisionRefusals_.value(teamId);
+    }
+
     [[nodiscard]] QList<QJsonObject> teams() const;
     [[nodiscard]] QList<QJsonObject> teams(const QString& repository) const;
     [[nodiscard]] QList<QJsonObject> sidebarTeams(const QString& repository) const;
@@ -105,11 +131,25 @@ class TeamDirectory final : public QObject {
     void checkPlanningDelivery();
     void removeTeam(const QString& id);
     void store(const QJsonObject& received);
+    // Answers on their way: the decisions, and how many wait for the user without them.
+    struct Answering final {
+        QString command;
+        QStringList decisions;
+        int left{0};
+    };
+    void finishAnswers(const QString& teamId, const QString& command, const QJsonObject& result,
+                       const QString& error);
+    // `team` as the user sees it: with the answers on their way.
+    [[nodiscard]] QJsonObject shown(const QJsonObject& team) const;
 
     Transport transport_;
     TeamCommands* commands_{nullptr};
+    QString machineId_;
+    QString machineName_;
     bool available_{false};
     bool stale_{false};
+    // The daemon answered and does not have teams, unlike one that is away.
+    bool unsupported_{false};
     bool cleanupAvailable_{false};
     bool planningSupported_{false};
     bool planDocumentSupported_{false};
@@ -122,7 +162,10 @@ class TeamDirectory final : public QObject {
     int retryDelayMs_{firstRetryMs};
     int listRequest_{0};
     int firstRetry_{firstRetryMs};
+    // As the daemon last said; what is read goes through shown().
     QHash<QString, QJsonObject> teams_;
+    QHash<QString, QList<Answering>> answering_;
+    QHash<QString, QString> decisionRefusals_;
     bool planningPollScheduled_{false};
     QSet<QString> planningRequests_;
 };

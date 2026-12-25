@@ -8,6 +8,7 @@
 #include "app/MachineSearch.h"
 #include "app/MachineSearchMatcher.h"
 #include "git/GitService.h"
+#include "teams/TeamDirectory.h"
 #include "workspace/ActivityBar.h"
 #include "workspace/ExplorerPanel.h"
 
@@ -346,6 +347,7 @@ void MainWindow::closeMachineRepository() {
     git_->setWorkspacePath({});
     setWindowTitle(QStringLiteral("%1 — FaifoCode").arg(machine_.name));
     updateGitActions();
+    refreshAtlasIndex();
     scheduleSidebarRefresh(true);
 }
 
@@ -425,6 +427,10 @@ void MainWindow::refreshMachineSidebar() {
     const QString current =
         QDir::cleanPath(transcriptPath.isEmpty() ? workspaceRoot_ : transcriptPath);
     QString selectedRepository;
+    const auto hidden = [this](const QString& repository) {
+        return removedSidebarRepositories_.contains(repository) ||
+               sidebarRemovals_.repositories.contains(repository);
+    };
     if (agentManager_ != nullptr) {
         QStringList paths = agentManager_->conversationPaths().values();
         std::sort(paths.begin(), paths.end());
@@ -432,6 +438,9 @@ void MainWindow::refreshMachineSidebar() {
             const QString clean = QDir::cleanPath(path);
             for (const QVariant& value : agentManager_->conversations(path)) {
                 QVariantMap conversation = value.toMap();
+                if (sidebarRemovals_.conversations.contains(
+                        conversation.value(QStringLiteral("id")).toString()))
+                    continue;
                 if (!conversation.value(QStringLiteral("started")).toBool() &&
                     !conversation.value(QStringLiteral("running")).toBool() &&
                     conversation.value(QStringLiteral("title")).toString() ==
@@ -448,20 +457,40 @@ void MainWindow::refreshMachineSidebar() {
                                                : QDir::cleanPath(known);
                 const bool selected =
                     clean == current && conversation.value(QStringLiteral("active")).toBool();
-                if (removedSidebarRepositories_.contains(repository) ||
-                    sidebarRemovals_.repositories.contains(repository))
-                    continue;
                 conversation.insert(QStringLiteral("path"), path);
                 conversation.insert(QStringLiteral("selected"), selected);
                 conversation.insert(QStringLiteral("viewed"),
                                     selected && !shownConversationWorktree().isEmpty());
-                if (selected)
+                // A removed repository is left out below, after its conversations that belong to
+                // a team elsewhere were listed there.
+                if (selected && !hidden(repository))
                     selectedRepository = repository;
                 conversationsByRepository[repository].append(conversation);
                 if (!roots.contains(repository))
                     roots.append(repository);
             }
         }
+    }
+    // Members stay under their team, as in a This Mac window (ADR 0114).
+    QHash<QString, QList<QJsonObject>> machineTeams;
+    if (teams_ != nullptr && teams_->hasTeams()) {
+        const auto grouped = teams_->sidebarTeamsByRepository();
+        for (auto it = grouped.cbegin(); it != grouped.cend(); ++it)
+            machineTeams[machineRepositoryByWorktree_.value(it.key(), it.key())] += it.value();
+    }
+    for (auto it = machineTeams.cbegin(); it != machineTeams.cend(); ++it)
+        if (!roots.contains(it.key()))
+            roots.append(it.key());
+    QHash<QString, QVector<SidebarTeam>> teamsByRepository;
+    for (const QString& root : std::as_const(roots)) {
+        auto folders = takeSidebarTeams(root, machineTeams, conversationsByRepository);
+        folders.removeIf(
+            [this](const SidebarTeam& team) { return sidebarRemovals_.teams.contains(team.id); });
+        for (const auto& team : folders)
+            for (const auto& member : team.members)
+                if (member.toMap().value(QStringLiteral("selected")).toBool())
+                    selectedRepository = root;
+        teamsByRepository.insert(root, folders);
     }
     const QString activeRepository =
         selectedRepository.isEmpty()
@@ -470,17 +499,24 @@ void MainWindow::refreshMachineSidebar() {
     QVector<SidebarRepository> repositories;
     repositories.reserve(roots.size());
     for (const QString& root : std::as_const(roots)) {
-        if (removedSidebarRepositories_.contains(root) ||
-            sidebarRemovals_.repositories.contains(root))
+        // A team can still name a repository taken off the machine's list.
+        if (hidden(root))
+            continue;
+        // Named only by conversations now listed under their team, or on their way out.
+        if (!machineRepositories_.contains(root) &&
+            conversationsByRepository.value(root).isEmpty() &&
+            teamsByRepository.value(root).isEmpty())
             continue;
         repositories.append({.path = root,
                              .name = QFileInfo(root).fileName(),
                              .active = !root.isEmpty() && root == activeRepository,
                              .conversations = conversationsByRepository.value(root),
+                             .teams = teamsByRepository.value(root),
                              .removable = machineRepositories_.contains(root)});
     }
     sortSidebarRepositories(repositories);
     activityBar_->setRepositories(repositories);
+    updateTeamRoles();
     publishAttention(repositories);
 }
 

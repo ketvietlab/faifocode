@@ -8,11 +8,9 @@ namespace faifocode::daemon {
 
 void AcpAdapter::ensureAcpSession(const QString& faifocodeSessionId, const QString& cwd,
                                   const QString& resume, const QString& model, bool strictMode,
-                                  bool verifiedCleanup, Callback callback) {
+                                  Callback callback) {
     auto launch =
-        verifiedCleanup
-            ? std::nullopt
-            : browser_tools::browserLaunchFromUserSettings(QCoreApplication::applicationDirPath());
+        browser_tools::browserLaunchFromUserSettings(QCoreApplication::applicationDirPath());
     QString turnEndFile;
     if (launch) {
         // The agent keeps this server across turns; finishTurn signals it to close what the
@@ -25,10 +23,8 @@ void AcpAdapter::ensureAcpSession(const QString& faifocodeSessionId, const QStri
     const QJsonArray browserServers = browser_tools::acpMcpServers(launch);
     const bool browserInjected = !browserServers.isEmpty();
     // ADR 0030: the computer front is bound to this conversation by its token.
-    const auto computer = verifiedCleanup
-                              ? std::nullopt
-                              : computer_tools::launchFromUserSettings(
-                                    faifocodeSessionId, QCoreApplication::applicationDirPath());
+    const auto computer = computer_tools::launchFromUserSettings(
+        faifocodeSessionId, QCoreApplication::applicationDirPath());
     QJsonArray servers = computer_tools::withAcpMcpServer(browserServers, computer);
     // ADR 0027: the conversation's own faifocode_agents server, when SessionHost supplied one.
     const QJsonObject agentServer = agentServers_.value(faifocodeSessionId);
@@ -36,7 +32,7 @@ void AcpAdapter::ensureAcpSession(const QString& faifocodeSessionId, const QStri
         servers.append(agentServer);
     servers = sessionMcpServers(servers);
     const auto bind = [this, faifocodeSessionId, callback = std::move(callback), model, strictMode,
-                       verifiedCleanup, browserInjected, agentsInjected = !agentServer.isEmpty(),
+                       browserInjected, agentsInjected = !agentServer.isEmpty(),
                        computerInjected = computer.has_value(),
                        turnEndFile](const QJsonObject& result, const QString& error) {
         if (cancelledPreparations_.contains(faifocodeSessionId)) {
@@ -82,8 +78,8 @@ void AcpAdapter::ensureAcpSession(const QString& faifocodeSessionId, const QStri
         emit compactSupportChanged(faifocodeSessionId);
         prepareSessionModel(
             acpId, model, result,
-            [this, callback, acpId, faifocodeSessionId, turnEndFile, strictMode,
-             verifiedCleanup](const QJsonObject&, const QString& error) {
+            [this, callback, acpId, faifocodeSessionId, turnEndFile,
+             strictMode](const QJsonObject&, const QString& error) {
                 if (cancelledPreparations_.contains(faifocodeSessionId)) {
                     browserSessions_.remove(faifocodeSessionId);
                     if (!turnEndFile.isEmpty())
@@ -106,10 +102,6 @@ void AcpAdapter::ensureAcpSession(const QString& faifocodeSessionId, const QStri
                 const QString mode =
                     sessionPermissionMode(permissionBySession_.value(faifocodeSessionId));
                 if (mode.isEmpty()) {
-                    if (verifiedCleanup) {
-                        callback({}, QStringLiteral("The provider has no read-only mode."));
-                        return;
-                    }
                     callback(QJsonObject{{QStringLiteral("sessionId"), acpId}}, {});
                     return;
                 }
@@ -136,6 +128,21 @@ void AcpAdapter::ensureAcpSession(const QString& faifocodeSessionId, const QStri
                 {faifocodeSessionId, result.value(QStringLiteral("sessionId")).toString()});
         bind(result, error);
     };
+    const auto newSession = [this, cwd, servers, bindNew] {
+        const QJsonObject params{{QStringLiteral("cwd"), cwd},
+                                 {QStringLiteral("mcpServers"), servers}};
+        sendCall(QStringLiteral("session/new"), params,
+                 [this, params, bindNew](const QJsonObject& result, const QString& error) {
+                     const auto again = [this, params, bindNew, error](const bool retry) {
+                         if (retry)
+                             sendCall(QStringLiteral("session/new"), params, bindNew);
+                         else
+                             bindNew({}, error);
+                     };
+                     if (error.isEmpty() || !recoverSession(again))
+                         bindNew(result, error);
+                 });
+    };
     // A turn without `resume` starts a fresh context (a handoff, a team's context reset, a move
     // to another worktree): the ACP session this process still holds for the conversation is
     // the one it left, so it is never loaded again here.
@@ -146,35 +153,41 @@ void AcpAdapter::ensureAcpSession(const QString& faifocodeSessionId, const QStri
     }
     // An agent without loadSession starts a new ACP session; the journal keeps the transcript.
     if (!existing.isEmpty() && supports(compat::capability::threadResume)) {
-        sendCall(
-            QStringLiteral("session/load"),
-            {{QStringLiteral("sessionId"), existing},
-             {QStringLiteral("cwd"), cwd},
-             {QStringLiteral("mcpServers"), servers}},
-            [this, faifocodeSessionId, cwd, servers, existing, bind,
-             bindNew](QJsonObject result, const QString& error) {
-                if (cancelledPreparations_.contains(faifocodeSessionId)) {
-                    bind({}, {});
-                    return;
-                }
-                if (error.isEmpty()) {
-                    // ACP load succeeds with an empty object; the requested ID survives.
-                    result.insert(QStringLiteral("sessionId"), existing);
-                    bind(result, {});
-                    return;
-                }
-                if (requireSessionLoad_) {
-                    bind({}, "mutation_refresh_unavailable: ACP history load failed: " + error);
-                    return;
-                }
-                sendCall(QStringLiteral("session/new"),
-                         {{QStringLiteral("cwd"), cwd}, {QStringLiteral("mcpServers"), servers}},
-                         bindNew);
-            });
+        const QJsonObject params{{QStringLiteral("sessionId"), existing},
+                                 {QStringLiteral("cwd"), cwd},
+                                 {QStringLiteral("mcpServers"), servers}};
+        const auto loaded = [this, faifocodeSessionId, existing, bind,
+                             newSession](QJsonObject result, const QString& error) {
+            if (cancelledPreparations_.contains(faifocodeSessionId)) {
+                bind({}, {});
+                return;
+            }
+            if (error.isEmpty()) {
+                // ACP load succeeds with an empty object; the requested ID survives.
+                result.insert(QStringLiteral("sessionId"), existing);
+                bind(result, {});
+                return;
+            }
+            if (requireSessionLoad_) {
+                bind({}, "mutation_refresh_unavailable: ACP history load failed: " + error);
+                return;
+            }
+            newSession();
+        };
+        sendCall(QStringLiteral("session/load"), params,
+                 [this, params, loaded](const QJsonObject& result, const QString& error) {
+                     const auto again = [this, params, loaded, error](const bool retry) {
+                         if (retry)
+                             sendCall(QStringLiteral("session/load"), params, loaded);
+                         else
+                             loaded({}, error);
+                     };
+                     if (error.isEmpty() || !recoverSession(again))
+                         loaded(result, error);
+                 });
         return;
     }
-    sendCall(QStringLiteral("session/new"),
-             {{QStringLiteral("cwd"), cwd}, {QStringLiteral("mcpServers"), servers}}, bindNew);
+    newSession();
 }
 
 void AcpAdapter::applyConfigOptions(const QString& acpSessionId,

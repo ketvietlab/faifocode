@@ -83,14 +83,52 @@ int compare(const Version& left, const Version& right) {
     return 0;
 }
 
-QString Policy::updateCommandFor(const QString& executable) const {
+namespace {
+
+bool fromHomebrew(const QString& executable) {
     // Only brew-managed installs live under Cellar/Caskroom; an npm global installed with
     // Homebrew's node also sits under /opt/homebrew, but resolves into lib/node_modules.
     const QString canonical = QFileInfo(executable).canonicalFilePath();
     const QString resolved = canonical.isEmpty() ? executable : canonical;
-    const bool homebrew = resolved.contains(QStringLiteral("/Cellar/")) ||
-                          resolved.contains(QStringLiteral("/Caskroom/"));
-    return homebrew && !homebrewUpdateCommand.isEmpty() ? homebrewUpdateCommand : updateCommand;
+    return resolved.contains(QStringLiteral("/Cellar/")) ||
+           resolved.contains(QStringLiteral("/Caskroom/"));
+}
+
+bool fromWinGet(const QString& executable) {
+    return QDir::fromNativeSeparators(executable)
+        .contains(QStringLiteral("/Microsoft/WinGet/"), Qt::CaseInsensitive);
+}
+
+} // namespace
+
+QString Policy::installCommandForHost() const {
+#if defined(Q_OS_WIN)
+    if (!windowsInstallCommand.isEmpty())
+        return windowsInstallCommand;
+#endif
+    return installCommand;
+}
+
+bool Policy::packageManaged(const QString& executable) const {
+    return (!homebrewUpdateCommand.isEmpty() && fromHomebrew(executable)) ||
+           (!wingetUpdateCommand.isEmpty() && fromWinGet(executable));
+}
+
+QString Policy::updateCommandFor(const QString& executable) const {
+    if (!homebrewUpdateCommand.isEmpty() && fromHomebrew(executable))
+        return homebrewUpdateCommand;
+    if (!wingetUpdateCommand.isEmpty() && fromWinGet(executable))
+        return wingetUpdateCommand;
+#if defined(Q_OS_WIN)
+    // A real program that the command names itself (agent.exe) keeps the plain command.
+    const QFileInfo program(executable);
+    const bool itself = program.suffix().compare(QLatin1String("exe"), Qt::CaseInsensitive) == 0 &&
+                        updateCommand.section(QLatin1Char(' '), 0, 0)
+                                .compare(program.completeBaseName(), Qt::CaseInsensitive) == 0;
+    if (!itself && !windowsUpdateCommand.isEmpty())
+        return windowsUpdateCommand;
+#endif
+    return updateCommand;
 }
 
 const Dialect* Policy::dialectFor(const Version& version) const {
@@ -141,8 +179,20 @@ Policy policyFrom(const QJsonObject& manifest, const QString& provider) {
         if (!result.newestTested.isValid() || compare(tested, result.newestTested) > 0)
             result.newestTested = tested;
     }
-    result.updateCommand = entry.value(QStringLiteral("update")).toString();
-    result.homebrewUpdateCommand = entry.value(QStringLiteral("update_homebrew")).toString();
+    const auto command = [&entry, &result](const char* key) {
+        QString text = entry.value(QLatin1String(key)).toString();
+        return text.replace(QStringLiteral("{tested}"), result.newestTested.toString());
+    };
+    result.installCommand = command("install");
+    result.windowsInstallCommand = command("install_windows");
+    result.updateCommand = command("update");
+    result.homebrewUpdateCommand = command("update_homebrew");
+    result.wingetUpdateCommand = command("update_winget");
+    result.windowsUpdateCommand = command("update_windows");
+    result.identityPattern = entry.value(QStringLiteral("identity_pattern")).toString();
+    result.versionPattern = entry.value(QStringLiteral("version_pattern")).toString();
+    result.updateMarker = entry.value(QStringLiteral("update_marker")).toString();
+    result.markedUpdateCommand = entry.value(QStringLiteral("update_marked")).toString();
     result.bundled = entry.value(QStringLiteral("bundled")).toBool();
     result.capabilities = sortedStrings(entry.value(QStringLiteral("capabilities")).toArray());
     for (const QJsonValue& value : entry.value(QStringLiteral("dialects")).toArray()) {
@@ -174,6 +224,7 @@ QJsonObject Runtime::toJson() const {
     insert(QStringLiteral("version"), version);
     insert(QStringLiteral("minimum"), minimum);
     insert(QStringLiteral("newest_tested"), newestTested);
+    insert(QStringLiteral("against_tested"), againstTested);
     insert(QStringLiteral("update_command"), updateCommand);
     insert(QStringLiteral("message"), message);
     if (!components.isEmpty())
@@ -191,7 +242,30 @@ Runtime evaluate(const Policy& policy, const QString& executable, const QString&
     runtime.minimum = policy.minimum.toString();
     runtime.newestTested = policy.newestTested.toString();
     runtime.updateCommand = policy.updateCommandFor(executable);
-    const Version version = parseVersion(versionOutput);
+    // No answer to --version proves nothing either: another program may refuse the flags.
+    if (!policy.identityPattern.isEmpty() &&
+        !QRegularExpression(policy.identityPattern).match(versionOutput).hasMatch()) {
+        runtime.foreign = true;
+        runtime.status = SupportStatus::Missing;
+        runtime.message =
+            (versionOutput.isEmpty()
+                 ? QStringLiteral("The program at %1 did not answer --version, so FaifoCode cannot "
+                                  "tell that it is %2 and does not run it. Install %2, or point "
+                                  "FaifoEngine at the right program.")
+                 : QStringLiteral("The program at %1 is not %2. Install %2, or point FaifoEngine "
+                                  "at the right program."))
+                .arg(executable, policy.name);
+        return runtime;
+    }
+    if (!policy.updateMarker.isEmpty() && versionOutput.contains(policy.updateMarker))
+        runtime.updateCommand = policy.markedUpdateCommand;
+    QString numbered = versionOutput;
+    if (!policy.versionPattern.isEmpty()) {
+        const auto match = QRegularExpression(policy.versionPattern).match(versionOutput);
+        if (match.hasMatch())
+            numbered = match.captured(1);
+    }
+    const Version version = parseVersion(numbered);
     // Outdated CLIs never start, so they get no dialect and no capabilities.
     const bool outdated =
         version.isValid() && policy.isValid() && compare(version, policy.minimum) < 0;
@@ -207,6 +281,15 @@ Runtime evaluate(const Policy& policy, const QString& executable, const QString&
         return runtime;
     }
     runtime.version = version.toString();
+    if (policy.newestTested.isValid()) {
+        const int order = compare(version, policy.newestTested);
+        runtime.againstTested = order < 0   ? QStringLiteral("older")
+                                : order > 0 ? QStringLiteral("newer")
+                                            : QStringLiteral("same");
+        // A package manager only moves forward, so it has no way back to the tested version.
+        if (order > 0 && policy.packageManaged(executable))
+            runtime.updateCommand.clear();
+    }
     if (compare(version, policy.minimum) < 0) {
         runtime.status = SupportStatus::Outdated;
         runtime.message =

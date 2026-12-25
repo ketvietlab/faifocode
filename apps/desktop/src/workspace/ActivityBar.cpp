@@ -230,6 +230,7 @@ ActivityBar::ActivityBar(QWidget* parent) : QWidget(parent) {
     layout->addWidget(attentionItem_);
 
     auto* contextScroll = new QScrollArea(this);
+    contextScroll_ = contextScroll;
     contextScroll->setObjectName(QStringLiteral("productSidebarContext"));
     contextScroll->setFrameShape(QFrame::NoFrame);
     contextScroll->setWidgetResizable(true);
@@ -328,6 +329,9 @@ ActivityBar::ActivityBar(QWidget* parent) : QWidget(parent) {
             &ActivityBar::conversationContextMenuRequested);
     connect(repositoryList_, &SidebarRepositoryList::conversationRenameRequested, this,
             &ActivityBar::conversationRenameRequested);
+    // Queued: what else opening it changed in the sidebar is laid out first.
+    connect(repositoryList_, &SidebarRepositoryList::revealReady, this,
+            &ActivityBar::scrollToRevealed, Qt::QueuedConnection);
     contextLayout->addWidget(repositoryList_);
     contextLayout->addStretch();
     contextScroll->setWidget(context);
@@ -480,10 +484,36 @@ void ActivityBar::setStorageStatus(const QVariantMap& result) {
                               tr(". Opens storage settings."));
 }
 
-void ActivityBar::setPendingUpdate(const QString& version, const bool downloaded) {
-    updateReadyButton_->setDetail(downloaded
-                                      ? tr("FaifoCode %1 · Restart to install").arg(version)
-                                      : tr("FaifoCode %1 · Review and install").arg(version));
+void ActivityBar::setPendingUpdate(const QString& version, const bool downloaded,
+                                   const UpdateState state, const QString& reason) {
+    QString title = tr("Update ready");
+    QString detail = downloaded ? tr("FaifoCode %1 · Restart to install").arg(version)
+                                : tr("FaifoCode %1 · Review and install").arg(version);
+    switch (state) {
+    case UpdateState::Offered:
+        break;
+    case UpdateState::Installing:
+        // A reason here means Windows has not answered in time.
+        title = reason.isEmpty() ? tr("Installing update") : tr("Update stalled");
+        detail = reason.isEmpty() ? tr("FaifoCode %1 · Reopens when done").arg(version)
+                                  : tr("Safe to close");
+        break;
+    case UpdateState::Waiting:
+        title = tr("Update waiting");
+        detail = reason;
+        break;
+    case UpdateState::Failed:
+        title = tr("Update failed");
+        detail = tr("FaifoCode %1 · Not installed").arg(version);
+        break;
+    case UpdateState::Cancelled:
+        title = tr("Update cancelled");
+        detail = tr("FaifoCode %1 · Not installed").arg(version);
+        break;
+    }
+    updateReadyButton_->setText(title);
+    updateReadyButton_->setDetail(detail);
+    updateReadyButton_->setToolTip(reason);
     updateReadyButton_->setVisible(!version.isEmpty());
 }
 

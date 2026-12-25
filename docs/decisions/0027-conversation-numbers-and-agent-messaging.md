@@ -202,6 +202,23 @@ a later phase.
   files, tool output) can influence a bypass conversation with no user in the
   loop. This risk is accepted.
 
+What another agent or person wrote stays in the place meant for it in what an
+agent reads (`agents/UntrustedText`):
+
+- A delivered message is framed. Its header names the closing marker,
+  `[/FaifoCode agent message <code>]`, before anything the sender chose. The code is
+  random and made when the message is delivered, so a body, which was written
+  earlier, stays as it is and cannot end its frame. The handoff transcript frames
+  an agent's message the same way and does not show it as the user's.
+- A title or name is one line of at most 200 characters; a file name or folder
+  keeps its special characters as escapes.
+- The diff of a review request is called data and sits in a code block whose fence
+  is longer than any run of the same character in it. A diff that no fence of 64
+  characters can hold is left out and read in the worktree.
+
+This tells the reader whose words are whose. It does not stop a model from
+following what a message asks; the turn's permissions still decide that.
+
 ### Agent tools
 
 `faifocode_agents` exposes:

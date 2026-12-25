@@ -159,6 +159,11 @@ class CloudPrivacyTestAccess {
                                 const QJsonObject& payload, const QByteArray& senderKey) {
         client.executeWorktreeCommand(command, payload, senderKey);
     }
+    // What a finished "git worktree add" goes on to do.
+    static void createdConversation(CloudControlClient& client, const QJsonObject& command,
+                                    const QJsonObject& payload, const QString& worktreePath) {
+        client.startCreatedConversation(command, payload, worktreePath, {});
+    }
     static void teamCommand(CloudControlClient& client, const QJsonObject& command,
                             const QJsonObject& payload, const QByteArray& senderKey) {
         client.executeTeamCommand(command, payload, senderKey);
@@ -170,6 +175,20 @@ class CloudPrivacyTestAccess {
     }
     static QJsonArray worktreeSnapshots(const CloudControlClient& client) {
         return client.worktreeSnapshots();
+    }
+    static void pruneSessionCredentials(CloudControlClient& client) {
+        client.pruneSessionCredentials();
+    }
+    static WorktreeCatalogKey& worktreeCatalogKey(CloudControlClient& client) {
+        return client.worktreeCatalogKey_;
+    }
+    static void publishPrepared(CloudControlClient& client, const QJsonObject& command,
+                                const QJsonObject& result) {
+        client.publishPreparedSession(command, result, {});
+    }
+    static void answerWorktrees(CloudControlClient& client, const QJsonObject& command,
+                                const QJsonObject& listed) {
+        client.answerWorktrees(command, listed);
     }
     static bool teamSyncPending(const CloudControlClient& client) {
         return client.teamSyncTimer_.isActive();

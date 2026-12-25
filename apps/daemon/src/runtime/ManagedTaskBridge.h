@@ -22,9 +22,6 @@ class ManagedTaskBridge final : public QObject {
     explicit ManagedTaskBridge(SessionHost* host);
     ~ManagedTaskBridge() override;
     bool initialize(QString* error);
-    void pollCleanupAgent(const QString& requestKey, const QJsonObject& request,
-                          std::function<bool()> current,
-                          std::function<void(const QString&, const QString&)> done);
     void setRemoteJobs(runner::entry::RemoteJobPort* port);
     void command(const QJsonObject& request, const QString& clientId, Done done, bool agentCaller,
                  std::optional<AgentMutationGrant> origin = std::nullopt);
@@ -51,13 +48,21 @@ class ManagedTaskBridge final : public QObject {
     void resume(const BackgroundTaskOwner& owner);
     QJsonObject prepareTurn(const BackgroundTaskOwner& owner);
     [[nodiscard]] bool hasExecutions() const;
+    // A team assignment waits for its worktree's setup to be planned and queued.
+    [[nodiscard]] bool startingSetups() const { return !teamSetupsStarting_.isEmpty(); }
     [[nodiscard]] QString
     removalBlocker(const QSet<QString>& sessions,
                    const std::function<bool(const QString&)>& inRepository) const;
+    // The job that runs in a folder `within` accepts, in words, whoever owns it; empty when none
+    // does. A worktree's setup is not one: it ends with the worktree (endSetup).
+    [[nodiscard]] QString jobRunningIn(const std::function<bool(const QString&)>& within) const;
     // Whether `owner` has a job that is not ended and will wake it. A worktree setup wakes
     // nobody when it succeeds, so nobody waits for one.
     [[nodiscard]] bool ownsLiveJobs(const BackgroundTaskOwner& owner) const {
         return ledger_.ownsLiveJobs(owner, false);
+    }
+    [[nodiscard]] std::optional<QStringList> liveJobDirectories() const {
+        return ledger_.liveJobDirectories();
     }
     [[nodiscard]] bool ownsJobsOrPendingWake(const BackgroundTaskOwner& owner) const {
         return ledger_.ownsLiveJobs(owner) || ledger_.hasPendingWake(owner);
@@ -172,7 +177,6 @@ class ManagedTaskBridge final : public QObject {
     std::unique_ptr<ManagedTaskRuntime> runtime_;
     runner::entry::RemoteJobPort* remoteJobs_{nullptr};
     std::unique_ptr<QTemporaryDir> memoryDirectory_;
-    QHash<QString, std::shared_ptr<QTemporaryDir>> cleanupDirectories_;
     QHash<QString, QPair<QString, QString>> permissions_; // private route -> (task, approval)
     QTimer timer_;
     QString error_;

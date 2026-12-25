@@ -152,6 +152,30 @@ class AgentUpdaterTest final : public QObject {
 #endif
     }
 
+    void aResolvedCliUpdatesOnlyWhenAPathComesBack() {
+        QString found;
+        FakeRunner fake;
+        fake.answer = [](const AgentUpdater::Command&) { return output("ok"); };
+        AgentUpdater::Options options;
+        options.clis.append({"cursor", {}, {}, {"update"}, [&](auto done) {
+                                 QTimer::singleShot(0, [&, done] { done(found); });
+                             }});
+        options.runner = fake.runner();
+        AgentUpdater updater(options);
+        QSignalSpy finished(&updater, &AgentUpdater::passFinished);
+
+        updater.runPass();
+        QVERIFY(finished.wait(5000));
+        QVERIFY(fake.commands.isEmpty());
+
+        found = "/somewhere/cursor-agent";
+        updater.runPass();
+        QVERIFY(finished.wait(5000));
+        QCOMPARE(fake.commands.size(), 1);
+        QCOMPARE(fake.commands.at(0).program, found);
+        QCOMPARE(fake.commands.at(0).arguments, QStringList{"update"});
+    }
+
     void versionsCompareByNumber() {
         QCOMPARE(compareVersions("0.160.0", "0.154.0"), 1);
         QCOMPARE(compareVersions("0.99.0", "0.100.0"), -1);

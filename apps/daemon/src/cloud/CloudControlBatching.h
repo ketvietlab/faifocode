@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QJsonArray>
+#include <QJsonDocument>
 #include <QJsonObject>
 #include <QJsonValue>
 #include <QList>
@@ -68,14 +69,46 @@ inline QList<QJsonArray> heartbeatSessionBatches(const QJsonArray& sessions) {
     return batches;
 }
 
+// Sealed names make rows several times larger. Batches that would pass this with the catalog,
+// which every batch repeats, are split further; the relay refuses requests above 1 MiB.
+inline constexpr qsizetype maximumHeartbeatBytes = 768 * 1024;
+
+inline QList<QJsonArray> heartbeatBatchesWithinLimit(const QList<QJsonArray>& batches,
+                                                     const QJsonArray& catalog) {
+    const auto bytes = [](const QJsonArray& rows) {
+        return QJsonDocument(rows).toJson(QJsonDocument::Compact).size();
+    };
+    const qsizetype limit = maximumHeartbeatBytes - bytes(catalog);
+    QList<QJsonArray> result;
+    for (const QJsonArray& batch : batches) {
+        QJsonArray part;
+        qsizetype partBytes = 0;
+        for (const QJsonValue& session : batch) {
+            const qsizetype sessionBytes = bytes({session});
+            // A session always travels, however large.
+            if (!part.isEmpty() && partBytes + sessionBytes > limit) {
+                result.append(part);
+                part = {};
+                partBytes = 0;
+            }
+            part.append(session);
+            partBytes += sessionBytes;
+        }
+        result.append(part);
+    }
+    return result;
+}
+
 /// Sessions a heartbeat reply says the relay would not take, such as ones another enrollment
 /// of this Mac still owns. An older relay that omits the list refuses nothing.
-inline QSet<QString> heartbeatRefusedSessions(const QJsonValue& reply) {
+/// With `code`, only those refused for that reason.
+inline QSet<QString> heartbeatRefusedSessions(const QJsonValue& reply, const QString& code = {}) {
     QSet<QString> refused;
     for (const QJsonValue& value :
          reply.toObject().value(QStringLiteral("rejectedSessions")).toArray()) {
         const QString id = value.toObject().value(QStringLiteral("sessionId")).toString();
-        if (!id.isEmpty())
+        if (!id.isEmpty() &&
+            (code.isEmpty() || value.toObject().value(QStringLiteral("code")) == code))
             refused.insert(id);
     }
     return refused;

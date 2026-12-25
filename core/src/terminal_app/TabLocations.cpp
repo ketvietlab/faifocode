@@ -10,6 +10,7 @@
 #include <QIcon>
 #include <QTabBar>
 #include <QTabWidget>
+#include <QTimer>
 
 namespace faifocode {
 namespace {
@@ -28,6 +29,7 @@ bool isWithin(const QString& path, const QString& root) {
 
 TabLocations::TabLocations(QTabWidget* tabs, GitLocationReader* reader, QObject* parent)
     : QObject(parent), tabs_(tabs), reader_(reader) {
+    clock_.start();
     // The labels fit already. Qt would cut them again, to a text box that is narrower than the one
     // the kit draws in, so even short names would lose letters.
     tabs_->setElideMode(Qt::ElideNone);
@@ -61,11 +63,20 @@ TabLocations::Pane& TabLocations::paneFor(QWidget* pane) {
         const auto closed = panes_.constFind(pane);
         if (closed != panes_.cend()) {
             reader_->forget(closed->key);
+            delete closed->wait;
             panes_.erase(closed);
         }
     });
     Pane added;
     added.key = reader_->newKey();
+    added.wait = new QTimer(this);
+    added.wait->setSingleShot(true);
+    // The default may fire 5% late, which would break the promised longest wait.
+    added.wait->setTimerType(Qt::PreciseTimer);
+    connect(added.wait, &QTimer::timeout, this, [this, pane] {
+        if (const auto waiting = panes_.find(pane); waiting != panes_.end())
+            ask(*waiting);
+    });
     return *panes_.insert(pane, added);
 }
 
@@ -88,14 +99,30 @@ void TabLocations::setDirectory(QWidget* pane, const QString& directory) {
     const GitLocation& last = known.facts.location;
     if (!isWithin(path, last.root) && !isWithin(path, last.enteredRoot))
         known.facts.location = {};
+    known.wait->stop();
+    known.pace.folderChanged(now());
     reader_->locate(known.key, path);
     updateTabOf(pane);
 }
 
 void TabLocations::commandFinished(QWidget* pane) {
-    const auto known = panes_.constFind(pane);
-    if (known != panes_.cend() && !known->facts.directory.isEmpty())
-        reader_->locate(known->key, known->facts.directory);
+    const auto known = panes_.find(pane);
+    if (known != panes_.end() && !known->facts.directory.isEmpty())
+        askAfter(*known, known->pace.commandFinished(now()));
+}
+
+void TabLocations::ask(Pane& pane) {
+    pane.pace.asked(now());
+    reader_->locate(pane.key, pane.facts.directory);
+}
+
+void TabLocations::askAfter(Pane& pane, const std::optional<LocationPace::Time> wait) {
+    if (!wait)
+        return;
+    if (*wait == LocationPace::Time::zero())
+        ask(pane);
+    else
+        pane.wait->start(*wait);
 }
 
 void TabLocations::setTitle(QWidget* pane, const QString& title, const bool ended) {
@@ -134,7 +161,10 @@ void TabLocations::showLocation(const quint64 key, const GitLocation& location) 
         if (pane->key != key)
             continue;
         // An answer for a folder the shell has left was already on its way.
-        if (pane->facts.directory == location.path && !(pane->facts.location == location)) {
+        if (pane->facts.directory != location.path)
+            return;
+        askAfter(*pane, pane->pace.answered(now()));
+        if (!(pane->facts.location == location)) {
             pane->facts.location = location;
             updateTabOf(pane.key());
         }

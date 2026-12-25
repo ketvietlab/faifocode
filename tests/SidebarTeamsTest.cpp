@@ -18,18 +18,23 @@
 
 #include <QAction>
 #include <QApplication>
+#include <QDir>
 #include <QDragEnterEvent>
 #include <QEnterEvent>
+#include <QFile>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QLayout>
+#include <QLineEdit>
 #include <QMenu>
 #include <QMimeData>
 #include <QPointer>
 #include <QPushButton>
+#include <QScrollArea>
 #include <QSettings>
 #include <QSignalSpy>
 #include <QStandardPaths>
+#include <QTemporaryDir>
 #include <QTimer>
 #include <QtTest>
 
@@ -330,6 +335,87 @@ class SidebarTeamsTest final : public QObject {
         QVERIFY(badge->isVisible());
     }
 
+    // What another page opened is shown where it is listed: its repository and its team unfold,
+    // a conversation past "Show N more" is built, and a filter that hides it goes.
+    void revealShowsWhereAConversationOrATeamIsListed() {
+        SidebarRepository plain{"/plain", "plain", false, {}};
+        for (int index = 0; index < 30; ++index)
+            plain.conversations.append(conversation(QStringLiteral("p%1").arg(index),
+                                                    QStringLiteral("sp%1").arg(index),
+                                                    QStringLiteral("Plain %1").arg(index)));
+        ActivityBar bar;
+        bar.resize(ActivityBar::kWidth, 360);
+        bar.setRepositories({plain, repository("/repo")});
+        bar.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&bar));
+        auto* list = bar.findChild<SidebarRepositoryList*>();
+        auto* scroll = bar.findChild<QScrollArea*>("productSidebarContext");
+        QVERIFY(list && scroll);
+        const auto onScreen = [scroll](const QWidget* widget) {
+            return widget != nullptr && widget->isVisible() &&
+                   scroll->viewport()->rect().contains(
+                       widget->mapTo(scroll->viewport(), widget->rect().center()));
+        };
+        const auto fold = [list] {
+            auto* folder = list->findChild<QWidget*>("productTeamFolder");
+            if (folder->findChild<faifo::SidebarTeamBranch*>()->isExpanded())
+                folder->findChild<QAbstractButton*>("productTeamFolderFold")->click();
+            for (auto* header : list->findChildren<faifo::SidebarRepositoryHeader*>(
+                     "productRepositoryGroupButton"))
+                if (header->isExpanded())
+                    header->click();
+        };
+        fold();
+
+        bar.reveal("7", "s-dev1");
+        QTRY_VERIFY(onScreen(list->revealedWidget()));
+        QCOMPARE(list->revealedWidget()->property("conversationId").toString(),
+                 QStringLiteral("c-dev1"));
+        QVERIFY(QSettings().value("sidebar/collapsedTeams").toStringList().isEmpty());
+
+        // The team itself: its branch, whose own fold stays as the user left it.
+        fold();
+        bar.reveal("7", {});
+        QTRY_VERIFY(onScreen(list->revealedWidget()));
+        auto* branch = qobject_cast<faifo::SidebarTeamBranch*>(list->revealedWidget());
+        QVERIFY(branch && !branch->isExpanded());
+
+        // Past the first rows of its repository.
+        fold();
+        bar.reveal({}, "sp29");
+        QTRY_VERIFY(onScreen(list->revealedWidget()));
+        QCOMPARE(list->revealedWidget()->property("conversationId").toString(),
+                 QStringLiteral("p29"));
+
+        // The filter in use would hide it.
+        auto* filter = bar.findChild<QLineEdit*>("sidebarRepositoryFilter");
+        QVERIFY(filter);
+        filter->setText("Plain 3");
+        QTRY_VERIFY(!list->findChild<QWidget*>("productTeamFolder")->isVisibleTo(list));
+        bar.reveal("7", "s-rev");
+        QTRY_VERIFY(onScreen(list->revealedWidget()));
+        QVERIFY(filter->text().isEmpty());
+    }
+
+    // A target the daemon has not listed yet is shown once it is; one asked for before is not.
+    void revealWaitsForWhatIsNotListedYet() {
+        SidebarRepositoryList list;
+        QSignalSpy ready(&list, &SidebarRepositoryList::revealReady);
+        list.setRepositories({repository("/repo")});
+        list.reveal({}, "s-late");
+        QCOMPARE(ready.size(), 0);
+        QVERIFY(!list.revealedWidget());
+        auto later = repository("/repo");
+        later.conversations.append(conversation("c-late", "s-late", "Late"));
+        list.setRepositories({later});
+        QCOMPARE(ready.size(), 1);
+        QVERIFY(list.revealedWidget());
+        // Shown once: a later change of the list does not scroll the sidebar again.
+        list.setRepositories({repository("/repo", 1)});
+        list.setRepositories({later});
+        QCOMPARE(ready.size(), 1);
+    }
+
     // A team's fold belongs to its repository: another repository's team with the same id keeps
     // its own. A team that left a repository forgets its fold; a repository whose teams have not
     // arrived yet keeps them.
@@ -547,9 +633,9 @@ class SidebarTeamsTest final : public QObject {
         const TeamSettingsMenu settings(menu, nullptr, team("7", 2));
         QCOMPARE(texts(menu),
                  (QStringList{"Open team", "Add member…", "—", "New team…", "Merge tasks myself",
-                              "Pause automatic turns", "Automatic turns…", "Review…", "Context…", "Repository…",
-                              "Change provider…", "Add a second reviewer…", "Content language", "—",
-                              "Delete team…"}));
+                              "Pause automatic turns", "Automatic turns…", "Review…", "Context…",
+                              "Repository…", "Change provider…", "Add a second reviewer…",
+                              "Content language", "—", "Delete team…"}));
         QMenu page;
         const TeamSettingsMenu same(page, nullptr, team("7", 2));
         QCOMPARE(texts(page), texts(menu).mid(3));
@@ -784,6 +870,55 @@ class SidebarTeamsTest final : public QObject {
             QCOMPARE(grouped.value(TeamDirectory::normalizedRepository(repository)),
                      teams.sidebarTeams(repository));
         QVERIFY(grouped.value(TeamDirectory::normalizedRepository("/execution/other")).isEmpty());
+    }
+
+    // T-12 (ADR 0144): a Linux machine's paths stay as its daemon names them, even where This
+    // Mac has a link of that name, and its drafts are apart from those of the same team id here.
+    void aMachinesTeamsNeverReadThisMac() {
+        QTemporaryDir folder;
+        QVERIFY(QDir().mkpath(folder.filePath("real")));
+        const QString link = folder.filePath("link");
+        if (!QFile::link(folder.filePath("real"), link))
+            QSKIP("Links are not available here.");
+        FakeDaemon daemon;
+        auto linked = team("7", 1);
+        linked.insert("repository", link);
+        daemon.answers.insert("team.list", {{"ok", true}, {"teams", QJsonArray{linked}}});
+        TeamDirectory here;
+        QCOMPARE(here.decisionDraftsKey("7"), QStringLiteral("teams/decisionAnswers/7"));
+        QCOMPARE(here.repositoryKey(link), TeamDirectory::normalizedRepository(link));
+        TeamDirectory machine;
+        machine.setMachine("SHA256:a/b", "build-box");
+        QCOMPARE(machine.decisionDraftsKey("7"),
+                 QStringLiteral("teams/decisionAnswers/SHA256%3Aa%2Fb/7"));
+        machine.setTransport(daemon.transport());
+        QVERIFY(machine.isReadOnly());
+        QCOMPARE(machine.unavailableReason(), QStringLiteral("build-box is not connected."));
+        machine.setAvailable(true);
+        QVERIFY(!machine.isReadOnly() && machine.unavailableReason().isEmpty());
+        QCOMPARE(machine.teams(link + "/").size(), 1);
+        QCOMPARE(machine.sidebarTeamsByRepository().keys(), QStringList{link});
+        QVERIFY(machine.teams(folder.filePath("real")).isEmpty());
+        // Its daemon answers without teams/1.
+        machine.setAvailable(false);
+        QCOMPARE(machine.unavailableReason(),
+                 QStringLiteral("Update FaifoEngine on this machine."));
+    }
+
+    void aMachineWithoutTeamsSaysWhyInTheAddMenu() {
+        SidebarRepositoryList list;
+        list.setTeamsAvailable(false, false, "Update FaifoEngine on this machine.");
+        list.setRepositories({repository("/repo")});
+        list.show();
+        QTimer::singleShot(0, &list, [] {
+            auto* menu = qobject_cast<QMenu*>(QApplication::activePopupWidget());
+            QVERIFY(menu);
+            auto* add = menu->findChild<QAction*>("newTeamAction");
+            QVERIFY(add && !add->isEnabled());
+            QCOMPARE(reason(add), QStringLiteral("Update FaifoEngine on this machine."));
+            QTest::keyClick(menu, Qt::Key_Escape);
+        });
+        list.findChild<QAbstractButton*>("productNewConversationButton")->click();
     }
 
     void theDirectoryFollowsTheDaemon() {

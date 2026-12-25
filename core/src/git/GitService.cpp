@@ -1,6 +1,6 @@
 #include "git/GitService.h"
 
-#include "git/GitCommand.h"
+#include "git/GitInspectionCommand.h"
 #include "git/GitParser.h"
 
 #include <QDir>
@@ -75,6 +75,11 @@ GitService::GitService(QObject* parent)
     snapshot_.gitMissing = !isAvailable();
     refreshTimer_->setSingleShot(true);
     connect(refreshTimer_, &QTimer::timeout, this, &GitService::refresh);
+    changeStatusRetryTimer_->setSingleShot(true);
+    connect(changeStatusRetryTimer_, &QTimer::timeout, this, &GitService::refresh);
+    changeStatusBudgetTimer_->setSingleShot(true);
+    changeStatusBudgetTimer_->setTimerType(Qt::PreciseTimer);
+    connect(changeStatusBudgetTimer_, &QTimer::timeout, this, &GitService::giveUpOnChangeStatus);
     const auto gitStateChanged = [this] {
         watchGitState(); // A replaced file drops out of the watch list.
         scheduleRefresh(300);
@@ -132,6 +137,7 @@ void GitService::setWorkspacePath(const QString& path) {
     ++refreshGeneration_;
     refreshCommands_ = 0;
     refreshAgain_ = false;
+    changeStatusSettled(changeGeneration_);
     emit snapshotChanged(snapshot_);
     if (generation != workspaceGeneration_) {
         return;
@@ -224,23 +230,26 @@ void GitService::refresh() {
     const QString root = repositoryRoot_;
     const quint64 workspaceGeneration = workspaceGeneration_;
     const quint64 refreshGeneration = ++refreshGeneration_;
+    const quint64 change = changeGeneration_;
     const auto repository = repositoryArguments();
     runGit(repository + QStringList{QStringLiteral("status"), QStringLiteral("--porcelain=v2"),
                                     QStringLiteral("-z"), QStringLiteral("--branch"),
                                     QStringLiteral("--untracked-files=all")},
            root,
-           [this, root, workspaceGeneration,
-            refreshGeneration](const int exitCode, const QByteArray& output,
-                               const QByteArray& error, const bool completedNormally) {
+           [this, root, workspaceGeneration, refreshGeneration,
+            change](const int exitCode, const QByteArray& output, const QByteArray& error,
+                    const bool completedNormally) {
                if (workspaceGeneration != workspaceGeneration_ ||
                    refreshGeneration != refreshGeneration_) {
                    return;
                }
                refreshCommandFinished();
                if (!completedNormally || exitCode != 0) {
+                   changeStatusFailed(change);
                    emit errorOccurred(QString::fromUtf8(error).trimmed());
                    return;
                }
+               changeStatusSettled(change);
                snapshot_ = git_parser::parseStatus(output, root, !runner_);
                emit snapshotChanged(snapshot_);
            });
@@ -402,8 +411,8 @@ void GitService::runGit(const QStringList& arguments, const QString& workingDire
         return;
     }
 
-    startGitCommand(this, gitExecutable_, arguments, workingDirectory, timeoutMilliseconds,
-                    std::move(callback));
+    startGitInspection(this, gitExecutable_, arguments, workingDirectory, timeoutMilliseconds,
+                       std::move(callback));
 }
 
 void GitService::watchGitState() {

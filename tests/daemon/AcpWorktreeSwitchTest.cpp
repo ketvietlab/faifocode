@@ -10,6 +10,7 @@
 #include "runtime/SessionHost.h"
 #include "storage/LocalJournal.h"
 
+#include "RetiredProviders.h"
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -107,7 +108,11 @@ class AcpWorktreeSwitchTest final : public QObject {
     Q_OBJECT
 
   private slots:
-    void initTestCase() { QStandardPaths::setTestModeEnabled(true); }
+    void initTestCase() {
+        QStandardPaths::setTestModeEnabled(true);
+        // Cursor is retired; this covers the code that stays.
+        faifocode::retired_providers::list().clear();
+    }
 
     // The move is accepted between turns. The next turn opens a new Cursor session in the new
     // worktree, told where the transcript is, and never loads the session it left, which the

@@ -53,8 +53,10 @@ Item {
     // guide holds the message, which sends once the provider is set up.
     readonly property var providerSetup: ((agentHost.providerRuntime || {}).setups || {})[selectedProvider] || null
     readonly property bool providerBlocked: !!providerSetup && providerSetup.blocking === true
-    // Copilot and Antigravity run only with the permission modes their daemon adapter lists.
-    readonly property bool copilotUnavailable: (selectedProvider === "copilot" || selectedProvider === "antigravity")
+    // The selected agent is no longer offered: its conversation reads but takes no message.
+    readonly property string retiredNotice: (agentHost.retiredProviders || {})[selectedProvider] || ""
+    // Some agents run only with the permission modes their daemon adapter lists.
+    readonly property bool copilotUnavailable: (selectedProvider === "copilot" || selectedProvider === "antigravity" || selectedProvider === "grok")
         && !agentHost.sessionRunning && !providerSetup
         && !agentHost.models.some(function(model) {
             return model.provider === selectedProvider && !model.hidden
@@ -68,6 +70,18 @@ Item {
     // sent. Switching conversation or editing the draft lets it go; switching provider keeps
     // the draft unsent.
     property var heldMessage: null
+    // The provider a composer guide is checking. A check that clears the guide takes its card
+    // away, so the answer for Claude, which only a turn can confirm, is said here.
+    property string composerCheck: ""
+    Connections {
+        target: agentHost
+        function onProviderChecked(ok, error) {
+            const provider = root.composerCheck
+            root.composerCheck = ""
+            if (ok && provider === "claude" && root.providerReady(provider))
+                workspaceToast.show("Checked. Claude confirms the sign-in when it runs your next message.")
+        }
+    }
     function showProviderSetup() {
         const hidden = Object.assign({}, hiddenSetups)
         delete hidden[selectedProvider]
@@ -313,7 +327,7 @@ Item {
             if (preferred && candidate.provider === preferred) return candidate
             if (!anyMatch) anyMatch = candidate
         }
-        return preferred === "copilot" || preferred === "antigravity" ? null : anyMatch
+        return preferred === "copilot" || preferred === "antigravity" || preferred === "grok" ? null : anyMatch
     }
 
     // ADR 0114 T-2: the agent the team moves this member to (team.provider.set). It takes
@@ -377,10 +391,13 @@ Item {
         if (provider === "cursor") return "Cursor"
         if (provider === "copilot") return "GitHub Copilot"
         if (provider === "antigravity") return "Google Antigravity"
+        if (provider === "grok") return "Grok Build"
         return "Codex"
     }
     function composerModelText() {
         const provider = providerTitle(root.selectedProvider)
+        // A retired agent runs no model; the label must not keep another agent's.
+        if (root.retiredNotice !== "") return provider
         let name = root.modelLabel || root.selectedModel || "Default"
         const prefix = new RegExp("^" + provider + "\\s+", "i")
         name = name.replace(prefix, "")
@@ -390,6 +407,7 @@ Item {
     }
     function composerModelTooltip() {
         const provider = providerTitle(root.selectedProvider)
+        if (root.retiredNotice !== "") return provider
         let name = root.modelLabel || root.selectedModel || "Default"
         const prefix = new RegExp("^" + provider + "\\s+", "i")
         name = name.replace(prefix, "")
@@ -1606,6 +1624,10 @@ Item {
             root.applySlashCommand(root.visibleSlashCommands[0])
             return
         }
+        if (root.retiredNotice !== "") {
+            workspaceToast.show("Choose another agent first. Your message is kept.")
+            return
+        }
         if (root.providerBlocked) {
             // The draft stays in the composer and sends once the provider is set up.
             root.heldMessage = {provider: root.selectedProvider, scope: root.draftScope, text: prompt.text}
@@ -1888,6 +1910,17 @@ Item {
                     Layout.preferredWidth: Math.min(parent.width - FaifoTheme.px(40, FaifoTheme.zoom), root.conversationColumnWidth)
                     Layout.preferredHeight: implicitHeight
                     Layout.bottomMargin: visible ? FaifoTheme.px(6, FaifoTheme.zoom) : 0
+                }
+
+                Kit.FaifoBanner {
+                    objectName: "composerRetiredProvider"
+                    visible: root.retiredNotice !== "" && !agentHost.transcriptOnly
+                    title: root.providerTitle(root.selectedProvider) + " is retired"
+                    message: root.retiredNotice
+                    tone: Kit.FaifoTheme.BannerTone.Warning
+                    Layout.alignment: Qt.AlignHCenter
+                    Layout.preferredWidth: Math.min(parent.width - FaifoTheme.px(40, FaifoTheme.zoom), root.conversationColumnWidth)
+                    Layout.bottomMargin: visible ? FaifoTheme.px(8, FaifoTheme.zoom) : 0
                 }
 
                 Loader {

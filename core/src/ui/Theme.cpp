@@ -41,6 +41,14 @@ QString tokenColor(const QString& name, const faifo::Theme theme) {
     return color.name(QColor::HexRgb).toUpper();
 }
 
+} // namespace
+
+QString kitColor(const char* token, const bool dark) {
+    return tokenColor(QString::fromLatin1(token), dark ? faifo::Theme::Dark : faifo::Theme::Light);
+}
+
+namespace {
+
 // The palette of a theme, from Két DS tokens (faifo::Tokens) and the kit's syntax recipe;
 // the roles keep their names so the widgets that read them do not change.
 ThemePalette paletteFor(const faifo::Theme theme) {

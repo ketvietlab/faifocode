@@ -1,6 +1,7 @@
 #include "git/GitRevisionContent.h"
 
-#include "git/GitProcessEnvironment.h"
+#include "core/GitInspection.h"
+#include "git/GitInspectionCommand.h"
 
 #include <QFile>
 #include <QFileInfo>
@@ -114,17 +115,20 @@ void GitRevisionContent::load(const QString& path, GitDiffMode mode) {
                 } else if (status == QProcess::NormalExit && exitCode == 0) {
                     emit ready(QString::fromUtf8(process->readAllStandardOutput()), {});
                 } else {
-                    const auto error = QString::fromUtf8(process->readAllStandardError()).trimmed();
+                    const auto error =
+                        QString::fromUtf8(gitInspectionError(process->readAllStandardError()))
+                            .trimmed();
                     emit ready({}, error.isEmpty() ? tr("Unable to read the staged file.") : error);
                 }
             });
     // Git resolves :./path relative to the working directory, including linked worktrees.
     const QFileInfo file(path);
     process->setWorkingDirectory(file.absolutePath());
-    process->setProcessEnvironment(gitProcessEnvironment());
+    process->setProcessEnvironment(gitInspectionEnvironment());
     timeout->start(10000);
     process->start(QStringLiteral("git"),
-                   {QStringLiteral("show"), QStringLiteral(":./") + file.fileName()});
+                   git_inspection::command(
+                       {QStringLiteral("show"), QStringLiteral(":./") + file.fileName()}, {}));
 }
 
 } // namespace faifocode

@@ -32,7 +32,7 @@ namespace rules {
 [[nodiscard]] inline bool knownProvider(const QString& provider) {
     return provider == QStringLiteral("codex") || provider == QStringLiteral("claude") ||
            provider == QStringLiteral("cursor") || provider == QStringLiteral("copilot") ||
-           provider == QStringLiteral("antigravity");
+           provider == QStringLiteral("antigravity") || provider == QStringLiteral("grok");
 }
 
 // A new team: exactly one leader, up to three reviewers (T-23), one to ten developers, all distinct
@@ -64,7 +64,8 @@ inline constexpr qsizetype maximumMentionTitleCharacters = 80;
 // A branch a team names (its integration branch): empty for none, or a name git accepts
 // (`git check-ref-format --branch`) that cannot be read as an option.
 [[nodiscard]] std::optional<TeamError> validBranch(const QString& branch);
-// A team's automatic-turn budget: a whole number from minimumTurnBudget to maximumTurnBudget.
+// A team's automatic-turn budget: a whole number from minimumTurnBudget to maximumTurnBudget, or
+// unlimitedTurnBudget.
 // Sets `budget` when it is one.
 [[nodiscard]] std::optional<TeamError> validTurnBudget(const QJsonValue& value, int* budget);
 // T-40: a team's review rounds (1 or 2) and review place ("board" or "pull_request").

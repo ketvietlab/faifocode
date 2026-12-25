@@ -94,11 +94,9 @@ void AcpAdapter::startTurn(const QJsonObject& params, Callback callback,
         agentInstructions_.insert(sessionId,
                                   params.value(QStringLiteral("agentInstructions")).toString());
     }
-    const bool verifiedCleanup = params.value("verifiedCleanup").toBool();
     ensureAcpSession(
         sessionId, cwd, params.value(QStringLiteral("resume")).toString(),
-        params.value(QStringLiteral("model")).toString(),
-        verifiedCleanup || params.value("desktopRetry").toBool(), verifiedCleanup,
+        params.value(QStringLiteral("model")).toString(), params.value("desktopRetry").toBool(),
         [this, params, callback = std::move(callback), sessionId,
          beforeDispatch = std::move(beforeDispatch)](const QJsonObject& result,
                                                      const QString& error) {

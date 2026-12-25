@@ -2,6 +2,12 @@
 
 Status: accepted.
 
+See also the proposed [agent tool downloads](2026-12-25-agent-tool-downloads.md). Releases
+would install their own copies of the agent tools; they would still not change a user's
+installed CLIs, but would run a downloaded Agent SDK and Claude Code pair named by the
+release. The dev updater would leave those copies alone and skip an agent with downloads
+enabled.
+
 ## Problem
 
 A dev build is tested against the provider CLIs as they ship. Codex CLI, the ACP CLIs
@@ -22,6 +28,11 @@ user's installed CLIs, nor run an SDK the release was not built with.
    refuses a production daemon that reports `true`, and any daemon whose value differs
    from its build's configuration. `FAIFOCODE_DISABLE_AGENT_UPDATES=1` turns them off on
    a dev machine.
+   No public build contains it: released packages are built with
+   `FAIFOCODE_PRODUCTION_RELEASE=ON`, and a source build that sets no relay uses the staging
+   relay; both resolve to `OFF` (ctest `faifocode_agent_updates_policy_tests`). Elsewhere
+   FaifoCode installs and updates nothing: it shows commands that name the tested release
+   ([0015](0015-provider-cli-versioning.md)).
 2. **The daemon updates, between turns.** Two minutes after start, then every six hours,
    the daemon checks each CLI it found by itself (an explicit `--codex`, `--cursor` or
    `--copilot` path is the user's choice and is left alone):

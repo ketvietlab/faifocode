@@ -43,6 +43,9 @@ class AgentUpdater final : public QObject {
         std::function<QString()> executable;
         // When set, the CLI updates itself with these arguments.
         QStringList selfUpdateArguments{};
+        // Used instead of `executable` when finding the CLI takes running it; an empty path
+        // skips the CLI.
+        std::function<void(std::function<void(const QString&)>)> resolve{};
     };
 
     struct Options final {
@@ -91,6 +94,7 @@ class AgentUpdater final : public QObject {
     void runNextStep();
     void finishPass();
     void updateCli(const Cli& cli, const Next& next);
+    void updateExecutable(const Cli& cli, const QString& executable, const Next& next);
     void updateNpmCli(const Cli& cli, const QString& prefix, const Next& next);
     void updateSidecar(const Next& next);
     void installSidecar(const QString& npm, const QProcessEnvironment& environment,

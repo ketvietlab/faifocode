@@ -19,6 +19,7 @@ Place code according to which edition needs it:
 | FaifoComputer: macOS screen capture, accessibility and input for agents (ADR 0030) | `apps/computer` | Pro; a separately signed Swift app nested in `Contents/Helpers`, never linked |
 | Computer use settings, conversation tokens and MCP launch for providers | `modules/computer` | Pro; Qt Core only |
 | Tool lookup (node, npm, Git) and starting npm-installed CLIs, with Windows `.cmd` shims resolved to `node <script>`; the environment for child processes started on worker threads | `modules/tools` | Pro; Qt Core only |
+| Microsoft Store updates of the Windows package: the Store API, the relaunch helper and the shared choices | `modules/store` | Pro; Qt Core only |
 
 These stay outside this repository and are proprietary:
 

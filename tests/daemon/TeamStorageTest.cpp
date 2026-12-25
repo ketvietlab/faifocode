@@ -16,6 +16,7 @@
 #include <QElapsedTimer>
 #include <QFile>
 #include <QJsonArray>
+#include <QJsonDocument>
 #include <QProcess>
 #include <QScopeGuard>
 #include <QSignalSpy>
@@ -27,7 +28,10 @@
 #include <QThreadPool>
 #include <QTimer>
 
+#include <algorithm>
+#include <ctime>
 #include <memory>
+#include <utility>
 
 using namespace faifocode::daemon;
 using namespace team_test;
@@ -76,10 +80,6 @@ class TeamStorageTest final : public QObject {
             QVERIFY(teams_->assignTask(team_, id, "dev1", "lead").ok());
             QVERIFY(teams_->moveTask(team_, id, state::inProgress, "dev1").ok());
             QVERIFY(QDir().mkpath(get(id).worktree));
-            auto& conversation = host_.conversations["dev1"];
-            const auto previous = std::exchange(conversation.worktree, get(id).worktree);
-            teams_->noteCleanupExecutionContext("dev1", get(id).worktree);
-            conversation.worktree = previous;
             QVERIFY(write(get(id).worktree + "/file.txt", QByteArray(8192, 'x')));
             if (done)
                 QVERIFY(teams_
@@ -106,6 +106,55 @@ class TeamStorageTest final : public QObject {
                   .baseBranch = taskScope(team(), task).integrationBranch,
                   .url = url,
                   .repositoryId = host_.completionRepository(team(), task).value_or(QString{})});
+    }
+    // dev1's task, reviewed and merged at its accepted head; its worktree is still on disk.
+    QString mergedTask(const QString& title, const int number) {
+        const QString id = taskWithWorktree(title, false);
+        const QString url = QStringLiteral("https://github.com/o/r/pull/%1").arg(number);
+        [&] {
+            QVERIFY(teams_->updateTask(team_, id, {{"pull_request", url}}, "lead").ok());
+            QVERIFY(teams_->moveTask(team_, id, state::inReview, "dev1").ok());
+            accept(id);
+            merged(id, url);
+            teams_->checkPullRequests(team_);
+            QCOMPARE(get(id).state, state::done);
+        }();
+        return id;
+    }
+    // The leader's team_task_cleanup: its answer once it is there, or {error}.
+    std::shared_ptr<QJsonObject> askCleanup(const QStringList& ids,
+                                            const QString& actor = QStringLiteral("lead")) {
+        auto answer = std::make_shared<QJsonObject>();
+        teams_->cleanupMerged(
+            team_, ids, ids.isEmpty(), actor,
+            [answer](const std::optional<TeamError>& error, const QJsonObject& cleanup) {
+                *answer = error ? QJsonObject{{"error", error->code}} : cleanup;
+            });
+        return answer;
+    }
+    QJsonObject cleanMerged(const QStringList& ids = {}) {
+        const auto answer = askCleanup(ids);
+        (void)QTest::qWaitFor([&] { return !answer->isEmpty(); }, 10000);
+        return *answer;
+    }
+    static QString reasonFor(const QJsonObject& cleanup, const QString& list, const QString& id,
+                             const QString& key = QStringLiteral("reason")) {
+        for (const QJsonValue& row : cleanup.value(list).toArray())
+            if (row.toObject().value("task_id").toString() == id)
+                return row.toObject().value(key).toString();
+        return {};
+    }
+    QString recordState(const QString& id) {
+        return get(id).mergedWorktreeCleanup.value("state").toString();
+    }
+    void restart() {
+        teams_.reset();
+        teams_ = std::make_unique<TeamCoordinator>(journal_.get(), &host_);
+        teams_->setQuietPeriod(60 * 60 * 1000);
+        teams_->setPullRequestPeriod(60 * 60 * 1000, 0);
+        teams_->load();
+        for (int pass = 0; pass < 5; ++pass)
+            QCoreApplication::processEvents();
     }
     const Team& team() { return *teams_->team(team_); }
     const Task& get(const QString& id) { return *team().task(id); }
@@ -394,14 +443,17 @@ class TeamStorageTest final : public QObject {
         QCOMPARE(again.value("run"), started.value("run"));
         QCOMPARE(again.value("active").toArray().size(), 3);
 
+        QVERIFY(teams_->removalsOpen());
         host_.answer();
         QCOMPARE(host_.removals.size(), 2);
         QCOMPARE(host_.removals.last().second, get(second).worktree);
+        QVERIFY(teams_->removalsOpen());
         QVERIFY(get(first).worktree.isEmpty());
         QCOMPARE(stateOf(teams_->cleanupJson(team_), second), QStringLiteral("removing"));
         host_.answer();
         host_.answer();
         QCOMPARE(host_.removals.size(), 3);
+        QVERIFY(!teams_->removalsOpen());
         const QJsonObject done = teams_->cleanupJson(team_);
         QVERIFY(done.value("active").toArray().isEmpty());
         const QJsonObject last = done.value("last").toObject();
@@ -600,6 +652,7 @@ class TeamStorageTest final : public QObject {
         active.setWorkingDirectory(nested);
         active.start("sleep", {"30"});
         QVERIFY(active.waitForStarted());
+        const qint64 holderPid = active.processId();
         refused = team_git::removeWorktree(main, worktree);
         QVERIFY(QFile::remove(worktree + "/ignored.txt"));
         reasons = refusals();
@@ -608,6 +661,9 @@ class TeamStorageTest final : public QObject {
         QVERIFY(active.waitForFinished());
         QVERIFY2(refused.contains("working directory"), qPrintable(refused));
         QVERIFY2(reasons.at(1).contains("working directory"), qPrintable(reasons.at(1)));
+        const QString holder = QString("sleep (PID %1)").arg(holderPid);
+        QVERIFY2(refused.contains(holder), qPrintable(refused));
+        QVERIFY2(reasons.at(1).contains(holder), qPrintable(reasons.at(1)));
         QVERIFY(QDir(nested).exists());
 #endif
         QVERIFY(git(main, {"worktree", "lock", worktree}) != "<failed>");
@@ -1150,229 +1206,284 @@ exec "$FAIFO_TEST_REAL_GIT" "$@"
         QVERIFY(reply.value("worktrees").isObject());
     }
 
-    // ADR 0140: a task's worktree stays while its pull request is open and under review, the
-    // reviewer is pointed at that same worktree, and the daemon removes it once the pull
-    // request is merged, through the cleanup run and its checks.
-    void theWorktreeStaysThroughReviewAndGoesOnMerge() {
+    // ADR 0140: a task's worktree stays while its pull request is open and under review, where the
+    // reviewer is pointed at it, and after the merge until the leader cleans up.
+    void theWorktreeStaysUntilTheLeaderCleansUp() {
         const QString id = taskWithWorktree("Cart", false);
         const QString path = get(id).worktree;
         const QString url = QStringLiteral("https://github.com/o/r/pull/7");
         QVERIFY(teams_->updateTask(team_, id, {{"pull_request", url}}, "lead").ok());
         QVERIFY(teams_->moveTask(team_, id, state::inReview, "dev1").ok());
         QCOMPARE(host_.pointed.value("rev"), path);
-        teams_->checkPullRequests(team_);
-        QCoreApplication::processEvents();
-        QCOMPARE(get(id).state, state::inReview);
-        QVERIFY(host_.removals.isEmpty());
-        QVERIFY(QFileInfo(path).isDir());
-
         accept(id);
         merged(id, url);
         teams_->checkPullRequests(team_);
         QCOMPARE(get(id).state, state::done);
-        QTRY_VERIFY(get(id).worktree.isEmpty());
+        for (int pass = 0; pass < 5; ++pass)
+            QCoreApplication::processEvents();
+        teams_->checkPullRequests(team_);
+        restart();
+        QVERIFY(host_.removals.isEmpty());
+        QCOMPARE(recordState(id), QStringLiteral("ready"));
+        QCOMPARE(teams_->agentStatus(team(), 0, 15).value("merged_worktrees_on_disk").toArray(),
+                 QJsonArray{id});
+
+        for (const QString& other : {"dev1", "rev", "user", "daemon", ""})
+            QCOMPARE(askCleanup({id}, other)->value("error"), QJsonValue("role_forbidden"));
+        QVERIFY(host_.removals.isEmpty());
+
+        const QJsonObject answer = cleanMerged({id});
+        QCOMPARE(tasksOf(answer.value("removed").toArray()), QStringList{id});
         QCOMPARE(host_.removals.size(), 1);
         QCOMPARE(host_.removals.first(), std::pair(team().repository, path));
         QVERIFY(!QFileInfo(path).exists());
-        const HistoryEntry* removed = nullptr;
-        for (const HistoryEntry& entry : get(id).history)
-            if (entry.kind == "worktree_removed")
-                removed = &entry;
-        QVERIFY(removed);
-        QCOMPARE(removed->actor, QStringLiteral("daemon"));
-        QVERIFY2(removed->text.startsWith("FaifoCode removed the worktree"),
-                 qPrintable(removed->text));
-        QTRY_COMPARE(
-            teams_->cleanupJson(team_).value("last").toObject().value("removed").toArray().size(),
-            1);
-    }
-
-    // ADR 0140: a merged task whose worktree still has a turn running in it waits; the next
-    // pull request check removes it once the conversation is idle.
-    void aMergedWorktreeWaitsForItsTurnToEnd() {
-        const QString id = taskWithWorktree("Cart", false);
-        const QString path = get(id).worktree;
-        const QString url = QStringLiteral("https://github.com/o/r/pull/8");
-        QVERIFY(teams_->updateTask(team_, id, {{"pull_request", url}}, "lead").ok());
-        QVERIFY(teams_->moveTask(team_, id, state::inReview, "dev1").ok());
-        accept(id);
-        host_.runningIn.insert(path, QStringLiteral("“rev” is running a turn"));
-        merged(id, url);
-        teams_->checkPullRequests(team_);
-        QCOMPARE(get(id).state, state::done);
-        for (int i = 0; i < 5; ++i)
-            QCoreApplication::processEvents();
-        QVERIFY(host_.removals.isEmpty());
-        QCOMPARE(get(id).worktree, path);
-
-        host_.runningIn.clear();
-        teams_->checkPullRequests(team_);
-        QTRY_VERIFY(get(id).worktree.isEmpty());
+        QVERIFY(get(id).worktree.isEmpty());
+        QCOMPARE(recordState(id), QStringLiteral("removed"));
+        QCOMPARE(get(id).mergedWorktreeCleanup.value("by"), QJsonValue("lead"));
+        QVERIFY(!get(id).mergedWorktreeCleanup.value("at").toString().isEmpty());
+        const HistoryEntry& removed = get(id).history.constLast();
+        QCOMPARE(removed.kind, QStringLiteral("worktree_removed"));
+        QCOMPARE(removed.actor, QStringLiteral("lead"));
+        QVERIFY2(removed.text.startsWith("The leader removed the worktree"),
+                 qPrintable(removed.text));
+        QVERIFY(!teams_->agentStatus(team(), 0, 15).contains("merged_worktrees_on_disk"));
+        // Asked once more, it says the same and removes nothing.
+        QCOMPARE(tasksOf(cleanMerged({id}).value("removed").toArray()), QStringList{id});
         QCOMPARE(host_.removals.size(), 1);
     }
 
-    void aVerifiedMergeRestartsWhileItsCleanupAgentIsPending() {
-        const QString id = taskWithWorktree("Cart", false);
+    // A check refuses as often as it is asked, without a limit and without writing the same
+    // answer again; the call after the reason is gone removes the worktree.
+    void aKeptWorktreeIsCheckedAgainAtEveryCall() {
+        const QString id = mergedTask("Cart", 8);
         const QString path = get(id).worktree;
-        const QString url = QStringLiteral("https://github.com/o/r/pull/37");
-        QVERIFY(teams_->updateTask(team_, id, {{"pull_request", url}}, "lead").ok());
-        QVERIFY(teams_->moveTask(team_, id, state::inReview, "dev1").ok());
-        accept(id);
-        TeamHostPort::CleanupAgentAnswer late;
-        host_.cleanupAgent = [&late](const QString&, const QJsonObject&,
-                                     TeamHostPort::CleanupAgentAnswer done) {
-            late = std::move(done);
-        };
-        merged(id, url);
-        teams_->checkPullRequests(team_);
-        QTRY_VERIFY(late);
-        QCOMPARE(host_.cleanupAgentCalls.size(), 1);
-        QCOMPARE(host_.cleanupAgentCalls.first().second.value("path").toString(), path);
+        host_.runningIn.insert(path, QStringLiteral("“rev” is running a turn"));
+        QJsonObject answer = cleanMerged({id});
+        QVERIFY(reasonFor(answer, "kept", id).contains("“rev” is running a turn"));
+        QVERIFY(reasonFor(answer, "kept", id, "next").contains("again"));
+        QCOMPARE(recordState(id), QStringLiteral("kept"));
+        QCOMPARE(get(id).mergedWorktreeCleanup.value("by"), QJsonValue("lead"));
+        const qint64 revision = team().revision;
+        for (int call = 0; call < 6; ++call)
+            QVERIFY(!reasonFor(cleanMerged(), "kept", id).isEmpty());
+        QCOMPARE(team().revision, revision);
         QVERIFY(host_.removals.isEmpty());
-        teams_->checkPullRequests(team_);
-        QCOMPARE(host_.cleanupAgentCalls.size(), 1);
+        restart();
+        QVERIFY(host_.removals.isEmpty());
 
-        teams_.reset();
-        host_.cleanupAgent = {};
-        teams_ = std::make_unique<TeamCoordinator>(journal_.get(), &host_);
-        teams_->setQuietPeriod(60 * 60 * 1000);
-        teams_->setPullRequestPeriod(60 * 60 * 1000, 0);
-        teams_->load();
-        late("completed", {});
-        QTRY_COMPARE(host_.removals.size(), 1);
-        QCOMPARE(host_.cleanupAgentCalls.size(), 2);
-        QCOMPARE(host_.cleanupAgentCalls.first().first, host_.cleanupAgentCalls.last().first);
-        QCOMPARE(get(id).mergedWorktreeCleanup.value("state").toString(),
-                 QStringLiteral("removed"));
-        QVERIFY(!QFileInfo(path).exists());
+        host_.runningIn.clear();
+        QCOMPARE(tasksOf(cleanMerged().value("removed").toArray()), QStringList{id});
+        QCOMPARE(host_.removals.size(), 1);
     }
 
-    void onlyTheExactVerifiedMergeQueuesCleanup_data() {
+    void aKeptWorktreeSaysWhatToDoNext_data() {
+        QTest::addColumn<QString>("error");
+        QTest::addColumn<QString>("next");
+        QTest::newRow("process") << "A process is using this worktree as its working directory: "
+                                    "ssh (PID 41)."
+                                 << "to close it";
+        QTest::newRow("background-command")
+            << "“Cart” still runs 1 background command. In the worktree: node (PID 7)."
+            << "to close it";
+        QTest::newRow("job") << "The managed job “Build” (running) runs in the worktree. Remove it "
+                                "once it is idle."
+                             << "again once it has ended";
+        QTest::newRow("dirty") << "The worktree has uncommitted changes." << "commit and push";
+        QTest::newRow("slow-git") << "git worktree remove failed: Git did not answer in time."
+                                  << "Call team_task_cleanup again.";
+        QTest::newRow("unknown") << "Git has locked this worktree." << "Tell the user";
+    }
+
+    void aKeptWorktreeSaysWhatToDoNext() {
+        QFETCH(QString, error);
+        QFETCH(QString, next);
+        const QString id = mergedTask("Cart", 9);
+        host_.removalError = error;
+        const QJsonObject answer = cleanMerged({id});
+        QCOMPARE(reasonFor(answer, "kept", id), error);
+        const QString said = reasonFor(answer, "kept", id, "next");
+        QVERIFY2(said.contains(next), qPrintable(said));
+        QCOMPARE(recordState(id), QStringLiteral("kept"));
+        QCOMPARE(get(id).mergedWorktreeCleanup.value("reason"), QJsonValue(error));
+        QVERIFY(QFileInfo(get(id).worktree).isDir());
+    }
+
+    void onlyAVerifiedMergeIsCleaned_data() {
         QTest::addColumn<QString>("changed");
-        QTest::newRow("verified") << "none";
         QTest::newRow("wrong-repository") << "repository";
         QTest::newRow("wrong-base") << "base";
         QTest::newRow("wrong-head") << "head";
         QTest::newRow("closed-unmerged") << "closed";
+        QTest::newRow("closed-by-hand") << "hand";
+        QTest::newRow("unknown") << "unknown";
     }
 
-    void onlyTheExactVerifiedMergeQueuesCleanup() {
+    void onlyAVerifiedMergeIsCleaned() {
         QFETCH(QString, changed);
         QVERIFY(teams_->update(team_, {{"integration_branch", "develop"}}, "user").ok());
-        const QString id = taskWithWorktree("Cart", false);
+        const QString id = taskWithWorktree("Cart", changed == "hand");
         const QString path = get(id).worktree;
-        const QString url = QStringLiteral("https://github.com/o/r/pull/38");
-        QVERIFY(teams_->updateTask(team_, id, {{"pull_request", url}}, "lead").ok());
-        QVERIFY(teams_->moveTask(team_, id, state::inReview, "dev1").ok());
-        accept(id);
-        merged(id, url);
-        auto& fact = host_.pullRequests[url];
-        QCOMPARE(fact.baseBranch, QStringLiteral("develop"));
-        if (changed == "repository")
-            fact.repositoryId = QString(64, QLatin1Char('b'));
-        else if (changed == "base")
-            fact.baseBranch = "integration";
-        else if (changed == "head")
-            fact.headCommit = QString(40, QLatin1Char('1'));
-        else if (changed == "closed")
-            fact.state = "closed";
-        teams_->checkPullRequests(team_);
-        teams_->checkPullRequests(team_);
-        if (changed == "none") {
-            QCOMPARE(get(id).state, state::done);
-            QTRY_COMPARE(host_.removals.size(), 1);
-            QCOMPARE(host_.cleanupAgentCalls.size(), 1);
-        } else {
-            QCoreApplication::processEvents();
-            QVERIFY(get(id).state != state::done);
-            QVERIFY(host_.cleanupAgentCalls.isEmpty());
-            QVERIFY(QFileInfo(path).isDir());
-        }
-    }
-
-    void aVerifiedCleanupAgentHasBoundedRetries_data() {
-        QTest::addColumn<bool>("exhaust");
-        QTest::newRow("recover") << false;
-        QTest::newRow("exhausted") << true;
-    }
-
-    void aVerifiedCleanupAgentHasBoundedRetries() {
-        QFETCH(bool, exhaust);
-        const QString id = taskWithWorktree("Cart", false);
-        const QString path = get(id).worktree;
-        const QString url = QStringLiteral("https://github.com/o/r/pull/41");
-        QVERIFY(teams_->updateTask(team_, id, {{"pull_request", url}}, "lead").ok());
-        QVERIFY(teams_->moveTask(team_, id, state::inReview, "dev1").ok());
-        accept(id);
-        host_.cleanupAgent = [exhaust](const QString&, const QJsonObject& request,
-                                       TeamHostPort::CleanupAgentAnswer done) {
-            if (exhaust || request.value("attempt").toInt() == 1)
-                done("retry", "Model temporarily unavailable");
+        if (changed != "hand") {
+            const QString url = QStringLiteral("https://github.com/o/r/pull/38");
+            QVERIFY(teams_->updateTask(team_, id, {{"pull_request", url}}, "lead").ok());
+            QVERIFY(teams_->moveTask(team_, id, state::inReview, "dev1").ok());
+            accept(id);
+            merged(id, url);
+            auto& fact = host_.pullRequests[url];
+            QCOMPARE(fact.baseBranch, QStringLiteral("develop"));
+            if (changed == "repository")
+                fact.repositoryId = QString(64, QLatin1Char('b'));
+            else if (changed == "base")
+                fact.baseBranch = "integration";
+            else if (changed == "head")
+                fact.headCommit = QString(40, QLatin1Char('1'));
+            else if (changed == "closed")
+                fact.state = "closed";
             else
-                done("completed", {});
+                fact.state = {};
+            teams_->checkPullRequests(team_);
+            QVERIFY(get(id).state != state::done);
+        }
+        QVERIFY(get(id).mergedWorktreeCleanup.isEmpty());
+        const QJsonObject named = cleanMerged({id, "T-99"});
+        QVERIFY(!reasonFor(named, "refused", id).isEmpty());
+        QVERIFY(reasonFor(named, "refused", "T-99").contains("no task"));
+        QVERIFY(cleanMerged().value("refused").toArray().isEmpty());
+        QVERIFY(host_.removals.isEmpty());
+        QVERIFY(QFileInfo(path).isDir());
+    }
+
+    void aCallNamesTasksOrAsksForAll() {
+        const auto ask = [this](const QStringList& ids, const bool all) {
+            QString code;
+            teams_->cleanupMerged(team_, ids, all, "lead",
+                                  [&code](const std::optional<TeamError>& error,
+                                          const QJsonObject&) { code = error ? error->code : ""; });
+            return code;
         };
-        merged(id, url);
-        teams_->checkPullRequests(team_);
-        QTRY_COMPARE(host_.cleanupAgentCalls.size(), 1);
-        QVERIFY(get(id).mergedWorktreeCleanup.value("retry_at").toInteger() >
-                QDateTime::currentMSecsSinceEpoch());
-        const QString end = exhaust ? QStringLiteral("kept") : QStringLiteral("removed");
-        QTRY_COMPARE_WITH_TIMEOUT(get(id).mergedWorktreeCleanup.value("state").toString(), end,
-                                  24000);
-        QCOMPARE(host_.cleanupAgentCalls.size(), exhaust ? 3 : 2);
-        QVERIFY(host_.cleanupAgentCalls.first().first != host_.cleanupAgentCalls.last().first);
-        QCOMPARE(host_.removals.size(), exhaust ? 0 : 1);
-        QCOMPARE(QFileInfo(path).isDir(), exhaust);
-        if (exhaust)
-            QCOMPARE(get(id).mergedWorktreeCleanup.value("reason").toString(),
-                     QStringLiteral("Model temporarily unavailable"));
+        QCOMPARE(ask({}, false), QStringLiteral("invalid_payload"));
+        QCOMPARE(ask({"T-1"}, true), QStringLiteral("invalid_payload"));
+        QStringList many;
+        for (int number = 1; number <= 201; ++number)
+            many.append(QStringLiteral("T-%1").arg(number));
+        QCOMPARE(ask(many, false), QStringLiteral("invalid_payload"));
+        QVERIFY(ask({}, true).isEmpty());
     }
 
-    void verifiesLegacyMergeProofBeforeRecoveringCleanup() {
-        const QString id = taskWithWorktree("Cart", false);
+    // What a daemon before the leader's cleanup recorded is read, waits for the leader, and
+    // keeps nothing of the agent turn it was to have.
+    void recordsOfTheAgentCleanupContinue_data() {
+        QTest::addColumn<QJsonObject>("old");
+        QTest::addColumn<QString>("read");
+        const QJsonObject agent{{"owner", "dev1"},     {"generation", 1}, {"provider", "codex"},
+                                {"model", "gpt"},      {"attempt", 2},    {"git_attempt", 1},
+                                {"retry_at", 1234567}, {"state", "agent"}};
+        const auto as = [agent](const char* state, const char* reason) {
+            auto record = agent;
+            record.insert("state", state);
+            record.insert("reason", reason);
+            return record;
+        };
+        QTest::newRow("queued") << as("queued", "Model temporarily unavailable") << "ready";
+        QTest::newRow("agent") << agent << "ready";
+        QTest::newRow("ready") << as("ready", "A conversation move is pending.") << "ready";
+        QTest::newRow("removing") << as("removing", "") << "removing";
+        QTest::newRow("kept") << as("kept", "A process is using this worktree as its working "
+                                            "directory.")
+                              << "kept";
+    }
+
+    void recordsOfTheAgentCleanupContinue() {
+        QFETCH(QJsonObject, old);
+        QFETCH(QString, read);
+        const QString id = mergedTask("Cart", 37);
         const QString path = get(id).worktree;
-        const QString url = QStringLiteral("https://github.com/o/r/pull/39");
-        StoredSession owner;
-        owner.id = "dev1";
-        owner.generation = host_.conversations["dev1"].generation;
-        owner.adapter = "codex";
-        owner.worktreePath = path;
-        owner.state = "ready";
-        QVERIFY(journal_->upsertSession(owner));
-        QVERIFY(!journal_->appendTurnStart(owner, {{"text", "Work on Cart"}}, {}, nullptr, path)
-                     .isEmpty());
-        QVERIFY(journal_->appendEvent(owner.id, owner.generation, "turn.started", {}) > 0);
-        QVERIFY(teams_->updateTask(team_, id, {{"pull_request", url}}, "lead").ok());
-        QVERIFY(teams_->moveTask(team_, id, state::inReview, "dev1").ok());
-        accept(id);
-        host_.runningIn.insert(path, "is running");
-        host_.cleanupIdentities.insert(path, "old-registration|1");
-        merged(id, url);
-        teams_->checkPullRequests(team_);
-        QCOMPARE(get(id).state, state::done);
-
-        const Team before = team();
-        Team legacy = before;
-        legacy.task(id)->mergedWorktreeCleanup = {};
-        legacy.task(id)->cleanupExecutionContext = {};
-        QVERIFY(journal_->appendEvent(owner.id, owner.generation, "session.provider_changed",
-                                      {{"from", "codex"}, {"to", "claude"}}) > 0);
-        host_.conversations["dev1"].provider = "claude";
-        QVERIFY(
-            journal_->saveTeam(team_, before.revision, toJson(legacy), legacy.memberSessions()));
-        teams_.reset();
-        host_.runningIn.clear();
-        teams_ = std::make_unique<TeamCoordinator>(journal_.get(), &host_);
-        teams_->setQuietPeriod(60 * 60 * 1000);
-        teams_->setPullRequestPeriod(60 * 60 * 1000, 0);
-        teams_->load();
-        QTRY_COMPARE_WITH_TIMEOUT(host_.removals.size(), 1, 10000);
-        QCOMPARE(host_.cleanupAgentCalls.size(), 1);
-        QCOMPARE(host_.cleanupAgentCalls.first().second.value("provider"), QJsonValue("codex"));
-        QCOMPARE(get(id).mergedWorktreeCleanup.value("state"), QJsonValue("removed"));
+        Team stored = team();
+        for (auto key = old.constBegin(); key != old.constEnd(); ++key)
+            stored.task(id)->mergedWorktreeCleanup.insert(key.key(), key.value());
+        QJsonObject document = toJson(stored);
+        QVERIFY(journal_->saveTeam(team_, stored.revision, document, stored.memberSessions()));
+        restart();
+        QVERIFY(host_.removals.isEmpty());
+        QCOMPARE(recordState(id), read);
+        for (const auto key :
+             {"owner", "generation", "provider", "model", "attempt", "git_attempt", "retry_at"})
+            QVERIFY2(!get(id).mergedWorktreeCleanup.contains(key), key);
+        QCOMPARE(tasksOf(cleanMerged().value("removed").toArray()), QStringList{id});
+        QVERIFY(!QFileInfo::exists(path));
     }
 
-    void aRejectedRelocationKeepsTheVerifiedCheckout() {
+    // A task merged before the daemon kept a record gets one from its history, when that proves
+    // the merge and the folder is older than it.
+    void aMergeWithoutARecordIsReadFromHistory_data() {
+        QTest::addColumn<QString>("identity");
+        QTest::addColumn<bool>("cleaned");
+        QTest::newRow("same-checkout") << "registration|1" << true;
+        QTest::newRow("made-after-the-merge") << "registration|9999999999999" << false;
+        QTest::newRow("unknown-age") << "registration" << false;
+    }
+
+    void aMergeWithoutARecordIsReadFromHistory() {
+        QFETCH(QString, identity);
+        QFETCH(bool, cleaned);
+        const QString id = mergedTask("Cart", 39);
+        const QString path = get(id).worktree;
+        Team legacy = team();
+        legacy.task(id)->mergedWorktreeCleanup = {};
+        QVERIFY(
+            journal_->saveTeam(team_, legacy.revision, toJson(legacy), legacy.memberSessions()));
+        host_.cleanupIdentities.insert(path, identity);
+        restart();
+        QVERIFY(get(id).mergedWorktreeCleanup.isEmpty());
+        QCOMPARE(TeamCoordinator::mergedWorktreesLeft(team()), QStringList{id});
+        const QJsonObject answer = cleanMerged();
+        QCOMPARE(answer.value("removed").toArray().size(), cleaned ? 1 : 0);
+        QCOMPARE(answer.value("refused").toArray().size(), cleaned ? 0 : 1);
+        QCOMPARE(QFileInfo::exists(path), !cleaned);
+    }
+
+    // The leader is answered in time while Git still reads old merges; that call goes on, and
+    // another one meanwhile removes nothing twice.
+    void oldMergesAreReadWhileTheCallGoesOn() {
+        const QString id = mergedTask("Cart", 40);
+        const QString path = get(id).worktree;
+        Team legacy = team();
+        legacy.task(id)->mergedWorktreeCleanup = {};
+        QVERIFY(
+            journal_->saveTeam(team_, legacy.revision, toJson(legacy), legacy.memberSessions()));
+        host_.cleanupIdentities.insert(path, "registration|1");
+        restart();
+        host_.holdAnswers = true;
+        host_.gitReads = 0;
+        teams_->setMergedCleanupWait(50);
+        const QJsonObject late = cleanMerged();
+        QCOMPARE(tasksOf(late.value("pending").toArray()), QStringList{id});
+        QCOMPARE(host_.checkoutAsks, (QList<QStringList>{{id}}));
+        QVERIFY(host_.removals.isEmpty());
+        teams_->setMergedCleanupWait(10000);
+        const auto joined = askCleanup({id});
+        host_.answer(); // Both are told what Git says; one removal starts.
+        QCOMPARE(host_.removals.size(), 1);
+        QCOMPARE(recordState(id), QStringLiteral("removing"));
+        host_.answer();
+        QTRY_VERIFY(!joined->isEmpty());
+        QCOMPARE(tasksOf(joined->value("removed").toArray()), QStringList{id});
+        QCOMPARE(host_.removals.size(), 1);
+        QCOMPARE(host_.gitReads, 0);
+        QVERIFY(!QFileInfo::exists(path));
+    }
+
+    void aCheckoutReplacedAfterTheMergeIsKept() {
+        const QString id = mergedTask("Cart", 36);
+        host_.cleanupIdentities.insert(get(id).worktree, "another registration");
+        QVERIFY(reasonFor(cleanMerged(), "kept", id).contains("registration changed"));
+        QVERIFY(host_.removals.isEmpty());
+        QVERIFY(QFileInfo(get(id).worktree).isDir());
+    }
+
+    // The owner's conversation still points at the folder and cannot be moved: the move is
+    // tried again at every call.
+    void aPendingMoveOutKeepsTheWorktree() {
         const QString id = taskWithWorktree("Cart", false);
         const QString path = get(id).worktree;
         const QString url = QStringLiteral("https://github.com/o/r/pull/42");
@@ -1383,207 +1494,136 @@ exec "$FAIFO_TEST_REAL_GIT" "$@"
         host_.pointErrors.insert("dev1", "Cannot move the owner.");
         merged(id, url);
         teams_->checkPullRequests(team_);
-        QTRY_COMPARE(get(id).mergedWorktreeCleanup.value("state"), QJsonValue("kept"));
-        QCOMPARE(get(id).mergedWorktreeCleanup.value("reason"),
-                 QJsonValue("Cannot move the owner."));
-        QVERIFY(host_.cleanupAgentCalls.isEmpty());
+        QCoreApplication::processEvents();
+        QCOMPARE(recordState(id), QStringLiteral("ready"));
+        const QString reason = reasonFor(cleanMerged({id}), "kept", id);
+        QVERIFY2(reason.contains("could not be moved out") &&
+                     reason.contains("Cannot move the owner."),
+                 qPrintable(reason));
         QVERIFY(host_.removals.isEmpty());
         QVERIFY(QFileInfo(path).isDir());
+        host_.pointErrors.clear();
+        QCOMPARE(tasksOf(cleanMerged({id}).value("removed").toArray()), QStringList{id});
+        QVERIFY(team().relocations.isEmpty());
     }
 
-    void recoversAfterGitRemovedTheFolderBeforeTheJournalWasUpdated() {
-        const QString id = taskWithWorktree("Cart", false);
+    // The daemon stopped after Git removed the folder and before that was recorded.
+    void aRestartInTheMiddleIsFinishedByTheNextCall() {
+        const QString id = mergedTask("Cart", 43);
         const QString path = get(id).worktree;
-        const QString url = QStringLiteral("https://github.com/o/r/pull/43");
-        QVERIFY(teams_->updateTask(team_, id, {{"pull_request", url}}, "lead").ok());
-        QVERIFY(teams_->moveTask(team_, id, state::inReview, "dev1").ok());
-        accept(id);
-        merged(id, url);
-        teams_->checkPullRequests(team_);
-        QCOMPARE(get(id).state, state::done);
         host_.holdAnswers = true;
-        QTRY_COMPARE(get(id).mergedWorktreeCleanup.value("state"), QJsonValue("removing"));
+        const auto lost = askCleanup({id});
+        QCOMPARE(host_.removals.size(), 1);
+        QCOMPARE(recordState(id), QStringLiteral("removing"));
         QVERIFY(QDir(path).removeRecursively());
-        QCOMPARE(host_.cleanupAgentCalls.size(), 1);
-
-        teams_.reset();
         host_.held.clear();
         host_.holdAnswers = false;
-        teams_ = std::make_unique<TeamCoordinator>(journal_.get(), &host_);
-        teams_->setQuietPeriod(60 * 60 * 1000);
-        teams_->setPullRequestPeriod(60 * 60 * 1000, 0);
-        teams_->load();
-        QTRY_COMPARE(get(id).mergedWorktreeCleanup.value("state"), QJsonValue("removed"));
-        QCOMPARE(host_.cleanupAgentCalls.size(), 1);
+        restart();
+        QVERIFY(lost->isEmpty());
+        QCOMPARE(recordState(id), QStringLiteral("removing"));
+        QCOMPARE(host_.removals.size(), 1);
+        QCOMPARE(tasksOf(cleanMerged().value("removed").toArray()), QStringList{id});
+        QCOMPARE(recordState(id), QStringLiteral("removed"));
         QVERIFY(get(id).worktree.isEmpty());
+        QCOMPARE(historyOf(id, "worktree_removed"), 1);
     }
 
-    void verifiedCleanupRetriesJournalWrites_data() {
+    void aCleanupThatCannotBeRecordedSaysSo_data() {
         QTest::addColumn<bool>("afterGit");
-        QTest::addColumn<bool>("restart");
         QTest::addColumn<bool>("reusedPath");
-        QTest::newRow("dispatch-recovery") << false << false << false;
-        QTest::newRow("dispatch-exhaustion-restart") << false << true << false;
-        QTest::newRow("receipt-recovery") << true << false << false;
-        QTest::newRow("receipt-exhaustion-restart") << true << true << false;
-        QTest::newRow("receipt-path-reused") << true << false << true;
+        QTest::newRow("before-git") << false << false;
+        QTest::newRow("after-git") << true << false;
+        QTest::newRow("after-git-path-reused") << true << true;
     }
 
-    void verifiedCleanupRetriesJournalWrites() {
+    void aCleanupThatCannotBeRecordedSaysSo() {
         QFETCH(bool, afterGit);
-        QFETCH(bool, restart);
         QFETCH(bool, reusedPath);
-        const auto id = taskWithWorktree("Cart", false);
-        const auto path = get(id).worktree;
-        const QString url = "https://github.com/o/r/pull/46";
-        QVERIFY(teams_->updateTask(team_, id, {{"pull_request", url}}, "lead").ok());
-        QVERIFY(teams_->moveTask(team_, id, state::inReview, "dev1").ok());
-        accept(id);
-        merged(id, url);
+        const QString id = mergedTask("Cart", 46);
+        const QString path = get(id).worktree;
         const QString connection = "cleanup-test-writes";
         const auto disconnect = qScopeGuard([&] { QSqlDatabase::removeDatabase(connection); });
         auto database = QSqlDatabase::addDatabase("QSQLITE", connection);
         database.setDatabaseName(directory_.filePath("journal.sqlite3"));
         QVERIFY(database.open());
         QSqlQuery injection(database);
+        const QString reject = "CREATE TRIGGER reject_cleanup_write BEFORE UPDATE ON teams "
+                               "BEGIN SELECT RAISE(ABORT, 'cleanup journal fixture'); END";
         if (!afterGit)
-            QVERIFY(injection.exec(
-                "CREATE TRIGGER reject_cleanup_write BEFORE UPDATE ON teams "
-                "WHEN instr(CAST(NEW.document AS TEXT), '\"state\":\"removing\"') > 0 "
-                "BEGIN SELECT RAISE(ABORT, 'cleanup journal fixture'); END"));
-        teams_->checkPullRequests(team_);
-        QCOMPARE(get(id).state, state::done);
-        const auto waiting = afterGit ? QJsonValue("removing") : QJsonValue("ready");
+            QVERIFY(injection.exec(reject));
+        host_.holdAnswers = afterGit;
+        const auto answer = askCleanup({id});
         if (afterGit) {
-            host_.holdAnswers = true;
-            QTRY_COMPARE(host_.removals.size(), 1);
-            QCOMPARE(get(id).mergedWorktreeCleanup.value("state"), waiting);
-            QVERIFY(injection.exec("CREATE TRIGGER reject_cleanup_write BEFORE UPDATE ON teams "
-                                   "BEGIN SELECT RAISE(ABORT, 'cleanup journal fixture'); END"));
+            QCOMPARE(recordState(id), QStringLiteral("removing"));
+            QVERIFY(injection.exec(reject));
             host_.holdAnswers = false;
             host_.answer();
-        } else {
-            QTRY_VERIFY(!teams_->cleanupJson(team_)
-                             .value("last")
-                             .toObject()
-                             .value("kept")
-                             .toArray()
-                             .isEmpty());
         }
-        QCOMPARE(get(id).mergedWorktreeCleanup.value("state"), waiting);
-        QCOMPARE(historyOf(id, "worktree_removed"), 0);
-        QCOMPARE(host_.removals.size(), afterGit ? 1 : 0);
+        QTRY_VERIFY(!answer->isEmpty());
         QCOMPARE(QFileInfo::exists(path), !afterGit);
-        QCOMPARE(host_.cleanupAgentCalls.size(), 1);
+        QCOMPARE(historyOf(id, "worktree_removed"), 0);
+        if (afterGit)
+            QVERIFY(reasonFor(*answer, "pending", id).contains("folder is gone"));
+        else
+            QVERIFY2(reasonFor(*answer, "kept", id).contains("could not be recorded"),
+                     QJsonDocument(*answer).toJson().constData());
+        QCOMPARE(host_.removals.size(), afterGit ? 1 : 0);
+        QVERIFY(injection.exec("DROP TRIGGER reject_cleanup_write"));
 
-        const auto dispatch = get(id).mergedWorktreeCleanup;
-        const auto replacementFile = path + "/replacement.txt";
+        const QString replacement = path + "/replacement.txt";
         if (reusedPath) {
             QVERIFY(QDir().mkpath(path));
-            QVERIFY(write(replacementFile, "replacement checkout"));
+            QVERIFY(write(replacement, "replacement checkout"));
             host_.cleanupIdentities.insert(path, "replacement");
-        }
-        if (restart) {
-            // All three delays total 1.75 seconds. The trigger survives them.
-            QTest::qWait(2500);
-            QCOMPARE(get(id).mergedWorktreeCleanup.value("state"), waiting);
-            QCOMPARE(host_.removals.size(), afterGit ? 1 : 0);
-        }
-        QVERIFY(injection.exec("DROP TRIGGER reject_cleanup_write"));
-        if (reusedPath) {
-            auto kept = dispatch;
-            kept.insert("state", "kept");
-            kept.insert("reason", "The removed checkout path has been reused.");
-            QTRY_COMPARE(get(id).mergedWorktreeCleanup, kept);
-            QCOMPARE(get(id).worktree, path);
-            QCOMPARE(historyOf(id, "worktree_removed"), 0);
-            QCOMPARE(host_.removals.size(), 1);
-            QCOMPARE(host_.cleanupAgentCalls.size(), 1);
-            QFile replacement(replacementFile);
-            QVERIFY(replacement.open(QIODevice::ReadOnly));
-            QCOMPARE(replacement.readAll(), QByteArray("replacement checkout"));
+            QVERIFY(reasonFor(cleanMerged(), "kept", id).contains("registration changed"));
+            QVERIFY(QFileInfo::exists(replacement));
             return;
         }
-        if (restart) {
-            teams_->checkPullRequests(team_);
-            QTest::qWait(400);
-            QCOMPARE(get(id).mergedWorktreeCleanup.value("state"), waiting);
-            teams_.reset();
-            teams_ = std::make_unique<TeamCoordinator>(journal_.get(), &host_);
-            teams_->setQuietPeriod(60 * 60 * 1000);
-            teams_->setPullRequestPeriod(60 * 60 * 1000, 0);
-            teams_->load();
-        }
-        QTRY_COMPARE(get(id).mergedWorktreeCleanup.value("state"), QJsonValue("removed"));
-        QCOMPARE(host_.removals.size(), afterGit && restart ? 2 : 1);
-        QCOMPARE(host_.cleanupAgentCalls.size(), 1);
-        QVERIFY(get(id).worktree.isEmpty());
+        QCOMPARE(tasksOf(cleanMerged().value("removed").toArray()), QStringList{id});
+        QCOMPARE(recordState(id), QStringLiteral("removed"));
         QCOMPARE(historyOf(id, "worktree_removed"), 1);
     }
 
-    void aMissingCheckoutReconcilesBeforeDispatchOrAfterTheLastTimeout_data() {
-        QTest::addColumn<bool>("lastTimeout");
-        QTest::newRow("before-dispatch") << false;
-        QTest::newRow("last-timeout") << true;
+    // A call answers in time without the slow removals. They go on, a second call joins them,
+    // and an outcome nobody waited for is told once before the task is tried again.
+    void aSlowRemovalIsPendingUntilTheNextCall() {
+        const QString first = mergedTask("Cart", 47);
+        const QString second = mergedTask("Docs", 48);
+        teams_->setMergedCleanupWait(50);
+        host_.removalError = "The worktree has uncommitted changes.";
+        host_.holdAnswers = true;
+        QJsonObject answer = cleanMerged();
+        QCOMPARE(tasksOf(answer.value("pending").toArray()), QStringList({first, second}));
+        QVERIFY(answer.value("note").toString().contains("again"));
+        QCOMPARE(host_.removals.size(), 1);
+        teams_->setMergedCleanupWait(10000);
+        const auto joined = askCleanup({second});
+        QVERIFY(joined->isEmpty());
+        QCOMPARE(host_.removals.size(), 1);
+
+        host_.answer(); // first is kept; second starts
+        QCOMPARE(host_.removals.size(), 2);
+        QVERIFY(joined->isEmpty());
+        host_.answer();
+        QVERIFY(!reasonFor(*joined, "kept", second).isEmpty());
+        // Told, not tried.
+        QVERIFY(!reasonFor(cleanMerged({first}), "kept", first).isEmpty());
+        QCOMPARE(host_.removals.size(), 2);
+        host_.holdAnswers = false;
+        host_.removalError.clear();
+        QCOMPARE(tasksOf(cleanMerged().value("removed").toArray()), QStringList({first, second}));
     }
 
-    void aMissingCheckoutReconcilesBeforeDispatchOrAfterTheLastTimeout() {
-        QFETCH(bool, lastTimeout);
-        const auto id = taskWithWorktree("Cart", false);
-        const auto path = get(id).worktree;
-        const QString url = "https://github.com/o/r/pull/44";
-        QVERIFY(teams_->updateTask(team_, id, {{"pull_request", url}}, "lead").ok());
-        QVERIFY(teams_->moveTask(team_, id, state::inReview, "dev1").ok());
-        accept(id);
-        merged(id, url);
-        teams_->checkPullRequests(team_);
-        QCOMPARE(get(id).state, state::done);
-        Team record = team();
-        auto* task = record.task(id);
-        if (lastTimeout) {
-            task->mergedWorktreeCleanup.insert("state", "ready");
-            task->mergedWorktreeCleanup.insert("git_attempt", 2);
-            host_.removalError = "git worktree remove failed: Git did not answer in time.";
-            host_.holdAnswers = true;
-        } else {
-            QVERIFY(QDir(path).removeRecursively());
-        }
-        QVERIFY(
-            journal_->saveTeam(team_, record.revision, toJson(record), record.memberSessions()));
-        teams_.reset();
-        teams_ = std::make_unique<TeamCoordinator>(journal_.get(), &host_);
-        teams_->setQuietPeriod(60 * 60 * 1000);
-        teams_->setPullRequestPeriod(60 * 60 * 1000, 0);
-        teams_->load();
-        if (lastTimeout) {
-            QTRY_COMPARE(get(id).mergedWorktreeCleanup.value("git_attempt"), QJsonValue(3));
-            QVERIFY(QDir(path).removeRecursively());
-            host_.removalError.clear();
-            host_.holdAnswers = false;
-            host_.answer();
-            QCOMPARE(get(id).mergedWorktreeCleanup.value("reconcile_only"), QJsonValue(true));
-        }
-        QTRY_COMPARE_WITH_TIMEOUT(get(id).mergedWorktreeCleanup.value("state"),
-                                  QJsonValue("removed"), 26000);
-        QVERIFY(host_.cleanupAgentCalls.isEmpty());
-        QCOMPARE(host_.removals.size(), lastTimeout ? 2 : 1);
+    // One call for many worktrees removes them one after another, and the event loop answers
+    // others meanwhile.
+    void manyWorktreesGoOneAfterAnother_data() {
+        QTest::addColumn<bool>("recorded");
+        QTest::newRow("with a record") << true;
+        QTest::newRow("merged before there were records") << false;
     }
-
-    void verifiedCleanupKeepsTheProviderThatWorkedOnTheTask() {
-        const auto id = taskWithWorktree("Cart", false);
-        const QString url = "https://github.com/o/r/pull/45";
-        QVERIFY(teams_->updateTask(team_, id, {{"pull_request", url}}, "lead").ok());
-        QVERIFY(teams_->moveTask(team_, id, state::inReview, "dev1").ok());
-        accept(id);
-        host_.conversations["dev1"].provider = "claude";
-        merged(id, url);
-        teams_->checkPullRequests(team_);
-        QTRY_COMPARE(host_.cleanupAgentCalls.size(), 1);
-        QCOMPARE(host_.cleanupAgentCalls.first().second.value("provider"), QJsonValue("codex"));
-    }
-
-    void aRecoveredBacklogContinuesPastTheRequestLimit() {
-        constexpr int count = 201;
+    void manyWorktreesGoOneAfterAnother() {
+        QFETCH(bool, recorded);
+        constexpr int count = 220;
         Team backlog = team();
         const auto origin = host_.completionRepository(backlog, Task{}).value_or(QString{});
         for (int number = 1; number <= count; ++number) {
@@ -1605,53 +1645,90 @@ exec "$FAIFO_TEST_REAL_GIT" "$@"
                                           {"accepted_branch", task.branch},
                                           {"merge_commit", evidence},
                                           {"state", "ready"}};
+            if (recorded)
+                continue;
+            QJsonObject proof = std::exchange(task.mergedWorktreeCleanup, {});
+            for (const char* key : {"path", "identity", "repository", "state"})
+                proof.remove(QLatin1String(key));
+            proof.insert("acceptance_source", "review");
+            task.history.append({.at = QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs),
+                                 .actor = "daemon",
+                                 .kind = "merged",
+                                 .text = {},
+                                 .data = proof,
+                                 .wholeText = {}});
+            host_.cleanupIdentities.insert(task.worktree, "registration|1");
         }
         QVERIFY(
             journal_->saveTeam(team_, backlog.revision, toJson(backlog), backlog.memberSessions()));
-        teams_.reset();
-        teams_ = std::make_unique<TeamCoordinator>(journal_.get(), &host_);
-        teams_->setQuietPeriod(60 * 60 * 1000);
-        teams_->setPullRequestPeriod(60 * 60 * 1000, 0);
-        teams_->load();
+        restart();
+        QVERIFY(host_.removals.isEmpty());
+
+        // The host answers each from the event loop, as its worker thread does.
+        host_.holdAnswers = true;
+        QElapsedTimer sinceTick;
+        qint64 longest = 0;
+        // Processor time: how long the disk takes to save the journal is the computer's matter.
+        std::clock_t busySince = std::clock();
+        std::clock_t busiest = 0;
+        qsizetype together = 0;
+        QTimer tick;
+        connect(&tick, &QTimer::timeout, this, [&] {
+            longest = std::max(longest, sinceTick.restart());
+            const std::clock_t busy = std::clock();
+            busiest = std::max(busiest, busy - std::exchange(busySince, busy));
+            together = std::max(together, host_.held.size());
+            host_.answer();
+        });
+        sinceTick.start();
+        tick.start(1);
+        teams_->setMergedCleanupWait(60000);
+        host_.gitReads = 0;
+        host_.checkoutAsks.clear();
+        const auto answer = askCleanup({});
+        QTRY_VERIFY_WITH_TIMEOUT(!answer->isEmpty(), 60000);
+        tick.stop();
+        QCOMPARE(answer->value("removed").toArray().size(), count);
         QCOMPARE(host_.removals.size(), count);
-        QVERIFY(host_.cleanupAgentCalls.isEmpty());
-        QVERIFY(get("T-201").worktree.isEmpty());
+        QCOMPARE(together, 1);
+        // Git is asked about all the old ones once, and never by the event loop itself.
+        QCOMPARE(host_.checkoutAsks.size(), recorded ? 0 : 1);
+        QCOMPARE(host_.gitReads, 0);
+        const qint64 worked = static_cast<qint64>(busiest / (CLOCKS_PER_SEC / 1000));
+        qInfo("%d worktrees; the event loop was away for at most %lld ms and worked %lld ms", count,
+              longest, worked);
+        QVERIFY2(worked < 1000, qPrintable(QString::number(worked)));
     }
 
-    void aGitTimeoutRetriesWithoutAnotherProviderTurn_data() {
-        QTest::addColumn<QString>("error");
-        QTest::addColumn<bool>("missing");
-        QTest::newRow("remove") << "git worktree remove failed: Git did not answer in time."
-                                << false;
-        QTest::newRow("origin")
-            << "The repository origin could not be read: Git did not answer in time." << false;
-        QTest::newRow("missing-common-dir") << "The repository's Git common directory could not be "
-                                               "read: Git did not answer in time."
-                                            << true;
-    }
-
-    void aGitTimeoutRetriesWithoutAnotherProviderTurn() {
-        QFETCH(QString, error);
-        QFETCH(bool, missing);
-        const QString id = taskWithWorktree("Cart", false);
-        const QString url = QStringLiteral("https://github.com/o/r/pull/40");
-        QVERIFY(teams_->updateTask(team_, id, {{"pull_request", url}}, "lead").ok());
-        QVERIFY(teams_->moveTask(team_, id, state::inReview, "dev1").ok());
-        accept(id);
-        host_.removalError = error;
-        merged(id, url);
-        teams_->checkPullRequests(team_);
-        if (missing)
-            QVERIFY(QDir(get(id).worktree).removeRecursively());
-        QTRY_COMPARE(host_.removals.size(), 1);
-        QCOMPARE(get(id).mergedWorktreeCleanup.value("state"), QJsonValue("ready"));
-        QCOMPARE(get(id).mergedWorktreeCleanup.value("git_attempt"), QJsonValue(1));
-        QVERIFY(get(id).mergedWorktreeCleanup.value("reason").toString().contains("in time"));
-        host_.removalError.clear();
-        QTRY_COMPARE_WITH_TIMEOUT(host_.removals.size(), 2, 12000);
-        QCOMPARE(get(id).mergedWorktreeCleanup.value("state"), QJsonValue("removed"));
-        QCOMPARE(get(id).mergedWorktreeCleanup.value("git_attempt"), QJsonValue(2));
-        QCOMPARE(host_.cleanupAgentCalls.size(), missing ? 0 : 1);
+    // A digest that is sent anyway names the merged work still on disk, three times at most.
+    void theLeaderIsRemindedThreeTimes() {
+        const QString id = mergedTask("Cart", 49);
+        const QString open = taskWithWorktree("Open", false);
+        teams_->memberTurnEnded("lead");
+        for (int round = 0; round < 10; ++round)
+            QCoreApplication::processEvents();
+        host_.messages.clear();
+        const int before = get(id).mergedWorktreeCleanup.value("reminded").toInt();
+        teams_->memberTurnEnded("lead");
+        QTest::qWait(30);
+        QVERIFY(host_.of("digest").isEmpty()); // A worktree left alone wakes nobody.
+        for (int digest = 0; digest < 5; ++digest) {
+            QVERIFY(teams_
+                        ->moveTask(team_, open, state::blocked, "dev1",
+                                   QStringLiteral("Question %1?").arg(digest))
+                        .ok());
+            teams_->memberTurnEnded("lead");
+            QTRY_COMPARE(host_.of("digest").size(), digest + 1);
+            QVERIFY(teams_->moveTask(team_, open, state::inProgress, "dev1").ok());
+        }
+        const auto digests = host_.of("digest");
+        QCOMPARE(std::ranges::count_if(digests,
+                                       [](const TeamMessage& message) {
+                                           return message.body.contains("team_task_cleanup");
+                                       }),
+                 3 - before);
+        QCOMPARE(get(id).mergedWorktreeCleanup.value("reminded"), QJsonValue(3));
+        QVERIFY(host_.removals.isEmpty());
     }
 
     // ADR 0140: a pull request closed without merging keeps the task and its worktree; a task

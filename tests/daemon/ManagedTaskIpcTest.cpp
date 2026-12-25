@@ -1,15 +1,11 @@
 #include "FakeClaude.h"
 #include "FakeCodex.h"
-#include "FakeCopilot.h"
-#include "FakeCursor.h"
 #include "TaskCommands.h"
 #include "agents/AgentToolLaunch.h"
 #include "ipc/LocalIpcServer.h"
 #include "protocol/DaemonProtocol.h"
 #include "providers/ClaudeAdapter.h"
 #include "providers/CodexAdapter.h"
-#include "providers/CopilotAdapter.h"
-#include "providers/CursorAdapter.h"
 #include "runtime/ManagedTaskBridge.h"
 #include "runtime/ManagedTaskRuntime.h"
 #include "runtime/SessionHost.h"
@@ -90,197 +86,73 @@ class ManagedTaskIpcTest final : public QObject {
         QCOMPARE(pullRequest, 30000);
     }
 
-    void verifiedCleanupUsesAnIsolatedReadOnlyChild_data() {
-        QTest::addColumn<QString>("provider");
-        QTest::addColumn<int>("attempt");
-        QTest::addColumn<QString>("model");
-        QTest::newRow("codex") << "codex" << 1 << "gpt-5.6-luna";
-        QTest::newRow("codex-fallback") << "codex" << 2 << "gpt-5.6-terra";
-        QTest::newRow("codex-browser-launched") << "codex" << 1 << "gpt-5.6-luna";
-        QTest::newRow("claude") << "claude" << 1 << "haiku";
-        QTest::newRow("claude-fallback") << "claude" << 2 << "sonnet";
-        QTest::newRow("cursor") << "cursor" << 1 << "auto";
-        QTest::newRow("cursor-reject-mode") << "cursor" << 1 << "auto";
-        QTest::newRow("capacity") << "codex" << 1 << "gpt-5.6-luna";
-        QTest::newRow("owner-switched") << "codex" << 1 << "gpt-5.6-luna";
-        QTest::newRow("copilot-no-read-only") << "copilot" << 1 << "";
-        QTest::newRow("copilot-stale-owner") << "copilot" << 1 << "";
-    }
-
-    void verifiedCleanupUsesAnIsolatedReadOnlyChild() {
-        QFETCH(QString, provider);
-        QFETCH(int, attempt);
-        QFETCH(QString, model);
-        const auto scenario = QByteArray(QTest::currentDataTag());
-        const bool rejectMode = scenario == "cursor-reject-mode";
-        if (rejectMode)
-            qputenv("FAIFOCODE_FAKE_CURSOR_REJECT_ASK", "1");
-        qputenv("FAIFOCODE_FAKE_CODEX_CLEANUP_CATALOG", "1");
-        qputenv("FAIFOCODE_FAKE_CLAUDE_CLEANUP_CATALOG", "1");
-        const auto clearCatalog = qScopeGuard([] {
-            qunsetenv("FAIFOCODE_FAKE_CODEX_CLEANUP_CATALOG");
-            qunsetenv("FAIFOCODE_FAKE_CLAUDE_CLEANUP_CATALOG");
-            qunsetenv("FAIFOCODE_FAKE_CURSOR_REJECT_ASK");
-        });
-        QTemporaryDir directory(QDir::tempPath() + "/kp-cleanup-XXXXXX");
+    // A daemon before ADR 0140's revision ran an agent job for each worktree it removed. What it
+    // left behind starts no turn: an ended job's conversation is archived, a waiting job ends.
+    void jobsOfTheAgentCleanupStartNoTurn() {
+        QTemporaryDir directory;
         QVERIFY(directory.isValid());
         const QString executable = directory.filePath(fixtureName("fake-codex"));
         const QString logPath = directory.filePath("provider.log");
-        const QString claudePath = directory.filePath(fixtureName("fake-claude"));
-        const QString cursorPath = directory.filePath(fixtureName("fake-cursor"));
         QVERIFY(writeFakeCodex(executable, logPath));
-        QVERIFY(writeFakeClaude(claudePath, logPath));
-        QVERIFY(writeFakeCursor(cursorPath, logPath));
         LocalJournal journal(directory.filePath("journal.sqlite"));
         StoredSession owner;
         owner.id = "owner";
         owner.generation = 1;
         owner.worktreePath = directory.path();
-        owner.adapter = scenario == "owner-switched" ? QStringLiteral("claude") : provider;
+        owner.adapter = "codex";
         owner.state = "ready";
         owner.executionPolicy = "full";
         QVERIFY(journal.upsertSession(owner));
-        if (scenario == "capacity") {
-            auto filler = owner;
-            filler.id = "filler";
-            QVERIFY(journal.upsertSession(filler));
-        }
-        CodexAdapter adapter(executable);
-        // Browser tools come from the launch arguments; only such a server can be disabled.
-        const bool browserLaunched = scenario == "codex-browser-launched";
-        adapter.setBrowserArgumentsProvider([browserLaunched] {
-            return browserLaunched
-                       ? QStringList{"-c", "mcp_servers.faifocode_browser.command=\"node\""}
-                       : QStringList{};
-        });
-        ClaudeAdapter claude(claudePath);
-        CursorAdapter cursor(cursorPath);
-        const QString copilotPath = directory.filePath(fixtureName("fake-copilot"));
-        const QString copilotLog = directory.filePath("copilot.log");
-        QVERIFY(writeFakeCopilot(copilotPath, copilotLog));
-        CopilotAdapter copilot(copilotPath);
-        SessionHost host(&journal, &adapter, QList<ProviderAdapter*>{&claude, &cursor, &copilot});
-        const auto cleanup = qScopeGuard([&] {
-            adapter.stop();
-            claude.stop();
-            cursor.stop();
-            copilot.stop();
-        });
         auto ledger = journal.backgroundTasks();
-        const bool staleOwner = scenario == "copilot-stale-owner";
-        const QJsonObject context{
-            {"owner", owner.id},    {"generation", owner.generation + (staleOwner ? 1 : 0)},
-            {"provider", provider}, {"model", "unknown-model"},
-            {"attempt", attempt},   {"path", "private-task-checkout"}};
-        const QString key = QStringLiteral("verified-cleanup/1/T-1/test/1");
-        QString result;
-        QString detail;
-        const auto observe = [&](const QString& state, const QString& reason) {
-            result = state;
-            detail = reason;
+        const auto create = [&ledger](const QString& key) {
+            const BackgroundTaskIntent intent{
+                {"owner", 1, {}},
+                key,
+                "agent",
+                "Verified merge worktree cleanup",
+                key.toUtf8(),
+                60000,
+                {{"verified_cleanup", true}, {"origin_execution_policy", "read-only"}}};
+            return ledger.create(intent).value("task").toObject().value("task_id").toString();
         };
-        const auto jobs = [&] { return ledger.list({owner.id, 1, {}}).value("tasks").toArray(); };
-        if (provider == "copilot") {
-            host.managedTasks_->pollCleanupAgent(key, context, [] { return true; }, observe);
-            QCOMPARE(result, QStringLiteral("unavailable"));
-            QCOMPARE(detail, staleOwner
-                                 ? QStringLiteral("The task's provider context is unavailable.")
-                                 : QStringLiteral(
-                                       "GitHub Copilot cannot enforce a read-only cleanup turn."));
-            QVERIFY(jobs().isEmpty());
-            QVERIFY(!QFile::exists(copilotLog));
-            return;
-        }
-        if (scenario == "capacity") {
-            // Fill the actual ledger queue with jobs that are independent of the cleanup owner.
-            QString last;
-            for (int index = 0; index < 100; ++index) {
-                BackgroundTaskIntent filler{{"filler", 1, {}},
-                                            QString::number(index),
-                                            "process",
-                                            "Queue fixture",
-                                            QByteArray::number(index),
-                                            60000,
-                                            {}};
-                const auto job = ledger.create(filler);
-                QVERIFY(job.value("ok").toBool());
-                last = job.value("task").toObject().value("task_id").toString();
-            }
-            for (int poll = 0; poll < 4; ++poll) {
-                result.clear();
-                host.managedTasks_->pollCleanupAgent(key, context, [] { return true; }, observe);
-                QTRY_COMPARE(result, QStringLiteral("capacity"));
-            }
-            BackgroundTaskChange released;
-            released.state = "failed";
-            released.reason = "permission_denied";
-            released.neverLaunched = true;
-            QVERIFY(ledger.change(last, 1, released).value("ok").toBool());
-        }
-        host.managedTasks_->pollCleanupAgent(key, context, [] { return true; }, observe);
-        QTRY_COMPARE(result, QStringLiteral("running"));
-        QCOMPARE(jobs().size(), 1);
-        const auto job = jobs().first().toObject();
-        const auto execution = job.value("execution").toObject();
-        QCOMPARE(execution.value("model").toString(), model);
-        if (model == "gpt-5.6-luna")
-            QCOMPARE(execution.value("effort"), QJsonValue("medium"));
-        QCOMPARE(execution.value("origin_execution_policy"), QJsonValue("read-only"));
-        const auto id = job.value("task_id").toString();
-        QTRY_VERIFY_WITH_TIMEOUT(ledger.runtimeTask(id).value("ended_at").isDouble(), 8000);
-        const auto terminal = ledger.runtimeTask(id);
-        const auto child = terminal.value("execution_identity").toObject();
-        const auto events = journal.eventsAfter(child.value("child_session_id").toString(),
-                                                child.value("child_generation").toInteger(), 0, 30);
-        QStringList errors;
-        for (const auto& value : events) {
-            const auto event = value.toObject();
-            const auto body = event.value("payload").toObject();
-            for (const auto key : {"message", "error"})
-                if (body.value(key).isString())
-                    errors.append(body.value(key).toString());
-        }
-        QVERIFY2(terminal.value("state") == (rejectMode ? "failed" : "completed"),
-                 qPrintable(terminal.value("reason").toString() + ": " + errors.join(", ")));
-        // The ended child's conversation leaves every list, failed or completed.
-        const auto childId = child.value("child_session_id").toString();
-        const auto archivedChild = [&] {
-            for (const auto& stored : journal.sessions())
-                if (stored.id == childId)
-                    return !stored.archivedAt.isEmpty();
-            return false;
-        };
-        QTRY_VERIFY(archivedChild());
-        QVERIFY(!host.sessions_.value(childId).stored.archivedAt.isEmpty());
-        // A child that ended before this version is archived when the daemon starts.
-        QVERIFY(
-            journal.setSessionArchived(childId, child.value("child_generation").toInteger(), {}));
-        host.sessions_[childId].stored.archivedAt.clear();
-        QCOMPARE(host.managedTasks_->archiveEndedCleanupChildren(), 1);
-        QVERIFY(archivedChild());
+        const QString ended = create("verified-cleanup/1/T-1/a/1");
+        BackgroundTaskChange approve;
+        approve.state = "queued";
+        approve.permissionApproved = true;
+        QVERIFY(ledger.change(ended, 1, approve).value("ok").toBool());
+        QVERIFY(ledger.claimNext().value("ok").toBool());
+        const auto identity = ledger.reserveChild(ended, 3)
+                                  .value("task")
+                                  .toObject()
+                                  .value("execution_identity")
+                                  .toObject();
+        StoredSession child = owner;
+        child.id = identity.value("child_session_id").toString();
+        QVERIFY(!child.id.isEmpty());
+        QVERIFY(journal.upsertSession(child));
+        BackgroundTaskChange running;
+        running.state = "running";
+        running.handshakeCommitted = true;
+        running.executionIdentity = identity;
+        QVERIFY(ledger.change(ended, 4, running).value("ok").toBool());
+        BackgroundTaskChange completed;
+        completed.state = "completed";
+        completed.cleanupConfirmed = true;
+        QVERIFY(ledger.change(ended, 5, completed).value("ok").toBool());
+        const QString waiting = create("verified-cleanup/1/T-2/a/1");
+        QVERIFY(!waiting.isEmpty());
+
+        CodexAdapter adapter(executable);
+        SessionHost host(&journal, &adapter);
+        const auto cleanup = qScopeGuard([&] { adapter.stop(); });
+        QTRY_VERIFY(ledger.runtimeTask(waiting).value("ended_at").isDouble());
+        QVERIFY(ledger.runtimeTask(waiting).value("state") != QJsonValue("completed"));
+        QVERIFY(!host.sessions_.value(child.id).stored.archivedAt.isEmpty());
+        QVERIFY(host.sessions_.value(owner.id).stored.archivedAt.isEmpty());
         QCOMPARE(host.managedTasks_->archiveEndedCleanupChildren(), 0);
-        for (const auto& stored : journal.sessions())
-            if (stored.id == owner.id)
-                QVERIFY(stored.archivedAt.isEmpty());
-        host.managedTasks_->pollCleanupAgent(key, context, [] { return true; }, observe);
-        QCOMPARE(result, rejectMode ? QStringLiteral("retry") : QStringLiteral("completed"));
-        QCOMPARE(jobs().size(), 1);
         QFile log(logPath);
-        QVERIFY(log.open(QIODevice::ReadOnly));
-        const auto calls = log.readAll();
-        if (rejectMode) {
-            QVERIFY(calls.contains("set_mode:ask"));
-            QVERIFY(!calls.contains("prompt:"));
-        }
-        if (provider == "codex") {
-            QVERIFY(calls.contains("readOnly"));
-            // Codex refuses `enabled` alone for a server nothing defined ("invalid transport").
-            QVERIFY(!calls.contains("mcp_servers.faifocode_agents"));
-            QVERIFY(!calls.contains("mcp_servers.faifocode_computer"));
-            QCOMPARE(calls.contains("\"mcp_servers.faifocode_browser.enabled\": false"),
-                     browserLaunched);
-        }
-        QVERIFY(!calls.contains("private-task-checkout"));
+        if (log.open(QIODevice::ReadOnly))
+            QVERIFY(!log.readAll().contains("turn/start"));
     }
 
     void mcpStartElectsOneDeliveryRoute_data() {
@@ -662,8 +534,11 @@ class ManagedTaskIpcTest final : public QObject {
             } else if (scenario == "github-offline") {
                 QCOMPARE(reply.value("delivery"), "background");
                 QTRY_COMPARE_WITH_TIMEOUT(ledger.runtimeTask(id).value("state"), "failed", 20000);
-                QCOMPARE(ledger.runtimeTask(id).value("completion").toObject().value("status"),
-                         "pending");
+                // The start reply did not take the result. The outbox may have it already.
+                const auto completion = ledger.runtimeTask(id).value("completion").toObject();
+                QVERIFY(completion.value("status") == "pending" ||
+                        completion.value("status") == "delivered");
+                QVERIFY(completion.value("reason") != "inline_start_reply");
             } else if (deliverGithub) {
                 QCOMPARE(reply.value("delivery"), "background");
                 QCOMPARE(initial.value("state"), "running");
@@ -699,11 +574,15 @@ class ManagedTaskIpcTest final : public QObject {
             QCOMPARE(replay.value("task").toObject().value("completion_event_id"),
                      terminal.value("completion_event_id"));
             QCOMPARE(tasks().size(), 1);
-            if (deliverGithub) {
-                QCOMPARE(details.value("outcome"), appFailure ? "failure" : "success");
+            const bool offline = scenario == "github-offline";
+            if (deliverGithub || offline) {
+                if (deliverGithub)
+                    QCOMPARE(details.value("outcome"), appFailure ? "failure" : "success");
+                // A lost connection is a failure, so resume_on_failure wakes the owner too.
+                const bool wakes = policy == "resume" || offline;
                 host.sessions_["owner"].stored.state = "ready";
                 const auto eventId = terminal.value("completion_event_id");
-                if (policy == "resume") {
+                if (wakes) {
                     QTRY_COMPARE_WITH_TIMEOUT(
                         ledger.runtimeTask(id).value("completion").toObject().value("status"),
                         "delivered", 12000);
@@ -720,12 +599,12 @@ class ManagedTaskIpcTest final : public QObject {
                     }
                     return turns;
                 };
-                if (policy == "resume") {
+                if (wakes) {
                     // The outbox is delivered before the accepted wake starts the provider.
                     QTRY_COMPARE_WITH_TIMEOUT(providerTurns(), 1, 12000);
                     QTRY_COMPARE(host.sessions_.value("owner").stored.state, "ready");
                 }
-                QCOMPARE(providerTurns(), policy == "resume" ? 1 : 0);
+                QCOMPARE(providerTurns(), wakes ? 1 : 0);
                 int notifications = 0;
                 for (const auto& value : journal.eventsAfter("owner", 1, 0)) {
                     const auto payload = value.toObject().value("payload").toObject();
@@ -734,6 +613,14 @@ class ManagedTaskIpcTest final : public QObject {
                 }
                 if (policy == "notify")
                     QCOMPARE(notifications, 1);
+                if (offline) {
+                    int wakeEvents = 0;
+                    for (const auto& event : journal.eventsAfter("owner", 1, 0)) {
+                        wakeEvents += event.toObject().value("payload").toObject().value(
+                                          "background_task_event_id") == eventId;
+                    }
+                    QCOMPARE(wakeEvents, 1);
+                }
             }
             return;
         }
@@ -796,6 +683,8 @@ class ManagedTaskIpcTest final : public QObject {
             const auto completion = ledger.runtimeTask(id).value("completion").toObject();
             QVERIFY(completion.value("reason") != "inline_start_reply");
             if (scenario == "leader-stop") {
+                // The test answers the job's permission itself, so its approval stays open and
+                // holds the completion: it cannot be delivered before this check.
                 QCOMPARE(completion.value("status"), "pending");
                 QVERIFY(completion.value("reason") != "user_stopped");
             }

@@ -25,10 +25,10 @@ source only; it does not accept an installed package or approve a release.
 | --- | --- | --- |
 | PS-01 Atlas renderer consent | Fixed | [#711](https://github.com/ketvietlab/faifocode/pull/711), [#731](https://github.com/ketvietlab/faifocode/pull/731) |
 | PS-02 Publication history | Open | No remediation merged |
-| PS-03 Git helper during automatic status | Open, partly reduced | [`GitService.cpp`](https://github.com/ketvietlab/faifocode/blob/5a9a3ef80d367c02ce3654e155a594930314bbb6/core/src/git/GitService.cpp#L225-L228) |
-| PS-04 Browser download integrity | Open | [`engine-installer.mjs`](https://github.com/ketvietlab/faifocode/blob/5a9a3ef80d367c02ce3654e155a594930314bbb6/apps/browser/src/engine-installer.mjs#L13-L15) |
-| PS-05 Binary inventory and notices | Open, tooling merged | [#710](https://github.com/ketvietlab/faifocode/pull/710) |
-| PS-06 Chromium process sandbox | Open | [`browser-service.mjs`](https://github.com/ketvietlab/faifocode/blob/5a9a3ef80d367c02ce3654e155a594930314bbb6/apps/browser/src/browser-service.mjs#L179-L193) |
+| PS-03 Git helper during automatic status | Fixed, with limits | [`GitInspection.h`](../../core/src/core/GitInspection.h) |
+| PS-04 Browser download integrity | Fixed | [#1186](https://github.com/ketvietlab/faifocode/pull/1186) |
+| PS-05 Binary inventory and notices | Open, partly reduced | [#710](https://github.com/ketvietlab/faifocode/pull/710) |
+| PS-06 Chromium process sandbox | Fixed | [#1186](https://github.com/ketvietlab/faifocode/pull/1186) |
 | DA-01 Callback after sign-out | Fixed | [#709](https://github.com/ketvietlab/faifocode/pull/709) |
 | DA-02 Sender-key cache | Fixed | [#713](https://github.com/ketvietlab/faifocode/pull/713) |
 | DA-03 OS credential store | Fixed | [#717](https://github.com/ketvietlab/faifocode/pull/717), [#756](https://github.com/ketvietlab/faifocode/pull/756) |
@@ -46,27 +46,6 @@ Missing: the exact list of refs to publish, a scan of their history and messages
 a private decision on each match, and a history strategy chosen by the repository
 owners. This register authorizes no history rewrite, ref deletion or force-push.
 
-### PS-03
-
-`GitService::refresh()` still runs `git status` without overriding
-`core.fsmonitor`, and neither its arguments nor its environment sets the override
-elsewhere. Other readers do turn it off: the terminal's
-[`GitLocation.cpp`](https://github.com/ketvietlab/faifocode/blob/5a9a3ef80d367c02ce3654e155a594930314bbb6/core/src/git/GitLocation.cpp#L31-L37)
-and the daemon's
-[`ReadOnlyWorkspaceFiles.cpp`](https://github.com/ketvietlab/faifocode/blob/5a9a3ef80d367c02ce3654e155a594930314bbb6/apps/daemon/src/workspace/ReadOnlyWorkspaceFiles.cpp#L242-L250).
-They do not cover the reported path.
-
-Missing: the override on automatic queries in `GitService`, a review of the other
-helper surfaces the report names, and a marker test through `GitService`.
-
-### PS-04
-
-The installer still relies on HTTPS alone and says so in its own comment. A cached
-browser is accepted when its completion marker and executable exist.
-
-Missing: a trusted digest or publisher signature checked before launch for each
-supported browser download, the same check for the cache, and offline tests with
-substituted files.
 
 ### PS-05
 
@@ -77,24 +56,35 @@ gate, and source and notice access in About. The two packages reviewed with it, 
 See the [evidence record](artifact-inventory-evidence.md) and the
 [known licensing gaps](../licensing.md#known-gaps).
 
-Missing: exact Qt and other third-party notices, source and relink materials, a
-complete embedded-component inventory, a passing gate on a fresh package for each
-platform, and a licensing review.
+Each package now also carries an SBOM made from the files it really holds, with Qt and
+the statically linked and embedded components, and a release path stops when that SBOM is
+missing, names an unknown component, differs from the installed npm packages or lacks a
+license text
+([release process](../release-process.md#component-sbom)). `Qt-Third-Party-Notices.txt`
+is generated on macOS and Linux too, no longer only on Windows; on Linux it includes
+Chromium. The versions in the SBOM
+and in the source tree are checked against public vulnerability databases
+([testing](../testing.md#dependency-scan)).
 
-### PS-06
-
-The worker still does not set `chromiumSandbox: true`, and the
-[production caller](https://github.com/ketvietlab/faifocode/blob/5a9a3ef80d367c02ce3654e155a594930314bbb6/apps/browser/src/mcp.mjs#L17-L22)
-passes no launch options. The pinned `playwright-core` is the same 1.63.0 package
-the report inspected, which disables the sandbox unless that option is `true`. The
-absence of a sandbox-disabling flag in this repository is therefore not a fix.
-
-Missing: the option on both launch paths, a failure instead of an unsandboxed
-fallback, a test of the generated arguments, and a check of the running browser on
-each supported platform.
+Missing: the texts of standard licenses that Qt's notices only name, a review of the
+Chromium list, source and relink materials, a passing review gate on a fresh package for each
+platform, a run of the SBOM on a Windows package, and a licensing review.
 
 ## Fixed findings: remaining limits
 
+- **PS-03** (updated after the commit above): commands FaifoCode runs on its own to
+  look at a repository share
+  [one rule](../git.md#looking-at-a-repository-runs-none-of-its-programs) that turns
+  off the file monitor, hooks, external diff, text conversion and the repository's own
+  filters. Marker tests go through `GitService` and FaifoEngine's callers. It does not
+  block everything:
+  - Two checks keep the repository's own filters: whether a worktree is clean, which
+    also looks inside submodules, and the snapshot for a reviewer.
+  - Filters from the user's or system configuration still run.
+  - Teams keep the repository's SSH command and credential helper for `fetch` and
+    `ls-remote`, and may download objects a partial clone lacks.
+  - Commands the user asks for keep hooks and filters.
+  - The marker tests use shell scripts and do not run on Windows.
 - **PS-01**: the desktop asks before each renderer launch and
   [rechecks the contract](https://github.com/ketvietlab/faifocode/blob/5a9a3ef80d367c02ce3654e155a594930314bbb6/modules/atlas/src/atlas/ManagedAtlasViewers.cpp#L169-L179)
   just before starting it. The daemon's viewer
@@ -115,6 +105,24 @@ each supported platform.
   [Windows notes](../daemon-architecture.md#windows-daemon-in-progress). This check
   found no record in the docs of testing access prompts after a signed upgrade,
   headless Linux with a real Secret Service, or recovery from a conflicting backup.
+- **PS-04**: Each supported download has a pinned size and SHA-256, checked before it is
+  unpacked, and a pinned hash of its files, checked before every use of the cache.
+  Offline tests cover substituted archives and changed caches.
+
+  Remaining limits: Google publishes no SHA-256 for these archives, so the pins are
+  trusted from review onwards. A program of the same user can change a file between the
+  check and the start.
+- **PS-06**: The only launch path sets `chromiumSandbox: true` and takes no options from
+  callers. A refused sandbox is an error, not a reason to start without one. A test
+  reads the arguments that Playwright generates, and another the sandbox of a running
+  browser.
+
+  Checked with a running browser: macOS 27.3.1 (Chrome 159, Chrome for Testing 153),
+  Ubuntu 24.04.5 (Chrome 158, Edge 158, Chrome for Testing 153) and Windows 10 build
+  19045 (Chrome 159, Edge 159, Chrome for Testing 153). Edge on macOS is not checked.
+
+  Remaining limit: Ubuntu 24.04 and later refuse the sandbox to the downloaded browser;
+  see [the browser's README](../../apps/browser/README.md#sandbox).
 
 ## Release and disclosure
 

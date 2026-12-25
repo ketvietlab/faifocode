@@ -13,6 +13,7 @@
 #include "storage/LocalJournal.h"
 #include "teams/Team.h"
 
+#include "RetiredProviders.h"
 #include <QCryptographicHash>
 #include <QDir>
 #include <QFile>
@@ -91,6 +92,10 @@ struct Fixture {
 class DaemonWorktreeContextTest final : public QObject {
     Q_OBJECT
   private slots:
+    void initTestCase() {
+        // Cursor is retired; this covers the code that stays.
+        faifocode::retired_providers::list().clear();
+    }
     void newConversationSnapshotsRepositoryIdentity_data() {
         QTest::addColumn<QString>("kind");
         for (const auto* kind : {"linked-worktree", "no-repository", "repository"})
@@ -202,14 +207,26 @@ class DaemonWorktreeContextTest final : public QObject {
                 .value("sidebar_team_repository_path")
                 .toString();
         };
+        // A window of another machine reads the same from the team itself.
+        const auto shown = [&](const QString& request) {
+            return f.call("team.list", request)
+                .value("teams")
+                .toArray()
+                .first()
+                .toObject()
+                .value("sidebar_repository_shown");
+        };
         // The team works in a linked worktree, whose main checkout is the group.
         QCOMPARE(placement("placement-gone"), f.a);
+        QCOMPARE(shown("shown-gone").toString(), f.a);
         // Only the listing changed, so the folder takes the team back.
         const auto documents = f.journal->teamDocuments();
         QCOMPARE(documents.size(), 1);
         QCOMPARE(documents.first().value("sidebar_repository").toString(), gone);
+        QVERIFY(!documents.first().contains("sidebar_repository_shown"));
         QVERIFY(QDir().mkpath(gone));
         QCOMPARE(placement("placement-back"), gone);
+        QVERIFY(shown("shown-back").isUndefined());
     }
 
     void sidebarPlacementSurvivesExecutionUpdatesAndReopen() {

@@ -1,0 +1,31 @@
+{
+  "error_code": "provider_retired",
+  "retired_adapters": ["cursor"],
+  "refusal_of_a_conversation": {
+    "status": "rejected",
+    "resultCode": "provider_retired",
+    "result": {
+      "ok": false,
+      "error_code": "provider_retired",
+      "error_message": "Cursor is no longer supported in this version. Choose another agent to continue; this conversation's history goes with it."
+    }
+  },
+  "refusal_without_a_conversation": {
+    "status": "rejected",
+    "resultCode": "provider_retired",
+    "result": {
+      "ok": false,
+      "error_code": "provider_retired",
+      "error_message": "Cursor is no longer supported in this version. Choose another agent."
+    }
+  },
+  "configuration_read_of_a_retired_conversation": {
+    "ok": true,
+    "adapter": "cursor",
+    "models": [],
+    "adapter_refusal": {
+      "error_code": "provider_retired",
+      "error_message": "Cursor is no longer supported in this version. Choose another agent to continue; this conversation's history goes with it."
+    }
+  }
+}

@@ -7,6 +7,7 @@
 #include "cloud/RemoteWorktreeQuota.h"
 #include "cloud/SessionCredentials.h"
 #include "cloud/UnchangedHeartbeat.h"
+#include "cloud/WorktreeCatalogKey.h"
 #include "cloud/WorktreeRevisionCache.h"
 #include "transport/PushSignals.h"
 #include "transport/RemotePeers.h"
@@ -67,6 +68,10 @@ class CloudControlClient final : public QObject {
     using LocalCallback = std::function<void(const QJsonObject&, const QString&)>;
 
     CloudControlClient(LocalJournal* journal, SessionHost* host, QObject* parent = nullptr);
+    // Direct links to paired devices that are open now.
+    [[nodiscard]] int openPeerSessions() const { return peers_ ? peers_->size() : 0; }
+    // Live Atlas views a paired device has open, until their idle lease ends.
+    [[nodiscard]] int openAtlasViews() const;
     ~CloudControlClient() override;
 
     void start();
@@ -149,6 +154,8 @@ class CloudControlClient final : public QObject {
     // ms since the epoch.
     QHash<QString, qint64> pairingWatches_;
     QSet<QString> pairingWatchesBusy_;
+    // Watched ticket -> why its last approval failed, for remote.pairing.status.
+    QHash<QString, QString> pairingApprovalErrors_;
     QTimer* pairingWatchTimer_{nullptr};
     int pairingWatchMilliseconds_{2000};
     void watchPairing(const QString& ticketId, const QJsonValue& expiresAt);
@@ -192,6 +199,20 @@ class CloudControlClient final : public QObject {
     // A deleted generation's history awaits purge but must never leave the machine (ADR 0093).
     [[nodiscard]] bool isLiveGeneration(const QString& sessionId, qint64 generation) const;
     void distributeKeys();
+    // The most envelopes the relay takes in one approval or one append.
+    static constexpr qsizetype maximumSessionKeyEnvelopes = 500;
+    [[nodiscard]] WorktreeCatalogKey::Enrollment catalogEnrollment() const;
+    // The catalogue as it leaves this machine, with sealed names when the relay takes them;
+    // nothing when the credential store cannot be read. A `required` checkout that the catalogue
+    // leaves out comes first, in place of the last one when the catalogue is full.
+    [[nodiscard]] std::optional<QJsonArray> publishedWorktrees(const QString& required = {});
+    // Sends a heartbeat, once more without the sealed worktree names when the relay refuses it
+    // with them. The callback also gets the worktrees that were sent last.
+    using HeartbeatCallback =
+        std::function<void(int, const QJsonValue&, const QString&, const QJsonArray& worktrees)>;
+    void postHeartbeat(const QJsonObject& body, HeartbeatCallback callback);
+    void distributeWorktreeKey(const QJsonArray& devices);
+    void retireWorktreeKey(const QString& deviceId);
     // With `deliveries`, leaves out keys the relay accepted within the resend interval and
     // lists the delivery key of each envelope returned, for noteSessionKeysDelivered().
     QJsonArray sessionKeyEnvelopes(const QJsonArray& devices, bool requirePins, qsizetype limit,
@@ -214,6 +235,14 @@ class CloudControlClient final : public QObject {
     // Cached published keys remain usable only within the current enrollment and local pin.
     void withSenderKeys(const QString& senderId, int version, SenderKeysCallback callback);
     void executeCommand(const QJsonObject& command);
+    // While an update holds the engine, a command already taken from the relay waits unanswered
+    // and runs once the hold ends (CloudControlHeldCommands.cpp).
+    struct HeldCommand {
+        QString id;
+        std::function<void()> run;
+    };
+    void holdCommand(const QJsonObject& command, std::function<void()> run);
+    void runHeldCommands();
     void executeWorkspaceFiles(const QJsonObject& command, const QJsonObject& payload);
     void notePublishedRevisions(const QList<QJsonArray>& batches);
     [[nodiscard]] bool revisionPublished(const QString& sessionId, const QString& revision) const;
@@ -255,7 +284,8 @@ class CloudControlClient final : public QObject {
                      QHash<QString, QJsonObject>* metadata = nullptr,
                      const QHash<QString, QJsonObject>& agentMetadata = {},
                      const QHash<QString, QString>& tagColors = {},
-                     WorktreeRevisionCache* revisionCache = nullptr, qint64 nowMs = 0);
+                     WorktreeRevisionCache* revisionCache = nullptr, qint64 nowMs = 0,
+                     bool everyAdapter = false);
     // Seals each snapshot's metadata (branch, machine name, whether its worktree still
     // exists, conversation number, the conversation whose message started its turn) for the
     // phone. A failed credential transaction cancels publication of this heartbeat.
@@ -270,7 +300,9 @@ class CloudControlClient final : public QObject {
     // ran in, those with conversations first.
     [[nodiscard]] QStringList catalogWorktreePaths() const;
     [[nodiscard]] static std::optional<bool> sidebarRepositoryVisible(const QString& path);
+    // The catalogue without sealed names; heartbeats send publishedWorktrees().
     [[nodiscard]] QJsonArray worktreeSnapshots() const;
+    [[nodiscard]] QJsonObject worktreeSnapshot(const QString& path) const;
     // session.create and worktree.branches.read: checked against the catalog worktree they
     // name, answered sealed to the phone that asked.
     void executeWorktreeCommand(const QJsonObject& command, const QJsonObject& payload,
@@ -313,6 +345,7 @@ class CloudControlClient final : public QObject {
     CloudCrypto crypto_;
     DevicePins pins_;
     SessionCredentials sessionCredentials_;
+    WorktreeCatalogKey worktreeCatalogKey_;
     QNetworkAccessManager network_;
     QNetworkAccessManager* transport_{&network_};
     int requestTimeoutMilliseconds_{30'000};
@@ -386,6 +419,10 @@ class CloudControlClient final : public QObject {
     // again only after the resend interval, in case the relay lost it.
     QHash<QString, QDeadlineTimer> deliveredSessionKeys_;
     QSet<QString> refusalsThisHeartbeat_;
+    // From the latest heartbeat answer: it listed `sessions.adapters/1`.
+    bool relayTakesEveryAdapter_{false};
+    // Refused as `session_adapter_unsupported`; left out of later heartbeats.
+    QSet<QString> unsupportedSessions_;
     // session:generation:transfer:digest -> large-event cloud decision (immutable once written).
     QHash<QString, std::optional<QJsonObject>> largeEventCloudDecisions_;
     // The snapshot the relay last applied in full, sent as its digest while it stays the same.
@@ -415,6 +452,7 @@ class CloudControlClient final : public QObject {
     quint64 atlasMachineEpoch_{0};
     QHash<QString, quint64> atlasDeviceEpochs_;
     QThreadPool workspaceFilesPool_;
+    QList<HeldCommand> heldCommands_;
     // Heartbeats hash every worktree; on their own thread they never queue a phone's read.
     QThreadPool heartbeatPool_;
     // Owned by the heartbeat: copied into its thread and handed back with the result.

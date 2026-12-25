@@ -43,6 +43,8 @@ class TerminalTab final : public QWidget {
     void start();
     // Whether start() was called, whatever became of the shell.
     [[nodiscard]] bool hasStarted() const noexcept { return started_; }
+    // start() was called and has not tried to run the shell yet.
+    [[nodiscard]] bool isStarting() const noexcept { return starting_; }
     void setDirectoryBeforeStart(const QString& path);
     // Shows saved text above `divider` and the new shell's first prompt (Resume, #613).
     void setTextBeforeStart(TerminalText text, const QString& divider);

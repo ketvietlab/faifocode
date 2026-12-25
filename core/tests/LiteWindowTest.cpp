@@ -43,6 +43,7 @@
 #include <QMouseEvent>
 #include <QProcess>
 #include <QScopeGuard>
+#include <QSet>
 #include <QSettings>
 #include <QSignalSpy>
 #include <QSplitter>
@@ -133,6 +134,23 @@ class LiteWindowTest final : public QObject {
         QVERIFY(QDir(workspace_.path()).mkpath(QStringLiteral("docs")));
         write(workspace_.filePath(QStringLiteral("docs/guide.md")), "# Guide\n");
         write(workspace_.filePath(QStringLiteral("main.cpp")), "int main() {}\n");
+    }
+
+    // Alt and a letter opens one menu: two menus with the same letter only take turns.
+    // QKeySequence::mnemonic answers nothing on macOS, so the titles are read directly.
+    void everyMenuBarMenuHasItsOwnAltKey() {
+        faifocode::ThemeManager theme(*qApp);
+        faifocode::MainWindow window(theme);
+        QSet<QChar> taken;
+        QVERIFY(!window.menuBar()->actions().isEmpty());
+        for (const auto* menu : window.menuBar()->actions()) {
+            const QString title = menu->text();
+            const int mark = title.indexOf(QLatin1Char('&'));
+            QVERIFY2(mark >= 0 && mark + 1 < title.size(), qPrintable(title));
+            const QChar key = title.at(mark + 1).toUpper();
+            QVERIFY2(!taken.contains(key), qPrintable(title));
+            taken.insert(key);
+        }
     }
 
     void modifierClickResolvesDefinitionWithoutOpeningSearch_data() {
@@ -482,6 +500,15 @@ class LiteWindowTest final : public QObject {
         changes = window.findChild<faifocode::GitChangesPanel*>();
         QVERIFY(changes != nullptr);
         QTRY_COMPARE(changes->width(), standard);
+
+        auto* outdated = changes->findChild<QWidget*>(QStringLiteral("gitStatusOutdated"));
+        auto* service = window.findChild<faifocode::GitService*>();
+        QVERIFY(outdated != nullptr && service != nullptr);
+        QVERIFY(!outdated->isVisible());
+        emit service->statusOutdatedChanged(true);
+        QVERIFY(outdated->isVisible());
+        emit service->statusOutdatedChanged(false);
+        QVERIFY(!outdated->isVisible());
 
         // Dragging Source Control's edge sets the width the Explorer opens at, too.
         auto* split = qobject_cast<QSplitter*>(changes->parentWidget());

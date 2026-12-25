@@ -1,5 +1,6 @@
 #include "agent/ProviderSetupGuide.h"
 #include "agent/CopilotSetupGuide.h"
+#include "agent/GrokSetupGuide.h"
 
 #include <QCoreApplication>
 #include <QDateTime>
@@ -20,15 +21,30 @@ QString thisComputer(const QString& remoteHost) {
 #endif
 }
 
-// `codex login --with-api-key` reads the key on standard input (OpenAI's Codex auth docs).
-QString codexApiKeyLogin(const bool remote) {
-    if (remote)
-        return QStringLiteral("printenv OPENAI_API_KEY | codex login --with-api-key");
+// The word a terminal on this machine runs for the CLI `name`, taken from the sign-in command
+// FaifoEngine reported: on Windows it may be `codex.cmd`, as PowerShell refuses the npm script.
+QString cliWord(const QString& login, const QString& name, const bool remote) {
+    const QString reported = login.section(QLatin1Char(' '), 0, 0);
+    if (!reported.isEmpty())
+        return reported;
 #if defined(Q_OS_WIN)
-    return QStringLiteral("$env:OPENAI_API_KEY | codex login --with-api-key");
+    if (!remote)
+        return name + QStringLiteral(".cmd");
 #else
-    return QStringLiteral("printenv OPENAI_API_KEY | codex login --with-api-key");
+    Q_UNUSED(remote);
 #endif
+    return name;
+}
+
+// `codex login --with-api-key` reads the key on standard input (OpenAI's Codex auth docs).
+QString codexApiKeyLogin(const QString& login, const bool remote) {
+    const QString command =
+        cliWord(login, QStringLiteral("codex"), remote) + QStringLiteral(" login --with-api-key");
+#if defined(Q_OS_WIN)
+    if (!remote)
+        return QStringLiteral("$env:OPENAI_API_KEY | ") + command;
+#endif
+    return QStringLiteral("printenv OPENAI_API_KEY | ") + command;
 }
 
 QString tr(const char* text) { return QCoreApplication::translate("ProviderSetupGuide", text); }
@@ -42,6 +58,8 @@ QString shortName(const QString& provider) {
         return QStringLiteral("GitHub Copilot");
     if (provider == QStringLiteral("antigravity"))
         return QStringLiteral("Google Antigravity");
+    if (provider == QStringLiteral("grok"))
+        return QStringLiteral("Grok Build");
     return QStringLiteral("Codex");
 }
 
@@ -148,6 +166,11 @@ QVariantMap guide(const QJsonObject& provider, const QJsonObject& turnError, con
         if (const auto result = copilotGuide(provider, turnError, platform); !result.isEmpty())
             return result;
     }
+    if (id == QStringLiteral("grok")) {
+        if (const auto result = grokGuide(provider, turnError, !remoteHost.isEmpty());
+            !result.isEmpty())
+            return result;
+    }
     const QJsonObject readiness = provider.value(QStringLiteral("readiness")).toObject();
     const bool fromTurn = !turnError.value(QStringLiteral("code")).toString().isEmpty();
     const QString setupId =
@@ -170,6 +193,8 @@ QVariantMap guide(const QJsonObject& provider, const QJsonObject& turnError, con
         readiness.value(QStringLiteral("update_command"))
             .toString(provider.value(QStringLiteral("update_command")).toString());
     const QString shownModel = model.isEmpty() ? tr("this model") : model;
+    // Absent from an engine that stores Claude API keys, and from an older one.
+    const bool storesApiKey = readiness.value(QStringLiteral("api_key_storage")).toBool(true);
 
     QVariantMap value{{QStringLiteral("id"), setupId},
                       {QStringLiteral("provider"), id},
@@ -210,10 +235,21 @@ QVariantMap guide(const QJsonObject& provider, const QJsonObject& turnError, con
                           : tr("Sign in with your ChatGPT account. A browser window opens."),
                       login)
               << step(tr("Check again. Your message stays in the composer."));
-        const QString probe = id == QStringLiteral("cursor") ? QStringLiteral("agent --version")
-                              : id == QStringLiteral("antigravity")
-                                  ? QStringLiteral("agy --version")
-                                  : QStringLiteral("codex --version");
+        // Grok Build answers to `agent` too, so only `cursor-agent` proves Cursor is there. A
+        // quoted path is not a word cliWord can take from the sign-in command.
+        const bool cursorAgent =
+            id == QStringLiteral("cursor") &&
+            (message.contains(QStringLiteral("Grok Build")) || login.startsWith(QLatin1Char('"')) ||
+             login.startsWith(QLatin1Char('&')));
+        const QString probe =
+            id == QStringLiteral("antigravity")
+                ? QStringLiteral("agy --version")
+                : cliWord(cursorAgent ? QString() : login,
+                          cursorAgent                      ? QStringLiteral("cursor-agent")
+                          : id == QStringLiteral("cursor") ? QStringLiteral("agent")
+                                                           : QStringLiteral("codex"),
+                          !remoteHost.isEmpty()) +
+                      QStringLiteral(" --version");
         const QString searched =
             id == QStringLiteral("cursor")        ? tr("agent and cursor-agent on PATH")
             : id == QStringLiteral("antigravity") ? tr("agy on PATH and in its install folders")
@@ -275,7 +311,7 @@ QVariantMap guide(const QJsonObject& provider, const QJsonObject& turnError, con
                              "account."),
                           login)
                   << step(tr("Using an OpenAI API key instead? Pass it on standard input."),
-                          codexApiKeyLogin(!remoteHost.isEmpty()));
+                          codexApiKeyLogin(login, !remoteHost.isEmpty()));
         }
         steps << step(tr("Check again."));
         value.insert(QStringLiteral("ready"), tr("%1 is signed in").arg(name));
@@ -295,15 +331,24 @@ QVariantMap guide(const QJsonObject& provider, const QJsonObject& turnError, con
         // keeps sending: holding the message would leave nothing to find the sign-in.
         value.insert(QStringLiteral("blocking"), false);
         value.insert(QStringLiteral("badge"), tr("Not signed in"));
-        value.insert(QStringLiteral("reason"),
-                     tr("Claude runs from the Agent SDK bundled with FaifoCode. It can use your "
-                        "Claude subscription, signed in through Claude Code, or your own "
-                        "Anthropic API key."));
-        steps << step(tr("Subscription: install Claude Code if you don't have it."), install)
-              << step(tr("Start it, type /login and finish in the browser."), login)
-              << step(tr("API key instead: add it in Settings › Providers › Claude API access."));
-        value.insert(QStringLiteral("secondary"), tr("Add an API key"));
-        value.insert(QStringLiteral("secondaryAction"), QStringLiteral("settings/providers"));
+        value.insert(
+            QStringLiteral("reason"),
+            storesApiKey
+                ? tr("Claude runs from the Agent SDK bundled with FaifoCode. It can use your "
+                     "Claude subscription, signed in through Claude Code, or your own "
+                     "Anthropic API key.")
+                : tr("Claude runs from the Agent SDK bundled with FaifoCode. It can use your "
+                     "Claude subscription, signed in through Claude Code."));
+        steps << step(storesApiKey ? tr("Subscription: install Claude Code if you don't have it.")
+                                   : tr("Install Claude Code if you don't have it."),
+                      install)
+              << step(tr("Start it, type /login and finish in the browser."), login);
+        if (storesApiKey) {
+            steps << step(tr("API key instead: add it in Settings › Providers › Claude API "
+                             "access."));
+            value.insert(QStringLiteral("secondary"), tr("Add an API key"));
+            value.insert(QStringLiteral("secondaryAction"), QStringLiteral("settings/providers"));
+        }
         value.insert(QStringLiteral("ready"), tr("Claude is signed in"));
         value.insert(QStringLiteral("rows"),
                      rows(provider, {row(tr("Signed in"), tr("No credential found"))}, false));
@@ -348,7 +393,7 @@ QVariantMap guide(const QJsonObject& provider, const QJsonObject& turnError, con
               << step(tr("Retry. FaifoCode sends your last message again."), {}, true);
         value.insert(QStringLiteral("primary"), tr("Retry"));
         value.insert(QStringLiteral("primaryAction"), QStringLiteral("retry"));
-        if (id == QStringLiteral("claude")) {
+        if (id == QStringLiteral("claude") && storesApiKey) {
             value.insert(QStringLiteral("secondary"), tr("Use an API key"));
             value.insert(QStringLiteral("secondaryAction"), QStringLiteral("settings/providers"));
         }
@@ -382,7 +427,7 @@ QVariantMap guide(const QJsonObject& provider, const QJsonObject& turnError, con
                       login);
         if (codex)
             steps << step(tr("Or pass a working OpenAI API key on standard input."),
-                          codexApiKeyLogin(!remoteHost.isEmpty()));
+                          codexApiKeyLogin(login, !remoteHost.isEmpty()));
         else
             steps << step(tr("Or set CURSOR_API_KEY to a working key, then quit and reopen "
                              "FaifoCode."));
@@ -395,22 +440,42 @@ QVariantMap guide(const QJsonObject& provider, const QJsonObject& turnError, con
         value.insert(QStringLiteral("blocking"), false);
         value.insert(QStringLiteral("title"), tr("Anthropic rejected your API key"));
         value.insert(QStringLiteral("badge"), tr("Key rejected"));
-        value.insert(QStringLiteral("reason"),
-                     tr("FaifoCode is set to use your Anthropic API key, and Anthropic refused it. "
-                        "The key may have been revoked, or its organization disabled."));
-        value.insert(QStringLiteral("summary"),
-                     tr("Anthropic refuses the saved API key, so Claude turns fail. The key may "
-                        "have been revoked, or its organization disabled."));
         value.insert(QStringLiteral("error"), message);
         value.insert(QStringLiteral("source"), QStringLiteral("FaifoCode"));
-        steps << step(tr("Create a new key in Anthropic Console › API keys."))
-              << step(tr("Paste it in Settings › Providers › Claude API access and save."))
-              << step(tr("Retry, or set Authentication back to your Claude subscription."), {},
-                      true);
-        value.insert(QStringLiteral("primary"), tr("Open Settings"));
-        value.insert(QStringLiteral("primaryAction"), QStringLiteral("settings/providers"));
-        value.insert(QStringLiteral("secondary"), tr("Retry"));
-        value.insert(QStringLiteral("secondaryAction"), QStringLiteral("retry"));
+        const QString newKey = tr("Create a new key in Anthropic Console › API keys.");
+        if (storesApiKey) {
+            value.insert(
+                QStringLiteral("reason"),
+                tr("FaifoCode is set to use your Anthropic API key, and Anthropic refused it. "
+                   "The key may have been revoked, or its organization disabled."));
+            value.insert(
+                QStringLiteral("summary"),
+                tr("Anthropic refuses the saved API key, so Claude turns fail. The key may "
+                   "have been revoked, or its organization disabled."));
+            steps << step(newKey)
+                  << step(tr("Paste it in Settings › Providers › Claude API access and save."))
+                  << step(tr("Retry, or set Authentication back to your Claude subscription."), {},
+                          true);
+            value.insert(QStringLiteral("primary"), tr("Open Settings"));
+            value.insert(QStringLiteral("primaryAction"), QStringLiteral("settings/providers"));
+            value.insert(QStringLiteral("secondary"), tr("Retry"));
+            value.insert(QStringLiteral("secondaryAction"), QStringLiteral("retry"));
+        } else {
+            // The key comes from the engine host's own Claude configuration.
+            value.insert(QStringLiteral("reason"),
+                         tr("Claude on %1 uses an Anthropic API key, and Anthropic refused it. "
+                            "The key may have been revoked, or its organization disabled.")
+                             .arg(thisComputer(remoteHost)));
+            value.insert(QStringLiteral("summary"),
+                         tr("Anthropic refuses the API key, so Claude turns fail."));
+            steps << step(newKey)
+                  << step(tr("Replace the key where Claude on %1 reads it, such as the "
+                             "ANTHROPIC_API_KEY environment variable, then restart FaifoEngine.")
+                              .arg(thisComputer(remoteHost)))
+                  << step(tr("Retry. FaifoCode sends your last message again."), {}, true);
+            value.insert(QStringLiteral("primary"), tr("Retry"));
+            value.insert(QStringLiteral("primaryAction"), QStringLiteral("retry"));
+        }
         value.insert(QStringLiteral("rows"),
                      rows(provider, {row(tr("Signed in"), tr("API key · rejected"))}, false));
     } else if (setupId == QStringLiteral("limit")) {
@@ -436,9 +501,10 @@ QVariantMap guide(const QJsonObject& provider, const QJsonObject& turnError, con
         value.insert(QStringLiteral("error"), message);
         steps << step(tr("Wait for the reset. Limits in the composer shows the time left."))
               << step(tr("Or carry on in a new conversation with %1 or %2.")
-                          .arg(shortName(other), id == QStringLiteral("cursor")
-                                                     ? QStringLiteral("Claude")
-                                                     : QStringLiteral("Cursor")),
+                          .arg(shortName(other),
+                               id == QStringLiteral("claude") || other == QStringLiteral("claude")
+                                   ? QStringLiteral("Grok Build")
+                                   : QStringLiteral("Claude")),
                       {}, true);
         value.insert(QStringLiteral("primary"), tr("View limits"));
         value.insert(QStringLiteral("primaryAction"), QStringLiteral("limits"));

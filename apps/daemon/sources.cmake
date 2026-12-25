@@ -13,6 +13,8 @@ set(FAIFOCODE_DAEMON_CORE_SOURCES
     ../../modules/atlas/src/workspace/AtlasIndex.cpp
     src/runtime/SessionHostWorkspaceCatalog.cpp
     src/runtime/SessionHostWorkspaceRemoval.cpp
+    src/runtime/SessionHostOwnerAtlas.cpp
+    src/runtime/SessionHostUpdateHold.cpp
     src/runtime/SessionHostOwnerGit.cpp
     src/service/DaemonApplication.h
     src/service/UnixSignals.cpp
@@ -62,6 +64,8 @@ set(FAIFOCODE_DAEMON_CORE_SOURCES
     src/runtime/ManagedTaskPermissions.cpp
     src/runtime/ApprovalQuestion.cpp
     src/runtime/ApprovalQuestion.h
+    src/runtime/CodexApprovals.cpp
+    src/runtime/CodexApprovals.h
     src/runtime/BackgroundTaskSummary.cpp
     src/runtime/BackgroundTaskSummary.h
     src/runtime/ManagedTaskChildren.cpp
@@ -69,7 +73,6 @@ set(FAIFOCODE_DAEMON_CORE_SOURCES
     src/runtime/ManagedTaskAgentJobs.cpp
     src/runtime/ManagedTaskWorktree.cpp
     src/runtime/ManagedTaskWorktree.h
-    src/runtime/ManagedTaskVerifiedCleanup.cpp
     src/runtime/ManagedTaskChildOutput.cpp
     src/runtime/ManagedTaskWake.cpp
     src/runtime/ManagedTaskSetup.cpp
@@ -97,6 +100,7 @@ set(FAIFOCODE_DAEMON_CORE_SOURCES
     src/cloud/CloudControlTrust.cpp
     src/cloud/CloudControlClient.cpp
     src/cloud/CloudControlCommands.cpp
+    src/cloud/CloudControlHeldCommands.cpp
     src/cloud/CloudControlRestore.cpp
     src/cloud/CloudControlSupport.cpp
     src/cloud/CloudControlSupport.h
@@ -105,7 +109,10 @@ set(FAIFOCODE_DAEMON_CORE_SOURCES
     src/cloud/CloudControlUploadProgress.cpp
     src/cloud/CloudControlForwardOnly.cpp
     src/cloud/CloudControlTeamCommands.cpp
+    src/cloud/CloudControlWorktreeCatalog.cpp
     src/cloud/CloudControlWorktreeCommands.cpp
+    src/cloud/WorktreeCatalogKey.cpp
+    src/cloud/WorktreeCatalogKey.h
     src/cloud/CloudControlPreparations.cpp
     src/cloud/RemoteWorktreeQuota.cpp
     src/cloud/RemoteAudit.cpp
@@ -172,12 +179,23 @@ set(FAIFOCODE_DAEMON_CORE_SOURCES
     src/cloud/RelayWakeups.cpp
     src/cloud/RelayWakeups.h
     src/ipc/LocalIpcServer.cpp
+    src/ipc/LocalIpcServerUpdate.cpp
     src/ipc/LocalIpcServer.h
+    src/ipc/RequestArrivals.cpp
+    src/ipc/RequestArrivals.h
     src/protocol/DaemonProtocol.cpp
     src/protocol/DaemonProtocol.h
     src/protocol/ScheduleProtocol.cpp
     src/protocol/ScheduleProtocol.h
     src/providers/ProviderAdapter.h
+    src/providers/CliDiscovery.cpp
+    src/providers/CliDiscovery.h
+    src/providers/GrokAdapter.cpp
+    src/providers/GrokAdapter.h
+    src/providers/GrokCatalog.cpp
+    src/providers/GrokCatalog.h
+    src/providers/GrokCli.cpp
+    src/providers/GrokCli.h
     src/providers/CopilotCli.cpp
     src/providers/CopilotCli.h
     src/providers/ProviderResponseEnvelope.h
@@ -193,6 +211,7 @@ set(FAIFOCODE_DAEMON_CORE_SOURCES
     src/providers/CopilotCatalog.cpp
     src/providers/CopilotCatalog.h
     src/providers/CursorAdapter.cpp
+    src/providers/CursorDiscovery.cpp
     src/providers/CursorModelCatalog.cpp
     src/providers/CursorModelConfig.cpp
     src/providers/CursorModelVariant.h
@@ -251,6 +270,8 @@ set(FAIFOCODE_DAEMON_CORE_SOURCES
     src/agents/ReviewerPolicy.h
     src/agents/AgentBroker.h
     src/agents/AgentInstructions.cpp
+    src/agents/UntrustedText.cpp
+    src/agents/UntrustedText.h
     src/agents/AgentInstructions.h
     src/agents/AgentMcpServer.cpp
     src/agents/AgentSchedule.cpp
@@ -276,6 +297,9 @@ set(FAIFOCODE_DAEMON_CORE_SOURCES
     src/teams/TeamRules.cpp
     src/teams/TeamRules.h
     src/teams/TeamSteps.cpp
+    src/teams/TeamWorkplaces.cpp
+    src/teams/TeamWorkplaces.h
+    src/teams/TeamTaskPlaces.h
     src/teams/TeamSteps.h
     src/teams/TeamAgentTasks.cpp
     src/teams/TeamAgentTasks.h
@@ -304,7 +328,8 @@ set(FAIFOCODE_DAEMON_CORE_SOURCES
     src/teams/TeamCoordinatorGit.cpp
     src/teams/TeamCoordinatorStall.cpp
     src/teams/TeamCoordinatorCleanup.cpp
-    src/teams/TeamCoordinatorVerifiedCleanup.cpp
+    src/teams/TeamCoordinatorMergedCleanup.cpp
+    src/teams/TeamCoordinatorPlaces.cpp
     src/teams/TeamCoordinatorDelete.cpp
     src/teams/TeamCoordinatorStorage.cpp
     src/teams/TeamCoordinatorWaits.cpp
@@ -316,6 +341,7 @@ set(FAIFOCODE_DAEMON_CORE_SOURCES
     src/teams/TeamContextReset.cpp
     src/teams/TeamContextReset.h
     src/teams/TeamCoordinatorDone.cpp
+    src/teams/TeamCoordinatorPullRequestMatch.cpp
     src/teams/TeamCoordinatorSteps.cpp
     src/teams/TeamCoordinatorRelocations.cpp
     src/teams/TeamCoordinatorBranchNames.cpp
@@ -342,20 +368,34 @@ set(FAIFOCODE_DAEMON_CORE_SOURCES
     src/runtime/SessionHostTeamTasks.cpp
     src/runtime/SessionHostWorkspacePullRequests.cpp
     src/runtime/SessionHostLeaderCheckout.cpp
+    src/runtime/CheckoutUse.cpp
+    src/runtime/SessionHostLeaderFetch.cpp
     src/runtime/TeamGit.cpp
     src/runtime/TeamGitLeaderCheckout.cpp
     src/runtime/WorktreeAddition.cpp
     src/runtime/TeamGitPlanning.cpp
     src/runtime/TeamPlanningPullRequest.cpp
     src/runtime/TeamGit.h
+    src/runtime/SessionHostTaskPlaces.cpp
+    src/runtime/TaskPlaceContents.cpp
+    src/runtime/TaskPlaceContents.h
+    src/runtime/TaskPlaceFolders.cpp
+    src/runtime/TaskPlaceFolders.h
+    src/runtime/TaskPlaceRemoval.cpp
+    src/runtime/TaskPlaceRemoval.h
+    src/runtime/TaskPlaceSimulators.cpp
+    src/runtime/TaskPlaceSimulators.h
     src/runtime/TeamWorktreeRemoval.cpp
     src/runtime/TeamWorktreeRemoval.h
     src/runtime/TeamPullRequestStreams.cpp
     src/runtime/TeamPullRequestBatch.cpp
     src/runtime/TeamPullRequestBatch.h
     src/runtime/TeamPullRequests.cpp
+    src/runtime/TeamPullRequestLinks.cpp
     src/runtime/TeamGitHubChecks.cpp
     src/runtime/TeamPullRequests.h
+    src/runtime/TeamRepositoryOrigins.cpp
+    src/runtime/TeamRepositoryOrigins.h
     src/runtime/WorkspacePullRequests.cpp
     src/runtime/WorkspacePullRequests.h
     src/runtime/SessionHostTeamAgents.cpp
@@ -387,6 +427,8 @@ set(FAIFOCODE_DAEMON_CORE_SOURCES
     src/runtime/SessionHostTranscriptWindow.cpp
     src/workspace/DirectoryWatcher.cpp
     src/workspace/DirectoryWatcher.h
+    src/workspace/OwnerAtlasBundles.cpp
+    src/workspace/OwnerAtlasBundles.h
     src/workspace/OwnerFileParts.cpp
     src/workspace/OwnerFileParts.h
     src/workspace/OwnerWorkspaceFiles.cpp
@@ -395,6 +437,8 @@ set(FAIFOCODE_DAEMON_CORE_SOURCES
     src/workspace/OwnerTrash.h
     src/workspace/OwnerWorkspaceGit.cpp
     src/workspace/OwnerWorkspaceGit.h
+    src/workspace/OwnerWorkspaceGitQueue.cpp
+    src/workspace/OwnerWorkspaceGitQueue.h
     src/workspace/OwnerWorkspaceWatch.cpp
     src/workspace/OwnerWorkspaceWatch.h
     src/workspace/PathSteps.cpp
@@ -415,6 +459,8 @@ set(FAIFOCODE_DAEMON_CORE_SOURCES
     src/workspace/WorkspaceExposure.h
     src/service/DaemonService.cpp
     src/service/DaemonService.h
+    src/service/StoreUpdateIdle.cpp
+    src/service/StoreUpdateIdle.h
     src/storage/LocalJournalActivityBackfill.cpp
     src/storage/LocalJournalActivityGroups.cpp
     src/storage/LocalJournalActivityLatest.cpp

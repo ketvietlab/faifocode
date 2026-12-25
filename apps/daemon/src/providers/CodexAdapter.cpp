@@ -8,18 +8,16 @@
 
 #include "CodexBrowserTools.h"
 #include "CodexLaunchReloader.h"
+#include "ToolLocations.h"
 #include "agents/AgentToolLaunch.h"
 #include "providers/compat/ProviderVersionProbe.h"
 #include "runtime/ResponseGuidance.h"
 
 #include <QCoreApplication>
-#include <QDir>
-#include <QFileInfo>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QProcess>
 #include <QProcessEnvironment>
-#include <QStandardPaths>
 #include <QTimer>
 
 #include <algorithm>
@@ -37,24 +35,6 @@ QString errorText(const QJsonObject& error) {
     return message.isEmpty()
                ? QString::fromUtf8(QJsonDocument(error).toJson(QJsonDocument::Compact))
                : message;
-}
-
-// A verified cleanup child runs with none of FaifoCode's MCP servers. Codex refuses a server
-// whose settings name no transport ("invalid transport"), so `enabled = false` goes only to a
-// server the process was launched with; a server only this thread's settings define is left out.
-QJsonObject withoutFaifoCodeServers(QJsonObject config, const QStringList& launchArguments) {
-    for (const auto* server : {"faifocode_browser", "faifocode_computer", "faifocode_agents"}) {
-        const QString prefix = QStringLiteral("mcp_servers.%1.").arg(QLatin1String(server));
-        for (const QString& key : config.keys())
-            if (key.startsWith(prefix))
-                config.remove(key);
-        const bool launched =
-            std::any_of(launchArguments.cbegin(), launchArguments.cend(),
-                        [&prefix](const QString& argument) { return argument.startsWith(prefix); });
-        if (launched)
-            config.insert(prefix + QStringLiteral("enabled"), false);
-    }
-    return config;
 }
 
 } // namespace
@@ -454,18 +434,8 @@ void CodexAdapter::sendCall(const QString& method, const QJsonObject& params, Ca
             callback(result, error);
         };
     }
-    QJsonObject providerParams = params;
-    if (providerParams.take("verifiedCleanup").toBool()) {
-        const auto config = withoutFaifoCodeServers(providerParams.value("config").toObject(),
-                                                    launchedBrowserArguments_);
-        if (config.isEmpty())
-            providerParams.remove("config");
-        else
-            providerParams.insert("config", config);
-    } else {
-        providerParams = browser_tools::withCodexBrowserInstructions(
-            method, params, !launchedBrowserArguments_.isEmpty());
-    }
+    QJsonObject providerParams = browser_tools::withCodexBrowserInstructions(
+        method, params, !launchedBrowserArguments_.isEmpty());
     if (method == QStringLiteral("thread/start") || method == QStringLiteral("thread/resume")) {
         // ADR 0106: the work report needs the thread's faifocode_agents server.
         const bool workReport = providerParams.value(QStringLiteral("config"))
@@ -632,23 +602,6 @@ void CodexAdapter::setReady(const bool ready) {
     ready_ = ready;
 }
 
-QString CodexAdapter::findExecutable() {
-    const QString fromPath = QStandardPaths::findExecutable(QStringLiteral("codex"));
-    if (!fromPath.isEmpty()) {
-        return fromPath;
-    }
-    const QStringList candidates{
-        QDir::home().filePath(QStringLiteral(".local/bin/codex")),
-        QStringLiteral("/opt/homebrew/bin/codex"),
-        QStringLiteral("/usr/local/bin/codex"),
-    };
-    for (const QString& candidate : candidates) {
-        const QFileInfo info(candidate);
-        if (info.isFile() && info.isExecutable()) {
-            return info.absoluteFilePath();
-        }
-    }
-    return {};
-}
+QString CodexAdapter::findExecutable() { return tool_locations::findCodexExecutable(); }
 
 } // namespace faifocode::daemon

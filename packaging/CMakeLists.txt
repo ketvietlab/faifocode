@@ -2,6 +2,31 @@ if(WIN32)
     include("${CMAKE_CURRENT_SOURCE_DIR}/windows/WindowsDeploy.cmake")
 endif()
 
+# After every other install rule. The macOS bundle does this before it is signed instead
+# (apps/desktop/CMakeLists.txt).
+if(NOT (APPLE AND FAIFOCODE_BUILD_DESKTOP))
+    include("${PROJECT_SOURCE_DIR}/cmake/ComponentSbom.cmake")
+    set(faifocode_sbom_product daemon)
+    if(FAIFOCODE_BUILD_DESKTOP)
+        set(faifocode_sbom_product desktop)
+    endif()
+    set(faifocode_sbom_origins "")
+    if(WIN32)
+        set(faifocode_sbom_origins "openssl@${OPENSSL_VERSION}=${FAIFOCODE_OPENSSL_CRYPTO_DLL}"
+            "openssl@${OPENSSL_VERSION}=${FAIFOCODE_OPENSSL_SSL_DLL}")
+    endif()
+    faifocode_component_sbom_script(faifocode_sbom_script PRODUCT ${faifocode_sbom_product}
+        ORIGINS ${faifocode_sbom_origins})
+    install(CODE "
+        set(SBOM_STAGE \"\$ENV{DESTDIR}\${CMAKE_INSTALL_PREFIX}\")
+        include(\"${faifocode_sbom_script}\")
+    " COMPONENT Runtime)
+endif()
+find_package(Python3 COMPONENTS Interpreter QUIET)
+set(CPACK_FAIFOCODE_PYTHON "${Python3_EXECUTABLE}")
+set(CPACK_FAIFOCODE_PACKAGING_DIR "${CMAKE_CURRENT_SOURCE_DIR}")
+set(CPACK_PRE_BUILD_SCRIPTS "${CMAKE_CURRENT_SOURCE_DIR}/CheckComponentSbom.cmake")
+
 if(NOT FAIFOCODE_BUILD_DESKTOP)
     set(CPACK_GENERATOR "TGZ")
     if(WIN32)

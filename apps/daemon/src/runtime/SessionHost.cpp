@@ -2,6 +2,7 @@
 #include "AttachmentQuote.h"
 #include "ThisMachine.h"
 #include "core/PathLinks.h"
+#include "workspace/OwnerAtlasBundles.h"
 #include "workspace/OwnerWorkspaceFiles.h"
 #include "workspace/OwnerWorkspaceSearch.h"
 
@@ -20,10 +21,12 @@
 #include "runtime/ManagedTaskBridge.h"
 #include "runtime/ManagedTaskSpec.h"
 #include "runtime/ProviderHandoff.h"
+#include "runtime/TeamRepositoryOrigins.h"
 
 #include "CodexBrowserTools.h"
 #include "CodexServerRequests.h"
 #include "ComputerToolLaunch.h"
+#include "RetiredProviders.h"
 
 #include <QBuffer>
 #include <QCryptographicHash>
@@ -218,7 +221,7 @@ QJsonObject requestWithPreparationOwner(const QJsonObject& incoming, const QStri
 bool isCanonicalAdapter(const QString& adapter) {
     return adapter == QStringLiteral("codex") || adapter == QStringLiteral("claude") ||
            adapter == QStringLiteral("cursor") || adapter == QStringLiteral("copilot") ||
-           adapter == QStringLiteral("antigravity");
+           adapter == QStringLiteral("antigravity") || adapter == QStringLiteral("grok");
 }
 
 // Each agent's catalog entries name that agent, so a merged catalog can be narrowed again.
@@ -307,14 +310,21 @@ SessionHost::SessionHost(LocalJournal* journal, CodexAdapter* adapter,
       readiness_(ProviderReadiness::pathForJournal(journal->databasePath())) {
     mediaReads_.setMaxThreadCount(mediaReadThreads);
     teamGit_.setMaxThreadCount(1);
+    leaderCheckouts_.setMaxThreadCount(4);
+    integrationFetches_.setMaxThreadCount(2);
     teamWorktreeRemovals_.setMaxThreadCount(1);
     teamBranchNames_.setMaxThreadCount(1);
     worktreeListingReads_.setMaxThreadCount(worktreeListingThreads);
     workspaceRepositoryGit_.setMaxThreadCount(workspaceRepositoryThreads);
     workspaceWorktreeRemovals_.setMaxThreadCount(workspaceRepositoryThreads);
-    ownerWorkspaceGit_.setMaxThreadCount(4);
+    ownerAtlasBundles_.setMaxThreadCount(2);
     teamRemote_.setMaxThreadCount(1);
+    pullRequestOrigins_ = std::make_shared<TeamRepositoryOrigins>();
     workspacePullRequestPool_.setMaxThreadCount(2);
+    connect(&ownerWorkspaceGit_, &OwnerWorkspaceGitQueue::changed, this,
+            [this](const QString& path) {
+                emit noticeReady("workspace.git.changed", {{"path", path}});
+            });
     // A generated image whose inline pixels history retention drops keeps a 512 px preview.
     journal_->setImagePreviewWriter([this](const QByteArray& image, const QString& sessionId) {
         QBuffer source;
@@ -561,6 +571,9 @@ QJsonObject SessionHost::localEvent(const QJsonObject& event) const {
 }
 
 QJsonObject SessionHost::handleCommand(const QJsonObject& incoming, const QString& clientId) {
+    if (!localClient(clientId))
+        if (const auto refused = remoteRequestRefusal())
+            return *refused;
     const auto request = requestWithPreparationOwner(incoming, clientId);
     const QString type = request.value(QStringLiteral("message_type")).toString();
     const QString messageId = request.value(QStringLiteral("message_id")).toString();
@@ -574,6 +587,10 @@ QJsonObject SessionHost::handleCommand(const QJsonObject& incoming, const QStrin
         return localClient(clientId)
                    ? error("async_required", "Search requires deferred dispatch.")
                    : error("forbidden", "Search requires the machine's local socket.");
+    if (OwnerAtlasBundles::handles(type))
+        return localClient(clientId)
+                   ? error("async_required", "Atlas requires deferred dispatch.")
+                   : error("forbidden", "Atlas requires the machine's local socket.");
     // The local socket answers these itself (TerminalHost); no other route has terminals.
     if (type.startsWith("pty."))
         return localClient(clientId)
@@ -798,7 +815,8 @@ QJsonObject SessionHost::handleCommand(const QJsonObject& incoming, const QStrin
 
     if (isMutating(type) && result.value("error_code") != "team_checkout_preparing" &&
         result.value("error_code") != "team_checkout_blocked" &&
-        result.value("error_code") != "provider_preparation_pending") {
+        result.value("error_code") != "provider_preparation_pending" &&
+        result.value("error_code") != "daemon_restarting") {
         journal_->storeCommandResult(messageId, result);
     }
     return result;
@@ -897,7 +915,11 @@ void SessionHost::handleProviderQuery(
         };
         auto pending = std::make_shared<Pending>();
         const auto session = sessions_.constFind(request.value("session_id").toString());
-        if (session != sessions_.cend())
+        // A retired agent has no catalog to wait for; the others' still go out, so the
+        // conversation can be moved to one of them.
+        const bool retiredSession =
+            session != sessions_.cend() && retired_providers::contains(session->stored.adapter);
+        if (session != sessions_.cend() && !retiredSession)
             pending->required = session->stored.adapter;
         QList<QPair<QString, ProviderCatalogCache::Fetch>> fetches;
         for (ProviderAdapter* provider : std::as_const(providers_))
@@ -907,7 +929,7 @@ void SessionHost::handleProviderQuery(
                                 }});
         for (const auto& fetch : fetches)
             pending->providers.append(fetch.first);
-        const auto finish = [pending, callback] {
+        const auto finish = [pending, callback, retiredSession] {
             if (pending->launching || pending->delivered)
                 return;
             if (!pending->required.isEmpty()) {
@@ -922,7 +944,7 @@ void SessionHost::handleProviderQuery(
                          pending->results.value(provider).value("catalog").toArray(), provider))
                     merged.append(model);
             QString error = pending->errors.value(pending->required);
-            if (merged.isEmpty() && error.isEmpty())
+            if (merged.isEmpty() && error.isEmpty() && !retiredSession)
                 error = "No model catalog is available.";
             callback({{"ok", error.isEmpty()}, {"catalog", merged}}, error);
         };
@@ -955,8 +977,11 @@ void SessionHost::handleProviderQuery(
     }
     if (type == QStringLiteral("provider.runtime_status")) {
         // Check again (#170): forget reported sign-in failures and read every probe afresh.
-        if (payload.value(QStringLiteral("recheck")).toBool())
+        if (payload.value(QStringLiteral("recheck")).toBool()) {
             readiness_.recheck(QDateTime::currentSecsSinceEpoch());
+            for (ProviderAdapter* candidate : std::as_const(providers_))
+                candidate->rediscoverExecutable();
+        }
         providerRuntimeStatus(std::move(callback));
         return;
     }
@@ -1003,8 +1028,10 @@ QJsonObject SessionHost::newConversationConfiguration(const QJsonArray& mergedCa
 
 QJsonObject SessionHost::configurationOf(const StoredSession& stored,
                                          const QJsonArray& mergedCatalog) const {
-    const QJsonArray providerCatalog = catalogForAdapter(mergedCatalog, stored.adapter);
-    return ok(
+    const bool retired = retired_providers::contains(stored.adapter);
+    const QJsonArray providerCatalog =
+        retired ? QJsonArray{} : catalogForAdapter(mergedCatalog, stored.adapter);
+    QJsonObject result = ok(
         {{QStringLiteral("configuration_version"), 1},
          {QStringLiteral("catalog_revision"), modelCatalogRevision(providerCatalog)},
          {QStringLiteral("revision"), stored.configurationRevision},
@@ -1037,6 +1064,13 @@ QJsonObject SessionHost::configurationOf(const StoredSession& stored,
                        QJsonObject{{QStringLiteral("image/png"), 20 * 1024 * 1024},
                                    {QStringLiteral("image/jpeg"), 20 * 1024 * 1024},
                                    {QStringLiteral("text/plain"), 512 * 1024}}}}}});
+    // The conversation reads as before; this says why it cannot continue on its own agent.
+    if (retired)
+        result.insert(QStringLiteral("adapter_refusal"),
+                      QJsonObject{{QStringLiteral("error_code"), retired_providers::errorCode()},
+                                  {QStringLiteral("error_message"),
+                                   retired_providers::message(stored.adapter, true)}});
+    return result;
 }
 
 QJsonObject SessionHost::applyConfiguration(const QJsonObject& request, bool localClient) {
@@ -1044,6 +1078,8 @@ QJsonObject SessionHost::applyConfiguration(const QJsonObject& request, bool loc
     const QJsonObject failure = checkedSession(request, &session);
     if (!failure.isEmpty())
         return failure;
+    if (retired_providers::contains(session->stored.adapter))
+        return retired_providers::refusal(session->stored.adapter, true);
     const QJsonObject payload = request.value(QStringLiteral("payload")).toObject();
     if (payload.value(QStringLiteral("expected_revision")).toInteger(-1) !=
         session->stored.configurationRevision)
@@ -1346,6 +1382,9 @@ QJsonObject SessionHost::transcriptPage(const QJsonObject& request) const {
 QJsonObject SessionHost::startTurn(const QJsonObject& request, bool localClient,
                                    const QJsonObject& agentOrigin,
                                    const QJsonObject& ownerDecision) {
+    // Every turn starts here, whoever asked for it.
+    if (updateHeld_)
+        return heldForUpdateError();
     QJsonObject payload = request.value(QStringLiteral("payload")).toObject();
     const QString prompt = payload.value(QStringLiteral("prompt")).toString().trimmed();
     const QJsonArray submittedInput = payload.value(QStringLiteral("input")).toArray();
@@ -1445,6 +1484,8 @@ QJsonObject SessionHost::startTurn(const QJsonObject& request, bool localClient,
         return error(QStringLiteral("provider_unavailable"),
                      QStringLiteral("The selected agent provider is not available."));
     }
+    if (retired_providers::contains(adapter))
+        return retired_providers::refusal(adapter, it != sessions_.end());
     qint64 compactWindow = 0;
     if (const auto failure = context_harness::resolveCompactWindow(
             options.value(QStringLiteral("compactWindow")), adapter,
@@ -1524,13 +1565,14 @@ QJsonObject SessionHost::startTurn(const QJsonObject& request, bool localClient,
     }
     if (const auto refused = prepareLeaderIntegrationCheckout(*it); !refused.isEmpty())
         return refused;
-    if (desktopRetry && (adapter == "copilot" || adapter == "antigravity") &&
+    if (desktopRetry && (adapter == "copilot" || adapter == "antigravity" || adapter == "grok") &&
         (it->stored.executionPolicy == "read-only" ||
          payload.value("desktop_retry_read_only").toBool()))
         return error("retry_scope_changed",
                      QStringLiteral("%1 cannot retry this message in read-only mode. "
                                     "Discard it and choose a provider with read-only support.")
                          .arg(adapter == "copilot" ? QStringLiteral("GitHub Copilot")
+                              : adapter == "grok"  ? QStringLiteral("Grok Build")
                                                    : QStringLiteral("Google Antigravity")));
     const auto* leaderTeam = leaderIntegrationTeam(sessionId);
     const bool planningAuthor = leaderTeam && leaderTeam->activePlanningRound();
@@ -1993,6 +2035,8 @@ QJsonObject SessionHost::steer(const QJsonObject& request, CommandCallback outco
     if (!failure.isEmpty()) {
         return failure;
     }
+    if (retired_providers::contains(session->stored.adapter))
+        return retired_providers::refusal(session->stored.adapter, true);
     const QJsonObject payload = request.value(QStringLiteral("payload")).toObject();
     const QString prompt = payload.value(QStringLiteral("prompt")).toString().trimmed();
     const auto expectedContext =
@@ -2173,7 +2217,13 @@ QJsonObject SessionHost::steer(const QJsonObject& request, CommandCallback outco
 }
 
 void SessionHost::handleCommandDeferred(const QJsonObject& incoming, const QString& clientId,
-                                        CommandCallback done) {
+                                        CommandCallback done, const quint64 connection,
+                                        const std::chrono::steady_clock::time_point arrived) {
+    if (!localClient(clientId))
+        if (const auto refused = remoteRequestRefusal()) {
+            done(*refused);
+            return;
+        }
     const auto request = requestWithPreparationOwner(incoming, clientId);
     if (request.value("message_type") == "session.prepare" ||
         request.value("message_type") == "session.prepare.cancel") {
@@ -2187,9 +2237,17 @@ void SessionHost::handleCommandDeferred(const QJsonObject& incoming, const QStri
     const auto type = request.value("message_type").toString();
     if (type.startsWith("git.")) {
         if (localClient(clientId))
-            ownerGitCommand(type, request.value("payload").toObject(), std::move(done));
+            ownerGitCommand(type, request.value("payload").toObject(), std::move(done), connection,
+                            arrived);
         else
             done(error("forbidden", "Git requires the machine's local socket."));
+        return;
+    }
+    if (OwnerAtlasBundles::handles(type)) {
+        if (localClient(clientId))
+            ownerAtlasCommand(type, request.value("payload").toObject(), std::move(done));
+        else
+            done(error("forbidden", "Atlas requires the machine's local socket."));
         return;
     }
     if (OwnerWorkspaceSearch::handles(type)) {
@@ -2387,7 +2445,8 @@ QJsonObject SessionHost::interrupt(const QJsonObject& request) {
     if (session->stored.adapter == QStringLiteral("claude") ||
         session->stored.adapter == QStringLiteral("cursor") ||
         session->stored.adapter == QStringLiteral("copilot") ||
-        session->stored.adapter == QStringLiteral("antigravity")) {
+        session->stored.adapter == QStringLiteral("antigravity") ||
+        session->stored.adapter == QStringLiteral("grok")) {
         if (!session->startingTurn && session->stored.turnId.isEmpty() &&
             session->stored.state != QStringLiteral("running")) {
             return error(QStringLiteral("turn_not_running"),
@@ -2624,6 +2683,9 @@ void SessionHost::handleProviderNotification(const QString& method, const QJsonO
         }
         return;
     }
+    session->fileChanges.note(method, params);
+    if (method == QStringLiteral("item/fileChange/patchUpdated"))
+        return;
     if (method == "codex/event/context_compacted") {
         noteNativeCompaction(*session, eventTurnId);
         return;
@@ -2717,6 +2779,7 @@ void SessionHost::handleProviderNotification(const QString& method, const QJsonO
             completedTurnId != session->stored.turnId || completedTurnId == session->failedTurnId)
             session->turnContextTokens = -1;
         session->completedTurnId = completedTurnId;
+        session->fileChanges.clear();
         abandonTurnApprovals(session->stored.id);
         session->stored.turnId.clear();
         session->stored.state = turn.value(QStringLiteral("status")).toString();
@@ -2752,6 +2815,7 @@ void SessionHost::handleProviderNotification(const QString& method, const QJsonO
             session->failedTurnId = compactFailed && session->stored.turnId.isEmpty()
                                         ? eventTurnId
                                         : session->stored.turnId;
+            session->fileChanges.clear();
             abandonTurnApprovals(session->stored.id);
         }
         const QJsonObject providerError = params.value(QStringLiteral("error")).toObject();
@@ -2907,24 +2971,15 @@ void SessionHost::handleProviderRequest(const QJsonValue& requestId, const QStri
             adapter_->respond(requestId, codex_requests::mcpElicitationResult(true));
             return;
         }
-        const auto question = providerQuestion(codex_requests::mcpToolApprovalDetails(params));
+        const auto question = codexToolQuestion(params);
         admit(QStringLiteral("approval"), question.outgoing, question.local);
         return;
     }
     if (method == QStringLiteral("item/commandExecution/requestApproval") ||
         method == QStringLiteral("item/fileChange/requestApproval")) {
-        QJsonObject details{
-            {QStringLiteral("request_type"),
-             method == QStringLiteral("item/fileChange/requestApproval")
-                 ? QStringLiteral("file_change")
-                 : QStringLiteral("command")},
-            {QStringLiteral("item_id"), params.value(QStringLiteral("itemId")).toString()},
-            {QStringLiteral("reason"), params.value(QStringLiteral("reason")).toString()}};
-        if (params.contains(QStringLiteral("command"))) {
-            details.insert(QStringLiteral("command"), params.value(QStringLiteral("command")));
-        }
-        const auto question =
-            providerQuestion(details, params.value(QStringLiteral("cwd")).toString());
+        const auto question = method == QStringLiteral("item/fileChange/requestApproval")
+                                  ? codexFileChangeQuestion(params, session->fileChanges)
+                                  : codexCommandQuestion(params);
         admit(QStringLiteral("approval"), question.outgoing, question.local);
         return;
     }
@@ -3241,8 +3296,6 @@ bool SessionHost::journalEvent(Session& session, const QString& type, const QJso
     // This emits the existing question.expired event, so live and replayed clients agree.
     if (type == "turn.completed" || type == "runtime.stopped" || type == "user.message")
         approvals_->expireAssistantQuestions(sessionId, generation);
-    if (!alive.isNull() && teams_ && type == QStringLiteral("turn.started"))
-        teams_->noteCleanupExecutionContext(sessionId, current->submittedExecutionDirectory);
     if (!alive.isNull() && agents_ != nullptr)
         agents_->noteEvent(sessionId, generation, type, contextualPayload);
     // ADR 0114 §7: the leader's digest waits for the end of its turn.
@@ -3506,6 +3559,7 @@ void SessionHost::handleCanonicalPermission(const QString& adapterName, const QJ
     const QString label =
         adapterName == QStringLiteral("copilot")       ? QStringLiteral("GitHub Copilot")
         : adapterName == QStringLiteral("antigravity") ? QStringLiteral("Google Antigravity")
+        : adapterName == QStringLiteral("grok")        ? QStringLiteral("Grok Build")
         : adapterName == QStringLiteral("cursor")      ? QStringLiteral("Cursor")
                                                        : QStringLiteral("Claude");
     const auto question = toolCallQuestion(
@@ -3545,7 +3599,8 @@ void SessionHost::routeProviderResponse(const QJsonValue& taggedId, const QJsonO
     // Claude and Cursor take answers as they are and decisions as allow/accepted.
     ProviderAdapter* const target = provider(adapterName);
     if (target != nullptr && target != adapter_) {
-        if (adapterName == QStringLiteral("copilot") && result.value("cancelled").toBool()) {
+        if ((adapterName == QStringLiteral("copilot") || adapterName == QStringLiteral("grok")) &&
+            result.value("cancelled").toBool()) {
             target->respond(requestId, result);
             return;
         }

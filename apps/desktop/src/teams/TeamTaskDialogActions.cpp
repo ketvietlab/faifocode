@@ -228,8 +228,13 @@ faifo::Dialog* TeamTaskDialog::present(QWidget* anchor, TeamDirectory* teams, co
     });
     auto* close = dialog->addButton(tr("Close"), faifo::ButtonVariant::Primary);
     connect(close, &QAbstractButton::clicked, dialog, &faifo::Dialog::accept);
-    const auto follow = [edit, move, findings, hand, owner, body](const bool hasOwner,
-                                                                  const bool canHandOver) {
+    const auto follow = [edit, move, findings, hand, owner, body, teams](const bool hasOwner,
+                                                                         const bool canHandOver) {
+        // ADR 0144: a Linux machine that is away leaves the task to be read only.
+        for (faifo::Button* change : {edit, move, findings, hand}) {
+            change->setEnabled(!teams->isReadOnly());
+            change->setToolTip(teams->isReadOnly() ? teams->unavailableReason() : QString{});
+        }
         edit->setVisible(!body->state_.isEmpty() && body->state_ != QStringLiteral("done"));
         move->setVisible(!TeamTaskForms::stateChanges(body->state_).isEmpty());
         findings->setVisible(body->openFindings_ > 0 &&

@@ -1,0 +1,28 @@
+# FaifoTerm terminal benchmark
+timestamp_utc=20261224T205304Z
+commit=78dfffe90-dirty
+build_type=Release
+os=macOS 27.2.1
+hardware=Apple M6
+cores=12
+memory_bytes=17179869184
+qt=6.12.0
+binary_sha256=7770967a64a7f4529e2c91e91dc6eca39814b78d158d777101b490630aa95d99
+idle_seconds=60
+dropped_runs=0
+run_1_timestamp_utc=20261224T205304Z
+run_1_load_before=1.20 2.30 3.49
+run_1_load_after=1.21 1.92 3.16
+run_2_timestamp_utc=20261224T205623Z
+run_2_load_before=1.40 1.83 3.04
+run_2_load_after=1.35 1.65 2.78
+run_3_timestamp_utc=20261224T205942Z
+run_3_load_before=1.42 1.60 2.68
+run_3_load_after=1.46 1.53 2.49
+RESULT run=1 workload=window-10-git cpu_ms=108.0 user_ms=99.6 system_ms=8.4 wall_ms=60010.9 wakeups=343 loop_wakeups=458 minstr=230.0 paints=114 operations=10 rows=0 columns=0 history=0 children_ms=0.0
+RESULT run=1 workload=window-10-git-commands cpu_ms=415.8 user_ms=233.6 system_ms=182.1 wall_ms=60006.4 wakeups=775 loop_wakeups=724 minstr=1120.7 paints=173 operations=30 rows=0 columns=0 history=0 children_ms=1259.9
+RESULT run=2 workload=window-10-git cpu_ms=108.0 user_ms=99.7 system_ms=8.4 wall_ms=60007.8 wakeups=343 loop_wakeups=458 minstr=230.1 paints=114 operations=10 rows=0 columns=0 history=0 children_ms=0.0
+RESULT run=2 workload=window-10-git-commands cpu_ms=418.0 user_ms=233.9 system_ms=184.1 wall_ms=60010.4 wakeups=708 loop_wakeups=720 minstr=1118.2 paints=172 operations=29 rows=0 columns=0 history=0 children_ms=1291.0
+RESULT run=3 workload=window-10-git cpu_ms=108.9 user_ms=100.6 system_ms=8.4 wall_ms=60010.4 wakeups=343 loop_wakeups=458 minstr=230.1 paints=114 operations=10 rows=0 columns=0 history=0 children_ms=0.0
+RESULT run=3 workload=window-10-git-commands cpu_ms=410.2 user_ms=226.2 system_ms=184.0 wall_ms=60010.1 wakeups=745 loop_wakeups=710 minstr=1105.6 paints=167 operations=29 rows=0 columns=0 history=0 children_ms=1251.7
+load_after=1.46 1.53 2.49

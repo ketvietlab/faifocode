@@ -191,6 +191,11 @@ void ScheduleRunner::runFinished(const QString& runId, bool succeeded, const QSt
 
 RunNowResult ScheduleRunner::runNow(const QString& scheduleId) {
     RunNowResult result;
+    if (runtime_.held()) {
+        result.code = QStringLiteral("daemon_restarting");
+        result.message = QStringLiteral("FaifoEngine is installing an update.");
+        return result;
+    }
     const auto loaded = store_.schedule(scheduleId);
     if (!loaded) {
         result.code = QString::fromLatin1(protocol::scheduleNotFoundCode);
@@ -224,6 +229,8 @@ void ScheduleRunner::fillMissingNext() {
 }
 
 void ScheduleRunner::reconcile() {
+    if (runtime_.held())
+        return;
     const QDateTime now = clock_.now();
     for (const QString& id : scheduleIds(store_)) {
         const auto loaded = store_.schedule(id);
@@ -249,6 +256,8 @@ void ScheduleRunner::reconcile() {
 }
 
 void ScheduleRunner::resumeQueued() {
+    if (runtime_.held())
+        return;
     for (const auto& schedule : store_.schedules()) {
         if (const auto queued = store_.queuedRun(schedule.id))
             promote(schedule, *queued);
@@ -256,6 +265,8 @@ void ScheduleRunner::resumeQueued() {
 }
 
 void ScheduleRunner::promoteWaitingOn(const QString& sessionId, const QString& scheduleId) {
+    if (runtime_.held())
+        return;
     for (const auto& schedule : store_.schedules()) {
         const auto queued = store_.queuedRun(schedule.id);
         if (!queued)

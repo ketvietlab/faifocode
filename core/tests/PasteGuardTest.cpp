@@ -33,6 +33,10 @@ class PasteGuardTest final : public QObject {
     void joinsLines_data();
     void joinsLines();
     void previewShowsControlCharacters();
+    void countsHiddenCharacters_data();
+    void countsHiddenCharacters();
+    void previewShowsHiddenCharacters();
+    void questionNamesWhatThePreviewLeavesOut();
     void settingsKeepBounds();
     void sessionFollowsBracketedPaste();
     void sessionNeverSendsAnEarlyPasteEnd();
@@ -116,6 +120,76 @@ void PasteGuardTest::previewShowsControlCharacters() {
              QStringLiteral("a\u241b[201~\u2421\nb"));
     QCOMPARE(paste_guard::preview(QStringLiteral("a\nb\n")), QStringLiteral("a\nb"));
     QVERIFY(paste_guard::preview(QString(1000000, QLatin1Char('a'))).size() < 30000);
+}
+
+void PasteGuardTest::countsHiddenCharacters_data() {
+    QTest::addColumn<QString>("text");
+    QTest::addColumn<int>("hidden");
+    const auto row = [](const char* name, const char32_t* text, const int hidden) {
+        QTest::newRow(name) << QString::fromUcs4(text) << hidden;
+    };
+    row("override", U"echo a\u202eb", 1);
+    row("isolates and marks", U"\u2066a\u2069\u200e\u200f\u061c", 5);
+    row("zero width space", U"rm\u200b -rf", 1);
+    row("word joiner, BOM, soft hyphen", U"x\ufeffa\u2060b\u00adc", 3);
+    // fromUcs4 reads a mark at the start as the byte order and drops it; a clipboard can hold one.
+    QTest::newRow("BOM at the start") << QChar(0xfeff) + QStringLiteral("ls") << 1;
+    row("line separators", U"a\u2028b\u2029", 2);
+    row("joiner between Latin letters", U"pay\u200dpal\u200c.com", 2);
+    row("joiner alone", U"\u200d", 1);
+    row("two joiners", U"\u0645\u06cc\u200c\u200c\u062e", 1);
+    row("tag text", U"ls\U000e0072\U000e006d", 2);
+    row("tags after a black flag", U"\U0001f3f4\U000e0072\U000e006d", 2);
+    row("too many tags for a flag",
+        U"\U0001f3f4\U000e0061\U000e0061\U000e0061\U000e0061\U000e0061\U000e0061\U000e0061"
+        U"\U000e007f",
+        8);
+    row("Persian", U"\u0645\u06cc\u200c\u062e\u0648\u0627\u0647\u0645", 0);
+    row("Arabic after a vowel sign", U"\u0628\u064e\u200c\u0627", 0);
+    row("Arabic number sign", U"\u0600\u0661", 0);
+    row("Hindi half form", U"\u0915\u094d\u200d\u0937", 0);
+    row("Bengali", U"\u09b0\u200d\u09cd\u09af", 0);
+    row("Sinhala", U"\u0dc1\u0dca\u200d\u0dbb\u0dd3", 0);
+    row("Malayalam at the end of a word", U"\u0d28\u0d4d\u200d done", 0);
+    row("family", U"\U0001f468\u200d\U0001f469\u200d\U0001f467", 0);
+    row("skin tone", U"\U0001f9d1\U0001f3fd\u200d\U0001f4bb", 0);
+    row("after a variation selector", U"\U0001f3f3\ufe0f\u200d\U0001f308", 0);
+    row("flag of Scotland",
+        U"\U0001f3f4\U000e0067\U000e0062\U000e0073\U000e0063\U000e0074\U000e007f", 0);
+    row("Vietnamese", U"Ti\u1ebfng Vi\u1ec7t e\u0301", 0);
+}
+
+void PasteGuardTest::countsHiddenCharacters() {
+    QFETCH(QString, text);
+    QFETCH(int, hidden);
+    const PasteReview review = paste_guard::review(text, true, 100);
+    QCOMPARE(review.hiddenCharacters, hidden);
+    QCOMPARE(review.risky(), hidden > 0);
+}
+
+void PasteGuardTest::previewShowsHiddenCharacters() {
+    QCOMPARE(paste_guard::preview(QString::fromUcs4(U"a\u202eb\u200b\U000e0072\r\nc")),
+             QStringLiteral("a\\u{202E}b\\u{200B}\\u{E0072}\nc"));
+    const QString family = QString::fromUcs4(U"\U0001f468\u200d\U0001f469");
+    QCOMPARE(paste_guard::preview(family), family);
+}
+
+void PasteGuardTest::questionNamesWhatThePreviewLeavesOut() {
+    // The cut falls inside a pair, which stays whole.
+    const QString text =
+        QString(19999, QLatin1Char('a')) + QString::fromUcs4(U"\U0001f600") + QStringLiteral("bc");
+    const PasteReview review = paste_guard::review(text + QChar(0x202e), true, 100);
+    QCOMPARE(review.unshownCharacters, 4);
+    QCOMPARE(paste_guard::preview(text), QString(19999, QLatin1Char('a')) + QChar(0x2026));
+
+    QWidget window;
+    auto* dialog = askBeforePaste(&window, text + QChar(0x202e), review, [](PasteChoice) {});
+    const auto* reasons = dialog->findChild<QLabel*>(QStringLiteral("pasteReasons"));
+    QVERIFY(reasons != nullptr);
+    QVERIFY2(reasons->text().contains(QStringLiteral("4 more characters are not shown")),
+             qPrintable(reasons->text()));
+    QVERIFY(reasons->text().contains(QStringLiteral("1 invisible or direction-changing")));
+    dialog->reject();
 }
 
 void PasteGuardTest::settingsKeepBounds() {

@@ -1,11 +1,14 @@
 #include "agent/ProviderRuntimeStatus.h"
 
+#include "RetiredProviders.h"
 #include "agent/CodexAppServer.h"
 #include "agent/ProviderSetupGuide.h"
 
 #include <QGuiApplication>
 #include <QJsonObject>
 #include <QPointer>
+
+#include <utility>
 
 namespace faifocode {
 
@@ -15,6 +18,8 @@ ProviderRuntimeStatus::ProviderRuntimeStatus(CodexAppServer* server, QObject* pa
     connect(server_, &CodexAppServer::readyChanged, this, [this](const bool ready) {
         if (ready)
             refresh();
+        else
+            finishCheck(tr("FaifoEngine disconnected."));
     });
     // The guide sends the reader to a terminal; coming back reads the state again, so a
     // provider set up meanwhile is ready without a restart.
@@ -31,6 +36,7 @@ ProviderRuntimeStatus::ProviderRuntimeStatus(CodexAppServer* server, QObject* pa
         pending_ = false;
         providers_ = {};
         publish({{QStringLiteral("gated"), server_->usesDaemon()}});
+        finishCheck(tr("FaifoEngine disconnected."));
     });
 }
 
@@ -41,7 +47,8 @@ QVariantMap ProviderRuntimeStatus::stateFrom(const QJsonArray& providers,
     for (const QJsonValue& value : providers) {
         const QJsonObject provider = value.toObject();
         const QString id = provider.value(QStringLiteral("provider")).toString();
-        if (id.isEmpty())
+        // An older FaifoEngine still reports a retired agent.
+        if (id.isEmpty() || retired_providers::contains(id))
             continue;
         capabilities.insert(id, provider.value(QStringLiteral("capabilities")).toVariant());
         // A capacity or plan error is about one model and stays with its turn.
@@ -80,7 +87,7 @@ QString ProviderRuntimeStatus::readyProvider(const QVariantMap& state, const QSt
     };
     if (!state.value(QStringLiteral("gated")).toBool() || providers.isEmpty() || ready(wanted))
         return wanted;
-    for (const auto* provider : {"codex", "claude", "cursor", "copilot", "antigravity"})
+    for (const auto* provider : {"codex", "claude", "cursor", "copilot", "antigravity", "grok"})
         if (ready(QLatin1String(provider)))
             return QLatin1String(provider);
     return wanted;
@@ -102,8 +109,11 @@ QVariantMap ProviderRuntimeStatus::turnGuide(const QString& provider, const QStr
 }
 
 void ProviderRuntimeStatus::refresh(const bool recheck) {
-    if (!server_->usesDaemon() || !server_->isAvailable())
+    checkPending_ = checkPending_ || recheck;
+    if (!server_->usesDaemon() || !server_->isAvailable()) {
+        finishCheck(tr("FaifoEngine isn't connected."));
         return;
+    }
     const quint64 generation = ++generation_;
     pending_ = true;
     server_->call(QStringLiteral("provider/runtimeStatus"), {{QStringLiteral("recheck"), recheck}},
@@ -112,11 +122,21 @@ void ProviderRuntimeStatus::refresh(const bool recheck) {
                       if (!self || generation != self->generation_)
                           return;
                       self->pending_ = false;
-                      if (!error.isEmpty())
+                      if (!error.isEmpty()) {
+                          self->finishCheck(self->server_->isReady()
+                                                ? tr("FaifoEngine couldn't complete the check.")
+                                                : tr("FaifoEngine isn't connected."));
                           return;
+                      }
                       self->providers_ = result.value(QStringLiteral("providers")).toArray();
                       self->publish(stateFrom(self->providers_, self->remoteHost_));
+                      self->finishCheck({});
                   });
+}
+
+void ProviderRuntimeStatus::finishCheck(const QString& error) {
+    if (std::exchange(checkPending_, false))
+        emit checked(error.isEmpty(), error);
 }
 
 void ProviderRuntimeStatus::publish(const QVariantMap& state) {

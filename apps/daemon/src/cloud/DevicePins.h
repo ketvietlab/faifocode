@@ -42,6 +42,8 @@ class DevicePins final {
     bool pin(const QJsonObject& device, QString* error = nullptr) const;
     // Removes every key version of the device.
     bool unpin(const QString& deviceId, QString* error = nullptr) const;
+    // Whether any key version of the device is pinned.
+    bool pinned(const QString& deviceId, QString* error) const;
     // A device row (`id`, `keyVersion`, `keys`) that matches its pin.
     [[nodiscard]] bool trusts(const QJsonObject& device) const;
     // Keys read for a sender id and version (`/v2/device-keys`), matched against its pin.

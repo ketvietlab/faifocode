@@ -362,8 +362,12 @@ over the baseline, and each idle workload with 15% or more wakeups. It warns whe
 OS, Qt or the work done differ. On another machine, build the baseline commit there and
 record both results instead of comparing with the committed file.
 
-**CPU gate (epic #599):** every sub-issue of the epic runs this comparison and posts the
-table. 15% or more CPU time on any workload, or any sustained CPU in an idle terminal above
+**CPU gate (epic #599):** every sub-issue of the epic gets this comparison, and its table is
+posted there. Its features were measured after they merged, one Release build for each merge
+commit, against the baseline and against the terminal merge before it, so that a wait for a quiet
+machine held up no feature (owner's decision, 2026-12-23). The results are in
+[results/2026-12-24-terminal-features-macos-m6.md](results/2026-12-24-terminal-features-macos-m6.md).
+15% or more CPU time on any workload, or any sustained CPU in an idle terminal above
 the baseline, means stop and ask the owner before continuing. The script marks; it does not
 fail.
 
@@ -371,3 +375,12 @@ When the clean runs of an idle workload differ by more than 7% CPU, and only the
 is judged by its instructions (`minstr`) and wakeups instead of its CPU time: neither may exceed
 the variation of the baseline's runs. Say so next to the table and give the values of each run.
 The other workloads keep the 15% CPU gate. (Owner's decision, 2026-12-23.)
+
+The features brought about 5% more idle instructions than the baseline, without more wakeups. The
+owner accepted that rise on 2026-12-24. #1164 then took idle instructions to about 90% below the
+baseline, so compare idle workloads with a build that has it as well: a rise from there can stay far
+below the baseline.
+
+The workloads above do not open a FaifoTerm window. Tabs that ask Git were measured in one with a patch
+that is not in the repository; the method and the numbers are in
+[results/2026-12-25-terminal-tab-git-macos-m6.md](results/2026-12-25-terminal-tab-git-macos-m6.md).

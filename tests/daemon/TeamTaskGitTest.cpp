@@ -10,6 +10,8 @@
 #include "cloud/WorktreeBranches.h"
 #include "runtime/ManagedTaskWorktree.h"
 #include "runtime/TeamGit.h"
+#include "runtime/TeamWorktreeRemoval.h"
+#include "runtime/WorktreeAddition.h"
 
 #include <QDir>
 #include <QFileInfo>
@@ -19,8 +21,12 @@
 #include <QStandardPaths>
 #include <QTemporaryDir>
 #include <QTest>
+#include <QThreadPool>
 #include <QTimer>
 
+#include <chrono>
+#include <future>
+#include <optional>
 #include <thread>
 #include <vector>
 
@@ -87,20 +93,25 @@ struct MeetingGit final {
     QString notes;
     bool installed = false;
 
-    MeetingGit(const QString& directory, const QString& running) : notes(directory) {
+    // `fetches`: a fetch counts as well as an added worktree.
+    MeetingGit(const QString& directory, const QString& running, const bool fetches = false)
+        : notes(directory) {
         const QString real = QStandardPaths::findExecutable(QStringLiteral("git"));
         QFile script(directory + u'/' + fixtureName(QStringLiteral("git")));
         if (real.isEmpty() || !QDir().mkpath(directory) || !script.open(QIODevice::WriteOnly))
             return;
-        script.write("#!/usr/bin/env python3\nimport os,subprocess,sys,time\nreal,notes,running=");
-        script.write(QJsonDocument(QJsonArray{real, directory, running}).toJson());
+        script.write(
+            "#!/usr/bin/env python3\nimport os,subprocess,sys,time\nreal,notes,running,also=");
+        script.write(
+            QJsonDocument(QJsonArray{real, directory, running, fetches ? "fetch" : "worktree add"})
+                .toJson());
         script.write(R"PY(
 def git():
     return subprocess.call([real] + sys.argv[1:])
 def note(name, line):
     with open(os.path.join(notes, name), 'a') as log:
         log.write(line + '\n')
-if ('worktree', 'add') not in zip(sys.argv[1:], sys.argv[2:]):
+if ('worktree', 'add') not in zip(sys.argv[1:], sys.argv[2:]) and also not in sys.argv[1:]:
     sys.exit(git())
 note('added', 'add')
 mine = os.path.join(running, str(os.getpid()))
@@ -198,6 +209,148 @@ class TeamTaskGitTest final : public QObject {
 #endif
         team.repository = "relative";
         QVERIFY(!team_git::createWorktree(team, task).worktree.has_value());
+    }
+
+    // The leaders' checkouts, the background fetches and the team's other git run on different
+    // threads. A fetch and a worktree each hold the repository; another repository does not wait.
+    void gitWritesToARepositoryOneAtATime() {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        const QString repository = directory.filePath("repo");
+        QVERIFY(QDir().mkpath(repository));
+        git(repository, {"init", "-b", "main"});
+        git(repository, {"-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid",
+                         "-c", "commit.gpgsign=false", "commit", "--allow-empty", "-m", "initial"});
+        const QString origin = directory.filePath("origin.git");
+        git(repository, {"init", "--bare", origin});
+        git(repository, {"remote", "add", "origin", origin});
+        git(repository, {"push", "origin", "main"});
+        const QString other = directory.filePath("other");
+        QVERIFY(QDir().mkpath(other));
+        git(other, {"init", "-b", "main"});
+        Team team = standardTeam();
+        team.repository = repository;
+        team.integrationBranch = "main";
+        Task task;
+        task.id = "T-7";
+        task.branchType = "fix";
+        task.branchSlug = "checkout";
+
+        const QString running = directory.filePath("running");
+        QVERIFY(QDir().mkpath(running));
+        const MeetingGit meeting(directory.filePath("bin"), running, /*fetches=*/true);
+        QVERIFY(meeting.installed);
+        teams::WorktreeAnswer forTask;
+        team_git::LeaderCheckout forLeader;
+        auto fetched = team_git::IntegrationFetch::failed;
+        std::vector<std::thread> threads;
+        threads.emplace_back([&] { forTask = team_git::createWorktree(team, task); });
+        threads.emplace_back([&] { forLeader = team_git::prepareLeaderCheckout(team, {}); });
+        threads.emplace_back([&] { fetched = team_git::fetchIntegration(team); });
+        for (auto& thread : threads)
+            thread.join();
+        QVERIFY2(forTask.worktree.has_value(), qPrintable(forTask.error));
+        QVERIFY2(forLeader.error.isEmpty(), qPrintable(forLeader.error));
+        QCOMPARE(fetched, team_git::IntegrationFetch::fetched);
+        QCOMPARE(meeting.lines("added"), 4);
+        QCOMPARE(meeting.lines("met"), 0);
+
+        // A branch's upstream and a task's base are both written to the repository's config.
+        {
+            const std::vector<QStringList> writes{
+                {"config", "--local", "branch.main.faifocode-base", "refs/heads/main"},
+                {"branch", "--set-upstream-to=origin/main", "main"}};
+            std::vector<std::future<std::optional<QString>>> waiting;
+            {
+                const RepositoryWrite busy(repository);
+                for (const auto& arguments : writes)
+                    waiting.push_back(std::async(std::launch::async, [&repository, &arguments] {
+                        return team_git::output(repository, arguments);
+                    }));
+                for (const auto& write : waiting)
+                    QCOMPARE(write.wait_for(std::chrono::milliseconds(300)),
+                             std::future_status::timeout);
+            }
+            for (auto& write : waiting)
+                QVERIFY(write.get().has_value());
+        }
+
+        // So are the worktrees that go, the registrations of missing ones and a phone's worktree.
+        {
+            const QString cleaned = directory.filePath("cleaned");
+            const QString missing = directory.filePath("missing");
+            const QString reviewed = directory.filePath("reviewed");
+            for (const QString& path : {cleaned, missing, reviewed})
+                git(repository, {"worktree", "add", "-b", QFileInfo(path).fileName(), path});
+            const QString identity = faifocode::git::linkedWorktreeIdentity(missing);
+            const QString gone = QFileInfo(missing).canonicalFilePath();
+            QVERIFY(QDir(missing).removeRecursively());
+            QString error;
+            team_git::Checkout chosen;
+            for (const auto& checkout :
+                 team_git::repositoryCheckouts(QFileInfo(repository).canonicalFilePath(), &error))
+                if (QFileInfo(checkout.path).fileName() == "reviewed")
+                    chosen = checkout;
+            QVERIFY2(error.isEmpty(), qPrintable(error));
+            const QString head =
+                team_git::output(repository, {"rev-parse", "HEAD"}).value_or(QString{}).trimmed();
+            QCOMPARE(chosen.head, head);
+
+            QThreadPool pool;
+            pool.setMaxThreadCount(2);
+            QObject receiver;
+            QHash<QString, QString> removed;
+            const auto registered = [&] {
+                return team_git::output(repository, {"worktree", "list"}).value_or(QString{});
+            };
+            std::vector<std::future<QString>> waiting;
+            {
+                const RepositoryWrite busy(repository);
+                team_git::removeInBackground(
+                    pool, &receiver, repository, QFileInfo(cleaned).canonicalFilePath(),
+                    [&](const QString& refusal) { removed.insert("cleaned", refusal); });
+                team_git::removeInBackground(
+                    pool, &receiver, repository, gone,
+                    [&](const QString& refusal) { removed.insert("missing", refusal); }, identity,
+                    {"missing", head}, /*reconcileMissing=*/true);
+                waiting.push_back(std::async(std::launch::async, [&] {
+                    return team_git::removeCheckedWorktree(
+                        QFileInfo(repository).canonicalFilePath(), chosen);
+                }));
+                waiting.push_back(std::async(std::launch::async,
+                                             [&] { return team_git::pruneWorktrees(repository); }));
+                waiting.push_back(std::async(std::launch::async, [&] {
+                    return addWorktree(repository, "feat/phone", "main").message;
+                }));
+                QTest::qWait(500);
+                for (const auto& write : waiting)
+                    QCOMPARE(write.wait_for(std::chrono::milliseconds(0)),
+                             std::future_status::timeout);
+                QVERIFY(removed.isEmpty());
+                QVERIFY(QFileInfo::exists(cleaned) && QFileInfo::exists(reviewed));
+                QVERIFY(registered().contains("missing"));
+                QVERIFY(!registered().contains("feat/phone"));
+            }
+            for (auto& write : waiting)
+                QCOMPARE(write.get(), QString{});
+            QTRY_COMPARE(removed.size(), 2);
+            QCOMPARE(removed.value("cleaned"), QString{});
+            QVERIFY(!QFileInfo::exists(cleaned) && !QFileInfo::exists(reviewed));
+            QVERIFY(!registered().contains("missing"));
+            QVERIFY(registered().contains("feat/phone"));
+        }
+
+        const RepositoryWrite held(repository);
+        const RepositoryWrite again(repository, 0);
+        QVERIFY(again.held());
+        bool inWorktree = true;
+        bool inOther = false;
+        std::thread([&] {
+            inWorktree = RepositoryWrite(forLeader.worktree, 0).held();
+            inOther = RepositoryWrite(other, 0).held();
+        }).join();
+        QVERIFY(!inWorktree);
+        QVERIFY(inOther);
     }
 
     // Git reads every registered worktree while it adds one, and fails on an entry another add

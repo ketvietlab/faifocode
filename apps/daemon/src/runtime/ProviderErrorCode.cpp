@@ -40,6 +40,13 @@ QString providerErrorCode(const QString& provider, const QJsonValue& providerInf
 
     if (opens(message, "[\\w .-]+ (?:sidecar|cli) was not found"))
         return QStringLiteral("provider_unavailable");
+    // CursorAdapter's words when `agent`, or the user's own path, is Grok Build.
+    if (provider == QStringLiteral("cursor") &&
+        opens(message, "(?:`agent` on this machine|.+) is grok build, not the cursor cli"))
+        return QStringLiteral("provider_unavailable");
+    if (provider == QStringLiteral("grok") &&
+        opens(message, "grok build was not found|the program at .+ is not grok build"))
+        return QStringLiteral("provider_unavailable");
     if (opens(message, "selected model is at capacity|overloaded\\b|\\{.*overloaded_error"))
         return QStringLiteral("model_capacity");
     // Before the plan check: a used-up Cursor team fails every model until it resets.
@@ -56,6 +63,11 @@ QString providerErrorCode(const QString& provider, const QJsonValue& providerInf
         return QStringLiteral("auth_required");
     if (provider == QStringLiteral("antigravity") &&
         opens(message, "google antigravity usage limit reached"))
+        return QStringLiteral("limit_reached");
+    // GrokAdapter rewrites its sign-in and quota errors into these sentences.
+    if (provider == QStringLiteral("grok") && opens(message, "grok build needs sign-in"))
+        return QStringLiteral("auth_required");
+    if (provider == QStringLiteral("grok") && opens(message, "grok build usage limit reached"))
         return QStringLiteral("limit_reached");
     // Codex named another kind of failure: its words are not about the account.
     if (!info.isEmpty())

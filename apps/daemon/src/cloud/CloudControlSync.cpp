@@ -79,8 +79,10 @@ void CloudControlClient::heartbeat() {
         for (const StoredSession& session : stored)
             journalSessions.insert(session.id);
         ownedElsewhere_.retain(journalSessions);
-        const QSet<QString> heldBack =
-            ownedElsewhere_.heldBack(QDateTime::currentMSecsSinceEpoch());
+        QSet<QString> heldBack = ownedElsewhere_.heldBack(QDateTime::currentMSecsSinceEpoch());
+        // Not offered again until the relay is rejoined or its capability changes.
+        heldBack.unite(unsupportedSessions_);
+        const bool everyAdapter = relayTakesEveryAdapter_;
         const QHash<QString, QString> repositories = resolveWorktreeRepositories(*journal_);
         QHash<QString, QJsonObject> agentMetadata;
         // Only the sealed metadata carries this lifecycle hint. Explicit false clears a
@@ -139,16 +141,16 @@ void CloudControlClient::heartbeat() {
         WorktreeRevisionCache revisionCache = std::move(revisionCache_);
         revisionCache_ = {};
         heartbeatPool_.start([guard, stored, repositories, agentMetadata, tagColors, requestAccount,
-                              workspaceId, machineId, salt, heldBack,
+                              workspaceId, machineId, salt, heldBack, everyAdapter,
                               revisionCache = std::move(revisionCache)]() mutable {
             QHash<QString, QJsonObject> metadata;
             revisionCache.retain(stored);
             const QList<QJsonArray> batches =
                 heartbeatSessionBatches(OwnedElsewhereSessions::without(
-                    CloudControlClient::sessionSnapshots(stored, workspaceId, machineId, salt,
-                                                         repositories, &metadata, agentMetadata,
-                                                         tagColors, &revisionCache,
-                                                         QDateTime::currentMSecsSinceEpoch()),
+                    CloudControlClient::sessionSnapshots(
+                        stored, workspaceId, machineId, salt, repositories, &metadata,
+                        agentMetadata, tagColors, &revisionCache,
+                        QDateTime::currentMSecsSinceEpoch(), everyAdapter),
                     heldBack));
             QMetaObject::invokeMethod(
                 guard,
@@ -197,8 +199,18 @@ void CloudControlClient::sendHeartbeatBatches(const QList<QJsonArray>& batches,
         distributeKeys();
         return;
     }
-    // Reuse the first batch's catalog for every later batch in this heartbeat.
-    const QJsonArray worktrees = catalog ? *catalog : worktreeSnapshots();
+    if (!catalog) {
+        // One catalog, sealed once, serves every batch of this heartbeat.
+        const auto published = publishedWorktrees();
+        if (!published) {
+            heartbeatInFlight_ = false;
+            return;
+        }
+        sendHeartbeatBatches(heartbeatBatchesWithinLimit(batches, *published), index,
+                             requestAccount, published);
+        return;
+    }
+    const QJsonArray& worktrees = *catalog;
     QJsonObject body{
         {QStringLiteral("machineId"), machineId},
         {QStringLiteral("controlProtocolVersion"), 2},
@@ -231,55 +243,60 @@ void CloudControlClient::sendHeartbeatBatches(const QList<QJsonArray>& batches,
             body.insert(QStringLiteral("batchCount"), qint64(batches.size()));
         }
     }
-    request("POST", QStringLiteral("/v2/daemon/heartbeat"), body, daemonToken_,
-            {{QByteArray("X-KetPlus-Daemon-Version"), QByteArray(FAIFOCODE_PRODUCT_VERSION)}},
-            [this, batches, index, requestAccount, worktrees,
-             unchanged](const int status, const QJsonValue& value, const QString& transportError) {
-                if (!accountCurrent(requestAccount)) {
-                    heartbeatInFlight_ = false;
-                    return;
-                }
-                if (status != 202 || !transportError.isEmpty())
-                    unchangedHeartbeat_.forget();
-                // The relay no longer holds that snapshot, or predates unchanged heartbeats:
-                // send the snapshot itself now rather than leave the machine a heartbeat behind.
-                if (unchanged && transportError.isEmpty() && (status == 409 || status == 422)) {
-                    sendHeartbeatBatches(batches, index, requestAccount, worktrees);
-                    return;
-                }
-                if (status != 202 || !transportError.isEmpty()) {
-                    heartbeatInFlight_ = false;
-                    lastError_ = transportError.isEmpty()
-                                     ? responseCode(value, QStringLiteral("heartbeat_failed"))
-                                     : transportError;
-                    if (status == 401) {
-                        daemonToken_.clear();
-                    }
-                    // A relay that cannot read the sealed metadata refuses the whole heartbeat;
-                    // later heartbeats go without it rather than leave the Mac offline.
-                    if (lastError_ == QStringLiteral("invalid_session_metadata"))
-                        sessionMetadataRefused_ = true;
-                    return;
-                }
-                if (unchanged)
-                    unchangedHeartbeat_.confirm(*unchanged, value);
-                else if (index + 1 == batches.size())
-                    unchangedHeartbeat_.remember(requestAccount.machine, batches, worktrees, value);
-                if (!unchanged)
-                    ownedElsewhere_.note(batches.at(index), value,
-                                         QDateTime::currentMSecsSinceEpoch());
-                negotiatePeerTransport(value);
-                refusalsThisHeartbeat_.unite(heartbeatRefusedSessions(value));
-                for (const auto& entry : value.toObject().value("acceptedDeletions").toArray()) {
-                    const auto deletion = entry.toObject();
-                    (void)journal_->acknowledgeCloudDeletion(
-                        deletion.value("sessionId").toString(),
-                        deletion.value("sessionGeneration").toInteger(),
-                        deletion.value("operationId").toString());
-                }
-                sendHeartbeatBatches(batches, unchanged ? batches.size() : index + 1,
-                                     requestAccount, worktrees);
-            });
+    postHeartbeat(body, [this, batches, index, requestAccount, catalog = worktrees,
+                         unchanged](const int status, const QJsonValue& value,
+                                    const QString& transportError, const QJsonArray& sent) {
+        // An unchanged heartbeat names no worktrees of its own.
+        const QJsonArray& worktrees = unchanged ? catalog : sent;
+        if (!accountCurrent(requestAccount)) {
+            heartbeatInFlight_ = false;
+            return;
+        }
+        if (status != 202 || !transportError.isEmpty())
+            unchangedHeartbeat_.forget();
+        // The relay no longer holds that snapshot, or predates unchanged heartbeats:
+        // send the snapshot itself now rather than leave the machine a heartbeat behind.
+        if (unchanged && transportError.isEmpty() && (status == 409 || status == 422)) {
+            sendHeartbeatBatches(batches, index, requestAccount, worktrees);
+            return;
+        }
+        if (status != 202 || !transportError.isEmpty()) {
+            heartbeatInFlight_ = false;
+            lastError_ = transportError.isEmpty()
+                             ? responseCode(value, QStringLiteral("heartbeat_failed"))
+                             : transportError;
+            if (status == 401) {
+                daemonToken_.clear();
+            }
+            // The relay may be another one, or rolled back, when it next answers.
+            relayTakesEveryAdapter_ = false;
+            unsupportedSessions_.clear();
+            // A relay that cannot read the sealed metadata refuses the whole heartbeat;
+            // later heartbeats go without it rather than leave the Mac offline.
+            if (lastError_ == QStringLiteral("invalid_session_metadata"))
+                sessionMetadataRefused_ = true;
+            return;
+        }
+        if (unchanged)
+            unchangedHeartbeat_.confirm(*unchanged, value);
+        else if (index + 1 == batches.size())
+            unchangedHeartbeat_.remember(requestAccount.machine, batches, worktrees, value);
+        if (!unchanged)
+            ownedElsewhere_.note(batches.at(index), value, QDateTime::currentMSecsSinceEpoch());
+        negotiatePeerTransport(value);
+        refusalsThisHeartbeat_.unite(heartbeatRefusedSessions(value));
+        unsupportedSessions_.unite(
+            heartbeatRefusedSessions(value, QStringLiteral("session_adapter_unsupported")));
+        for (const auto& entry : value.toObject().value("acceptedDeletions").toArray()) {
+            const auto deletion = entry.toObject();
+            (void)journal_->acknowledgeCloudDeletion(
+                deletion.value("sessionId").toString(),
+                deletion.value("sessionGeneration").toInteger(),
+                deletion.value("operationId").toString());
+        }
+        sendHeartbeatBatches(batches, unchanged ? batches.size() : index + 1, requestAccount,
+                             worktrees);
+    });
 }
 
 QByteArray CloudControlClient::eventAssociatedData(const QJsonObject& event,
@@ -569,13 +586,15 @@ void CloudControlClient::distributeKeys() {
             QJsonArray devices = trustedDevices(value.toArray(), fence);
             QString cryptoError;
             QStringList deliveries;
-            const auto envelopes =
-                sessionKeyEnvelopes(devices, true, 500, &devices, &cryptoError, &deliveries);
+            const auto envelopes = sessionKeyEnvelopes(devices, true, maximumSessionKeyEnvelopes,
+                                                       &devices, &cryptoError, &deliveries);
             if (!cryptoError.isEmpty()) {
                 lastError_ = cryptoError;
                 return;
             }
             signaling_->refreshDevices(devices);
+            // The relay's own list: the pins are read again together with the key.
+            distributeWorktreeKey(value.toArray());
             if (envelopes.isEmpty())
                 return;
             request("POST", QStringLiteral("/v2/session-keys:append"),

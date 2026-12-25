@@ -47,10 +47,10 @@ daemon's `fs.*` operations and open files in editor tabs that save back there
 (ADR 0144 phase 3; up to 16 MiB). Images open there and in the transcript, and file and
 diff links open the machine's files, never this computer's. Search, Replace All and Quick
 Open work on the machine's checkout through its daemon's `search.*` operations; without
-`search/1` they ask to update FaifoEngine. The terminal, Atlas and Teams
-refuse there with "Not available on Linux machines yet." until ADR 0144's later
-phases move them. Image attachments work there; see "Images on a Linux machine"
-under the composer's rules below.
+`search/1` they ask to update FaifoEngine. Terminals run on the machine (`pty/1`), and
+Atlas shows the machine's bundles from private copies, also from a link in the
+transcript (`fs.bundles/1`). Image attachments work there; see "Images on a Linux
+machine" under the composer's rules below.
 
 Schedules and Pull requests in that window belong to the machine. The Schedules
 window and the composer's scheduled send use the machine's daemon, so This Mac's
@@ -70,6 +70,24 @@ The window closes when Connections no longer lists the machine's SSH
 route, before its backend is deleted. Without the registry (tests, and a
 machine reached only through the hosted service) a pick still binds the window
 as below.
+
+**Teams on a machine.** A machine window's `TeamDirectory` uses the machine's
+`DaemonClient` (`MainWindow::windowDaemon()`), so the sidebar's team folders, the
+team page, New team, members, tasks, decisions, planning and `team.*` events are
+that daemon's. A team never shows in another machine's window. Repository paths
+are compared as text, never resolved on This Mac, and unsent decision answers are
+kept per machine. While the machine is away its teams stay as last known and
+read-only, with the reason on the page; opening a member, a task or older updates
+still works. A daemon without `teams/1` shows **New team…** disabled with "Update
+FaifoEngine on this machine."; one without `teams.planning/1` says the same on the
+team page. The page's Pull requests are the ones the machine's daemon reads with the
+machine's `gh`; when that is signed out, a team's pane shows only its last known
+status and does not say why. Archiving selected teams asks the machine's daemon to remove the
+worktrees of their done tasks (`team.delete` with `remove_worktrees`). Every other
+worktree stays: those of tasks that are not done, the members' own, and any with
+changes; the confirmation says so. A change confirmed after the machine went away
+is refused, not kept for when it is back, and an answer that arrives after the
+window closed is dropped.
 
 ADR 0119 "Binding to the selected machine". The window keeps one
 `MachineSelection` (`apps/desktop/src/machine`): This Mac's
@@ -389,8 +407,7 @@ current-window value.
   If listing fails, **Antigravity default** keeps the CLI's own choice.
   Model rows offer **Ask for permission** (ACP mode `default`) and **Full access**
   (mode `auto`, with FaifoCode approving what Antigravity still asks). Its `plan`
-  mode still edits, so there is no read-only profile, verified cleanup child or
-  read-only retry. For the same reason a reviewer, or a leader that reviews, runs
+  mode still edits, so there is no read-only profile or read-only retry. For the same reason a reviewer, or a leader that reviews, runs
   on Antigravity only with the team's Full access, as on Codex and Cursor, and
   the daemon checks the reviewed branch after each review.
   When a turn starts and when it ends the adapter reads `agy usage --json`
@@ -402,12 +419,43 @@ current-window value.
   the authenticated CLI was checked by hand through initialize and
   `session/new` only.
 
+- The daemon's Grok Build adapter uses provider id `grok` and the user-installed
+  `grok` program, started as `grok agent stdio` through the shared ACP engine
+  with self-update off
+  ([decision](decisions/2026-12-25-grok-build-provider.md)). FaifoCode never
+  calls `agent`, and does not bundle or download the program. The install command
+  is the pinned npm package (Node 20 or newer); sign-in is `grok login`, or
+  `grok login --device-auth` on a remote machine, or `XAI_API_KEY`. Model rows
+  offer **Ask for permission** and **Full access**; there is no read-only
+  profile, so a reviewer runs on Grok only with the team's Full access. Steering
+  a running turn, native fork, plan and ask modes and account usage are not
+  available. Coverage uses a fake server, and the pinned npm program has been run
+  against a loopback model server on macOS, Linux and Windows. No real account
+  has been used.
+
+- Cursor is retired in the first release: it is not offered and its CLI is not
+  looked for or run. Stored conversations and teams still open and read, and a
+  message needs another agent first
+  ([contract](retired-provider-contract.md)). The adapter and its tests stay in
+  the tree; the next item describes it.
+
 - The Cursor CLI is discovered from `PATH` and `FAIFOCODE_CURSOR_AGENT`. On
   macOS/Linux the fallbacks are `~/.local/bin/agent`, Homebrew, and
   `/usr/local/bin/agent`. On native Windows the installer puts `agent.cmd` in
   `%LOCALAPPDATA%\cursor-agent`, which GUI apps often miss even after a
   successful install, so the daemon probes that folder and launches `.cmd`
   through `cmd.exe /c` (`.ps1` through PowerShell) without a console window.
+  Grok Build also installs itself as `agent`. A program whose real path is in
+  `.grok/bin` or `.grok/downloads`, or whose `--version` line starts with `grok `,
+  is never run as Cursor: the daemon passes over it to `cursor-agent`, the
+  well-known places and, on macOS/Linux, the newest release left in
+  `~/.local/share/cursor-agent/versions`. A discovered path is checked again each
+  time it is used, so switching `agent` while the engine runs takes effect. While
+  `agent` is Grok Build the sign-in command shown uses `cursor-agent`, and the
+  update command is the installer (`agent update` would update Grok Build). With
+  no Cursor left, the message says `agent` is Grok Build and that reinstalling
+  Cursor points `agent` back to it. `FAIFOCODE_CURSOR_AGENT` naming Grok Build is
+  reported, not replaced.
   FaifoCode never bundles the CLI. Missing CLI shows the platform install command
   (`curl … | bash` or `irm … | iex`). A signed-out CLI tells the user to run
   `agent login` (and the `agent.cmd` path on Windows if `agent` is not on PATH).
@@ -1601,7 +1649,8 @@ Changes apply to new queries. If Claude still owns background tasks, finish or s
 those tasks before starting a turn with the changed configuration. Removing a key
 returns new queries to existing runtime authentication; it does not stop active work.
 An old daemon shows an update-required message instead of forwarding credentials to
-another provider. Non-macOS hosts retain inherited runtime authentication.
+another provider. Non-macOS hosts retain inherited runtime authentication, and their
+sign-in guide does not offer to add a key.
 
 The optional query budget and latest-query cost are estimates, not a hard account
 spend cap or bill. Consult Anthropic Console for actual usage. See

@@ -142,7 +142,8 @@ class ForwardOnlyUploadTest final : public QObject {
         const auto body = QJsonDocument::fromJson(c.transport.bodies.first()).object();
         QCOMPARE(body.value("capabilities").toArray(),
                  (QJsonArray{"transport.webrtc/1", "teams.remote/1", "session.prepare/1",
-                             "runner.relay/1", "events.forward_only/1"}));
+                             "runner.relay/1", "events.forward_only/1", "worktrees.sealed/1",
+                                 "sessions.adapters/1"}));
         // Without the capability, the next heartbeat answer resumes uploads.
         c.transport.responseForPath.insert("/v2/daemon/heartbeat", R"({"ok":true})");
         Access::heartbeat(*c.client, {QJsonArray{}});

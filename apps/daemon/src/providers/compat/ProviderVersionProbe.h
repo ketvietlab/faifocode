@@ -11,6 +11,7 @@
 #include <optional>
 
 class QProcess;
+class QProcessEnvironment;
 class QTimer;
 
 namespace faifocode::daemon::compat {
@@ -28,6 +29,8 @@ class ProviderVersionProbe final : public QObject {
         QStringList arguments;
         QString
             nativeArguments{}; // Windows cmd.exe command line; see QProcess::setNativeArguments.
+        // Added to the daemon's own environment for this CLI.
+        void (*prepare)(QProcessEnvironment&){nullptr};
     };
     using InvocationBuilder = std::function<Invocation(const QString& executable)>;
 
@@ -36,6 +39,10 @@ class ProviderVersionProbe final : public QObject {
     explicit ProviderVersionProbe(Policy policy, InvocationBuilder invocation = {},
                                   QObject* parent = nullptr);
     ~ProviderVersionProbe() override;
+
+    // Sees the first output line of every probe that ran, before it is evaluated.
+    using OutputObserver = void (*)(const QString& executable, const QString& line);
+    void setOutputObserver(OutputObserver observer) { observer_ = observer; }
 
     // Calls back synchronously when a cached result still matches the executable on disk.
     void check(const QString& executable, Callback callback);
@@ -57,6 +64,7 @@ class ProviderVersionProbe final : public QObject {
 
     Policy policy_;
     InvocationBuilder invocation_;
+    OutputObserver observer_{nullptr};
     QProcess* process_{nullptr};
     QTimer* timeout_{nullptr};
     QString probing_;

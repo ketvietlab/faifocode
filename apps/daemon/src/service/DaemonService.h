@@ -20,8 +20,10 @@ class CodexAdapter;
 class CursorAdapter;
 class CopilotAdapter;
 class AntigravityAdapter;
+class GrokAdapter;
 class CloudControlClient;
 class LocalIpcServer;
+class StoreUpdateIdle;
 class LocalJournal;
 class ClaudeCredentials;
 class SessionHost;
@@ -41,6 +43,7 @@ struct DaemonConfiguration final {
     QString cursorExecutable;
     QString copilotExecutable;
     QString antigravityExecutable;
+    QString grokExecutable;
 };
 
 class DaemonService final : public QObject {
@@ -73,11 +76,14 @@ class DaemonService final : public QObject {
     std::unique_ptr<CursorAdapter> cursor_;
     std::unique_ptr<CopilotAdapter> copilot_;
     std::unique_ptr<AntigravityAdapter> antigravity_;
+    std::unique_ptr<GrokAdapter> grok_;
     std::unique_ptr<SessionHost> host_;
     std::unique_ptr<CloudControlClient> cloud_;
     // Linux only; before ipc_, which sends its events.
     std::unique_ptr<terminal::TerminalHost> terminals_;
     std::unique_ptr<LocalIpcServer> ipc_;
+    // Only in the Store package; after ipc_, which it holds and ends.
+    std::unique_ptr<StoreUpdateIdle> storeUpdate_;
     // After cloud_, whose Relay socket and runner port it uses; destroyed before it.
     std::unique_ptr<runner::remote::RemoteJobsService> remoteJobs_;
     // Dev builds only; reads the adapters and host_, so destroyed before them.

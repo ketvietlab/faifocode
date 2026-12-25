@@ -56,6 +56,10 @@ Attention, a team or another page, stays unread until the user is back in it. Qu
 and pull requests stay until their source says otherwise. Dismiss puts away one failure, on this
 computer.
 
+The sidebar follows: it unfolds the repository and the team that list what was opened, scrolls to
+the conversation, or to the team's row for a decision and a team's pull request, and clears a filter
+that hides it. The folds it opens are kept, as if the user had opened them.
+
 A pull request a team recorded opens on the team's page, which lists it whatever branch its owner
 has checked out now. One found at a conversation's checkout opens in that conversation's list. New
 comments count as read when that list shows the pull request, not when it is asked for. A pull

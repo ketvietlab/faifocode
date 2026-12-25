@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QDeadlineTimer>
 #include <QHash>
 #include <QJsonObject>
 #include <QLocalSocket>
@@ -68,6 +69,13 @@ class DaemonClient final : public QObject {
     // new socket replaces the previous one; null ends the current connection.
     void adoptConnection(QLocalSocket* socket);
 
+    // While suspended no client of this process starts an engine: during a Store update a new
+    // engine of the old package would keep the install from taking effect.
+    static void setLaunchSuspended(bool suspended);
+    // How long a Store update request (hold, finish, release) waits before it fails, connected
+    // or not: the application stands still until it is answered. Tests shorten it.
+    void setUpdateRequestTimeout(int milliseconds) { updateRequestTimeoutMs_ = milliseconds; }
+
     [[nodiscard]] static QString defaultSocketPath();
     [[nodiscard]] static QString defaultStatePath();
     [[nodiscard]] static QString defaultTokenPath();
@@ -100,6 +108,8 @@ class DaemonClient final : public QObject {
         ResponseCallback callback;
         // Order of call(); calls interrupted by a disconnect are sent again in this order.
         quint64 sequence{0};
+        // When call() gives up on the answer; git.* only.
+        QDeadlineTimer deadline{QDeadlineTimer::Forever};
     };
 
     // Calls sent before earlier responses arrive. The rest wait in queued_, so a reconnect
@@ -163,6 +173,7 @@ class DaemonClient final : public QObject {
     bool replacementAttempted_{false};
     int reconnectAttempt_{0};
     quint64 nextSequence_{0};
+    int updateRequestTimeoutMs_{30'000};
 };
 
 } // namespace faifocode::remote

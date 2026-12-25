@@ -19,6 +19,7 @@
 #include <QTemporaryDir>
 #include <QtTest>
 
+#include "RetiredProviders.h"
 #include <algorithm>
 #include <optional>
 
@@ -85,6 +86,10 @@ class ProviderCompatibilityTest final : public QObject {
     Q_OBJECT
 
   private slots:
+    void initTestCase() {
+        // Cursor is retired; this covers the code that stays.
+        faifocode::retired_providers::list().clear();
+    }
     void parsesAndComparesVersions() {
         QCOMPARE(compat::parseVersion(QStringLiteral("codex-cli 0.154.0")).toString(),
                  QStringLiteral("0.154.0"));
@@ -296,6 +301,102 @@ class ProviderCompatibilityTest final : public QObject {
             compat::bundledClaude(QStringLiteral("/x/main.mjs"), claude);
         QCOMPARE(bundled.dialect, QStringLiteral("bundled"));
         QCOMPARE(bundled.capabilities, QStringList{QStringLiteral("turnSteer")});
+    }
+
+    void builtInManifestSupportsCopilotFromTheFirstReleaseThatStartsLaunchMcp() {
+        const compat::Policy copilot = compat::policy(QStringLiteral("copilot"));
+        QVERIFY(copilot.isValid());
+        QVERIFY(copilot.dialectFor(copilot.minimum) != nullptr);
+        const QString exe = QStringLiteral("/usr/local/bin/copilot");
+        const auto status = [&](const char* line) {
+            return compat::evaluate(copilot, exe, QString::fromLatin1(line)).status;
+        };
+        QCOMPARE(status("GitHub Copilot CLI 1.0.99."), compat::SupportStatus::Outdated);
+        QCOMPARE(status("GitHub Copilot CLI 1.0.100."), compat::SupportStatus::Supported);
+        QCOMPARE(status("GitHub Copilot CLI 1.0.112."), compat::SupportStatus::Supported);
+        QCOMPARE(status("GitHub Copilot CLI 1.0.113."), compat::SupportStatus::Newer);
+    }
+    // Install and update commands name the tested version, and the daemon says where the
+    // installed one stands against it.
+    void commandsNameTheTestedVersion_data() {
+        QTest::addColumn<QString>("provider");
+        QTest::addColumn<QString>("package");
+        QTest::addColumn<QString>("older");
+        QTest::addColumn<QString>("tested");
+        QTest::addColumn<QString>("newer");
+        QTest::addColumn<QString>("outdated");
+        QTest::newRow("codex") << "codex" << "@openai/codex" << "0.154.0" << "0.180.0" << "0.181.0"
+                               << "0.141.0";
+        QTest::newRow("copilot") << "copilot" << "@github/copilot" << "1.0.100" << "1.0.112"
+                                 << "1.0.113" << "1.0.99";
+    }
+
+    void commandsNameTheTestedVersion() {
+        QFETCH(QString, provider);
+        QFETCH(QString, package);
+        QFETCH(QString, older);
+        QFETCH(QString, tested);
+        QFETCH(QString, newer);
+        QFETCH(QString, outdated);
+        const compat::Policy policy = compat::policy(provider);
+        const QString pinned = QStringLiteral(" install -g %1@%2").arg(package, tested);
+        QCOMPARE(policy.installCommand, QStringLiteral("npm") + pinned);
+        QCOMPARE(policy.windowsInstallCommand, QStringLiteral("npm.cmd") + pinned);
+        QCOMPARE(policy.updateCommand, QStringLiteral("npm") + pinned);
+        QCOMPARE(policy.windowsUpdateCommand, QStringLiteral("npm.cmd") + pinned);
+#if defined(Q_OS_WIN)
+        const QString npm = QStringLiteral("npm.cmd") + pinned;
+#else
+        const QString npm = QStringLiteral("npm") + pinned;
+#endif
+        QCOMPARE(policy.installCommandForHost(), npm);
+        const auto missing = compat::missing(policy);
+        QCOMPARE(missing.status, compat::SupportStatus::Missing);
+        QCOMPARE(missing.newestTested, tested);
+        QVERIFY(missing.againstTested.isEmpty());
+
+        const QString exe = QStringLiteral("/x/lib/") + provider;
+        const auto check = [&](const QString& version, compat::SupportStatus status,
+                               const char* against) {
+            const auto runtime = compat::evaluate(policy, exe, version);
+            QCOMPARE(runtime.status, status);
+            QCOMPARE(runtime.againstTested, QLatin1String(against));
+            QCOMPARE(runtime.toJson().value("against_tested").toString(), QLatin1String(against));
+            QCOMPARE(runtime.updateCommand, npm);
+        };
+        check(outdated, compat::SupportStatus::Outdated, "older");
+        check(older, compat::SupportStatus::Supported, "older");
+        check(tested, compat::SupportStatus::Supported, "same");
+        check(newer, compat::SupportStatus::Newer, "newer");
+    }
+
+    // Grok Build's tested version is also its minimum, so it has no older supported one.
+    void grokCommandsNameTheTestedVersion() {
+        const compat::Policy policy = compat::policy(QStringLiteral("grok"));
+        const QString pinned =
+            QStringLiteral(" install -g @xai-official/grok@") + policy.newestTested.toString();
+        QCOMPARE(policy.installCommand, QStringLiteral("npm") + pinned);
+        QCOMPARE(policy.windowsInstallCommand, QStringLiteral("npm.cmd") + pinned);
+        QCOMPARE(policy.updateCommand, QStringLiteral("npm") + pinned);
+        QCOMPARE(policy.windowsUpdateCommand, QStringLiteral("npm.cmd") + pinned);
+    }
+
+    // Homebrew and WinGet choose the version themselves: their installs keep their command,
+    // and a newer one is offered none, as they cannot go back.
+    void packageManagedInstallsKeepTheirCommand() {
+        const compat::Policy copilot = compat::policy(QStringLiteral("copilot"));
+        const QString winget =
+            QStringLiteral("C:/Users/k/AppData/Local/Microsoft/WinGet/Links/copilot.exe");
+        const QString cask = QStringLiteral("/opt/homebrew/Caskroom/copilot-cli/1.0.112/copilot");
+        QCOMPARE(copilot.updateCommandFor(winget),
+                 QStringLiteral("winget upgrade --id GitHub.Copilot"));
+        QCOMPARE(copilot.updateCommandFor(cask), QStringLiteral("brew upgrade copilot-cli"));
+        for (const QString& exe : {winget, cask}) {
+            QVERIFY(
+                !compat::evaluate(copilot, exe, QStringLiteral("1.0.99")).updateCommand.isEmpty());
+            QVERIFY(
+                compat::evaluate(copilot, exe, QStringLiteral("1.0.113")).updateCommand.isEmpty());
+        }
     }
 
     void builtInManifestDeclaresCapabilities() {
@@ -684,8 +785,13 @@ class ProviderCompatibilityTest final : public QObject {
         QCOMPARE(readiness(cursor).value(QStringLiteral("state")).toString(),
                  QStringLiteral("missing"));
         QVERIFY(!readiness(cursor).value(QStringLiteral("install_command")).toString().isEmpty());
-        QCOMPARE(readiness(cursor).value(QStringLiteral("login_command")).toString(),
-                 QStringLiteral("agent login"));
+#if defined(Q_OS_WIN)
+        // Not installed: the official installer's `.ps1` would be refused, so name the `.cmd`.
+        const QString cursorLogin = QStringLiteral("agent.cmd login");
+#else
+        const QString cursorLogin = QStringLiteral("agent login");
+#endif
+        QCOMPARE(readiness(cursor).value(QStringLiteral("login_command")).toString(), cursorLogin);
     }
 
     // #170: `codex login` in a terminal sends account/updated; the failure reported for the

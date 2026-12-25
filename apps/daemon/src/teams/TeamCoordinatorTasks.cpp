@@ -310,9 +310,12 @@ TeamResult TeamCoordinator::updateTask(const qint64 teamId, const QString& taskI
             return restore(
                 refusal(QStringLiteral("not_owner"),
                         QStringLiteral("Only the owner of %1 reports on it.").arg(taskId)));
-        if (changes.contains(QStringLiteral("pull_request")))
+        if (changes.contains(QStringLiteral("pull_request"))) {
+            const QString was = task->pullRequest;
             task->pullRequest =
                 changes.value(QStringLiteral("pull_request")).toString().trimmed().left(500);
+            pullRequestChanged(*team, *task, was, updates);
+        }
         const QString note = changes.value(QStringLiteral("note")).toString().trimmed();
         if (!note.isEmpty()) {
             addHistory(*task, actor, QStringLiteral("note"), note.left(maximumWholeHistoryText));
@@ -465,6 +468,9 @@ void TeamCoordinator::applyMove(Team& team, Task& task, const QString& to, const
         task.mergedWorktreeCleanup = {};
     if (to == state::inProgress)
         task.beganWork = true;
+    // A task from before tasks had folders of their own, or one whose folder is gone.
+    if (to == state::inProgress || to == state::inReview)
+        ensurePlaces(team, task);
     if (to != state::blocked) {
         // A review pass the user was asked for belongs to the block it was asked at: once the
         // task leaves it, an answer must not grant a pass for whatever is blocked later.
@@ -733,6 +739,7 @@ QString TeamCoordinator::assignmentText(const Team& team, const Task& task, cons
         QStringLiteral("Branch: %1").arg(task.branch),
         QStringLiteral("Worktree: %1 (your conversation now works there)").arg(task.worktree),
         QStringLiteral("Lane: %1").arg(task.lane.isEmpty() ? QStringLiteral("(none)") : task.lane)};
+    lines << placeLines(task);
     if (!task.description.isEmpty())
         lines << QString{} << task.description;
     if (!task.criteria.isEmpty()) {

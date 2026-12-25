@@ -473,8 +473,10 @@ Scintilla state-parity regression test. Terminal foreground,
 background, cursor, selection and all 16 ANSI slots come from the scheme; alpha
 for RGB-only Scintilla/vterm paths is composited onto the component background.
 The main-window hosts pass canonical snapshots to these consumers. Reserved
-built-ins retain legacy per-lexer bold/italic defaults; imported/custom schemes
-honor explicit role flags. Python definition names, lexical operators and shell/
+built-ins retain legacy per-lexer italic defaults and ask for a heavier face only for
+Markdown strong text and headings; imported/custom schemes
+honor explicit role flags. Bold is drawn with a real face of the chosen font, never a
+synthesised one ([ADR 0134](decisions/0134-porto-faifo-fonts.md#code-weight)). Python definition names, lexical operators and shell/
 CSS variables use dedicated roles where the lexer exposes distinct styles; the
 JavaScript/TypeScript definition lists its declaration words in the cpp lexer's
 global-class set, which the syntax library reports as `declaration`. In C-family
@@ -486,6 +488,24 @@ a `function`, a member after `.` or `->` a `property`, an ALL_CAPS name a
 functions/constants remain deterministic lexical fallbacks, without semantic
 inference. FaifoTerm preserves its historical page background only for
 reserved built-ins; custom schemes use their canonical terminal background.
+
+### Readable terminal text
+
+A scheme has one value for each ANSI color, but a program uses it on several
+backgrounds: bright white is lost on a light page and right on a blue fill. So the
+scheme keeps its value and `TerminalView` decides when it paints. Text in the default
+color or one of the 16 ANSI colors with less than 3:1 contrast on its cell is mixed
+with black or white, which keeps its hue, until it has 4.5:1. From 3:1 on, a color is
+painted exactly as the scheme has it.
+
+- The background is the one on screen: after reverse video, and with the search match
+  and the selection over it.
+- Unchanged: 256-color (16 and up) and RGB text, hidden text (SGR 8), text in the same ANSI
+  color as its own fill, and box drawing, block, legacy computing and Powerline
+  separator characters, which join the fills beside them.
+- The block cursor does not change the text below it, so a blink still repaints one cell.
+- `TerminalTextColors` remembers each pair of colors until the scheme, light or dark mode, or the
+  profile changes. The palette in libvterm keeps the scheme's own values.
 
 ## Managing schemes in Settings
 

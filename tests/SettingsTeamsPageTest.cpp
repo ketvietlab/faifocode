@@ -3,8 +3,10 @@
 // is sent and shows the daemon's own refusal. Run with QT_QPA_PLATFORM=offscreen.
 #include "app/SettingsTeamsPage.h"
 #include "FaifoTextField.h"
+#include "FaifoToggle.h"
 #include "app/SettingsDialog.h"
 #include "app/SettingsWorkspacePage.h"
+#include "teams/TeamTurnBudget.h"
 #include "ui/Theme.h"
 
 #include <QJsonObject>
@@ -76,6 +78,34 @@ class SettingsTeamsPageTest final : public QObject {
         const auto sent = daemon.sent.size();
         leave(page, "25");
         QCOMPARE(daemon.sent.size(), sent);
+    }
+
+    // No limit is kept as 0 and saved at once; taking it off goes back to the number.
+    void noLimitIsReadAndSaved() {
+        FakeDaemon daemon;
+        SettingsTeamsPage page(daemon.requester());
+        page.show();
+        auto* noLimit = page.input()->noLimit();
+        QVERIFY(!noLimit->isChecked());
+        noLimit->click();
+        QCOMPARE(daemon.sent.last().first, QStringLiteral("team.settings.update"));
+        QCOMPARE(daemon.sent.last().second, (QJsonObject{{"turn_budget", 0}}));
+        QVERIFY(noLimit->isChecked());
+        QVERIFY(!page.budgetField()->isEnabled());
+        QVERIFY(page.error().isEmpty());
+        noLimit->click();
+        QCOMPARE(daemon.sent.last().second, (QJsonObject{{"turn_budget", 40}}));
+        QVERIFY(page.budgetField()->isEnabled());
+
+        daemon.settings.insert("turn_budget", 0);
+        SettingsTeamsPage again(daemon.requester());
+        again.show();
+        QVERIFY(again.input()->noLimit()->isChecked());
+        // A typed 0 is not the way to say it.
+        again.input()->noLimit()->click();
+        leave(again, "0");
+        QCOMPARE(again.error(),
+                 QStringLiteral("Automatic turns are a whole number from 5 to 200."));
     }
 
     // Review round 1: a value left while the page was still reading is saved once the read is

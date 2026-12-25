@@ -7,9 +7,13 @@
 #include "agent/ProviderSetupGuide.h"
 
 #include "FaifoAppearance.h"
+#include "RetiredProviders.h"
 
 #include <QJsonArray>
+#include <QJsonDocument>
 #include <QQuickView>
+#include <QRegularExpression>
+#include <QScopeGuard>
 #include <QSignalSpy>
 #include <QtTest>
 
@@ -106,9 +110,8 @@ void AgentWorkspaceViewTest::providerSetupHoldsTheMessageUntilTheProviderWorks()
     QVERIFY(QMetaObject::invokeMethod(primary, "clicked"));
     QCOMPARE(rechecks.count(), 1);
     QCOMPARE(primary->property("text").toString(), QStringLiteral("Checking…"));
-    QVariantMap again = faifocode::ProviderRuntimeStatus::stateFrom(cursorMissing());
-    again.insert("revision", 2); // a fresh answer with the same guide
-    view.setProviderRuntime(again);
+    // ProviderRecheckTest runs this through the real ProviderRuntimeStatus.
+    emit view.providerChecked(true, {});
     QTRY_VERIFY(shownItem(root, "agentProviderSetupStill"));
 
     // A stopped daemon lists no provider: the guide goes, but nothing says Cursor works.
@@ -123,6 +126,71 @@ void AgentWorkspaceViewTest::providerSetupHoldsTheMessageUntilTheProviderWorks()
     QTRY_COMPARE(sent.count(), 1);
     QCOMPARE(sent.first().first().toString(), QStringLiteral("Fix the flaky test"));
     QCOMPARE(sent.first().at(1).toMap().value("provider").toString(), QStringLiteral("cursor"));
+}
+
+void AgentWorkspaceViewTest::aRetiredProviderKeepsTheMessageAndIsNoChoice() {
+    // The rest of this suite offers Cursor; this test is the shipped record.
+    const QStringList offered = std::exchange(faifocode::retired_providers::list(), {"cursor"});
+    const auto restore =
+        qScopeGuard([&offered] { faifocode::retired_providers::list() = offered; });
+    for (const QVariant& choice : faifocode::AgentWorkspaceView::providerChoices())
+        QVERIFY(choice.toMap().value("id").toString() != "cursor");
+
+    faifocode::AgentWorkspaceView view;
+    view.applyTheme(testPalette());
+    view.setAgentAvailable(true);
+    view.resize(1200, 900);
+    view.show();
+    QVERIFY(QTest::qWaitForWindowExposed(view.quickView()));
+    auto* root = view.quickView()->rootObject();
+    QVERIFY(!shownItem(root, "composerRetiredProvider"));
+    selectProvider(root, "cursor");
+    QTRY_VERIFY(shownItem(root, "composerRetiredProvider"));
+    QCOMPARE(shownItem(root, "composerRetiredProvider")->property("message").toString(),
+             faifocode::retired_providers::message("cursor", true));
+    QVariant label;
+    QVERIFY(QMetaObject::invokeMethod(root, "composerModelText", Q_RETURN_ARG(QVariant, label)));
+    QCOMPARE(label.toString(), QStringLiteral("Cursor"));
+    if (const auto capture = qEnvironmentVariable("FAIFOCODE_SETUP_CAPTURE_DIR");
+        !capture.isEmpty()) {
+        const auto mode = faifo::Appearance::instance().mode();
+        const auto back = qScopeGuard([mode] { faifo::Appearance::instance().setMode(mode); });
+        for (const bool dark : {false, true}) {
+            faifo::Appearance::instance().setMode(dark ? faifo::Appearance::Mode::Dark
+                                                       : faifo::Appearance::Mode::Light);
+            view.applyTheme(testPalette());
+            QTest::qWait(200);
+            QVERIFY(view.quickView()->grabWindow().save(
+                capture + (dark ? "/composer-cursor-retired-dark.png"
+                                : "/composer-cursor-retired-light.png")));
+        }
+    }
+
+    QSignalSpy sent(&view, &faifocode::AgentWorkspaceView::configuredPromptSubmitted);
+    auto* prompt = root->findChild<QQuickItem*>("agentPrompt");
+    prompt->setProperty("text", QStringLiteral("Fix the flaky test"));
+    QVERIFY(QMetaObject::invokeMethod(root, "submitCurrentPrompt"));
+    QCOMPARE(sent.count(), 0);
+    QCOMPARE(prompt->property("text").toString(), QStringLiteral("Fix the flaky test"));
+
+    // The picker has no tab for it either.
+    auto* picker = root->property("modelPicker").value<QObject*>();
+    QVERIFY(picker);
+    QVERIFY(QMetaObject::invokeMethod(picker, "open"));
+    QTRY_COMPARE(picker->property("selectedProviderTab").toString(), QStringLiteral("codex"));
+    QVERIFY(QMetaObject::invokeMethod(picker, "close"));
+
+    // An older FaifoEngine still reports it; the app keeps none of that.
+    const auto state = faifocode::ProviderRuntimeStatus::stateFrom(
+        {cursorReady().first(), QJsonObject{{"provider", "codex"}}});
+    QVERIFY(!state.value("providers").toMap().contains("cursor"));
+    QVERIFY(faifocode::ProviderRuntimeStatus::readyProvider(state, "cursor") != "cursor");
+
+    // Another agent takes the conversation and the draft.
+    selectProvider(root, "codex");
+    QTRY_VERIFY(!shownItem(root, "composerRetiredProvider"));
+    QVERIFY(QMetaObject::invokeMethod(root, "submitCurrentPrompt"));
+    QTRY_COMPARE(sent.count(), 1);
 }
 
 void AgentWorkspaceViewTest::aHeldMessageGoesWithItsDraft() {
@@ -421,6 +489,43 @@ void AgentWorkspaceViewTest::aProviderWithoutAModelShowsItsDefault() {
     view.setConversationConfiguration({{"model", ""}, {"provider", "cursor"}});
     QTRY_COMPARE(root->property("selectedProvider").toString(), QStringLiteral("cursor"));
     QCOMPARE(root->property("selectedModel").toString(), QString());
+}
+
+// A used-up limit offers two other agents, never the same one twice.
+void AgentWorkspaceViewTest::theGrokGuideNamesItsVendorsTerms() {
+    // Only FaifoEngine knows the tested version: the guide shows its command and no other.
+    const auto installStep = [](const QJsonObject& readiness) {
+        return faifocode::provider_setup::guide(
+                   QJsonObject{{"provider", "grok"}, {"readiness", readiness}})
+            .value("steps")
+            .toList()
+            .first()
+            .toMap()
+            .value("command")
+            .toString();
+    };
+    QCOMPARE(installStep({{"state", "missing"}, {"install_command", "npm install -g sent"}}),
+             QStringLiteral("npm install -g sent"));
+    QCOMPARE(installStep({{"state", "missing"}}), QString());
+    const auto guide = faifocode::provider_setup::guide(
+        QJsonObject{{"provider", "grok"}, {"readiness", QJsonObject{{"state", "signed_out"}}}});
+    const auto text =
+        QString::fromUtf8(QJsonDocument::fromVariant(guide).toJson(QJsonDocument::Compact));
+    QVERIFY2(text.contains("https://spacexsi.com/legal/terms-of-service"), qPrintable(text));
+    QVERIFY2(!text.contains("xAI"), qPrintable(text));
+}
+
+void AgentWorkspaceViewTest::theLimitGuideNamesTwoAgents() {
+    for (const auto* provider : {"codex", "claude", "cursor", "copilot", "antigravity", "grok"}) {
+        const auto guide = faifocode::provider_setup::guide(
+            QJsonObject{{"provider", provider}}, {{"code", "limit_reached"}, {"message", "limit"}});
+        const auto text =
+            QString::fromUtf8(QJsonDocument::fromVariant(guide).toJson(QJsonDocument::Compact));
+        const auto named =
+            QRegularExpression("new conversation with (.+?) or (.+?)\\.").match(text);
+        QVERIFY2(named.hasMatch(), qPrintable(text));
+        QVERIFY2(named.captured(1) != named.captured(2), qPrintable(text));
+    }
 }
 
 // #170 acceptance: every #169 state (the mock's `setup-*` fixtures) in light and dark, at

@@ -14,4 +14,8 @@ readPlanningMergePreflight(const teams::Team& team, const teams::planning::Round
 submitPlanningMerge(const teams::Team& team, const teams::planning::Round& round,
                     const teams::planning::PullRequest& verified);
 
+// One pull request as GitHub's REST API describes it, from `host`.
+[[nodiscard]] teams::planning::PullRequest pullRequestFromApi(const QString& host,
+                                                              const QJsonObject& json);
+
 } // namespace faifocode::daemon::team_git

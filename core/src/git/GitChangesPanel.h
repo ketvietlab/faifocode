@@ -33,6 +33,8 @@ class GitChangesPanel final : public QWidget {
     void focusChanges();
     void setMutationRunning(bool running);
     void mutationFinished(const QString& operation, bool ok, const QString& error);
+    // Says that the listed files may be out of date.
+    void setStatusOutdated(bool outdated);
 
   signals:
     void diffRequested(const QString& path, faifocode::GitDiffMode mode);
@@ -63,6 +65,7 @@ class GitChangesPanel final : public QWidget {
     QLineEdit* commitMessage_{nullptr};
     QAbstractButton* commitButton_{nullptr};
     faifo::Banner* mutationNotice_{nullptr};
+    faifo::Banner* outdatedNotice_{nullptr};
     bool mutationRunning_{false};
     bool hasStagedChanges_{false};
     QLabel* repositoryLabel_{nullptr};

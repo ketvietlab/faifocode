@@ -428,6 +428,10 @@ QHash<QString, QJsonObject> SessionHost::teamMetadata() const {
 
 void SessionHost::remoteTeamCommand(const QJsonObject& request, const teams::remote::Ids& ids,
                                     CommandCallback done) {
+    if (const auto refused = remoteRequestRefusal()) {
+        done(*refused);
+        return;
+    }
     const QString type = request.value(QStringLiteral("message_type")).toString();
     // A paired user has no agent-token leader binding. Reject before payload
     // parsing, caching or dispatch, even when it names a real leader session.
@@ -462,6 +466,11 @@ void SessionHost::remoteTeamCommand(const QJsonObject& request, const teams::rem
         prepareTeamTask(request, [this, guard, type, request, ids, messageId, done] {
             if (!guard)
                 return;
+            // An update may have taken hold while Git was read. Not kept: it works later.
+            if (updateHeld_ && isMutating(type)) {
+                done(heldForUpdateError());
+                return;
+            }
             const QJsonObject result = remoteTeamAnswer(type, request, ids);
             // A result that cannot be kept still answers; a delivery after a lost
             // acknowledgement would then run the change again, so say so.
@@ -535,7 +544,8 @@ QJsonObject SessionHost::remoteTeamAnswer(const QString& type, const QJsonObject
         // ADR 0116: the global automatic-turn budget, read-only, so New team on the phone
         // can say what an empty field means. No remote kind changes it.
         if (teams_)
-            result.insert(QStringLiteral("settings"), teams_->teamSettings());
+            result.insert(QStringLiteral("settings"),
+                          remote::withPhoneBudget(teams_->teamSettings()));
     } else if (type == QStringLiteral("team.get")) {
         const QJsonArray updates = answer.value(QStringLiteral("updates")).toArray();
         result = {{QStringLiteral("ok"), true},

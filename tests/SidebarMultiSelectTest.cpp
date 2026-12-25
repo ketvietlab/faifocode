@@ -12,6 +12,7 @@
 #include <QAbstractButton>
 #include <QApplication>
 #include <QJsonArray>
+#include <QLabel>
 #include <QProcess>
 #include <QSignalSpy>
 #include <QStandardPaths>
@@ -210,6 +211,26 @@ class SidebarMultiSelectTest final : public QObject {
         force->setChecked(true);
         QVERIFY(discardsWorktreeChanges(archive.get()));
         QVERIFY(archive->findChild<QAbstractButton*>("sidebarBulkActionAccept"));
+
+        QVERIFY(archive->findChild<QLabel*>("sidebarBulkActionText")
+                    ->text()
+                    .contains("included, and its worktrees."));
+
+        // T-12: a Linux machine's daemon removes only the worktrees of done tasks, so a team with
+        // an open task and a done one is told which stay.
+        QJsonObject mixed = team();
+        QJsonArray tasks = mixed.value("tasks").toArray();
+        tasks.append(QJsonObject{{"state", "in_progress"}, {"worktree", "/repo-t2"}});
+        mixed.insert("tasks", tasks);
+        std::unique_ptr<faifo::Dialog> machine(bulkActionConfirmation(
+            &anchor, BulkAction::Archive,
+            bulkPlan(bulkSelection({}, {mixed}, listed()), BulkAction::Archive), true));
+        QVERIFY(!machine->findChild<QAbstractButton*>("bulkForceWorktrees"));
+        const QString text = machine->findChild<QLabel*>("sidebarBulkActionText")->text();
+        QVERIFY2(text.contains("the worktrees of its done tasks."), qPrintable(text));
+        QVERIFY2(text.contains("Every other worktree stays on the machine: those of tasks that "
+                               "are not done, the members' own,"),
+                 qPrintable(text));
 
         std::unique_ptr<faifo::Dialog> remove(bulkActionConfirmation(
             &anchor, BulkAction::Delete,

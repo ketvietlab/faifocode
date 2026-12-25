@@ -1,5 +1,6 @@
 #include "terminal_app/settings/ProfilePreview.h"
 
+#include "terminal/TerminalTextColors.h"
 #include "terminal_app/TerminalAppearance.h"
 #include "ui/theme/ThemeSchemeController.h"
 
@@ -44,6 +45,9 @@ void ProfilePreview::paintEvent(QPaintEvent*) {
     const QFontMetrics metrics(font);
     const int cell = metrics.horizontalAdvance(QLatin1Char('M'));
     using Run = std::pair<const char*, const char*>;
+    // The terminal shows its text in these colors too.
+    TerminalTextColors textColors;
+    const QColor page = blendedOver(color("bg"), palette().color(QPalette::Window));
     const QList<QList<Run>> lines{
         {{"fg", "$ git status --short --branch"}},
         {{"ansi2", "## develop"},
@@ -57,7 +61,7 @@ void ProfilePreview::paintEvent(QPaintEvent*) {
     for (const QList<Run>& line : lines) {
         x = 16;
         for (const auto& [role, text] : line) {
-            painter.setPen(color(role));
+            painter.setPen(textColors.readable(blendedOver(color(role), page), page));
             const QString run = QString::fromLatin1(text);
             painter.drawText(QRect(x, top, width(), profile_.lineHeightPixels),
                              Qt::AlignLeft | Qt::AlignVCenter, run);

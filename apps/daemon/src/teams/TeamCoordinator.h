@@ -6,6 +6,7 @@
 #include "teams/TeamRules.h"
 #include "teams/TeamSteps.h"
 #include "teams/TeamStorage.h"
+#include "teams/TeamTaskPlaces.h"
 
 #include <QDateTime>
 #include <QHash>
@@ -20,6 +21,7 @@ class QTimer;
 #include <optional>
 
 namespace faifocode::daemon {
+class WorktreeRemovalHostTest;
 
 class LocalJournal;
 struct TeamUpdateRecord;
@@ -107,6 +109,14 @@ struct TaskFacts final {
     std::optional<bool> merged;
 };
 enum class TaskQuestion { Merge };
+// ADR 0140: what says whether a task's checkout still is the one its merge was verified for: the
+// repository's origin and the branch's commit as Git has them now, and the checkout's identity.
+struct CheckoutFacts final {
+    QString repositoryId;
+    QString head;
+    QString identity;
+};
+using CheckoutFactsDone = std::function<void(const QHash<QString, CheckoutFacts>&)>;
 using TaskFactsDone = std::function<void(const QHash<QString, TaskFacts>&)>;
 // What git answered when a task's worktree was asked for: the worktree, or why there is none.
 struct WorktreeAnswer final {
@@ -140,6 +150,8 @@ struct PullRequestFact final {
     QString baseBranch;
     QString url;
     QString repositoryId;
+    // Whether its branch is in another repository than its base; nothing when not read.
+    std::optional<bool> fromFork;
     QJsonObject checkRollup;
     QJsonArray workflowRuns;
     // Attention: "approved" or "changes_requested"; empty when nobody decided or not read.
@@ -148,11 +160,29 @@ struct PullRequestFact final {
     std::optional<bool> conflict;
     // When people other than the signed-in account commented, oldest first; nothing when not read.
     std::optional<QStringList> commentTimes;
+    // The plan's pull request only: the checkout it was asked for and the identity of that
+    // checkout's origin, read by the worker. Nothing when git did not tell; empty without one.
+    QString originRepository;
+    std::optional<QString> originId;
 };
 using PullRequestsDone = std::function<void(const QHash<QString, PullRequestFact>&)>;
-// T-3: the pull request the remote has for a task's branch, by task id: an unknown task has
-// none (or the remote could not tell, which is asked again at the next check).
-using PullRequestLinksDone = std::function<void(const QHash<QString, QString>&)>;
+// T-3: what the remote has open for a task's branch: the one pull request that is the task's, or
+// why none of those there can be linked. `branch` and `integration` are what was asked about.
+struct PullRequestLink final {
+    // What was asked about: the checkout, its origin's identity and the two branches.
+    QString repository;
+    QString repositoryId;
+    QString branch;
+    QString integration;
+    QString url;
+    QString problem;
+    // The remote did not answer; it is asked again at the next check.
+    bool unanswered{false};
+    // The problem is how the repository is set up on purpose: it is noted and wakes nobody.
+    bool quiet{false};
+};
+// By task id: a task that is left out has none.
+using PullRequestLinksDone = std::function<void(const QHash<QString, PullRequestLink>&)>;
 // T-40: the comment a review on the pull request left there: its link, or the error in
 // words when it could not be posted.
 struct ReviewComment final {
@@ -165,9 +195,8 @@ using PointDone = std::function<void(const QString&)>;
 
 class TeamCoordinator;
 
-class TeamHostPort {
+class TeamHostPort : public places::Host {
   public:
-    virtual ~TeamHostPort() = default;
     // A persisted merge state does not imply the current host has a live worker.
     [[nodiscard]] virtual bool canResumePlanningMerge(qint64) const { return false; }
     // ADR 0129: trusted, immutable receipts; command payloads cannot supply these facts.
@@ -225,8 +254,8 @@ class TeamHostPort {
         done(facts);
     }
     // T-3: looks for the pull request opened from each task's branch (by a workflow or by hand)
-    // and answers `done` on the caller's thread with its URL by task id. Without a way to
-    // ask, no task has one.
+    // and answers `done` on the caller's thread by task id. Without a way to ask, no task has
+    // one.
     virtual void askPullRequestLinks(const Team& team, const QList<Task>& tasks,
                                      PullRequestLinksDone done) {
         (void)team;
@@ -419,6 +448,17 @@ class TeamHostPort {
     [[nodiscard]] virtual QString cleanupWorktreeIdentity(const QString& path) const {
         return path;
     }
+    // Reads them for each task, by its id, and answers on the caller's thread: before it returns
+    // here, later where the session runtime asks Git off its event loop.
+    virtual void askCheckouts(const Team& team, const QList<Task>& tasks, CheckoutFactsDone done) {
+        QHash<QString, CheckoutFacts> facts;
+        for (const Task& task : tasks)
+            facts.insert(task.id,
+                         {.repositoryId = completionRepository(team, task).value_or(QString{}),
+                          .head = taskCommit(team, task),
+                          .identity = cleanupWorktreeIdentity(task.worktree)});
+        done(facts);
+    }
     virtual void askRemoveVerifiedWorktree(const QString& repository, const QString& worktree,
                                            const QJsonObject& request, RemovalDone done) {
         const QString identity = request.value("identity").toString();
@@ -427,12 +467,6 @@ class TeamHostPort {
             return;
         }
         askRemoveWorktree(repository, worktree, std::move(done));
-    }
-    using CleanupAgentAnswer = std::function<void(const QString& status, const QString& detail)>;
-    using CleanupAgentGuard = std::function<bool()>;
-    virtual void pollCleanupAgent(const QString&, const QJsonObject&, CleanupAgentGuard,
-                                  CleanupAgentAnswer done) {
-        done(QStringLiteral("unavailable"), QStringLiteral("The cleanup agent is unavailable."));
     }
     // A conversation in `path` or a folder under it that is not idle, as "“title” is running a
     // turn" (storage::busy); empty when there is none.
@@ -480,6 +514,7 @@ struct TeamResult final {
 // emits teamChanged.
 class TeamCoordinator : public QObject {
     Q_OBJECT
+    friend class faifocode::daemon::WorktreeRemovalHostTest;
 
   public:
     TeamCoordinator(LocalJournal* journal, TeamHostPort* host, QObject* parent = nullptr);
@@ -498,7 +533,6 @@ class TeamCoordinator : public QObject {
     [[nodiscard]] const Team* team(qint64 teamId) const;
     [[nodiscard]] const Team* teamOf(const QString& sessionId) const;
     [[nodiscard]] bool isMember(const QString& sessionId) const { return teamOf(sessionId); }
-    void noteCleanupExecutionContext(const QString& sessionId, const QString& worktree);
     // ADR 0114 §2: one automatic turn of a member that a teammate's message starts, counted
     // against the team's budget like a turn the team starts. Empty when it may start;
     // "team_paused" or "team_budget" (the budget is used up: the team pauses and asks) when
@@ -779,6 +813,8 @@ class TeamCoordinator : public QObject {
                !pullRequestLinks_.isEmpty() || !reviewDiffs_.isEmpty() ||
                !reviewComments_.isEmpty() || !worktreeWaits_.isEmpty() || handoffsAsked_ > 0;
     }
+    // A worktree or a task's folder is being deleted, or waits its turn in a cleanup.
+    [[nodiscard]] bool removalsOpen() const;
 
     // ADR 0114 §2: the team's reviewer answered the review it was sent, or its turn failed
     // (`failure` set). `noFindings` is the verdict line of ADR 0067; a reply without that
@@ -856,6 +892,26 @@ class TeamCoordinator : public QObject {
         std::function<void(const std::optional<TeamError>&, const QJsonObject& cleanup)>;
     void cleanupWorktrees(qint64 teamId, const QStringList& taskIds, const QString& actor,
                           CleanupAnswer done);
+    // ADR 0140 (TeamCoordinatorMergedCleanup.cpp): the leader removes the worktrees of merged
+    // tasks, those named or every one left, and then the places reported on this computer
+    // (TeamCoordinatorPlaces.cpp). Answers {removed, kept: [{task_id, reason, next, places}],
+    // refused, pending, space} once each has its outcome or the wait is over; what is pending
+    // goes on.
+    void cleanupMerged(qint64 teamId, const QStringList& taskIds, bool allMerged,
+                       const QString& actor, CleanupAnswer done);
+    // Under the 30 seconds an agent's tool call may take.
+    static constexpr int defaultMergedCleanupWaitMs = 20'000;
+    void setMergedCleanupWait(int milliseconds) { mergedCleanupWait_ = milliseconds; }
+    // ADR 0140 (TeamWorkplaces.cpp): where the task's owner, its reviewer and the leader worked.
+    // `changes` has places, withdraw, confirm and the leader's cleaned; all of it or nothing.
+    TeamResult reportPlaces(qint64 teamId, const QString& taskId, const QJsonObject& changes,
+                            const QString& actor);
+    // The folders a turn of this conversation in `directory` may write to besides it: those of
+    // the open task it works on or reviews there, and no other task's.
+    [[nodiscard]] QStringList writablePlaces(const QString& session,
+                                             const QString& directory) const;
+    // The done tasks whose merged work still has its worktree.
+    [[nodiscard]] static QStringList mergedWorktreesLeft(const Team& team);
     // {run, active: [{task_id, state: queued|removing}], last: {run, removed, kept, notes,
     // freed_bytes, freed_exact, finished_at} or null}. Kept in memory only, so a restarted
     // daemon has no cleanup that "runs".
@@ -926,8 +982,11 @@ class TeamCoordinator : public QObject {
     void planningOpened(qint64 teamId);
     // A plan pull request found for the plan branch, or the facts read for it. Returns true
     // when the merge ended planning.
-    void linkPlanPullRequest(Team& team, const QString& url, QList<Update>& updates) const;
-    bool applyPlanFact(Team& team, const PullRequestFact& fact, QList<Update>& updates) const;
+    void linkPlanPullRequest(Team& team, const PullRequestLink& link, QList<Update>& updates);
+    // Tells the leader once why the plan's pull request is not linked, until the reason changes.
+    void notePlanProblem(const Team& team, const QString& problem, bool actionable,
+                         QList<Update>& updates);
+    bool applyPlanFact(Team& team, const PullRequestFact& fact, QList<Update>& updates);
     void planMerged(qint64 teamId);
     void enqueuePlanningWake(Team& team, const TeamMessage& message);
     void restoreDocumentPlanning(qint64 teamId);
@@ -1016,8 +1075,12 @@ class TeamCoordinator : public QObject {
     void applyMergeFacts(qint64 teamId, const QList<Task>& asked,
                          const QHash<QString, TaskFacts>& facts);
     void applyPullRequestFacts(qint64 teamId, const QHash<QString, PullRequestFact>& facts);
-    // T-3: records the pull request found for a task's branch on the task, once.
-    void applyPullRequestLinks(qint64 teamId, const QHash<QString, QString>& links);
+    // T-3: records the pull request found for a task's branch on the task, once, or tells the
+    // leader why it cannot (TeamCoordinatorPullRequestMatch.cpp).
+    void applyPullRequestLinks(qint64 teamId, const QHash<QString, PullRequestLink>& links);
+    // Whether the answer is about the task as it is now: its repository, origin and branches.
+    [[nodiscard]] bool linkIsFor(const Team& team, const Task& task,
+                                 const PullRequestLink& link) const;
     // Moves a task that is not done to done (ADR 0118): withdraws its merge decisions and its
     // place with the reviewer, and records `kind` with `data` in its history.
     // What git says now about the work a ready task was accepted for (ADR 0134). A git that
@@ -1045,8 +1108,30 @@ class TeamCoordinator : public QObject {
     // The goal_reached update, when every task is done.
     static void noteGoalReached(const Team& team, QList<Update>& updates);
     // Offers each Ready task whose dependencies are done for merging, once: an actionable
-    // update for the leader, and under mergePolicy "user" a "Merge T-n?" decision.
-    void offerMerges(Team& team, QList<Update>& updates);
+    // update for the leader, and under mergePolicy "user" a "Merge T-n?" decision. A task that
+    // records a pull request is offered only from an answer about it: `fresh` is the one just
+    // read. Without it, or with `askMissing` for one that is not in it, the remote is asked and
+    // its answer offers the task.
+    using PullRequestFacts = QHash<QString, PullRequestFact>;
+    void offerMerges(Team& team, QList<Update>& updates, const PullRequestFacts* fresh = nullptr,
+                     bool askMissing = false);
+    // Whether the task's pull request is open at the accepted commit; notes once why not.
+    bool pullRequestCarriesWork(Team& team, Task& task, const PullRequestFacts* fresh,
+                                bool askMissing, QList<Update>& updates);
+    // Takes back the offers of tasks whose pull request was closed or left the accepted work.
+    void withdrawMovedOffers(Team& team, const PullRequestFacts& facts, QList<Update>& updates);
+    // Whether the user let the leader merge the task and its pull request is still to be read
+    // before the leader may.
+    [[nodiscard]] static bool permissionWaits(const Team& team, const Task& task);
+    // The task records another pull request than `before`: an offer made without it is made again
+    // from an answer about the new one.
+    void pullRequestChanged(Team& team, Task& task, const QString& before, QList<Update>& updates);
+    // Asks about this pull request at once, whatever the time of the last check.
+    void askBeforeMerge(qint64 teamId, const QString& url);
+    // The command that merges the accepted commit and nothing pushed after it.
+    [[nodiscard]] static QString pinnedMerge(const Task& task);
+    // The last thing the board said about the task's pull request, so the same is said once.
+    [[nodiscard]] static QString lastPullRequestNote(const Task& task);
     // Takes back every merge offer, permission and open merge decision of the tasks that are not
     // done; their acceptances stay. True when there was an offer or a permission.
     static bool withdrawMergeOffers(Team& team, const QString& reason);
@@ -1183,6 +1268,8 @@ class TeamCoordinator : public QObject {
     void observePullRequestCi(const Team& team, const Task& task, const PullRequestFact& fact,
                               QHash<QString, PullRequestCi>& observations, QList<Update>& updates);
     QSet<qint64> pullRequestLinks_;
+    // What was last said about a plan without a linked pull request, by team.
+    QHash<qint64, QString> planNotes_;
     QHash<qint64, qint64> pullRequestCheckedAt_;
     // Per team, the pull request the next check starts at: the one after the last asked, so
     // one that never answers cannot keep the others from being asked.
@@ -1210,36 +1297,61 @@ class TeamCoordinator : public QObject {
         QList<CleanupItem> removed;
         QList<CleanupItem> kept;
         QJsonObject last;
-        // ADR 0140: the waiting tasks the daemon queued because their work was merged.
-        QSet<QString> automatic;
+        // ADR 0140: the waiting tasks the leader asked for, with who that was.
+        QHash<QString, QString> leaders;
     };
     QHash<qint64, Cleanup> cleanups_;
     qint64 cleanupRuns_{0};
     void pumpCleanup(qint64 teamId);
     void finishCleanup(qint64 teamId);
-    // ADR 0140: done tasks whose work was merged, waiting until no conversation works in their
-    // worktree and no move out of it is pending; then they join the team's cleanup run.
-    QHash<qint64, QStringList> mergedRemovals_;
-    void queueMergedRemoval(qint64 teamId, const QString& taskId);
-    void removeMergedWorktrees(qint64 teamId);
-    [[nodiscard]] QJsonObject verifiedWorktreeIntent(const Team& team, const Task& task,
-                                                     const QJsonObject& evidence,
-                                                     const QString& before = {}) const;
-    void recoverVerifiedWorktreeCleanup(qint64 teamId);
-    void pollVerifiedWorktreeCleanup(qint64 teamId, const QString& taskId);
-    bool updateVerifiedWorktreeCleanup(qint64 teamId, const QString& taskId,
-                                       const QJsonObject& previous, const QJsonObject& next,
-                                       bool retryWrite = false);
-    bool retryVerifiedCleanupJournal(qint64 teamId, const QString& taskId,
-                                     std::function<void()> retry);
-    void finishVerifiedWorktreeCleanup(qint64 teamId, const QString& taskId, const QString& status,
-                                       const QString& reason);
-    void verifiedWorktreeRemovalFailed(qint64 teamId, const QString& taskId,
-                                       const TeamError& error);
-    QSet<QString> cleanupAgents_;
-    QSet<qint64> cleanupPolls_;
-    QHash<QString, int> cleanupJournalFailures_;
-    QSet<QString> cleanupJournalWaiting_;
+    void queueCleanup(qint64 teamId, const QStringList& taskIds, const QString& actor);
+    // ADR 0140: the leader's calls that wait for an outcome, and the outcomes no call read yet.
+    struct MergedCleanupCall;
+    QList<std::shared_ptr<MergedCleanupCall>> mergedCleanupCalls_;
+    QHash<QString, QJsonObject> unreadCleanups_;
+    int mergedCleanupWait_{defaultMergedCleanupWaitMs};
+    [[nodiscard]] static bool isLeader(const Team& team, const QString& actor);
+    [[nodiscard]] static QJsonObject mergedWorktreeRecord(const Team& team, const Task& task,
+                                                          const QJsonObject& evidence,
+                                                          const QString& identity);
+    [[nodiscard]] static QJsonObject mergeEvidence(const Team& team, const Task& task);
+    [[nodiscard]] static QJsonObject recordFromHistory(const Team& team, const Task& task,
+                                                       const CheckoutFacts& facts);
+    QHash<QString, QString> recordMerges(qint64 teamId, const QStringList& ids,
+                                         const QHash<QString, CheckoutFacts>& facts);
+    bool updateMergedWorktree(qint64 teamId, const QString& taskId, const QJsonObject& previous,
+                              const QJsonObject& next);
+    void keepMergedWorktree(qint64 teamId, const QString& taskId, const QString& actor,
+                            const QString& reason);
+    void answerMergedCleanup(const std::shared_ptr<MergedCleanupCall>& call);
+    void noteCleanupOutcome(qint64 teamId, const QString& taskId, bool byLeader,
+                            const QJsonObject& outcome);
+    void mergedRemovalEnded(qint64 teamId, const QString& taskId, const QString& actor,
+                            const TeamResult& result, const QString& note);
+    void settleMovesOut(qint64 teamId, const QString& path, PointDone done);
+    void startMergedCleanup(qint64 teamId, const QStringList& ids, const QString& actor,
+                            const std::shared_ptr<MergedCleanupCall>& call,
+                            const QHash<QString, CheckoutFacts>& facts);
+    [[nodiscard]] static qint64 mergedAtMs(const Task& task);
+    // The task's own folders, and the cleanup of its places, one task after another. `outcome`
+    // is the worktree's; its places are added to it.
+    struct PlaceCleanup final {
+        qint64 teamId{0};
+        QString taskId;
+        QString actor;
+        QJsonObject outcome;
+    };
+    QList<PlaceCleanup> placeCleanups_;
+    void ensurePlaces(const Team& team, Task& task);
+    [[nodiscard]] static QStringList placeLines(const Task& task);
+    [[nodiscard]] static bool placesLeft(const Task& task);
+    [[nodiscard]] bool cleansPlaces(qint64 teamId, const QString& taskId) const;
+    void cleanPlaces(const PlaceCleanup& cleanup);
+    void pumpPlaces();
+    void protectPlaces(qint64 teamId, const QString& taskId, places::Request& request) const;
+    QString usedElsewhere(qint64 teamId, const QString& taskId, const QJsonObject& place) const;
+    void placesCleaned(const QJsonArray& told, const QList<places::Outcome>& outcomes);
+    void addWorktreeReminder(TeamMessage& digest);
     struct DeleteRun;
     void continueDelete(qint64 teamId, const std::shared_ptr<DeleteRun>& run);
     void worktreeRemoved(qint64 teamId, const QString& taskId, const QString& path,

@@ -7,6 +7,7 @@
 
 #include "FakeCursor.h"
 
+#include "RetiredProviders.h"
 #include <QDate>
 #include <QDateTime>
 #include <QDir>
@@ -72,6 +73,10 @@ class CursorAdapterTest final : public QObject {
     Q_OBJECT
 
   private slots:
+    void initTestCase() {
+        // Cursor is retired; this covers the code that stays.
+        faifocode::retired_providers::list().clear();
+    }
     void findsTheCliInstalledAfterStartup() {
         // The daemon outlives a CLI install: Cursor's installer runs while FaifoCode is open and
         // the setup banner's Retry has to see it without restarting FaifoCode.
@@ -522,7 +527,7 @@ class CursorAdapterTest final : public QObject {
         QVERIFY(events(QStringLiteral("runtime.error"))
                     .first()["payload"]["message"]
                     .toString()
-                    .contains(CursorAdapter::loginCommand()));
+                    .contains(CursorAdapter::loginCommand(cursor)));
         QVERIFY(logText(logPath).contains("set_config_option:model=default"));
         QVERIFY(!logText(logPath).contains("set_config_option:model=composer-2.5"));
         adapter.stop();
@@ -574,7 +579,7 @@ class CursorAdapterTest final : public QObject {
         QCOMPARE(events(QStringLiteral("runtime.error"))
                      .first()["payload"]["message"]
                      .toString()
-                     .contains(CursorAdapter::loginCommand()),
+                     .contains(CursorAdapter::loginCommand(cursor)),
                  plan);
         QTRY_VERIFY_WITH_TIMEOUT(!events(QStringLiteral("turn.completed")).isEmpty(), 3000);
         QCOMPARE(events(QStringLiteral("turn.completed"))
@@ -659,7 +664,7 @@ class CursorAdapterTest final : public QObject {
         const QString message = payload.value(QStringLiteral("message")).toString();
         QVERIFY2(message.startsWith(QStringLiteral("Your team has reached its usage limit")),
                  qPrintable(message));
-        QVERIFY(!message.contains(CursorAdapter::loginCommand()));
+        QVERIFY(!message.contains(CursorAdapter::loginCommand(cursor)));
         QCOMPARE(payload.value(QStringLiteral("resets_at")).toInteger(),
                  QDate(2026, 11, 15).startOfDay().toSecsSinceEpoch());
     }
@@ -1023,7 +1028,7 @@ class CursorAdapterTest final : public QObject {
         QVERIFY(events(QStringLiteral("runtime.error"))
                     .first()["payload"]["message"]
                     .toString()
-                    .contains(CursorAdapter::loginCommand()));
+                    .contains(CursorAdapter::loginCommand(cursor)));
         adapter.stop();
     }
 

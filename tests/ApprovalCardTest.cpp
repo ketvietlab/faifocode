@@ -289,6 +289,70 @@ class ApprovalCardTest final : public QObject {
         captureRemote(remote, "environment");
     }
 
+    // What a provider asks for itself, as the daemon words it (CodexApprovals.h).
+    void aProvidersQuestionIsShown_data() {
+        QTest::addColumn<QJsonObject>("request");
+        QTest::addColumn<QString>("label");
+        const auto provider = [](const QString& type, const QString& reason, const QString& command,
+                                 const bool complete) {
+            return QJsonObject{{"approval_id", "ap-1"}, {"kind", "approval"},
+                               {"request_type", type},  {"reason", reason},
+                               {"command", command},    {"command_complete", complete}};
+        };
+        QTest::newRow("file-change")
+            << provider("file_change", "Add the release notes",
+                        "Add /w/app/NOTES.md\nEdit /w/app/main.cpp\n  and move it to "
+                        "/w/app/src/main.cpp\n\nAdd /w/app/NOTES.md:\n  # 1.2\n\n"
+                        "Edit /w/app/main.cpp\n  and move it to /w/app/src/main.cpp:\n"
+                        "  @@ -1 +1 @@\n  -int old;\n  +int fresh;",
+                        true)
+            << "Approval needed · File change";
+        QTest::newRow("file-change-unknown")
+            << provider("file_change", "Codex has not said which files it wants to change.", "",
+                        false)
+            << "Approval needed · File change";
+        auto tool = provider("mcp_tool_call", "Allow docs to run tool \"publish\"?",
+                             "publish: {\n    \"draft\": false,\n    \"page\": \"home\"\n}", true);
+        tool.insert("server_name", "docs");
+        tool.insert("tool_title", "Publish a page");
+        QTest::newRow("tool") << tool << "Approval needed · docs.Publish a page";
+        auto command = provider("command",
+                                "Fetch the packages\nIt asks to connect to registry.example.com "
+                                "(https).\nIt also asks for these permissions:\n- use the network\n"
+                                "- change /w/cache",
+                                "npm install", true);
+        command.insert("cwd", "/w/app");
+        QTest::newRow("command-permissions") << command << "Approval needed · Command";
+        QTest::newRow("terminal-input")
+            << provider("command",
+                        "This types into terminal 12, which is already running. What it types "
+                        "comes after that number. Codex does not say here what runs in that "
+                        "terminal.\nThat terminal was started in /w/app.",
+                        "write_stdin --session-id 12 'yes\n'", true)
+            << "Approval needed · Command";
+    }
+    void aProvidersQuestionIsShown() {
+        QFETCH(QJsonObject, request);
+        QFETCH(QString, label);
+        const auto command = request.value("command").toString();
+        const auto reason = request.value("reason").toString();
+        const QString name = QTest::currentDataTag();
+        LocalCard local;
+        QVERIFY(local.open(request));
+        QCOMPARE(local.card->property("label").toString(), label);
+        QCOMPARE(local.shown("approvalCommand") != nullptr, !command.isEmpty());
+        QCOMPARE(local.text("approvalCommand", "code"), command);
+        QVERIFY(!local.shown("approvalNotice"));
+        captureLocal(local, name);
+
+        RemoteCard remote;
+        QVERIFY(remote.open(request));
+        QCOMPARE(remote.card()->label(), label);
+        QCOMPARE(remote.card()->question(), reason);
+        QCOMPARE(remote.code("machineApprovalCommand"), command);
+        captureRemote(remote, name);
+    }
+
     // An older daemon says nothing about what it left out, so the card does.
     void anOlderDaemonsQuestionSaysItMayBeIncomplete() {
         const QJsonObject request{{"approval_id", "ap-1"},

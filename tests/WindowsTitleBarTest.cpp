@@ -21,6 +21,7 @@
 #include <QMenuBar>
 #include <QQuickItem>
 #include <QQuickView>
+#include <QSet>
 #include <QSettings>
 #include <QShortcutEvent>
 #include <QTabBar>
@@ -193,6 +194,23 @@ class WindowsTitleBarTest final : public QObject {
         QTRY_COMPARE(underButtons(window), QString());
     }
 
+    // Alt and a letter opens one menu: two menus with the same letter only take turns.
+    // QKeySequence::mnemonic answers nothing on macOS, so the titles are read directly.
+    void everyMenuBarMenuHasItsOwnAltKey() {
+        ThemeManager theme(*qApp);
+        MainWindow window(theme);
+        QSet<QChar> taken;
+        QVERIFY(!window.menuBar()->actions().isEmpty());
+        for (const auto* menu : window.menuBar()->actions()) {
+            const QString title = menu->text();
+            const int mark = title.indexOf(QLatin1Char('&'));
+            QVERIFY2(mark >= 0 && mark + 1 < title.size(), qPrintable(title));
+            const QChar key = title.at(mark + 1).toUpper();
+            QVERIFY2(!taken.contains(key), qPrintable(title));
+            taken.insert(key);
+        }
+    }
+
     void menuButtonAltAndF10OpenTheSameMenus() {
         ThemeManager theme(*qApp);
         MainWindow window(theme);
@@ -227,7 +245,7 @@ class WindowsTitleBarTest final : public QObject {
         QStringList titles;
         for (const auto* each : appMenu->menu()->actions())
             titles.append(each->text());
-        QStringList expected{"&File", "&Edit", "&Go", "&Git", "&View"};
+        QStringList expected{"&File", "&Edit", "&Go", "Gi&t", "&View"};
 #ifndef Q_OS_MACOS
         expected.append("&Help");
 #endif

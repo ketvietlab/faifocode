@@ -1118,6 +1118,46 @@ class BackgroundTaskLedgerTest final : public QObject {
                          qPrintable(plan.join(" / ")));
                 QVERIFY2(!scansTable(plan), qPrintable(plan.join(" / ")));
             }
+            // Asked for each leader turn and each minute's sync.
+            const auto directories = queryPlan(db, sql::liveDirectories, {});
+            QVERIFY2(directories.join(' ').contains("managed_jobs_nonterminal"),
+                     qPrintable(directories.join(" / ")));
+        }
+        QSqlDatabase::removeDatabase(name);
+    }
+
+    // The files of a checkout stay as they are while a job works in it, and no longer.
+    void liveJobsNameTheirDirectoriesUntilTheyEnd() {
+        const auto name = QUuid::createUuid().toString();
+        {
+            auto db = QSqlDatabase::addDatabase("QSQLITE", name);
+            db.setDatabaseName(":memory:");
+            QVERIFY(db.open());
+            BackgroundTaskLedger ledger(db);
+            QString error;
+            QVERIFY2(ledger.initialize(&error), qPrintable(error));
+            QVERIFY(seedOwner(db));
+            const auto job = [&](const QString& kind, const QString& cwd,
+                                 const QString& isolation = {}) {
+                auto asked = intent();
+                asked.clientRequestId = kind + cwd;
+                asked.kind = kind;
+                asked.executionMetadata = {{"cwd", cwd}};
+                if (!isolation.isEmpty())
+                    asked.executionMetadata.insert("isolation", isolation);
+                return taskId(ledger.create(asked));
+            };
+            QCOMPARE(ledger.liveJobDirectories().value(), QStringList{});
+            const auto build = job("process", "/build");
+            QVERIFY(!build.isEmpty());
+            QVERIFY(!job("agent", "/shared", "none").isEmpty());
+            QVERIFY(!job("agent", "/isolated", "worktree").isEmpty());
+            QVERIFY(!job("github", "/watched").isEmpty());
+            auto directories = ledger.liveJobDirectories().value();
+            directories.sort();
+            QCOMPARE(directories, (QStringList{"/build", "/shared"}));
+            QVERIFY(failed(ledger, build).value("ok").toBool());
+            QCOMPARE(ledger.liveJobDirectories().value(), QStringList{"/shared"});
         }
         QSqlDatabase::removeDatabase(name);
     }

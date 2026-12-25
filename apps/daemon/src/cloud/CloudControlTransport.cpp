@@ -57,6 +57,7 @@ void CloudControlClient::initializePeerTransport() {
     connect(signaling_, &transport::Signaling::deviceRevoked, this, [this](const QString& device) {
         invalidateSenderKeys();
         revokeAtlasAccess(device);
+        retireWorktreeKey(device);
     });
     // Runner messages leave first; the rest goes where it always went.
     connect(&wakeups_, &RelayWakeups::message, signaling_, [this](const QJsonObject& message) {
@@ -120,6 +121,13 @@ void CloudControlClient::negotiatePeerTransport(const QJsonValue& heartbeat) {
                           capabilities.contains("transport.webrtc/1"));
     signaling_->setForwardOnly(capabilities.contains("events.forward_only/1"));
     runnerRelayAvailable_ = capabilities.contains("runner.relay/1");
+    const bool everyAdapter =
+        capabilities.contains(QString(cloud_control::sessionAdaptersCapability));
+    if (everyAdapter != relayTakesEveryAdapter_) {
+        relayTakesEveryAdapter_ = everyAdapter;
+        unsupportedSessions_.clear();
+    }
+    worktreeCatalogKey_.offer(capabilities.contains("worktrees.sealed/1"));
     // A recent `events_forward_only` refusal outweighs an answer without the capability: the
     // relay would refuse the upload again.
     followEventsForwardOnly(capabilities.contains("events.forward_only/1") ||

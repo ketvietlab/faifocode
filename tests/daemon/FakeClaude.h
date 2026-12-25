@@ -34,7 +34,8 @@ def emit(value):
         print(json.dumps(value), flush=True)
 
 def log(value):
-    with open(log_path, 'a', encoding='utf-8') as output:
+    # newline='\n': Windows would otherwise turn every newline of a logged prompt into CRLF.
+    with open(log_path, 'a', encoding='utf-8', newline='\n') as output:
         output.write(value + '\n')
 
 log('args:' + json.dumps(sys.argv[1:]))
@@ -145,9 +146,6 @@ for line in sys.stdin:
                                            {'reasoningEffort': 'high'},
                                            {'reasoningEffort': 'xhigh'},
                                            {'reasoningEffort': 'max'}]}]
-        if os.environ.get('FAIFOCODE_FAKE_CLAUDE_CLEANUP_CATALOG'):
-            models.append({'model': 'haiku', 'displayName': 'Claude Haiku',
-                           'provider': 'claude', 'defaultReasoningEffort': 'low'})
         emit({'id': message_id, 'result': {'data': models}})
 )PY"
                                              R"PY(    elif method == 'turn/start':
@@ -206,8 +204,13 @@ for line in sys.stdin:
                    cache_ttl='5m' if 'short-cache' in params.get('prompt', '') else '1h')
         elif params.get('prompt', '').split('\n', 1)[0] == 'needs-approval':
             waiting['perm-' + str(turns)] = (session_id, turn_id, thread_id)
+            # A test may leave another tool call in `<log>.permission`.
+            permission = {'tool': 'Bash', 'input': {'command': 'ls -la'}}
+            if os.path.exists(log_path + '.permission'):
+                with open(log_path + '.permission', encoding='utf-8') as source:
+                    permission = json.load(source)
             emit({'id': 'perm-' + str(turns), 'method': 'permission.request', 'params': {
-                'sessionId': session_id, 'tool': 'Bash', 'input': {'command': 'ls -la'}}})
+                'sessionId': session_id, **permission}})
         elif params.get('prompt') == 'hang' or 'please hang' in params.get('prompt', ''):
             hanging[session_id] = turn_id
             emit({'method': 'event', 'params': {

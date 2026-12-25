@@ -12,16 +12,19 @@
 #include "providers/CodexAdapter.h"
 #include "providers/CopilotAdapter.h"
 #include "providers/CursorAdapter.h"
+#include "providers/GrokAdapter.h"
 #include "providers/updates/AgentUpdatePlan.h"
 #include "providers/updates/AgentUpdater.h"
 #include "runner/entry/RemoteJobEntry.h"
 #include "runner/remote/RemoteJobsService.h"
 #include "runtime/SessionHost.h"
+#include "service/StoreUpdateIdle.h"
 #include "storage/JournalSpace.h"
 #include "storage/LocalJournal.h"
-#include "terminal/TerminalHost.h"
 #include "storage/McpMediaStore.h"
+#include "terminal/TerminalHost.h"
 
+#include "RetiredProviders.h"
 #include "ToolLocations.h"
 
 #include <QCoreApplication>
@@ -131,6 +134,10 @@ DaemonService::~DaemonService() {
     if (antigravity_) {
         antigravity_->stop();
     }
+    if (grok_) {
+        grok_->stop();
+    }
+    storeUpdate_.reset();
     ipc_.reset();
     terminals_.reset();
     if (host_)
@@ -138,6 +145,7 @@ DaemonService::~DaemonService() {
     remoteJobs_.reset();
     cloud_.reset();
     host_.reset();
+    grok_.reset();
     antigravity_.reset();
     copilot_.reset();
     cursor_.reset();
@@ -241,12 +249,17 @@ bool DaemonService::start() {
         agent_updates::setUpdatedSidecarRoot(sidecarRoot);
     claude_ = std::make_unique<ClaudeAdapter>(configuration_.claudeExecutable);
     claude_->setCredentials(claudeCredentials_.get());
-    cursor_ = std::make_unique<CursorAdapter>(configuration_.cursorExecutable);
+    // A retired agent is not created, so its CLI is never looked for or run.
+    if (!retired_providers::contains(QStringLiteral("cursor")))
+        cursor_ = std::make_unique<CursorAdapter>(configuration_.cursorExecutable);
     copilot_ = std::make_unique<CopilotAdapter>(configuration_.copilotExecutable);
     antigravity_ = std::make_unique<AntigravityAdapter>(configuration_.antigravityExecutable);
-    host_ = std::make_unique<SessionHost>(
-        journal_.get(), adapter_.get(),
-        QList<ProviderAdapter*>{claude_.get(), cursor_.get(), copilot_.get(), antigravity_.get()});
+    grok_ = std::make_unique<GrokAdapter>(configuration_.grokExecutable);
+    QList<ProviderAdapter*> providers{claude_.get()};
+    if (cursor_)
+        providers.append(cursor_.get());
+    providers << copilot_.get() << antigravity_.get() << grok_.get();
+    host_ = std::make_unique<SessionHost>(journal_.get(), adapter_.get(), providers);
     host_->setClaudeAccountUsage(accountUsage);
     connect(claudeCredentials_.get(), &ClaudeCredentials::changed, host_.get(),
             [host = host_.get()] { host->forgetProviderFailure(QStringLiteral("claude")); });
@@ -275,6 +288,7 @@ bool DaemonService::start() {
                      .arg(ipc_->errorString());
         return false;
     }
+    storeUpdate_ = createStoreUpdateIdle(ipc_.get(), host_.get());
     // ADR 0027: agents reach this endpoint through `faifoengine --mcp-agents`.
     host_->setAgentEndpoint(ipc_->fullServerName(), QCoreApplication::applicationFilePath());
     // Remote jobs resume and take runner messages before the Relay socket first opens.
@@ -287,11 +301,15 @@ bool DaemonService::start() {
         if (configuration_.codexExecutable.isEmpty())
             options.clis.append({QStringLiteral("codex"), QStringLiteral("@openai/codex"),
                                  [codex = adapter_.get()] { return codex->executable(); }});
-        if (configuration_.cursorExecutable.isEmpty())
+        if (cursor_ && configuration_.cursorExecutable.isEmpty())
             options.clis.append({QStringLiteral("cursor"),
                                  {},
-                                 [cursor = cursor_.get()] { return cursor->executable(); },
-                                 {QStringLiteral("update")}});
+                                 {},
+                                 {QStringLiteral("update")},
+                                 // `agent` may be Grok Build.
+                                 [cursor = cursor_.get()](auto done) {
+                                     cursor->resolveUpdatable(std::move(done));
+                                 }});
         if (configuration_.copilotExecutable.isEmpty())
             options.clis.append({QStringLiteral("copilot"), QStringLiteral("@github/copilot"),
                                  [copilot = copilot_.get()] { return copilot->executable(); }});
@@ -313,7 +331,10 @@ bool DaemonService::start() {
                        claude->restartForUpdatedSidecar();
             };
         }
-        options.busy = [host = host_.get()] { return host->hasActiveSessions(); };
+        options.busy = [host = host_.get()] {
+            // Nothing is installed while Windows replaces the package.
+            return host->heldForUpdate() || host->hasActiveSessions();
+        };
         options.findTool = [](const QString& name) { return tool_locations::findTool(name); };
         agentUpdates_ = std::make_unique<agent_updates::AgentUpdater>(std::move(options));
         agentUpdates_->start();

@@ -363,6 +363,8 @@ void MainWindow::ensureAgentWorkspace() {
     connect(agentWorkspace_, &AgentWorkspaceView::providerRecheckRequested,
             agentManager_->providerStatus(),
             [status = agentManager_->providerStatus()] { status->refresh(true); });
+    connect(agentManager_->providerStatus(), &ProviderRuntimeStatus::checked, agentWorkspace_,
+            &AgentWorkspaceView::providerChecked);
     connect(agentWorkspace_, &AgentWorkspaceView::typeInTerminalRequested, this,
             &MainWindow::typeInTerminal);
     agentWorkspace_->setClaudeUsageRequester([this](AgentWorkspaceView::UsageReply reply) {
@@ -433,7 +435,7 @@ void MainWindow::ensureAgentWorkspace() {
                     "Worktree missing. The agent continues from the repository's main worktree."));
                 return;
             }
-            if (normalizedPath(path) == normalizedPath(workspaceRoot_)) {
+            if (gitPathForWindow(path) == gitPathForWindow(workspaceRoot_)) {
                 agentWorkspace_->setActivePath(path);
                 agentManager_->activate(path);
                 markShownConversationSeen();

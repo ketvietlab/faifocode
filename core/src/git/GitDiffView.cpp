@@ -60,6 +60,7 @@ struct DiffLine final {
 };
 
 constexpr int syntaxColorsRole = Qt::UserRole + 1;
+constexpr int syntaxWeightsRole = Qt::UserRole + 2;
 
 // Past this many characters a row lays out and draws only the part of its text in view: a
 // minified bundle can put hundreds of thousands of characters on one line.
@@ -177,6 +178,13 @@ class GitDiffModel final : public QAbstractTableModel {
                 colors.append(range.format.foreground().color());
             }
             return colors;
+        }
+        if (role == syntaxWeightsRole && index.column() == 3) {
+            QVariantList weights;
+            for (const auto& range : line.syntaxFormats) {
+                weights.append(range.format.fontWeight());
+            }
+            return weights;
         }
         return {};
     }
@@ -336,11 +344,10 @@ class GitDiffModel final : public QAbstractTableModel {
                             format.setForeground(
                                 qtColor(syntaxEngine.send(message(Scintilla::Message::StyleGetFore),
                                                           static_cast<uptr_t>(style))));
-                            format.setFontWeight(
-                                syntaxEngine.send(message(Scintilla::Message::StyleGetBold),
-                                                  static_cast<uptr_t>(style))
-                                    ? QFont::Bold
-                                    : QFont::Normal);
+                            // The editor's own weight, so no face is synthesised here either.
+                            format.setFontWeight(static_cast<int>(
+                                syntaxEngine.send(message(Scintilla::Message::StyleGetWeight),
+                                                  static_cast<uptr_t>(style))));
                             format.setFontItalic(
                                 syntaxEngine.send(message(Scintilla::Message::StyleGetItalic),
                                                   static_cast<uptr_t>(style)) != 0);
@@ -368,19 +375,26 @@ class GitDiffModel final : public QAbstractTableModel {
         }
     }
 
-    void applyTheme(const ThemePalette& palette, const ColorScheme* scheme = nullptr) {
-        palette_ = palette;
-        recipe_ = faifo::diffRecipe(palette.dark ? faifo::Theme::Dark : faifo::Theme::Light);
-        // A supplied theme may override semantic text/panel roles (installable themes).
-        recipe_.text = QColor(palette.textMain);
-        recipe_.number = QColor(palette.textMuted);
-        recipe_.background = QColor(palette.panelBackground);
-        const auto opaque = [base = recipe_.background](const QColor& tint) {
+    void applyTheme(const bool dark, const ColorScheme* scheme = nullptr) {
+        // Colours come from the kit's recipe and tokens, which installed themes override.
+        recipe_ = faifo::diffRecipe(dark ? faifo::Theme::Dark : faifo::Theme::Light);
+        recipe_.number = recipe_.sign; // the muted text
+        const auto over = [](const QColor& tint, const QColor& base) {
             const qreal a = tint.alphaF();
             return QColor::fromRgbF(tint.redF() * a + base.redF() * (1 - a),
                                     tint.greenF() * a + base.greenF() * (1 - a),
                                     tint.blueF() * a + base.blueF() * (1 - a));
         };
+        // A scheme handed to this view wins, published to the tokens or not.
+        if (scheme) {
+            const auto chrome = [&](const char* role) {
+                return over(scheme->ui.value(QString::fromLatin1(role)), recipe_.background);
+            };
+            recipe_.background = chrome("chrome.panelBackground");
+            recipe_.text = chrome("chrome.textMain");
+            recipe_.number = chrome("chrome.textMuted");
+        }
+        const auto opaque = [&](const QColor& tint) { return over(tint, recipe_.background); };
         if (scheme) {
             const auto base = builtinColorScheme(
                 scheme->extends == u"builtin-dark" ? SchemeKind::Dark : SchemeKind::Light);
@@ -475,7 +489,6 @@ class GitDiffModel final : public QAbstractTableModel {
 
     QVector<DiffLine> lines_;
     QString rawDiff_;
-    ThemePalette palette_;
     faifo::DiffRecipe recipe_{faifo::diffRecipe(faifo::Theme::Light)};
     QFont codeFont_;
     int additions_{0};
@@ -665,7 +678,7 @@ void GitDiffView::setDiff(const QString& filePath, const GitDiffMode mode, const
     header_->setOpenEnabled(remoteFile_ || QFileInfo::exists(filePath_));
     model_->setHideUnchangedRows(hideUnchangedRows_);
     model_->setDiff(diff);
-    model_->applyTheme(palette, scheme_.get());
+    model_->applyTheme(palette.dark, scheme_.get());
     model_->applySyntax(filePath, *syntaxEngine_, palette, scheme_.get());
     updateLineNumberColumns();
     updateHeader();
@@ -677,9 +690,13 @@ void GitDiffView::setDiff(const QString& filePath, const GitDiffMode mode, const
 void GitDiffView::applyEditorSettings(const EditorSettings& settings) {
     const auto value = settings.normalized();
     const QFont codeFont = value.font();
+    // Which weight draws bold code depends on the family, so another one styles afresh.
+    const bool familyChanged = syntaxEngine_->editorSettings().fontFamily != value.fontFamily;
     syntaxEngine_->setEditorSettings(value);
     model_->setCodeFont(codeFont);
     table_->setFont(codeFont);
+    if (familyChanged)
+        model_->applySyntax(filePath_, *syntaxEngine_, palette_, scheme_.get());
     updateLineNumberColumns();
     table_->verticalHeader()->setMinimumSectionSize(value.lineHeightPixels);
     table_->verticalHeader()->setDefaultSectionSize(value.lineHeightPixels);
@@ -692,7 +709,7 @@ void GitDiffView::applyTheme(const ThemePalette& palette) {
     markdownModes_->configure(
         filePath_, palette,
         !remoteFile_ && QString::fromLatin1(syntaxDefinitionForPath(filePath_).name) == "markdown");
-    model_->applyTheme(palette, scheme_.get());
+    model_->applyTheme(palette.dark, scheme_.get());
     model_->applySyntax(filePath_, *syntaxEngine_, palette, scheme_.get());
 }
 
@@ -703,7 +720,7 @@ void GitDiffView::applyColorScheme(const ColorScheme& scheme) {
         filePath_, palette_,
         !remoteFile_ && QString::fromLatin1(syntaxDefinitionForPath(filePath_).name) == "markdown");
     markdownModes_->applyColorScheme(*scheme_);
-    model_->applyTheme(palette_, scheme_.get());
+    model_->applyTheme(palette_.dark, scheme_.get());
     model_->applySyntax(filePath_, *syntaxEngine_, palette_, scheme_.get());
 }
 
