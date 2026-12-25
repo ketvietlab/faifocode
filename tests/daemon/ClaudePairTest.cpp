@@ -370,15 +370,28 @@ class ClaudePairTest final : public QObject {
         QVERIFY(command(runtime, "update_command").endsWith(current));
     }
 
+    void aBrokenOlderPairAsksForTheCurrentOne_data() {
+        QTest::addColumn<bool>("changed");
+        QTest::newRow("file missing") << false;
+        QTest::newRow("file changed") << true;
+    }
+
+    // Not incomplete or mismatched: those states need a repair command, and there is none here.
     void aBrokenOlderPairAsksForTheCurrentOne() {
+        QFETCH(bool, changed);
         Home home;
-        const QString broken = home.install(earlier);
-        QVERIFY(QFile::remove(claude::programPath(broken, platformName)));
+        const QString program = claude::programPath(home.install(earlier), platformName);
+        if (changed)
+            writeFile(program, "changed");
+        else
+            QVERIFY(QFile::remove(program));
         const claude::Inspection found = home.inspect();
-        QCOMPARE(found.state, State::Incomplete);
+        QCOMPARE(found.state, State::Missing);
         const compat::Runtime runtime = reported({found});
         QVERIFY(command(runtime, "repair_command").isEmpty());
         QVERIFY(command(runtime, "install_command").endsWith(current));
+        QCOMPARE(readinessOf(runtime).value(QStringLiteral("state")).toString(),
+                 QStringLiteral("missing"));
     }
 
     void aSystemWithoutATestedPair() {

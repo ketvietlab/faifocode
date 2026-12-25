@@ -189,16 +189,12 @@ compat::Runtime runtimeFor(compat::Runtime runtime, const Snapshot& snapshot) {
     const QString install = installCommand(folders.folder, folders.sdk, windows);
     runtime.commands.insert(QStringLiteral("install_command"), install);
     // `npm install` does not restore a changed or missing file: the package is removed first.
-    // A damaged older pair is not worth repairing when the current one is simply not there.
-    const bool broken = folders.brokenFolder == folders.folder;
-    const QString repair = broken
-                               ? repairCommand(folders.brokenFolder,
-                                               QFileInfo(folders.brokenFolder).fileName(), windows)
-                               : QString();
-    if (broken)
+    const QString repair =
+        folders.broken ? repairCommand(folders.folder, folders.sdk, windows) : QString();
+    if (folders.broken)
         runtime.commands.insert(QStringLiteral("repair_command"), repair);
     if (folders.state == State::ReadyOlder || folders.state == State::Outdated) {
-        runtime.updateCommand = broken ? repair : install;
+        runtime.updateCommand = folders.broken ? repair : install;
         runtime.commands.insert(QStringLiteral("update_command"), runtime.updateCommand);
     }
     if (selected.isValid())

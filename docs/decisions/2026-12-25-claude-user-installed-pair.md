@@ -216,6 +216,7 @@ installed package.
 | Home on a `noexec` mount | The start fails naming the path | Move the home or use a package that carries Claude |
 | App upgrade lists a newer pair, old one still listed | `ready_older`: works, with the new command | Install when convenient |
 | App upgrade no longer lists the installed pair | `outdated`, with the new command | Run it; conversations continue |
+| Only an older listed pair is there, and it is damaged | `missing`, with the command for the current pair | Run the command |
 | App downgrade, only a newer pair installed | `missing`, naming the version this FaifoCode needs | Run the command; the newer folder stays |
 | Development and public builds on one machine | Each uses the folder of its own version | Nothing |
 | Turn running while its folder is rewritten | Nothing on macOS and Linux. On Windows npm fails with `EPERM` | Wait for the turn to end, run again |
@@ -244,6 +245,7 @@ installed package.
 | Install part way; blocked or removed executable; wrong version; changed file | ClaudePair `damagedInstalls`, `aChangedFolderStartsNoTurn` |
 | `noexec` | real-pair: a program without permission to run |
 | App upgrade, older pair listed or not | ClaudePair `anUpgradeKeepsTheListedOlderPair`, `aNewerInstallTakesOverWhenIdle`, `anUpgradeDropsAnOldPair` |
+| Damaged older pair, current one not installed | ClaudePair `aBrokenOlderPairAsksForTheCurrentOne` |
 | App downgrade; builds side by side; old folders | ClaudePair `anAppDowngradeAsksForItsOwnVersion` |
 | Folder rewritten while running | ClaudePair `aChangedFolderStartsNoTurn`, `aReplacedFolderRestartsTheSidecar` |
 | Upgrade from a package that carried Claude | ClaudePair `anUpgradeFromAPackageKeepsItsConversations` |

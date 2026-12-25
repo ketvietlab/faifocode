@@ -209,9 +209,10 @@ Inspection inspect(const PairList& list, const QString& home, const QString& pla
         if (problem.state == State::Ready) {
             result.usable.append(
                 {folder, programPath(folder, platform), pair.sdk, pair.claudeCode});
-        } else if (first.state == State::Ready) {
+        } else if (folder == result.folder) {
+            // A damaged older pair is not worth repairing: the current one is asked for instead.
             first = problem;
-            result.brokenFolder = folder;
+            result.broken = true;
         }
     }
     bool older = false;

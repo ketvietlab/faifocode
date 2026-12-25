@@ -33,10 +33,10 @@ struct Inspection final {
     QString claudeCode;
     // Every usable pair, newest first: the first one is what runs.
     QList<Install> usable;
-    // Why the current pair, or for Incomplete and Mismatch the one found, cannot run.
+    // Why the current pair cannot run.
     QString detail;
-    // The folder `detail` is about, when a repair there helps.
-    QString brokenFolder;
+    // The current pair's folder is there and a repair helps.
+    bool broken{false};
     // Folders no listed pair uses.
     QStringList unusedFolders;
 
