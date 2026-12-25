@@ -149,6 +149,8 @@ AgentInstallPanel::AgentInstallPanel(const QVariantMap& card, QWidget* parent)
         auto* hint = new QLabel(tr("Click in the Terminal, then press this key"), pressBox);
         hint->setObjectName(QStringLiteral("agentInstallPress"));
         hint->setWordWrap(true);
+        // A wrapping label asks for a narrow column; give it its one line where there is room.
+        hint->setMinimumWidth(InterfaceZoomMetrics::geometry(320, InterfaceZoomMetrics::current()));
         press->addWidget(hint);
 
         auto* notices = new QHBoxLayout;
@@ -184,6 +186,9 @@ AgentInstallPanel::AgentInstallPanel(const QVariantMap& card, QWidget* parent)
             new QLabel(tr("FaifoCode types it. <b>You press Return</b> to run it."), this);
         promise->setObjectName(QStringLiteral("agentInstallPromise"));
         promise->setWordWrap(true);
+        // A wrapping label asks for a narrow column; give it its one line where there is room.
+        promise->setMinimumWidth(
+            InterfaceZoomMetrics::geometry(320, InterfaceZoomMetrics::current()));
         promise->setMinimumHeight(primary->sizeHint().height());
         actions->addWidget(promise);
     }
