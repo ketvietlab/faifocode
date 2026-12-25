@@ -654,10 +654,11 @@ void EditorWidget::applyTheme(const ThemePalette& palette) {
          scintillaColor(palette.panelSubtle));
     lineNumberDigits_ = 0;
     updateLineNumberMarginWidth();
-    applyStyle(*this, STYLE_BRACELIGHT, palette.accentText);
+    // Brace matching reads the kit tokens, not ThemePalette (#402).
+    applyStyle(*this, STYLE_BRACELIGHT, kitColor("accent-text", palette.dark));
     send(message(Scintilla::Message::StyleSetBack), STYLE_BRACELIGHT,
-         scintillaColor(palette.accentSubtle));
-    applyStyle(*this, STYLE_BRACEBAD, palette.danger);
+         scintillaColor(kitColor("accent-subtle", palette.dark)));
+    applyStyle(*this, STYLE_BRACEBAD, kitColor("danger", palette.dark));
 
     send(message(Scintilla::Message::SetSelFore), 1, scintillaColor(palette.textMain));
     send(message(Scintilla::Message::SetSelBack), 1, scintillaColor(palette.accentMuted));

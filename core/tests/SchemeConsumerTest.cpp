@@ -1,3 +1,4 @@
+#include "FaifoTokens.h"
 #include "editor/EditorWidget.h"
 #include "editor/SyntaxRoleAdapter.h"
 #include "terminal/TerminalSession.h"
@@ -322,6 +323,21 @@ class SchemeConsumerTest final : public QObject {
                  sptr_t(weight));
     }
     // An imported bold keyword is drawn with another face and stays on the column grid.
+    void braceMatchFollowsTheThemeNotThePalette() {
+        EditorWidget editor;
+        const auto brace = [&] {
+            return editor.send(message(Scintilla::Message::StyleGetFore), STYLE_BRACELIGHT);
+        };
+        auto palette = colorSchemePalette(builtinColorScheme(SchemeKind::Light));
+        palette.accentText = QStringLiteral("#010203"); // no longer read by the editor
+        editor.applyTheme(palette);
+        QCOMPARE(brace(), sptr_t(rgb(faifo::Tokens::color(u"accent-text", faifo::Theme::Light))));
+        // An imported theme keeps its own brace colour.
+        auto scheme = builtinColorScheme(SchemeKind::Light);
+        scheme.ui[QStringLiteral("chrome.accentText")] = QColor(10, 120, 30);
+        editor.applyColorScheme(scheme);
+        QCOMPARE(brace(), sptr_t(rgb(QColor(10, 120, 30))));
+    }
     void mediumIsDrawnAndKeepsColumns() {
         EditorWidget editor;
         editor.resize(500, 120);

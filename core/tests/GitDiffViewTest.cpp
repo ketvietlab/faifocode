@@ -1,6 +1,7 @@
 #include "git/GitDiffView.h"
 #include "FaifoAppearance.h"
 #include "FaifoBadge.h"
+#include "FaifoTokens.h"
 #include "git/GitDiffHeader.h"
 #include "ui/BundledFonts.h"
 #include "ui/Theme.h"
@@ -92,7 +93,7 @@ void GitDiffViewTest::rendersStructuredInlineDiff() {
     QVERIFY(table->model()->index(2, 3).data(Qt::BackgroundRole).value<QColor>() !=
             QColor(palette.panelBackground));
     QCOMPARE(table->model()->index(2, 3).data(Qt::ForegroundRole).value<QColor>(),
-             QColor(palette.textMain));
+             faifo::Tokens::color(u"text-main", faifo::Theme::Dark));
     QVERIFY(table->model()->index(2, 3).data(Qt::ForegroundRole).value<QColor>() !=
             QColor(palette.danger));
     QVERIFY(table->model()->index(3, 0).data().toString().isEmpty());
@@ -103,7 +104,7 @@ void GitDiffViewTest::rendersStructuredInlineDiff() {
     QVERIFY(table->model()->index(3, 3).data(Qt::BackgroundRole).value<QColor>() !=
             QColor(palette.panelBackground));
     QCOMPARE(table->model()->index(3, 3).data(Qt::ForegroundRole).value<QColor>(),
-             QColor(palette.textMain));
+             faifo::Tokens::color(u"text-main", faifo::Theme::Dark));
     QVERIFY(table->model()->index(3, 3).data(Qt::ForegroundRole).value<QColor>() !=
             QColor(palette.positive));
 
@@ -167,7 +168,9 @@ void GitDiffViewTest::schemeUpdatePreservesModelAndSelection() {
     scheme.ui[QStringLiteral("chrome.panelBackground")] = QColor(0, 0, 0);
     scheme.diff[QStringLiteral("added")] = QColor(100, 120, 140, 128);
     scheme.diff[QStringLiteral("removed")] = QColor(20, 40, 60);
+    scheme.ui[QStringLiteral("chrome.textMain")] = QColor(200, 210, 220);
     view.applyColorScheme(scheme);
+    QCOMPARE(model->index(2, 3).data(Qt::ForegroundRole).value<QColor>(), QColor(200, 210, 220));
     QCOMPARE(table->model(), model);
     QCOMPARE(table->selectionModel()->selectedIndexes(), selection);
     QCOMPARE(table->verticalScrollBar()->value(), scroll);

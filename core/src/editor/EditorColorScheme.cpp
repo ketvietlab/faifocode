@@ -38,6 +38,15 @@ void EditorWidget::applyColorScheme(const ColorScheme& scheme) {
     palette.accentMuted = hex(resolved.editor.value(QStringLiteral("selection")));
     applyTheme(palette);
     colorScheme_ = std::make_shared<const ColorScheme>(resolved);
+    // A scheme handed to this editor colours the brace match, whether or not the
+    // application has published it to the kit tokens.
+    const auto chrome = [&](const char* role) {
+        return rgb(over(resolved.ui.value(QString::fromLatin1(role)), background));
+    };
+    send(message(Scintilla::Message::StyleSetFore), STYLE_BRACELIGHT, chrome("chrome.accentText"));
+    send(message(Scintilla::Message::StyleSetBack), STYLE_BRACELIGHT,
+         chrome("chrome.accentSubtle"));
+    send(message(Scintilla::Message::StyleSetFore), STYLE_BRACEBAD, chrome("chrome.danger"));
     if (markdownPresentation_)
         markdownPresentation_->applyColorScheme(resolved);
     const auto styles = lexillaSchemeStyles(lexerName_.toStdString(), resolved);
