@@ -2,7 +2,9 @@
 
 #include "app/SettingsClaudeCredentials.h"
 #include <QJsonArray>
+#include <QPointer>
 #include <QSet>
+#include <QVariantMap>
 #include <QWidget>
 
 #include <functional>
@@ -16,6 +18,8 @@ namespace faifocode {
 // them (ADR 0015). Read-only; the daemon owns detection and the supported ranges. Below them,
 // the daemon's idle compaction choice (ADR 0139) and Claude API access, both through
 // `credentials`: its "agentOptions.*" operations are the daemon's agent options.
+class ProviderRuntimeStatus;
+
 class SettingsProvidersPage final : public QWidget {
     Q_OBJECT
 
@@ -29,6 +33,9 @@ class SettingsProvidersPage final : public QWidget {
                                    SettingsClaudeCredentials::Requester credentials = {});
 
     void refresh(bool recheck = false);
+    // Where an install card's "typed, waiting for Return" state lives; without it the cards
+    // only show what the daemon reports.
+    void setInstallStatus(ProviderRuntimeStatus* status);
     [[nodiscard]] const QJsonArray& providers() const noexcept { return providers_; }
 
     // Short user-facing label for a support status ("supported", "outdated", ...).
@@ -39,6 +46,7 @@ class SettingsProvidersPage final : public QWidget {
     // From a setup guide (#170): a command to type into a terminal, unrun; another Settings page.
     void typeInTerminalRequested(const QString& command);
     void sectionRequested(const QString& id);
+    void linkRequested(const QString& url);
 
   private:
     void apply(const QJsonArray& providers, const QString& error);
@@ -51,6 +59,9 @@ class SettingsProvidersPage final : public QWidget {
     quint64 generation_{0};
     // Providers whose guide asked to check again; a guide that stays says so.
     QSet<QString> checking_;
+    QPointer<ProviderRuntimeStatus> installs_;
+    // The install cards last drawn, to redraw only when one moves on.
+    QVariantMap drawn_;
 };
 
 } // namespace faifocode

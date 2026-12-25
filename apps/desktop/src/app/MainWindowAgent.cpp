@@ -365,6 +365,12 @@ void MainWindow::ensureAgentWorkspace() {
             [status = agentManager_->providerStatus()] { status->refresh(true); });
     connect(agentManager_->providerStatus(), &ProviderRuntimeStatus::checked, agentWorkspace_,
             &AgentWorkspaceView::providerChecked);
+    connect(agentWorkspace_, &AgentWorkspaceView::installCommandTyped,
+            agentManager_->providerStatus(), &ProviderRuntimeStatus::noteTyped);
+    connect(agentWorkspace_, &AgentWorkspaceView::installCheckRequested,
+            agentManager_->providerStatus(), &ProviderRuntimeStatus::checkInstall);
+    connect(agentWorkspace_, &AgentWorkspaceView::installDismissRequested,
+            agentManager_->providerStatus(), &ProviderRuntimeStatus::dismissInstall);
     connect(agentWorkspace_, &AgentWorkspaceView::typeInTerminalRequested, this,
             &MainWindow::typeInTerminal);
     agentWorkspace_->setClaudeUsageRequester([this](AgentWorkspaceView::UsageReply reply) {

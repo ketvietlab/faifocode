@@ -4,6 +4,7 @@ import QtQuick.Controls.Basic as Basic
 import QtQuick.Layouts
 import Faifo
 import FaifoCodeMock
+import "../agents"
 import FaifoCodeMock.Native
 
 // Agent Workspace: the conversation's 44 px header, its transcript, background tasks and the
@@ -404,6 +405,18 @@ Item {
                     setupId: screen.setupId
                     window: screen.window
                     canHide: true
+                }
+            }
+
+            Loader {
+                active: screen.window.installState !== ""
+                visible: active
+                anchors.horizontalCenter: parent.horizontalCenter
+                width: Math.min(parent.width - screen.px(48), screen.px(760))
+                sourceComponent: AgentInstallCard {
+                    window: screen.window
+                    // The composer and the row under it stay whole on a short window.
+                    maximumHeight: chatColumn.height - composerBar.implicitHeight - screen.px(28)
                 }
             }
 
