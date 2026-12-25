@@ -26,6 +26,8 @@ QString providerTitle(const QString& provider) {
         return QStringLiteral("Cursor");
     if (provider == QStringLiteral("copilot"))
         return QStringLiteral("Copilot");
+    if (provider == QStringLiteral("grok"))
+        return QStringLiteral("Grok Build");
     if (provider == QStringLiteral("antigravity"))
         return QStringLiteral("Antigravity");
     return provider;

@@ -1,5 +1,6 @@
 #include "agent/ProviderSetupGuide.h"
 #include "agent/CopilotSetupGuide.h"
+#include "agent/GrokSetupGuide.h"
 
 #include <QCoreApplication>
 #include <QDateTime>
@@ -57,6 +58,8 @@ QString shortName(const QString& provider) {
         return QStringLiteral("GitHub Copilot");
     if (provider == QStringLiteral("antigravity"))
         return QStringLiteral("Google Antigravity");
+    if (provider == QStringLiteral("grok"))
+        return QStringLiteral("Grok Build");
     return QStringLiteral("Codex");
 }
 
@@ -161,6 +164,11 @@ QVariantMap guide(const QJsonObject& provider, const QJsonObject& turnError, con
         if (!remoteHost.isEmpty())
             platform = QStringLiteral("linux");
         if (const auto result = copilotGuide(provider, turnError, platform); !result.isEmpty())
+            return result;
+    }
+    if (id == QStringLiteral("grok")) {
+        if (const auto result = grokGuide(provider, turnError, !remoteHost.isEmpty());
+            !result.isEmpty())
             return result;
     }
     const QJsonObject readiness = provider.value(QStringLiteral("readiness")).toObject();

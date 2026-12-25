@@ -128,7 +128,7 @@ std::optional<bool> SessionHost::sessionCompactSupport(const StoredSession& stor
     const auto* target = provider(stored.adapter);
     if (!target || target->supports(compat::capability::threadCompact))
         return std::nullopt;
-    if (stored.adapter != "copilot" && stored.adapter != "antigravity")
+    if (stored.adapter != "copilot" && stored.adapter != "antigravity" && stored.adapter != "grok")
         return std::nullopt;
     return target->compactSupported(stored.id, stored.threadId);
 }

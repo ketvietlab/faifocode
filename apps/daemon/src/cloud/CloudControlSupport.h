@@ -22,6 +22,12 @@ inline QString responseCode(const QJsonValue& value, const QString& fallback) {
 
 // Scoped to a catalog worktree rather than a conversation: these name no session, through the
 // relay or over a peer link.
+// The hosted service does not take Grok Build conversations yet: nothing of one leaves this Mac,
+// and it is never sent under another provider's name.
+inline bool relayAcceptsAdapter(const QString& adapter) {
+    return adapter != QStringLiteral("grok");
+}
+
 inline bool isWorktreeCommand(const QJsonObject& command) {
     const QString kind = command.value(QStringLiteral("kind")).toString();
     return kind == QStringLiteral("session.create") || kind == QStringLiteral("session.prepare") ||

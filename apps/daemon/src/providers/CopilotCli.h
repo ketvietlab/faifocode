@@ -1,30 +1,22 @@
 #pragma once
 
-#include <QJsonObject>
-#include <QProcessEnvironment>
-#include <QStringList>
+#include "providers/CliDiscovery.h"
 
-#include <functional>
+#include <QJsonObject>
+
 #include <optional>
 
 namespace faifocode::daemon::copilot_cli {
 
-enum class Platform { MacOS, Linux, Windows };
-
-// Discovery has no implicit dependency on the process environment, cwd or filesystem.
-struct DiscoveryContext final {
-    Platform platform;
-    QProcessEnvironment environment;
-    QString homeDirectory;
-    std::function<bool(const QString&)> isRunnableFile;
-};
+using cli_discovery::DiscoveryContext;
+using cli_discovery::Platform;
+using cli_discovery::systemDiscoveryContext;
 
 struct DiscoveryResult final {
     QString executable;
     QString error;
 };
 
-[[nodiscard]] DiscoveryContext systemDiscoveryContext();
 [[nodiscard]] QStringList wellKnownCandidates(const DiscoveryContext& context);
 // Overrides must be absolute file paths. Invalid overrides do not fall through to discovery.
 [[nodiscard]] DiscoveryResult findExecutable(const QString& explicitPath,

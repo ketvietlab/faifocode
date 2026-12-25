@@ -1,7 +1,7 @@
 {
     "manifest_version": 1,
     "window": "Releases from the last three months are supported (ADR 0015). Review monthly.",
-    "reviewed": "2026-09-25",
+    "reviewed": "2026-12-25",
     "providers": {
         "codex": {
             "name": "Codex CLI",
@@ -59,6 +59,31 @@
                         "threadResume",
                         "turnInterrupt",
                         "workspaceTrust"
+                    ]
+                }
+            ]
+        },
+        "grok": {
+            "name": "Grok Build",
+            "minimum": "1.0.116",
+            "tested": [
+                "1.0.116"
+            ],
+            "update": "npm install -g @xai-official/grok@1.0.116",
+            "update_windows": "npm.cmd install -g @xai-official/grok@1.0.116",
+            "identity_pattern": "^grok \\d+\\.\\d+\\.\\d+ \\(",
+            "version_pattern": "public (\\d+\\.\\d+\\.\\d+)",
+            "update_marker": "[unified]",
+            "update_marked": "grok update",
+            "dialects": [
+                {
+                    "id": "grok-acp-v1",
+                    "from": "1.0.116",
+                    "capabilities": [
+                        "images",
+                        "modelList",
+                        "threadResume",
+                        "turnInterrupt"
                     ]
                 }
             ]

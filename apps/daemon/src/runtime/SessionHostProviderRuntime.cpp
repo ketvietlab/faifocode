@@ -3,6 +3,7 @@
 #include "providers/ClaudeAdapter.h"
 #include "providers/CodexAdapter.h"
 #include "providers/CursorAdapter.h"
+#include "providers/GrokAdapter.h"
 #include "providers/compat/ProviderCapabilities.h"
 #include "providers/compat/ProviderCompatibility.h"
 #include "runtime/ProviderErrorCode.h"
@@ -26,6 +27,7 @@ void SessionHost::providerRuntimeStatus(
         QJsonObject cursor;
         QJsonObject copilot;
         QJsonObject antigravity;
+        QJsonObject grok;
         int remaining{2};
     };
     auto pending = std::make_shared<Pending>();
@@ -34,6 +36,9 @@ void SessionHost::providerRuntimeStatus(
         ++pending->remaining;
     ProviderAdapter* const antigravity = provider(QStringLiteral("antigravity"));
     if (antigravity != nullptr)
+        ++pending->remaining;
+    ProviderAdapter* const grok = provider(QStringLiteral("grok"));
+    if (grok != nullptr)
         ++pending->remaining;
     const QPointer<SessionHost> self(this);
     const auto finish = [self, pending, callback = std::move(callback)] {
@@ -52,6 +57,8 @@ void SessionHost::providerRuntimeStatus(
             providers.append(pending->copilot);
         if (!pending->antigravity.isEmpty())
             providers.append(pending->antigravity);
+        if (!pending->grok.isEmpty())
+            providers.append(pending->grok);
         callback({{QStringLiteral("ok"), true}, {QStringLiteral("providers"), providers}}, {});
     };
     if (copilot != nullptr)
@@ -71,6 +78,20 @@ void SessionHost::providerRuntimeStatus(
                 pending->antigravity.insert(
                     QStringLiteral("readiness"),
                     self->readiness_.compose(runtime, {}, QDateTime::currentSecsSinceEpoch()));
+            finish();
+        });
+    // Grok Build's sign-in is what `initialize` reports, unless its last request was refused.
+    if (grok != nullptr)
+        grok->runtimeStatus([self, pending, finish, grok](const compat::Runtime& runtime) {
+            pending->grok = runtime.toJson();
+            if (!self.isNull()) {
+                ProviderReadiness::Probe probe;
+                if (const auto* adapter = qobject_cast<GrokAdapter*>(grok))
+                    probe = {adapter->signInState(), adapter->signInAccount()};
+                pending->grok.insert(
+                    QStringLiteral("readiness"),
+                    self->readiness_.compose(runtime, probe, QDateTime::currentSecsSinceEpoch()));
+            }
             finish();
         });
     adapter_->runtimeStatus([self, pending, finish](const compat::Runtime& runtime) {

@@ -134,6 +134,8 @@ QString approvalToolLabel(const QJsonObject& details) {
         return QStringLiteral("GitHub Copilot tool");
     if (type == "antigravity_tool")
         return QStringLiteral("Google Antigravity tool");
+    if (type == "grok_tool")
+        return QStringLiteral("Grok Build tool");
     return QStringLiteral("Tool");
 }
 
@@ -175,7 +177,7 @@ void presentAgentError(QVariantMap& entry, const QString& message) {
     // A provider that went quiet: "<Provider> did not answer for 60 seconds…", as the mock's
     // workspace/error titles it.
     static const QRegularExpression silent(QStringLiteral(
-        "^(Codex|Claude|Claude Code|Cursor|GitHub Copilot|Copilot|Google Antigravity) "
+        "^(Codex|Claude|Claude Code|Cursor|GitHub Copilot|Copilot|Google Antigravity|Grok Build) "
         "did not answer "
         "for \\d+ seconds\\b"));
     if (silent.match(message).hasMatch()) {
@@ -194,6 +196,8 @@ void presentAgentError(QVariantMap& entry, const QString& message) {
         {QRegularExpression(
              QStringLiteral("^The Google Antigravity ACP process exited unexpectedly")),
          QStringLiteral("Google Antigravity CLI exited")},
+        {QRegularExpression(QStringLiteral("^The Grok Build ACP process exited unexpectedly")),
+         QStringLiteral("Grok Build exited")},
         {QRegularExpression(QStringLiteral("^The Claude sidecar exited unexpectedly")),
          QStringLiteral("Claude Code exited")}};
     for (const auto& [pattern, title] : exits) {
@@ -302,8 +306,8 @@ QString agentMessageStateText(const QJsonObject& data) {
             return QStringLiteral("No review: the reviewer was busy with another turn.");
         if (reason == QStringLiteral("reviewer_unsupported"))
             return QStringLiteral(
-                "No review: only Claude, or Codex, Cursor or Antigravity with Full access, can "
-                "review turns.");
+                "No review: only Claude, or Codex, Cursor, Antigravity or Grok Build with "
+                "Full access, can review turns.");
         if (reason == QStringLiteral("snapshot_failed"))
             return QStringLiteral("No review: FaifoCode could not read this turn's changes. The "
                                   "next review includes them.");
@@ -378,8 +382,8 @@ QString agentMessageStateText(const QJsonObject& data) {
         return QStringLiteral("%1 finished without a reply.").arg(peer);
     if (reason == QStringLiteral("reviewer_unsupported"))
         return QStringLiteral(
-                   "%1 can no longer review (Claude, or Codex, Cursor or Antigravity with Full "
-                   "access), so it did not review this turn.")
+                   "%1 can no longer review (Claude, or Codex, Cursor, Antigravity or Grok "
+                   "Build with Full access), so it did not review this turn.")
             .arg(named);
     // faifocode#295: the daemon compared the branch before and after a Codex review.
     if (state == QStringLiteral("review_tampered"))

@@ -25,7 +25,7 @@ QVariantList modelsOf(const QVariantList& models, const QString& provider) {
     for (const QVariant& value : models)
         if (value.toMap().value(QStringLiteral("provider")).toString() == provider &&
             !value.toMap().value(QStringLiteral("hidden")).toBool() &&
-            ((provider != "copilot" && provider != "antigravity") ||
+            (!provider_display::advertisesPermissions(provider) ||
              !value.toMap().value("permissions").toList().isEmpty()))
             result.append(value);
     return result;
@@ -59,7 +59,7 @@ QStringList team_agents::readyProviders(const QVariantList& models) {
     for (const QVariant& value : models) {
         const QString provider = value.toMap().value(QStringLiteral("provider")).toString();
         if (value.toMap().value("hidden").toBool() ||
-            ((provider == "copilot" || provider == "antigravity") &&
+            (provider_display::advertisesPermissions(provider) &&
              value.toMap().value("permissions").toList().isEmpty()))
             continue;
         if (!provider.isEmpty() && !providers.contains(provider))
@@ -105,8 +105,9 @@ team_agents::Defaults team_agents::defaults(const QVariantList& models) {
                              ? QStringLiteral("claude")
                              : (ready.isEmpty() ? QString{} : ready.first());
     QString develop = lead;
-    for (const QString& provider : {QStringLiteral("codex"), QStringLiteral("cursor"),
-                                    QStringLiteral("copilot"), QStringLiteral("antigravity")})
+    for (const QString& provider :
+         {QStringLiteral("codex"), QStringLiteral("cursor"), QStringLiteral("copilot"),
+          QStringLiteral("antigravity"), QStringLiteral("grok")})
         if (provider != lead && ready.contains(provider)) {
             develop = provider;
             break;
@@ -165,7 +166,7 @@ TeamAgentChooser::TeamAgentChooser(const QVariantList& models, const TeamAgent& 
         help = choice == AgentChoice::fullAccessReviewer
                    ? tr("Reviews with Full access; FaifoCode checks the branch after each review.")
                    : tr("The reviewer runs on Claude, which keeps a review read-only. Codex, "
-                        "Cursor and Antigravity can review only with Full access.");
+                        "Cursor, Antigravity and Grok Build can review only with Full access.");
         if (!hasChoice())
             help = tr("The reviewer needs Claude. Set up Claude in Settings → Agents.");
     }

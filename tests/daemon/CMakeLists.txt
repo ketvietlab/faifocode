@@ -1,7 +1,8 @@
 include("${CMAKE_CURRENT_LIST_DIR}/credential-store/FixtureDaemon.cmake")
 
 # Tests whose provider fixtures are `#!/usr/bin/env python3` scripts launched by path
-# (FakeCodex.h, FakeClaude.h, FakeCursor.h, FakeCopilot*.h, FakeAntigravity.h). Windows
+# (FakeCodex.h, FakeClaude.h, FakeCursor.h, FakeCopilot*.h, FakeAntigravity.h,
+# FakeGrok.h). Windows
 # cannot execute those directly, so there each fixture is an .exe copy of
 # faifocode_script_launcher that runs "<fixture>.py" with the Python interpreter (ScriptFixture.h). The label lets ctest select them.
 if(WIN32)
@@ -84,6 +85,7 @@ set(FAIFOCODE_WINDOWS_SCRIPT_FIXTURE_TESTS
     faifocode_managed_task_remote_jobs_tests
     faifocode_browser_provider_integration_tests
     faifocode_daemon_copilot_adapter_tests
+    faifocode_daemon_grok_adapter_tests
     faifocode_daemon_antigravity_adapter_tests
     faifocode_daemon_copilot_tools_tests
     faifocode_codex_executable_update_tests
@@ -512,6 +514,7 @@ faifocode_add_daemon_test(faifocode_computer_provider_integration_tests Computer
 faifocode_add_daemon_test(faifocode_provider_handoff_tests ProviderHandoffTest.cpp)
 faifocode_add_daemon_test(faifocode_untrusted_text_tests UntrustedTextTest.cpp)
 faifocode_add_daemon_test(faifocode_daemon_copilot_adapter_tests CopilotAdapterTest.cpp)
+faifocode_add_daemon_test(faifocode_daemon_grok_adapter_tests GrokAdapterTest.cpp)
 faifocode_add_daemon_test(faifocode_daemon_antigravity_adapter_tests AntigravityAdapterTest.cpp)
 faifocode_add_daemon_test(faifocode_daemon_copilot_tools_tests CopilotToolsTest.cpp)
 faifocode_add_daemon_test(faifocode_copilot_catalog_tests CopilotCatalogTest.cpp)

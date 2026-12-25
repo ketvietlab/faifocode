@@ -584,6 +584,8 @@ QJsonArray CloudControlClient::sessionSnapshots(
         for (const StoredSession& session : stored)
             byWorktree[session.worktreePath].append(session);
     for (const StoredSession& session : stored) {
+        if (!cloud_control::relayAcceptsAdapter(session.adapter))
+            continue;
         const QString label = QFileInfo(session.worktreePath).fileName();
         // The relay only accepts these providers; anything else keeps the historical default.
         const QString adapter = QStringList{QStringLiteral("codex"), QStringLiteral("claude"),

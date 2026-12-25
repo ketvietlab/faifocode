@@ -49,6 +49,10 @@ void CloudControlClient::publishPreparedSession(const QJsonObject& command,
         return;
     }
     const auto draft = journal_->sessionPreparation(id);
+    if (draft && !cloud_control::relayAcceptsAdapter(draft->options.value("provider").toString())) {
+        failed();
+        return;
+    }
     const auto salt = ensurePathIdSalt();
     if (salt.isEmpty()) {
         failed();

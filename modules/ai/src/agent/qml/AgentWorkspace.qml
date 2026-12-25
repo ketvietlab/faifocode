@@ -53,8 +53,8 @@ Item {
     // guide holds the message, which sends once the provider is set up.
     readonly property var providerSetup: ((agentHost.providerRuntime || {}).setups || {})[selectedProvider] || null
     readonly property bool providerBlocked: !!providerSetup && providerSetup.blocking === true
-    // Copilot and Antigravity run only with the permission modes their daemon adapter lists.
-    readonly property bool copilotUnavailable: (selectedProvider === "copilot" || selectedProvider === "antigravity")
+    // Some agents run only with the permission modes their daemon adapter lists.
+    readonly property bool copilotUnavailable: (selectedProvider === "copilot" || selectedProvider === "antigravity" || selectedProvider === "grok")
         && !agentHost.sessionRunning && !providerSetup
         && !agentHost.models.some(function(model) {
             return model.provider === selectedProvider && !model.hidden
@@ -325,7 +325,7 @@ Item {
             if (preferred && candidate.provider === preferred) return candidate
             if (!anyMatch) anyMatch = candidate
         }
-        return preferred === "copilot" || preferred === "antigravity" ? null : anyMatch
+        return preferred === "copilot" || preferred === "antigravity" || preferred === "grok" ? null : anyMatch
     }
 
     // ADR 0114 T-2: the agent the team moves this member to (team.provider.set). It takes
@@ -389,6 +389,7 @@ Item {
         if (provider === "cursor") return "Cursor"
         if (provider === "copilot") return "GitHub Copilot"
         if (provider === "antigravity") return "Google Antigravity"
+        if (provider === "grok") return "Grok Build"
         return "Codex"
     }
     function composerModelText() {

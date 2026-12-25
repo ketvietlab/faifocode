@@ -12,6 +12,7 @@
 #include "providers/CodexAdapter.h"
 #include "providers/CopilotAdapter.h"
 #include "providers/CursorAdapter.h"
+#include "providers/GrokAdapter.h"
 #include "providers/updates/AgentUpdatePlan.h"
 #include "providers/updates/AgentUpdater.h"
 #include "runner/entry/RemoteJobEntry.h"
@@ -132,6 +133,9 @@ DaemonService::~DaemonService() {
     if (antigravity_) {
         antigravity_->stop();
     }
+    if (grok_) {
+        grok_->stop();
+    }
     storeUpdate_.reset();
     ipc_.reset();
     terminals_.reset();
@@ -140,6 +144,7 @@ DaemonService::~DaemonService() {
     remoteJobs_.reset();
     cloud_.reset();
     host_.reset();
+    grok_.reset();
     antigravity_.reset();
     copilot_.reset();
     cursor_.reset();
@@ -246,9 +251,11 @@ bool DaemonService::start() {
     cursor_ = std::make_unique<CursorAdapter>(configuration_.cursorExecutable);
     copilot_ = std::make_unique<CopilotAdapter>(configuration_.copilotExecutable);
     antigravity_ = std::make_unique<AntigravityAdapter>(configuration_.antigravityExecutable);
-    host_ = std::make_unique<SessionHost>(
-        journal_.get(), adapter_.get(),
-        QList<ProviderAdapter*>{claude_.get(), cursor_.get(), copilot_.get(), antigravity_.get()});
+    grok_ = std::make_unique<GrokAdapter>(configuration_.grokExecutable);
+    host_ = std::make_unique<SessionHost>(journal_.get(), adapter_.get(),
+                                          QList<ProviderAdapter*>{claude_.get(), cursor_.get(),
+                                                                  copilot_.get(),
+                                                                  antigravity_.get(), grok_.get()});
     host_->setClaudeAccountUsage(accountUsage);
     connect(claudeCredentials_.get(), &ClaudeCredentials::changed, host_.get(),
             [host = host_.get()] { host->forgetProviderFailure(QStringLiteral("claude")); });

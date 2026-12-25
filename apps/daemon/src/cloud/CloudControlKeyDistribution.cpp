@@ -37,7 +37,8 @@ QJsonArray CloudControlClient::sessionKeyEnvelopes(const QJsonArray& devices,
             for (const auto& value : eligible) {
                 const auto device = value.toObject();
                 for (const auto& session : sessions) {
-                    if (refusedSessions_.contains(session.id))
+                    if (refusedSessions_.contains(session.id) ||
+                        !cloud_control::relayAcceptsAdapter(session.adapter))
                         continue;
                     const auto account =
                         QStringLiteral("wrapped-%1-%2-%3-%4")

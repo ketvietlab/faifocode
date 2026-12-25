@@ -125,11 +125,12 @@ Specific to Grok (`GrokCli`, `GrokAdapter`):
 
 - launch `grok --no-auto-update --permission-mode default agent stdio` with
   `GROK_FOLDER_TRUST=1`;
-- strict permissions; full access is answered by the host, as for Copilot; no
+- strict permissions; under full access the host answers each request once; no
   `session/set_mode` (the unified `default`, `plan` and `ask` modes are not
   access levels);
-- model catalogue from `initialize` `_meta.modelState`, falling back to
-  `session/new`; reasoning effort through `session/set_config_option`;
+- model catalogue from `initialize` `_meta.modelState`, falling back to one
+  "Grok Build default" row (a `session/new` would leave an empty session in the
+  user's history); reasoning effort through `session/set_config_option`;
 - error codes above mapped to sign-in, limit and provider errors; retry state is
   shown and can be cancelled; `_x.ai/*` notifications are otherwise ignored;
 - stopping ends the whole process tree, including the child the npm launcher

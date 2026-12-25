@@ -85,7 +85,7 @@ QString ProviderRuntimeStatus::readyProvider(const QVariantMap& state, const QSt
     };
     if (!state.value(QStringLiteral("gated")).toBool() || providers.isEmpty() || ready(wanted))
         return wanted;
-    for (const auto* provider : {"codex", "claude", "cursor", "copilot", "antigravity"})
+    for (const auto* provider : {"codex", "claude", "cursor", "copilot", "antigravity", "grok"})
         if (ready(QLatin1String(provider)))
             return QLatin1String(provider);
     return wanted;

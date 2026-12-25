@@ -220,7 +220,7 @@ QJsonObject requestWithPreparationOwner(const QJsonObject& incoming, const QStri
 bool isCanonicalAdapter(const QString& adapter) {
     return adapter == QStringLiteral("codex") || adapter == QStringLiteral("claude") ||
            adapter == QStringLiteral("cursor") || adapter == QStringLiteral("copilot") ||
-           adapter == QStringLiteral("antigravity");
+           adapter == QStringLiteral("antigravity") || adapter == QStringLiteral("grok");
 }
 
 // Each agent's catalog entries name that agent, so a merged catalog can be narrowed again.
@@ -1544,13 +1544,14 @@ QJsonObject SessionHost::startTurn(const QJsonObject& request, bool localClient,
     }
     if (const auto refused = prepareLeaderIntegrationCheckout(*it); !refused.isEmpty())
         return refused;
-    if (desktopRetry && (adapter == "copilot" || adapter == "antigravity") &&
+    if (desktopRetry && (adapter == "copilot" || adapter == "antigravity" || adapter == "grok") &&
         (it->stored.executionPolicy == "read-only" ||
          payload.value("desktop_retry_read_only").toBool()))
         return error("retry_scope_changed",
                      QStringLiteral("%1 cannot retry this message in read-only mode. "
                                     "Discard it and choose a provider with read-only support.")
                          .arg(adapter == "copilot" ? QStringLiteral("GitHub Copilot")
+                              : adapter == "grok"  ? QStringLiteral("Grok Build")
                                                    : QStringLiteral("Google Antigravity")));
     const auto* leaderTeam = leaderIntegrationTeam(sessionId);
     const bool planningAuthor = leaderTeam && leaderTeam->activePlanningRound();
@@ -2419,7 +2420,8 @@ QJsonObject SessionHost::interrupt(const QJsonObject& request) {
     if (session->stored.adapter == QStringLiteral("claude") ||
         session->stored.adapter == QStringLiteral("cursor") ||
         session->stored.adapter == QStringLiteral("copilot") ||
-        session->stored.adapter == QStringLiteral("antigravity")) {
+        session->stored.adapter == QStringLiteral("antigravity") ||
+        session->stored.adapter == QStringLiteral("grok")) {
         if (!session->startingTurn && session->stored.turnId.isEmpty() &&
             session->stored.state != QStringLiteral("running")) {
             return error(QStringLiteral("turn_not_running"),
@@ -3532,6 +3534,7 @@ void SessionHost::handleCanonicalPermission(const QString& adapterName, const QJ
     const QString label =
         adapterName == QStringLiteral("copilot")       ? QStringLiteral("GitHub Copilot")
         : adapterName == QStringLiteral("antigravity") ? QStringLiteral("Google Antigravity")
+        : adapterName == QStringLiteral("grok")        ? QStringLiteral("Grok Build")
         : adapterName == QStringLiteral("cursor")      ? QStringLiteral("Cursor")
                                                        : QStringLiteral("Claude");
     const auto question = toolCallQuestion(
@@ -3571,7 +3574,8 @@ void SessionHost::routeProviderResponse(const QJsonValue& taggedId, const QJsonO
     // Claude and Cursor take answers as they are and decisions as allow/accepted.
     ProviderAdapter* const target = provider(adapterName);
     if (target != nullptr && target != adapter_) {
-        if (adapterName == QStringLiteral("copilot") && result.value("cancelled").toBool()) {
+        if ((adapterName == QStringLiteral("copilot") || adapterName == QStringLiteral("grok")) &&
+            result.value("cancelled").toBool()) {
             target->respond(requestId, result);
             return;
         }

@@ -74,10 +74,17 @@ Basic.Popup {
     readonly property string antigravityInstallCommand: Qt.platform.os === "windows"
         ? "irm https://antigravity.google/cli/install.ps1 | iex"
         : "curl -fsSL https://antigravity.google/cli/install.sh | bash"
-    // Copilot and Antigravity permission modes come from their daemon adapters only.
+    readonly property bool hasGrokModels: models.some(function(model) {
+        return model.provider === "grok" && !model.hidden
+            && model.permissions && model.permissions.length > 0
+    })
+    readonly property string grokInstallCommand: (Qt.platform.os === "windows" ? "npm.cmd" : "npm")
+        + " install -g @xai-official/grok@1.0.116"
+    // Some agents' permission modes come from their daemon adapters only.
     readonly property var providerModels: models.filter(function(model) {
         return model.provider === picker.selectedProviderTab && !model.hidden
-            && ((model.provider !== "copilot" && model.provider !== "antigravity")
+            && ((model.provider !== "copilot" && model.provider !== "antigravity"
+                 && model.provider !== "grok")
                 || (model.permissions && model.permissions.length > 0
                 && !(picker.draftSetup && picker.draftSetup.blocking)))
     })
@@ -174,6 +181,7 @@ Basic.Popup {
         if (tab === "cursor" && !hasCursorModels && !hasSetup("cursor")) tab = "codex"
         if (tab === "copilot" && !hasCopilotModels && !hasSetup("copilot")) tab = "codex"
         if (tab === "antigravity" && !hasAntigravityModels && !hasSetup("antigravity")) tab = "codex"
+        if (tab === "grok" && !hasGrokModels && !hasSetup("grok")) tab = "codex"
         if (lockedProvider) tab = lockedProvider
         selectedProviderTab = tab
         syncCurrentModel()
@@ -296,9 +304,11 @@ Basic.Popup {
             hasCursorModels: picker.hasCursorModels
             hasCopilotModels: picker.hasCopilotModels
             hasAntigravityModels: picker.hasAntigravityModels
+            hasGrokModels: picker.hasGrokModels
             cursorInstallCommand: picker.cursorInstallCommand
             copilotInstallCommand: picker.copilotInstallCommand
             antigravityInstallCommand: picker.antigravityInstallCommand
+            grokInstallCommand: picker.grokInstallCommand
             setupProviders: Object.keys(picker.setups)
             onProviderChosen: (provider) => {
                 picker.selectedProviderTab = provider
@@ -348,6 +358,10 @@ Basic.Popup {
                     ? (picker.hasAntigravityModels
                        ? "Google Antigravity lists models from its installed CLI (`agy models`)."
                        : "Install Google Antigravity CLI: " + picker.antigravityInstallCommand)
+                  : picker.selectedProviderTab === "grok"
+                    ? (picker.hasGrokModels
+                       ? "Grok Build lists the models of your account. It cannot review without Full access."
+                       : "Install Grok Build: " + picker.grokInstallCommand)
                   : picker.hasCopilotModels
                     ? "Codex is ready. GitHub Copilot is available."
                   : picker.hasClaudeModels && picker.hasCursorModels
