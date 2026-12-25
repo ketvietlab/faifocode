@@ -20,6 +20,7 @@ class CodexAdapter;
 class CursorAdapter;
 class CopilotAdapter;
 class AntigravityAdapter;
+class GrokAdapter;
 class CloudControlClient;
 class LocalIpcServer;
 class StoreUpdateIdle;
@@ -42,6 +43,7 @@ struct DaemonConfiguration final {
     QString cursorExecutable;
     QString copilotExecutable;
     QString antigravityExecutable;
+    QString grokExecutable;
 };
 
 class DaemonService final : public QObject {
@@ -74,6 +76,7 @@ class DaemonService final : public QObject {
     std::unique_ptr<CursorAdapter> cursor_;
     std::unique_ptr<CopilotAdapter> copilot_;
     std::unique_ptr<AntigravityAdapter> antigravity_;
+    std::unique_ptr<GrokAdapter> grok_;
     std::unique_ptr<SessionHost> host_;
     std::unique_ptr<CloudControlClient> cloud_;
     // Linux only; before ipc_, which sends its events.

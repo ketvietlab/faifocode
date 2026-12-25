@@ -1,5 +1,6 @@
 #include "agent/ProviderRuntimeStatus.h"
 
+#include "RetiredProviders.h"
 #include "agent/CodexAppServer.h"
 #include "agent/ProviderSetupGuide.h"
 
@@ -46,7 +47,8 @@ QVariantMap ProviderRuntimeStatus::stateFrom(const QJsonArray& providers,
     for (const QJsonValue& value : providers) {
         const QJsonObject provider = value.toObject();
         const QString id = provider.value(QStringLiteral("provider")).toString();
-        if (id.isEmpty())
+        // An older FaifoEngine still reports a retired agent.
+        if (id.isEmpty() || retired_providers::contains(id))
             continue;
         capabilities.insert(id, provider.value(QStringLiteral("capabilities")).toVariant());
         // A capacity or plan error is about one model and stays with its turn.
@@ -85,7 +87,7 @@ QString ProviderRuntimeStatus::readyProvider(const QVariantMap& state, const QSt
     };
     if (!state.value(QStringLiteral("gated")).toBool() || providers.isEmpty() || ready(wanted))
         return wanted;
-    for (const auto* provider : {"codex", "claude", "cursor", "copilot", "antigravity"})
+    for (const auto* provider : {"codex", "claude", "cursor", "copilot", "antigravity", "grok"})
         if (ready(QLatin1String(provider)))
             return QLatin1String(provider);
     return wanted;

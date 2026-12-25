@@ -27,7 +27,8 @@ QJsonObject approvalProviderResult(const QJsonObject& details, const bool accept
 
 namespace {
 QJsonObject cancelledApprovalResult(const QJsonObject& details) {
-    if (details.value(QStringLiteral("request_type")) == QStringLiteral("copilot_tool"))
+    const QString type = details.value(QStringLiteral("request_type")).toString();
+    if (type == QStringLiteral("copilot_tool") || type == QStringLiteral("grok_tool"))
         return {{QStringLiteral("cancelled"), true}};
     return approvalProviderResult(details, false);
 }

@@ -6,6 +6,7 @@
 #include "storage/BackgroundTaskLedger.h"
 #include "storage/LocalJournal.h"
 
+#include "RetiredProviders.h"
 #include <QCoreApplication>
 #include <QEvent>
 #include <QJsonArray>
@@ -133,6 +134,10 @@ class ManagedTaskOriginHostTest final : public QObject {
     }
 
   private slots:
+    void initTestCase() {
+        // Cursor is retired; this covers the code that stays.
+        faifocode::retired_providers::list().clear();
+    }
     void dedicatedReplacementCanReuseItsPreviousProcessTurnId() {
         QTemporaryDir directory;
         const auto executable = directory.filePath(fixtureName("fake-codex"));

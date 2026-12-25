@@ -79,10 +79,28 @@ Basic.Popup {
     readonly property string antigravityInstallCommand: Qt.platform.os === "windows"
         ? "irm https://antigravity.google/cli/install.ps1 | iex"
         : "curl -fsSL https://antigravity.google/cli/install.sh | bash"
-    // Copilot and Antigravity permission modes come from their daemon adapters only.
+    readonly property bool hasGrokModels: models.some(function(model) {
+        return model.provider === "grok" && !model.hidden
+            && model.permissions && model.permissions.length > 0
+    })
+    // An older FaifoEngine lists its agents without Grok Build: installing it would not help.
+    readonly property bool engineLacksGrok: {
+        const listed = (agentHost.providerRuntime || {}).providers || {}
+        return Object.keys(listed).length > 0 && !("grok" in listed)
+    }
+    // As for Copilot, the command comes from FaifoEngine.
+    readonly property string grokInstallCommand: {
+        const setup = ((agentHost.providerRuntime || {}).setups || {}).grok
+        return setup && setup.id === "cli-missing" ? setup.steps[0].command || "" : ""
+    }
+    readonly property string grokInstallHint: grokInstallCommand
+        ? "Install Grok Build: " + grokInstallCommand
+        : "Set up Grok Build in Settings → Providers."
+    // Some agents' permission modes come from their daemon adapters only.
     readonly property var providerModels: models.filter(function(model) {
         return model.provider === picker.selectedProviderTab && !model.hidden
-            && ((model.provider !== "copilot" && model.provider !== "antigravity")
+            && ((model.provider !== "copilot" && model.provider !== "antigravity"
+                 && model.provider !== "grok")
                 || (model.permissions && model.permissions.length > 0
                 && !(picker.draftSetup && picker.draftSetup.blocking)))
     })
@@ -179,7 +197,11 @@ Basic.Popup {
         if (tab === "cursor" && !hasCursorModels && !hasSetup("cursor")) tab = "codex"
         if (tab === "copilot" && !hasCopilotModels && !hasSetup("copilot")) tab = "codex"
         if (tab === "antigravity" && !hasAntigravityModels && !hasSetup("antigravity")) tab = "codex"
-        if (lockedProvider) tab = lockedProvider
+        if (tab === "grok" && !hasGrokModels && !hasSetup("grok")) tab = "codex"
+        // A retired agent has no tab: its conversation moves to another agent from here.
+        const retired = agentHost.retiredProviders || {}
+        if (retired[tab]) tab = "codex"
+        if (lockedProvider && !retired[lockedProvider]) tab = lockedProvider
         selectedProviderTab = tab
         syncCurrentModel()
         modelSearch.forceActiveFocus()
@@ -301,9 +323,12 @@ Basic.Popup {
             hasCursorModels: picker.hasCursorModels
             hasCopilotModels: picker.hasCopilotModels
             hasAntigravityModels: picker.hasAntigravityModels
+            hasGrokModels: picker.hasGrokModels
             cursorInstallCommand: picker.cursorInstallCommand
             copilotInstallHint: picker.copilotInstallHint
             antigravityInstallCommand: picker.antigravityInstallCommand
+            grokInstallHint: picker.grokInstallHint
+            engineLacksGrok: picker.engineLacksGrok
             setupProviders: Object.keys(picker.setups)
             onProviderChosen: (provider) => {
                 picker.selectedProviderTab = provider
@@ -353,6 +378,11 @@ Basic.Popup {
                     ? (picker.hasAntigravityModels
                        ? "Google Antigravity lists models from its installed CLI (`agy models`)."
                        : "Install Google Antigravity CLI: " + picker.antigravityInstallCommand)
+                  : picker.selectedProviderTab === "grok"
+                    ? (picker.hasGrokModels
+                       ? "Grok Build lists the models of your account. It cannot review without Full access."
+                       : picker.engineLacksGrok ? "Update FaifoEngine to use Grok Build."
+                       : picker.grokInstallHint)
                   : picker.hasCopilotModels
                     ? "Codex is ready. GitHub Copilot is available."
                   : picker.hasClaudeModels && picker.hasCursorModels

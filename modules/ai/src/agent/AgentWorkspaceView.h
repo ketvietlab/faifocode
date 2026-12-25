@@ -114,6 +114,7 @@ class AgentWorkspaceView final : public QWidget {
     Q_PROPERTY(QVariantMap providerRuntime READ providerRuntime NOTIFY providerRuntimeChanged)
     // Every provider the model picker lists, in order: {id, label ("OpenAI – Codex"), name}.
     Q_PROPERTY(QVariantList providerChoices READ providerChoices CONSTANT)
+    Q_PROPERTY(QVariantMap retiredProviders READ retiredProviders CONSTANT)
     // `provider` scopes the snapshot; `context` is conversation-scoped and `limits`
     // contains account-scoped windows.
     Q_PROPERTY(
@@ -312,9 +313,16 @@ class AgentWorkspaceView final : public QWidget {
         emit weeklyLimitChanged();
     }
     QVariantMap providerRuntime() const { return providerRuntime_; }
+    // Each retired provider with what its stored conversations say above the composer.
+    static QVariantMap retiredProviders() {
+        QVariantMap notices;
+        for (const QString& id : retired_providers::list())
+            notices.insert(id, retired_providers::message(id, true));
+        return notices;
+    }
     static QVariantList providerChoices() {
         QVariantList choices;
-        for (const auto& entry : provider_display::providers()) {
+        for (const auto& entry : provider_display::offered()) {
             const QString id = QString::fromLatin1(entry.id);
             choices.append(QVariantMap{{QStringLiteral("id"), id},
                                        {QStringLiteral("label"), provider_display::choice(id)},

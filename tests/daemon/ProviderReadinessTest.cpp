@@ -97,6 +97,19 @@ class ProviderReadinessTest final : public QObject {
                      .contains(QStringLiteral("api_key_storage")));
     }
 
+    // The app shows the daemon's command, so it must be the manifest's.
+    void installCommandsComeFromTheManifest() {
+        for (const char* provider : {"codex", "copilot", "grok"}) {
+            const QString expected =
+                compat::policy(QString::fromLatin1(provider)).installCommandForHost();
+            QVERIFY(!expected.isEmpty());
+            QCOMPARE(ProviderReadiness::commands(runtime(provider, compat::SupportStatus::Missing))
+                         .value(QStringLiteral("install_command"))
+                         .toString(),
+                     expected);
+        }
+    }
+
     // The command names what the terminal has to run for the CLI that was found.
     void signInCommandsFollowTheInstalledProgram() {
         const auto login = [](const char* provider, const QString& executable) {

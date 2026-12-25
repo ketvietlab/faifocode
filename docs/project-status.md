@@ -171,8 +171,17 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
   and selected through ACP config options; Ask for permission and Full access
   map to its `default` and `auto` modes, and it offers no read-only mode. The
   desktop lists it with the other providers, in teams too. Fake-CLI coverage
-  only; authenticated prompts have not been run in tests. The relay does not
-  yet know the provider id, so the phone shows those conversations as Codex.
+  only; authenticated prompts have not been run in tests. Until the hosted
+  service accepts the provider id, the phone shows those conversations as Codex.
+
+- Grok Build provider (ADR 2026-12-25): the user-installed `grok` runs as
+  `grok agent stdio` through the shared ACP engine, listed with the other
+  providers and in teams. Fake-server tests and loopback runs of the pinned npm
+  program only; sign-in, the account's model list and real turns are unverified.
+
+- Cursor is retired in the first release (same ADR): not offered, and a new turn,
+  conversation or member on it is refused as `provider_retired`. Older
+  conversations stay readable.
 
 - Bounded team messages (ADR 0115):
   - A message too large for one frame becomes a failure of its request, or a
