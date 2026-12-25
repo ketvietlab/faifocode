@@ -235,8 +235,8 @@ QJsonObject ProviderReadiness::commands(const compat::Runtime& runtime) {
         insert("update_command", runtime.updateCommand);
         // Elsewhere the guide's own `copilot login` is right.
 #if defined(Q_OS_WIN)
-        insert("login_command",
-               windowsCli(QStringLiteral("copilot"), runtime.executable) + QStringLiteral(" login"));
+        insert("login_command", windowsCli(QStringLiteral("copilot"), runtime.executable) +
+                                    QStringLiteral(" login"));
 #endif
     }
     return json;
