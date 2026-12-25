@@ -118,15 +118,25 @@ void TerminalBoldTextTest::boldLetterStaysInItsCell() {
     Terminal terminal(bundled, size);
     QFont boldFont = terminal.view.font();
     boldFont.setBold(true);
-    qInfo("advance %.3f and bold %.3f in a cell of %d",
-          QFontMetricsF(terminal.view.font()).horizontalAdvance(QLatin1Char('M')),
-          QFontMetricsF(boldFont).horizontalAdvance(QLatin1Char('M')), terminal.cellWidth());
+    QCOMPARE(QFontMetricsF(boldFont).horizontalAdvance(QLatin1Char('M')),
+             QFontMetricsF(terminal.view.font()).horizontalAdvance(QLatin1Char('M')));
     for (const char letter : {'M', 'W', 'm', '@'}) {
         const QImage regular = terminal.drawn("0", letter);
         const QImage bold = terminal.drawn("1", letter);
         const int next = qRound((leftPadding + terminal.cellWidth()) * bold.devicePixelRatio());
-        qInfo("%c at %d px: ink %lld and bold %lld, past the cell %lld and bold %lld", letter, size,
-              ink(regular), ink(bold), ink(regular, next), ink(bold, next));
+        const QByteArray measured =
+            QStringLiteral("%1: ink %2 and bold %3, past the cell %4 and bold %5")
+                .arg(QLatin1Char(letter))
+                .arg(ink(regular))
+                .arg(ink(bold))
+                .arg(ink(regular, next))
+                .arg(ink(bold, next))
+                .toUtf8();
+        // Smoothing leaves a trace past the cell in Regular too. An emboldened M left 18%.
+        QVERIFY2(ink(bold, next) <= ink(regular, next) + ink(bold) / 100, measured.constData());
+        // '@' has little room to grow, the letters do.
+        QVERIFY2(letter == '@' ? ink(bold) > ink(regular) : ink(bold) * 10 > ink(regular) * 12,
+                 measured.constData());
     }
 }
 

@@ -214,8 +214,8 @@ endif()
 string(REPLACE "${scintilla_client_upstream}" "${scintilla_client_origin}" scintilla_platqt
                "${scintilla_platqt}")
 # Its fonts also collapse every weight above 500 to Bold and the rest to Normal. Pass the weight
-# through, so bold code in a family without a Bold face (Porto Faifo Mono) is drawn with its real
-# Medium face and not one Qt emboldens (ADR 0134).
+# through, so bold code in a family that stops at Medium is drawn with its real Medium face and
+# not one Qt emboldens (ADR 0134).
 set(scintilla_weight_upstream "pfont->setBold(static_cast<int>(fp.weight) > 500);")
 set(scintilla_weight_passed "pfont->setWeight(static_cast<QFont::Weight>(fp.weight));")
 string(FIND "${scintilla_platqt}" "${scintilla_weight_upstream}" scintilla_weight_at)
