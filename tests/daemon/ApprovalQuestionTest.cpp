@@ -3,6 +3,7 @@
 #include "runtime/ApprovalQuestion.h"
 #include "ApprovalLeaves.h"
 #include "FakeCodex.h"
+#include "LocalJobSupport.h"
 #include "TaskCommands.h"
 #include "VisibleText.h"
 #include "cloud/CloudEventProjection.h"
@@ -516,6 +517,7 @@ class ApprovalQuestionTest final : public QObject {
 
     // Through the daemon: who gets which copy, and what reaches the disk.
     void onlyLocalClientsGetTheExactCopy() {
+        REQUIRE_LOCAL_JOBS();
         QTemporaryDir directory;
         const auto cwd = QFileInfo(directory.path()).canonicalFilePath();
         QVERIFY(writeFakeCodex(directory.filePath(fixtureName("fake-codex")),
