@@ -42,6 +42,8 @@ struct ToolStatus final {
     QString failure; // failureCode, empty when nothing failed
     QString message;
     QString host; // where the files come from
+    QString vendor;
+    QString termsUrl;
     [[nodiscard]] QJsonObject toJson() const;
 };
 
@@ -90,7 +92,14 @@ class ToolManager final : public QObject {
     Outcome remove(const QString& agent, bool previousOnly);
     // For a turn: a verified copy. Waits for a download of a consented agent, never starts a
     // first one. `done` runs later, on this thread.
-    void acquire(const QString& agent, Acquired done);
+    // `wait` false answers at once when there is no verified copy (the package still has one to
+    // fall back on); a download needed for it starts all the same.
+    void acquire(const QString& agent, Acquired done, bool wait = true);
+    // The check before a turn on a copy already running. A copy that fails it is taken out of
+    // use and installed again.
+    void check(const QString& agent, const CopyUse& use, std::function<void(const Outcome&)> done);
+    // The directory turns should run from now, empty when there is no usable copy. Not verified.
+    [[nodiscard]] QString selectedDirectory(const QString& agent) const;
 
   signals:
     // Status of `agent` changed, progress included.

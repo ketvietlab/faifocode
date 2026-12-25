@@ -105,6 +105,29 @@ class AgentToolDownloadTest final : public QObject {
             QVERIFY(entry.enabledOn.isEmpty());
     }
 
+    void theShippedListNamesOnlyTestedVersions() {
+        const AgentEntry entry = builtInListFromSource().agents.value(claude);
+        QFile package(QStringLiteral(FAIFOCODE_CLAUDE_SIDECAR_PACKAGE));
+        QVERIFY(package.open(QIODevice::ReadOnly));
+        QVERIFY(entry.current.sdk.has_value());
+        // The current pair is the one the sidecar is written against.
+        QCOMPARE(entry.current.sdk->version, QJsonDocument::fromJson(package.readAll())
+                                                 .object()["dependencies"]
+                                                 .toObject()["@anthropic-ai/claude-agent-sdk"]
+                                                 .toString());
+        QList<Release> releases{entry.current};
+        releases.append(entry.alsoSupported);
+        QFile compatibility(QStringLiteral(FAIFOCODE_COMPATIBILITY_MANIFEST));
+        QVERIFY(compatibility.open(QIODevice::ReadOnly));
+        const QJsonArray tested = QJsonDocument::fromJson(compatibility.readAll())
+                                      .object()["providers"]
+                                      .toObject()["claude"]
+                                      .toObject()["tested"]
+                                      .toArray();
+        for (const Release& release : std::as_const(releases))
+            QVERIFY2(tested.contains(release.sdk->version), qPrintable(release.sdk->version));
+    }
+
     void aConsentedInstallRunsFromTheVerifiedCopy() {
         const Pair pair = makePair(*server_, "2.0.0", "0.3.0");
         auto manager = make(options(listJson(pair)));

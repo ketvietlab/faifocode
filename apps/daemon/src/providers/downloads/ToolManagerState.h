@@ -28,6 +28,7 @@ struct ToolManager::Job final {
 struct ToolManager::Waiter final {
     QString agent;
     Acquired done;
+    bool wait{true};
     std::unique_ptr<QTimer> deadline;
     bool answered{false};
 };

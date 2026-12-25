@@ -37,7 +37,9 @@ QJsonObject ToolStatus::toJson() const {
                        {QStringLiteral("updating"), updating},
                        {QStringLiteral("received_bytes"), receivedBytes},
                        {QStringLiteral("total_bytes"), totalBytes},
-                       {QStringLiteral("host"), host}};
+                       {QStringLiteral("host"), host},
+                       {QStringLiteral("vendor"), vendor},
+                       {QStringLiteral("terms_url"), termsUrl}};
     if (totalBytes > 0)
         object.insert(QStringLiteral("percent"),
                       static_cast<int>(receivedBytes * 100 / totalBytes));
@@ -65,7 +67,7 @@ ToolManager::~ToolManager() {
     for (const auto& job : std::as_const(jobs_))
         job->cancelled->store(true);
     // Workers read only what they were given and stop at their next entry.
-    for (auto* watcher : findChildren<QFutureWatcher<Outcome>*>())
+    for (auto* watcher : findChildren<QFutureWatcherBase*>())
         watcher->waitForFinished();
 }
 
@@ -115,6 +117,8 @@ ToolStatus ToolManager::status(const QString& agent) const {
     status.enabled = enabled(agent);
     const Layout listed = target(agent);
     status.listedVersion = listed.version;
+    status.vendor = options_.list.agents.value(agent).vendor;
+    status.termsUrl = options_.list.agents.value(agent).termsUrl;
     for (const Part& part : listed.parts) {
         status.host = QUrl(part.package.url).host();
         status.totalBytes += part.package.size;

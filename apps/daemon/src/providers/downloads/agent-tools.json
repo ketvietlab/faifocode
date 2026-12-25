@@ -1,4 +1,62 @@
 {
   "manifest_version": 1,
-  "agents": {}
+  "agents": {
+    "claude": {
+      "version": "2.1.354",
+      "vendor": "Anthropic",
+      "terms_url": "https://code.claude.com/docs/en/legal-and-compliance",
+      "enabled_on": [],
+      "sdk": {
+        "version": "0.3.354",
+        "url": "https://registry.npmjs.org/@anthropic-ai/claude-agent-sdk/-/claude-agent-sdk-0.3.354.tgz",
+        "format": "tar.gz",
+        "size": 1716473,
+        "unpacked_size": 5737753,
+        "sha512": "f65934e6f254aed4326f43bf886c4cb8a5dcea039d6f4a1ea8ed552792a56a158df607b3ecdce23311c8e24b73a6d40bc0f6761a49d84c2351778082e0159e2a",
+        "tree_sha256": "0c7b6e5b015ed7d3d7ce62a828352ea5013e25deaff9f08bbcda789a131f3498"
+      },
+      "platforms": {
+        "macos-arm64": {
+          "url": "https://registry.npmjs.org/@anthropic-ai/claude-agent-sdk-darwin-arm64/-/claude-agent-sdk-darwin-arm64-0.3.354.tgz",
+          "format": "tar.gz",
+          "size": 160515755,
+          "unpacked_size": 339628984,
+          "sha512": "c24ecdfa0196cb57df3658daa070e4e95560fb1ca9bc7cfd9b390bef1cb6de1bfa221b3770640ea71195e06cb497052a84a68cb4b46b22e4c2e90b4d1e15640a",
+          "tree_sha256": "131c3c526f35e91cfe950744a0e41d00f65b9008ddc1b16f44932e923608f93f",
+          "executable": "claude",
+          "executable_sha256": "249230c523fc20284f09e5f944511769cc4662a0e5799b37dbe545bd8d887618",
+          "signers": [
+            "Q6L2SF6YDW"
+          ],
+          "pinned_files": []
+        },
+        "linux-x64": {
+          "url": "https://registry.npmjs.org/@anthropic-ai/claude-agent-sdk-linux-x64/-/claude-agent-sdk-linux-x64-0.3.354.tgz",
+          "format": "tar.gz",
+          "size": 165696366,
+          "unpacked_size": 326362365,
+          "sha512": "0efd0b35de591aeee05956097d87c4bed66371e9be2d931cef6f5c34cb771dacd6b963970ea9324d0fe3f3b206be74e67f50827bc3fa4fc00dd424534440a570",
+          "tree_sha256": "cfd139e77a6a3fd17117d75a216413710f51683c79b6bae0c212c0d5abcab811",
+          "executable": "claude",
+          "executable_sha256": "90de4f327e39b750d9592f5c5254b398f43b5dbc6faa91dc688b7006966ed7e5",
+          "pinned_files": []
+        },
+        "windows-x64": {
+          "url": "https://registry.npmjs.org/@anthropic-ai/claude-agent-sdk-win32-x64/-/claude-agent-sdk-win32-x64-0.3.354.tgz",
+          "format": "tar.gz",
+          "size": 168594832,
+          "unpacked_size": 328442080,
+          "sha512": "1972bf83c1f0b28084fc77fc237b73b20931596e21f22cd2e85136547faa7acb95273353e8989c11a846a44fae90fe5d44e22c149141405988f8c131991dfbf2",
+          "tree_sha256": "57a3ade9be336dae4fac00c9d3c7efb544f4a2e5635807836bfa847a944b44fa",
+          "executable": "claude.exe",
+          "executable_sha256": "93abcc68fac0d2ae8fd38ad83a4e87318b899e441faf9ab1403632f380bd874f",
+          "signers": [
+            "Anthropic, PBC"
+          ],
+          "pinned_files": []
+        }
+      },
+      "also_supported": []
+    }
+  }
 }

@@ -64,6 +64,9 @@
         "claude": {
             "name": "Claude Agent SDK",
             "bundled": true,
+            "tested": [
+                "0.3.354"
+            ],
             "capabilities": [
                 "images",
                 "modelList",

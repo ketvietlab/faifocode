@@ -235,6 +235,8 @@ inline QByteArray listJson(const Pair& current, const QList<Pair>& older = {},
                                faifocode::daemon::downloads::Host::current().system}) {
     QJsonObject entry = current.json;
     entry.insert(QStringLiteral("enabled_on"), QJsonArray::fromStringList(enabledOn));
+    entry.insert(QStringLiteral("vendor"), QStringLiteral("Test vendor"));
+    entry.insert(QStringLiteral("terms_url"), QStringLiteral("https://example.invalid/terms"));
     QJsonArray supported;
     for (const Pair& pair : older)
         supported.append(pair.json);

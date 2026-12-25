@@ -645,7 +645,9 @@ else()
     target_link_libraries(faifocode_agent_tool_download_tests PRIVATE Qt6::ZlibPrivate)
 endif()
 target_compile_definitions(faifocode_agent_tool_download_tests PRIVATE
-    "FAIFOCODE_AGENT_TOOL_LIST=\"${PROJECT_SOURCE_DIR}/apps/daemon/src/providers/downloads/agent-tools.json\"")
+    "FAIFOCODE_AGENT_TOOL_LIST=\"${PROJECT_SOURCE_DIR}/apps/daemon/src/providers/downloads/agent-tools.json\""
+    "FAIFOCODE_CLAUDE_SIDECAR_PACKAGE=\"${PROJECT_SOURCE_DIR}/apps/daemon/providers/claude-sidecar/package.json\""
+    "FAIFOCODE_COMPATIBILITY_MANIFEST=\"${PROJECT_SOURCE_DIR}/apps/daemon/src/providers/compat/provider-compatibility.json\"")
 add_test(NAME faifocode_agent_tool_download_tests COMMAND faifocode_agent_tool_download_tests)
 faifocode_add_daemon_test(faifocode_agent_updater_tests AgentUpdaterTest.cpp)
 target_include_directories(faifocode_agent_updater_tests PRIVATE "${PROJECT_SOURCE_DIR}/core/tests")

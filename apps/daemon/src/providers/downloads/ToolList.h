@@ -41,6 +41,9 @@ struct Release final {
 };
 
 struct AgentEntry final {
+    // Named in the consent the first download needs.
+    QString vendor;
+    QString termsUrl;
     QStringList enabledOn;
     Release current;
     QList<Release> alsoSupported;

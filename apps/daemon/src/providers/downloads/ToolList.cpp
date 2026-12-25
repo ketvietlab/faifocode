@@ -142,6 +142,12 @@ bool parseToolList(const QByteArray& json, ToolList* list, QString* error, const
         }
         const QJsonObject object = it.value().toObject();
         AgentEntry entry;
+        entry.vendor = object.value(QStringLiteral("vendor")).toString();
+        entry.termsUrl = object.value(QStringLiteral("terms_url")).toString();
+        if (entry.vendor.isEmpty() || !entry.termsUrl.startsWith(QStringLiteral("https://"))) {
+            *error = QStringLiteral("%1: vendor and terms_url are required").arg(it.key());
+            return false;
+        }
         for (const auto& system : object.value(QStringLiteral("enabled_on")).toArray())
             entry.enabledOn.append(system.toString());
         if (!parseRelease(it.key(), object, allowHttp, &entry.current, error))

@@ -7,10 +7,35 @@
 
 namespace faifocode::daemon::downloads {
 
-void ToolManager::acquire(const QString& agent, Acquired done) {
+QString ToolManager::selectedDirectory(const QString& agent) const {
+    if (!enabled(agent))
+        return {};
+    return store_.absolute(select(agent, store_.state(agent)).copy);
+}
+
+void ToolManager::check(const QString& agent, const CopyUse& use,
+                        std::function<void(const Outcome&)> done) {
+    const Copy copy{QDir(store_.root()).relativeFilePath(use.directory), use.version,
+                    use.packageVersion};
+    const Layout layout = layoutFor(agent, copy);
+    verifyAsync(
+        use.directory, layout, [this, agent, copy, done = std::move(done)](const Outcome& outcome) {
+            if (!outcome.ok()) {
+                qWarning("agent tools: %s: %s", qPrintable(agent), qPrintable(outcome.message));
+                takeOutOfUse(agent, copy);
+                if (store_.state(agent).consented)
+                    begin(agent);
+                emit changed(agent);
+            }
+            done(outcome);
+        });
+}
+
+void ToolManager::acquire(const QString& agent, Acquired done, const bool wait) {
     auto waiter = std::make_shared<Waiter>();
     waiter->agent = agent;
     waiter->done = std::move(done);
+    waiter->wait = wait;
     waiters_.append(waiter);
     QTimer::singleShot(0, this, [this, waiter] { serveWaiter(waiter); });
 }
@@ -85,6 +110,11 @@ void ToolManager::serveWaiter(const std::shared_ptr<Waiter>& waiter) {
             fail({Failure::Node, missing});
             return;
         }
+    }
+    if (!waiter->wait) {
+        begin(agent);
+        fail({Failure::Network, QStringLiteral("%1 has no downloaded copy yet").arg(agent)});
+        return;
     }
     if (!waiter->deadline) {
         waiter->deadline = std::make_unique<QTimer>();
