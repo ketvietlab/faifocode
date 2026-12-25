@@ -485,6 +485,31 @@ class UnreadGitCommandsTest final : public QObject {
         QCOMPARE(machine.lastMessage(), QByteArray("Just sent"));
     }
 
+    // Once the daemon keeps up again, a pause it had earlier must not age what comes later, also
+    // when the window never stops asking.
+    void aCommitLongAfterAPauseRunsWhileRequestsKeepComing() {
+        constexpr int timeoutMs = 12'000;
+        Machine& machine = *machine_;
+        PlainWindow window(*machine.server);
+        QVERIFY(window.connected);
+        for (int index = 0; index < 4; ++index)
+            window.send("git.run", machine.difference());
+        QVERIFY(machine.stopsReading(
+            [&](const QString& type, const QJsonObject& payload) { window.send(type, payload); }));
+        QThread::msleep(1'200); // The daemon runs in this thread, so its next check is late.
+        QElapsedTimer asking;
+        asking.start();
+        while (asking.elapsed() < timeoutMs + 1'000) {
+            QVERIFY(window.answered(window.send("workspace.list", {})));
+            QTest::qWait(100);
+        }
+        const QString commit =
+            window.send("git.run", within(machine.git({"commit", "-m", "Much later"}), timeoutMs));
+        QVERIFY(window.answered(commit));
+        QCOMPARE(window.error(commit), QString());
+        QCOMPARE(machine.lastMessage(), QByteArray("Much later"));
+    }
+
     void aClosedConnectionTakesItsUnreadCommitWithIt() {
         Machine& machine = *machine_;
         const QByteArray before = machine.state();
@@ -558,6 +583,71 @@ class UnreadGitCommandsTest final : public QObject {
         QVERIFY(!arrivals.behind());
         arrivals.received(total += 10, false, now + 1s);
         QCOMPARE(arrivals.arrival(total), now + 1s);
+    }
+
+    void steadyRequestsDoNotKeepAnOldPause_data() {
+        QTest::addColumn<bool>("full");
+        QTest::addColumn<bool>("empty");
+        QTest::addColumn<bool>("reading");
+        QTest::newRow("after a late check") << false << true << true;
+        QTest::newRow("after a full buffer") << true << true << true;
+        QTest::newRow("each check finds more") << false << false << true;
+        QTest::newRow("while requests lie unread") << false << true << false;
+    }
+
+    // 200 bytes every 250 ms, which never fill the buffer nor leave out an interval.
+    void steadyRequestsDoNotKeepAnOldPause() {
+        QFETCH(bool, full);
+        QFETCH(bool, empty);
+        QFETCH(bool, reading);
+        const RequestArrivals::Clock::time_point start{1h};
+        RequestArrivals arrivals;
+        arrivals.fallBehind(start);
+        qint64 total = 200;
+        auto now = start + (full ? 500ms : 1200ms);
+        arrivals.received(total, full, now);
+        arrivals.checked(!full, false, now);
+        const auto pauseEnd = now;
+        const auto catchUp = RequestArrivals::checksToCatchUp * RequestArrivals::checkInterval;
+        while (now < pauseEnd + 31500ms) {
+            arrivals.received(total += 200, false, now + 250ms);
+            now += 500ms;
+            arrivals.received(total += 200, false, now);
+            arrivals.checked(empty, reading, now);
+            const auto arrival = arrivals.arrival(total);
+            // What the sender may have held back counts from before the pause, but not for ever.
+            if (now <= pauseEnd + catchUp)
+                QCOMPARE(arrival, start);
+            else
+                QVERIFY(now - arrival <= RequestArrivals::checkInterval);
+        }
+        QCOMPARE(arrivals.behind(), !reading);
+    }
+
+    void pausesThatComeBackDoNotKeepTheFirst() {
+        const RequestArrivals::Clock::time_point start{1h};
+        RequestArrivals arrivals;
+        arrivals.fallBehind(start);
+        auto now = start;
+        qint64 total = 0;
+        constexpr int rounds = 20;
+        for (int round = 0; round < rounds; ++round) {
+            const auto beforePause = now;
+            now += 1200ms;
+            arrivals.received(total += 200, false, now);
+            arrivals.checked(true, true, now);
+            // Whatever waited through this pause counts from before it.
+            QVERIFY(arrivals.arrival(total) <= beforePause);
+            for (int check = 0; check < 4; ++check) {
+                now += 500ms;
+                arrivals.received(total += 200, false, now - 10ms);
+                arrivals.checked(true, true, now);
+                QVERIFY(arrivals.arrival(total) <= beforePause);
+            }
+        }
+        QVERIFY(arrivals.behind());
+        // Ten checks with room take two and a half rounds here.
+        QVERIFY(now - arrivals.arrival(total) <= 4 * 3200ms);
     }
 
     void aLongPauseNeverMakesARequestYounger() {

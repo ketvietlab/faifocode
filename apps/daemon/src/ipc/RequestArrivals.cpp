@@ -4,7 +4,7 @@ namespace faifocode::daemon {
 
 void RequestArrivals::received(const qint64 total, const bool full, const Clock::time_point now) {
     if (full || !behind_)
-        heldBack_ = full;
+        heldBack_ = fullSinceCheck_ = full;
     if (total <= total_)
         return;
     total_ = total;
@@ -34,19 +34,36 @@ void RequestArrivals::fallBehind(const Clock::time_point now) {
     emptyAt_ = now;
     checkedAt_ = now;
     totalAtCheck_ = total_;
+    roomAt_.clear();
+    roomInARow_ = 0;
 }
 
 void RequestArrivals::checked(const bool empty, const bool reading, const Clock::time_point now) {
     // After a pause of the event loop the sender needs a moment to send what it could not.
-    const bool late = now - checkedAt_ > 2 * checkInterval;
+    const bool room = !fullSinceCheck_ && now - checkedAt_ <= 2 * checkInterval;
     const bool quiet = total_ == totalAtCheck_;
     checkedAt_ = now;
     totalAtCheck_ = total_;
-    if (late)
+    fullSinceCheck_ = false;
+    if (!room) {
         heldBack_ = true;
-    if (late || !empty || (heldBack_ && !quiet))
+        roomInARow_ = 0;
         return;
+    }
+    ++roomInARow_;
+    if ((empty && (quiet || !heldBack_)) || roomInARow_ >= checksToCatchUp) {
+        caughtUp(reading, now);
+        return;
+    }
+    // Pauses that keep coming back must not hold on to the first of them.
+    roomAt_.append(now);
+    if (roomAt_.size() > checksToCatchUp)
+        emptyAt_ = roomAt_.takeFirst();
+}
+
+void RequestArrivals::caughtUp(const bool reading, const Clock::time_point now) {
     heldBack_ = false;
+    roomAt_.clear();
     emptyAt_ = now;
     if (reading)
         behind_ = false;

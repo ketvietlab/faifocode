@@ -178,7 +178,10 @@ overlap, in one window or in two, take all four. Further commands wait for a tur
   second. A command counts from the last check that found nothing on its way, so a busy
   daemon does not make it younger. When about 1 MiB of requests lies unread, more can
   wait with the sender: what follows counts from before that point, until nothing has
-  arrived for half a second. Such a command can be refused early but does not run late.
+  arrived for half a second or the connection has had room for five seconds. The same
+  holds after a check that came late. Such a command can be refused early but does not
+  run late, unless what the sender held back needs more than those five seconds to
+  arrive; from then on that is time on its way (see Not covered).
 - **Time to run.** A running command is stopped a second before the client stops
   listening, or after its own 15 seconds if that is sooner, and the answer is
   `git_timeout`. The daemon looks up the checkout and its filters before each
