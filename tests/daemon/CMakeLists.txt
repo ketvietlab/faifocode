@@ -525,6 +525,11 @@ endforeach()
 faifocode_add_daemon_test(faifocode_daemon_claude_adapter_tests ClaudeAdapterTest.cpp)
 # The pair a user installs: folder states, commands, and what the adapter does with them.
 faifocode_add_daemon_test(faifocode_claude_pair_tests ClaudePairTest.cpp)
+if(FAIFOCODE_BUILD_DESKTOP)
+    # What FaifoEngine reports, read by the desktop's own setup card.
+    target_link_libraries(faifocode_claude_pair_tests PRIVATE faifocode_ai)
+    target_compile_definitions(faifocode_claude_pair_tests PRIVATE FAIFOCODE_PAIR_CARD)
+endif()
 if(WIN32)
     # Stop through the real sidecar and Job Objects; only the SDK and the CLI are stand-ins.
     faifocode_add_daemon_test(faifocode_claude_stop_windows_tests ClaudeStopWindowsTest.cpp)

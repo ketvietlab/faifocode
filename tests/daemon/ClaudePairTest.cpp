@@ -2,6 +2,9 @@
 // what the folders are found to be, what is reported, and when a turn may run. The pairs here
 // are small stand-ins with their own list; the real packages are in tests/daemon/claude-real-pair.
 #include "FakeClaude.h"
+#ifdef FAIFOCODE_PAIR_CARD
+#include "agent/AgentInstallGuide.h"
+#endif
 #include "protocol/DaemonProtocol.h"
 #include "providers/ClaudeAdapter.h"
 #include "providers/CodexAdapter.h"
@@ -114,6 +117,18 @@ QJsonObject readinessOf(const compat::Runtime& runtime) {
     ProviderReadiness readiness;
     return readiness.compose(runtime, {}, 1'800'000'000);
 }
+
+#ifdef FAIFOCODE_PAIR_CARD
+// One `providers` entry as SessionHost sends it.
+QJsonObject entryOf(const claude::Snapshot& snapshot, const QString& probed) {
+    const compat::Runtime runtime = reported(snapshot);
+    QJsonObject entry = runtime.toJson();
+    ProviderReadiness readiness;
+    entry.insert(QStringLiteral("readiness"),
+                 readiness.compose(runtime, {probed, {}}, 1'800'000'000));
+    return entry;
+}
+#endif
 
 QString command(const compat::Runtime& runtime, const char* name) {
     return runtime.commands.value(QLatin1String(name)).toString();
@@ -402,6 +417,82 @@ class ClaudePairTest final : public QObject {
         QCOMPARE(found.state, State::Unsupported);
         QVERIFY(reported({found}).commands.isEmpty());
     }
+
+#ifdef FAIFOCODE_PAIR_CARD
+    void everyStateThatCannotRunHasACard_data() {
+        QTest::addColumn<QString>("folders");
+        QTest::addColumn<QString>("machine");
+        QTest::addColumn<QString>("phase");
+        QTest::addColumn<QString>("fix");
+        const auto row = [](const char* name, const char* folders, const char* machine,
+                            const char* phase, const char* fix) {
+            QTest::newRow(name) << folders << machine << phase << fix;
+        };
+        row("nothing installed", "none", "", "install", "install_command");
+        row("nothing, no npm", "none", "no npm", "node", "");
+        row("file missing", "missing file", "", "damaged", "repair_command");
+        row("file changed", "changed file", "", "damaged", "repair_command");
+        row("damaged, no npm", "changed file", "no npm", "node", "");
+        row("only a damaged older pair", "damaged older", "", "install", "install_command");
+        row("only an unlisted pair", "unlisted", "", "outdated", "update_command");
+        row("unlisted, no npm", "unlisted", "no npm", "node", "");
+        row("no Node", "current", "no node", "node", "");
+        row("old Node", "current", "old node", "node", "");
+        row("signed out", "current", "signed out", "detected", "login_command");
+        row("older pair signed out", "older", "signed out", "detected", "login_command");
+    }
+
+    void everyStateThatCannotRunHasACard() {
+        QFETCH(QString, folders);
+        QFETCH(QString, machine);
+        QFETCH(QString, phase);
+        QFETCH(QString, fix);
+        Home home;
+        if (folders == QStringLiteral("current"))
+            home.install(current);
+        else if (folders == QStringLiteral("older"))
+            home.install(earlier);
+        else if (folders == QStringLiteral("unlisted"))
+            home.install(QStringLiteral("0.3.100"));
+        else if (folders == QStringLiteral("missing file"))
+            QVERIFY(QFile::remove(claude::programPath(home.install(current), platformName)));
+        else if (folders == QStringLiteral("changed file"))
+            writeFile(claude::programPath(home.install(current), platformName), "changed");
+        else if (folders == QStringLiteral("damaged older"))
+            writeFile(claude::programPath(home.install(earlier), platformName), "changed");
+        claude::Snapshot snapshot{home.inspect()};
+        snapshot.npmFound = machine != QStringLiteral("no npm");
+        snapshot.nodeMissing = machine.endsWith(QStringLiteral(" node"));
+        if (machine == QStringLiteral("old node"))
+            snapshot.nodeFound = QStringLiteral("18.20.0");
+
+        const QJsonObject entry =
+            entryOf(snapshot, machine == QStringLiteral("signed out") ? QStringLiteral("signed_out")
+                                                                      : QString());
+        const QVariantMap card = faifocode::install_guide::card(entry, {});
+        QCOMPARE(card.value(QStringLiteral("phase")).toString(), phase);
+        // The Node step is the fix by itself: nothing can be typed until it is done.
+        if (fix.isEmpty())
+            return;
+        const QString shown = card.value(QStringLiteral("command")).toString();
+        QVERIFY(!shown.isEmpty());
+        QCOMPARE(shown, entry.value(QStringLiteral("readiness")).toObject().value(fix).toString());
+    }
+
+    // No command exists there, so there is nothing for a card to offer: not even Node.
+    void anUntestedSystemAsksForNothing() {
+        Home home;
+        claude::DigestCache digests;
+        claude::Snapshot snapshot{
+            claude::inspect(home.list, home.directory.path(), QStringLiteral("other"), digests)};
+        snapshot.npmFound = false;
+        snapshot.nodeMissing = true;
+        const QJsonObject entry = entryOf(snapshot, {});
+        QCOMPARE(entry.value(QStringLiteral("readiness")).toObject().value(QStringLiteral("state")),
+                 QJsonValue(QStringLiteral("missing")));
+        QVERIFY(faifocode::install_guide::card(entry, {}).isEmpty());
+    }
+#endif
 
     void theProgramIsReadOnce() {
         Home home;

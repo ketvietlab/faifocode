@@ -38,7 +38,8 @@ bool tooOld(const QString& version) {
 } // namespace
 
 QString Snapshot::problem() const {
-    if (nodeMissing)
+    // Installing Node does not help a system with no tested pair.
+    if (nodeMissing && folders.state != State::Unsupported)
         return nodeFound.isEmpty()
                    ? QStringLiteral("Claude needs Node.js %1 or later, and none was found.")
                          .arg(PairGate::sidecarNodeMajor)
@@ -137,8 +138,10 @@ compat::Runtime runtimeFor(compat::Runtime runtime, const Snapshot& snapshot) {
 #else
     constexpr bool windows = false;
 #endif
-    const QString state =
-        snapshot.nodeMissing ? QStringLiteral("node_missing") : stateName(folders.state);
+    // Neither Node nor npm is asked for where there is nothing to install.
+    const bool supported = folders.state != State::Unsupported;
+    const bool nodeMissing = snapshot.nodeMissing && supported;
+    const QString state = nodeMissing ? QStringLiteral("node_missing") : stateName(folders.state);
     runtime.message = snapshot.problem();
     runtime.components = {};
     runtime.version.clear();
@@ -154,7 +157,7 @@ compat::Runtime runtimeFor(compat::Runtime runtime, const Snapshot& snapshot) {
     }
     if (snapshot.canRun())
         runtime.status = compat::SupportStatus::Supported;
-    else if (snapshot.nodeMissing)
+    else if (nodeMissing)
         runtime.status = compat::SupportStatus::Unknown;
     else if (folders.state == State::Missing || folders.state == State::Unsupported)
         runtime.status = compat::SupportStatus::Missing;
@@ -174,17 +177,17 @@ compat::Runtime runtimeFor(compat::Runtime runtime, const Snapshot& snapshot) {
             unused.append(QDir::toNativeSeparators(folder));
         runtime.pair.insert(QStringLiteral("unused_folders"), unused);
     }
-    if (snapshot.nodeMissing) {
+    if (nodeMissing) {
         runtime.pair.insert(QStringLiteral("node_minimum"),
                             QString::number(PairGate::sidecarNodeMajor));
         if (!snapshot.nodeFound.isEmpty())
             runtime.pair.insert(QStringLiteral("node_found"), snapshot.nodeFound);
     }
-    if (state != QStringLiteral("ready"))
+    if (state != QStringLiteral("ready") && supported)
         runtime.pair.insert(QStringLiteral("npm_found"), snapshot.npmFound);
 
     runtime.commands = {};
-    if (folders.state == State::Unsupported)
+    if (!supported)
         return runtime;
     const QString install = installCommand(folders.folder, folders.sdk, windows);
     runtime.commands.insert(QStringLiteral("install_command"), install);

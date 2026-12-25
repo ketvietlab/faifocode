@@ -250,6 +250,7 @@ installed package.
 | Folder rewritten while running | ClaudePair `aChangedFolderStartsNoTurn`, `aReplacedFolderRestartsTheSidecar` |
 | Upgrade from a package that carried Claude | ClaudePair `anUpgradeFromAPackageKeepsItsConversations` |
 | Never signed in; signed out; typed `claude` | ClaudePair `theCurrentPair`: the full-path sign-in command |
+| The setup card for each state that cannot run | ClaudePair `everyStateThatCannotRunHasACard`, `anUntestedSystemAsksForNothing` |
 
 Not covered by a test, because they happen in the user's shell or npm: `CLAUDE_CONFIG_DIR`
 set in only one environment, the sign-in on a machine without a browser, the command under
