@@ -473,8 +473,10 @@ Scintilla state-parity regression test. Terminal foreground,
 background, cursor, selection and all 16 ANSI slots come from the scheme; alpha
 for RGB-only Scintilla/vterm paths is composited onto the component background.
 The main-window hosts pass canonical snapshots to these consumers. Reserved
-built-ins retain legacy per-lexer bold/italic defaults; imported/custom schemes
-honor explicit role flags. Python definition names, lexical operators and shell/
+built-ins retain legacy per-lexer italic defaults and ask for a heavier face only for
+Markdown strong text and headings; imported/custom schemes
+honor explicit role flags. Bold is drawn with a real face of the chosen font, never a
+synthesised one ([ADR 0134](decisions/0134-porto-faifo-fonts.md#code-weight)). Python definition names, lexical operators and shell/
 CSS variables use dedicated roles where the lexer exposes distinct styles; the
 JavaScript/TypeScript definition lists its declaration words in the cpp lexer's
 global-class set, which the syntax library reports as `declaration`. In C-family

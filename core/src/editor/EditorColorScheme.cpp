@@ -47,7 +47,8 @@ void EditorWidget::applyColorScheme(const ColorScheme& scheme) {
             continue;
         const auto& style = styles[i];
         send(message(Scintilla::Message::StyleSetFore), i, rgb(over(style.fg, background)));
-        send(message(Scintilla::Message::StyleSetBold), i, style.bold);
+        send(message(Scintilla::Message::StyleSetWeight), i,
+             style.bold ? emphasisWeight_ : SC_WEIGHT_NORMAL);
         send(message(Scintilla::Message::StyleSetItalic), i, style.italic);
         send(message(Scintilla::Message::StyleSetUnderline), i, style.underline);
     }

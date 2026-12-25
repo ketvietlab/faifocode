@@ -60,6 +60,7 @@ struct DiffLine final {
 };
 
 constexpr int syntaxColorsRole = Qt::UserRole + 1;
+constexpr int syntaxWeightsRole = Qt::UserRole + 2;
 
 // Past this many characters a row lays out and draws only the part of its text in view: a
 // minified bundle can put hundreds of thousands of characters on one line.
@@ -177,6 +178,13 @@ class GitDiffModel final : public QAbstractTableModel {
                 colors.append(range.format.foreground().color());
             }
             return colors;
+        }
+        if (role == syntaxWeightsRole && index.column() == 3) {
+            QVariantList weights;
+            for (const auto& range : line.syntaxFormats) {
+                weights.append(range.format.fontWeight());
+            }
+            return weights;
         }
         return {};
     }
@@ -336,11 +344,10 @@ class GitDiffModel final : public QAbstractTableModel {
                             format.setForeground(
                                 qtColor(syntaxEngine.send(message(Scintilla::Message::StyleGetFore),
                                                           static_cast<uptr_t>(style))));
-                            format.setFontWeight(
-                                syntaxEngine.send(message(Scintilla::Message::StyleGetBold),
-                                                  static_cast<uptr_t>(style))
-                                    ? QFont::Bold
-                                    : QFont::Normal);
+                            // The editor's own weight, so no face is synthesised here either.
+                            format.setFontWeight(static_cast<int>(
+                                syntaxEngine.send(message(Scintilla::Message::StyleGetWeight),
+                                                  static_cast<uptr_t>(style))));
                             format.setFontItalic(
                                 syntaxEngine.send(message(Scintilla::Message::StyleGetItalic),
                                                   static_cast<uptr_t>(style)) != 0);
@@ -677,9 +684,13 @@ void GitDiffView::setDiff(const QString& filePath, const GitDiffMode mode, const
 void GitDiffView::applyEditorSettings(const EditorSettings& settings) {
     const auto value = settings.normalized();
     const QFont codeFont = value.font();
+    // Which weight draws bold code depends on the family, so another one styles afresh.
+    const bool familyChanged = syntaxEngine_->editorSettings().fontFamily != value.fontFamily;
     syntaxEngine_->setEditorSettings(value);
     model_->setCodeFont(codeFont);
     table_->setFont(codeFont);
+    if (familyChanged)
+        model_->applySyntax(filePath_, *syntaxEngine_, palette_, scheme_.get());
     updateLineNumberColumns();
     table_->verticalHeader()->setMinimumSectionSize(value.lineHeightPixels);
     table_->verticalHeader()->setDefaultSectionSize(value.lineHeightPixels);

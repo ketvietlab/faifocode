@@ -2,6 +2,7 @@
 #include "editor/SyntaxRoleAdapter.h"
 #include "terminal/TerminalSession.h"
 #include "terminal/TerminalView.h"
+#include "ui/BundledFonts.h"
 #include "ui/theme/ColorScheme.h"
 #include "ui/theme/ColorSchemeCatalog.h"
 #include <QDir>
@@ -32,6 +33,7 @@ class SchemeConsumerTest final : public QObject {
         QCoreApplication::setOrganizationName(QStringLiteral("FaifoCodeTests"));
         QCoreApplication::setApplicationName(QStringLiteral("SchemeConsumers"));
         QStandardPaths::setTestModeEnabled(true);
+        QVERIFY(registerBundledFonts().contains(QStringLiteral("Porto Faifo Mono")));
         QSettings::setDefaultFormat(QSettings::IniFormat);
         QVERIFY(settings_.isValid());
         QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, settings_.path());
@@ -255,16 +257,91 @@ class SchemeConsumerTest final : public QObject {
         QVERIFY(role("constant") != role("variable"));
         QVERIFY(role("keyword") != role("declaration"));
     }
-    void builtinsRetainLexerFontDefaults() {
+    void builtinsTellCodeApartByColour() {
         for (const auto kind : {SchemeKind::Light, SchemeKind::Dark}) {
             const auto scheme = builtinColorScheme(kind);
             const auto cpp = lexillaSchemeStyles("cpp", scheme);
             const auto python = lexillaSchemeStyles("python", scheme);
-            QVERIFY(cpp[SCE_C_WORD].bold);
+            const auto markdown = lexillaSchemeStyles("markdown", scheme);
+            QVERIFY(!cpp[SCE_C_WORD].bold);
+            QVERIFY(!cpp[SCE_C_WORD2].bold);
             QVERIFY(cpp[SCE_C_COMMENT].italic);
-            QVERIFY(python[SCE_P_DEFNAME].bold);
+            QVERIFY(!python[SCE_P_DEFNAME].bold);
             QVERIFY(python[SCE_P_COMMENTLINE].italic);
+            QVERIFY(markdown[SCE_MARKDOWN_STRONG1].bold);
+            QVERIFY(markdown[SCE_MARKDOWN_HEADER1].bold);
         }
+    }
+    void builtinEditorsAskForNoHeavierWeight_data() {
+        QTest::addColumn<QString>("file");
+        for (const char* file : {"a.js", "a.ts", "a.cpp", "a.py", "a.html", "a.json", "a.rs",
+                                 "a.sh", "a.css", "a.diff"})
+            QTest::newRow(file) << QString::fromLatin1(file);
+    }
+    // Every style, the brace highlights too: the weight the theme requests, whatever faces the
+    // font has.
+    void builtinEditorsAskForNoHeavierWeight() {
+        QFETCH(QString, file);
+        EditorWidget editor;
+        editor.configureLexerForPath(file);
+        const auto heaviest = [&] {
+            sptr_t weight = 0;
+            for (int style = 0; style < 256; ++style)
+                weight =
+                    qMax(weight, editor.send(message(Scintilla::Message::StyleGetWeight), style));
+            return weight;
+        };
+        for (const auto kind : {SchemeKind::Light, SchemeKind::Dark}) {
+            editor.applyColorScheme(builtinColorScheme(kind));
+            QCOMPARE(heaviest(), sptr_t(QFont::Normal));
+        }
+        editor.applyTheme(colorSchemePalette(builtinColorScheme(SchemeKind::Light)));
+        QCOMPARE(heaviest(), sptr_t(QFont::Normal));
+    }
+    void boldUsesARealFace_data() {
+        QTest::addColumn<QString>("family");
+        QTest::addColumn<int>("weight");
+        QTest::newRow("stops at Medium") << QStringLiteral("Porto Faifo Mono") << 500;
+        QTest::newRow("has a Bold") << QStringLiteral("Porto Faifo Sans") << 700;
+    }
+    void boldUsesARealFace() {
+        QFETCH(QString, family);
+        QFETCH(int, weight);
+        EditorWidget editor;
+        auto settings = EditorSettings::defaults();
+        settings.fontFamily = family;
+        editor.setEditorSettings(settings);
+        editor.configureLexerForPath(QStringLiteral("a.cpp"));
+        auto scheme = builtinColorScheme(SchemeKind::Light);
+        scheme.syntax["keyword"].bold = true;
+        editor.applyColorScheme(scheme);
+        QCOMPARE(editor.send(message(Scintilla::Message::StyleGetWeight), SCE_C_WORD),
+                 sptr_t(weight));
+        editor.configureLexerForPath(QStringLiteral("a.md"));
+        QCOMPARE(editor.send(message(Scintilla::Message::StyleGetWeight), SCE_MARKDOWN_STRONG1),
+                 sptr_t(weight));
+    }
+    // An imported bold keyword is drawn with another face and stays on the column grid.
+    void mediumIsDrawnAndKeepsColumns() {
+        EditorWidget editor;
+        editor.resize(500, 120);
+        editor.replaceAllText(QByteArray("const await return false true |\n"
+                                         "nnnnn nnnnn nnnnnn nnnnn nnnn |\n"));
+        editor.configureLexerForPath(QStringLiteral("a.js"));
+        auto scheme = builtinColorScheme(SchemeKind::Light);
+        editor.applyColorScheme(scheme);
+        editor.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&editor));
+        const auto markerX = [&](const int line) {
+            const auto end = editor.send(message(Scintilla::Message::GetLineEndPosition), line);
+            return editor.send(message(Scintilla::Message::PointXFromPosition), 0, end - 1);
+        };
+        QCOMPARE(markerX(0), markerX(1));
+        const QImage regular = editor.grab().toImage();
+        scheme.syntax["keyword"].bold = true;
+        editor.applyColorScheme(scheme);
+        QCOMPARE(markerX(0), markerX(1));
+        QVERIFY(editor.grab().toImage() != regular);
     }
     void editorPreservesDocumentAndUndo() {
         EditorWidget editor;
