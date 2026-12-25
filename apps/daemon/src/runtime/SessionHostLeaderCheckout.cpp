@@ -376,16 +376,20 @@ void SessionHost::startLeaderTurnDeferred(const QJsonObject& request, const QStr
         session->leaderCheckoutReady = QDeadlineTimer(0);
     // Only this request counts from its own time: another one may be refused or start while it
     // waits, and turns the team starts later do not count from any message.
-    const auto handle = [this, sessionId, asked, clientId](const QJsonObject& command) {
+    // Handling a command emits events, and whoever reads one may destroy the host.
+    const QPointer<SessionHost> alive(this);
+    const auto handle = [this, alive, sessionId, asked, clientId](const QJsonObject& command) {
         if (auto session = sessions_.find(sessionId); session != sessions_.end())
             session->leaderTurnAsked = asked;
         const auto answered = handleCommand(command, clientId);
+        if (!alive)
+            return answered;
         if (auto session = sessions_.find(sessionId); session != sessions_.end())
             session->leaderTurnAsked = {};
         return answered;
     };
     const auto result = handle(request);
-    if (result.value("error_code") != "team_checkout_preparing") {
+    if (!alive || result.value("error_code") != "team_checkout_preparing") {
         done(result);
         return;
     }
