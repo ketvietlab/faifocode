@@ -7,6 +7,7 @@
 
 #include "FakeCursor.h"
 
+#include "RetiredProviders.h"
 #include <QDate>
 #include <QDateTime>
 #include <QDir>
@@ -72,6 +73,10 @@ class CursorAdapterTest final : public QObject {
     Q_OBJECT
 
   private slots:
+    void initTestCase() {
+        // Cursor is retired; this covers the code that stays.
+        faifocode::retired_providers::list().clear();
+    }
     void findsTheCliInstalledAfterStartup() {
         // The daemon outlives a CLI install: Cursor's installer runs while FaifoCode is open and
         // the setup banner's Retry has to see it without restarting FaifoCode.

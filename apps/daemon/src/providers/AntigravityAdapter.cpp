@@ -1,6 +1,7 @@
 #include "providers/AntigravityAdapter.h"
 
 #include "providers/AntigravityCatalog.h"
+#include "providers/ProgramLaunch.h"
 #include "providers/compat/ProviderCapabilities.h"
 
 #include <QDir>
@@ -33,6 +34,21 @@ void configureHiddenProcess(QProcess* process) {
 #else
     Q_UNUSED(process);
 #endif
+}
+
+// The CLI replaces itself in the background while it runs. The processes FaifoCode starts leave
+// it alone; the user's own `agy` and settings are untouched.
+void disableSelfUpdate(QProcessEnvironment& environment) {
+    environment.insert(QStringLiteral("AGY_CLI_DISABLE_AUTO_UPDATE"), QStringLiteral("true"));
+}
+
+// For every `agy` process FaifoCode starts: it reads their output.
+QProcessEnvironment commandEnvironment() {
+    QProcessEnvironment environment = QProcessEnvironment::systemEnvironment();
+    environment.insert(QStringLiteral("NO_COLOR"), QStringLiteral("1"));
+    environment.insert(QStringLiteral("TERM"), QStringLiteral("dumb"));
+    disableSelfUpdate(environment);
+    return environment;
 }
 
 bool looksRunnable(const QFileInfo& info) {
@@ -72,6 +88,14 @@ AntigravityAdapter::AntigravityAdapter(const QString& executable, QObject* paren
                 if (readsUsage_ && type == QStringLiteral("turn.completed"))
                     refreshUsage(sessionId);
             });
+    process_->setProcessEnvironment(commandEnvironment());
+    versionProbe_ = new compat::ProviderVersionProbe(
+        compat::policy(QStringLiteral("antigravity")),
+        [](const QString& executable) {
+            return compat::ProviderVersionProbe::Invocation{
+                executable, {QStringLiteral("--version")}, {}, &disableSelfUpdate};
+        },
+        this);
 }
 
 AntigravityAdapter::~AntigravityAdapter() {
@@ -125,8 +149,8 @@ QString AntigravityAdapter::installCommand() {
 }
 
 QString AntigravityAdapter::missingExecutableMessage() {
-    return QStringLiteral("Google Antigravity CLI was not found. Install it with `%1`, "
-                          "then retry.")
+    return QStringLiteral("Google Antigravity CLI was not found. Install it with `%1` (the "
+                          "installer takes no version: you get the latest release), then retry.")
         .arg(installCommand());
 }
 
@@ -186,21 +210,35 @@ bool AntigravityAdapter::supports(const QString& capability) const {
 }
 
 void AntigravityAdapter::runtimeStatus(std::function<void(const compat::Runtime&)> done) {
-    compat::Runtime runtime;
-    runtime.provider = name();
-    runtime.name = QStringLiteral("Google Antigravity");
-    runtime.executable = executable();
-    runtime.status =
-        isAvailable() ? compat::SupportStatus::Unknown : compat::SupportStatus::Missing;
-    runtime.message = isAvailable()
-                          ? QStringLiteral("Google Antigravity uses negotiated ACP capabilities.")
-                          : missingMessage();
-    runtime.updateCommand = isAvailable() ? QStringLiteral("agy update") : QString();
+    // The capabilities are what ACP negotiated, not the manifest dialect's.
+    QStringList capabilities;
     for (const auto capability : {compat::capability::turnInterrupt,
                                   compat::capability::threadResume, compat::capability::images})
         if (supports(QString(capability)))
-            runtime.capabilities.append(QString(capability));
-    done(runtime);
+            capabilities.append(QString(capability));
+    if (!isAvailable()) {
+        auto runtime = compat::missing(versionProbe_->policy());
+        runtime.message = missingMessage();
+        runtime.capabilities = capabilities;
+        done(runtime);
+        return;
+    }
+    versionProbe_->check(executable(),
+                         [done = std::move(done), capabilities](const compat::Runtime& probed) {
+                             auto runtime = probed;
+                             runtime.capabilities = capabilities;
+                             done(runtime);
+                         });
+}
+
+void AntigravityAdapter::checkLaunch(std::function<void(const QString&)> done) {
+    if (!isAvailable()) {
+        done(missingMessage());
+        return;
+    }
+    versionProbe_->check(executable(), [done = std::move(done)](const compat::Runtime& runtime) {
+        done(runtime.blocksLaunch() ? runtime.message : QString{});
+    });
 }
 
 void AntigravityAdapter::configurationCatalog(Callback done) {
@@ -211,8 +249,14 @@ void AntigravityAdapter::configurationCatalog(Callback done) {
 
 void AntigravityAdapter::call(const QString& method, const QJsonObject& params, Callback done,
                               DispatchGuard beforeDispatch) {
-    if (method == QStringLiteral("turn/start") && readsUsage_ && isAvailable())
-        refreshUsage(params.value(QStringLiteral("sessionId")).toString());
+    if (method == QStringLiteral("turn/start") && readsUsage_ && isAvailable()) {
+        // A release below the minimum is not started, for its limits either.
+        const QString sessionId = params.value(QStringLiteral("sessionId")).toString();
+        versionProbe_->check(executable(), [this, sessionId](const compat::Runtime& runtime) {
+            if (!runtime.blocksLaunch())
+                refreshUsage(sessionId);
+        });
+    }
     if (routeIsolatedCall(method, params, done, beforeDispatch))
         return;
     if (method == QStringLiteral("model/list")) {
@@ -339,7 +383,7 @@ void AntigravityAdapter::listModels(Callback done) {
     modelWaiters_.append(std::move(done));
     if (modelProcess_ != nullptr)
         return;
-    if (!isAvailable()) {
+    if (!isAvailable() || !isProgramImage(executable())) {
         finishModelList({}, {});
         return;
     }
@@ -347,10 +391,7 @@ void AntigravityAdapter::listModels(Callback done) {
     modelProcess_ = process;
     process->setProcessChannelMode(QProcess::SeparateChannels);
     configureHiddenProcess(process);
-    QProcessEnvironment environment = QProcessEnvironment::systemEnvironment();
-    environment.insert(QStringLiteral("NO_COLOR"), QStringLiteral("1"));
-    environment.insert(QStringLiteral("TERM"), QStringLiteral("dumb"));
-    process->setProcessEnvironment(environment);
+    process->setProcessEnvironment(commandEnvironment());
     process->setProgram(executable());
     process->setArguments({QStringLiteral("models")});
     auto output = std::make_shared<QByteArray>();
@@ -422,10 +463,7 @@ void AntigravityAdapter::refreshUsage(const QString& sessionId) {
     usageProcess_ = process;
     process->setProcessChannelMode(QProcess::SeparateChannels);
     configureHiddenProcess(process);
-    QProcessEnvironment environment = QProcessEnvironment::systemEnvironment();
-    environment.insert(QStringLiteral("NO_COLOR"), QStringLiteral("1"));
-    environment.insert(QStringLiteral("TERM"), QStringLiteral("dumb"));
-    process->setProcessEnvironment(environment);
+    process->setProcessEnvironment(commandEnvironment());
     process->setProgram(executable());
     process->setArguments({QStringLiteral("usage"), QStringLiteral("--json")});
     auto output = std::make_shared<QByteArray>();

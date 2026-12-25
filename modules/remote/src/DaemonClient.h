@@ -1,5 +1,7 @@
 #pragma once
 
+#include "DaemonClock.h"
+
 #include <QDeadlineTimer>
 #include <QHash>
 #include <QJsonObject>
@@ -9,6 +11,7 @@
 #include <QStringList>
 #include <QTimer>
 
+#include <chrono>
 #include <functional>
 
 namespace faifocode::remote {
@@ -110,6 +113,8 @@ class DaemonClient final : public QObject {
         quint64 sequence{0};
         // When call() gives up on the answer; git.* only.
         QDeadlineTimer deadline{QDeadlineTimer::Forever};
+        // When it was sent, by clockNow_.
+        std::chrono::milliseconds sentAt{0};
     };
 
     // Calls sent before earlier responses arrive. The rest wait in queued_, so a reconnect
@@ -135,6 +140,8 @@ class DaemonClient final : public QObject {
     // Queues a call, merged into an identical read already waiting to be sent.
     void enqueue(QueuedCall call);
     void sendQueued();
+    // Whether git.* has to wait for the daemon's clock, which this asks for if need be.
+    [[nodiscard]] bool waitsForClock();
     void expireTranscriptCall(quint64 sequence);
     void replaceIdleDaemon(const QString& daemonVersion);
     void sendCall(QueuedCall call);
@@ -174,6 +181,11 @@ class DaemonClient final : public QObject {
     int reconnectAttempt_{0};
     quint64 nextSequence_{0};
     int updateRequestTimeoutMs_{30'000};
+    // git.sent_clock/1: this connection's daemon clock, by a clock of this computer that counts
+    // sleep. Tests supply their own.
+    DaemonClock daemonClock_;
+    std::function<std::chrono::milliseconds()> clockNow_;
+    bool askingClock_{false};
 };
 
 } // namespace faifocode::remote

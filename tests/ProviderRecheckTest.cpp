@@ -1,6 +1,7 @@
 // Check again on a provider setup guide (#170, ADR 0110): the real ProviderRuntimeStatus over
 // a fake daemon, wired to the workspace as MainWindow wires it. No provider is ever started.
 #include "FakeSshLink.h"
+#include "RetiredProviders.h"
 #include "agent/AgentWorkspaceView.h"
 #include "agent/CodexAppServer.h"
 #include "agent/DaemonTranscriptProjection.h"
@@ -124,6 +125,12 @@ struct Window {
                          [runtime] { runtime->refresh(true); });
         QObject::connect(runtime, &ProviderRuntimeStatus::checked, &view,
                          &AgentWorkspaceView::providerChecked);
+        QObject::connect(&view, &AgentWorkspaceView::installCommandTyped, runtime,
+                         &ProviderRuntimeStatus::noteTyped);
+        QObject::connect(&view, &AgentWorkspaceView::installCheckRequested, runtime,
+                         &ProviderRuntimeStatus::checkInstall);
+        QObject::connect(&view, &AgentWorkspaceView::installDismissRequested, runtime,
+                         &ProviderRuntimeStatus::dismissInstall);
 
         view.applyTheme(currentThemePalette());
         view.setAgentAvailable(true);
@@ -199,7 +206,70 @@ class ProviderRecheckTest final : public QObject {
     Q_OBJECT
 
   private slots:
-    void initTestCase() { QStandardPaths::setTestModeEnabled(true); }
+    // T-41: Node.js has no command to type, and Check again still answers.
+    void checkAgainAnswersWithoutATypedCommand() {
+        const QJsonObject codex{
+            {"provider", "codex"},
+            {"name", "Codex CLI"},
+            {"status", "missing"},
+            {"capabilities", QJsonArray{}},
+            {"readiness", QJsonObject{{"state", "missing"},
+                                      {"node_missing", true},
+                                      {"install_command", "npm install -g sent"}}}};
+        Window window;
+        QVERIFY(window.start("codex", codex));
+        window.answerAll({codex, entry("claude", "ready")});
+        window.status->refresh();
+        const auto card = [&window] { return shownItem(window.root, "agentInstallCard"); };
+        QTRY_COMPARE(text(card(), "agentInstallTitle"), QStringLiteral("Install Node.js first"));
+        click(card(), "agentInstallCheck");
+        QTRY_COMPARE(text(card(), "agentInstallNote"),
+                     QStringLiteral("Node.js is still not found."));
+    }
+
+    // T-41: after Type in Terminal the app notices the agent by itself, without a restart or
+    // a click, and moves to sign in and then to ready.
+    void aTypedInstallIsNoticed() {
+        const auto codex = [](const char* state, const char* status) {
+            return QJsonObject{{"provider", "codex"},
+                               {"name", "Codex CLI"},
+                               {"status", status},
+                               {"capabilities", QJsonArray{}},
+                               {"readiness", QJsonObject{{"state", state},
+                                                         {"install_command", "npm install -g sent"},
+                                                         {"login_command", "codex login"}}}};
+        };
+        const QJsonObject other = entry("claude", "ready");
+        Window window;
+        QVERIFY(window.start("codex", codex("missing", "missing")));
+        window.answerAll({codex("missing", "missing"), other});
+        window.status->refresh();
+        const auto card = [&window] { return shownItem(window.root, "agentInstallCard"); };
+        const auto heading = [&card] { return text(card(), "agentInstallTitle"); };
+        QTRY_COMPARE(heading(), QStringLiteral("Install Codex"));
+        QSignalSpy terminal(&window.view, &AgentWorkspaceView::typeInTerminalRequested);
+        click(card(), "agentInstallType");
+        QCOMPARE(terminal.count(), 1);
+        QCOMPARE(terminal.last().first().toString(), QStringLiteral("npm install -g sent"));
+        QTRY_COMPARE(heading(), QStringLiteral("Now press Return in the Terminal"));
+
+        window.answerAll({codex("signed_out", "supported"), other});
+        QTRY_COMPARE_WITH_TIMEOUT(heading(), QStringLiteral("Codex is installed. Sign in next"),
+                                  15000);
+        click(card(), "agentInstallType");
+        QCOMPARE(terminal.last().first().toString(), QStringLiteral("codex login"));
+
+        window.answerAll({codex("ready", "supported"), other});
+        QTRY_COMPARE_WITH_TIMEOUT(heading(), QStringLiteral("Codex is ready"), 15000);
+        click(card(), "agentInstallHide");
+        QTRY_VERIFY(!card());
+    }
+
+    void initTestCase() {
+        QStandardPaths::setTestModeEnabled(true);
+        // Cursor is retired; its fixtures drive the recheck code that stays.
+        faifocode::retired_providers::list().clear();
+    }
 
     // The reported bug: the daemon answers exactly what it said before, so the published state
     // does not change, and the button stayed at Checking.

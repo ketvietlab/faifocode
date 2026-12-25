@@ -372,6 +372,41 @@ class TeamRoutingToolsTest final : public QObject {
         QVERIFY(!teams::RoutingEvidence::produce(scope, work, modeHead).evidence);
     }
 
+    // The background pull request check writes its notice whenever GitHub answers or does
+    // not, also while a verification runs or a receipt is held.
+    void pullRequestNoticesKeepTheProofAndRealChangesDoNot() {
+        const QString head(40, 'a');
+        const auto proof = [&](const teams::Task& value) {
+            return teams::RoutingEvidence::semanticRevision(team(), value, head);
+        };
+        teams::Task base = task("/unused", QString(40, 'b'));
+        base.criteria = {{.text = "Same words", .met = true}};
+        const QString before = proof(base);
+
+        teams::Task noticed = base;
+        noticed.history.append({.actor = "daemon",
+                                .kind = "pull_request",
+                                .text = "GitHub did not answer whether branch x has one."});
+        noticed.changedRevision++;
+        QCOMPARE(proof(noticed), before);
+
+        const auto differs = [&](const auto& change) {
+            teams::Task value = noticed;
+            change(value);
+            return proof(value) != before;
+        };
+        QVERIFY(differs([](auto& t) { t.headCommit = QString(40, 'c'); }));
+        QVERIFY(differs([](auto& t) { t.baseCommit = QString(40, 'c'); }));
+        QVERIFY(differs([](auto& t) { t.criteria[0].text = "Updated words"; }));
+        QVERIFY(differs([](auto& t) { t.criteria[0].met = false; }));
+        QVERIFY(differs([](auto& t) { t.description = "Also change sign-in."; }));
+        QVERIFY(differs([](auto& t) { t.pullRequest = "https://github.com/a/b/pull/1"; }));
+        QVERIFY(differs([](auto& t) { t.state = teams::state::ready; }));
+        QVERIFY(differs([](auto& t) {
+            t.history.append({.actor = "daemon", .kind = "state", .text = "moved"});
+        }));
+    }
+
     void authenticatedToolsUseRealProducerThenHostLookupThenPolicy_data() {
         QTest::addColumn<QString>("attack");
         QTest::newRow("ordinary-prose") << QString{};

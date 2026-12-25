@@ -129,11 +129,15 @@ add_library(faifocode_ai STATIC
     src/agent/CodexRateLimits.h
     src/agent/ProviderRuntimeStatus.cpp
     src/agent/ProviderRuntimeStatus.h
+    src/agent/AgentInstallGuide.cpp
+    src/agent/AgentInstallGuide.h
     src/agent/ProviderSetupGuide.cpp
     src/agent/ProviderSetupGuide.h
     src/agent/ProviderDisplay.h
     src/agent/CopilotSetupGuide.cpp
     src/agent/CopilotSetupGuide.h
+    src/agent/GrokSetupGuide.cpp
+    src/agent/GrokSetupGuide.h
     src/agent/FileMentions.cpp
     src/agent/FileMentions.h
     src/agent/FileReveal.cpp
@@ -221,6 +225,7 @@ set_source_files_properties(
 set_source_files_properties(src/agent/qml/AtlasResultCard.qml PROPERTIES QT_RESOURCE_ALIAS "AtlasResultCard.qml")
 set_source_files_properties(src/agent/qml/HeldMessageAction.qml PROPERTIES QT_RESOURCE_ALIAS "HeldMessageAction.qml")
 set_source_files_properties(src/agent/qml/AgentProviderSetupCard.qml PROPERTIES QT_RESOURCE_ALIAS "AgentProviderSetupCard.qml")
+set_source_files_properties(src/agent/qml/AgentInstallCard.qml PROPERTIES QT_RESOURCE_ALIAS "AgentInstallCard.qml")
 set_source_files_properties(src/agent/qml/TranscriptNotice.qml PROPERTIES QT_RESOURCE_ALIAS "TranscriptNotice.qml")
 set_source_files_properties(src/agent/qml/TranscriptActivityHeader.qml PROPERTIES QT_RESOURCE_ALIAS "TranscriptActivityHeader.qml")
 set_source_files_properties(src/agent/qml/TranscriptChangedFiles.qml PROPERTIES QT_RESOURCE_ALIAS "TranscriptChangedFiles.qml")
@@ -343,6 +348,7 @@ qt_add_resources(faifocode_ai "faifocode_ai_resources"
         src/agent/qml/TranscriptNotice.qml
     src/agent/qml/HeldMessageAction.qml
     src/agent/qml/AgentProviderSetupCard.qml
+    src/agent/qml/AgentInstallCard.qml
     src/agent/qml/AtlasResultCard.qml
         src/agent/qml/TranscriptActivityRow.qml
         src/agent/qml/TranscriptActivityHeader.qml

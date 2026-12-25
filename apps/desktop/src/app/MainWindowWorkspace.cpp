@@ -524,7 +524,9 @@ void MainWindow::updateGitActions() {
     const bool repositoryOpen = gitSnapshot_.isRepository();
     gitMenu_->setEnabled(repositoryOpen);
     const auto reason = machineGitUnavailableReason();
-    sourceControlAction_->setEnabled(repositoryOpen && reason.isEmpty());
+    // Without Git, Source Control still opens: it is where the window says so.
+    sourceControlAction_->setEnabled((repositoryOpen || gitSnapshot_.gitMissing) &&
+                                     reason.isEmpty());
     if (machine_.isRemote())
         sourceControlAction_->setToolTip(reason);
     viewDiffAction_->setEnabled(repositoryOpen && !currentWorkspaceRelativeFile().isEmpty());

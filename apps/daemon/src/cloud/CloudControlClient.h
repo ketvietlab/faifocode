@@ -284,7 +284,8 @@ class CloudControlClient final : public QObject {
                      QHash<QString, QJsonObject>* metadata = nullptr,
                      const QHash<QString, QJsonObject>& agentMetadata = {},
                      const QHash<QString, QString>& tagColors = {},
-                     WorktreeRevisionCache* revisionCache = nullptr, qint64 nowMs = 0);
+                     WorktreeRevisionCache* revisionCache = nullptr, qint64 nowMs = 0,
+                     bool everyAdapter = false);
     // Seals each snapshot's metadata (branch, machine name, whether its worktree still
     // exists, conversation number, the conversation whose message started its turn) for the
     // phone. A failed credential transaction cancels publication of this heartbeat.
@@ -418,6 +419,10 @@ class CloudControlClient final : public QObject {
     // again only after the resend interval, in case the relay lost it.
     QHash<QString, QDeadlineTimer> deliveredSessionKeys_;
     QSet<QString> refusalsThisHeartbeat_;
+    // From the latest heartbeat answer: it listed `sessions.adapters/1`.
+    bool relayTakesEveryAdapter_{false};
+    // Refused as `session_adapter_unsupported`; left out of later heartbeats.
+    QSet<QString> unsupportedSessions_;
     // session:generation:transfer:digest -> large-event cloud decision (immutable once written).
     QHash<QString, std::optional<QJsonObject>> largeEventCloudDecisions_;
     // The snapshot the relay last applied in full, sent as its digest while it stays the same.

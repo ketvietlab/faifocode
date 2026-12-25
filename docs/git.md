@@ -228,6 +228,23 @@ overlap, in one window or in two, take all four. Further commands wait for a tur
   from. A commit sent after it is therefore not in the new worktree. When
   `branch.autoSetupMerge` is `always` or `inherit`, Git needs a local base by name, so
   the hold lasts until the worktree is written.
+- **Finding the base's checkout.** Which checkout has the base branch out is read from
+  the repository's worktree entries, on a worker thread and in one of the four slots.
+  The new worktree keeps its place in line meanwhile. Until the checkout is known, no
+  change sent later starts, in any checkout on the machine: telling which of them share
+  the repository would take the same disk. Status, diffs and branch lists go on, except
+  behind a change to their own checkout. Reading the entries normally takes
+  milliseconds. If it takes 10 seconds, or the new worktree's time to wait ends first,
+  the answer is `git_expired`, nothing is created and the changes behind it go on. The
+  cost shows on a disk that hangs: a commit in another repository then waits up to 10
+  seconds. The desktop leaves a commit 14 seconds to wait. An app that sends no
+  `timeout_ms` leaves it 4, so its commit is answered `git_busy` and does not run. When
+  its turn comes, the daemon looks at the named checkout again. If it is gone or belongs
+  to another repository by then, the answer is `invalid_worktree`.
+- **A disk that hangs.** Such a read cannot be stopped. It keeps its slot until the disk
+  answers, also after its command was refused, and the daemon waits for it when it stops.
+  Four of them hold up all `git.*` operations, but not the daemon's other work. The
+  worktree list the daemon keeps for paired phones is still read on its event loop.
 - **Limits.** Up to 64 commands wait. `timeout_ms` in the request says how long the
   client still listens (30 seconds from the desktop, less the time spent
   connecting; 20 when absent, as older apps do). A command waits for at most 15
@@ -246,7 +263,16 @@ overlap, in one window or in two, take all four. Further commands wait for a tur
   arrived for half a second or the connection has had room for five seconds. The same
   holds after a check that came late. Such a command can be refused early but does not
   run late, unless what the sender held back needs more than those five seconds to
-  arrive; from then on that is time on its way (see Not covered).
+  arrive; from then on that is time on its way.
+- **Time on its way.** With `git.sent_clock/1`, a command says when it left the window by
+  the daemon's own clock, which the window knows from `clock_ms` in the daemon's answers
+  (`docs/decisions/2026-12-25-git-sent-clock.md`). The client's time then runs from there.
+  When the connection stands still and moves again after the window gave up, the command
+  is answered `git_expired` and does not run. The window's estimate of that clock is
+  never ahead, so a command can be refused early but does not run late.
+- **Time asleep.** A command that waits, for its turn or for its checkout to be found,
+  also loses the time the machine sleeps. If its time to wait has passed when the
+  machine wakes, it does not start.
 - **Time to run.** A running command is stopped a second before the client stops
   listening, or after its own 15 seconds if that is sooner, and the answer is
   `git_timeout`. The daemon looks up the checkout and its filters before each
@@ -270,11 +296,12 @@ overlap, in one window or in two, take all four. Further commands wait for a tur
 - **No answer in time.** A command can finish while its answer waits on a slow
   connection. The window then says that the command may have run, or may still run.
   Source Control reads the status again, and a commit message stays in its field.
-- **Not covered.** The daemon cannot see how long a command was on its way. When the
-  connection itself stands still, for example while a network is down or a computer
-  sleeps, a command that arrives after the window gave up on it can still run. Time
-  that the machine spends asleep is not counted either. While the daemon reads
-  requests as they come, a command counts from when the daemon notices it.
+- **Not covered.** If the app or the daemon is older than `git.sent_clock/1`, the daemon
+  cannot see how long a command was on its way: one that arrives after the window gave
+  up on it can still run. The same can happen when a virtual machine is paused and its
+  clock with it. A command that has started goes on after the machine wakes, also a new
+  worktree that then waits for another change in its repository. Saving, creating,
+  renaming and deleting files (`fs.*`) do not count time on their way yet.
 
 - **Large answers.** Several diffs can be ready before a window on a slow link has
   read the first. The daemon keeps a finished answer back until at most 192 KiB sent

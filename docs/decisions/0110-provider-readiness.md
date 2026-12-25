@@ -34,6 +34,15 @@ Each provider in `provider.runtime_status` gets a `readiness` object:
   shown only on this Mac and never logged. `provider.runtime_status` remains a
   local-owner query.
 - `install_command`, `login_command` and `update_command` for this platform.
+- `api_key_storage`: `false`, for Claude only, when the engine cannot store an API
+  key (every engine outside macOS in this release). The setup guides then offer no
+  step or button that leads to the key settings. Absent means it can.
+- `node_missing`: `true` when the CLI is missing, its install command uses npm and
+  FaifoEngine finds no npm. Absent otherwise.
+
+`provider.runtime_status {rediscover: true}` looks every CLI up again at once and keeps
+every reported failure. The desktop polls with it while a typed install command has not
+taken effect yet.
 
 The sign-in probes:
 - **Codex:** `account/read` with `refreshToken: false`. An account means `ready`.
@@ -96,6 +105,24 @@ its guide still names them after the conversation switches.
   the credential changes. Saving or removing a Claude API key forgets Claude's
   failures. It also looks every CLI up again at once, so one installed a moment ago
   does not wait out the two-second discovery interval.
+- **A CLI file that cannot be started** (a cut or failed download) is `missing`,
+  with the reason in `message`. Only a file known to be broken (no program header)
+  is told to be installed again; any other launch failure may pass, so `message`
+  gives the system's reason and asks for Check again first.
+  - On Windows, `CreateProcess` on a `.exe` that is not a program opens its own
+    "Unsupported 16-Bit Application" box on the calling thread and waits for an
+    answer, which would stop the whole engine. FaifoEngine therefore adds
+    `SEM_FAILCRITICALERRORS` to its error mode first thing, whatever it inherited,
+    and its child processes inherit that.
+  - The version check of Codex, Cursor, Copilot, Antigravity and Grok Build
+    never starts a `.exe` that can be read and has no program header.
+  - Those five report `missing` whenever their version check cannot be started
+    at all. Such a result is not cached, and no turn or sign-in question starts
+    from that file. When FaifoCode itself refuses the launch, such as a script
+    wrapper path `cmd.exe` cannot take, `message` is that refusal.
+  - The model lists of Codex and Grok Build wait for the check too.
+    Antigravity's only looks at the program header. Cursor's and Copilot's can
+    still try the file, which the error mode turns into an ordinary failure.
 - **Classification.** Text is read only when Codex gave no other
   `codexErrorInfo`, and only for the provider's own sentence at the start of the
   message. "MCP server github: authentication required" is about the work, not
@@ -142,6 +169,16 @@ its guide still names them after the conversation switches.
   a notice.
 - A live coded error, and a completed turn while a guide is shown, read
   `provider.runtime_status` again; replayed history does not.
+
+#### The self-install card
+
+- Claude has the card only when its runtime_status entry carries `pair` with
+  `source: "user"`, the pair the user installs; any other entry keeps the guide.
+- Copilot, Antigravity and Grok Build can't say whether they are signed in until a
+  turn uses them. A typed install that now works moves to the sign-in step; a typed
+  update or newer version is ready.
+- Check again on a card with nothing typed (Node.js, a remote machine, an update the
+  user runs) says on the card what is still missing.
 
 #### How Check again ends
 
@@ -207,13 +244,33 @@ terminal or found by FaifoEngine (owner report, Codex through npm).
     `$env:OPENAI_API_KEY | codex.cmd login --with-api-key`),
     `npm.cmd install -g @openai/codex@latest`;
   - Cursor: `agent.cmd login`, `agent.cmd update`;
-  - Copilot, when installed through npm: `copilot.cmd login`.
+  - Copilot: `copilot.cmd login`, also while nothing is installed yet (the offered install is
+    npm's); a real `copilot.exe` keeps `copilot login`.
   A real `.exe` keeps the bare name.
 - **Antigravity** on Windows installs with
   `irm https://antigravity.google/cli/install.ps1 | iex`
   ([Google's instructions](https://antigravity.google/docs/getting-started?tab=cli#setup)).
+  The installer takes no version on any system: the guide says it gets the latest release.
 - Commands come from the daemon for its own system, so a remote Linux machine keeps the Unix
   commands.
+
+### Follow-up (2026-12-25): the self-install card
+
+FaifoCode does not download or update agents. For an agent the user installs, the card
+(`install_guide::card`, modules/ai) replaces the guide when the agent is missing, too old,
+signed out or unfinished, and when its version is newer than the tested one.
+
+- It names the vendor and links its terms before the command. FaifoCode never accepts
+  terms for the user.
+- **Type in Terminal** types the daemon's command into the built-in terminal without
+  Return. The card never carries a version or a command of its own.
+- After typing, the card says to press Return and reads `rediscover` every 4 seconds, for
+  10 minutes at most. When FaifoEngine finds the agent it moves on to sign-in, without a
+  restart.
+- A newer version works; the user keeps it or types the tested version's command.
+- Claude gets the card only when FaifoEngine reports the folder the user installs it into
+  (`readiness.folder`).
+- An expired sign-in, a rejected key and a limit keep the guide.
 
 ## Consequences
 

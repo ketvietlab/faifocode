@@ -1,5 +1,7 @@
 #include "providers/compat/ProviderVersionProbe.h"
 
+#include "providers/ProgramLaunch.h"
+
 #include <QFileInfo>
 #include <QPointer>
 #include <QProcess>
@@ -65,6 +67,10 @@ void ProviderVersionProbe::check(const QString& executable, Callback callback) {
         callback(*runtime);
         return;
     }
+    if (!isProgramImage(executable)) {
+        callback(unstartable(executable, brokenProgramMessage(policy_.name)));
+        return;
+    }
     if (process_ != nullptr &&
         (probing_ != executable || probingFingerprint_ != fingerprintOf(executable))) {
         // Only identical executable generations share a result. Re-check this request
@@ -76,9 +82,18 @@ void ProviderVersionProbe::check(const QString& executable, Callback callback) {
         });
         return;
     }
-    waiters_.append(std::move(callback));
-    if (process_ != nullptr)
+    if (process_ != nullptr) {
+        waiters_.append(std::move(callback));
         return;
+    }
+    const Invocation invocation = invocation_
+                                      ? invocation_(executable)
+                                      : Invocation{executable, {QStringLiteral("--version")}, {}};
+    if (!invocation.error.isEmpty()) {
+        callback(unstartable(executable, invocation.error));
+        return;
+    }
+    waiters_.append(std::move(callback));
     probing_ = executable;
     probingFingerprint_ = fingerprintOf(executable);
     process_ = new QProcess(this);
@@ -86,10 +101,9 @@ void ProviderVersionProbe::check(const QString& executable, Callback callback) {
     QProcessEnvironment environment = QProcessEnvironment::systemEnvironment();
     environment.insert(QStringLiteral("NO_COLOR"), QStringLiteral("1"));
     environment.insert(QStringLiteral("TERM"), QStringLiteral("dumb"));
+    if (invocation.prepare != nullptr)
+        invocation.prepare(environment);
     process_->setProcessEnvironment(environment);
-    const Invocation invocation = invocation_
-                                      ? invocation_(executable)
-                                      : Invocation{executable, {QStringLiteral("--version")}, {}};
     process_->setProgram(invocation.program);
     process_->setArguments(invocation.arguments);
 #if defined(Q_OS_WIN)
@@ -122,13 +136,21 @@ void ProviderVersionProbe::check(const QString& executable, Callback callback) {
             });
     connect(process_, &QProcess::errorOccurred, this, [this](QProcess::ProcessError error) {
         if (error == QProcess::FailedToStart)
-            finish({});
+            finish({}, process_->errorString());
     });
     timeout_->start();
     process_->start();
 }
 
-void ProviderVersionProbe::finish(const QString& output) {
+Runtime ProviderVersionProbe::unstartable(const QString& executable, const QString& message) const {
+    Runtime runtime = missing(policy_);
+    runtime.executable = executable;
+    runtime.message = message;
+    runtime.unstartable = true;
+    return runtime;
+}
+
+void ProviderVersionProbe::finish(const QString& output, const QString& startError) {
     timeout_->stop();
     if (process_ != nullptr) {
         process_->disconnect(this);
@@ -138,9 +160,13 @@ void ProviderVersionProbe::finish(const QString& output) {
     if (observer_ != nullptr && !output.isEmpty())
         observer_(probing_, output.section(QLatin1Char('\n'), 0, 0));
     // A vanished executable is missing, not an unreadable version; the launch reports it.
-    cachedRuntime_ = output.isEmpty() && !QFileInfo::exists(probing_)
-                         ? missing(policy_)
-                         : evaluate(policy_, probing_, output.section(QLatin1Char('\n'), 0, 0));
+    const bool exists = QFileInfo::exists(probing_);
+    if (output.isEmpty() && !exists)
+        cachedRuntime_ = missing(policy_);
+    else if (!startError.isEmpty())
+        cachedRuntime_ = unstartable(probing_, launchFailureMessage(policy_.name, startError));
+    else
+        cachedRuntime_ = evaluate(policy_, probing_, output.section(QLatin1Char('\n'), 0, 0));
     // A probe that could not run is retried at the next launch rather than cached.
     if (!output.isEmpty())
         cachedFingerprint_ = probingFingerprint_;

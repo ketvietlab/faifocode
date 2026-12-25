@@ -333,6 +333,8 @@ add_library(faifocode_desktop_shell STATIC
     src/app/MainWindow.cpp
     src/app/MainWindow.h
     src/app/MainWindowActions.cpp
+    src/app/SupportPage.cpp
+    src/app/SupportPage.h
     src/app/MainWindowStorage.cpp
     src/app/MainWindowAccount.cpp
     src/app/MainWindowCompact.cpp
@@ -420,6 +422,10 @@ add_library(faifocode_desktop_shell STATIC
     src/runners/RunnersRequester.h
     src/runners/SettingsRunnersPage.cpp
     src/runners/SettingsRunnersPage.h
+    src/app/AgentInstallPanel.cpp
+    src/app/AgentInstallPanel.h
+    src/app/CommandBlock.cpp
+    src/app/CommandBlock.h
     src/app/ProviderSetupCard.cpp
     src/app/ProviderSetupCard.h
     src/app/SettingsProvidersPage.cpp

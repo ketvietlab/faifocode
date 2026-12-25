@@ -71,12 +71,16 @@ class AgentWorkspaceViewTest final : public QObject {
     void capacityErrorOffersAnotherModel();
     void silentProviderReadsAsTheMocksError();
     void providerSetupHoldsTheMessageUntilTheProviderWorks();
+    void aRetiredProviderKeepsTheMessageAndIsNoChoice();
     void aHeldMessageGoesWithItsDraft();
     void providerSetupClosesTheTurnTheProviderEnded();
     void claudeSignOutGuidesWithoutHoldingTheMessage();
     void modelPickerOpensTheProviderSetupGuide();
     void aNewConversationStartsOnAProviderTheMachineHas();
     void aProviderWithoutAModelShowsItsDefault();
+    void theGrokGuideNamesItsVendorsTerms();
+    void theLimitGuideNamesTwoAgents();
+    void anOlderEnginesRetiredModelsAreLeftOut();
     void everySetupStateRendersInBothThemesAndZooms();
     void trimmedTurnOpensStorageSettings();
     void compactionReadsAsAnEventLine();

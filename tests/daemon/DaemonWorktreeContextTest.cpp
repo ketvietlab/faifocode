@@ -13,6 +13,7 @@
 #include "storage/LocalJournal.h"
 #include "teams/Team.h"
 
+#include "RetiredProviders.h"
 #include <QCryptographicHash>
 #include <QDir>
 #include <QFile>
@@ -91,6 +92,10 @@ struct Fixture {
 class DaemonWorktreeContextTest final : public QObject {
     Q_OBJECT
   private slots:
+    void initTestCase() {
+        // Cursor is retired; this covers the code that stays.
+        faifocode::retired_providers::list().clear();
+    }
     void newConversationSnapshotsRepositoryIdentity_data() {
         QTest::addColumn<QString>("kind");
         for (const auto* kind : {"linked-worktree", "no-repository", "repository"})

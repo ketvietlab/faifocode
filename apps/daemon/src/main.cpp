@@ -2,6 +2,7 @@
 #include "cloud/CloudControlClient.h"
 #include "cloud/OpenSslProvider.h"
 #include "platform/ProcessTree.h"
+#include "providers/ProgramLaunch.h"
 #include "providers/updates/AgentUpdatePlan.h"
 #include "service/DaemonApplication.h"
 #include "service/DaemonService.h"
@@ -30,6 +31,8 @@
 using namespace faifocode::daemon;
 
 int main(int argc, char* argv[]) {
+    // Before anything starts a process: a broken CLI file must fail, not wait on a dialog.
+    faifocode::daemon::returnLaunchFailuresToCaller();
 #if defined(Q_OS_UNIX)
     // Everything the daemon creates (journal, SQLite WAL/SHM, token, credentials, attachment
     // staging) holds transcripts or secrets. Owner-only from creation, not chmod afterwards.
@@ -62,6 +65,8 @@ int main(int argc, char* argv[]) {
          {QStringLiteral("claude"), QStringLiteral("Claude Agent SDK sidecar path."),
           QStringLiteral("path")},
          {QStringLiteral("cursor"), QStringLiteral("Cursor CLI (`agent`) executable path."),
+          QStringLiteral("path")},
+         {QStringLiteral("grok"), QStringLiteral("Grok Build CLI executable path."),
           QStringLiteral("path")},
          {QStringLiteral("copilot"), QStringLiteral("GitHub Copilot CLI executable path."),
           QStringLiteral("path")},
@@ -132,6 +137,9 @@ int main(int argc, char* argv[]) {
     }
     if (parser.isSet(QStringLiteral("cursor"))) {
         configuration.cursorExecutable = parser.value(QStringLiteral("cursor"));
+    }
+    if (parser.isSet(QStringLiteral("grok"))) {
+        configuration.grokExecutable = parser.value(QStringLiteral("grok"));
     }
     if (parser.isSet(QStringLiteral("copilot"))) {
         configuration.copilotExecutable = parser.value(QStringLiteral("copilot"));

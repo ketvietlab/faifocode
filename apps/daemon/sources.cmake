@@ -19,6 +19,7 @@ set(FAIFOCODE_DAEMON_CORE_SOURCES
     src/service/DaemonApplication.h
     src/service/UnixSignals.cpp
     src/service/WindowsShutdown.cpp
+    src/platform/ChildProcessJobs.cpp
     src/platform/ProcessTree.cpp
     src/providers/WindowsScriptLaunch.cpp
     src/providers/WindowsScriptLaunch.h
@@ -183,11 +184,23 @@ set(FAIFOCODE_DAEMON_CORE_SOURCES
     src/ipc/LocalIpcServer.h
     src/ipc/RequestArrivals.cpp
     src/ipc/RequestArrivals.h
+    src/ipc/SentClock.cpp
+    src/ipc/SentClock.h
     src/protocol/DaemonProtocol.cpp
     src/protocol/DaemonProtocol.h
     src/protocol/ScheduleProtocol.cpp
     src/protocol/ScheduleProtocol.h
     src/providers/ProviderAdapter.h
+    src/providers/ProgramLaunch.cpp
+    src/providers/ProgramLaunch.h
+    src/providers/CliDiscovery.cpp
+    src/providers/CliDiscovery.h
+    src/providers/GrokAdapter.cpp
+    src/providers/GrokAdapter.h
+    src/providers/GrokCatalog.cpp
+    src/providers/GrokCatalog.h
+    src/providers/GrokCli.cpp
+    src/providers/GrokCli.h
     src/providers/CopilotCli.cpp
     src/providers/CopilotCli.h
     src/providers/ProviderResponseEnvelope.h

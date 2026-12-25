@@ -101,12 +101,14 @@ inline QList<QJsonArray> heartbeatBatchesWithinLimit(const QList<QJsonArray>& ba
 
 /// Sessions a heartbeat reply says the relay would not take, such as ones another enrollment
 /// of this Mac still owns. An older relay that omits the list refuses nothing.
-inline QSet<QString> heartbeatRefusedSessions(const QJsonValue& reply) {
+/// With `code`, only those refused for that reason.
+inline QSet<QString> heartbeatRefusedSessions(const QJsonValue& reply, const QString& code = {}) {
     QSet<QString> refused;
     for (const QJsonValue& value :
          reply.toObject().value(QStringLiteral("rejectedSessions")).toArray()) {
         const QString id = value.toObject().value(QStringLiteral("sessionId")).toString();
-        if (!id.isEmpty())
+        if (!id.isEmpty() &&
+            (code.isEmpty() || value.toObject().value(QStringLiteral("code")) == code))
             refused.insert(id);
     }
     return refused;

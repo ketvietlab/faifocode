@@ -159,8 +159,11 @@ void AcpAdapter::consumeLine(const QByteArray& line) {
         emit requestReceived(object.value(QStringLiteral("id")), method, params);
         return;
     }
-    if (!object.contains(QStringLiteral("id")))
+    if (!object.contains(QStringLiteral("id"))) {
+        if (!method.isEmpty())
+            handleExtensionNotification(method, object.value(QStringLiteral("params")).toObject());
         return;
+    }
     const auto responseId = providerResponseId(object.value(QStringLiteral("id")));
     if (!responseId)
         return;
