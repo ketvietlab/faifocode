@@ -139,7 +139,7 @@ void AcpAdapter::ensureAcpSession(const QString& faifocodeSessionId, const QStri
                          else
                              bindNew({}, error);
                      };
-                     if (error.isEmpty() || !recoverNewSession(again))
+                     if (error.isEmpty() || !recoverSession(again))
                          bindNew(result, error);
                  });
     };
@@ -153,28 +153,37 @@ void AcpAdapter::ensureAcpSession(const QString& faifocodeSessionId, const QStri
     }
     // An agent without loadSession starts a new ACP session; the journal keeps the transcript.
     if (!existing.isEmpty() && supports(compat::capability::threadResume)) {
-        sendCall(QStringLiteral("session/load"),
-                 {{QStringLiteral("sessionId"), existing},
-                  {QStringLiteral("cwd"), cwd},
-                  {QStringLiteral("mcpServers"), servers}},
-                 [this, faifocodeSessionId, existing, bind, newSession](QJsonObject result,
-                                                                        const QString& error) {
-                     if (cancelledPreparations_.contains(faifocodeSessionId)) {
-                         bind({}, {});
-                         return;
-                     }
-                     if (error.isEmpty()) {
-                         // ACP load succeeds with an empty object; the requested ID survives.
-                         result.insert(QStringLiteral("sessionId"), existing);
-                         bind(result, {});
-                         return;
-                     }
-                     if (requireSessionLoad_) {
-                         bind({},
-                              "mutation_refresh_unavailable: ACP history load failed: " + error);
-                         return;
-                     }
-                     newSession();
+        const QJsonObject params{{QStringLiteral("sessionId"), existing},
+                                 {QStringLiteral("cwd"), cwd},
+                                 {QStringLiteral("mcpServers"), servers}};
+        const auto loaded = [this, faifocodeSessionId, existing, bind,
+                             newSession](QJsonObject result, const QString& error) {
+            if (cancelledPreparations_.contains(faifocodeSessionId)) {
+                bind({}, {});
+                return;
+            }
+            if (error.isEmpty()) {
+                // ACP load succeeds with an empty object; the requested ID survives.
+                result.insert(QStringLiteral("sessionId"), existing);
+                bind(result, {});
+                return;
+            }
+            if (requireSessionLoad_) {
+                bind({}, "mutation_refresh_unavailable: ACP history load failed: " + error);
+                return;
+            }
+            newSession();
+        };
+        sendCall(QStringLiteral("session/load"), params,
+                 [this, params, loaded](const QJsonObject& result, const QString& error) {
+                     const auto again = [this, params, loaded, error](const bool retry) {
+                         if (retry)
+                             sendCall(QStringLiteral("session/load"), params, loaded);
+                         else
+                             loaded({}, error);
+                     };
+                     if (error.isEmpty() || !recoverSession(again))
+                         loaded(result, error);
                  });
         return;
     }

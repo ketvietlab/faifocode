@@ -38,7 +38,6 @@ struct ProcessInvocation final {
 [[nodiscard]] QString loginCommand(const QString& executable, bool remote);
 [[nodiscard]] QString missingExecutableMessage();
 [[nodiscard]] QString notAuthenticatedMessage();
-[[nodiscard]] QString noVersionMessage(const QString& executable);
 // Provider output is untrusted; drop anything shaped like an xAI key or token.
 [[nodiscard]] QString safeExplanation(QString text);
 

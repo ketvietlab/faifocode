@@ -20,7 +20,8 @@ class GrokAdapter final : public AcpAdapter {
 
     QString name() const override { return QStringLiteral("grok"); }
     QString executable() const override { return executable_.path(); }
-    void rediscoverExecutable() override { executable_.rediscoverNow(); }
+    // Check again: the user may have installed, updated or signed in since.
+    void rediscoverExecutable() override;
     QString missingMessage() const override;
     bool isAvailable() const override { return !executable().isEmpty(); }
     bool supports(const QString& capability) const override;
@@ -46,7 +47,7 @@ class GrokAdapter final : public AcpAdapter {
         return permissionBySession_.value(sessionId) == QStringLiteral("danger-full-access");
     }
     QString initializationError(const QJsonObject& result) const override;
-    bool recoverNewSession(std::function<void(bool retry)> done) override;
+    bool recoverSession(std::function<void(bool retry)> done) override;
     QString responseError(const QJsonObject& error) override;
     QString processFailure(const QString& fallback, std::optional<int> exitCode) override;
     QString sessionError(const QString& error) const override;
@@ -61,6 +62,7 @@ class GrokAdapter final : public AcpAdapter {
 
   private:
     void listModels(Callback done);
+    void setSignInRefused(bool refused);
 
     ProviderExecutable executable_;
     compat::ProviderVersionProbe* versionProbe_;
@@ -68,8 +70,11 @@ class GrokAdapter final : public AcpAdapter {
     QHash<QString, QString> effortBySession_;
     // From this process's initialize: how Grok Build would sign in.
     mutable QString authMethod_;
-    // The last request was refused for want of a sign-in.
+    // The last request was refused for want of a sign-in. A session worker reports it to the
+    // adapter that owns it; only a completed turn, `authenticate` or Check again takes it back.
     bool authenticationRefused_{false};
+    // A process from before Check again may still hold the refused sign-in.
+    bool restartBeforeNextTurn_{false};
 };
 
 } // namespace faifocode::daemon

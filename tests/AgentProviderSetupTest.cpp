@@ -10,7 +10,9 @@
 #include "RetiredProviders.h"
 
 #include <QJsonArray>
+#include <QJsonDocument>
 #include <QQuickView>
+#include <QRegularExpression>
 #include <QScopeGuard>
 #include <QSignalSpy>
 #include <QtTest>
@@ -474,6 +476,20 @@ void AgentWorkspaceViewTest::aProviderWithoutAModelShowsItsDefault() {
     view.setConversationConfiguration({{"model", ""}, {"provider", "cursor"}});
     QTRY_COMPARE(root->property("selectedProvider").toString(), QStringLiteral("cursor"));
     QCOMPARE(root->property("selectedModel").toString(), QString());
+}
+
+// A used-up limit offers two other agents, never the same one twice.
+void AgentWorkspaceViewTest::theLimitGuideNamesTwoAgents() {
+    for (const auto* provider : {"codex", "claude", "cursor", "copilot", "antigravity", "grok"}) {
+        const auto guide = faifocode::provider_setup::guide(
+            QJsonObject{{"provider", provider}}, {{"code", "limit_reached"}, {"message", "limit"}});
+        const auto text =
+            QString::fromUtf8(QJsonDocument::fromVariant(guide).toJson(QJsonDocument::Compact));
+        const auto named =
+            QRegularExpression("new conversation with (.+?) or (.+?)\\.").match(text);
+        QVERIFY2(named.hasMatch(), qPrintable(text));
+        QVERIFY2(named.captured(1) != named.captured(2), qPrintable(text));
+    }
 }
 
 // #170 acceptance: every #169 state (the mock's `setup-*` fixtures) in light and dark, at

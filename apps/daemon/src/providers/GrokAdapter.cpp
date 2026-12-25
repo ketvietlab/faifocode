@@ -25,7 +25,15 @@ GrokAdapter::GrokAdapter(const QString& executable, QObject* parent)
                                                               invocation.arguments};
           },
           this)),
-      probe_(new GrokProbe(this)) {}
+      probe_(new GrokProbe(this)) {
+    // A turn that worked proves the sign-in; a probe cannot tell an expired token from a good one.
+    connect(this, &ProviderAdapter::canonicalEvent, this,
+            [this](const QString&, const QString& type, const QJsonObject& payload) {
+                if (type == QStringLiteral("turn.completed") &&
+                    payload.value(QStringLiteral("status")) == QStringLiteral("completed"))
+                    authenticationRefused_ = false;
+            });
+}
 
 GrokAdapter::~GrokAdapter() {
     pending_.clear();
@@ -42,6 +50,18 @@ QString GrokAdapter::missingMessage() const {
     return found.error.isEmpty() ? grok_cli::missingExecutableMessage() : found.error;
 }
 
+void GrokAdapter::rediscoverExecutable() {
+    executable_.rediscoverNow();
+    probe_->invalidate();
+    restartBeforeNextTurn_ = restartBeforeNextTurn_ || authenticationRefused_;
+    authenticationRefused_ = false;
+}
+
+void GrokAdapter::setSignInRefused(const bool refused) {
+    authenticationRefused_ = refused;
+    static_cast<GrokAdapter*>(guidanceOwner_)->authenticationRefused_ = refused;
+}
+
 bool GrokAdapter::supports(const QString& capability) const {
     if (narrowing_.removed(capability))
         return false;
@@ -54,19 +74,14 @@ void GrokAdapter::runtimeStatus(std::function<void(const compat::Runtime&)> done
     versionProbe_->check(executable(), [this, done = std::move(done)](compat::Runtime runtime) {
         if (runtime.status == compat::SupportStatus::Missing && !runtime.foreign)
             runtime.message = missingMessage();
-        else if (!runtime.blocksLaunch() && runtime.version.isEmpty())
-            runtime.message = grok_cli::noVersionMessage(runtime.executable);
         runtime = narrowing_.apply(runtime);
         // Only a program that proved to be Grok Build is run as an agent.
-        if (runtime.blocksLaunch() || runtime.version.isEmpty()) {
+        if (runtime.blocksLaunch()) {
             done(runtime);
             return;
         }
-        probe_->get(runtime.executable, [this, done, runtime](const grok_catalog::Agent& agent) {
-            if (agent.answered && !agent.authMethod.isEmpty())
-                authenticationRefused_ = false;
-            done(runtime);
-        });
+        probe_->get(runtime.executable,
+                    [done, runtime](const grok_catalog::Agent&) { done(runtime); });
     });
 }
 
@@ -87,8 +102,9 @@ QString GrokAdapter::signInAccount() const {
 void GrokAdapter::listModels(Callback done) {
     versionProbe_->check(executable(), [this, done = std::move(done)](
                                            const compat::Runtime& runtime) mutable {
-        if (runtime.blocksLaunch() || runtime.version.isEmpty()) {
-            done({{QStringLiteral("data"), grok_catalog::fallbackModels()}}, {});
+        // No models: nothing offers an agent that cannot start.
+        if (runtime.blocksLaunch()) {
+            done({{QStringLiteral("data"), QJsonArray()}}, {});
             return;
         }
         probe_->get(runtime.executable, [done = std::move(done)](const grok_catalog::Agent& agent) {
@@ -121,9 +137,10 @@ void GrokAdapter::call(const QString& method, const QJsonObject& params, Callbac
         effortBySession_.insert(params.value(QStringLiteral("sessionId")).toString(),
                                 params.value(QStringLiteral("effort")).toString());
         // A process from before a sign-in would keep refusing.
-        if (authenticationRefused_ && turns_.isEmpty()) {
+        if ((authenticationRefused_ || restartBeforeNextTurn_) && turns_.isEmpty()) {
             stop();
             authenticationRefused_ = false;
+            restartBeforeNextTurn_ = false;
         }
     }
     AcpAdapter::call(method, params, std::move(done), std::move(beforeDispatch));
@@ -154,8 +171,6 @@ void GrokAdapter::checkLaunch(std::function<void(const QString&)> done) {
                 done(missingMessage());
             else if (runtime.blocksLaunch())
                 done(runtime.message);
-            else if (runtime.version.isEmpty())
-                done(grok_cli::noVersionMessage(path));
             else
                 done(grok_cli::processInvocation(path, grok_cli::agentArguments()).error);
         });
@@ -170,14 +185,14 @@ QString GrokAdapter::initializationError(const QJsonObject& result) const {
     return {};
 }
 
-bool GrokAdapter::recoverNewSession(std::function<void(bool retry)> done) {
+bool GrokAdapter::recoverSession(std::function<void(bool retry)> done) {
     // The vendor documents `authenticate` with the default method for a cached sign-in.
     if (!authenticationRefused_ || authMethod_.isEmpty())
         return false;
-    authenticationRefused_ = false;
+    setSignInRefused(false);
     sendCall(QStringLiteral("authenticate"), {{QStringLiteral("methodId"), authMethod_}},
              [this, done = std::move(done)](const QJsonObject&, const QString& error) {
-                 authenticationRefused_ = !error.isEmpty();
+                 setSignInRefused(!error.isEmpty());
                  done(error.isEmpty());
              });
     return true;
@@ -188,7 +203,7 @@ QString GrokAdapter::responseError(const QJsonObject& error) {
     const QJsonValue data = error.value(QStringLiteral("data"));
     if (code == authenticationRequired ||
         data.toObject().value(QStringLiteral("http_status")).toInt() == 401) {
-        authenticationRefused_ = true;
+        setSignInRefused(true);
         return grok_cli::notAuthenticatedMessage();
     }
     const QString detail = grok_cli::safeExplanation(

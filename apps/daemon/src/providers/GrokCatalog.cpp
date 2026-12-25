@@ -191,6 +191,7 @@ void GrokProbe::get(const QString& executable, Done done) {
     if (running_)
         return;
     running_ = true;
+    stale_ = false;
     executable_ = executable;
     agent_ = {};
     buffer_.clear();
@@ -216,6 +217,12 @@ void GrokProbe::get(const QString& executable, Done done) {
 }
 
 void GrokProbe::stop() { finish(); }
+
+void GrokProbe::invalidate() {
+    fresh_.setRemainingTime(0);
+    // A run already under way may have started before the change.
+    stale_ = running_;
+}
 
 void GrokProbe::drain() {
     if (!running_)
@@ -248,7 +255,7 @@ void GrokProbe::finish() {
     if (process_->state() != QProcess::NotRunning)
         killProcessTree(process_);
     // A probe that got no answer is run again on the next request.
-    fresh_.setRemainingTime(agent_.answered ? freshMs_ : 0);
+    fresh_.setRemainingTime(agent_.answered && !std::exchange(stale_, false) ? freshMs_ : 0);
     const auto waiters = std::exchange(waiters_, {});
     for (const auto& done : waiters)
         done(agent_);

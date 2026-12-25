@@ -82,8 +82,14 @@ QStringList versionArguments() {
 QString installCommand() { return compat::policy(QStringLiteral("grok")).updateCommandFor({}); }
 
 QString loginCommand(const QString& executable, const bool remote) {
-    const QString program = tool_locations::isScriptWrapper(executable) ? QStringLiteral("grok.cmd")
-                                                                        : QStringLiteral("grok");
+#if defined(Q_OS_WIN)
+    // The npm package's `grok.ps1` wins over `grok.cmd` in PowerShell and is blocked there, and
+    // npm is what installs it when it is missing.
+    const bool wrapper = !executable.endsWith(QStringLiteral(".exe"), Qt::CaseInsensitive);
+#else
+    const bool wrapper = tool_locations::isScriptWrapper(executable);
+#endif
+    const QString program = wrapper ? QStringLiteral("grok.cmd") : QStringLiteral("grok");
     return remote ? program + QStringLiteral(" login --device-auth")
                   : program + QStringLiteral(" login");
 }
@@ -100,12 +106,6 @@ QString notAuthenticatedMessage() {
         "Grok Build needs sign-in. On the machine running FaifoEngine run `grok login` (or "
         "`grok login --device-auth` over SSH), or set XAI_API_KEY in that FaifoEngine's "
         "environment, then retry.");
-}
-
-QString noVersionMessage(const QString& executable) {
-    return QStringLiteral("The program at %1 did not answer --version, so FaifoCode cannot tell "
-                          "that it is Grok Build and does not run it.")
-        .arg(executable);
 }
 
 QString safeExplanation(QString text) {

@@ -93,6 +93,7 @@ class GrokAdapterTest final : public QObject {
         QTest::newRow("unified") << "unified" << "supported" << "grok update";
         QTest::newRow("too old") << "old" << "outdated" << "@xai-official/grok@";
         QTest::newRow("another program") << "other-program" << "missing" << "@xai-official/grok@";
+        QTest::newRow("refuses the flags") << "refuses-flags" << "missing" << "@xai-official/grok@";
         QTest::newRow("newer than tested") << "newer" << "newer" << "@xai-official/grok@";
     }
     void reportsVersionStates() {
@@ -173,6 +174,68 @@ class GrokAdapterTest final : public QObject {
         QCOMPARE(first.value("efforts").toArray().first().toObject().value("id").toString(), "low");
         // The list comes from initialize alone: no session and no prompt.
         QVERIFY(received(log, "session/new").isEmpty());
+    }
+    void offersNoModelsWhenItCannotStart_data() {
+        QTest::addColumn<QString>("mode");
+        QTest::newRow("too old") << "old";
+        QTest::newRow("another program") << "other-program";
+        QTest::newRow("refuses the flags") << "refuses-flags";
+    }
+    void offersNoModelsWhenItCannotStart() {
+        QFETCH(QString, mode);
+        QTemporaryDir dir;
+        const auto path = dir.filePath("grok");
+        QVERIFY(writeFakeGrok(path, dir.filePath("log"), mode));
+        GrokAdapter adapter(path);
+        std::optional<QJsonArray> models;
+        adapter.call("model/list", {}, [&](const QJsonObject& result, const QString&) {
+            models = result.value("data").toArray();
+        });
+        QTRY_VERIFY_WITH_TIMEOUT(models.has_value(), 20000);
+        QVERIFY(models->isEmpty());
+    }
+    void checkAgainSeesASignInMadeSince() {
+        QTemporaryDir dir;
+        const auto path = dir.filePath("grok"), log = dir.filePath("log");
+        QVERIFY(writeFakeGrok(path, log, "signed-out"));
+        GrokAdapter adapter(path);
+        runtimeOf(adapter);
+        QCOMPARE(adapter.signInState(), "signed_out");
+        QVERIFY(writeFakeGrok(path, log));
+        adapter.rediscoverExecutable();
+        runtimeOf(adapter);
+        QCOMPARE(adapter.signInState(), "ready");
+    }
+    // Real turns run on a session worker, and an expired token still names a sign-in method.
+    void keepsARefusedSignInUntilATurnWorksOrCheckAgain_data() {
+        QTest::addColumn<bool>("checkAgain");
+        QTest::newRow("check again") << true;
+        QTest::newRow("a turn works") << false;
+    }
+    void keepsARefusedSignInUntilATurnWorksOrCheckAgain() {
+        QFETCH(bool, checkAgain);
+        QTemporaryDir dir;
+        const auto path = dir.filePath("grok"), log = dir.filePath("log");
+        QVERIFY(writeFakeGrok(path, log, "unauthorized"));
+        GrokAdapter adapter(path);
+        QSignalSpy events(&adapter, &ProviderAdapter::canonicalEvent);
+        auto input = params();
+        input.insert("managedTransportEpoch", "epoch-1");
+        start(adapter, input);
+        QTRY_COMPARE(status(events), "failed");
+        runtimeOf(adapter);
+        QCOMPARE(adapter.signInState(), "signed_out");
+        QVERIFY(writeFakeGrok(path, log));
+        if (checkAgain) {
+            adapter.rediscoverExecutable();
+        } else {
+            events.clear();
+            input.insert("managedTransportEpoch", "epoch-2");
+            start(adapter, input);
+            QTRY_COMPARE(status(events), "completed");
+        }
+        runtimeOf(adapter);
+        QCOMPARE(adapter.signInState(), "ready");
     }
     void startsStreamsAndCancels() {
         QTemporaryDir dir;
@@ -298,6 +361,29 @@ class GrokAdapterTest final : public QObject {
         QCOMPARE(received(log, "authenticate").size(), 1);
         QCOMPARE(received(log, "authenticate")[0].value("methodId").toString(), "cached_token");
         QCOMPARE(received(log, "session/new").size(), 2);
+    }
+    void signsInBeforeLoadingAPreviousSession_data() {
+        QTest::addColumn<QString>("epoch");
+        QTest::newRow("shared process") << "";
+        QTest::newRow("session worker") << "epoch-1";
+    }
+    void signsInBeforeLoadingAPreviousSession() {
+        QFETCH(QString, epoch);
+        QTemporaryDir dir;
+        const auto path = dir.filePath("grok"), log = dir.filePath("log");
+        QVERIFY(writeFakeGrok(path, log, "cached-token"));
+        GrokAdapter adapter(path);
+        QSignalSpy events(&adapter, &ProviderAdapter::canonicalEvent);
+        auto input = params();
+        input.insert("resume", "grok-session");
+        if (!epoch.isEmpty())
+            input.insert("managedTransportEpoch", epoch);
+        const auto turn = start(adapter, input);
+        QTRY_COMPARE(status(events), "completed");
+        QVERIFY2(turn->error.isEmpty(), qPrintable(turn->error));
+        QCOMPARE(received(log, "authenticate").size(), 1);
+        QCOMPARE(received(log, "session/load").size(), 2);
+        QVERIFY(received(log, "session/new").isEmpty());
     }
     void explainsFailures_data() {
         QTest::addColumn<QString>("mode");

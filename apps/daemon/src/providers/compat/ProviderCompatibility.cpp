@@ -207,13 +207,19 @@ Runtime evaluate(const Policy& policy, const QString& executable, const QString&
     runtime.minimum = policy.minimum.toString();
     runtime.newestTested = policy.newestTested.toString();
     runtime.updateCommand = policy.updateCommandFor(executable);
-    if (!policy.identityPattern.isEmpty() && !versionOutput.isEmpty() &&
+    // No answer to --version proves nothing either: another program may refuse the flags.
+    if (!policy.identityPattern.isEmpty() &&
         !QRegularExpression(policy.identityPattern).match(versionOutput).hasMatch()) {
         runtime.foreign = true;
         runtime.status = SupportStatus::Missing;
-        runtime.message = QStringLiteral("The program at %1 is not %2. Install %2, or point "
-                                         "FaifoEngine at the right program.")
-                              .arg(executable, policy.name);
+        runtime.message =
+            (versionOutput.isEmpty()
+                 ? QStringLiteral("The program at %1 did not answer --version, so FaifoCode cannot "
+                                  "tell that it is %2 and does not run it. Install %2, or point "
+                                  "FaifoEngine at the right program.")
+                 : QStringLiteral("The program at %1 is not %2. Install %2, or point FaifoEngine "
+                                  "at the right program."))
+                .arg(executable, policy.name);
         return runtime;
     }
     if (!policy.updateMarker.isEmpty() && versionOutput.contains(policy.updateMarker))

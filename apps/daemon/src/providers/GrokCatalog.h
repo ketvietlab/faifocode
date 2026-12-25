@@ -46,6 +46,8 @@ class GrokProbe final : public QObject {
     ~GrokProbe() override;
     void get(const QString& executable, Done done);
     void stop();
+    // The next get() asks Grok Build again.
+    void invalidate();
     // The last answer, for callers that cannot wait.
     [[nodiscard]] const grok_catalog::Agent& last() const { return agent_; }
 
@@ -63,5 +65,6 @@ class GrokProbe final : public QObject {
     QList<Done> waiters_;
     int freshMs_;
     bool running_{false};
+    bool stale_{false};
 };
 } // namespace faifocode::daemon

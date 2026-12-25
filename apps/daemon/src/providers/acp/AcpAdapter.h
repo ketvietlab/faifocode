@@ -97,7 +97,7 @@ class AcpAdapter : public ProviderAdapter {
     virtual void handleExtensionNotification(const QString&, const QJsonObject&) {}
     // session/new failed. Return true to repair the cause once (sign in with the advertised
     // method) and report through `done` whether to send it again.
-    virtual bool recoverNewSession(std::function<void(bool retry)>) { return false; }
+    virtual bool recoverSession(std::function<void(bool retry)>) { return false; }
     struct QueuedCall final {
         QString method;
         QJsonObject params;

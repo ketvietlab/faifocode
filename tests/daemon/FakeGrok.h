@@ -25,6 +25,7 @@ def record(obj):
         output.write(json.dumps(obj) + '\n')
 
 if '--version' in sys.argv:
+    if mode == 'refuses-flags': sys.exit(2)
     if mode == 'other-program': print('grok is a pattern matcher 2.1')
     elif mode == 'old': print('grok 1.0.100 (abc1234)')
     elif mode == 'newer': print('grok 1.0.130 (abc1234)')
@@ -102,7 +103,9 @@ for line in sys.stdin:
             error(id, -32000, 'Authentication required')
         else: reply(id, {'sessionId':'grok-session','configOptions':options(model, effort)})
     elif method == 'session/load':
-        reply(id, {'configOptions':options(model, effort)})
+        if mode == 'cached-token' and not os.path.exists(log_path + '.authenticated'):
+            error(id, -32000, 'Authentication required')
+        else: reply(id, {'configOptions':options(model, effort)})
     elif method == 'session/set_config_option':
         if params['configId'] == 'model': model = params['value']
         else: effort = params['value']
