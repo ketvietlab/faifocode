@@ -3,7 +3,6 @@
 #include "providers/AntigravityAdapter.h"
 #include "providers/CursorAdapter.h"
 #if defined(Q_OS_WIN)
-#include "ToolLocations.h"
 #endif
 
 #include <QDateTime>
@@ -234,11 +233,10 @@ QJsonObject ProviderReadiness::commands(const compat::Runtime& runtime) {
     } else if (runtime.provider == QLatin1String(copilot)) {
         insert("install_command", compat::policy(runtime.provider).installCommandForHost());
         insert("update_command", runtime.updateCommand);
-        // WinGet installs a program the guide's own `copilot login` runs; only an npm install
-        // needs another name on Windows.
+        // Elsewhere the guide's own `copilot login` is right.
 #if defined(Q_OS_WIN)
-        if (tool_locations::isScriptWrapper(runtime.executable))
-            insert("login_command", QStringLiteral("copilot.cmd login"));
+        insert("login_command",
+               windowsCli(QStringLiteral("copilot"), runtime.executable) + QStringLiteral(" login"));
 #endif
     }
     return json;

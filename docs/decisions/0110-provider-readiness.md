@@ -207,7 +207,8 @@ terminal or found by FaifoEngine (owner report, Codex through npm).
     `$env:OPENAI_API_KEY | codex.cmd login --with-api-key`),
     `npm.cmd install -g @openai/codex@latest`;
   - Cursor: `agent.cmd login`, `agent.cmd update`;
-  - Copilot, when installed through npm: `copilot.cmd login`.
+  - Copilot: `copilot.cmd login`, also while nothing is installed yet (the offered install is
+    npm's); a real `copilot.exe` keeps `copilot login`.
   A real `.exe` keeps the bare name.
 - **Antigravity** on Windows installs with
   `irm https://antigravity.google/cli/install.ps1 | iex`
