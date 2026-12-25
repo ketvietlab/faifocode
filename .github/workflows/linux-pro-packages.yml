@@ -6,6 +6,10 @@ on:
         description: Native architecture
         type: string
         required: true
+      compile-only:
+        description: Store the compiler objects and stop
+        type: boolean
+        default: false
 permissions:
   contents: read
   actions: read
@@ -55,12 +59,14 @@ jobs:
           include-hidden-files: true
           retention-days: 14
       - name: Verify engineering artifact checksums
+        if: ${{ !inputs.compile-only }}
         run: |
           cd "$RUNNER_TEMP/faifocode-pro-build/desktop/linux-packages"
           sha256sum -c SHA256SUMS
           cat SHA256SUMS
       # Only the records of the packages: the packages themselves stay on this runner.
       - name: Retain SBOMs, metadata and checksums
+        if: ${{ !inputs.compile-only }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: linux-pro-records-${{ inputs.architecture }}
@@ -75,8 +81,10 @@ jobs:
       # The records of a successful assembly stay even when the later smoke fails.
       # Only a green job proves runtime acceptance.
       - name: Clean runtime image
+        if: ${{ !inputs.compile-only }}
         run: docker build -f packaging/linux/Dockerfile.desktop-smoke -t faifocode-pro-smoke .
       - name: Smoke both formats without network or SDK
+        if: ${{ !inputs.compile-only }}
         run: |
           for artifact in "$RUNNER_TEMP/faifocode-pro-build/desktop/linux-packages/"*.{AppImage,deb}; do
             docker run --rm --network=none -v "$(dirname "$artifact"):/artifacts:ro" \
@@ -88,6 +96,7 @@ jobs:
   # smoke test stands when a library has a new vulnerability, and it can be run again alone.
   scan-sbom:
     needs: package
+    if: ${{ !inputs.compile-only }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:

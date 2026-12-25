@@ -20,10 +20,16 @@ on:
     paths-ignore:
       - "**/*.md"
   workflow_dispatch:
+    inputs:
+      # compiler-cache.yml starts this for integration every night.
+      compile-only:
+        description: Compile and store the compiler objects, without running tests
+        type: boolean
+        default: false
 
 # A newer commit on the same branch or PR makes the running build obsolete.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}${{ inputs.compile-only && '-compile' || '' }}
   cancel-in-progress: true
 
 jobs:
@@ -35,6 +41,7 @@ jobs:
     uses: ./.github/workflows/linux-pro-packages.yml
     with:
       architecture: ${{ matrix.architecture }}
+      compile-only: ${{ inputs.compile-only == true }}
 
   # Three shards, each building the product and only its own test executables
   # (tools/ci/shard_tests.py): one runner needs longer than the limit when the
@@ -97,23 +104,25 @@ jobs:
           include-hidden-files: true
           retention-days: 14
       - name: Test without a display or provider quota
+        if: ${{ !inputs.compile-only }}
         run: |
           regex="$(python3 -I tools/ci/shard_tests.py plan --test-dir build/daemon \
             --shards "$SHARDS" --index "$SHARD")"
           ctest --test-dir build/daemon --output-on-failure --parallel 2 -R "$regex"
       - name: Stage complete runtime and inspect build information
-        if: matrix.shard == 1
+        if: ${{ matrix.shard == 1 && !inputs.compile-only }}
         run: |
           cmake --install build/daemon --prefix "$RUNNER_TEMP/faifoengine"
           env -u LD_LIBRARY_PATH "$RUNNER_TEMP/faifoengine/bin/faifoengine" --check-runtime
           "$RUNNER_TEMP/faifoengine/bin/faifoengine" --build-info
           cpack --config build/daemon/CPackConfig.cmake -B build/packages
       - name: Verify installed daemon and CLI in a clean Ubuntu runtime
-        if: matrix.shard == 1
+        if: ${{ matrix.shard == 1 && !inputs.compile-only }}
         run: |
           docker build -f packaging/linux/Dockerfile.runtime-test -t faifoengine-runtime-test packaging/linux
           docker run --rm -v "$RUNNER_TEMP/faifoengine:/runtime:ro" faifoengine-runtime-test
   browser:
+    if: ${{ !inputs.compile-only }}
     runs-on: ubuntu-latest
     # `playwright install --with-deps` once hung in apt for the 6-hour default.
     timeout-minutes: 15
@@ -157,6 +166,7 @@ jobs:
   lite-linux:
     uses: ./.github/workflows/os-suite.yml
     with:
+      compile-only: ${{ inputs.compile-only == true }}
       suite: lite
       build-runner: ubuntu-22.04
       test-runners: '["ubuntu-22.04", "ubuntu-24.04"]'
@@ -168,6 +178,7 @@ jobs:
   lite-macos:
     uses: ./.github/workflows/os-suite.yml
     with:
+      compile-only: ${{ inputs.compile-only == true }}
       suite: lite
       build-runner: macos-15
       test-runners: '["macos-15", "macos-26"]'
@@ -179,6 +190,7 @@ jobs:
   lite-windows:
     uses: ./.github/workflows/os-suite.yml
     with:
+      compile-only: ${{ inputs.compile-only == true }}
       suite: lite
       build-runner: windows-2022
       test-runners: '["windows-2022", "windows-2025"]'
@@ -190,6 +202,7 @@ jobs:
   pro-macos:
     uses: ./.github/workflows/os-suite.yml
     with:
+      compile-only: ${{ inputs.compile-only == true }}
       suite: pro
       build-runner: macos-15
       test-runners: '["macos-15", "macos-26"]'
@@ -210,6 +223,7 @@ jobs:
   pro-windows:
     uses: ./.github/workflows/os-suite.yml
     with:
+      compile-only: ${{ inputs.compile-only == true }}
       suite: pro
       build-runner: windows-2022
       test-runners: '["windows-2022", "windows-2025"]'
@@ -232,6 +246,7 @@ jobs:
   # The build trees are only for the test jobs. They go once every suite has passed; after a
   # failed or cancelled job they stay, so that job can run again, until they expire.
   remove-build-trees:
+    if: ${{ !inputs.compile-only }}
     needs: [lite-linux, lite-macos, lite-windows, pro-macos, pro-windows]
     runs-on: ubuntu-24.04
     timeout-minutes: 5

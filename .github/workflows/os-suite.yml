@@ -66,6 +66,11 @@ on:
         required: false
         type: number
         default: 1
+      compile-only:
+        description: "Store the compiler objects and stop: no build tree, no tests"
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -231,6 +236,7 @@ jobs:
       # The test runners check this before running anything: CTest files hold
       # absolute paths to the checkout, Qt and Node.
       - name: Record the paths the build tree depends on
+        if: ${{ !inputs.compile-only }}
         shell: bash
         env:
           QT_PATH: ${{ env.QT_ROOT_DIR }}
@@ -244,6 +250,7 @@ jobs:
 
       # Object files and static/import libraries are only needed to link.
       - name: Pack the build tree
+        if: ${{ !inputs.compile-only }}
         shell: bash
         run: >-
           tar -cf build-tree.tar
@@ -251,6 +258,7 @@ jobs:
           build
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: ${{ !inputs.compile-only }}
         with:
           name: build-${{ inputs.suite }}-${{ runner.os }}
           path: build-tree.tar
@@ -259,6 +267,7 @@ jobs:
 
   test:
     needs: build
+    if: ${{ !inputs.compile-only }}
     strategy:
       fail-fast: false
       matrix:
@@ -397,7 +406,7 @@ jobs:
   # One result for the whole matrix, whatever the shard count.
   tests-passed:
     needs: test
-    if: always()
+    if: ${{ always() && !inputs.compile-only }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

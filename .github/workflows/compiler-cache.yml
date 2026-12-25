@@ -1,0 +1,19 @@
+name: compiler-cache
+
+# Compiles integration every night so that every branch finds recent compiler objects
+# (tools/ci/compiler_cache.sh). GitHub runs schedules on the default branch only, so this
+# starts build.yml on integration.
+on:
+  schedule:
+    - cron: "17 18 * * *"
+permissions:
+  actions: write
+jobs:
+  start:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Start the compile-only build of integration
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run build.yml --repo "$GITHUB_REPOSITORY" --ref integration -f compile-only=true
