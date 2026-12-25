@@ -176,9 +176,10 @@ class RetiredProviderTest final : public QObject {
         const QJsonObject read = engine.command("team.get", {{"team_id", engine.teamId}});
         QVERIFY2(read.value("ok").toBool(), qPrintable(text(read)));
         QVERIFY2(text(read).contains("cursor"), qPrintable(text(read)));
-        const QJsonObject added = engine.command(
-            "team.member.add",
-            {{"team_id", engine.teamId}, {"role", "developer"}, {"provider", "cursor"}});
+        const QJsonObject added = engine.command("team.member.add", {{"team_id", engine.teamId},
+                                                                     {"role", "developer"},
+                                                                     {"name", "Nine"},
+                                                                     {"provider", "cursor"}});
         QCOMPARE(added.value("error_code").toString(), retired::errorCode());
         QCOMPARE(engine.fixture.journal->sessions().size(), sessions);
     }
