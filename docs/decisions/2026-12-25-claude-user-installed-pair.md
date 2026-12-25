@@ -1,8 +1,8 @@
 # Claude runs from a pair the user installs
 
 Status: accepted (way A, 2026-12-25) and implemented in FaifoEngine and the sidecar. The
-packages still carry Claude; leaving it out of them is a separate change, and until then a
-package behaves as before. The card that shows the states and commands is the app's.
+packages leave Claude out ([below](#leaving-claude-out-of-the-packages)). The card that shows
+the states and commands is the app's.
 
 Replaces the Claude part of [agent tool downloads](2026-12-25-agent-tool-downloads.md). Amends
 [0003](0003-desktop-bundle-and-daemon-upgrade.md) and
@@ -256,6 +256,44 @@ Not covered by a test, because they happen in the user's shell or npm: `CLAUDE_C
 set in only one environment, the sign-in on a machine without a browser, the command under
 Node older than 18.14, and the second package old npm adds on Linux (FaifoEngine takes the
 one of its own libc and ignores the other).
+
+## Leaving Claude out of the packages
+
+A package carries FaifoCode's sidecar files and nothing of the vendor's: no Claude Agent SDK,
+no Claude Code, none of the packages npm installs with them, and no vendor ACP adapter.
+
+**One switch.** The CMake option `FAIFOCODE_BUNDLE_CLAUDE` is `OFF` by default, so a build
+configured without any flag is the public one. `ON` stages the SDK and CLI as before; it is for
+development builds during the change-over. `FAIFOCODE_CLAUDE_SIDECAR_DIR`, a tree staged in
+advance, needs `ON`. With `OFF`, `package-sidecar.mjs --without-sdk` writes the sidecar files
+and a `runtime.json` naming no SDK, without running npm.
+
+**One definition of "Claude is in this tree"**, `packaging/CheckNoClaude.cmake`, used by every
+step that writes something to hand out. The switch does not turn these off:
+
+| Step | Stops when the tree holds Claude |
+|---|---|
+| CPack (daemon archives, desktop DMG, ZIP, TGZ) | before the package is written |
+| Windows `VerifyStagedTree.cmake`, so also the MSIX | always, unless run with `-DALLOW_BUNDLED_CLAUDE=ON` for a development tree; the MSIX never passes it |
+| Linux `build-packages.py` | while checking the installed prefix |
+| macOS `sign-notarize-dmg.sh` | when it notarizes (`--skip-notarize`, for a local install, does not check) |
+| macOS `publish-update.sh` | in release mode |
+| macOS install and bundle-layout check | when the build was configured with `OFF`, so a leftover is found |
+
+**The updater of development builds** ([0015](0015-provider-cli-versioning.md)) updates an SDK
+the package carries. A package without one gets none, and a copy it downloaded earlier is not
+used.
+
+**The library scan** reads `claude-pairs.json` and looks up every listed SDK and Claude Code
+version, since no package SBOM names them any more.
+
+| Situation | What happens |
+|---|---|
+| A build tree or install prefix from before still holds Claude | Staging and install replace the sidecar folder; a package step that finds a leftover stops and names the path |
+| `FAIFOCODE_CLAUDE_SIDECAR_DIR` points at a staged tree with the SDK | Configuring with `OFF` stops and says to set `ON` |
+| The daemon package installed over SSH | The command runs on that machine; FaifoEngine reports `missing` with it until then |
+| Upgrade over a version that carried Claude | The package replaces the sidecar folder. Old conversations open; sending reports `missing` with the command |
+| A development build that had downloaded a newer SDK is upgraded | The downloaded copy is ignored; the pair the user installs is used |
 
 ## The other two ways
 
