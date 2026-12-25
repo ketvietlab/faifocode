@@ -1,6 +1,10 @@
 # 0015: Versioned provider CLI compatibility
 
 Status: accepted (implemented)
+
+Proposed amendment: [agent tool downloads](2026-12-25-agent-tool-downloads.md). Claude's `bundled` version would be the
+one the release names, downloaded where enabled, and Codex and Cursor would no longer be
+only user-installed. The version ranges and support window stand.
 Date: 2026-09-25
 
 ## Context
