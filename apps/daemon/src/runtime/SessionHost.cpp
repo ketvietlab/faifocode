@@ -21,6 +21,7 @@
 #include "runtime/ManagedTaskBridge.h"
 #include "runtime/ManagedTaskSpec.h"
 #include "runtime/ProviderHandoff.h"
+#include "runtime/TeamRepositoryOrigins.h"
 
 #include "CodexBrowserTools.h"
 #include "CodexServerRequests.h"
@@ -318,6 +319,7 @@ SessionHost::SessionHost(LocalJournal* journal, CodexAdapter* adapter,
     ownerWorkspaceGit_.setMaxThreadCount(4);
     ownerAtlasBundles_.setMaxThreadCount(2);
     teamRemote_.setMaxThreadCount(1);
+    pullRequestOrigins_ = std::make_shared<TeamRepositoryOrigins>();
     workspacePullRequestPool_.setMaxThreadCount(2);
     // A generated image whose inline pixels history retention drops keeps a 512 px preview.
     journal_->setImagePreviewWriter([this](const QByteArray& image, const QString& sessionId) {
