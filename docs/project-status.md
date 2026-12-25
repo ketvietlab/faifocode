@@ -871,6 +871,11 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
   Activity file actions do not fall back to a raw path without a source event.
   MIME and bounded content checks keep binary data out of transcript-opened editors.
 
+- Claude from a user's install: without a Claude Code in the package, FaifoEngine looks for
+  the tested SDK and Claude Code pair under `~/.faifocode/claude/`, reports its state and the
+  commands in `provider.runtime_status`, and runs a turn only when the files match. It never
+  installs or changes them. Packages still carry Claude.
+
 - Claude BYOK on macOS: Settings → Providers saves a host-scoped key in Keychain,
   checks Anthropic catalog access, selects inherited/API authentication, and sets
   an optional estimated query budget. Local-only IPC never journals keys; paired

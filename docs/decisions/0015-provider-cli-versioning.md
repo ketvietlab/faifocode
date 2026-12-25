@@ -4,8 +4,8 @@ Status: accepted (implemented)
 
 Date: 2026-09-25
 
-Proposed amendment: [Claude runs from a pair the user installs](2026-12-25-claude-user-installed-pair.md).
-Claude's version would be one of the tested pairs the release lists, not necessarily bundled.
+Amendment: [Claude runs from a pair the user installs](2026-12-25-claude-user-installed-pair.md).
+A package without Claude runs one of the tested pairs the release lists, installed by the user.
 
 ## Context
 

@@ -1,6 +1,8 @@
 # Claude runs from a pair the user installs
 
-Status: proposed. Not implemented; waiting for the project owner to choose among the three ways.
+Status: accepted (way A, 2026-12-25) and implemented in FaifoEngine and the sidecar. The
+packages still carry Claude; leaving it out of them is a separate change, and until then a
+package behaves as before. The card that shows the states and commands is the app's.
 
 Replaces the Claude part of [agent tool downloads](2026-12-25-agent-tool-downloads.md). Amends
 [0003](0003-desktop-bundle-and-daemon-upgrade.md) and
@@ -15,7 +17,7 @@ runs what it finds only when it is something FaifoCode was tested with.
 Claude here is two things that must match: the Claude Agent SDK, which the sidecar imports, and
 the Claude Code executable the SDK starts.
 
-## Decision (proposed): way A
+## Decision: way A
 
 The user runs one npm command that installs the tested SDK, and with it the executable of the
 same version, into a folder FaifoCode names. The sidecar loads both from there. FaifoCode only
@@ -218,7 +220,29 @@ installed package.
 | Command run as another user or in WSL | `missing`: that install is in another home | Run it in a terminal of the account and system running FaifoEngine |
 | Old folders piling up (about 340 MB each) | Settings names the folders no listed pair uses | Delete them |
 
-The rows about an upgrade are requirements for the implementation and have not been run.
+### What covers each row
+
+`ClaudePair` is `tests/daemon/ClaudePairTest.cpp` (stand-in pairs, in the default suite),
+`real-pair` is `tests/daemon/claude-real-pair`.
+
+| Row | Covered by |
+|---|---|
+| No npm | ClaudePair `aMachineWithoutNpm` |
+| No Node 22 | ClaudePair `theSidecarNeedsNode22` |
+| PowerShell refuses `npm`; quoting | ClaudePair `theCommandsShown` |
+| Offline, proxy, registry error; nothing installed; another user or WSL | ClaudePair `nothingInstalled`: the folder of this account is empty |
+| Install part way; blocked or removed executable; wrong version; changed file | ClaudePair `damagedInstalls`, `aChangedFolderStartsNoTurn` |
+| `noexec` | real-pair: a program without permission to run |
+| App upgrade, older pair listed or not | ClaudePair `anUpgradeKeepsTheListedOlderPair`, `aNewerInstallTakesOverWhenIdle`, `anUpgradeDropsAnOldPair` |
+| App downgrade; builds side by side; old folders | ClaudePair `anAppDowngradeAsksForItsOwnVersion` |
+| Folder rewritten while running | ClaudePair `aChangedFolderStartsNoTurn`, `aReplacedFolderRestartsTheSidecar` |
+| Upgrade from a package that carried Claude | ClaudePair `anUpgradeFromAPackageKeepsItsConversations` |
+| Never signed in; signed out; typed `claude` | ClaudePair `theCurrentPair`: the full-path sign-in command |
+
+Not covered by a test, because they happen in the user's shell or npm: `CLAUDE_CONFIG_DIR`
+set in only one environment, the sign-in on a machine without a browser, the command under
+Node older than 18.14, and the second package old npm adds on Linux (FaifoEngine takes the
+one of its own libc and ignores the other).
 
 ## The other two ways
 

@@ -274,6 +274,24 @@ Two registered tests do not run there either:
 assume POSIX paths and shells, and `faifocode_ssh_install_transaction_tests` skips
 itself anywhere but Linux.
 
+### Claude pair with the real packages
+
+`tests/daemon/claude-real-pair` runs the sidecar with a real Claude Agent SDK and Claude Code
+against a local stand-in for the API: no account and no quota. It is not registered with CTest
+because it needs the packages. Install each listed pair of
+`apps/daemon/src/providers/claude/claude-pairs.json` with the command FaifoCode shows, into an
+empty folder, then:
+
+```sh
+FAIFOCODE_REAL_CLAUDE_PAIR=<folder of the current pair> \
+FAIFOCODE_REAL_CLAUDE_OLDER_PAIR=<folder of the older pair> \
+node --test tests/daemon/claude-real-pair/real-pair.test.mjs
+```
+
+Run it on macOS, Linux and Windows before adding a pair to the list. An entry records the
+SHA-256 and size of the program per platform, and one SHA-256 over the SDK package's files
+(`claude::treeDigest`).
+
 ### Test labels, costs and CI shards
 
 `faifocode_label_tests(<area>)` (`cmake/TestLabels.cmake`) labels every test of

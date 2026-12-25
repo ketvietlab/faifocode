@@ -231,6 +231,8 @@ QJsonObject Runtime::toJson() const {
     if (!components.isEmpty())
         json.insert(QStringLiteral("components"), components);
     insert(QStringLiteral("dialect"), dialect);
+    if (!pair.isEmpty())
+        json.insert(QStringLiteral("pair"), pair);
     json.insert(QStringLiteral("capabilities"), QJsonArray::fromStringList(capabilities));
     return json;
 }

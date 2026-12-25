@@ -4,7 +4,7 @@ Status: accepted
 
 Date: 2026-09-11
 
-Proposed amendment: [Claude runs from a pair the user installs](2026-12-25-claude-user-installed-pair.md).
+Amendment: [Claude runs from a pair the user installs](2026-12-25-claude-user-installed-pair.md).
 The Claude Agent SDK and Claude Code could leave the package.
 
 ## Context

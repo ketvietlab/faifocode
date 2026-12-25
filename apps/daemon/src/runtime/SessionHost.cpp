@@ -845,6 +845,20 @@ bool SessionHost::mayReloadProvider(const QString& provider) const {
     });
 }
 
+bool SessionHost::mayReplaceProvider(const QString& provider,
+                                     const QString& startingSession) const {
+    for (auto it = sessions_.cbegin(); it != sessions_.cend(); ++it) {
+        if (it->stored.adapter != provider || it.key() == startingSession)
+            continue;
+        const QString& state = it->stored.state;
+        if (it->startingTurn || state == QStringLiteral("starting") ||
+            state == QStringLiteral("running") || state == QStringLiteral("waiting_for_input") ||
+            state == QStringLiteral("stopping") || hasLiveBackgroundTasks(*it))
+            return false;
+    }
+    return true;
+}
+
 void SessionHost::appendModelLists(QList<QPointer<ProviderAdapter>> providers, QJsonArray merged,
                                    std::function<void(const QJsonArray&)> done) {
     QPointer<ProviderAdapter> next;

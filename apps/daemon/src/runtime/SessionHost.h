@@ -160,6 +160,10 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     // No turn runs, and no conversation of `provider` has a background task its process runs:
     // that process may be restarted without ending anyone's work.
     [[nodiscard]] bool mayReloadProvider(const QString& provider) const;
+    // As above, but other providers' turns do not count, nor does `startingSession`: the turn
+    // that needs the new process.
+    [[nodiscard]] bool mayReplaceProvider(const QString& provider,
+                                          const QString& startingSession) const;
     // Deletes at most one conversation archived longer than the Storage option
     // `archived_history_days` (ADR 0108; Never keeps them), through the same guards as
     // session.delete. Returns whether one was deleted.

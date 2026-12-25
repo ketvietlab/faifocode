@@ -206,6 +206,9 @@ set(FAIFOCODE_DAEMON_CORE_SOURCES
     src/providers/AntigravityCatalog.cpp
     src/providers/AntigravityCatalog.h
     src/providers/ClaudeAdapter.cpp
+    src/providers/claude/ClaudePairFolder.cpp
+    src/providers/claude/ClaudePairGate.cpp
+    src/providers/claude/ClaudePairList.cpp
     src/providers/ClaudeAdapter.h
     src/providers/CopilotAdapter.cpp
     src/providers/CopilotAdapter.h

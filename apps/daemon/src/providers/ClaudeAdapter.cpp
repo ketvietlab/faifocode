@@ -16,6 +16,7 @@
 
 #include <QCoreApplication>
 #include <QDir>
+#include <QFile>
 #include <QFileInfo>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -122,7 +123,9 @@ ClaudeAdapter::ClaudeAdapter(const QString& executable, QObject* parent)
     environment.insert(QStringLiteral("NO_COLOR"), QStringLiteral("1"));
     environment.insert(QStringLiteral("TERM"), QStringLiteral("dumb"));
     environment.insert(QStringLiteral("NODE_OPTIONS"), QString());
-    process_->setProcessEnvironment(environment);
+    environment.remove(QStringLiteral("FAIFOCODE_CLAUDE_PAIR"));
+    environment.remove(QStringLiteral("FAIFOCODE_CLAUDE_EXECUTABLE"));
+    environment_ = environment;
 
     connect(process_, &QProcess::started, this, &ClaudeAdapter::initialize);
     connect(process_, &QProcess::readyReadStandardOutput, this, &ClaudeAdapter::consumeStdout);
@@ -192,8 +195,53 @@ QString ClaudeAdapter::missingSidecarMessage() {
 
 QString ClaudeAdapter::missingMessage() const { return missingSidecarMessage(); }
 
+bool ClaudeAdapter::packagesClaude(const QString& sidecarEntry) {
+    const QDir packages(QFileInfo(sidecarEntry)
+                            .absoluteDir()
+                            .filePath(QStringLiteral("node_modules/@anthropic-ai")));
+    const QStringList platforms =
+        packages.entryList({QStringLiteral("claude-agent-sdk-*")}, QDir::Dirs);
+    return std::any_of(platforms.cbegin(), platforms.cend(), [&](const QString& name) {
+        return QFileInfo(packages.filePath(name + QStringLiteral("/claude"))).isFile() ||
+               QFileInfo(packages.filePath(name + QStringLiteral("/claude.exe"))).isFile();
+    });
+}
+
+bool ClaudeAdapter::usesUserInstall() const {
+    const QString entry = executable_.path();
+    if (entry.isEmpty() || packagesClaude(entry))
+        return false;
+    QFile manifest(QFileInfo(entry).absoluteDir().filePath(QStringLiteral("package.json")));
+    return manifest.open(QIODevice::ReadOnly) &&
+           QJsonDocument::fromJson(manifest.readAll())
+                   .object()
+                   .value(QStringLiteral("name"))
+                   .toString() == QStringLiteral("faifocode-claude-sidecar");
+}
+
 void ClaudeAdapter::runtimeStatus(std::function<void(const compat::Runtime&)> callback) {
-    callback(compat::bundledClaude(executable_.path()));
+    const QString entry = executable_.path();
+    compat::Runtime runtime = compat::bundledClaude(entry);
+    if (!usesUserInstall()) {
+        if (!entry.isEmpty() && packagesClaude(entry))
+            runtime.pair = {{QStringLiteral("source"), QStringLiteral("package")},
+                            {QStringLiteral("state"), QStringLiteral("ready")}};
+        callback(runtime);
+        return;
+    }
+    pairs_.check(findNode(QCoreApplication::applicationDirPath()),
+                 [this, runtime, callback = std::move(callback)](const claude::Snapshot& snapshot) {
+                     // The user installed the current pair while an older one runs: change over
+                     // while nothing needs the sidecar.
+                     const claude::Install selected = snapshot.folders.selected();
+                     if (snapshot.canRun() && ready_ && !checking_ && install_.isValid() &&
+                         selected != install_ && pending_.isEmpty() && queued_.isEmpty() &&
+                         (!reloadAllowed_ || reloadAllowed_({}))) {
+                         stop();
+                         emit reloaded(QStringLiteral("sidecar_updated"));
+                     }
+                     callback(claude::runtimeFor(runtime, snapshot));
+                 });
 }
 
 bool ClaudeAdapter::supports(const QString& capability) const {
@@ -272,12 +320,87 @@ void ClaudeAdapter::call(const QString& method, const QJsonObject& params, Callb
             delivered(QJsonObject{{QStringLiteral("data"), data}}, {});
         };
     }
-    if (!ready_) {
+    // Every turn looks at a user's install first, and nothing overtakes a call that waits.
+    if (!ready_ || checking_ || (method == QStringLiteral("turn/start") && usesUserInstall())) {
         queued_.append({method, params, std::move(delivered), std::move(beforeDispatch)});
-        ensureStarted();
+        dispatch();
         return;
     }
     sendCall(method, params, std::move(delivered), std::move(beforeDispatch));
+}
+
+void ClaudeAdapter::dispatch() {
+    if (checking_ || queued_.isEmpty())
+        return;
+    if (!usesUserInstall()) {
+        install_ = {};
+        ensureStarted();
+        if (ready_)
+            sendQueued();
+        return;
+    }
+    checking_ = true;
+    pairs_.check(findNode(QCoreApplication::applicationDirPath()),
+                 [this, generation = generation_](const claude::Snapshot& snapshot) {
+                     if (generation != generation_)
+                         return; // stop() failed what was waiting.
+                     checking_ = false;
+                     dispatchChecked(snapshot);
+                 });
+}
+
+void ClaudeAdapter::dispatchChecked(const claude::Snapshot& snapshot) {
+    const bool running = process_->state() != QProcess::NotRunning;
+    const bool intact =
+        running && install_.isValid() && snapshot.folders.at(install_.folder) == install_;
+    const auto turn = std::find_if(queued_.cbegin(), queued_.cend(), [](const QueuedCall& call) {
+        return call.method == QStringLiteral("turn/start");
+    });
+    const bool turnWaits = turn != queued_.cend();
+    const QString startingSession =
+        turnWaits ? turn->params.value(QStringLiteral("sessionId")).toString() : QString();
+    QString refusal;
+    if (!snapshot.canRun()) {
+        // A running sidecar still answers what is about its turns, such as an interrupt.
+        refusal = snapshot.problem();
+    } else if (running && !intact && turnWaits) {
+        // The folder it started from is gone or changed: only a new process may run a turn.
+        if (pending_.isEmpty() && (!reloadAllowed_ || reloadAllowed_(startingSession))) {
+            const QList<QueuedCall> waiting = std::exchange(queued_, {});
+            stop();
+            emit reloaded(QStringLiteral("sidecar_updated"));
+            queued_ = waiting;
+        } else {
+            refusal = QStringLiteral("Claude was installed again while it was running. Send again "
+                                     "once the other Claude turns have ended.");
+        }
+    }
+    if (!refusal.isEmpty()) {
+        const bool alive = process_->state() != QProcess::NotRunning;
+        QList<QueuedCall> refused;
+        for (qsizetype index = queued_.size() - 1; index >= 0; --index)
+            if (!alive || queued_.at(index).method == QStringLiteral("turn/start"))
+                refused.prepend(queued_.takeAt(index));
+        const quint64 generation = generation_;
+        for (const QueuedCall& call : refused)
+            call.callback({}, refusal);
+        if (generation != generation_)
+            return;
+    }
+    if (queued_.isEmpty())
+        return;
+    if (process_->state() == QProcess::NotRunning) {
+        install_ = snapshot.folders.selected();
+        ensureStarted();
+    } else if (ready_) {
+        sendQueued();
+    }
+}
+
+void ClaudeAdapter::sendQueued() {
+    const QList<QueuedCall> calls = std::exchange(queued_, {});
+    for (const QueuedCall& call : calls)
+        sendCall(call.method, call.params, call.callback, call.beforeDispatch);
 }
 
 void ClaudeAdapter::configurationCatalog(Callback callback) {
@@ -319,6 +442,8 @@ void ClaudeAdapter::stopStartingTurn(const QString& sessionId) {
 }
 
 void ClaudeAdapter::stop() {
+    ++generation_;
+    checking_ = false;
     stopping_ = true;
     restartTimer_->stop();
     failPending(QStringLiteral("The Claude sidecar was stopped."));
@@ -352,6 +477,16 @@ void ClaudeAdapter::ensureStarted() {
 }
 
 void ClaudeAdapter::configureProcess() {
+    // A user's install is named to the sidecar; its own imports do not reach outside its folder.
+    QProcessEnvironment environment = environment_;
+    if (install_.isValid()) {
+        environment.insert(QStringLiteral("FAIFOCODE_CLAUDE_PAIR"), install_.folder);
+        environment.insert(QStringLiteral("FAIFOCODE_CLAUDE_EXECUTABLE"), install_.program);
+        // FaifoCode tested this version; it changes only when the user installs another.
+        environment.insert(QStringLiteral("DISABLE_AUTOUPDATER"), QStringLiteral("1"));
+        environment.insert(QStringLiteral("DISABLE_UPDATES"), QStringLiteral("1"));
+    }
+    process_->setProcessEnvironment(environment);
     const QFileInfo info(executable_.path());
     launchedSidecar_ = info.absoluteFilePath();
     const QString suffix = info.suffix().toLower();
@@ -403,10 +538,8 @@ void ClaudeAdapter::initialize() {
             return;
         }
         setReady(true);
-        const QList<QueuedCall> calls = std::exchange(queued_, {});
-        for (const QueuedCall& call : calls) {
-            sendCall(call.method, call.params, call.callback, call.beforeDispatch);
-        }
+        if (!checking_)
+            sendQueued();
     });
 }
 

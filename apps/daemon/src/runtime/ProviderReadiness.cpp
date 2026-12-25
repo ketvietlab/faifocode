@@ -101,7 +101,12 @@ QJsonObject ProviderReadiness::compose(const compat::Runtime& runtime, const Pro
                                        const qint64 now) {
     const QString provider = runtime.provider;
     Entry state;
-    if (runtime.status == compat::SupportStatus::Missing) {
+    const QString install = runtime.pair.value(QStringLiteral("state")).toString();
+    if (runtime.pair.value(QStringLiteral("source")).toString() == QStringLiteral("user") &&
+        install != QStringLiteral("ready") && install != QStringLiteral("ready_older")) {
+        state.state = install;
+        state.message = runtime.message;
+    } else if (runtime.status == compat::SupportStatus::Missing) {
         // Claude ships inside FaifoCode, so a missing sidecar is a damaged install, not a CLI to
         // install.
         state.state = provider == QLatin1String(claude) ? QStringLiteral("runtime_missing")
@@ -227,7 +232,13 @@ QJsonObject ProviderReadiness::commands(const compat::Runtime& runtime) {
         insert("login_command", grok_cli::loginCommand(runtime.executable, false));
         insert("remote_login_command", grok_cli::loginCommand(runtime.executable, true));
         insert("update_command", runtime.updateCommand);
-    } else if (runtime.provider == QLatin1String(claude)) {
+    } else if (runtime.provider == QLatin1String(claude) && !runtime.commands.isEmpty()) {
+        // A user's install: no `claude` on PATH, so the commands name its folder.
+        json = runtime.commands;
+        if (!ClaudeCredentials::keychainStoresKeys())
+            json.insert(QStringLiteral("api_key_storage"), false);
+    } else if (runtime.provider == QLatin1String(claude) &&
+               runtime.pair.value(QStringLiteral("source")).toString() != QStringLiteral("user")) {
         // A subscription signs in through Claude Code (`claude`, then /login); the Agent SDK
         // itself updates with FaifoCode.
 #if defined(Q_OS_WIN)
