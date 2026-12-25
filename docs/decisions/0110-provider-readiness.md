@@ -189,7 +189,7 @@ a second click that overtakes a check carries it, and an older answer is dropped
 ### Follow-up (2026-12-25): Windows
 
 A CLI installed by following the guide on Windows could not be started from the app's
-terminal or found by FaifoEngine (#402 owner report, Codex through npm).
+terminal or found by FaifoEngine (owner report, Codex through npm).
 
 - **PATH.** At startup the desktop app and FaifoEngine append to their own PATH the folders
   the installers use: Git and Node.js under Program Files, `%APPDATA%\npm`,
