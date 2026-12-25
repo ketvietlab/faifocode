@@ -354,6 +354,9 @@ class CredentialBatchTest final : public QObject {
             QCoreApplication::processEvents();
             return QJsonDocument::fromJson(appends().last()).object().value("envelopes").toArray();
         };
+        // Read first: asking for the public keys creates any that the machine lacks.
+        const auto signingKey = CloudCrypto::fromBase64Url(
+            CloudCrypto(&store).publicKeys().value("signingPublicKey").toString());
         const auto first = distribute();
         QCOMPARE(first.size(), 2);
         const auto stored = accounts();
@@ -367,8 +370,6 @@ class CredentialBatchTest final : public QObject {
         Access::machineKeyVersion(*f.client, keyVersion);
         const auto second = distribute();
         QCOMPARE(second.size(), 2);
-        const auto signingKey = CloudCrypto::fromBase64Url(
-            CloudCrypto(&store).publicKeys().value("signingPublicKey").toString());
         CredentialStore deviceStore("t15-synthetic-device");
         for (const auto& value : second) {
             const auto envelope = value.toObject();
