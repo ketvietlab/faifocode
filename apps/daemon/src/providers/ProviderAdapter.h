@@ -45,6 +45,9 @@ class ProviderAdapter : public QObject {
     virtual void respondError(const QJsonValue& requestId, const QString& code,
                               const QString& message) = 0;
     virtual void stop() = 0;
+    // Check again: look the CLI up now instead of after the discovery interval, so one that
+    // was just installed is found by the same request.
+    virtual void rediscoverExecutable() {}
     // Stop before the prompt write. A shared transport may need to drain a native
     // setup call before accepting another turn for the same conversation.
     virtual void cancelUndispatchedTurn(const QString&, const QString&) {}

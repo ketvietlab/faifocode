@@ -35,7 +35,7 @@ class ClaudeAdapter final : public ProviderAdapter {
     // FAIFOCODE_CLAUDE_NODE, else the Node bundled beside the application, else PATH's.
     [[nodiscard]] static QString findNode(const QString& applicationDirPath);
     // Looks the sidecar up again now, after an update replaced it.
-    void rediscoverExecutable() { executable_.rediscoverNow(); }
+    void rediscoverExecutable() override { executable_.rediscoverNow(); }
     // The sidecar the running process started from (its index.mjs, or its executable); empty
     // when none runs. A dev build's agent updates never remove that copy while it runs.
     [[nodiscard]] QString runningSidecar() const;

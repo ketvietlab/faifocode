@@ -11,6 +11,10 @@
 
 #include <algorithm>
 
+#if defined(Q_OS_WIN)
+#include <cstdlib>
+#endif
+
 namespace faifocode::tool_locations {
 
 QStringList commonToolDirectories() {
@@ -33,6 +37,21 @@ QStringList commonToolDirectories() {
 }
 
 namespace {
+
+// The package folder WinGet puts on PATH for GitHub Copilot when it may not create the link in
+// WinGet\Links (no Developer Mode, not elevated).
+constexpr auto wingetCopilotPackage =
+    "Microsoft/WinGet/Packages/GitHub.Copilot_Microsoft.Winget.Source_8wekyb3d8bbwe";
+
+// A Windows PATH entry as a comparison key: quotes, separators, a trailing one and case aside.
+QString windowsPathKey(QString entry) {
+    entry = entry.trimmed();
+    entry.remove(QLatin1Char('"'));
+    entry.replace(QLatin1Char('/'), QLatin1Char('\\'));
+    while (entry.endsWith(QLatin1Char('\\')))
+        entry.chop(1);
+    return entry.toLower();
+}
 
 #if !defined(Q_OS_WIN)
 struct NodeDirectories final {
@@ -180,6 +199,48 @@ NodeDirectories nodeDirectories(const QString& home, const QProcessEnvironment& 
 
 } // namespace
 
+QStringList windowsToolDirectories(const QProcessEnvironment& environment) {
+    static const QRegularExpression absolute(QStringLiteral("^([A-Za-z]:[\\\\/]|\\\\\\\\)"));
+    QStringList directories;
+    const auto add = [&](const char* variable, std::initializer_list<const char*> relatives) {
+        QString base = environment.value(QString::fromLatin1(variable));
+        if (!absolute.match(base).hasMatch())
+            return;
+        while (base.endsWith(QLatin1Char('\\')) || base.endsWith(QLatin1Char('/')))
+            base.chop(1);
+        for (const char* relative : relatives) {
+            QString directory = base + QLatin1Char('/') + QString::fromLatin1(relative);
+            directory.replace(QLatin1Char('/'), QLatin1Char('\\'));
+            directories.append(directory);
+        }
+    };
+    add("ProgramFiles", {"Git/cmd", "nodejs"});
+    add("ProgramFiles(x86)", {"Git/cmd", "nodejs"});
+    add("APPDATA", {"npm"});
+    add("USERPROFILE", {".local/bin"});
+    add("LOCALAPPDATA",
+        {"cursor-agent", "agy/bin", "Microsoft/WinGet/Links", wingetCopilotPackage});
+    return directories;
+}
+
+QString windowsPathWithToolDirectories(const QString& path,
+                                       const QProcessEnvironment& environment) {
+    QStringList present;
+    for (const QString& entry : path.split(QLatin1Char(';'), Qt::SkipEmptyParts))
+        present.append(windowsPathKey(entry));
+    QString result = path;
+    for (const QString& directory : windowsToolDirectories(environment)) {
+        const QString key = windowsPathKey(directory);
+        if (present.contains(key))
+            continue;
+        if (!result.isEmpty() && !result.endsWith(QLatin1Char(';')))
+            result += QLatin1Char(';');
+        result += directory;
+        present.append(key);
+    }
+    return result;
+}
+
 QStringList nodeToolDirectories(const QString& home, const QProcessEnvironment& environment) {
 #if defined(Q_OS_WIN)
     Q_UNUSED(home);
@@ -195,8 +256,7 @@ QString pathWithToolDirectories(const QString& path, const QString& home,
                                 const QProcessEnvironment& environment) {
 #if defined(Q_OS_WIN)
     Q_UNUSED(home);
-    Q_UNUSED(environment);
-    return path;
+    return windowsPathWithToolDirectories(path, environment);
 #else
     const NodeDirectories node = nodeDirectories(home, environment);
     QStringList entries = path.split(QLatin1Char(':'), Qt::SkipEmptyParts);
@@ -218,7 +278,15 @@ QString pathWithToolDirectories(const QString& path, const QString& home,
 }
 
 void addToolDirectoriesToPath() {
-#if !defined(Q_OS_WIN)
+#if defined(Q_OS_WIN)
+    const QString path = qEnvironmentVariable("PATH");
+    const QString extended =
+        windowsPathWithToolDirectories(path, QProcessEnvironment::systemEnvironment());
+    // Wide, so a user name outside the ANSI code page survives. A value longer than the CRT
+    // accepts is refused and PATH stays as it was.
+    if (extended != path)
+        _wputenv_s(L"PATH", reinterpret_cast<const wchar_t*>(extended.utf16()));
+#else
     const QProcessEnvironment environment = QProcessEnvironment::systemEnvironment();
     const QString path = environment.value(QStringLiteral("PATH"));
     const QString extended = pathWithToolDirectories(path, QDir::homePath(), environment);
@@ -231,6 +299,32 @@ QString findTool(const QString& name) {
     const QString onPath = QStandardPaths::findExecutable(name);
     return onPath.isEmpty() ? QStandardPaths::findExecutable(name, commonToolDirectories())
                             : onPath;
+}
+
+QString findCodexExecutable() {
+    const QString fromPath = QStandardPaths::findExecutable(QStringLiteral("codex"));
+    if (!fromPath.isEmpty())
+        return fromPath;
+    const QString localBin = QDir::home().filePath(QStringLiteral(".local/bin"));
+#if defined(Q_OS_WIN)
+    // `codex.cmd` is the shim of an npm install.
+    QStringList candidates{QDir(localBin).filePath(QStringLiteral("codex.exe"))};
+    if (const QString appData = qEnvironmentVariable("APPDATA");
+        !appData.isEmpty() && QDir::isAbsolutePath(appData))
+        candidates.prepend(QDir(appData).filePath(QStringLiteral("npm/codex.cmd")));
+#else
+    const QStringList candidates{
+        QDir(localBin).filePath(QStringLiteral("codex")),
+        QStringLiteral("/opt/homebrew/bin/codex"),
+        QStringLiteral("/usr/local/bin/codex"),
+    };
+#endif
+    for (const QString& candidate : candidates) {
+        const QFileInfo info(candidate);
+        if (info.isFile() && info.isExecutable())
+            return info.absoluteFilePath();
+    }
+    return {};
 }
 
 bool isScriptWrapper(const QString& path) {
