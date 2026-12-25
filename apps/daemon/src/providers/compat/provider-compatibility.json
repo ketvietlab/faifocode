@@ -35,7 +35,8 @@
             "minimum": "2026.06.25",
             "tested": [
                 "2026.09.18",
-                "2026.12.15"
+                "2026.12.15",
+                "2026.12.23"
             ],
             "update": "agent update",
             "update_windows": "agent.cmd update",
@@ -59,6 +60,25 @@
                         "threadResume",
                         "turnInterrupt",
                         "workspaceTrust"
+                    ]
+                }
+            ]
+        },
+        "antigravity": {
+            "name": "Google Antigravity",
+            "minimum": "1.5.30",
+            "tested": [
+                "1.6.4"
+            ],
+            "update": "agy update",
+            "dialects": [
+                {
+                    "id": "antigravity-acp-v1",
+                    "from": "1.5.30",
+                    "capabilities": [
+                        "images",
+                        "threadResume",
+                        "turnInterrupt"
                     ]
                 }
             ]

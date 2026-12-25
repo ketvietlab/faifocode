@@ -115,6 +115,12 @@ Support status follows from the detected version:
 - 2026-12-17: Cursor `2026.12.15` added to `tested`, with dialect `cursor-acp-v2` from
   `2026.11.11` (the first verified release with `--trust`). It adds `workspaceTrust`: the
   CLI refuses `session/new` in an untrusted folder, so the daemon starts it with `--trust`.
+- 2026-12-25: Cursor `2026.12.23` added to `tested`, the release the vendor's installer
+  serves. Antigravity joins with minimum `1.5.30`, tested `1.6.4` and dialect
+  `antigravity-acp-v1`. `agy acp` is public from `1.5.0`; `1.5.13` stopped it running shell
+  commands outside the session's folder and `1.5.30` stopped it ignoring saved `deny` rules
+  (both from the vendor's release notes). The manifest entry is not enforced yet: the
+  Antigravity adapter still reports `unknown`.
 - The bundled Claude Agent SDK is bumped monthly.
 - Codex and Cursor stay user-installed (ADR 0003).
 
@@ -220,6 +226,11 @@ first.
 - Cursor: synthetic `agent models` samples per tested build under
   `tests/providers/cursor/`; the ACP `loadSession` narrowing is covered with the
   fake agent.
+- Cursor and Antigravity CLIs publish no schema. `tests/providers/acp-offline-contract.py`
+  runs a real release with an empty home and configuration and no credentials, and records its
+  version line, help flags and ACP `initialize` answer. `acp-contract.test.mjs` (ctest
+  `faifocode_acp_contract_tests`) checks the newest tested record of each, and Antigravity's
+  minimum, against what the adapters pass.
 - Fake providers exercise `-32601` narrowing and the capability gates. No
   provider quota is used.
 - Adding a new CLI release means: generate its snapshot, run the contract test,

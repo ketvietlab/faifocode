@@ -298,6 +298,24 @@ class ProviderCompatibilityTest final : public QObject {
         QCOMPARE(bundled.capabilities, QStringList{QStringLiteral("turnSteer")});
     }
 
+    void builtInManifestRangesForCursorAndAntigravity() {
+        const auto status = [](const QString& provider, const char* line) {
+            return compat::evaluate(compat::policy(provider), QStringLiteral("/usr/local/bin/cli"),
+                                    QString::fromLatin1(line))
+                .status;
+        };
+        const QString cursor = QStringLiteral("cursor");
+        QCOMPARE(status(cursor, "2026.12.23-045d656"), compat::SupportStatus::Supported);
+        QCOMPARE(status(cursor, "2026.12.24-next"), compat::SupportStatus::Newer);
+        const QString antigravity = QStringLiteral("antigravity");
+        const compat::Policy policy = compat::policy(antigravity);
+        QVERIFY(policy.isValid());
+        QVERIFY(policy.dialectFor(policy.minimum) != nullptr);
+        QCOMPARE(status(antigravity, "1.5.29"), compat::SupportStatus::Outdated);
+        QCOMPARE(status(antigravity, "1.5.30"), compat::SupportStatus::Supported);
+        QCOMPARE(status(antigravity, "1.6.4"), compat::SupportStatus::Supported);
+        QCOMPARE(status(antigravity, "1.6.5"), compat::SupportStatus::Newer);
+    }
     void builtInManifestDeclaresCapabilities() {
         for (const QString provider : {QStringLiteral("codex"), QStringLiteral("cursor")}) {
             const compat::Policy policy = compat::policy(provider);

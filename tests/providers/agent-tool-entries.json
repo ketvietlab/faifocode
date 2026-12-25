@@ -1,0 +1,425 @@
+{
+  "manifest_version": 1,
+  "agents": {
+    "cursor": {
+      "version": "2026.12.23",
+      "enabled_on": [],
+      "platforms": {
+        "macos-arm64": {
+          "url": "https://downloads.cursor.com/lab/2026.12.23-045d656/darwin/arm64/agent-cli-package.tar.gz",
+          "format": "tar.gz",
+          "size": 173358672,
+          "unpacked_size": 588248927,
+          "sha512": "f17ed534357939356f3109e82c80ef921822fac010789ce94986c63b9793f4b061bea3abbf597cd3dbd4e529df4d57d62a61e39a14b116ddf5d8b28714f8bf6c",
+          "executable": "cursor-agent",
+          "executable_sha256": "db784642e79953fad9d038d88766aa14f0829e20d563ba07cf0032ff83ca4735",
+          "signers": [
+            "DCNK4UB866",
+            "HX7739G8FX"
+          ],
+          "pinned_files": [
+            {
+              "path": "cursor-agent-sea",
+              "sha256": "fe72b77e19a6b273500d883bafee6b93d24aead6728b3335580f59eacf47f32c"
+            },
+            {
+              "path": "index.js",
+              "sha256": "25b6dba7de968ab0f514622c7f90a563771fa4a5c483f3b35c5006826bcdd2b6"
+            },
+            {
+              "path": "node",
+              "sha256": "7bc30ef77e903a8c55b5a37593066215598f18069d0f054d4b90db5011749470"
+            },
+            {
+              "path": "node_modules/tree-sitter-bash/build/Release/obj.target/tree_sitter_bash_binding/bindings/node/binding.o",
+              "sha256": "321447747c6be212898ba01c2566b9be5c55d70aecda4891425c3799513121fa"
+            },
+            {
+              "path": "node_modules/tree-sitter-bash/build/Release/obj.target/tree_sitter_bash_binding/src/parser.o",
+              "sha256": "c5ff7b43c41d81af5631ce943579111a208d2cb68d63d1c317fc09d8912f2b37"
+            },
+            {
+              "path": "node_modules/tree-sitter-bash/build/Release/obj.target/tree_sitter_bash_binding/src/scanner.o",
+              "sha256": "fedd917bfe945bcd038d229017ef283829d70d3333ac78a4099a5f94ddd5e526"
+            },
+            {
+              "path": "node_modules/tree-sitter/build/Release/obj.target/tree_sitter/vendor/tree-sitter/lib/src/lib.o",
+              "sha256": "cd483a9aa5263ef55b179e424b1e5d2fcf524fc0dd46282ba05bcfb9ea9a18be"
+            },
+            {
+              "path": "node_modules/tree-sitter/build/Release/obj.target/tree_sitter_runtime_binding/src/binding.o",
+              "sha256": "f0bb08f3fc063e3a7c9778d5cfeaa6f4fff76f2b2844a8be62e752b8e2551825"
+            },
+            {
+              "path": "node_modules/tree-sitter/build/Release/obj.target/tree_sitter_runtime_binding/src/conversions.o",
+              "sha256": "b868969e661115ca1be4df56ce96f9b323e44541a41219e6d65ffd727fc8d732"
+            },
+            {
+              "path": "node_modules/tree-sitter/build/Release/obj.target/tree_sitter_runtime_binding/src/language.o",
+              "sha256": "f3d9a57bc049a78cf60cf94c1f6f1ce1122aa92a02b9ed12155d21c20c113657"
+            },
+            {
+              "path": "node_modules/tree-sitter/build/Release/obj.target/tree_sitter_runtime_binding/src/logger.o",
+              "sha256": "3edd44813dbfc565c5716b60733ea5fc88c1a303b0f57968a550202cdb54a7ec"
+            },
+            {
+              "path": "node_modules/tree-sitter/build/Release/obj.target/tree_sitter_runtime_binding/src/lookaheaditerator.o",
+              "sha256": "f8da4d762d4905cabdd431d03309551ab318c0962cfda63a2e6703f36fb897de"
+            },
+            {
+              "path": "node_modules/tree-sitter/build/Release/obj.target/tree_sitter_runtime_binding/src/node.o",
+              "sha256": "fc1b3fe111697d2ffae9bf11317b27b884a5c92a8ad480d78ad7b8002f7fdbee"
+            },
+            {
+              "path": "node_modules/tree-sitter/build/Release/obj.target/tree_sitter_runtime_binding/src/parser.o",
+              "sha256": "de1f6d6f9d73b78402e9b73b9362f8bdc3d1b80bfc3f13f6b94b44ede24faf73"
+            },
+            {
+              "path": "node_modules/tree-sitter/build/Release/obj.target/tree_sitter_runtime_binding/src/query.o",
+              "sha256": "bdb1dae557dde0299932d3a178dc43a3ec7c40d3ce273d49bfb508afaf992682"
+            },
+            {
+              "path": "node_modules/tree-sitter/build/Release/obj.target/tree_sitter_runtime_binding/src/tree.o",
+              "sha256": "36f7cca1e91839783f993be6d88b42b76a09ca9f4538996b3e2b7b567c5ece5b"
+            },
+            {
+              "path": "node_modules/tree-sitter/build/Release/obj.target/tree_sitter_runtime_binding/src/tree_cursor.o",
+              "sha256": "19e0bd7e1a2a041dc1ca907bce1b162fe41f6f93667067d60f7b27880f5e8a9c"
+            }
+          ]
+        },
+        "macos-x64": {
+          "url": "https://downloads.cursor.com/lab/2026.12.23-045d656/darwin/x64/agent-cli-package.tar.gz",
+          "format": "tar.gz",
+          "size": 180683712,
+          "unpacked_size": 600481860,
+          "sha512": "f08aaccd18e9083fde012858a5ceae5fb8aae7aa388c690e28e678fedfac6533d3b401c2fa9928844eb0be07fae14e2a9a2b9793a467b95f67a4ce80421bf19c",
+          "executable": "cursor-agent",
+          "executable_sha256": "db784642e79953fad9d038d88766aa14f0829e20d563ba07cf0032ff83ca4735",
+          "signers": [
+            "DCNK4UB866",
+            "HX7739G8FX"
+          ],
+          "pinned_files": [
+            {
+              "path": "cursor-agent-sea",
+              "sha256": "dad911789bbacd518a94fb98e50ffa532dafbaff98b1867deee22cc11c256888"
+            },
+            {
+              "path": "index.js",
+              "sha256": "63ff0cf609ee45fd6a8d91e886614e874f04120119417b13c120e30c1e57423f"
+            },
+            {
+              "path": "node",
+              "sha256": "e1c662e6fbcaa462bebf5aad30346e71c77ee18fb4b82cce2acdef5613985bda"
+            },
+            {
+              "path": "node_modules/tree-sitter-bash/build/Release/obj.target/tree_sitter_bash_binding/bindings/node/binding.o",
+              "sha256": "5df78af1fd80ba00bb840a2fdbda07732f1f6acef931a5bb4e37e3f185723337"
+            },
+            {
+              "path": "node_modules/tree-sitter-bash/build/Release/obj.target/tree_sitter_bash_binding/src/parser.o",
+              "sha256": "e0cb1e10cc7ee26e11f90c3dbe1d784eb3a0770790ac27ec870f01eb0ddaeffb"
+            },
+            {
+              "path": "node_modules/tree-sitter-bash/build/Release/obj.target/tree_sitter_bash_binding/src/scanner.o",
+              "sha256": "cbcfde6fedc91fb46e072906a6a1a222e51906c00adc100d666f44be92a5ce59"
+            },
+            {
+              "path": "node_modules/tree-sitter/build/Release/obj.target/tree_sitter/vendor/tree-sitter/lib/src/lib.o",
+              "sha256": "7e7cb6fe3c8d29867394c21a63a8125ce3fb7f35c0ad2faa0b86975231ad6e8c"
+            },
+            {
+              "path": "node_modules/tree-sitter/build/Release/obj.target/tree_sitter_runtime_binding/src/binding.o",
+              "sha256": "7fa784b97688b18d03ab06a2f08bacb231d22661069959131800507096861cbc"
+            },
+            {
+              "path": "node_modules/tree-sitter/build/Release/obj.target/tree_sitter_runtime_binding/src/conversions.o",
+              "sha256": "5f906015338b5416700f67a3cf6bf570cda8f19aa28310761a7d169cb7b0db8d"
+            },
+            {
+              "path": "node_modules/tree-sitter/build/Release/obj.target/tree_sitter_runtime_binding/src/language.o",
+              "sha256": "e3e3e2949e82dccc4798ecad4f1cd63b544284eeac2a471366e706ab221844b3"
+            },
+            {
+              "path": "node_modules/tree-sitter/build/Release/obj.target/tree_sitter_runtime_binding/src/logger.o",
+              "sha256": "6afb7ddb5fa5bf60cd07018d2b06aaf1eba2c3b8f9ff7b018de47f364bf04adf"
+            },
+            {
+              "path": "node_modules/tree-sitter/build/Release/obj.target/tree_sitter_runtime_binding/src/lookaheaditerator.o",
+              "sha256": "1f74f3fb86d041dae9f3279a043a73bc6e9084d3958b857b438110f4807e6c7c"
+            },
+            {
+              "path": "node_modules/tree-sitter/build/Release/obj.target/tree_sitter_runtime_binding/src/node.o",
+              "sha256": "8b856ab2f64b070ad2a9b6518357683ca070f61bd151f41739708cb4c5588903"
+            },
+            {
+              "path": "node_modules/tree-sitter/build/Release/obj.target/tree_sitter_runtime_binding/src/parser.o",
+              "sha256": "d875a279072e80cccc83254f6bcd58c6a87e1b35d2e348dae0fe404747bc65f8"
+            },
+            {
+              "path": "node_modules/tree-sitter/build/Release/obj.target/tree_sitter_runtime_binding/src/query.o",
+              "sha256": "81398e3be57b96733da13efcedfcde3ae3bfecc1e69619e939343796e85b0c34"
+            },
+            {
+              "path": "node_modules/tree-sitter/build/Release/obj.target/tree_sitter_runtime_binding/src/tree.o",
+              "sha256": "1b39868a33e388d86096e701ee543bad9a3520a26ab75c0a22396998e8b3619e"
+            },
+            {
+              "path": "node_modules/tree-sitter/build/Release/obj.target/tree_sitter_runtime_binding/src/tree_cursor.o",
+              "sha256": "fb7c48aab4bea32a198b2dd599beb7d0963fcfb3a5b6f4fcf54c617ce12b8c9b"
+            }
+          ]
+        },
+        "linux-x64": {
+          "url": "https://downloads.cursor.com/lab/2026.12.23-045d656/linux/x64/agent-cli-package.tar.gz",
+          "format": "tar.gz",
+          "size": 174252700,
+          "unpacked_size": 527815015,
+          "sha512": "cb50532e9578d98323ade17c214476e22060d9497332b778e30ecdacdb7106f41da23c26a25b448d07d104e8943f57586172b6ed4e1cc39536385eec6d5f9ced",
+          "executable": "cursor-agent",
+          "executable_sha256": "db784642e79953fad9d038d88766aa14f0829e20d563ba07cf0032ff83ca4735",
+          "signers": [],
+          "pinned_files": [
+            {
+              "path": "index.js",
+              "sha256": "e1a62726c790ebf43aa8d64cb4b22c6b119794c47925e4a27458fa97f1f06b26"
+            },
+            {
+              "path": "node",
+              "sha256": "33a44002e9325102d5c6b62ded489d780fa5de598991538bc3c83187718ce48f"
+            }
+          ]
+        },
+        "linux-arm64": {
+          "url": "https://downloads.cursor.com/lab/2026.12.23-045d656/linux/arm64/agent-cli-package.tar.gz",
+          "format": "tar.gz",
+          "size": 172343762,
+          "unpacked_size": 516015610,
+          "sha512": "7a03dcfcb36541ff2c5fcd2b5a000c46577eb750bec2b22d41a18934bbc8cbf07f44c42bd87fdb34136db5cb45b2e9a8013f191ea9f6581cf1d02e4c71497303",
+          "executable": "cursor-agent",
+          "executable_sha256": "db784642e79953fad9d038d88766aa14f0829e20d563ba07cf0032ff83ca4735",
+          "signers": [],
+          "pinned_files": [
+            {
+              "path": "index.js",
+              "sha256": "854be0487f4d151a4f8a32710d68678f5f58994bdb82eb6c4f515e6ad89d54ab"
+            },
+            {
+              "path": "node",
+              "sha256": "b8f5804352b9aa4f85b08680b5f0f9d98b3fa1f8962ba6666b81bc9d4e1bc04d"
+            }
+          ]
+        },
+        "windows-x64": {
+          "url": "https://downloads.cursor.com/lab/2026.12.23-045d656/windows/x64/agent-cli-package.zip",
+          "format": "zip",
+          "size": 73232624,
+          "unpacked_size": 218170440,
+          "sha512": "5e06bd2dc03a55ac70cf0dca94fcf84e8ad30fd71c15f5d68c8212aedf413d9677c7709ef0d6c4a37d562e6e22faab2c2aacc8be03b4abc1c01a250d75ca707f",
+          "executable": "cursor-agent.cmd",
+          "executable_sha256": "299eaddf3327768e7fcd64f29ad01747c740f7e316931575fb3cee617c92ccfc",
+          "signers": [
+            "OpenJS Foundation"
+          ],
+          "pinned_files": [
+            {
+              "path": "auth-win32-napi.win32-x64-msvc.node",
+              "sha256": "bda14d1028a9d303731190b5570d325dea6ddb12ec11912fcdecb857dca5b87c"
+            },
+            {
+              "path": "crepectl.exe",
+              "sha256": "1587e48218268f2f2fc795727dc5807abd7a66c0772e0b10e3f253b7c55810e3"
+            },
+            {
+              "path": "cursor-agent.ps1",
+              "sha256": "11169ef90694ac10c60e685761b25be5848f92d44cfe5ee6a89010ed5735eff7"
+            },
+            {
+              "path": "cursorsandbox.exe",
+              "sha256": "a827327782a658d1d234aaab8f3946d7d53cc0287cb057a3c316ba9a493c7559"
+            },
+            {
+              "path": "file_service.win32-x64-msvc.node",
+              "sha256": "d3673a940ddce1604f97ee4a94013b3aa24b811758934c8ff9b81bcdbb43ac05"
+            },
+            {
+              "path": "index.js",
+              "sha256": "89e1877c50122007b0630295893949b60ce6f62ddc024062f54cbe4a15e1bed4"
+            },
+            {
+              "path": "merkle-tree-napi.win32-x64-msvc.node",
+              "sha256": "d817b59a120e97807209c507134bba0d9fc24b66cf50c1d23b0d4e6e7a84b1e3"
+            },
+            {
+              "path": "node.exe",
+              "sha256": "48d1892809ac34d21aed7b21b3fbf6d6a4273b34a6637215e02f2d8fcefcb38e"
+            },
+            {
+              "path": "node_modules/tree-sitter-bash/prebuilds/win32-x64/tree-sitter-bash.node",
+              "sha256": "759818839d14f9e03fc7c58632160569e40a73093e6e77573f9cbbe36ea7010e"
+            },
+            {
+              "path": "node_modules/tree-sitter/build/Release/tree_sitter_runtime_binding.node",
+              "sha256": "9b769dc2a6cbe21b149348bd78298a3bbf80dbb4f77cefd27bec64e17b03e28e"
+            },
+            {
+              "path": "node_sqlite3.node",
+              "sha256": "fa3c18e8ba60e1208ddcda50699c208f5da2635a72c1b6a3bf0eb6baf3579bd9"
+            },
+            {
+              "path": "rg.exe",
+              "sha256": "4d858e7adbe7b42d7ee88be74726e5baeef5ed4e34a58ccf6311ca7ddc8149ec"
+            }
+          ]
+        },
+        "windows-arm64": {
+          "url": "https://downloads.cursor.com/lab/2026.12.23-045d656/windows/arm64/agent-cli-package.zip",
+          "format": "zip",
+          "size": 71762200,
+          "unpacked_size": 222311778,
+          "sha512": "add5b1b25cb13d3d32f2cd8d9f0e1d0d8be3e1d9963f8fb8099d084fcc3358a11f98d8a2aebd7dca819dc7fffa71c84fb649cc1bb1619fdfd582a7fffe0bce32",
+          "executable": "cursor-agent.cmd",
+          "executable_sha256": "299eaddf3327768e7fcd64f29ad01747c740f7e316931575fb3cee617c92ccfc",
+          "signers": [
+            "OpenJS Foundation"
+          ],
+          "pinned_files": [
+            {
+              "path": "auth-win32-napi.win32-arm64-msvc.node",
+              "sha256": "30562c1aa0ba9c48be5aba4aca7781f6cc604f1e29894adcb21e8207f6c4bc2d"
+            },
+            {
+              "path": "crepectl.exe",
+              "sha256": "2a0f6c046b7a5bff0120feaf15ba08a9a842d27bc3945d43c36e48a17ac5b582"
+            },
+            {
+              "path": "cursor-agent.ps1",
+              "sha256": "11169ef90694ac10c60e685761b25be5848f92d44cfe5ee6a89010ed5735eff7"
+            },
+            {
+              "path": "cursorsandbox.exe",
+              "sha256": "96750d979f8d0e73260e331d37d44b950fab6325f1e575b4df692d48c9f5ea54"
+            },
+            {
+              "path": "file_service.win32-arm64-msvc.node",
+              "sha256": "dc7cdef3c526d1f2d171d2ee89de57f21904c4a379343f6353e492dddff34fab"
+            },
+            {
+              "path": "index.js",
+              "sha256": "50069d7ba460bbd19562c6e136292e8044776f31d8686c6dc8fdfa58ad5984c4"
+            },
+            {
+              "path": "merkle-tree-napi.win32-arm64-msvc.node",
+              "sha256": "43ef45e8694fa04c78afd8505b99fe8e61b15e3aebbd1e1413978b3a7a220da5"
+            },
+            {
+              "path": "node.exe",
+              "sha256": "d195496fd982b3eb399836039a4e94a110c887aa500d33ac3e4c0a4f347de096"
+            },
+            {
+              "path": "node_modules/tree-sitter-bash/build/Release/tree_sitter_bash_binding.node",
+              "sha256": "feabd66fb0d8658aa87e8e93b6aff244a8f1d93d2e1cacb4e963fa8455feeb8c"
+            },
+            {
+              "path": "node_modules/tree-sitter-bash/prebuilds/win32-x64/tree-sitter-bash.node",
+              "sha256": "759818839d14f9e03fc7c58632160569e40a73093e6e77573f9cbbe36ea7010e"
+            },
+            {
+              "path": "node_modules/tree-sitter/build/Release/tree_sitter_runtime_binding.node",
+              "sha256": "f12de547e55c2985e61974a8a1d0a9a1333c2723f14ea114445d4fb005ddce5b"
+            },
+            {
+              "path": "node_sqlite3.node",
+              "sha256": "5cd397550badf2e9b10b6f0f2ac2d076a6cc96328403751128d013de6200619f"
+            },
+            {
+              "path": "rg.exe",
+              "sha256": "67b6b5af3f5086c6d8097fd46fffe30c8d627de1524a70182e3fafa87595a0eb"
+            }
+          ]
+        }
+      }
+    },
+    "antigravity": {
+      "version": "1.6.4",
+      "enabled_on": [],
+      "platforms": {
+        "macos-arm64": {
+          "url": "https://storage.googleapis.com/antigravity-public/antigravity-cli/1.6.4-4620199824064512/darwin-arm/cli_mac_arm64.tar.gz",
+          "format": "tar.gz",
+          "size": 113847356,
+          "unpacked_size": 315470000,
+          "sha512": "e250fdfbb7203499e66f1516668378a42695ce4500808cfc2bed571579c0f567d66fd7918c60782021685642cf4ac1ccb371f8785e5b3c69b6ea97b6b43c31e9",
+          "executable": "antigravity",
+          "executable_sha256": "13582618a5470511c1fdecfb77f725757076785defb807e6803a06413e43f926",
+          "signers": [
+            "EQHXZ8M8AV"
+          ],
+          "pinned_files": []
+        },
+        "macos-x64": {
+          "url": "https://storage.googleapis.com/antigravity-public/antigravity-cli/1.6.4-4620199824064512/darwin-x64/cli_mac_x64.tar.gz",
+          "format": "tar.gz",
+          "size": 122288085,
+          "unpacked_size": 331032816,
+          "sha512": "722eef2cb110c311eda0ea161cc87234d87591f52c3af3c87f4f1c64071fd4cbcf273ac4f4670f06d2f17dfc2dfaa493c0eccf3b672d58e97453da4eddc68d3e",
+          "executable": "antigravity",
+          "executable_sha256": "c36a949c528763f4a4db1a9e615cca06ee65e1f0f1fede79158f7ee7b49622e3",
+          "signers": [
+            "EQHXZ8M8AV"
+          ],
+          "pinned_files": []
+        },
+        "linux-x64": {
+          "url": "https://storage.googleapis.com/antigravity-public/antigravity-cli/1.6.4-4620199824064512/linux-x64/cli_linux_x64.tar.gz",
+          "format": "tar.gz",
+          "size": 133361554,
+          "unpacked_size": 377484264,
+          "sha512": "ec5844c3130cd78b9ccdb10ec9bf6f6ec960933b4cc3efe7c23c6a80b4635591d2a4b3cc9d8e25c5afe0b60adddca3452cbea67112bade42f09240ad5e1d3272",
+          "executable": "antigravity",
+          "executable_sha256": "043f28fec0cb2dcf11e48e3789bef1c3588ed820a852bb0f02ddcd666132c9b9",
+          "signers": [],
+          "pinned_files": []
+        },
+        "linux-arm64": {
+          "url": "https://storage.googleapis.com/antigravity-public/antigravity-cli/1.6.4-4620199824064512/linux-arm/cli_linux_arm64.tar.gz",
+          "format": "tar.gz",
+          "size": 122308845,
+          "unpacked_size": 354898920,
+          "sha512": "4ccca64dd7eb8aafcc0513350f4d7f3b46c71c2a71751eca329a0c492b4c59fe627d9e741786dcba0fb02c70143747392eb1380573ce0629690868afee409265",
+          "executable": "antigravity",
+          "executable_sha256": "b7af02535434b311c945e491d821934880ccb498b888685854239e801c0f9650",
+          "signers": [],
+          "pinned_files": []
+        },
+        "windows-x64": {
+          "url": "https://storage.googleapis.com/antigravity-public/antigravity-cli/1.6.4-4620199824064512/windows-x64/cli_windows_x64.exe",
+          "format": "exe",
+          "size": 335365632,
+          "unpacked_size": 335365632,
+          "sha512": "23a63ac81eac53b55b62f41638b684a38c80a961a875999e71a14279e6e338582264a270c1fa09871006522839c3af8dd1e22a980f14e6e6728c90fced14bb2c",
+          "executable": "antigravity.exe",
+          "executable_sha256": "a96005a611213c9136a0d54c3b842076c2ee93ee7fd40455e24bd84da1203018",
+          "signers": [
+            "Google LLC"
+          ],
+          "pinned_files": []
+        },
+        "windows-arm64": {
+          "url": "https://storage.googleapis.com/antigravity-public/antigravity-cli/1.6.4-4620199824064512/windows-arm/cli_windows_arm64.exe",
+          "format": "exe",
+          "size": 311477064,
+          "unpacked_size": 311477064,
+          "sha512": "341f64047dc01d631ff023af9f739989812cd476f9d5137e1e986a286154308f57fdf298b05fe659db6fb5d92cc0cde8ef722db683bce0fc1a2c5f8f05a6ab2d",
+          "executable": "antigravity.exe",
+          "executable_sha256": "ab46ccac2745e9f5b8c7cd14a83eeb9a0f6788d2eb411aa9c4aebc38053b237c",
+          "signers": [
+            "Google LLC"
+          ],
+          "pinned_files": []
+        }
+      }
+    }
+  }
+}
