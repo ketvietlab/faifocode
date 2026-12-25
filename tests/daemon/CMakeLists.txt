@@ -1,7 +1,8 @@
 include("${CMAKE_CURRENT_LIST_DIR}/credential-store/FixtureDaemon.cmake")
 
 # Tests whose provider fixtures are `#!/usr/bin/env python3` scripts launched by path
-# (FakeCodex.h, FakeClaude.h, FakeCursor.h, FakeCopilot*.h, FakeAntigravity.h). Windows
+# (FakeCodex.h, FakeClaude.h, FakeCursor.h, FakeCopilot*.h, FakeAntigravity.h,
+# FakeGrok.h). Windows
 # cannot execute those directly, so there each fixture is an .exe copy of
 # faifocode_script_launcher that runs "<fixture>.py" with the Python interpreter (ScriptFixture.h). The label lets ctest select them.
 if(WIN32)
@@ -84,11 +85,13 @@ set(FAIFOCODE_WINDOWS_SCRIPT_FIXTURE_TESTS
     faifocode_managed_task_remote_jobs_tests
     faifocode_browser_provider_integration_tests
     faifocode_daemon_copilot_adapter_tests
+    faifocode_daemon_grok_adapter_tests
     faifocode_daemon_antigravity_adapter_tests
     faifocode_daemon_copilot_tools_tests
     faifocode_codex_executable_update_tests
     faifocode_team_protocol_tests
     faifocode_team_leader_checkout_tests
+    faifocode_daemon_retired_provider_tests
     faifocode_team_provider_switch_tests
     faifocode_team_agent_tasks_tests
     faifocode_team_review_place_tests
@@ -189,6 +192,16 @@ target_include_directories(faifocode_owner_atlas_bundles_tests PRIVATE "${PROJEC
 faifocode_add_daemon_test(faifocode_owner_workspace_search_tests OwnerWorkspaceSearchTest.cpp)
 target_include_directories(faifocode_owner_workspace_search_tests PRIVATE "${PROJECT_SOURCE_DIR}/core/tests")
 faifocode_add_daemon_test(faifocode_owner_git_actions_tests OwnerGitActionsTest.cpp)
+faifocode_add_daemon_test(faifocode_owner_workspace_git_queue_tests OwnerWorkspaceGitQueueTest.cpp)
+faifocode_add_daemon_test(faifocode_owner_worktree_lookup_tests OwnerWorktreeLookupTest.cpp)
+faifocode_add_daemon_test(faifocode_unread_git_commands_tests UnreadGitCommandsTest.cpp)
+target_link_libraries(faifocode_unread_git_commands_tests PRIVATE faifocode_remote)
+# Its `git` fixture is a shell script.
+if(NOT WIN32)
+    faifocode_add_daemon_test(faifocode_machine_git_refresh_tests MachineGitRefreshTest.cpp)
+    target_link_libraries(faifocode_machine_git_refresh_tests PRIVATE
+        faifocode_remote FaifoCodeCM::git)
+endif()
 # The terminals of a Linux machine window (pty/1); the second one starts real shells.
 faifocode_add_daemon_test(faifocode_terminal_history_tests TerminalHistoryTest.cpp)
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
@@ -314,6 +327,9 @@ faifocode_add_daemon_test(faifocode_daemon_forward_only_upload_tests cloud-priva
 target_sources(faifocode_daemon_forward_only_upload_tests PRIVATE cloud-privacy/MemoryCredentials.cpp)
 faifocode_add_daemon_test(faifocode_daemon_unchanged_heartbeat_tests cloud-privacy/UnchangedHeartbeatTest.cpp)
 target_sources(faifocode_daemon_unchanged_heartbeat_tests PRIVATE cloud-privacy/MemoryCredentials.cpp)
+faifocode_add_daemon_test(faifocode_daemon_session_adapter_heartbeat_tests
+    cloud-privacy/SessionAdapterHeartbeatTest.cpp)
+target_sources(faifocode_daemon_session_adapter_heartbeat_tests PRIVATE cloud-privacy/MemoryCredentials.cpp)
 
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     set(heartbeat_snapshot_symbol _ZNK7faifocode6daemon18CloudControlClient17worktreeSnapshotsEv)
@@ -503,6 +519,12 @@ foreach(skill IN ITEMS enterprise-grade frontend-design faifo-design ket-atlas f
         CONTENT "Synthetic bundled skill fixture.\n")
 endforeach()
 faifocode_add_daemon_test(faifocode_daemon_claude_adapter_tests ClaudeAdapterTest.cpp)
+if(WIN32)
+    # Stop through the real sidecar and Job Objects; only the SDK and the CLI are stand-ins.
+    faifocode_add_daemon_test(faifocode_claude_stop_windows_tests ClaudeStopWindowsTest.cpp)
+    target_compile_definitions(faifocode_claude_stop_windows_tests PRIVATE
+        FAIFOCODE_SIDECAR_SOURCE="${PROJECT_SOURCE_DIR}/apps/daemon/providers/claude-sidecar")
+endif()
 faifocode_add_daemon_test(faifocode_computer_tool_launch_tests ComputerToolLaunchTest.cpp)
 qt_add_executable(faifocode_tool_locations_tests ToolLocationsTest.cpp)
 faifocode_enable_warnings(faifocode_tool_locations_tests)
@@ -512,6 +534,7 @@ faifocode_add_daemon_test(faifocode_computer_provider_integration_tests Computer
 faifocode_add_daemon_test(faifocode_provider_handoff_tests ProviderHandoffTest.cpp)
 faifocode_add_daemon_test(faifocode_untrusted_text_tests UntrustedTextTest.cpp)
 faifocode_add_daemon_test(faifocode_daemon_copilot_adapter_tests CopilotAdapterTest.cpp)
+faifocode_add_daemon_test(faifocode_daemon_grok_adapter_tests GrokAdapterTest.cpp)
 faifocode_add_daemon_test(faifocode_daemon_antigravity_adapter_tests AntigravityAdapterTest.cpp)
 faifocode_add_daemon_test(faifocode_daemon_copilot_tools_tests CopilotToolsTest.cpp)
 faifocode_add_daemon_test(faifocode_copilot_catalog_tests CopilotCatalogTest.cpp)
@@ -553,6 +576,10 @@ faifocode_add_daemon_test(faifocode_team_leader_checkout_tests TeamLeaderCheckou
 add_dependencies(faifocode_team_leader_checkout_tests faifocode_job_executor)
 # T-2: team.provider.set through the provider handoff, against the fake providers.
 faifocode_add_daemon_test(faifocode_team_provider_switch_tests TeamProviderSwitchTest.cpp)
+# T-49: retired providers, against the fixture the phone apps share.
+faifocode_add_daemon_test(faifocode_daemon_retired_provider_tests RetiredProviderTest.cpp)
+target_compile_definitions(faifocode_daemon_retired_provider_tests
+    PRIVATE FAIFOCODE_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 faifocode_add_daemon_test(faifocode_team_task_tests TeamTaskTest.cpp)
 faifocode_add_daemon_test(faifocode_team_task_git_tests TeamTaskGitTest.cpp)
 # Which of a repository's own programs the daemon's checks may run.
@@ -608,6 +635,8 @@ target_compile_definitions(faifocode_team_acceptance_record_tests PRIVATE
     FAIFOCODE_TEAM_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/fixtures")
 # ADR 0118: done by a merged pull request or by the leader.
 faifocode_add_daemon_test(faifocode_team_done_tests TeamDoneTest.cpp)
+# ADR 0118: which pull request is a task's, and the check before its merge is offered.
+faifocode_add_daemon_test(faifocode_team_pull_request_match_tests TeamPullRequestMatchTest.cpp)
 faifocode_add_daemon_test(faifocode_team_pull_request_origins_tests TeamPullRequestOriginsTest.cpp)
 # Planning by the leader's pull request; its merge ends planning.
 faifocode_add_daemon_test(faifocode_team_planning_pull_request_tests TeamPlanningPullRequestTest.cpp)
@@ -784,6 +813,7 @@ if(FAIFOCODE_SIDECAR_TEST_NODE)
         "${FAIFOCODE_SIDECAR_DAEMON_TESTS}/session-delete.test.mjs"
         "${FAIFOCODE_SIDECAR_TESTS}/session-usage.test.mjs"
         "${FAIFOCODE_SIDECAR_TESTS}/managed-transport.test.mjs"
+        "${FAIFOCODE_SIDECAR_TESTS}/stop-process-tree.test.mjs"
         "${FAIFOCODE_SIDECAR_TESTS}/background-sdk-offline.test.mjs")
     # These hang or fail on Windows under `node --test` (they spawn POSIX helpers and assume
     # POSIX paths and shells), so there they form a separate, disabled test.
@@ -816,6 +846,10 @@ if(FAIFOCODE_SIDECAR_TEST_NODE)
     endif()
     add_test(NAME faifocode_codex_contract_tests COMMAND "${FAIFOCODE_SIDECAR_TEST_NODE}" --test
         "${CMAKE_CURRENT_SOURCE_DIR}/../providers/codex/contract.test.mjs")
+    add_test(NAME faifocode_copilot_contract_tests COMMAND "${FAIFOCODE_SIDECAR_TEST_NODE}" --test
+        "${CMAKE_CURRENT_SOURCE_DIR}/../providers/copilot/contract.test.mjs")
+    add_test(NAME faifocode_antigravity_contract_tests COMMAND "${FAIFOCODE_SIDECAR_TEST_NODE}" --test
+        "${CMAKE_CURRENT_SOURCE_DIR}/../providers/antigravity/contract.test.mjs")
 endif()
 if(FAIFOCODE_BUILD_DESKTOP)
     faifocode_add_daemon_test(faifocode_provider_transcript_tests ProviderTranscriptTest.cpp)

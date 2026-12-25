@@ -1,5 +1,7 @@
 #pragma once
 
+#include "RetiredProviders.h"
+
 #include <QList>
 #include <QString>
 
@@ -23,8 +25,18 @@ inline const QList<Provider>& providers() {
         {"cursor", "Anysphere", "Cursor", "Cursor"},
         {"copilot", "GitHub", "Copilot", "GitHub Copilot"},
         {"antigravity", "Google", "Antigravity", "Google Antigravity"},
+        {"grok", "SpaceXSI", "Grok Build", "Grok Build"},
         {"ketrouter", "KétViệt", "KétRouter", "KétRouter"},
     };
+    return table;
+}
+
+// What a choice lists: a retired provider keeps its name for stored conversations only.
+inline QList<Provider> offered() {
+    QList<Provider> table;
+    for (const Provider& entry : providers())
+        if (!retired_providers::contains(QString::fromLatin1(entry.id)))
+            table.append(entry);
     return table;
 }
 
@@ -33,6 +45,12 @@ inline const Provider* find(const QString& provider) {
         if (provider == QLatin1String(entry.id))
             return &entry;
     return nullptr;
+}
+
+// Agents whose permission modes exist only in the catalog FaifoEngine advertises for them.
+inline bool advertisesPermissions(const QString& provider) {
+    return provider == QStringLiteral("copilot") || provider == QStringLiteral("antigravity") ||
+           provider == QStringLiteral("grok");
 }
 
 inline QString name(const QString& provider) {

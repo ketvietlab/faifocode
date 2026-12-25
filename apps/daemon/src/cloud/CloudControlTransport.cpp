@@ -121,6 +121,12 @@ void CloudControlClient::negotiatePeerTransport(const QJsonValue& heartbeat) {
                           capabilities.contains("transport.webrtc/1"));
     signaling_->setForwardOnly(capabilities.contains("events.forward_only/1"));
     runnerRelayAvailable_ = capabilities.contains("runner.relay/1");
+    const bool everyAdapter =
+        capabilities.contains(QString(cloud_control::sessionAdaptersCapability));
+    if (everyAdapter != relayTakesEveryAdapter_) {
+        relayTakesEveryAdapter_ = everyAdapter;
+        unsupportedSessions_.clear();
+    }
     worktreeCatalogKey_.offer(capabilities.contains("worktrees.sealed/1"));
     // A recent `events_forward_only` refusal outweighs an answer without the capability: the
     // relay would refuse the upload again.

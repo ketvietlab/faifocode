@@ -11,6 +11,8 @@
 #include <QRegularExpression>
 #include <QStandardPaths>
 
+#include <algorithm>
+
 namespace faifocode::daemon {
 namespace {
 
@@ -63,19 +65,12 @@ QStringList repositoryCheckouts(const QString& repository) {
     if (!QFileInfo(QDir(repository).filePath(QStringLiteral(".git"))).isDir())
         return checkouts;
     checkouts.append(repository);
-    // Git lists each linked worktree under <repository>/.git/worktrees/<name>/gitdir, which
-    // holds the path of the worktree's .git file.
+    // Git lists each linked worktree under <repository>/.git/worktrees/<name>.
     const QDir administration(QDir(repository).filePath(QStringLiteral(".git/worktrees")));
     for (const QString& name :
          administration.entryList(QDir::Dirs | QDir::NoDotAndDotDot, QDir::Name)) {
-        QFile gitdir(administration.filePath(name + QStringLiteral("/gitdir")));
-        if (!gitdir.open(QIODevice::ReadOnly))
-            continue;
-        const QString dotGit = QString::fromUtf8(gitdir.readLine()).trimmed();
-        if (!dotGit.endsWith(QStringLiteral("/.git")))
-            continue;
-        const QString worktree = QDir::cleanPath(dotGit.chopped(5));
-        if (QFileInfo(worktree).isDir() && !checkouts.contains(worktree))
+        const QString worktree = linkedCheckout(administration.filePath(name));
+        if (!worktree.isEmpty() && QFileInfo(worktree).isDir() && !checkouts.contains(worktree))
             checkouts.append(worktree);
     }
     return checkouts;
@@ -90,13 +85,18 @@ QString checkoutBranch(const QString& worktree) {
     return value.startsWith(prefix) ? value.mid(prefix.size()) : QString();
 }
 
-RepositoryBranches readRepositoryBranches(const QString& repository) {
+RepositoryBranches readRepositoryBranches(const QString& repository,
+                                          const QDeadlineTimer answerBy) {
+    constexpr int mostMs = 10'000;
+    const int listMs = answerBy.isForever()
+                           ? mostMs
+                           : int(std::clamp<qint64>(answerBy.remainingTime(), 0, mostMs));
     RepositoryBranches branches;
     const GitRun run = runGit(repository,
                               {QStringLiteral("for-each-ref"), QStringLiteral("--sort=refname"),
                                QStringLiteral("--format=%(refname)%09%(symref)"),
                                QStringLiteral("refs/heads"), QStringLiteral("refs/remotes")},
-                              10'000);
+                              listMs);
     if (!run.ok)
         return branches;
     for (const QByteArray& line : run.output.split('\n')) {
@@ -121,6 +121,15 @@ bool validNewBranchName(const QString& name) {
            !forbidden.match(name).hasMatch();
 }
 
+int baseRecordMilliseconds(const QDeadlineTimer answerBy) {
+    constexpr int mostMs = 5'000;
+    // runGit waits up to 3 s for Git to start and 1 s for it to stop.
+    constexpr int startAndStopMs = 4'000;
+    return answerBy.isForever()
+               ? mostMs
+               : int(std::clamp<qint64>(answerBy.remainingTime() - startAndStopMs, 0, mostMs));
+}
+
 QString newWorktreePath(const QString& repository, const QString& branch) {
     QString directory = branch.trimmed();
     directory.replace(QLatin1Char('/'), QLatin1Char('-'));
@@ -132,11 +141,34 @@ QString newWorktreePath(const QString& repository, const QString& branch) {
 
 namespace {
 
+// The commit a branch or `HEAD` is at now, or nothing when Git has to be given the name: with these
+// settings the new branch tracks a local one, which a commit alone does not say.
+QString commitToStartFrom(const QString& checkout, const QString& ref) {
+    const GitRun tracking =
+        runGit(checkout,
+               {QStringLiteral("config"), QStringLiteral("--default"), QStringLiteral("true"),
+                QStringLiteral("--get"), QStringLiteral("branch.autoSetupMerge")},
+               5'000);
+    const QByteArray setting = tracking.output.trimmed().toLower();
+    if (!tracking.ok || setting == "always" || setting == "inherit")
+        return {};
+    const GitRun read = runGit(checkout,
+                               {QStringLiteral("rev-parse"), QStringLiteral("--verify"),
+                                QStringLiteral("--quiet"), ref + QStringLiteral("^{commit}")},
+                               5'000);
+    static const QRegularExpression commit(
+        QRegularExpression::anchoredPattern(QStringLiteral("[0-9a-f]{40}|[0-9a-f]{64}")));
+    const QString value = QString::fromLatin1(read.output).trimmed();
+    return read.ok && commit.match(value).hasMatch() ? value : QString();
+}
+
 // Both ways to name a base end here: `baseRef` turns the listed branches into the ref to start
 // from, or into nothing when the base is not one of them.
 template <typename BaseRef>
 AddedWorktree cutWorktree(const QString& repository, const QString& checkout, const QString& branch,
-                          const BaseRef& baseRefOf) {
+                          const BaseRef& baseRefOf,
+                          const QDeadlineTimer answerBy = QDeadlineTimer(QDeadlineTimer::Forever),
+                          const std::function<void()>& baseRead = {}) {
     AddedWorktree added;
     if (!validNewBranchName(branch)) {
         added.errorCode = QStringLiteral("invalid_branch_name");
@@ -167,11 +199,32 @@ AddedWorktree cutWorktree(const QString& repository, const QString& checkout, co
         added.message = QStringLiteral("A folder for this worktree already exists.");
         return added;
     }
-    const RepositoryWrite write(checkout);
-    const WorktreeAddition addition(checkout);
+    QString start = baseRef;
+    if (baseRead) {
+        // A commit moves no remote-tracking branch, so those keep their name.
+        const bool remote = baseRef.startsWith(QStringLiteral("refs/remotes/"));
+        const QString commit = remote ? QString() : commitToStartFrom(checkout, baseRef);
+        if (!commit.isEmpty())
+            start = commit;
+        if (remote || !commit.isEmpty())
+            baseRead();
+    }
+    const QDeadlineTimer startBy =
+        answerBy.isForever()
+            ? answerBy
+            : QDeadlineTimer(std::max<qint64>(answerBy.remainingTime() - worktreeAdditionMs, 0));
+    // A fetch holds the repository for as long as it runs. Both waits end at `startBy`.
+    const RepositoryWrite write(checkout, int(startBy.remainingTime()));
+    const WorktreeAddition addition(checkout, startBy);
+    if (!write.held() || !addition.held() || startBy.hasExpired()) {
+        added.errorCode = QStringLiteral("git_expired");
+        added.message = QStringLiteral("Too little time was left to create the worktree on this "
+                                       "machine, so nothing was created. Try again.");
+        return added;
+    }
     const GitRun run = runGit(checkout,
                               {QStringLiteral("worktree"), QStringLiteral("add"),
-                               QStringLiteral("-b"), branch, QStringLiteral("--"), target, baseRef},
+                               QStringLiteral("-b"), branch, QStringLiteral("--"), target, start},
                               30'000, ReadOnlyWorkspaceFiles::Downloads::Allowed);
     if (!run.ok || !QFileInfo(target).isDir()) {
         added.errorCode = QStringLiteral("worktree_create_failed");
@@ -181,10 +234,11 @@ AddedWorktree cutWorktree(const QString& repository, const QString& checkout, co
         return added;
     }
     // The branch that was chosen, which the worktree's setup is read from (setup::baseRefs).
-    (void)runGit(repository,
-                 {QStringLiteral("config"), QStringLiteral("--local"),
-                  QStringLiteral("branch.%1.faifocode-base").arg(branch), baseRef},
-                 5'000);
+    if (const int recordMs = baseRecordMilliseconds(answerBy); recordMs > 0)
+        (void)runGit(repository,
+                     {QStringLiteral("config"), QStringLiteral("--local"),
+                      QStringLiteral("branch.%1.faifocode-base").arg(branch), baseRef},
+                     recordMs);
     added.path = QFileInfo(target).canonicalFilePath();
     return added;
 }
@@ -202,16 +256,21 @@ AddedWorktree addWorktree(const QString& repository, const QString& branch, cons
 }
 
 AddedWorktree addWorktreeFromRef(const QString& repository, const QString& checkout,
-                                 const QString& branch, const QString& ref) {
-    return cutWorktree(repository, checkout, branch, [&ref](const RepositoryBranches& branches) {
-        const QString heads = QStringLiteral("refs/heads/");
-        const QString remotes = QStringLiteral("refs/remotes/");
-        const bool listed =
-            ref == QStringLiteral("HEAD") ||
-            (ref.startsWith(heads) && branches.local.contains(ref.mid(heads.size()))) ||
-            (ref.startsWith(remotes) && branches.remote.contains(ref.mid(remotes.size())));
-        return listed ? ref : QString();
-    });
+                                 const QString& branch, const QString& ref,
+                                 const QDeadlineTimer answerBy,
+                                 const std::function<void()>& baseRead) {
+    return cutWorktree(
+        repository, checkout, branch,
+        [&ref](const RepositoryBranches& branches) {
+            const QString heads = QStringLiteral("refs/heads/");
+            const QString remotes = QStringLiteral("refs/remotes/");
+            const bool listed =
+                ref == QStringLiteral("HEAD") ||
+                (ref.startsWith(heads) && branches.local.contains(ref.mid(heads.size()))) ||
+                (ref.startsWith(remotes) && branches.remote.contains(ref.mid(remotes.size())));
+            return listed ? ref : QString();
+        },
+        answerBy, baseRead);
 }
 
 } // namespace faifocode::daemon

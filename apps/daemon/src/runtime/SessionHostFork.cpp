@@ -1,5 +1,6 @@
 #include "runtime/SessionHost.h"
 
+#include "RetiredProviders.h"
 #include "providers/ClaudeAdapter.h"
 #include "providers/CodexAdapter.h"
 #include "providers/compat/ProviderCapabilities.h"
@@ -47,6 +48,10 @@ void SessionHost::forkSession(const QJsonObject& request,
         return;
     }
     const QString adapter = source->stored.adapter;
+    if (retired_providers::contains(adapter)) {
+        finish(retired_providers::refusal(adapter, true));
+        return;
+    }
     if (!providerSupports(adapter, compat::capability::threadFork)) {
         finish(forkError(QStringLiteral("unsupported_provider_operation"),
                          QStringLiteral("This provider cannot fork a conversation.")));

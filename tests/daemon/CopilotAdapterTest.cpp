@@ -86,6 +86,53 @@ class CopilotAdapterTest final : public QObject {
         CopilotAdapter explicitCli(file);
         QCOMPARE(explicitCli.executable(), file);
     }
+    void reportsTheInstalledVersionAgainstTheTestedOne_data() {
+        QTest::addColumn<QString>("mode");
+        QTest::addColumn<QString>("status");
+        QTest::addColumn<QString>("against");
+        QTest::newRow("too old") << "version=1.0.99" << "outdated" << "older";
+        QTest::newRow("older") << "version=1.0.100" << "supported" << "older";
+        QTest::newRow("tested") << "" << "supported" << "same";
+        QTest::newRow("newer") << "version=1.0.113" << "newer" << "newer";
+    }
+    void reportsTheInstalledVersionAgainstTheTestedOne() {
+        QFETCH(QString, mode);
+        QFETCH(QString, status);
+        QFETCH(QString, against);
+        QTemporaryDir dir;
+        const auto path = dir.filePath("copilot"), log = dir.filePath("log");
+        QVERIFY(writeFakeCopilot(path, log, mode));
+        CopilotAdapter adapter(path);
+        QJsonObject reported;
+        adapter.runtimeStatus([&](const compat::Runtime& runtime) { reported = runtime.toJson(); });
+        QTRY_VERIFY(!reported.isEmpty());
+        QCOMPARE(reported.value("status").toString(), status);
+        QCOMPARE(reported.value("against_tested").toString(), against);
+        QCOMPARE(reported.value("newest_tested").toString(), "1.0.112");
+
+        // Too old a CLI never starts, and the refusal says what to run.
+        bool answered = false;
+        QString failure;
+        adapter.call("turn/start", params(), [&](const QJsonObject&, const QString& error) {
+            answered = true;
+            failure = error;
+        });
+        QTRY_VERIFY(answered);
+        if (status == "outdated") {
+            QVERIFY2(failure.contains("@github/copilot@1.0.112"), qPrintable(failure));
+            QVERIFY(logEntries(log).isEmpty());
+        } else {
+            QVERIFY2(failure.isEmpty(), qPrintable(failure));
+        }
+    }
+    void reportsAMissingCli() {
+        QTemporaryDir dir;
+        CopilotAdapter adapter(dir.filePath("not-installed"));
+        QJsonObject reported;
+        adapter.runtimeStatus([&](const compat::Runtime& runtime) { reported = runtime.toJson(); });
+        QCOMPARE(reported.value("status").toString(), "missing");
+        QCOMPARE(reported.value("newest_tested").toString(), "1.0.112");
+    }
     void managedMcpUsesPrivateImmutableLaunchFiles() {
         QTemporaryDir dir;
         const auto path = dir.filePath("copilot"), log = dir.filePath("log");
@@ -175,6 +222,7 @@ class CopilotAdapterTest final : public QObject {
         QCOMPARE(text, "hello world");
         const auto records = logEntries(log);
         QCOMPARE(records.first().toObject()["argv"].toArray(), QJsonArray({"--acp", "--stdio"}));
+        QCOMPARE(records.first().toObject()["auto_update"].toString(), "false");
         QCOMPARE(records[1].toObject()["method"].toString(), "initialize");
         events.clear();
         accepted = false;

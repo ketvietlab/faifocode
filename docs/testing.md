@@ -703,6 +703,7 @@ and local/archive includes with cycles, escapes and the 16-level boundary.
 | Economic context harness | `faifocode_context_harness_tests` | strict window validation, journal migration/inheritance, Codex start/resume/fork/reset, idle configuration fences, Claude inherited turn options; fake providers only |
 | Browser provider wiring | `faifocode_browser_provider_integration_tests` | host routing instructions for direct/daemon Codex and new/resumed Claude/Cursor, prompt/image preservation, scoped approvals, disabled/damaged/missing runtime |
 | Daemon Claude adapter | `faifocode_daemon_claude_adapter_tests` | sidecar turns, approvals, handoff |
+| Stop of a Claude turn | `faifocode_claude_sidecar_tests` (`stop-process-tree.test.mjs`), on Windows also `faifocode_claude_stop_windows_tests` | fake SDK and fake engine: the turn waits for the job to end, a live background task keeps its CLI, a second Stop, a Stop while the CLI starts, a CLI that cannot be put in a job, an engine that never answers; on Windows the real adapter and sidecar with a stand-in CLI: a command under its shell and one whose shell already exited are both gone when the turn reports stopped, the next turn runs, and only a descendant of the sidecar is attached. No provider |
 | Provider handoff history | `faifocode_provider_handoff_tests` | history after delivery acknowledgment, compacted cursor gaps, event/byte-limited paging, session/generation isolation |
 | Team task steps (ADR 2026-12-09) | `faifocode_team_task_steps_tests`, `faifocode_team_agent_tools_tests`, `faifocode_team_page_tests` | coordinator on a real journal with a fake host: a task created with steps keeps each criterion in its step across a restart and sends `steps`, `current_step` and each criterion's `step` only for such a task; criteria with steps, a step without title or criteria, an unknown kind, more than 20 criteria and a developer are refused; the assignment lists the criteria under their steps; the current step follows the met marks; `addStep` wraps a plain task's criteria in a first step; `removeStep` drops a step with its criteria and marks, moves the later steps' criteria up, keeps the history and survives a restart, and refuses the last step, a step out of range, a done task and a developer; replacing the criteria keeps their steps and marks; `foldTask` moves an untouched To do task into another as its last step with its marks, carries and remaps dependencies, never reuses the id and survives a restart, and refuses an assigned task, itself, a developer and a dependency circle; a document with odd step indices is normalized. Through the agent tools: the leader creates a task with steps, adds a follow-up step, removes it by its number from 1 and folds a To do task, a developer is refused, and `team_tasks` shows the step progress. Desktop: the dialog shows the steps, opens only the step in progress, folds and opens steps, removes a step after the user confirms (`team.task.step.remove`), offers no removal for a single step or a done task, and the board names the current step. No provider |
 | Team planning by pull request (ADR 2026-12-14) | `faifocode_team_planning_pull_request_tests`, `faifocode_team_protocol_tests`, `faifocode_team_leader_checkout_tests`, `faifocode_team_page_tests` | coordinator on a real journal with a fake host and fake remote: opening planning numbers the plan branch, holds only unstarted tasks and refuses the leader's tasks; the plan branch's pull request is found, a closed one or one into another base is dropped, and the merge ends planning across a restart and tells the leader to split the plan; the Markdown plan answers `plan_read_only`. Protocol: `team.create` with `planning_mode` `pull_request` or `document`, `team.update` opens and ends planning. Desktop: **New planning**, the planning banner with its branch, the plan PR link and the read-only earlier plan. No provider, no network |
@@ -732,6 +733,8 @@ and local/archive includes with cycles, escapes and the 16-level boundary.
 | Header openers and composer suggestions | `faifocode_agent_tests` (`changesPaneListsTheWorktreeChanges`, `composerPlaceholderTracksCaret`, `headerKeepsTitleAndBranchOnly`), `faifocode_agent_shell_tests` (`headerChangesOpensTheDetailsPaneChangesTab`) | the header's Changes opens the details pane's Changes tab (the worktree's uncommitted files, each opening its diff, and Open Source Control); Changes, Terminal and Report stay in the header with the pane open, beside its Open content menu; Open tabs lists the tabs and Hide content pane keeps them; the header has no @agent number or Reviewer choice, and its branch chip fits a short name and stops at 200 points while the title elides first; `FAIFOCODE_CHANGES_PANE_CAPTURE` and `FAIFOCODE_MENTION_CAPTURE` save the Changes tab and the file mention popover, to set beside `FaifoCodeMock --screen=workspace --open=mention|agent-mention|skill|slash` |
 | Cursor catalog output | `faifocode_cursor_catalog_bounds_tests` | stdout/stderr draining before exit, shared 1-MiB boundary/excess, unsuccessful exit, coalesced callers/cache, timeout after output and failed launch; self-hosted CLI fixture only |
 | Codex protocol contract | `faifocode_codex_contract_tests` (Node) | declared Codex usage exists in every tested schema snapshot; daemon code names only declared methods |
+| Copilot CLI contract | `faifocode_copilot_contract_tests` (Node) | the minimum and every tested version have an offline record with ACP v1, `session/load`, images and the launch MCP server's tools; FaifoEngine passes no launch flag a record lacks. Records come from `python3 tests/providers/copilot/offline-contract.py --executable <copilot>`: a real CLI, no account, no model turn |
+| Antigravity CLI contract | `faifocode_antigravity_contract_tests` (Node) | the minimum and every tested version have an offline record with ACP v1, `session/load` and images; FaifoEngine runs no command a record lacks. Records come from `python3 tests/providers/antigravity/offline-contract.py --executable <agy>`: a real CLI, no account, no model turn |
 | Hosted service browser sign-in | `faifocode_daemon_browser_sign_in_tests` | hosted service paths appended to a base path, loopback redirect, PKCE S256 challenge, wrong state/path refused, one-time callback |
 | Daemon lifecycle/IPC | `faifocode_daemon_lifecycle_tests` | authentication, protocol minor and features, reconnect replay, isolation, fencing; failed stream ordering, bounded recovery queues, deletion guards (active turn, live background task)/shutdown and SQLite writer-lock retry; `session.tags.set` validates, deduplicates and keeps tags across restarts and row rewrites (ADR 0107); `session.set_archived` keeps the first archive time across restarts and row rewrites, and archived conversations are deleted after 30 days one per pass, oldest first, skipping a busy one (ADR 0100) |
 | Daemon upgrade | `faifocode_daemon_upgrade_tests` | version advertisement, idle replacement, active-turn deferral |
@@ -1286,6 +1289,34 @@ machine.
 
 The Git owner test covers argument and checkout refusal, linked checkout discovery,
 binary index content and staging and committing in a temporary repository.
+`faifocode_owner_workspace_git_queue_tests` covers waiting for a turn: a commit sent
+while the refreshes of two windows hold every slot (real Git behind a script that
+delays reads), a connection that closes with a commit waiting, order around a change,
+a new worktree without the commit sent after its request, one asked for during a fetch,
+the four-command limit, the wait against the client's time, a full queue and shutdown.
+It also covers a change whose checkout is still being looked up: what waits for it, a
+lookup that ends too late, is refused, or loses its client, and the slot it takes.
+`faifocode_owner_worktree_lookup_tests` covers how `git.branches` and `git.worktree.add`
+find checkouts: worktrees linked with relative paths, also through symbolic links, the
+repositories saved for them, and a disk that does not answer. Except on Windows, a worktree
+entry that is a pipe stands in for that disk: the daemon answers other requests, a commit
+sent meanwhile stays out of the new worktree, and nothing is created once time runs out,
+the window closes or the daemon stops.
+`faifocode_unread_git_commands_tests` covers commands that lie unread because the window
+reads slowly, on every system, with the real daemon, socket and Git. Through
+`DaemonClient`, a commit, a Discard and a new worktree that the window gave up on change
+nothing once the connection moves again, nor do those of an app that sends no
+`timeout_ms`; a commit held for a moment runs. A plain socket covers a request in two
+parts, many at once, a full buffer, a busy event loop, a commit sent just before reading
+resumes and a connection that closes. After each refusal a new commit succeeds.
+`GitParserTest` fails the status after a successful stage (busy and unanswered, with
+and without the machine's change notice) and checks that the list catches up, that the
+tries end and that the panel's notice is then set; `faifocode_machine_git_refresh_tests`
+does the same through a real daemon and its socket, with statuses that are killed or
+hang past the daemon's 15 seconds. Both also change files while a status waits for its
+turn or runs: no second status starts beside it, one follows for all the changes, and
+the refreshes then end. `GitChangesPanelTest` renders the
+notice (`FAIFOCODE_GIT_OUTDATED_CAPTURE=<folder>` saves it).
 `GitParserTest::machineRunnerKeepsTheSamePathLocalRepositoryUntouched` gives the
 two machines the same pathname and checks the actual local file and index.
 `faifocode_owner_git_actions_tests` covers `git.discard` (staged text, deletion,
@@ -1295,7 +1326,8 @@ deletion, scope escape, option-like names, filters, unmerged files), `git.branch
 Linux, where `XDG_DATA_HOME` points the Trash at a test folder. They include the
 copy to the home Trash that Discard and the Explorer's Move to Trash (`fs.remove`)
 use for an item on another disk, and a file written while that copy's original is
-being removed.
+being removed. A new file whose copy outlasts the client's wait is checked on every
+system: it stays where it was.
 `GitParserTest::machineDiscardKeepsTheSamePathLocalFile` and
 `ExecutionWorktreeDialogTest::aMachineCreatesTheWorktreeInsteadOfThisComputer` keep
 a real local repository at the machine's path and check it is unchanged.
@@ -3114,6 +3146,14 @@ application's scheme persistence or publication. See Qt's [disk-cache
 configuration](https://doc.qt.io/qt-6/qmldiskcache.html#configuration).
 
 ## Team GitHub Event Streams
+
+Run `faifocode_team_pull_request_match_tests` and
+`faifocode_team_planning_pull_request_tests` for which pull request is linked to a
+task or plan (forks, other bases, several, commits that are not on the branch, no
+answer, incomplete answers, no `gh` or origin, answers for an earlier origin) and
+for the check before a merge is offered or permitted (another repository or branch,
+closed, replaced, unreadable, a restart while a permission waits). They use a temporary Git
+repository, a fake `gh` and a fake remote, no network.
 
 Run `faifocode_team_done_tests` for the fake GitHub CLI, reconnect, check rollup,
 workflow attempts and existing accepted-head completion regressions, and

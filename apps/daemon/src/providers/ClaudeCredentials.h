@@ -22,6 +22,8 @@ class ClaudeCredentials final : public QObject {
     explicit ClaudeCredentials(Storage storage, QObject* parent = nullptr,
                                QNetworkAccessManager* network = nullptr);
     static Storage keychainStorage(const QString& profile);
+    // False where keychainStorage cannot keep a key, so FaifoCode must not offer to add one.
+    static bool keychainStoresKeys();
     void handle(const QString& operation, const QJsonObject& payload, Reply reply);
     QJsonObject launchConfiguration(QString* error) const;
     void setAccountUsage(ClaudeAccountUsage* usage) { accountUsage_ = usage; }

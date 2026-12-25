@@ -15,14 +15,6 @@ QVariantMap step(const QString& text, const QString& command = {}) {
 }
 } // namespace
 
-QString copilotInstallCommand(const QString& platform) {
-    if (platform == "windows")
-        return QStringLiteral("winget install GitHub.Copilot");
-    if (platform == "macos")
-        return QStringLiteral("brew install --cask copilot-cli");
-    return QStringLiteral("npm install -g @github/copilot");
-}
-
 QVariantMap copilotGuide(const QJsonObject& provider, const QJsonObject& turnError,
                          const QString& platform) {
     const auto readiness = provider.value("readiness").toObject();
@@ -36,13 +28,13 @@ QVariantMap copilotGuide(const QJsonObject& provider, const QJsonObject& turnErr
     const QString login = readiness.value("login_command").toString("copilot login");
     const QString message =
         fromTurn ? turnError.value("message").toString() : readiness.value("message").toString();
-    const QString install =
-        readiness.value("install_command").toString(copilotInstallCommand(platform));
+    // Only FaifoEngine knows the tested version, so the command is its own.
+    const QString install = readiness.value("install_command").toString();
     QVariantList steps;
     if (missing) {
         steps << step(tr("Install GitHub Copilot CLI on the machine running FaifoEngine."),
                       install);
-        if (install.startsWith("npm "))
+        if (install.startsWith("npm"))
             steps << step(tr("The npm installation requires Node.js 22 or later."));
         steps << step(tr("For another install location, set FaifoEngine's --copilot absolute "
                          "path or FAIFOCODE_COPILOT environment variable."));

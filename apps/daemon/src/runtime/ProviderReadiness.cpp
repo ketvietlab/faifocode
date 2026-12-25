@@ -1,10 +1,9 @@
 #include "runtime/ProviderReadiness.h"
 
 #include "providers/AntigravityAdapter.h"
+#include "providers/ClaudeCredentials.h"
 #include "providers/CursorAdapter.h"
-#if defined(Q_OS_WIN)
-#include "ToolLocations.h"
-#endif
+#include "providers/GrokCli.h"
 
 #include <QDateTime>
 #include <QDir>
@@ -20,6 +19,7 @@ constexpr auto claude = "claude";
 constexpr auto cursor = "cursor";
 constexpr auto antigravity = "antigravity";
 constexpr auto copilot = "copilot";
+constexpr auto grok = "grok";
 
 #if defined(Q_OS_WIN)
 // PowerShell prefers an npm `.ps1` shim over the `.cmd` beside it and refuses it under the
@@ -206,12 +206,11 @@ QJsonObject ProviderReadiness::commands(const compat::Runtime& runtime) {
             json.insert(QLatin1String(key), command);
     };
     if (runtime.provider == QLatin1String(codex)) {
+        insert("install_command", compat::policy(runtime.provider).installCommandForHost());
 #if defined(Q_OS_WIN)
-        insert("install_command", QStringLiteral("npm.cmd install -g @openai/codex"));
         insert("login_command",
                windowsCli(QStringLiteral("codex"), runtime.executable) + QStringLiteral(" login"));
 #else
-        insert("install_command", QStringLiteral("npm install -g @openai/codex"));
         insert("login_command", QStringLiteral("codex login"));
 #endif
         insert("update_command", runtime.updateCommand);
@@ -223,6 +222,11 @@ QJsonObject ProviderReadiness::commands(const compat::Runtime& runtime) {
         insert("install_command", AntigravityAdapter::installCommand());
         insert("login_command", AntigravityAdapter::loginCommand());
         insert("update_command", runtime.updateCommand);
+    } else if (runtime.provider == QLatin1String(grok)) {
+        insert("install_command", compat::policy(runtime.provider).installCommandForHost());
+        insert("login_command", grok_cli::loginCommand(runtime.executable, false));
+        insert("remote_login_command", grok_cli::loginCommand(runtime.executable, true));
+        insert("update_command", runtime.updateCommand);
     } else if (runtime.provider == QLatin1String(claude)) {
         // A subscription signs in through Claude Code (`claude`, then /login); the Agent SDK
         // itself updates with FaifoCode.
@@ -232,12 +236,15 @@ QJsonObject ProviderReadiness::commands(const compat::Runtime& runtime) {
         insert("install_command", QStringLiteral("curl -fsSL https://claude.ai/install.sh | bash"));
 #endif
         insert("login_command", QStringLiteral("claude"));
+        if (!ClaudeCredentials::keychainStoresKeys())
+            json.insert(QStringLiteral("api_key_storage"), false);
     } else if (runtime.provider == QLatin1String(copilot)) {
-        // WinGet installs a program the guide's own `copilot login` runs; only an npm install
-        // needs another name on Windows.
+        insert("install_command", compat::policy(runtime.provider).installCommandForHost());
+        insert("update_command", runtime.updateCommand);
+        // Elsewhere the guide's own `copilot login` is right.
 #if defined(Q_OS_WIN)
-        if (tool_locations::isScriptWrapper(runtime.executable))
-            insert("login_command", QStringLiteral("copilot.cmd login"));
+        insert("login_command", windowsCli(QStringLiteral("copilot"), runtime.executable) +
+                                    QStringLiteral(" login"));
 #endif
     }
     return json;

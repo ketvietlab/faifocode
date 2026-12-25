@@ -133,6 +133,22 @@ class ProviderSetupGuideTest final : public QObject {
         }
     }
 
+    // Google's installer and `agy update` take no version, and the guide says so.
+    void antigravityCommandsSayTheyGetTheLatestRelease_data() {
+        QTest::addColumn<QString>("state");
+        QTest::newRow("missing") << "missing";
+        QTest::newRow("outdated") << "outdated";
+    }
+
+    void antigravityCommandsSayTheyGetTheLatestRelease() {
+        QFETCH(QString, state);
+        const QVariantMap guide =
+            provider_setup::guide(provider("antigravity", {{"state", state}}, state));
+        const QString first =
+            guide.value("steps").toList().value(0).toMap().value("text").toString();
+        QVERIFY2(first.contains("latest release"), qPrintable(first));
+    }
+
     void aCommandTheDaemonDidNotReportLeavesTheStepAsText() {
         const QVariantMap guide =
             provider_setup::guide(provider("cursor", {{"state", "signed_out"}}));
@@ -158,6 +174,43 @@ class ProviderSetupGuideTest final : public QObject {
             for (const QVariant& step : guide.value("steps").toList())
                 QVERIFY(!step.toMap().value("text").toString().contains("Anthropic"));
         }
+    }
+
+    // An engine that cannot store a key says so; no Claude guide may then lead to the key settings.
+    void aHostThatCannotStoreKeysIsNeverOfferedOne() {
+        // The key form is reached by a button or by a step that names Settings.
+        const auto sendsToSettings = [](const QVariantMap& guide) {
+            if (guide.value("primaryAction").toString() == "settings/providers" ||
+                guide.value("secondaryAction").toString() == "settings/providers")
+                return true;
+            for (const QVariant& step : guide.value("steps").toList())
+                if (step.toMap().value("text").toString().contains("Settings"))
+                    return true;
+            return false;
+        };
+        for (const auto* state : {"signed_out", "expired", "key_rejected"}) {
+            const QJsonObject readiness{{"state", state}, {"login_command", "claude"}};
+            QJsonObject cannotStore = readiness;
+            cannotStore.insert("api_key_storage", false);
+            QVERIFY2(
+                !sendsToSettings(provider_setup::guide(provider("claude", cannotStore, "bundled"))),
+                state);
+            // An engine that says nothing stores keys, as every macOS engine does.
+            QVERIFY2(
+                sendsToSettings(provider_setup::guide(provider("claude", readiness, "bundled"))),
+                state);
+        }
+        // The subscription sign-in stays.
+        const QVariantMap signedOut = provider_setup::guide(
+            provider("claude",
+                     {{"state", "signed_out"},
+                      {"install_command", "irm https://claude.ai/install.ps1 | iex"},
+                      {"login_command", "claude"},
+                      {"api_key_storage", false}},
+                     "bundled"));
+        QCOMPARE(commands(signedOut),
+                 (QStringList{"irm https://claude.ai/install.ps1 | iex", "claude"}));
+        QVERIFY(!signedOut.value("reason").toString().contains("API key"));
     }
 
     // `since` is when FaifoCode first saw the failure, so the row says so, with the date.

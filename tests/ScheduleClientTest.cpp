@@ -98,6 +98,8 @@ void ScheduleClientTest::summarizesDailyInTheRuleZone() {
              QStringLiteral("Daily 08:00 (GMT+7)"));
     QCOMPARE(scheduleTargetLabel(conversationSchedule().value(QStringLiteral("target")).toObject()),
              QStringLiteral("#sess-1"));
+    QCOMPARE(scheduleTargetLabel({{"kind", "new"}, {"provider", "grok"}}),
+             QStringLiteral("New conversation each run · Grok Build"));
 }
 
 void ScheduleClientTest::rejectsEmptyPromptBadIntervalAndTeamStartConstraints() {

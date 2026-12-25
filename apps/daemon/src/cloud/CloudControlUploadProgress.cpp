@@ -1,4 +1,5 @@
 #include "cloud/CloudControlClient.h"
+#include "cloud/CloudControlSupport.h"
 #include "storage/LocalJournal.h"
 #include <QJsonDocument>
 #include <QSet>
@@ -83,7 +84,8 @@ void CloudControlClient::uploadEvents() {
             return;
         }
         ++visited;
-        if (refusedSessions_.contains(session.id))
+        if (refusedSessions_.contains(session.id) ||
+            cloud_control::relayAdapter(session.adapter, relayTakesEveryAdapter_).isEmpty())
             continue;
         // Every heartbeat and journaled event runs this over every stored session. A session
         // already uploaded through its last event, being sent or waiting out a failure needs no

@@ -1,6 +1,7 @@
 #include "app/SettingsProvidersPage.h"
 #include "FaifoBadge.h"
 #include "FaifoButton.h"
+#include "RetiredProviders.h"
 #include "agent/ProviderSetupGuide.h"
 #include "app/ProviderSetupCard.h"
 #include "app/SettingsClaudeAnalytics.h"
@@ -130,7 +131,12 @@ void SettingsProvidersPage::refresh(const bool recheck) {
 }
 
 void SettingsProvidersPage::apply(const QJsonArray& providers, const QString& error) {
-    providers_ = providers;
+    // An older FaifoEngine still reports a retired agent.
+    providers_ = {};
+    for (const QJsonValue& value : providers)
+        if (!retired_providers::contains(
+                value.toObject().value(QStringLiteral("provider")).toString()))
+            providers_.append(value);
     while (QLayoutItem* item = listLayout_->takeAt(0)) {
         delete item->widget();
         delete item;
@@ -144,7 +150,7 @@ void SettingsProvidersPage::apply(const QJsonArray& providers, const QString& er
     int attention = 0;
     int missing = 0;
     const QSet<QString> checked = std::exchange(checking_, {});
-    for (const QJsonValue& value : providers) {
+    for (const QJsonValue& value : std::as_const(providers_)) {
         const QJsonObject provider = value.toObject();
         const QString id = provider.value(QStringLiteral("provider")).toString();
         const QString status = provider.value(QStringLiteral("status")).toString();

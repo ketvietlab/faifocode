@@ -18,8 +18,14 @@ import json, os, sys
 log_path = %1
 mode = %2
 pending = None
+if sys.argv[1:] == ['--version']:
+    # The daemon reads the version before a launch; a mode 'version=X' reports another one.
+    if os.environ.get('COPILOT_AUTO_UPDATE') == 'false':
+        print('GitHub Copilot CLI ' + (mode[8:] if mode.startswith('version=') else '1.0.112') + '.')
+    sys.exit(0)
 with open(log_path, 'a') as output:
-    output.write(json.dumps({'pid':os.getpid(),'argv':sys.argv[1:]}) + '\n')
+    output.write(json.dumps({'pid':os.getpid(),'argv':sys.argv[1:],
+        'auto_update':os.environ.get('COPILOT_AUTO_UPDATE')}) + '\n')
 
 def emit(obj):
     print(json.dumps(obj), flush=True)

@@ -431,7 +431,7 @@ bool NewTeamForm::validate() {
     if (!reviewers && !leaderProvider.isEmpty() && leaderProvider != QStringLiteral("claude") &&
         (!team_agents::reviewsWithFullAccess(leaderProvider) || !fullAccess))
         setError(leader, tr("With no reviewer the leader reviews: it needs Claude, or "
-                            "Codex, Cursor or Antigravity with Full access."));
+                            "Codex, Antigravity or Grok Build with Full access."));
     // Goes to the first wrong limit; a field above it takes the focus back.
     const bool limits = members_->checkLimits();
     if (limits && errors_.isEmpty())

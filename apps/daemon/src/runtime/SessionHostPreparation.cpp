@@ -1,3 +1,4 @@
+#include "RetiredProviders.h"
 #include "runtime/SessionHost.h"
 
 #include <QDateTime>
@@ -47,8 +48,10 @@ QJsonObject SessionHost::prepareSession(const QJsonObject& request) {
     auto options = payload.value("options").toObject();
     const auto provider = options.value("provider").toString(defaultAdapter());
     if (provider != "codex" && provider != "claude" && provider != "cursor" &&
-        provider != "copilot" && provider != "antigravity")
+        provider != "copilot" && provider != "antigravity" && provider != "grok")
         return failure("provider_unavailable");
+    if (retired_providers::contains(provider))
+        return retired_providers::refusal(provider, false);
     options.insert("provider", provider);
     SessionPreparation preparation{QUuid::createUuid().toString(QUuid::WithoutBraces),
                                    owner,

@@ -89,24 +89,11 @@ std::optional<QJsonDocument> api(const Repository& repo, const QString& method,
 }
 
 PullRequest facts(const Repository& repo, const QJsonObject& json) {
-    const auto base = json.value("base").toObject();
-    const auto head = json.value("head").toObject();
-    const auto repositoryId = [&](const QJsonObject& side) {
-        const auto slug = side.value("repo").toObject().value("full_name").toString();
-        return completion::repositoryId(QStringLiteral("https://%1/%2").arg(repo.host, slug));
-    };
-    const auto link = json.value("html_url").toString();
-    if (number(repo, link).isEmpty())
-        return failure(QStringLiteral("The host did not return the pinned Planning pull request."));
-    const bool merged = json.value("merged").isBool() && json.value("merged").toBool();
-    return {.url = link,
-            .repositoryId = repositoryId(base),
-            .headRepositoryId = repositoryId(head),
-            .baseBranch = base.value("ref").toString(),
-            .headBranch = head.value("ref").toString(),
-            .head = head.value("sha").toString(),
-            .state = merged ? QStringLiteral("merged") : json.value("state").toString(),
-            .mergeCommit = merged ? json.value("merge_commit_sha").toString() : QString{}};
+    auto fact = pullRequestFromApi(repo.host, json);
+    return number(repo, fact.url).isEmpty()
+               ? failure(
+                     QStringLiteral("The host did not return the pinned Planning pull request."))
+               : fact;
 }
 
 PullRequest read(const Repository& repo, const QString& pr) {
@@ -121,6 +108,24 @@ PullRequest read(const Repository& repo, const QString& pr) {
 }
 
 } // namespace
+
+PullRequest pullRequestFromApi(const QString& host, const QJsonObject& json) {
+    const auto base = json.value("base").toObject();
+    const auto head = json.value("head").toObject();
+    const auto repositoryId = [&host](const QJsonObject& side) {
+        const auto slug = side.value("repo").toObject().value("full_name").toString();
+        return completion::repositoryId(QStringLiteral("https://%1/%2").arg(host, slug));
+    };
+    const bool merged = json.value("merged").isBool() && json.value("merged").toBool();
+    return {.url = json.value("html_url").toString(),
+            .repositoryId = repositoryId(base),
+            .headRepositoryId = repositoryId(head),
+            .baseBranch = base.value("ref").toString(),
+            .headBranch = head.value("ref").toString(),
+            .head = head.value("sha").toString(),
+            .state = merged ? QStringLiteral("merged") : json.value("state").toString(),
+            .mergeCommit = merged ? json.value("merge_commit_sha").toString() : QString{}};
+}
 
 PullRequest publishPlanningPullRequest(const teams::Team& team,
                                        const teams::planning::Round& round) {

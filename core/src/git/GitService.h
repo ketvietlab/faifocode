@@ -46,6 +46,10 @@ class GitService final : public QObject {
     void discardFile(const QString& filePath, const QString& revision = {});
     void commitStaged(const QString& message);
     [[nodiscard]] bool mutationRunning() const { return mutationRunning_; }
+    // The status after a change could not be read, so the snapshot may still show the old state.
+    [[nodiscard]] bool statusOutdated() const { return statusOutdated_; }
+    // How long after a change its status is tried for. For tests; a minute by default.
+    void setChangeStatusBudget(int milliseconds) { changeStatusBudgetMs_ = milliseconds; }
     void requestDiff(const QString& filePath, GitDiffMode mode = GitDiffMode::Combined);
     // The staged copy of a file, which the editor's change bars compare with. Answers with
     // baseContentReady: a new file Git does not track yet has an empty base, and a file outside
@@ -60,6 +64,7 @@ class GitService final : public QObject {
     void baseContentReady(const QString& filePath, bool hasBase, const QByteArray& content);
     void mutationRunningChanged(bool running);
     void mutationFinished(const QString& operation, bool ok, const QString& error);
+    void statusOutdatedChanged(bool outdated);
     void errorOccurred(const QString& message);
 
   private:
@@ -79,7 +84,24 @@ class GitService final : public QObject {
     void mutateFile(const QString& filePath, bool stage);
     void runMutation(const QString& operation, const QStringList& arguments);
     void discardOnMachine(const QString& relativePath, const QString& revision);
+    // Reads the status a change leaves behind. A failed read is tried again a few times, then
+    // statusOutdated() stays set until a refresh succeeds.
+    void refreshAfterChange();
+    // `change` is changeGeneration_ when that status started: one that started before the newest
+    // change says nothing about it.
+    void changeStatusFailed(quint64 change);
+    void changeStatusSettled(quint64 change);
+    void giveUpOnChangeStatus();
     bool mutationRunning_{false};
+    quint64 changeGeneration_{0};
+    bool changeStatusPending_{false};
+    int changeStatusRetries_{0};
+    int changeStatusBudgetMs_{60'000};
+    // Apart from refreshTimer_, which every change notice starts again.
+    QTimer* changeStatusRetryTimer_{new QTimer(this)};
+    // Runs from the change until its status is read or given up on.
+    QTimer* changeStatusBudgetTimer_{new QTimer(this)};
+    bool statusOutdated_{false};
 
     Runner runner_;
     Discarder discarder_;

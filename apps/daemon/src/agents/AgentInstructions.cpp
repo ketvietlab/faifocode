@@ -22,7 +22,8 @@ QString bareNumber(const QString& reference) {
 QString toolInstructions() {
     return QStringLiteral(
                "[FaifoCode agent messaging]\n"
-               "FaifoCode conversations (Claude, Codex, Cursor, Copilot or Antigravity) have their "
+               "FaifoCode conversations (Claude, Codex, Cursor, Copilot, Antigravity or Grok "
+               "Build) have their "
                "own "
                "numbers, written #NNNN or @agent/NNNN. The faifocode_agents MCP server (tool "
                "names may have the mcp__faifocode_agents__ prefix) lets you contact them: "
