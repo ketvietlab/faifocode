@@ -19,6 +19,7 @@
 #include <QTemporaryDir>
 #include <QtTest>
 
+#include "RetiredProviders.h"
 #include <algorithm>
 #include <optional>
 
@@ -85,6 +86,10 @@ class ProviderCompatibilityTest final : public QObject {
     Q_OBJECT
 
   private slots:
+    void initTestCase() {
+        // Cursor is retired; this covers the code that stays.
+        faifocode::retired_providers::list().clear();
+    }
     void parsesAndComparesVersions() {
         QCOMPARE(compat::parseVersion(QStringLiteral("codex-cli 0.154.0")).toString(),
                  QStringLiteral("0.154.0"));

@@ -50,6 +50,7 @@
 #include <QUuid>
 #include <QtTest>
 
+#include "RetiredProviders.h"
 #include <functional>
 #include <memory>
 
@@ -227,6 +228,8 @@ class DesktopDaemonClientTest final : public QObject {
     // from the temporary state it is given. Without test paths, a run from a shell that set
     // FAIFOCODE_CONTROL_URL published these fixtures as live conversations of the real machine.
     void initTestCase() {
+        // Cursor is retired; this covers the code that stays.
+        faifocode::retired_providers::list().clear();
         isolateTestSettings(QStringLiteral("DesktopDaemonClientTest"));
         QStandardPaths::setTestModeEnabled(true);
     }

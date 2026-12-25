@@ -16,8 +16,10 @@
 #include "teams/TeamPageParts.h"
 #include "ui/Theme.h"
 
+#include "RetiredProviders.h"
 #include <QApplication>
 #include <QJsonArray>
+#include <QScopeGuard>
 #include <QScrollArea>
 #include <QScrollBar>
 #include <QStandardItemModel>
@@ -106,12 +108,12 @@ class TeamProviderDialogTest final : public QObject {
         QStringList labels;
         for (int index = 0; index < providers->count(); ++index)
             labels.append(providers->itemText(index));
-        QCOMPARE(labels, (QStringList{"OpenAI – Codex", "Anthropic – Claude", "Anysphere – Cursor",
-                                      "GitHub – Copilot", "Google – Antigravity",
-                                      "SpaceXSI – Grok Build"}));
+        // Cursor is retired, so it is not a choice.
+        QCOMPARE(labels, (QStringList{"OpenAI – Codex", "Anthropic – Claude", "GitHub – Copilot",
+                                      "Google – Antigravity", "SpaceXSI – Grok Build"}));
         const auto* items = qobject_cast<QStandardItemModel*>(providers->model());
         QVERIFY(items->item(providers->findData("codex"))->isEnabled());
-        QVERIFY(!items->item(providers->findData("cursor"))->isEnabled());
+        QCOMPARE(providers->findData("cursor"), -1);
         // The provider's name, not a number, says what to set up.
         QCOMPARE(items->item(providers->findData("copilot"))->toolTip(),
                  QStringLiteral("Set up GitHub Copilot in Settings → Agents first."));
@@ -207,6 +209,10 @@ class TeamProviderDialogTest final : public QObject {
     // leader review, so a move to Cursor asks for Full access on the leader's behalf; without it
     // the leader stays where it is and the developers move.
     void aCursorLeaderThatReviewsNeedsFullAccess() {
+        // The rule stays with the code; Cursor is offered again for this test only.
+        const QStringList retired = std::exchange(faifocode::retired_providers::list(), {});
+        const auto restore =
+            qScopeGuard([&retired] { faifocode::retired_providers::list() = retired; });
         QVariantList withCursor = models;
         withCursor.append(model("cursor", "auto", "Auto", true));
         const QJsonObject team{{"id", "8"},

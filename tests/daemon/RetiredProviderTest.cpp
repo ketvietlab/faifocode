@@ -155,6 +155,14 @@ class RetiredProviderTest final : public QObject {
         QVERIFY(engine.open());
         const QString id = engine.session;
 
+        QJsonObject status;
+        engine.fixture.host->handleProviderQuery(
+            QJsonObject{{"message_type", "provider.runtime_status"}, {"payload", QJsonObject{}}},
+            [&status](const QJsonObject& reply, const QString&) { status = reply; });
+        QTRY_VERIFY_WITH_TIMEOUT(!status.isEmpty(), 30000);
+        for (const QJsonValue& entry : status.value("providers").toArray())
+            QVERIFY(entry.toObject().value("provider").toString() != "cursor");
+
         const QJsonObject listed = engine.command("session.list");
         QVERIFY2(text(listed).contains(id), qPrintable(text(listed)));
 
