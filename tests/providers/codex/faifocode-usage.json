@@ -1,6 +1,6 @@
 {
     "provider": "codex",
-    "note": "Codex app-server methods and fields the daemon sends or reads (ADR 0015 step 3). Keep in sync with apps/daemon/src/providers/CodexAdapter.cpp, apps/daemon/src/runtime/SessionHost*.cpp and modules/browser/src/CodexServerRequests.h; the contract test fails when code uses a method this file does not declare.",
+    "note": "Codex app-server methods and fields the daemon sends or reads (ADR 0015 step 3). Keep in sync with apps/daemon/src/providers/CodexAdapter.cpp, apps/daemon/src/runtime/SessionHost*.cpp, apps/daemon/src/runtime/CodexApprovals.cpp and modules/browser/src/CodexServerRequests.h; the contract test fails when code uses a method this file does not declare.",
     "requests": {
         "initialize": {
             "params": ["capabilities.experimentalApi", "clientInfo.name", "clientInfo.title", "clientInfo.version"]
@@ -60,8 +60,15 @@
         "account/rateLimits/updated": ["rateLimits"],
         "turn/started": ["threadId", "turn.id"],
         "turn/completed": ["threadId", "turn.id", "turn.status"],
-        "item/started": ["item", "threadId", "turnId"],
-        "item/completed": ["item", "threadId", "turnId"],
+        "item/started": [
+            "item", "item.changes", "item.changes[].diff", "item.changes[].kind", "item.changes[].kind.move_path", "item.changes[].kind.type", "item.changes[].path",
+            "item.id", "item.type", "threadId", "turnId"
+        ],
+        "item/completed": ["item", "item.id", "item.type", "threadId", "turnId"],
+        "item/fileChange/patchUpdated": [
+            "changes", "changes[].diff", "changes[].kind", "changes[].kind.move_path", "changes[].kind.type", "changes[].path",
+            "itemId"
+        ],
         "item/agentMessage/delta": ["delta", "itemId", "threadId"],
         "item/commandExecution/outputDelta": ["delta", "itemId", "threadId"],
         "thread/tokenUsage/updated": ["threadId", "tokenUsage"],
@@ -69,11 +76,18 @@
         "error": ["error"]
     },
     "server_requests": {
-        "item/commandExecution/requestApproval": ["itemId", "threadId", "turnId"],
-        "item/fileChange/requestApproval": ["itemId", "threadId", "turnId"],
+        "item/commandExecution/requestApproval": [
+            "additionalPermissions", "additionalPermissions.fileSystem", "additionalPermissions.fileSystem.entries",
+            "additionalPermissions.fileSystem.entries[].access", "additionalPermissions.fileSystem.entries[].path",
+            "additionalPermissions.fileSystem.read", "additionalPermissions.fileSystem.write",
+            "additionalPermissions.network", "additionalPermissions.network.enabled", "command", "cwd", "itemId", "kind",
+            "networkApprovalContext", "networkApprovalContext.host", "networkApprovalContext.protocol", "reason",
+            "threadId", "turnId"
+        ],
+        "item/fileChange/requestApproval": ["grantRoot", "itemId", "reason", "threadId", "turnId"],
         "item/permissions/requestApproval": [],
         "item/tool/call": [],
         "item/tool/requestUserInput": ["questions", "threadId", "turnId"],
-        "mcpServer/elicitation/request": ["threadId"]
+        "mcpServer/elicitation/request": ["_meta", "message", "serverName", "threadId"]
     }
 }
