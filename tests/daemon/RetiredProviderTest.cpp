@@ -41,8 +41,10 @@ class RetiredProviderTest final : public QObject {
     struct Retired final {
         Fixture fixture;
         QString session;
+        QString teamId;
 
-        bool open() {
+        // `withTeam` also makes a team whose developer is Cursor, before it is retired.
+        bool open(bool withTeam = false) {
             retired::list().clear();
             if (!fixture.open())
                 return false;
@@ -51,6 +53,17 @@ class RetiredProviderTest final : public QObject {
                     return fixture.count(session, QStringLiteral("turn.completed")) == 1;
                 }))
                 return false;
+            if (withTeam) {
+                const QJsonObject made =
+                    command("team.create", {{"repository", fixture.directory.path()},
+                                            {"name", "Checkout"},
+                                            {"integration_branch", "integration"},
+                                            {"merge_policy", "leader"},
+                                            {"plan", team("cursor")}});
+                teamId = made.value("team").toObject().value("id").toString();
+                if (teamId.isEmpty())
+                    return false;
+            }
             retired::list() = {QStringLiteral("cursor")};
             fixture.cursor->stop();
             fixture.host.reset();
@@ -153,6 +166,20 @@ class RetiredProviderTest final : public QObject {
                                            {"execution_policy", "ask"},
                                            {"plan", team("cursor")}});
         QCOMPARE(created.value("error_code").toString(), retired::errorCode());
+        QCOMPARE(engine.fixture.journal->sessions().size(), sessions);
+    }
+
+    void aTeamMadeWithCursorStillReads() {
+        Retired engine;
+        QVERIFY(engine.open(true));
+        const auto sessions = engine.fixture.journal->sessions().size();
+        const QJsonObject read = engine.command("team.get", {{"team_id", engine.teamId}});
+        QVERIFY2(read.value("ok").toBool(), qPrintable(text(read)));
+        QVERIFY2(text(read).contains("cursor"), qPrintable(text(read)));
+        const QJsonObject added = engine.command(
+            "team.member.add",
+            {{"team_id", engine.teamId}, {"role", "developer"}, {"provider", "cursor"}});
+        QCOMPARE(added.value("error_code").toString(), retired::errorCode());
         QCOMPARE(engine.fixture.journal->sessions().size(), sessions);
     }
 
