@@ -4,10 +4,8 @@ Status: accepted (implemented)
 
 Date: 2026-09-25
 
-Proposed amendment: [agent tool downloads](2026-12-25-agent-tool-downloads.md). Claude's
-`bundled` version would be the one the release names, downloaded where enabled, and Codex
-and Cursor would no longer be only user-installed. The version ranges and support window
-stand.
+Proposed amendment: [Claude runs from a pair the user installs](2026-12-25-claude-user-installed-pair.md).
+Claude's version would be one of the tested pairs the release lists, not necessarily bundled.
 
 ## Context
 
