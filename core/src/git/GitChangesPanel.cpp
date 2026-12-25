@@ -5,6 +5,7 @@
 #include "FaifoButton.h"
 #include "FaifoChrome.h"
 #include "FaifoControlRecipes.h"
+#include "FaifoEmptyState.h"
 #include "FaifoIcon.h"
 #include "FaifoIcons.h"
 #include "FaifoSurfaceRecipes.h"
@@ -227,7 +228,7 @@ FolderNode folderTree(const QVector<const GitFileStatus*>& files) {
 
 GitChangesPanel::GitChangesPanel(QWidget* parent)
     : QWidget(parent), repositoryLabel_(new QLabel(this)), branchLabel_(new QLabel(this)),
-      repositorySummary_(new QWidget(this)), emptyLabel_(new QLabel(this)),
+      repositorySummary_(new QWidget(this)), empty_(new faifo::EmptyState),
       pages_(new QStackedWidget(this)), tree_(new QTreeWidget(this)) {
     setProperty("kvRole", QStringLiteral("explorer"));
     setAttribute(Qt::WA_StyledBackground, true);
@@ -259,9 +260,8 @@ GitChangesPanel::GitChangesPanel(QWidget* parent)
     repositoryText->addWidget(branchLabel_);
     repositoryLayout->addLayout(repositoryText, 1);
 
-    emptyLabel_->setAlignment(Qt::AlignCenter);
-    emptyLabel_->setProperty("kvRole", QStringLiteral("emptyTitle"));
-    emptyLabel_->setWordWrap(true);
+    empty_->setObjectName(QStringLiteral("sourceControlEmpty"));
+    empty_->layout()->setContentsMargins(12, 0, 12, 0);
 
     tree_->setProperty("kvRole", QStringLiteral("gitChanges"));
     tree_->setObjectName(QStringLiteral("sourceControlFiles"));
@@ -282,9 +282,9 @@ GitChangesPanel::GitChangesPanel(QWidget* parent)
         tree_->doItemsLayout();
     });
 
-    pages_->addWidget(emptyLabel_);
+    pages_->addWidget(empty_);
     pages_->addWidget(tree_);
-    pages_->setCurrentWidget(emptyLabel_);
+    pages_->setCurrentWidget(empty_);
 
     auto* layout = new QVBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
@@ -331,12 +331,16 @@ void GitChangesPanel::setSnapshot(const GitSnapshot& snapshot) {
     const int scrollPosition = tree_->verticalScrollBar()->value();
     tree_->clear();
 
+    // Nothing can be committed without Git.
+    commitControls_->setVisible(!snapshot.gitMissing);
     if (!snapshot.isRepository()) {
         repositoryLabel_->clear();
         branchLabel_->clear();
         repositorySummary_->hide();
-        emptyLabel_->setText(QStringLiteral("No Git repository"));
-        pages_->setCurrentWidget(emptyLabel_);
+        if (snapshot.gitMissing)
+            showGitMissing();
+        else
+            showEmpty(QStringLiteral("No Git repository"));
         return;
     }
 
@@ -359,8 +363,7 @@ void GitChangesPanel::setSnapshot(const GitSnapshot& snapshot) {
     }
 
     if (staged.isEmpty() && unstaged.isEmpty()) {
-        emptyLabel_->setText(QStringLiteral("No changes"));
-        pages_->setCurrentWidget(emptyLabel_);
+        showEmpty(QStringLiteral("No changes"));
         return;
     }
 

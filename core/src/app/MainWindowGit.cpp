@@ -206,7 +206,8 @@ void MainWindow::rebuildWorktreeMenu() {
 void MainWindow::updateGitActions() {
     const bool repositoryOpen = gitSnapshot_.isRepository();
     gitMenu_->setEnabled(repositoryOpen);
-    sourceControlAction_->setEnabled(repositoryOpen);
+    // Without Git, Source Control still opens: it is where the window says so.
+    sourceControlAction_->setEnabled(repositoryOpen || gitSnapshot_.gitMissing);
     viewDiffAction_->setEnabled(repositoryOpen && !currentWorkspaceRelativeFile().isEmpty());
     // The status bar offers View diff while the open file has changes.
     bool changed = false;
