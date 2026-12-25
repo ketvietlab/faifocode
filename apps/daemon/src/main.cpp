@@ -66,6 +66,8 @@ int main(int argc, char* argv[]) {
           QStringLiteral("path")},
          {QStringLiteral("cursor"), QStringLiteral("Cursor CLI (`agent`) executable path."),
           QStringLiteral("path")},
+         {QStringLiteral("grok"), QStringLiteral("Grok Build CLI executable path."),
+          QStringLiteral("path")},
          {QStringLiteral("copilot"), QStringLiteral("GitHub Copilot CLI executable path."),
           QStringLiteral("path")},
          {QStringLiteral("antigravity"),
@@ -135,6 +137,9 @@ int main(int argc, char* argv[]) {
     }
     if (parser.isSet(QStringLiteral("cursor"))) {
         configuration.cursorExecutable = parser.value(QStringLiteral("cursor"));
+    }
+    if (parser.isSet(QStringLiteral("grok"))) {
+        configuration.grokExecutable = parser.value(QStringLiteral("grok"));
     }
     if (parser.isSet(QStringLiteral("copilot"))) {
         configuration.copilotExecutable = parser.value(QStringLiteral("copilot"));

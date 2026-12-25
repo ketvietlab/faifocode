@@ -5,6 +5,7 @@
 #include "providers/CodexAdapter.h"
 #include "providers/CopilotAdapter.h"
 #include "providers/CursorAdapter.h"
+#include "providers/GrokAdapter.h"
 #include "runtime/ProviderErrorCode.h"
 #include "runtime/SessionHost.h"
 #include "storage/LocalJournal.h"
@@ -99,6 +100,19 @@ class ProviderReadinessTest final : public QObject {
                      .contains(QStringLiteral("api_key_storage")));
     }
 
+    // The app shows the daemon's command, so it must be the manifest's.
+    void installCommandsComeFromTheManifest() {
+        for (const char* provider : {"codex", "copilot", "grok"}) {
+            const QString expected =
+                compat::policy(QString::fromLatin1(provider)).installCommandForHost();
+            QVERIFY(!expected.isEmpty());
+            QCOMPARE(ProviderReadiness::commands(runtime(provider, compat::SupportStatus::Missing))
+                         .value(QStringLiteral("install_command"))
+                         .toString(),
+                     expected);
+        }
+    }
+
     // The command names what the terminal has to run for the CLI that was found.
     void signInCommandsFollowTheInstalledProgram() {
         const auto login = [](const char* provider, const QString& executable) {
@@ -141,7 +155,8 @@ class ProviderReadinessTest final : public QObject {
         QTemporaryDir directory;
         QVERIFY(directory.isValid());
         const QList<QByteArray> names{"FAIFOCODE_ANTIGRAVITY_CLI", "FAIFOCODE_COPILOT",
-                                      "FAIFOCODE_CURSOR_AGENT", "FAIFOCODE_CLAUDE_SIDECAR"};
+                                      "FAIFOCODE_CURSOR_AGENT", "FAIFOCODE_CLAUDE_SIDECAR",
+                                      "FAIFOCODE_GROK"};
         QList<std::pair<QByteArray, QByteArray>> previous;
         for (const QByteArray& name : names)
             previous.append({name, qgetenv(name)});
@@ -157,11 +172,13 @@ class ProviderReadinessTest final : public QObject {
         const QString agy = directory.filePath(QStringLiteral("agy") + suffix);
         const QString copilot = directory.filePath(QStringLiteral("copilot") + suffix);
         const QString agent = directory.filePath(QStringLiteral("agent") + suffix);
+        const QString grok = directory.filePath(QStringLiteral("grok") + suffix);
         const QString sidecar = directory.filePath(QStringLiteral("index.mjs"));
         qputenv("FAIFOCODE_ANTIGRAVITY_CLI", agy.toLocal8Bit());
         qputenv("FAIFOCODE_COPILOT", copilot.toLocal8Bit());
         qputenv("FAIFOCODE_CURSOR_AGENT", agent.toLocal8Bit());
         qputenv("FAIFOCODE_CLAUDE_SIDECAR", sidecar.toLocal8Bit());
+        qputenv("FAIFOCODE_GROK", grok.toLocal8Bit());
 
         faifocode::daemon::LocalJournal journal(QStringLiteral(":memory:"));
         faifocode::daemon::CodexAdapter codex(directory.filePath(QStringLiteral("no-codex")));
@@ -169,15 +186,17 @@ class ProviderReadinessTest final : public QObject {
         faifocode::daemon::CopilotAdapter copilotAdapter;
         faifocode::daemon::CursorAdapter cursor;
         faifocode::daemon::ClaudeAdapter claude;
-        faifocode::daemon::SessionHost host(&journal, &codex,
-                                            {&claude, &cursor, &antigravity, &copilotAdapter});
+        faifocode::daemon::GrokAdapter grokAdapter;
+        faifocode::daemon::SessionHost host(
+            &journal, &codex, {&claude, &cursor, &antigravity, &copilotAdapter, &grokAdapter});
         // Each looks its CLI up once, before any of these exist.
         QVERIFY(antigravity.executable() != QFileInfo(agy).absoluteFilePath());
         QVERIFY(!copilotAdapter.isAvailable());
         QVERIFY(cursor.executable() != QFileInfo(agent).absoluteFilePath());
         QVERIFY(claude.executable() != QFileInfo(sidecar).absoluteFilePath());
+        QVERIFY(grokAdapter.executable() != QFileInfo(grok).absoluteFilePath());
 
-        for (const QString& path : {agy, copilot, agent, sidecar}) {
+        for (const QString& path : {agy, copilot, agent, grok, sidecar}) {
             QVERIFY(writeFile(path, "not run"));
             QVERIFY(QFile::setPermissions(path,
                                           QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner));
@@ -195,18 +214,36 @@ class ProviderReadinessTest final : public QObject {
         QCOMPARE(QFileInfo(copilotAdapter.executable()), QFileInfo(copilot));
         QCOMPARE(QFileInfo(cursor.executable()), QFileInfo(agent));
         QCOMPARE(QFileInfo(claude.executable()), QFileInfo(sidecar));
+        QCOMPARE(QFileInfo(grokAdapter.executable()), QFileInfo(grok));
         // The files are not programs, as after a cut download: found, and reported as unusable.
         QHash<QString, QString> states;
+        QHash<QString, QString> messages;
         for (const QJsonValue& value : answer->value(QStringLiteral("providers")).toArray()) {
             const QJsonObject provider = value.toObject();
             states.insert(provider.value(QStringLiteral("provider")).toString(),
                           state(provider.value(QStringLiteral("readiness")).toObject()));
+            messages.insert(provider.value(QStringLiteral("provider")).toString(),
+                            provider.value(QStringLiteral("message")).toString());
         }
-        QCOMPARE(states.value(QStringLiteral("cursor")), QStringLiteral("missing"));
+        QCOMPARE(states.value(QStringLiteral("copilot")), QStringLiteral("missing"));
+        QCOMPARE(states.value(QStringLiteral("grok")), QStringLiteral("missing"));
 #if defined(Q_OS_WIN)
         QCOMPARE(states.value(QStringLiteral("antigravity")), QStringLiteral("missing"));
-        QCOMPARE(states.value(QStringLiteral("copilot")), QStringLiteral("missing"));
+        QCOMPARE(messages.value(QStringLiteral("grok")),
+                 compat::brokenProgramMessage(compat::policy(QStringLiteral("grok")).name));
+#else
+        QVERIFY2(messages.value(QStringLiteral("grok"))
+                     .startsWith(QStringLiteral("Grok Build could not be started: ")),
+                 qPrintable(messages.value(QStringLiteral("grok"))));
 #endif
+        // Nothing asks the broken file for models either.
+        std::optional<QJsonArray> models;
+        grokAdapter.call(QStringLiteral("model/list"), {},
+                         [&models](const QJsonObject& result, const QString&) {
+                             models = result.value(QStringLiteral("data")).toArray();
+                         });
+        QTRY_VERIFY(models.has_value());
+        QVERIFY(models->isEmpty());
     }
 
 #if defined(Q_OS_WIN)

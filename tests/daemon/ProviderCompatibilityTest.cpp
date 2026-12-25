@@ -19,6 +19,7 @@
 #include <QTemporaryDir>
 #include <QtTest>
 
+#include "RetiredProviders.h"
 #include <algorithm>
 #include <optional>
 
@@ -85,6 +86,10 @@ class ProviderCompatibilityTest final : public QObject {
     Q_OBJECT
 
   private slots:
+    void initTestCase() {
+        // Cursor is retired; this covers the code that stays.
+        faifocode::retired_providers::list().clear();
+    }
     void parsesAndComparesVersions() {
         QCOMPARE(compat::parseVersion(QStringLiteral("codex-cli 0.154.0")).toString(),
                  QStringLiteral("0.154.0"));
@@ -363,6 +368,17 @@ class ProviderCompatibilityTest final : public QObject {
         check(older, compat::SupportStatus::Supported, "older");
         check(tested, compat::SupportStatus::Supported, "same");
         check(newer, compat::SupportStatus::Newer, "newer");
+    }
+
+    // Grok Build's tested version is also its minimum, so it has no older supported one.
+    void grokCommandsNameTheTestedVersion() {
+        const compat::Policy policy = compat::policy(QStringLiteral("grok"));
+        const QString pinned =
+            QStringLiteral(" install -g @xai-official/grok@") + policy.newestTested.toString();
+        QCOMPARE(policy.installCommand, QStringLiteral("npm") + pinned);
+        QCOMPARE(policy.windowsInstallCommand, QStringLiteral("npm.cmd") + pinned);
+        QCOMPARE(policy.updateCommand, QStringLiteral("npm") + pinned);
+        QCOMPARE(policy.windowsUpdateCommand, QStringLiteral("npm.cmd") + pinned);
     }
 
     // Homebrew and WinGet choose the version themselves: their installs keep their command,

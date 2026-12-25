@@ -3,8 +3,7 @@
 #include "providers/AntigravityAdapter.h"
 #include "providers/ClaudeCredentials.h"
 #include "providers/CursorAdapter.h"
-#if defined(Q_OS_WIN)
-#endif
+#include "providers/GrokCli.h"
 
 #include <QDateTime>
 #include <QDir>
@@ -20,6 +19,7 @@ constexpr auto claude = "claude";
 constexpr auto cursor = "cursor";
 constexpr auto antigravity = "antigravity";
 constexpr auto copilot = "copilot";
+constexpr auto grok = "grok";
 
 #if defined(Q_OS_WIN)
 // PowerShell prefers an npm `.ps1` shim over the `.cmd` beside it and refuses it under the
@@ -221,6 +221,11 @@ QJsonObject ProviderReadiness::commands(const compat::Runtime& runtime) {
     } else if (runtime.provider == QLatin1String(antigravity)) {
         insert("install_command", AntigravityAdapter::installCommand());
         insert("login_command", AntigravityAdapter::loginCommand());
+        insert("update_command", runtime.updateCommand);
+    } else if (runtime.provider == QLatin1String(grok)) {
+        insert("install_command", compat::policy(runtime.provider).installCommandForHost());
+        insert("login_command", grok_cli::loginCommand(runtime.executable, false));
+        insert("remote_login_command", grok_cli::loginCommand(runtime.executable, true));
         insert("update_command", runtime.updateCommand);
     } else if (runtime.provider == QLatin1String(claude)) {
         // A subscription signs in through Claude Code (`claude`, then /login); the Agent SDK

@@ -146,6 +146,7 @@ Runtime ProviderVersionProbe::unstartable(const QString& executable, const QStri
     Runtime runtime = missing(policy_);
     runtime.executable = executable;
     runtime.message = message;
+    runtime.unstartable = true;
     return runtime;
 }
 

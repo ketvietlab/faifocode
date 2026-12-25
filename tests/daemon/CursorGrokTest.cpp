@@ -17,6 +17,7 @@
 #include <QTemporaryDir>
 #include <QtTest>
 
+#include "RetiredProviders.h"
 #include <memory>
 #include <optional>
 
@@ -118,6 +119,8 @@ class CursorGrokTest final : public QObject {
 
   private slots:
     void initTestCase() {
+        // Cursor is retired; this covers the code that stays.
+        faifocode::retired_providers::list().clear();
 #if defined(Q_OS_WIN)
         QSKIP("The fake CLIs are shell scripts.");
 #endif

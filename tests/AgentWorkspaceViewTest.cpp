@@ -1,4 +1,5 @@
 #include "AgentWorkspaceViewTest.h"
+#include "RetiredProviders.h"
 
 #include "FaifoAppearance.h"
 #include <QApplication>
@@ -21,6 +22,8 @@ int main(int argc, char** argv) {
     QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, settings.path());
     QSettings::setPath(QSettings::IniFormat, QSettings::SystemScope, settings.path());
     QStandardPaths::setTestModeEnabled(true);
+    // This suite's sample conversations run on Cursor, which is retired: offer it here.
+    faifocode::retired_providers::list().clear();
     QApplication app(argc, argv);
     QCoreApplication::setOrganizationName(QStringLiteral("FaifoCodeQA"));
     QCoreApplication::setApplicationName(QStringLiteral("TranscriptCards"));

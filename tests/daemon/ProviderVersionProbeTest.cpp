@@ -163,6 +163,7 @@ class ProviderVersionProbeTest final : public QObject {
         QTRY_VERIFY(result.has_value());
         QCOMPARE(result->status, SupportStatus::Missing);
         QCOMPARE(result->executable, path);
+        QVERIFY(result->blocksLaunch());
         QVERIFY2(result->message.startsWith(QStringLiteral("Codex fixture could not be started: ")),
                  qPrintable(result->message));
         // Only a file known to be broken is told to be installed again outright: another
@@ -188,6 +189,7 @@ class ProviderVersionProbeTest final : public QObject {
         QCOMPARE(result->status, SupportStatus::Missing);
         QCOMPARE(result->executable, path);
         QCOMPARE(result->message, reason);
+        QVERIFY(result->blocksLaunch());
         QVERIFY(!probe.cached(path));
     }
 

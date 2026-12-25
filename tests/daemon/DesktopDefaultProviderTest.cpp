@@ -1,3 +1,4 @@
+#include "RetiredProviders.h"
 #include "TestSettings.h"
 #include "TranscriptWindowTestSupport.h"
 #include "agent/ProviderRuntimeStatus.h"
@@ -11,6 +12,8 @@ class DesktopDefaultProviderTest final : public QObject {
   private slots:
     void initTestCase() {
         QStandardPaths::setTestModeEnabled(true);
+        // Cursor is retired; here it stands for an agent installed later.
+        faifocode::retired_providers::list().clear();
         isolateTestSettings(QStringLiteral("DesktopDefaultProviderTest"));
     }
 
