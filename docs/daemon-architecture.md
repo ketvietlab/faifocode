@@ -1190,7 +1190,9 @@ differs from macOS/Linux:
   state is not ended. Each engine answer is awaited for 2 seconds and the fallback
   `taskkill /T /F` for 3; the turn ends at most 15 seconds after Stop even if nothing answers,
   and when the sidecar could not confirm that the commands ended, the conversation says that one
-  may still be running. Processes the CLI starts before it is in the job (in its first
+  may still be running. A Stop while the CLI is still starting keeps the prompt from being sent:
+  the engine sends the sidecar `turn/stop_starting` and still keeps the Stop until the turn
+  answers. Processes the CLI starts before it is in the job (in its first
   milliseconds) are not covered. macOS and Linux are unchanged. Not tried with real Claude Code.
 - **Provider launch.** `.cmd`/`.bat` wrappers must apply `nativeArguments` (see
   [development](development.md)); the Copilot and Cursor adapters do. Codex and Cursor go through
