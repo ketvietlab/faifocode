@@ -870,7 +870,7 @@ class TeamLeaderCheckoutTest final : public QObject {
         const QString teamId = team.value("id").toString();
         const QString developer =
             team.value("members").toArray().at(1).toObject().value("session_id").toString();
-        for (const QString title : {"Cart", "Checkout"}) {
+        for (const QString title : {"Cart", "Checkout", "Refund"}) {
             const auto task = fixture.host->handleCommand(
                 request("team.task.create", {{"team_id", teamId}, {"title", title}}),
                 "desktop-test");
@@ -919,6 +919,15 @@ class TeamLeaderCheckoutTest final : public QObject {
         QCOMPARE(ref(mine, "HEAD"), userHead);
         QVERIFY(local.exists());
         QVERIFY(leaderEdit.exists());
+
+        // An assignment that cannot fetch says so to whoever asked; the leader's own checkout is
+        // not what failed, and its conversation is not marked.
+        const auto marks = fixture.count(leader, "conversation.checkout_blocked");
+        git(repo, {"remote", "set-url", "origin", repo + "-offline.git"});
+        const auto refused = assign("T-3");
+        QVERIFY(!refused.value("ok").toBool());
+        QVERIFY2(text(refused).contains("release/team"), qPrintable(text(refused)));
+        QCOMPARE(fixture.count(leader, "conversation.checkout_blocked"), marks);
     }
 
     void unsafeIntegrationUpdatesLeaveTheCheckoutAndRunTheTurn_data() {

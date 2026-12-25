@@ -123,7 +123,10 @@ QJsonValue TeamPage::sectionInput(const Section section, const QJsonObject& team
         for (const auto& value : team.value(L("decisions")).toArray())
             if (value.toObject().value(L("state")).toString() == L("open"))
                 open.append(value);
-        return QJsonObject{{L("decisions"), open}, {L("members"), names(team)}};
+        return QJsonObject{{L("decisions"), open},
+                           {L("members"), names(team)},
+                           {L("refusal"), teams_->decisionRefusal(teamId_)},
+                           {L("waiting_long"), teams_->answersWaitLong(teamId_)}};
     }
     case Section::DecisionTrail:
         // T-14: the routing advisory and each task's decision and review details.
@@ -214,7 +217,8 @@ void TeamPage::followTeam() {
     if (back || now != readFor_)
         readUpdates();
     if (now == shown_ && content_ && teams_->isReadOnly() == shownReadOnly_ &&
-        sectionInput(Section::Planning, now) == inputs_.at(static_cast<int>(Section::Planning)))
+        sectionInput(Section::Planning, now) == inputs_.at(static_cast<int>(Section::Planning)) &&
+        sectionInput(Section::Decisions, now) == inputs_.at(static_cast<int>(Section::Decisions)))
         return;
     // The page without a team, a team appearing or going, another language, or a machine that
     // went away or came back: all of it.

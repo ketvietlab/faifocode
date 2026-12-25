@@ -114,6 +114,8 @@ inline constexpr int maximumReviewRounds = 5;
 inline constexpr int defaultTurnBudget = 40;
 inline constexpr int minimumTurnBudget = 5;
 inline constexpr int maximumTurnBudget = 200;
+// The budget of a team that never pauses for its turns; they are still counted.
+inline constexpr int unlimitedTurnBudget = 0;
 
 // T-1: when a turn the team starts gets a fresh native context, so a member's context does
 // not grow with every wake. "task_and_threshold": a developer or reviewer woken for another
@@ -545,6 +547,10 @@ struct Team final {
     bool developerFixesMinor{true};
     int turnBudget{defaultTurnBudget};
     int automaticTurns{0};
+    // Whether the next automatic turn has to wait for the user.
+    [[nodiscard]] bool turnBudgetUsed() const {
+        return turnBudget != unlimitedTurnBudget && automaticTurns >= turnBudget;
+    }
     QString contextReset{context_reset::taskAndThreshold};
     int contextResetTurns{context_reset::defaultTurns};
     int contextResetTokens{context_reset::defaultDeveloperTokens};

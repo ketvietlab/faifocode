@@ -1,5 +1,7 @@
 #pragma once
 
+#include "teams/TeamTurnBudget.h"
+
 #include <QJsonObject>
 #include <QWidget>
 
@@ -25,7 +27,8 @@ class SettingsTeamsPage final : public QWidget {
     using Requester = std::function<void(const QString& type, const QJsonObject&, Reply)>;
     explicit SettingsTeamsPage(Requester requester = {}, QWidget* parent = nullptr);
 
-    [[nodiscard]] faifo::TextField* budgetField() const { return field_; }
+    [[nodiscard]] faifo::TextField* budgetField() const { return input_->field(); }
+    [[nodiscard]] TeamTurnBudgetInput* input() const { return input_; }
     [[nodiscard]] QString error() const;
     void refresh();
 
@@ -39,7 +42,7 @@ class SettingsTeamsPage final : public QWidget {
     void paintError();
 
     Requester requester_;
-    faifo::TextField* field_;
+    TeamTurnBudgetInput* input_;
     QLabel* error_;
     int saved_;
     bool pending_{false};
