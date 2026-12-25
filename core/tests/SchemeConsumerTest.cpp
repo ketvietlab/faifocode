@@ -329,6 +329,8 @@ class SchemeConsumerTest final : public QObject {
                                          "nnnnn nnnnn nnnnnn nnnnn nnnn |\n"));
         editor.configureLexerForPath(QStringLiteral("a.js"));
         auto scheme = builtinColorScheme(SchemeKind::Light);
+        // Not a built-in, so that only the weight differs between the two renders.
+        scheme.id = QStringLiteral("test.bold");
         editor.applyColorScheme(scheme);
         editor.show();
         QVERIFY(QTest::qWaitForWindowExposed(&editor));
