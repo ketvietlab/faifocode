@@ -46,7 +46,6 @@ members, without extracting or executing them:
 python3 packaging/npm_payload_evidence.py --stage "$STAGE" \
   --inventory "$EVIDENCE/STAGED-INVENTORY.json" --archives "$NPM_ARCHIVES" \
   --lock "opt/faifocode-pro/lib/faifocode/faifocode-browser=$SOURCE/apps/browser/package-lock.json" \
-  --lock "opt/faifocode-pro/lib/faifocode/claude-sidecar=$SOURCE/apps/daemon/providers/claude-sidecar/package-lock.json" \
   --out "$EVIDENCE/NPM-PAYLOAD-EVIDENCE.json"
 ```
 

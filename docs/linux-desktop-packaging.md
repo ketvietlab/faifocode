@@ -62,7 +62,7 @@ The AppImage has `AppRun` and `usr/`; the deb installs the same runtime under
 production URL. `faifocode-pro --daemon` starts that daemon. Both formats include
 dynamic Qt libraries, QPA/QML plugins, the WebView backend, QtWebEngineProcess,
 WebEngine resources/locales, the browser helper's pinned Node runtime, the Claude
-sidecar, and license inventory. The browser engine follows the existing browser
+sidecar (without the Claude Agent SDK or Claude Code), and license inventory. The browser engine follows the existing browser
 runtime's first-use installation policy; the package does not preinstall Chromium.
 Provider CLIs and provider authentication are user-managed.
 Relative ELF RUNPATHs and `qt.conf` beside the app and WebEngine helper locate

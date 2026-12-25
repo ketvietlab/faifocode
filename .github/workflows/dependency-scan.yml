@@ -12,6 +12,7 @@ on:
       - apps/browser/package-lock.json
       - apps/browser/runtime/node-runtime.json
       - apps/daemon/providers/claude-sidecar/package-lock.json
+      - apps/daemon/src/providers/claude/claude-pairs.json
       - cmake/Sparkle.cmake
       - cmake/WebRtc.cmake
       - core/cmake/BundledFonts.cmake

@@ -472,10 +472,12 @@ launched children keep their old attribution until the user restarts them.
 `--skip-notarize` is for a local replacement; public distribution still requires
 notarization and stapling as described in `release-process.md`.
 
-Every build stages the Claude sidecar (`package-sidecar.mjs`, which runs
-`npm ci`), so configuring needs a build-host `node` and the first build needs
-network access; set `FAIFOCODE_CLAUDE_SIDECAR_DIR` to reuse an already staged
-tree offline. There is no option to build without it. Claude sidecar staging
+Every build stages the Claude sidecar (`package-sidecar.mjs`). By default it holds only
+FaifoCode's own files, needs no network, and runs the Claude Agent SDK and Claude Code that you
+install with the command Settings > Providers shows. `-DFAIFOCODE_BUNDLE_CLAUDE=ON` bundles
+both into a development build: staging then runs `npm ci`, which needs a build-host `node` and
+network access, unless `FAIFOCODE_CLAUDE_SIDECAR_DIR` points at an already staged tree. Such a
+build cannot be packaged or released. Claude sidecar staging
 preserves npm's relative symlinks so the bundle remains
 relocatable after the temporary install directory is removed. The macOS bundle
 layout check rejects broken or absolute links inside the sidecar.

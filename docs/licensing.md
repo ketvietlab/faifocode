@@ -244,30 +244,24 @@ system frameworks that Qt already links. It adds no third-party notices and no S
 (ADR 0021). `ket-atlas`, `enterprise-grade`, `frontend-design` and `faifo-design` are
 © KETVIET JSC under MIT; each ships with its `LICENSE`.
 
-### Bundled Claude Agent SDK sidecar
+### Claude sidecar
 
-The actual ARM64 engineering artifact reconciliation records both SDK packages'
-`SEE LICENSE IN ...` declarations and restrictive upstream legal-agreement notices.
-Matching lock-pinned package bytes does not establish redistribution permission;
-the release owner must supply the applicable terms determination and native
-embedded-dependency/notice inventory before release. See the
-[component-specific evidence and material requests](security-audit/artifacts/t10-deb-arm64-0.1.52/README.md).
-Its `standardwebhooks@1.1.1` transitive npm tarball omits LICENSE. Linux assembly
-now supplements the exact MIT library notice from that version's upstream source,
-with package/notice digests pinned in `packaging/linux/npm-notice-supplements.json`.
-An older artifact remains incomplete until rebuilt and audited.
+Packages carry `apps/daemon/providers/claude-sidecar`, FaifoCode's own JavaScript, and
+**do not redistribute** the Claude Agent SDK, Claude Code or anything npm installs with them.
+The user installs those from the npm registry with the command FaifoCode shows; use is subject
+to [Anthropic's legal agreements](https://code.claude.com/docs/en/legal-and-compliance)
+([ADR](decisions/2026-12-25-claude-user-installed-pair.md)). `packaging/CheckNoClaude.cmake`
+stops the packaging and release steps when a tree holds them. Node is not duplicated: the
+daemon executes `index.mjs` with the bundled browser runtime's Node.
 
-Every macOS build copies
-`apps/daemon/providers/claude-sidecar` production dependencies into
-`FaifoCode.app/Contents/Resources/claude-sidecar`. That tree includes the
-Claude Agent SDK and its platform CLI (`@anthropic-ai/claude-agent-sdk`,
-© Anthropic PBC; use is subject to
-[Anthropic's legal agreements](https://code.claude.com/docs/en/legal-and-compliance)).
-Node is not duplicated: the daemon executes `index.mjs` with
-`Contents/Resources/faifocode-browser/bin/node`. The native `claude` CLI binary
-inside `node_modules` is nested Mach-O and must be signed inside-out with the
-app for notarized releases; `VerifyBundle.cmake` checks every Mach-O file in
-the sidecar tree when it verifies signatures.
+A development build configured with `-DFAIFOCODE_BUNDLE_CLAUDE=ON` copies the SDK and its
+platform CLI beside the sidecar. It is not for distribution: shipping one needs a separate
+decision of the project owner and the redistribution terms. The native `claude` binary there is
+nested Mach-O and `VerifyBundle.cmake` checks its signature. The earlier
+[evidence on the bundled packages](security-audit/artifacts/t10-deb-arm64-0.1.52/README.md)
+describes artifacts built before this change; `standardwebhooks@1.1.1`, one of the SDK's
+transitive packages, omits LICENSE, and `packaging/linux/npm-notice-supplements.json` supplies
+it where a development tree holds it.
 
 No browser is redistributed. The runtime drives the user's installed Google
 Chrome or Microsoft Edge, and otherwise downloads Chrome for Testing, checked
