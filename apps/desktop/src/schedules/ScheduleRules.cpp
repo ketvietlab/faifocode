@@ -250,6 +250,8 @@ QString scheduleTargetLabel(const QJsonObject& target, const QString& createdBy)
             name = QStringLiteral("Codex");
         else if (provider == QLatin1String("cursor"))
             name = QStringLiteral("Cursor");
+        else if (provider == QLatin1String("grok"))
+            name = QStringLiteral("Grok Build");
         else if (name.isEmpty())
             name = target.value(QStringLiteral("workspace")).toString();
         return QStringLiteral("New conversation each run · %1").arg(name);

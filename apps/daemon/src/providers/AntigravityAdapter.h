@@ -2,6 +2,7 @@
 
 #include "providers/ProviderExecutable.h"
 #include "providers/acp/AcpAdapter.h"
+#include "providers/compat/ProviderVersionProbe.h"
 
 #include <QDateTime>
 #include <QHash>
@@ -46,6 +47,8 @@ class AntigravityAdapter final : public AcpAdapter {
   protected:
     AcpAdapter* createSessionWorker() override;
     void configureProcess() override;
+    // A release below the manifest's minimum is not started (ADR 0015).
+    void checkLaunch(std::function<void(const QString&)> done) override;
     QString initializationError(const QJsonObject& result) const override;
     QString responseError(const QJsonObject& error) override;
     QString processFailure(const QString& fallback, std::optional<int> exitCode) override;
@@ -67,6 +70,7 @@ class AntigravityAdapter final : public AcpAdapter {
     void refreshUsage(const QString& sessionId);
     void finishUsage(const QJsonArray& limits);
     ProviderExecutable executable_;
+    compat::ProviderVersionProbe* versionProbe_{nullptr};
     QHash<QString, QString> effortBySession_;
     QJsonArray cachedModels_;
     QDateTime modelsFetchedAt_;

@@ -79,8 +79,10 @@ void CloudControlClient::heartbeat() {
         for (const StoredSession& session : stored)
             journalSessions.insert(session.id);
         ownedElsewhere_.retain(journalSessions);
-        const QSet<QString> heldBack =
-            ownedElsewhere_.heldBack(QDateTime::currentMSecsSinceEpoch());
+        QSet<QString> heldBack = ownedElsewhere_.heldBack(QDateTime::currentMSecsSinceEpoch());
+        // Not offered again until the relay is rejoined or its capability changes.
+        heldBack.unite(unsupportedSessions_);
+        const bool everyAdapter = relayTakesEveryAdapter_;
         const QHash<QString, QString> repositories = resolveWorktreeRepositories(*journal_);
         QHash<QString, QJsonObject> agentMetadata;
         // Only the sealed metadata carries this lifecycle hint. Explicit false clears a
@@ -139,16 +141,16 @@ void CloudControlClient::heartbeat() {
         WorktreeRevisionCache revisionCache = std::move(revisionCache_);
         revisionCache_ = {};
         heartbeatPool_.start([guard, stored, repositories, agentMetadata, tagColors, requestAccount,
-                              workspaceId, machineId, salt, heldBack,
+                              workspaceId, machineId, salt, heldBack, everyAdapter,
                               revisionCache = std::move(revisionCache)]() mutable {
             QHash<QString, QJsonObject> metadata;
             revisionCache.retain(stored);
             const QList<QJsonArray> batches =
                 heartbeatSessionBatches(OwnedElsewhereSessions::without(
-                    CloudControlClient::sessionSnapshots(stored, workspaceId, machineId, salt,
-                                                         repositories, &metadata, agentMetadata,
-                                                         tagColors, &revisionCache,
-                                                         QDateTime::currentMSecsSinceEpoch()),
+                    CloudControlClient::sessionSnapshots(
+                        stored, workspaceId, machineId, salt, repositories, &metadata,
+                        agentMetadata, tagColors, &revisionCache,
+                        QDateTime::currentMSecsSinceEpoch(), everyAdapter),
                     heldBack));
             QMetaObject::invokeMethod(
                 guard,
@@ -266,6 +268,9 @@ void CloudControlClient::sendHeartbeatBatches(const QList<QJsonArray>& batches,
             if (status == 401) {
                 daemonToken_.clear();
             }
+            // The relay may be another one, or rolled back, when it next answers.
+            relayTakesEveryAdapter_ = false;
+            unsupportedSessions_.clear();
             // A relay that cannot read the sealed metadata refuses the whole heartbeat;
             // later heartbeats go without it rather than leave the Mac offline.
             if (lastError_ == QStringLiteral("invalid_session_metadata"))
@@ -280,6 +285,8 @@ void CloudControlClient::sendHeartbeatBatches(const QList<QJsonArray>& batches,
             ownedElsewhere_.note(batches.at(index), value, QDateTime::currentMSecsSinceEpoch());
         negotiatePeerTransport(value);
         refusalsThisHeartbeat_.unite(heartbeatRefusedSessions(value));
+        unsupportedSessions_.unite(
+            heartbeatRefusedSessions(value, QStringLiteral("session_adapter_unsupported")));
         for (const auto& entry : value.toObject().value("acceptedDeletions").toArray()) {
             const auto deletion = entry.toObject();
             (void)journal_->acknowledgeCloudDeletion(

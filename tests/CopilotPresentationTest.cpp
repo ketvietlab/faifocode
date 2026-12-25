@@ -55,14 +55,24 @@ class CopilotPresentationTest final : public QObject {
     void platformSetupGuides_data() {
         QTest::addColumn<QString>("platform");
         QTest::addColumn<QString>("install");
-        QTest::newRow("macOS") << "macos" << "brew install --cask copilot-cli";
-        QTest::newRow("Linux") << "linux" << "npm install -g @github/copilot";
-        QTest::newRow("Windows") << "windows" << "winget install GitHub.Copilot";
+        QTest::newRow("macOS") << "macos" << "npm install -g @github/copilot@1.0.112";
+        QTest::newRow("Linux") << "linux" << "npm install -g @github/copilot@1.0.112";
+        QTest::newRow("Windows") << "windows" << "npm.cmd install -g @github/copilot@1.0.112";
     }
     void platformSetupGuides() {
         QFETCH(QString, platform);
         QFETCH(QString, install);
-        const auto missing = provider_setup::copilotGuide(runtime("missing"), {}, platform);
+        auto reported = runtime("missing");
+        reported.insert("readiness",
+                        QJsonObject{{"state", "missing"}, {"install_command", install}});
+        const auto missing = provider_setup::copilotGuide(reported, {}, platform);
+        // A daemon that reports no command leaves the step as text.
+        QVERIFY(!provider_setup::copilotGuide(runtime("missing"), {}, platform)
+                     .value("steps")
+                     .toList()
+                     .first()
+                     .toMap()
+                     .contains("command"));
         QCOMPARE(missing.value("name").toString(), QStringLiteral("GitHub Copilot"));
         QVERIFY(missing.value("blocking").toBool());
         QCOMPARE(missing.value("steps").toList().first().toMap().value("command").toString(),

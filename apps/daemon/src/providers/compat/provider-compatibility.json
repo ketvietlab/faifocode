@@ -1,16 +1,19 @@
 {
     "manifest_version": 1,
     "window": "Releases from the last three months are supported (ADR 0015). Review monthly.",
-    "reviewed": "2026-09-25",
+    "reviewed": "2026-12-25",
     "providers": {
         "codex": {
             "name": "Codex CLI",
             "minimum": "0.142.1",
             "tested": [
-                "0.154.0"
+                "0.154.0",
+                "0.180.0"
             ],
-            "update": "npm install -g @openai/codex@latest",
-            "update_windows": "npm.cmd install -g @openai/codex@latest",
+            "install": "npm install -g @openai/codex@{tested}",
+            "install_windows": "npm.cmd install -g @openai/codex@{tested}",
+            "update": "npm install -g @openai/codex@{tested}",
+            "update_windows": "npm.cmd install -g @openai/codex@{tested}",
             "update_homebrew": "brew upgrade codex",
             "dialects": [
                 {
@@ -59,6 +62,77 @@
                         "threadResume",
                         "turnInterrupt",
                         "workspaceTrust"
+                    ]
+                }
+            ]
+        },
+        "grok": {
+            "name": "Grok Build",
+            "minimum": "1.0.116",
+            "tested": [
+                "1.0.116"
+            ],
+            "install": "npm install -g @xai-official/grok@{tested}",
+            "install_windows": "npm.cmd install -g @xai-official/grok@{tested}",
+            "update": "npm install -g @xai-official/grok@{tested}",
+            "update_windows": "npm.cmd install -g @xai-official/grok@{tested}",
+            "identity_pattern": "^grok \\d+\\.\\d+\\.\\d+ \\(",
+            "version_pattern": "public (\\d+\\.\\d+\\.\\d+)",
+            "update_marker": "[unified]",
+            "update_marked": "grok update",
+            "dialects": [
+                {
+                    "id": "grok-acp-v1",
+                    "from": "1.0.116",
+                    "capabilities": [
+                        "images",
+                        "modelList",
+                        "threadResume",
+                        "turnInterrupt"
+                    ]
+                }
+            ]
+        },
+        "copilot": {
+            "name": "GitHub Copilot",
+            "minimum": "1.0.100",
+            "tested": [
+                "1.0.112"
+            ],
+            "install": "npm install -g @github/copilot@{tested}",
+            "install_windows": "npm.cmd install -g @github/copilot@{tested}",
+            "update": "npm install -g @github/copilot@{tested}",
+            "update_windows": "npm.cmd install -g @github/copilot@{tested}",
+            "update_homebrew": "brew upgrade copilot-cli",
+            "update_winget": "winget upgrade --id GitHub.Copilot",
+            "dialects": [
+                {
+                    "id": "copilot-acp-v1",
+                    "from": "1.0.100",
+                    "capabilities": [
+                        "images",
+                        "threadResume",
+                        "turnInterrupt"
+                    ]
+                }
+            ]
+        },
+        "antigravity": {
+            "name": "Google Antigravity",
+            "minimum": "1.5.30",
+            "tested": [
+                "1.6.4"
+            ],
+            "update": "agy update",
+            "update_latest_only": true,
+            "dialects": [
+                {
+                    "id": "antigravity-acp-v1",
+                    "from": "1.5.30",
+                    "capabilities": [
+                        "images",
+                        "threadResume",
+                        "turnInterrupt"
                     ]
                 }
             ]

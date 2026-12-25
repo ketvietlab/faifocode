@@ -171,8 +171,17 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
   and selected through ACP config options; Ask for permission and Full access
   map to its `default` and `auto` modes, and it offers no read-only mode. The
   desktop lists it with the other providers, in teams too. Fake-CLI coverage
-  only; authenticated prompts have not been run in tests. The relay does not
-  yet know the provider id, so the phone shows those conversations as Codex.
+  only; authenticated prompts have not been run in tests. Until the hosted
+  service accepts the provider id, the phone shows those conversations as Codex.
+
+- Grok Build provider (ADR 2026-12-25): the user-installed `grok` runs as
+  `grok agent stdio` through the shared ACP engine, listed with the other
+  providers and in teams. Fake-server tests and loopback runs of the pinned npm
+  program only; sign-in, the account's model list and real turns are unverified.
+
+- Cursor is retired in the first release (same ADR): not offered, and a new turn,
+  conversation or member on it is refused as `provider_retired`. Older
+  conversations stay readable.
 
 - Bounded team messages (ADR 0115):
   - A message too large for one frame becomes a failure of its request, or a
@@ -1244,7 +1253,7 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
   system's separators (another machine's paths are shown as that machine gives them).
   Not checked: the Windows 11 frame (the machine runs Windows 10), changing the display scale
   while running and several monitors (not possible in the Remote Desktop session), and an Agent
-  Workspace turn with a provider.
+  Workspace turn with a provider (checked later, below).
   Known display fault left open: the signed-out Connections illustration still shows the former
   product name. An opened Atlas keeps KetAtlas's own theme on every platform.
   Off macOS the app repaints its machine name and quick search keys.
@@ -1258,6 +1267,33 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
   screen, distraction-free and the compact window, and switching the app to dark while Windows
   stayed light. The menu and header tooltip no longer have black corners.
   Not checked: the Snap Layouts flyout and the Windows 11 frame.
+  Live Claude turns were checked on 2026-12-25 on Windows 10 Pro 22H2, with a normal Pro build of
+  `integration` at 6baf1a087 installed with `cmake --install` (not the MSIX package), not signed in
+  to a Faifo account, Claude Code already installed and signed in, model Haiku 5.5, Workspace
+  permission mode, four turns. The app found Claude Code although its `PATH` did not list the
+  install folder. Seen working: the reply appearing progressively; a file read and edit; the
+  permission prompt answered with Allow once; the change in Source Control; Attention listing the
+  conversation under Needs reply and then Unread results; a PowerShell command whose Vietnamese
+  output, bold and monospaced text render correctly; and a 120-second foreground command that ran
+  to completion (without a permission prompt), after which Claude Code and its child processes had
+  exited. A finished conversation was still there after Windows restarted and the app was opened
+  again, and FaifoEngine kept running after the app closed.
+  Stop turn was tried once during a 120-second command, about 15 seconds after the command card
+  appeared. The turn ended as interrupted about seven seconds after the click, the composer took
+  text again, and the stopped turn was still shown after closing and reopening the app; Attention,
+  empty before the close, then listed it under Unread results as Finished. The PowerShell command
+  stayed alive: it ran for its full 120 seconds and exited about 99 seconds after the app showed
+  the turn stopped.
+  Both faults have since been changed, and the change is checked with a stand-in CLI only, not with
+  real Claude Code. The command survived because Stop ended one process and Windows does not end
+  its children with it; a shell that had already exited also cut the command off from that tree.
+  The engine now keeps the Claude CLI and what it starts in a job object and ends the job before
+  the turn reports stopped (see [daemon architecture](daemon-architecture.md)). A stopped Claude
+  turn is now stored as interrupted rather than ready, so a client opened later shows it as
+  Stopped instead of an unread finished result (all platforms).
+  Not tried with a live provider: closing and reopening the app in the middle of a turn, Check again
+  after a sign-in failure, the in-app terminal, the editor's code font, the MSIX package, a signed-in
+  Faifo account and providers other than Claude.
   The `pro-windows` job runs the Pro tests that CMake registers on Windows, which are fewer than
   on macOS (see [testing](testing.md)).
 - Cross-block native selection/accessibility mapping and physical-device

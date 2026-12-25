@@ -79,3 +79,4 @@ decision, retain the old record and link both documents.
 - [An approval question has a local and an outgoing copy](2026-12-24-approval-question-copies.md)
 - [Worktree names are sealed with one key per machine](2026-12-24-sealed-worktree-names.md)
 - [FaifoEngine downloads agent tools after installation](2026-12-25-agent-tool-downloads.md)
+- [Grok Build replaces Cursor in the first public release](2026-12-25-grok-build-provider.md)

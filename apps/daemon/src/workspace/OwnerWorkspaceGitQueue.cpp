@@ -27,6 +27,11 @@ QJsonObject busy() {
                                "Try again in a moment.");
 }
 
+QJsonObject notLocatedInTime() {
+    return refusal("git_expired", "The machine ran out of time before it found the checkout for "
+                                  "this Git command, so nothing was changed. Try again.");
+}
+
 // The request can hold any number, whole or not, so it is bounded before it is used. Anything that
 // is not a number counts as unstated.
 int clientTimeout(const OwnerWorkspaceGitQueue::Operation& operation, const QJsonValue& timeout) {
@@ -88,16 +93,22 @@ void OwnerWorkspaceGitQueue::run(const quint64 connection, Operation operation,
         return;
     }
     const int wait = waitWithin(operation, listening);
+    if (operation.locate && wait == 0) {
+        reply(notLocatedInTime());
+        return;
+    }
     const quint64 id = ++nextId_;
     // One checkout can be written in more than one way, such as with a slash at the end.
     waiting_.append({id, connection, QDir::cleanPath(operation.path), operation.change,
+                     std::move(operation.locate), operation.locateMs, false,
                      std::move(operation.prepare), std::move(reply), QDeadlineTimer(wait),
                      QDeadlineTimer(answerWithin)});
     startWaiting(id);
-    // Everything that can start has started, so a command still last in line has to wait.
+    // Everything that can start has started, so a command still last in line has to wait, unless
+    // its checkout is being looked up.
     if (waiting_.isEmpty() || waiting_.constLast().id != id)
         return;
-    if (wait == 0 || waiting_.size() > maximumWaiting) {
+    if (!waiting_.constLast().locating && (wait == 0 || waiting_.size() > maximumWaiting)) {
         const Command refused = waiting_.takeLast();
         refused.reply(busy());
         return;
@@ -113,6 +124,8 @@ void OwnerWorkspaceGitQueue::connectionClosed(const quint64 connection) {
         else
             ++index;
     }
+    if (!dropped.isEmpty())
+        startWaiting();
     // The client has already told its user that the connection was lost.
     for (const Command& command : std::as_const(dropped))
         command.reply(
@@ -122,11 +135,26 @@ void OwnerWorkspaceGitQueue::connectionClosed(const quint64 connection) {
 void OwnerWorkspaceGitQueue::startWaiting(const quint64 arriving) {
     // Commands behind a change to the same checkout, running or started here, keep their place.
     QSet<QString> held(changing_.keyBegin(), changing_.keyEnd());
+    // Behind a change whose checkout is not known yet, which can be any.
+    bool anyHeld = false;
     for (qsizetype index = 0; index < waiting_.size() && running_ < maximumRunning;) {
-        const Command& next = waiting_.at(index);
+        Command& next = waiting_[index];
         // An overdue command is left to its timer, which a busy event loop can delay.
-        const bool overdue = next.id != arriving && next.startBy.hasExpired();
-        if (overdue || held.contains(next.path)) {
+        if (next.id != arriving && next.startBy.hasExpired()) {
+            ++index;
+            continue;
+        }
+        if (next.locate) {
+            if (!next.locating)
+                startLocating(next);
+            anyHeld = true;
+            ++index;
+            continue;
+        }
+        if (held.contains(next.path) || (next.change && anyHeld)) {
+            // What was sent after a change keeps waiting for it.
+            if (next.change)
+                held.insert(next.path);
             ++index;
             continue;
         }
@@ -152,6 +180,42 @@ void OwnerWorkspaceGitQueue::start(Command command) {
     });
 }
 
+void OwnerWorkspaceGitQueue::startLocating(Command& command) {
+    ++running_;
+    command.locating = true;
+    const quint64 id = command.id;
+    pool_.start([this, id, locate = command.locate] {
+        const Located result = locate();
+        QMetaObject::invokeMethod(
+            this, [this, id, result] { located(id, result); }, Qt::QueuedConnection);
+    });
+    // The end of its time to wait has its own timer.
+    if (command.startBy.remainingTime() > command.locateMs)
+        QTimer::singleShot(command.locateMs, this, [this, id] {
+            const auto waiting = waitingCommand(id);
+            if (waiting != waiting_.end() && waiting->locating)
+                expire(id);
+        });
+}
+
+void OwnerWorkspaceGitQueue::located(const quint64 id, const Located& result) {
+    --running_;
+    const auto command = waitingCommand(id);
+    if (command != waiting_.end()) {
+        if (!result.refusal.isEmpty() || command->startBy.hasExpired()) {
+            const Reply reply = command->reply;
+            waiting_.erase(command);
+            startWaiting();
+            reply(result.refusal.isEmpty() ? notLocatedInTime() : result.refusal);
+            return;
+        }
+        command->path = QDir::cleanPath(result.path);
+        command->locate = {};
+        command->locating = false;
+    }
+    startWaiting();
+}
+
 void OwnerWorkspaceGitQueue::finish(const Command& command, const QJsonObject& result) {
     --running_;
     release(command.id, command.path);
@@ -168,13 +232,21 @@ void OwnerWorkspaceGitQueue::release(const quint64 id, const QString& path) {
 }
 
 void OwnerWorkspaceGitQueue::expire(const quint64 id) {
-    const auto command = std::find_if(waiting_.begin(), waiting_.end(),
-                                      [id](const Command& waiting) { return waiting.id == id; });
+    const auto command = waitingCommand(id);
     if (command == waiting_.end())
         return;
     const Reply reply = command->reply;
+    const bool locating = command->locating;
     waiting_.erase(command);
-    reply(busy());
+    // Changes sent after it no longer wait for its checkout to be known.
+    startWaiting();
+    reply(locating ? notLocatedInTime() : busy());
+}
+
+QList<OwnerWorkspaceGitQueue::Command>::iterator
+OwnerWorkspaceGitQueue::waitingCommand(const quint64 id) {
+    return std::find_if(waiting_.begin(), waiting_.end(),
+                        [id](const Command& waiting) { return waiting.id == id; });
 }
 
 } // namespace faifocode::daemon

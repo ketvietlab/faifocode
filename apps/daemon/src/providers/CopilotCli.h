@@ -1,35 +1,30 @@
 #pragma once
 
-#include <QJsonObject>
-#include <QProcessEnvironment>
-#include <QStringList>
+#include "providers/CliDiscovery.h"
 
-#include <functional>
+#include <QJsonObject>
+
 #include <optional>
 
 namespace faifocode::daemon::copilot_cli {
 
-enum class Platform { MacOS, Linux, Windows };
-
-// Discovery has no implicit dependency on the process environment, cwd or filesystem.
-struct DiscoveryContext final {
-    Platform platform;
-    QProcessEnvironment environment;
-    QString homeDirectory;
-    std::function<bool(const QString&)> isRunnableFile;
-};
+using cli_discovery::DiscoveryContext;
+using cli_discovery::Platform;
+using cli_discovery::systemDiscoveryContext;
 
 struct DiscoveryResult final {
     QString executable;
     QString error;
 };
 
-[[nodiscard]] DiscoveryContext systemDiscoveryContext();
 [[nodiscard]] QStringList wellKnownCandidates(const DiscoveryContext& context);
 // Overrides must be absolute file paths. Invalid overrides do not fall through to discovery.
 [[nodiscard]] DiscoveryResult findExecutable(const QString& explicitPath,
                                              const DiscoveryContext& context);
 [[nodiscard]] QString missingExecutableMessage();
+// Every start of the CLI gets this, a version question included: otherwise it replaces itself,
+// or runs a newer copy from its cache, behind the version FaifoCode checked (ADR 0015).
+void disableSelfUpdate(QProcessEnvironment& environment);
 
 struct ProcessInvocation final {
     QString program;
@@ -45,6 +40,8 @@ struct ProcessInvocation final {
 [[nodiscard]] ProcessInvocation processInvocation(const QString& executable, Platform platform,
                                                   const QProcessEnvironment& environment = {},
                                                   const QString& mcpConfigFile = {});
+[[nodiscard]] ProcessInvocation versionInvocation(const QString& executable, Platform platform,
+                                                  const QProcessEnvironment& environment = {});
 
 struct Failure final {
     QJsonObject acpError;
