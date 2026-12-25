@@ -1,5 +1,6 @@
 #include "providers/ClaudeAdapter.h"
 #include "protocol/DaemonProtocol.h"
+#include "protocol/ScheduleProtocol.h"
 #include "providers/ClaudeAccountUsage.h"
 #include "providers/CodexAdapter.h"
 #include "runtime/ProviderHandoff.h"
@@ -362,6 +363,73 @@ class ClaudeAdapterTest final : public QObject {
                                QStringLiteral("desktop-test"));
         QCOMPARE(listed["sessions"].toArray().first()["state"].toString(), QStringLiteral("ready"));
         adapter.stop();
+    }
+
+    // Stop leaves no queued run behind: the end of the stopped turn delivers it at once. So a
+    // restart finds none waiting on a conversation that is stored as interrupted.
+    void stopDeliversTheQueuedScheduledRun() {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        const QString claude = directory.filePath(fixtureName(QStringLiteral("fake-claude")));
+        QVERIFY(writeFakeClaude(claude, directory.filePath(QStringLiteral("claude.log"))));
+        LocalJournal journal(directory.filePath(QStringLiteral("journal.sqlite3")));
+        QVERIFY2(journal.isOpen(), qPrintable(journal.errorString()));
+        QString sessionId;
+        QString runId;
+        {
+            CodexAdapter codex(QStringLiteral("/missing-codex-for-claude-test"));
+            ClaudeAdapter adapter(claude);
+            const auto stop = qScopeGuard([&adapter] { adapter.stop(); });
+            SessionHost host(&journal, &codex, &adapter);
+            sessionId = startClaude(host, directory.path(), "hang");
+            QVERIFY(!sessionId.isEmpty());
+            const auto events = eventsOf(journal, sessionId);
+            QTRY_COMPARE_WITH_TIMEOUT(events(QStringLiteral("turn.started")).size(), 1, 3000);
+
+            ScheduleRecord schedule;
+            schedule.id = QStringLiteral("later");
+            schedule.name = QStringLiteral("Later");
+            schedule.enabled = true;
+            schedule.prompt = QStringLiteral("plain");
+            schedule.target.kind = QStringLiteral("conversation");
+            schedule.target.sessionId = sessionId;
+            schedule.ruleJson =
+                QStringLiteral(R"({"kind":"daily","time_zone":"UTC","time":"09:30"})");
+            schedule.busyPolicy = QStringLiteral("queue");
+            schedule.missedPolicy = QStringLiteral("skip");
+            schedule.createdBy = QStringLiteral("user");
+            schedule.createdAt = QStringLiteral("2026-11-13T00:00:00.000Z");
+            schedule.updatedAt = schedule.createdAt;
+            schedule.nextRunAt = QStringLiteral("2099-01-01T00:00:00.000Z");
+            QVERIFY(journal.createSchedule(schedule));
+            const QJsonObject queued = host.handleCommand(
+                request(QString::fromLatin1(protocol::scheduleRunNowType),
+                        QStringLiteral("run-now"), {{QStringLiteral("id"), schedule.id}}),
+                QStringLiteral("desktop-test"));
+            QVERIFY2(queued.value(QStringLiteral("ok")).toBool(),
+                     qPrintable(QJsonDocument(queued).toJson(QJsonDocument::Compact)));
+            runId = queued.value(QStringLiteral("run"))
+                        .toObject()
+                        .value(QStringLiteral("id"))
+                        .toString();
+            QVERIFY2(journal.scheduleRun(runId)->status == QStringLiteral("queued"),
+                     qPrintable(journal.scheduleRun(runId)->errorCode + QLatin1Char(' ') +
+                                journal.scheduleRun(runId)->errorMessage));
+
+            QVERIFY(host.handleCommand(request(QStringLiteral("session.interrupt"),
+                                               QStringLiteral("interrupt"), {}, sessionId, 1),
+                                       QStringLiteral("desktop-test"))
+                        .value(QStringLiteral("ok"))
+                        .toBool());
+            QTRY_VERIFY_WITH_TIMEOUT(!events(QStringLiteral("turn.completed")).isEmpty(), 3000);
+            QVERIFY(journal.scheduleRun(runId)->status != QStringLiteral("queued"));
+            QTRY_COMPARE_WITH_TIMEOUT(journal.scheduleRun(runId)->status,
+                                      QStringLiteral("succeeded"), 3000);
+        }
+        CodexAdapter codex(QStringLiteral("/missing-codex-for-claude-test"));
+        ClaudeAdapter adapter(claude);
+        SessionHost restarted(&journal, &codex, &adapter);
+        QCOMPARE(journal.scheduleRun(runId)->status, QStringLiteral("succeeded"));
     }
 
     // Steering reaches a running Claude turn, even before the SDK has named a thread, and

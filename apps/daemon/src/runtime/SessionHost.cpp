@@ -404,6 +404,7 @@ SessionHost::SessionHost(LocalJournal* journal, CodexAdapter* adapter,
              session.stored.state == QStringLiteral("starting") ||
              session.stored.state == QStringLiteral("recovering") ||
              session.stored.state == QStringLiteral("offline"))) {
+            session.interruptedAtStart = true;
             session.stored.state = QStringLiteral("interrupted");
             session.stored.turnId.clear();
             if (!journal_->upsertSession(session.stored))

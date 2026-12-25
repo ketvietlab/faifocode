@@ -255,6 +255,9 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
         // A Stop can arrive while an adapter is still creating its provider-native session.
         // Keep it until that adapter has actually started the prompt and the Stop is sent.
         bool interruptPending{false};
+        // This start found the turn cut off and marked it interrupted. A stored
+        // "interrupted" alone does not say that: a Stop stores it too.
+        bool interruptedAtStart{false};
         // A client's Stop is ending this turn, so its interrupted end says so.
         bool stopRequested{false};
         // Which Stop that is, and how many of its interrupts the provider has not refused.
