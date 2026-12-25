@@ -8,18 +8,16 @@
 
 #include "CodexBrowserTools.h"
 #include "CodexLaunchReloader.h"
+#include "ToolLocations.h"
 #include "agents/AgentToolLaunch.h"
 #include "providers/compat/ProviderVersionProbe.h"
 #include "runtime/ResponseGuidance.h"
 
 #include <QCoreApplication>
-#include <QDir>
-#include <QFileInfo>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QProcess>
 #include <QProcessEnvironment>
-#include <QStandardPaths>
 #include <QTimer>
 
 #include <algorithm>
@@ -604,23 +602,6 @@ void CodexAdapter::setReady(const bool ready) {
     ready_ = ready;
 }
 
-QString CodexAdapter::findExecutable() {
-    const QString fromPath = QStandardPaths::findExecutable(QStringLiteral("codex"));
-    if (!fromPath.isEmpty()) {
-        return fromPath;
-    }
-    const QStringList candidates{
-        QDir::home().filePath(QStringLiteral(".local/bin/codex")),
-        QStringLiteral("/opt/homebrew/bin/codex"),
-        QStringLiteral("/usr/local/bin/codex"),
-    };
-    for (const QString& candidate : candidates) {
-        const QFileInfo info(candidate);
-        if (info.isFile() && info.isExecutable()) {
-            return info.absoluteFilePath();
-        }
-    }
-    return {};
-}
+QString CodexAdapter::findExecutable() { return tool_locations::findCodexExecutable(); }
 
 } // namespace faifocode::daemon

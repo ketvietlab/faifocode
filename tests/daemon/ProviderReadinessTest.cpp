@@ -1,8 +1,13 @@
 #include "runtime/ProviderReadiness.h"
+#include "providers/AntigravityAdapter.h"
+#include "providers/CodexAdapter.h"
 #include "runtime/ProviderErrorCode.h"
 
+#include <QDir>
 #include <QFile>
+#include <QFileInfo>
 #include <QJsonObject>
+#include <QScopeGuard>
 #include <QTemporaryDir>
 #include <QtTest>
 
@@ -56,11 +61,99 @@ class ProviderReadinessTest final : public QObject {
         QCOMPARE(state(codex), QStringLiteral("outdated"));
         QCOMPARE(codex.value(QStringLiteral("update_command")).toString(),
                  QStringLiteral("npm install -g @openai/codex@latest"));
+#if defined(Q_OS_WIN)
+        // PowerShell picks npm's `.ps1` for a bare name and refuses it by default.
+        QCOMPARE(codex.value(QStringLiteral("login_command")).toString(),
+                 QStringLiteral("codex.cmd login"));
+        QCOMPARE(codex.value(QStringLiteral("install_command")).toString(),
+                 QStringLiteral("npm.cmd install -g @openai/codex"));
+#else
         QCOMPARE(codex.value(QStringLiteral("login_command")).toString(),
                  QStringLiteral("codex login"));
         QCOMPARE(codex.value(QStringLiteral("install_command")).toString(),
                  QStringLiteral("npm install -g @openai/codex"));
+#endif
     }
+
+    // The command names what the terminal has to run for the CLI that was found.
+    void signInCommandsFollowTheInstalledProgram() {
+        const auto login = [](const char* provider, const QString& executable) {
+            compat::Runtime value = runtime(provider, compat::SupportStatus::Supported);
+            value.executable = executable;
+            return ProviderReadiness::commands(value)
+                .value(QStringLiteral("login_command"))
+                .toString();
+        };
+#if defined(Q_OS_WIN)
+        QCOMPARE(login("codex", "C:/Users/k/AppData/Roaming/npm/codex.CMD"),
+                 QStringLiteral("codex.cmd login"));
+        QCOMPARE(login("codex", "C:/tools/codex.exe"), QStringLiteral("codex login"));
+        QCOMPARE(login("cursor", "C:/Users/k/AppData/Local/cursor-agent/agent.cmd"),
+                 QStringLiteral("agent.cmd login"));
+        QCOMPARE(login("cursor", {}), QStringLiteral("agent.cmd login"));
+        QCOMPARE(login("cursor", "C:/tools/agent.exe"), QStringLiteral("agent login"));
+        QCOMPARE(login("copilot", "C:/Users/k/AppData/Roaming/npm/copilot.cmd"),
+                 QStringLiteral("copilot.cmd login"));
+        // WinGet's program, or nothing installed yet: the guide's own `copilot login`.
+        QCOMPARE(login("copilot", "C:/tools/copilot.exe"), QString());
+        QCOMPARE(login("copilot", {}), QString());
+        QCOMPARE(compat::policy(QStringLiteral("codex")).updateCommandFor("C:/x/codex.cmd"),
+                 QStringLiteral("npm.cmd install -g @openai/codex@latest"));
+        QCOMPARE(compat::policy(QStringLiteral("cursor")).updateCommandFor("C:/x/agent.cmd"),
+                 QStringLiteral("agent.cmd update"));
+        QCOMPARE(compat::policy(QStringLiteral("cursor")).updateCommandFor("C:/x/agent.exe"),
+                 QStringLiteral("agent update"));
+#else
+        QCOMPARE(login("codex", "/usr/local/bin/codex"), QStringLiteral("codex login"));
+        QCOMPARE(login("cursor", {}), QStringLiteral("agent login"));
+        QCOMPARE(login("copilot", "/usr/local/bin/copilot"), QString());
+        QCOMPARE(compat::policy(QStringLiteral("cursor")).updateCommandFor("/x/agent"),
+                 QStringLiteral("agent update"));
+#endif
+    }
+
+#if defined(Q_OS_WIN)
+    // FaifoEngine started before the install: the installers' folders are not on its PATH.
+    void clisInstalledAfterStartupAreFoundWhereInstallersPutThem() {
+        QTemporaryDir profile;
+        QVERIFY(profile.isValid());
+        const QDir root(profile.path());
+        const QList<QByteArray> names{"PATH", "APPDATA", "LOCALAPPDATA", "USERPROFILE",
+                                      "FAIFOCODE_ANTIGRAVITY_CLI"};
+        QList<std::pair<QByteArray, QByteArray>> previous;
+        for (const QByteArray& name : names)
+            previous.append({name, qgetenv(name)});
+        const auto restore = qScopeGuard([&] {
+            for (const auto& [name, value] : previous)
+                value.isNull() ? (void)qunsetenv(name) : (void)qputenv(name, value);
+        });
+        const auto native = [&](const char* relative) {
+            return QDir::toNativeSeparators(root.filePath(QLatin1String(relative))).toLocal8Bit();
+        };
+        qputenv("PATH", native("nothing"));
+        qputenv("APPDATA", native("Roaming"));
+        qputenv("LOCALAPPDATA", native("Local"));
+        qputenv("USERPROFILE", native("home"));
+        qunsetenv("FAIFOCODE_ANTIGRAVITY_CLI");
+
+        faifocode::daemon::CodexAdapter codex;
+        QVERIFY(!codex.isAvailable());
+        QVERIFY(faifocode::daemon::AntigravityAdapter::findExecutable().isEmpty());
+
+        QVERIFY(root.mkpath(QStringLiteral("Roaming/npm")));
+        QVERIFY(root.mkpath(QStringLiteral("Local/agy/bin")));
+        const QString shim = root.filePath(QStringLiteral("Roaming/npm/codex.cmd"));
+        const QString agy = root.filePath(QStringLiteral("Local/agy/bin/agy.exe"));
+        QVERIFY(writeFile(shim, "@echo off\r\n"));
+        QVERIFY(writeFile(agy, "not run"));
+        QTRY_VERIFY_WITH_TIMEOUT(codex.isAvailable(), 5000);
+        QCOMPARE(QFileInfo(codex.executable()), QFileInfo(shim));
+        QCOMPARE(QFileInfo(faifocode::daemon::AntigravityAdapter::findExecutable()),
+                 QFileInfo(agy));
+        QCOMPARE(faifocode::daemon::AntigravityAdapter::installCommand(),
+                 QStringLiteral("irm https://antigravity.google/cli/install.ps1 | iex"));
+    }
+#endif
 
     void probesAnswerWhenNothingWasReported() {
         ProviderReadiness readiness;

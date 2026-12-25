@@ -68,7 +68,8 @@ class CursorAdapter final : public AcpAdapter {
     [[nodiscard]] static QJsonArray permissionProfiles();
     [[nodiscard]] static QString permissionMode(const QString& profile);
     [[nodiscard]] static QString installCommand();
-    [[nodiscard]] static QString loginCommand();
+    // The sign-in command for the CLI found at `executable` (empty before it is installed).
+    [[nodiscard]] static QString loginCommand(const QString& executable = {});
     [[nodiscard]] static QString missingExecutableMessage();
     [[nodiscard]] static QString notAuthenticatedMessage();
     // Surfaced when ACP refuses a named model (plan / Free / wrong CLI login).

@@ -143,7 +143,17 @@ QString CursorAdapter::installCommand() {
 #endif
 }
 
-QString CursorAdapter::loginCommand() { return QStringLiteral("agent login"); }
+QString CursorAdapter::loginCommand(const QString& executable) {
+#if defined(Q_OS_WIN)
+    // The installer writes agent.cmd and agent.ps1: PowerShell prefers the script and refuses
+    // it under the default execution policy. The .cmd starts it with a policy of its own.
+    if (!executable.endsWith(QLatin1String(".exe"), Qt::CaseInsensitive))
+        return QStringLiteral("agent.cmd login");
+#else
+    Q_UNUSED(executable);
+#endif
+    return QStringLiteral("agent login");
+}
 
 QString CursorAdapter::missingExecutableMessage() {
     return QStringLiteral("Cursor CLI was not found. Install it in a terminal, then send again:\n\n"
