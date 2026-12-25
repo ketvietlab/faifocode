@@ -165,6 +165,9 @@ Password, one-time-code and payment-card fields return `value: "[redacted]"` and
 
 `visual.compare` `{reference: {snapshotId, captureId}, candidate: {snapshotId, captureId}, label?, policy?}`
 
+On Windows file modes have no effect: captures, comparison images and other
+files this server writes follow the permissions of the temporary directory.
+
 `visual.compare.native` compares a browser reference with a native-app PNG. Its
 `candidate` has `{path, viewport: {width, height}, deviceScaleFactor, theme}`.
 Create the capture directory at `${TMPDIR}/faifocode-browser-native-${UID}` with
@@ -175,6 +178,16 @@ accessibility, text or computed styles from a PNG. Set
 `policy.maxPixelMismatchRatio` to the requested threshold, for example `0.05`.
 The source PNG remains owned by the caller; closing the browser session deletes
 the comparison diff but does not remove that source file.
+
+On Windows the directory is `%TEMP%\faifocode-browser-native-user`. The owner and
+access list of the directory, of every folder below it that leads to the PNG and
+of the PNG are checked instead of a mode: each must be owned by the current user
+(or the default owner of its token) and grant access to nobody but that user,
+SYSTEM and Administrators. Links and other reparse points are refused. A refusal
+for another account's access names the `icacls` command, for PowerShell, that
+makes the item private. Write or copy the PNG into the directory; a moved file
+keeps the access list it had. When the lists cannot be read (Windows PowerShell
+missing, restricted or slower than 10 seconds) the capture is refused.
 
 Each capture must match its snapshot's session, page, document revision and action sequence (`EVIDENCE_MISMATCH` otherwise).
 
