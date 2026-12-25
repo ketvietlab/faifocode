@@ -72,7 +72,8 @@ std::optional<TerminalLink> findTerminalLink(const TerminalSession& session, con
         return std::nullopt;
     if (const auto span = webAddressAt(line.text, index)) {
         const QString address = line.text.sliced(span->start, span->end - span->start);
-        return linkFor(session, line, *span, address, decideTerminalUrl(address, {}));
+        return linkFor(session, line, *span, address,
+                       decideTerminalUrl(address, {{}, session.machineName()}));
     }
     const TerminalLinkPlace place = placeOf(session);
     if (!place.filesAreHere())
@@ -95,7 +96,9 @@ bool terminalLinkIsCurrent(const TerminalSession& session, const TerminalLink& l
 TerminalLinkDecision decideAgain(const TerminalSession& session, const TerminalLink& link) {
     const TerminalLinkPlace place = placeOf(session);
     if (link.hiddenTarget)
-        return decideTerminalUrl(link.target, link.printedHere ? place : TerminalLinkPlace{});
+        // The machine is the terminal's whoever printed the link; only the directory is in doubt.
+        return decideTerminalUrl(link.target,
+                                 link.printedHere ? place : TerminalLinkPlace{{}, place.machine});
     if (!link.decision.opens() || link.decision.target.kind != TerminalLinkTarget::Kind::File)
         return link.decision;
     // The file that was shown, even if the shell has changed its directory since.

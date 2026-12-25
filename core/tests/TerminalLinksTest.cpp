@@ -62,6 +62,11 @@ class TerminalLinksTest final : public QObject {
     void refusesFilesOfAMachine_data();
     void refusesFilesOfAMachine();
     void opensAddressesInAMachineTerminal();
+    void refusesLocalAddressesOfAMachine_data();
+    void refusesLocalAddressesOfAMachine();
+    void opensOtherAddressesOfAMachine_data();
+    void opensOtherAddressesOfAMachine();
+    void refusesPrintedLocalAddressesOfAMachine();
     void refusesNetworkPathsWithoutLooking_data();
     void refusesNetworkPathsWithoutLooking();
     void opensOnlyTheRealName_data();
@@ -409,6 +414,80 @@ void TerminalLinksTest::opensAddressesInAMachineTerminal() {
         QVERIFY(link);
         QVERIFY(decideAgain(session, *link).opens());
         QCOMPARE(link->decision.target.url, QUrl(targets.at(row)));
+    }
+}
+
+void TerminalLinksTest::refusesLocalAddressesOfAMachine_data() {
+    QTest::addColumn<QString>("host");
+    for (const char* host : {"localhost",
+                             "LocalHost",
+                             "localhost.",
+                             "app.localhost",
+                             "app.localhost.",
+                             "127.0.0.1",
+                             "127.0.0.1.",
+                             "127.1",
+                             "127.1.",
+                             "127.255.0.9",
+                             "2130706433",
+                             "0x7f000001",
+                             "017700000001",
+                             "%6cocalhost",
+                             "0.0.0.0",
+                             "0",
+                             "[::1]",
+                             "[0:0:0:0:0:0:0:1]",
+                             "[::]",
+                             "[::1%25lo0]",
+                             "[::ffff:127.0.0.1]",
+                             "[::ffff:7f00:1]",
+                             "[::127.0.0.1]",
+                             "[::ffff:0.0.0.0]",
+                             "localhost:5173",
+                             "127.0.0.1:80"})
+        QTest::newRow(host) << QString::fromUtf8(host);
+    QTest::newRow("full width") << QStringLiteral("ｌｏｃａｌｈｏｓｔ");
+    QTest::newRow("ideographic stops") << QStringLiteral("127。0。0。1");
+}
+
+void TerminalLinksTest::refusesLocalAddressesOfAMachine() {
+    QFETCH(QString, host);
+    for (const auto* scheme : {"http://", "https://"}) {
+        const QString url = QLatin1String(scheme) + host + QStringLiteral("/a");
+        QCOMPARE(decideTerminalUrl(url, {{}, QStringLiteral("devbox")}).refusal,
+                 TerminalLinkRefusal::LocalAddress);
+        // A terminal of this computer keeps opening its own servers.
+        QCOMPARE(decideTerminalUrl(url, {root_, {}}).refusal, TerminalLinkRefusal::None);
+    }
+    QVERIFY(!refusalText(TerminalLinkRefusal::LocalAddress).isEmpty());
+}
+
+void TerminalLinksTest::opensOtherAddressesOfAMachine_data() {
+    QTest::addColumn<QString>("host");
+    for (const char* host :
+         {"example.com", "localhost.example.com", "mylocalhost", "127.example.com", "128.0.0.1",
+          "10.127.0.1", "192.168.1.5", "[2001:db8::1]", "[::ffff:192.168.1.5]"})
+        QTest::newRow(host) << QString::fromUtf8(host);
+}
+
+void TerminalLinksTest::opensOtherAddressesOfAMachine() {
+    QFETCH(QString, host);
+    QVERIFY(decideTerminalUrl(QStringLiteral("http://") + host, {{}, QStringLiteral("devbox")})
+                .opens());
+}
+
+void TerminalLinksTest::refusesPrintedLocalAddressesOfAMachine() {
+    TerminalSession session(nullptr, std::make_unique<MachineBackend>());
+    QVERIFY(session.start(root_));
+    session.feedOutput("http://127.0.0.1:8000/\r\n" +
+                       hyperlink("http://localhost:8000/", "server") + "\r\n" +
+                       // A shell in ssh from there: the link is not of that machine's folder.
+                       osc("7;file://further.example/tmp") + hyperlink("http://[::1]/", "further"));
+    for (int row = 0; row < 3; ++row) {
+        const auto link = findTerminalLink(session, row, 0);
+        QVERIFY(link.has_value());
+        QCOMPARE(link->decision.refusal, TerminalLinkRefusal::LocalAddress);
+        QCOMPARE(decideAgain(session, *link).refusal, TerminalLinkRefusal::LocalAddress);
     }
 }
 

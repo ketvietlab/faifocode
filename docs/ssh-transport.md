@@ -396,7 +396,8 @@ Connections handles a verified missing daemon through ADR 0124. Review of a
 signed release is separate from consent to install; neither host-key acceptance
 nor a retry installs software. The release is pinned to the desktop version,
 verified with a build-pinned Ed25519 public key, then checked by SHA-256 before
-upload through an immutable SSH trust snapshot. The default release key is
+upload through an immutable SSH trust snapshot. The installer runs on the
+host with `python3 -I`, so modules in the account's folder or environment are not loaded. The default release key is
 unset, so production shows **no trusted release channel** and downloads nothing.
 
 Managed runtime, activation and receipt live under `~/.local/opt/faifocode`.
