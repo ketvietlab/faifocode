@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: MPL-2.0
 // Who can reach a file on Windows. Node reports made-up mode bits there, so the owner and the
-// access list are read by SID through Windows PowerShell. Whatever cannot be read is refused.
+// access list are read by SID through Windows PowerShell, which also hashes the file it read them
+// from. Whatever cannot be read is refused.
 import { execFile } from "node:child_process";
+import { createHash } from "node:crypto";
 import path from "node:path";
 import { promisify } from "node:util";
 import { BrowserApiError } from "./errors.mjs";
@@ -11,6 +13,7 @@ const ADMINISTRATORS = "S-1-5-32-544";
 const OWNER_RIGHTS = "S-1-3-4";
 const CREATOR_OWNER = "S-1-3-0";
 export const ACCESS_TIMEOUT_MS = 10_000;
+export const MAX_CAPTURE_BYTES = 20_000_000;
 
 // The paths arrive as data in an environment variable, joined by a character no Windows name can
 // hold. Single quotes only: Node and powershell.exe then agree on how this argument is quoted.
@@ -19,12 +22,20 @@ $ErrorActionPreference = 'Stop'
 $identity = [System.Security.Principal.WindowsIdentity]::GetCurrent()
 [Console]::Out.WriteLine('USER ' + $identity.User.Value)
 [Console]::Out.WriteLine('OWNER ' + $identity.Owner.Value)
-foreach ($item in $env:FAIFOCODE_ACL_PATHS.Split([char]'|')) {
+$items = $env:FAIFOCODE_ACL_PATHS.Split([char]'|')
+for ($index = 0; $index -lt $items.Length; $index++) {
+  $item = $items[$index]
   $attributes = [System.IO.File]::GetAttributes($item)
-  if (($attributes -band [System.IO.FileAttributes]::Directory) -ne 0) {
+  if ($index -lt $items.Length - 1) {
     $acl = [System.IO.Directory]::GetAccessControl($item, 'Access,Owner')
   } else {
-    $acl = [System.IO.File]::GetAccessControl($item, 'Access,Owner')
+    # The PNG: its access list and its hash come from one handle, which no writer can share.
+    $stream = [System.IO.FileStream]::new($item, 'Open', 'Read', 'Read')
+    if ($stream.Length -gt ${MAX_CAPTURE_BYTES}) { throw 'too large' }
+    $acl = $stream.GetAccessControl()
+    $hash = [System.Security.Cryptography.SHA256]::Create().ComputeHash($stream)
+    $content = 'CONTENT ' + $stream.Length + ' ' + [System.BitConverter]::ToString($hash).Replace('-', '')
+    $stream.Dispose()
   }
   $sd = [System.Security.AccessControl.RawSecurityDescriptor]::new($acl.GetSecurityDescriptorBinaryForm(), 0)
   $line = 'ITEM ' + [int](($attributes -band [System.IO.FileAttributes]::ReparsePoint) -ne 0) + ' ' + $sd.Owner.Value
@@ -45,6 +56,7 @@ foreach ($item in $env:FAIFOCODE_ACL_PATHS.Split([char]'|')) {
   }
   [Console]::Out.WriteLine($line)
 }
+[Console]::Out.WriteLine($content)
 [Console]::Out.WriteLine('END')
 `;
 
@@ -83,10 +95,11 @@ async function readReport(paths, { env = process.env, run = promisify(execFile) 
 /** The script's answer about `count` paths, or null when it is anything else. */
 export function parseAccessReport(text, count) {
   const lines = String(text).split(/\r?\n/).filter(Boolean);
-  if (lines.length !== count + 3 || lines.at(-1) !== "END") return null;
+  if (lines.length !== count + 4 || lines.at(-1) !== "END") return null;
   const user = new RegExp(`^USER (${SID})$`).exec(lines[0])?.[1];
   const defaultOwner = new RegExp(`^OWNER (${SID})$`).exec(lines[1])?.[1];
-  const items = lines.slice(2, -1).map((line) => {
+  const content = /^CONTENT (\d+) ([0-9A-F]{64})$/.exec(lines.at(-2));
+  const items = lines.slice(2, -2).map((line) => {
     const match = ITEM.exec(line);
     if (!match) return null;
     const [, reparse, owner, list] = match;
@@ -97,7 +110,9 @@ export function parseAccessReport(text, count) {
     });
     return { reparse: reparse === "1", owner, aces };
   });
-  return user && defaultOwner && items.every(Boolean) ? { user, defaultOwner, items } : null;
+  return user && defaultOwner && content && items.every(Boolean)
+    ? { user, defaultOwner, items, content: { length: Number(content[1]), sha256: content[2].toLowerCase() } }
+    : null;
 }
 
 // PowerShell takes a single-quoted string literally; it also reads the typographic quotes as one.
@@ -113,9 +128,14 @@ export function restrictCommand(item, { directory, user, others }) {
 /**
  * Throws unless every item belongs to this user and grants nothing to anyone but this user,
  * SYSTEM and Administrators: what mode 0700 means where root exists. The last path is the file,
- * the ones before it are folders.
+ * the ones before it are folders. `bytes` are what the caller read from the file: an answer about
+ * other content, put at the path while PowerShell looked, counts for nothing.
  */
-export function judgeAccess(report, paths) {
+export function judgeAccess(report, paths, bytes) {
+  if (report.content.length !== bytes.length ||
+      report.content.sha256 !== createHash("sha256").update(bytes).digest("hex")) {
+    throw new BrowserApiError("INVALID_NATIVE_CAPTURE", "Native capture changed while it was being checked");
+  }
   const trusted = new Set([report.user, SYSTEM, ADMINISTRATORS, OWNER_RIGHTS]);
   report.items.forEach(({ reparse, owner, aces }, index) => {
     const item = paths[index];
@@ -139,8 +159,8 @@ export function judgeAccess(report, paths) {
   });
 }
 
-export async function assertWindowsPrivate(paths, options) {
+export async function assertWindowsPrivate(paths, bytes, options) {
   const report = parseAccessReport(await readReport(paths, options), paths.length);
   if (!report) throw unchecked("Windows PowerShell gave an unexpected answer");
-  judgeAccess(report, paths);
+  judgeAccess(report, paths, bytes);
 }

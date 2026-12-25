@@ -183,7 +183,10 @@ On Windows the directory is `%TEMP%\faifocode-browser-native-user`. The owner an
 access list of the directory, of every folder below it that leads to the PNG and
 of the PNG are checked instead of a mode: each must be owned by the current user
 (or the default owner of its token) and grant access to nobody but that user,
-SYSTEM and Administrators. Links and other reparse points are refused. A refusal
+SYSTEM and Administrators. Name the PNG by a path below the directory: a link or
+other reparse point anywhere between the two is refused, also one that points back
+inside. The access list of the PNG is read from an open handle together with its
+SHA-256, and the image is used only when its bytes have that hash. A refusal
 for another account's access names the `icacls` command, for PowerShell, that
 makes the item private. Write or copy the PNG into the directory; a moved file
 keeps the access list it had. When the lists cannot be read (Windows PowerShell

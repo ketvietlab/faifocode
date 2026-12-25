@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -20,9 +21,14 @@ const OTHER = "S-1-5-21-1-2-3-1008";
 const SYSTEM = "S-1-5-18";
 const ADMINS = "S-1-5-32-544";
 const item = (aces, owner = ME, reparse = 0) => `ITEM ${reparse} ${owner}${aces ? ` ${aces}` : ""}`;
-const report = (...items) => [`USER ${ME}`, `OWNER ${ADMINS}`, ...items, "END", ""].join("\r\n");
+const PICTURE = Buffer.from("picture");
+const HASH = createHash("sha256").update(PICTURE).digest("hex").toUpperCase();
+const CONTENT = `CONTENT ${PICTURE.length} ${HASH}`;
+const lines = (...all) => [`USER ${ME}`, `OWNER ${ADMINS}`, ...all, "END", ""].join("\r\n");
+const report = (...items) => lines(...items, CONTENT);
 const PRIVATE = `A:${ME}:0 A:${SYSTEM}:0 A:${ADMINS}:0`;
-const judge = (line) => judgeAccess(parseAccessReport(report(line), 1), ["C:\\a\\x.png"]);
+const judge = (line, bytes = PICTURE) =>
+  judgeAccess(parseAccessReport(report(line), 1), ["C:\\a\\x.png"], bytes);
 const fail = (line, pattern) => assert.throws(() => judge(line), (error) => {
   assert.ok(refused(pattern)(error), error.message);
   return true;
@@ -36,6 +42,7 @@ test("only a complete report of the expected shape is read", () => {
     report(item(PRIVATE)).replace("END", ""), `${report(item(PRIVATE))}more`,
     report(item("A:everyone:0")), report(item(`X:${ME}:0`)), report(item(`${PRIVATE} junk`)),
     report(`ITEM 0 ${PRIVATE}`), report(item(PRIVATE, "")),
+    lines(item(PRIVATE)), lines(item(PRIVATE), `CONTENT 7 ${HASH.slice(1)}`), lines(item(PRIVATE), "CONTENT"),
   ]) assert.equal(parseAccessReport(text, 1), null, JSON.stringify(text));
 });
 
@@ -57,6 +64,13 @@ test("this user, SYSTEM and Administrators are the only accounts that may have a
   fail(item(`U ${PRIVATE}`), UNCHECKED);
 });
 
+test("an access list counts only for the bytes the caller read", () => {
+  judge(item(PRIVATE));
+  for (const bytes of [Buffer.from("picturE"), Buffer.from("pictur"), Buffer.alloc(0)]) {
+    assert.throws(() => judge(item(PRIVATE), bytes), refused(/changed while it was being checked/));
+  }
+});
+
 test("only an access problem suggests a command, one that takes any path literally", () => {
   assert.throws(() => judge(item(`A:${OTHER}:0 ${PRIVATE}`)), (error) => error.message.endsWith(
     `icacls 'C:\\a\\x.png' /inheritance:r /grant:r '*${ME}:F' /remove:g '*${OTHER}'`));
@@ -69,7 +83,7 @@ test("only an access problem suggests a command, one that takes any path literal
 
 test("a PowerShell that fails, hangs or answers something else refuses the capture", async () => {
   const env = { SystemRoot: "C:\\Windows" };
-  const check = (run) => assertWindowsPrivate(["C:\\a"], { env, run });
+  const check = (run) => assertWindowsPrivate(["C:\\a"], PICTURE, { env, run });
   let seen;
   await check(async (file, args, options) => {
     seen = { file, args, options };
@@ -88,7 +102,7 @@ test("a PowerShell that fails, hangs or answers something else refuses the captu
     await assert.rejects(check(run), (error) => refused(UNCHECKED)(error) && pattern.test(error.message) &&
       !/secret|icacls/.test(error.message));
   }
-  await assert.rejects(assertWindowsPrivate(["C:\\a"], { env: {} }), refused(UNCHECKED));
+  await assert.rejects(assertWindowsPrivate(["C:\\a"], PICTURE, { env: {} }), refused(UNCHECKED));
 });
 
 async function captureRoot(t, prefix = "faifocode-native-") {
@@ -103,8 +117,12 @@ test("the bytes come from the file that was checked, with every folder leading t
   await fs.mkdir(path.dirname(file));
   await fs.writeFile(file, "picture", { mode: 0o600 });
   let checked;
-  const bytes = await readNativeCapture(root, file, { checkAccess: async (paths) => { checked = paths; } });
+  let hashed;
+  const bytes = await readNativeCapture(root, file, {
+    checkAccess: async (paths, read) => { checked = paths; hashed = read; },
+  });
   assert.equal(String(bytes), "picture");
+  assert.equal(hashed, bytes, "the access check gets the very bytes that are returned");
   const real = await fs.realpath(root);
   assert.deepEqual(checked, [real, path.join(real, "sub"), path.join(real, "sub", "a.png")]);
 
@@ -134,7 +152,7 @@ test("links in place of the root, a folder or the file are refused", async (t) =
     refused(/directory must be private/));
   await fs.symlink(outside, path.join(root, "sub"), "junction");
   await assert.rejects(readNativeCapture(root, path.join(root, "sub", "a.png"), { checkAccess }),
-    refused(/inside the private capture directory/));
+    refused(windows ? LINK : /inside the private capture directory/));
   try {
     await fs.symlink(path.join(root, "a.png"), path.join(root, "b.png"), "file");
   } catch (error) {
@@ -143,7 +161,54 @@ test("links in place of the root, a folder or the file are refused", async (t) =
     return;
   }
   await assert.rejects(readNativeCapture(root, path.join(root, "b.png"), { checkAccess }),
-    refused(/regular, user-owned PNG/));
+    refused(windows ? LINK : /regular, user-owned PNG/));
+});
+
+async function junction(t, target, link) {
+  await fs.symlink(target, link, "junction");
+  t.after(() => fs.rm(link, { force: true }).catch(() => fs.rmdir(link).catch(() => {})));
+  return link;
+}
+// The access lists have tests of their own: these are about the path that was given.
+const readGiven = (root, file) => readNativeCapture(root, file, { checkAccess: async () => {}, checkLinks: true });
+
+test("a junction between the directory and the PNG is refused wherever it points", async (t) => {
+  const root = await captureRoot(t);
+  const outside = await captureRoot(t, "faifocode-outside-");
+  const sub = path.join(root, "sub");
+  await fs.mkdir(path.join(sub, "deep"), { recursive: true });
+  await fs.writeFile(path.join(sub, "deep", "a.png"), "inside", { mode: 0o600 });
+  await fs.mkdir(path.join(outside, "deep"));
+  await fs.writeFile(path.join(outside, "deep", "a.png"), "outside", { mode: 0o600 });
+  const inside = await junction(t, sub, path.join(root, "alias"));
+  const self = await junction(t, root, path.join(root, "self"));
+  const away = await junction(t, outside, path.join(root, "away"));
+  for (const file of [
+    path.join(inside, "deep", "a.png"), path.join(self, "sub", "deep", "a.png"), path.join(away, "deep", "a.png"),
+  ]) {
+    await assert.rejects(readGiven(root, file), refused(LINK));
+    if (windows) await assert.rejects(readNativeCapture(root, file), refused(LINK));
+  }
+  // The other systems keep accepting a path that resolves to a file inside the directory.
+  if (!windows) {
+    assert.equal(String(await readNativeCapture(root, path.join(inside, "deep", "a.png"),
+      { checkAccess: async () => {} })), "inside");
+  }
+  // Leading in from outside is not a path below the directory.
+  const back = await junction(t, sub, path.join(outside, "back"));
+  await assert.rejects(readGiven(root, path.join(back, "deep", "a.png")), refused(/inside the private capture directory/));
+  assert.equal(String(await readGiven(root, path.join(sub, "deep", "a.png"))), "inside");
+});
+
+test("a junction above the capture directory is not held against it", async (t) => {
+  const base = await captureRoot(t);
+  const outside = await captureRoot(t, "faifocode-outside-");
+  await fs.mkdir(path.join(base, "cap"), { mode: 0o700 });
+  await fs.writeFile(path.join(base, "cap", "a.png"), "moved", { mode: 0o600 });
+  const moved = await junction(t, base, path.join(outside, "up"));
+  const root = path.join(moved, "cap");
+  assert.equal(String(await readGiven(root, path.join(root, "a.png"))), "moved");
+  assert.equal(String(await readGiven(root, path.join(await fs.realpath(root), "a.png"))), "moved");
 });
 
 const system32 = (name) => path.join(process.env.SystemRoot, "System32", name);
@@ -183,6 +248,23 @@ test("a private capture on Windows is read, also where Administrators and SYSTEM
   assert.equal(String(await readNativeCapture(root, file)), "picture");
 });
 
+test("a Windows file swapped in after the bytes were read cannot vouch for them", onWindows, async (t) => {
+  const { root, file } = await privateCapture(t);
+  icacls(file, "/grant", "*S-1-1-0:R");
+  // While the lists are read the path leads to another, private file; afterwards to the first again.
+  const checkAccess = async (paths, bytes) => {
+    await fs.rename(file, `${file}.shared`);
+    try {
+      await fs.writeFile(file, "private");
+      await assertWindowsPrivate(paths, bytes);
+    } finally {
+      await fs.rm(file, { force: true });
+      await fs.rename(`${file}.shared`, file);
+    }
+  };
+  await assert.rejects(readNativeCapture(root, file, { checkAccess }), refused(/changed while it was being checked/));
+});
+
 for (const [name, change] of [
   ["read by Everyone", (root) => icacls(root, "/grant", "*S-1-1-0:(OI)(CI)R")],
   ["written by Users", (root) => icacls(root, "/grant", "*S-1-5-32-545:(OI)(CI)W")],
@@ -202,11 +284,13 @@ for (const [name, sddl] of [
   ["a conditional rule for Everyone", "D:P(A;OICI;FA;;;OW)(XA;OICI;FR;;;WD;(Member_of{SID(BA)}))"],
 ]) {
   test(`a Windows capture directory with ${name} is refused`, onWindows, async (t) => {
-    const { root, file } = await privateCapture(t);
+    const { root, file, me } = await privateCapture(t);
     const literal = `'${root.replace(/'/g, "''")}'`;
     powershell(`$acl = [System.IO.Directory]::GetAccessControl(${literal}, 'Access'); ` +
       `$acl.SetSecurityDescriptorSddlForm('${sddl}', 'Access'); ` +
       `[System.IO.Directory]::SetAccessControl(${literal}, $acl)`);
+    // The change also reaches the PNG; keep it openable, so that the directory is what gets judged.
+    icacls(file, "/grant", `*${me}:F`);
     await assert.rejects(readNativeCapture(root, file), refused(SHARED));
   });
 }
