@@ -111,6 +111,13 @@ check_workload() {
     esac
 }
 
+check_commit() {
+    local workload
+    for workload in $main_workloads $large_workloads $full_workloads; do
+        check_workload "$1" "$workload"
+    done
+}
+
 measure_set() {
     local item="$work_dir/$1" set="$2" workloads="$3" status=0
     local arguments=("$benchmark_dir/measure-terminal.sh" --build-dir "$item/bin"
@@ -143,11 +150,15 @@ case "$command" in
         build_commit after "$after"
         ;;
     check)
-        for item in before after; do
-            for workload in $main_workloads $large_workloads $full_workloads; do
-                check_workload "$item" "$workload"
-            done
-        done
+        # Both commits at once: these times are not results.
+        check_commit before &
+        before_pid=$!
+        check_commit after &
+        after_pid=$!
+        status=0
+        wait "$before_pid" || status=1
+        wait "$after_pid" || status=1
+        ((status == 0)) || exit "$status"
         ;;
     measure)
         # The question that matters first; the rest can wait for a longer quiet time.
