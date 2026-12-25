@@ -200,10 +200,13 @@ cancels the obsolete run. See `docs/release-process.md`.
 `build.yml` calls `os-suite.yml` once per edition and OS. Its `build` job
 compiles the suite once, on the oldest runner of the set so the binaries load
 on the newer ones, and uploads the build tree (without object files or static
-libraries) as a three-day artifact. `test-shards` test jobs per runner version
+libraries) as a one-day artifact. `test-shards` test jobs per runner version
 (`fail-fast: false`) restore the same Qt and Node, unpack the tree and run
 `ctest` with `QT_QPA_PLATFORM=offscreen`, each on its share of the suite. A
-`tests-passed` job reports one result for the whole matrix.
+`tests-passed` job reports one result for the whole matrix. Once every suite of
+the run has passed, the `remove-build-trees` job of `build.yml` deletes the
+`build-*` artifacts. After a failed or cancelled job they stay, so the failed
+jobs can be run again within a day; after that, run all jobs again.
 
 The macOS Pro build configures `Python3_EXECUTABLE` as the checked-in
 `packaging/macos/ci-python3` launcher. CTest keeps this workspace-stable command
@@ -274,6 +277,18 @@ Two registered tests do not run there either:
 assume POSIX paths and shells, and `faifocode_ssh_install_transaction_tests` skips
 itself anywhere but Linux.
 
+### Workflow artifacts
+
+These rules apply to every workflow, including the ones on temporary `ci/*`
+branches, which run their own copy of the workflows:
+
+- Do not upload installers, packages or other binaries meant for users. Upload
+  the records about them: SBOMs, metadata, checksums.
+- Build output that later jobs of the same run need is kept for at most one day
+  and deleted once those jobs have passed.
+- Every `upload-artifact` step sets `retention-days`.
+- Delete a `ci/*` branch when its work is done.
+
 ### Test labels, costs and CI shards
 
 `faifocode_label_tests(<area>)` (`cmake/TestLabels.cmake`) labels every test of
@@ -314,7 +329,7 @@ names, so each shard builds the product and about a third of the test
 executables. A test that runs another test's executable without naming it in its
 CTest entry therefore needs `add_dependencies`, or it fails in the shard that
 lacks it. Only shard 1 stages,
-checks and uploads the daemon package. The limit is 35 minutes per shard; a
+checks and packages the daemon; the package is not uploaded. The limit is 35 minutes per shard; a
 single runner needed 33 to 46 minutes of building and testing in its slower
 runs.
 
