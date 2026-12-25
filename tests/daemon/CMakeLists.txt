@@ -632,6 +632,21 @@ faifocode_add_daemon_test(faifocode_awaiting_reply_tests AwaitingReplyTest.cpp)
 faifocode_add_daemon_test(faifocode_tag_catalog_tests TagCatalogTest.cpp)
 faifocode_add_daemon_test(faifocode_turn_review_tests TurnReviewTest.cpp)
 faifocode_add_daemon_test(faifocode_provider_compatibility_tests ProviderCompatibilityTest.cpp)
+# Downloaded agent tools, against a server inside the test.
+qt_add_executable(faifocode_agent_tool_download_tests
+    AgentToolDownloadTest.cpp AgentToolFixtures.h)
+faifocode_enable_warnings(faifocode_agent_tool_download_tests)
+target_link_libraries(faifocode_agent_tool_download_tests PRIVATE
+    Qt6::Test faifocode_daemon_downloads)
+find_package(ZLIB QUIET)
+if(ZLIB_FOUND)
+    target_link_libraries(faifocode_agent_tool_download_tests PRIVATE ZLIB::ZLIB)
+else()
+    target_link_libraries(faifocode_agent_tool_download_tests PRIVATE Qt6::ZlibPrivate)
+endif()
+target_compile_definitions(faifocode_agent_tool_download_tests PRIVATE
+    "FAIFOCODE_AGENT_TOOL_LIST=\"${PROJECT_SOURCE_DIR}/apps/daemon/src/providers/downloads/agent-tools.json\"")
+add_test(NAME faifocode_agent_tool_download_tests COMMAND faifocode_agent_tool_download_tests)
 faifocode_add_daemon_test(faifocode_agent_updater_tests AgentUpdaterTest.cpp)
 target_include_directories(faifocode_agent_updater_tests PRIVATE "${PROJECT_SOURCE_DIR}/core/tests")
 faifocode_add_daemon_test(faifocode_provider_readiness_tests ProviderReadinessTest.cpp)

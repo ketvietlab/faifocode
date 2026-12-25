@@ -132,6 +132,42 @@ target_link_libraries(faifocode_daemon_core PUBLIC
     faifocode_daemon_runner_sync faifocode_daemon_runner_link faifocode_daemon_runner_output
     FaifoCodeCM::core)
 target_link_libraries(faifocode_daemon_core PRIVATE FaifoCodeCM::shell_integration)
+# Downloaded agent tools (docs/decisions/2026-12-25-agent-tool-downloads.md). zlib is the
+# system's, or on Windows the one inside the Qt SDK.
+add_library(faifocode_daemon_downloads STATIC
+    src/providers/downloads/ToolArchive.cpp src/providers/downloads/ToolArchive.h
+    src/providers/downloads/ToolFailure.h
+    src/providers/downloads/ToolFetch.cpp src/providers/downloads/ToolFetch.h
+    src/providers/downloads/ToolInstall.cpp src/providers/downloads/ToolInstall.h
+    src/providers/downloads/ToolList.cpp src/providers/downloads/ToolList.h
+    src/providers/downloads/ToolManager.cpp src/providers/downloads/ToolManager.h
+    src/providers/downloads/ToolManagerState.h
+    src/providers/downloads/ToolManagerTurns.cpp
+    src/providers/downloads/ToolSignature.cpp
+    src/providers/downloads/ToolStore.cpp src/providers/downloads/ToolStore.h
+    src/providers/downloads/ToolVerify.cpp src/providers/downloads/ToolVerify.h)
+find_package(ZLIB QUIET)
+if(ZLIB_FOUND)
+    target_link_libraries(faifocode_daemon_downloads PRIVATE ZLIB::ZLIB)
+else()
+    find_package(Qt6 REQUIRED COMPONENTS ZlibPrivate)
+    target_link_libraries(faifocode_daemon_downloads PRIVATE Qt6::ZlibPrivate)
+endif()
+target_link_libraries(faifocode_daemon_downloads PUBLIC
+    Qt6::Concurrent Qt6::Core Qt6::Network faifocode_remote)
+if(WIN32)
+    target_link_libraries(faifocode_daemon_downloads PRIVATE wintrust crypt32)
+endif()
+target_include_directories(faifocode_daemon_downloads PUBLIC
+    "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src>")
+faifocode_enable_warnings(faifocode_daemon_downloads)
+target_link_libraries(faifocode_daemon_core PUBLIC faifocode_daemon_downloads)
+set_source_files_properties(src/providers/downloads/agent-tools.json
+    PROPERTIES QT_RESOURCE_ALIAS "agent-tools.json")
+qt_add_resources(faifocode_daemon_core "faifocode_daemon_agent_tools"
+    PREFIX "/faifocode/daemon"
+    FILES src/providers/downloads/agent-tools.json
+)
 # Supported provider CLI versions (ADR 0015).
 set_source_files_properties(src/providers/compat/provider-compatibility.json
     PROPERTIES QT_RESOURCE_ALIAS "provider-compatibility.json")
