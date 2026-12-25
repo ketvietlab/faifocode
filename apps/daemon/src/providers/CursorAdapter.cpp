@@ -88,18 +88,6 @@ CursorAdapter::ProcessInvocation wrapExecutable(const QString& executable,
     return {launch.program, launch.arguments, launch.nativeArguments, launch.error};
 }
 
-bool looksRunnable(const QFileInfo& info) {
-    if (!info.isFile())
-        return false;
-#if defined(Q_OS_WIN)
-    const QString suffix = info.suffix().toLower();
-    if (suffix == QStringLiteral("exe") || suffix == QStringLiteral("cmd") ||
-        suffix == QStringLiteral("bat") || suffix == QStringLiteral("ps1") || suffix.isEmpty())
-        return true;
-#endif
-    return info.isExecutable();
-}
-
 } // namespace
 
 CursorAdapter::CursorAdapter(const QString& executable, QObject* parent)
@@ -112,6 +100,7 @@ CursorAdapter::CursorAdapter(const QString& executable, QObject* parent)
                 invocation.program, invocation.arguments, invocation.nativeArguments};
         },
         this);
+    versionProbe_->setOutputObserver(&CursorAdapter::observeVersionOutput);
     catalogTimer_ = new QTimer(this);
     catalogTimer_->setSingleShot(true);
     connect(catalogTimer_, &QTimer::timeout, this, [this] {
@@ -129,11 +118,9 @@ CursorAdapter::~CursorAdapter() {
     stop();
 }
 
-bool CursorAdapter::isAvailable() const { return !executable_.path().isEmpty(); }
+bool CursorAdapter::isAvailable() const { return !currentExecutable().isEmpty(); }
 
-QString CursorAdapter::missingMessage() const { return missingExecutableMessage(); }
-
-QString CursorAdapter::executable() const { return executable_.path(); }
+QString CursorAdapter::executable() const { return currentExecutable(); }
 
 QString CursorAdapter::installCommand() {
 #if defined(Q_OS_WIN)
@@ -143,13 +130,7 @@ QString CursorAdapter::installCommand() {
 #endif
 }
 
-QString CursorAdapter::loginCommand() { return QStringLiteral("agent login"); }
-
-QString CursorAdapter::missingExecutableMessage() {
-    return QStringLiteral("Cursor CLI was not found. Install it in a terminal, then send again:\n\n"
-                          "%1")
-        .arg(installCommand());
-}
+QString CursorAdapter::loginCommand() { return shellCommand() + QStringLiteral(" login"); }
 
 QString CursorAdapter::notAuthenticatedMessage() {
 #if defined(Q_OS_WIN)
@@ -234,24 +215,6 @@ QString CursorAdapter::cliAuthEmail() {
         .trimmed();
 }
 
-QStringList CursorAdapter::wellKnownExecutableCandidates() {
-    QStringList candidates;
-#if defined(Q_OS_WIN)
-    const QString localAppData = qEnvironmentVariable(
-        "LOCALAPPDATA", QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation));
-    const QDir cursorAgent(QDir(localAppData).filePath(QStringLiteral("cursor-agent")));
-    for (const QString& name : {QStringLiteral("agent.cmd"), QStringLiteral("cursor-agent.cmd"),
-                                QStringLiteral("agent.exe"), QStringLiteral("cursor-agent.exe")})
-        candidates.append(cursorAgent.filePath(name));
-#else
-    candidates.append(QDir::home().filePath(QStringLiteral(".local/bin/agent")));
-    candidates.append(QDir::home().filePath(QStringLiteral(".local/bin/cursor-agent")));
-    candidates.append(QStringLiteral("/opt/homebrew/bin/agent"));
-    candidates.append(QStringLiteral("/usr/local/bin/agent"));
-#endif
-    return candidates;
-}
-
 CursorAdapter::ProcessInvocation CursorAdapter::processInvocation(const QString& executable,
                                                                   const QString& model,
                                                                   const bool trust) {
@@ -304,16 +267,15 @@ QString CursorAdapter::permissionMode(const QString& profile) {
 }
 
 void CursorAdapter::runtimeStatus(std::function<void(const compat::Runtime&)> callback) {
-    versionProbe_->check(executable_.path(),
-                         [this, callback = std::move(callback)](const compat::Runtime& runtime) {
-                             callback(narrowing_.apply(runtime));
-                         });
+    probeCursor([this, callback = std::move(callback)](const compat::Runtime& runtime) {
+        callback(narrowing_.apply(runtime));
+    });
 }
 
 bool CursorAdapter::supports(const QString& capability) const {
     if (narrowing_.removed(capability))
         return false;
-    const auto runtime = versionProbe_->cached(executable_.path());
+    const auto runtime = versionProbe_->cached(currentExecutable());
     return runtime ? runtime->supports(capability)
                    : versionProbe_->policy().baselineSupports(capability);
 }
@@ -323,7 +285,7 @@ void CursorAdapter::call(const QString& method, const QJsonObject& params, Callb
     if (routeIsolatedCall(method, params, callback, beforeDispatch))
         return;
     if (!isAvailable()) {
-        callback({}, missingExecutableMessage());
+        callback({}, missingMessage());
         return;
     }
     if (method == QStringLiteral("model/list")) {
@@ -364,6 +326,8 @@ void CursorAdapter::call(const QString& method, const QJsonObject& params, Callb
 
 AcpAdapter* CursorAdapter::createSessionWorker() {
     auto* worker = new CursorAdapter(executable());
+    // A discovered path is looked up again by the worker too.
+    worker->executable_ = executable_;
     worker->cachedCatalog_ = cachedCatalog_;
     worker->catalogFetchedAt_ = catalogFetchedAt_;
     return worker;
@@ -406,7 +370,7 @@ void CursorAdapter::restartUnpinned() {
 void CursorAdapter::configureProcess() {
     // checkLaunch ran the version probe first, so the runtime's dialect decides.
     const ProcessInvocation invocation =
-        processInvocation(executable_.path(), pendingSpawnModel_,
+        processInvocation(currentExecutable(), pendingSpawnModel_,
                           supports(QString(compat::capability::workspaceTrust)));
     spawnModel_ = pendingSpawnModel_;
     pendingSpawnModel_.clear();
@@ -426,39 +390,22 @@ bool CursorAdapter::looksLikeAuthError(const QString& message) {
            (lower.contains(QStringLiteral("login")) && lower.contains(QStringLiteral("auth")));
 }
 
-QString CursorAdapter::findExecutable() {
-    const QString fromEnv = qEnvironmentVariable("FAIFOCODE_CURSOR_AGENT");
-    if (!fromEnv.isEmpty()) {
-        const QFileInfo info(fromEnv);
-        if (looksRunnable(info))
-            return info.absoluteFilePath();
-    }
-    for (const QString& name : {QStringLiteral("agent"), QStringLiteral("cursor-agent")}) {
-        const QString fromPath = QStandardPaths::findExecutable(name);
-        if (!fromPath.isEmpty())
-            return fromPath;
-    }
-    for (const QString& candidate : wellKnownExecutableCandidates()) {
-        const QFileInfo info(candidate);
-        if (looksRunnable(info))
-            return info.absoluteFilePath();
-    }
-    return {};
-}
-
 void CursorAdapter::checkLaunch(std::function<void(const QString&)> done) {
     // The command that would start must be one that can be passed safely (an unsafe model id, or
     // a `.cmd` wrapper whose arguments cmd.exe would reinterpret, is refused here, not run).
-    const ProcessInvocation invocation = processInvocation(executable_.path(), pendingSpawnModel_);
+    const ProcessInvocation invocation = processInvocation(currentExecutable(), pendingSpawnModel_);
     if (!invocation.error.isEmpty()) {
         pendingSpawnModel_.clear();
         done(invocation.error);
         return;
     }
-    versionProbe_->check(executable_.path(),
-                         [done = std::move(done)](const compat::Runtime& runtime) {
-                             done(runtime.blocksLaunch() ? runtime.message : QString{});
-                         });
+    probeCursor([this, done = std::move(done)](const compat::Runtime& runtime) {
+        // Nothing but Cursor may start under its name.
+        const QString path = currentExecutable();
+        const bool refused = runtime.blocksLaunch() || path.isEmpty() || isGrokBuild(path);
+        done(refused ? (runtime.message.isEmpty() ? missingMessage() : runtime.message)
+                     : QString{});
+    });
 }
 
 void CursorAdapter::resetProviderState() {

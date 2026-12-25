@@ -293,7 +293,11 @@ bool DaemonService::start() {
         if (configuration_.cursorExecutable.isEmpty())
             options.clis.append({QStringLiteral("cursor"),
                                  {},
-                                 [cursor = cursor_.get()] { return cursor->executable(); },
+                                 [cursor = cursor_.get()] {
+                                     // FAIFOCODE_CURSOR_AGENT may name Grok Build.
+                                     const QString path = cursor->executable();
+                                     return CursorAdapter::isGrokBuild(path) ? QString() : path;
+                                 },
                                  {QStringLiteral("update")}});
         if (configuration_.copilotExecutable.isEmpty())
             options.clis.append({QStringLiteral("copilot"), QStringLiteral("@github/copilot"),

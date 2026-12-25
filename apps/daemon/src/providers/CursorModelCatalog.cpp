@@ -36,8 +36,9 @@ QJsonObject cursorModelEntry(const QString& id, const QString& label, bool isDef
         {QStringLiteral("hidden"), false},
         {QStringLiteral("provider"), QStringLiteral("cursor")},
         {QStringLiteral("description"),
-         QStringLiteral("Listed from the Cursor CLI. Sign in with `agent login` if "
-                        "the list is incomplete.")},
+         QStringLiteral("Listed from the Cursor CLI. Sign in with `%1` if the list is "
+                        "incomplete.")
+             .arg(CursorAdapter::loginCommand())},
         {QStringLiteral("defaultReasoningEffort"),
          slider ? QJsonValue(defaultEffort) : QJsonValue(QString())},
         {QStringLiteral("supportedReasoningEfforts"), slider ? reasoning : QJsonArray{}},
@@ -249,7 +250,8 @@ void CursorAdapter::listCliModels(Callback callback) {
 }
 
 void CursorAdapter::startCatalogProcess() {
-    if (!isAvailable()) {
+    const QString path = currentExecutable();
+    if (path.isEmpty() || isGrokBuild(path)) {
         finishCatalog(modelCatalog());
         return;
     }
@@ -261,7 +263,7 @@ void CursorAdapter::startCatalogProcess() {
     environment.insert(QStringLiteral("NO_COLOR"), QStringLiteral("1"));
     environment.insert(QStringLiteral("TERM"), QStringLiteral("dumb"));
     process->setProcessEnvironment(environment);
-    const ProcessInvocation invocation = listModelsInvocation(executable_.path());
+    const ProcessInvocation invocation = listModelsInvocation(path);
     if (!invocation.error.isEmpty()) {
         catalogProcess_ = nullptr;
         process->deleteLater();

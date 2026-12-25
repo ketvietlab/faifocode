@@ -210,7 +210,11 @@ QVariantMap guide(const QJsonObject& provider, const QJsonObject& turnError, con
                           : tr("Sign in with your ChatGPT account. A browser window opens."),
                       login)
               << step(tr("Check again. Your message stays in the composer."));
-        const QString probe = id == QStringLiteral("cursor") ? QStringLiteral("agent --version")
+        // Grok Build answers to `agent` too, so only `cursor-agent` proves Cursor is there.
+        const QString cursorProbe = message.contains(QStringLiteral("Grok Build"))
+                                        ? QStringLiteral("cursor-agent --version")
+                                        : QStringLiteral("agent --version");
+        const QString probe = id == QStringLiteral("cursor") ? cursorProbe
                               : id == QStringLiteral("antigravity")
                                   ? QStringLiteral("agy --version")
                                   : QStringLiteral("codex --version");
