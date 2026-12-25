@@ -220,7 +220,7 @@ python3 tools/ci/scan_dependencies.py sbom <SBOM.spdx.json> --require-all
 It must exit with 0. The results and the exceptions are explained in
 [testing](testing.md#dependency-scan). For the Linux packages, the `scan-sbom` job of
 `linux-pro-packages.yml` scans `SBOM-deb.spdx.json` and `SBOM-appimage.spdx.json`. The
-packages of a failed scan are still uploaded, but must not be published. The DMG and the
+packages of a failed scan must not be published. The DMG and the
 Windows package have no such job; scan them by hand.
 
 `Qt-Third-Party-Notices.txt` is written while installing, from the SBOM files of the Qt

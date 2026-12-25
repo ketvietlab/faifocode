@@ -554,6 +554,48 @@ class OwnerWorkspaceGitQueueTest final : public QObject {
         QCOMPARE(git.read({"worktree", "list", "--porcelain"}).count("worktree "), 1);
     }
 
+    // A fetch of the daemon holds the repository for up to 20 s.
+    void aNewWorktreeWaitsForAFetchOnlyInItsTime_data() {
+        QTest::addColumn<bool>("endsInTime");
+        QTest::newRow("a fetch that ends in time") << true;
+        QTest::newRow("a fetch that takes too long") << false;
+    }
+
+    void aNewWorktreeWaitsForAFetchOnlyInItsTime() {
+        QFETCH(bool, endsInTime);
+        SlowGit git;
+        QVERIFY(git.ready);
+        QVERIFY(git.run({"commit", "-qm", "Initial state"}));
+        const QString target = newWorktreePath(git.root, "topic/fetched");
+        std::optional<RepositoryWrite> fetch(std::in_place, git.root);
+        QSemaphore baseRead;
+        AddedWorktree added;
+        const auto thread = std::unique_ptr<QThread>(QThread::create([&] {
+            added = addWorktreeFromRef(
+                git.root, git.root, "topic/fetched", "HEAD",
+                QDeadlineTimer(worktreeAdditionMs + (endsInTime ? 25'000 : 1'000)),
+                [&baseRead] { baseRead.release(); });
+        }));
+        thread->start();
+        // A commit sent meanwhile does not wait for the fetch.
+        const bool readFirst = baseRead.tryAcquire(1, 10'000);
+        const bool answered = thread->wait(endsInTime ? 1'000 : 10'000);
+        const bool createdEarly = QFileInfo::exists(target);
+        // The thread ends before any check can leave the test.
+        fetch.reset();
+        QVERIFY(thread->wait(60'000));
+
+        QVERIFY(readFirst);
+        QCOMPARE(answered, !endsInTime);
+        QVERIFY(!createdEarly);
+        QCOMPARE(added.errorCode, endsInTime ? QString() : QString("git_expired"));
+        QCOMPARE(QFileInfo::exists(target), endsInTime);
+        QCOMPARE(git.read({"branch", "--list", "topic/*"}).isEmpty(), !endsInTime);
+        git.openGate();
+        QCOMPARE(git.read({"worktree", "list", "--porcelain"}).count("worktree "),
+                 endsInTime ? 2 : 1);
+    }
+
     void aClosedConnectionTakesItsWaitingCommitWithIt() {
         SlowGit git;
         QVERIFY(git.ready);

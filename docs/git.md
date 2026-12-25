@@ -104,11 +104,20 @@ chosen one. It changes no checkout. The tab's context menu also has `Copy Path` 
 `GitLocationReader` answers where a folder is. It is separate from `GitService`, which serves one
 open workspace and watches it:
 
-- A tab asks when its folder changes and when a command finishes in it. There is no timer and no
-  file watcher, so changes made by another program appear after the tab's next command. Both
-  signals come from the shell's marks
+- A tab asks when its folder changes and when a command finishes in it. Nothing repeats and there
+  is no file watcher, so an idle tab costs nothing, and changes made by another program appear after
+  the tab's next command. Both signals come from the shell's marks
   ([ADR](decisions/2026-12-22-terminal-shell-integration.md)); in a shell without them, the label
   stays with the folder the tab was opened in.
+- A new folder is asked about at once, and so is the first command after ten seconds without one.
+  When more commands follow, the next question waits until 2 seconds after the last answer, then 4, 8
+  and at most 10 seconds (`LocationPace`). In a slow repository the wait is at least ten times what
+  the last question took, with the same limit. The commands of that time share one question, asked
+  after them by a one-shot timer. So while many commands run, the branch and the dot can be up to 10
+  seconds late, plus the time Git needs to answer. A command that finishes while Git is still
+  answering an earlier question also waits for that answer first.
+- Each question finds the checkout again with `rev-parse`. Remembering it would save a process, but
+  a new repository inside the checkout, or another one in a worktree's place, would go unnoticed.
 - The folder is touched only in the reader's own thread and in the `git` processes it starts there.
   A slow, broken or vanished repository delays the label, never typing. Each command has a time
   limit, a new folder replaces the question about the old one, and repeated questions about one
@@ -190,11 +199,11 @@ overlap, in one window or in two, take all four. Further commands wait for a tur
   or if any command arrives with a second or less, the answer is `git_expired`.
 - **New worktrees.** `git worktree add` has 30 seconds of its own instead of 15,
   and the desktop listens for 60. The daemon keeps 34 seconds free for it. When its
-  turn, or another worktree being added to the same repository, leaves less than
-  that, the answer is `git_expired` and nothing is created. So Git is never still
-  writing a worktree that the window has reported as failed. The base branch is
-  recorded afterwards in the time that remains; without it, the worktree's setup is
-  read from the default branch.
+  turn, another worktree being added, or a fetch or other change the daemon itself
+  makes in the same repository leaves less than that, the answer is `git_expired` and
+  nothing is created. So Git is never still writing a worktree that the window has
+  reported as failed. The base branch is recorded afterwards in the time that remains;
+  without it, the worktree's setup is read from the default branch.
 - **Never run later.** A command answered with `git_busy` or `git_expired` has not
   run and will not. When a connection closes, its waiting commands are dropped; those
   the same client sent on a newer connection are not. The desktop does not send

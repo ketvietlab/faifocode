@@ -7,6 +7,7 @@
 #include "cloud/ControlEndpoint.h"
 #include "cloud/RemoteAudit.h"
 #include "cloud/WorktreeBranches.h"
+#include "cloud/WorktreeCatalogSeal.h"
 #include "cloud/WorktreeRepositories.h"
 #include "runner/RunnerService.h"
 #include <QUrlQuery>
@@ -95,7 +96,8 @@ QUrl controlBaseUrl() {
 
 CloudControlClient::CloudControlClient(LocalJournal* journal, SessionHost* host, QObject* parent)
     : QObject(parent), journal_(journal), host_(host), crypto_(&credentials_), pins_(&credentials_),
-      sessionCredentials_(&credentials_), baseUrl_(controlBaseUrl()),
+      sessionCredentials_(&credentials_), worktreeCatalogKey_(&credentials_),
+      baseUrl_(controlBaseUrl()),
       wakeups_(baseUrl_, [this](std::function<void(const QString&)> answer) {
           ensureDaemonCredential(
               [this, answer = std::move(answer)](const bool ready, const QString&) {
@@ -398,8 +400,10 @@ void CloudControlClient::signOut(LocalCallback callback) {
         QStringLiteral("account-username"),    QStringLiteral("runner-pins"),
         QStringLiteral("events-forward-only")};
     if (otherRelay_.isEmpty() && !credentials_.removeIf(
-                                     [&enrollment](const QString& account) {
+                                     [&enrollment, this](const QString& account) {
                                          return enrollment.contains(account) ||
+                                                WorktreeCatalogKey::isAccount(account,
+                                                                              machineId_) ||
                                                 SessionCredentials::isUploadCursor(account);
                                      },
                                      &removalError)) {
@@ -420,6 +424,7 @@ void CloudControlClient::signOut(LocalCallback callback) {
     forwardOnlyReleased_.clear();
     knownUploadedCursors_.clear();
     deliveredSessionKeys_.clear();
+    worktreeCatalogKey_.reset();
     eventUploadLimits_.clear();
     eventUploadBackoff_.clear();
     daemonTokenExpiresAt_ = {};
@@ -439,12 +444,20 @@ bool CloudControlClient::clearUploadProgress(QString* error) {
 
 void CloudControlClient::pruneSessionCredentials() {
     // Only a complete list of live sessions proves the others were deleted.
-    const std::optional<QSet<QString>> live = journal_->sessionIds();
+    std::optional<QSet<QString>> live = journal_->sessionIds();
     if (!live) {
         lastError_ = journal_->errorString();
         return;
     }
+    // The worktree catalogue's key belongs to the machine, not to a conversation. Read from the
+    // store: machineId_ is empty while the enrollment is unread or another relay's.
     QString error;
+    const QByteArray machine = credentials_.read(QStringLiteral("machine-id"), &error);
+    if (!error.isEmpty()) {
+        lastError_ = error;
+        return;
+    }
+    live->insert(worktreeCatalogId(QString::fromUtf8(machine)));
     crypto_.forgetKeys();
     if (!sessionCredentials_.pruneDeleted(*live, &error))
         lastError_ = error;
@@ -768,7 +781,7 @@ QJsonObject CloudControlClient::sealedSessionMetadata(const QJsonObject& snapsho
 }
 
 QStringList CloudControlClient::catalogWorktreePaths() const {
-    constexpr qsizetype maximumWorktrees = 100;
+    constexpr qsizetype maximumWorktrees = cloud_control::maximumCatalogWorktrees;
     constexpr int pageSize = 128;
     QStringList paths;
     QSet<QString> included;
@@ -823,14 +836,17 @@ QStringList CloudControlClient::catalogWorktreePaths() const {
 
 QJsonArray CloudControlClient::worktreeSnapshots() const {
     QJsonArray worktrees;
-    for (const QString& path : catalogWorktreePaths()) {
-        QJsonObject entry = sourceContext(path, pathIdSalt_);
-        entry.remove(QStringLiteral("branch"));
-        entry.insert(QStringLiteral("catalogRevision"), 0);
-        entry.insert(QStringLiteral("lifecycleRevision"), 0);
-        worktrees.append(entry);
-    }
+    for (const QString& path : catalogWorktreePaths())
+        worktrees.append(worktreeSnapshot(path));
     return worktrees;
+}
+
+QJsonObject CloudControlClient::worktreeSnapshot(const QString& path) const {
+    QJsonObject entry = sourceContext(path, pathIdSalt_);
+    entry.remove(QStringLiteral("branch"));
+    entry.insert(QStringLiteral("catalogRevision"), 0);
+    entry.insert(QStringLiteral("lifecycleRevision"), 0);
+    return entry;
 }
 
 } // namespace faifocode::daemon

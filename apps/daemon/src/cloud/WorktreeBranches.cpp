@@ -213,8 +213,10 @@ AddedWorktree cutWorktree(const QString& repository, const QString& checkout, co
         answerBy.isForever()
             ? answerBy
             : QDeadlineTimer(std::max<qint64>(answerBy.remainingTime() - worktreeAdditionMs, 0));
+    // A fetch holds the repository for as long as it runs. Both waits end at `startBy`.
+    const RepositoryWrite write(checkout, int(startBy.remainingTime()));
     const WorktreeAddition addition(checkout, startBy);
-    if (!addition.held() || startBy.hasExpired()) {
+    if (!write.held() || !addition.held() || startBy.hasExpired()) {
         added.errorCode = QStringLiteral("git_expired");
         added.message = QStringLiteral("Too little time was left to create the worktree on this "
                                        "machine, so nothing was created. Try again.");

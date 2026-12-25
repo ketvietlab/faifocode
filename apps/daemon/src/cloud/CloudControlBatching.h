@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QJsonArray>
+#include <QJsonDocument>
 #include <QJsonObject>
 #include <QJsonValue>
 #include <QList>
@@ -66,6 +67,36 @@ inline QList<QJsonArray> heartbeatSessionBatches(const QJsonArray& sessions) {
         batches.append(batch);
     }
     return batches;
+}
+
+// Sealed names make rows several times larger. Batches that would pass this with the catalog,
+// which every batch repeats, are split further; the relay refuses requests above 1 MiB.
+inline constexpr qsizetype maximumHeartbeatBytes = 768 * 1024;
+
+inline QList<QJsonArray> heartbeatBatchesWithinLimit(const QList<QJsonArray>& batches,
+                                                     const QJsonArray& catalog) {
+    const auto bytes = [](const QJsonArray& rows) {
+        return QJsonDocument(rows).toJson(QJsonDocument::Compact).size();
+    };
+    const qsizetype limit = maximumHeartbeatBytes - bytes(catalog);
+    QList<QJsonArray> result;
+    for (const QJsonArray& batch : batches) {
+        QJsonArray part;
+        qsizetype partBytes = 0;
+        for (const QJsonValue& session : batch) {
+            const qsizetype sessionBytes = bytes({session});
+            // A session always travels, however large.
+            if (!part.isEmpty() && partBytes + sessionBytes > limit) {
+                result.append(part);
+                part = {};
+                partBytes = 0;
+            }
+            part.append(session);
+            partBytes += sessionBytes;
+        }
+        result.append(part);
+    }
+    return result;
 }
 
 /// Sessions a heartbeat reply says the relay would not take, such as ones another enrollment

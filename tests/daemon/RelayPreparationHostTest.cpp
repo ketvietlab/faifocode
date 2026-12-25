@@ -193,7 +193,7 @@ class RelayPreparationHostTest final : public QObject {
                      .value("capabilities")
                      .toArray(),
                  (QJsonArray{"transport.webrtc/1", "teams.remote/1", "session.prepare/1",
-                             "runner.relay/1", "events.forward_only/1"}));
+                             "runner.relay/1", "events.forward_only/1", "worktrees.sealed/1"}));
         const int keyIndex = requestIndex("/v2/session-keys:append");
         if (routingStatus != 202 || !creatorAvailable) {
             QCOMPARE(keyIndex, -1);

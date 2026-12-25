@@ -200,10 +200,13 @@ cancels the obsolete run. See `docs/release-process.md`.
 `build.yml` calls `os-suite.yml` once per edition and OS. Its `build` job
 compiles the suite once, on the oldest runner of the set so the binaries load
 on the newer ones, and uploads the build tree (without object files or static
-libraries) as a three-day artifact. `test-shards` test jobs per runner version
+libraries) as a one-day artifact. `test-shards` test jobs per runner version
 (`fail-fast: false`) restore the same Qt and Node, unpack the tree and run
 `ctest` with `QT_QPA_PLATFORM=offscreen`, each on its share of the suite. A
-`tests-passed` job reports one result for the whole matrix.
+`tests-passed` job reports one result for the whole matrix. Once every suite of
+the run has passed, the `remove-build-trees` job of `build.yml` deletes the
+`build-*` artifacts. After a failed or cancelled job they stay, so the failed
+jobs can be run again within a day; after that, run all jobs again.
 
 The macOS Pro build configures `Python3_EXECUTABLE` as the checked-in
 `packaging/macos/ci-python3` launcher. CTest keeps this workspace-stable command
@@ -274,6 +277,18 @@ Two registered tests do not run there either:
 assume POSIX paths and shells, and `faifocode_ssh_install_transaction_tests` skips
 itself anywhere but Linux.
 
+### Workflow artifacts
+
+These rules apply to every workflow, including the ones on temporary `ci/*`
+branches, which run their own copy of the workflows:
+
+- Do not upload installers, packages or other binaries meant for users. Upload
+  the records about them: SBOMs, metadata, checksums.
+- Build output that later jobs of the same run need is kept for at most one day
+  and deleted once those jobs have passed.
+- Every `upload-artifact` step sets `retention-days`.
+- Delete a `ci/*` branch when its work is done.
+
 ### Test labels, costs and CI shards
 
 `faifocode_label_tests(<area>)` (`cmake/TestLabels.cmake`) labels every test of
@@ -314,7 +329,7 @@ names, so each shard builds the product and about a third of the test
 executables. A test that runs another test's executable without naming it in its
 CTest entry therefore needs `add_dependencies`, or it fails in the shard that
 lacks it. Only shard 1 stages,
-checks and uploads the daemon package. The limit is 35 minutes per shard; a
+checks and packages the daemon; the package is not uploaded. The limit is 35 minutes per shard; a
 single runner needed 33 to 46 minutes of building and testing in its slower
 runs.
 
@@ -681,6 +696,8 @@ and local/archive includes with cycles, escapes and the 16-level boundary.
 | Cost of Qt hashes | `faifocode_openssl_provider_tests` | with OpenSSL's default provider held by `keepDefaultProviderLoaded`, separate Qt hashes cost about what one reused object does. Without the call it fails only on a Qt that hashes with OpenSSL, such as Homebrew's 6.12 |
 | Path ids in heartbeats | `faifocode_daemon_path_id_cache_tests` | an id stays the HMAC-SHA-256 of kind and path the relay already knows; a known path is not hashed again, another salt or a full cache starts over, an empty salt has no id, and threads using different salts each get their own ids |
 | Control v2 primitives | `faifocode_control_crypto_primitives_tests`, `faifocode_control_crypto_parity_tests` | `faifocode_control_crypto_primitives` alone (QtCore and OpenSSL): RFC 8032 Ed25519 signing and verification, refusal of changed messages, signatures and keys and of wrong lengths, generated key pairs, base64url, canonical arrays and key fingerprints; the parity suite compares those with `CloudCrypto`'s static API on Unicode, numbers, null and nested arrays, and `CloudCrypto::sign` with a stored key against the passed-key primitive |
+| Sealed worktree names | `faifocode_worktree_catalog_fixture_tests` | `tests/fixtures/worktree-catalog/v1.json`, the vectors every client shares: the sealing code still writes exactly this file, a paired device accepts each genuine key and envelope and rejects each forged, moved, changed or outdated one, and labels are cut at a character within the size limit. Only published test keys. `FAIFOCODE_WRITE_WORKTREE_CATALOG_FIXTURE=1` writes the file again |
+| Key of the worktree list | `faifocode_worktree_catalog_key_tests`, `faifocode_worktree_catalog_upload_tests` | with a fake clock, an in-memory credential store and paired devices that open what is sealed: when a key is made, kept, wrapped again and replaced; that a removed device opens nothing sealed later; that an unreadable store, pin or device list replaces no key; generations that always increase and refuse numbers that cannot be right; waits after refusals. With a fake hosted service: which heartbeats carry sealed names, the repeat without them after a refusal, no new field or request for a service without `worktrees.sealed/1`, a phone's worktree request, the whole list with a prepared conversation, sign-out and pruning |
 | Journal usage retention (#128) | `faifocode_daemon_usage_retention_tests` | final usage samples, unchanged content/order, replay/page agreement, revision fencing, latest 20 actual turns including sequence gaps, raw-event acknowledgment, active/open/recent/question/approval/generation guards, bounded scan progress, transactional rollback and nonblocking writer contention with timeout restoration; legacy inline generated-image pixels removed one large payload per pass with prompt and path kept, only after acknowledgement and outside the latest 20 turns (ADR 0098), and with a session host, a 512 px JPEG preview of a real PNG kept as a media reference (ADR 0101); inline tool-result images replaced by `history_retention` placeholders in place, including rows trimmed by an earlier text pass and chunked payloads that contain an image, while text-only oversize payloads stay and probing a backlog of them is charged to the per-pass budget (ADR 0099) |
 | Acknowledged delivery cleanup (ADR 0049) | `faifocode_daemon_ack_retention_tests` | Qt backlog ACK, row/byte budgets and actual prepared plans; slowest/new client and generation fences; queue fairness/reopen; NUL/oversized/binary values; capability deferral; atomic ACK/queue writes and rollback/retry |
 | Cloud cache retention (ADR 0053) | `faifocode_daemon_cloud_cache_retention_tests`, `faifocode_daemon_cloud_privacy_tests` | ACK row/byte/reopen bounds; exact ciphertext receipts, pending resets, stale cursor/account callbacks and legacy migration; isolated invalidation; unsupported rows; actual prepared plans; ignored/aborted/commit rollback and busy restoration; atomic scoped recovery cursor, receipt failure through retry/reopen; accepted uploads and restart never rewrite the credential store; transport fails closed on failed policy/turn invalidation |
@@ -1019,14 +1036,20 @@ fixture uses local Git repositories and fake providers. It checks the leader's
 own `team/<id>/leader` branch and worktree, that a dirty or busy user checkout of the
 integration branch holds neither the leader nor an assignment up, branch and
 repository changes, a local IPC leader turn waiting for slow checkout preparation
-while other commands get replies, checkout refusal privacy, preservation of
+while other commands get replies, a ready leader's turn answered while a fake `git`
+holds the fetch, or while another team's Git runs in the same or another repository,
+a running turn or managed job whose checkout stays put until a later one, also when it starts
+while that Git is under way, a turn or job that waits for a checkout Git is already moving and
+can still be stopped, a refused turn that leaves the time of the one still waiting, a worktree removal that waits for the fetch, a
+turn right after a merge that is told its checkout may miss it, a failed fetch that leaves the checkout and is told to
+that turn or to the next one until a fetch works again, checkout refusal privacy, preservation of
 local work, retry of queued messages, and cleanup of daemon-created checkouts.
 Its bare-origin fixtures verify creation and polling fast-forwards, an untracked file
 that follows the leader's branch, and a leader turn that still runs on its checkout when
 a colliding file, unpublished commits, divergence or an actual merge conflict stop the update,
 plus the review file list when the local integration branch lags origin.
 Run `faifocode_team_task_git_tests` for the assignment and review Git paths, and for any change
-to where the daemon runs `git worktree add`.
+to where the daemon runs `git worktree add` or which Git commands take the repository lock.
 Changes to how a failed conversation move is recorded run `faifocode_team_task_tests`:
 an outbox move retried with the same failure is noted once without a commit, a different
 failure is noted again, and repeated move notes stored by earlier versions are dropped on load
@@ -1276,7 +1299,7 @@ binary index content and staging and committing in a temporary repository.
 `faifocode_owner_workspace_git_queue_tests` covers waiting for a turn: a commit sent
 while the refreshes of two windows hold every slot (real Git behind a script that
 delays reads), a connection that closes with a commit waiting, order around a change,
-a new worktree without the commit sent after its request,
+a new worktree without the commit sent after its request, one asked for during a fetch,
 the four-command limit, the wait against the client's time, a full queue and shutdown.
 `faifocode_unread_git_commands_tests` covers commands that lie unread because the window
 reads slowly, on every system, with the real daemon, socket and Git. Through
@@ -1536,8 +1559,9 @@ separate source receipts for new fork turns.
 ### Terminal CPU gate (#599)
 
 A change to the terminal (`core/src/terminal`, `core/src/terminal_app`) made for epic #599 is
-compared with the committed baseline before it merges, on the baseline's machine with nothing
-else running:
+compared with the committed baseline on the baseline's machine with nothing else running. The
+features of the epic were measured after they merged, one build for each merge commit, so that the
+wait for a quiet machine held up no feature (owner's decision, 2026-12-23):
 
 ```sh
 ./benchmarks/run-terminal.sh --compare benchmarks/results/raw-20261222-terminal-baseline.txt
@@ -1549,10 +1573,13 @@ one and ten idle shells. On a machine that other work shares, use
 `benchmarks/measure-terminal.sh`, which waits for quiet before each run and drops disturbed
 ones; the baseline was recorded with it. Post the table on the sub-issue. If any workload is
 marked (15% or more CPU time), or an idle terminal shows any sustained CPU above the baseline,
-stop and ask the owner; do not merge or start dependent work. Only when the runs of an idle
+stop and ask the owner, and name the merge that caused it. Only when the runs of an idle
 workload differ by more than 7% CPU, judge it by instructions and wakeups instead: neither may
-exceed the variation of the baseline's runs (owner's decision, 2026-12-23). Workloads, columns
-and options are in `benchmarks/README.md`.
+exceed the variation of the baseline's runs (owner's decision, 2026-12-23). The features' rise of
+about 5% in idle instructions was accepted on 2026-12-24. #1164 then took them to about 90% below the
+baseline, so compare idle workloads with a build that has it as well. The numbers of each feature are in
+`benchmarks/results/2026-12-24-terminal-features-macos-m6.md`; workloads, columns and options are in
+`benchmarks/README.md`.
 
 ### Native idle CPU (#126)
 

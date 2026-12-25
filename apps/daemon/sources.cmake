@@ -109,7 +109,10 @@ set(FAIFOCODE_DAEMON_CORE_SOURCES
     src/cloud/CloudControlUploadProgress.cpp
     src/cloud/CloudControlForwardOnly.cpp
     src/cloud/CloudControlTeamCommands.cpp
+    src/cloud/CloudControlWorktreeCatalog.cpp
     src/cloud/CloudControlWorktreeCommands.cpp
+    src/cloud/WorktreeCatalogKey.cpp
+    src/cloud/WorktreeCatalogKey.h
     src/cloud/CloudControlPreparations.cpp
     src/cloud/RemoteWorktreeQuota.cpp
     src/cloud/RemoteAudit.cpp
@@ -353,6 +356,8 @@ set(FAIFOCODE_DAEMON_CORE_SOURCES
     src/runtime/SessionHostTeamTasks.cpp
     src/runtime/SessionHostWorkspacePullRequests.cpp
     src/runtime/SessionHostLeaderCheckout.cpp
+    src/runtime/CheckoutUse.cpp
+    src/runtime/SessionHostLeaderFetch.cpp
     src/runtime/TeamGit.cpp
     src/runtime/TeamGitLeaderCheckout.cpp
     src/runtime/WorktreeAddition.cpp

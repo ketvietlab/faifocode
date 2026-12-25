@@ -7,6 +7,7 @@
 #include "cloud/RemoteWorktreeQuota.h"
 #include "cloud/SessionCredentials.h"
 #include "cloud/UnchangedHeartbeat.h"
+#include "cloud/WorktreeCatalogKey.h"
 #include "cloud/WorktreeRevisionCache.h"
 #include "transport/PushSignals.h"
 #include "transport/RemotePeers.h"
@@ -196,6 +197,18 @@ class CloudControlClient final : public QObject {
     // A deleted generation's history awaits purge but must never leave the machine (ADR 0093).
     [[nodiscard]] bool isLiveGeneration(const QString& sessionId, qint64 generation) const;
     void distributeKeys();
+    [[nodiscard]] WorktreeCatalogKey::Enrollment catalogEnrollment() const;
+    // The catalogue as it leaves this machine, with sealed names when the relay takes them;
+    // nothing when the credential store cannot be read. A `required` checkout that the catalogue
+    // leaves out comes first, in place of the last one when the catalogue is full.
+    [[nodiscard]] std::optional<QJsonArray> publishedWorktrees(const QString& required = {});
+    // Sends a heartbeat, once more without the sealed worktree names when the relay refuses it
+    // with them. The callback also gets the worktrees that were sent last.
+    using HeartbeatCallback =
+        std::function<void(int, const QJsonValue&, const QString&, const QJsonArray& worktrees)>;
+    void postHeartbeat(const QJsonObject& body, HeartbeatCallback callback);
+    void distributeWorktreeKey(const QJsonArray& devices);
+    void retireWorktreeKey(const QString& deviceId);
     // With `deliveries`, leaves out keys the relay accepted within the resend interval and
     // lists the delivery key of each envelope returned, for noteSessionKeysDelivered().
     QJsonArray sessionKeyEnvelopes(const QJsonArray& devices, bool requirePins, qsizetype limit,
@@ -282,7 +295,9 @@ class CloudControlClient final : public QObject {
     // ran in, those with conversations first.
     [[nodiscard]] QStringList catalogWorktreePaths() const;
     [[nodiscard]] static std::optional<bool> sidebarRepositoryVisible(const QString& path);
+    // The catalogue without sealed names; heartbeats send publishedWorktrees().
     [[nodiscard]] QJsonArray worktreeSnapshots() const;
+    [[nodiscard]] QJsonObject worktreeSnapshot(const QString& path) const;
     // session.create and worktree.branches.read: checked against the catalog worktree they
     // name, answered sealed to the phone that asked.
     void executeWorktreeCommand(const QJsonObject& command, const QJsonObject& payload,
@@ -325,6 +340,7 @@ class CloudControlClient final : public QObject {
     CloudCrypto crypto_;
     DevicePins pins_;
     SessionCredentials sessionCredentials_;
+    WorktreeCatalogKey worktreeCatalogKey_;
     QNetworkAccessManager network_;
     QNetworkAccessManager* transport_{&network_};
     int requestTimeoutMilliseconds_{30'000};
