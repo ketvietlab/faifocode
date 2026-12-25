@@ -9,7 +9,8 @@
 
 #include <optional>
 
-using namespace faifocode::daemon;
+// In the daemon's namespace: CursorAdapter names this class a friend.
+namespace faifocode::daemon {
 
 class CursorInvocationTest final : public QObject {
     Q_OBJECT
@@ -119,5 +120,7 @@ class CursorInvocationTest final : public QObject {
 #endif
 };
 
-QTEST_GUILESS_MAIN(CursorInvocationTest)
+} // namespace faifocode::daemon
+
+QTEST_GUILESS_MAIN(faifocode::daemon::CursorInvocationTest)
 #include "CursorInvocationTest.moc"
