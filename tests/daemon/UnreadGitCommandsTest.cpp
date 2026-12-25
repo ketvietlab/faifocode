@@ -1,6 +1,6 @@
 // Git commands that lie unread because the window reads slower than the machine answers, or that
 // are held up on their way to it. Their client counts that time, so once it has reported a command
-// as failed, the command must not run.
+// as failed, the command must not run. Changes to files wait behind the same answers.
 // The real daemon, its socket, Git and DaemonClient, on every system.
 #include "DaemonClient.h"
 #include "WindowLink.h"
@@ -362,6 +362,76 @@ class UnreadGitCommandsTest final : public QObject {
             QTest::qWait(3'000);
             QCOMPARE(machine.state(), before);
         }
+    }
+
+    // Changes to files that the daemon keeps waiting because the window has much left to read: one
+    // whose window has stopped listening changes nothing, and one that still has time runs.
+    void changesToFilesKeptWaitingCountThatTime_data() {
+        QTest::addColumn<bool>("saysWhenItLeft");
+        QTest::newRow("from when it arrived") << false;
+        QTest::newRow("from when it left") << true;
+    }
+    void changesToFilesKeptWaitingCountThatTime() {
+        QFETCH(bool, saysWhenItLeft);
+        Machine& machine = *machine_;
+        const auto path = [&machine](const QString& name) { return machine.root + '/' + name; };
+        const auto content = [&path](const QString& name) {
+            QFile file(path(name));
+            return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray("none");
+        };
+        for (const char* name :
+             {"late-remove", "late-save", "late-rename", "remove", "save", "rename"})
+            QVERIFY(writeFile(path(name), "old"));
+
+        PlainWindow window(*machine.server);
+        QVERIFY(window.connected);
+        const QString asked = window.send("daemon.clock", {});
+        QVERIFY(window.answered(asked));
+        QElapsedTimer sinceClock;
+        sinceClock.start();
+        window.socket.setReadBufferSize(1024);
+        for (int index = 0; index < 4; ++index)
+            window.send("git.run", machine.difference());
+        QVERIFY(machine.stopsReading([&window](const QString& type, const QJsonObject& payload) {
+            window.send(type, payload);
+        }));
+
+        const auto change = [&](const QString& prefix, const int timeoutMs) {
+            const auto send = [&](const QString& type, QJsonObject payload) {
+                if (saysWhenItLeft)
+                    payload.insert("sent_clock_ms", window.clock + sinceClock.elapsed());
+                return window.send(type, within(payload, timeoutMs));
+            };
+            return QStringList{
+                send("fs.remove", {{"path", path(prefix + "remove")}}),
+                send("fs.write", {{"path", path(prefix + "save")}, {"content_base64", "bmV3"}}),
+                send("fs.rename",
+                     {{"path", path(prefix + "rename")}, {"to", path(prefix + "renamed")}}),
+                send("fs.mkdir", {{"path", path(prefix + "folder")}}),
+            };
+        };
+        const QStringList late = change("late-", 3'000);
+        const QStringList inTime = change({}, 20'000);
+        QTest::qWait(5'000);
+        for (const char* name : {"remove", "save", "rename"})
+            QCOMPARE(content(name), QByteArray("old")); // It still waits.
+
+        QVERIFY(window.answered(inTime.constLast()));
+        for (const QString& id : late)
+            QCOMPARE(window.error(id), QString("fs_expired"));
+        for (const char* name : {"late-remove", "late-save", "late-rename"})
+            QCOMPARE(content(name), QByteArray("old"));
+        QVERIFY(!QFileInfo::exists(path("late-renamed")));
+        QVERIFY(!QFileInfo::exists(path("late-folder")));
+
+        for (const QString& id : inTime) {
+            QVERIFY(window.answers.contains(id));
+            QCOMPARE(window.error(id), QString());
+        }
+        QVERIFY(!QFileInfo::exists(path("remove")));
+        QCOMPARE(content("save"), QByteArray("new"));
+        QCOMPARE(content("renamed"), QByteArray("old"));
+        QVERIFY(QFileInfo(path("folder")).isDir());
     }
 
     // Older apps do not say when a command left, and others may say what cannot be.

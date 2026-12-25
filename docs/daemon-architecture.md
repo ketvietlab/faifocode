@@ -170,9 +170,9 @@ bytes in its queue, and large answers kept back ("Large answers" in docs/git.md)
 
 - **Above one MiB in total**, requests are still read, but wait. They are answered in the
   order they came once the total is one MiB or less. The time they waited counts: from
-  their arrival, or for Git commands from when they left the window if it says so ("Time
-  on its way" in docs/git.md). If the connection closes first, they are dropped and never
-  run.
+  their arrival, or for Git commands and changes to files from when they left the window
+  if it says so ("Time on its way" in docs/git.md). If the connection closes first, they
+  are dropped and never run.
 - **Open terminals are the exception.** Every `pty.*` request except `pty.open` is answered
   at once, so that Ctrl-C works. These requests keep their order among themselves, but pass
   the requests that wait: a command typed in a terminal can run before a stage requested

@@ -1336,7 +1336,9 @@ The same test holds requests back on their way, as a connection that stands stil
 commit, a stage, a Discard and a new worktree that the window gave up on change nothing when
 they arrive, and those held for five seconds run. A commit held on its way and then kept
 waiting by the daemon runs when either takes 14 seconds, but not when both together take
-longer than the window listens. Except on Windows, a new worktree whose
+longer than the window listens. A delete, a save, a rename and a new folder kept waiting
+the same way change nothing once their time is over, and run while some is left. Except on
+Windows, a new worktree whose
 time was mostly spent on its way stops looking for its base checkout when the rest is over.
 `faifocode_owner_workspace_git_queue_tests` moves the clock that counts sleep ahead while
 commands wait: those the machine slept through never start, before or after their checkout is
