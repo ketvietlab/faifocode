@@ -160,9 +160,10 @@ core target. The local slice includes:
   truncates, answers, or exposes a valid subset. Defer is idempotent per request
   revision, so retries cannot append duplicate lifecycle events;
 - bounded inbound frames, event payloads, replay pages, and outbound socket
-  queues. A client with more than one MiB of unread answers is not read from
-  until it catches up, so a burst of requests waits instead of overrunning the
-  two-MiB queue; the queue limit still disconnects a client that stops reading
+  queues. The requests of a client with more than one MiB of unread answers, sent or
+  kept back, wait in order until it catches up, except those of its open terminals. So a
+  burst of requests waits instead of overrunning the two-MiB queue. Past one MiB unsent,
+  or one MiB of waiting requests, nothing more is read from it; the queue limit still disconnects a client that stops reading
   while events are broadcast to it.
 - daemon-owned model discovery and rate-limit queries used by Desktop settings.
 

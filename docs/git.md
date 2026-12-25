@@ -234,9 +234,10 @@ overlap, in one window or in two, take all four. Further commands wait for a tur
   seconds and never into the last 16 seconds of that time, which its own budget
   and the answer need. After that, or when the queue is full, the answer is
   `git_busy`. The desktop does not send a command whose time is already up.
-- **Time spent unread.** The daemon stops reading a window's requests while about 1 MiB
-  of answers waits for that window. The client's time runs from when a command reached
-  the machine, not from when it was read, for every `git.*` operation and also without
+- **Time spent unread.** The daemon leaves a window's requests aside while about 1 MiB
+  of answers waits for that window, sent or kept back (Large answers). Only what an open
+  terminal asks, such as Ctrl-C, is answered meanwhile. The client's time runs from when a command reached
+  the machine, not from when its turn came, for every `git.*` operation and also without
   `timeout_ms`. While requests lie unread, the daemon checks the connection every half
   second. A command counts from the last check that found nothing on its way, so a busy
   daemon does not make it younger. When about 1 MiB of requests lies unread, more can
@@ -279,7 +280,7 @@ overlap, in one window or in two, take all four. Further commands wait for a tur
   earlier is unread, as it does for search pages and for Atlas
   (`docs/decisions/2026-12-22-linux-machine-atlas.md`), instead of taking it for a
   client that stopped reading. Beside a diff of the largest size, 512 KiB, there is
-  still room for the largest event, and requests are still read. While answers wait,
+  still room for the largest event. While answers wait,
   terminals may add up to 64 KiB before each of them. Smaller answers and files are
   sent at once; when more than a frame of them has passed, one that waits is sent
   among them. At most 32 answers, of Git, search and Atlas together, are kept for one

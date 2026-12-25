@@ -117,6 +117,7 @@ of each session in a ring buffer and sends from it; there is no second copy per 
 - **Behind other traffic.** Output waits while the connection still has much unsent data, such as a
   transcript page, so that a terminal never makes the daemon drop its client. While large answers
   of Git, search or Atlas wait, output and answers take turns: up to 64 KiB of it before each.
+  Requests then wait too once about 1 MiB is unread, but input to an open terminal does not.
 - **Detached.** The daemon always reads, and the ring keeps the newest 1 MiB.
 - **Fairness.** The first output after a pause is sent at once. Sustained output is read at most
   128 KiB every 10 ms over all sessions, so `yes` cannot starve agent turns.

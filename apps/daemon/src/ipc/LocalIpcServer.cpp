@@ -47,11 +47,12 @@ QString lockPathFor(const QString& serverName) {
 
 // Past this many unsent bytes a client's next request is not read until it reads what it was
 // sent. The answer to one request is at most a frame, so it always fits under
-// maximumQueuedBytes; only events broadcast meanwhile can still overrun the queue.
+// maximumQueuedBytes; only events broadcast meanwhile can still overrun the queue. Answers held
+// back count as well, but then what terminals ask is still answered (mustWait).
 constexpr qint64 readPauseBytes = protocol::maximumQueuedBytes - protocol::maximumFrameBytes - 4;
 // Git commands, search pages and Atlas bundle reads are answered later, several at a time and each
 // up to a frame. Those answers wait until this little is unsent (sendWhenRead). The largest diff
-// then leaves room for an event of a whole frame, and requests such as Ctrl-C are still read.
+// then leaves room for an event of a whole frame, and Ctrl-C is still read.
 constexpr qint64 heldSendBytes = 192 * 1024;
 // While answers wait, terminals may write up to this much before each of them and nothing else:
 // without the limit their output would keep the queue above heldSendBytes for good, and without
@@ -60,6 +61,19 @@ constexpr qint64 terminalTurnBytes = 64 * 1024;
 // Each is at most a frame, so a client that stopped reading holds up to 32 MiB here. A window has
 // 16 calls under way; the rest is for those it gave up on, which are answered all the same.
 constexpr qsizetype maximumHeldAnswers = 32;
+// Nothing more is read, not even for terminals, once requests of this size wait.
+constexpr qint64 maximumWaitingBytes = protocol::maximumFrameBytes;
+
+QByteArray frameOf(const QJsonObject& envelope) {
+    QByteArray frame = protocol::encodeFrame(envelope);
+    if (frame.size() <= protocol::maximumFrameBytes + 4)
+        return frame;
+    // ADR 0115: a message too large for one frame never costs the client its connection.
+    qWarning("Replacing %s of %lld bytes: it exceeds the frame limit.",
+             qUtf8Printable(envelope.value(QStringLiteral("message_type")).toString()),
+             static_cast<long long>(frame.size()));
+    return protocol::encodeFrame(protocol::oversizedReplacement(envelope, frame.size()));
+}
 // Terminal output leaves this much below the pause, so that Ctrl-C is always read, and is not
 // sent in crumbs.
 constexpr qint64 terminalSpareBytes = 64 * 1024;
@@ -192,10 +206,10 @@ void LocalIpcServer::acceptConnections() {
             [this, writing] {
                 if (writing)
                     sendHeld(writing);
-                if (writing && writing->bytesToWrite() <= readPauseBytes &&
-                    writing->bytesAvailable() > 0) {
+                if (writing)
+                    answerWaiting(writing);
+                if (writing && writing->bytesAvailable() > 0)
                     readClient(writing);
-                }
                 if (terminals_ != nullptr && writing &&
                     writing->bytesToWrite() <= readPauseBytes / 2) {
                     const auto it = connections_.constFind(writing.data());
@@ -236,7 +250,7 @@ void LocalIpcServer::readClient(QLocalSocket* socket) {
     while (socket->bytesAvailable() > 0) {
         // A client that sends many requests at once, as after a reconnect, is answered as
         // fast as it reads rather than disconnected for letting the answers pile up.
-        if (socket->bytesToWrite() > readPauseBytes) {
+        if (socket->bytesToWrite() > readPauseBytes || it->waitingBytes > maximumWaitingBytes) {
             return;
         }
         if (it->expectedSize == 0) {
@@ -291,7 +305,9 @@ void LocalIpcServer::checkArrivals(QLocalSocket* socket) {
         return;
     noteArrivals(socket, *it);
     const bool full = socket->bytesAvailable() >= socket->readBufferSize();
-    const bool reading = socket->bytesToWrite() <= readPauseBytes && socket->bytesAvailable() == 0;
+    const bool reading = it->waiting.isEmpty() &&
+                         socket->bytesToWrite() + it->heldBytes <= readPauseBytes &&
+                         socket->bytesAvailable() == 0;
     it->arrivals.checked(!came && !full, reading, now);
     if (!it->arrivals.behind())
         it->arrivalChecks->stop();
@@ -424,6 +440,43 @@ void LocalIpcServer::consumeFrame(QLocalSocket* socket, const QByteArray& frame,
         send(socket, protocol::response(request, hello));
         return;
     }
+    if (mustWait(socket, *it, type)) {
+        it->waiting.append({request, arrived, frame.size()});
+        it->waitingBytes += frame.size();
+        return;
+    }
+    answerRequest(socket, request, arrived);
+}
+
+bool LocalIpcServer::mustWait(const QLocalSocket* socket, const Connection& connection,
+                              const QString& type) const {
+    // Input, Ctrl-C first of all, and acknowledgements. A new terminal can need a folder that a
+    // waiting request registers.
+    if (terminals_ != nullptr && connection.agentToken.isEmpty() &&
+        terminal::TerminalHost::handles(type) && type != QStringLiteral("pty.open"))
+        return false;
+    return !connection.waiting.isEmpty() ||
+           socket->bytesToWrite() + connection.heldBytes > readPauseBytes;
+}
+
+void LocalIpcServer::answerWaiting(QLocalSocket* socket) {
+    // Looked up each time: an answer may drop the client.
+    for (auto it = connections_.find(socket);
+         it != connections_.end() && !it->waiting.isEmpty() &&
+         socket->bytesToWrite() + it->heldBytes <= readPauseBytes;
+         it = connections_.find(socket)) {
+        const Request request = it->waiting.takeFirst();
+        it->waitingBytes -= request.bytes;
+        answerRequest(socket, request.envelope, request.arrived);
+    }
+}
+
+void LocalIpcServer::answerRequest(QLocalSocket* socket, const QJsonObject& request,
+                                   const RequestArrivals::Clock::time_point arrived) {
+    const auto it = connections_.find(socket);
+    if (it == connections_.end())
+        return;
+    const QString type = request.value(QStringLiteral("message_type")).toString();
     if (type == QStringLiteral("daemon.hello")) {
         send(socket,
              protocol::failure(request, QStringLiteral("already_authenticated"),
@@ -649,14 +702,10 @@ void LocalIpcServer::consumeFrame(QLocalSocket* socket, const QByteArray& frame,
 }
 
 void LocalIpcServer::send(QLocalSocket* socket, const QJsonObject& envelope) {
-    QByteArray frame = protocol::encodeFrame(envelope);
-    if (frame.size() > protocol::maximumFrameBytes + 4) {
-        // ADR 0115: a message too large for one frame never costs the client its connection.
-        qWarning("Replacing %s of %lld bytes: it exceeds the frame limit.",
-                 qUtf8Printable(envelope.value(QStringLiteral("message_type")).toString()),
-                 static_cast<long long>(frame.size()));
-        frame = protocol::encodeFrame(protocol::oversizedReplacement(envelope, frame.size()));
-    }
+    write(socket, frameOf(envelope));
+}
+
+void LocalIpcServer::write(QLocalSocket* socket, const QByteArray& frame) {
     if (socket->bytesToWrite() + frame.size() > protocol::maximumQueuedBytes) {
         // A client that stopped reading is dropped; it reconnects and reads the state again.
         qWarning("Dropping a client: %lld bytes already queued.",
@@ -666,15 +715,20 @@ void LocalIpcServer::send(QLocalSocket* socket, const QJsonObject& envelope) {
     }
     socket->write(frame);
     const auto it = connections_.find(socket);
-    if (it != connections_.end() && !it->held.isEmpty())
-        it->sentPastHeld += frame.size();
-    if (socket->bytesToWrite() <= readPauseBytes)
+    if (it == connections_.end())
         return;
-    // No request is read until the client has read more.
-    if (it != connections_.end() && !it->arrivals.behind()) {
-        it->arrivals.fallBehind(RequestArrivals::Clock::now());
-        it->arrivalChecks->start();
-    }
+    if (!it->held.isEmpty())
+        it->sentPastHeld += frame.size();
+    noteBacklog(socket, *it);
+}
+
+void LocalIpcServer::noteBacklog(QLocalSocket* socket, Connection& connection) {
+    if (socket->bytesToWrite() + connection.heldBytes <= readPauseBytes ||
+        connection.arrivals.behind())
+        return;
+    // Requests wait until the client has read more.
+    connection.arrivals.fallBehind(RequestArrivals::Clock::now());
+    connection.arrivalChecks->start();
 }
 
 void LocalIpcServer::sendWhenRead(QLocalSocket* socket, const QJsonObject& envelope) {
@@ -682,13 +736,15 @@ void LocalIpcServer::sendWhenRead(QLocalSocket* socket, const QJsonObject& envel
     if (it == connections_.end())
         return;
     if (it->held.size() >= maximumHeldAnswers) {
-        // As in send(): it reconnects and asks again.
+        // As in write(): it reconnects and asks again.
         qWarning("Dropping a client: %lld answers already wait.",
                  static_cast<long long>(it->held.size()));
         socket->abort();
         return;
     }
-    it->held.append(envelope);
+    it->held.append(frameOf(envelope));
+    it->heldBytes += it->held.constLast().size();
+    noteBacklog(socket, *it);
     sendHeld(socket);
 }
 
@@ -710,7 +766,9 @@ void LocalIpcServer::sendHeld(QLocalSocket* socket) {
                 return;
             it->terminalTurn = false;
         }
-        send(socket, it->held.takeFirst());
+        const QByteArray frame = it->held.takeFirst();
+        it->heldBytes -= frame.size();
+        write(socket, frame);
         it = connections_.find(socket);
         if (it != connections_.end())
             it->sentPastHeld = 0;
