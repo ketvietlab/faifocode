@@ -602,6 +602,7 @@ target_compile_definitions(faifocode_team_acceptance_record_tests PRIVATE
     FAIFOCODE_TEAM_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/fixtures")
 # ADR 0118: done by a merged pull request or by the leader.
 faifocode_add_daemon_test(faifocode_team_done_tests TeamDoneTest.cpp)
+faifocode_add_daemon_test(faifocode_team_pull_request_origins_tests TeamPullRequestOriginsTest.cpp)
 # Planning by the leader's pull request; its merge ends planning.
 faifocode_add_daemon_test(faifocode_team_planning_pull_request_tests TeamPlanningPullRequestTest.cpp)
 # ADR 0114 §10: the disk warning and the removal of a done task's worktree.

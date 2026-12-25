@@ -40,6 +40,7 @@
 namespace faifocode::daemon {
 
 class TeamPullRequestStreams;
+class TeamRepositoryOrigins;
 
 class ApprovalBroker;
 class ClaudeAdapter;
@@ -662,6 +663,7 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
                   teams::TaskQuestion question, teams::TaskFactsDone done) override;
     TeamPullRequestStreams* githubStreams();
     void watchPullRequests(const teams::Team& team) override;
+    void pullRequestOriginsRead(qint64 teamId, const QHash<QString, QString>& origins);
     void askPullRequests(const teams::Team& team, const QStringList& urls,
                          teams::PullRequestsDone done) override;
     void askPullRequestLinks(const teams::Team& team, const QList<teams::Task>& tasks,
@@ -1194,6 +1196,9 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     // check, review diff or worktree. Set when the host stops, to end a batch early.
     QThreadPool teamRemote_;
     TeamPullRequestStreams* pullRequestStreams_{};
+    // Shared with the workers that read them, and the teams whose origins are being read.
+    std::shared_ptr<TeamRepositoryOrigins> pullRequestOrigins_;
+    QSet<qint64> pullRequestOriginReads_;
     struct WorkspacePullRequestSnapshot final {
         QStringList source;
         QJsonObject result;

@@ -3124,7 +3124,9 @@ configuration](https://doc.qt.io/qt-6/qmldiskcache.html#configuration).
 ## Team GitHub Event Streams
 
 Run `faifocode_team_done_tests` for the fake GitHub CLI, reconnect, check rollup,
-workflow attempts and existing accepted-head completion regressions. Run the
+workflow attempts and existing accepted-head completion regressions, and
+`faifocode_team_pull_request_origins_tests` for the origins the checks compare with: one read of
+each repository per check, and an event loop that a hanging git never holds. Run the
 team store, tasks, reviews and protocol targets as well. Shared daemon header
 and CMake wiring changes require a full Pro build and unfiltered CTest suite.
 Run the managed job IPC, host, origin host, ledger, and agent background-tool
