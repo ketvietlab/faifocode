@@ -6,6 +6,7 @@
 #include "providers/CopilotAdapter.h"
 #include "providers/CursorAdapter.h"
 #include "providers/GrokAdapter.h"
+#include "providers/GrokCli.h"
 #include "runtime/ProviderErrorCode.h"
 #include "runtime/SessionHost.h"
 #include "storage/LocalJournal.h"
@@ -249,6 +250,24 @@ class ProviderReadinessTest final : public QObject {
         antigravity.call(QStringLiteral("model/list"), {},
                          [&answered](const QJsonObject&, const QString&) { answered = true; });
         QTRY_VERIFY(answered);
+    }
+
+    // An npm shim whose package is gone: there is nothing to start, and that reason is shown.
+    void aRefusedGrokShimReportsWhyItCannotStart() {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        const QString shim = directory.filePath(QStringLiteral("grok.cmd"));
+        QVERIFY(writeFile(shim, "@echo off\r\n"));
+        const QString reason = faifocode::daemon::grok_cli::processInvocation(shim, {}).error;
+        QVERIFY(reason.contains(shim));
+
+        faifocode::daemon::GrokAdapter grok(shim);
+        std::optional<compat::Runtime> found;
+        grok.runtimeStatus([&found](const compat::Runtime& value) { found = value; });
+        QTRY_VERIFY(found.has_value());
+        QCOMPARE(found->status, compat::SupportStatus::Missing);
+        QCOMPARE(found->message, reason);
+        QVERIFY(found->blocksLaunch());
     }
 
 #if defined(Q_OS_WIN)
