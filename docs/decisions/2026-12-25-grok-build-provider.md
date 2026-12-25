@@ -221,6 +221,9 @@ side: conversations, teams, settings and Cursor's own files stay.
   code stays in the tree, unused by the shipped app, until a later decision.
 - The pinned version has to be raised by testing a new one; the vendor releases
   often.
+- npm 11.16 warns that this package's install script is not yet approved, and a
+  later npm may skip such scripts. The pinned version ran the same on Linux when
+  installed with `--ignore-scripts`.
 - Grok Build cannot be released as verified until the account items above have
   been run by the account owner.
 
