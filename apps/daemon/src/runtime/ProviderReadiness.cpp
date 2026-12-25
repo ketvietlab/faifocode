@@ -1,5 +1,6 @@
 #include "runtime/ProviderReadiness.h"
 
+#include "ToolLocations.h"
 #include "providers/AntigravityAdapter.h"
 #include "providers/ClaudeCredentials.h"
 #include "providers/CursorAdapter.h"
@@ -258,6 +259,13 @@ QJsonObject ProviderReadiness::commands(const compat::Runtime& runtime) {
                                     QStringLiteral(" login"));
 #endif
     }
+    // An npm command cannot be run where there is no npm: the app asks for Node.js first.
+    if (runtime.status == compat::SupportStatus::Missing &&
+        json.value(QStringLiteral("install_command"))
+            .toString()
+            .startsWith(QLatin1String("npm")) &&
+        tool_locations::findTool(QStringLiteral("npm")).isEmpty())
+        json.insert(QStringLiteral("node_missing"), true);
     return json;
 }
 

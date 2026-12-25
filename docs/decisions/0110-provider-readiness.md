@@ -37,6 +37,12 @@ Each provider in `provider.runtime_status` gets a `readiness` object:
 - `api_key_storage`: `false`, for Claude only, when the engine cannot store an API
   key (every engine outside macOS in this release). The setup guides then offer no
   step or button that leads to the key settings. Absent means it can.
+- `node_missing`: `true` when the CLI is missing, its install command uses npm and
+  FaifoEngine finds no npm. Absent otherwise.
+
+`provider.runtime_status {rediscover: true}` looks every CLI up again at once and keeps
+every reported failure. The desktop polls with it while a typed install command has not
+taken effect yet.
 
 The sign-in probes:
 - **Codex:** `account/read` with `refreshToken: false`. An account means `ready`.
@@ -146,6 +152,16 @@ its guide still names them after the conversation switches.
 - A live coded error, and a completed turn while a guide is shown, read
   `provider.runtime_status` again; replayed history does not.
 
+#### The self-install card
+
+- Claude has the card only when its runtime_status entry carries `pair` with
+  `source: "user"`, the pair the user installs; any other entry keeps the guide.
+- Copilot, Antigravity and Grok Build can't say whether they are signed in until a
+  turn uses them. A typed install that now works moves to the sign-in step; a typed
+  update or newer version is ready.
+- Check again on a card with nothing typed (Node.js, a remote machine, an update the
+  user runs) says on the card what is still missing.
+
 #### How Check again ends
 
 The published state changes only when the daemon says something new, so it cannot
@@ -219,6 +235,24 @@ terminal or found by FaifoEngine (owner report, Codex through npm).
   The installer takes no version on any system: the guide says it gets the latest release.
 - Commands come from the daemon for its own system, so a remote Linux machine keeps the Unix
   commands.
+
+### Follow-up (2026-12-25): the self-install card
+
+FaifoCode does not download or update agents. For an agent the user installs, the card
+(`install_guide::card`, modules/ai) replaces the guide when the agent is missing, too old,
+signed out or unfinished, and when its version is newer than the tested one.
+
+- It names the vendor and links its terms before the command. FaifoCode never accepts
+  terms for the user.
+- **Type in Terminal** types the daemon's command into the built-in terminal without
+  Return. The card never carries a version or a command of its own.
+- After typing, the card says to press Return and reads `rediscover` every 4 seconds, for
+  10 minutes at most. When FaifoEngine finds the agent it moves on to sign-in, without a
+  restart.
+- A newer version works; the user keeps it or types the tested version's command.
+- Claude gets the card only when FaifoEngine reports the folder the user installs it into
+  (`readiness.folder`).
+- An expired sign-in, a rejected key and a limit keep the guide.
 
 ## Consequences
 

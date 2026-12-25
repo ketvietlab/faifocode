@@ -371,6 +371,14 @@ target_link_libraries(faifocode_settings_integration_tests PRIVATE
     faifocode_desktop_shell
 )
 
+# T-41: the self-install card and Type in Terminal, which never presses Return.
+faifocode_add_gui_test(faifocode_agent_install_tests AgentInstallTest.cpp)
+target_link_libraries(faifocode_agent_install_tests PRIVATE
+    Qt6::Quick
+    Qt6::Test
+    faifocode_desktop_shell
+)
+
 faifocode_add_gui_test(faifocode_editor_features_tests MainWindowEditorFeaturesTest.cpp)
 faifocode_add_gui_test(faifocode_transcript_file_opening_tests TranscriptFileOpeningTest.cpp)
 target_link_libraries(faifocode_transcript_file_opening_tests PRIVATE

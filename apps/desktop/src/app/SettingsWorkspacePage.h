@@ -29,6 +29,10 @@ class SettingsWorkspacePage final : public SettingsWorkspace {
         account_->setStatusReader(std::move(reader));
     }
     void refreshAccount() { account_->refresh(); }
+    // The provider status that keeps the install cards' progress.
+    void setInstallStatus(ProviderRuntimeStatus* status) {
+        providersPage_->setInstallStatus(status);
+    }
 
   signals:
     void accountDevicesRequested();
@@ -38,6 +42,7 @@ class SettingsWorkspacePage final : public SettingsWorkspace {
 
   private:
     void addConversationWidth();
+    SettingsProvidersPage* providersPage_{nullptr};
 
     SettingsAccountPage* account_{nullptr};
 };

@@ -622,11 +622,21 @@ void AgentWorkspaceViewTest::everySetupStateRendersInBothThemesAndZooms() {
                 const QString provider = state.provider.value("provider").toString();
                 view.setModels(models(qPrintable(provider)));
                 selectProvider(root, provider);
-                view.setProviderRuntime(
-                    faifocode::ProviderRuntimeStatus::stateFrom(QJsonArray{state.provider}));
+                // An agent the user installs has the self-install card instead of the guide.
+                // Beside another that works, the card is this agent's and not the chooser.
+                const QVariantMap runtime = faifocode::ProviderRuntimeStatus::stateFrom(QJsonArray{
+                    state.provider, QJsonObject{{"provider", "grok"},
+                                                {"status", "supported"},
+                                                {"readiness", QJsonObject{{"state", "ready"}}}}});
+                const QVariantMap install =
+                    runtime.value("installs").toMap().value(provider).toMap();
+                view.setProviderRuntime(runtime);
                 QQuickItem* title = nullptr;
-                QTRY_VERIFY((title = shownItem(root, "agentProviderSetupTitle")));
-                QCOMPARE(title->property("text").toString(), QString::fromUtf8(state.title));
+                QTRY_VERIFY((title = shownItem(root, install.isEmpty() ? "agentProviderSetupTitle"
+                                                                       : "agentInstallTitle")));
+                QCOMPARE(title->property("text").toString(),
+                         install.isEmpty() ? QString::fromUtf8(state.title)
+                                           : install.value("title").toString());
                 if (!directory.isEmpty()) {
                     QTest::qWait(150);
                     QVERIFY(view.quickView()->grabWindow().save(directory + "/" + state.state +
