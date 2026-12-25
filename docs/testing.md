@@ -200,13 +200,10 @@ cancels the obsolete run. See `docs/release-process.md`.
 `build.yml` calls `os-suite.yml` once per edition and OS. Its `build` job
 compiles the suite once, on the oldest runner of the set so the binaries load
 on the newer ones, and uploads the build tree (without object files or static
-libraries) as a one-day artifact. `test-shards` test jobs per runner version
+libraries) as a three-day artifact. `test-shards` test jobs per runner version
 (`fail-fast: false`) restore the same Qt and Node, unpack the tree and run
 `ctest` with `QT_QPA_PLATFORM=offscreen`, each on its share of the suite. A
-`tests-passed` job reports one result for the whole matrix. Once every suite of
-the run has passed, the `remove-build-trees` job of `build.yml` deletes the
-`build-*` artifacts. After a failed or cancelled job they stay, so the failed
-jobs can be run again within a day; after that, run all jobs again.
+`tests-passed` job reports one result for the whole matrix.
 
 The macOS Pro build configures `Python3_EXECUTABLE` as the checked-in
 `packaging/macos/ci-python3` launcher. CTest keeps this workspace-stable command
@@ -277,18 +274,6 @@ Two registered tests do not run there either:
 assume POSIX paths and shells, and `faifocode_ssh_install_transaction_tests` skips
 itself anywhere but Linux.
 
-### Workflow artifacts
-
-These rules apply to every workflow, including the ones on temporary `ci/*`
-branches, which run their own copy of the workflows:
-
-- Do not upload installers, packages or other binaries meant for users. Upload
-  the records about them: SBOMs, metadata, checksums.
-- Build output that later jobs of the same run need is kept for at most one day
-  and deleted once those jobs have passed.
-- Every `upload-artifact` step sets `retention-days`.
-- Delete a `ci/*` branch when its work is done.
-
 ### Test labels, costs and CI shards
 
 `faifocode_label_tests(<area>)` (`cmake/TestLabels.cmake`) labels every test of
@@ -329,7 +314,7 @@ names, so each shard builds the product and about a third of the test
 executables. A test that runs another test's executable without naming it in its
 CTest entry therefore needs `add_dependencies`, or it fails in the shard that
 lacks it. Only shard 1 stages,
-checks and packages the daemon; the package is not uploaded. The limit is 35 minutes per shard; a
+checks and uploads the daemon package. The limit is 35 minutes per shard; a
 single runner needed 33 to 46 minutes of building and testing in its slower
 runs.
 
@@ -465,7 +450,8 @@ macOS also runs `faifocode_terminal_app_tests`,
 `faifocode_terminal_inspector_tests`, the tab label tests
 (`faifocode_terminal_tab_label_tests`, `faifocode_terminal_location_app_tests`), the split pane
 tests (`faifocode_terminal_pane_tree_tests`, `faifocode_terminal_pane_area_tests`,
-`faifocode_terminal_pane_window_tests`), the window group tests
+`faifocode_terminal_pane_window_tests`), the tests of Close Other Tabs and Close Tabs to the
+Right (`faifocode_terminal_tab_closing_tests`), the window group tests
 (`faifocode_terminal_window_layout_tests`, `faifocode_terminal_window_groups_tests`), the Resume
 tests (`faifocode_terminal_resume_files_tests`, `faifocode_terminal_resume_tests`),
 `faifocode_terminal_scripting_tests`, `faifocode_terminal_attention_tests` and
@@ -610,6 +596,7 @@ and local/archive includes with cycles, escapes and the 16-level boundary.
 | Terminal marks and bookmarks | `faifocode_terminal_bookmarks_tests` (Lite), `faifocode_terminal_app_tests` (macOS) | Mark, unmark, prompt marks, bookmarks, jumps, select and clear between marks, save and restore; marks keep their text through trimming, resize and random output; FaifoTerm menu shortcuts and the name dialog |
 | Terminal text colours | `faifocode_terminal_text_colors_tests` (Lite), `faifocode_terminal_profile_app_tests` (macOS) | Colours read from the painted view: the default and 16 ANSI colours on every built-in scheme, plain, found and selected; colours that can be read stay exact; fills, reverse, hidden text, chosen colours, joining characters, translucent colours, decorations, and changes of scheme, light or dark mode and profile while a shell runs |
 | Terminal cursor blink | `faifocode_terminal_cursor_blink_tests` (Lite), run at screen scales 1, 1.25, 1.5 and 2 | A blink asks for the cursor's cell alone and draws only the text around it; the window then equals a full repaint, pixel by pixel, for wide, italic, Vietnamese and composed text, each cursor shape, selection, search, links, command blocks and marks; output, scrolling, colours, focus and other changes still repaint |
+| Terminal bold text | `faifocode_terminal_bold_text_tests` (Lite); on Windows it needs a desktop session, because only the `windows` platform plugin emboldens and widens letters the way users see them | With the bundled font, bold and bold italic cells equal the real Bold face pixel by pixel at five sizes, are clearly heavier than Regular and stay in their cell; a family with only Regular, or up to Medium, still shows bold (on Linux not with Regular alone, an expected failure, because Qt never emboldens a fixed-width face there); a change of font, size or style sheet is followed |
 | Terminal command blocks | `faifocode_terminal_command_blocks_tests` (Lite), `faifocode_shell_integration_tests` | Exact output when scrolled, wrapped, resized or without a final line break; a start that left the scrollback; signs, tooltip and menus; Re-run without Return, with several lines, control characters, a forged paste mode and a busy pane; restored text that is no block and runs nothing; host actions for a command and for the selection; the directory the shell reported |
 | Send to Agent from a terminal | `faifocode_terminal_attachment_tests`, `faifocode_terminal_send_tests`, `faifocode_machine_terminal_send_tests` (Pro) | What the attachment says about the command, output that tries to leave its quote, mentions and invisible characters, the limit and what was left out, long lines cut between whole characters, private files and orphans, no command in the settings; nothing sent before Send, the file kept until the message is accepted and a refused message restored; the menu, the list, a closed conversation and the preview in the window; in a machine window without its connection, only that machine's conversations, an empty list that says why and fills later, and text that stays in the message. A scripted provider, no quota |
 | Terminal window groups | `faifocode_terminal_window_layout_tests`, `faifocode_terminal_window_groups_tests` (macOS) | A version 1 file that must keep opening, damaged, oversized and newer files, the copy before a change, limits, and windows placed on other screens; saving, replacing, renaming, deleting and opening groups offscreen with real shells, a missing folder, a deleted profile and the startup group, in a temporary folder |
@@ -739,7 +726,7 @@ and local/archive includes with cycles, escapes and the 16-level boundary.
 | Updates on Windows | `faifocode_settings_integration_tests` (`windowsInstallsSayWhoUpdatesThem`) | the Store package's page names the Microsoft Store and its button opens `ms-windows-store://downloadsandupdates` (caught by a test URL handler); the ZIP's page says to replace it by hand and opens nothing; neither shows the automatic check and download boxes; on Windows the test binary, which belongs to no package, reads as the ZIP. Whether an installed package is recognised needs a real install: see [development](development.md#microsoft-store-package-msix) |
 | Store updates (ADR 2026-12-08) | `faifocode_store_app_updater_tests`, `faifocode_daemon_store_update_hold_tests`, `faifocode_daemon_store_update_idle_tests`, `faifocode_schedule_runner_tests`, `faifocode_relay_preparation_host_tests`, `faifocode_daemon_client_upgrade_policy_tests`, `faifocode_settings_integration_tests` | with a fake Store and helper: background download, a restart that waits for running work and other windows and never installs by itself, unsaved documents, a helper that does not answer, a failed or cancelled install, one unattended attempt a day after five quiet minutes; the engine gate refusing while work runs, holding queued messages, schedules and remote commands, and releasing with its connection; the helper script refusing values that could leave their quotes and waiting without a deadline; an overdue install cancelled and still awaited; an engine leaving still held when the Store never answers, a late answer ignored and the day's pause kept by the next engine; a late relay poll and a late new worktree held and run after release; no terminal for a second window while held; no Store in a QA engine; each hold, finish and release request ending when the engine says nothing or is gone; the sidebar's install states and Later keeping Restart now. The real Store needs a published package: see [release process](release-process.md#microsoft-store-submission) |
 | Waiting for you (#125) | `faifocode_awaiting_reply_tests`, `faifocode_conversation_attention_tests` | the fake Claude `ask-approval` and `needs-approval` prompts set `awaiting_reply`; a plain summary does not; it survives a daemon restart and clears on a new message and `session.mark_done`; the desktop row reads AwaitingReply after `turn/completed` and clears on the next turn; the Dock badge counts a worktree once across windows; `waitingOnJob` turns a finished row into WaitingOnTask while a projected job is queued or running (detail names the job, not unread, not waiting for the user), into TaskNeedsAttention for `needs_attention`, and back to Completed when the job ends, republishing the list only on a change; `faifocode_agent_tests` (`managedTaskWaitIsShown`) checks the conversation row and the opened job's facts, and `FAIFOCODE_JOB_WAIT_CAPTURE_DIR` saves `job-waiting.png` |
-| Attention (2026-12-22) | `faifocode_attention_model_tests`, `faifocode_attention_board_tests`, `faifocode_attention_page_tests`, `faifocode_failed_jobs_tests`, `faifocode_pull_request_facts_tests`, `faifocode_sidebar_teams_tests`, `faifocode_team_sidebar_window_tests` | one entry a conversation, priority, machine and repository identity, reconnect, an old head, shared checkouts, job failures and replacements, filters, offline and empty states, keyboard, narrow width, both themes and zoom; the window opens a decision against a scripted daemon and sends no command that changes anything. `FAIFOCODE_ATTENTION_CAPTURE=<folder>` saves the pages. No GitHub or provider |
+| Attention (2026-12-22) | `faifocode_attention_model_tests`, `faifocode_attention_board_tests`, `faifocode_attention_page_tests`, `faifocode_failed_jobs_tests`, `faifocode_pull_request_facts_tests`, `faifocode_sidebar_teams_tests`, `faifocode_team_sidebar_window_tests` | one entry a conversation, priority, machine and repository identity, reconnect, an old head, shared checkouts, job failures and replacements, filters, offline and empty states, keyboard, narrow width, both themes and zoom; the window opens a decision against a scripted daemon, unfolds the sidebar to its team and sends no command that changes anything; the sidebar reveals a folded, filtered or not yet listed conversation. `FAIFOCODE_ATTENTION_CAPTURE=<folder>` saves the pages. No GitHub or provider |
 | Tag catalog (#429, ADR 0117) | `faifocode_tag_catalog_tests`, `faifocode_desktop_session_discovery_tests`, `faifocode_agent_tests`, `faifocode_workspace_tests`, `faifocode_daemon_cloud_privacy_tests` | daemon: defaults until saved, restart persistence, invalid catalogs refused, renames kept and removals dropped on every conversation; sealed phone metadata carries tags and awaitingReply. Desktop: lists no tags, takes another client's `tags.changed` without an error or a warning, and the header and sidebar draw no user tag, Add tag, Manage tags… or tag filter |
 | Header openers and composer suggestions | `faifocode_agent_tests` (`changesPaneListsTheWorktreeChanges`, `composerPlaceholderTracksCaret`, `headerKeepsTitleAndBranchOnly`), `faifocode_agent_shell_tests` (`headerChangesOpensTheDetailsPaneChangesTab`) | the header's Changes opens the details pane's Changes tab (the worktree's uncommitted files, each opening its diff, and Open Source Control); Changes, Terminal and Report stay in the header with the pane open, beside its Open content menu; Open tabs lists the tabs and Hide content pane keeps them; the header has no @agent number or Reviewer choice, and its branch chip fits a short name and stops at 200 points while the title elides first; `FAIFOCODE_CHANGES_PANE_CAPTURE` and `FAIFOCODE_MENTION_CAPTURE` save the Changes tab and the file mention popover, to set beside `FaifoCodeMock --screen=workspace --open=mention|agent-mention|skill|slash` |
 | Cursor catalog output | `faifocode_cursor_catalog_bounds_tests` | stdout/stderr draining before exit, shared 1-MiB boundary/excess, unsuccessful exit, coalesced callers/cache, timeout after output and failed launch; self-hosted CLI fixture only |
@@ -1048,6 +1035,7 @@ local work, retry of queued messages, and cleanup of daemon-created checkouts.
 Its bare-origin fixtures verify creation and polling fast-forwards, an untracked file
 that follows the leader's branch, and a leader turn that still runs on its checkout when
 a colliding file, unpublished commits, divergence or an actual merge conflict stop the update,
+an assignment whose fetch failed and that says nothing on the leader's checkout,
 plus the review file list when the local integration branch lags origin.
 Run `faifocode_team_task_git_tests` for the assignment and review Git paths, and for any change
 to where the daemon runs `git worktree add` or which Git commands take the repository lock.
@@ -3148,7 +3136,9 @@ configuration](https://doc.qt.io/qt-6/qmldiskcache.html#configuration).
 ## Team GitHub Event Streams
 
 Run `faifocode_team_done_tests` for the fake GitHub CLI, reconnect, check rollup,
-workflow attempts and existing accepted-head completion regressions. Run the
+workflow attempts and existing accepted-head completion regressions, and
+`faifocode_team_pull_request_origins_tests` for the origins the checks compare with: one read of
+each repository per check, and an event loop that a hanging git never holds. Run the
 team store, tasks, reviews and protocol targets as well. Shared daemon header
 and CMake wiring changes require a full Pro build and unfiltered CTest suite.
 Run the managed job IPC, host, origin host, ledger, and agent background-tool
@@ -3469,7 +3459,11 @@ and generated instructions, not model language compliance or an installed applic
 Shared desktop/header changes still require a full build and full Pro suite. Record first
 failures, bounded failed-only reruns and platform skips without changing thresholds.
 
-For the desktop decision card, run `faifocode_team_page_tests` and `faifocode_team_commands_tests`.
+For the desktop decision card, run `faifocode_team_page_tests` and `faifocode_team_commands_tests`:
+an answer takes its card away before the daemon replied, a refusal brings it back with the answer
+chosen, and an older event or a second answer meanwhile changes neither.
+For the automatic-turn budget, with and without a limit, run `faifocode_team_budget_tests`,
+`faifocode_team_remote_tests`, `faifocode_team_dialogs_tests` and `faifocode_settings_teams_page_tests`.
 They cover radio selection, keyboard access, the written answer, skipping a draft, submission
 and refusal. The page fixture changes Light, Dark and System modes across every interface
 zoom step. Set `FAIFOCODE_TEAM_PAGE_GRABS` to save Qt captures from

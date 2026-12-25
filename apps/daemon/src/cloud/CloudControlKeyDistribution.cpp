@@ -1,6 +1,7 @@
 #include "cloud/CloudControlClient.h"
 #include "storage/LocalJournal.h"
 #include <QJsonDocument>
+#include <algorithm>
 
 namespace faifocode::daemon {
 namespace {
@@ -19,7 +20,11 @@ QJsonArray CloudControlClient::sessionKeyEnvelopes(const QJsonArray& devices,
                                                    const bool requirePins, const qsizetype limit,
                                                    QJsonArray* trusted, QString* error,
                                                    QStringList* deliveries) {
-    const auto sessions = journal_->sessions();
+    auto sessions = journal_->sessions();
+    // A limited batch carries the conversations a phone lists first; archived ones follow.
+    std::stable_partition(sessions.begin(), sessions.end(), [](const StoredSession& session) {
+        return session.archivedAt.isEmpty();
+    });
     QJsonArray envelopes;
     QJsonArray eligible;
     QStringList listed;

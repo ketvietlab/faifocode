@@ -3,6 +3,8 @@
 
 #include "editor/EditorHover.h"
 #include "editor/SyntaxDefinition.h"
+#include "editor/SyntaxRoleAdapter.h"
+#include "ui/EmphasisWeight.h"
 #include "ui/Theme.h"
 
 #include <ILexer.h>
@@ -42,10 +44,10 @@ int scintillaColor(const QString& value) {
 }
 
 void applyStyle(ScintillaEditBase& editor, const int style, const QString& foreground,
-                const bool bold = false, const bool italic = false) {
+                const int weight = SC_WEIGHT_NORMAL, const bool italic = false) {
     editor.send(message(Scintilla::Message::StyleSetFore), static_cast<uptr_t>(style),
                 scintillaColor(foreground));
-    editor.send(message(Scintilla::Message::StyleSetBold), static_cast<uptr_t>(style), bold);
+    editor.send(message(Scintilla::Message::StyleSetWeight), static_cast<uptr_t>(style), weight);
     editor.send(message(Scintilla::Message::StyleSetItalic), static_cast<uptr_t>(style), italic);
 }
 
@@ -629,6 +631,7 @@ void EditorWidget::applyTheme(const ThemePalette& palette) {
     const int sizeHundredthPoints =
         qRound(editorSettings_.fontSizePixels * 72.0 * 100.0 / logicalDpiY());
 
+    emphasisWeight_ = emphasisWeight(QFont(editorSettings_.fontFamily));
     sends(message(Scintilla::Message::StyleSetFont), STYLE_DEFAULT, family.constData());
     send(message(Scintilla::Message::StyleSetSizeFractional), STYLE_DEFAULT, sizeHundredthPoints);
     send(message(Scintilla::Message::StyleSetFore), STYLE_DEFAULT,
@@ -651,10 +654,11 @@ void EditorWidget::applyTheme(const ThemePalette& palette) {
          scintillaColor(palette.panelSubtle));
     lineNumberDigits_ = 0;
     updateLineNumberMarginWidth();
-    applyStyle(*this, STYLE_BRACELIGHT, palette.accentText, true);
+    // Brace matching reads the kit tokens, not ThemePalette (#402).
+    applyStyle(*this, STYLE_BRACELIGHT, kitColor("accent-text", palette.dark));
     send(message(Scintilla::Message::StyleSetBack), STYLE_BRACELIGHT,
-         scintillaColor(palette.accentSubtle));
-    applyStyle(*this, STYLE_BRACEBAD, palette.danger, true);
+         scintillaColor(kitColor("accent-subtle", palette.dark)));
+    applyStyle(*this, STYLE_BRACEBAD, kitColor("danger", palette.dark));
 
     send(message(Scintilla::Message::SetSelFore), 1, scintillaColor(palette.textMain));
     send(message(Scintilla::Message::SetSelBack), 1, scintillaColor(palette.accentMuted));
@@ -2226,7 +2230,9 @@ void EditorWidget::applyLexerTheme(const ThemePalette& palette) {
     for (std::size_t style = 0; style < styles.size(); ++style) {
         const ketplus::syntax::TokenStyle& tokenStyle = styles[style];
         if (const QString* color = colorFor(tokenStyle.token)) {
-            applyStyle(*this, static_cast<int>(style), *color, tokenStyle.bold, tokenStyle.italic);
+            const bool emphasised = defaultThemeEmphasis(lexerName_.toStdString(), tokenStyle);
+            applyStyle(*this, static_cast<int>(style), *color,
+                       emphasised ? emphasisWeight_ : SC_WEIGHT_NORMAL, tokenStyle.italic);
         }
     }
 }

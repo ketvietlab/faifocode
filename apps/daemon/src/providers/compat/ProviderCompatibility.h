@@ -46,6 +46,8 @@ struct Policy final {
     QStringList tested;
     QString updateCommand;
     QString homebrewUpdateCommand;
+    // What a Windows terminal runs instead: PowerShell refuses the `.ps1` a bare name picks.
+    QString windowsUpdateCommand;
     // Ascending by `from`.
     QList<Dialect> dialects;
     // Bundled runtimes (Claude) have no version range, only capabilities.

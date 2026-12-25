@@ -204,6 +204,7 @@ set(FAIFOCODE_DAEMON_CORE_SOURCES
     src/providers/CopilotCatalog.cpp
     src/providers/CopilotCatalog.h
     src/providers/CursorAdapter.cpp
+    src/providers/CursorDiscovery.cpp
     src/providers/CursorModelCatalog.cpp
     src/providers/CursorModelConfig.cpp
     src/providers/CursorModelVariant.h
@@ -384,6 +385,8 @@ set(FAIFOCODE_DAEMON_CORE_SOURCES
     src/runtime/TeamPullRequests.cpp
     src/runtime/TeamGitHubChecks.cpp
     src/runtime/TeamPullRequests.h
+    src/runtime/TeamRepositoryOrigins.cpp
+    src/runtime/TeamRepositoryOrigins.h
     src/runtime/WorkspacePullRequests.cpp
     src/runtime/WorkspacePullRequests.h
     src/runtime/SessionHostTeamAgents.cpp

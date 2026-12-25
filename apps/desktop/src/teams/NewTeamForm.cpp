@@ -22,7 +22,6 @@
 #include "teams/TeamMenus.h"
 #include "teams/TeamPageParts.h"
 #include "teams/TeamReviewSettings.h"
-#include "teams/TeamTurnBudget.h"
 
 #include <QFileInfo>
 #include <QJsonArray>
@@ -43,7 +42,6 @@ using team_page::px;
 
 constexpr int kCardWidth = 900;
 constexpr int kGoalLines = 3;
-constexpr int kBudgetWidth = 72;
 constexpr int kRowGap = 12;
 // With this many developers or fewer, one reviewer keeps up.
 constexpr int kDevelopersPerReviewer = 3;
@@ -211,23 +209,26 @@ QWidget* NewTeamForm::settings() {
     describeMerges();
     grid->add(merges);
 
-    budget_ = team_budget::field(tr("Automatic turns"), nullptr);
-    budget_->setObjectName(QStringLiteral("teamTurnBudgetField"));
+    budget_ = new TeamTurnBudgetInput(tr("Automatic turns"));
+    budget_->field()->setObjectName(QStringLiteral("teamTurnBudgetField"));
     auto* budget = addField(turnBudget, new TeamField(tr("Automatic turns"), budget_, false));
-    budget->setControlWidth(kBudgetWidth);
-    budget->setHelp(tr("Then the team asks to continue."));
+    describeBudget();
     budget->setInfo(tr("About automatic turns"),
                     tr("Turns members start on their own before the team asks you to continue. "
                        "New teams start from Settings → Teams."));
-    team_budget::readGlobal(teams_, budget_, [field = QPointer<faifo::TextField>(budget_)](int v) {
-        // What the user typed meanwhile wins over the value read.
-        if (field && !field->isModified())
-            field->setText(QString::number(v));
+    team_budget::readGlobal(teams_, this, [this](const int value) {
+        // What the user chose meanwhile wins over the value read.
+        if (!budget_->isModified())
+            budget_->setBudget(value);
+        describeBudget();
     });
-    connect(budget_, &QLineEdit::textEdited, this, [this] {
+    const auto recheck = [this] {
         if (errors_.contains(turnBudget))
-            fields_.value(turnBudget)->setError(team_budget::error(budget_->text()));
-    });
+            setError(turnBudget, budget_->error());
+        describeBudget();
+    };
+    connect(budget_, &TeamTurnBudgetInput::edited, this, recheck);
+    connect(budget_, &TeamTurnBudgetInput::limitChosen, this, recheck);
     grid->add(budget);
 
     planning_ = new faifo::Checkbox(tr("Plan with the leader first"));
@@ -244,6 +245,14 @@ QWidget* NewTeamForm::settings() {
                             tr("Off: a separate conversation writes the acceptance criteria.")),
               2);
     return block;
+}
+
+faifo::TextField* NewTeamForm::budgetField() const { return budget_->field(); }
+
+void NewTeamForm::describeBudget() {
+    fields_.value(turnBudget)
+        ->setHelp(budget_->noLimit()->isChecked() ? tr("The team never pauses for its turns.")
+                                                  : tr("Then the team asks to continue."));
 }
 
 int NewTeamForm::memberCount() const { return members_->total(); }
@@ -328,6 +337,8 @@ void NewTeamForm::advise() {
 QJsonObject NewTeamForm::payload() const {
     QJsonObject developers = agents_.value(developer).json();
     developers.insert(QStringLiteral("count"), members_->developers());
+    int budget = team_budget::standard;
+    (void)budget_->error(&budget);
     QJsonObject result{{QStringLiteral("repository"), repository_},
                        {QStringLiteral("name"), name_->text().trimmed()},
                        {QStringLiteral("merge_policy"), merges_->currentIndex() == 1
@@ -339,7 +350,7 @@ QJsonObject NewTeamForm::payload() const {
                         permissions_->currentData().toString() == QStringLiteral("full")},
                        {QStringLiteral("leader_writes_requirements"), requirements_->isChecked()},
                        {QStringLiteral("planning"), planning_->isChecked()},
-                       {QStringLiteral("turn_budget"), budget_->text().trimmed().toInt()},
+                       {QStringLiteral("turn_budget"), budget},
                        {QStringLiteral("max_rounds"), review_->rounds()},
                        {QStringLiteral("review_place"), review_->place()},
                        {QStringLiteral("developer_fixes_minor"), review_->developerFixesMinor()},
@@ -379,6 +390,8 @@ void NewTeamForm::setError(const QString& key, const QString& message) {
         errors_.remove(key);
     else
         errors_.insert(key, message);
+    if (key == turnBudget)
+        budget_->setProblem(message);
     if (TeamField* field = fields_.value(key))
         field->setError(message);
     else if (key.isEmpty())
@@ -399,7 +412,7 @@ bool NewTeamForm::validate() {
         setError(name, tr("Name the team."));
     if (const QString problem = goalEditor_->problem(); !problem.isEmpty())
         setError(goal, problem);
-    if (const QString budget = team_budget::error(budget_->text()); !budget.isEmpty())
+    if (const QString budget = budget_->error(); !budget.isEmpty())
         setError(turnBudget, budget);
     const bool reviewers = members_->reviewers() > 0;
     for (const QString& role : {leader, developer, reviewer})

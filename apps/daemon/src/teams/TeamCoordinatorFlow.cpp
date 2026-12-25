@@ -118,7 +118,7 @@ void TeamCoordinator::wake(const Team& snapshot, const TeamMessage& sent) {
 }
 
 void TeamCoordinator::pauseIfBudgetUsed(Team& team, QList<Update>& updates) {
-    if (team.paused || team.automaticTurns < team.turnBudget)
+    if (team.paused || !team.turnBudgetUsed())
         return;
     // The budget is used up: pause once and ask (ADR 0114, open point 2).
     team.paused = true;

@@ -90,7 +90,18 @@ QString Policy::updateCommandFor(const QString& executable) const {
     const QString resolved = canonical.isEmpty() ? executable : canonical;
     const bool homebrew = resolved.contains(QStringLiteral("/Cellar/")) ||
                           resolved.contains(QStringLiteral("/Caskroom/"));
-    return homebrew && !homebrewUpdateCommand.isEmpty() ? homebrewUpdateCommand : updateCommand;
+    if (homebrew && !homebrewUpdateCommand.isEmpty())
+        return homebrewUpdateCommand;
+#if defined(Q_OS_WIN)
+    // A real program that the command names itself (agent.exe) keeps the plain command.
+    const QFileInfo program(executable);
+    const bool itself = program.suffix().compare(QLatin1String("exe"), Qt::CaseInsensitive) == 0 &&
+                        updateCommand.section(QLatin1Char(' '), 0, 0)
+                                .compare(program.completeBaseName(), Qt::CaseInsensitive) == 0;
+    if (!itself && !windowsUpdateCommand.isEmpty())
+        return windowsUpdateCommand;
+#endif
+    return updateCommand;
 }
 
 const Dialect* Policy::dialectFor(const Version& version) const {
@@ -143,6 +154,7 @@ Policy policyFrom(const QJsonObject& manifest, const QString& provider) {
     }
     result.updateCommand = entry.value(QStringLiteral("update")).toString();
     result.homebrewUpdateCommand = entry.value(QStringLiteral("update_homebrew")).toString();
+    result.windowsUpdateCommand = entry.value(QStringLiteral("update_windows")).toString();
     result.bundled = entry.value(QStringLiteral("bundled")).toBool();
     result.capabilities = sortedStrings(entry.value(QStringLiteral("capabilities")).toArray());
     for (const QJsonValue& value : entry.value(QStringLiteral("dialects")).toArray()) {

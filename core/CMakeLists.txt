@@ -65,6 +65,8 @@ add_library(faifocode_ui STATIC
     src/ui/TypeScale.h
     src/ui/BundledFonts.cpp
     src/ui/BundledFonts.h
+    src/ui/EmphasisWeight.cpp
+    src/ui/EmphasisWeight.h
     src/ui/BrandLockup.cpp
     src/ui/BrandLockup.h
     src/ui/AboutDialog.cpp
@@ -656,6 +658,8 @@ if(APPLE AND FAIFOCODE_CM_BUILD_APP AND FAIFOCODE_CM_BUILD_TERMINAL_APP)
     add_library(faifocode_terminal_app_ui STATIC
         src/terminal_app/LocationPace.cpp
         src/terminal_app/LocationPace.h
+        src/terminal_app/PaneActivity.cpp
+        src/terminal_app/PaneActivity.h
         src/terminal_app/SecureKeyboardEntry.cpp
         src/terminal_app/SecureKeyboardEntry.h
         src/terminal_app/TabLabel.cpp
@@ -667,6 +671,7 @@ if(APPLE AND FAIFOCODE_CM_BUILD_APP AND FAIFOCODE_CM_BUILD_TERMINAL_APP)
         src/terminal_app/TerminalApplication.cpp
         src/terminal_app/TerminalApplication.h
         src/terminal_app/TerminalMenus.cpp
+        src/terminal_app/TerminalTabClosing.cpp
         src/terminal_app/TerminalWindow.cpp
         src/terminal_app/TerminalWindow.h
         src/terminal_app/WorktreeMenu.cpp
@@ -860,6 +865,7 @@ if(FAIFOCODE_CM_BUILD_TESTS)
 
     add_executable(faifocode_scheme_rendering_tests tests/SchemeRenderingTest.cpp)
     target_link_libraries(faifocode_scheme_rendering_tests PRIVATE Qt6::Test faifocode_preview)
+    faifocode_cm_add_bundled_fonts(faifocode_scheme_rendering_tests faifocode_scheme_rendering_fonts)
     faifocode_enable_warnings(faifocode_scheme_rendering_tests)
     faifocode_cm_add_test(faifocode_scheme_rendering_tests faifocode_scheme_rendering_tests)
     set_tests_properties(faifocode_scheme_rendering_tests PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
@@ -884,6 +890,7 @@ if(FAIFOCODE_CM_BUILD_TESTS)
 
     add_executable(faifocode_scheme_consumer_tests tests/SchemeConsumerTest.cpp)
     target_link_libraries(faifocode_scheme_consumer_tests PRIVATE Qt6::Test faifocode_editor faifocode_terminal_ui)
+    faifocode_cm_add_bundled_fonts(faifocode_scheme_consumer_tests faifocode_scheme_consumer_fonts)
     faifocode_enable_warnings(faifocode_scheme_consumer_tests)
     faifocode_cm_add_test(faifocode_scheme_consumer_tests faifocode_scheme_consumer_tests)
     set_tests_properties(faifocode_scheme_consumer_tests PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
@@ -1250,6 +1257,24 @@ if(FAIFOCODE_CM_BUILD_TESTS)
         )
     endif()
 
+    add_executable(faifocode_terminal_bold_text_tests tests/TerminalBoldTextTest.cpp)
+    faifocode_cm_add_bundled_fonts(faifocode_terminal_bold_text_tests faifocode_bundled_fonts)
+    target_link_libraries(faifocode_terminal_bold_text_tests
+        PRIVATE Qt6::Test FaifoCodeCM::terminal_ui
+    )
+    faifocode_enable_warnings(faifocode_terminal_bold_text_tests)
+    faifocode_cm_add_test(faifocode_terminal_bold_text_tests faifocode_terminal_bold_text_tests)
+    if(WIN32)
+        # Only the real platform thickens and widens letters the way Windows users see them.
+        set_tests_properties(faifocode_terminal_bold_text_tests PROPERTIES
+            ENVIRONMENT "QT_QPA_PLATFORM=windows"
+        )
+    else()
+        set_tests_properties(faifocode_terminal_bold_text_tests PROPERTIES
+            ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
+        )
+    endif()
+
     # A blink repaints one cell, and what surrounds it must stay whole at any screen scale.
     add_executable(faifocode_terminal_cursor_blink_tests tests/TerminalCursorBlinkTest.cpp)
     target_link_libraries(faifocode_terminal_cursor_blink_tests
@@ -1328,6 +1353,17 @@ if(FAIFOCODE_CM_BUILD_TESTS)
         faifocode_cm_add_test(faifocode_terminal_pane_window_tests
             faifocode_terminal_pane_window_tests)
         set_tests_properties(faifocode_terminal_pane_window_tests PROPERTIES
+            ENVIRONMENT "QT_QPA_PLATFORM=offscreen;SHELL=/bin/sh"
+        )
+
+        add_executable(faifocode_terminal_tab_closing_tests tests/TerminalTabClosingTest.cpp)
+        target_link_libraries(faifocode_terminal_tab_closing_tests
+            PRIVATE Qt6::Test faifocode_terminal_app_ui
+        )
+        faifocode_enable_warnings(faifocode_terminal_tab_closing_tests)
+        faifocode_cm_add_test(faifocode_terminal_tab_closing_tests
+            faifocode_terminal_tab_closing_tests)
+        set_tests_properties(faifocode_terminal_tab_closing_tests PROPERTIES
             ENVIRONMENT "QT_QPA_PLATFORM=offscreen;SHELL=/bin/sh"
         )
 
@@ -1459,6 +1495,7 @@ if(FAIFOCODE_CM_BUILD_TESTS)
     target_link_libraries(faifocode_git_diff_view_tests
         PRIVATE Qt6::Test FaifoCodeCM::git_ui
     )
+    faifocode_cm_add_bundled_fonts(faifocode_git_diff_view_tests faifocode_git_diff_view_fonts)
     faifocode_enable_warnings(faifocode_git_diff_view_tests)
 
     faifocode_cm_add_test(faifocode_git_diff_view_tests faifocode_git_diff_view_tests)

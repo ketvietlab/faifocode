@@ -313,8 +313,12 @@ bool DaemonService::start() {
         if (configuration_.cursorExecutable.isEmpty())
             options.clis.append({QStringLiteral("cursor"),
                                  {},
-                                 [cursor = cursor_.get()] { return cursor->executable(); },
-                                 {QStringLiteral("update")}});
+                                 {},
+                                 {QStringLiteral("update")},
+                                 // `agent` may be Grok Build.
+                                 [cursor = cursor_.get()](auto done) {
+                                     cursor->resolveUpdatable(std::move(done));
+                                 }});
         if (configuration_.copilotExecutable.isEmpty())
             options.clis.append({QStringLiteral("copilot"), QStringLiteral("@github/copilot"),
                                  [copilot = copilot_.get()] { return copilot->executable(); }});

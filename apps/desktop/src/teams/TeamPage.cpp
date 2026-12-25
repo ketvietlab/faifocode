@@ -113,7 +113,12 @@ TeamPage::TeamPage(TeamDirectory* teams, const QString& teamId, const QString& r
     connect(teams_, &TeamDirectory::planningSupportChanged, this,
             [this] { rebuildSections({Section::Planning}); });
     // A command that fails as the machine goes away gives its controls back; they stay off.
-    connect(teams_->commands(), &TeamCommands::pendingChanged, this, [this] { applyReadOnly(); });
+    connect(teams_->commands(), &TeamCommands::pendingChanged, this, [this] {
+        applyReadOnly();
+        // Answers on their way for long are said where the decisions were.
+        if (teams_->answersWaitLong(teamId_))
+            followTeam();
+    });
     // Sizes follow the zoom and the task table's colours the theme.
     connect(&faifo::Appearance::instance(), &faifo::Appearance::themeChanged, this,
             [this] { rebuild(); });

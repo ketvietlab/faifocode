@@ -39,7 +39,7 @@ class ClaudeAdapter final : public ProviderAdapter {
     // the one found is missing or too old. Empty when it can.
     [[nodiscard]] static QString downloadRequirement();
     // Looks the sidecar up again now, after an update replaced it.
-    void rediscoverExecutable() { executable_.rediscoverNow(); }
+    void rediscoverExecutable() override { executable_.rediscoverNow(); }
     // The sidecar the running process started from (its index.mjs, or its executable); empty
     // when none runs. A dev build's agent updates never remove that copy while it runs.
     [[nodiscard]] QString runningSidecar() const;
