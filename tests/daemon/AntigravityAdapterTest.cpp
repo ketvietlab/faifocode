@@ -396,6 +396,26 @@ class AntigravityAdapterTest final : public QObject {
                      [&](const QJsonObject&, const QString& error) { failure += error; });
         QTRY_VERIFY((failure + errors(events)).contains("oldest version FaifoCode supports"));
         QCOMPARE(acpLaunches(log), 0);
+        // Time for a command started beside the refused turn to write its line.
+        QTest::qWait(500);
+        for (const auto& entry : logEntries(log))
+            QVERIFY(entry.value("argv").toArray() != QJsonArray({"usage", "--json"}));
+    }
+
+    void startsAcpWithPlainOutputAndSelfUpdateOff() {
+        QTemporaryDir dir;
+        const QString path = dir.filePath(fixtureName("agy")), log = dir.filePath("log");
+        QVERIFY(writeFakeAntigravity(path, log));
+        AntigravityAdapter adapter(path);
+        adapter.call("turn/start", params(), [](const QJsonObject&, const QString&) {});
+        QTRY_COMPARE(acpLaunches(log), 1);
+        for (const auto& entry : logEntries(log)) {
+            if (entry.value("argv").toArray() != QJsonArray({"acp"}))
+                continue;
+            QCOMPARE(entry.value("no_color").toString(), QStringLiteral("1"));
+            QCOMPARE(entry.value("term").toString(), QStringLiteral("dumb"));
+            QCOMPARE(entry.value("auto_update_off").toString(), QStringLiteral("true"));
+        }
     }
 
     void findsTheCliThroughTheEnvironment() {

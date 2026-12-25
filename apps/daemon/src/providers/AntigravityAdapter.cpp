@@ -41,7 +41,7 @@ void disableSelfUpdate(QProcessEnvironment& environment) {
     environment.insert(QStringLiteral("AGY_CLI_DISABLE_AUTO_UPDATE"), QStringLiteral("true"));
 }
 
-// For the CLI's one-shot commands, whose output FaifoCode parses.
+// For every `agy` process FaifoCode starts: it reads their output.
 QProcessEnvironment commandEnvironment() {
     QProcessEnvironment environment = QProcessEnvironment::systemEnvironment();
     environment.insert(QStringLiteral("NO_COLOR"), QStringLiteral("1"));
@@ -87,9 +87,7 @@ AntigravityAdapter::AntigravityAdapter(const QString& executable, QObject* paren
                 if (readsUsage_ && type == QStringLiteral("turn.completed"))
                     refreshUsage(sessionId);
             });
-    QProcessEnvironment environment = QProcessEnvironment::systemEnvironment();
-    disableSelfUpdate(environment);
-    process_->setProcessEnvironment(environment);
+    process_->setProcessEnvironment(commandEnvironment());
     versionProbe_ = new compat::ProviderVersionProbe(
         compat::policy(QStringLiteral("antigravity")),
         [](const QString& executable) {
@@ -250,8 +248,14 @@ void AntigravityAdapter::configurationCatalog(Callback done) {
 
 void AntigravityAdapter::call(const QString& method, const QJsonObject& params, Callback done,
                               DispatchGuard beforeDispatch) {
-    if (method == QStringLiteral("turn/start") && readsUsage_ && isAvailable())
-        refreshUsage(params.value(QStringLiteral("sessionId")).toString());
+    if (method == QStringLiteral("turn/start") && readsUsage_ && isAvailable()) {
+        // A release below the minimum is not started, for its limits either.
+        const QString sessionId = params.value(QStringLiteral("sessionId")).toString();
+        versionProbe_->check(executable(), [this, sessionId](const compat::Runtime& runtime) {
+            if (!runtime.blocksLaunch())
+                refreshUsage(sessionId);
+        });
+    }
     if (routeIsolatedCall(method, params, done, beforeDispatch))
         return;
     if (method == QStringLiteral("model/list")) {

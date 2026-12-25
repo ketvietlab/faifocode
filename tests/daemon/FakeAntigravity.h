@@ -25,7 +25,8 @@ mode = %2
 pending = None
 with open(log_path, 'a') as output:
     output.write(json.dumps({'pid':os.getpid(),'argv':sys.argv[1:],
-        'auto_update_off':os.environ.get('AGY_CLI_DISABLE_AUTO_UPDATE')}) + '\n')
+        'auto_update_off':os.environ.get('AGY_CLI_DISABLE_AUTO_UPDATE'),
+        'no_color':os.environ.get('NO_COLOR'),'term':os.environ.get('TERM')}) + '\n')
 
 if sys.argv[1:] == ['--version']:
     print(mode.split(':', 1)[1] if mode.startswith('version:') else '1.6.4')
