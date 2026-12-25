@@ -120,6 +120,12 @@ class RetiredProviderTest final : public QObject {
         QCOMPARE(engine.turn(id, {}), refused);
         QCOMPARE(engine.turn(id, "cursor"), refused);
         QCOMPARE(engine.command("session.steer", {{"prompt", "and this"}}, id), refused);
+        // The relay answers a steer through the deferred path, with the same words.
+        QJsonObject relayed;
+        engine.fixture.host->handleCommandDeferred(
+            request("session.steer", {{"prompt", "and this"}}, id, 1), "cloud-control-v2",
+            [&relayed](const QJsonObject& result) { relayed = result; });
+        QTRY_COMPARE(relayed, refused);
         QCOMPARE(engine.command("session.compact", {}, id), refused);
         QCOMPARE(engine.command("session.configuration.apply",
                                 {{"expected_revision", 0}, {"model", "gpt-5"}}, id),

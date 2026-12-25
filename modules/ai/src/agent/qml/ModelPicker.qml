@@ -78,6 +78,11 @@ Basic.Popup {
         return model.provider === "grok" && !model.hidden
             && model.permissions && model.permissions.length > 0
     })
+    // An older FaifoEngine lists its agents without Grok Build: installing it would not help.
+    readonly property bool engineLacksGrok: {
+        const listed = (agentHost.providerRuntime || {}).providers || {}
+        return Object.keys(listed).length > 0 && !("grok" in listed)
+    }
     readonly property string grokInstallCommand: (Qt.platform.os === "windows" ? "npm.cmd" : "npm")
         + " install -g @xai-official/grok@1.0.116"
     // Some agents' permission modes come from their daemon adapters only.
@@ -309,6 +314,7 @@ Basic.Popup {
             copilotInstallCommand: picker.copilotInstallCommand
             antigravityInstallCommand: picker.antigravityInstallCommand
             grokInstallCommand: picker.grokInstallCommand
+            engineLacksGrok: picker.engineLacksGrok
             setupProviders: Object.keys(picker.setups)
             onProviderChosen: (provider) => {
                 picker.selectedProviderTab = provider
@@ -361,6 +367,7 @@ Basic.Popup {
                   : picker.selectedProviderTab === "grok"
                     ? (picker.hasGrokModels
                        ? "Grok Build lists the models of your account. It cannot review without Full access."
+                       : picker.engineLacksGrok ? "Update FaifoEngine to use Grok Build."
                        : "Install Grok Build: " + picker.grokInstallCommand)
                   : picker.hasCopilotModels
                     ? "Codex is ready. GitHub Copilot is available."

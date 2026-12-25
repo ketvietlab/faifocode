@@ -71,6 +71,7 @@ class AgentWorkspaceViewTest final : public QObject {
     void capacityErrorOffersAnotherModel();
     void silentProviderReadsAsTheMocksError();
     void providerSetupHoldsTheMessageUntilTheProviderWorks();
+    void aRetiredProviderKeepsTheMessageAndIsNoChoice();
     void aHeldMessageGoesWithItsDraft();
     void providerSetupClosesTheTurnTheProviderEnded();
     void claudeSignOutGuidesWithoutHoldingTheMessage();

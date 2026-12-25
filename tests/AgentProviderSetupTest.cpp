@@ -7,9 +7,11 @@
 #include "agent/ProviderSetupGuide.h"
 
 #include "FaifoAppearance.h"
+#include "RetiredProviders.h"
 
 #include <QJsonArray>
 #include <QQuickView>
+#include <QScopeGuard>
 #include <QSignalSpy>
 #include <QtTest>
 
@@ -122,6 +124,46 @@ void AgentWorkspaceViewTest::providerSetupHoldsTheMessageUntilTheProviderWorks()
     QTRY_COMPARE(sent.count(), 1);
     QCOMPARE(sent.first().first().toString(), QStringLiteral("Fix the flaky test"));
     QCOMPARE(sent.first().at(1).toMap().value("provider").toString(), QStringLiteral("cursor"));
+}
+
+void AgentWorkspaceViewTest::aRetiredProviderKeepsTheMessageAndIsNoChoice() {
+    // The rest of this suite offers Cursor; this test is the shipped record.
+    const QStringList offered = std::exchange(faifocode::retired_providers::list(), {"cursor"});
+    const auto restore =
+        qScopeGuard([&offered] { faifocode::retired_providers::list() = offered; });
+    for (const QVariant& choice : faifocode::AgentWorkspaceView::providerChoices())
+        QVERIFY(choice.toMap().value("id").toString() != "cursor");
+
+    faifocode::AgentWorkspaceView view;
+    view.applyTheme(testPalette());
+    view.setAgentAvailable(true);
+    view.resize(1200, 900);
+    view.show();
+    QVERIFY(QTest::qWaitForWindowExposed(view.quickView()));
+    auto* root = view.quickView()->rootObject();
+    QVERIFY(!shownItem(root, "composerRetiredProvider"));
+    selectProvider(root, "cursor");
+    QTRY_VERIFY(shownItem(root, "composerRetiredProvider"));
+    QCOMPARE(shownItem(root, "composerRetiredProvider")->property("message").toString(),
+             faifocode::retired_providers::message("cursor", true));
+    if (const auto capture = qEnvironmentVariable("FAIFOCODE_SETUP_CAPTURE_DIR");
+        !capture.isEmpty()) {
+        QTest::qWait(100);
+        QVERIFY(view.quickView()->grabWindow().save(capture + "/composer-cursor-retired.png"));
+    }
+
+    QSignalSpy sent(&view, &faifocode::AgentWorkspaceView::configuredPromptSubmitted);
+    auto* prompt = root->findChild<QQuickItem*>("agentPrompt");
+    prompt->setProperty("text", QStringLiteral("Fix the flaky test"));
+    QVERIFY(QMetaObject::invokeMethod(root, "submitCurrentPrompt"));
+    QCOMPARE(sent.count(), 0);
+    QCOMPARE(prompt->property("text").toString(), QStringLiteral("Fix the flaky test"));
+
+    // Another agent takes the conversation and the draft.
+    selectProvider(root, "codex");
+    QTRY_VERIFY(!shownItem(root, "composerRetiredProvider"));
+    QVERIFY(QMetaObject::invokeMethod(root, "submitCurrentPrompt"));
+    QTRY_COMPARE(sent.count(), 1);
 }
 
 void AgentWorkspaceViewTest::aHeldMessageGoesWithItsDraft() {

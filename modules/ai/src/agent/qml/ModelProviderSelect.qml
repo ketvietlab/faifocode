@@ -20,6 +20,7 @@ FaifoFieldRow {
     property string copilotInstallCommand
     property string antigravityInstallCommand
     property string grokInstallCommand
+    property bool engineLacksGrok: false
     // Providers with a setup guide (ADR 0110): they can be chosen, so the picker's banner shows.
     property var setupProviders: []
     signal providerChosen(string provider)
@@ -38,7 +39,8 @@ FaifoFieldRow {
             : entry.id === "cursor" ? "Install Cursor CLI: " + cursorInstallCommand
             : entry.id === "copilot" ? "Install GitHub Copilot CLI: " + copilotInstallCommand
             : entry.id === "antigravity" ? "Install Google Antigravity CLI: " + antigravityInstallCommand
-            : entry.id === "grok" ? "Install Grok Build: " + grokInstallCommand
+            : entry.id === "grok" ? (engineLacksGrok ? "Update FaifoEngine to use Grok Build"
+                                                 : "Install Grok Build: " + grokInstallCommand)
             : "Not supported yet"
         return {id: entry.id, label: entry.label, enabled: supported && !lockedOut, reason: reason}
     })
