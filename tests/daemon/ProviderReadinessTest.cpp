@@ -83,6 +83,20 @@ class ProviderReadinessTest final : public QObject {
 #endif
     }
 
+    // Only Claude's key lives in FaifoCode, and only a macOS engine can store it.
+    void claudeSaysWhenTheEngineCannotStoreAnApiKey() {
+        ProviderReadiness readiness;
+        const QJsonObject claude =
+            readiness.compose(runtime("claude", compat::SupportStatus::Bundled), {}, 100);
+#if defined(Q_OS_MACOS)
+        QVERIFY(!claude.contains(QStringLiteral("api_key_storage")));
+#else
+        QCOMPARE(claude.value(QStringLiteral("api_key_storage")), QJsonValue(false));
+#endif
+        QVERIFY(!readiness.compose(runtime("codex", compat::SupportStatus::Supported), {}, 100)
+                     .contains(QStringLiteral("api_key_storage")));
+    }
+
     // The command names what the terminal has to run for the CLI that was found.
     void signInCommandsFollowTheInstalledProgram() {
         const auto login = [](const char* provider, const QString& executable) {

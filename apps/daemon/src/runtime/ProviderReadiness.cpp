@@ -1,6 +1,7 @@
 #include "runtime/ProviderReadiness.h"
 
 #include "providers/AntigravityAdapter.h"
+#include "providers/ClaudeCredentials.h"
 #include "providers/CursorAdapter.h"
 #if defined(Q_OS_WIN)
 #include "ToolLocations.h"
@@ -232,6 +233,8 @@ QJsonObject ProviderReadiness::commands(const compat::Runtime& runtime) {
         insert("install_command", QStringLiteral("curl -fsSL https://claude.ai/install.sh | bash"));
 #endif
         insert("login_command", QStringLiteral("claude"));
+        if (!ClaudeCredentials::keychainStoresKeys())
+            json.insert(QStringLiteral("api_key_storage"), false);
     } else if (runtime.provider == QLatin1String(copilot)) {
         // WinGet installs a program the guide's own `copilot login` runs; only an npm install
         // needs another name on Windows.
