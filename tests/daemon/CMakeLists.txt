@@ -483,6 +483,10 @@ if(WIN32)
     add_dependencies(faifocode_agent_mcp_pipe_tests faifoengine)
     target_compile_definitions(faifocode_agent_mcp_pipe_tests PRIVATE
         FAIFOENGINE_TEST_EXECUTABLE="$<TARGET_FILE:faifoengine>")
+    faifocode_add_daemon_test(faifocode_engine_error_mode_tests EngineErrorModeTest.cpp)
+    add_dependencies(faifocode_engine_error_mode_tests faifoengine)
+    target_compile_definitions(faifocode_engine_error_mode_tests PRIVATE
+        FAIFOENGINE_TEST_EXECUTABLE="$<TARGET_FILE:faifoengine>")
 endif()
 if(NOT WIN32)
     # The containment probe's bounded wait for an emptied boundary; no cgroup needed.

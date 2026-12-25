@@ -52,8 +52,8 @@ CodexAdapter::CodexAdapter(const QString& executable, QObject* parent)
           [](const QString& executable) {
               const ScriptLaunch launch =
                   scriptLaunchForHost(executable, {QStringLiteral("--version")});
-              return compat::ProviderVersionProbe::Invocation{launch.program, launch.arguments,
-                                                              launch.nativeArguments};
+              return compat::ProviderVersionProbe::Invocation{
+                  launch.program, launch.arguments, launch.nativeArguments, nullptr, launch.error};
           },
           this)) {
     attachProcessTree(process_);
