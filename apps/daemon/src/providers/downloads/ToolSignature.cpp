@@ -10,10 +10,16 @@
 
 #include <vector>
 
-#include <softpub.h>
-#include <wincrypt.h>
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+// windows.h comes first: the headers below use its types without including it.
+// clang-format off
 #include <windows.h>
+#include <wincrypt.h>
 #include <wintrust.h>
+#include <softpub.h>
+// clang-format on
 #endif
 
 namespace faifocode::daemon::downloads {
