@@ -74,6 +74,7 @@ const isInside = (file, directory) => file === directory || file.startsWith(dire
 
 // Windows lets a folder be moved while a program runs from it, but not that program be written to.
 function hasLockedFile(directory) {
+  if (!fs.statSync(directory).isDirectory()) return false; // A file in its place is just replaced.
   for (const entry of fs.readdirSync(directory, { recursive: true, withFileTypes: true })) {
     if (!entry.isFile()) continue;
     try {

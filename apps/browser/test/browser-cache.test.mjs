@@ -10,7 +10,7 @@ import path from "node:path";
 import test from "node:test";
 import { promisify } from "node:util";
 import { crc32 } from "node:zlib";
-import { inspectBrowser, installBrowser, pinnedPlatform } from "../src/browser-cache.mjs";
+import { inspectBrowser, installBrowser, isInUse, pinnedPlatform } from "../src/browser-cache.mjs";
 import { runInstaller } from "../src/engine.mjs";
 import { hashTree } from "../src/file-tree.mjs";
 
@@ -172,6 +172,23 @@ test("a changed cache is refused in spite of its marker, and replaced", async (t
   assert.equal(inspectBrowser(directory, build), "ready");
   assert.equal(requests(server), 2);
   assert.ok(fs.existsSync(path.join(outside, "resources.pak")), "what a link points to is left alone");
+});
+
+test("a file in place of the browser folder is replaced, on Windows too", async (t) => {
+  const { directory, build, install } = await setup(t);
+  await install();
+  fs.rmSync(directory, { recursive: true });
+  fs.writeFileSync(directory, "not a folder");
+  // The Windows check for a running browser reads the folder, so take that path everywhere.
+  const platform = Object.getOwnPropertyDescriptor(process, "platform");
+  Object.defineProperty(process, "platform", { ...platform, value: "win32" });
+  try {
+    assert.equal(await isInUse(directory), false);
+  } finally {
+    Object.defineProperty(process, "platform", platform);
+  }
+  await install();
+  assert.equal(inspectBrowser(directory, build), "ready");
 });
 
 test("a tree with a link that leaves it cannot be pinned", { skip: windows }, async (t) => {

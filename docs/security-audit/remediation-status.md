@@ -59,16 +59,6 @@ They do not cover the reported path.
 Missing: the override on automatic queries in `GitService`, a review of the other
 helper surfaces the report names, and a marker test through `GitService`.
 
-### PS-04
-
-Each supported download has a pinned size and SHA-256, checked before it is unpacked,
-and a pinned hash of its files, checked before every use of the cache. Offline tests
-cover substituted archives and changed caches.
-
-Remaining limits: Google publishes no SHA-256 for these archives, so the pins are
-trusted from review onwards. A program of the same user can change a file between the
-check and the start.
-
 ### PS-05
 
 #710 merged on 2026-12-07. It adds inventories of final package contents, a review
@@ -92,19 +82,6 @@ Missing: the texts of standard licenses that Qt's notices only name, a review of
 Chromium list, source and relink materials, a passing review gate on a fresh package for each
 platform, a run of the SBOM on a Windows package, and a licensing review.
 
-### PS-06
-
-The only launch path sets `chromiumSandbox: true` and takes no options from callers. A
-refused sandbox is an error, not a reason to start without one. A test reads the
-arguments that Playwright generates, and another the sandbox of a running browser.
-
-Checked with a running browser: macOS 27.3.1 (Chrome 159, Chrome for Testing 153),
-Ubuntu 24.04.5 (Chrome 158, Edge 158, Chrome for Testing 153) and Windows 10 build 19045
-(Chrome 159, Edge 159, Chrome for Testing 153). Edge on macOS is not checked.
-
-Remaining limit: Ubuntu 24.04 and later refuse the sandbox to the downloaded browser;
-see [the browser's README](../../apps/browser/README.md#sandbox).
-
 ## Fixed findings: remaining limits
 
 - **PS-01**: the desktop asks before each renderer launch and
@@ -127,6 +104,24 @@ see [the browser's README](../../apps/browser/README.md#sandbox).
   [Windows notes](../daemon-architecture.md#windows-daemon-in-progress). This check
   found no record in the docs of testing access prompts after a signed upgrade,
   headless Linux with a real Secret Service, or recovery from a conflicting backup.
+- **PS-04**: Each supported download has a pinned size and SHA-256, checked before it is
+  unpacked, and a pinned hash of its files, checked before every use of the cache.
+  Offline tests cover substituted archives and changed caches.
+
+  Remaining limits: Google publishes no SHA-256 for these archives, so the pins are
+  trusted from review onwards. A program of the same user can change a file between the
+  check and the start.
+- **PS-06**: The only launch path sets `chromiumSandbox: true` and takes no options from
+  callers. A refused sandbox is an error, not a reason to start without one. A test
+  reads the arguments that Playwright generates, and another the sandbox of a running
+  browser.
+
+  Checked with a running browser: macOS 27.3.1 (Chrome 159, Chrome for Testing 153),
+  Ubuntu 24.04.5 (Chrome 158, Edge 158, Chrome for Testing 153) and Windows 10 build
+  19045 (Chrome 159, Edge 159, Chrome for Testing 153). Edge on macOS is not checked.
+
+  Remaining limit: Ubuntu 24.04 and later refuse the sandbox to the downloaded browser;
+  see [the browser's README](../../apps/browser/README.md#sandbox).
 
 ## Release and disclosure
 
