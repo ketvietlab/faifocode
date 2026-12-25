@@ -534,8 +534,11 @@ class ManagedTaskIpcTest final : public QObject {
             } else if (scenario == "github-offline") {
                 QCOMPARE(reply.value("delivery"), "background");
                 QTRY_COMPARE_WITH_TIMEOUT(ledger.runtimeTask(id).value("state"), "failed", 20000);
-                QCOMPARE(ledger.runtimeTask(id).value("completion").toObject().value("status"),
-                         "pending");
+                // The start reply did not take the result. The outbox may have it already.
+                const auto completion = ledger.runtimeTask(id).value("completion").toObject();
+                QVERIFY(completion.value("status") == "pending" ||
+                        completion.value("status") == "delivered");
+                QVERIFY(completion.value("reason") != "inline_start_reply");
             } else if (deliverGithub) {
                 QCOMPARE(reply.value("delivery"), "background");
                 QCOMPARE(initial.value("state"), "running");
@@ -571,11 +574,15 @@ class ManagedTaskIpcTest final : public QObject {
             QCOMPARE(replay.value("task").toObject().value("completion_event_id"),
                      terminal.value("completion_event_id"));
             QCOMPARE(tasks().size(), 1);
-            if (deliverGithub) {
-                QCOMPARE(details.value("outcome"), appFailure ? "failure" : "success");
+            const bool offline = scenario == "github-offline";
+            if (deliverGithub || offline) {
+                if (deliverGithub)
+                    QCOMPARE(details.value("outcome"), appFailure ? "failure" : "success");
+                // A lost connection is a failure, so resume_on_failure wakes the owner too.
+                const bool wakes = policy == "resume" || offline;
                 host.sessions_["owner"].stored.state = "ready";
                 const auto eventId = terminal.value("completion_event_id");
-                if (policy == "resume") {
+                if (wakes) {
                     QTRY_COMPARE_WITH_TIMEOUT(
                         ledger.runtimeTask(id).value("completion").toObject().value("status"),
                         "delivered", 12000);
@@ -592,12 +599,12 @@ class ManagedTaskIpcTest final : public QObject {
                     }
                     return turns;
                 };
-                if (policy == "resume") {
+                if (wakes) {
                     // The outbox is delivered before the accepted wake starts the provider.
                     QTRY_COMPARE_WITH_TIMEOUT(providerTurns(), 1, 12000);
                     QTRY_COMPARE(host.sessions_.value("owner").stored.state, "ready");
                 }
-                QCOMPARE(providerTurns(), policy == "resume" ? 1 : 0);
+                QCOMPARE(providerTurns(), wakes ? 1 : 0);
                 int notifications = 0;
                 for (const auto& value : journal.eventsAfter("owner", 1, 0)) {
                     const auto payload = value.toObject().value("payload").toObject();
@@ -606,6 +613,14 @@ class ManagedTaskIpcTest final : public QObject {
                 }
                 if (policy == "notify")
                     QCOMPARE(notifications, 1);
+                if (offline) {
+                    int wakeEvents = 0;
+                    for (const auto& event : journal.eventsAfter("owner", 1, 0)) {
+                        wakeEvents += event.toObject().value("payload").toObject().value(
+                                          "background_task_event_id") == eventId;
+                    }
+                    QCOMPARE(wakeEvents, 1);
+                }
             }
             return;
         }
@@ -668,6 +683,8 @@ class ManagedTaskIpcTest final : public QObject {
             const auto completion = ledger.runtimeTask(id).value("completion").toObject();
             QVERIFY(completion.value("reason") != "inline_start_reply");
             if (scenario == "leader-stop") {
+                // The test answers the job's permission itself, so its approval stays open and
+                // holds the completion: it cannot be delivered before this check.
                 QCOMPARE(completion.value("status"), "pending");
                 QVERIFY(completion.value("reason") != "user_stopped");
             }

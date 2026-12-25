@@ -48,6 +48,33 @@ QString errors(const QSignalSpy& events) {
             text += event[2].toJsonObject()["message"].toString();
     return text;
 }
+compat::Runtime runtimeOf(AntigravityAdapter& adapter) {
+    compat::Runtime answer;
+    bool settled = false;
+    adapter.runtimeStatus([&](const compat::Runtime& runtime) {
+        answer = runtime;
+        settled = true;
+    });
+    if (!QTest::qWaitFor([&] { return settled; }, 10000))
+        qWarning("runtimeStatus did not settle");
+    return answer;
+}
+// The CLI's own updater replaced it on disk. The probe notices a changed file; on Windows the
+// fixture's executable is a launcher that stays the same, so its time is moved too.
+bool replaceCli(const QString& path, const QString& log, const QString& version) {
+    if (!writeFakeAntigravity(path, log, QStringLiteral("version:") + version))
+        return false;
+    QFile executable(path);
+    return executable.open(QIODevice::ReadWrite) &&
+           executable.setFileTime(QDateTime::currentDateTimeUtc().addSecs(60),
+                                  QFileDevice::FileModificationTime);
+}
+int acpLaunches(const QString& log) {
+    const auto entries = logEntries(log);
+    return int(std::count_if(entries.cbegin(), entries.cend(), [](const QJsonObject& entry) {
+        return entry.value("argv").toArray() == QJsonArray({"acp"});
+    }));
+}
 bool completed(const QSignalSpy& events) {
     for (const auto& event : events)
         if (event[1].toString() == "turn.completed")
@@ -156,6 +183,9 @@ class AntigravityAdapterTest final : public QObject {
         QVERIFY2(text.contains("hello world"), qPrintable(text));
         const auto launches = logEntries(log);
         QVERIFY(!launches.isEmpty());
+        for (const auto& entry : launches)
+            if (entry.contains("argv"))
+                QCOMPARE(entry.value("auto_update_off").toString(), QStringLiteral("true"));
         QVERIFY(std::any_of(launches.cbegin(), launches.cend(), [](const QJsonObject& launch) {
             return launch.value("argv").toArray() == QJsonArray({"acp"});
         }));
@@ -302,6 +332,70 @@ class AntigravityAdapterTest final : public QObject {
         QCOMPARE(reviewer::unsupportedMessage("antigravity"),
                  QStringLiteral("Antigravity can review only with Full access."));
         QVERIFY(!reviewer::supported("copilot", "full"));
+    }
+
+    void reportsWhereTheInstalledVersionStands_data() {
+        QTest::addColumn<QString>("version");
+        QTest::addColumn<QString>("status");
+        QTest::addColumn<QString>("againstTested");
+        QTest::addColumn<QString>("update");
+        QTest::newRow("too old") << "1.5.29" << "outdated" << "older" << "agy update";
+        QTest::newRow("older") << "1.5.30" << "supported" << "older" << "agy update";
+        QTest::newRow("tested") << "1.6.4" << "supported" << "same" << "agy update";
+        // `agy update` only goes forward, so a newer release is offered no command.
+        QTest::newRow("newer") << "1.6.5" << "newer" << "newer" << "";
+    }
+
+    void reportsWhereTheInstalledVersionStands() {
+        QFETCH(QString, version);
+        QTemporaryDir dir;
+        const QString path = dir.filePath(fixtureName("agy")), log = dir.filePath("log");
+        QVERIFY(writeFakeAntigravity(path, log, "version:" + version));
+        AntigravityAdapter adapter(path);
+        const compat::Runtime runtime = runtimeOf(adapter);
+        QCOMPARE(runtime.version, version);
+        QTEST(compat::statusName(runtime.status), "status");
+        QTEST(runtime.againstTested, "againstTested");
+        QTEST(runtime.updateCommand, "update");
+        QCOMPARE(runtime.newestTested, QStringLiteral("1.6.4"));
+        QCOMPARE(runtime.message.isEmpty(), runtime.status == compat::SupportStatus::Supported);
+        for (const auto& entry : logEntries(log))
+            QCOMPARE(entry.value("auto_update_off").toString(), QStringLiteral("true"));
+    }
+
+    void reportsAMissingCli() {
+        QTemporaryDir dir;
+        AntigravityAdapter adapter(dir.filePath("not-installed"));
+        const compat::Runtime runtime = runtimeOf(adapter);
+        QCOMPARE(runtime.status, compat::SupportStatus::Missing);
+        QCOMPARE(runtime.newestTested, QStringLiteral("1.6.4"));
+        QVERIFY(runtime.message.contains("latest release"));
+    }
+
+    void followsAnUpgradeBehindItsBack() {
+        QTemporaryDir dir;
+        const QString path = dir.filePath(fixtureName("agy")), log = dir.filePath("log");
+        QVERIFY(writeFakeAntigravity(path, log));
+        AntigravityAdapter adapter(path);
+        QCOMPARE(runtimeOf(adapter).status, compat::SupportStatus::Supported);
+        QVERIFY(replaceCli(path, log, "1.7.0"));
+        const compat::Runtime runtime = runtimeOf(adapter);
+        QCOMPARE(runtime.status, compat::SupportStatus::Newer);
+        QVERIFY2(runtime.message.contains("1.7.0") && runtime.message.contains("1.6.4"),
+                 qPrintable(runtime.message));
+    }
+
+    void doesNotStartAReleaseBelowTheMinimum() {
+        QTemporaryDir dir;
+        const QString path = dir.filePath(fixtureName("agy")), log = dir.filePath("log");
+        QVERIFY(writeFakeAntigravity(path, log, "version:1.5.29"));
+        AntigravityAdapter adapter(path);
+        QSignalSpy events(&adapter, &ProviderAdapter::canonicalEvent);
+        QString failure;
+        adapter.call("turn/start", params(),
+                     [&](const QJsonObject&, const QString& error) { failure += error; });
+        QTRY_VERIFY((failure + errors(events)).contains("oldest version FaifoCode supports"));
+        QCOMPARE(acpLaunches(log), 0);
     }
 
     void findsTheCliThroughTheEnvironment() {

@@ -3,6 +3,7 @@
 #include "cloud/WorktreeRepositories.h"
 
 #include <QHash>
+#include <QMutexLocker>
 
 namespace faifocode::daemon {
 namespace {
@@ -22,8 +23,12 @@ template <typename Mutex> std::shared_ptr<Mutex> repositoryMutex(const QString& 
 
 } // namespace
 
-WorktreeAddition::WorktreeAddition(const QString& checkout)
-    : repository_(repositoryMutex<QMutex>(checkout)), held_(repository_.get()) {}
+WorktreeAddition::WorktreeAddition(const QString& checkout, const QDeadlineTimer giveUp)
+    : repository_(repositoryMutex<QMutex>(checkout)), held_(*repository_, std::defer_lock) {
+    // -1, for a deadline that is forever, waits without a limit.
+    if (repository_->tryLock(int(giveUp.remainingTime())))
+        held_ = std::unique_lock(*repository_, std::adopt_lock);
+}
 
 RepositoryWrite::RepositoryWrite(const QString& checkout)
     : repository_(repositoryMutex<QRecursiveMutex>(checkout)) {

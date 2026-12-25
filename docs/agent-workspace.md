@@ -392,8 +392,14 @@ current-window value.
   checks the daemon `--antigravity <path>` option, then
   `FAIFOCODE_ANTIGRAVITY_CLI`, then `PATH`, then `~/.local/bin/agy` (where the
   official installer puts it), Homebrew and `/usr/local/bin`. Missing CLI shows
-  `curl -fsSL https://antigravity.google/cli/install.sh | bash`. Sign in with
-  `agy login` on the machine running the daemon. Sign-in, entitlements and quota
+  `curl -fsSL https://antigravity.google/cli/install.sh | bash`
+  (`irm https://antigravity.google/cli/install.ps1 | iex` on Windows). Google's installer
+  takes no version, so it installs the latest release, which may be newer than the tested one,
+  and it leaves an existing `agy` as it is. `agy update` also takes no version. The daemon
+  reads `agy --version` (ADR 0015): a release below the minimum is not started, and one newer
+  than the tested release runs with a notice and no update command. The `agy` processes
+  FaifoCode starts get `AGY_CLI_DISABLE_AUTO_UPDATE=true`; the user's own runs still update
+  themselves. Sign in with `agy login` on the machine running the daemon. Sign-in, entitlements and quota
   stay with the CLI: FaifoCode never reads its credential files or calls ACP
   `authenticate`. A sign-in failure ends the turn with `agy login` guidance;
   quota and rate limits become "Google Antigravity usage limit reached"
@@ -1629,7 +1635,8 @@ Changes apply to new queries. If Claude still owns background tasks, finish or s
 those tasks before starting a turn with the changed configuration. Removing a key
 returns new queries to existing runtime authentication; it does not stop active work.
 An old daemon shows an update-required message instead of forwarding credentials to
-another provider. Non-macOS hosts retain inherited runtime authentication.
+another provider. Non-macOS hosts retain inherited runtime authentication, and their
+sign-in guide does not offer to add a key.
 
 The optional query budget and latest-query cost are estimates, not a hard account
 spend cap or bill. Consult Anthropic Console for actual usage. See

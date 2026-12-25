@@ -19,6 +19,7 @@
 #endif
 
 #include <algorithm>
+#include <functional>
 #include <memory>
 #include <optional>
 
@@ -310,6 +311,46 @@ class OwnerGitActionsTest final : public QObject {
         QCOMPARE(gitOutput(root_, {"diff", "--cached", "--name-status"}),
                  QByteArray("D\ttracked.txt"));
 #endif
+    }
+
+    // The window has reported a failure by then, so the original has to stay.
+    void aNewFileStaysWhenItsCopyToTheTrashTakesTooLong() {
+        const auto home = base_ + "/slow-data";
+        const auto file = root_ + "/large.bin";
+        QVERIFY(writeFile(file, "only copy\n"));
+        const QJsonObject change{{"path", root_},
+                                 {"file", "large.bin"},
+                                 {"revision", shownRevisions(root_).value("large.bin")}};
+        const auto copy = [&home](const QString& path, const std::function<bool()>& mayRemove) {
+#ifdef Q_OS_LINUX
+            return copyFileToTrash(path, home, mayRemove);
+#else
+            Q_UNUSED(home)
+            return mayRemove() && QFile::remove(path);
+#endif
+        };
+        const QDeadlineTimer answerBy(ownerWorkspaceGitChangeMs + 3'000);
+        bool copied = false;
+        const auto late = discardOwnerWorkspaceChange(
+            {root_}, change, answerBy,
+            [&](const QString& path, const std::function<bool()>& mayRemove) {
+                return copy(path, [&] {
+                    // As long as a large file takes.
+                    copied = true;
+                    QTest::qSleep(int(answerBy.remainingTime()) + 100);
+                    return mayRemove();
+                });
+            });
+        QVERIFY2(copied, qPrintable(code(late)));
+        QCOMPARE(code(late), QString("git_expired"));
+        QCOMPARE(contents(file), QByteArray("only copy\n"));
+        QVERIFY(QDir(home + "/Trash/files").entryList(QDir::Files).isEmpty());
+        QVERIFY(QDir(home + "/Trash/info").entryList(QDir::Files).isEmpty());
+
+        const auto inTime =
+            discardOwnerWorkspaceChange({root_}, change, QDeadlineTimer(30'000), copy);
+        QVERIFY2(inTime.value("ok").toBool(), qPrintable(code(inTime)));
+        QVERIFY(!QFile::exists(file));
     }
 
     // A checkout on another disk, whose top folder the account cannot write.

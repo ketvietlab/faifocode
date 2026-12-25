@@ -1,4 +1,5 @@
 #include "FaifoTokens.h"
+#include "RenamedFont.h"
 #include "editor/EditorWidget.h"
 #include "editor/SyntaxRoleAdapter.h"
 #include "terminal/TerminalSession.h"
@@ -35,6 +36,9 @@ class SchemeConsumerTest final : public QObject {
         QCoreApplication::setApplicationName(QStringLiteral("SchemeConsumers"));
         QStandardPaths::setTestModeEnabled(true);
         QVERIFY(registerBundledFonts().contains(QStringLiteral("Porto Faifo Mono")));
+        upToMedium_ =
+            renamedMonoFamily({QStringLiteral("Regular"), QStringLiteral("Medium")}, "Half");
+        QVERIFY(!upToMedium_.isEmpty());
         QSettings::setDefaultFormat(QSettings::IniFormat);
         QVERIFY(settings_.isValid());
         QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, settings_.path());
@@ -302,8 +306,8 @@ class SchemeConsumerTest final : public QObject {
     void boldUsesARealFace_data() {
         QTest::addColumn<QString>("family");
         QTest::addColumn<int>("weight");
-        QTest::newRow("stops at Medium") << QStringLiteral("Porto Faifo Mono") << 500;
-        QTest::newRow("has a Bold") << QStringLiteral("Porto Faifo Sans") << 700;
+        QTest::newRow("stops at Medium") << upToMedium_ << 500;
+        QTest::newRow("has a Bold") << QStringLiteral("Porto Faifo Mono") << 700;
     }
     void boldUsesARealFace() {
         QFETCH(QString, family);
@@ -338,8 +342,13 @@ class SchemeConsumerTest final : public QObject {
         editor.applyColorScheme(scheme);
         QCOMPARE(brace(), sptr_t(rgb(QColor(10, 120, 30))));
     }
-    void mediumIsDrawnAndKeepsColumns() {
+    void boldIsDrawnAndKeepsColumns_data() { boldUsesARealFace_data(); }
+    void boldIsDrawnAndKeepsColumns() {
+        QFETCH(QString, family);
         EditorWidget editor;
+        auto settings = EditorSettings::defaults();
+        settings.fontFamily = family;
+        editor.setEditorSettings(settings);
         editor.resize(500, 120);
         editor.replaceAllText(QByteArray("const await return false true |\n"
                                          "nnnnn nnnnn nnnnnn nnnnn nnnn |\n"));
@@ -436,6 +445,7 @@ class SchemeConsumerTest final : public QObject {
 
   private:
     QTemporaryDir settings_;
+    QString upToMedium_;
 };
 QTEST_MAIN(SchemeConsumerTest)
 #include "SchemeConsumerTest.moc"

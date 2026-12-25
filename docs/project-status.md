@@ -330,7 +330,10 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
   a task that records a pull request is done once `gh` says it is merged, from any open
   state, checked at load, every 2 minutes and with the merge check (at most 20 pull
   requests a check, once a minute a team, on a worker of its own that stops a batch at the
-  first request without an answer); errors move nothing and are said once. The ancestor
+  first request without an answer); errors move nothing and are said once. A task or plan
+  is linked only to the one open pull request of its own branch, repository and base, and a
+  merge is offered, or permitted by the user, only after a fresh answer that has the same and
+  the accepted commit (points 8, 11 and 12); otherwise the leader is told once why. The ancestor
   check skips tasks with a pull request, needs the branch's own commits and accepts
   `origin/<integration>` after a fetch, and the leader closes a task by hand with `team_task_close`. Not yet run on a
   live team.
@@ -877,9 +880,9 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
   switch between turns by starting a fresh context in the new worktree, pointed at the
   transcript. Installed-device acceptance requires the updated daemon.
 
-- Private desktop chrome and Agent Workspace UI use embedded Porto Faifo Sans 1.1.2
+- Private desktop chrome and Agent Workspace UI use embedded Porto Faifo Sans 1.3.0
   TTF faces (Light/Regular/Medium/SemiBold/Bold), with the existing platform fallback
-  stack; Porto Faifo Mono 1.1.2 (Regular/Medium) is embedded and registered beside it
+  stack; Porto Faifo Mono 1.3.0 (Regular/Medium/Bold) is embedded and registered beside it
   for code and the terminal. Both are SIL OFL 1.1. Core's
   `faifocode_cm_add_bundled_fonts()` (`core/cmake/BundledFonts.cmake`) pins the official
   release archives by SHA-256; font files stay in compiled resources and their
@@ -1241,7 +1244,7 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
   system's separators (another machine's paths are shown as that machine gives them).
   Not checked: the Windows 11 frame (the machine runs Windows 10), changing the display scale
   while running and several monitors (not possible in the Remote Desktop session), and an Agent
-  Workspace turn with a provider.
+  Workspace turn with a provider (checked later, below).
   Known display fault left open: the signed-out Connections illustration still shows the former
   product name. An opened Atlas keeps KetAtlas's own theme on every platform.
   Off macOS the app repaints its machine name and quick search keys.
@@ -1255,6 +1258,27 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
   screen, distraction-free and the compact window, and switching the app to dark while Windows
   stayed light. The menu and header tooltip no longer have black corners.
   Not checked: the Snap Layouts flyout and the Windows 11 frame.
+  Live Claude turns were checked on 2026-12-25 on Windows 10 Pro 22H2, with a normal Pro build of
+  `integration` at 6baf1a087 installed with `cmake --install` (not the MSIX package), not signed in
+  to a Faifo account, Claude Code already installed and signed in, model Haiku 5.5, Workspace
+  permission mode, four turns. The app found Claude Code although its `PATH` did not list the
+  install folder. Seen working: the reply appearing progressively; a file read and edit; the
+  permission prompt answered with Allow once; the change in Source Control; Attention listing the
+  conversation under Needs reply and then Unread results; a PowerShell command whose Vietnamese
+  output, bold and monospaced text render correctly; and a 120-second foreground command that ran
+  to completion (without a permission prompt), after which Claude Code and its child processes had
+  exited. A finished conversation was still there after Windows restarted and the app was opened
+  again, and FaifoEngine kept running after the app closed.
+  Stop turn was tried once during a 120-second command, about 15 seconds after the command card
+  appeared. The turn ended as interrupted about seven seconds after the click, the composer took
+  text again, and the stopped turn was still shown after closing and reopening the app; Attention,
+  empty before the close, then listed it under Unread results as Finished.
+  Known fault: Stop does not end the running command. Claude Code exited, but the PowerShell process
+  running the command stayed, ran for its full 120 seconds and exited about 99 seconds after the app
+  showed the turn stopped. The cause is not proved.
+  Not tried with a live provider: closing and reopening the app in the middle of a turn, Check again
+  after a sign-in failure, the in-app terminal, the editor's code font, the MSIX package, a signed-in
+  Faifo account and providers other than Claude.
   The `pro-windows` job runs the Pro tests that CMake registers on Windows, which are fewer than
   on macOS (see [testing](testing.md)).
 - Cross-block native selection/accessibility mapping and physical-device

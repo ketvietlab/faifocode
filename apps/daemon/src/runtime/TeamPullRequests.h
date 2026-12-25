@@ -7,6 +7,7 @@
 #include <QProcessEnvironment>
 
 #include <atomic>
+#include <functional>
 
 namespace faifocode::daemon::team_pull_requests {
 
@@ -46,16 +47,28 @@ struct Lookup final {
     QString taskId;
     QString directory;
     QString branch;
+    QString integration;
 };
-// The pull request URL in the answer of `gh pr list --head <branch> --state all --json
-// url,state,createdAt`: the newest one that is open; nothing for none (a closed or merged one may
-// belong to an earlier use of the branch name).
-[[nodiscard]] QString parseLink(const QByteArray& json);
-// Asks for the pull request of each task's branch, bounded as `ask` is; a task whose answer
-// is none or an error is left out. Never touches a checkout.
-[[nodiscard]] QHash<QString, QString> findLinks(const QList<Lookup>& lookups,
-                                                const QString& program = {}, Limits limits = {},
-                                                const std::atomic_bool* cancelled = nullptr);
+// Where a pull request's head is against the branch here: one of its commits or a commit made on
+// top of it, somewhere else, or not known because this repository does not have it.
+enum class HeadPlace { OnBranch, Elsewhere, Unknown };
+// Picks the task's pull request from the open ones GitHub has for the branch: in the repository of
+// `repositoryId`, from that repository's own branch, into the integration branch, with a head that
+// `place` finds on the branch. One such is the answer's `url`, unless another one may be the
+// branch's too because something about it is missing. A fork's is not the task's and is passed
+// over; anything else that cannot be linked, or more than one that can, is a `problem` in words
+// for the leader. An answer without either means that no pull request is open.
+[[nodiscard]] teams::PullRequestLink
+pickLink(const Lookup& lookup, const QString& repositoryId,
+         const QList<teams::planning::PullRequest>& found,
+         const std::function<HeadPlace(const QString& head)>& place);
+// Asks the origin's host for the open pull requests of each task's branch, bounded as `ask` is.
+// A task that was not asked is left out; one whose request failed is `unanswered`. Without gh, or
+// an origin on a host, the reason is a `problem`; a repository without any origin is meant to be
+// so, and its problem is `quiet`. Reads Git but never touches a checkout.
+[[nodiscard]] QHash<QString, teams::PullRequestLink>
+findLinks(const QList<Lookup>& lookups, const QString& program = {}, Limits limits = {},
+          const std::atomic_bool* cancelled = nullptr);
 
 // T-40: the comment's link in what `gh pr comment` printed, or nothing.
 [[nodiscard]] QString commentUrl(const QByteArray& output);

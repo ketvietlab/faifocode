@@ -77,6 +77,61 @@ replace the one the user asked for last. Routine diff errors, such as a file
 outside the repository or Git's own error message, appear in the status bar
 instead of a dialog.
 
+## Looking at a repository runs none of its programs
+
+A repository's own Git configuration can name programs for Git to run. Opening a repository,
+refreshing its status and showing a diff happen without the user asking for a Git command, so
+these commands start none of them. The rule is in `core/src/core/GitInspection.h`, which the
+desktop, FaifoText, FaifoTerm and FaifoEngine share. FaifoEngine's workspace files, which phones
+and other computers read, build on it and are stricter.
+
+| Program | When FaifoCode only looks |
+| --- | --- |
+| File monitor (`core.fsmonitor`) and hooks | Off |
+| External diff and text conversion (`textconv`) | Off, also the user's own |
+| Filters the repository's own configuration defines | Off |
+| Filters from the user's or system configuration, such as Git LFS | Run |
+| Anything inside a submodule | Not looked at |
+| Downloads for a partial clone | None in Source Control, FaifoTerm, workspace files and worktree setup |
+
+If the repository's own configuration extends Git LFS with programs (`lfs.extension.*`), or Git is
+older than 2.26 and cannot say where a filter is defined, the user's filters are off as well. When
+a filter has a name that Git's command line cannot override, the command is not run and Source
+Control says so.
+
+What you see differently:
+
+- A submodule shows as changed only when it is at another commit. For uncommitted work inside it,
+  open the submodule itself or use the terminal.
+- A diff shows the file's stored text, not what a `textconv` program would print. Files such as
+  images or office documents show as binary.
+- In a repository with filters of its own, Source Control compares files as they are on disk. It
+  can list a file as modified although nobody edited it, above all in a worktree that was just
+  created. `git status` in the terminal gives Git's own answer.
+- In a partial clone, a view that needs contents this computer does not have shows an error that
+  says so. Run `git status` or `git diff` in the terminal to let Git download them, then refresh.
+
+What the user asks for is not affected: staging, committing, discarding, creating and removing
+worktrees and every command in the terminal run the repository's hooks and filters as before. On a
+Linux machine over SSH, the stricter rules in
+[Linux machine windows over SSH](#linux-machine-windows-over-ssh) apply to those too.
+
+Two checks keep the repository's own filters, because the answer would be wrong without them. The
+other programs stay off:
+
+- **Is a worktree clean?** (`KeptForCleanCheck`) Before FaifoCode reuses, hands to review, switches
+  or removes a worktree, or removes a folder a finished task used, it asks Git whether anything is
+  uncommitted. Without the filters, a fresh checkout would count as changed. This check also counts
+  uncommitted work inside submodules, so the filters of a submodule can run as well.
+- **What does a reviewer get to see?** (`KeptForReviewSnapshot`) The snapshot of a worktree for an
+  automatic review stores its files the way `git add` does. Without the filters it would write
+  unfiltered contents into the repository. In a repository that encrypts files with a filter, the
+  reviewer therefore gets the encrypted form in the diff, often as binary, and has to read the
+  files in the worktree.
+
+Teams may also fetch: `git fetch` and `git ls-remote` for a team use the repository's SSH command
+and credential helper, and a team's diff may download what a partial clone lacks.
+
 ## FaifoTerm tabs
 
 A FaifoTerm tab in a Git repository shows `repository · branch`, followed by the folder name in
@@ -122,10 +177,9 @@ open workspace and watches it:
   A slow, broken or vanished repository delays the label, never typing. Each command has a time
   limit, a new folder replaces the question about the old one, and repeated questions about one
   folder collapse into a single later one.
-- A shell can enter a repository that nobody chose to trust. The reader therefore turns off
-  `core.fsmonitor`, blanks the filter drivers that the repository's own config defines, does not
-  look inside submodules, and allows no network access or lazy fetch. Filters from the user's own
-  config, such as Git LFS, still run. A file that needs a blanked filter can count as changed.
+- A shell can enter a repository that nobody chose to trust, so the reader follows
+  [the rule above](#looking-at-a-repository-runs-none-of-its-programs) too. A file that needs a
+  filter the rule turns off can count as changed.
 - When Git finds the checkout but cannot read its status, the tab shows the repository without a
   branch or a dot, and the tooltip says so.
 - Without Git, tabs keep their folder names. On macOS the reader checks for the command line tools
@@ -158,7 +212,83 @@ hooks, signing, filter execution, external diff and text conversion disabled.
 Stage fails without changing the index if a selected file needs a required
 clean filter (for example Git LFS). Commands
 that exceed the IPC budget fail instead of returning a partial snapshot or patch.
-The daemon caps combined output at 512 KiB and uses a 15-second execution budget.
+The daemon caps combined output at 512 KiB and uses a 15-second execution budget,
+or less when the client stops listening sooner (see Limits below).
+
+The daemon runs at most four `git.*` operations at once, for all windows together.
+A refresh sends two (status and the linked worktree list), so two refreshes that
+overlap, in one window or in two, take all four. Further commands wait for a turn
+(`OwnerWorkspaceGitQueue`):
+
+- **Order.** Commands start in the order they arrived. Stage, unstage, commit and
+  discard run one at a time in a checkout, however its path is written, and commands sent
+  after one of them wait until it is done. A change does not wait for status or diff
+  commands already running. A new worktree takes its turn like a change, in the checkout
+  that has its base branch out, but holds it only until it has read the commit to start
+  from. A commit sent after it is therefore not in the new worktree. When
+  `branch.autoSetupMerge` is `always` or `inherit`, Git needs a local base by name, so
+  the hold lasts until the worktree is written.
+- **Limits.** Up to 64 commands wait. `timeout_ms` in the request says how long the
+  client still listens (30 seconds from the desktop, less the time spent
+  connecting; 20 when absent, as older apps do). A command waits for at most 15
+  seconds and never into the last 16 seconds of that time, which its own budget
+  and the answer need. After that, or when the queue is full, the answer is
+  `git_busy`. The desktop does not send a command whose time is already up.
+- **Time spent unread.** The daemon stops reading a window's requests while about 1 MiB
+  of answers waits for that window. The client's time runs from when a command reached
+  the machine, not from when it was read, for every `git.*` operation and also without
+  `timeout_ms`. While requests lie unread, the daemon checks the connection every half
+  second. A command counts from the last check that found nothing on its way, so a busy
+  daemon does not make it younger. When about 1 MiB of requests lies unread, more can
+  wait with the sender: what follows counts from before that point, until nothing has
+  arrived for half a second or the connection has had room for five seconds. The same
+  holds after a check that came late. Such a command can be refused early but does not
+  run late, unless what the sender held back needs more than those five seconds to
+  arrive; from then on that is time on its way (see Not covered).
+- **Time to run.** A running command is stopped a second before the client stops
+  listening, or after its own 15 seconds if that is sooner, and the answer is
+  `git_timeout`. The daemon looks up the checkout and its filters before each
+  command. Stage, unstage, commit and discard start only if 5 seconds are left after that,
+  because stopping one halfway can leave Git's index lock behind. If less is left,
+  or if any command arrives with a second or less, the answer is `git_expired`.
+- **New worktrees.** `git worktree add` has 30 seconds of its own instead of 15,
+  and the desktop listens for 60. The daemon keeps 34 seconds free for it. When its
+  turn, another worktree being added, or a fetch or other change the daemon itself
+  makes in the same repository leaves less than that, the answer is `git_expired` and
+  nothing is created. So Git is never still writing a worktree that the window has
+  reported as failed. The base branch is recorded afterwards in the time that remains;
+  without it, the worktree's setup is read from the default branch.
+- **Never run later.** A command answered with `git_busy` or `git_expired` has not
+  run and will not. When a connection closes, its waiting commands are dropped; those
+  the same client sent on a newer connection are not. The desktop does not send
+  dropped commands again. When the daemon stops, it drops all waiting commands and
+  lets the running ones finish. Commands still unread when their connection closes do
+  not run either. The outcome of a command that was running when the connection closed
+  is unknown to the client, which asks the user to check.
+- **No answer in time.** A command can finish while its answer waits on a slow
+  connection. The window then says that the command may have run, or may still run.
+  Source Control reads the status again, and a commit message stays in its field.
+- **Not covered.** The daemon cannot see how long a command was on its way. When the
+  connection itself stands still, for example while a network is down or a computer
+  sleeps, a command that arrives after the window gave up on it can still run. Time
+  that the machine spends asleep is not counted either. While the daemon reads
+  requests as they come, a command counts from when the daemon notices it.
+
+- **Large answers.** Several diffs can be ready before a window on a slow link has read
+  the first. The daemon keeps a finished answer back until the window has read enough,
+  as it does for Atlas (`docs/decisions/2026-12-22-linux-machine-atlas.md`), instead of
+  taking it for a client that stopped reading. At most 32 answers, Git and Atlas
+  together, are kept for one connection; one more closes it.
+
+When the status after a change made in Source Control cannot be read, on this
+computer or on a machine, Source Control tries again after 1, 2 and 4 seconds. No
+try starts once a minute has passed since the change. A refresh for another reason,
+such as a change notice, ends the tries when it succeeds. It does not use one up
+when it fails, and does not put the next one off. After the last try, or when a
+minute passes without an answer, the panel says that the files may be out of date,
+until a refresh succeeds or another folder opens. A failed refresh that follows no
+change is not tried again.
+
 Source Control refreshes after owner Git changes, saves from the machine editor,
 agent activity, and changes made by anything else on the machine, such as a shell:
 the daemon watches the checkout's folders that Git does not ignore and its Git
@@ -177,7 +307,9 @@ The operations below are for the machine's owner too. Control v2 answers
 the same confirmation as on the Mac. A tracked file returns to its staged text.
 A new file moves to the account's Trash on the machine. When the checkout is on
 another disk whose top folder the account cannot write, the daemon copies the file
-to the Trash in the account's home and then removes the original.
+to the Trash in the account's home and then removes the original. If the client has
+stopped listening by the time the copy is done, the original stays, the copy is
+removed and the answer is `git_expired`.
 
 - **Revision.** A successful `git.run` status reply ends with one header record,
   `# faifocode.revision <revision> <path>`, for each entry Discard accepts.

@@ -2,6 +2,7 @@
 #include "FaifoAppearance.h"
 #include "FaifoBadge.h"
 #include "FaifoTokens.h"
+#include "RenamedFont.h"
 #include "git/GitDiffHeader.h"
 #include "ui/BundledFonts.h"
 #include "ui/Theme.h"
@@ -394,7 +395,13 @@ void GitDiffViewTest::theHeaderNamesItsActionsWhenThereIsRoom() {
 
 void GitDiffViewTest::codeIsHeavierOnlyWhereTheThemeAsks() {
     QVERIFY(faifocode::registerBundledFonts().contains(QStringLiteral("Porto Faifo Mono")));
+    const QString upToMedium =
+        faifocode::renamedMonoFamily({QStringLiteral("Regular"), QStringLiteral("Medium")}, "Half");
+    QVERIFY(!upToMedium.isEmpty());
     faifocode::GitDiffView view;
+    auto settings = faifocode::EditorSettings::defaults();
+    settings.fontFamily = upToMedium;
+    view.applyEditorSettings(settings);
     auto scheme = faifocode::builtinColorScheme(faifocode::SchemeKind::Light);
     view.setDiff(QStringLiteral("/repo/example.cpp"), faifocode::GitDiffMode::Unstaged,
                  QStringLiteral("@@ -0,0 +1 @@\n+const int value = 1;\n"),
@@ -414,8 +421,7 @@ void GitDiffViewTest::codeIsHeavierOnlyWhereTheThemeAsks() {
     view.applyColorScheme(scheme);
     QCOMPARE(heaviest(), int(QFont::Medium));
     // A family with a real Bold uses it, as soon as the settings name it.
-    auto settings = faifocode::EditorSettings::defaults();
-    settings.fontFamily = QStringLiteral("Porto Faifo Sans");
+    settings.fontFamily = QStringLiteral("Porto Faifo Mono");
     view.applyEditorSettings(settings);
     QCOMPARE(heaviest(), int(QFont::Bold));
 }

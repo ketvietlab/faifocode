@@ -70,6 +70,10 @@ struct PullRequest final {
     bool mergeRequested{false};
 };
 
+// Whether the pull request is in the repository and comes from that repository's own branch, not
+// from a fork's branch of the same name. A fact that is missing is not a match.
+[[nodiscard]] bool fromBranch(const PullRequest& fact, const QString& repositoryId,
+                              const QString& branch);
 [[nodiscard]] bool matchesPullRequest(const Round& round, qint64 teamId, const PullRequest& fact);
 [[nodiscard]] bool matches(const Round& round, qint64 teamId, const PullRequest& fact);
 [[nodiscard]] bool approved(const Round& round);

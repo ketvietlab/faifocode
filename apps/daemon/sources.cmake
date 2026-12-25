@@ -181,6 +181,8 @@ set(FAIFOCODE_DAEMON_CORE_SOURCES
     src/ipc/LocalIpcServer.cpp
     src/ipc/LocalIpcServerUpdate.cpp
     src/ipc/LocalIpcServer.h
+    src/ipc/RequestArrivals.cpp
+    src/ipc/RequestArrivals.h
     src/protocol/DaemonProtocol.cpp
     src/protocol/DaemonProtocol.h
     src/protocol/ScheduleProtocol.cpp
@@ -331,6 +333,7 @@ set(FAIFOCODE_DAEMON_CORE_SOURCES
     src/teams/TeamContextReset.cpp
     src/teams/TeamContextReset.h
     src/teams/TeamCoordinatorDone.cpp
+    src/teams/TeamCoordinatorPullRequestMatch.cpp
     src/teams/TeamCoordinatorSteps.cpp
     src/teams/TeamCoordinatorRelocations.cpp
     src/teams/TeamCoordinatorBranchNames.cpp
@@ -380,6 +383,7 @@ set(FAIFOCODE_DAEMON_CORE_SOURCES
     src/runtime/TeamPullRequestBatch.cpp
     src/runtime/TeamPullRequestBatch.h
     src/runtime/TeamPullRequests.cpp
+    src/runtime/TeamPullRequestLinks.cpp
     src/runtime/TeamGitHubChecks.cpp
     src/runtime/TeamPullRequests.h
     src/runtime/TeamRepositoryOrigins.cpp
@@ -425,6 +429,8 @@ set(FAIFOCODE_DAEMON_CORE_SOURCES
     src/workspace/OwnerTrash.h
     src/workspace/OwnerWorkspaceGit.cpp
     src/workspace/OwnerWorkspaceGit.h
+    src/workspace/OwnerWorkspaceGitQueue.cpp
+    src/workspace/OwnerWorkspaceGitQueue.h
     src/workspace/OwnerWorkspaceWatch.cpp
     src/workspace/OwnerWorkspaceWatch.h
     src/workspace/PathSteps.cpp

@@ -13,6 +13,9 @@ inline bool writeFakeCopilotTools(const QString& path, const QString& log) {
         return false;
     file.write(QByteArray("#!/usr/bin/env python3\nlog_path = ") + logString + R"PY(
 import json, os, sys
+if sys.argv[1:] == ['--version']:
+    print('GitHub Copilot CLI 1.0.112.')
+    sys.exit(0)
 pending = None
 session = 'copilot-session'
 

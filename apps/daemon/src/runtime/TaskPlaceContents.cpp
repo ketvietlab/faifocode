@@ -271,11 +271,12 @@ QString repositoryRefusal(const QString& path, const bool bare, const QString& f
         if (!top.error.isEmpty() || QFileInfo(line(top.output)).canonicalFilePath() != path)
             return unread(path, top.error.isEmpty() ? QStringLiteral("it is not a checkout.")
                                                     : top.error);
+        // Without the repository's filters a fresh checkout would read as changed.
         const auto status = runGit(path,
                                    {QStringLiteral("status"), QStringLiteral("--porcelain=v1"),
                                     QStringLiteral("-z"), QStringLiteral("--untracked-files=all"),
                                     QStringLiteral("--ignore-submodules=none")},
-                                   slow);
+                                   slow, false, git_inspection::Filters::KeptForCleanCheck);
         if (!status.error.isEmpty())
             return unread(path, status.error);
         if (!status.output.isEmpty())
