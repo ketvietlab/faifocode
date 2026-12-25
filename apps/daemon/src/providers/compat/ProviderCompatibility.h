@@ -55,6 +55,13 @@ struct Policy final {
     bool updatesToLatestOnly{false};
     // What a Windows terminal runs instead: PowerShell refuses the `.ps1` a bare name picks.
     QString windowsUpdateCommand;
+    // For a CLI whose name other programs also use: what `--version` must print to be this one.
+    QString identityPattern;
+    // Captures the version to compare when it is not the first dotted number printed.
+    QString versionPattern;
+    // An install whose version line contains the marker is updated with another command.
+    QString updateMarker;
+    QString markedUpdateCommand;
     // Ascending by `from`.
     QList<Dialect> dialects;
     // Bundled runtimes (Claude) have no version range, only capabilities.
@@ -98,7 +105,11 @@ struct Runtime final {
     // Dialect id and the capabilities of this runtime (ADR 0015 §3), sorted.
     QString dialect;
     QStringList capabilities;
-    [[nodiscard]] bool blocksLaunch() const noexcept { return status == SupportStatus::Outdated; }
+    // The program under this name is another one (Policy::identityPattern); it is not started.
+    bool foreign{false};
+    [[nodiscard]] bool blocksLaunch() const noexcept {
+        return foreign || status == SupportStatus::Outdated;
+    }
     [[nodiscard]] bool supports(const QString& capability) const {
         return capabilities.contains(capability);
     }

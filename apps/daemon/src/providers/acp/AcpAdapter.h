@@ -93,6 +93,11 @@ class AcpAdapter : public ProviderAdapter {
     virtual qint64 failureResetsAt(const QString&) const { return 0; }
     // Return true when a provider-specific server request was handled.
     virtual bool handleExtensionRequest(const QJsonObject&) { return false; }
+    // Vendor notifications other than session/update; ignored unless a provider reads them.
+    virtual void handleExtensionNotification(const QString&, const QJsonObject&) {}
+    // session/new failed. Return true to repair the cause once (sign in with the advertised
+    // method) and report through `done` whether to send it again.
+    virtual bool recoverSession(std::function<void(bool retry)>) { return false; }
     struct QueuedCall final {
         QString method;
         QJsonObject params;

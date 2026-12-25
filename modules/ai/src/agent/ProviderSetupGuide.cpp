@@ -1,5 +1,6 @@
 #include "agent/ProviderSetupGuide.h"
 #include "agent/CopilotSetupGuide.h"
+#include "agent/GrokSetupGuide.h"
 
 #include <QCoreApplication>
 #include <QDateTime>
@@ -57,6 +58,8 @@ QString shortName(const QString& provider) {
         return QStringLiteral("GitHub Copilot");
     if (provider == QStringLiteral("antigravity"))
         return QStringLiteral("Google Antigravity");
+    if (provider == QStringLiteral("grok"))
+        return QStringLiteral("Grok Build");
     return QStringLiteral("Codex");
 }
 
@@ -161,6 +164,11 @@ QVariantMap guide(const QJsonObject& provider, const QJsonObject& turnError, con
         if (!remoteHost.isEmpty())
             platform = QStringLiteral("linux");
         if (const auto result = copilotGuide(provider, turnError, platform); !result.isEmpty())
+            return result;
+    }
+    if (id == QStringLiteral("grok")) {
+        if (const auto result = grokGuide(provider, turnError, !remoteHost.isEmpty());
+            !result.isEmpty())
             return result;
     }
     const QJsonObject readiness = provider.value(QStringLiteral("readiness")).toObject();
@@ -501,9 +509,10 @@ QVariantMap guide(const QJsonObject& provider, const QJsonObject& turnError, con
         value.insert(QStringLiteral("error"), message);
         steps << step(tr("Wait for the reset. Limits in the composer shows the time left."))
               << step(tr("Or carry on in a new conversation with %1 or %2.")
-                          .arg(shortName(other), id == QStringLiteral("cursor")
-                                                     ? QStringLiteral("Claude")
-                                                     : QStringLiteral("Cursor")),
+                          .arg(shortName(other),
+                               id == QStringLiteral("claude") || other == QStringLiteral("claude")
+                                   ? QStringLiteral("Grok Build")
+                                   : QStringLiteral("Claude")),
                       {}, true);
         value.insert(QStringLiteral("primary"), tr("View limits"));
         value.insert(QStringLiteral("primaryAction"), QStringLiteral("limits"));

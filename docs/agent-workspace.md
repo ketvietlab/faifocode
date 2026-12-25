@@ -425,6 +425,26 @@ current-window value.
   the authenticated CLI was checked by hand through initialize and
   `session/new` only.
 
+- The daemon's Grok Build adapter uses provider id `grok` and the user-installed
+  `grok` program, started as `grok agent stdio` through the shared ACP engine
+  with self-update off
+  ([decision](decisions/2026-12-25-grok-build-provider.md)). FaifoCode never
+  calls `agent`, and does not bundle or download the program. The install command
+  is the pinned npm package (Node 20 or newer); sign-in is `grok login`, or
+  `grok login --device-auth` on a remote machine, or `XAI_API_KEY`. Model rows
+  offer **Ask for permission** and **Full access**; there is no read-only
+  profile, so a reviewer runs on Grok only with the team's Full access. Steering
+  a running turn, native fork, plan and ask modes and account usage are not
+  available. Coverage uses a fake server, and the pinned npm program has been run
+  against a loopback model server on macOS, Linux and Windows. No real account
+  has been used.
+
+- Cursor is retired in the first release: it is not offered and its CLI is not
+  looked for or run. Stored conversations and teams still open and read, and a
+  message needs another agent first
+  ([contract](retired-provider-contract.md)). The adapter and its tests stay in
+  the tree; the next item describes it.
+
 - The Cursor CLI is discovered from `PATH` and `FAIFOCODE_CURSOR_AGENT`. On
   macOS/Linux the fallbacks are `~/.local/bin/agent`, Homebrew, and
   `/usr/local/bin/agent`. On native Windows the installer puts `agent.cmd` in

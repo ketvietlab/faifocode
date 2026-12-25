@@ -170,7 +170,8 @@ void SessionHost::prepareTurn(const QString& sessionId, const qint64 generation,
     }
     if (it->stored.adapter == QStringLiteral("cursor") ||
         it->stored.adapter == QStringLiteral("copilot") ||
-        it->stored.adapter == QStringLiteral("antigravity")) {
+        it->stored.adapter == QStringLiteral("antigravity") ||
+        it->stored.adapter == QStringLiteral("grok")) {
         beginAcpTurn(sessionId, generation, input, options, retry);
         return;
     }
@@ -396,6 +397,8 @@ void SessionHost::beginAcpTurn(const QString& sessionId, const qint64 generation
                                         ? QStringLiteral("GitHub Copilot")
                                     : it->stored.adapter == QStringLiteral("antigravity")
                                         ? QStringLiteral("Google Antigravity")
+                                    : it->stored.adapter == QStringLiteral("grok")
+                                        ? QStringLiteral("Grok Build")
                                         : QStringLiteral("Cursor")));
         return;
     }

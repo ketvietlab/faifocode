@@ -1,5 +1,6 @@
 #include "agent/CodexAppServer.h"
 #include "BrowserAgentInstructions.h"
+#include "agent/ProviderDisplay.h"
 
 #include "agent/DaemonTranscriptProjection.h"
 #include <algorithm>
@@ -262,8 +263,8 @@ QVariantList CodexAppServer::permissionProfiles() {
 }
 
 QVariantList CodexAppServer::permissionProfilesFor(const QString& provider) {
-    // Only daemon-advertised Copilot and Antigravity model permissions are supported.
-    if (provider == QStringLiteral("copilot") || provider == QStringLiteral("antigravity"))
+    // Only daemon-advertised model permissions are supported for these agents.
+    if (provider_display::advertisesPermissions(provider))
         return {};
     if (provider == QStringLiteral("claude")) {
         return {QVariantMap{{"id", "read-only"},

@@ -1,5 +1,7 @@
 #include "agent/AgentSessionManager.h"
+#include "RetiredProviders.h"
 #include "agent/ActivityGroupLoader.h"
+#include "agent/ProviderDisplay.h"
 
 #include "agent/CodexAppServer.h"
 #include "agent/CodexRateLimits.h"
@@ -48,7 +50,8 @@ bool providerTurnAllowed(const QString& provider, const bool usesDaemon) {
         return true;
     return usesDaemon &&
            (provider == QStringLiteral("claude") || provider == QStringLiteral("cursor") ||
-            provider == QStringLiteral("copilot") || provider == QStringLiteral("antigravity"));
+            provider == QStringLiteral("copilot") || provider == QStringLiteral("antigravity") ||
+            provider == QStringLiteral("grok"));
 }
 
 QString turnStartStatus(const QString& provider, const bool resume) {
@@ -62,6 +65,9 @@ QString turnStartStatus(const QString& provider, const bool resume) {
     if (provider == QStringLiteral("antigravity"))
         return resume ? QStringLiteral("Resuming Google Antigravity…")
                       : QStringLiteral("Starting Google Antigravity…");
+    if (provider == QStringLiteral("grok"))
+        return resume ? QStringLiteral("Resuming Grok Build…")
+                      : QStringLiteral("Starting Grok Build…");
     return resume ? QStringLiteral("Resuming Codex…") : QStringLiteral("Starting Codex…");
 }
 
@@ -677,15 +683,17 @@ void AgentSessionManager::loadModels(const QString& cursor) {
                            // The daemon tags each entry with its provider and profiles.
                            if (model.value("provider").toString().isEmpty())
                                model.insert("provider", "codex");
+                           // An older FaifoEngine still lists a retired agent's models.
+                           if (retired_providers::contains(model.value("provider").toString()))
+                               continue;
                            if (!model.contains("permissions"))
                                model.insert("permissions", CodexAppServer::permissionProfilesFor(
                                                                model.value("provider").toString()));
                            if (!model.contains("defaultPermission"))
                                model.insert("defaultPermission", "workspace-write");
-                           // Copilot and Antigravity permission modes must come from their
-                           // daemon adapters.
-                           if ((model.value("provider") == "copilot" ||
-                                model.value("provider") == "antigravity") &&
+                           // Some agents' permission modes must come from their daemon adapters.
+                           if (provider_display::advertisesPermissions(
+                                   model.value("provider").toString()) &&
                                model.value("permissions").toList().isEmpty())
                                continue;
                            models_.append(model);
@@ -804,7 +812,7 @@ QString AgentSessionManager::submitTo(const SessionPtr& session, const QString& 
         }
         if (!providerStatus_->supports(provider, QStringLiteral("threadCompact")) &&
             session->compactCommandProvider != provider) {
-            return provider == "copilot" || provider == "antigravity"
+            return provider_display::advertisesPermissions(provider)
                        ? QStringLiteral(
                              "The agent does not offer /compact in this conversation now. "
                              "It names its commands once a turn has run.")
@@ -884,7 +892,7 @@ QString AgentSessionManager::submitTo(const SessionPtr& session, const QString& 
                      : options.value("permission", "workspace-write").toString();
     bool permissionValid = false;
     QVariantList profiles = CodexAppServer::permissionProfilesFor(provider);
-    if (provider == "copilot" || provider == "antigravity") {
+    if (provider_display::advertisesPermissions(provider)) {
         const auto modelId = options.value("model").toString().trimmed();
         for (const auto& value : models_) {
             const auto model = value.toMap();
@@ -904,6 +912,7 @@ QString AgentSessionManager::submitTo(const SessionPtr& session, const QString& 
             : provider == QStringLiteral("cursor")      ? QStringLiteral("Cursor")
             : provider == QStringLiteral("copilot")     ? QStringLiteral("GitHub Copilot")
             : provider == QStringLiteral("antigravity") ? QStringLiteral("Google Antigravity")
+            : provider == QStringLiteral("grok")        ? QStringLiteral("Grok Build")
                                                         : QStringLiteral("Codex");
         return QStringLiteral("Unsupported permission for %1.").arg(name);
     }
@@ -938,10 +947,11 @@ QString AgentSessionManager::submitTo(const SessionPtr& session, const QString& 
     const QVariant savedCompact = session->options.value("compactWindow");
     session->options = options;
     if (compactSaved && !options.contains("compactWindow")) {
-        session->options.insert("compactWindow", provider == "cursor" || provider == "copilot" ||
-                                                         provider == "antigravity"
-                                                     ? QVariant{}
-                                                     : savedCompact);
+        session->options.insert("compactWindow",
+                                provider == "cursor" ||
+                                        provider_display::advertisesPermissions(provider)
+                                    ? QVariant{}
+                                    : savedCompact);
     }
     session->options.remove(QStringLiteral("skills"));
     session->options.remove(QStringLiteral("mode"));

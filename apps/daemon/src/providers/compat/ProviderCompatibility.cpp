@@ -190,6 +190,10 @@ Policy policyFrom(const QJsonObject& manifest, const QString& provider) {
     result.wingetUpdateCommand = command("update_winget");
     result.windowsUpdateCommand = command("update_windows");
     result.updatesToLatestOnly = entry.value(QStringLiteral("update_latest_only")).toBool();
+    result.identityPattern = entry.value(QStringLiteral("identity_pattern")).toString();
+    result.versionPattern = entry.value(QStringLiteral("version_pattern")).toString();
+    result.updateMarker = entry.value(QStringLiteral("update_marker")).toString();
+    result.markedUpdateCommand = entry.value(QStringLiteral("update_marked")).toString();
     result.bundled = entry.value(QStringLiteral("bundled")).toBool();
     result.capabilities = sortedStrings(entry.value(QStringLiteral("capabilities")).toArray());
     for (const QJsonValue& value : entry.value(QStringLiteral("dialects")).toArray()) {
@@ -239,7 +243,30 @@ Runtime evaluate(const Policy& policy, const QString& executable, const QString&
     runtime.minimum = policy.minimum.toString();
     runtime.newestTested = policy.newestTested.toString();
     runtime.updateCommand = policy.updateCommandFor(executable);
-    const Version version = parseVersion(versionOutput);
+    // No answer to --version proves nothing either: another program may refuse the flags.
+    if (!policy.identityPattern.isEmpty() &&
+        !QRegularExpression(policy.identityPattern).match(versionOutput).hasMatch()) {
+        runtime.foreign = true;
+        runtime.status = SupportStatus::Missing;
+        runtime.message =
+            (versionOutput.isEmpty()
+                 ? QStringLiteral("The program at %1 did not answer --version, so FaifoCode cannot "
+                                  "tell that it is %2 and does not run it. Install %2, or point "
+                                  "FaifoEngine at the right program.")
+                 : QStringLiteral("The program at %1 is not %2. Install %2, or point FaifoEngine "
+                                  "at the right program."))
+                .arg(executable, policy.name);
+        return runtime;
+    }
+    if (!policy.updateMarker.isEmpty() && versionOutput.contains(policy.updateMarker))
+        runtime.updateCommand = policy.markedUpdateCommand;
+    QString numbered = versionOutput;
+    if (!policy.versionPattern.isEmpty()) {
+        const auto match = QRegularExpression(policy.versionPattern).match(versionOutput);
+        if (match.hasMatch())
+            numbered = match.captured(1);
+    }
+    const Version version = parseVersion(numbered);
     // Outdated CLIs never start, so they get no dialect and no capabilities.
     const bool outdated =
         version.isValid() && policy.isValid() && compare(version, policy.minimum) < 0;

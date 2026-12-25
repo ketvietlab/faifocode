@@ -204,11 +204,12 @@ void AddMemberForm::describe() {
     agentRow_->setHelp(
         reviewing ? (fullAccessTeam()
                          ? tr("A reviewer runs on Claude, which keeps a review "
-                              "read-only, or on Codex, Cursor or Antigravity, which review with "
+                              "read-only, or on Codex, Antigravity or Grok Build, which review "
+                              "with "
                               "Full access; FaifoCode checks the branch after each "
                               "review.")
                          : tr("A reviewer runs on Claude, which keeps a review "
-                              "read-only. Codex, Cursor and Antigravity can review only with "
+                              "read-only. Codex, Antigravity and Grok Build can review only with "
                               "Full access."))
                   : tr("The new conversation's provider, model and effort."));
     agentRow_->setError({});
