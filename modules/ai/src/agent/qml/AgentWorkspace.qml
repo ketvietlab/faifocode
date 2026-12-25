@@ -70,10 +70,6 @@ Item {
     // chooser, or the chooser itself when the machine has none of them yet.
     property bool choosingAgent: false
     property string pickedAgent: ""
-    onSelectedProviderChanged: {
-        choosingAgent = false
-        pickedAgent = ""
-    }
     readonly property var installs: (agentHost.providerRuntime || {}).installs || {}
     readonly property string installProvider: pickedAgent || selectedProvider
     readonly property bool noAgentInstalled: {
@@ -1640,7 +1636,11 @@ Item {
                           selectedModel, selectedEffort)
     }
     Component.onCompleted: syncScheduleContext()
-    onSelectedProviderChanged: syncScheduleContext()
+    onSelectedProviderChanged: {
+        choosingAgent = false
+        pickedAgent = ""
+        syncScheduleContext()
+    }
     onSelectedModelChanged: syncScheduleContext()
     onSelectedEffortChanged: syncScheduleContext()
     Connections {
