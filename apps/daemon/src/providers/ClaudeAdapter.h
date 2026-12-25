@@ -17,6 +17,7 @@ class QTimer;
 
 namespace faifocode::daemon {
 
+class ChildProcessJobs;
 class ClaudeCredentials;
 
 class ClaudeAdapter final : public ProviderAdapter {
@@ -85,6 +86,8 @@ class ClaudeAdapter final : public ProviderAdapter {
     void sendObject(const QJsonObject& object);
     void consumeStdout();
     void consumeLine(const QByteArray& line);
+    // The sidecar's requests about the Job Objects of the CLIs it started.
+    void consumeCliRequest(const QString& method, const QJsonObject& message);
     void failPending(const QString& reason);
     void setReady(bool ready);
     void noteUnexpectedStop();
@@ -96,6 +99,7 @@ class ClaudeAdapter final : public ProviderAdapter {
     ClaudeCredentials* credentials_{nullptr};
     ProviderExecutable executable_;
     QProcess* process_{nullptr};
+    ChildProcessJobs* cliJobs_{nullptr};
     // What the process was started from, as configureProcess() set it.
     QString launchedSidecar_;
     QByteArray stdoutBuffer_;

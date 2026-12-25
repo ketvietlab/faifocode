@@ -2440,9 +2440,11 @@ QJsonObject SessionHost::interrupt(const QJsonObject& request) {
         // announces turn.started.  Returning accepted keeps the Desktop control responsive.
         if (session->startingTurn) {
             session->interruptPending = true;
-            // A compaction can wait for the agent to name its commands; nothing else ends that.
-            if (session->compactionSource == QStringLiteral("manual") &&
-                sessionCompactSupport(session->stored))
+            // Claude can be stopped while its CLI starts, before the prompt is sent. A compaction
+            // can wait for the agent to name its commands; nothing else ends that.
+            if (session->stored.adapter == QStringLiteral("claude") ||
+                (session->compactionSource == QStringLiteral("manual") &&
+                 sessionCompactSupport(session->stored)))
                 target->call(QStringLiteral("turn/interrupt"),
                              {{QStringLiteral("sessionId"), sessionId}},
                              [](const QJsonObject&, const QString&) {});

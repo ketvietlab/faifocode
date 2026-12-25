@@ -4,6 +4,7 @@
 #include "BundledBrowserRuntime.h"
 #include "ComputerAgentInstructions.h"
 #include "ComputerToolLaunch.h"
+#include "platform/ChildProcessJobs.h"
 #include "platform/ProcessTree.h"
 #include "providers/ClaudeCredentials.h"
 #include "providers/ProviderFrameValidation.h"
@@ -108,7 +109,8 @@ QJsonObject decorateClaudeModel(QJsonObject source) {
 
 ClaudeAdapter::ClaudeAdapter(const QString& executable, QObject* parent)
     : ProviderAdapter(parent), executable_(executable, &findExecutable),
-      process_(new QProcess(this)), restartTimer_(new QTimer(this)) {
+      process_(new QProcess(this)), cliJobs_(new ChildProcessJobs(this)),
+      restartTimer_(new QTimer(this)) {
     attachProcessTree(process_);
     restartTimer_->setSingleShot(true);
     connect(restartTimer_, &QTimer::timeout, this, [this] {
@@ -149,6 +151,8 @@ ClaudeAdapter::ClaudeAdapter(const QString& executable, QObject* parent)
     connect(process_, qOverload<int, QProcess::ExitStatus>(&QProcess::finished), this,
             [this](const int, const QProcess::ExitStatus) {
                 consumeStdout();
+                // The sidecar's own job ends what its CLIs started.
+                cliJobs_->clear();
                 starting_ = false;
                 setReady(false);
                 if (stopping_) {
@@ -410,6 +414,10 @@ void ClaudeAdapter::sendCall(const QString& method, const QJsonObject& params, C
         providerParams.insert(QStringLiteral("authentication"), configuration);
     }
     if (method == QStringLiteral("turn/start")) {
+#if defined(Q_OS_WIN)
+        // Ending the CLI leaves its commands running here; the sidecar asks for a job per CLI.
+        providerParams.insert(QStringLiteral("cliProcessTree"), true);
+#endif
         const auto launch =
             browser_tools::browserLaunchFromUserSettings(QCoreApplication::applicationDirPath());
         // ADR 0030: the computer front is per conversation; the agent app enforces access.
@@ -539,9 +547,18 @@ void ClaudeAdapter::consumeLine(const QByteArray& line) {
                 emit authenticationObserved(payload.value(QStringLiteral("source")).toString());
             return;
         }
+        if (params.value(QStringLiteral("type")).toString() == QStringLiteral("provider.runtime"))
+            qWarning("Claude: %s", qUtf8Printable(params.value(QStringLiteral("payload"))
+                                                      .toObject()
+                                                      .value(QStringLiteral("message"))
+                                                      .toString()));
         emit canonicalEvent(params.value(QStringLiteral("sessionId")).toString(),
                             params.value(QStringLiteral("type")).toString(),
                             params.value(QStringLiteral("payload")).toObject());
+        return;
+    }
+    if (method.startsWith(QStringLiteral("cli/"))) {
+        consumeCliRequest(method, object);
         return;
     }
     if (!method.isEmpty() && object.contains(QStringLiteral("id"))) {
@@ -566,6 +583,28 @@ void ClaudeAdapter::consumeLine(const QByteArray& line) {
         callback({}, errorText(object.value(QStringLiteral("error")).toObject()));
     } else {
         callback(object.value(QStringLiteral("result")).toObject(), {});
+    }
+}
+
+void ClaudeAdapter::consumeCliRequest(const QString& method, const QJsonObject& message) {
+    const QJsonValue id = message.value(QStringLiteral("id"));
+    const qint64 pid = message.value(QStringLiteral("params"))
+                           .toObject()
+                           .value(QStringLiteral("pid"))
+                           .toInteger();
+    if (method == QStringLiteral("cli/attach")) {
+        const bool attached = cliJobs_->attach(pid, process_->processId());
+        if (!attached)
+            qWarning("Unable to place the Claude CLI in a job object; Stop falls back to taskkill.");
+        respond(id, {{QStringLiteral("attached"), attached}});
+    } else if (method == QStringLiteral("cli/terminate")) {
+        cliJobs_->terminate(pid, [this, id](const bool terminated) {
+            if (!terminated)
+                qWarning("Unable to confirm that a stopped Claude CLI's processes have ended.");
+            respond(id, {{QStringLiteral("terminated"), terminated}});
+        });
+    } else if (method == QStringLiteral("cli/release")) {
+        cliJobs_->release(pid);
     }
 }
 

@@ -5,7 +5,7 @@ import { authenticationOptions, authenticationChangedWhileBusy, redact } from ".
 import { ClaudeTranscript } from "./transcript.mjs";
 import { TurnInput, userMessage } from "./input.mjs";
 import { cacheTtlOf, compactionOutcome } from "./compaction.mjs";
-import { ProcessBarrier, refreshWithin } from "./process-barrier.mjs";
+import { CliTree, EngineRequests, ProcessBarrier, refreshWithin, stopLimits } from "./process-barrier.mjs";
 import { BackgroundTasks } from "./tasks.mjs";
 import { ensureResumable } from "./resume.mjs";
 import { reviewDecision, reviewOptions, reviewProfile } from "./review-guard.mjs";
@@ -275,6 +275,7 @@ const pendingPermissions = new Map();
 const activeTurns = new Map();
 // Each session's last closed query's tasks, whose output files stay readable.
 const endedOutputs = new Map();
+const engine = new EngineRequests((message) => emit(message));
 const taskOutputTailBytes = 8192;
 let queryFn = null;
 let forkFn = null;
@@ -467,6 +468,27 @@ function denyPendingPermissions(sessionId, message, interrupt = false) {
   }
 }
 
+// Ends a turn that has no background task to keep. With a CLI tree (Windows) the whole
+// tree goes first, so the turn reports stopped only after its commands are gone.
+function stopRun(run) {
+  if (!run.cli) {
+    run.abortController.abort();
+    return;
+  }
+  if (run.stopping) return;
+  // The turn ends by then, whatever still does not answer.
+  run.stopDeadline = setTimeout(() => run.release(), stopLimits.turnMs);
+  run.stopping = run.cli.terminate().catch(() => false).then((confirmed) => {
+    if (!confirmed) {
+      const message = "FaifoCode could not confirm that every command of this turn stopped. " +
+        "A command may still be running: check before you continue.";
+      stderr.write(`faifocode-claude-sidecar: ${message}\n`);
+      emitEvent(run.sessionId, "provider.runtime", { message });
+    }
+    run.abortController.abort();
+  });
+}
+
 // Starts a daemon turn on `run`. A turn the agent starts itself (it answers a
 // finished background task) has no request to reply to.
 function beginTurn(run, messageId, epoch = "", compact = false) {
@@ -650,6 +672,11 @@ async function startRun(messageId, params, prompt, images) {
     query: null,
     barrier,
     booting: Boolean(epoch),
+    // The daemon asks for this on Windows, where ending the CLI leaves its commands running.
+    cli: params.cliProcessTree === true ? new CliTree(engine) : null,
+    stopping: null,
+    stopDeadline: null,
+    stopRequested: false,
     input: null,
     abortController,
     sdkSessionId: params.resume || "",
@@ -664,6 +691,21 @@ async function startRun(messageId, params, prompt, images) {
   let current = epoch ? null : beginTurn(run, messageId, "", params.compact === true);
   let acknowledged = !epoch;
   let grace = null;
+  const compact = params.compact === true;
+  // A boot step that a Stop which got no other answer can still leave.
+  const untilReleased = (operation) => Promise.race([operation,
+    released.then(() => { throw new Error("Claude turn stopped."); })]);
+  // A turn stopped before its prompt was sent is still started once and ended once.
+  const finishStopped = async () => {
+    await run.stopping;
+    if (!acknowledged) {
+      run.booting = false;
+      current = beginTurn(run, messageId, epoch, compact);
+      current.interrupted = true;
+      acknowledged = true;
+    }
+    completeTurn(run);
+  };
 
   // Only the daemon supplies this map, rebuilt from local settings for every turn.
   const mcpServers = params.mcpServers || {};
@@ -688,7 +730,8 @@ async function startRun(messageId, params, prompt, images) {
       budget_usd: params.authentication?.budget_usd || 0 };
     emitUsageEvent(sessionId, "usage.session", sessionUsage(run.authentication));
     const firstPrompt = await promptMessage(prompt, images);
-    run.input = new TurnInput(firstPrompt, Boolean(epoch));
+    // Held until the CLI is set up, and on Windows until it is in its job.
+    run.input = new TurnInput(firstPrompt, Boolean(epoch) || Boolean(run.cli));
     if (params.resume) await ensureResumable(params.resume, run.cwd).catch(() => false);
     const authentication = authenticationOptions(params.authentication);
     const skills = ["leader", "developer", "reviewer"].includes(params.teamRole)
@@ -698,6 +741,8 @@ async function startRun(messageId, params, prompt, images) {
       review?.instructions || ""].filter(Boolean).join("\n\n");
     const background = backgroundOptions({ ...(authentication.env || process.env), ...review?.env },
       review?.hooks, authentication.settings);
+    if (run.stopping) return await finishStopped();
+    const spawnCli = run.cli ? run.cli.hook(barrier.spawn) : epoch ? barrier.spawn : null;
     const q = queryFn({
       prompt: run.input,
       options: {
@@ -706,7 +751,7 @@ async function startRun(messageId, params, prompt, images) {
         // blocking for every query, including full-access and resumed sessions.
         ...background,
         disallowedTools: [...background.disallowedTools, ...teamRestrictions],
-        ...(epoch ? { spawnClaudeCodeProcess: barrier.spawn } : {}),
+        ...(spawnCli ? { spawnClaudeCodeProcess: spawnCli } : {}),
         cwd: run.cwd,
         mcpServers,
         // The daemon derives this from the same launch as mcpServers on every query,
@@ -766,18 +811,24 @@ async function startRun(messageId, params, prompt, images) {
     });
     run.query = q;
     if (epoch) {
-      const initialized = await refreshWithin(q.initializationResult());
+      const initialized = await untilReleased(refreshWithin(q.initializationResult()));
       if (!initialized.hook_on_failure_supported)
         throw new Error("mutation_refresh_unavailable: Claude cannot enforce failing hooks.");
-      const refreshed = await refreshWithin(q.setMcpServers(mcpServers));
+      const refreshed = await untilReleased(refreshWithin(q.setMcpServers(mcpServers)));
       if (!barrier.spawned || !refreshed || Object.keys(refreshed.errors || {}).length)
         throw new Error("mutation_refresh_unavailable: Claude MCP setup was not confirmed.");
-      const statuses = await refreshWithin(q.mcpServerStatus());
+      const statuses = await untilReleased(refreshWithin(q.mcpServerStatus()));
       if (!statuses.some(server => server.name === "faifocode_agents" && server.status === "connected"))
         throw new Error("mutation_refresh_unavailable: Claude agent MCP is not connected.");
+      await run.cli?.ready();
+      if (run.stopRequested) return await finishStopped();
       run.booting = false;
-      current = beginTurn(run, messageId, epoch, params.compact === true);
+      current = beginTurn(run, messageId, epoch, compact);
       acknowledged = true;
+      run.input.send(firstPrompt);
+    } else if (run.cli) {
+      await run.cli.ready();
+      if (run.stopping) return await finishStopped();
       run.input.send(firstPrompt);
     }
     if (current.interrupted) await q.interrupt?.();
@@ -827,7 +878,8 @@ async function startRun(messageId, params, prompt, images) {
       if (message.type === "result" && !run.current?.compact && run.input.resultPending(message)) {
         // Keep the initial prompt (or steer) alive across unrelated resume
         // results. Never publish their text as the answer to this user turn.
-        if (!grace) grace = setTimeout(() => {
+        if (!grace) grace = setTimeout(async () => {
+          await run.stopping;
           if (run.current) run.current.result = null;
           completeTurn(run);
           run.release();
@@ -849,23 +901,29 @@ async function startRun(messageId, params, prompt, images) {
       // A settled result is terminal for the daemon turn. Closing prompt
       // input alone does not end SDK output, so without background tasks the
       // query ends here; with them it stays open for their notifications.
+      await run.stopping;
       completeTurn(run);
       if (!run.tasks.hasLive()) break;
       run.lingering = true;
     }
+    await run.stopping;
     completeTurn(run);
   } catch (error) {
+    // Ending the CLI under the SDK is what a Stop does, not a failure to report.
+    if (run.stopping) return await finishStopped();
     if (!acknowledged)
       emit({ id: messageId, error: { message: "mutation_refresh_unavailable: Claude context setup failed." } });
     if (!run.current?.interrupted) {
-      emitEvent(sessionId, "runtime.error", {
-        message: error instanceof Error ? error.message : String(error),
-      });
+      const message = error instanceof Error ? error.message : String(error);
+      // The SDK quotes the CLI's stderr only for a process it started itself.
+      const tail = run.cli && !epoch ? barrier.stderr.replace(/sk-ant-[A-Za-z0-9_-]+/g, "[redacted]").trim() : "";
+      emitEvent(sessionId, "runtime.error", { message: tail ? `${message}\n${tail}` : message });
     }
     completeTurn(run, true);
   } finally {
     clearTimeout(grace);
     clearTimeout(run.idleTimer);
+    clearTimeout(run.stopDeadline);
     run.input?.close();
     denyPendingPermissions(sessionId, "Turn ended.");
     // Closing the query ends its process, and every task it still runs.
@@ -877,6 +935,7 @@ async function startRun(messageId, params, prompt, images) {
     try {
       try { run.query?.close?.(); } catch { /* The actual-exit barrier still applies. */ }
       if (epoch) run.transportFailed = !(await barrier.drain());
+      run.cli?.release();
     } finally {
       run.booting = false;
       if (!run.transportFailed && activeTurns.get(sessionId) === run) activeTurns.delete(sessionId);
@@ -905,6 +964,7 @@ async function handle(message) {
   const method = message.method;
   const messageId = message.id;
   const params = message.params || {};
+  if (engine.settle(message)) return;
   if (messageId !== undefined && pendingPermissions.has(String(messageId))) {
     const { resolve, input, tool } = pendingPermissions.get(String(messageId));
     pendingPermissions.delete(String(messageId));
@@ -982,8 +1042,12 @@ async function handle(message) {
       // Stopping the turn leaves background tasks running, as the Claude Code
       // terminal does; aborting would end the query and every task with it.
       if (active.tasks.hasLive() && typeof active.query?.interrupt === "function")
-        active.query.interrupt().catch(() => active.abortController.abort());
-      else active.abortController.abort();
+        active.query.interrupt().catch(() => stopRun(active));
+      else stopRun(active);
+    } else if (active?.booting && active.cli) {
+      // Claude is still starting: the prompt is never sent.
+      active.stopRequested = true;
+      stopRun(active);
     }
     // The turn ends through its own loop, which reports it as interrupted.
     emit({ id: messageId, result: {} });
