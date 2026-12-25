@@ -304,7 +304,9 @@ class ClaudePairTest final : public QObject {
         QVERIFY(!snapshot.canRun());
         const compat::Runtime runtime = reported(snapshot);
         // Removing first: that also restores a missing platform package and needs no lockfile.
-        const QStringList repair = command(runtime, "repair_command").split(QLatin1Char('\n'));
+        // One line: Type in Terminal drops line breaks.
+        QVERIFY(!command(runtime, "repair_command").contains(QLatin1Char('\n')));
+        const QStringList repair = command(runtime, "repair_command").split(QStringLiteral("; "));
         QCOMPARE(repair.size(), 2);
         QVERIFY(repair.first().contains(QStringLiteral(" uninstall --prefix ")));
         QVERIFY(repair.last().contains(QStringLiteral(" install --prefix ")));
@@ -450,6 +452,11 @@ class ClaudePairTest final : public QObject {
         const compat::Runtime runtime = reported(checked(gate, fakeNode(nodes.path(), "v22.1.0")));
         QCOMPARE(runtime.pair.value(QStringLiteral("npm_found")).toBool(true), false);
         QVERIFY(!command(runtime, "install_command").isEmpty());
+        // What the app reads to ask for Node.js first: the same npm lookup as the pair's.
+        QCOMPARE(readinessOf(runtime).value(QStringLiteral("node_missing")).toBool(), true);
+        gate.setNpmLookup([] { return true; });
+        QVERIFY(!readinessOf(reported(checked(gate, fakeNode(nodes.path(), "v22.1.0"))))
+                     .contains(QStringLiteral("node_missing")));
     }
 
     void aPackageThatCarriesClaudeIsNotAsked() {
@@ -481,30 +488,6 @@ class ClaudePairTest final : public QObject {
         QCOMPARE(sidecar.lines(QStringLiteral("pair:")), QStringList{folder});
         QCOMPARE(sidecar.lines(QStringLiteral("program:")),
                  QStringList{claude::programPath(folder, platformName)});
-    }
-
-    void aNewerInstallTakesOverWhenIdle() {
-        Sidecar sidecar;
-        const QString older = sidecar.home.install(earlier);
-        ClaudeAdapter adapter(sidecar.executable);
-        sidecar.use(adapter);
-        bool idle = false;
-        adapter.setReloadGate([&idle](const QString&) { return idle; });
-        QCOMPARE(errorOf(adapter, QStringLiteral("turn/start"), QStringLiteral("one")), QString());
-        QSignalSpy reloaded(&adapter, &ClaudeAdapter::reloaded);
-
-        const QString newer = sidecar.home.install(current);
-        // Busy: the running sidecar stays, and a turn still uses the folder it started from.
-        statusOf(adapter);
-        QCOMPARE(errorOf(adapter, QStringLiteral("turn/start"), QStringLiteral("two")), QString());
-        QCOMPARE(reloaded.size(), 0);
-        QCOMPARE(sidecar.lines(QStringLiteral("pair:")), QStringList{older});
-
-        idle = true;
-        statusOf(adapter);
-        QCOMPARE(reloaded.size(), 1);
-        QCOMPARE(errorOf(adapter, QStringLiteral("turn/start"), QStringLiteral("one")), QString());
-        QCOMPARE(sidecar.lines(QStringLiteral("pair:")), (QStringList{older, newer}));
     }
 
     void aChangedFolderStartsNoTurn() {
@@ -548,12 +531,17 @@ class ClaudePairTest final : public QObject {
         bool idle = false;
         adapter.setReloadGate([&idle](const QString&) { return idle; });
         QCOMPARE(errorOf(adapter, QStringLiteral("turn/start"), QStringLiteral("one")), QString());
+        QSignalSpy reloaded(&adapter, &ClaudeAdapter::reloaded);
         const QString newer = sidecar.home.install(current);
-        // Nobody opened Settings. Busy: the older folder is intact, so the turn runs on it.
+        // Busy: the older folder is intact, so the turn runs on it.
         QCOMPARE(errorOf(adapter, QStringLiteral("turn/start"), QStringLiteral("one")), QString());
         QCOMPARE(sidecar.lines(QStringLiteral("pair:")), QStringList{older});
         idle = true;
+        // A status read, idle or not, restarts nothing; the next turn does.
+        QCOMPARE(statusOf(adapter).version, current);
+        QCOMPARE(reloaded.size(), 0);
         QCOMPARE(errorOf(adapter, QStringLiteral("turn/start"), QStringLiteral("one")), QString());
+        QCOMPARE(reloaded.size(), 1);
         QCOMPARE(sidecar.lines(QStringLiteral("pair:")), (QStringList{older, newer}));
     }
 

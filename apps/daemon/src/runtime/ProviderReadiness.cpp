@@ -259,12 +259,15 @@ QJsonObject ProviderReadiness::commands(const compat::Runtime& runtime) {
                                     QStringLiteral(" login"));
 #endif
     }
-    // An npm command cannot be run where there is no npm: the app asks for Node.js first.
+    // An npm command cannot be run where there is no npm: the app asks for Node.js first. A
+    // user's Claude pair says itself whether npm was found, so that the two cannot disagree.
     if (runtime.status == compat::SupportStatus::Missing &&
         json.value(QStringLiteral("install_command"))
             .toString()
             .startsWith(QLatin1String("npm")) &&
-        tool_locations::findTool(QStringLiteral("npm")).isEmpty())
+        (runtime.pair.value(QStringLiteral("source")).toString() == QStringLiteral("user")
+             ? !runtime.pair.value(QStringLiteral("npm_found")).toBool(true)
+             : tool_locations::findTool(QStringLiteral("npm")).isEmpty()))
         json.insert(QStringLiteral("node_missing"), true);
     return json;
 }

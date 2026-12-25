@@ -227,17 +227,10 @@ void ClaudeAdapter::runtimeStatus(std::function<void(const compat::Runtime&)> ca
         callback(runtime);
         return;
     }
+    // A status read starts and stops nothing: the app asks every few seconds while the user
+    // installs. Only a waiting turn moves the sidecar to another install (dispatchChecked).
     pairs_.check(findNode(QCoreApplication::applicationDirPath()),
-                 [this, runtime, callback = std::move(callback)](const claude::Snapshot& snapshot) {
-                     // The user installed the current pair while an older one runs: change over
-                     // while nothing needs the sidecar.
-                     const claude::Install selected = snapshot.folders.selected();
-                     if (snapshot.canRun() && ready_ && !checking_ && install_.isValid() &&
-                         selected != install_ && pending_.isEmpty() && queued_.isEmpty() &&
-                         (!reloadAllowed_ || reloadAllowed_({}))) {
-                         stop();
-                         emit reloaded(QStringLiteral("sidecar_updated"));
-                     }
+                 [runtime, callback = std::move(callback)](const claude::Snapshot& snapshot) {
                      callback(claude::runtimeFor(runtime, snapshot));
                  });
 }

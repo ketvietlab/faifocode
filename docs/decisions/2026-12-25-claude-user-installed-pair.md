@@ -57,9 +57,19 @@ listed pair; the command for the current one is offered), `missing`, `incomplete
 (only pairs older than the list), `mismatch` (a listed folder whose files differ) or
 `node_missing`, each with the folder and the command.
 
-To repair a folder the command is
-`npm ci --prefix '<folder>' --ignore-scripts --omit=peer --legacy-peer-deps`. Running
-`npm install` again does not restore a changed or deleted file.
+To repair a folder FaifoCode shows one line that removes the SDK and installs it again:
+`npm uninstall --prefix '<folder>' … @anthropic-ai/claude-agent-sdk; npm install --prefix
+'<folder>' … @anthropic-ai/claude-agent-sdk@<version>`. Running `npm install` again does not
+restore a changed or deleted file, and `npm ci` needs a lockfile that an interrupted install
+never wrote. It is one line because Type in Terminal drops line breaks.
+
+**When the sidecar is restarted.** Only when a turn is waiting to be sent, and either the
+folder it started from is gone or changed, or a newer pair is selected. It is restarted then
+only if no call is outstanding and no other Claude session is starting, running, waiting for
+input, stopping or has a background task. Otherwise an intact old pair keeps running the turn,
+and a gone or changed one refuses it. A status read never starts or stops the sidecar. The
+session whose turn asks for the restart keeps that turn and is not reported stopped; no other
+session can be in a turn at that moment.
 
 ## Node and npm for the command
 
@@ -199,7 +209,7 @@ installed package.
 | PowerShell refuses `npm` | Does not happen with the shown `npm.cmd` | Nothing |
 | Offline, proxy, registry error | npm's own error in the user's terminal; state stays `missing` | Fix npm's configuration, run again |
 | Nothing installed | `missing`: Claude is not installed, with the command | Run the command |
-| Install part way: no executable, or a wrong digest | `incomplete`, with the `npm ci` command | Run it |
+| Install part way: no executable, or a wrong digest | `incomplete`, with the repair command | Run it |
 | Wrong version in a listed folder | `mismatch`, naming found and expected | Run the repair command |
 | Executable or SDK file changed | `mismatch`; the turn does not start | Run the repair command |
 | Security software removes or blocks the executable | `incomplete`, or the system's error at start | Allow the file, repair |
