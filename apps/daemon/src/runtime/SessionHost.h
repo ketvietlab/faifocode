@@ -77,6 +77,11 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     void setClaudeAccountUsage(ClaudeAccountUsage* usage) { claudeAccountUsage_ = usage; }
     // T-10: replaces the wall clock that times how long a thread rested, for tests.
     void setClockForTest(std::function<QDateTime()> clock) { clock_ = std::move(clock); }
+    // Called before the disk is read to find an owner's checkout and its repository, on the thread
+    // that reads it, for tests.
+    void setOwnerCheckoutReadForTest(std::function<void()> read) {
+        ownerCheckoutRead_ = std::move(read);
+    }
     // Git that follows an answer, such as the read of a new worktree's setup, has ended.
     [[nodiscard]] bool waitForTeamGitForTest(int ms) { return teamGit_.waitForDone(ms); }
     // ADR 0139: starts every idle compaction that is due by clock_(); its timer calls it.
@@ -388,7 +393,6 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     void workspaceRepositoryRemoval(const QString& type, const QJsonObject& payload,
                                     CommandCallback done);
     // The machine owner's git.* operations (ADR 0144); the caller has checked the client is local.
-    [[nodiscard]] QString ownerRepository(const QString& checkout) const;
     void ownerGitCommand(const QString& type, const QJsonObject& payload, CommandCallback done,
                          quint64 connection, std::chrono::steady_clock::time_point arrived);
     // The same for fs.find_bundles, fs.list_bundle and fs.read_bundle.
@@ -1236,6 +1240,7 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     QThreadPool workspaceRepositoryGit_;
     QThreadPool workspaceWorktreeRemovals_;
     OwnerWorkspaceGitQueue ownerWorkspaceGit_{[this] { return journal_->worktreePaths(); }};
+    std::function<void()> ownerCheckoutRead_;
     QThreadPool ownerAtlasBundles_;
     // A child, made for the first search of a machine window.
     OwnerWorkspaceSearch* ownerWorkspaceSearch_{nullptr};

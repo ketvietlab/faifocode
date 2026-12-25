@@ -24,6 +24,10 @@ namespace faifocode::daemon {
 // among the changes of its checkout, and commands sent after it wait until it is done. A new
 // worktree holds them only until it has read the commit it starts from. A command that is refused,
 // or whose client left while it waited, has not run and never will.
+//
+// The checkout of a change can take a slow disk to find. The command keeps its place while a worker
+// looks, and until then no change sent after it starts, in any checkout: which of them share a
+// repository is not known without the disk either. Reads go on.
 class OwnerWorkspaceGitQueue final : public QObject {
     Q_OBJECT
 
@@ -38,10 +42,22 @@ class OwnerWorkspaceGitQueue final : public QObject {
     // Lets the commands behind a change start before it is done. Any thread may call it.
     using Release = std::function<void()>;
 
+    // Where a change belongs, or, when `refusal` is set, the answer that ends the command.
+    struct Located final {
+        QString path;
+        QJsonObject refusal;
+    };
+
     struct Operation final {
         // The checkout it reads or changes. Reads wait for earlier changes there, but hold nothing.
         QString path;
         bool change{false};
+        // For a change whose checkout is not known yet: finds what `path` is. It runs on a worker,
+        // in one of the slots, before the command's turn and within its time to wait, for at most
+        // `locateMs`. A read of the disk cannot be stopped: one that takes longer keeps its slot
+        // until it returns, and its result is dropped.
+        std::function<Located()> locate;
+        int locateMs{10'000};
         // Called on the event loop when its turn comes, so it sees the state of that moment.
         std::function<Work(const Release&)> prepare;
         // Kept free of waiting: the time it may take once it runs.
@@ -88,6 +104,10 @@ class OwnerWorkspaceGitQueue final : public QObject {
         quint64 connection{0};
         QString path;
         bool change{false};
+        // Set until `path` is known.
+        std::function<Located()> locate;
+        int locateMs{0};
+        bool locating{false};
         std::function<Work(const Release&)> prepare;
         Reply reply;
         QDeadlineTimer startBy;
@@ -97,10 +117,15 @@ class OwnerWorkspaceGitQueue final : public QObject {
     // Starts what can start. `arriving` is a command that has not waited yet, if there is one.
     void startWaiting(quint64 arriving = 0);
     void start(Command command);
+    void startLocating(Command& command);
+    // The lookup for command `id` has ended. The command can be gone by then.
+    void located(quint64 id, const Located& result);
     void finish(const Command& command, const QJsonObject& result);
     // Ends the hold of command `id` on the checkout, if it has one, and starts what can start.
     void release(quint64 id, const QString& path);
     void expire(quint64 id);
+    // The waiting command `id`, or the end of the list.
+    QList<Command>::iterator waitingCommand(quint64 id);
 
     Registered registered_;
     Execute execute_;
