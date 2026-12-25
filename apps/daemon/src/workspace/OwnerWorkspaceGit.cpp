@@ -388,7 +388,8 @@ QJsonObject openCheckout(const QStringList& registered, const QString& supplied,
         if (key.startsWith("GIT_") || key.startsWith("LD_") || key.startsWith("DYLD_"))
             environment.remove(key);
     }
-    environment.insert("GIT_TERMINAL_PROMPT", "0");
+    // Again, since the loop above took every GIT_ variable out.
+    git_inspection::blockDownloads(environment);
     environment.insert("GIT_CONFIG_NOSYSTEM", "1");
     checkout.prefix = ReadOnlyWorkspaceFiles::hardenedGitArguments(root) +
                       QStringList{"--no-pager",

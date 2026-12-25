@@ -179,6 +179,13 @@ class PlantedGit final {
                git(root, {"config", "core.sshCommand", program(QStringLiteral("ssh"), "exit 1\n")});
     }
 
+    // Makes the partial clone at `root` fetch by running the program "remote" from its address.
+    [[nodiscard]] bool fetchWithProgram(const QString& root) const {
+        return git(root, {"config", "protocol.ext.allow", "always"}) &&
+               git(root, {"config", "remote.origin.url",
+                          QStringLiteral("ext::") + program(QStringLiteral("remote"), "exit 1\n")});
+    }
+
   private:
     [[nodiscard]] bool writeProgram(const QString& script, const QString& name,
                                     const QByteArray& body) const {

@@ -253,8 +253,10 @@ QStringList ReadOnlyWorkspaceFiles::hardenedGitArguments(const QString& worktree
                        QStringLiteral("-C"), worktree};
 }
 
-QProcessEnvironment ReadOnlyWorkspaceFiles::hardenedGitEnvironment() {
+QProcessEnvironment ReadOnlyWorkspaceFiles::hardenedGitEnvironment(const Downloads downloads) {
     QProcessEnvironment environment = tool_locations::processEnvironment();
+    if (downloads == Downloads::Blocked)
+        git_inspection::blockDownloads(environment);
     environment.insert(QStringLiteral("GIT_OPTIONAL_LOCKS"), QStringLiteral("0"));
     environment.insert(QStringLiteral("GIT_TERMINAL_PROMPT"), QStringLiteral("0"));
     environment.insert(QStringLiteral("GIT_PAGER"), QStringLiteral("cat"));

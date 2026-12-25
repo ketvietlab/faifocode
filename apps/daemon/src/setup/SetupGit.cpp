@@ -39,8 +39,7 @@ std::optional<QByteArray> runSetupGit(const QString& directory, const QStringLis
         if (key.startsWith(QStringLiteral("GIT_")))
             environment.remove(key);
     environment.insert(QStringLiteral("GIT_OPTIONAL_LOCKS"), QStringLiteral("0"));
-    environment.insert(QStringLiteral("GIT_TERMINAL_PROMPT"), QStringLiteral("0"));
-    environment.insert(QStringLiteral("GIT_NO_LAZY_FETCH"), QStringLiteral("1"));
+    git_inspection::blockDownloads(environment);
     const auto command =
         git_inspection::prepare(executable, directory, environment, arguments, filters);
     if (!command)

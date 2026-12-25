@@ -92,7 +92,7 @@ and other computers read, build on it and are stricter.
 | Filters the repository's own configuration defines | Off |
 | Filters from the user's or system configuration, such as Git LFS | Run |
 | Anything inside a submodule | Not looked at |
-| Downloads for a partial clone | None in Source Control and FaifoTerm |
+| Downloads for a partial clone | None in Source Control, FaifoTerm, workspace files and worktree setup |
 
 If the repository's own configuration extends Git LFS with programs (`lfs.extension.*`), or Git is
 older than 2.26 and cannot say where a filter is defined, the user's filters are off as well. When

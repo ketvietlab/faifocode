@@ -39,7 +39,9 @@ QStringList options() {
             QStringLiteral("core.hooksPath=/dev/null"),
 #endif
             // `git diff` would write what it compared back to the index, even without locks.
-            QStringLiteral("-c"), QStringLiteral("diff.autoRefreshIndex=false")};
+            QStringLiteral("-c"), QStringLiteral("diff.autoRefreshIndex=false"),
+            // `diff.submodule=diff` makes a diff run Git inside the submodule, with its programs.
+            QStringLiteral("-c"), QStringLiteral("diff.submodule=short")};
 }
 
 QStringList withoutPrograms(const QStringList& arguments, const Filters filters) {

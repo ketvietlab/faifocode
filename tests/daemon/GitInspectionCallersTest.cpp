@@ -7,10 +7,12 @@
 #include "PlantedGit.h"
 #include "TestPaths.h"
 #include "agents/ReviewIntegrity.h"
+#include "cloud/WorktreeBranches.h"
 #include "runtime/ManagedTaskWorktree.h"
 #include "runtime/TaskPlaceContents.h"
 #include "runtime/TeamGit.h"
 #include "setup/SetupGit.h"
+#include "workspace/ReadOnlyWorkspaceFiles.h"
 
 #include <QCryptographicHash>
 #include <QJsonArray>
@@ -162,6 +164,71 @@ class GitInspectionCallersTest final : public QObject {
         QCOMPARE(planted.ran(), QStringList());
         QVERIFY2(status.output.contains(" M edited.txt"), qPrintable(status.error));
         QVERIFY2(diff.output.contains("+two"), qPrintable(diff.error));
+    }
+
+    void aTeamsDiffRunsNothingInsideASubmodule() {
+        PlantedGit planted;
+        const QString root = planted.path("harbor");
+        const QString module = root + "/module";
+        QVERIFY(PlantedGit::createRepository(root));
+        QVERIFY(planted.createSubmodule(root));
+        QVERIFY(PlantedGit::git(module, {"commit", "-q", "-a", "-m", "next"}));
+        QVERIFY(PlantedGit::git(module, {"config", "diff.planted.command",
+                                         planted.program("submodule-diff", "exit 0\n")}));
+        QVERIFY(PlantedGit::git(root, {"config", "diff.submodule", "diff"}));
+        planted.forget();
+        PlantedGit::output(root, {"diff", "HEAD"});
+        QVERIFY(planted.ran().contains("submodule-diff"));
+        planted.forget();
+
+        for (const QStringList& arguments :
+             {QStringList{"diff", "HEAD"}, QStringList{"diff-index", "-p", "HEAD"}}) {
+            const auto diff = team_git::inspect(root, arguments);
+            QCOMPARE(planted.ran(), QStringList());
+            QVERIFY(diff && diff->contains("+Subproject commit"));
+        }
+    }
+
+    // What a phone or another computer reads, and the facts read for a worktree's setup.
+    void readingAPartialCloneStartsNoDownload() {
+        PlantedGit planted;
+        const QString root = planted.path("partial");
+        QVERIFY(planted.createPartialClone(root));
+        QVERIFY(planted.fetchWithProgram(root));
+        planted.forget();
+        PlantedGit::output(root, {"cat-file", "blob", "HEAD:edited.txt"});
+        QCOMPARE(planted.ran(), QStringList{"remote"});
+        planted.forget();
+
+        const WorkspaceFileScope scope{"owner",      "workspace", "machine",
+                                       "repository", "worktree",  root};
+        const ReadOnlyWorkspaceFiles files(scope);
+        const QString revision = files.revision();
+        QVERIFY(!revision.isEmpty());
+        const QJsonObject diff = files.diff({{"owner_subject_id", "owner"},
+                                             {"workspace_id", "workspace"},
+                                             {"machine_id", "machine"},
+                                             {"repository_id", "repository"},
+                                             {"worktree_id", "worktree"},
+                                             {"revision", revision},
+                                             {"path", "edited.txt"}});
+        QCOMPARE(planted.ran(), QStringList());
+        QVERIFY2(!diff.value("ok").toBool(), qPrintable(text(diff)));
+        QVERIFY(!runSetupGit(root, {"cat-file", "blob", "HEAD:edited.txt"}));
+        QCOMPARE(planted.ran(), QStringList());
+    }
+
+    // The user asked for this worktree, so a partial clone may fetch what it needs.
+    void aWorktreeOfAPartialCloneGetsItsFiles() {
+        PlantedGit planted;
+        const QString root = planted.path("partial");
+        QVERIFY(planted.createPartialClone(root));
+        QVERIFY(PlantedGit::git(
+            root, {"config", "remote.origin.url", "file://" + planted.path("partial-source")}));
+        const AddedWorktree added = addWorktree(root, "next", "main");
+        QVERIFY2(!added.path.isEmpty(), qPrintable(added.message));
+        QCOMPARE(PlantedGit::output(added.path, {"show", "HEAD:edited.txt"}), QByteArray("one\n"));
+        QVERIFY(QFile::exists(added.path + "/edited.txt"));
     }
 
     void aFinishedJobsUntouchedWorktreeIsRemoved() {
