@@ -5,6 +5,8 @@
 #include "daemon/ScriptFixture.h"
 #include "ui/Theme.h"
 
+#include "RetiredProviders.h"
+
 #include <QAbstractItemModelTester>
 #include <QClipboard>
 #include <QDir>
@@ -17,6 +19,7 @@
 #include <QQuickItemGrabResult>
 #include <QQuickTextDocument>
 #include <QQuickView>
+#include <QScopeGuard>
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTextBlock>
@@ -265,6 +268,38 @@ for line in sys.stdin:
     QCOMPARE(manager.conversations(firstWorktree).size(), 3);
     manager.selectConversation(firstWorktree, originalConversationId);
     QCOMPARE(manager.messages(firstWorktree).size(), 5);
+}
+
+// A new app on an older FaifoEngine, which still lists the retired agent.
+void AgentWorkspaceViewTest::anOlderEnginesRetiredModelsAreLeftOut() {
+    const QStringList offered = std::exchange(faifocode::retired_providers::list(), {"cursor"});
+    const auto restore =
+        qScopeGuard([&offered] { faifocode::retired_providers::list() = offered; });
+    QTemporaryDir directory;
+    const QString scriptPath = fixtureName(directory.filePath("server.py"));
+    QFile script(scriptPath);
+    QVERIFY(script.open(QIODevice::WriteOnly));
+    script.write(R"PY(#!/usr/bin/env python3
+import sys,json
+for line in sys.stdin:
+    request=json.loads(line)
+    method=request.get("method")
+    if "id" not in request: continue
+    result={}
+    if method=="model/list":
+        result={"data":[{"model":"old","provider":"cursor"},{"model":"kept","provider":"codex"}]}
+    print(json.dumps({"id":request["id"],"result":result}),flush=True)
+)PY");
+    script.close();
+    QVERIFY(finalizeScriptFixture(script));
+    faifocode::CodexAppServer server(scriptPath);
+    faifocode::AgentSessionManager manager(&server);
+    QSignalSpy catalog(&manager, &faifocode::AgentSessionManager::modelsLoaded);
+    manager.loadModels();
+    QTRY_COMPARE(catalog.size(), 1);
+    const auto models = catalog.at(0).at(0).toList();
+    QCOMPARE(models.size(), 1);
+    QCOMPARE(models.first().toMap().value("model").toString(), QStringLiteral("kept"));
 }
 
 void AgentWorkspaceViewTest::configuredTurnsAndAttachments() {

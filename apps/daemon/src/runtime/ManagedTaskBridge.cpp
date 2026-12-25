@@ -1,4 +1,5 @@
 #include "runtime/ManagedTaskBridge.h"
+#include "RetiredProviders.h"
 #include "core/PathLinks.h"
 #include "providers/ProviderAdapter.h"
 #include "runner/entry/RemoteJobPort.h"
@@ -453,6 +454,11 @@ void ManagedTaskBridge::start(const QJsonObject& request, const BackgroundTaskOw
     }
     const auto selected =
         payload.value("execution_spec").toObject().value("provider").toString(context.provider);
+    if (retired_providers::contains(selected)) {
+        answer(
+            failure(retired_providers::errorCode(), retired_providers::message(selected, false)));
+        return;
+    }
     auto* target = host_->availableProvider(selected);
     if (!target) {
         answer(failure("provider_unavailable", host_->missingProviderMessage(selected)));

@@ -69,7 +69,7 @@ ScriptLaunch scriptLaunch(const QString& executable, const QStringList& argument
             return refused(QStringLiteral(
                 "Codex's npm command wrapper cannot be started safely because node.exe or the "
                 "package's script was not found next to it. Point the provider at codex.exe or "
-                "reinstall @openai/codex."));
+                "reinstall Codex with the command in Settings → Providers."));
         return {npm->program, npm->leadingArguments + arguments, {}, {}};
     }
     if (unsafeForCmd(nativePath))

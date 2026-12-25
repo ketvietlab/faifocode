@@ -9,6 +9,7 @@
 #include <QUrlQuery>
 
 #include "FaifoCodeProductVersion.h"
+#include "RetiredProviders.h"
 #include "protocol/DaemonProtocol.h"
 #include "runtime/SessionHost.h"
 #include "storage/LocalJournal.h"
@@ -150,6 +151,18 @@ void CloudControlClient::executeWorktreeCommand(const QJsonObject& command,
                 result.insert(QStringLiteral("worktree"), worktree);
                 acknowledgeCommand(command, result, senderAgreementKey);
             });
+        return;
+    }
+    // Refused before a worktree is made for a conversation that could not start. A command
+    // already answered keeps its answer.
+    const QString requested = payload.value(QStringLiteral("options"))
+                                  .toObject()
+                                  .value(QStringLiteral("provider"))
+                                  .toString();
+    if (!listing && retired_providers::contains(requested) &&
+        journal_->commandResult(command.value(QStringLiteral("id")).toString()).isEmpty()) {
+        acknowledgeCommand(command, retired_providers::refusal(requested, false),
+                           senderAgreementKey);
         return;
     }
     if (!listing && newWorktree.isEmpty()) {
