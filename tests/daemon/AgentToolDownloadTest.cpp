@@ -8,6 +8,7 @@
 #include "providers/downloads/ToolVerify.h"
 
 #include <QSignalSpy>
+#include <QSslSocket>
 #include <QtTest>
 
 using namespace faifocode::daemon::downloads;
@@ -572,6 +573,19 @@ class AgentToolDownloadTest final : public QObject {
     }
 #endif
 
+    // Last: the TLS backend of a process cannot be chosen again.
+    void anEngineWithoutTlsSaysSo() {
+        if (!QSslSocket::setActiveBackend(QStringLiteral("cert-only")))
+            QSKIP("this Qt has no backend without TLS to switch to");
+        QVERIFY(!QSslSocket::supportsSsl());
+        const Pair pair = makePair(*server_, "2.0.0", "0.3.0");
+        auto manager = make(options(listJson(pair).replace("http://", "https://")));
+        installAndWait(*manager);
+        QCOMPARE(manager->status(claude).failure, "network");
+        QVERIFY(manager->status(claude).message.contains(QStringLiteral("TLS is unavailable")));
+        QVERIFY(server_->requests.isEmpty());
+    }
+
   private:
     static ToolList builtInListFromSource() {
         QFile file(QStringLiteral(FAIFOCODE_AGENT_TOOL_LIST));
@@ -581,6 +595,7 @@ class AgentToolDownloadTest final : public QObject {
             qFatal("the shipped list does not parse: %s", qPrintable(error));
         return list;
     }
+
 };
 
 } // namespace
