@@ -225,12 +225,19 @@ QVariantMap guide(const QJsonObject& provider, const QJsonObject& turnError, con
                           : tr("Sign in with your ChatGPT account. A browser window opens."),
                       login)
               << step(tr("Check again. Your message stays in the composer."));
+        // Grok Build answers to `agent` too, so only `cursor-agent` proves Cursor is there. A
+        // quoted path is not a word cliWord can take from the sign-in command.
+        const bool cursorAgent =
+            id == QStringLiteral("cursor") &&
+            (message.contains(QStringLiteral("Grok Build")) || login.startsWith(QLatin1Char('"')) ||
+             login.startsWith(QLatin1Char('&')));
         const QString probe =
             id == QStringLiteral("antigravity")
                 ? QStringLiteral("agy --version")
-                : cliWord(login,
-                          id == QStringLiteral("cursor") ? QStringLiteral("agent")
-                                                         : QStringLiteral("codex"),
+                : cliWord(cursorAgent ? QString() : login,
+                          cursorAgent                      ? QStringLiteral("cursor-agent")
+                          : id == QStringLiteral("cursor") ? QStringLiteral("agent")
+                                                           : QStringLiteral("codex"),
                           !remoteHost.isEmpty()) +
                       QStringLiteral(" --version");
         const QString searched =

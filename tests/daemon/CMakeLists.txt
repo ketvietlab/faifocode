@@ -533,6 +533,7 @@ target_compile_definitions(faifocode_copilot_bounded_refresh_tests PRIVATE
     FAIFOCODE_CODEX_LIVE_FIXTURE="${CMAKE_CURRENT_SOURCE_DIR}/../providers/codex/adapter-live-fixture.py"
     FAIFOCODE_ACP_LIVE_FIXTURE="${CMAKE_CURRENT_SOURCE_DIR}/../providers/cursor/adapter-bounded-fixture.py")
 faifocode_add_daemon_test(faifocode_daemon_cursor_adapter_tests CursorAdapterTest.cpp)
+faifocode_add_daemon_test(faifocode_cursor_grok_tests CursorGrokTest.cpp)
 faifocode_add_daemon_test(faifocode_cursor_catalog_bounds_tests CursorCatalogBoundsTest.cpp)
 faifocode_add_daemon_test(faifocode_daemon_session_fork_tests SessionForkTest.cpp)
 faifocode_add_daemon_test(faifocode_agent_messaging_tests AgentMessagingTest.cpp)

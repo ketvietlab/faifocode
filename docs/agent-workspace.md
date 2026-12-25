@@ -425,6 +425,17 @@ current-window value.
   `%LOCALAPPDATA%\cursor-agent`, which GUI apps often miss even after a
   successful install, so the daemon probes that folder and launches `.cmd`
   through `cmd.exe /c` (`.ps1` through PowerShell) without a console window.
+  Grok Build also installs itself as `agent`. A program whose real path is in
+  `.grok/bin` or `.grok/downloads`, or whose `--version` line starts with `grok `,
+  is never run as Cursor: the daemon passes over it to `cursor-agent`, the
+  well-known places and, on macOS/Linux, the newest release left in
+  `~/.local/share/cursor-agent/versions`. A discovered path is checked again each
+  time it is used, so switching `agent` while the engine runs takes effect. While
+  `agent` is Grok Build the sign-in command shown uses `cursor-agent`, and the
+  update command is the installer (`agent update` would update Grok Build). With
+  no Cursor left, the message says `agent` is Grok Build and that reinstalling
+  Cursor points `agent` back to it. `FAIFOCODE_CURSOR_AGENT` naming Grok Build is
+  reported, not replaced.
   FaifoCode never bundles the CLI. Missing CLI shows the platform install command
   (`curl … | bash` or `irm … | iex`). A signed-out CLI tells the user to run
   `agent login` (and the `agent.cmd` path on Windows if `agent` is not on PATH).

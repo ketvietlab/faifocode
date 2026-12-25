@@ -247,12 +247,20 @@ void CursorAdapter::listCliModels(Callback callback) {
         return;
     }
     catalogWaiters_.append(std::move(callback));
-    if (catalogProcess_ != nullptr)
+    if (catalogProcess_ != nullptr || catalogProbing_)
         return;
-    startCatalogProcess();
+    // Only `--version` tells Grok Build outside its own folder, so ask before running `models`.
+    catalogProbing_ = true;
+    probeCursor([this](const compat::Runtime&) {
+        catalogProbing_ = false;
+        // Stopping the adapter already answered every waiter.
+        if (!catalogWaiters_.isEmpty())
+            startCatalogProcess();
+    });
 }
 
 void CursorAdapter::startCatalogProcess() {
+    const QString path = currentExecutable();
     if (!isAvailable()) {
         finishCatalog(modelCatalog(executable_.path()));
         return;
@@ -265,7 +273,7 @@ void CursorAdapter::startCatalogProcess() {
     environment.insert(QStringLiteral("NO_COLOR"), QStringLiteral("1"));
     environment.insert(QStringLiteral("TERM"), QStringLiteral("dumb"));
     process->setProcessEnvironment(environment);
-    const ProcessInvocation invocation = listModelsInvocation(executable_.path());
+    const ProcessInvocation invocation = listModelsInvocation(path);
     if (!invocation.error.isEmpty()) {
         catalogProcess_ = nullptr;
         process->deleteLater();

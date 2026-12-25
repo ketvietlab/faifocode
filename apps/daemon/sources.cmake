@@ -201,6 +201,7 @@ set(FAIFOCODE_DAEMON_CORE_SOURCES
     src/providers/CopilotCatalog.cpp
     src/providers/CopilotCatalog.h
     src/providers/CursorAdapter.cpp
+    src/providers/CursorDiscovery.cpp
     src/providers/CursorModelCatalog.cpp
     src/providers/CursorModelConfig.cpp
     src/providers/CursorModelVariant.h
