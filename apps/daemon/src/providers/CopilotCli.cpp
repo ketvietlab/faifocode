@@ -124,8 +124,13 @@ QStringList wellKnownCandidates(const DiscoveryContext& context) {
         const QString roaming = environmentValue(context, QStringLiteral("APPDATA"));
         append(roaming, QStringLiteral("npm/copilot.cmd"));
         append(roaming, QStringLiteral("npm/copilot.ps1"));
-        append(environmentValue(context, QStringLiteral("LOCALAPPDATA")),
-               QStringLiteral("Microsoft/WinGet/Links/copilot.exe"));
+        const QString local = environmentValue(context, QStringLiteral("LOCALAPPDATA"));
+        append(local, QStringLiteral("Microsoft/WinGet/Links/copilot.exe"));
+        // Without Developer Mode or elevation WinGet creates no link and puts the package
+        // folder itself on PATH, which a running FaifoEngine does not see.
+        append(local, QStringLiteral("Microsoft/WinGet/Packages/"
+                                     "GitHub.Copilot_Microsoft.Winget.Source_8wekyb3d8bbwe/"
+                                     "copilot.exe"));
     } else {
         append(context.homeDirectory, QStringLiteral(".local/bin/copilot"));
         if (context.platform == Platform::MacOS)

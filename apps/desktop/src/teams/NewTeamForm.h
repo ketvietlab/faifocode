@@ -2,6 +2,7 @@
 
 #include "teams/TeamAgentDialog.h"
 #include "teams/TeamGoal.h"
+#include "teams/TeamTurnBudget.h"
 
 #include <QHash>
 #include <QJsonObject>
@@ -50,7 +51,8 @@ class NewTeamForm final : public QWidget {
 
     [[nodiscard]] faifo::TextField* nameField() const { return name_; }
     [[nodiscard]] faifo::TextArea* goalField() const { return goal_; }
-    [[nodiscard]] faifo::TextField* budgetField() const { return budget_; }
+    [[nodiscard]] faifo::TextField* budgetField() const;
+    [[nodiscard]] TeamTurnBudgetInput* budgetInput() const { return budget_; }
     [[nodiscard]] faifo::Select* developerCount() const;
     [[nodiscard]] faifo::Select* languageField() const { return language_; }
     [[nodiscard]] TeamMembersFields* members() const { return members_; }
@@ -83,6 +85,7 @@ class NewTeamForm final : public QWidget {
     void describePermissions();
     void describePlanning();
     void advise();
+    void describeBudget();
 
     TeamDirectory* teams_;
     QString repository_;
@@ -98,7 +101,7 @@ class NewTeamForm final : public QWidget {
     // The leader, or the user.
     faifo::SegmentedControl* merges_{nullptr};
     // The team's own automatic turns, filled with Settings → Teams (ADR 0114, open point 2).
-    faifo::TextField* budget_{nullptr};
+    TeamTurnBudgetInput* budget_{nullptr};
     // The leader plans with the user and creates no task until the user ends planning.
     faifo::Checkbox* planning_{nullptr};
     TeamCheck* planningCheck_{nullptr};

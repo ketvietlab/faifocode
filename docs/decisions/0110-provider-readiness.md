@@ -94,7 +94,8 @@ its guide still names them after the conversation switches.
   known reset, which nothing else would end. It then runs every probe again. An
   expired sign-in, a rejected key and a pending limit stay until a turn works or
   the credential changes. Saving or removing a Claude API key forgets Claude's
-  failures.
+  failures. It also looks every CLI up again at once, so one installed a moment ago
+  does not wait out the two-second discovery interval.
 - **Classification.** Text is read only when Codex gave no other
   `codexErrorInfo`, and only for the provider's own sentence at the start of the
   message. "MCP server github: authentication required" is about the work, not
@@ -184,6 +185,32 @@ a second click that overtakes a check carries it, and an older answer is dropped
 - The guide says "this Mac" on macOS and "this computer" elsewhere.
 - The limit title is "You've used your <provider> limit". The daemon does not know
   whether a weekly or a shorter window ran out, so the mock's "this week's" was dropped.
+
+### Follow-up (2026-12-25): Windows
+
+A CLI installed by following the guide on Windows could not be started from the app's
+terminal or found by FaifoEngine (#402 owner report, Codex through npm).
+
+- **PATH.** At startup the desktop app and FaifoEngine append to their own PATH the folders
+  the installers use: Git and Node.js under Program Files, `%APPDATA%\npm`,
+  `%USERPROFILE%\.local\bin`, `%LOCALAPPDATA%\cursor-agent`, `%LOCALAPPDATA%\agy\bin`,
+  WinGet's `Links` folder and its Copilot package folder. A folder is appended even when it
+  does not exist yet, so a CLI installed later works in the same terminal and for Check again.
+  The user's and the machine's PATH are never written.
+- **Execution policy.** Windows PowerShell's default (`Restricted`) refuses the `.ps1` shim it
+  prefers for a bare name. FaifoCode does not change the policy; on Windows the commands name
+  the `.cmd` instead:
+  - Codex: `npm.cmd install -g @openai/codex`, `codex.cmd login` (and
+    `$env:OPENAI_API_KEY | codex.cmd login --with-api-key`),
+    `npm.cmd install -g @openai/codex@latest`;
+  - Cursor: `agent.cmd login`, `agent.cmd update`;
+  - Copilot, when installed through npm: `copilot.cmd login`.
+  A real `.exe` keeps the bare name.
+- **Antigravity** on Windows installs with
+  `irm https://antigravity.google/cli/install.ps1 | iex`
+  ([Google's instructions](https://antigravity.google/docs/getting-started?tab=cli#setup)).
+- Commands come from the daemon for its own system, so a remote Linux machine keeps the Unix
+  commands.
 
 ## Consequences
 

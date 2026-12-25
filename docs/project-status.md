@@ -217,7 +217,7 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
   open point 2, `teams.settings/1`): a global value the daemon keeps, 40 until changed in
   Settings → Teams, which a team created without its own takes (an older phone included);
   New team and the team's Automatic turns dialog set a team's own, a whole number from 5
-  to 200, and a larger budget withdraws the budget decision and resumes the team, its used
+  to 200 or no limit, and a larger budget withdraws the budget decision and resumes the team, its used
   turns still counted. The team page shows the turns used of it. The budget counts the turns
   that start: a batch of messages for one member is one turn, and an idle developer with several
   messages in the outbox receives them as a single turn.
@@ -309,7 +309,8 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
   in the next batch, and is limited to 3 per member per hour (ADR 0114 §11).
   Decisions (#462): the leader raises a question with two to four choices
   (`team_decision_raise`, `team_decision_withdraw`); only the user answers through
-  `team.decisions.answer_batch` or the legacy `team.decision.answer`. A submit
+  `team.decisions.answer_batch` or the legacy `team.decision.answer`. The desktop shows
+  the answers as given before the engine replies. A submit
   reaches the leader once and unblocks the affected tasks. The leader's first plan waits as "Start these N tasks?", and the
   budget's decision continues or stops the team.
   Merging (#463): a Ready task whose dependencies are done is offered once — to the

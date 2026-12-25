@@ -16,7 +16,8 @@ namespace {
 using namespace cursor_model;
 constexpr qsizetype maximumCatalogOutputBytes = 1024 * 1024;
 QJsonObject cursorModelEntry(const QString& id, const QString& label, bool isDefault,
-                             const QJsonArray& efforts, const QString& defaultEffort) {
+                             const QJsonArray& efforts, const QString& defaultEffort,
+                             const QString& executable) {
     const QString display = label.isEmpty() ? id : label;
     QJsonArray reasoning;
     for (const QJsonValue& value : efforts) {
@@ -36,8 +37,9 @@ QJsonObject cursorModelEntry(const QString& id, const QString& label, bool isDef
         {QStringLiteral("hidden"), false},
         {QStringLiteral("provider"), QStringLiteral("cursor")},
         {QStringLiteral("description"),
-         QStringLiteral("Listed from the Cursor CLI. Sign in with `agent login` if "
-                        "the list is incomplete.")},
+         QStringLiteral("Listed from the Cursor CLI. Sign in with `%1` if the list is "
+                        "incomplete.")
+             .arg(CursorAdapter::loginCommand(executable))},
         {QStringLiteral("defaultReasoningEffort"),
          slider ? QJsonValue(defaultEffort) : QJsonValue(QString())},
         {QStringLiteral("supportedReasoningEfforts"), slider ? reasoning : QJsonArray{}},
@@ -46,8 +48,9 @@ QJsonObject cursorModelEntry(const QString& id, const QString& label, bool isDef
         {QStringLiteral("isDefault"), isDefault}};
 }
 
-QJsonObject cursorModelEntry(const QString& id, const QString& label, bool isDefault = false) {
-    return cursorModelEntry(id, label, isDefault, {}, {});
+QJsonObject cursorModelEntry(const QString& id, const QString& label, bool isDefault,
+                             const QString& executable) {
+    return cursorModelEntry(id, label, isDefault, {}, {}, executable);
 }
 
 QString cursorFamilyLabel(QString label) {
@@ -112,11 +115,12 @@ void configureHiddenProcess(QProcess* process) {
 }
 
 } // namespace
-QJsonArray CursorAdapter::modelCatalog() {
-    return {cursorModelEntry(QStringLiteral("auto"), QStringLiteral("Cursor Auto"), true)};
+QJsonArray CursorAdapter::modelCatalog(const QString& executable) {
+    return {
+        cursorModelEntry(QStringLiteral("auto"), QStringLiteral("Cursor Auto"), true, executable)};
 }
 
-QJsonArray CursorAdapter::parseModelList(const QString& output) {
+QJsonArray CursorAdapter::parseModelList(const QString& output, const QString& executable) {
     struct FamilyBuild final {
         QString display;
         bool isDefault{false};
@@ -177,9 +181,9 @@ QJsonArray CursorAdapter::parseModelList(const QString& output) {
                             {QStringLiteral("label"), effortId},
                             {QStringLiteral("model"), family.variantByEffort.value(effortId)}});
         }
-        models.append(cursorModelEntry(familyId,
-                                       family.display.isEmpty() ? familyId : family.display,
-                                       family.isDefault, efforts, defaultCursorEffort(efforts)));
+        models.append(
+            cursorModelEntry(familyId, family.display.isEmpty() ? familyId : family.display,
+                             family.isDefault, efforts, defaultCursorEffort(efforts), executable));
     }
     return models;
 }
@@ -250,7 +254,7 @@ void CursorAdapter::listCliModels(Callback callback) {
 
 void CursorAdapter::startCatalogProcess() {
     if (!isAvailable()) {
-        finishCatalog(modelCatalog());
+        finishCatalog(modelCatalog(executable_.path()));
         return;
     }
     QProcess* process = new QProcess(this);
@@ -265,7 +269,7 @@ void CursorAdapter::startCatalogProcess() {
     if (!invocation.error.isEmpty()) {
         catalogProcess_ = nullptr;
         process->deleteLater();
-        finishCatalog(modelCatalog());
+        finishCatalog(modelCatalog(executable_.path()));
         return;
     }
     process->setProgram(invocation.program);
@@ -305,14 +309,15 @@ void CursorAdapter::startCatalogProcess() {
     const auto complete = [this, process, output](bool successful) {
         if (catalogProcess_ != process)
             return;
-        const QJsonArray models = successful && !output->rejected
-                                      ? parseModelList(QString::fromUtf8(output->stdoutBytes))
-                                      : QJsonArray{};
+        const QJsonArray models =
+            successful && !output->rejected
+                ? parseModelList(QString::fromUtf8(output->stdoutBytes), executable_.path())
+                : QJsonArray{};
         catalogTimer_->stop();
         process->disconnect(this);
         process->deleteLater();
         catalogProcess_ = nullptr;
-        finishCatalog(models.isEmpty() ? modelCatalog() : models);
+        finishCatalog(models.isEmpty() ? modelCatalog(executable_.path()) : models);
     };
     connect(process, &QProcess::readyReadStandardOutput, this,
             [readOutput] { readOutput(QProcess::StandardOutput); });

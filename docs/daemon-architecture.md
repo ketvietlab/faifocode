@@ -436,6 +436,13 @@ versions go out at once, and an accepted key is sent again an hour later in case
 relay lost it. Keys it skips are not read from the credential store. Signing out forgets
 what was accepted.
 
+A wrapped session key is stored per conversation, generation, recipient device and recipient
+key version, and names the machine that wrapped it. Signing out and enrolling again in the
+same workspace keeps these entries, so a stored wrap is reused only while its sender id and
+sender key version are still this machine's. Otherwise (a new machine id, or a higher key
+version) the same content key is wrapped again, for distribution and pairing approval alike,
+and the new wrap replaces the entry. Recipients refuse a wrap that names another sender.
+
 The names in the machine's worktree list are sealed with a key of their own, one per machine
 (`WorktreeCatalogKey`; [sealed worktree names](decisions/2026-12-24-sealed-worktree-names.md)).
 It is distributed in the same pass, from the same device list and the current pins. Every

@@ -72,7 +72,7 @@ Basic.Popup {
             && model.permissions && model.permissions.length > 0
     })
     readonly property string antigravityInstallCommand: Qt.platform.os === "windows"
-        ? "the Antigravity CLI installer"
+        ? "irm https://antigravity.google/cli/install.ps1 | iex"
         : "curl -fsSL https://antigravity.google/cli/install.sh | bash"
     // Copilot and Antigravity permission modes come from their daemon adapters only.
     readonly property var providerModels: models.filter(function(model) {

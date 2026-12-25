@@ -156,10 +156,15 @@ class FakeHost : public TeamHostPort {
             return QString{};
         return TeamHostPort::ownHead(team, task);
     }
+    // Given instead of a task's own diff when a test sets it.
+    std::optional<TaskDiff> fixedDiff;
+
     std::optional<TaskDiff> taskDiff(const Team& team, const Task& task) const override {
         (void)team;
         if (unreadable.contains(task.id))
             return std::nullopt;
+        if (fixedDiff)
+            return fixedDiff;
         return TaskDiff{.diff = QStringLiteral("+++ b/web/%1.txt\n+change of %1").arg(task.id),
                         .files = {QStringLiteral("web/%1.txt").arg(task.id)}};
     }

@@ -256,6 +256,52 @@ class ClaudeCredentialsSettingsTest : public QObject {
         if (!screenshot.isEmpty())
             QVERIFY(page.grab().save(screenshot));
     }
+    // An engine that cannot store a key, as on Linux, leaves nowhere to type one and nothing
+    // that would send it.
+    void engineWithoutKeyStorageLocksTheFormAndReceivesNoKey() {
+        QStringList operations;
+        QList<QJsonObject> payloads;
+        SettingsClaudeCredentials page(
+            [&](const QString& op, const QJsonObject& payload, auto reply) {
+                operations << op;
+                payloads << payload;
+                reply({{"configured", false},
+                       {"enabled", false},
+                       {"supported", false},
+                       {"budget_usd", 0},
+                       {"storage", "unavailable"}},
+                      {});
+            });
+        page.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&page));
+        QTRY_COMPARE(operations, QStringList{"status"});
+        auto* key = page.findChild<QLineEdit*>("claudeApiKey");
+        auto* mode = page.findChild<QComboBox*>("claudeAuthenticationMode");
+        auto* save = page.findChild<QAbstractButton*>("claudeCredentialsSave");
+        auto* check = page.findChild<QAbstractButton*>("claudeCredentialsCheck");
+        auto* remove = page.findChild<QAbstractButton*>("claudeCredentialsRemove");
+        QVERIFY(key && mode && save && check && remove);
+        for (QWidget* control : QList<QWidget*>{key, mode, save, check, remove})
+            QVERIFY2(!control->isEnabled(), qPrintable(control->objectName()));
+        // Typing, Return and clicks reach none of the locked controls.
+        key->setFocus();
+        QVERIFY(!key->hasFocus());
+        QTest::keyClicks(key, "sk-ant-ui-fixture");
+        QTest::keyClick(key, Qt::Key_Return);
+        QVERIFY(key->text().isEmpty());
+        for (QAbstractButton* button : {save, check, remove})
+            QTest::mouseClick(button, Qt::LeftButton);
+        QCOMPARE(operations, QStringList{"status"});
+        // Refresh is the one request left, and it carries nothing.
+        QTest::mouseClick(page.findChild<QAbstractButton*>("claudeCredentialsRefresh"),
+                          Qt::LeftButton);
+        QCOMPARE(operations, (QStringList{"status", "status"}));
+        for (const auto& payload : payloads)
+            QVERIFY(payload.isEmpty());
+        QVERIFY(page.findChild<QLabel*>("claudeCredentialsStatus")
+                    ->text()
+                    .contains("requires macOS Keychain"));
+    }
     void recoversFromUnavailableDaemonAndProtectsDestroyedPage() {
         SettingsClaudeCredentials::Reply pending;
         auto* page = new SettingsClaudeCredentials(

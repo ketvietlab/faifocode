@@ -98,6 +98,12 @@ jobs:
         run: |
           docker build -f packaging/linux/Dockerfile.runtime-test -t faifoengine-runtime-test packaging/linux
           docker run --rm -v "$RUNNER_TEMP/faifoengine:/runtime:ro" faifoengine-runtime-test
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: matrix.shard == 1
+        with:
+          name: linux-daemon-x86_64
+          path: build/packages/*.tar.gz
+
   browser:
     runs-on: ubuntu-latest
     # `playwright install --with-deps` once hung in apt for the 6-hour default.
@@ -117,6 +123,9 @@ jobs:
         run: |
           npm ci
           npx playwright install --with-deps chromium
+      # The browser runs only with its sandbox, which needs them; Ubuntu restricts them.
+      - name: Allow unprivileged user namespaces
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - name: Browser protocol and socket regression tests
         working-directory: apps/browser
         env:
@@ -125,7 +134,7 @@ jobs:
       - name: Stage and smoke the bundled browser runtime
         working-directory: apps/browser
         env:
-          FAIFOCODE_BROWSER_ENGINE: playwright
+          FAIFOCODE_BROWSER_ENGINE: chrome
         run: |
           out="$RUNNER_TEMP/faifocode-browser-runtime"
           node scripts/package-runtime.mjs --out "$out"
@@ -210,25 +219,3 @@ jobs:
       test-timeout: 60
       ctest-args: --timeout 1800
       test-excludes: tests/ci-excluded-windows.txt
-
-  # The build trees are only for the test jobs. They go once every suite has passed; after a
-  # failed or cancelled job they stay, so that job can run again, until they expire.
-  remove-build-trees:
-    needs: [lite-linux, lite-macos, lite-windows, pro-macos, pro-windows]
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    permissions:
-      actions: write
-    steps:
-      - name: Delete the build-* artifacts of this run
-        continue-on-error: true
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts?per_page=100" \
-            --jq '.artifacts[] | select(.name | startswith("build-")) | "\(.id) \(.name)"' |
-          while read -r id name; do
-            echo "Deleting $name"
-            gh api --method DELETE "repos/$GITHUB_REPOSITORY/actions/artifacts/$id" ||
-              echo "::warning::$name was not deleted; it expires by itself"
-          done

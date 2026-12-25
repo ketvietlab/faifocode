@@ -510,6 +510,7 @@ target_link_libraries(faifocode_tool_locations_tests PRIVATE Qt6::Test faifocode
 add_test(NAME faifocode_tool_locations_tests COMMAND faifocode_tool_locations_tests)
 faifocode_add_daemon_test(faifocode_computer_provider_integration_tests ComputerProviderIntegrationTest.cpp)
 faifocode_add_daemon_test(faifocode_provider_handoff_tests ProviderHandoffTest.cpp)
+faifocode_add_daemon_test(faifocode_untrusted_text_tests UntrustedTextTest.cpp)
 faifocode_add_daemon_test(faifocode_daemon_copilot_adapter_tests CopilotAdapterTest.cpp)
 faifocode_add_daemon_test(faifocode_daemon_antigravity_adapter_tests AntigravityAdapterTest.cpp)
 faifocode_add_daemon_test(faifocode_daemon_copilot_tools_tests CopilotToolsTest.cpp)
@@ -602,6 +603,7 @@ target_compile_definitions(faifocode_team_acceptance_record_tests PRIVATE
     FAIFOCODE_TEAM_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/fixtures")
 # ADR 0118: done by a merged pull request or by the leader.
 faifocode_add_daemon_test(faifocode_team_done_tests TeamDoneTest.cpp)
+faifocode_add_daemon_test(faifocode_team_pull_request_origins_tests TeamPullRequestOriginsTest.cpp)
 # Planning by the leader's pull request; its merge ends planning.
 faifocode_add_daemon_test(faifocode_team_planning_pull_request_tests TeamPlanningPullRequestTest.cpp)
 # ADR 0114 §10: the disk warning and the removal of a done task's worktree.
@@ -719,6 +721,11 @@ target_include_directories(faifocode_daemon_detail_compactor_tests PRIVATE
 faifocode_add_daemon_test(faifocode_claude_account_usage_tests ClaudeAccountUsageTest.cpp)
 faifocode_add_daemon_test(faifocode_claude_credentials_tests ClaudeCredentialsTest.cpp)
 target_link_libraries(faifocode_claude_credentials_tests PRIVATE faifocode_remote)
+faifocode_add_daemon_test(faifocode_claude_key_privacy_tests ClaudeKeyPrivacyTest.cpp)
+target_sources(faifocode_claude_key_privacy_tests PRIVATE cloud-privacy/MemoryCredentials.cpp)
+target_link_libraries(faifocode_claude_key_privacy_tests PRIVATE faifocode_remote)
+target_compile_definitions(faifocode_claude_key_privacy_tests PRIVATE
+    FAIFOCODE_SIDECAR_SOURCE="${PROJECT_SOURCE_DIR}/apps/daemon/providers/claude-sidecar")
 faifocode_add_daemon_test(faifocode_daemon_relay_wakeups_tests RelayWakeupsTest.cpp)
 faifocode_add_daemon_test(faifocode_daemon_browser_sign_in_tests BrowserSignInTest.cpp)
 faifocode_add_daemon_test(faifocode_daemon_upgrade_tests DaemonUpgradeTest.cpp)
