@@ -129,7 +129,8 @@ Fixtures are in `qml/agents/AgentInstalls.js`; nothing is run and terms links on
   `node` (Node.js missing) and `ready`.
 - `--screen=settings --state=install-<state>`: the same states except `none`, in Providers.
 
-Claude's Node.js minimum and sign-in command are temporary until confirmed.
+An agent already signed in skips the sign-in step and goes straight to `ready`. On a short window
+the card's text and command scroll; its buttons, the composer and the row under it stay in view.
 The Claude commands carry an example macOS home. On Windows they start with `npm.cmd` and quote
 the folder with double quotes.
 

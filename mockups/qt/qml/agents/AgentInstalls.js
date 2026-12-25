@@ -10,12 +10,13 @@ var agents = {
         // The version users know is Claude Code's; the SDK number is only in the command.
         name: "Claude Code", vendor: "Anthropic", tested: "2.1.354", minimum: "2.1.322", old: "2.1.300",
         newer: "2.1.360", node: true, readsFolder: true,
-        size: "Downloads about 170 MB and takes about 345 MB on disk.", // Temporary: the Node minimum and the sign-in command are still to be confirmed.
-        nodeVersion: "Node.js (minimum version to be confirmed)", signInTemporary: true,
+        size: "Downloads about 170 MB and takes about 345 MB on disk.",
+        nodeVersion: "Node.js 18.14 or later",
         account: "Claude subscription or Anthropic API key",
         install: "npm install --prefix '/Users/alex/.faifocode/claude/0.3.354' --save-exact --ignore-scripts --omit=peer --legacy-peer-deps @anthropic-ai/claude-agent-sdk@0.3.354",
         repair: "npm ci --prefix '/Users/alex/.faifocode/claude/0.3.354' --ignore-scripts --omit=peer --legacy-peer-deps",
-        signIn: "claude", location: "/Users/alex/.faifocode/claude/0.3.354",
+        signIn: "'/Users/alex/.faifocode/claude/0.3.354/node_modules/@anthropic-ai/claude-agent-sdk-darwin-arm64/claude' auth login",
+        location: "/Users/alex/.faifocode/claude/0.3.354",
         terms: [{ label: "Legal and compliance", url: "https://code.claude.com/docs/en/legal-and-compliance" }]
     },
     codex: {

@@ -413,7 +413,11 @@ Item {
                 visible: active
                 anchors.horizontalCenter: parent.horizontalCenter
                 width: Math.min(parent.width - screen.px(48), screen.px(760))
-                sourceComponent: AgentInstallCard { window: screen.window }
+                sourceComponent: AgentInstallCard {
+                    window: screen.window
+                    // The composer and the row under it stay whole on a short window.
+                    maximumHeight: chatColumn.height - composerBar.implicitHeight - screen.px(28)
+                }
             }
 
             ComposerBar {

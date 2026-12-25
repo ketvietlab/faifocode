@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 import QtQuick
+import QtQuick.Controls.Basic as Basic
 import Faifo
 import FaifoCodeMock
 import "AgentInstalls.js" as Installs
@@ -14,6 +15,9 @@ Rectangle {
     property string agentId: window.installAgent
     property string phase: window.installState
     property bool inSettings: false
+    // Above the composer: the most height the card may take, 0 for none. Past it the text and
+    // the command scroll, and the buttons stay in view.
+    property real maximumHeight: 0
 
     readonly property var agent: Installs.agents[agentId] || Installs.agents.claude
     // Which of the three steps is current: 0 install, 1 press Return, 2 sign in, 3 done.
@@ -35,7 +39,7 @@ Rectangle {
         install: "Install " + agent.name,
         waiting: "Now press Return in the Terminal",
         detected: agent.name + " is installed. Sign in next",
-        notfound: "FaifoCode doesn't see " + agent.name + " yet",
+        notfound: "Can't find " + agent.name + " yet",
         outdated: agent.name + " " + agent.old + " is too old",
         newer: agent.name + " " + agent.newer + " is newer than tested",
         node: "Install Node.js first",
@@ -48,8 +52,7 @@ Rectangle {
             : "This installs version " + agent.tested + ", the one FaifoCode is tested with."
               + (agent.size ? " " + agent.size : ""),
         waiting: "The command is typed in the Terminal. Nothing runs until you press Return.",
-        detected: "Found " + agent.name + " " + agent.tested + ". Signing in uses your own " + agent.account + "."
-            + (agent.signInTemporary ? " The sign-in command shown is temporary." : ""),
+        detected: "Found " + agent.name + " " + agent.tested + ", not signed in yet. Signing in uses your own " + agent.account + ".",
         notfound: agent.readsFolder
             ? "Did the command finish without errors? If not, fix what it reports and run it again."
             : "Did the command finish without errors? If it did, open a new Terminal or restart FaifoCode so it sees the new program.",
@@ -84,6 +87,8 @@ Rectangle {
     }
 
     implicitHeight: column.implicitHeight + px(28)
+                    + (actions.visible ? actions.implicitHeight + px(10) : 0)
+    height: maximumHeight > 0 ? Math.min(implicitHeight, maximumHeight) : implicitHeight
     radius: px(8)
     color: FaifoTheme.t.panelBg
     border.width: 1
@@ -99,19 +104,45 @@ Rectangle {
         font.pixelSize: card.px(13)
     }
 
-    Column {
-        id: column
+    Flickable {
+        id: content
         x: card.px(16)
         y: card.px(14)
         width: card.width - 2 * x
+        height: card.height - card.px(28)
+                - (actions.visible ? actions.implicitHeight + card.px(10) : 0)
+        contentWidth: width
+        contentHeight: column.implicitHeight
+        interactive: contentHeight > height + 1
+        boundsBehavior: Flickable.StopAtBounds
+        clip: true
+        Basic.ScrollBar.vertical: Basic.ScrollBar {
+            policy: content.interactive ? Basic.ScrollBar.AlwaysOn : Basic.ScrollBar.AlwaysOff
+        }
+
+    Column {
+        id: column
+        width: content.width - (content.interactive ? card.px(10) : 0)
         spacing: card.px(10)
 
         Item {
             width: parent.width
-            height: Math.max(title.implicitHeight, badge.height)
+            height: Math.max(title.implicitHeight, badge.height, another.visible ? another.height : 0)
+            // Beside the title, not under the buttons: a short window has no row to spare.
+            FaifoButton {
+                id: another
+                visible: card.phase !== "none" && card.phase !== "ready" && !card.inSettings
+                anchors.right: badge.left
+                anchors.rightMargin: card.px(8)
+                text: "Choose another agent"
+                variant: FaifoTheme.ButtonVariant.Ghost
+                controlSize: FaifoTheme.ControlSize.Small
+                onClicked: card.go("none")
+            }
             Text {
                 id: title
                 width: parent.width - badge.width - card.px(10)
+                       - (another.visible ? another.width + card.px(8) : 0)
                 wrapMode: Text.Wrap
                 text: card.heading
                 color: FaifoTheme.t.textMain
@@ -342,6 +373,18 @@ Rectangle {
             color: FaifoTheme.t.danger
         }
 
+    }
+    }
+
+    Column {
+        id: actions
+        visible: card.phase !== "none"
+        x: content.x
+        anchors.bottom: parent.bottom
+        anchors.bottomMargin: card.px(14)
+        width: content.width
+        spacing: card.px(10)
+
         // The one next step, and beside "Type in Terminal" what it does.
         Flow {
             visible: card.phase !== "none"
@@ -366,7 +409,7 @@ Rectangle {
             Text {
                 visible: typeButton.visible
                 height: typeButton.height
-                width: Math.min(implicitWidth, column.width)
+                width: Math.min(implicitWidth, actions.width)
                 verticalAlignment: Text.AlignVCenter
                 wrapMode: Text.Wrap
                 text: "FaifoCode types it. <b>You press Return</b> to run it."
@@ -377,7 +420,7 @@ Rectangle {
             }
         }
         Flow {
-            visible: card.phase !== "none"
+            visible: ["node", "newer", "waiting", "notfound", "outdated"].indexOf(card.phase) >= 0
             width: parent.width
             spacing: card.px(8)
             FaifoButton {
@@ -419,13 +462,6 @@ Rectangle {
                     card.check = "Checking…"
                     answer.restart()
                 }
-            }
-            FaifoButton {
-                visible: card.phase !== "ready" && !card.inSettings
-                text: "Choose another agent"
-                variant: FaifoTheme.ButtonVariant.Ghost
-                controlSize: FaifoTheme.ControlSize.Small
-                onClicked: card.go("none")
             }
         }
     }
