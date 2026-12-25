@@ -331,6 +331,12 @@ class ClaudeAdapterTest final : public QObject {
         // The client's Stop ended it, which the transcript words as "stopped by you".
         QCOMPARE(events(QStringLiteral("turn.completed")).first()["payload"]["reason"].toString(),
                  QStringLiteral("user"));
+        // A client that opens later reads the state, which must not read as finished.
+        const QJsonObject stopped =
+            host.handleCommand(request(QStringLiteral("session.list"), QStringLiteral("stopped")),
+                               QStringLiteral("desktop-test"));
+        QCOMPARE(stopped["sessions"].toArray().first()["state"].toString(),
+                 QStringLiteral("interrupted"));
         // The Stop does not carry over: the conversation's next turn ends without a reason.
         const QJsonObject next = host.handleCommand(
             request(QStringLiteral("session.start_turn"), QStringLiteral("next"),

@@ -3492,8 +3492,12 @@ void SessionHost::handleCanonicalEvent(const QString& provider, const QString& s
             it->turnContextTokens = payload.value("context_tokens").toInteger(-1);
         it->stored.turnId.clear();
         const QString status = payload.value(QStringLiteral("status")).toString();
-        it->stored.state = status == QStringLiteral("failed") && it->compactionSource.isEmpty()
-                               ? QStringLiteral("failed")
+        // A stopped turn stays stopped, as Codex stores it: a client that opens later reads
+        // this state, and "ready" reads to it as a finished turn.
+        const bool work = it->compactionSource.isEmpty();
+        it->stored.state = work && status == QStringLiteral("failed") ? QStringLiteral("failed")
+                           : work && status == QStringLiteral("interrupted")
+                               ? QStringLiteral("interrupted")
                                : QStringLiteral("ready");
         journal_->upsertSession(it->stored);
         appendEvent(*it, QStringLiteral("turn.completed"), turnCompletion(*it, status));

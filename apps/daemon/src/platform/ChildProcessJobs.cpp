@@ -72,9 +72,9 @@ bool ChildProcessJobs::attach(qint64 pid, qint64 ancestor) {
     if (pid <= 0 || ancestor <= 0)
         return false;
     release(pid);
-    const HANDLE process = ::OpenProcess(
-        PROCESS_SET_QUOTA | PROCESS_TERMINATE | PROCESS_QUERY_LIMITED_INFORMATION, FALSE,
-        static_cast<DWORD>(pid));
+    const HANDLE process =
+        ::OpenProcess(PROCESS_SET_QUOTA | PROCESS_TERMINATE | PROCESS_QUERY_LIMITED_INFORMATION,
+                      FALSE, static_cast<DWORD>(pid));
     if (process == nullptr)
         return false;
     const auto closeProcess = qScopeGuard([process] { ::CloseHandle(process); });
@@ -119,9 +119,9 @@ void ChildProcessJobs::confirmEmpty(qint64 pid, quint64 generation, int remainin
             if (found == jobs_.constEnd() || found->generation != generation)
                 return;
             JOBOBJECT_BASIC_ACCOUNTING_INFORMATION information{};
-            const bool queried = ::QueryInformationJobObject(
-                found->handle, JobObjectBasicAccountingInformation, &information,
-                sizeof(information), nullptr);
+            const bool queried =
+                ::QueryInformationJobObject(found->handle, JobObjectBasicAccountingInformation,
+                                            &information, sizeof(information), nullptr);
             if (queried && information.ActiveProcesses == 0) {
                 done(true);
                 return;
@@ -130,12 +130,11 @@ void ChildProcessJobs::confirmEmpty(qint64 pid, quint64 generation, int remainin
                 done(false);
                 return;
             }
-            QTimer::singleShot(confirmStepMs, this,
-                               [this, pid, generation, remainingMs,
-                                done = std::move(done)]() mutable {
-                                   confirmEmpty(pid, generation, remainingMs - confirmStepMs,
-                                                std::move(done));
-                               });
+            QTimer::singleShot(
+                confirmStepMs, this,
+                [this, pid, generation, remainingMs, done = std::move(done)]() mutable {
+                    confirmEmpty(pid, generation, remainingMs - confirmStepMs, std::move(done));
+                });
         });
 #else
     Q_UNUSED(pid)

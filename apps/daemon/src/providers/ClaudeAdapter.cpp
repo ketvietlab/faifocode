@@ -588,14 +588,13 @@ void ClaudeAdapter::consumeLine(const QByteArray& line) {
 
 void ClaudeAdapter::consumeCliRequest(const QString& method, const QJsonObject& message) {
     const QJsonValue id = message.value(QStringLiteral("id"));
-    const qint64 pid = message.value(QStringLiteral("params"))
-                           .toObject()
-                           .value(QStringLiteral("pid"))
-                           .toInteger();
+    const qint64 pid =
+        message.value(QStringLiteral("params")).toObject().value(QStringLiteral("pid")).toInteger();
     if (method == QStringLiteral("cli/attach")) {
         const bool attached = cliJobs_->attach(pid, process_->processId());
         if (!attached)
-            qWarning("Unable to place the Claude CLI in a job object; Stop falls back to taskkill.");
+            qWarning(
+                "Unable to place the Claude CLI in a job object; Stop falls back to taskkill.");
         respond(id, {{QStringLiteral("attached"), attached}});
     } else if (method == QStringLiteral("cli/terminate")) {
         cliJobs_->terminate(pid, [this, id](const bool terminated) {
