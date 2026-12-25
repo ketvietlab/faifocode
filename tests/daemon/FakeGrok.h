@@ -27,6 +27,7 @@ def record(obj):
 if '--version' in sys.argv:
     if mode == 'other-program': print('grok is a pattern matcher 2.1')
     elif mode == 'old': print('grok 1.0.100 (abc1234)')
+    elif mode == 'newer': print('grok 1.0.130 (abc1234)')
     elif mode == 'unified': print('grok 2.0.25 (abc1234, public 1.0.116) [unified]')
     else: print('grok 1.0.116 (abc1234)')
     sys.exit(0)
@@ -76,8 +77,11 @@ for line in sys.stdin:
         # The answer to the permission request below.
         outcome = msg.get('result', {}).get('outcome', {})
         chunk('grok-session', 'ran' if outcome.get('optionId') == 'allow-once' else 'refused')
-        reply(prompt, {'stopReason':'end_turn'})
+        # The real program ends the turn as cancelled when a request is rejected.
+        stop = 'cancelled' if mode == 'reject-ends' else 'end_turn'
+        reply(prompt, {'stopReason':stop})
     elif method == 'initialize':
+        if mode == 'hang': continue
         meta = {'modelState':{'currentModelId':'grok-4.6','availableModels':[
             {'modelId':'grok-4.6','name':'Grok 4.6','_meta':{'reasoningEffort':'high',
              'reasoningEfforts':efforts('high','medium','low')}},
@@ -111,6 +115,9 @@ for line in sys.stdin:
         elif mode == 'unauthorized': error(id, -32603, 'Internal error', {'http_status':401})
         elif mode == 'failure': error(id, -32603, 'Internal error', {'message':'upstream broke'})
         elif mode == 'exit': sys.exit(3)
+        elif text == 'die':
+            chunk(session, 'partial')
+            sys.exit(3)
         elif mode == 'retry':
             emit({'jsonrpc':'2.0','method':'_x.ai/session_notification','params':{
                 'sessionId':session,'update':{'sessionUpdate':'retry_state','type':'retrying',

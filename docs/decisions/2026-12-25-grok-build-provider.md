@@ -172,7 +172,7 @@ only with Full access, like Antigravity today, and the access picker says why.
 | Permission refused | reject once | the tool is marked refused; the turn ends as interrupted | send the next instruction |
 | Limit reached | `-32003` | limit reached | wait, or switch provider |
 | Network failure | retry state | retrying | wait or stop |
-| `initialize` or session start hangs | request timeout | Grok Build did not answer | retry; check the version |
+| `initialize` or session start hangs | request timeout | the Grok Build request timed out | retry; check the version |
 
 ### Retiring Cursor
 
@@ -209,10 +209,11 @@ side: conversations, teams, settings and Cursor's own files stay.
   name "Grok Build", treat `cursor` as retired (read, no new conversation) and
   show any unknown code by a fallback name instead of failing the list. What
   released phone apps do with an unknown code has not been checked.
-- Cloud projection: until the hosted service says it accepts `grok`, the engine
-  leaves Grok conversations out of what it reports. It does not send them under
-  another provider's code, and a code the service refuses could fail a whole
-  status update. Phones do not see Grok conversations until then.
+- Cloud projection: the engine reports the real codes `copilot`, `antigravity`
+  and `grok` only while the hosted service says it accepts them. Until then it
+  leaves Copilot and Grok conversations out, keeps Antigravity as before, and
+  sends nothing under another provider's code, because one refused code could
+  fail a whole status update. Phones do not see Grok conversations until then.
 
 ## Consequences
 

@@ -93,6 +93,7 @@ class GrokAdapterTest final : public QObject {
         QTest::newRow("unified") << "unified" << "supported" << "grok update";
         QTest::newRow("too old") << "old" << "outdated" << "@xai-official/grok@";
         QTest::newRow("another program") << "other-program" << "missing" << "@xai-official/grok@";
+        QTest::newRow("newer than tested") << "newer" << "newer" << "@xai-official/grok@";
     }
     void reportsVersionStates() {
         QFETCH(QString, mode);
@@ -113,6 +114,27 @@ class GrokAdapterTest final : public QObject {
             QCOMPARE(turn->error, runtime.message);
             QVERIFY(logEntries(log).isEmpty());
         }
+    }
+    void reportsAProgramThatIsNotInstalled() {
+        QTemporaryDir dir;
+        GrokAdapter adapter(dir.filePath("grok"));
+        const auto runtime = runtimeOf(adapter);
+        QCOMPARE(compat::statusName(runtime.status), "missing");
+        QVERIFY2(runtime.message.contains(grok_cli::installCommand()), qPrintable(runtime.message));
+        QVERIFY2(runtime.message.contains("20 or newer"), qPrintable(runtime.message));
+    }
+    void noticesThatTheProgramUpdatedItself() {
+        QTemporaryDir dir;
+        const auto path = dir.filePath("grok"), log = dir.filePath("log");
+        QVERIFY(writeFakeGrok(path, log));
+        GrokAdapter adapter(path);
+        QCOMPARE(compat::statusName(runtimeOf(adapter).status), "supported");
+        QVERIFY(writeFakeGrok(path, log, "newer"));
+        const auto runtime = runtimeOf(adapter);
+        QCOMPARE(compat::statusName(runtime.status), "newer");
+        QCOMPARE(runtime.version, "1.0.130");
+        QVERIFY(!runtime.blocksLaunch());
+        QVERIFY(grok_cli::agentArguments().contains("--no-auto-update"));
     }
     void reportsSignInStates_data() {
         QTest::addColumn<QString>("mode");
@@ -202,6 +224,46 @@ class GrokAdapterTest final : public QObject {
         QTRY_COMPARE(status(events), "completed");
         QCOMPARE(answer(events), outcome);
         QCOMPARE(requests.size(), asks ? 1 : 0);
+    }
+    void endsTheTurnWhenARequestIsRefused() {
+        QTemporaryDir dir;
+        const auto path = dir.filePath("grok");
+        QVERIFY(writeFakeGrok(path, dir.filePath("log"), "reject-ends"));
+        GrokAdapter adapter(path);
+        QSignalSpy events(&adapter, &ProviderAdapter::canonicalEvent);
+        QSignalSpy requests(&adapter, &ProviderAdapter::requestReceived);
+        start(adapter, params("tool"));
+        QTRY_COMPARE(requests.size(), 1);
+        adapter.respond(requests[0][0].toJsonValue(), {{"allow", false}});
+        QTRY_COMPARE(status(events), "interrupted");
+    }
+    void keepsPartialOutputAndLoadsTheSessionAfterADeadProcess() {
+        QTemporaryDir dir;
+        const auto path = dir.filePath("grok"), log = dir.filePath("log");
+        QVERIFY(writeFakeGrok(path, log));
+        GrokAdapter adapter(path);
+        QSignalSpy events(&adapter, &ProviderAdapter::canonicalEvent);
+        QSignalSpy stopped(&adapter, &ProviderAdapter::stopped);
+        start(adapter, params("die"));
+        QTRY_COMPARE(stopped.size(), 1);
+        QCOMPARE(answer(events), "partial");
+        events.clear();
+        auto again = params();
+        again.insert("resume", "grok-session");
+        const auto turn = start(adapter, again);
+        QTRY_COMPARE(status(events), "completed");
+        QVERIFY2(turn->error.isEmpty(), qPrintable(turn->error));
+        QCOMPARE(received(log, "session/load").size(), 1);
+    }
+    void saysWhenTheProgramDoesNotAnswer() {
+        QTemporaryDir dir;
+        const auto path = dir.filePath("grok");
+        QVERIFY(writeFakeGrok(path, dir.filePath("log"), "hang"));
+        GrokAdapter adapter(path);
+        const auto turn = start(adapter, params());
+        QTRY_VERIFY_WITH_TIMEOUT(turn->settled, 45000);
+        QVERIFY2(turn->error.contains("Grok Build") && turn->error.contains("timed out"),
+                 qPrintable(turn->error));
     }
     void resumesWithTheChosenModelAndEffort() {
         QTemporaryDir dir;
