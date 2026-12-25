@@ -769,7 +769,9 @@ current-window value.
   machine path. Left-click opens the diff in the owning repository/worktree, while
   the context menu can copy the absolute path, reveal it in the platform file
   manager, or open the complete file in the owning FaifoCode repository window.
-- Stop sends `turn/interrupt` to the selected conversation. New conversation
+- Stop sends `turn/interrupt` to the selected conversation. On Windows a stopped Claude turn
+  also ends the commands it started ([daemon architecture](daemon-architecture.md)). The daemon
+  stores a stopped turn as interrupted, so it is not listed as an unread result. New conversation
   keeps existing conversations available, including ones still running.
 - Conversation ids, thread ids, titles, and the active selection are stored in
   `QSettings` and resumed after restart.

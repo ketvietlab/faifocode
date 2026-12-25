@@ -405,6 +405,7 @@ SessionHost::SessionHost(LocalJournal* journal, CodexAdapter* adapter,
              session.stored.state == QStringLiteral("starting") ||
              session.stored.state == QStringLiteral("recovering") ||
              session.stored.state == QStringLiteral("offline"))) {
+            session.interruptedAtStart = true;
             session.stored.state = QStringLiteral("interrupted");
             session.stored.turnId.clear();
             if (!journal_->upsertSession(session.stored))
@@ -2462,6 +2463,7 @@ QJsonObject SessionHost::interrupt(const QJsonObject& request) {
         // announces turn.started.  Returning accepted keeps the Desktop control responsive.
         if (session->startingTurn) {
             session->interruptPending = true;
+            target->stopStartingTurn(sessionId);
             // A compaction can wait for the agent to name its commands; nothing else ends that.
             if (session->compactionSource == QStringLiteral("manual") &&
                 sessionCompactSupport(session->stored))
@@ -3512,8 +3514,12 @@ void SessionHost::handleCanonicalEvent(const QString& provider, const QString& s
             it->turnContextTokens = payload.value("context_tokens").toInteger(-1);
         it->stored.turnId.clear();
         const QString status = payload.value(QStringLiteral("status")).toString();
-        it->stored.state = status == QStringLiteral("failed") && it->compactionSource.isEmpty()
-                               ? QStringLiteral("failed")
+        // A stopped turn stays stopped, as Codex stores it: a client that opens later reads
+        // this state, and "ready" reads to it as a finished turn.
+        const bool work = it->compactionSource.isEmpty();
+        it->stored.state = work && status == QStringLiteral("failed") ? QStringLiteral("failed")
+                           : work && status == QStringLiteral("interrupted")
+                               ? QStringLiteral("interrupted")
                                : QStringLiteral("ready");
         journal_->upsertSession(it->stored);
         appendEvent(*it, QStringLiteral("turn.completed"), turnCompletion(*it, status));
