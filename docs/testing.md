@@ -208,18 +208,6 @@ the run has passed, the `remove-build-trees` job of `build.yml` deletes the
 `build-*` artifacts. After a failed or cancelled job they stay, so the failed
 jobs can be run again within a day; after that, run all jobs again.
 
-### Workflow artifacts
-
-These rules apply to every workflow, including the ones on temporary `ci/*`
-branches, which run their own copy of the workflows:
-
-- Do not upload installers, packages or other binaries meant for users. Upload
-  the records about them: SBOMs, metadata, checksums.
-- Build output that later jobs of the same run need is kept for at most one day
-  and deleted once those jobs have passed.
-- Every `upload-artifact` step sets `retention-days`.
-- Delete a `ci/*` branch when its work is done.
-
 The macOS Pro build configures `Python3_EXECUTABLE` as the checked-in
 `packaging/macos/ci-python3` launcher. CTest keeps this workspace-stable command
 instead of a build runner's versioned Python toolcache path. The launcher resolves
@@ -288,6 +276,18 @@ Two registered tests do not run there either:
 `tests/daemon/CMakeLists.txt`, because those sidecar files spawn POSIX helpers and
 assume POSIX paths and shells, and `faifocode_ssh_install_transaction_tests` skips
 itself anywhere but Linux.
+
+### Workflow artifacts
+
+These rules apply to every workflow, including the ones on temporary `ci/*`
+branches, which run their own copy of the workflows:
+
+- Do not upload installers, packages or other binaries meant for users. Upload
+  the records about them: SBOMs, metadata, checksums.
+- Build output that later jobs of the same run need is kept for at most one day
+  and deleted once those jobs have passed.
+- Every `upload-artifact` step sets `retention-days`.
+- Delete a `ci/*` branch when its work is done.
 
 ### Test labels, costs and CI shards
 
