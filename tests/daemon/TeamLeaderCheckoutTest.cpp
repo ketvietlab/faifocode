@@ -1658,8 +1658,11 @@ class TeamLeaderCheckoutTest final : public QObject {
 
         commitFile(publisher, "merged-pull-request", "merged");
         git(publisher, {"push", "-q", "origin", "release/team"});
-        syncIntegration(fixture);
-        QTRY_COMPARE(ref(repo, "refs/remotes/origin/release/team"), ref(publisher, "HEAD"));
+        // The idle leader follows the sync although the user has the integration branch checked
+        // out. The remote ref moves earlier, while the sync still writes to the repository, and a
+        // turn taken then runs on the old commit. A sync does nothing while another fetch runs.
+        QTRY_VERIFY((syncIntegration(fixture),
+                     ref(initial.worktreePath, "HEAD") == ref(publisher, "HEAD")));
         const auto next = turn(fixture, leader, initial.contextRevision);
         QVERIFY2(next.value("ok").toBool(), qPrintable(text(next)));
         QCOMPARE(executionOf(fixture, leader).worktreePath, initial.worktreePath);
