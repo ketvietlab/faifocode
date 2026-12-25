@@ -57,7 +57,7 @@ class ProviderVersionProbe final : public QObject {
     [[nodiscard]] static Fingerprint fingerprintOf(const QString& executable);
 
   private:
-    [[nodiscard]] Runtime unstartable(const QString& executable, const QString& reason) const;
+    [[nodiscard]] Runtime unstartable(const QString& executable, const QString& message) const;
     // `startError` is why the process could not be started at all.
     void finish(const QString& output, const QString& startError = {});
 

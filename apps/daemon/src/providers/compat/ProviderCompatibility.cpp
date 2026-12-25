@@ -248,8 +248,20 @@ Runtime missing(const Policy& policy) {
     return runtime;
 }
 
-QString unstartableMessage(const QString& name, const QString& reason) {
-    return QStringLiteral("%1 could not be started: %2. Install it again.").arg(name, reason);
+QString brokenProgramMessage(const QString& name) {
+    return QStringLiteral("%1 could not be started: the file is not a Windows program. "
+                          "Install it again.")
+        .arg(name);
+}
+
+QString launchFailureMessage(const QString& name, const QString& reason) {
+    // System error texts come with and without their own full stop.
+    QString why = reason.trimmed();
+    while (why.endsWith(QLatin1Char('.')))
+        why.chop(1);
+    return QStringLiteral("%1 could not be started: %2. Check again, or install it again if "
+                          "this continues.")
+        .arg(name, why);
 }
 
 Runtime bundledClaude(const QString& sidecarEntry) {

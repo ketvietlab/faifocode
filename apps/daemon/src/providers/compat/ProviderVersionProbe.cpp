@@ -68,7 +68,7 @@ void ProviderVersionProbe::check(const QString& executable, Callback callback) {
         return;
     }
     if (!isProgramImage(executable)) {
-        callback(unstartable(executable, QStringLiteral("the file is not a Windows program")));
+        callback(unstartable(executable, brokenProgramMessage(policy_.name)));
         return;
     }
     if (process_ != nullptr &&
@@ -134,10 +134,10 @@ void ProviderVersionProbe::check(const QString& executable, Callback callback) {
     process_->start();
 }
 
-Runtime ProviderVersionProbe::unstartable(const QString& executable, const QString& reason) const {
+Runtime ProviderVersionProbe::unstartable(const QString& executable, const QString& message) const {
     Runtime runtime = missing(policy_);
     runtime.executable = executable;
-    runtime.message = unstartableMessage(policy_.name, reason);
+    runtime.message = message;
     return runtime;
 }
 
@@ -155,7 +155,7 @@ void ProviderVersionProbe::finish(const QString& output, const QString& startErr
     if (output.isEmpty() && !exists)
         cachedRuntime_ = missing(policy_);
     else if (!startError.isEmpty())
-        cachedRuntime_ = unstartable(probing_, startError);
+        cachedRuntime_ = unstartable(probing_, launchFailureMessage(policy_.name, startError));
     else
         cachedRuntime_ = evaluate(policy_, probing_, output.section(QLatin1Char('\n'), 0, 0));
     // A probe that could not run is retried at the next launch rather than cached.

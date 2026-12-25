@@ -97,7 +97,9 @@ its guide still names them after the conversation switches.
   failures. It also looks every CLI up again at once, so one installed a moment ago
   does not wait out the two-second discovery interval.
 - **A CLI file that cannot be started** (a cut or failed download) is `missing`,
-  with the reason in `message`.
+  with the reason in `message`. Only a file known to be broken (no program header)
+  is told to be installed again; any other launch failure may pass, so `message`
+  gives the system's reason and asks for Check again first.
   - On Windows, `CreateProcess` on a `.exe` that is not a program opens its own
     "Unsupported 16-Bit Application" box on the calling thread and waits for an
     answer, which would stop the whole engine. FaifoEngine therefore adds

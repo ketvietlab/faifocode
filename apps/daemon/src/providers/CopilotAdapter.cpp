@@ -101,8 +101,7 @@ void CopilotAdapter::runtimeStatus(std::function<void(const compat::Runtime&)> d
     if (startable)
         runtime.message = QStringLiteral("GitHub Copilot uses negotiated ACP capabilities.");
     else if (available)
-        runtime.message = compat::unstartableMessage(
-            runtime.name, QStringLiteral("the file is not a Windows program"));
+        runtime.message = compat::brokenProgramMessage(runtime.name);
     else
         runtime.message = missingMessage();
     for (const auto capability : {compat::capability::turnInterrupt,

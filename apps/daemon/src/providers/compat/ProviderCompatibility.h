@@ -95,8 +95,11 @@ struct Runtime final {
 [[nodiscard]] Runtime evaluate(const Policy& policy, const QString& executable,
                                const QString& versionOutput);
 [[nodiscard]] Runtime missing(const Policy& policy);
-// For a CLI whose file is there but cannot be started: it is reported as missing, with why.
-[[nodiscard]] QString unstartableMessage(const QString& name, const QString& reason);
+// A CLI whose file is there but cannot be started is reported as missing, with one of these.
+// The file is known to be broken, so only installing it again helps.
+[[nodiscard]] QString brokenProgramMessage(const QString& name);
+// The launch failed, maybe only for now: a file held by an update or a scanner, no process left.
+[[nodiscard]] QString launchFailureMessage(const QString& name, const QString& reason);
 // The Claude sidecar records its SDK version in runtime.json next to index.mjs.
 [[nodiscard]] Runtime bundledClaude(const QString& sidecarEntry);
 // Tests: the same against a manifest document.

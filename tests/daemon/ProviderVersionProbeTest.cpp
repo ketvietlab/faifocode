@@ -124,18 +124,26 @@ class ProviderVersionProbeTest final : public QObject {
     // A cut or failed download must answer, and say the CLI cannot be used.
     void aFileThatCannotBeStartedIsReportedMissing_data() {
         QTest::addColumn<QByteArray>("bytes");
-        QTest::newRow("not a program") << QByteArray("not run");
-        QTest::newRow("empty") << QByteArray();
+        // Windows reads the header first, so it knows these two files are broken.
+        QTest::addColumn<bool>("knownBroken");
+#if defined(Q_OS_WIN)
+        constexpr bool headerIsChecked = true;
+#else
+        constexpr bool headerIsChecked = false;
+#endif
+        QTest::newRow("not a program") << QByteArray("not run") << headerIsChecked;
+        QTest::newRow("empty") << QByteArray() << headerIsChecked;
 #if defined(Q_OS_WIN)
         // A program header with the rest cut off: only the launch can tell.
         QFile self(QCoreApplication::applicationFilePath());
         QVERIFY(self.open(QIODevice::ReadOnly));
-        QTest::newRow("cut program") << self.read(4096);
+        QTest::newRow("cut program") << self.read(4096) << false;
 #endif
     }
 
     void aFileThatCannotBeStartedIsReportedMissing() {
         QFETCH(const QByteArray, bytes);
+        QFETCH(const bool, knownBroken);
         QTemporaryDir directory;
         QVERIFY(directory.isValid());
 #if defined(Q_OS_WIN)
@@ -157,6 +165,11 @@ class ProviderVersionProbeTest final : public QObject {
         QCOMPARE(result->executable, path);
         QVERIFY2(result->message.startsWith(QStringLiteral("Codex fixture could not be started: ")),
                  qPrintable(result->message));
+        // Only a file known to be broken is told to be installed again outright: another
+        // failure may pass on the next Check again.
+        qInfo().noquote() << result->message;
+        QCOMPARE(result->message.endsWith(QStringLiteral(". Install it again.")), knownBroken);
+        QCOMPARE(result->message.endsWith(QStringLiteral("if this continues.")), !knownBroken);
         // Not cached: the file may be replaced by a working one at any time.
         QVERIFY(!probe.cached(path));
     }

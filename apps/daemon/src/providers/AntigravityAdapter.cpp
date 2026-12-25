@@ -197,8 +197,7 @@ void AntigravityAdapter::runtimeStatus(std::function<void(const compat::Runtime&
     if (startable)
         runtime.message = QStringLiteral("Google Antigravity uses negotiated ACP capabilities.");
     else if (available)
-        runtime.message = compat::unstartableMessage(
-            runtime.name, QStringLiteral("the file is not a Windows program"));
+        runtime.message = compat::brokenProgramMessage(runtime.name);
     else
         runtime.message = missingMessage();
     runtime.updateCommand = startable ? QStringLiteral("agy update") : QString();
