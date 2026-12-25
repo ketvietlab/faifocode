@@ -8,6 +8,8 @@
 #include <qt_windows.h>
 #include <winternl.h>
 
+namespace agent_tools = faifocode::daemon::agent_tools;
+
 namespace {
 // The kernel's copy of a process's error mode, the only way to read another process's.
 ULONG errorModeOf(HANDLE process) {
