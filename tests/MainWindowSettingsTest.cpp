@@ -8,6 +8,7 @@
 #include "FaifoToast.h"
 #include "FaifoTokens.h"
 #include "FaifoUpdateCard.h"
+#include "RetiredProviders.h"
 #include "SidebarDestinations.h"
 #include "agent/AgentWorkspaceView.h"
 #include "app/AgentConversationWidth.h"
@@ -303,6 +304,10 @@ void MainWindowSettingsTest::providersPageShowsRuntimeStatus() {
 }
 
 void MainWindowSettingsTest::providersPageGuidesAProviderThatCannotWork() {
+    // Cursor is retired; its guide drives the card that stays.
+    const QStringList offered = std::exchange(faifocode::retired_providers::list(), {});
+    const auto restore =
+        qScopeGuard([&offered] { faifocode::retired_providers::list() = offered; });
     // ADR 0110: readiness decides the guide; the page shows it in place of the version rows.
     QJsonArray providers{
         QJsonObject{{"provider", "codex"},

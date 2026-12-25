@@ -1,6 +1,7 @@
 // Check again on a provider setup guide (#170, ADR 0110): the real ProviderRuntimeStatus over
 // a fake daemon, wired to the workspace as MainWindow wires it. No provider is ever started.
 #include "FakeSshLink.h"
+#include "RetiredProviders.h"
 #include "agent/AgentWorkspaceView.h"
 #include "agent/CodexAppServer.h"
 #include "agent/DaemonTranscriptProjection.h"
@@ -199,7 +200,11 @@ class ProviderRecheckTest final : public QObject {
     Q_OBJECT
 
   private slots:
-    void initTestCase() { QStandardPaths::setTestModeEnabled(true); }
+    void initTestCase() {
+        QStandardPaths::setTestModeEnabled(true);
+        // Cursor is retired; its fixtures drive the recheck code that stays.
+        faifocode::retired_providers::list().clear();
+    }
 
     // The reported bug: the daemon answers exactly what it said before, so the published state
     // does not change, and the button stayed at Checking.

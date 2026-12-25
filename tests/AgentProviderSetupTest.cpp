@@ -181,7 +181,8 @@ void AgentWorkspaceViewTest::aRetiredProviderKeepsTheMessageAndIsNoChoice() {
     QVERIFY(QMetaObject::invokeMethod(picker, "close"));
 
     // An older FaifoEngine still reports it; the app keeps none of that.
-    const auto state = faifocode::ProviderRuntimeStatus::stateFrom(cursorReady());
+    const auto state = faifocode::ProviderRuntimeStatus::stateFrom(
+        {cursorReady().first(), QJsonObject{{"provider", "codex"}}});
     QVERIFY(!state.value("providers").toMap().contains("cursor"));
     QVERIFY(faifocode::ProviderRuntimeStatus::readyProvider(state, "cursor") != "cursor");
 
