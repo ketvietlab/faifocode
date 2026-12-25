@@ -160,6 +160,7 @@ void SidebarRepositoryList::setRepositories(const QVector<SidebarRepository>& pr
     // groups whose shown structure changed are built again.
     presentGroups(repositories);
     presentSelection();
+    continueReveal();
 }
 
 void SidebarRepositoryList::updateRows(const QVector<SidebarRepository>& repositories) {

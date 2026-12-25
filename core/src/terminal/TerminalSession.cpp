@@ -16,6 +16,8 @@ namespace {
 constexpr uint32_t rightHalfMark = static_cast<uint32_t>(-1);
 // The lowest codepoint libvterm gives two columns.
 constexpr uint32_t firstWideCodepoint = 0x1100;
+// The longest title a program can set, in bytes of UTF-8.
+constexpr qsizetype maximumTitleBytes = 4096;
 
 } // namespace
 
@@ -214,6 +216,7 @@ void TerminalSession::clearTerminal() {
     synchronizedOutputScan_.clear();
     forgetHistory();
     pendingTitle_.clear();
+    titleTooLong_ = false;
     cursor_ = VTermPos{0, 0};
     cursorVisible_ = true;
     alternateScreen_ = false;
@@ -450,11 +453,19 @@ int TerminalSession::propertyCallback(const VTermProp property, VTermValue* valu
         const VTermStringFragment fragment = value->string;
         if (fragment.initial) {
             session->pendingTitle_.clear();
+            session->titleTooLong_ = false;
         }
-        session->pendingTitle_.append(
-            QString::fromUtf8(fragment.str, static_cast<qsizetype>(fragment.len)));
-        if (fragment.final) {
-            emit session->titleChanged(session->pendingTitle_);
+        // A program can leave the sequence open and go on printing: a title over the limit is
+        // dropped. Bytes are kept, so a character split between two fragments stays whole.
+        const auto length = static_cast<qsizetype>(fragment.len);
+        if (session->titleTooLong_ || length > maximumTitleBytes - session->pendingTitle_.size()) {
+            session->titleTooLong_ = true;
+            session->pendingTitle_.clear();
+        } else {
+            session->pendingTitle_.append(fragment.str, length);
+            if (fragment.final) {
+                emit session->titleChanged(QString::fromUtf8(session->pendingTitle_));
+            }
         }
     }
     return 1;

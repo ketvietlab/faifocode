@@ -38,8 +38,8 @@ cmake --build build/mock-interactive
 
 The kit is pinned by commit in `CMakeLists.txt`. Use a local checkout with
 `-DFETCHCONTENT_SOURCE_DIR_FAIFOQT=<path to faifo-qt>`, and offline copies of the
-Porto Faifo archives with `-DFAIFOCODE_MOCK_PORTO_FAIFO_SANS_ARCHIVE=<path>/PFSans-1.1.2.zip`
-and `-DFAIFOCODE_MOCK_PORTO_FAIFO_MONO_ARCHIVE=<path>/PFMono-1.1.2.zip`.
+Porto Faifo archives with `-DFAIFOCODE_MOCK_PORTO_FAIFO_SANS_ARCHIVE=<path>/PFSans-1.3.0.zip`
+and `-DFAIFOCODE_MOCK_PORTO_FAIFO_MONO_ARCHIVE=<path>/PFMono-1.3.0.zip`.
 
 ## Product screenshot scenes
 

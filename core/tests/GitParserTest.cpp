@@ -69,7 +69,7 @@ class GitParserTest final : public QObject {
     void rejectsConfiguredWorktreeOutsideWorkspace();
     void clearsPreviousWorktreesBeforeDiscoveringNewRoot();
     void reportsGitDiscoveryFailure();
-    void diffsDirtySubmoduleAsAGitlink();
+    void diffsAMovedSubmoduleAsAGitlink();
     void previewReadsOnlyTheLatestRegularWorkingFile();
 };
 
@@ -1157,7 +1157,7 @@ void GitParserTest::reportsGitDiscoveryFailure() {
     QVERIFY(!service.snapshot().isRepository());
 }
 
-void GitParserTest::diffsDirtySubmoduleAsAGitlink() {
+void GitParserTest::diffsAMovedSubmoduleAsAGitlink() {
     const QString git = QStandardPaths::findExecutable("git");
     if (git.isEmpty())
         QSKIP("Git is not installed.");
@@ -1178,7 +1178,11 @@ void GitParserTest::diffsDirtySubmoduleAsAGitlink() {
         {"-c", "protocol.file.allow=always", "submodule", "add", "--", source.path(), module}));
     QVERIFY(commitGitFixture(git, checkout));
     QVERIFY(runGit(git, checkout.path(), {"config", "diff.submodule", "diff"}));
+    // Uncommitted work inside a submodule is not looked at; another commit there is a change.
     QVERIFY(writeGitFixture(checkout.filePath(module + "/tracked.txt"), "edited\n"));
+    QVERIFY(runGit(git, checkout.filePath(module), {"add", "--", "tracked.txt"}));
+    QVERIFY(commitGitFixture(git, QDir(checkout.filePath(module))));
+    QVERIFY(writeGitFixture(checkout.filePath(module + "/tracked.txt"), "again\n"));
 
     faifocode::GitService service;
     QSignalSpy diff(&service, &faifocode::GitService::diffReady);
@@ -1192,7 +1196,7 @@ void GitParserTest::diffsDirtySubmoduleAsAGitlink() {
     QTRY_COMPARE(diff.size(), 1);
     QVERIFY(diff.first().at(3).toString().isEmpty());
     QVERIFY(diff.first().at(2).toString().contains("Subproject commit"));
-    QVERIFY(diff.first().at(2).toString().contains("-dirty"));
+    QVERIFY(!diff.first().at(2).toString().contains("-dirty"));
 }
 
 void GitParserTest::previewReadsOnlyTheLatestRegularWorkingFile() {

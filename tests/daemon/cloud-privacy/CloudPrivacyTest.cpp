@@ -3184,7 +3184,34 @@ class CloudPrivacyTest final : public QObject {
         QCOMPARE(approvals(), 0);
         QVERIFY(!Access::pins(*c.client).trustsKeys("phone", 1, relay));
 
+        // An approval the relay refuses is tried again, and the ticket's status says why.
+        const auto approvalError = [&] {
+            QString reason;
+            bool answered = false;
+            Access::pairingStatus(*c.client, "ticket-1",
+                                  [&](const QJsonObject& status, const QString&) {
+                                      reason = status.value("approval_error").toString();
+                                      answered = true;
+                                  });
+            [&] { QTRY_VERIFY(answered); }();
+            return reason;
+        };
+        ticket("open");
+        create();
+        c.transport.statusForPath.insert(ticketPath + "/approve", 422);
+        c.transport.responseForPath.insert(ticketPath + "/approve", "{}");
+        ticket("claimed", phone, digest(phone));
+        QTRY_VERIFY(approvals() >= 2);
+        QTRY_COMPARE(approvalError(), QStringLiteral("pairing_approval_failed"));
+        QVERIFY(Access::watchingPairing(*c.client, "ticket-1"));
+        QVERIFY(!Access::pins(*c.client).trustsKeys("phone", 1, phone));
+
         // The phone's own claim is approved and pinned with no confirmation from the user.
+        c.transport.statusForPath.insert(ticketPath + "/approve", 200);
+        QTRY_VERIFY(!Access::watchingPairing(*c.client, "ticket-1"));
+        QCOMPARE(approvalError(), QString());
+        c.transport.requests.clear();
+        c.transport.bodies.clear();
         ticket("open");
         create();
         ticket("claimed", phone, digest(phone));

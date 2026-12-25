@@ -286,6 +286,8 @@ class EditorWidget final : public ScintillaEditBase {
     sptr_t searchScopeEnd_{0};
     sptr_t highlightedBrace_{-1};
     sptr_t highlightedBraceMatch_{-1};
+    // What bold code is drawn with in the current font family (ui/EmphasisWeight.h).
+    int emphasisWeight_{QFont::Medium};
     bool largeFileMode_{false};
     bool hibernated_{false};
     bool themePending_{false};

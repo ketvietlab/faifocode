@@ -533,6 +533,7 @@ target_compile_definitions(faifocode_copilot_bounded_refresh_tests PRIVATE
     FAIFOCODE_CODEX_LIVE_FIXTURE="${CMAKE_CURRENT_SOURCE_DIR}/../providers/codex/adapter-live-fixture.py"
     FAIFOCODE_ACP_LIVE_FIXTURE="${CMAKE_CURRENT_SOURCE_DIR}/../providers/cursor/adapter-bounded-fixture.py")
 faifocode_add_daemon_test(faifocode_daemon_cursor_adapter_tests CursorAdapterTest.cpp)
+faifocode_add_daemon_test(faifocode_cursor_grok_tests CursorGrokTest.cpp)
 faifocode_add_daemon_test(faifocode_cursor_catalog_bounds_tests CursorCatalogBoundsTest.cpp)
 faifocode_add_daemon_test(faifocode_daemon_session_fork_tests SessionForkTest.cpp)
 faifocode_add_daemon_test(faifocode_agent_messaging_tests AgentMessagingTest.cpp)
@@ -554,6 +555,10 @@ add_dependencies(faifocode_team_leader_checkout_tests faifocode_job_executor)
 faifocode_add_daemon_test(faifocode_team_provider_switch_tests TeamProviderSwitchTest.cpp)
 faifocode_add_daemon_test(faifocode_team_task_tests TeamTaskTest.cpp)
 faifocode_add_daemon_test(faifocode_team_task_git_tests TeamTaskGitTest.cpp)
+# Which of a repository's own programs the daemon's checks may run.
+faifocode_add_daemon_test(faifocode_git_inspection_callers_tests GitInspectionCallersTest.cpp)
+target_include_directories(faifocode_git_inspection_callers_tests
+    PRIVATE "${PROJECT_SOURCE_DIR}/core/tests")
 faifocode_add_daemon_test(faifocode_team_task_steps_tests TeamTaskStepsTest.cpp)
 faifocode_add_daemon_test(faifocode_team_agent_tools_tests TeamAgentToolsTest.cpp)
 # T-36: team_tasks rows, history pages and whole entries for agents.
@@ -721,6 +726,11 @@ target_include_directories(faifocode_daemon_detail_compactor_tests PRIVATE
 faifocode_add_daemon_test(faifocode_claude_account_usage_tests ClaudeAccountUsageTest.cpp)
 faifocode_add_daemon_test(faifocode_claude_credentials_tests ClaudeCredentialsTest.cpp)
 target_link_libraries(faifocode_claude_credentials_tests PRIVATE faifocode_remote)
+faifocode_add_daemon_test(faifocode_claude_key_privacy_tests ClaudeKeyPrivacyTest.cpp)
+target_sources(faifocode_claude_key_privacy_tests PRIVATE cloud-privacy/MemoryCredentials.cpp)
+target_link_libraries(faifocode_claude_key_privacy_tests PRIVATE faifocode_remote)
+target_compile_definitions(faifocode_claude_key_privacy_tests PRIVATE
+    FAIFOCODE_SIDECAR_SOURCE="${PROJECT_SOURCE_DIR}/apps/daemon/providers/claude-sidecar")
 faifocode_add_daemon_test(faifocode_daemon_relay_wakeups_tests RelayWakeupsTest.cpp)
 faifocode_add_daemon_test(faifocode_daemon_browser_sign_in_tests BrowserSignInTest.cpp)
 faifocode_add_daemon_test(faifocode_daemon_upgrade_tests DaemonUpgradeTest.cpp)

@@ -969,8 +969,11 @@ void SessionHost::handleProviderQuery(
     }
     if (type == QStringLiteral("provider.runtime_status")) {
         // Check again (#170): forget reported sign-in failures and read every probe afresh.
-        if (payload.value(QStringLiteral("recheck")).toBool())
+        if (payload.value(QStringLiteral("recheck")).toBool()) {
             readiness_.recheck(QDateTime::currentSecsSinceEpoch());
+            for (ProviderAdapter* candidate : std::as_const(providers_))
+                candidate->rediscoverExecutable();
+        }
         providerRuntimeStatus(std::move(callback));
         return;
     }

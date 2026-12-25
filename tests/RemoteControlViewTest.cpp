@@ -347,6 +347,17 @@ void RemoteControlViewTest::
     QVERIFY(!approvable());
     QVERIFY(view.deviceClaim_->text().contains(QStringLiteral("Phone")));
     QVERIFY(!view.deviceClaim_->text().contains(QStringLiteral("Account")));
+    QVERIFY(view.pairingNotice_->isHidden());
+
+    // A refused approval says so and offers a new code; the next good answer clears it.
+    view.showPairing(claimed, QStringLiteral("ABC123"), QStringLiteral("pairing_claim_mismatch"));
+    QVERIFY(!view.pairingNotice_->isHidden());
+    QVERIFY(view.pairingNotice_->text().contains(QStringLiteral("pairing_claim_mismatch")));
+    QVERIFY(!view.approveButton_->isHidden());
+    QCOMPARE(view.approveButton_->property("pairAction").toString(), QStringLiteral("retry"));
+    view.showPairing(claimed, QStringLiteral("ABC123"));
+    QVERIFY(view.pairingNotice_->isHidden());
+    QVERIFY(view.approveButton_->isHidden());
 
     view.pairingCode_->setText(QStringLiteral("ketplus://pair?ticket=t&secret=s"));
     // The relay keeps the claim's digest on a finished ticket.
@@ -538,8 +549,8 @@ void RemoteControlViewTest::thisComputerIsNamedForItsSystem() {
     auto* steps = view.findChild<QLabel*>(QStringLiteral("remotePairingSteps"));
     QVERIFY(steps);
     QCOMPARE(steps->text(), QStringLiteral("1.  Scan this code.\n"
-                                           "2.  Compare the confirmation codes.\n"
-                                           "3.  Approve this device on your %1.")
+                                           "2.  Keep FaifoCode open on your phone.\n"
+                                           "3.  This %1 connects it by itself.")
                                 .arg(thisComputerNoun));
 #if !defined(Q_OS_MACOS)
     // Nothing on the page, its pairing dialog or its introduction calls this computer a Mac.
@@ -1033,6 +1044,14 @@ void RemoteControlViewTest::demoSignInOpensAddDeviceQr() {
     QTest::mouseClick(pairAction, Qt::LeftButton);
     // A scan connects the phone: no code to compare and nothing to approve.
     QCOMPARE(pairTitle->text(), QStringLiteral("Your phone scanned the code."));
+    captureWindow(view, QStringLiteral("pairing-connecting"));
+    const QJsonObject claimed{
+        {QStringLiteral("status"), QStringLiteral("claimed")},
+        {QStringLiteral("claimedDevice"),
+         QJsonObject{{QStringLiteral("displayName"), QStringLiteral("Pixel 9")}}}};
+    view.showPairing(claimed, {}, QStringLiteral("pairing_claim_mismatch"));
+    captureWindow(view, QStringLiteral("pairing-refused"));
+    view.showPairing(claimed);
     QVERIFY(!qr->isVisible());
     QVERIFY(!pairAction->isVisible());
     QTRY_COMPARE(pairTitle->text(), QStringLiteral("Your phone is ready"));

@@ -60,8 +60,9 @@ std::optional<TeamError> validName(const QString& name, const QString& what) {
 
 std::optional<TeamError> validTurnBudget(const QJsonValue& value, int* budget) {
     const double number = value.toDouble(-1);
-    if (!value.isDouble() || number != std::floor(number) || number < minimumTurnBudget ||
-        number > maximumTurnBudget)
+    const bool inRange = number >= minimumTurnBudget && number <= maximumTurnBudget;
+    if (!value.isDouble() || number != std::floor(number) ||
+        (!inRange && number != unlimitedTurnBudget))
         return refusal(QStringLiteral("invalid_payload"),
                        QStringLiteral("Automatic turns are a whole number from %1 to %2.")
                            .arg(minimumTurnBudget)

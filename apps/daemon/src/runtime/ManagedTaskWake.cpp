@@ -191,7 +191,7 @@ void ManagedTaskBridge::dispatchWakes() {
                 teamMember = parent.value("root_owner_session_id").toString();
                 team = host_->teams_->teamOf(teamMember);
             }
-            if (team && (team->paused || team->automaticTurns >= team->turnBudget)) {
+            if (team && (team->paused || team->turnBudgetUsed())) {
                 const QString reason = team->paused && team->pausedReason != "budget"
                                            ? QStringLiteral("team_paused")
                                            : QStringLiteral("team_budget");

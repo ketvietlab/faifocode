@@ -69,7 +69,8 @@ class RemoteControlView final : public QWidget {
     void setNotice(const QString& text, bool failure = false);
     void setBusy(bool busy);
     // confirmationCode is the daemon's six-character code for a verified claim.
-    void showPairing(const QJsonObject& ticket, const QString& confirmationCode = {});
+    void showPairing(const QJsonObject& ticket, const QString& confirmationCode = {},
+                     const QString& approvalError = {});
 
   protected:
     void changeEvent(QEvent* event) override;

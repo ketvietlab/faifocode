@@ -29,7 +29,8 @@ QString labelOf(const QString& ref) {
 } // namespace
 
 std::optional<QByteArray> runSetupGit(const QString& directory, const QStringList& arguments,
-                                      const qsizetype maximumBytes) {
+                                      const qsizetype maximumBytes,
+                                      const git_inspection::Filters filters) {
     const QString executable = tool_locations::findTool(QStringLiteral("git"));
     if (executable.isEmpty() || directory.isEmpty())
         return std::nullopt;
@@ -38,14 +39,15 @@ std::optional<QByteArray> runSetupGit(const QString& directory, const QStringLis
         if (key.startsWith(QStringLiteral("GIT_")))
             environment.remove(key);
     environment.insert(QStringLiteral("GIT_OPTIONAL_LOCKS"), QStringLiteral("0"));
-    environment.insert(QStringLiteral("GIT_TERMINAL_PROMPT"), QStringLiteral("0"));
-    environment.insert(QStringLiteral("GIT_NO_LAZY_FETCH"), QStringLiteral("1"));
+    git_inspection::blockDownloads(environment);
+    const auto command =
+        git_inspection::prepare(executable, directory, environment, arguments, filters);
+    if (!command)
+        return std::nullopt;
     QProcess process;
     process.setProcessEnvironment(environment);
     process.setWorkingDirectory(directory);
-    process.start(executable,
-                  QStringList{QStringLiteral("-c"), QStringLiteral("core.fsmonitor=false")} +
-                      arguments);
+    process.start(executable, *command);
     process.closeWriteChannel();
     if (!process.waitForFinished(gitTimeoutMs)) {
         process.kill();
@@ -186,10 +188,11 @@ bool untouchedSince(const QString& worktree, const QString& commit) {
                                     QStringLiteral("--quiet"), QStringLiteral("HEAD")})) != commit)
         return false;
     // One changed file is enough to know, so a long answer is not read: it fails as too large.
-    const auto status =
-        runSetupGit(worktree, {QStringLiteral("status"), QStringLiteral("--porcelain"),
-                               QStringLiteral("--untracked-files=normal"),
-                               QStringLiteral("--ignore-submodules=none")});
+    const auto status = runSetupGit(worktree,
+                                    {QStringLiteral("status"), QStringLiteral("--porcelain"),
+                                     QStringLiteral("--untracked-files=normal"),
+                                     QStringLiteral("--ignore-submodules=none")},
+                                    256 * 1024, git_inspection::Filters::KeptForCleanCheck);
     return status && status->isEmpty();
 }
 

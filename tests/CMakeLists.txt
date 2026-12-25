@@ -111,6 +111,11 @@ target_link_libraries(faifocode_atlas_workspace_tests PRIVATE
     faifocode_desktop_shell
 )
 
+faifocode_add_gui_test(faifocode_git_listings_tests GitListingsTest.cpp)
+target_link_libraries(faifocode_git_listings_tests PRIVATE Qt6::Test faifocode_ai faifocode_atlas)
+target_include_directories(faifocode_git_listings_tests
+    PRIVATE "${PROJECT_SOURCE_DIR}/core/tests")
+
 faifocode_add_gui_test(faifocode_conversation_views_tests ConversationViewsTest.cpp)
 target_link_libraries(faifocode_conversation_views_tests PRIVATE Qt6::Test faifocode_desktop_shell)
 faifocode_add_gui_test(faifocode_desktop_zoom_tests DesktopZoomTest.cpp)
@@ -208,6 +213,7 @@ add_dependencies(faifocode_agent_shell_tests faifocode_fixture_daemon)
 
 faifocode_add_gui_test(faifocode_scheme_chat_tests SchemeChatTest.cpp)
 target_link_libraries(faifocode_scheme_chat_tests PRIVATE Qt6::Test Qt6::Quick faifocode_ai FaifoCodeCM::ui)
+faifocode_cm_add_bundled_fonts(faifocode_scheme_chat_tests faifocode_scheme_chat_fonts)
 
 faifocode_add_gui_test(faifocode_agent_streaming_tests AgentWorkspaceStreamingTest.cpp)
 target_link_libraries(faifocode_agent_streaming_tests PRIVATE Qt6::Test faifocode_ai)
@@ -515,8 +521,8 @@ target_link_libraries(faifocode_daemon_pty_backend_tests PRIVATE
 faifocode_add_gui_test(faifocode_machine_atlas_tests MachineAtlasTest.cpp)
 target_link_libraries(faifocode_machine_atlas_tests PRIVATE
     Qt6::Test
-    faifocode_atlas
     faifocode_desktop_shell
+    faifocode_atlas
 )
 
 faifocode_add_gui_test(faifocode_machine_atlas_card_tests MachineAtlasCardTest.cpp)
@@ -569,6 +575,18 @@ target_compile_definitions(faifocode_machine_image_send_tests PRIVATE
     FAIFOCODE_TEST_DAEMON="$<TARGET_FILE:faifocode_fixture_daemon>")
 add_dependencies(faifocode_machine_image_send_tests faifocode_fixture_daemon)
 
+# ADR 0110: Check again on a provider setup guide, over a fake daemon.
+faifocode_add_gui_test(faifocode_provider_recheck_tests ProviderRecheckTest.cpp)
+target_include_directories(faifocode_provider_recheck_tests PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/daemon)
+target_link_libraries(faifocode_provider_recheck_tests PRIVATE
+    Qt6::Quick
+    Qt6::Test
+    faifocode_ai
+    faifocode_remote_ssh_backend
+    FaifoCodeCM::ui
+)
+
 # ADR 0144: Schedules and Pull requests of a machine window, over the same loopback sshd.
 faifocode_add_gui_test(faifocode_machine_services_end_to_end_tests MachineServicesEndToEndTest.cpp)
 target_include_directories(faifocode_machine_services_end_to_end_tests PRIVATE
@@ -601,8 +619,8 @@ target_include_directories(faifocode_machine_atlas_end_to_end_tests PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}/daemon)
 target_link_libraries(faifocode_machine_atlas_end_to_end_tests PRIVATE
     Qt6::Test
-    faifocode_atlas
     faifocode_desktop_shell
+    faifocode_atlas
     faifocode_remote_ssh_backend
 )
 target_compile_definitions(faifocode_machine_atlas_end_to_end_tests PRIVATE

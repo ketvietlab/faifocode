@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QHash>
+#include <QJsonArray>
 #include <QJsonObject>
 #include <QList>
 #include <QObject>
@@ -87,6 +88,19 @@ class TeamDirectory final : public QObject {
     // sent once (TeamCommands.h). Shared by the team page, its dialogs and the window.
     [[nodiscard]] TeamCommands* commands();
 
+    // Sends the user's answers, `{decision_id, answer}` each, and shows them as answered at once:
+    // every read below leaves those decisions out of what waits. The ones the daemon refuses, or
+    // all of them when it cannot be reached, wait again with decisionRefusal() saying why
+    // (TeamDirectoryDecisions.cpp). Answers already on their way are not sent again.
+    void answerDecisions(const QString& teamId, const QJsonArray& answers, Reply reply = {});
+    [[nodiscard]] bool isAnswering(const QString& teamId, const QString& decisionId) const;
+    // Answers on their way for longer than TeamCommands::stillWaitingMs.
+    [[nodiscard]] bool answersWaitLong(const QString& teamId) const;
+    // Why the last answers sent for this team were refused; empty once new ones are sent.
+    [[nodiscard]] QString decisionRefusal(const QString& teamId) const {
+        return decisionRefusals_.value(teamId);
+    }
+
     [[nodiscard]] QList<QJsonObject> teams() const;
     [[nodiscard]] QList<QJsonObject> teams(const QString& repository) const;
     [[nodiscard]] QList<QJsonObject> sidebarTeams(const QString& repository) const;
@@ -117,6 +131,16 @@ class TeamDirectory final : public QObject {
     void checkPlanningDelivery();
     void removeTeam(const QString& id);
     void store(const QJsonObject& received);
+    // Answers on their way: the decisions, and how many wait for the user without them.
+    struct Answering final {
+        QString command;
+        QStringList decisions;
+        int left{0};
+    };
+    void finishAnswers(const QString& teamId, const QString& command, const QJsonObject& result,
+                       const QString& error);
+    // `team` as the user sees it: with the answers on their way.
+    [[nodiscard]] QJsonObject shown(const QJsonObject& team) const;
 
     Transport transport_;
     TeamCommands* commands_{nullptr};
@@ -138,7 +162,10 @@ class TeamDirectory final : public QObject {
     int retryDelayMs_{firstRetryMs};
     int listRequest_{0};
     int firstRetry_{firstRetryMs};
+    // As the daemon last said; what is read goes through shown().
     QHash<QString, QJsonObject> teams_;
+    QHash<QString, QList<Answering>> answering_;
+    QHash<QString, QString> decisionRefusals_;
     bool planningPollScheduled_{false};
     QSet<QString> planningRequests_;
 };

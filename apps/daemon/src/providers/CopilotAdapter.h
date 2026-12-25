@@ -15,6 +15,7 @@ class CopilotAdapter final : public AcpAdapter {
     ~CopilotAdapter() override;
     QString name() const override { return QStringLiteral("copilot"); }
     QString executable() const override;
+    void rediscoverExecutable() override { lastDiscovery_.invalidate(); }
     QString missingMessage() const override;
     bool isAvailable() const override;
     bool supports(const QString& capability) const override;

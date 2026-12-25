@@ -878,6 +878,30 @@ class TeamRemoteTest final : public QObject {
         QCOMPARE(settings(), global());
     }
 
+    // A phone refuses a budget outside its bounds, and with it every team: without a limit it
+    // reads the largest budget, all of it left, and the flag beside it.
+    void aPhoneReadsNoLimitAsTheLargestBudget() {
+        Fixture fixture;
+        QVERIFY(fixture.open());
+        const QJsonObject created = phone(fixture, "team.create", createPayload(fixture));
+        QVERIFY2(created.value("ok").toBool(), qPrintable(text(created)));
+        QVERIFY(!created.value("team").toObject().contains("turn_budget_unlimited"));
+        const QString id = created.value("team").toObject().value("id").toString();
+        QVERIFY(local(fixture, "team.update", {{"team_id", id}, {"turn_budget", 0}})
+                    .value("ok")
+                    .toBool());
+        const QJsonObject team =
+            phone(fixture, "team.get", {{"team_id", id}}).value("team").toObject();
+        QCOMPARE(team.value("turn_budget").toInt(), 200);
+        QCOMPARE(team.value("turns_left").toInt(), 200);
+        QVERIFY(team.value("turn_budget_unlimited").toBool());
+
+        QVERIFY(local(fixture, "team.settings.update", {{"turn_budget", 0}}).value("ok").toBool());
+        const QJsonObject settings = phone(fixture, "team.list", {}).value("settings").toObject();
+        QCOMPARE(settings.value("turn_budget").toInt(), 200);
+        QVERIFY(settings.value("turn_budget_unlimited").toBool());
+    }
+
     // §3: each member carries {id, revision, role}; a member that leaves and a deleted team
     // lose it, and the change is announced.
     void theMetadataFollowsTheTeam() {

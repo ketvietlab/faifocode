@@ -153,12 +153,12 @@ class TeamPage final : public QWidget {
     void flushDecisionAnswers();
     [[nodiscard]] QVariantMap decisionAnswers() const;
     void refreshDecisionSubmit();
+    void submitDecisions();
     [[nodiscard]] QString decisionSettingsKey() const;
     [[nodiscard]] QJsonArray stagedDecisionAnswers() const;
     // A decision's last choice, "Other…", and the field it opens.
-    [[nodiscard]] faifo::Choice* decisionOther(QWidget* card, const QString& id,
-                                               const QString& what);
-    [[nodiscard]] QWidget* decisionDraft(QWidget* card, const QString& id, const QString& what);
+    [[nodiscard]] faifo::Choice* decisionOther(QWidget* card, const QString& id);
+    [[nodiscard]] QWidget* decisionDraft(QWidget* card, const QString& id);
     void buildTasks(const QJsonObject& team);
     void buildMembers(const QJsonObject& team);
     // ADR 0114 §10 (TeamPageStorage.cpp): the disk under the team's worktrees and the worktrees
@@ -242,7 +242,6 @@ class TeamPage final : public QWidget {
     QStringList openDecisionIds_;
     QVariantMap pendingDecisionAnswers_;
     QTimer* decisionSaveTimer_;
-    QString decisionRejections_;
     QPointer<faifo::Button> decisionSubmit_;
     // A rebuild waits while a written answer is mid-composition in an input method.
     bool rebuildDeferred_{false};

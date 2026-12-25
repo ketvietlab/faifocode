@@ -94,7 +94,8 @@ its guide still names them after the conversation switches.
   known reset, which nothing else would end. It then runs every probe again. An
   expired sign-in, a rejected key and a pending limit stay until a turn works or
   the credential changes. Saving or removing a Claude API key forgets Claude's
-  failures.
+  failures. It also looks every CLI up again at once, so one installed a moment ago
+  does not wait out the two-second discovery interval.
 - **Classification.** Text is read only when Codex gave no other
   `codexErrorInfo`, and only for the provider's own sentence at the start of the
   message. "MCP server github: authentication required" is about the work, not
@@ -110,8 +111,8 @@ its guide still names them after the conversation switches.
   each provider that cannot start a turn. A capacity or plan error concerns one
   model and stays in the conversation.
 - A command is copied, or typed into a terminal without Return. FaifoCode never
-  runs it. The card's Check again sends `recheck: true`; when the same guide comes
-  back, it shows the guide's `still` text.
+  runs it. The card's Check again sends `recheck: true` and always ends in a visible
+  answer (below).
 - In the Agent Workspace, a provider that cannot start a turn (not installed, too
   old, signed out, or Claude's runtime missing: the guide's `composer`) shows its
   guide above the composer, and the model button warns. The user can hide the
@@ -135,11 +136,36 @@ its guide still names them after the conversation switches.
   failed turn's model, beside its own text. The
   failure that ended the latest turn shows the guide (`ProviderRuntimeStatus::
   turnGuide`, with the commands the daemon last reported) in place of the danger
-  notice. It offers Retry when the turn can be resent. Once a later turn starts
+  notice. It offers Retry when the turn can be resent; a sign-in guide offers it only
+  after a check (below). Once a later turn starts
   (the user's or an agent's) or a newer coded failure follows, the row reads as
   a notice.
 - A live coded error, and a completed turn while a guide is shown, read
   `provider.runtime_status` again; replayed history does not.
+
+#### How Check again ends
+
+The published state changes only when the daemon says something new, so it cannot
+tell the card that a check is over. `ProviderRuntimeStatus::checked(ok, error)` does,
+once, for a check the user asked for. The newest request answers for it: a refresh or
+a second click that overtakes a check carries it, and an older answer is dropped.
+
+- **Same problem.** The card shows the guide's `still` text, or names the problem
+  that is still reported, and Check again stays usable.
+- **Another problem.** The card changes to that problem's guide, steps and actions
+  included; a turn's card also says which error ended the turn.
+- **Nothing reported.** A guide above the composer or in the dialog closes. For
+  Claude a toast says the sign-in is confirmed only by the next turn, since a recheck
+  only forgets the reported sign-out. A turn's card becomes "Ready to try again" and
+  offers Retry when the turn can be resent; otherwise it says to send the message
+  again from the composer. Nothing is sent without that click.
+- **No answer.** A refused call, a disconnect or a missing FaifoEngine shows
+  "Couldn't check" with a fixed sentence, never the daemon's error text. The request
+  has no client-side timeout and is replayed after a reconnect, so the card stops
+  waiting after 15 seconds; an answer that arrives later still applies.
+
+A check belongs to one agent: a card that changes to another, in the dialog or above
+the composer, drops the answer, the failure and the wait of the one before.
 
 ### Follow-up (2026-11-11)
 
@@ -162,6 +188,32 @@ its guide still names them after the conversation switches.
 - The guide says "this Mac" on macOS and "this computer" elsewhere.
 - The limit title is "You've used your <provider> limit". The daemon does not know
   whether a weekly or a shorter window ran out, so the mock's "this week's" was dropped.
+
+### Follow-up (2026-12-25): Windows
+
+A CLI installed by following the guide on Windows could not be started from the app's
+terminal or found by FaifoEngine (owner report, Codex through npm).
+
+- **PATH.** At startup the desktop app and FaifoEngine append to their own PATH the folders
+  the installers use: Git and Node.js under Program Files, `%APPDATA%\npm`,
+  `%USERPROFILE%\.local\bin`, `%LOCALAPPDATA%\cursor-agent`, `%LOCALAPPDATA%\agy\bin`,
+  WinGet's `Links` folder and its Copilot package folder. A folder is appended even when it
+  does not exist yet, so a CLI installed later works in the same terminal and for Check again.
+  The user's and the machine's PATH are never written.
+- **Execution policy.** Windows PowerShell's default (`Restricted`) refuses the `.ps1` shim it
+  prefers for a bare name. FaifoCode does not change the policy; on Windows the commands name
+  the `.cmd` instead:
+  - Codex: `npm.cmd install -g @openai/codex`, `codex.cmd login` (and
+    `$env:OPENAI_API_KEY | codex.cmd login --with-api-key`),
+    `npm.cmd install -g @openai/codex@latest`;
+  - Cursor: `agent.cmd login`, `agent.cmd update`;
+  - Copilot, when installed through npm: `copilot.cmd login`.
+  A real `.exe` keeps the bare name.
+- **Antigravity** on Windows installs with
+  `irm https://antigravity.google/cli/install.ps1 | iex`
+  ([Google's instructions](https://antigravity.google/docs/getting-started?tab=cli#setup)).
+- Commands come from the daemon for its own system, so a remote Linux machine keeps the Unix
+  commands.
 
 ## Consequences
 

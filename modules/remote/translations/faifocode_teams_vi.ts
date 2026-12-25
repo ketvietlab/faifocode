@@ -526,6 +526,10 @@ Lane nào cũng được: %2</translation>
             <translation>Đã chốt kế hoạch.</translation>
         </message>
         <message>
+            <source>Automatic turns now have no limit.</source>
+            <translation>Lượt tự động giờ không giới hạn.</translation>
+        </message>
+        <message>
             <source>Automatic turns paused.</source>
             <translation>Đã tạm dừng lượt tự động.</translation>
         </message>
@@ -538,8 +542,16 @@ Lane nào cũng được: %2</translation>
             <translation>Đã chạy tiếp lượt tự động: đã dùng %1 trên %2.</translation>
         </message>
         <message>
+            <source>Automatic turns resumed: %1 used, no limit.</source>
+            <translation>Đã chạy tiếp lượt tự động: đã dùng %1, không giới hạn.</translation>
+        </message>
+        <message>
             <source>Automatic turns: %1, %2 used.</source>
             <translation>Lượt tự động: %1, đã dùng %2.</translation>
+        </message>
+        <message>
+            <source>Automatic turns: no limit, %1 used.</source>
+            <translation>Lượt tự động: không giới hạn, đã dùng %1.</translation>
         </message>
         <message>
             <source>Automatic turns…</source>
