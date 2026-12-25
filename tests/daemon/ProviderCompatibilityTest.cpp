@@ -697,8 +697,13 @@ class ProviderCompatibilityTest final : public QObject {
         QCOMPARE(readiness(cursor).value(QStringLiteral("state")).toString(),
                  QStringLiteral("missing"));
         QVERIFY(!readiness(cursor).value(QStringLiteral("install_command")).toString().isEmpty());
-        QCOMPARE(readiness(cursor).value(QStringLiteral("login_command")).toString(),
-                 QStringLiteral("agent login"));
+#if defined(Q_OS_WIN)
+        // Not installed: the official installer's `.ps1` would be refused, so name the `.cmd`.
+        const QString cursorLogin = QStringLiteral("agent.cmd login");
+#else
+        const QString cursorLogin = QStringLiteral("agent login");
+#endif
+        QCOMPARE(readiness(cursor).value(QStringLiteral("login_command")).toString(), cursorLogin);
     }
 
     // #170: `codex login` in a terminal sends account/updated; the failure reported for the

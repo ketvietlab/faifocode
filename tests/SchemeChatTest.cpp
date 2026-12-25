@@ -1,5 +1,6 @@
 #include "agent/AgentMessageModel.h"
 #include "agent/AgentWorkspaceView.h"
+#include "ui/BundledFonts.h"
 #include "ui/Theme.h"
 #include "ui/theme/ColorScheme.h"
 #include <QDir>
@@ -68,6 +69,8 @@ class SchemeChatTest : public QObject {
         qInfo() << "Native display" << dell->name() << dell->model();
     }
     void schemeRefreshRetainsQuickTranscriptAndDocument() {
+        // Offscreen on Windows has no system fonts to take the weight from.
+        QVERIFY(faifocode::registerBundledFonts().contains(QStringLiteral("Porto Faifo Mono")));
         QTemporaryDir directory;
         faifocode::ThemeManager theme(*qApp, nullptr, directory.path());
         theme.setMode(faifocode::ThemeManager::Mode::Light);
@@ -121,7 +124,8 @@ TextEdit { width: 400; textFormat: TextEdit.MarkdownText; text: "```cpp\nint n =
                 continue;
             found = true;
             QCOMPARE(format.format.foreground().color(), QColor(123, 45, 67));
-            QCOMPARE(format.format.fontWeight(), QFont::Bold);
+            // Porto Faifo Mono stops at Medium, so a bold rule asks for that face.
+            QCOMPARE(format.format.fontWeight(), QFont::Medium);
             QVERIFY(format.format.fontItalic());
             QVERIFY(format.format.fontUnderline());
         }

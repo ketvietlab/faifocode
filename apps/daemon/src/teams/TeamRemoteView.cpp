@@ -388,6 +388,15 @@ QJsonObject directoryEntry(const QJsonObject& team, const Ids& ids) {
     return json;
 }
 
+QJsonObject withPhoneBudget(QJsonObject json) {
+    const QString key = QStringLiteral("turn_budget");
+    if (json.value(key).isDouble() && json.value(key).toInt() == unlimitedTurnBudget) {
+        json.insert(key, maximumTurnBudget);
+        json.insert(QStringLiteral("turn_budget_unlimited"), true);
+    }
+    return json;
+}
+
 QJsonObject summary(const QJsonObject& team, const Ids& ids) {
     QJsonObject json = directoryEntry(team, ids);
     if (const auto decision = risk::fromJson(team.value(QStringLiteral("last_routing_decision")))) {
@@ -421,6 +430,10 @@ QJsonObject summary(const QJsonObject& team, const Ids& ids) {
     json.insert(QStringLiteral("turn_budget"), budget);
     json.insert(QStringLiteral("automatic_turns"), used);
     json.insert(QStringLiteral("turns_left"), std::max(0, budget - used));
+    if (budget == unlimitedTurnBudget) {
+        json = withPhoneBudget(json);
+        json.insert(QStringLiteral("turns_left"), maximumTurnBudget);
+    }
     // T-53: the review passes per PR, read-only on the phone (the desktop changes it).
     json.insert(QStringLiteral("max_rounds"), team.value(QStringLiteral("max_rounds")).toInt());
     // T-23: "reviewing" and "queued" stay as they were for one reviewer; "reviewers" adds what

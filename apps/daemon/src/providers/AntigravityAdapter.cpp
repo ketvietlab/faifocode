@@ -92,14 +92,17 @@ QString AntigravityAdapter::findExecutable() {
     const QString fromPath = QStandardPaths::findExecutable(QStringLiteral("agy"));
     if (!fromPath.isEmpty())
         return fromPath;
-    // The official installer puts `agy` in ~/.local/bin, which an app started from the Dock
-    // or a service manager usually does not have on PATH.
+    // The official installer puts `agy` in ~/.local/bin (%LOCALAPPDATA%\agy\bin on Windows),
+    // which an app started from the Dock, the Start menu or a service manager usually does not
+    // have on PATH.
     QStringList candidates;
 #if defined(Q_OS_WIN)
     candidates.append(QDir::home().filePath(QStringLiteral(".local/bin/agy.exe")));
     const QString localAppData = qEnvironmentVariable("LOCALAPPDATA");
-    if (!localAppData.isEmpty())
+    if (!localAppData.isEmpty()) {
+        candidates.append(QDir(localAppData).filePath(QStringLiteral("agy/bin/agy.exe")));
         candidates.append(QDir(localAppData).filePath(QStringLiteral("Programs/agy/agy.exe")));
+    }
 #else
     candidates.append(QDir::home().filePath(QStringLiteral(".local/bin/agy")));
     candidates.append(QStringLiteral("/opt/homebrew/bin/agy"));
@@ -115,20 +118,16 @@ QString AntigravityAdapter::findExecutable() {
 
 QString AntigravityAdapter::installCommand() {
 #if defined(Q_OS_WIN)
-    return {};
+    return QStringLiteral("irm https://antigravity.google/cli/install.ps1 | iex");
 #else
     return QStringLiteral("curl -fsSL https://antigravity.google/cli/install.sh | bash");
 #endif
 }
 
 QString AntigravityAdapter::missingExecutableMessage() {
-    const QString install = installCommand();
-    return install.isEmpty()
-               ? QStringLiteral("Google Antigravity CLI was not found. Install the Antigravity "
-                                "CLI (`agy`), then retry.")
-               : QStringLiteral("Google Antigravity CLI was not found. Install it with `%1`, "
-                                "then retry.")
-                     .arg(install);
+    return QStringLiteral("Google Antigravity CLI was not found. Install it with `%1`, "
+                          "then retry.")
+        .arg(installCommand());
 }
 
 QString AntigravityAdapter::notAuthenticatedMessage() {

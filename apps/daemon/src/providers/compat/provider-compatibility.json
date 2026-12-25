@@ -11,6 +11,7 @@
                 "0.180.0"
             ],
             "update": "npm install -g @openai/codex@latest",
+            "update_windows": "npm.cmd install -g @openai/codex@latest",
             "update_homebrew": "brew upgrade codex",
             "dialects": [
                 {
@@ -38,6 +39,7 @@
                 "2026.12.15"
             ],
             "update": "agent update",
+            "update_windows": "agent.cmd update",
             "dialects": [
                 {
                     "id": "cursor-acp-v1",

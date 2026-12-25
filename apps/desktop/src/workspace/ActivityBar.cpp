@@ -230,6 +230,7 @@ ActivityBar::ActivityBar(QWidget* parent) : QWidget(parent) {
     layout->addWidget(attentionItem_);
 
     auto* contextScroll = new QScrollArea(this);
+    contextScroll_ = contextScroll;
     contextScroll->setObjectName(QStringLiteral("productSidebarContext"));
     contextScroll->setFrameShape(QFrame::NoFrame);
     contextScroll->setWidgetResizable(true);
@@ -328,6 +329,9 @@ ActivityBar::ActivityBar(QWidget* parent) : QWidget(parent) {
             &ActivityBar::conversationContextMenuRequested);
     connect(repositoryList_, &SidebarRepositoryList::conversationRenameRequested, this,
             &ActivityBar::conversationRenameRequested);
+    // Queued: what else opening it changed in the sidebar is laid out first.
+    connect(repositoryList_, &SidebarRepositoryList::revealReady, this,
+            &ActivityBar::scrollToRevealed, Qt::QueuedConnection);
     contextLayout->addWidget(repositoryList_);
     contextLayout->addStretch();
     contextScroll->setWidget(context);

@@ -17,6 +17,7 @@ class QComboBox;
 class QLabel;
 class QMenu;
 class QResizeEvent;
+class QScrollArea;
 class QToolButton;
 namespace faifo {
 class Avatar;
@@ -50,6 +51,9 @@ class ActivityBar final : public QWidget {
 
     void setMode(Mode mode);
     void focusRepositoryFilter();
+    // Shows where a conversation, by its daemon session id, or a team where `sessionId` is empty,
+    // is listed: what is folded or filtered away above it opens, and the sidebar scrolls to it.
+    void reveal(const QString& teamId, const QString& sessionId);
     void setSidebarWidth(int width);
     // Unscaled (Medium) width, persisted as `sidebar/width`.
     [[nodiscard]] int sidebarWidth() const noexcept { return sidebarWidth_; }
@@ -117,6 +121,7 @@ class ActivityBar final : public QWidget {
     bool eventFilter(QObject* watched, QEvent* event) override;
 
   private:
+    void scrollToRevealed();
     void refreshMachineNotice();
     void syncShownWidth();
     // Shows the persisted width at the zoom and window width, never so narrow that the switch
@@ -128,6 +133,7 @@ class ActivityBar final : public QWidget {
     void refreshIcons();
 
     SidebarFilterField* repositoryFilter_{nullptr};
+    QScrollArea* contextScroll_{nullptr};
     faifo::NavItem* attentionItem_{nullptr};
     BrandLockup* brandLockup_{nullptr};
     TitleBand* titleBand_{nullptr};

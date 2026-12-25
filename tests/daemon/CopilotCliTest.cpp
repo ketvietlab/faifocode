@@ -101,7 +101,10 @@ class CopilotCliTest final : public QObject {
                                  << QStringList{
                                         "C:/Users/Test/Roaming/npm/copilot.cmd",
                                         "C:/Users/Test/Roaming/npm/copilot.ps1",
-                                        "C:/Users/Test/Local/Microsoft/WinGet/Links/copilot.exe"};
+                                        "C:/Users/Test/Local/Microsoft/WinGet/Links/copilot.exe",
+                                        "C:/Users/Test/Local/Microsoft/WinGet/Packages/"
+                                        "GitHub.Copilot_Microsoft.Winget.Source_8wekyb3d8bbwe/"
+                                        "copilot.exe"};
     }
 
     void fallbacks() {

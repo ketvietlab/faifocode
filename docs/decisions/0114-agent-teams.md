@@ -105,7 +105,8 @@ and a digest instead of status messages — and leaves messaging as it is.
   uncommitted changes, unfinished Git operations, unpublished or diverging commits, and
   an active checkout that needs to move pause synchronization and surface a reason.
   Task worktrees start from `origin/<integration>`; only a failed fetch stops an
-  assignment. Without an origin the existing local checkout rules apply. Assignment checks the task's own repository and
+  assignment. That refusal goes to whoever assigned and marks nothing on the leader's
+  checkout. Without an origin the existing local checkout rules apply. Assignment checks the task's own repository and
   integration branch when it has them. Existing task branches keep their commits, and a
   task that already has its branch is assigned or handed over without asking git.
   Review patches and Changed files use the merge base between the reviewed commit
@@ -331,6 +332,13 @@ The card shows the question and highlights the task it blocks. Other opens a fie
 Enter adds a line. Skip for now clears that draft and leaves the question open and its
 task blocked. Submit all sends
 `team.decisions.answer_batch {team_id, answers: [{decision_id, answer}]}` once.
+The desktop shows the answers as given at once: their cards, the sidebar's count and
+Attention drop them before the daemon replied, and other open decisions can be answered
+meanwhile. The directory keeps the daemon's own state apart and lays the answers on their
+way over it, so an older event does not bring a card back. A decision that is refused, or
+an answer that does not reach the daemon, brings its card back with the answer still
+chosen and the reason under it; the draft is dropped only once accepted. After 10 seconds
+without a reply the page says that it still waits.
 The user is the only caller. Each valid open answer is applied in the same journal
 transaction as its Updates entry. The response includes accepted decision IDs and
 rejected entries with their IDs and error reasons. An empty or all-rejected submit
@@ -1019,6 +1027,13 @@ conversation never reaches that point.
      sending. 5 keeps a team able to do a round of work; 200 keeps a forgotten team from
      running for days unattended. A value outside the range found in the journal counts as
      none (40).
+   - *No limit* (2026-12-25): `turn_budget: 0`, in the same three places, is a team that
+     never pauses for its turns. They are still counted and shown ("312 automatic turns
+     used, no limit"), and the user's own pause holds the team as before. It is a choice of
+     its own in New team, in the team's Automatic turns and in Settings → Teams, never the
+     default, and a typed 0 is still refused: nothing stops a forgotten team without a
+     limit. Taking the limit off a team its budget paused resumes it; setting a number
+     again counts the turns already used.
    Inside a team the budget is the only limit on automatic turns. A turn that teammates'
    messages start (`agents_send` from one member to another) counts once against the
    budget, as a turn the team starts does; the loop guard of ADR 0027 (hop 6, 30 turns a
@@ -1141,7 +1156,8 @@ Features `teams/1`, `teams.tasks/1`, `teams.settings/1`, `teams.storage/1` and
 `daemon.hello`. Requests, for
 trusted local clients only (`forbidden` otherwise; agents use the tools below):
 `team.settings.get`, `team.settings.update` (`{turn_budget}`; both answer
-`{settings: {turn_budget, turn_budget_minimum, turn_budget_maximum, turn_budget_default}}`),
+`{settings: {turn_budget, turn_budget_minimum, turn_budget_maximum, turn_budget_default}}`;
+a `turn_budget` of 0 is no limit),
 `team.list`, `team.get`, `team.create`, `team.update`, `team.delete`,
 `team.member.add`, `team.member.join`, `team.member.update`, `team.member.remove`,
 `team.provider.set` (below),

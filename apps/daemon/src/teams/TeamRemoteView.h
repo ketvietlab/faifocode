@@ -39,6 +39,10 @@ struct Ids final {
 
 // One team.list entry.
 [[nodiscard]] QJsonObject directoryEntry(const QJsonObject& team, const Ids& ids);
+// `json` with a turn budget a paired device can read. Devices refuse a budget outside the range,
+// and with it the whole list, so a team or setting without a limit carries the largest budget
+// and says "turn_budget_unlimited" beside it.
+[[nodiscard]] QJsonObject withPhoneBudget(QJsonObject json);
 // The summary of team.get, of a change's result and of a stale_team refusal.
 [[nodiscard]] QJsonObject summary(const QJsonObject& team, const Ids& ids);
 // Updates, newest first, as the local protocol returns them, for the phone.
