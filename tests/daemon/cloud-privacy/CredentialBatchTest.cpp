@@ -367,9 +367,8 @@ class CredentialBatchTest final : public QObject {
         Access::machineKeyVersion(*f.client, keyVersion);
         const auto second = distribute();
         QCOMPARE(second.size(), 2);
-        const auto signingKey = QByteArray::fromBase64(
-            CloudCrypto(&store).publicKeys().value("signing").toString().toLatin1(),
-            QByteArray::Base64UrlEncoding);
+        const auto signingKey = CloudCrypto::fromBase64Url(
+            CloudCrypto(&store).publicKeys().value("signingPublicKey").toString());
         CredentialStore deviceStore("t15-synthetic-device");
         for (const auto& value : second) {
             const auto envelope = value.toObject();
