@@ -18,6 +18,7 @@ import os from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
 import { chromium } from "playwright-core";
+import { BrowserApiError } from "./errors.mjs";
 
 const PREFIX = "faifocode-browser-run-";
 const OWNER = "owner.json";
@@ -205,11 +206,51 @@ function withTempDir(directory, operation) {
   return launch;
 }
 
+// Everything a browser is started with, apart from its path. The sandbox is always on: without
+// this option Playwright turns it off.
+const launchOptions = () => ({
+  headless: true,
+  chromiumSandbox: true,
+  // The servers close the browser on these signals themselves. A second close from
+  // Playwright kills it, and a killed Chrome leaves its temporary folders behind.
+  handleSIGINT: false,
+  handleSIGTERM: false,
+  handleSIGHUP: false,
+  // WebRTC UDP would bypass the per-session origin proxy.
+  args: [...PLATFORM_ARGS, "--force-webrtc-ip-handling-policy=disable_non_proxied_udp"],
+  // This variable names another program as Chrome's sandbox helper on Linux.
+  env: Object.fromEntries(Object.entries(process.env).filter(([name]) => name.toUpperCase() !== "CHROME_DEVEL_SANDBOX")),
+});
+
+// What Chrome, or Playwright in its place, says when the system refuses the sandbox.
+const SANDBOX_FAILURE =
+  /Chromium sandboxing failed|No usable sandbox|SUID sandbox helper|setuid sandbox: |Failed to move to new namespace|Running as root without --no-sandbox/;
+
+const BLANK_PAGE_MS = 30_000;
+
+// A browser whose sandbox fails can start all the same and lose every page: macOS does that.
+async function openBlankPage(browser) {
+  let timer;
+  const timeout = new Promise((_, reject) => {
+    timer = setTimeout(() => reject(new Error("The first page did not open in time")), BLANK_PAGE_MS);
+  });
+  try {
+    const page = browser.newPage();
+    page.catch(() => {}); // It can still fail after the timeout.
+    await (await Promise.race([page, timeout])).close();
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 /**
- * Launches a browser in a folder of its own. `finished` resolves once the browser has ended and
- * its folder is gone, or could not be removed yet and is left to the next start.
+ * Launches a browser in a folder of its own, with its sandbox on, and opens a page to see that it
+ * works. `finished` resolves once the browser has ended and its folder is gone, or could not be
+ * removed yet and is left to the next start. Without `executablePath` it is Playwright's own
+ * browser. No other option is taken, so that no caller can turn the sandbox off.
  */
-export async function launchBrowser(options, { root = TEMP } = {}) {
+export async function launchBrowser({ executablePath, ...others } = {}, { root = TEMP } = {}) {
+  if (Object.keys(others).length) throw new TypeError(`launchBrowser does not take ${Object.keys(others).join(", ")}`);
   const run = await fs.mkdtemp(path.join(root, PREFIX));
   const owner = { version: 1, pid: process.pid, pidNamespace };
   const finish = async () => {
@@ -219,11 +260,10 @@ export async function launchBrowser(options, { root = TEMP } = {}) {
       await sleep(100);
     }
   };
+  let browser;
   try {
     await writeOwner(run, owner);
-    const env = options.env ?? { ...process.env };
-    const args = [...PLATFORM_ARGS, ...(options.args ?? [])];
-    const browser = await withTempDir(run, () => chromium.launch({ ...options, env, args }));
+    browser = await withTempDir(run, () => chromium.launch({ ...launchOptions(), executablePath }));
     const ended = new Promise((resolve) => {
       if (browser.isConnected()) browser.once("disconnected", resolve);
       else resolve();
@@ -234,9 +274,19 @@ export async function launchBrowser(options, { root = TEMP } = {}) {
     }
     // Playwright removes the profile of a crashed Chrome, and with it the only link to its socket.
     if (chrome) await writeOwner(run, { ...owner, ...chrome }).catch(() => {});
+    await openBlankPage(browser).catch((error) => {
+      throw new BrowserApiError("BROWSER_UNAVAILABLE", "The browser started but could not open a page", {
+        reason: /crash/i.test(error.message) ? "sandbox" : "no-page",
+      });
+    });
     return { browser, finished: ended.then(finish) };
   } catch (error) {
+    await browser?.close().catch(() => {});
     await finish();
+    // Playwright's own text suggests to turn the sandbox off.
+    if (SANDBOX_FAILURE.test(error?.message)) {
+      throw new BrowserApiError("BROWSER_UNAVAILABLE", "The browser could not start its sandbox", { reason: "sandbox" });
+    }
     throw error;
   }
 }

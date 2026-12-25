@@ -1,56 +1,55 @@
 // Child process used by engine.mjs. Playwright fixes its browser registry
 // directory from PLAYWRIGHT_BROWSERS_PATH when it loads, so the FaifoCode cache is
 // handled in a separate process instead of mutating the server's environment.
-//   --probe    print the Chrome for Testing executable if a complete install exists
-//   --install  download it with Playwright's registry (install lock, retries), then print it
-//   --where    print {"executable","directory","marker"} as JSON (tests; no side effects)
+//   --probe    check the Chrome for Testing in the cache; downloads and deletes nothing
+//   --install  download it when it is not there or does not match the pinned build
+//   --where    print {"executable","directory"} (tests; no side effects)
 //
-// An install counts only when Playwright's INSTALLATION_COMPLETE marker exists in the
-// browser directory. Playwright writes it after the archive is fully extracted, so a
-// download that was interrupted (timeout, quit, full disk) is removed and redone
-// instead of being launched forever.
-//
-// Integrity: Playwright 1.63 does not verify a checksum or signature for browser
-// archives. It relies on HTTPS to Playwright's CDN; engine.mjs strips the
-// environment variables that could redirect the download host (see installerEnv).
+// Prints one line of JSON: {"executable"} (null when there is none), or {"reason","message"}
+// and exit code 1. browser-cache.mjs does the work and says what is checked.
 import fs from "node:fs";
-import path from "node:path";
 import { createRequire } from "node:module";
+import { InstallError, inspectBrowser, installBrowser, pinnedPlatform, writeMarker } from "./browser-cache.mjs";
 
 const require = createRequire(import.meta.url);
 const mode = process.argv[2];
-if (!process.env.PLAYWRIGHT_BROWSERS_PATH || !["--probe", "--install", "--where"].includes(mode)) {
+const cacheDir = process.env.PLAYWRIGHT_BROWSERS_PATH;
+if (!cacheDir || !["--probe", "--install", "--where"].includes(mode)) {
   process.stderr.write("usage: PLAYWRIGHT_BROWSERS_PATH=<dir> engine-installer.mjs --probe|--install|--where\n");
   process.exit(2);
 }
 
-const { registry } = require("playwright-core/lib/coreBundle").registry;
-const executable = registry.findExecutable("chromium");
-const directory = executable?.directory;
-const marker = directory ? path.join(directory, "INSTALLATION_COMPLETE") : null;
-const installed = () => {
-  const file = executable?.executablePath();
-  return file && marker && fs.existsSync(marker) && fs.existsSync(file) ? file : null;
-};
+const { registry: { registry }, utils } = require("playwright-core/lib/coreBundle");
+const pins = JSON.parse(fs.readFileSync(new URL("./chrome-for-testing.json", import.meta.url), "utf8"));
+const answer = (value) => process.stdout.write(`${JSON.stringify(value)}\n`);
 
 try {
+  const browser = registry.findExecutable("chromium");
+  const { directory } = browser;
+  const executable = browser.executablePath() ?? null;
+  const platform = pinnedPlatform();
   if (mode === "--where") {
-    process.stdout.write(`${JSON.stringify({ executable: executable?.executablePath() ?? null, directory, marker })}\n`);
-    process.exit(0);
+    answer({ executable, directory });
+  } else {
+    const pin = pins.platforms[platform];
+    if (!pin || !executable || !browser.downloadURLs?.length || pins.revision !== browser.revision) {
+      throw new InstallError("unsupported", "FaifoCode has no Chrome for Testing for this system");
+    }
+    const build = { ...pin, platform };
+    if (mode === "--install") {
+      const log = (message) => process.stderr.write(`${message}\n`);
+      await installBrowser({ cacheDir, directory, build, urls: browser.downloadURLs, log }, utils);
+      answer({ executable });
+    } else {
+      const state = inspectBrowser(directory, build);
+      if (state === "mismatch") {
+        throw new InstallError("mismatch", `The browser in ${directory} does not match the pinned build`);
+      }
+      if (state === "ready") writeMarker(directory);
+      answer({ executable: state === "ready" ? executable : null });
+    }
   }
-  if (mode === "--install" && !installed()) {
-    // Progress goes to stderr; stdout carries only the resulting path.
-    console.log = (...args) => process.stderr.write(`${args.join(" ")}\n`);
-    fs.mkdirSync(process.env.PLAYWRIGHT_BROWSERS_PATH, { recursive: true, mode: 0o700 });
-    fs.chmodSync(process.env.PLAYWRIGHT_BROWSERS_PATH, 0o700);
-    // Anything left without the marker is a partial download or extraction.
-    if (directory && fs.existsSync(directory)) fs.rmSync(directory, { recursive: true, force: true });
-    await registry.install([executable], { gc: false });
-  }
-  const file = installed();
-  if (file) process.stdout.write(`${file}\n`);
-  else if (mode === "--install") throw new Error("Chrome for Testing installation did not complete");
 } catch (error) {
-  process.stderr.write(`${String(error?.message ?? error).split("\n")[0]}\n`);
-  process.exit(1);
+  answer({ reason: error?.reason ?? "failed", message: String(error?.message ?? error).split("\n")[0] });
+  process.exitCode = 1;
 }
