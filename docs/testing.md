@@ -450,7 +450,8 @@ macOS also runs `faifocode_terminal_app_tests`,
 `faifocode_terminal_inspector_tests`, the tab label tests
 (`faifocode_terminal_tab_label_tests`, `faifocode_terminal_location_app_tests`), the split pane
 tests (`faifocode_terminal_pane_tree_tests`, `faifocode_terminal_pane_area_tests`,
-`faifocode_terminal_pane_window_tests`), the window group tests
+`faifocode_terminal_pane_window_tests`), the tests of Close Other Tabs and Close Tabs to the
+Right (`faifocode_terminal_tab_closing_tests`), the window group tests
 (`faifocode_terminal_window_layout_tests`, `faifocode_terminal_window_groups_tests`), the Resume
 tests (`faifocode_terminal_resume_files_tests`, `faifocode_terminal_resume_tests`),
 `faifocode_terminal_scripting_tests`, `faifocode_terminal_attention_tests` and
