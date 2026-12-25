@@ -2,6 +2,12 @@
 
 Status: accepted.
 
+See also the proposed [agent tool downloads](2026-12-25-agent-tool-downloads.md). Releases
+would install their own copies of the agent tools; they would still not change a user's
+installed CLIs, but would run a downloaded Agent SDK and Claude Code pair named by the
+release. The dev updater would leave those copies alone and skip an agent with downloads
+enabled.
+
 ## Problem
 
 A dev build is tested against the provider CLIs as they ship. Codex CLI, the ACP CLIs

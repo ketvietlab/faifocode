@@ -133,23 +133,40 @@ QString CursorAdapter::installCommand() {
 #endif
 }
 
-QString CursorAdapter::loginCommand() { return shellCommand() + QStringLiteral(" login"); }
-
-QString CursorAdapter::notAuthenticatedMessage() {
+// `cursor-agent` when Grok Build owns `agent` (see shellCommand).
+QString CursorAdapter::loginCommand(const QString& executable) {
+    QString command = shellCommand();
 #if defined(Q_OS_WIN)
+    // The installer writes .cmd and .ps1 files: PowerShell prefers the script and refuses it
+    // under the default execution policy. The .cmd starts it with a policy of its own.
+    if (command.startsWith(QLatin1Char('"')))
+        command.prepend(QStringLiteral("& "));
+    else if (!executable.endsWith(QLatin1String(".exe"), Qt::CaseInsensitive))
+        command += QStringLiteral(".cmd");
+#else
+    Q_UNUSED(executable);
+#endif
+    return command + QStringLiteral(" login");
+}
+
+QString CursorAdapter::notAuthenticatedMessage(const QString& executable) {
+#if defined(Q_OS_WIN)
+    const QString file = executable.endsWith(QLatin1String(".exe"), Qt::CaseInsensitive)
+                             ? QFileInfo(executable).fileName()
+                             : QStringLiteral("agent.cmd");
     return QStringLiteral(
                "Cursor CLI is not signed in. In PowerShell, run:\n\n%1\n\nIf that command is not "
-               "found:\n\n& \"$env:LOCALAPPDATA\\cursor-agent\\agent.cmd\" login\n\nThen send "
+               "found:\n\n& \"$env:LOCALAPPDATA\\cursor-agent\\%2\" login\n\nThen send "
                "again. FaifoCode does not store Cursor credentials.")
-        .arg(loginCommand());
+        .arg(loginCommand(executable), file);
 #else
     return QStringLiteral("Cursor CLI is not signed in. In a terminal, run:\n\n%1\n\nThen send "
                           "again. FaifoCode does not store Cursor credentials.")
-        .arg(loginCommand());
+        .arg(loginCommand(executable));
 #endif
 }
 
-QString CursorAdapter::planLimitMessage() {
+QString CursorAdapter::planLimitMessage(const QString& executable) {
     const QString email = cliAuthEmail();
     const QString account = email.isEmpty()
                                 ? QStringLiteral("the Cursor Agent CLI account")
@@ -160,7 +177,7 @@ QString CursorAdapter::planLimitMessage() {
                "sign the CLI into that account in a terminal:\n\n%2\n\nThen send again, or choose "
                "Auto / another model available on this CLI plan. "
                "https://cursor.com/dashboard/usage")
-        .arg(account, loginCommand());
+        .arg(account, loginCommand(executable));
 }
 
 bool CursorAdapter::looksLikeUsageLimit(const QString& message) {
@@ -182,18 +199,18 @@ qint64 CursorAdapter::usageLimitResetsAt(const QString& message) {
     return date.isValid() ? date.startOfDay().toSecsSinceEpoch() : 0;
 }
 
-QString CursorAdapter::failureMessage(const QString& cursorMessage) {
+QString CursorAdapter::failureMessage(const QString& cursorMessage, const QString& executable) {
     QString said = cursorMessage.trimmed();
     if (said.startsWith(QStringLiteral("ActionRequiredError:")))
         said = said.mid(20).trimmed();
     if (looksLikeAuthError(said))
-        return notAuthenticatedMessage();
+        return notAuthenticatedMessage(executable);
     // Checked before the plan wording: a used-up team can also be told to upgrade, and sending
     // it to log in again or pick Auto would not help.
     if (looksLikeUsageLimit(said))
         return said;
     if (looksLikePlanLimit(said))
-        return QStringLiteral("%1\n\nCursor said: %2").arg(planLimitMessage(), said);
+        return QStringLiteral("%1\n\nCursor said: %2").arg(planLimitMessage(executable), said);
     return said;
 }
 
@@ -419,7 +436,7 @@ void CursorAdapter::resetProviderState() {
 
 void CursorAdapter::stopAuxiliaryProcesses() {
     catalogTimer_->stop();
-    finishCatalog(modelCatalog());
+    finishCatalog(modelCatalog(executable()));
     if (catalogProcess_ && catalogProcess_->state() != QProcess::NotRunning) {
         catalogProcess_->kill();
         catalogProcess_->waitForFinished(500);
@@ -431,11 +448,11 @@ QString CursorAdapter::sessionPermissionMode(const QString& profile) const {
 }
 
 QString CursorAdapter::sessionError(const QString& error) const {
-    return looksLikeAuthError(error) ? notAuthenticatedMessage() : error;
+    return looksLikeAuthError(error) ? notAuthenticatedMessage(executable()) : error;
 }
 
 QString CursorAdapter::turnFailureMessage(const QString& error) const {
-    return failureMessage(error);
+    return failureMessage(error, executable());
 }
 
 bool CursorAdapter::isFailureText(const QString& text) const { return isAssistantRefusal(text); }

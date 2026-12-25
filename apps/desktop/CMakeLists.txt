@@ -106,6 +106,7 @@ add_library(faifocode_desktop_support STATIC
     src/attention/AttentionRow.h
     src/workspace/ActivityBar.cpp
     src/workspace/ActivityBarAppearance.cpp
+    src/workspace/ActivityBarReveal.cpp
     src/workspace/SidebarChrome.cpp
     src/workspace/SidebarChrome.h
     src/workspace/SidebarControls.cpp
@@ -121,6 +122,7 @@ add_library(faifocode_desktop_support STATIC
     src/workspace/SidebarRepositoryListDetail.h
     src/workspace/SidebarRepositoryListLayout.cpp
     src/workspace/SidebarRepositoryListGroups.cpp
+    src/workspace/SidebarRepositoryListReveal.cpp
     src/workspace/SidebarRepositoryListRows.cpp
     src/workspace/SidebarRepositoryListSelection.cpp
     src/workspace/SidebarRepositoryListChildren.cpp
@@ -130,6 +132,7 @@ add_library(faifocode_desktop_support STATIC
     src/workspace/SidebarPinMark.cpp
     src/workspace/SidebarPinMark.h
     src/teams/TeamDirectory.cpp
+    src/teams/TeamDirectoryDecisions.cpp
     src/teams/TeamDirectory.h
     src/schedules/ComposerSchedule.cpp
     src/schedules/ComposerSchedule.h

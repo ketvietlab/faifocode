@@ -32,6 +32,25 @@ with full Vietnamese coverage and no Reserved Font Name.
   that. Update: the FaifoCode rename redrew the README and DMG lockups in Porto Faifo Sans
   Bold, and the script now fetches Porto Faifo Sans; the app icons carry no text.
 
+## Code weight
+
+Added 2026-12-25. Porto Faifo Mono has no Bold, so a request for 700 made Qt embolden the
+Medium face. Measured at 14 px: 71% more ink than Regular on Windows (29% on macOS), and on
+Windows a 9 px advance against 7.98 px, which broke the column grid on lines with keywords.
+
+- The default light and dark themes draw code at Regular on every platform; keywords, types
+  and the matching brackets differ by colour (and the brackets by background) alone. The
+  project owner chose this over Medium keywords. Only Markdown's own emphasis (strong text
+  and headings) asks for a heavier face. This holds even if the family gains a Bold.
+- Bold asked for by a theme or by Markdown is drawn with the family's real face of weight 600
+  or more (the closest to 700), else with Medium (`core/src/ui/EmphasisWeight.cpp`). The
+  editor, the diff view and code blocks in documents follow it, so nothing synthesises a face.
+- Scintilla's Qt layer turns every weight above 500 into Bold and the rest into Normal, which
+  drew Medium as Regular. The build patches that one line in its copy of `PlatQt.cpp`
+  (`core/cmake/Dependencies.cmake`) to pass the weight through.
+
+Comment italics are still synthesised: the release carries no Italic face.
+
 ## Consequences
 
 The interface and code type change in every edition, and an existing KÉT Sans Mono user

@@ -21,19 +21,38 @@ namespace faifocode::tool_locations {
 [[nodiscard]] QStringList nodeToolDirectories(const QString& home,
                                               const QProcessEnvironment& environment);
 
+// The directories where Windows installers and package managers put the CLIs FaifoCode
+// drives, from the variables of `environment`: Git and Node.js, npm's global directory, the
+// Claude Code, Cursor and Antigravity installers' folders, and WinGet's (GitHub Copilot).
+// Directories that do not exist yet are listed too, so a CLI installed while a terminal or
+// FaifoEngine runs is found. A variable that is empty or not an absolute path adds nothing.
+// Judged the same on every host, so it is testable anywhere.
+[[nodiscard]] QStringList windowsToolDirectories(const QProcessEnvironment& environment);
+
+// `path` (a Windows PATH value) with windowsToolDirectories() appended where missing,
+// compared without case or a trailing backslash. `path` itself is kept as it is.
+[[nodiscard]] QString windowsPathWithToolDirectories(const QString& path,
+                                                     const QProcessEnvironment& environment);
+
 // `path` (a PATH value) with the default Node version managers' bin directories, then
 // ~/.local/bin and commonToolDirectories(), then the other Node versions' bin directories,
-// appended where missing. Directories already on `path` keep their place.
+// appended where missing. Directories already on `path` keep their place. On Windows it is
+// windowsPathWithToolDirectories() and `home` is not read.
 [[nodiscard]] QString pathWithToolDirectories(const QString& path, const QString& home,
                                               const QProcessEnvironment& environment);
 
 // Applies pathWithToolDirectories() to this process's PATH, so lookups find the CLIs a
 // terminal would, and the CLIs it starts find `node` for their `#!/usr/bin/env node` line.
-// Call once at startup, before any thread starts. Does nothing on Windows.
+// Call once at startup, before any thread starts. Only this process and its children see the
+// change; the user's and the machine's PATH are never written.
 void addToolDirectoriesToPath();
 
 // `name` on PATH, else in commonToolDirectories(); empty when it is not installed.
 [[nodiscard]] QString findTool(const QString& name);
+
+// The Codex CLI: `codex` on PATH, else where npm or an installer put it, which a process
+// started before the install does not have on PATH. Empty when it is not installed.
+[[nodiscard]] QString findCodexExecutable();
 
 // True for a `.cmd`, `.bat` or `.ps1` path: a script cmd.exe or PowerShell would interpret,
 // never a program to start directly.

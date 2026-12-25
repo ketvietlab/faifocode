@@ -73,12 +73,47 @@ class ProviderSetupGuideTest final : public QObject {
                      qPrintable(row.toList().value(0).toString()));
     }
 
-    // Grok Build answers to `agent` too, so the guide checks `cursor-agent` instead.
+    // The API key line and the probe use the word FaifoEngine's sign-in command names, which
+    // on Windows is the `.cmd`; a Linux machine's window keeps the Unix commands.
+    void codexCommandsUseTheReportedWord() {
+#if defined(Q_OS_WIN)
+        const QString word = QStringLiteral("codex.cmd");
+        const QString pipe = QStringLiteral("$env:OPENAI_API_KEY | ");
+#else
+        const QString word = QStringLiteral("codex");
+        const QString pipe = QStringLiteral("printenv OPENAI_API_KEY | ");
+#endif
+        const QString login = word + QStringLiteral(" login");
+        const QString withKey = pipe + login + QStringLiteral(" --with-api-key");
+        // Reported by the daemon, and the fallback when it reported none.
+        for (const QString& reported : {login, QString()}) {
+            QJsonObject readiness{{"state", "signed_out"}};
+            if (!reported.isEmpty())
+                readiness.insert("login_command", reported);
+            const QVariantMap guide = provider_setup::guide(provider("codex", readiness));
+            QVERIFY2(commands(guide).contains(withKey), qPrintable(commands(guide).join('\n')));
+        }
+        const QVariantMap missing = provider_setup::guide(
+            provider("codex", {{"state", "missing"}, {"login_command", login}}, "missing"));
+        QVERIFY(missing.value("still").toString().contains(word + QStringLiteral(" --version")));
+
+        const QVariantMap remote = provider_setup::guide(
+            provider("codex", {{"state", "signed_out"}, {"login_command", "codex login"}}), {}, {},
+            QStringLiteral("build-host"));
+        QVERIFY(commands(remote).contains(
+            QStringLiteral("printenv OPENAI_API_KEY | codex login --with-api-key")));
+    }
+
+    // Grok Build answers to `agent` too, so the guide checks `cursor-agent` instead, even when
+    // the reported sign-in command predates the switch.
     void aGrokBuildMessageChecksCursorAgent() {
-        const QVariantMap guide =
-            provider_setup::guide(provider("cursor", {{"state", "missing"}}, "missing"), {},
-                                  "`agent` on this machine is Grok Build, not the Cursor CLI.");
-        QVERIFY2(guide.value("still").toString().contains("cursor-agent --version"),
+        const QVariantMap guide = provider_setup::guide(
+            provider("cursor",
+                     {{"state", "missing"},
+                      {"login_command", "agent login"},
+                      {"message", "`agent` on this machine is Grok Build, not the Cursor CLI."}},
+                     "missing"));
+        QVERIFY2(guide.value("still").toString().contains("cursor-agent"),
                  qPrintable(guide.value("still").toString()));
     }
 
