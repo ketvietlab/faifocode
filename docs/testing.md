@@ -1298,6 +1298,14 @@ nothing once the connection moves again, nor do those of an app that sends no
 `timeout_ms`; a commit held for a moment runs. A plain socket covers a request in two
 parts, many at once, a full buffer, a busy event loop, a commit sent just before reading
 resumes and a connection that closes. After each refusal a new commit succeeds.
+The same test holds requests back on their way, as a connection that stands still does: a
+commit, a stage, a Discard and a new worktree that the window gave up on change nothing when
+they arrive, and those held for five seconds run. `faifocode_sent_clock_tests` covers the
+estimate of the daemon's clock with given times (slow answers, drift, a clock that stood
+still), what the daemon makes of `sent_clock_ms`, and `clock_ms` at the frame limit.
+`faifocode_daemon_client_reconnect_tests` covers daemons with and without
+`git.sent_clock/1`, and Git commands that wait in order for `daemon.clock`. No automated
+test puts a computer to sleep.
 `GitParserTest` fails the status after a successful stage (busy and unanswered, with
 and without the machine's change notice) and checks that the list catches up, that the
 tries end and that the panel's notice is then set; `faifocode_machine_git_refresh_tests`
