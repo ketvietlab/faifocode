@@ -145,8 +145,7 @@ class ProviderReadinessTest final : public QObject {
         faifocode::daemon::CodexAdapter codex(directory.filePath(QStringLiteral("no-codex")));
         faifocode::daemon::AntigravityAdapter antigravity;
         faifocode::daemon::CopilotAdapter copilotAdapter;
-        faifocode::daemon::SessionHost host(&journal, &codex, nullptr,
-                                            {&antigravity, &copilotAdapter});
+        faifocode::daemon::SessionHost host(&journal, &codex, {&antigravity, &copilotAdapter});
         QVERIFY(antigravity.executable() != QFileInfo(agy).absoluteFilePath());
         QVERIFY(!copilotAdapter.isAvailable());
 
