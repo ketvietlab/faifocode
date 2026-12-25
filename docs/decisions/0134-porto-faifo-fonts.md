@@ -54,7 +54,9 @@ Windows a 9 px advance against 7.98 px, which broke the column grid on lines wit
 The terminal asks for Bold whatever the family has. With Porto Faifo Mono that is the real
 Bold. Medium was tried first: on Windows it has 8% more ink than Regular, too little to tell
 a bold directory name or error from the text beside it. For the same reason a family that
-stops at Medium or has one face is still emboldened by Qt in the terminal.
+stops at Medium or has one face is still emboldened by Qt in the terminal. Linux is the
+exception: Qt's FreeType engine never emboldens a fixed-width face, so there such a family shows
+bold in its heaviest face, and a family with Regular alone does not show it.
 
 Comment italics are still synthesised: the release carries no Italic face.
 
