@@ -129,6 +129,7 @@ Fixtures are in `qml/agents/AgentInstalls.js`; nothing is run and terms links on
   `node` (Node.js missing) and `ready`.
 - `--screen=settings --state=install-<state>`: the same states except `none`, in Providers.
 
+Claude's Node.js minimum and sign-in command are temporary until confirmed.
 The Claude commands carry an example macOS home. On Windows they start with `npm.cmd` and quote
 the folder with double quotes.
 

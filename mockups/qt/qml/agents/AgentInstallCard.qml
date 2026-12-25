@@ -48,8 +48,11 @@ Rectangle {
             : "This installs version " + agent.tested + ", the one FaifoCode is tested with."
               + (agent.size ? " " + agent.size : ""),
         waiting: "The command is typed in the Terminal. Nothing runs until you press Return.",
-        detected: "Found " + agent.name + " " + agent.tested + ". Signing in uses your own " + agent.account + ".",
-        notfound: "Did the command finish without errors? If it did, open a new Terminal or restart FaifoCode so it sees the new program.",
+        detected: "Found " + agent.name + " " + agent.tested + ". Signing in uses your own " + agent.account + "."
+            + (agent.signInTemporary ? " The sign-in command shown is temporary." : ""),
+        notfound: agent.readsFolder
+            ? "Did the command finish without errors? If not, fix what it reports and run it again."
+            : "Did the command finish without errors? If it did, open a new Terminal or restart FaifoCode so it sees the new program.",
         outdated: "FaifoCode needs " + agent.minimum + " or newer. Updating keeps your sign-in and settings.",
         newer: "FaifoCode is tested up to " + agent.tested + ". It should work; some features may not.",
         node: agent.name + " is installed with npm, which comes with " + agent.nodeVersion + ". Install it, then check again.",
@@ -130,7 +133,7 @@ Rectangle {
             width: parent.width
             spacing: card.px(14)
             Repeater {
-                model: ["Install", "Press Return", "Sign in"]
+                model: ["Type command", "Press Return", "Sign in"]
                 Row {
                     id: mark
                     required property string modelData

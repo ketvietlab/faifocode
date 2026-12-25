@@ -7,9 +7,11 @@ var order = ["claude", "codex", "copilot", "antigravity", "grok"]
 
 var agents = {
     claude: {
-        name: "Claude", vendor: "Anthropic", tested: "0.3.354", minimum: "0.3.300", old: "0.3.280",
-        newer: "0.3.360", node: true,
-        size: "Downloads about 160–170 MB and takes about 345 MB on disk.", nodeVersion: "Node.js 18 or later",
+        // The version users know is Claude Code's; the SDK number is only in the command.
+        name: "Claude Code", vendor: "Anthropic", tested: "2.1.354", minimum: "2.1.322", old: "2.1.300",
+        newer: "2.1.360", node: true, readsFolder: true,
+        size: "Downloads about 170 MB and takes about 345 MB on disk.", // Temporary: the Node minimum and the sign-in command are still to be confirmed.
+        nodeVersion: "Node.js (minimum version to be confirmed)", signInTemporary: true,
         account: "Claude subscription or Anthropic API key",
         install: "npm install --prefix '/Users/alex/.faifocode/claude/0.3.354' --save-exact --ignore-scripts --omit=peer --legacy-peer-deps @anthropic-ai/claude-agent-sdk@0.3.354",
         repair: "npm ci --prefix '/Users/alex/.faifocode/claude/0.3.354' --ignore-scripts --omit=peer --legacy-peer-deps",
@@ -18,7 +20,7 @@ var agents = {
     },
     codex: {
         name: "Codex", vendor: "OpenAI", tested: "0.180.0", minimum: "0.142.1", old: "0.139.0",
-        newer: "0.186.0", node: true, nodeVersion: "Node.js 18 or later",
+        newer: "0.186.0", node: true, nodeVersion: "Node.js 16 or later",
         account: "ChatGPT account or OpenAI API key",
         install: "npm install -g @openai/codex@0.180.0",
         signIn: "codex login", location: "/usr/local/bin/codex",
@@ -43,9 +45,9 @@ var agents = {
         terms: [{ label: "Terms", url: "https://antigravity.google/terms" }]
     },
     grok: {
-        name: "Grok Build", vendor: "xAI", tested: "1.0.116", minimum: "1.0.100", old: "1.0.80",
-        newer: "1.0.130", node: true, nodeVersion: "Node.js 18 or later",
-        account: "xAI account",
+        name: "Grok Build", vendor: "SpaceXSI", tested: "1.0.116", minimum: "1.0.100", old: "1.0.80",
+        newer: "1.0.130", node: true, nodeVersion: "Node.js 20 or later",
+        account: "SpaceXSI account",
         install: "npm install -g @xai-official/grok@1.0.116",
         signIn: "grok login", location: "/usr/local/bin/grok",
         terms: [{ label: "Terms of service", url: "https://spacexsi.com/legal/terms-of-service" }]
