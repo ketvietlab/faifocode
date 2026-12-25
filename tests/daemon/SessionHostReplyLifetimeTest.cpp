@@ -65,6 +65,7 @@ class HeldAdapter final : public ProviderAdapter {
     }
 
     QList<QPair<QString, Callback>> replies;
+    int startsGivenUp = 0;
     QList<std::function<void(const compat::Runtime&)>> runtimes;
 
   private:
