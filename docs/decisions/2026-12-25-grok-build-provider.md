@@ -46,6 +46,23 @@ On Windows the platform binary was run directly, without the npm launcher.
 - A stdio MCP server given to `session/new` is started. A session resumes with
   `session/load` after the process is killed. `load` replays the messages.
 
+#### Repository configuration
+
+Tried on macOS with 1.0.116 over ACP, against a throwaway repository that held
+Grok, Claude and Cursor hooks, MCP servers, project instructions, rules and a
+skill, each leaving a marker:
+
+| Case | The repository's hooks, MCP servers and instructions |
+|---|---|
+| Folder not trusted (the default) | none ran or reached the model; no prompt, no error |
+| Same repository with `--trust` | all ran and reached the model |
+| A new worktree of a repository already trusted | all ran and reached the model |
+| `[folder_trust] enabled = false` in the user's config | all ran and reached the model |
+| The same, with `GROK_FOLDER_TRUST=1` in the environment | none |
+
+A hook in the user's own `~/.claude/settings.json` ran in an untrusted folder.
+Linux, Windows and the unified line were not tried.
+
 The vendor also ships a second line, "unified" (2.0.25 checked on macOS, the
 downloaded binary only; its install script was not run). It prints
 `grok 2.0.25 (…, public 1.0.116) [unified]`, keeps a local agent host under
@@ -92,7 +109,11 @@ again for a turn.
 The sign-in command is `grok login` on the engine's own machine and
 `grok login --device-auth` for a remote one. `XAI_API_KEY` in the engine's
 environment also works. The app does not read `~/.grok/auth.json`. Signed in
-means `defaultAuthMethodId` is not null; a `-32000` answer overrides that.
+means `defaultAuthMethodId` is not null. If it is not null and `session/new`
+still answers `-32000`, the app calls `authenticate` once with that method,
+under a short time limit, and tries the session once more; the vendor documents
+this call and no real cached token has been tried. A second `-32000` means
+signed out.
 
 ### Adapter
 
@@ -102,7 +123,8 @@ team tools) and the handoff between providers.
 
 Specific to Grok (`GrokCli`, `GrokAdapter`):
 
-- launch `grok --no-auto-update --permission-mode default agent stdio`;
+- launch `grok --no-auto-update --permission-mode default agent stdio` with
+  `GROK_FOLDER_TRUST=1`;
 - strict permissions; full access is answered by the host, as for Copilot; no
   `session/set_mode` (the unified `default`, `plan` and `ask` modes are not
   access levels);
@@ -113,8 +135,16 @@ Specific to Grok (`GrokCli`, `GrokAdapter`):
 - stopping ends the whole process tree, including the child the npm launcher
   starts on Windows.
 
-Grok also reads the user's Claude, Cursor and Codex MCP servers, hooks and
+Grok also reads the user's own Claude, Cursor and Codex MCP servers, hooks and
 skills. The app leaves that default alone and says so in the documentation.
+
+What a repository brings is left to Grok's folder trust. The app never passes
+`--trust` and never writes the trust store, so an unfamiliar repository supplies
+nothing. It sets `GROK_FOLDER_TRUST=1`, which keeps that true for a user who
+turned folder trust off; the cost is that such a user has to trust a folder in
+Grok before its hooks run here. Trust is per repository, not per content: once
+the user has trusted one, a reviewer in any of its worktrees loads the
+instructions and hooks of the branch under review.
 
 In the first release: create, resume, stream, stop, permissions, tools, images,
 model and effort, compaction if a real turn confirms it, teams.
@@ -122,11 +152,11 @@ model and effort, compaction if a real turn confirms it, teams.
 Not in the first release, and said in the interface where the user would look
 for it: steering a running turn, native fork (the handoff is used), rename in
 the vendor's history, plan and ask modes, account usage and limits, sandbox
-profiles, audio, download by the engine.
+profiles, audio.
 
 There is no read-only access level, because `mkdir` and `touch` run without a
 request and `--sandbox read-only` is unverified. A Grok team reviewer can review
-only with Full access, like Cursor and Antigravity today.
+only with Full access, like Antigravity today, and the access picker says why.
 
 ### Errors
 
@@ -145,13 +175,18 @@ only with Full access, like Cursor and Antigravity today.
 
 ### Retiring Cursor
 
-Nothing is deleted: conversations, teams, settings and Cursor's own files stay.
+Cursor is not offered in the first release. Its code is not removed: the
+decision does not say it is gone for good. Nothing is deleted from the user's
+side: conversations, teams, settings and Cursor's own files stay.
 
+- One record lists retired providers. It is not a user setting. Every place
+  below reads it.
 - Cursor leaves the provider pickers, Settings, setup guides, the runtime status
-  list and the team dialogs. New conversations and team members cannot use it.
+  list and the team dialogs.
+- The engine does not look for or run the Cursor CLI.
 - Stored `cursor` conversations and teams list, open and read as before, under
-  the name "Cursor" (the display table keeps the entry, marked retired). Their
-  transcript comes from the engine's journal, not from the Cursor CLI.
+  the name "Cursor". Their transcript comes from the engine's journal, not from
+  the CLI.
 - Where a message would be sent, a notice says "Cursor is no longer supported in
   this version. Choose another agent to continue; this conversation's history
   goes with it." The composer's picker moves it through the existing handoff; a
@@ -159,12 +194,9 @@ Nothing is deleted: conversations, teams, settings and Cursor's own files stay.
 - The engine refuses a new Cursor turn, conversation or team member with the
   code `provider_retired` and the same sentence, so an older app shows the
   reason. Queued messages are kept, not sent.
-- Renaming, archiving and deleting an old conversation keep working without the
-  adapter. Deleting it leaves Cursor's own session files alone.
-- `CursorAdapter`, its discovery, updater entry, manifest entry, `--cursor`
-  option and tests are removed. The unsent Cursor download in
-  [agent tool downloads](2026-12-25-agent-tool-downloads.md) is dropped from
-  that decision, and Grok Build is not added to it yet.
+- Renaming, archiving and deleting an old conversation keep working. Deleting it
+  leaves Cursor's own session files alone.
+- `CursorAdapter` and its tests stay and keep passing.
 
 ### Older and newer parts
 
@@ -176,15 +208,15 @@ Nothing is deleted: conversations, teams, settings and Cursor's own files stay.
   name "Grok Build", treat `cursor` as retired (read, no new conversation) and
   show any unknown code by a fallback name instead of failing the list. What
   released phone apps do with an unknown code has not been checked.
-- Cloud projection: the engine reports only a fixed set of codes and turns any
-  other into `codex`. The hosted service has to accept `grok` first; then the
-  engine adds it to that set. Until both are out, a Grok conversation must not
-  be offered to phones under another provider's name.
+- Cloud projection: until the hosted service says it accepts `grok`, the engine
+  leaves Grok conversations out of what it reports. It does not send them under
+  another provider's code, and a code the service refuses could fail a whole
+  status update. Phones do not see Grok conversations until then.
 
 ## Consequences
 
-- One less proprietary protocol variant to maintain; Cursor users have to move
-  their conversations to another agent.
+- Cursor users have to move their conversations to another agent. The Cursor
+  code stays in the tree, unused by the shipped app, until a later decision.
 - The pinned version has to be raised by testing a new one; the vendor releases
   often.
 - Grok Build cannot be released as verified until the account items above have
@@ -194,7 +226,9 @@ Nothing is deleted: conversations, teams, settings and Cursor's own files stay.
 
 - Offer the vendor's recommended unified installer: rejected, it takes over
   `agent` and `cursor-agent`.
-- Keep Cursor hidden behind a setting: rejected, it keeps code and tests that
-  the release does not ship.
+- Delete the Cursor adapter now: rejected, bringing it back would mean writing
+  it again.
+- Let the user switch Cursor back on with a setting: rejected, the release does
+  not support it.
 - Headless mode (`grok -p`) instead of ACP: rejected, it has no permission
   round trip.
