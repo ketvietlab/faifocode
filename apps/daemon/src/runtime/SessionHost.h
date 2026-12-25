@@ -16,6 +16,7 @@
 #include "teams/TeamRemoteView.h"
 #include "teams/TeamRoutingEvidence.h"
 #include "workspace/OwnerFileParts.h"
+#include "workspace/OwnerWorkspaceGitQueue.h"
 
 #include <QDateTime>
 #include <QDeadlineTimer>
@@ -33,6 +34,7 @@
 #include <QTimer>
 
 #include <atomic>
+#include <chrono>
 #include <functional>
 #include <memory>
 #include <optional>
@@ -99,8 +101,14 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     // as steer_outcome_unknown rather than being sent twice.
     // Whether a team's check still waits for git's answer (ADR 0114, open point 3).
     [[nodiscard]] bool teamChecksPending() const;
-    void handleCommandDeferred(const QJsonObject& request, const QString& clientId,
-                               CommandCallback done);
+    // `connection` names the local socket the request came on; 0 is a caller without one.
+    // `arrived` is when it reached this machine, which can be long before it was read.
+    void handleCommandDeferred(
+        const QJsonObject& request, const QString& clientId, CommandCallback done,
+        quint64 connection = 0,
+        std::chrono::steady_clock::time_point arrived = std::chrono::steady_clock::now());
+    // A local socket closed: its Git commands still waiting for a turn never run.
+    void connectionClosed(quint64 connection) { ownerWorkspaceGit_.connectionClosed(connection); }
     // ADR 0116: a team command a paired phone sent, already opened and scoped by the cloud
     // layer. `request` is a local team.* request whose message_id is the mailbox command id;
     // team.create names its repository by path. The command meets the same TeamCoordinator
@@ -380,11 +388,13 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     void workspaceRepositoryRemoval(const QString& type, const QJsonObject& payload,
                                     CommandCallback done);
     // The machine owner's git.* operations (ADR 0144); the caller has checked the client is local.
-    void ownerGitCommand(const QString& type, const QJsonObject& payload, CommandCallback done);
+    [[nodiscard]] QString ownerRepository(const QString& checkout) const;
+    void ownerGitCommand(const QString& type, const QJsonObject& payload, CommandCallback done,
+                         quint64 connection, std::chrono::steady_clock::time_point arrived);
     // The same for fs.find_bundles, fs.list_bundle and fs.read_bundle.
     void ownerAtlasCommand(const QString& type, const QJsonObject& payload, CommandCallback done);
-    void ownerWorktreeCommand(const QString& type, const QJsonObject& payload,
-                              CommandCallback done);
+    void ownerWorktreeCommand(const QString& type, const QJsonObject& payload, CommandCallback done,
+                              quint64 connection, std::chrono::steady_clock::time_point arrived);
     QJsonObject workspaceRepositoryRemovalPlan(bool preview, const QString& repository,
                                                const QString& confirmedPlan,
                                                QList<team_git::Checkout>& checkouts);
@@ -1225,7 +1235,7 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     static constexpr int workspaceRepositoryThreads = 3;
     QThreadPool workspaceRepositoryGit_;
     QThreadPool workspaceWorktreeRemovals_;
-    QThreadPool ownerWorkspaceGit_;
+    OwnerWorkspaceGitQueue ownerWorkspaceGit_{[this] { return journal_->worktreePaths(); }};
     QThreadPool ownerAtlasBundles_;
     // A child, made for the first search of a machine window.
     OwnerWorkspaceSearch* ownerWorkspaceSearch_{nullptr};

@@ -1286,6 +1286,26 @@ machine.
 
 The Git owner test covers argument and checkout refusal, linked checkout discovery,
 binary index content and staging and committing in a temporary repository.
+`faifocode_owner_workspace_git_queue_tests` covers waiting for a turn: a commit sent
+while the refreshes of two windows hold every slot (real Git behind a script that
+delays reads), a connection that closes with a commit waiting, order around a change,
+a new worktree without the commit sent after its request, one asked for during a fetch,
+the four-command limit, the wait against the client's time, a full queue and shutdown.
+`faifocode_unread_git_commands_tests` covers commands that lie unread because the window
+reads slowly, on every system, with the real daemon, socket and Git. Through
+`DaemonClient`, a commit, a Discard and a new worktree that the window gave up on change
+nothing once the connection moves again, nor do those of an app that sends no
+`timeout_ms`; a commit held for a moment runs. A plain socket covers a request in two
+parts, many at once, a full buffer, a busy event loop, a commit sent just before reading
+resumes and a connection that closes. After each refusal a new commit succeeds.
+`GitParserTest` fails the status after a successful stage (busy and unanswered, with
+and without the machine's change notice) and checks that the list catches up, that the
+tries end and that the panel's notice is then set; `faifocode_machine_git_refresh_tests`
+does the same through a real daemon and its socket, with statuses that are killed or
+hang past the daemon's 15 seconds. Both also change files while a status waits for its
+turn or runs: no second status starts beside it, one follows for all the changes, and
+the refreshes then end. `GitChangesPanelTest` renders the
+notice (`FAIFOCODE_GIT_OUTDATED_CAPTURE=<folder>` saves it).
 `GitParserTest::machineRunnerKeepsTheSamePathLocalRepositoryUntouched` gives the
 two machines the same pathname and checks the actual local file and index.
 `faifocode_owner_git_actions_tests` covers `git.discard` (staged text, deletion,
@@ -1295,7 +1315,8 @@ deletion, scope escape, option-like names, filters, unmerged files), `git.branch
 Linux, where `XDG_DATA_HOME` points the Trash at a test folder. They include the
 copy to the home Trash that Discard and the Explorer's Move to Trash (`fs.remove`)
 use for an item on another disk, and a file written while that copy's original is
-being removed.
+being removed. A new file whose copy outlasts the client's wait is checked on every
+system: it stays where it was.
 `GitParserTest::machineDiscardKeepsTheSamePathLocalFile` and
 `ExecutionWorktreeDialogTest::aMachineCreatesTheWorktreeInsteadOfThisComputer` keep
 a real local repository at the machine's path and check it is unchanged.
