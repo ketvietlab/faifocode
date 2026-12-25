@@ -270,6 +270,36 @@ class CursorGrokTest final : public QObject {
         QCOMPARE(updatable(cursor), machine.at("bin/cursor-agent"));
     }
 
+    // Check again looks the program up anew: it must pass over Grok Build, known by its folder
+    // or by its version line, and find Cursor again after a reinstall.
+    void checkAgainPassesOverGrok_data() {
+        QTest::addColumn<QString>("grok");
+        QTest::newRow("install folder") << QStringLiteral(".grok/bin/agent");
+        QTest::newRow("version line") << QStringLiteral("elsewhere/agent");
+    }
+    void checkAgainPassesOverGrok() {
+        QFETCH(QString, grok);
+        Machine machine;
+        QVERIFY(machine.cursor(machine.at("releases/cursor-agent")));
+        QVERIFY(machine.link(machine.at("releases/cursor-agent"), machine.at("bin/agent")));
+        QVERIFY(machine.link(machine.at("releases/cursor-agent"), machine.at("bin/cursor-agent")));
+        CursorAdapter cursor;
+        QCOMPARE(cursor.executable(), machine.at("bin/agent"));
+
+        const QString program = machine.at(grok.toLatin1().constData());
+        QVERIFY(machine.grok(program));
+        QVERIFY(machine.link(program, machine.at("bin/agent")));
+        cursor.rediscoverExecutable();
+        QCOMPARE(statusOf(cursor).executable, machine.at("bin/cursor-agent"));
+        cursor.rediscoverExecutable();
+        QCOMPARE(cursor.executable(), machine.at("bin/cursor-agent"));
+
+        QVERIFY(machine.link(machine.at("releases/cursor-agent"), machine.at("bin/agent")));
+        cursor.rediscoverExecutable();
+        QCOMPARE(cursor.executable(), machine.at("bin/agent"));
+        QVERIFY(!statusOf(cursor).blocksLaunch());
+    }
+
     void keepsAnOverrideThatNamesGrokAndSaysSo() {
         Machine machine;
         QVERIFY(machine.grok(machine.at(".grok/bin/agent")));
