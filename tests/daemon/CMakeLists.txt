@@ -806,6 +806,8 @@ if(FAIFOCODE_SIDECAR_TEST_NODE)
     endif()
     add_test(NAME faifocode_codex_contract_tests COMMAND "${FAIFOCODE_SIDECAR_TEST_NODE}" --test
         "${CMAKE_CURRENT_SOURCE_DIR}/../providers/codex/contract.test.mjs")
+    add_test(NAME faifocode_copilot_contract_tests COMMAND "${FAIFOCODE_SIDECAR_TEST_NODE}" --test
+        "${CMAKE_CURRENT_SOURCE_DIR}/../providers/copilot/contract.test.mjs")
 endif()
 if(FAIFOCODE_BUILD_DESKTOP)
     faifocode_add_daemon_test(faifocode_provider_transcript_tests ProviderTranscriptTest.cpp)

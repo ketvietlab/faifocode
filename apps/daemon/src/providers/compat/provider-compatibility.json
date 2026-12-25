@@ -7,7 +7,8 @@
             "name": "Codex CLI",
             "minimum": "0.142.1",
             "tested": [
-                "0.154.0"
+                "0.154.0",
+                "0.180.0"
             ],
             "update": "npm install -g @openai/codex@latest",
             "update_homebrew": "brew upgrade codex",
@@ -57,6 +58,25 @@
                         "threadResume",
                         "turnInterrupt",
                         "workspaceTrust"
+                    ]
+                }
+            ]
+        },
+        "copilot": {
+            "name": "GitHub Copilot",
+            "minimum": "1.0.100",
+            "tested": [
+                "1.0.112"
+            ],
+            "update": "copilot update",
+            "dialects": [
+                {
+                    "id": "copilot-acp-v1",
+                    "from": "1.0.100",
+                    "capabilities": [
+                        "images",
+                        "threadResume",
+                        "turnInterrupt"
                     ]
                 }
             ]

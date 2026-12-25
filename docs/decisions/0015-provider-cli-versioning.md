@@ -115,6 +115,11 @@ Support status follows from the detected version:
 - 2026-12-17: Cursor `2026.12.15` added to `tested`, with dialect `cursor-acp-v2` from
   `2026.11.11` (the first verified release with `--trust`). It adds `workspaceTrust`: the
   CLI refuses `session/new` in an untrusted folder, so the daemon starts it with `--trust`.
+- 2026-12-25: Codex `0.180.0` added to `tested`, the release in daily use. Copilot joins with
+  minimum `1.0.100`, tested `1.0.112` and dialect `copilot-acp-v1`. `1.0.100` is later than
+  the three-month window asks: offline, `1.0.89`, `1.0.93`, `1.0.97`, `1.0.98` and `1.0.99`
+  never listed the tools of the MCP server passed at launch, which agent tools need. The
+  manifest entry is not enforced yet: the Copilot adapter still reports `unknown`.
 - The bundled Claude Agent SDK is bumped monthly.
 - Codex and Cursor stay user-installed (ADR 0003).
 
@@ -220,12 +225,17 @@ first.
 - Cursor: synthetic `agent models` samples per tested build under
   `tests/providers/cursor/`; the ACP `loadSession` narrowing is covered with the
   fake agent.
+- Copilot CLI publishes no schema. `tests/providers/copilot/offline-contract.py` runs a real
+  release with an empty home, no credentials and offline mode, and records its version line,
+  help flags, ACP `initialize` answer and whether it lists a launch MCP server's tools.
+  `contract.test.mjs` (ctest `faifocode_copilot_contract_tests`) checks the records of the
+  minimum and every tested version against what `CopilotCli.cpp` passes.
 - Fake providers exercise `-32601` narrowing and the capability gates. No
   provider quota is used.
 - Adding a new CLI release means: generate its snapshot, run the contract test,
   add the version to `tested`, and either extend a dialect range or add a
   dialect.
-- Only `0.154.0` has a snapshot. The `minimum` release is covered by the
+- Codex `0.154.0` and `0.180.0` have a snapshot. The `minimum` release is covered by the
   declared dialect only; add its snapshot when it is next reviewed.
 
 ### 7. Desktop↔daemon protocol

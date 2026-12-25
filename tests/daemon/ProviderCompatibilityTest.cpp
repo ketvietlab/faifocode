@@ -298,6 +298,19 @@ class ProviderCompatibilityTest final : public QObject {
         QCOMPARE(bundled.capabilities, QStringList{QStringLiteral("turnSteer")});
     }
 
+    void builtInManifestSupportsCopilotFromTheFirstReleaseThatStartsLaunchMcp() {
+        const compat::Policy copilot = compat::policy(QStringLiteral("copilot"));
+        QVERIFY(copilot.isValid());
+        QVERIFY(copilot.dialectFor(copilot.minimum) != nullptr);
+        const QString exe = QStringLiteral("/usr/local/bin/copilot");
+        const auto status = [&](const char* line) {
+            return compat::evaluate(copilot, exe, QString::fromLatin1(line)).status;
+        };
+        QCOMPARE(status("GitHub Copilot CLI 1.0.99."), compat::SupportStatus::Outdated);
+        QCOMPARE(status("GitHub Copilot CLI 1.0.100."), compat::SupportStatus::Supported);
+        QCOMPARE(status("GitHub Copilot CLI 1.0.112."), compat::SupportStatus::Supported);
+        QCOMPARE(status("GitHub Copilot CLI 1.0.113."), compat::SupportStatus::Newer);
+    }
     void builtInManifestDeclaresCapabilities() {
         for (const QString provider : {QStringLiteral("codex"), QStringLiteral("cursor")}) {
             const compat::Policy policy = compat::policy(provider);
