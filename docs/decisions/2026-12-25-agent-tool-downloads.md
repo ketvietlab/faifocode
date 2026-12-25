@@ -143,6 +143,16 @@ agent-tools/
   staging/                        partial downloads and extractions
 ```
 
+By default that is:
+
+| Installation | `agent-tools/` |
+|---|---|
+| macOS | `~/Library/Application Support/Ketsuite/FaifoCode/daemon/agent-tools/` |
+| Linux: deb, AppImage, headless daemon | `$XDG_DATA_HOME/Ketsuite/FaifoCode/daemon/agent-tools/`, with `~/.local/share` when unset |
+| Windows: MSIX | `%LOCALAPPDATA%\Ketsuite\FaifoCode\daemon\agent-tools\` |
+
+The copies belong to one user. Removing a deb package or deleting an AppImage leaves them.
+
 - On Windows this is under local application data, not roaming. The Store package turns off
   write virtualization ([Windows Store](2026-12-08-windows-store-msix.md)), so the files are
   the user's real files and outlive an uninstall. Settings offers to remove them.
