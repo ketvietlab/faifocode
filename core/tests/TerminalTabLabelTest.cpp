@@ -1,4 +1,5 @@
 #include "git/GitLocation.h"
+#include "terminal_app/LocationPace.h"
 #include "terminal_app/TabLabel.h"
 #include "terminal_app/TabLocations.h"
 #include "terminal_app/WorktreeMenu.h"
@@ -16,9 +17,12 @@
 #include <QTabWidget>
 #include <QTemporaryDir>
 #include <QTextDocument>
+#include <QTimer>
 #include <QtTest>
 
+#include <algorithm>
 #include <memory>
+#include <optional>
 
 namespace faifocode {
 
@@ -37,7 +41,16 @@ class TerminalTabLabelTest final : public QObject {
     void fitsTheRoomATabHas();
     void namesCannotHideOrInject();
 
+    void spacesQuestionsInARunOfCommands_data();
+    void spacesQuestionsInARunOfCommands();
+    void asksAtOnceAfterAQuietTimeAndInANewFolder();
+
     void followsTheFolderAndCommands();
+    void manyCommandsCostFewGitProcesses();
+    void aNewFolderEndsTheWait();
+    void seesWhatChangedWhileItWaited_data();
+    void seesWhatChangedWhileItWaited();
+    void closingATabEndsItsWait();
     void keepsItsLabelInsideALinkedFolder();
     void staysUsableWhileGitHangs();
     void forgetsAClosedTab();
@@ -52,6 +65,12 @@ class TerminalTabLabelTest final : public QObject {
     bool git(const QString& directory, const QStringList& arguments) const;
     [[nodiscard]] QString scriptedGit() const;
     [[nodiscard]] qsizetype callCount() const;
+    // Whether a command waits for its question. Without one, no timer may be left.
+    static bool isWaiting(const TabLocations& locations) {
+        const auto timers = locations.findChildren<QTimer*>();
+        return std::any_of(timers.cbegin(), timers.cend(),
+                           [](const QTimer* timer) { return timer->isActive(); });
+    }
 
     QString git_;
     std::unique_ptr<QTemporaryDir> temporary_;
@@ -234,6 +253,101 @@ void TerminalTabLabelTest::namesCannotHideOrInject() {
     QVERIFY(label.toolTip.contains(QStringLiteral("&lt;b&gt;bold")));
 }
 
+void TerminalTabLabelTest::spacesQuestionsInARunOfCommands_data() {
+    QTest::addColumn<int>("every");
+    QTest::addColumn<int>("cost");
+    QTest::addColumn<int>("firstMinute");
+    QTest::addColumn<int>("secondMinute");
+    QTest::newRow("a command every two seconds") << 2000 << 50 << 8 << 6;
+    QTest::newRow("ten commands a second") << 100 << 50 << 8 << 6;
+    // Questions of 3 s would otherwise follow each other all the time.
+    QTest::newRow("a slow repository") << 2000 << 3000 << 5 << 5;
+}
+
+// Two minutes of commands on a clock of its own, then silence.
+void TerminalTabLabelTest::spacesQuestionsInARunOfCommands() {
+    QFETCH(int, every);
+    QFETCH(int, cost);
+    QFETCH(int, firstMinute);
+    QFETCH(int, secondMinute);
+    using Time = LocationPace::Time;
+    constexpr int minute = 60000;
+    LocationPace pace;
+    std::optional<Time> askAt;
+    std::optional<Time> answerAt;
+    std::optional<Time> unseen; // The first command that no question has started after.
+    QList<Time> questions;
+    Time longestDelay{0};
+    const auto plan = [&](const Time now, const std::optional<Time> wait) {
+        if (!wait)
+            return;
+        QVERIFY(!askAt);
+        askAt = now + *wait;
+    };
+    for (Time now{0}; now < Time(3 * minute); now += Time(10)) {
+        if (now < Time(2 * minute) && now.count() % every == 0) {
+            if (!unseen)
+                unseen = now;
+            plan(now, pace.commandFinished(now));
+        }
+        if (answerAt == now) {
+            answerAt.reset();
+            plan(now, pace.answered(now));
+        }
+        if (askAt && *askAt <= now) {
+            QVERIFY(!answerAt);
+            askAt.reset();
+            answerAt = now + Time(cost);
+            pace.asked(now);
+            questions.append(now);
+            longestDelay = std::max(longestDelay, now - *unseen);
+            unseen.reset();
+        }
+    }
+    const auto during = [&](const int from, const int to) {
+        return std::count_if(questions.cbegin(), questions.cend(), [=](const Time asked) {
+            return asked >= Time(from) && asked < Time(to);
+        });
+    };
+    QCOMPARE(questions.constFirst(), Time(0));
+    QVERIFY2(during(0, minute) <= firstMinute, qPrintable(QString::number(during(0, minute))));
+    QVERIFY2(during(minute, 2 * minute) <= secondMinute,
+             qPrintable(QString::number(during(minute, 2 * minute))));
+    // Every command is seen in time, the last one too, and then nothing is left to do.
+    QVERIFY(!unseen && !askAt && !answerAt);
+    QVERIFY2(longestDelay <= LocationPace::longestWait + Time(cost),
+             qPrintable(QString::number(longestDelay.count())));
+    QVERIFY(during(2 * minute, 3 * minute) <= 1);
+}
+
+void TerminalTabLabelTest::asksAtOnceAfterAQuietTimeAndInANewFolder() {
+    using Time = LocationPace::Time;
+    const std::optional<Time> atOnce = Time(0);
+    LocationPace pace;
+    pace.folderChanged(Time(0));
+    QVERIFY(!pace.answered(Time(50)));
+
+    // Soon after another question the first wait is short, and it grows from there.
+    QCOMPARE(pace.commandFinished(Time(1050)), std::optional(Time(1000)));
+    QVERIFY(!pace.commandFinished(Time(1500)));
+    pace.asked(Time(2050));
+    QVERIFY(!pace.answered(Time(2100)));
+    QCOMPARE(pace.commandFinished(Time(2100)), std::optional(Time(4000)));
+
+    // A new folder starts over, also while a command waits or Git is answering.
+    pace.folderChanged(Time(3000));
+    QVERIFY(!pace.commandFinished(Time(3010)));
+    QCOMPARE(pace.answered(Time(3050)), std::optional(Time(2000)));
+    pace.asked(Time(5050));
+    QVERIFY(!pace.answered(Time(5100)));
+
+    // No command for the longest wait: the next one asks at once and the waits are short again.
+    QCOMPARE(pace.commandFinished(Time(13010)), atOnce);
+    pace.asked(Time(13010));
+    QVERIFY(!pace.answered(Time(13060)));
+    QCOMPARE(pace.commandFinished(Time(13060)), std::optional(Time(2000)));
+}
+
 void TerminalTabLabelTest::followsTheFolderAndCommands() {
     GitLocationReader reader(nullptr, scriptedGit());
     QTabWidget tabs;
@@ -282,6 +396,139 @@ void TerminalTabLabelTest::followsTheFolderAndCommands() {
     locations.setTitle(page, QStringLiteral("tmp"));
     locations.setDirectory(page, base_);
     QCOMPARE(tabs.tabText(0), QStringLiteral("tmp"));
+}
+
+void TerminalTabLabelTest::manyCommandsCostFewGitProcesses() {
+    GitLocationReader reader(nullptr, scriptedGit());
+    QTabWidget tabs;
+    TabLocations locations(&tabs, &reader);
+    auto* page = new QWidget;
+    tabs.addTab(page, QStringLiteral("zsh"));
+    locations.showPane(page, page);
+    locations.setDirectory(page, root_);
+    QTRY_COMPARE(tabs.tabText(0), QStringLiteral("harbor · main"));
+
+    // Asking after each of these commands would take 30 processes, three for each question.
+    const qsizetype before = callCount();
+    for (int finished = 0; finished < 10; ++finished) {
+        if (finished == 9) {
+            QVERIFY(git(root_, {QStringLiteral("switch"), QStringLiteral("-q"),
+                                QStringLiteral("-c"), QStringLiteral("late")}));
+        }
+        locations.commandFinished(page);
+        QTest::qWait(2000);
+    }
+    const qsizetype processes = callCount() - before;
+    QVERIFY2(processes > 0 && processes <= 12, qPrintable(QString::number(processes)));
+
+    // The last command changed the branch, and one more question sees it. Then nothing is left.
+    QTRY_COMPARE_WITH_TIMEOUT(tabs.tabText(0), QStringLiteral("harbor · late"), 12000);
+    QVERIFY(!isWaiting(locations));
+    const qsizetype settled = callCount();
+    QTest::qWait(static_cast<int>(LocationPace::longestWait.count()) + 500);
+    QCOMPARE(callCount(), settled);
+
+    // After this quiet time a command does not wait.
+    QVERIFY(git(root_, {QStringLiteral("switch"), QStringLiteral("-q"), QStringLiteral("main")}));
+    locations.commandFinished(page);
+    QVERIFY(!isWaiting(locations));
+    QTRY_COMPARE(tabs.tabText(0), QStringLiteral("harbor · main"));
+}
+
+void TerminalTabLabelTest::aNewFolderEndsTheWait() {
+    GitLocationReader reader(nullptr, scriptedGit());
+    QTabWidget tabs;
+    TabLocations locations(&tabs, &reader);
+    auto* page = new QWidget;
+    tabs.addTab(page, QStringLiteral("zsh"));
+    locations.showPane(page, page);
+    locations.setDirectory(page, root_);
+    QTRY_COMPARE(tabs.tabText(0), QStringLiteral("harbor · main"));
+    locations.commandFinished(page);
+    QVERIFY(isWaiting(locations));
+
+    const qsizetype before = callCount();
+    locations.setDirectory(page, linked_);
+    QVERIFY(!isWaiting(locations));
+    QTRY_COMPARE(tabs.tabText(0), QStringLiteral("harbor · feature/login (harbor-login)"));
+    QTest::qWait(static_cast<int>(LocationPace::shortestWait.count()) + 500);
+    QCOMPARE(callCount(), before + 3);
+}
+
+void TerminalTabLabelTest::seesWhatChangedWhileItWaited_data() {
+    QTest::addColumn<QString>("folder");
+    QTest::addColumn<bool>("remove");
+    QTest::addColumn<QStringList>("command");
+    QTest::addColumn<QString>("label");
+    const QStringList init{QStringLiteral("init"), QStringLiteral("-q"), QStringLiteral("-b"),
+                           QStringLiteral("trunk")};
+    QTest::newRow("another branch") << "harbor" << false
+                                    << QStringList{QStringLiteral("switch"), QStringLiteral("-q"),
+                                                   QStringLiteral("-c"), QStringLiteral("other")}
+                                    << "harbor · other";
+    QTest::newRow("the repository is gone") << "harbor" << true << QStringList() << "shell";
+    QTest::newRow("a repository in a plain folder") << "plain" << false << init << "plain · trunk";
+    // The checkout around it is still there and would still answer.
+    QTest::newRow("a repository inside the checkout")
+        << "harbor/inner" << false << init << "inner · trunk";
+    // The old worktree's own Git directory stays in the main repository and would still answer.
+    QTest::newRow("another repository in the worktree's place")
+        << "harbor-login" << true << init << "harbor-login · trunk";
+}
+
+void TerminalTabLabelTest::seesWhatChangedWhileItWaited() {
+    QFETCH(QString, folder);
+    QFETCH(bool, remove);
+    QFETCH(QStringList, command);
+    QFETCH(QString, label);
+    const QString path = base_ + QLatin1Char('/') + folder;
+    QVERIFY(QDir().mkpath(path));
+    GitLocationReader reader;
+    QTabWidget tabs;
+    TabLocations locations(&tabs, &reader);
+    // Counts in this thread, after the tab was told.
+    QObject receiver;
+    int answers = 0;
+    connect(&reader, &GitLocationReader::located, &receiver, [&answers] { ++answers; });
+    auto* page = new QWidget;
+    tabs.addTab(page, QString());
+    locations.showPane(page, page);
+    locations.setTitle(page, QStringLiteral("shell"));
+    locations.setDirectory(page, path);
+    QTRY_COMPARE(answers, 1);
+    QVERIFY(tabs.tabText(0) != label);
+
+    locations.commandFinished(page);
+    QVERIFY(isWaiting(locations));
+    if (remove) {
+        QVERIFY(QDir(path).removeRecursively());
+        QVERIFY(QDir().mkpath(path));
+    }
+    if (!command.isEmpty())
+        QVERIFY(git(path, command));
+    locations.commandFinished(page);
+    QTRY_COMPARE_WITH_TIMEOUT(tabs.tabText(0), label, 15000);
+    QCOMPARE(answers, 2);
+    QVERIFY(!isWaiting(locations));
+}
+
+void TerminalTabLabelTest::closingATabEndsItsWait() {
+    GitLocationReader reader(nullptr, scriptedGit());
+    QTabWidget tabs;
+    TabLocations locations(&tabs, &reader);
+    auto* page = new QWidget;
+    tabs.addTab(page, QStringLiteral("zsh"));
+    locations.showPane(page, page);
+    locations.setDirectory(page, root_);
+    QTRY_COMPARE(tabs.tabText(0), QStringLiteral("harbor · main"));
+    locations.commandFinished(page);
+    QVERIFY(isWaiting(locations));
+
+    const qsizetype calls = callCount();
+    delete page;
+    QVERIFY(locations.findChildren<QTimer*>().isEmpty());
+    QTest::qWait(static_cast<int>(LocationPace::shortestWait.count()) + 500);
+    QCOMPARE(callCount(), calls);
 }
 
 // Git answers with the folder a symbolic link leads to, while the shell reports the link.
@@ -456,8 +703,8 @@ void TerminalTabLabelTest::aPaneBehindChangesNothing() {
     QTRY_COMPARE(answers, 5);
     QCOMPARE(tabs.tabText(0), inLinked);
     QVERIFY(change.remove());
-    locations.commandFinished(behind);
-    QTRY_VERIFY(tabs.tabIcon(0).isNull());
+    locations.commandFinished(behind); // The second in a row, so it waits longer.
+    QTRY_VERIFY_WITH_TIMEOUT(tabs.tabIcon(0).isNull(), 15000);
     QCOMPARE(tabs.tabText(0), inLinked);
     QCOMPARE(tabs.tabText(1), QStringLiteral("zsh"));
 }

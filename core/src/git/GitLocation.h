@@ -32,7 +32,7 @@ struct GitLocation final {
 };
 
 // Answers where a folder is in Git, for callers that must never wait for a repository: a terminal
-// asks after every command. Everything that touches the folder happens in this object's own thread
+// asks while the user types. Everything that touches the folder happens in this object's own thread
 // and in the git processes it starts there. Nothing is watched and nothing repeats: each answer
 // comes from one question.
 //
