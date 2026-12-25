@@ -13,10 +13,11 @@ A new user meets an install command per agent, and the version they get is not o
 was tested with.
 
 This design covers all five agents. Each one is switched on by itself, per operating system.
-The user asks for a download once; the app fetches the exact tested version from the vendor's official host,
-verifies it and runs it. Claude always runs the downloaded copy. For the other four a suitable
-installation the user already has is used as it is. The list of tested versions ships with
-each release, and a new list replaces the downloaded copies while keeping the previous one.
+The user asks for a download once; the app fetches the exact tested version from the vendor's
+official host, verifies it and runs it. Claude always runs the downloaded copy. For the other
+four a suitable installation the user already has is used as it is. The list of tested
+versions ships with each release, and a new list replaces the downloaded copies while keeping
+the previous one.
 
 ## Who downloads
 
@@ -171,7 +172,7 @@ On Linux `XDG_DATA_HOME` replaces `~/.local/share` when set. The copies belong t
 Removing a deb package or deleting an AppImage leaves them.
 
 FaifoCode's Linux builds link glibc, so the list carries only the glibc builds of each agent;
-musl systems are not supported. On a filesystem mounted `noexec`, step 8 below fails: the error
+musl systems are not supported. On a filesystem mounted `noexec`, step 9 below fails: the error
 names the folder and says programs cannot run from it, and that the daemon's data directory
 has to be on another filesystem. Not tested.
 
@@ -203,10 +204,11 @@ versions, Claude's included.
    directory, and more bytes than `unpacked_size` allows.
 7. Where `signers` is set, require every native executable and library to be validly signed by
    one of them.
-8. Run `--version` with the self-update and isolation settings and require the listed version.
-9. Require the executable to match `executable_sha256`, record each file's SHA-256, size and
-   time, rename the directory into place, then replace
-   `state.json` atomically.
+8. Before anything from the archive runs, require the executable to match `executable_sha256`,
+   and each file in `pinned_files` to match its SHA-256.
+9. Run `--version` with the self-update and isolation settings and require the listed version.
+10. Record each file's SHA-256, size and time, rename the directory into place, then replace
+    `state.json` atomically.
 
 The switch takes effect at the next start of that provider's process. A running turn keeps its
 directory. An idle long-running process (the Claude sidecar, Codex app-server) is reloaded when
@@ -241,8 +243,9 @@ app, which finds its version still there.
 ## Consent and unattended work
 
 The first download of an agent on a machine needs an explicit action that names the vendor,
-the host it comes from and the size, with a link to the vendor's terms of use: in a Desktop window connected to that engine, or
-`faifoctl tools install <agent>`. It is stored per agent per machine.
+the host it comes from and the size, with a link to the vendor's terms of use: in a Desktop
+window connected to that engine, or `faifoctl tools install <agent>`. It is stored per agent
+per machine.
 
 After that, a release that names another version installs it on that machine without asking.
 The consent says so before the user agrees: from now on, when a new FaifoCode version changes
@@ -307,7 +310,7 @@ A downloaded copy uses the user's usual sign-in and configuration folders, excep
 Everything specific to Cursor is in this section, the Cursor rows of the tables and its list
 entry, so it can change without touching the rest of the design.
 
-The first release offers Cursor CLI and runs only its `acp` command. The list pins a version
+This design offers Cursor CLI and runs only its `acp` command. The list pins a version
 by its URL, as above.
 
 Another tool can own the name `agent`: Grok Build takes it, while `cursor-agent` can still be
@@ -320,7 +323,7 @@ run. Telling the two apart in a user's installation is a separate fix, not part 
 **The downloaded copy must not create, change or remove anything in `~/.local/bin` or in the
 user's Cursor CLI version folder.** Its startup can rewrite those links according to switch
 records in its configuration folder (read from its code, not observed). Every start of it,
-including the `--version` of install step 8, therefore runs with `CURSOR_CONFIG_DIR` set to a
+including the `--version` of install step 9, therefore runs with `CURSOR_CONFIG_DIR` set to a
 folder under `agent-tools/`, where none of the user's records are.
 
 The cost: the downloaded copy does not see the user's Cursor CLI settings, and an existing
@@ -344,8 +347,8 @@ starts the executable it names.
 
 After an app update the new SDK needs the new executable. Until it is downloaded, Claude turns
 wait for it as above and then fail with the reason; an update taken offline leaves Claude
-unavailable until the network returns. An older executable is not used: the SDK gates features on the executable's version,
-and that combination is untested.
+unavailable until the network returns. An older executable is not used: the SDK gates features
+on the executable's version, and that combination is untested.
 
 While the executable is missing after an update, the interface says that Claude is downloading,
 with its progress, or that it is waiting for the network to download it. Both are states of
@@ -384,7 +387,7 @@ reuses its rule for waiting on idle providers.
 | TLS unavailable in the daemon | Report it; `--check-runtime` already shows it |
 | Remote machine offline | Report on that machine; not supported yet |
 | File changed after installation | Detected before start, by the list's digest or the file record; reinstall |
-| Bad new version | A copy that fails step 8 is not switched to; later, "use previous version", except Claude |
+| Bad new version | A copy that fails step 8 or 9 is not switched to; later, "use previous version", except Claude |
 | Gatekeeper | The daemon's downloads are expected to carry no quarantine mark, so the signature check in step 7 is FaifoCode's own (not tested in a signed release) |
 | Antivirus blocks or removes the file | Report that security software may have blocked it; retry on request (not tested) |
 
@@ -405,8 +408,8 @@ than one CLI version: one task of medium size. None of this was run.
 ## Work
 
 1. **Downloader and Claude.** The list and its test, the store, verification, consent state,
-   daemon protocol (`tools.status`, `tools.install`, `tools.rollback`, `tools.remove`, progress
-   events, behind a minor protocol version), `faifoctl tools`, proxy support, the SDK
+   daemon protocol (`tools.status`, `tools.install`, `tools.rollback`, `tools.remove`,
+   progress events, behind a minor protocol version), `faifoctl tools`, proxy support, the SDK
    executable path (new, proven on a real run), waiting turns. Packaging unchanged.
 2. **Interface.** Consent (including that later tested versions download without asking),
    progress, downloading and waiting-for-network states distinct from errors, the agent tools
@@ -416,16 +419,16 @@ than one CLI version: one task of medium size. None of this was run.
 3. **Remove Claude from the package**, per enabled system. Touches sidecar staging, the macOS
    bundle and signature checks, the Linux daemon archive and the signed SSH runtime
    ([0124](0124-consented-ssh-daemon-installation.md)), and Windows MSIX packaging. The SBOM
-   and third-party notices change with what the packages hold. Their packaging tests change and
-   run on Linux and Windows.
+   and third-party notices change with what the packages hold. Their packaging tests change
+   and run on Linux and Windows.
 4. **Codex, Cursor, Copilot, Antigravity.** Compatibility entries, copy selection, self-update
-   settings, Cursor isolation with its throwaway-home test. Discovery and launch are tested on all three
-   systems, including npm command shims on Windows.
+   settings, Cursor isolation with its throwaway-home test. Discovery and launch are tested on
+   all three systems, including npm command shims on Windows.
 
 Each agent's switch is turned on per system in a later change, with its test evidence.
 
 ## Not covered
 
-Grok Build, which would be a separate provider, decided later and not part of the first
-release; offline installation, downloads started from the phone, and agent
-tools shared between users of one machine.
+Grok Build, which would be a separate provider and is outside this design; offline
+installation, downloads started from the phone, and agent tools shared between users of one
+machine.
