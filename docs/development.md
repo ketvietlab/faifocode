@@ -388,10 +388,10 @@ side with `FaifoCodeMock --screen=connections`.
 ## Developer packages
 
 FaifoText, FaifoTerm and FaifoCode embed Porto Faifo Sans and Porto Faifo Mono
-1.1.2 from the official `PFSans-1.1.2.zip` and `PFMono-1.1.2.zip` releases, verified by
+1.3.0 from the official `PFSans-1.3.0.zip` and `PFMono-1.3.0.zip` releases, verified by
 SHA-256 in `core/cmake/BundledFonts.cmake`. Both are SIL OFL 1.1. Configure downloads the
-archives once; offline builds can set `-DFAIFOCODE_PORTO_FAIFO_SANS_ARCHIVE=/path/to/PFSans-1.1.2.zip`
-and `-DFAIFOCODE_PORTO_FAIFO_MONO_ARCHIVE=/path/to/PFMono-1.1.2.zip` (the same hashes are
+archives once; offline builds can set `-DFAIFOCODE_PORTO_FAIFO_SANS_ARCHIVE=/path/to/PFSans-1.3.0.zip`
+and `-DFAIFOCODE_PORTO_FAIFO_MONO_ARCHIVE=/path/to/PFMono-1.3.0.zip` (the same hashes are
 required). The fonts are compiled into Qt resources and registered at startup; their licence
 ships with the application notices. Porto Faifo Sans is the interface default and Porto
 Faifo Mono the code default in every edition.

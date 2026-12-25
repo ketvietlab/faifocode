@@ -1257,6 +1257,24 @@ if(FAIFOCODE_CM_BUILD_TESTS)
         )
     endif()
 
+    add_executable(faifocode_terminal_bold_text_tests tests/TerminalBoldTextTest.cpp)
+    faifocode_cm_add_bundled_fonts(faifocode_terminal_bold_text_tests faifocode_bundled_fonts)
+    target_link_libraries(faifocode_terminal_bold_text_tests
+        PRIVATE Qt6::Test FaifoCodeCM::terminal_ui
+    )
+    faifocode_enable_warnings(faifocode_terminal_bold_text_tests)
+    faifocode_cm_add_test(faifocode_terminal_bold_text_tests faifocode_terminal_bold_text_tests)
+    if(WIN32)
+        # Only the real platform thickens and widens letters the way Windows users see them.
+        set_tests_properties(faifocode_terminal_bold_text_tests PROPERTIES
+            ENVIRONMENT "QT_QPA_PLATFORM=windows"
+        )
+    else()
+        set_tests_properties(faifocode_terminal_bold_text_tests PROPERTIES
+            ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
+        )
+    endif()
+
     # A blink repaints one cell, and what surrounds it must stay whole at any screen scale.
     add_executable(faifocode_terminal_cursor_blink_tests tests/TerminalCursorBlinkTest.cpp)
     target_link_libraries(faifocode_terminal_cursor_blink_tests
