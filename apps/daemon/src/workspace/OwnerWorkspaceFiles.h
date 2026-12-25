@@ -4,6 +4,8 @@
 #include <QString>
 #include <QStringList>
 
+#include <chrono>
+
 class QFile;
 
 namespace faifocode::daemon {
@@ -33,6 +35,13 @@ class OwnerWorkspaceFiles final {
     [[nodiscard]] static bool rootInPlace(const QString& root);
 
     [[nodiscard]] static bool handles(const QString& type);
+    // Whether `type` changes files and its client no longer listens for the answer, or is about to
+    // stop. `counted` is when the request counts from (countedFrom). A client that does not say in
+    // `timeout_ms` how long it listens is never too late.
+    [[nodiscard]] static bool tooLate(const QString& type, const QJsonObject& payload,
+                                      std::chrono::steady_clock::time_point counted);
+    // The answer to such a request, which must then change nothing.
+    [[nodiscard]] static QJsonObject tooLateAnswer();
     [[nodiscard]] QJsonObject handle(const QString& type, const QJsonObject& payload) const;
     // The cleaned path when it lies inside a root; otherwise empty and `failure` says why.
     [[nodiscard]] QString checked(const QString& supplied, QJsonObject* failure) const;

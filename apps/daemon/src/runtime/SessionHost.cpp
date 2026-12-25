@@ -572,7 +572,8 @@ QJsonObject SessionHost::localEvent(const QJsonObject& event) const {
     return result;
 }
 
-QJsonObject SessionHost::handleCommand(const QJsonObject& incoming, const QString& clientId) {
+QJsonObject SessionHost::handleCommand(const QJsonObject& incoming, const QString& clientId,
+                                       const std::chrono::steady_clock::time_point counted) {
     if (!localClient(clientId))
         if (const auto refused = remoteRequestRefusal())
             return *refused;
@@ -708,9 +709,11 @@ QJsonObject SessionHost::handleCommand(const QJsonObject& incoming, const QStrin
             return error("forbidden", "File operations require the machine's local socket.");
         const OwnerWorkspaceFiles files(journal_->worktreePaths());
         const auto payload = request.value("payload").toObject();
+        const bool tooLate = OwnerWorkspaceFiles::tooLate(type, payload, counted);
         result = OwnerFileParts::handles(type)
-                     ? ownerFileParts_.handle(files, type, payload, clientId)
-                     : files.handle(type, payload);
+                     ? ownerFileParts_.handle(files, type, payload, clientId, tooLate)
+                 : tooLate ? OwnerWorkspaceFiles::tooLateAnswer()
+                           : files.handle(type, payload);
     } else if (type.startsWith("storage.size.")) {
         result = storageSize(type, request.value("payload").toObject());
     } else if (type.startsWith("storage.retention.")) {

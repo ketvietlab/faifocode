@@ -280,13 +280,27 @@ class DaemonClientReconnectTest final : public QObject {
         QCOMPARE(daemon.requests.size(), 3);
     }
 
-    // git.sent_clock/1: a Git command says when it left, by the daemon's clock.
-    void gitSaysWhenItLeftOnlyToADaemonThatCounts_data() {
+    // git.sent_clock/1 and fs.sent_clock/1: what must not run late says when it left, by the
+    // daemon's clock.
+    void aChangeSaysWhenItLeftOnlyToADaemonThatCounts_data() {
+        QTest::addColumn<QStringList>("features");
+        QTest::addColumn<QStringList>("types");
         QTest::addColumn<bool>("counts");
-        QTest::newRow("current daemon") << true;
-        QTest::newRow("older daemon") << false;
+        const QStringList git{"git.run", "git.discard"};
+        const QStringList both{"git.sent_clock/1", "fs.sent_clock/1"};
+        QTest::newRow("Git, current daemon") << both << git << true;
+        QTest::newRow("Git, older daemon") << QStringList{} << git << false;
+        for (const QString type : {"fs.write", "fs.write_begin", "fs.write_part", "fs.write_commit",
+                                   "fs.mkdir", "fs.rename", "fs.remove"}) {
+            const QStringList types{type, type};
+            QTest::addRow("%s, current daemon", qPrintable(type)) << both << types << true;
+            QTest::addRow("%s, daemon that counts for Git only", qPrintable(type))
+                << QStringList{"git.sent_clock/1"} << types << false;
+        }
     }
-    void gitSaysWhenItLeftOnlyToADaemonThatCounts() {
+    void aChangeSaysWhenItLeftOnlyToADaemonThatCounts() {
+        QFETCH(QStringList, features);
+        QFETCH(QStringList, types);
         QFETCH(bool, counts);
         QTemporaryDir directory(QDir::tempPath() + "/kp-reconnect-XXXXXX");
         QVERIFY(directory.isValid());
@@ -295,22 +309,21 @@ class DaemonClientReconnectTest final : public QObject {
         FakeDaemon daemon(environment.socket);
         QVERIFY(daemon.listening);
         qint64 now = 10'000'000; // This computer's clock.
-        if (counts) {
-            daemon.features = {"git.sent_clock/1"};
+        daemon.features = QJsonArray::fromStringList(features);
+        if (!features.isEmpty())
             daemon.clock = [&now] { return now - 9'000'000; };
-        }
         DaemonClient client;
         DaemonClientTestAccess::useClock(client, [&now] { return std::chrono::milliseconds(now); });
         QTRY_VERIFY_WITH_TIMEOUT(client.isReady(), 10'000);
         int answered = 0;
-        const auto git = [&client, &answered](const QString& type) {
+        const auto change = [&client, &answered](const QString& type) {
             client.call(type, {{"path", "/repo"}}, {}, -1,
                         [&answered](const QJsonObject&, const QString& error) {
                             answered += error.isEmpty() ? 1 : 0;
                         });
         };
         now += 2'000;
-        git("git.run");
+        change(types.constFirst());
         QVERIFY(callAnswered(client));
         QTRY_COMPARE(answered, 1);
         const QJsonObject sent = daemon.requests.at(1).value("payload").toObject();
@@ -322,7 +335,7 @@ class DaemonClientReconnectTest final : public QObject {
 
         // After hours without a word, only a daemon that counts is asked for its clock.
         now += 4 * 3'600'000;
-        git("git.discard");
+        change(types.constLast());
         QTRY_COMPARE(answered, 2);
         QCOMPARE(daemon.types().contains("daemon.clock"), counts);
         if (counts)
@@ -336,18 +349,18 @@ class DaemonClientReconnectTest final : public QObject {
         QTRY_COMPARE_WITH_TIMEOUT(daemon.connections, 2, 10'000);
         QTRY_VERIFY_WITH_TIMEOUT(client.isReady(), 10'000);
         now += 4 * 3'600'000;
-        git("git.run");
+        change(types.constFirst());
         QTRY_COMPARE(answered, 3);
         QVERIFY(!daemon.requests.constLast().value("payload").toObject().contains("sent_clock_ms"));
     }
 
-    void gitWaitsForTheClockInOrderAndNothingElseDoes_data() {
+    void changesWaitForTheClockInOrderAndNothingElseDoes_data() {
         QTest::addColumn<QString>("outcome");
         QTest::newRow("answered") << "answered";
         QTest::newRow("refused") << "refused";
         QTest::newRow("connection lost") << "lost";
     }
-    void gitWaitsForTheClockInOrderAndNothingElseDoes() {
+    void changesWaitForTheClockInOrderAndNothingElseDoes() {
         QFETCH(QString, outcome);
         QTemporaryDir directory(QDir::tempPath() + "/kp-reconnect-XXXXXX");
         QVERIFY(directory.isValid());
@@ -356,7 +369,7 @@ class DaemonClientReconnectTest final : public QObject {
         FakeDaemon daemon(environment.socket);
         QVERIFY(daemon.listening);
         qint64 now = 10'000'000;
-        daemon.features = {"git.sent_clock/1"};
+        daemon.features = {"git.sent_clock/1", "fs.sent_clock/1"};
         daemon.clock = [&now] { return now; };
         DaemonClient client;
         DaemonClientTestAccess::useClock(client, [&now] { return std::chrono::milliseconds(now); });
@@ -364,16 +377,16 @@ class DaemonClientReconnectTest final : public QObject {
         now += 1'000'000;
         daemon.clockRequestsHeld = true;
         QStringList answered;
-        const auto git = [&client, &answered](const QString& type) {
+        const auto change = [&client, &answered](const QString& type) {
             client.call(type, {{"path", "/repo"}}, {}, -1,
                         [&answered, type](const QJsonObject&, const QString& error) {
                             answered.append(error.isEmpty() ? type : error);
                         });
         };
-        git("git.run");
-        git("git.discard");
+        change("git.run");
+        change("fs.remove");
         QVERIFY(callAnswered(client));
-        git("git.branches");
+        change("git.branches");
         QTest::qWait(200);
         QCOMPARE(daemon.types(), QStringList({"daemon.hello", "daemon.clock", "remote.status"}));
 
@@ -385,7 +398,7 @@ class DaemonClientReconnectTest final : public QObject {
             daemon.answer(daemon.current, daemon.held.constFirst(),
                           {{"ok", outcome == "answered"}});
         }
-        const QStringList order{"git.run", "git.discard", "git.branches"};
+        const QStringList order{"git.run", "fs.remove", "git.branches"};
         QTRY_COMPARE_WITH_TIMEOUT(answered, order, 10'000);
         QCOMPARE(daemon.types().mid(outcome == "lost" ? 4 : 3), order);
         QCOMPARE(daemon.types().count("daemon.clock"), 1);
