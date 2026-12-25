@@ -118,7 +118,10 @@ class FakeHost : public TeamHostPort {
     bool worktreeExists(const QString& worktree) const override {
         return !goneWorktrees.contains(worktree);
     }
+    // Git reads that keep the event loop waiting.
+    mutable int gitReads{0};
     QString taskCommit(const Team&, const Task& task) const override {
+        ++gitReads;
         if (unansweredHead || goneBranches.contains(task.branch))
             return {};
         return heads.value(
@@ -129,6 +132,7 @@ class FakeHost : public TeamHostPort {
     bool completionOriginKnown{true};
     QString movedOrigin;
     std::optional<QString> completionRepository(const Team& team, const Task& task) const override {
+        ++gitReads;
         if (unansweredOrigin)
             return std::nullopt;
         if (!completionOriginKnown)
@@ -152,10 +156,15 @@ class FakeHost : public TeamHostPort {
             return QString{};
         return TeamHostPort::ownHead(team, task);
     }
+    // Given instead of a task's own diff when a test sets it.
+    std::optional<TaskDiff> fixedDiff;
+
     std::optional<TaskDiff> taskDiff(const Team& team, const Task& task) const override {
         (void)team;
         if (unreadable.contains(task.id))
             return std::nullopt;
+        if (fixedDiff)
+            return fixedDiff;
         return TaskDiff{.diff = QStringLiteral("+++ b/web/%1.txt\n+change of %1").arg(task.id),
                         .files = {QStringLiteral("web/%1.txt").arg(task.id)}};
     }
@@ -289,15 +298,23 @@ class FakeHost : public TeamHostPort {
     QString cleanupWorktreeIdentity(const QString& path) const override {
         return cleanupIdentities.value(path, path);
     }
-    QList<QPair<QString, QJsonObject>> cleanupAgentCalls;
-    std::function<void(const QString&, const QJsonObject&, CleanupAgentAnswer)> cleanupAgent;
-    void pollCleanupAgent(const QString& key, const QJsonObject& intent, CleanupAgentGuard,
-                          CleanupAgentAnswer done) override {
-        cleanupAgentCalls.append({key, intent});
-        if (cleanupAgent)
-            cleanupAgent(key, intent, std::move(done));
-        else
-            done(QStringLiteral("completed"), {});
+    // Read by a worker thread in the real host.
+    QList<QStringList> checkoutAsks;
+    void askCheckouts(const Team& team, const QList<Task>& tasks, CheckoutFactsDone done) override {
+        QStringList ids;
+        for (const Task& task : tasks)
+            ids.append(task.id);
+        checkoutAsks.append(ids);
+        const int before = gitReads;
+        TeamHostPort::askCheckouts(team, tasks,
+                                   [this, done](const QHash<QString, CheckoutFacts>& facts) {
+                                       if (holdAnswers)
+                                           held.append([done, facts] { done(facts); });
+                                       else
+                                           done(facts);
+                                   });
+        if (holdAnswers)
+            gitReads = before;
     }
     void askRemoveWorktree(const QString& repository, const QString& worktree,
                            RemovalDone done) override {

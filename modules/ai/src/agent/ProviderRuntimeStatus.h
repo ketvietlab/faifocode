@@ -28,7 +28,9 @@ class ProviderRuntimeStatus final : public QObject {
     // the daemon last reported for the provider.
     [[nodiscard]] QVariantMap turnGuide(const QString& provider, const QString& code,
                                         const QString& message, const QString& model) const;
-    // `recheck` asks the daemon to forget reported failures and probe again (Check again).
+    // `recheck` asks the daemon to forget reported failures and probe again (Check again). It
+    // always ends in checked(), even when the state stays as it was; a later refresh that
+    // overtakes it answers for it.
     void refresh(bool recheck = false);
     // Exposed for tests: builds the published state from a runtime_status providers array.
     // `remoteHost` names the Linux machine that reported it (provider_setup::guide).
@@ -44,15 +46,21 @@ class ProviderRuntimeStatus final : public QObject {
 
   signals:
     void changed(const QVariantMap& state);
+    // The outcome of a Check again, after changed() when the state differs. `error` is
+    // FaifoCode's own sentence: the daemon's and a provider's text never reach the guide.
+    void checked(bool ok, const QString& error);
 
   private:
     void publish(const QVariantMap& state);
+    // Ends a waiting Check again; an empty `error` means the daemon answered.
+    void finishCheck(const QString& error);
 
     CodexAppServer* server_;
     QVariantMap state_;
     QJsonArray providers_;
     quint64 generation_{0};
     bool pending_{false};
+    bool checkPending_{false};
     QString remoteHost_;
 };
 

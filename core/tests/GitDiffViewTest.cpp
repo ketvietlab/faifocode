@@ -1,7 +1,10 @@
 #include "git/GitDiffView.h"
 #include "FaifoAppearance.h"
 #include "FaifoBadge.h"
+#include "FaifoTokens.h"
+#include "RenamedFont.h"
 #include "git/GitDiffHeader.h"
+#include "ui/BundledFonts.h"
 #include "ui/Theme.h"
 #include "ui/theme/ColorScheme.h"
 #include <QScrollBar>
@@ -31,6 +34,8 @@ class GitDiffViewTest final : public QObject {
     void theHeaderFitsANarrowPane_data();
     void theHeaderFitsANarrowPane();
     void theHeaderNamesItsActionsWhenThereIsRoom();
+    // Last: it registers the bundled fonts for the process.
+    void codeIsHeavierOnlyWhereTheThemeAsks();
 };
 
 void GitDiffViewTest::rendersStructuredInlineDiff() {
@@ -89,7 +94,7 @@ void GitDiffViewTest::rendersStructuredInlineDiff() {
     QVERIFY(table->model()->index(2, 3).data(Qt::BackgroundRole).value<QColor>() !=
             QColor(palette.panelBackground));
     QCOMPARE(table->model()->index(2, 3).data(Qt::ForegroundRole).value<QColor>(),
-             QColor(palette.textMain));
+             faifo::Tokens::color(u"text-main", faifo::Theme::Dark));
     QVERIFY(table->model()->index(2, 3).data(Qt::ForegroundRole).value<QColor>() !=
             QColor(palette.danger));
     QVERIFY(table->model()->index(3, 0).data().toString().isEmpty());
@@ -100,7 +105,7 @@ void GitDiffViewTest::rendersStructuredInlineDiff() {
     QVERIFY(table->model()->index(3, 3).data(Qt::BackgroundRole).value<QColor>() !=
             QColor(palette.panelBackground));
     QCOMPARE(table->model()->index(3, 3).data(Qt::ForegroundRole).value<QColor>(),
-             QColor(palette.textMain));
+             faifo::Tokens::color(u"text-main", faifo::Theme::Dark));
     QVERIFY(table->model()->index(3, 3).data(Qt::ForegroundRole).value<QColor>() !=
             QColor(palette.positive));
 
@@ -164,7 +169,9 @@ void GitDiffViewTest::schemeUpdatePreservesModelAndSelection() {
     scheme.ui[QStringLiteral("chrome.panelBackground")] = QColor(0, 0, 0);
     scheme.diff[QStringLiteral("added")] = QColor(100, 120, 140, 128);
     scheme.diff[QStringLiteral("removed")] = QColor(20, 40, 60);
+    scheme.ui[QStringLiteral("chrome.textMain")] = QColor(200, 210, 220);
     view.applyColorScheme(scheme);
+    QCOMPARE(model->index(2, 3).data(Qt::ForegroundRole).value<QColor>(), QColor(200, 210, 220));
     QCOMPARE(table->model(), model);
     QCOMPARE(table->selectionModel()->selectedIndexes(), selection);
     QCOMPARE(table->verticalScrollBar()->value(), scroll);
@@ -384,6 +391,39 @@ void GitDiffViewTest::theHeaderNamesItsActionsWhenThereIsRoom() {
     QCOMPARE(hidden.size(), 1);
     QCOMPARE(hidden.constFirst().constFirst().toBool(), false);
     QCOMPARE(context->text(), QStringLiteral("Hide Context"));
+}
+
+void GitDiffViewTest::codeIsHeavierOnlyWhereTheThemeAsks() {
+    QVERIFY(faifocode::registerBundledFonts().contains(QStringLiteral("Porto Faifo Mono")));
+    const QString upToMedium =
+        faifocode::renamedMonoFamily({QStringLiteral("Regular"), QStringLiteral("Medium")}, "Half");
+    QVERIFY(!upToMedium.isEmpty());
+    faifocode::GitDiffView view;
+    auto settings = faifocode::EditorSettings::defaults();
+    settings.fontFamily = upToMedium;
+    view.applyEditorSettings(settings);
+    auto scheme = faifocode::builtinColorScheme(faifocode::SchemeKind::Light);
+    view.setDiff(QStringLiteral("/repo/example.cpp"), faifocode::GitDiffMode::Unstaged,
+                 QStringLiteral("@@ -0,0 +1 @@\n+const int value = 1;\n"),
+                 faifocode::colorSchemePalette(scheme));
+    view.applyColorScheme(scheme);
+    auto* table = view.findChild<QTableView*>();
+    QVERIFY(table != nullptr);
+    const auto heaviest = [&] {
+        int weight = 0;
+        const auto weights = table->model()->index(1, 3).data(Qt::UserRole + 2).toList();
+        for (const QVariant& value : weights)
+            weight = qMax(weight, value.toInt());
+        return weight;
+    };
+    QCOMPARE(heaviest(), int(QFont::Normal));
+    scheme.syntax[QStringLiteral("keyword")].bold = true;
+    view.applyColorScheme(scheme);
+    QCOMPARE(heaviest(), int(QFont::Medium));
+    // A family with a real Bold uses it, as soon as the settings name it.
+    settings.fontFamily = QStringLiteral("Porto Faifo Mono");
+    view.applyEditorSettings(settings);
+    QCOMPARE(heaviest(), int(QFont::Bold));
 }
 
 QTEST_MAIN(GitDiffViewTest)

@@ -33,23 +33,35 @@ namespace faifocode {
 
 void MainWindow::setupTeams() {
     teams_ = new TeamDirectory(this);
-    // ADR 0144: teams are not on Linux machines yet. The directory stays empty and unavailable,
-    // so a machine window never lists This Mac's teams.
+    // ADR 0144: the teams of the daemon this window belongs to, never another machine's.
     if (machine_.isRemote())
+        teams_->setMachine(machine_.id, machine_.name);
+    const QPointer<remote::DaemonClient> daemon(windowDaemon());
+    if (!daemon)
         return;
-    auto* daemon = accountDaemon();
-    teams_->setTransport([daemon](const QString& type, const QJsonObject& payload,
-                                  TeamDirectory::Reply reply) {
-        daemon->call(type, payload, {}, -1,
-                     [reply = std::move(reply)](const QJsonObject& result, const QString& error) {
-                         if (reply)
-                             reply(result, error);
-                     });
+    // A machine's connection outlives its window (ADR 0144), so an answer that arrives after the
+    // window closed is dropped: whoever asked is gone.
+    const QPointer<MainWindow> window(this);
+    teams_->setTransport([window, daemon](const QString& type, const QJsonObject& payload,
+                                          TeamDirectory::Reply reply) {
+        // The client would keep the request and send it once the machine is back, long after the
+        // user was told that its teams are read-only.
+        if (!daemon || !window || (window->machine_.isRemote() && !daemon->isReady())) {
+            if (reply && window)
+                reply({}, tr("%1 is not connected.").arg(window->machine_.name));
+            return;
+        }
+        daemon->call(
+            type, payload, {}, -1,
+            [window, reply = std::move(reply)](const QJsonObject& result, const QString& error) {
+                if (window && reply)
+                    reply(result, error);
+            });
     });
     // The daemon reports its disconnect while the window is torn down; the list may be gone.
     const QPointer<SidebarRepositoryList> list(activityBar_->repositoryList());
     const auto update = [this, daemon, list] {
-        if (!list)
+        if (!list || !daemon)
             return;
         // A daemon that went away keeps its teams, stale, so the sidebar does not scatter a
         // team's members as loose conversations while it reconnects (ADR 0115).
@@ -66,7 +78,8 @@ void MainWindow::setupTeams() {
         }
         const bool reconnecting =
             !daemon->isReady() && daemon->hasFeature(QStringLiteral("teams/1"));
-        list->setTeamsAvailable(teams_->isAvailable(), reconnecting);
+        list->setTeamsAvailable(teams_->isAvailable(), reconnecting,
+                                teams_->onMachine() ? teams_->unavailableReason() : QString{});
         scheduleSidebarRefresh();
     };
     connect(daemon, &remote::DaemonClient::readyChanged, list, update);
@@ -93,7 +106,7 @@ MainWindow::takeSidebarTeams(const QString& repository,
     QVector<SidebarTeam> folders;
     if (teams_ == nullptr || !teams_->hasTeams())
         return folders;
-    for (const QJsonObject& team : teams.value(TeamDirectory::normalizedRepository(repository))) {
+    for (const QJsonObject& team : teams.value(teams_->repositoryKey(repository))) {
         SidebarTeam folder{
             .id = team.value(QStringLiteral("id")).toString(),
             .name = team.value(QStringLiteral("name")).toString(),
@@ -170,7 +183,8 @@ void MainWindow::updateTeamRoles() {
     if (agentWorkspace_ == nullptr)
         return;
     QVariantMap roles;
-    if (teams_ != nullptr && teams_->isAvailable())
+    // A Linux machine that is away keeps its members' roles as last known (ADR 0144).
+    if (teams_ != nullptr && (teams_->isAvailable() || teams_->isReadOnly()))
         for (const QJsonObject& team : teams_->teams()) {
             const QString integration =
                 team.value(QStringLiteral("leader_integration_branch"))
@@ -200,7 +214,7 @@ void MainWindow::updateTeamRoles() {
                     !pending.value(QStringLiteral("provider")).toString().isEmpty())
                     entry.insert(QStringLiteral("pending_switch"), pending.toVariantMap());
                 const auto round = team.value("planning_round").toObject();
-                if (role == "leader" && teams_->planningSupported() &&
+                if (role == "leader" && teams_->isAvailable() && teams_->planningSupported() &&
                     !round.value("commit").toString().isEmpty()) {
                     QString pendingTask;
                     const auto impacts = round.value("impacts").toObject();
@@ -255,6 +269,8 @@ void MainWindow::showTeamMenu(const QString& teamId) {
     menu.setObjectName(QStringLiteral("teamFolderMenu"));
     // Open team and Add member…, then the settings the team page's ⋯ offers.
     const auto actions = addTeamFolderMenuActions(menu, *team, false);
+    if (teams_->isReadOnly())
+        actions.addMember->setEnabled(false);
     menu.addSeparator();
     const TeamSettingsMenu settings(menu, teams_, *team);
     QAction* chosen = menu.exec(QCursor::pos());
@@ -369,7 +385,23 @@ void MainWindow::joinTeam(const QString& teamId, const QString& sessionId) {
         });
 }
 
+bool MainWindow::refuseTeamChange() {
+    if (teams_ == nullptr || !teams_->isReadOnly())
+        return false;
+    statusBar()->showMessage(teams_->unavailableReason(), 5000);
+    return true;
+}
+
+bool MainWindow::refuseWhileMachineAway() {
+    if (!machine_.isRemote() || (machine_.daemon && machine_.daemon->isReady()))
+        return false;
+    statusBar()->showMessage(tr("%1 is not connected.").arg(machine_.name), 5000);
+    return true;
+}
+
 void MainWindow::leaveTeam(const QString& teamId, const QString& sessionId) {
+    if (refuseTeamChange())
+        return;
     const auto team = teams_ ? teams_->team(teamId) : std::nullopt;
     if (!team)
         return;
@@ -377,6 +409,8 @@ void MainWindow::leaveTeam(const QString& teamId, const QString& sessionId) {
         TeamDirectory::member(*team, sessionId).value(QStringLiteral("name")).toString();
     auto* dialog = teamLeaveConfirmation(this, *team, name);
     connect(dialog, &faifo::Dialog::accepted, this, [this, teamId, sessionId] {
+        if (refuseTeamChange()) // the machine may have gone away meanwhile
+            return;
         // The page's Remove… for this member waits for the answer (TeamCommands).
         teams_->commands()->send(
             TeamCommands::key(teamId, QStringLiteral("member/%1/remove").arg(sessionId)), {},
@@ -391,6 +425,8 @@ void MainWindow::leaveTeam(const QString& teamId, const QString& sessionId) {
 }
 
 void MainWindow::deleteTeam(const QString& teamId) {
+    if (refuseTeamChange())
+        return;
     const auto team = teams_ ? teams_->team(teamId) : std::nullopt;
     if (!team)
         return;
@@ -402,7 +438,7 @@ void MainWindow::deleteTeam(const QString& teamId) {
     auto* dialog = teamDeleteConfirmation(this, *team, members);
     connect(dialog, &faifo::Dialog::accepted, this, [this, teamId, dialog, members] {
         const QString key = TeamCommands::key(teamId, QStringLiteral("delete"));
-        if (teams_->commands()->isPending(key))
+        if (refuseTeamChange() || teams_->commands()->isPending(key))
             return;
         const bool withConversations = deletesTeamConversations(dialog);
         const bool withWorktrees = removesTeamWorktrees(dialog);
@@ -467,6 +503,8 @@ void MainWindow::ensureAgentSessions() {
 }
 
 void MainWindow::showNewTeamDialog(const QString& repository) {
+    if (refuseTeamChange())
+        return;
     if (teams_ == nullptr || !teams_->isAvailable() ||
         agentDialogOpen(this, QStringLiteral("newTeamDialog")))
         return;
@@ -497,6 +535,8 @@ void MainWindow::showNewTeamDialog(const QString& repository) {
 }
 
 void MainWindow::showAddTeamMemberDialog(const QString& teamId) {
+    if (refuseTeamChange())
+        return;
     const auto team = teams_ ? teams_->team(teamId) : std::nullopt;
     if (!team || agentDialogOpen(this, QStringLiteral("addMemberDialog")))
         return;
@@ -505,6 +545,8 @@ void MainWindow::showAddTeamMemberDialog(const QString& teamId) {
 }
 
 void MainWindow::showAddTeamReviewerDialog(const QString& teamId) {
+    if (refuseTeamChange())
+        return;
     const auto team = teams_ ? teams_->team(teamId) : std::nullopt;
     if (!team || agentDialogOpen(this, QStringLiteral("addMemberDialog")))
         return;
@@ -515,6 +557,8 @@ void MainWindow::showAddTeamReviewerDialog(const QString& teamId) {
 }
 
 void MainWindow::showTeamProviderDialog(const QString& teamId) {
+    if (refuseTeamChange())
+        return;
     const auto team = teams_ ? teams_->team(teamId) : std::nullopt;
     if (!team || agentDialogOpen(this, QStringLiteral("teamProviderDialog")))
         return;

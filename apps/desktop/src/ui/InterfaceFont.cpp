@@ -32,7 +32,7 @@ QString loadedPortoFaifoSansFamily() {
             }
         }
         // Porto Faifo Mono ships beside it for code and the terminal.
-        for (const auto* style : {"Regular", "Medium"}) {
+        for (const auto* style : {"Regular", "Medium", "Bold"}) {
             const auto path = QStringLiteral(":/faifocode/fonts/TTF/PortoFaifoMono-%1.ttf")
                                   .arg(QLatin1String(style));
             if (QFontDatabase::addApplicationFont(path) < 0)

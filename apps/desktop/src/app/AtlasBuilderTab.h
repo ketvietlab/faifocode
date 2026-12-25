@@ -33,6 +33,7 @@ class AtlasBuilderTab final : public QWidget {
     QString workspaceRoot() const { return workspaceRoot_; }
     QString conversationId() const { return conversationId_; }
     QString atlasPath() const;
+    QString atlasId() const;
     QVariantMap promptContext() const;
     bool hasBuiltAtlas() const { return built_; }
 
@@ -54,6 +55,8 @@ class AtlasBuilderTab final : public QWidget {
 
   private:
     void detectCreatedAtlas();
+    void showAtlas(const AtlasDescriptor& descriptor);
+    [[nodiscard]] bool inWorkspace(const AtlasDescriptor& descriptor) const;
     void updateGeometry();
     void updatePlaceholderTextHeights();
     void setChatCollapsed(bool collapsed);
@@ -92,6 +95,8 @@ class AtlasBuilderTab final : public QWidget {
     QString flowId_;
     QString flowTitle_;
     bool built_{false};
+    // The Atlases there were before this one was asked for are known.
+    bool initialAtlasesKnown_{false};
     bool active_{true};
     bool chatCollapsed_{false};
     bool applyingStyle_{false};

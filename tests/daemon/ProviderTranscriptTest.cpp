@@ -516,6 +516,8 @@ class ProviderTranscriptTest : public QObject {
         QCOMPARE(approvalToolLabel({{"request_type", "file_change"}}), "File change");
         QCOMPARE(approvalToolLabel({{"request_type", "mcp_tool_call"}, {"server_name", "docs"}}),
                  "docs tool");
+        QCOMPARE(approvalToolLabel({{"background_task", true}, {"command", "make"}}),
+                 "Background task");
         QCOMPARE(approvalToolLabel({}), "Tool");
     }
     // A journaled failure titles its row as a live one does, the mock's danger banner.

@@ -2,7 +2,6 @@
 #include "FaifoButton.h"
 #include "FaifoChoice.h"
 #include "FaifoTextArea.h"
-#include "teams/TeamCommands.h"
 #include "teams/TeamDirectory.h"
 #include "teams/TeamPage.h"
 #include "teams/TeamPageParts.h"
@@ -64,9 +63,7 @@ ChoiceCopy choiceCopy(const QString& answer) {
 
 } // namespace
 
-QString TeamPage::decisionSettingsKey() const {
-    return QStringLiteral("teams/decisionAnswers/") + teamId_;
-}
+QString TeamPage::decisionSettingsKey() const { return teams_->decisionDraftsKey(teamId_); }
 
 QJsonArray TeamPage::stagedDecisionAnswers() const {
     const auto drafts = decisionAnswers();
@@ -83,10 +80,8 @@ void TeamPage::refreshDecisionSubmit() {
     if (!decisionSubmit_)
         return;
     const auto count = stagedDecisionAnswers().size();
-    const bool pending =
-        teams_->commands()->isPending(commandKey(QStringLiteral("decision-batch")));
-    decisionSubmit_->setText(pending ? tr("Submitting…") : tr("Submit all (%1)").arg(count));
-    decisionSubmit_->setEnabled(count > 0 && !pending);
+    decisionSubmit_->setText(tr("Submit all (%1)").arg(count));
+    decisionSubmit_->setEnabled(count > 0);
 }
 
 QVariantMap TeamPage::decisionAnswers() const {
@@ -135,22 +130,27 @@ void TeamPage::buildDecisions(const QJsonObject& team) {
         if (decision.value("state").toString() == "open") {
             open.append(decision);
             openDecisionIds_.append(id);
-        } else if (drafts.contains(id) || pendingDecisionAnswers_.contains(id)) {
+        } else if (!teams_->isAnswering(teamId_, id) &&
+                   (drafts.contains(id) || pendingDecisionAnswers_.contains(id))) {
             pendingDecisionAnswers_.insert(id, QString{});
         }
     }
     if (!decisionSaveTimer_->isActive())
         flushDecisionAnswers();
     const auto staged = decisionAnswers();
-    const auto submitKey = commandKey(QStringLiteral("decision-batch"));
-    // A written answer is kept only while its decision is open.
+    // A written answer is kept only while its decision is open, or its answer on its way.
     for (auto it = decisionDrafts_.begin(); it != decisionDrafts_.end();)
-        it = std::any_of(open.cbegin(), open.cend(),
-                         [&](const QJsonObject& decision) {
-                             return decision.value(QStringLiteral("id")).toString() == it.key();
-                         })
+        it = openDecisionIds_.contains(it.key()) || teams_->isAnswering(teamId_, it.key())
                  ? std::next(it)
                  : decisionDrafts_.erase(it);
+    if (teams_->answersWaitLong(teamId_)) {
+        auto* waiting = new Text(
+            tr("Still waiting for FaifoEngine. Your answers stay pending until it answers."),
+            column_);
+        waiting->setObjectName(QStringLiteral("teamDecisionStillWaiting"));
+        waiting->setTone(QStringLiteral("text-secondary"));
+        layout_->addWidget(waiting);
+    }
     // Absent when nothing waits.
     if (open.isEmpty())
         return;
@@ -215,7 +215,6 @@ void TeamPage::buildDecisions(const QJsonObject& team) {
             option->setAccessibleName(best ? tr("%1, recommended").arg(choice) : choice);
             group->addButton(option);
             option->setChecked(!writing && selected == choice);
-            teams_->commands()->bind(option, submitKey);
             connect(option, &QAbstractButton::clicked, this, [this, id, choice] {
                 const bool wasWriting = decisionDrafts_.remove(id) > 0;
                 stageDecisionAnswer(id, choice);
@@ -224,13 +223,12 @@ void TeamPage::buildDecisions(const QJsonObject& team) {
             });
             column->addWidget(option);
         }
-        const auto what = QStringLiteral("decision-batch");
-        auto* other = decisionOther(card, id, what);
+        auto* other = decisionOther(card, id);
         group->addButton(other);
         other->setChecked(writing);
         column->addWidget(other);
         if (writing)
-            column->addWidget(decisionDraft(card, id, what));
+            column->addWidget(decisionDraft(card, id));
 
         const QString skipEffect = task.isEmpty()
                                        ? tr("Clears this answer. The decision stays open.")
@@ -239,7 +237,6 @@ void TeamPage::buildDecisions(const QJsonObject& team) {
         skip->setObjectName(QStringLiteral("teamDecisionSkip"));
         skip->setAccessibleName(tr("Skip for now"));
         skip->setAccessibleDescription(skipEffect);
-        teams_->commands()->bind(skip, submitKey);
         connect(skip, &QAbstractButton::clicked, this, [this, id] {
             decisionDrafts_.remove(id);
             stageDecisionAnswer(id, {});
@@ -268,65 +265,47 @@ void TeamPage::buildDecisions(const QJsonObject& team) {
     auto* status = new Text({}, column_);
     status->setObjectName(QStringLiteral("teamDecisionError"));
     status->setTone(QStringLiteral("danger"));
-    status->hide();
+    status->setText(teams_->decisionRefusal(teamId_));
     layout_->addWidget(status);
-    teams_->commands()->bindStatus(status, submitKey);
-    if (!decisionRejections_.isEmpty()) {
-        status->setText(decisionRejections_);
-        status->show();
-    }
+    status->setVisible(!status->text().isEmpty());
     decisionSubmit_ = new faifo::Button({}, faifo::ButtonVariant::Primary, column_);
     decisionSubmit_->setObjectName(QStringLiteral("teamDecisionSubmitAll"));
     layout_->addWidget(decisionSubmit_, 0, Qt::AlignLeft);
-    teams_->commands()->bind(decisionSubmit_, submitKey, QStringLiteral("submit"));
     refreshDecisionSubmit();
-    connect(teams_->commands(), &TeamCommands::pendingChanged, decisionSubmit_,
-            [this, submitKey](const QString& key) {
-                if (key == submitKey)
-                    refreshDecisionSubmit();
-            });
-    connect(decisionSubmit_, &QAbstractButton::clicked, this, [this, submitKey] {
-        const auto answers = stagedDecisionAnswers();
-        if (answers.isEmpty())
-            return;
-        flushDecisionAnswers();
-        decisionRejections_.clear();
-        const auto key = decisionSettingsKey();
-        const QPointer<TeamPage> page(this);
-        teams_->commands()->send(
-            submitKey, QStringLiteral("submit"), QStringLiteral("team.decisions.answer_batch"),
-            {{"team_id", teamId_}, {"answers", answers}},
-            [key, page](const QJsonObject& result, const QString&) {
-                QSettings settings;
-                auto drafts = settings.value(key).toMap();
-                for (const auto& id : result.value("accepted").toArray())
-                    drafts.remove(id.toString());
-                if (drafts.isEmpty())
-                    settings.remove(key);
-                else
-                    settings.setValue(key, drafts);
-                if (!page)
-                    return;
-                page->refreshDecisionSubmit();
-                QStringList errors;
-                for (const auto& error : result.value("rejected").toArray())
-                    errors.append(error.toObject().value("error_message").toString());
-                page->decisionRejections_ = errors.join(QLatin1Char('\n'));
-                if (!errors.isEmpty())
-                    if (auto* label = page->findChild<QLabel*>("teamDecisionError")) {
-                        label->setText(page->decisionRejections_);
-                        label->show();
-                    }
-            });
-    });
+    connect(decisionSubmit_, &QAbstractButton::clicked, this, &TeamPage::submitDecisions);
 }
 
-faifo::Choice* TeamPage::decisionOther(QWidget* card, const QString& id, const QString& what) {
+// The cards go at once, before the daemon answers; a refused one comes back with its answer.
+void TeamPage::submitDecisions() {
+    const auto answers = stagedDecisionAnswers();
+    if (answers.isEmpty())
+        return;
+    flushDecisionAnswers();
+    // The cards are taken away on the next turn of the event loop: until then these are not sent
+    // again.
+    for (const auto& answer : answers)
+        openDecisionIds_.removeAll(
+            answer.toObject().value(QStringLiteral("decision_id")).toString());
+    refreshDecisionSubmit();
+    // The draft is kept until its answer is accepted, also once this page is closed.
+    teams_->answerDecisions(
+        teamId_, answers, [key = decisionSettingsKey()](const QJsonObject& result, const QString&) {
+            QSettings settings;
+            auto drafts = settings.value(key).toMap();
+            for (const auto& id : result.value(QStringLiteral("accepted")).toArray())
+                drafts.remove(id.toString());
+            if (drafts.isEmpty())
+                settings.remove(key);
+            else
+                settings.setValue(key, drafts);
+        });
+}
+
+faifo::Choice* TeamPage::decisionOther(QWidget* card, const QString& id) {
     auto* other = new faifo::Choice(tr("Other…"), tr("Opens a field for your own answer."),
                                     faifo::ToggleKind::Radio, card);
     other->setObjectName(QStringLiteral("teamDecisionOther"));
     other->setAccessibleName(tr("Other, write your own answer"));
-    teams_->commands()->bind(other, commandKey(what));
     connect(other, &QAbstractButton::clicked, this, [this, id] {
         if (decisionDrafts_.contains(id))
             return;
@@ -338,8 +317,7 @@ faifo::Choice* TeamPage::decisionOther(QWidget* card, const QString& id, const Q
     return other;
 }
 
-QWidget* TeamPage::decisionDraft(QWidget* card, const QString& id, const QString& what) {
-    const QString key = commandKey(what);
+QWidget* TeamPage::decisionDraft(QWidget* card, const QString& id) {
     auto* box = new QWidget(card);
     box->setObjectName(QStringLiteral("teamDecisionOtherBox"));
     auto* column = new QVBoxLayout(box);
@@ -384,12 +362,6 @@ QWidget* TeamPage::decisionDraft(QWidget* card, const QString& id, const QString
         decisionDrafts_[id].text = alive->text();
         stageDecisionAnswer(id, alive->text(), true);
     });
-    field->setEnabled(!teams_->commands()->isPending(key));
-    connect(teams_->commands(), &TeamCommands::pendingChanged, field,
-            [this, alive, key](const QString& changed) {
-                if (alive && changed == key)
-                    alive->setEnabled(!teams_->commands()->isPending(key));
-            });
     if (focusDraft_ == id) {
         focusDraft_.clear();
         draftFocus_ = field->editor();

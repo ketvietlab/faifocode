@@ -1,10 +1,13 @@
 #include "ToolLocations.h"
+#include "ProcessEnvironment.h"
 
 #include <QDir>
 #include <QFile>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QProcessEnvironment>
+#include <QScopeGuard>
+#include <QStandardPaths>
 #include <QTemporaryDir>
 #include <QTest>
 
@@ -200,12 +203,98 @@ class ToolLocationsTest final : public QObject {
     }
 #endif
 
+    // The Windows rules are judged the same on every host.
+    void aWindowsPathGainsTheInstallerFolders() {
+        QProcessEnvironment environment;
+        environment.insert(QStringLiteral("ProgramFiles"), QStringLiteral("C:\\Program Files"));
+        environment.insert(QStringLiteral("APPDATA"),
+                           QString::fromUtf8("C:\\Users\\Ki\u1ec1u\\AppData\\Roaming"));
+        environment.insert(QStringLiteral("LOCALAPPDATA"),
+                           QStringLiteral("C:\\Users\\k\\AppData\\Local\\"));
+        environment.insert(QStringLiteral("USERPROFILE"), QStringLiteral("C:/Users/k"));
+        const QString npm = QString::fromUtf8("C:\\Users\\Ki\u1ec1u\\AppData\\Roaming\\npm");
+        const QString local = QStringLiteral("C:\\Users\\k\\AppData\\Local\\");
+        const QStringList expected{
+            QStringLiteral("C:\\Program Files\\Git\\cmd"),
+            QStringLiteral("C:\\Program Files\\nodejs"),
+            npm,
+            QStringLiteral("C:\\Users\\k\\.local\\bin"),
+            local + QStringLiteral("cursor-agent"),
+            local + QStringLiteral("agy\\bin"),
+            local + QStringLiteral("Microsoft\\WinGet\\Links"),
+            local + QStringLiteral("Microsoft\\WinGet\\Packages\\"
+                                   "GitHub.Copilot_Microsoft.Winget.Source_8wekyb3d8bbwe")};
+        QCOMPARE(tools::windowsToolDirectories(environment), expected);
+
+        // Already there in another spelling: not added again, and the old value is untouched.
+        const QString before = QStringLiteral("C:\\Windows;\"c:\\program files\\NodeJS\\\";") +
+                               npm.toUpper() + QLatin1Char(';');
+        const QString after = tools::windowsPathWithToolDirectories(before, environment);
+        QVERIFY(after.startsWith(before));
+        const QStringList added = after.mid(before.size()).split(QLatin1Char(';'));
+        QStringList missing = expected;
+        missing.removeAt(2);
+        missing.removeAt(1);
+        QCOMPARE(added, missing);
+        QCOMPARE(tools::windowsPathWithToolDirectories(after, environment), after);
+    }
+
+    void unsetOrRelativeWindowsVariablesAddNothing() {
+        QProcessEnvironment environment;
+        environment.insert(QStringLiteral("APPDATA"), QString());
+        environment.insert(QStringLiteral("LOCALAPPDATA"), QStringLiteral("AppData\\Local"));
+        environment.insert(QStringLiteral("USERPROFILE"), QStringLiteral("."));
+        QVERIFY(tools::windowsToolDirectories(environment).isEmpty());
+        QCOMPARE(tools::windowsPathWithToolDirectories(QStringLiteral("C:\\Windows"), environment),
+                 QStringLiteral("C:\\Windows"));
+    }
+
+#if defined(Q_OS_WIN)
+    // A CLI installed after the process started is found: its folder is on PATH already.
+    void thisProcessFindsACliInstalledLater() {
+        QTemporaryDir profile;
+        const QString appData = profile.filePath(QString::fromUtf8("Ki\u1ec1u"));
+        const QString previousPath = qEnvironmentVariable("PATH");
+        const QString previousAppData = qEnvironmentVariable("APPDATA");
+        const auto restore = qScopeGuard([&] {
+            _wputenv_s(L"PATH", reinterpret_cast<const wchar_t*>(previousPath.utf16()));
+            _wputenv_s(L"APPDATA", reinterpret_cast<const wchar_t*>(previousAppData.utf16()));
+        });
+        _wputenv_s(L"APPDATA", reinterpret_cast<const wchar_t*>(appData.utf16()));
+        _wputenv_s(L"PATH", L"C:\\Windows\\System32");
+        tools::addToolDirectoriesToPath();
+        QVERIFY(!QDir(appData).exists());
+        // npm writes a shell script without an extension beside the shim Windows runs.
+        QVERIFY(
+            write(QDir(appData).filePath(QStringLiteral("npm/faifocode-later")), "#!/bin/sh\n"));
+        QVERIFY(write(QDir(appData).filePath(QStringLiteral("npm/faifocode-later.cmd")),
+                      "@echo off\r\n"));
+        const QString found = QStandardPaths::findExecutable(QStringLiteral("faifocode-later"));
+        QCOMPARE(QFileInfo(found).suffix().toLower(), QStringLiteral("cmd"));
+        QCOMPARE(QFileInfo(found).canonicalFilePath(),
+                 QFileInfo(QDir(appData).filePath(QStringLiteral("npm/faifocode-later.cmd")))
+                     .canonicalFilePath());
+    }
+#endif
+
     void findToolSearchesPathThenTheCommonDirectories() {
         QVERIFY(tools::findTool(QStringLiteral("faifocode-no-such-tool-for-test")).isEmpty());
 #if !defined(Q_OS_WIN)
         QVERIFY(tools::commonToolDirectories().contains(QStringLiteral("/usr/local/bin")));
         QVERIFY(!tools::findTool(QStringLiteral("sh")).isEmpty());
 #endif
+    }
+
+    void processEnvironmentIsReadAnew() {
+        const auto name = QStringLiteral("FAIFOCODE_TEST_PROCESS_ENVIRONMENT");
+        const auto cleanup = qScopeGuard([&] { qunsetenv(name.toLatin1()); });
+        qputenv(name.toLatin1(), "one");
+        QCOMPARE(tools::processEnvironment().value(name), QStringLiteral("one"));
+        qputenv(name.toLatin1(), "two");
+        QCOMPARE(tools::processEnvironment().value(name), QStringLiteral("two"));
+        qunsetenv(name.toLatin1());
+        QVERIFY(!tools::processEnvironment().contains(name));
+        QCOMPARE(tools::processEnvironment(), QProcessEnvironment::systemEnvironment());
     }
 };
 

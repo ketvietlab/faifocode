@@ -1,7 +1,8 @@
 #pragma once
 
+#include "FolderProcesses.h"
+
 #include <QString>
-#include <QStringList>
 
 #include <functional>
 
@@ -22,14 +23,6 @@ struct VerifiedMergedHead final {
 // A linked checkout and its Git registration must still name each other.
 [[nodiscard]] QString linkedWorktreeIdentity(const QString& worktree);
 
-// The working directories of the processes that could be using a worktree, read once. On Windows
-// it is empty: Windows itself refuses to remove a directory a process works in.
-struct ProcessFolders final {
-    bool readable{false};
-    QStringList folders; // canonical paths
-};
-[[nodiscard]] ProcessFolders processFolders();
-
 // What would be lost by removing the checkout at `worktree` (a canonical path): uncommitted,
 // untracked or, with IgnoredFiles::Keep, ignored files; files the index hides from change
 // detection; commits on no remote branch; one of `processes` working in it. The
@@ -37,13 +30,19 @@ struct ProcessFolders final {
 [[nodiscard]] QString linkedWorktreeRefusal(const QString& worktree, IgnoredFiles ignored,
                                             const ProcessFolders& processes);
 
+// The processes whose working directory is in the checkout, as "name (PID n)", up to three and how
+// many more; never their arguments. Empty when there are none, when they could not be read, and
+// always on Windows. Run off the UI or daemon event loop.
+[[nodiscard]] QString linkedWorktreeProcesses(const QString& worktree);
+
 // Whether a removal may discard what linkedWorktreeRefusal would keep: uncommitted, untracked
 // and ignored files and unpushed commits. Only the user's explicit choice discards them.
 enum class LocalChanges { Keep, Discard };
 
 // Refuses anything but an existing linked worktree registered in `repository`, then anything
 // linkedWorktreeRefusal refuses (unless `changes` is Discard), then a checkout whose identity is
-// not `expectedIdentity` (when given), then a process using it. Runs `git worktree remove`
+// not `expectedIdentity` (when given), then a process using it, then another folder or disk mounted
+// in it (discarding or not; not checked on Windows). Runs `git worktree remove`
 // (with --force when discarding) and `git worktree prune`; a prune failure is logged, because
 // the directory is already gone. Empty when the directory was removed. A main checkout is never
 // removed, discarding or not.

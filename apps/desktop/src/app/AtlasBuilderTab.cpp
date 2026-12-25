@@ -10,9 +10,11 @@
 #include "agent/AgentMessageModel.h"
 #include "agent/AgentWorkspaceView.h"
 #include "atlas/AtlasTab.h"
+#include "atlas/AtlasText.h"
 #include "ui/TypeScale.h"
 
 #include <QApplication>
+#include <QDir>
 #include <QDirIterator>
 #include <QEvent>
 #include <QFile>
@@ -75,6 +77,8 @@ QPixmap networkPixmap(const QColor& color) {
 
 quint64 bundleFingerprint(const QString& directory) {
     quint64 fingerprint = 1469598103934665603ULL;
+    if (directory.isEmpty())
+        return fingerprint;
     QDirIterator entries(directory, QDir::AllEntries | QDir::NoDotAndDotDot | QDir::NoSymLinks,
                          QDirIterator::Subdirectories);
     while (entries.hasNext()) {
@@ -125,9 +129,11 @@ AtlasBuilderTab::AtlasBuilderTab(AtlasIndex* index, const QString& workspaceRoot
     chrome_geometry::spacing(toolbarCopy, 1);
     auto* toolbarTitle = new QLabel(tr("Atlas Builder"), toolbar_);
     toolbarTitle->setObjectName(QStringLiteral("atlasBuilderToolbarTitle"));
+    toolbarTitle->setTextFormat(Qt::PlainText);
     toolbarCopy->addWidget(toolbarTitle);
     auto* toolbarSubtitle = new QLabel(tr("Interactive screens and connected flows"), toolbar_);
     toolbarSubtitle->setObjectName(QStringLiteral("atlasBuilderToolbarSubtitle"));
+    toolbarSubtitle->setTextFormat(Qt::PlainText);
     toolbarCopy->addWidget(toolbarSubtitle);
     connect(this, &AtlasBuilderTab::titleChanged, toolbarTitle, &QLabel::setText);
     subtitle_ = toolbarSubtitle;
@@ -160,11 +166,14 @@ AtlasBuilderTab::AtlasBuilderTab(AtlasIndex* index, const QString& workspaceRoot
             &AtlasBuilderTab::observeMessages);
     observeMessages();
 
+    initialAtlasesKnown_ = index_->isLoaded();
     for (const auto& descriptor : index_->atlases())
         initialAtlasPaths_.insert(descriptor.path);
 
     atlas_->setObjectName(QStringLiteral("atlasBuilderPreview"));
     atlas_->hide();
+    // The watch below sees a machine's copy change as it sees a local bundle change.
+    atlas_->setReloadsCopy(false);
 
     placeholder_->setObjectName(QStringLiteral("atlasBuilderPlaceholder"));
     auto* placeholderLayout = new QVBoxLayout(placeholder_);
@@ -288,7 +297,7 @@ AtlasBuilderTab::AtlasBuilderTab(AtlasIndex* index, const QString& workspaceRoot
     connect(&bundleVerification_, &QTimer::timeout, this, [this] {
         if (!built_ || atlasPath().isEmpty())
             return;
-        const auto fingerprint = bundleFingerprint(QFileInfo(atlasPath()).absolutePath());
+        const auto fingerprint = bundleFingerprint(atlas_->servedDirectory());
         if (fingerprint == bundleFingerprint_)
             return;
         bundleFingerprint_ = fingerprint;
@@ -298,10 +307,13 @@ AtlasBuilderTab::AtlasBuilderTab(AtlasIndex* index, const QString& workspaceRoot
 
 QString AtlasBuilderTab::atlasPath() const { return built_ ? atlas_->atlasPath() : QString{}; }
 
+QString AtlasBuilderTab::atlasId() const { return built_ ? atlas_->atlasId() : QString{}; }
+
 QVariantMap AtlasBuilderTab::promptContext() const {
     QVariantMap context{{QStringLiteral("atlasConversationId"), conversationId_}};
     if (built_) {
-        context.insert(QStringLiteral("atlasId"), atlas_->atlasId());
+        // The agent runs where the bundle is, so its path there names it.
+        context.insert(QStringLiteral("atlasId"), atlasPath());
         context.insert(QStringLiteral("atlasPath"), atlasPath());
     }
     if (!flowId_.isEmpty()) {
@@ -316,12 +328,24 @@ void AtlasBuilderTab::setConversationId(const QString& conversationId) {
     back_->setEnabled(!conversationId_.isEmpty());
 }
 
+bool AtlasBuilderTab::inWorkspace(const AtlasDescriptor& descriptor) const {
+    // A machine's paths are compared as text; this disk may have another folder there.
+    if (descriptor.onMachine() || index_->onMachine())
+        return descriptor.onMachine() && index_->onMachine() &&
+               QDir::cleanPath(descriptor.workspaceRoot) == QDir::cleanPath(workspaceRoot_);
+    return QFileInfo(descriptor.workspaceRoot).canonicalFilePath() ==
+           QFileInfo(workspaceRoot_).canonicalFilePath();
+}
+
 void AtlasBuilderTab::openExistingAtlas(const AtlasDescriptor& descriptor) {
-    if (descriptor.path.isEmpty() || QFileInfo(descriptor.workspaceRoot).canonicalFilePath() !=
-                                         QFileInfo(workspaceRoot_).canonicalFilePath())
-        return;
+    if (!descriptor.path.isEmpty() && inWorkspace(descriptor))
+        showAtlas(descriptor);
+}
+
+void AtlasBuilderTab::showAtlas(const AtlasDescriptor& descriptor) {
     built_ = true;
     placeholder_->hide();
+    // Size the native WebView before showing it; it must never cover chat.
     updateGeometry();
     atlas_->show();
     atlas_->openAtlas(descriptor);
@@ -393,23 +417,17 @@ void AtlasBuilderTab::changeEvent(QEvent* event) {
 void AtlasBuilderTab::detectCreatedAtlas() {
     if (built_)
         return;
+    if (!initialAtlasesKnown_) {
+        // The first list of a machine arrives after this tab was made.
+        initialAtlasesKnown_ = index_->isLoaded();
+        for (const auto& descriptor : index_->atlases())
+            initialAtlasPaths_.insert(descriptor.path);
+        return;
+    }
     for (const auto& descriptor : index_->atlases()) {
-        if (QFileInfo(descriptor.workspaceRoot).canonicalFilePath() !=
-                QFileInfo(workspaceRoot_).canonicalFilePath() ||
-            initialAtlasPaths_.contains(descriptor.path))
+        if (!inWorkspace(descriptor) || initialAtlasPaths_.contains(descriptor.path))
             continue;
-        built_ = true;
-        placeholder_->hide();
-        // Size the native WebView before showing it; it must never cover chat.
-        updateGeometry();
-        atlas_->show();
-        atlas_->openAtlas(descriptor);
-        watchBundle();
-        atlas_->setActive(active_);
-        updateGeometry();
-        chatFrame_->raise();
-        setPreviewValidated(true);
-        emit titleChanged(descriptor.title);
+        showAtlas(descriptor);
         emit atlasBuilt(descriptor);
         return;
     }
@@ -445,12 +463,16 @@ void AtlasBuilderTab::updateGeometry() {
 }
 
 void AtlasBuilderTab::watchBundle() {
-    const auto directory = QFileInfo(atlasPath()).absolutePath();
-    QSet<QString> desired{directory};
-    QDirIterator entries(directory, QDir::AllEntries | QDir::NoDotAndDotDot | QDir::NoSymLinks,
-                         QDirIterator::Subdirectories);
-    while (entries.hasNext())
-        desired.insert(entries.next());
+    const auto directory = atlas_->servedDirectory();
+    QSet<QString> desired;
+    // Empty without a folder for a machine's copy; Qt would read it as the working folder.
+    if (!directory.isEmpty()) {
+        desired.insert(directory);
+        QDirIterator entries(directory, QDir::AllEntries | QDir::NoDotAndDotDot | QDir::NoSymLinks,
+                             QDirIterator::Subdirectories);
+        while (entries.hasNext())
+            desired.insert(entries.next());
+    }
     const auto paths = bundleWatcher_.directories() + bundleWatcher_.files();
     const QSet<QString> current(paths.begin(), paths.end());
     const auto removed = current - desired;
@@ -468,7 +490,9 @@ void AtlasBuilderTab::watchBundle() {
 
 void AtlasBuilderTab::refreshPreview() {
     watchBundle(); // Also re-register files replaced by atomic saves/new directories.
-    QFile manifest(atlasPath());
+    if (atlas_->servedDirectory().isEmpty())
+        return;
+    QFile manifest(QDir(atlas_->servedDirectory()).filePath(QStringLiteral("atlas.json")));
     if (!manifest.open(QIODevice::ReadOnly))
         return;
     const auto config = QJsonDocument::fromJson(manifest.readAll()).object();
@@ -585,7 +609,7 @@ void AtlasBuilderTab::updateFlowContext() {
     const auto atlases = index_->atlases();
     const AtlasDescriptor* atlas = nullptr;
     for (const auto& entry : atlases)
-        if (built_ && entry.path == atlasPath())
+        if (built_ && entry.atlasId() == atlasId())
             atlas = &entry;
     const AtlasFlowDescriptor* flow = nullptr;
     if (atlas)
@@ -601,11 +625,12 @@ void AtlasBuilderTab::updateFlowContext() {
                                : tr("%1 · %2 screens").arg(flowTitle).arg(flow->screenCount));
     else if (atlas)
         subtitle_->setText(
-            tr("%1 flows · %2 screens").arg(atlas->flowCount).arg(atlas->screens.size()));
+            tr("%1 flows · %2 screens").arg(atlas->flowCount).arg(atlas->screenCount));
     else
         subtitle_->setText(tr("Interactive screens and connected flows"));
-    chat_->setComposerHint(flowId_.isEmpty() ? tr("Ask for a change to this Atlas…")
-                                             : tr("Ask for a change to %1…").arg(flowTitle));
+    chat_->setComposerHint(flowId_.isEmpty()
+                               ? tr("Ask for a change to this Atlas…")
+                               : literalText(tr("Ask for a change to %1…").arg(flowTitle)));
 }
 
 } // namespace faifocode

@@ -3,7 +3,12 @@
 // (agent_messaging::toolInstructions, teamInstructions).
 #include "agents/AgentInstructions.h"
 #include "runtime/SessionHost.h"
+#include "runtime/TeamGit.h"
 #include "teams/TeamCoordinator.h"
+
+#include <QDateTime>
+
+#include <algorithm>
 
 namespace faifocode::daemon {
 namespace {
@@ -14,7 +19,56 @@ bool scaledAtHighDetail(const int width, const int height) {
     return width > 2048 || height > 2048 || qint64((width + 31) / 32) * ((height + 31) / 32) > 2500;
 }
 
+QString ago(const QDateTime& time) {
+    const qint64 seconds = std::max<qint64>(0, time.secsTo(QDateTime::currentDateTimeUtc()));
+    if (seconds < 120)
+        return QStringLiteral("%1 seconds ago").arg(seconds);
+    return seconds < 120 * 60 ? QStringLiteral("%1 minutes ago").arg(seconds / 60)
+                              : QStringLiteral("%1 hours ago").arg(seconds / 3600);
+}
+
 } // namespace
+
+QString SessionHost::leaderCheckoutNote(const Session& session) const {
+    if (session.leaderCheckoutUnsynced.isEmpty()) {
+        // The turn did not wait for the remote, so it is told how old its integration is.
+        const auto* team = leaderIntegrationTeam(session.stored.id);
+        if (!team || !session.leaderCheckoutFollowsOrigin)
+            return {};
+        const auto fetched =
+            team_git::integrationFreshness(team->repository, team->integrationBranch).current;
+        // A fetch from before the user's message may miss the merge the message is about.
+        if (session.leaderTurnAsked.isValid() ? fetched >= session.leaderTurnAsked
+                                              : team_git::recentlyFetched(fetched))
+            return {};
+        return QStringLiteral(
+                   "FaifoCode: your checkout has origin/%1 as fetched %2. FaifoEngine fetches in "
+                   "the background, and newer commits reach your checkout before a later turn. If "
+                   "this turn depends on a newer merge, run git fetch and read origin/%1.")
+            .arg(team->integrationBranch, fetched.isValid()
+                                              ? ago(fetched)
+                                              : QStringLiteral("before FaifoEngine last started"));
+    }
+    if (session.leaderCheckoutUpdateWaits)
+        return QStringLiteral("FaifoCode: your checkout was not updated to the integration "
+                              "branch: %1 This turn runs on the commits it already has, and a "
+                              "later turn updates it.")
+            .arg(session.leaderCheckoutUnsynced);
+    if (const auto* team = teams_ ? teams_->teamOf(session.stored.id) : nullptr;
+        team && team->planningDocument)
+        return QStringLiteral(
+                   "FaifoCode: your checkout was not updated to the integration branch: %1 It is "
+                   "the team's copy of that branch and must stay clean. Plans go in a plan pull "
+                   "request while planning is open, and code changes go through tasks: remove "
+                   "such files from your checkout.")
+            .arg(session.leaderCheckoutUnsynced);
+    return QStringLiteral(
+               "FaifoCode: your checkout was not updated to the integration branch: %1 It is the "
+               "team's copy of that branch and must stay clean. Keep plans and notes in the team "
+               "plan (team_plan_write) and route code changes through tasks, then remove such "
+               "files from your checkout.")
+        .arg(session.leaderCheckoutUnsynced);
+}
 
 void SessionHost::appendTurnContext(Session& session, QJsonArray& input, const QString& directory,
                                     const bool worktreeMissing) const {

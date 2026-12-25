@@ -4,11 +4,13 @@ import os from "node:os";
 import path from "node:path";
 import { McpServer } from "@modelcontextprotocol/server";
 import { serveStdio } from "@modelcontextprotocol/server/stdio";
+import { removeStaleRuns } from "./browser-run.mjs";
 import { BrowserService } from "./browser-service.mjs";
 import { toApiError } from "./errors.mjs";
 import { SERVER_INSTRUCTIONS } from "./instructions.mjs";
 import { parseOriginList } from "./origin-policy.mjs";
 import { PARAMS } from "./protocol.mjs";
+import { shutdownWith } from "./shutdown.mjs";
 import * as z from "zod/v4";
 
 const maxImagePixels = Number(process.env.FAIFOCODE_BROWSER_MAX_IMAGE_PIXELS) || 4_000_000;
@@ -126,16 +128,12 @@ const handle = serveStdio(createServer, {
   onerror: (error) => process.stderr.write(`MCP transport error: ${error.message}\n`),
 });
 
-let closing = null;
-function close() {
-  closing ??= (async () => {
-    if (turnEndFile) fs.unwatchFile(turnEndFile);
-    await service.close();
-    await handle.close().catch(() => {});
-  })();
-  return closing;
-}
+const shutdown = shutdownWith(async () => {
+  if (turnEndFile) fs.unwatchFile(turnEndFile);
+  await service.close();
+  await handle.close().catch(() => {});
+});
+process.stdin.once("end", shutdown);
 
-process.once("SIGINT", async () => { await close(); process.exit(0); });
-process.once("SIGTERM", async () => { await close(); process.exit(0); });
-process.stdin.once("end", async () => { await close(); process.exit(0); });
+// What servers that were killed could not remove themselves.
+removeStaleRuns().catch((error) => process.stderr.write(`Leftover cleanup failed: ${error.message}\n`));

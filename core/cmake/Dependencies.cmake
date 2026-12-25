@@ -39,7 +39,7 @@ FetchContent_Declare(
 FetchContent_Declare(
     faifoqt
     GIT_REPOSITORY https://github.com/ketvietlab/faifo-qt.git
-    GIT_TAG 100c94e4aa361ebb2ae80a875ef80d6f9eca6b4e # FaifoQt: the bell icon (PR #81), whole hover cards (PR #82)
+    GIT_TAG 1129e6184f7280577070be04668a32d1332ef1e6 # FaifoQt: dialogs and toasts above native children on X11 (PR #83)
     # Unlike the source-only dependencies above, the kit builds its own targets. Keep them in this
     # build tree: the shared cache is used by every build and edition at once.
     BINARY_DIR "${CMAKE_BINARY_DIR}/_deps/faifoqt-build"
@@ -194,6 +194,7 @@ set_target_properties(faifocode_vterm PROPERTIES
 
 set(scintilla_qt_dir "${scintilla_SOURCE_DIR}/qt/ScintillaEditBase")
 
+# Two fixes to Scintilla's Qt platform layer, applied to a copy.
 # Scintilla's Qt port reports the viewport's position in its parent as the client rectangle,
 # while its painting and hit testing assume a client origin of 0 (as the Win32 port does). A
 # viewport moved down by setViewportMargins, as the editor breadcrumb does, then skips painting
@@ -211,6 +212,17 @@ if(scintilla_client_at EQUAL -1)
     message(FATAL_ERROR "Scintilla's Window::GetClientPosition changed; review the client-origin fix")
 endif()
 string(REPLACE "${scintilla_client_upstream}" "${scintilla_client_origin}" scintilla_platqt
+               "${scintilla_platqt}")
+# Its fonts also collapse every weight above 500 to Bold and the rest to Normal. Pass the weight
+# through, so bold code in a family that stops at Medium is drawn with its real Medium face and
+# not one Qt emboldens (ADR 0134).
+set(scintilla_weight_upstream "pfont->setBold(static_cast<int>(fp.weight) > 500);")
+set(scintilla_weight_passed "pfont->setWeight(static_cast<QFont::Weight>(fp.weight));")
+string(FIND "${scintilla_platqt}" "${scintilla_weight_upstream}" scintilla_weight_at)
+if(scintilla_weight_at EQUAL -1)
+    message(FATAL_ERROR "Scintilla's font weight mapping changed; review the weight fix")
+endif()
+string(REPLACE "${scintilla_weight_upstream}" "${scintilla_weight_passed}" scintilla_platqt
                "${scintilla_platqt}")
 set(scintilla_platqt_copy "${CMAKE_CURRENT_BINARY_DIR}/scintilla/PlatQt.cpp")
 if(EXISTS "${scintilla_platqt_copy}")

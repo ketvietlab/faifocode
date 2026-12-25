@@ -1,3 +1,4 @@
+#include "agents/UntrustedText.h"
 #include "runtime/SessionHost.h"
 
 #include "agents/AgentInstructions.h"
@@ -204,6 +205,7 @@ QString SessionHost::startAgentTurn(const QString& sessionId, const qint64 gener
     const auto it = sessions_.constFind(sessionId);
     if (it == sessions_.cend() || it->stored.generation != generation)
         return QStringLiteral("The conversation no longer exists.");
+    const QString worktree = it->stored.worktreePath;
     const QJsonObject result =
         startTurn(internalRequest(
                       QStringLiteral("session.start_turn"), sessionId, generation,
@@ -211,8 +213,13 @@ QString SessionHost::startAgentTurn(const QString& sessionId, const qint64 gener
                        {QStringLiteral("display_text"), displayText(origin)},
                        {QStringLiteral("expected_context_revision"), it->stored.contextRevision}}),
                   true, origin);
-    if (errorCode)
+    if (errorCode) {
         *errorCode = result.value(QStringLiteral("error_code")).toString();
+        // Only the removal of its worktree refuses a turn this way before anything is
+        // journaled, and it ends by itself: the caller keeps what it had to say.
+        if (*errorCode == "repository_busy" && workspaceWorktreeRemovalPending(worktree))
+            *errorCode = QStringLiteral("worktree_being_removed");
+    }
     return result.value(QStringLiteral("ok")).toBool()
                ? QString{}
                : result.value(QStringLiteral("error_message")).toString();
@@ -230,7 +237,8 @@ QString SessionHost::startReviewerConversation(const Session& working, const QSt
             "turn it finishes, you will receive that turn's changes to review. Reviews "
             "are read-only: you cannot edit files, run commands that change anything, "
             "push, merge or approve. Reply \"Ready.\" now.")
-            .arg(number, working.stored.title, working.stored.worktreePath);
+            .arg(number, untrusted::quotedLabel(working.stored.title),
+                 untrusted::escapedPath(working.stored.worktreePath));
     const QJsonObject result =
         startTurn(internalRequest(
                       QStringLiteral("session.start_turn"), {}, -1,
@@ -287,8 +295,7 @@ std::optional<agent_tools::Launch> SessionHost::agentLaunch(const QString& sessi
     if (agentSocket_.isEmpty() || agentExecutable_.isEmpty())
         return std::nullopt;
     const auto current = sessions_.constFind(sessionId);
-    if (current == sessions_.cend() || current->stored.generation != generation ||
-        current->verifiedCleanupChild)
+    if (current == sessions_.cend() || current->stored.generation != generation)
         return std::nullopt;
     const auto bootstrap = current->mutationOrigin.bootstrap();
     return agent_tools::Launch{agentExecutable_, agentSocket_,

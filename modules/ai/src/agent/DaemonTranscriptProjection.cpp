@@ -112,6 +112,8 @@ QString agentErrorTitle() { return QStringLiteral("The provider stopped with an 
 
 QString approvalToolLabel(const QJsonObject& details) {
     const QString type = details.value("request_type").toString();
+    if (details.value("background_task").toBool())
+        return QStringLiteral("Background task");
     if (type == "command")
         return QStringLiteral("Command");
     if (type == "file_change")

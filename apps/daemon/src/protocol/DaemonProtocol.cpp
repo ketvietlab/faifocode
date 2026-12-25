@@ -127,6 +127,8 @@ QJsonArray features(const int minor) {
             QStringLiteral("fs.parts/1"),
             // fs.watch and fs.unwatch, with the fs.changed and fs.watch.state notices.
             QStringLiteral("fs.watch/1"),
+            // fs.find_bundles, fs.list_bundle and fs.read_bundle for that window's Atlas.
+            QStringLiteral("fs.bundles/1"),
             // git.branches and git.worktree.add; git.discard and the revisions it checks.
             QStringLiteral("git.worktrees/1"), QStringLiteral("git.discard/1"),
             // search.start, search.next and search.cancel for that window's Search and Quick Open.

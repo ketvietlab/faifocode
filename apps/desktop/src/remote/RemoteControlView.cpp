@@ -300,13 +300,14 @@ QWidget[remoteRole="modalBody"] { background:@panel@; }
 QLabel[remoteRole="modalTitle"] { color:@text@; font-size:{{title}}px; font-weight:600; }
 QLabel[remoteRole="modalBodyText"] { color:@text@; font-size:{{reading}}px; line-height:1.5; }
 QLabel[remoteRole="pairSteps"] { color:@secondary@; font-size:{{reading}}px; line-height:2; }
-QLabel[remoteRole="pairFacts"] { padding:14px; border:1px solid @border@; border-radius:7px;
+QLabel[remoteRole="pairFacts"] { margin-top:18px; padding:14px; border:1px solid @border@; border-radius:7px;
  background:@raised@; color:@secondary@; font-size:{{reading}}px; }
 QFrame[remoteRole="notice"] { border:1px solid @accentBorder@; border-left:3px solid @accent@; border-radius:5px; background:@accentSubtle@; }
 QFrame[remoteRole="notice"][remoteTone="warning"] { border-color:@warningBorder@; border-left-color:@warning@; background:@warningBg@; }
 QLabel[remoteRole="noticeTitle"] { color:@text@; font-size:{{body}}px; font-weight:700; }
 QLabel[remoteRole="noticeText"] { color:@secondary@; font-size:{{body}}px; }
 QLabel[remoteRole="noticeText"][remoteFailure="true"] { color:@danger@; }
+QLabel#remotePairingNotice { margin-top:14px; }
 QLabel#remoteNotice, QLabel#remoteWelcomeNotice { min-height:36px; padding:0 12px; border:1px solid @accentBorder@;
  border-left:3px solid @accent@; border-radius:5px; background:@accentSubtle@; }
 QLabel[remoteRole="fieldLabel"] { color:@secondary@; font-size:{{body}}px; font-weight:500; }
@@ -783,8 +784,8 @@ QWidget* RemoteControlView::createControlPage() {
     chrome_geometry::addSpacing(scanLayout, 11);
     scanLayout->addWidget(pairingTimer_);
     pairingSteps_ = label(QStringLiteral("1.  Scan this code.\n"
-                                         "2.  Compare the confirmation codes.\n"
-                                         "3.  Approve this device on your %1.")
+                                         "2.  Keep FaifoCode open on your phone.\n"
+                                         "3.  This %1 connects it by itself.")
                               .arg(faifocode::remote::machineNoun()),
                           "pairSteps");
     pairingSteps_->setObjectName(QStringLiteral("remotePairingSteps"));
@@ -1363,7 +1364,8 @@ void RemoteControlView::refreshPairing() {
                   [this, pairingEpoch, ticketId](const QJsonObject& result, const QString& error) {
                       if (pairingEpoch == pairingEpoch_ && ticketId == ticketId_ && error.isEmpty())
                           showPairing(result.value(QStringLiteral("ticket")).toObject(),
-                                      result.value(QStringLiteral("confirmation_code")).toString());
+                                      result.value(QStringLiteral("confirmation_code")).toString(),
+                                      result.value(QStringLiteral("approval_error")).toString());
                   });
 }
 
@@ -1388,7 +1390,8 @@ QString pairingExpiryText(const QJsonValue& expiresAt) {
 
 } // namespace
 
-void RemoteControlView::showPairing(const QJsonObject& ticket, const QString& confirmationCode) {
+void RemoteControlView::showPairing(const QJsonObject& ticket, const QString& confirmationCode,
+                                    const QString& approvalError) {
     const QJsonObject device = ticket.value(QStringLiteral("claimedDevice")).toObject();
     QString state = ticket.value(QStringLiteral("status")).toString();
     // The daemon approves a claim by itself once its keys reproduce its digest (ADR "Pairing
@@ -1433,6 +1436,16 @@ void RemoteControlView::showPairing(const QJsonObject& ticket, const QString& co
         pairingCancelButton_->setText(QStringLiteral("Cancel"));
         pairingCancelButton_->setProperty("pairAction", QStringLiteral("close"));
         approveButton_->setProperty("pairAction", QString{});
+        // The daemon keeps trying until the code expires, so a passing failure clears itself.
+        if (!approvalError.isEmpty()) {
+            pairingState_->setText(QStringLiteral("Your phone is not connected yet."));
+            pairingHelp_->setText(QStringLiteral("FaifoCode keeps trying until the code expires."));
+            pairingNotice_->setText(QStringLiteral("This %1 could not approve the phone: %2")
+                                        .arg(faifocode::remote::machineNoun(), approvalError));
+            pairingNotice_->show();
+            approveButton_->setText(QStringLiteral("Generate new code"));
+            approveButton_->setProperty("pairAction", QStringLiteral("retry"));
+        }
     } else if (state == QStringLiteral("approved")) {
         pairingDialogTitle_->setText(QStringLiteral("Device connected"));
         pairingState_->setText(QStringLiteral("Your phone is ready"));

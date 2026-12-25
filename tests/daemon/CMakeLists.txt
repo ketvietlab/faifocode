@@ -57,6 +57,7 @@ set(FAIFOCODE_WINDOWS_SCRIPT_FIXTURE_TESTS
     faifocode_team_merge_tests
     faifocode_team_done_tests
     faifocode_team_storage_tests
+    faifocode_worktree_removal_host_tests
     faifocode_work_report_tests
     faifocode_awaiting_reply_tests
     faifocode_turn_review_tests
@@ -64,6 +65,7 @@ set(FAIFOCODE_WINDOWS_SCRIPT_FIXTURE_TESTS
     faifocode_daemon_schedule_host_tests
     faifocode_claude_credentials_tests
     faifocode_daemon_upgrade_tests
+    faifocode_daemon_store_update_hold_tests
     faifocode_async_question_lifetime_tests
     faifocode_session_host_reply_lifetime_tests
     faifocode_relay_attachment_host_tests
@@ -75,6 +77,8 @@ set(FAIFOCODE_WINDOWS_SCRIPT_FIXTURE_TESTS
     faifocode_managed_task_continue_tests
     faifocode_managed_task_fork_tests
     faifocode_managed_task_ipc_tests
+    faifocode_approval_question_tests
+    faifocode_codex_approvals_tests
     faifocode_managed_task_origin_host_tests
     faifocode_managed_task_remote_host_tests
     faifocode_managed_task_remote_jobs_tests
@@ -180,6 +184,8 @@ faifocode_add_daemon_test(faifocode_owner_workspace_files_tests OwnerWorkspaceFi
 target_include_directories(faifocode_owner_workspace_files_tests PRIVATE "${PROJECT_SOURCE_DIR}/core/tests")
 faifocode_add_daemon_test(faifocode_owner_workspace_watch_tests OwnerWorkspaceWatchTest.cpp)
 target_include_directories(faifocode_owner_workspace_watch_tests PRIVATE "${PROJECT_SOURCE_DIR}/core/tests")
+faifocode_add_daemon_test(faifocode_owner_atlas_bundles_tests OwnerAtlasBundlesTest.cpp)
+target_include_directories(faifocode_owner_atlas_bundles_tests PRIVATE "${PROJECT_SOURCE_DIR}/core/tests")
 faifocode_add_daemon_test(faifocode_owner_workspace_search_tests OwnerWorkspaceSearchTest.cpp)
 target_include_directories(faifocode_owner_workspace_search_tests PRIVATE "${PROJECT_SOURCE_DIR}/core/tests")
 faifocode_add_daemon_test(faifocode_owner_git_actions_tests OwnerGitActionsTest.cpp)
@@ -296,6 +302,12 @@ faifocode_add_daemon_test(faifocode_daemon_cloud_privacy_tests cloud-privacy/Clo
 target_sources(faifocode_daemon_cloud_privacy_tests PRIVATE cloud-privacy/MemoryCredentials.cpp)
 faifocode_add_daemon_test(faifocode_heartbeat_worktree_catalog_tests cloud-privacy/HeartbeatWorktreeCatalogTest.cpp)
 target_sources(faifocode_heartbeat_worktree_catalog_tests PRIVATE cloud-privacy/MemoryCredentials.cpp)
+faifocode_add_daemon_test(faifocode_worktree_catalog_upload_tests cloud-privacy/WorktreeCatalogUploadTest.cpp)
+target_sources(faifocode_worktree_catalog_upload_tests PRIVATE
+    WorktreeCatalogReader.h cloud-privacy/MemoryCredentials.cpp)
+faifocode_add_daemon_test(faifocode_worktree_catalog_key_tests cloud-privacy/WorktreeCatalogKeyTest.cpp)
+target_sources(faifocode_worktree_catalog_key_tests PRIVATE
+    WorktreeCatalogReader.h cloud-privacy/MemoryCredentials.cpp)
 faifocode_add_daemon_test(faifocode_daemon_stalled_transport_tests cloud-privacy/StalledTransportTest.cpp)
 target_sources(faifocode_daemon_stalled_transport_tests PRIVATE cloud-privacy/MemoryCredentials.cpp)
 faifocode_add_daemon_test(faifocode_daemon_forward_only_upload_tests cloud-privacy/ForwardOnlyUploadTest.cpp)
@@ -410,6 +422,9 @@ if(APPLE OR WIN32 OR CMAKE_SYSTEM_NAME STREQUAL "Linux")
     faifocode_add_daemon_test(faifocode_managed_task_continue_tests ManagedTaskContinueTest.cpp)
     faifocode_add_daemon_test(faifocode_managed_task_fork_tests ManagedTaskForkTest.cpp)
     faifocode_add_daemon_test(faifocode_managed_task_ipc_tests ManagedTaskIpcTest.cpp)
+    faifocode_add_daemon_test(faifocode_approval_question_tests ApprovalQuestionTest.cpp)
+    faifocode_add_daemon_test(faifocode_codex_approvals_tests CodexApprovalsTest.cpp)
+    add_dependencies(faifocode_approval_question_tests faifocode_job_executor)
     faifocode_add_daemon_test(faifocode_managed_task_origin_host_tests ManagedTaskOriginHostTest.cpp)
     add_dependencies(faifocode_managed_task_host_tests faifocode_job_executor)
     add_dependencies(faifocode_managed_task_ipc_tests faifocode_job_executor faifoengine)
@@ -495,6 +510,7 @@ target_link_libraries(faifocode_tool_locations_tests PRIVATE Qt6::Test faifocode
 add_test(NAME faifocode_tool_locations_tests COMMAND faifocode_tool_locations_tests)
 faifocode_add_daemon_test(faifocode_computer_provider_integration_tests ComputerProviderIntegrationTest.cpp)
 faifocode_add_daemon_test(faifocode_provider_handoff_tests ProviderHandoffTest.cpp)
+faifocode_add_daemon_test(faifocode_untrusted_text_tests UntrustedTextTest.cpp)
 faifocode_add_daemon_test(faifocode_daemon_copilot_adapter_tests CopilotAdapterTest.cpp)
 faifocode_add_daemon_test(faifocode_daemon_antigravity_adapter_tests AntigravityAdapterTest.cpp)
 faifocode_add_daemon_test(faifocode_daemon_copilot_tools_tests CopilotToolsTest.cpp)
@@ -517,6 +533,7 @@ target_compile_definitions(faifocode_copilot_bounded_refresh_tests PRIVATE
     FAIFOCODE_CODEX_LIVE_FIXTURE="${CMAKE_CURRENT_SOURCE_DIR}/../providers/codex/adapter-live-fixture.py"
     FAIFOCODE_ACP_LIVE_FIXTURE="${CMAKE_CURRENT_SOURCE_DIR}/../providers/cursor/adapter-bounded-fixture.py")
 faifocode_add_daemon_test(faifocode_daemon_cursor_adapter_tests CursorAdapterTest.cpp)
+faifocode_add_daemon_test(faifocode_cursor_grok_tests CursorGrokTest.cpp)
 faifocode_add_daemon_test(faifocode_cursor_catalog_bounds_tests CursorCatalogBoundsTest.cpp)
 faifocode_add_daemon_test(faifocode_daemon_session_fork_tests SessionForkTest.cpp)
 faifocode_add_daemon_test(faifocode_agent_messaging_tests AgentMessagingTest.cpp)
@@ -533,6 +550,7 @@ faifocode_add_daemon_test(faifocode_team_severities_tests TeamSeveritiesTest.cpp
 faifocode_add_daemon_test(faifocode_team_finding_routing_tests TeamFindingRoutingTest.cpp)
 faifocode_add_daemon_test(faifocode_team_protocol_tests TeamProtocolTest.cpp)
 faifocode_add_daemon_test(faifocode_team_leader_checkout_tests TeamLeaderCheckoutTest.cpp)
+add_dependencies(faifocode_team_leader_checkout_tests faifocode_job_executor)
 # T-2: team.provider.set through the provider handoff, against the fake providers.
 faifocode_add_daemon_test(faifocode_team_provider_switch_tests TeamProviderSwitchTest.cpp)
 faifocode_add_daemon_test(faifocode_team_task_tests TeamTaskTest.cpp)
@@ -547,6 +565,11 @@ faifocode_add_daemon_test(faifocode_team_schedule_start_tests TeamScheduleStartT
 faifocode_add_daemon_test(faifocode_team_title_tests TeamTitleTest.cpp)
 faifocode_add_daemon_test(faifocode_team_reply_tests TeamReplyTest.cpp)
 faifocode_add_daemon_test(faifocode_team_stall_tests TeamStallTest.cpp)
+faifocode_add_daemon_test(faifocode_team_workplaces_tests TeamWorkplacesTest.cpp)
+# ADR 0140: a task's own folders, and what goes or stays after its merge.
+faifocode_add_daemon_test(faifocode_task_place_tests TaskPlaceTest.cpp)
+faifocode_add_daemon_test(faifocode_team_task_places_tests TeamTaskPlacesTest.cpp)
+faifocode_add_daemon_test(faifocode_team_task_places_host_tests TeamTaskPlacesHostTest.cpp)
 faifocode_add_daemon_test(faifocode_team_wait_tests TeamWaitTest.cpp)
 faifocode_add_daemon_test(faifocode_team_digest_actor_tests TeamDigestActorTest.cpp)
 # ADR 2026-12-21: the host's share of a leader's context, part by part.
@@ -581,11 +604,18 @@ target_compile_definitions(faifocode_team_acceptance_record_tests PRIVATE
     FAIFOCODE_TEAM_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/fixtures")
 # ADR 0118: done by a merged pull request or by the leader.
 faifocode_add_daemon_test(faifocode_team_done_tests TeamDoneTest.cpp)
+faifocode_add_daemon_test(faifocode_team_pull_request_origins_tests TeamPullRequestOriginsTest.cpp)
 # Planning by the leader's pull request; its merge ends planning.
 faifocode_add_daemon_test(faifocode_team_planning_pull_request_tests TeamPlanningPullRequestTest.cpp)
 # ADR 0114 §10: the disk warning and the removal of a done task's worktree.
 faifocode_add_daemon_test(faifocode_team_storage_tests TeamStorageTest.cpp)
 target_include_directories(faifocode_team_storage_tests PRIVATE "${PROJECT_SOURCE_DIR}/core/tests")
+# ADR 0140: the removal of a worktree against live provider processes and jobs.
+faifocode_add_daemon_test(faifocode_worktree_removal_host_tests WorktreeRemovalHostTest.cpp)
+add_dependencies(faifocode_worktree_removal_host_tests faifocode_job_executor)
+if(TARGET faifocode_task_command_fixture)
+    add_dependencies(faifocode_worktree_removal_host_tests faifocode_task_command_fixture)
+endif()
 # T-90 (ADR 0123): the team's repository changes; a task works in a repository of its own.
 faifocode_add_daemon_test(faifocode_team_repository_tests TeamRepositoryTest.cpp)
 faifocode_add_daemon_test(faifocode_team_branch_name_tests TeamBranchNameTest.cpp)
@@ -636,6 +666,16 @@ qt_add_executable(faifocode_control_crypto_parity_tests ControlCryptoParityTest.
 faifocode_enable_warnings(faifocode_control_crypto_parity_tests)
 target_link_libraries(faifocode_control_crypto_parity_tests PRIVATE Qt6::Test faifocode_control_crypto)
 add_test(NAME faifocode_control_crypto_parity_tests COMMAND faifocode_control_crypto_parity_tests)
+# Reads the vectors that every client of the sealed worktree catalogue shares, and writes them.
+qt_add_executable(faifocode_worktree_catalog_fixture_tests WorktreeCatalogFixtureTest.cpp
+    WorktreeCatalogReader.h cloud-privacy/MemoryCredentials.cpp)
+faifocode_enable_warnings(faifocode_worktree_catalog_fixture_tests)
+target_compile_definitions(faifocode_worktree_catalog_fixture_tests PRIVATE
+    FAIFOCODE_WORKTREE_CATALOG_FIXTURE="${PROJECT_SOURCE_DIR}/tests/fixtures/worktree-catalog/v1.json")
+target_link_libraries(faifocode_worktree_catalog_fixture_tests PRIVATE
+    Qt6::Test faifocode_control_crypto)
+add_test(NAME faifocode_worktree_catalog_fixture_tests
+    COMMAND faifocode_worktree_catalog_fixture_tests)
 include(credential-store/NativeTests.cmake)
 faifocode_add_daemon_test(faifocode_daemon_path_id_cache_tests PathIdCacheTest.cpp)
 faifocode_add_daemon_test(faifocode_daemon_worktree_revision_cache_tests WorktreeRevisionCacheTest.cpp)
@@ -682,9 +722,18 @@ target_include_directories(faifocode_daemon_detail_compactor_tests PRIVATE
 faifocode_add_daemon_test(faifocode_claude_account_usage_tests ClaudeAccountUsageTest.cpp)
 faifocode_add_daemon_test(faifocode_claude_credentials_tests ClaudeCredentialsTest.cpp)
 target_link_libraries(faifocode_claude_credentials_tests PRIVATE faifocode_remote)
+faifocode_add_daemon_test(faifocode_claude_key_privacy_tests ClaudeKeyPrivacyTest.cpp)
+target_sources(faifocode_claude_key_privacy_tests PRIVATE cloud-privacy/MemoryCredentials.cpp)
+target_link_libraries(faifocode_claude_key_privacy_tests PRIVATE faifocode_remote)
+target_compile_definitions(faifocode_claude_key_privacy_tests PRIVATE
+    FAIFOCODE_SIDECAR_SOURCE="${PROJECT_SOURCE_DIR}/apps/daemon/providers/claude-sidecar")
 faifocode_add_daemon_test(faifocode_daemon_relay_wakeups_tests RelayWakeupsTest.cpp)
 faifocode_add_daemon_test(faifocode_daemon_browser_sign_in_tests BrowserSignInTest.cpp)
 faifocode_add_daemon_test(faifocode_daemon_upgrade_tests DaemonUpgradeTest.cpp)
+faifocode_add_daemon_test(faifocode_daemon_store_update_hold_tests StoreUpdateHoldTest.cpp)
+faifocode_add_daemon_test(faifocode_daemon_store_update_idle_tests StoreUpdateIdleTest.cpp)
+target_include_directories(faifocode_daemon_store_update_idle_tests
+    PRIVATE "${PROJECT_SOURCE_DIR}/tests")
 
 if(FAIFOCODE_BUILD_DESKTOP)
 faifocode_add_daemon_test(faifocode_desktop_activity_groups_tests DesktopActivityGroupsTest.cpp)

@@ -41,6 +41,12 @@ void SidebarFilterField::focusFilter() {
     field_->setFocus(Qt::ShortcutFocusReason);
     field_->selectAll();
 }
+bool SidebarFilterField::clearFilter() {
+    if (field_->text().isEmpty())
+        return false;
+    field_->clear();
+    return true;
+}
 void SidebarFilterField::refresh() {
     field_->setGeometry(rect());
     const auto& appearance = faifo::Appearance::instance();

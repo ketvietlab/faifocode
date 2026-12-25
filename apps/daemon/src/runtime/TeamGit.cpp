@@ -1,6 +1,7 @@
 // ADR 0114: the questions a team asks git. Nothing here reads the session runtime.
 #include "runtime/TeamGit.h"
 
+#include "ProcessEnvironment.h"
 #include "runtime/WorktreeAddition.h"
 #include "teams/TeamBranchNames.h"
 #include "teams/TeamCompletionPolicy.h"
@@ -18,12 +19,22 @@ namespace faifocode::daemon::team_git {
 namespace {
 
 QProcessEnvironment gitEnvironment() {
-    auto environment = QProcessEnvironment::systemEnvironment();
+    auto environment = tool_locations::processEnvironment();
     for (const auto& key : environment.keys())
         if (key.startsWith(QStringLiteral("GIT_"), Qt::CaseInsensitive))
             environment.remove(key);
     environment.insert(QStringLiteral("GIT_TERMINAL_PROMPT"), QStringLiteral("0"));
     return environment;
+}
+
+// Whether the command changes the repository's refs, configuration, worktrees or a checkout.
+bool writes(const QStringList& arguments) {
+    const QString command = arguments.value(0);
+    const QString action = arguments.value(1);
+    return command == QStringLiteral("merge") || command == QStringLiteral("reset") ||
+           (command == QStringLiteral("branch") && action != QStringLiteral("--show-current")) ||
+           (command == QStringLiteral("config") && action == QStringLiteral("--local")) ||
+           (command == QStringLiteral("worktree") && action != QStringLiteral("list"));
 }
 
 } // namespace
@@ -32,6 +43,9 @@ std::optional<QString> output(const QString& directory, const QStringList& argum
     if (directory.isEmpty())
         return std::nullopt;
     // Before git starts, so its time limit does not include the wait.
+    std::optional<RepositoryWrite> write;
+    if (writes(arguments))
+        write.emplace(directory);
     std::optional<WorktreeAddition> addition;
     if (arguments.startsWith(QStringLiteral("worktree")) &&
         arguments.value(1) == QStringLiteral("add"))
@@ -100,9 +114,22 @@ QString remoteIntegration(const teams::Team& team) {
     return QStringLiteral("refs/remotes/origin/%1").arg(team.integrationBranch);
 }
 
-} // namespace
+// When each repository's integration branch was last fetched, by anything in this daemon.
+struct FetchTimes final {
+    QMutex mutex;
+    QHash<QString, IntegrationFreshness> byBranch;
+};
 
-IntegrationFetch fetchIntegration(const teams::Team& team) {
+FetchTimes& fetchTimes() {
+    static FetchTimes times;
+    return times;
+}
+
+QString fetchKey(const QString& repository, const QString& branch) {
+    return repository + u'\n' + branch;
+}
+
+IntegrationFetch runFetch(const teams::Team& team) {
     if (team.integrationBranch.isEmpty())
         return IntegrationFetch::noOrigin;
     const auto remotes = output(team.repository, {"remote"});
@@ -112,7 +139,7 @@ IntegrationFetch fetchIntegration(const teams::Team& team) {
         return IntegrationFetch::noOrigin;
     QProcess process;
     process.setWorkingDirectory(team.repository);
-    QProcessEnvironment environment = QProcessEnvironment::systemEnvironment();
+    QProcessEnvironment environment = tool_locations::processEnvironment();
     environment.insert(QStringLiteral("GIT_TERMINAL_PROMPT"), QStringLiteral("0"));
     // An ssh remote asks for no passphrase and no host key: it fails at once instead.
     // GIT_SSH_COMMAND outranks the repository's core.sshCommand, so the command the user
@@ -130,6 +157,7 @@ IntegrationFetch fetchIntegration(const teams::Team& team) {
                                    QStringLiteral(" -o BatchMode=yes"));
     }
     process.setProcessEnvironment(environment);
+    const RepositoryWrite write(team.repository);
     process.start(
         QStringLiteral("git"),
         {QStringLiteral("fetch"), QStringLiteral("--quiet"), QStringLiteral("--no-tags"),
@@ -143,6 +171,34 @@ IntegrationFetch fetchIntegration(const teams::Team& team) {
     return process.exitStatus() == QProcess::NormalExit && process.exitCode() == 0
                ? IntegrationFetch::fetched
                : IntegrationFetch::failed;
+}
+
+} // namespace
+
+IntegrationFetch fetchIntegration(const teams::Team& team) {
+    const auto started = QDateTime::currentDateTimeUtc();
+    const auto result = runFetch(team);
+    auto& times = fetchTimes();
+    const QMutexLocker lock(&times.mutex);
+    auto& freshness = times.byBranch[fetchKey(team.repository, team.integrationBranch)];
+    freshness.begun = started;
+    freshness.attempted = QDateTime::currentDateTimeUtc();
+    freshness.failed = result == IntegrationFetch::failed;
+    // What origin gains while git runs may be missing: the fetch vouches for its start.
+    if (!freshness.failed)
+        freshness.current = started;
+    return result;
+}
+
+bool recentlyFetched(const QDateTime& time) {
+    const qint64 age = time.isValid() ? time.msecsTo(QDateTime::currentDateTimeUtc()) : -1;
+    return age >= 0 && age <= preparationLastsMs;
+}
+
+IntegrationFreshness integrationFreshness(const QString& repository, const QString& branch) {
+    auto& times = fetchTimes();
+    const QMutexLocker lock(&times.mutex);
+    return times.byBranch.value(fetchKey(repository, branch));
 }
 
 namespace {
@@ -388,7 +444,7 @@ std::optional<QString> completionOrigin(const QString& repository) {
     if (repository.isEmpty())
         return QString{};
     QProcess process;
-    auto environment = QProcessEnvironment::systemEnvironment();
+    auto environment = tool_locations::processEnvironment();
     environment.insert(QStringLiteral("GIT_TERMINAL_PROMPT"), QStringLiteral("0"));
     process.setProcessEnvironment(environment);
     process.start(QStringLiteral("git"),

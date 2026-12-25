@@ -58,8 +58,8 @@ inline bool isInjectedBrowserToolApproval(const QJsonObject& params,
            launchedWithBrowserTools(launchArguments);
 }
 
-// Metadata for the approval card. Tool arguments are not copied: `message` is Codex's own
-// summary ("Allow <server> to run tool ...?").
+// Metadata for the approval card. `message` is Codex's own summary ("Allow <server> to run tool
+// ...?"); the tool's input is added by the daemon (runtime/CodexApprovals.h).
 inline QJsonObject mcpToolApprovalDetails(const QJsonObject& params) {
     const QJsonObject meta = params.value(QStringLiteral("_meta")).toObject();
     const QString server = params.value(QStringLiteral("serverName")).toString();

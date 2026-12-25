@@ -13,6 +13,10 @@ namespace faifocode {
 struct ColorScheme;
 class ThemeSchemeController;
 
+// A Két DS colour token as opaque #RRGGBB, composited over the panel when translucent.
+// An installed theme's override of the token is included.
+[[nodiscard]] QString kitColor(const char* token, bool dark);
+
 struct ThemePalette final {
     bool operator==(const ThemePalette&) const = default;
     bool dark{false};

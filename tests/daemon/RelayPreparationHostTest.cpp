@@ -46,17 +46,25 @@ class RelayPreparationHostTest final : public QObject {
         QTest::addColumn<int>("keyStatus");
         QTest::addColumn<bool>("creatorAvailable");
         QTest::addColumn<bool>("cancel");
-        QTest::newRow("ready") << 202 << 202 << true << false;
-        QTest::newRow("cancel") << 202 << 202 << true << true;
-        QTest::newRow("routing-refused") << 403 << 202 << true << false;
-        QTest::newRow("keys-refused") << 202 << 503 << true << false;
-        QTest::newRow("creator-unavailable") << 202 << 202 << false << false;
+        // The command comes from a poll that answers after a Store update took hold.
+        QTest::addColumn<bool>("updating");
+        // The command passed the gate and only its answer is a refusal by the hold.
+        QTest::addColumn<bool>("refusedLate");
+        QTest::newRow("late-poll-while-updating") << 202 << 202 << true << false << true << false;
+        QTest::newRow("refused-past-the-gate") << 202 << 202 << true << false << false << true;
+        QTest::newRow("ready") << 202 << 202 << true << false << false << false;
+        QTest::newRow("cancel") << 202 << 202 << true << true << false << false;
+        QTest::newRow("routing-refused") << 403 << 202 << true << false << false << false;
+        QTest::newRow("keys-refused") << 202 << 503 << true << false << false << false;
+        QTest::newRow("creator-unavailable") << 202 << 202 << false << false << false << false;
     }
     void encryptedPreparationPublishesOnlyTheCreatorKeyBeforeAcknowledgement() {
         QFETCH(int, routingStatus);
         QFETCH(int, keyStatus);
+        QFETCH(bool, refusedLate);
         QFETCH(bool, creatorAvailable);
         QFETCH(bool, cancel);
+        QFETCH(bool, updating);
         r03::resetCredentials();
         QTemporaryDir root;
         const auto worktree = root.filePath("worktree");
@@ -130,13 +138,36 @@ class RelayPreparationHostTest final : public QObject {
             1, &cryptoError);
         QVERIFY2(!sealed.isEmpty(), qPrintable(cryptoError));
         command.insert("content", sealed);
-        Access::execute(client, command);
         const auto requestIndex = [&](const QString& path) {
             for (int i = 0; i < relay.requests.size(); ++i)
                 if (relay.requests[i].url().path() == path)
                     return i;
             return -1;
         };
+        if (updating) {
+            const QString poll = "/v2/commands:poll";
+            relay.heldPaths.insert(poll);
+            relay.queuedForPath[poll] = {
+                {200, QJsonDocument(QJsonObject{{"commands", QJsonArray{command}}}).toJson()}};
+            Access::pollCommands(client);
+            QTRY_COMPARE(relay.heldReplies.size(), 1);
+            QVERIFY(host.holdForUpdate());
+            relay.release(poll);
+            // Neither answered nor run for as long as the hold lasts.
+            QTest::qWait(1500);
+            QVERIFY(requestIndex("/v2/commands/prepare-command/ack") < 0);
+            QVERIFY(journal.sessionPreparations().isEmpty());
+            QVERIFY(host.sinceRemoteRequestMs() >= 0);
+            host.releaseUpdateHold();
+        } else if (refusedLate) {
+            QVERIFY(host.holdForUpdate());
+            Access::acknowledge(client, command, SessionHost::heldForUpdateError());
+            QTest::qWait(1500);
+            QVERIFY(requestIndex("/v2/commands/prepare-command/ack") < 0);
+            host.releaseUpdateHold();
+        } else {
+            Access::execute(client, command);
+        }
         QTRY_VERIFY(requestIndex("/v2/commands/prepare-command/ack") >= 0);
         const int ackIndex = requestIndex("/v2/commands/prepare-command/ack");
         const auto ack = QJsonDocument::fromJson(relay.bodies[ackIndex]).object();
@@ -162,7 +193,7 @@ class RelayPreparationHostTest final : public QObject {
                      .value("capabilities")
                      .toArray(),
                  (QJsonArray{"transport.webrtc/1", "teams.remote/1", "session.prepare/1",
-                             "runner.relay/1", "events.forward_only/1"}));
+                             "runner.relay/1", "events.forward_only/1", "worktrees.sealed/1"}));
         const int keyIndex = requestIndex("/v2/session-keys:append");
         if (routingStatus != 202 || !creatorAvailable) {
             QCOMPARE(keyIndex, -1);
@@ -268,6 +299,55 @@ class RelayPreparationHostTest final : public QObject {
         }
         for (const auto& body : relay.bodies)
             QVERIFY(!body.contains(bytes.trimmed()));
+    }
+    // The command for a new worktree is only in memory until the conversation exists, and a
+    // second delivery would find the branch taken: no update starts in between.
+    void anUpdateWaitsForANewWorktreeToGetItsConversation() {
+        r03::resetCredentials();
+        QTemporaryDir root;
+        const auto worktree = root.filePath("worktree");
+        QVERIFY(QDir().mkpath(worktree));
+        QCOMPARE(QProcess::execute("git", {"-C", worktree, "init", "-q", "-b", "main"}), 0);
+        QCOMPARE(QProcess::execute("git", {"-C", worktree, "-c", "user.name=Fixture", "-c",
+                                           "user.email=fixture@example.invalid", "-c",
+                                           "commit.gpgsign=false", "commit", "-qm", "first",
+                                           "--allow-empty"}),
+                 0);
+        const auto canonical = QFileInfo(worktree).canonicalFilePath();
+        LocalJournal journal(root.filePath("journal.sqlite"));
+        QVERIFY(journal.rememberWorktree(canonical));
+        QVERIFY(writeFakeCodex(root.filePath(fixtureName("fake-codex")),
+                               root.filePath("provider.log")));
+        CodexAdapter provider(root.filePath(fixtureName("fake-codex")));
+        SessionHost host(&journal, &provider);
+        r03::Transport relay;
+        relay.status = 202;
+        CloudControlClient client(&journal, &host);
+        Access::configure(client, relay);
+        Access::machineKeyVersion(client, 1);
+        const QByteArray salt(32, 's');
+        Access::pathSalt(client, salt);
+        const auto scope = cloud_control::sourceContext(canonical, salt);
+        Access::worktreeCommand(
+            client,
+            {{"id", "create-command"},
+             {"kind", "session.start_turn"},
+             {"workspaceId", "workspace-synthetic"},
+             {"sessionId", ""},
+             {"sessionGeneration", 0},
+             {"repositoryId", scope.value("repositoryId")},
+             {"worktreeId", scope.value("worktreeId")},
+             {"expectedCatalogRevision", 0},
+             {"expectedLifecycleRevision", 0},
+             {"content",
+              QJsonObject{{"recipientDeviceId", "machine-synthetic"}, {"recipientKeyVersion", 1}}}},
+            {{"prompt", "go"},
+             {"new_worktree", QJsonObject{{"branch", "feat/phone"}, {"base", "main"}}}},
+            {});
+        QCOMPARE(host.updateBlockers(), QStringList{"A worktree is being created."});
+        QVERIFY(!host.holdForUpdate());
+        QTRY_COMPARE_WITH_TIMEOUT(journal.sessions().size(), 1, 30000);
+        QTRY_VERIFY(!host.updateBlockers().contains("A worktree is being created."));
     }
 };
 QTEST_GUILESS_MAIN(RelayPreparationHostTest)

@@ -22,9 +22,9 @@ inline QJsonObject string(const QString& description) {
 
 inline QString shellCommandDescription() {
 #ifdef Q_OS_WIN
-    return QStringLiteral("An explicit shell command, instead of argv. This computer runs Windows: "
-                          "it is one line run by cmd.exe, not sh or PowerShell. A job that runs_on "
-                          "a runner uses the runner's shell instead.");
+    return QStringLiteral(
+        "A shell command instead of argv. This computer runs Windows: one cmd.exe "
+        "line, not sh or PowerShell; with runs_on, the runner's shell.");
 #else
     return QStringLiteral("An explicit shell command, instead of argv.");
 #endif
@@ -65,9 +65,9 @@ inline QJsonArray tools(const ManagedAgentModes& modes = {}) {
          string("Work for a separate managed child conversation; its result returns to this owner. "
                 "For a fork, a directive: the scope, what is out of it and what other children "
                 "handle.")},
-        {"provider", string("Optional supported provider; defaults to the owner. Not with fork.")},
-        {"model", string("Optional supported model; defaults to the owner. Not with fork.")},
-        {"effort", string("Optional supported effort; defaults to the owner. Not with fork.")},
+        {"provider", string("Defaults to the owner's; not with fork.")},
+        {"model", string("Defaults to the owner's; not with fork.")},
+        {"effort", string("Defaults to the owner's; not with fork.")},
         {"cwd", string("Optional existing directory within the owner's workspace.")}};
     if (modes.fork)
         agentFields.insert(
@@ -122,9 +122,9 @@ inline QJsonArray tools(const ManagedAgentModes& modes = {}) {
     return {
         tool("background_task_start",
              "Start FaifoEngine-owned background work: kind process, agent or github with its "
-             "matching execution_spec. Use one stable client_request_id per intended job and reuse "
-             "the exact spec when retrying; nothing is launched twice. Existing permissions still "
-             "apply. Waits up to 10 seconds: with delivery inline, use the terminal result in this "
+             "matching execution_spec. Retrying with the same client_request_id and exact spec "
+             "launches nothing twice. Existing permissions still apply. Waits up to 10 seconds: "
+             "with delivery inline, use the terminal result in this "
              "turn; otherwise end the turn when waiting for the job. Do not sleep or poll.",
              object({{"client_request_id",
                       string("Stable request key, at most 128 UTF-8 bytes. Reuse on retry.")},
@@ -151,11 +151,10 @@ inline QJsonArray tools(const ManagedAgentModes& modes = {}) {
                     {"client_request_id", "task_id", "prompt", "timeout_ms"})),
         tool("background_task_list",
              "Page this owner's complete registry, including terminal jobs. "
-             "Return next_cursor unchanged; refetch from the first page on a stale cursor.",
+             "Refetch from the first page on a stale cursor.",
              object(
                  {{"cursor",
-                   string(
-                       "Opaque next_cursor from the previous list page; omit for the first page.")},
+                   string("The previous page's next_cursor, unchanged; omit for the first page.")},
                   {"limit", QJsonObject{{"type", "integer"}, {"minimum", 1}, {"maximum", 100}}}})),
         tool("background_task_get",
              "Read authoritative metadata and completion delivery status for one owned job.",

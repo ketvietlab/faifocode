@@ -51,7 +51,8 @@ recommended choice and unknown fields are rejected before altering the request.
 
 The desktop card answers optimistically: a click shows the chosen reply as sent
 at once and keeps the choices locked while the daemon starts the turn. A team
-leader's turn first fetches its integration checkout (up to 20 seconds), so the
+leader's turn can first have to fetch and prepare its integration checkout (up to 20
+seconds for the fetch) when that checkout is missing or on another branch, so the
 client waits up to 60 seconds for the daemon's answer and puts the card back with
 the error only on a refusal or that timeout.
 

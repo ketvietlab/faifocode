@@ -3,6 +3,9 @@
 #include "providers/AntigravityAdapter.h"
 #include "providers/ClaudeCredentials.h"
 #include "providers/CursorAdapter.h"
+#if defined(Q_OS_WIN)
+#include "ToolLocations.h"
+#endif
 
 #include <QDateTime>
 #include <QDir>
@@ -17,6 +20,17 @@ constexpr auto codex = "codex";
 constexpr auto claude = "claude";
 constexpr auto cursor = "cursor";
 constexpr auto antigravity = "antigravity";
+constexpr auto copilot = "copilot";
+
+#if defined(Q_OS_WIN)
+// PowerShell prefers an npm `.ps1` shim over the `.cmd` beside it and refuses it under the
+// default execution policy, so the sign-in names the `.cmd` unless a real program was found.
+QString windowsCli(const QString& name, const QString& executable) {
+    return executable.endsWith(QLatin1String(".exe"), Qt::CaseInsensitive)
+               ? name
+               : name + QStringLiteral(".cmd");
+}
+#endif
 
 bool reported(const QString& state) {
     return state == QStringLiteral("ready") || state == QStringLiteral("signed_out") ||
@@ -193,12 +207,18 @@ QJsonObject ProviderReadiness::commands(const compat::Runtime& runtime) {
             json.insert(QLatin1String(key), command);
     };
     if (runtime.provider == QLatin1String(codex)) {
+#if defined(Q_OS_WIN)
+        insert("install_command", QStringLiteral("npm.cmd install -g @openai/codex"));
+        insert("login_command",
+               windowsCli(QStringLiteral("codex"), runtime.executable) + QStringLiteral(" login"));
+#else
         insert("install_command", QStringLiteral("npm install -g @openai/codex"));
         insert("login_command", QStringLiteral("codex login"));
+#endif
         insert("update_command", runtime.updateCommand);
     } else if (runtime.provider == QLatin1String(cursor)) {
         insert("install_command", CursorAdapter::installCommand());
-        insert("login_command", CursorAdapter::loginCommand());
+        insert("login_command", CursorAdapter::loginCommand(runtime.executable));
         insert("update_command", runtime.updateCommand);
     } else if (runtime.provider == QLatin1String(antigravity)) {
         insert("install_command", AntigravityAdapter::installCommand());
@@ -209,14 +229,19 @@ QJsonObject ProviderReadiness::commands(const compat::Runtime& runtime) {
         // itself updates with FaifoCode.
 #if defined(Q_OS_WIN)
         insert("install_command", QStringLiteral("irm https://claude.ai/install.ps1 | iex"));
-        // The Windows installer leaves its folder off PATH, so a plain `claude` is not found.
-        insert("login_command", QStringLiteral("$env:Path += \";$HOME\\.local\\bin\"; claude"));
 #else
         insert("install_command", QStringLiteral("curl -fsSL https://claude.ai/install.sh | bash"));
-        insert("login_command", QStringLiteral("claude"));
 #endif
+        insert("login_command", QStringLiteral("claude"));
         if (!ClaudeCredentials::keychainStoresKeys())
             json.insert(QStringLiteral("api_key_storage"), false);
+    } else if (runtime.provider == QLatin1String(copilot)) {
+        // WinGet installs a program the guide's own `copilot login` runs; only an npm install
+        // needs another name on Windows.
+#if defined(Q_OS_WIN)
+        if (tool_locations::isScriptWrapper(runtime.executable))
+            insert("login_command", QStringLiteral("copilot.cmd login"));
+#endif
     }
     return json;
 }

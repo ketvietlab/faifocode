@@ -122,8 +122,9 @@ QStringList AtlasProcess::toolSearchPaths() {
     return paths;
 }
 
-void AtlasProcess::start(const AtlasDescriptor& atlas) {
+void AtlasProcess::start(const AtlasDescriptor& atlas, const bool readOnly) {
     stop();
+    readOnly_ = readOnly;
     atlas_ = atlas;
     startAttempts_ = 0;
     launchAttempt();
@@ -157,10 +158,11 @@ void AtlasProcess::launchAttempt() {
     ready_ = false;
     stopping_ = false;
     ++startAttempts_;
-    process_.start(command->program,
-                   command->leadingArguments + QStringList{"serve", atlas_.path, "--root",
-                                                           atlas_.directory, "--port",
-                                                           QString::number(port_)});
+    QStringList arguments{"serve",          atlas_.path, "--root",
+                          atlas_.directory, "--port",    QString::number(port_)};
+    if (readOnly_)
+        arguments.append(QStringLiteral("--read-only"));
+    process_.start(command->program, command->leadingArguments + arguments);
     timeout_.start();
 }
 

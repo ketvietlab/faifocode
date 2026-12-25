@@ -101,6 +101,7 @@ faifocode_enable_warnings(faifocode_control_crypto_primitives)
 # Desktop acting as a paired remote client.
 add_library(faifocode_control_crypto STATIC
     src/cloud/CloudCrypto.cpp src/cloud/CloudCrypto.h
+    src/cloud/WorktreeCatalogSeal.cpp src/cloud/WorktreeCatalogSeal.h
     src/cloud/CredentialStore.cpp src/cloud/CredentialStore.h
     src/cloud/CredentialBackend.cpp src/cloud/CredentialBackend.h
     src/cloud/BrowserSignIn.cpp src/cloud/BrowserSignIn.h

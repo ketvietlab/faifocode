@@ -78,8 +78,9 @@ QVariantMap copilotGuide(const QJsonObject& provider, const QJsonObject& turnErr
         {"reason",
          missing
              ? tr("FaifoCode couldn't find GitHub Copilot CLI on the machine running FaifoEngine.")
-             : tr("Run copilot login in a terminal on the machine running FaifoEngine, "
-                  "then retry. Authentication belongs to Copilot CLI.")},
+             : tr("Run %1 in a terminal on the machine running FaifoEngine, "
+                  "then retry. Authentication belongs to Copilot CLI.")
+                   .arg(login)},
         {"error", message.section('\n', 0, 0)},
         {"source", "FaifoCode"},
         {"primary", tr("Check again")},

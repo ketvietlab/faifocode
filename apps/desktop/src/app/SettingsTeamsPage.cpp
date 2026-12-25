@@ -26,7 +26,7 @@ QLabel* textLabel(const QString& text, const QString& objectName, QWidget* paren
 
 SettingsTeamsPage::SettingsTeamsPage(Requester requester, QWidget* parent)
     : QWidget(parent), requester_(std::move(requester)),
-      field_(team_budget::field(tr("Automatic turns per team"), this)),
+      input_(new TeamTurnBudgetInput(tr("Automatic turns per team"), this)),
       error_(textLabel({}, QStringLiteral("teamsTurnBudgetError"), this)),
       saved_(team_budget::standard) {
     setObjectName(QStringLiteral("settingsWorkspaceTeams"));
@@ -39,15 +39,15 @@ SettingsTeamsPage::SettingsTeamsPage(Requester requester, QWidget* parent)
     layout->addWidget(textLabel(
         tr("Agent teams work on their own: members start turns when a task, a review or a "
            "message reaches them. After a number of these automatic turns the team pauses and "
-           "asks you whether to continue."),
+           "asks you whether to continue. With no limit it never pauses for them."),
         QStringLiteral("settingsWorkspaceIntro"), this));
     layout->addSpacing(14);
-    field_->setObjectName(QStringLiteral("teamsTurnBudget"));
+    input_->field()->setObjectName(QStringLiteral("teamsTurnBudget"));
     layout->addWidget(settings_rows::field(
         tr("Automatic turns per team"),
         tr("New teams start with this; change it for one team in its settings. Changing it here "
            "leaves existing teams as they are."),
-        field_, this));
+        input_, this));
     error_->setVisible(false);
     layout->addSpacing(4);
     layout->addWidget(error_);
@@ -61,10 +61,11 @@ SettingsTeamsPage::SettingsTeamsPage(Requester requester, QWidget* parent)
     paintError();
     connect(&faifo::Appearance::instance(), &faifo::Appearance::themeChanged, this,
             &SettingsTeamsPage::paintError);
-    connect(field_, &QLineEdit::editingFinished, this, &SettingsTeamsPage::save);
-    connect(field_, &QLineEdit::textEdited, this, [this] {
+    connect(input_->field(), &QLineEdit::editingFinished, this, &SettingsTeamsPage::save);
+    connect(input_, &TeamTurnBudgetInput::limitChosen, this, &SettingsTeamsPage::save);
+    connect(input_, &TeamTurnBudgetInput::edited, this, [this] {
         if (error_->isVisible())
-            showError(team_budget::error(field_->text()));
+            showError(input_->error());
     });
 }
 
@@ -78,7 +79,7 @@ void SettingsTeamsPage::showEvent(QShowEvent* event) {
 }
 
 void SettingsTeamsPage::refresh() {
-    if (!requester_ || pending_ || field_->hasFocus())
+    if (!requester_ || pending_ || input_->field()->hasFocus())
         return;
     pending_ = true;
     const QPointer<SettingsTeamsPage> alive(this);
@@ -91,7 +92,7 @@ void SettingsTeamsPage::refresh() {
 
 void SettingsTeamsPage::save() {
     int budget = 0;
-    const QString refusal = team_budget::error(field_->text(), &budget);
+    const QString refusal = input_->error(&budget);
     showError(refusal);
     if (!refusal.isEmpty() || !requester_)
         return;
@@ -128,15 +129,15 @@ void SettingsTeamsPage::receive(const QJsonObject& result, const QString& error)
         return;
     }
     // A value typed while the daemon answered stays for the next save.
-    if (!field_->hasFocus())
-        field_->setText(QString::number(saved_));
+    if (!input_->field()->hasFocus())
+        input_->setBudget(saved_);
     showError({});
 }
 
 void SettingsTeamsPage::showError(const QString& message) {
     error_->setText(message);
     error_->setVisible(!message.isEmpty());
-    field_->setInvalid(!message.isEmpty());
+    input_->setProblem(message);
 }
 
 void SettingsTeamsPage::paintError() {

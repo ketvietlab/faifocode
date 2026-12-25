@@ -106,9 +106,8 @@ void AgentWorkspaceViewTest::providerSetupHoldsTheMessageUntilTheProviderWorks()
     QVERIFY(QMetaObject::invokeMethod(primary, "clicked"));
     QCOMPARE(rechecks.count(), 1);
     QCOMPARE(primary->property("text").toString(), QStringLiteral("Checking…"));
-    QVariantMap again = faifocode::ProviderRuntimeStatus::stateFrom(cursorMissing());
-    again.insert("revision", 2); // a fresh answer with the same guide
-    view.setProviderRuntime(again);
+    // ProviderRecheckTest runs this through the real ProviderRuntimeStatus.
+    emit view.providerChecked(true, {});
     QTRY_VERIFY(shownItem(root, "agentProviderSetupStill"));
 
     // A stopped daemon lists no provider: the guide goes, but nothing says Cursor works.

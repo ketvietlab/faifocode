@@ -65,6 +65,14 @@ QString sandboxType(const QJsonObject& options) {
 
 } // namespace
 
+// ADR 0140: the folders of the team task a turn works on, when it may write to its worktree and
+// to nothing else. A read-only turn gets none, and one with full access needs none.
+QStringList SessionHost::turnPlaces(const Session& session, const QJsonObject& options) const {
+    if (!teams_ || sandboxType(options) != QStringLiteral("workspaceWrite"))
+        return {};
+    return teams_->writablePlaces(session.stored.id, session.submittedExecutionDirectory);
+}
+
 // Every text item of the turn, in order; attachments arrive as further items.
 QString SessionHost::promptText(const QJsonArray& input) {
     QStringList parts;
@@ -126,6 +134,17 @@ void SessionHost::prepareTurn(const QString& sessionId, const qint64 generation,
     if (it == sessions_.end() || it->stored.generation != generation) {
         return;
     }
+    // The turn is accepted, so its checkout stays as it is; one that Git is moving is over first.
+    if (waitForCheckoutMove(executionDirectory(*it), [this, sessionId, generation, originalInput,
+                                                      options, retry,
+                                                      turn = it->stored.currentTurnSequence] {
+            const auto current = sessions_.constFind(sessionId);
+            // Stopped, or its provider ended, meanwhile.
+            if (current != sessions_.cend() && current->startingTurn &&
+                current->stored.currentTurnSequence == turn)
+                prepareTurn(sessionId, generation, originalInput, options, retry);
+        }))
+        return;
     if (!checkRetryScopeAfterSetup(*it, retry))
         return;
     if (it->decisionLaunchPending && executionDirectory(*it) != it->stored.worktreePath) {
@@ -138,8 +157,7 @@ void SessionHost::prepareTurn(const QString& sessionId, const qint64 generation,
     prepareManagedTaskOrigin(*it, options);
     const qint64 compactWindow = options.value(QStringLiteral("compactWindow")).toInteger();
     QJsonArray input = originalInput;
-    if (!it->verifiedCleanupChild && it->stored.threadId.isEmpty() && !agentSocket_.isEmpty() &&
-        !agentExecutable_.isEmpty()) {
+    if (it->stored.threadId.isEmpty() && !agentSocket_.isEmpty() && !agentExecutable_.isEmpty()) {
         const QString number = journal_->conversationNumber(sessionId, generation);
         if (!number.isEmpty())
             input.append(QJsonObject{
@@ -167,10 +185,6 @@ void SessionHost::prepareTurn(const QString& sessionId, const qint64 generation,
             params.insert(QStringLiteral("model"), model);
         }
         addCodexAgentTools(*it, params, context_harness::codexCompactConfig(compactWindow));
-        if (it->verifiedCleanupChild) {
-            params.insert("approvalPolicy", "never");
-            params.insert("verifiedCleanup", true);
-        }
         adapter_->call(
             QStringLiteral("thread/start"), params,
             whileAlive([this, sessionId, generation, input, options, compactWindow, decisionTurn,
@@ -275,10 +289,7 @@ void SessionHost::beginClaudeTurn(const QString& sessionId, const qint64 generat
                        {QStringLiteral("images"), imagePaths(input)}};
     if (retry)
         params.insert("desktopRetry", true);
-    if (it->verifiedCleanupChild)
-        params.insert("verifiedCleanup", true);
-    if (it->verifiedCleanupChild || reviewGuard(options) ||
-        options.value(QStringLiteral("planning_guard")).toBool()) {
+    if (reviewGuard(options) || options.value(QStringLiteral("planning_guard")).toBool()) {
         params.insert(QStringLiteral("reviewGuard"), true);
         // ADR 0114 §2: a team's review round verifies; anything else stays read-only.
         const QString scratch = reviewScratchDirectory(sessionId);
@@ -298,9 +309,15 @@ void SessionHost::beginClaudeTurn(const QString& sessionId, const qint64 generat
     if (options.contains(QStringLiteral("compaction")))
         params.insert(QStringLiteral("compact"), true);
     // The handoff transcript lives outside the worktree; Claude may read it without asking.
-    const QString handoff = handoffDirectory(sessionId);
-    if (QFileInfo(handoff).isDir())
-        params.insert(QStringLiteral("readableDirectories"), QJsonArray{handoff});
+    QStringList directories;
+    if (const QString handoff = handoffDirectory(sessionId); QFileInfo(handoff).isDir())
+        directories.append(handoff);
+    // Where it may edit the worktree without asking, it may edit the task's own folders too.
+    if (!params.contains(QStringLiteral("reviewGuard")))
+        directories += turnPlaces(*it, options);
+    if (!directories.isEmpty())
+        params.insert(QStringLiteral("readableDirectories"),
+                      QJsonArray::fromStringList(directories));
     for (const QString& key : {QStringLiteral("model"), QStringLiteral("effort")}) {
         const QString value = options.value(key).toString();
         if (!value.isEmpty())
@@ -389,8 +406,6 @@ void SessionHost::beginAcpTurn(const QString& sessionId, const qint64 generation
                        // reaches the agent as its prompt-free mode, not only Codex's sandbox.
                        {QStringLiteral("permission"), sandboxName(options)},
                        {QStringLiteral("images"), imagePaths(input)}};
-    if (it->verifiedCleanupChild)
-        params.insert("verifiedCleanup", true);
     if (retry)
         params.insert("desktopRetry", true);
     for (const QString& key : {QStringLiteral("model"), QStringLiteral("effort")}) {
@@ -481,14 +496,14 @@ void SessionHost::beginTurn(const QString& sessionId, const qint64 generation,
             turnDispatchGuard(*it, it->submittedExecutionDirectory, retry));
         return;
     }
+    QJsonObject sandbox{{QStringLiteral("type"), sandboxType(options)}};
+    if (const QStringList places = turnPlaces(*it, options); !places.isEmpty())
+        sandbox.insert(QStringLiteral("writableRoots"), QJsonArray::fromStringList(places));
     QJsonObject params{{QStringLiteral("threadId"), it->stored.threadId},
                        {QStringLiteral("cwd"), it->submittedExecutionDirectory},
                        {QStringLiteral("approvalPolicy"), approvalPolicy(options)},
-                       {QStringLiteral("sandboxPolicy"),
-                        QJsonObject{{QStringLiteral("type"), sandboxType(options)}}},
+                       {QStringLiteral("sandboxPolicy"), sandbox},
                        {QStringLiteral("input"), input}};
-    if (it->verifiedCleanupChild)
-        params.insert("approvalPolicy", "never");
     for (const QString& key : {QStringLiteral("model"), QStringLiteral("effort")}) {
         const QString value = options.value(key).toString();
         if (!value.isEmpty()) {
@@ -596,6 +611,7 @@ void SessionHost::providerStopped(const QString& adapterName, const QString& rea
         session.failedTurnId.clear();
         session.completedItems.clear();
         session.completedItemOrder.clear();
+        session.fileChanges.clear();
         endBackgroundTasks(session, QStringLiteral("worker_restart"));
         if (!session.attachedToProvider && !session.startingTurn &&
             session.stored.turnId.isEmpty()) {
@@ -639,6 +655,7 @@ void SessionHost::providerReloaded(const QString& provider, const QString& reaso
             session.failedTurnId.clear();
             session.completedItems.clear();
             session.completedItemOrder.clear();
+            session.fileChanges.clear();
         }
     }
 }

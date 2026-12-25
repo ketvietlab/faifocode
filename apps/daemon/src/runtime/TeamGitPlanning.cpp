@@ -1,4 +1,7 @@
 #include "runtime/TeamGit.h"
+#include "runtime/WorktreeAddition.h"
+
+#include "ProcessEnvironment.h"
 
 #include <QDir>
 #include <QFileInfo>
@@ -44,7 +47,7 @@ QString singleParent(const QString& worktree, const QString& commit) {
 std::optional<QString> planningGit(const QString& path, const QString& scratch,
                                    const QStringList& command, const QByteArray& input = {},
                                    const bool isolatedIndex = true) {
-    auto env = QProcessEnvironment::systemEnvironment();
+    auto env = tool_locations::processEnvironment();
     for (const auto& name : env.keys())
         if (name.startsWith(QStringLiteral("GIT_"), Qt::CaseInsensitive))
             env.remove(name);
@@ -201,6 +204,7 @@ PlanningArtifact writePlanningArtifact(const teams::Team& team, const teams::pla
     QTemporaryDir scratch;
     if (!scratch.isValid())
         return failure(QStringLiteral("Could not create a temporary Planning Git index."));
+    const RepositoryWrite write(worktree);
     const auto git = [&](const QStringList& command, const QByteArray& data = {}) {
         return planningGit(worktree, scratch.path(), command, data);
     };

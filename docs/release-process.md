@@ -144,17 +144,22 @@ Turning production mode off in an existing production build does not reset its
 cached control URL. Never repurpose that directory for staging/QA; verify the
 resulting daemon's `--build-info` against the intended deployment before use.
 
-Windows packages are a ZIP built by `cmake --build --preset daemon-release --target package`
+Windows reaches users through the [Microsoft Store](#microsoft-store-submission) only (decided
+2026-12-24): there is no signing certificate, and no Windows ZIP is published. The package checks,
+downloads and installs its updates from inside FaifoCode
+([ADR](decisions/2026-12-08-windows-store-msix.md)).
+
+For testing, a ZIP is built by `cmake --build --preset daemon-release --target package`
 (`release` for the desktop), checked with `packaging/windows/VerifyStagedTree.cmake` after
 unzipping; see [development](development.md#windows-package). They are unsigned: until
 Authenticode signing exists, sign every `.exe` and `.dll` under `bin\` before the ZIP is
 published, and do not publish an unsigned Windows build as a production release. Windows
 artifacts are audited for the license notices in `share\licenses\faifocode` like the others.
-The Qt notice file lists each bundled third-party component with the license, copyright and
+On every platform the Qt notice file lists each bundled third-party component with the license, copyright and
 source recorded in Qt's SBOM, and includes the texts of the licenses that SBOM defines itself
 (`LicenseRef-*`). Texts of standard SPDX identifiers (MIT, Zlib, BSD, ...) are not in the Qt
 installation and are not copied here: supplying them is left to the legal review before a public
-Windows release.
+release.
 
 The Pro package carries the browser runtime with the pinned `node.exe`; its Node.js and npm
 licenses are in `share\licenses\faifocode\browser-runtime`. The runtime's `node.exe` and the
@@ -175,6 +180,52 @@ Collect the [staged inventory and digest-bound component review](artifact-invent
 for each platform artifact. Its completeness/integrity gate must pass with reviewed
 notices and source materials; final archive payload, legal sufficiency, signing and
 release approval remain separate requirements. The tooling never authorizes publication.
+
+### Component SBOM
+
+Installing a Pro build writes `SBOM.spdx.json` (SPDX 2.3) beside the license texts:
+`FaifoCode.app/Contents/Resources/licenses` on macOS, `share/licenses/faifocode`
+elsewhere. `packaging/component_sbom.py` finds where each installed program and library
+came from by comparing it with the files of the build machine: the Mach-O UUID or the
+GNU build ID, which survive signing and run path changes, or the SHA-256 on Windows.
+Components that no file shows, because they are linked statically or embedded as data
+(fonts, symbols, design tokens, color themes), come from `packaging/components.json`.
+The npm packages are listed with their folder, name and version.
+Lite builds are not covered.
+
+| Step | Missing SBOM, unknown component, npm package that differs from the SBOM, or missing or empty license text |
+| --- | --- |
+| `cmake --install` | Warns, so a local trial build keeps working |
+| `package` target or `cpack` (DMG, ZIP, daemon archive), MSIX | Stops |
+| `build-packages.py`, `build-runner-package.py` (Linux) | Stops |
+| `sign-notarize-dmg.sh` | Stops; only warns with `--skip-notarize` |
+| `publish-update.sh` | Stops in `release` mode |
+
+An unknown component is a library that is new in the package. Add it to `libraries` in
+`packaging/components.json` with its license, its notice file and the database that
+follows it. Do not rename or exclude the file to pass the check. To check an installed
+tree by hand:
+
+```sh
+python3 packaging/component_sbom.py check --stage <prefix or FaifoCode.app>
+```
+
+Before publishing, scan the SBOM of every package for vulnerabilities. This is the only
+check that sees the libraries of the build machine, such as OpenSSL and Qt from Homebrew:
+
+```sh
+python3 tools/ci/scan_dependencies.py sbom <SBOM.spdx.json> --require-all
+```
+
+It must exit with 0. The results and the exceptions are explained in
+[testing](testing.md#dependency-scan). For the Linux packages, the `scan-sbom` job of
+`linux-pro-packages.yml` scans `SBOM-deb.spdx.json` and `SBOM-appimage.spdx.json`. The
+packages of a failed scan are still uploaded, but must not be published. The DMG and the
+Windows package have no such job; scan them by hand.
+
+`Qt-Third-Party-Notices.txt` is written while installing, from the SBOM files of the Qt
+build. When one of them does not name a deployed Qt library or plugin, the notices are not
+written, and the steps above that stop on a missing license text stop.
 
 Update preparation validates a filename-safe bundle version and readable HTML/Markdown
 notes before creating an archive. Existing archive or notes destinations, including
@@ -207,6 +258,27 @@ The item looks for process-launch calls and for names such as `cmd`, `powershell
 starting shells, Git and agent CLIs is what the terminal and the agents do. The consequence is
 that those features are not expected to work on Windows in S mode, which blocks such programs.
 A failure of any other item needs its own review before an upload.
+
+After the first published update, try on a real Store install what a sideloaded package cannot
+show (ADR 2026-12-08), on Windows 11 24H2 or later and on an earlier Windows:
+
+- Settings → Updates finds the new version and downloads it.
+- "Restart now" with nothing running installs and reopens FaifoCode. From 24H2 check that it
+  reopens on the new version: the helper does not wait for the Store after FaifoCode exits.
+- With an agent turn running it says what it waits for, and the turn finishes.
+- With every window closed and the engine idle, the engine installs and starts again, and a
+  phone reaches it afterwards.
+- With the Store's automatic updates on, note what the Store does to a running FaifoCode.
+- With the app closed, a failed or refused install leaves a message and a working engine.
+- Whether the Store answers a cancelled install.
+- After a cancel and an exit of the process that asked: whether the package is still in the
+  Store's queue, whether the install goes on, and whether the engine started again is closed by
+  it. Try this on both Windows versions. Microsoft's
+  [download queue](https://learn.microsoft.com/en-us/windows/uwp/packaging/self-install-package-updates#get-download-queue-info)
+  notes, written about optional packages, say queued items can outlive a closed application.
+
+Also compare the Certification Kit's report with the previous submission's: the update helper
+adds a `powershell.exe` launch to the blocked-executables item.
 
 In Partner Center:
 

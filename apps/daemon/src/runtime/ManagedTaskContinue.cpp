@@ -51,7 +51,7 @@ ManagedTaskAdmission ManagedTaskBridge::admitContinuation(const QJsonObject& pay
     if (childId.isEmpty() || child == host_->sessions_.cend() ||
         child->stored.generation != generation)
         return fail("child_unavailable", "The earlier job's child conversation is gone.");
-    if (!child->stored.archivedAt.isEmpty() || child->verifiedCleanupChild)
+    if (!child->stored.archivedAt.isEmpty())
         return fail("child_unavailable", "The earlier job's child conversation is archived.");
     if (!childIdle(childId))
         return fail("child_busy", "The child conversation is busy. Try again when it is idle.");

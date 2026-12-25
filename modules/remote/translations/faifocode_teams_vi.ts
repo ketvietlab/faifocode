@@ -526,6 +526,10 @@ Lane nào cũng được: %2</translation>
             <translation>Đã chốt kế hoạch.</translation>
         </message>
         <message>
+            <source>Automatic turns now have no limit.</source>
+            <translation>Lượt tự động giờ không giới hạn.</translation>
+        </message>
+        <message>
             <source>Automatic turns paused.</source>
             <translation>Đã tạm dừng lượt tự động.</translation>
         </message>
@@ -538,8 +542,16 @@ Lane nào cũng được: %2</translation>
             <translation>Đã chạy tiếp lượt tự động: đã dùng %1 trên %2.</translation>
         </message>
         <message>
+            <source>Automatic turns resumed: %1 used, no limit.</source>
+            <translation>Đã chạy tiếp lượt tự động: đã dùng %1, không giới hạn.</translation>
+        </message>
+        <message>
             <source>Automatic turns: %1, %2 used.</source>
             <translation>Lượt tự động: %1, đã dùng %2.</translation>
+        </message>
+        <message>
+            <source>Automatic turns: no limit, %1 used.</source>
+            <translation>Lượt tự động: không giới hạn, đã dùng %1.</translation>
         </message>
         <message>
             <source>Automatic turns…</source>
@@ -1754,8 +1766,28 @@ Lane nào cũng được: %2</translation>
             <translation>Bạn đã tạm dừng. Tin nhắn chờ cho đến khi bạn cho chạy tiếp.</translation>
         </message>
         <message>
-            <source>FaifoCode removed the worktree %1: the task's work is merged.</source>
-            <translation>FaifoCode đã xoá worktree %1: phần việc của task đã được merge.</translation>
+            <source>Workplace %1 is in use again.</source>
+            <translation>Nơi làm việc %1 được dùng lại.</translation>
+        </message>
+        <message>
+            <source>Workplace %1 was withdrawn: it was reported by mistake.</source>
+            <translation>Đã rút nơi làm việc %1: báo nhầm.</translation>
+        </message>
+        <message>
+            <source>The leader removed the worktree %1: the task's work is merged.</source>
+            <translation>Leader đã xoá worktree %1: phần việc của task đã được merge.</translation>
+        </message>
+        <message>
+            <source>The leader cleaned up what the task made on this computer: %1.</source>
+            <translation>Leader đã dọn những gì task tạo trên máy này: %1.</translation>
+        </message>
+        <message>
+            <source>The task has no temporary folder of its own: %1</source>
+            <translation>Task không có thư mục tạm riêng: %1</translation>
+        </message>
+        <message>
+            <source>First remove the worktrees of the merged work with team_task_cleanup: %1.</source>
+            <translation>Trước đó hãy xoá worktree của phần việc đã merge bằng team_task_cleanup: %1.</translation>
         </message>
         <message>
             <source>You removed the worktree %1.</source>

@@ -20,15 +20,30 @@ QString thisComputer(const QString& remoteHost) {
 #endif
 }
 
-// `codex login --with-api-key` reads the key on standard input (OpenAI's Codex auth docs).
-QString codexApiKeyLogin(const bool remote) {
-    if (remote)
-        return QStringLiteral("printenv OPENAI_API_KEY | codex login --with-api-key");
+// The word a terminal on this machine runs for the CLI `name`, taken from the sign-in command
+// FaifoEngine reported: on Windows it may be `codex.cmd`, as PowerShell refuses the npm script.
+QString cliWord(const QString& login, const QString& name, const bool remote) {
+    const QString reported = login.section(QLatin1Char(' '), 0, 0);
+    if (!reported.isEmpty())
+        return reported;
 #if defined(Q_OS_WIN)
-    return QStringLiteral("$env:OPENAI_API_KEY | codex login --with-api-key");
+    if (!remote)
+        return name + QStringLiteral(".cmd");
 #else
-    return QStringLiteral("printenv OPENAI_API_KEY | codex login --with-api-key");
+    Q_UNUSED(remote);
 #endif
+    return name;
+}
+
+// `codex login --with-api-key` reads the key on standard input (OpenAI's Codex auth docs).
+QString codexApiKeyLogin(const QString& login, const bool remote) {
+    const QString command =
+        cliWord(login, QStringLiteral("codex"), remote) + QStringLiteral(" login --with-api-key");
+#if defined(Q_OS_WIN)
+    if (!remote)
+        return QStringLiteral("$env:OPENAI_API_KEY | ") + command;
+#endif
+    return QStringLiteral("printenv OPENAI_API_KEY | ") + command;
 }
 
 QString tr(const char* text) { return QCoreApplication::translate("ProviderSetupGuide", text); }
@@ -212,10 +227,21 @@ QVariantMap guide(const QJsonObject& provider, const QJsonObject& turnError, con
                           : tr("Sign in with your ChatGPT account. A browser window opens."),
                       login)
               << step(tr("Check again. Your message stays in the composer."));
-        const QString probe = id == QStringLiteral("cursor") ? QStringLiteral("agent --version")
-                              : id == QStringLiteral("antigravity")
-                                  ? QStringLiteral("agy --version")
-                                  : QStringLiteral("codex --version");
+        // Grok Build answers to `agent` too, so only `cursor-agent` proves Cursor is there. A
+        // quoted path is not a word cliWord can take from the sign-in command.
+        const bool cursorAgent =
+            id == QStringLiteral("cursor") &&
+            (message.contains(QStringLiteral("Grok Build")) || login.startsWith(QLatin1Char('"')) ||
+             login.startsWith(QLatin1Char('&')));
+        const QString probe =
+            id == QStringLiteral("antigravity")
+                ? QStringLiteral("agy --version")
+                : cliWord(cursorAgent ? QString() : login,
+                          cursorAgent                      ? QStringLiteral("cursor-agent")
+                          : id == QStringLiteral("cursor") ? QStringLiteral("agent")
+                                                           : QStringLiteral("codex"),
+                          !remoteHost.isEmpty()) +
+                      QStringLiteral(" --version");
         const QString searched =
             id == QStringLiteral("cursor")        ? tr("agent and cursor-agent on PATH")
             : id == QStringLiteral("antigravity") ? tr("agy on PATH and in its install folders")
@@ -277,7 +303,7 @@ QVariantMap guide(const QJsonObject& provider, const QJsonObject& turnError, con
                              "account."),
                           login)
                   << step(tr("Using an OpenAI API key instead? Pass it on standard input."),
-                          codexApiKeyLogin(!remoteHost.isEmpty()));
+                          codexApiKeyLogin(login, !remoteHost.isEmpty()));
         }
         steps << step(tr("Check again."));
         value.insert(QStringLiteral("ready"), tr("%1 is signed in").arg(name));
@@ -393,7 +419,7 @@ QVariantMap guide(const QJsonObject& provider, const QJsonObject& turnError, con
                       login);
         if (codex)
             steps << step(tr("Or pass a working OpenAI API key on standard input."),
-                          codexApiKeyLogin(!remoteHost.isEmpty()));
+                          codexApiKeyLogin(login, !remoteHost.isEmpty()));
         else
             steps << step(tr("Or set CURSOR_API_KEY to a working key, then quit and reopen "
                              "FaifoCode."));

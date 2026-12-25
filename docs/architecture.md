@@ -276,6 +276,15 @@ Qt application shell
   The registry tracks running viewers
   across worktrees, and stops them on a browser close or FaifoCode Stop command.
   Edit opens the existing in-app Atlas Builder in the current worktree.
+- In a Linux machine's window the Atlases are the machine's
+  ([decision](decisions/2026-12-22-linux-machine-atlas.md)). `AtlasIndex` asks the
+  machine's daemon instead of reading this disk, and `MachineAtlasCopies`
+  (`modules/atlas/src/machine`) keeps one private copy of each open bundle in the app's
+  cache folder. The tab, the Builder's preview and the browser viewer serve that copy with
+  the local KetAtlas and `--read-only`; a renderer the bundle names never runs. An Atlas is
+  identified by its machine and its path there (`AtlasDescriptor::atlasId`), and the served
+  folder is a separate value. `MainWindowMachineAtlas.cpp` connects the copies to the
+  window's `DaemonClient` and adds the open bundles to its one `fs.watch` set.
 - Completed assistant messages can show compact Atlas result cards from explicit
   local Markdown links to `*.ketatlas/atlas.json`. The original message remains
   the receipt source for live and replay; code blocks, raw HTML, remote URLs and
@@ -351,6 +360,10 @@ tree); there is no option to leave it out, and the bundle check fails without it
 `cmake --install` copies the staged sidecar and `assets/agent-skills` after the
 bundle and replaces the installed copies, so neither keeps files from the tree
 the bundle was last built with (#124), as for the browser runtime (#94).
+
+A proposed, not yet implemented, change has FaifoEngine download tested agent tools
+after installation and leave the Claude Agent SDK and Claude Code out of the package per
+operating system: [agent tool downloads](decisions/2026-12-25-agent-tool-downloads.md).
 
 The daemon builds agent messaging instructions and team role guidance from
 fixed text. It puts conversation identity, team settings and the assignment
@@ -708,11 +721,11 @@ the buttons) in whichever of them shows, so it stays put; View > Hide Sidebar an
 as `sidebar/open`). The compact window and distraction-free mode hide the sidebar without
 a toggle; the compact header then starts after the window buttons.
 
-On Windows the Pro main window is one 44-point band of the same kind, with no title bar and no
-menu row. One runtime value chooses how the window draws its top (`HeaderStyle` in
+On Windows and Linux the Pro main window is one 44-point band of the same kind, with no title bar
+and no menu row. One runtime value chooses how the window draws its top (`HeaderStyle` in
 `ui/OneBandHeader`): the system's title bar and menu bar, the macOS band above, or the menu
-layout, which is the default on Windows. The menu layout does not depend on the platform and is
-split in two:
+layout, which is the default on Windows, and on Linux where the window manager can move a window
+without a frame. The menu layout does not depend on the platform; each platform adds its frame:
 
 - `OneBandHeader` holds what any platform can share. The same `TitleBand` is led by a ☰ button
   and the sidebar toggle; the screen's own row (the conversation header, the content tabs beside
@@ -738,10 +751,32 @@ split in two:
   borders 2 px (times the rounded scale) each thinner than the client area it makes, so the
   window's width runs past the screen edge; `WindowsTitleBar` measures the difference and keeps
   it as a right contents margin, which is zero once Qt agrees with Windows.
+- `LinuxTitleBar` is the Linux frame, the same on X11 and Wayland: a window without a frame
+  (`Qt::FramelessWindowHint`), a one-pixel border in the kit's `border-strong`, no shadow of its
+  own, and the same `CaptionButtons` at either end. Five pixels inside each edge resize the window
+  (`resizeEdgesAt` in `ui/WindowFrameLayout`); as on Windows the top edge gives way to controls,
+  and over a scroll bar only the 2 pixels beside its handle resize.
+  They are caught at the native windows, before widgets and QML, because the chat views that
+  reach the edges are windows of their own. Moving and resizing go to the window manager
+  through `LinuxMoveResize`: on X11 `QWindow::startSystemMove` and `startSystemResize` start from
+  the last pointer position of the window itself, which is out of date when a native child took
+  the press, so it sends `_NET_WM_MOVERESIZE` with the pointer's own. The
+  release then goes to the window manager, so the view is sent one of its own; without it the
+  chat header takes the next click for part of the drag. Qt has no `raise()` for a
+  child window on Wayland, where the one shown last is on top, so the buttons and the border are
+  shown again after a native view arrives. `LinuxButtonSettings` says where the buttons go and
+  which are shown, and follows changes while the app runs: `kwinrc` on KDE, the settings portal's
+  `button-layout` on GNOME. Other desktops get all three at the right. The buttons are drawn
+  quieter while the window is inactive. An X11 window manager that does not list
+  `_NET_WM_MOVERESIZE`, or a display without one, leaves the system's title bar and the menu bar;
+  this is settled once, when the first window opens. `FAIFOCODE_SYSTEM_TITLE_BAR=1` in the
+  environment asks for the same, for a desktop where the frame does not work; on Wayland every
+  compositor is taken to move and resize a window. The band has no window menu of its own on a
+  right click; the desktop's shortcut for it still works.
 
 Full screen hides the window buttons and takes their room back. The compact window and
-distraction-free mode keep ☰ and drop the sidebar toggle. Linux, the Lite app, terminal
-windows and dialogs keep their own title bars.
+distraction-free mode keep ☰ and drop the sidebar toggle. The Lite app, terminal windows and
+dialogs keep their own title bars.
 
 Off macOS, View > Hide Sidebar is Ctrl+Alt+B: the macOS chord would read as Win+Ctrl+S, which
 Windows keeps for itself. The toggle's tooltip names the keys it is bound to, in the menu layout

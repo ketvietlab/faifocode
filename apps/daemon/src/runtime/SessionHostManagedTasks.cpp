@@ -8,7 +8,7 @@ namespace faifocode::daemon {
 void SessionHost::prepareManagedTaskOrigin(Session& session, const QJsonObject& options) {
     session.mutationOrigin.revoke();
     const auto* target = provider(session.stored.adapter);
-    if (!session.verifiedCleanupChild && !agentSocket_.isEmpty() && !agentExecutable_.isEmpty())
+    if (!agentSocket_.isEmpty() && !agentExecutable_.isEmpty())
         session.mutationOrigin.prepare(
             session.stored.id, session.stored.generation, session.stored.currentTurnSequence,
             options.value("execution_policy").toString(), options.value("review_guard").toBool(),
@@ -31,6 +31,7 @@ bool SessionHost::acknowledgeManagedTaskOrigin(Session& session, const QString& 
             session.failedTurnId.clear();
             session.completedItems.clear();
             session.completedItemOrder.clear();
+            session.fileChanges.clear();
             session.providerIdentityEpoch = epoch;
         }
         return true;

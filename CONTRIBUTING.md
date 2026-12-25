@@ -87,6 +87,8 @@ python3 tests/hygiene/test_product_name.py
 
 Review new and untracked files as well as the diff before staging them. The
 public-tree guard scans tracked files; run it again after staging new files.
+Pull requests are also scanned for secrets; see
+[Secret scan](docs/testing.md#secret-scan) to run it locally or handle a false positive.
 
 ## Keep public contributions safe to publish
 

@@ -27,6 +27,7 @@ const QHash<QString, QStringList>& handledNotifications() {
         {QStringLiteral("item/started"), {QStringLiteral("item.id"), QStringLiteral("item.type")}},
         {QStringLiteral("item/completed"),
          {QStringLiteral("item.id"), QStringLiteral("item.type")}},
+        {QStringLiteral("item/fileChange/patchUpdated"), {QStringLiteral("itemId")}},
         {QStringLiteral("turn/completed"), {}},
         {QStringLiteral("error"), {}},
     };

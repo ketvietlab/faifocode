@@ -53,11 +53,17 @@ class RemoteControlProjectionTest final : public QObject {
 
     void projectionShowsOnlyHostVerifiedConversationsAndReportsTheRest_data() {
         QTest::addColumn<QString>("adapter");
-        QTest::newRow("codex") << "codex";
-        QTest::newRow("copilot") << "copilot";
+        QTest::addColumn<QJsonValue>("relayTitle");
+        QTest::newRow("codex") << "codex" << QJsonValue("Relay title");
+        QTest::newRow("copilot") << "copilot" << QJsonValue("Relay title");
+        // The index's title is never shown, so a relay may leave it out.
+        QTest::newRow("title-absent") << "codex" << QJsonValue(QJsonValue::Undefined);
+        QTest::newRow("title-null") << "codex" << QJsonValue();
+        QTest::newRow("title-empty") << "codex" << QJsonValue("");
     }
     void projectionShowsOnlyHostVerifiedConversationsAndReportsTheRest() {
         QFETCH(QString, adapter);
+        QFETCH(QJsonValue, relayTitle);
         FixtureTransport network;
         ControlV2Client client(QUrl("https://synthetic.invalid/native/faifocode"));
         EncryptedFixture fixture(client, network);
@@ -70,6 +76,7 @@ class RemoteControlProjectionTest final : public QObject {
         network.replies.insert(prefix + "/v2/mobile/sessions/fresh-session/keys", QJsonArray{});
         auto verified = indexRow("opaque-session", 3, "linux-host", "wt-a");
         verified.insert("adapter", adapter);
+        verified.insert("title", relayTitle);
         auto placementMetadata = metadata;
         placementMetadata.insert("sidebarPlacementKnown", true);
         placementMetadata.insert("sidebarRepositoryId", "origin-repository");

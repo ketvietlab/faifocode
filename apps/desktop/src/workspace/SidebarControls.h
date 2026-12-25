@@ -13,6 +13,7 @@ class SidebarFilterField final : public QWidget {
     explicit SidebarFilterField(QWidget* parent = nullptr);
     static QKeySequence shortcut();
     void focusFilter();
+    bool clearFilter(); // False when there was nothing to clear.
     [[nodiscard]] QSize sizeHint() const override;
     [[nodiscard]] QSize minimumSizeHint() const override;
   signals:

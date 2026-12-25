@@ -54,6 +54,9 @@ class AtlasTest final : public QObject {
                 0,
                 0,
                 {},
+                {},
+                0,
+                {},
                 {}};
     }
   private slots:

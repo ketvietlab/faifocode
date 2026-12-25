@@ -132,6 +132,9 @@ class TeamPage final : public QWidget {
     void restoreFocus(const FocusPlace& place);
     // T-56: the team's language ("en", "vi"), or empty before the team is known.
     [[nodiscard]] QString teamLanguage() const;
+    // ADR 0144: a Linux machine that is away leaves its teams as last known. What would change
+    // them is disabled; reading on, and opening a task or a conversation, still works.
+    void applyReadOnly();
     void buildHeading(const QJsonObject& team);
     void buildBanners(const QJsonObject& team);
     void buildPlanning(const QJsonObject& team);
@@ -150,12 +153,12 @@ class TeamPage final : public QWidget {
     void flushDecisionAnswers();
     [[nodiscard]] QVariantMap decisionAnswers() const;
     void refreshDecisionSubmit();
+    void submitDecisions();
     [[nodiscard]] QString decisionSettingsKey() const;
     [[nodiscard]] QJsonArray stagedDecisionAnswers() const;
     // A decision's last choice, "Other…", and the field it opens.
-    [[nodiscard]] faifo::Choice* decisionOther(QWidget* card, const QString& id,
-                                               const QString& what);
-    [[nodiscard]] QWidget* decisionDraft(QWidget* card, const QString& id, const QString& what);
+    [[nodiscard]] faifo::Choice* decisionOther(QWidget* card, const QString& id);
+    [[nodiscard]] QWidget* decisionDraft(QWidget* card, const QString& id);
     void buildTasks(const QJsonObject& team);
     void buildMembers(const QJsonObject& team);
     // ADR 0114 §10 (TeamPageStorage.cpp): the disk under the team's worktrees and the worktrees
@@ -215,6 +218,8 @@ class TeamPage final : public QWidget {
     QTabWidget* pullRequestsTabs_{nullptr};
     PullRequestsPane* pullRequestsPane_{nullptr};
     bool hasOpenPullRequests_{false};
+    // What the page was last built for.
+    bool shownReadOnly_{false};
     QWidget* content_{nullptr};
     // The column of sections, centred in content_.
     QWidget* column_{nullptr};
@@ -237,7 +242,6 @@ class TeamPage final : public QWidget {
     QStringList openDecisionIds_;
     QVariantMap pendingDecisionAnswers_;
     QTimer* decisionSaveTimer_;
-    QString decisionRejections_;
     QPointer<faifo::Button> decisionSubmit_;
     // A rebuild waits while a written answer is mid-composition in an input method.
     bool rebuildDeferred_{false};
