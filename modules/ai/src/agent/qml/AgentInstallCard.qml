@@ -27,6 +27,8 @@ Rectangle {
     readonly property bool remote: install.remote === true
     readonly property var runtime: agentHost.providerRuntime || {}
     readonly property string command: install.command || ""
+    readonly property bool typable: ["install", "outdated", "notfound", "detected", "damaged"].indexOf(phase) >= 0
+                                    && !remote && command !== ""
     readonly property int badgeTone: install.tone === "success" ? FaifoTheme.BadgeTone.Success
         : install.tone === "accent" ? FaifoTheme.BadgeTone.Accent
         : install.tone === "danger" ? FaifoTheme.BadgeTone.Danger : FaifoTheme.BadgeTone.Warning
@@ -403,14 +405,12 @@ Rectangle {
 
         // The one next step, and beside "Type in Terminal" what it does.
         Flow {
-            visible: typeButton.visible
+            visible: card.typable
             width: parent.width
             spacing: card.px(10)
             Kit.FaifoButton {
                 id: typeButton
                 objectName: "agentInstallType"
-                visible: ["install", "outdated", "notfound", "detected", "damaged"].indexOf(card.phase) >= 0
-                         && !card.remote && card.command !== ""
                 text: qsTr("Type in Terminal")
                 iconName: "terminal"
                 variant: FaifoTheme.ButtonVariant.Primary
