@@ -135,10 +135,11 @@ bool TeamCoordinator::applyPlanFact(Team& team, const PullRequestFact& fact,
     // `fact` is the answer for the plan's pull request URL.
     if (!team.planningPullRequestOpen() || team.planPullRequest.isEmpty() || !fact.error.isEmpty())
         return false;
-    const auto origin = host_->completionRepository(
-        team, Task{.id = QStringLiteral("plan"), .branch = team.planBranch()});
-    if (!origin)
-        return false; // Git did not answer; the next check asks again.
+    // Git did not answer, or the team changed repository meanwhile; the next check asks again.
+    const auto& origin = fact.originId;
+    const Task plan{.id = QStringLiteral("plan"), .branch = team.planBranch()};
+    if (!origin || fact.originRepository != taskScope(team, plan).repository)
+        return false;
     // A plan is never a fork's, whatever its branch is called.
     if (fact.fromFork == std::optional(true) || origin->isEmpty() || fact.repositoryId != *origin) {
         updates.append({.kind = QStringLiteral("planning_pull_request"),

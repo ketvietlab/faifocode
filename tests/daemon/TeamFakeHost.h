@@ -131,6 +131,8 @@ class FakeHost : public TeamHostPort {
     }
     bool completionOriginKnown{true};
     QString movedOrigin;
+    // The checkout the plan's answer was read for, when the team left it meanwhile.
+    QString checkoutOfBefore;
     std::optional<QString> completionRepository(const Team& team, const Task& task) const override {
         ++gitReads;
         if (unansweredOrigin)
@@ -264,6 +266,16 @@ class FakeHost : public TeamHostPort {
                 if (task.pullRequest.trimmed() == url)
                     fact = openPullRequest(team, task);
             facts.insert(url, pullRequests.value(url, fact));
+        }
+        // As the worker does for the plan's answer; not a read on the event loop.
+        if (const auto plan = facts.find(team.planPullRequest);
+            plan != facts.end() && team.planningPullRequestOpen()) {
+            const Task task{.id = QStringLiteral("plan"), .branch = team.planBranch()};
+            const int reads = gitReads;
+            plan->originRepository =
+                checkoutOfBefore.isEmpty() ? taskScope(team, task).repository : checkoutOfBefore;
+            plan->originId = completionRepository(team, task);
+            gitReads = reads;
         }
         if (holdAnswers)
             held.append([done, facts] { done(facts); });

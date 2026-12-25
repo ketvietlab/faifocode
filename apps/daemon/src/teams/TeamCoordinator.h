@@ -160,6 +160,10 @@ struct PullRequestFact final {
     std::optional<bool> conflict;
     // When people other than the signed-in account commented, oldest first; nothing when not read.
     std::optional<QStringList> commentTimes;
+    // The plan's pull request only: the checkout it was asked for and the identity of that
+    // checkout's origin, read by the worker. Nothing when git did not tell; empty without one.
+    QString originRepository;
+    std::optional<QString> originId;
 };
 using PullRequestsDone = std::function<void(const QHash<QString, PullRequestFact>&)>;
 // T-3: what the remote has open for a task's branch: the one pull request that is the task's, or

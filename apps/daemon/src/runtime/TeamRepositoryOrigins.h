@@ -24,6 +24,9 @@ class TeamRepositoryOrigins final {
     // Empty without an origin, or when git could not tell, which is asked again next time.
     // Workers that ask at the same time share one read.
     [[nodiscard]] QString origin(const QString& repository);
+    // The same, telling a repository without an origin (empty) from a git that did not tell
+    // (nothing).
+    [[nodiscard]] std::optional<QString> read(const QString& repository);
 
   private:
     struct Entry final {

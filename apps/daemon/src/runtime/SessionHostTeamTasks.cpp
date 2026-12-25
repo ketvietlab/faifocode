@@ -404,6 +404,13 @@ void SessionHost::askPullRequests(const teams::Team& team, const QStringList& ur
         const auto readAt = QDateTime::currentDateTimeUtc();
         QHash<QString, teams::PullRequestFact> facts =
             team_pull_requests::ask(team.repository, urls, {}, {}, stopping.get(), branches);
+        // The plan's answer is compared with the origin, which is read here too.
+        if (const auto plan = facts.find(team.planPullRequest);
+            plan != facts.end() && team.planningPullRequestOpen() && !stopping->load()) {
+            const teams::Task task{.id = QStringLiteral("plan"), .branch = team.planBranch()};
+            plan->originRepository = teams::taskScope(team, task).repository;
+            plan->originId = origins->read(plan->originRepository);
+        }
         const auto rows = workspace_pull_requests::project(pinned, facts, readAt);
         QMetaObject::invokeMethod(
             guard,

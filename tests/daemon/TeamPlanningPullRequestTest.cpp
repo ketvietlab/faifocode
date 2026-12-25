@@ -220,6 +220,28 @@ class TeamPlanningPullRequestTest final : public QObject {
         QVERIFY(planNotes(true).join(' ').contains("not from a branch of this team's repository"));
     }
 
+    // The check worker reads the origin with the answer, so applying it starts no git.
+    void theAnswerForThePlanCarriesItsOrigin() {
+        setPlanning(true);
+        host_.branchPullRequests.insert(team().planBranch(), planUrl);
+        teams_->checkPullRequests(team_);
+        answerPlan("open");
+        const int reads = host_.gitReads;
+        teams_->checkPullRequests(team_);
+        QCOMPARE(host_.gitReads, reads);
+        QCOMPARE(team().planPullRequest, planUrl);
+
+        // One read for the checkout the team has left is not compared.
+        answerPlan("merged");
+        host_.checkoutOfBefore = QStringLiteral("/before");
+        teams_->checkPullRequests(team_);
+        QVERIFY(team().planningPullRequestOpen());
+        QCOMPARE(team().planPullRequest, planUrl);
+        host_.checkoutOfBefore.clear();
+        teams_->checkPullRequests(team_);
+        QVERIFY(!team().planning);
+    }
+
     // An answer without the commit or the source is not taken as the plan, and is said once.
     void aMergedPlanWithMissingFactsWaitsAndIsSaidOnce() {
         setPlanning(true);
