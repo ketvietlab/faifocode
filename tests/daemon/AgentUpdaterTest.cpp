@@ -392,10 +392,10 @@ class AgentUpdaterTest final : public QObject {
         // What an earlier build with the SDK had downloaded.
         QVERIFY(writeFile(root + "/current", "1.0.0\n"));
         QVERIFY(writeFile(root + "/1.0.0/index.mjs", "export {};\n"));
-        QVERIFY(writeFile(root + "/1.0.0/runtime.json",
-                          QJsonDocument(updatedSidecarRuntime(root + "/1.0.0",
-                                                              sidecarSource(bundled)))
-                              .toJson()));
+        QVERIFY(
+            writeFile(root + "/1.0.0/runtime.json",
+                      QJsonDocument(updatedSidecarRuntime(root + "/1.0.0", sidecarSource(bundled)))
+                          .toJson()));
         QVERIFY(writeFile(root + "/1.0.0/node_modules/@anthropic-ai/claude-agent-sdk/package.json",
                           packageJson("@anthropic-ai/claude-agent-sdk", "1.0.0")));
         FakeRunner fake;
