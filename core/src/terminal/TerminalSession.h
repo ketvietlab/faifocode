@@ -294,7 +294,8 @@ class TerminalSession final : public QObject {
     bool cursorVisible_{true};
     bool alternateScreen_{false};
     int mouseMode_{VTERM_PROP_MOUSE_NONE};
-    QString pendingTitle_;
+    QByteArray pendingTitle_;
+    bool titleTooLong_{false};
     QString workingDirectory_;
     QTimer* synchronizedOutputTimer_{nullptr};
     bool synchronizedOutput_{false};

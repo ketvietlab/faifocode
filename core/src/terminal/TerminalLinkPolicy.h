@@ -27,6 +27,7 @@ enum class TerminalLinkRefusal {
     Unsafe,        // Has a user name, which can pose as the host, or asks for an attachment.
     OtherComputer, // A file that is not, or may not be, on this one.
     NotAFile,      // No such file, or a folder or a device.
+    LocalAddress,  // Printed on another machine, for that machine itself; it would open here.
 };
 
 struct TerminalLinkDecision final {
@@ -50,6 +51,8 @@ struct TerminalLinkPlace final {
 
 // Without filesAreHere(), a file URL or a path names a file of the other computer, even when the
 // same one exists here: it is refused before anything looks at this disk.
+// With a machine, a web address that means the computer it opens on is refused too: localhost and
+// names under it, loopback and unspecified addresses, however they are written.
 [[nodiscard]] TerminalLinkDecision decideTerminalUrl(const QString& url,
                                                      const TerminalLinkPlace& place);
 

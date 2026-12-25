@@ -13,6 +13,12 @@
 
 static void initializeInstallerResource() { Q_INIT_RESOURCE(DaemonInstaller); }
 namespace faifocode::remote::ssh {
+QString installerCommand(const QString& script, const QByteArray& argument) {
+    QString source = script;
+    source.replace('\'', "'\"'\"'");
+    return "exec python3 -I -c '" + source + "' '" + QString::fromLatin1(argument) + "'";
+}
+
 int daemonInstallTimeoutMs(qint64 archiveBytes) {
     constexpr qint64 uploadBytesPerSecond = 64 * 1024;
     const auto bytes = qBound<qint64>(0, archiveBytes, daemonArchiveLimit);
@@ -101,12 +107,9 @@ void SshDaemonInstaller::command(const QJsonObject& description, bool transactio
         fail(tr("The installer resource is missing."));
         return;
     }
-    QString source = QString::fromUtf8(script.readAll());
-    source.replace('\'', "'\"'\"'");
     const QString program =
-        "exec python3 -c '" + source + "' '" +
-        QString::fromLatin1(QJsonDocument(description).toJson(QJsonDocument::Compact).toBase64()) +
-        "'";
+        installerCommand(QString::fromUtf8(script.readAll()),
+                         QJsonDocument(description).toJson(QJsonDocument::Compact).toBase64());
     const auto arguments = tunnel_->installationArguments(program, work_->filePath("known_hosts"));
     if (arguments.isEmpty()) {
         fail(tr("The verified SSH install channel is unavailable."));
