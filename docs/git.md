@@ -212,7 +212,83 @@ hooks, signing, filter execution, external diff and text conversion disabled.
 Stage fails without changing the index if a selected file needs a required
 clean filter (for example Git LFS). Commands
 that exceed the IPC budget fail instead of returning a partial snapshot or patch.
-The daemon caps combined output at 512 KiB and uses a 15-second execution budget.
+The daemon caps combined output at 512 KiB and uses a 15-second execution budget,
+or less when the client stops listening sooner (see Limits below).
+
+The daemon runs at most four `git.*` operations at once, for all windows together.
+A refresh sends two (status and the linked worktree list), so two refreshes that
+overlap, in one window or in two, take all four. Further commands wait for a turn
+(`OwnerWorkspaceGitQueue`):
+
+- **Order.** Commands start in the order they arrived. Stage, unstage, commit and
+  discard run one at a time in a checkout, however its path is written, and commands sent
+  after one of them wait until it is done. A change does not wait for status or diff
+  commands already running. A new worktree takes its turn like a change, in the checkout
+  that has its base branch out, but holds it only until it has read the commit to start
+  from. A commit sent after it is therefore not in the new worktree. When
+  `branch.autoSetupMerge` is `always` or `inherit`, Git needs a local base by name, so
+  the hold lasts until the worktree is written.
+- **Limits.** Up to 64 commands wait. `timeout_ms` in the request says how long the
+  client still listens (30 seconds from the desktop, less the time spent
+  connecting; 20 when absent, as older apps do). A command waits for at most 15
+  seconds and never into the last 16 seconds of that time, which its own budget
+  and the answer need. After that, or when the queue is full, the answer is
+  `git_busy`. The desktop does not send a command whose time is already up.
+- **Time spent unread.** The daemon stops reading a window's requests while about 1 MiB
+  of answers waits for that window. The client's time runs from when a command reached
+  the machine, not from when it was read, for every `git.*` operation and also without
+  `timeout_ms`. While requests lie unread, the daemon checks the connection every half
+  second. A command counts from the last check that found nothing on its way, so a busy
+  daemon does not make it younger. When about 1 MiB of requests lies unread, more can
+  wait with the sender: what follows counts from before that point, until nothing has
+  arrived for half a second or the connection has had room for five seconds. The same
+  holds after a check that came late. Such a command can be refused early but does not
+  run late, unless what the sender held back needs more than those five seconds to
+  arrive; from then on that is time on its way (see Not covered).
+- **Time to run.** A running command is stopped a second before the client stops
+  listening, or after its own 15 seconds if that is sooner, and the answer is
+  `git_timeout`. The daemon looks up the checkout and its filters before each
+  command. Stage, unstage, commit and discard start only if 5 seconds are left after that,
+  because stopping one halfway can leave Git's index lock behind. If less is left,
+  or if any command arrives with a second or less, the answer is `git_expired`.
+- **New worktrees.** `git worktree add` has 30 seconds of its own instead of 15,
+  and the desktop listens for 60. The daemon keeps 34 seconds free for it. When its
+  turn, another worktree being added, or a fetch or other change the daemon itself
+  makes in the same repository leaves less than that, the answer is `git_expired` and
+  nothing is created. So Git is never still writing a worktree that the window has
+  reported as failed. The base branch is recorded afterwards in the time that remains;
+  without it, the worktree's setup is read from the default branch.
+- **Never run later.** A command answered with `git_busy` or `git_expired` has not
+  run and will not. When a connection closes, its waiting commands are dropped; those
+  the same client sent on a newer connection are not. The desktop does not send
+  dropped commands again. When the daemon stops, it drops all waiting commands and
+  lets the running ones finish. Commands still unread when their connection closes do
+  not run either. The outcome of a command that was running when the connection closed
+  is unknown to the client, which asks the user to check.
+- **No answer in time.** A command can finish while its answer waits on a slow
+  connection. The window then says that the command may have run, or may still run.
+  Source Control reads the status again, and a commit message stays in its field.
+- **Not covered.** The daemon cannot see how long a command was on its way. When the
+  connection itself stands still, for example while a network is down or a computer
+  sleeps, a command that arrives after the window gave up on it can still run. Time
+  that the machine spends asleep is not counted either. While the daemon reads
+  requests as they come, a command counts from when the daemon notices it.
+
+- **Large answers.** Several diffs can be ready before a window on a slow link has read
+  the first. The daemon keeps a finished answer back until the window has read enough,
+  as it does for Atlas (`docs/decisions/2026-12-22-linux-machine-atlas.md`), instead of
+  taking it for a client that stopped reading. At most 32 answers, Git and Atlas
+  together, are kept for one connection; one more closes it.
+
+When the status after a change made in Source Control cannot be read, on this
+computer or on a machine, Source Control tries again after 1, 2 and 4 seconds. No
+try starts once a minute has passed since the change. A refresh for another reason,
+such as a change notice, ends the tries when it succeeds. It does not use one up
+when it fails, and does not put the next one off. After the last try, or when a
+minute passes without an answer, the panel says that the files may be out of date,
+until a refresh succeeds or another folder opens. A failed refresh that follows no
+change is not tried again.
+
 Source Control refreshes after owner Git changes, saves from the machine editor,
 agent activity, and changes made by anything else on the machine, such as a shell:
 the daemon watches the checkout's folders that Git does not ignore and its Git
@@ -231,7 +307,9 @@ The operations below are for the machine's owner too. Control v2 answers
 the same confirmation as on the Mac. A tracked file returns to its staged text.
 A new file moves to the account's Trash on the machine. When the checkout is on
 another disk whose top folder the account cannot write, the daemon copies the file
-to the Trash in the account's home and then removes the original.
+to the Trash in the account's home and then removes the original. If the client has
+stopped listening by the time the copy is done, the original stays, the copy is
+removed and the answer is `git_expired`.
 
 - **Revision.** A successful `git.run` status reply ends with one header record,
   `# faifocode.revision <revision> <path>`, for each entry Discard accepts.

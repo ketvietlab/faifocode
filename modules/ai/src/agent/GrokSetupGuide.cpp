@@ -32,8 +32,8 @@ QVariantMap grokGuide(const QJsonObject& provider, const QJsonObject& turnError,
         fromTurn ? turnError.value("message").toString() : readiness.value("message").toString();
     QVariantList steps;
     if (missing) {
-        const QString install = readiness.value("install_command")
-                                    .toString("npm install -g @xai-official/grok@1.0.116");
+        // Only FaifoEngine knows the tested version, so the command is its own.
+        const QString install = readiness.value("install_command").toString();
         steps << step(tr("Install Grok Build on the machine running FaifoEngine. It needs "
                          "Node.js 20 or newer."),
                       install)

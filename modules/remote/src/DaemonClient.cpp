@@ -41,8 +41,12 @@ constexpr int transcriptRequestTimeoutMs = 10'000;
 constexpr int decisionReplyTimeoutMs = 60'000;
 // ADR 0144 phase 3: a machine window waits for fs.* replies, so they never wait unbounded.
 constexpr int fileRequestTimeoutMs = 20'000;
-// The daemon gives `git worktree add` 30 s of its own.
-constexpr int worktreeRequestTimeoutMs = 45'000;
+// A Git command may run for 15 seconds, after waiting for its turn on the machine. The daemon is
+// told how much of this is left, so it never starts a command this client has given up on.
+constexpr int gitRequestTimeoutMs = 30'000;
+// The daemon sets 34 seconds of this aside for `git worktree add`. The rest is for its turn, and
+// for another worktree being added to the same repository.
+constexpr int worktreeRequestTimeoutMs = 60'000;
 
 // Daemon pushes that belong to no session; everything else without a session answers a call.
 bool isNotice(const QString& type) {
@@ -103,6 +107,11 @@ bool replaysAfterDisconnect(const QString& type) {
 }
 
 QString notConnectedReason() { return QStringLiteral("FaifoEngine is not connected."); }
+
+QString gitNotAnsweredReason() {
+    return QStringLiteral("Git did not answer in time. The command may have run, or may still run. "
+                          "Refresh before retrying.");
+}
 
 // An engine that finds the journal in use waits 5 seconds for it and exits. A new launch comes
 // after that, so a launch lost to an engine that was still closing is made up for.
@@ -337,23 +346,29 @@ void DaemonClient::call(const QString& type, const QJsonObject& payload, const Q
         return;
     }
     QueuedCall call{messageId, type, payload, sessionId, generation, std::move(callback), sequence};
-    const bool fileOperation = type.startsWith(QStringLiteral("fs.")) ||
-                               type.startsWith(QStringLiteral("git.")) ||
-                               type.startsWith(QStringLiteral("search."));
+    const bool fileOperation =
+        type.startsWith(QStringLiteral("fs.")) || type.startsWith(QStringLiteral("search."));
+    const bool git = type.startsWith(QStringLiteral("git."));
     const bool updateRequest = type == QStringLiteral("daemon.stop_for_update") ||
                                type == QStringLiteral("daemon.finish_update") ||
                                type == QStringLiteral("daemon.release_update_hold");
     if (type == QStringLiteral("session.transcript_window") ||
         type == QStringLiteral("session.transcript_large_event") ||
-        type == QStringLiteral("session.decision.answer") || fileOperation || updateRequest) {
+        type == QStringLiteral("session.decision.answer") || fileOperation || git ||
+        updateRequest) {
         // Include time waiting for a connection or a slot, and keep the deadline across reconnects.
         const int timeoutMs =
             type == QStringLiteral("session.decision.answer") ? decisionReplyTimeoutMs
             : type == QStringLiteral("git.worktree.add")      ? worktreeRequestTimeoutMs
+            : git                                             ? gitRequestTimeoutMs
             : fileOperation                                   ? fileRequestTimeoutMs
             : updateRequest                                   ? updateRequestTimeoutMs_
                                                               : transcriptRequestTimeoutMs;
-        QTimer::singleShot(timeoutMs, this, [this, sequence] { expireTranscriptCall(sequence); });
+        if (git)
+            call.deadline.setRemainingTime(timeoutMs);
+        // The machine is told how long this client listens for Git, so that has to be exact.
+        QTimer::singleShot(timeoutMs, git ? Qt::PreciseTimer : Qt::CoarseTimer, this,
+                           [this, sequence] { expireTranscriptCall(sequence); });
     }
     enqueue(std::move(call));
     if (!ready_) {
@@ -389,8 +404,7 @@ void DaemonClient::expireTranscriptCall(const quint64 sequence) {
                          ? QStringLiteral("No reply confirmation. Retry the same action.")
                      : type.startsWith(QStringLiteral("daemon."))
                          ? QStringLiteral("FaifoEngine did not answer in time.")
-                     : type.startsWith(QStringLiteral("git."))
-                         ? QStringLiteral("Git did not answer in time. Refresh before retrying.")
+                     : type.startsWith(QStringLiteral("git.")) ? gitNotAnsweredReason()
                      : type.startsWith(QStringLiteral("search."))
                          ? QStringLiteral("The machine did not answer in time. Search again.")
                      : type.startsWith(QStringLiteral("fs."))
@@ -422,8 +436,13 @@ void DaemonClient::enqueue(QueuedCall call) {
 }
 
 void DaemonClient::sendQueued() {
-    while (ready_ && pending_.size() < maximumCallsInFlight && !queued_.isEmpty()) {
-        sendCall(queued_.takeFirst());
+    for (qsizetype next = 0;
+         ready_ && pending_.size() < maximumCallsInFlight && next < queued_.size();) {
+        // Its timer is due and reports the failure. Sent now, the command could still run.
+        if (queued_.at(next).deadline.hasExpired())
+            ++next;
+        else
+            sendCall(queued_.takeAt(next));
     }
 }
 
@@ -608,12 +627,15 @@ void DaemonClient::sendCall(QueuedCall call) {
         call.messageId = QUuid::createUuid().toString(QUuid::WithoutBraces);
     }
     const QString messageId = call.messageId;
+    QJsonObject payload = call.payload;
+    if (!call.deadline.isForever())
+        payload.insert(QStringLiteral("timeout_ms"), call.deadline.remainingTime());
     QJsonObject envelope{
         {QStringLiteral("protocol_version"), protocolVersion},
         {QStringLiteral("message_id"), messageId},
         {QStringLiteral("message_type"), call.type},
         {QStringLiteral("sent_at"), QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs)},
-        {QStringLiteral("payload"), call.payload}};
+        {QStringLiteral("payload"), payload}};
     if (!call.sessionId.isEmpty()) {
         envelope.insert(QStringLiteral("session_id"), call.sessionId);
     }

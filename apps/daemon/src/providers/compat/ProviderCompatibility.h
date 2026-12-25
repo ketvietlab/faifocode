@@ -44,8 +44,13 @@ struct Policy final {
     Version minimum;
     Version newestTested;
     QStringList tested;
+    // `{tested}` in the manifest's commands is already replaced by `newestTested`.
+    QString installCommand;
+    QString windowsInstallCommand;
     QString updateCommand;
+    // A package manager that picks the version itself: its installs are updated through it.
     QString homebrewUpdateCommand;
+    QString wingetUpdateCommand;
     // What a Windows terminal runs instead: PowerShell refuses the `.ps1` a bare name picks.
     QString windowsUpdateCommand;
     // For a CLI whose name other programs also use: what `--version` must print to be this one.
@@ -61,7 +66,12 @@ struct Policy final {
     bool bundled{false};
     QStringList capabilities;
     [[nodiscard]] bool isValid() const noexcept { return minimum.isValid(); }
-    // Homebrew installs are updated through brew, everything else through the default command.
+    // What installs a missing CLI on this system.
+    [[nodiscard]] QString installCommandForHost() const;
+    // Whether Homebrew or WinGet installed `executable` and has its own update command here.
+    [[nodiscard]] bool packageManaged(const QString& executable) const;
+    // Homebrew and WinGet installs are updated through them, everything else through the
+    // default command.
     [[nodiscard]] QString updateCommandFor(const QString& executable) const;
     // The dialect for `version`; an unreadable version uses the newest dialect. Null when the
     // version is below every dialect or none is declared.
@@ -83,6 +93,8 @@ struct Runtime final {
     SupportStatus status{SupportStatus::Unknown};
     QString minimum;
     QString newestTested;
+    // "older", "same" or "newer" than `newestTested`; empty when either is unknown.
+    QString againstTested;
     QString updateCommand;
     // User-facing explanation; empty when the status needs none.
     QString message;

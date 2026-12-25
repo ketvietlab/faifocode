@@ -192,6 +192,15 @@ target_include_directories(faifocode_owner_atlas_bundles_tests PRIVATE "${PROJEC
 faifocode_add_daemon_test(faifocode_owner_workspace_search_tests OwnerWorkspaceSearchTest.cpp)
 target_include_directories(faifocode_owner_workspace_search_tests PRIVATE "${PROJECT_SOURCE_DIR}/core/tests")
 faifocode_add_daemon_test(faifocode_owner_git_actions_tests OwnerGitActionsTest.cpp)
+faifocode_add_daemon_test(faifocode_owner_workspace_git_queue_tests OwnerWorkspaceGitQueueTest.cpp)
+faifocode_add_daemon_test(faifocode_unread_git_commands_tests UnreadGitCommandsTest.cpp)
+target_link_libraries(faifocode_unread_git_commands_tests PRIVATE faifocode_remote)
+# Its `git` fixture is a shell script.
+if(NOT WIN32)
+    faifocode_add_daemon_test(faifocode_machine_git_refresh_tests MachineGitRefreshTest.cpp)
+    target_link_libraries(faifocode_machine_git_refresh_tests PRIVATE
+        faifocode_remote FaifoCodeCM::git)
+endif()
 # The terminals of a Linux machine window (pty/1); the second one starts real shells.
 faifocode_add_daemon_test(faifocode_terminal_history_tests TerminalHistoryTest.cpp)
 if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
@@ -829,6 +838,8 @@ if(FAIFOCODE_SIDECAR_TEST_NODE)
     endif()
     add_test(NAME faifocode_codex_contract_tests COMMAND "${FAIFOCODE_SIDECAR_TEST_NODE}" --test
         "${CMAKE_CURRENT_SOURCE_DIR}/../providers/codex/contract.test.mjs")
+    add_test(NAME faifocode_copilot_contract_tests COMMAND "${FAIFOCODE_SIDECAR_TEST_NODE}" --test
+        "${CMAKE_CURRENT_SOURCE_DIR}/../providers/copilot/contract.test.mjs")
 endif()
 if(FAIFOCODE_BUILD_DESKTOP)
     faifocode_add_daemon_test(faifocode_provider_transcript_tests ProviderTranscriptTest.cpp)

@@ -98,9 +98,15 @@ DiscoveryResult findExecutable(const QString& explicitPath, const DiscoveryConte
     return {{}, missingExecutableMessage()};
 }
 
-ProcessInvocation processInvocation(const QString& executable, Platform platform,
-                                    const QProcessEnvironment& environment,
-                                    const QString& mcpConfigFile) {
+void disableSelfUpdate(QProcessEnvironment& environment) {
+    environment.insert(QStringLiteral("COPILOT_AUTO_UPDATE"), QStringLiteral("false"));
+}
+
+namespace {
+
+ProcessInvocation invocationFor(const QString& executable, Platform platform,
+                                const QProcessEnvironment& environment,
+                                const QString& mcpConfigFile, const QStringList& mode) {
     const QString path = normalizedPath(executable, platform);
     if (executable.isEmpty() || !isAbsolute(path, platform) || path.contains(QChar::Null) ||
         path.contains(QLatin1Char('\r')) || path.contains(QLatin1Char('\n')))
@@ -109,7 +115,7 @@ ProcessInvocation processInvocation(const QString& executable, Platform platform
         (!isAbsolute(mcpConfigFile, platform) || mcpConfigFile.contains(QChar::Null) ||
          mcpConfigFile.contains(QLatin1Char('\r')) || mcpConfigFile.contains(QLatin1Char('\n'))))
         return {{}, {}, {}, QStringLiteral("Copilot MCP configuration requires an absolute path.")};
-    QStringList arguments{QStringLiteral("--acp"), QStringLiteral("--stdio")};
+    QStringList arguments = mode;
     if (!mcpConfigFile.isEmpty())
         arguments << QStringLiteral("--additional-mcp-config") << "@" + mcpConfigFile;
     if (platform == Platform::Windows) {
@@ -142,7 +148,8 @@ ProcessInvocation processInvocation(const QString& executable, Platform platform
                     QStringLiteral("Copilot's Windows command-wrapper or MCP configuration path "
                                    "cannot contain percent or quote characters. "
                                    "Use another install or temporary directory.")};
-            QString command = QStringLiteral("\"\"%1\" --acp --stdio").arg(nativePath);
+            QString command =
+                QStringLiteral("\"\"%1\" %2").arg(nativePath, mode.join(QLatin1Char(' ')));
             if (!mcpConfigFile.isEmpty())
                 command += QStringLiteral(" --additional-mcp-config \"@%1\"").arg(mcpConfigFile);
             command += QLatin1Char('"');
@@ -162,6 +169,20 @@ ProcessInvocation processInvocation(const QString& executable, Platform platform
                     {}};
     }
     return {path, arguments, {}, {}};
+}
+
+} // namespace
+
+ProcessInvocation processInvocation(const QString& executable, Platform platform,
+                                    const QProcessEnvironment& environment,
+                                    const QString& mcpConfigFile) {
+    return invocationFor(executable, platform, environment, mcpConfigFile,
+                         {QStringLiteral("--acp"), QStringLiteral("--stdio")});
+}
+
+ProcessInvocation versionInvocation(const QString& executable, Platform platform,
+                                    const QProcessEnvironment& environment) {
+    return invocationFor(executable, platform, environment, {}, {QStringLiteral("--version")});
 }
 
 bool isAuthenticationFailure(const Failure& failure) {

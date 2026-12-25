@@ -493,6 +493,20 @@ void AgentWorkspaceViewTest::aProviderWithoutAModelShowsItsDefault() {
 
 // A used-up limit offers two other agents, never the same one twice.
 void AgentWorkspaceViewTest::theGrokGuideNamesItsVendorsTerms() {
+    // Only FaifoEngine knows the tested version: the guide shows its command and no other.
+    const auto installStep = [](const QJsonObject& readiness) {
+        return faifocode::provider_setup::guide(
+                   QJsonObject{{"provider", "grok"}, {"readiness", readiness}})
+            .value("steps")
+            .toList()
+            .first()
+            .toMap()
+            .value("command")
+            .toString();
+    };
+    QCOMPARE(installStep({{"state", "missing"}, {"install_command", "npm install -g sent"}}),
+             QStringLiteral("npm install -g sent"));
+    QCOMPARE(installStep({{"state", "missing"}}), QString());
     const auto guide = faifocode::provider_setup::guide(
         QJsonObject{{"provider", "grok"}, {"readiness", QJsonObject{{"state", "signed_out"}}}});
     const auto text =

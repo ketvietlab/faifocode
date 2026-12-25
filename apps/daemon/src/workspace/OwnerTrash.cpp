@@ -190,7 +190,7 @@ Tree readTree(const QString& root, const TrashLimits& limits) {
 } // namespace
 
 bool copyFileToTrash(const QString& path, const QString& dataHome,
-                     const std::function<bool()>& unchanged) {
+                     const std::function<bool()>& mayRemove) {
     const QFileInfo source(path);
     if (!source.isSymLink() && !source.isFile())
         return false;
@@ -198,7 +198,7 @@ bool copyFileToTrash(const QString& path, const QString& dataHome,
     if (!slot)
         return false;
     const bool copied = copyEntry(path, slot->target);
-    if (copied && unchanged() && QFile::remove(path))
+    if (copied && mayRemove() && QFile::remove(path))
         return true;
     if (copied)
         QFile::remove(slot->target);
@@ -288,12 +288,12 @@ QString copyItemToTrash(const QString& path, const QString& dataHome, const Tras
 }
 #endif
 
-bool moveFileToTrash(const QString& path, const std::function<bool()>& unchanged) {
+bool moveFileToTrash(const QString& path, const std::function<bool()>& mayRemove) {
     if (QFile::moveToTrash(path))
         return true;
 #if defined(Q_OS_LINUX)
     return copyFileToTrash(
-        path, QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation), unchanged);
+        path, QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation), mayRemove);
 #else
     return false;
 #endif

@@ -3,6 +3,7 @@
 #include "providers/CopilotCatalog.h"
 #include "providers/CopilotCli.h"
 #include "providers/acp/AcpAdapter.h"
+#include "providers/compat/ProviderVersionProbe.h"
 #include <QElapsedTimer>
 #include <memory>
 
@@ -56,6 +57,7 @@ class CopilotAdapter final : public AcpAdapter {
     mutable QElapsedTimer lastDiscovery_;
     bool authenticationFailed_{false};
     CopilotCatalog* catalog_;
+    compat::ProviderVersionProbe* versionProbe_{nullptr};
     QHash<QString, copilot_catalog::Snapshot> sessionModels_;
     std::unique_ptr<ManagedMcpFile> managedMcpFile_;
     QJsonObject managedMcpBootstrap_;

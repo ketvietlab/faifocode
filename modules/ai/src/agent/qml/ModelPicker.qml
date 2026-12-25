@@ -63,10 +63,15 @@ Basic.Popup {
         return model.provider === "copilot" && !model.hidden
             && model.permissions && model.permissions.length > 0
     })
-    readonly property string copilotInstallCommand: Qt.platform.os === "windows"
-        ? "winget install GitHub.Copilot"
-        : Qt.platform.os === "osx" ? "brew install --cask copilot-cli"
-        : "npm install -g @github/copilot"
+    // The command comes from FaifoEngine, which knows the tested version; empty until it
+    // reports a missing CLI.
+    readonly property string copilotInstallCommand: {
+        const setup = ((agentHost.providerRuntime || {}).setups || {}).copilot
+        return setup && setup.id === "cli-missing" ? setup.steps[0].command || "" : ""
+    }
+    readonly property string copilotInstallHint: copilotInstallCommand
+        ? "Install GitHub Copilot CLI: " + copilotInstallCommand
+        : "Set up GitHub Copilot CLI in Settings → Providers."
     readonly property bool hasAntigravityModels: models.some(function(model) {
         return model.provider === "antigravity" && !model.hidden
             && model.permissions && model.permissions.length > 0
@@ -83,8 +88,14 @@ Basic.Popup {
         const listed = (agentHost.providerRuntime || {}).providers || {}
         return Object.keys(listed).length > 0 && !("grok" in listed)
     }
-    readonly property string grokInstallCommand: (Qt.platform.os === "windows" ? "npm.cmd" : "npm")
-        + " install -g @xai-official/grok@1.0.116"
+    // As for Copilot, the command comes from FaifoEngine.
+    readonly property string grokInstallCommand: {
+        const setup = ((agentHost.providerRuntime || {}).setups || {}).grok
+        return setup && setup.id === "cli-missing" ? setup.steps[0].command || "" : ""
+    }
+    readonly property string grokInstallHint: grokInstallCommand
+        ? "Install Grok Build: " + grokInstallCommand
+        : "Set up Grok Build in Settings → Providers."
     // Some agents' permission modes come from their daemon adapters only.
     readonly property var providerModels: models.filter(function(model) {
         return model.provider === picker.selectedProviderTab && !model.hidden
@@ -314,9 +325,9 @@ Basic.Popup {
             hasAntigravityModels: picker.hasAntigravityModels
             hasGrokModels: picker.hasGrokModels
             cursorInstallCommand: picker.cursorInstallCommand
-            copilotInstallCommand: picker.copilotInstallCommand
+            copilotInstallHint: picker.copilotInstallHint
             antigravityInstallCommand: picker.antigravityInstallCommand
-            grokInstallCommand: picker.grokInstallCommand
+            grokInstallHint: picker.grokInstallHint
             engineLacksGrok: picker.engineLacksGrok
             setupProviders: Object.keys(picker.setups)
             onProviderChosen: (provider) => {
@@ -362,7 +373,7 @@ Basic.Popup {
                   : picker.selectedProviderTab === "copilot"
                     ? (picker.hasCopilotModels
                        ? "GitHub Copilot lists models from its installed CLI through ACP."
-                       : "Install GitHub Copilot CLI: " + picker.copilotInstallCommand)
+                       : picker.copilotInstallHint)
                   : picker.selectedProviderTab === "antigravity"
                     ? (picker.hasAntigravityModels
                        ? "Google Antigravity lists models from its installed CLI (`agy models`)."
@@ -371,7 +382,7 @@ Basic.Popup {
                     ? (picker.hasGrokModels
                        ? "Grok Build lists the models of your account. It cannot review without Full access."
                        : picker.engineLacksGrok ? "Update FaifoEngine to use Grok Build."
-                       : "Install Grok Build: " + picker.grokInstallCommand)
+                       : picker.grokInstallHint)
                   : picker.hasCopilotModels
                     ? "Codex is ready. GitHub Copilot is available."
                   : picker.hasClaudeModels && picker.hasCursorModels

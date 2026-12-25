@@ -79,7 +79,7 @@ QStringList versionArguments() {
     return {QStringLiteral("--no-auto-update"), QStringLiteral("--version")};
 }
 
-QString installCommand() { return compat::policy(QStringLiteral("grok")).updateCommandFor({}); }
+QString installCommand() { return compat::policy(QStringLiteral("grok")).installCommandForHost(); }
 
 QString loginCommand(const QString& executable, const bool remote) {
 #if defined(Q_OS_WIN)
