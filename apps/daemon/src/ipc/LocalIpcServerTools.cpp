@@ -15,6 +15,7 @@ QJsonObject toolsNotice(const downloads::ToolStatus& status) {
     return {{QStringLiteral("protocol_version"), protocol::currentVersion},
             {QStringLiteral("message_id"), QUuid::createUuid().toString(QUuid::WithoutBraces)},
             {QStringLiteral("message_type"), QStringLiteral("tools.changed")},
+            {QStringLiteral("sent_at"), protocol::timestamp()},
             {QStringLiteral("payload"), QJsonObject{{QStringLiteral("tool"), status.toJson()}}}};
 }
 
@@ -50,7 +51,8 @@ bool LocalIpcServer::handleTools(QLocalSocket* socket, const QJsonObject& reques
         for (const QString& agent : tools_->agents())
             tools.append(tools_->status(agent).toJson());
         send(socket,
-             protocol::response(request, {{QStringLiteral("tools"), tools},
+             protocol::response(request, {{QStringLiteral("ok"), true},
+                                          {QStringLiteral("tools"), tools},
                                           {QStringLiteral("bytes_used"), tools_->bytesUsed()}}));
         return true;
     }
@@ -66,7 +68,8 @@ bool LocalIpcServer::handleTools(QLocalSocket* socket, const QJsonObject& reques
         install    ? tools_->install(agent)
         : rollback ? tools_->rollback(agent)
                    : tools_->remove(agent, payload.value(QStringLiteral("previous_only")).toBool());
-    send(socket, outcome.ok() ? protocol::response(request, {{QStringLiteral("tool"),
+    send(socket, outcome.ok() ? protocol::response(request, {{QStringLiteral("ok"), true},
+                                                             {QStringLiteral("tool"),
                                                               tools_->status(agent).toJson()}})
                               : protocol::failure(request, downloads::failureCode(outcome.failure),
                                                   outcome.message));

@@ -159,7 +159,12 @@ class AgentToolClaudeTest final : public QObject {
             client.send(request(type, id, payload));
             if (!QTest::qWaitFor([&] { return client.hasResponse(id); }, 20000))
                 return QJsonObject();
-            return client.takeResponse(id).value(QStringLiteral("payload")).toObject();
+            const QJsonObject result =
+                client.takeResponse(id).value(QStringLiteral("payload")).toObject();
+            // FaifoCode's client and faifoctl take a reply without "ok" as a refusal.
+            if (!result.contains(QStringLiteral("ok")))
+                return QJsonObject();
+            return result;
         };
         const QJsonObject hello = client.takeResponse(QStringLiteral("hello"))
                                       .value(QStringLiteral("payload"))

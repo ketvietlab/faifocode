@@ -414,6 +414,9 @@ class AgentToolDownloadTest final : public QObject {
         QCOMPARE(manager->status(claude).version, "2.0.0");
         QCOMPARE(manager->status(claude).failure, "version");
         QCOMPARE(acquire(*manager).version, "2.0.0");
+        // A copy reaches its version's folder whole or not at all: a refused one never does.
+        const QDir copies(directory_->filePath(QStringLiteral("agent-tools/claude")));
+        QCOMPARE(copies.entryList(QDir::Dirs | QDir::NoDotAndDotDot).size(), 1);
     }
 
 #if !defined(Q_OS_WIN)
