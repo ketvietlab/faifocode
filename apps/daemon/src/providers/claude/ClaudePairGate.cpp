@@ -17,14 +17,14 @@ constexpr int nodeProbeTimeoutMs = 10'000;
 
 bool hasNpm() {
 #if defined(Q_OS_WIN)
-    const QString name = QStringLiteral("npm.cmd");
     const QStringList wellKnown;
 #else
-    const QString name = QStringLiteral("npm");
     const QStringList wellKnown{QStringLiteral("/opt/homebrew/bin/npm"),
                                 QStringLiteral("/usr/local/bin/npm")};
 #endif
-    return !cli_discovery::findOnPath(cli_discovery::systemDiscoveryContext(), name, wellKnown)
+    // The bare name on Windows too: the lookup adds the extensions, so `npm.cmd` finds nothing.
+    return !cli_discovery::findOnPath(cli_discovery::systemDiscoveryContext(),
+                                      QStringLiteral("npm"), wellKnown)
                 .isEmpty();
 }
 

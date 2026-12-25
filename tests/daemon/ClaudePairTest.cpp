@@ -18,6 +18,7 @@
 #include <QDir>
 #include <QJsonArray>
 #include <QJsonDocument>
+#include <QScopeGuard>
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QtTest>
@@ -572,6 +573,30 @@ class ClaudePairTest final : public QObject {
         gate.setNpmLookup([] { return true; });
         QVERIFY(!readinessOf(reported(checked(gate, fakeNode(nodes.path(), "v22.1.0"))))
                      .contains(QStringLiteral("node_missing")));
+    }
+
+    // Without the injected lookup: the npm a person has on PATH is found. On Windows that
+    // file is `npm.cmd`.
+    void npmOnThePathIsFound() {
+        Home home;
+        QTemporaryDir nodes;
+        QTemporaryDir tools;
+#if defined(Q_OS_WIN)
+        writeFile(tools.filePath(QStringLiteral("npm.cmd")), "@echo off\r\n");
+#else
+        const QString npm = tools.filePath(QStringLiteral("npm"));
+        writeFile(npm, "#!/bin/sh\n");
+        QVERIFY(QFile::setPermissions(npm, QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner));
+#endif
+        const QByteArray path = qgetenv("PATH");
+        const auto restore = qScopeGuard([&path] { qputenv("PATH", path); });
+        qputenv("PATH", QFile::encodeName(QDir::toNativeSeparators(tools.path())) +
+                            QDir::listSeparator().toLatin1() + path);
+
+        claude::PairGate gate;
+        gate.configure(home.list, home.directory.path(), platformName);
+        const compat::Runtime runtime = reported(checked(gate, fakeNode(nodes.path(), "v22.1.0")));
+        QCOMPARE(runtime.pair.value(QStringLiteral("npm_found")).toBool(false), true);
     }
 
     void aPackageThatCarriesClaudeIsNotAsked() {
