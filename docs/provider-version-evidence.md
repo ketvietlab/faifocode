@@ -71,6 +71,24 @@ folder, and 1.5.30 fixed `agy acp` ignoring saved `deny` rules.
   SHA-512 of its update manifest. The macOS binaries are signed by `EQHXZ8M8AV`, the Windows
   ones by "Google LLC" (checked on Windows 10, not run). Linux files carry no signature.
 
+## The vendor's install commands
+
+Run on 2026-12-25 into throwaway folders, without a sign-in or a model turn. Neither script has
+a way to choose a release; each installs what the update manifest lists. `agy install`, which
+they end with, edits the shell profile or PATH, so `HOME` (`LOCALAPPDATA`, `APPDATA` and
+`USERPROFILE` on Windows) pointed at temporary folders.
+
+| System | Command | Result |
+|---|---|---|
+| macOS arm64 | `curl -fsSL https://antigravity.google/cli/install.sh \| bash` | 1.6.4 in `~/.local/bin/agy` |
+| Linux x86_64 | the same | 1.6.4 in `~/.local/bin/agy` |
+| Windows 10 x64, PowerShell 5.1 | `install.ps1` with `--skip-path --skip-aliases` | 1.6.4 in `%LOCALAPPDATA%\agy\bin`, signed by "Google LLC", user PATH unchanged |
+
+A second run of the same command left the installed `agy` as it was, so it does not update an old
+one; `agy update` does. The Windows run passed the two switches to the downloaded script instead
+of piping it to `iex`. `agy update` itself was not run, and arm64 Linux and Windows and x64 macOS
+were not tried.
+
 ## Turning self-update off
 
 FaifoEngine starts `agy` with `AGY_CLI_DISABLE_AUTO_UPDATE=true`
