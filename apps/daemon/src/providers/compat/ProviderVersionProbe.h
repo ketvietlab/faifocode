@@ -31,6 +31,8 @@ class ProviderVersionProbe final : public QObject {
             nativeArguments{}; // Windows cmd.exe command line; see QProcess::setNativeArguments.
         // Added to the daemon's own environment for this CLI.
         void (*prepare)(QProcessEnvironment&){nullptr};
+        // Why this CLI cannot be launched at all; nothing is started when set.
+        QString error{};
     };
     using InvocationBuilder = std::function<Invocation(const QString& executable)>;
 
@@ -60,7 +62,9 @@ class ProviderVersionProbe final : public QObject {
     [[nodiscard]] static Fingerprint fingerprintOf(const QString& executable);
 
   private:
-    void finish(const QString& output);
+    [[nodiscard]] Runtime unstartable(const QString& executable, const QString& message) const;
+    // `startError` is why the process could not be started at all.
+    void finish(const QString& output, const QString& startError = {});
 
     Policy policy_;
     InvocationBuilder invocation_;

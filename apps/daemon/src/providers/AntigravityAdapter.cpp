@@ -1,6 +1,7 @@
 #include "providers/AntigravityAdapter.h"
 
 #include "providers/AntigravityCatalog.h"
+#include "providers/ProgramLaunch.h"
 #include "providers/compat/ProviderCapabilities.h"
 
 #include <QDir>
@@ -382,7 +383,7 @@ void AntigravityAdapter::listModels(Callback done) {
     modelWaiters_.append(std::move(done));
     if (modelProcess_ != nullptr)
         return;
-    if (!isAvailable()) {
+    if (!isAvailable() || !isProgramImage(executable())) {
         finishModelList({}, {});
         return;
     }

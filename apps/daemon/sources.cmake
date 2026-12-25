@@ -189,6 +189,8 @@ set(FAIFOCODE_DAEMON_CORE_SOURCES
     src/protocol/ScheduleProtocol.cpp
     src/protocol/ScheduleProtocol.h
     src/providers/ProviderAdapter.h
+    src/providers/ProgramLaunch.cpp
+    src/providers/ProgramLaunch.h
     src/providers/CliDiscovery.cpp
     src/providers/CliDiscovery.h
     src/providers/GrokAdapter.cpp

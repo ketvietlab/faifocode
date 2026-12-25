@@ -111,8 +111,10 @@ struct Runtime final {
     QStringList capabilities;
     // The program under this name is another one (Policy::identityPattern); it is not started.
     bool foreign{false};
+    // Its file is there, but the version check could not start it; `message` says why.
+    bool unstartable{false};
     [[nodiscard]] bool blocksLaunch() const noexcept {
-        return foreign || status == SupportStatus::Outdated;
+        return foreign || unstartable || status == SupportStatus::Outdated;
     }
     [[nodiscard]] bool supports(const QString& capability) const {
         return capabilities.contains(capability);
@@ -124,6 +126,11 @@ struct Runtime final {
 [[nodiscard]] Runtime evaluate(const Policy& policy, const QString& executable,
                                const QString& versionOutput);
 [[nodiscard]] Runtime missing(const Policy& policy);
+// A CLI whose file is there but cannot be started is reported as missing, with one of these.
+// The file is known to be broken, so only installing it again helps.
+[[nodiscard]] QString brokenProgramMessage(const QString& name);
+// The launch failed, maybe only for now: a file held by an update or a scanner, no process left.
+[[nodiscard]] QString launchFailureMessage(const QString& name, const QString& reason);
 // The Claude sidecar records its SDK version in runtime.json next to index.mjs.
 [[nodiscard]] Runtime bundledClaude(const QString& sidecarEntry);
 // Tests: the same against a manifest document.
