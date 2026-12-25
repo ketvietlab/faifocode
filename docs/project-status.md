@@ -1272,10 +1272,16 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
   Stop turn was tried once during a 120-second command, about 15 seconds after the command card
   appeared. The turn ended as interrupted about seven seconds after the click, the composer took
   text again, and the stopped turn was still shown after closing and reopening the app; Attention,
-  empty before the close, then listed it under Unread results as Finished.
-  Known fault: Stop does not end the running command. Claude Code exited, but the PowerShell process
-  running the command stayed, ran for its full 120 seconds and exited about 99 seconds after the app
-  showed the turn stopped. The cause is not proved.
+  empty before the close, then listed it under Unread results as Finished. The PowerShell command
+  stayed alive: it ran for its full 120 seconds and exited about 99 seconds after the app showed
+  the turn stopped.
+  Both faults have since been changed, and the change is checked with a stand-in CLI only, not with
+  real Claude Code. The command survived because Stop ended one process and Windows does not end
+  its children with it; a shell that had already exited also cut the command off from that tree.
+  The engine now keeps the Claude CLI and what it starts in a job object and ends the job before
+  the turn reports stopped (see [daemon architecture](daemon-architecture.md)). A stopped Claude
+  turn is now stored as interrupted rather than ready, so a client opened later shows it as
+  Stopped instead of an unread finished result (all platforms).
   Not tried with a live provider: closing and reopening the app in the middle of a turn, Check again
   after a sign-in failure, the in-app terminal, the editor's code font, the MSIX package, a signed-in
   Faifo account and providers other than Claude.

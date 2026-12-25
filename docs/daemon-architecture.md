@@ -1177,6 +1177,21 @@ differs from macOS/Linux:
   terminated again when the root exits, so shell wrappers and helper processes are not
   orphaned. A grandchild spawned between `CreateProcess` and the job assignment escapes the
   private job, but not the daemon-wide one.
+- **Stop of a Claude turn.** The provider job above lives as long as the sidecar, and ending the
+  Claude CLI alone leaves its commands running. On Windows the engine therefore sends
+  `cliProcessTree` with `turn/start`; the sidecar then asks it (`cli/attach`, `cli/terminate`,
+  `cli/release`) to hold the CLI in a job of its own (`platform/ChildProcessJobs`, without
+  kill-on-close) before the prompt is sent. Stop terminates that job and the turn reports
+  stopped only after the job holds no process. It ends everything the CLI started, including what
+  a command detached on purpose: a development server, or a build service such as `mspdbsrv`,
+  an sccache server, an MSBuild node or a Gradle daemon that this CLI started. FaifoCode's own
+  background jobs run outside the CLI and are not affected. A turn that keeps a live Claude
+  background task is only interrupted, so its CLI and commands stay; a CLI that hangs in that
+  state is not ended. Each engine answer is awaited for 2 seconds and the fallback
+  `taskkill /T /F` for 3; the turn ends at most 15 seconds after Stop even if nothing answers,
+  and when the sidecar could not confirm that the commands ended, the conversation says that one
+  may still be running. Processes the CLI starts before it is in the job (in its first
+  milliseconds) are not covered. macOS and Linux are unchanged. Not tried with real Claude Code.
 - **Provider launch.** `.cmd`/`.bat` wrappers must apply `nativeArguments` (see
   [development](development.md)); the Copilot and Cursor adapters do. Codex and Cursor go through
   `providers/WindowsScriptLaunch`: npm's `codex.cmd` is never run by cmd.exe; it is replaced by
