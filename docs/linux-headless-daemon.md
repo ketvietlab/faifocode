@@ -24,6 +24,12 @@ target. Tests additionally require Qt Test. Node 24+ and npm stage the Claude
 sidecar. An already staged tree can be supplied with
 `FAIFOCODE_CLAUDE_SIDECAR_DIR` for an offline build.
 
+At run time the Claude sidecar needs **Node 22 or later**: `FAIFOCODE_CLAUDE_NODE`, or `node`
+on FaifoEngine's `PATH`. A package without Claude runs the Claude Agent SDK and Claude Code
+that the user installs under `~/.faifocode/claude/<SDK version>/` of the account running
+FaifoEngine, with the npm command FaifoCode shows (npm of Node 18.14 or later); see
+[Claude runs from a pair the user installs](decisions/2026-12-25-claude-user-installed-pair.md).
+
 Set the intended service URL at configure time. Release builds cannot replace it
 using an environment variable. A loopback URL is suitable only for isolated tests.
 

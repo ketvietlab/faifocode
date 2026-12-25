@@ -34,6 +34,7 @@ set(FAIFOCODE_WINDOWS_SCRIPT_FIXTURE_TESTS
     faifocode_acp_worktree_switch_tests
     faifocode_daemon_worktree_activity_tests
     faifocode_daemon_claude_worktree_tests
+    faifocode_claude_pair_tests
     faifocode_daemon_lifecycle_tests
     faifocode_turn_acceptance_tests
     faifocode_daemon_claude_adapter_tests
@@ -525,6 +526,13 @@ foreach(skill IN ITEMS enterprise-grade frontend-design faifo-design ket-atlas f
         CONTENT "Synthetic bundled skill fixture.\n")
 endforeach()
 faifocode_add_daemon_test(faifocode_daemon_claude_adapter_tests ClaudeAdapterTest.cpp)
+# The pair a user installs: folder states, commands, and what the adapter does with them.
+faifocode_add_daemon_test(faifocode_claude_pair_tests ClaudePairTest.cpp)
+if(FAIFOCODE_BUILD_DESKTOP)
+    # What FaifoEngine reports, read by the desktop's own setup card.
+    target_link_libraries(faifocode_claude_pair_tests PRIVATE faifocode_ai)
+    target_compile_definitions(faifocode_claude_pair_tests PRIVATE FAIFOCODE_PAIR_CARD)
+endif()
 if(WIN32)
     # Stop through the real sidecar and Job Objects; only the SDK and the CLI are stand-ins.
     faifocode_add_daemon_test(faifocode_claude_stop_windows_tests ClaudeStopWindowsTest.cpp)
@@ -820,6 +828,7 @@ if(FAIFOCODE_SIDECAR_TEST_NODE)
         "${FAIFOCODE_SIDECAR_TESTS}/session-usage.test.mjs"
         "${FAIFOCODE_SIDECAR_TESTS}/managed-transport.test.mjs"
         "${FAIFOCODE_SIDECAR_TESTS}/stop-process-tree.test.mjs"
+        "${FAIFOCODE_SIDECAR_TESTS}/user-pair.test.mjs"
         "${FAIFOCODE_SIDECAR_TESTS}/background-sdk-offline.test.mjs")
     # These hang or fail on Windows under `node --test` (they spawn POSIX helpers and assume
     # POSIX paths and shells), so there they form a separate, disabled test.

@@ -373,10 +373,11 @@ SessionHost::SessionHost(LocalJournal* journal, CodexAdapter* adapter,
         if (auto* claude = qobject_cast<ClaudeAdapter*>(provider)) {
             connect(claude, &ClaudeAdapter::authenticationObserved, this,
                     [this](const QString& source) { readiness_.observeClaudeSource(source); });
-            connect(claude, &ClaudeAdapter::reloaded, this, [this](const QString& reason) {
-                catalogCache_.invalidate("claude");
-                providerReloaded(QStringLiteral("claude"), reason);
-            });
+            connect(claude, &ClaudeAdapter::reloaded, this,
+                    [this](const QString& reason, const QString& startingSession) {
+                        catalogCache_.invalidate("claude");
+                        providerReloaded(QStringLiteral("claude"), reason, startingSession);
+                    });
         }
     for (const StoredSession& stored : journal_->sessions()) {
         liveSessions.insert(stored.id);
@@ -843,6 +844,20 @@ bool SessionHost::mayReloadProvider(const QString& provider) const {
     return std::none_of(sessions_.cbegin(), sessions_.cend(), [&provider](const Session& session) {
         return session.stored.adapter == provider && hasLiveBackgroundTasks(session);
     });
+}
+
+bool SessionHost::mayReplaceProvider(const QString& provider,
+                                     const QString& startingSession) const {
+    for (auto it = sessions_.cbegin(); it != sessions_.cend(); ++it) {
+        if (it->stored.adapter != provider || it.key() == startingSession)
+            continue;
+        const QString& state = it->stored.state;
+        if (it->startingTurn || state == QStringLiteral("starting") ||
+            state == QStringLiteral("running") || state == QStringLiteral("waiting_for_input") ||
+            state == QStringLiteral("stopping") || hasLiveBackgroundTasks(*it))
+            return false;
+    }
+    return true;
 }
 
 void SessionHost::appendModelLists(QList<QPointer<ProviderAdapter>> providers, QJsonArray merged,

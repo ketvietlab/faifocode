@@ -102,6 +102,10 @@ struct Runtime final {
     QString message;
     // Bundled runtimes list their component versions (for Claude: SDK and Claude Code).
     QJsonObject components;
+    // Claude only: where its SDK and Claude Code come from, and for a user's install the commands
+    // readiness shows (docs/decisions/2026-12-25-claude-user-installed-pair.md).
+    QJsonObject pair;
+    QJsonObject commands;
     // Dialect id and the capabilities of this runtime (ADR 0015 §3), sorted.
     QString dialect;
     QStringList capabilities;

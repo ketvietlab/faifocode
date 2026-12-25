@@ -2,6 +2,7 @@
 
 #include "providers/ProviderAdapter.h"
 #include "providers/ProviderExecutable.h"
+#include "providers/claude/ClaudePairGate.h"
 
 #include <QDeadlineTimer>
 #include <QElapsedTimer>
@@ -9,6 +10,7 @@
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QJsonValue>
+#include <QProcessEnvironment>
 
 #include <functional>
 
@@ -60,6 +62,16 @@ class ClaudeAdapter final : public ProviderAdapter {
     void stopStartingTurn(const QString& sessionId) override;
     [[nodiscard]] bool supportsManagedMutations() const override { return true; }
     void setCredentials(ClaudeCredentials* credentials) { credentials_ = credentials; }
+    // Whether no turn or background task needs the running sidecar, apart from the session that
+    // is starting one, so that it can restart on a newer install.
+    using ReloadGate = std::function<bool(const QString& startingSession)>;
+    void setReloadGate(ReloadGate gate) { reloadAllowed_ = std::move(gate); }
+    // Tests: the npm lookup of the gate.
+    void setNpmLookup(std::function<bool()> lookup) { pairs_.setNpmLookup(std::move(lookup)); }
+    // Tests: where a user's install is looked for and what it must match.
+    void setPairSource(claude::PairList list, const QString& home, const QString& platform = {}) {
+        pairs_.configure(std::move(list), home, platform);
+    }
 
     [[nodiscard]] static QString missingSidecarMessage();
     [[nodiscard]] static QJsonArray modelCatalog();
@@ -70,7 +82,8 @@ class ClaudeAdapter final : public ProviderAdapter {
     // The sidecar's provider.authentication source, when a query starts (#170).
     void authenticationObserved(const QString& source);
     // A planned restart of an idle sidecar; not a failure. Reason: "sidecar_updated".
-    void reloaded(const QString& reason);
+    // startingSession: whose turn/start the new process is started for, when there is one.
+    void reloaded(const QString& reason, const QString& startingSession = {});
 
   private:
     struct QueuedCall final {
@@ -80,6 +93,13 @@ class ClaudeAdapter final : public ProviderAdapter {
         DispatchGuard beforeDispatch;
     };
 
+    // Sends what is queued, after a look at the user's install where that is needed.
+    void dispatch();
+    void dispatchChecked(const claude::Snapshot& snapshot);
+    void sendQueued();
+    // The sidecar is FaifoCode's own, without a Claude in the package: it runs a user's install.
+    [[nodiscard]] bool usesUserInstall() const;
+    [[nodiscard]] static bool packagesClaude(const QString& sidecarEntry);
     void ensureStarted();
     void initialize();
     void sendCall(const QString& method, const QJsonObject& params, Callback callback,
@@ -99,8 +119,17 @@ class ClaudeAdapter final : public ProviderAdapter {
 
     ClaudeCredentials* credentials_{nullptr};
     ProviderExecutable executable_;
+    claude::PairGate pairs_{this};
+    // The install the sidecar process was started with; invalid for the package's own.
+    claude::Install install_;
+    ReloadGate reloadAllowed_;
+    bool checking_{false};
+    // Raised by stop(), so that a look started before it changes nothing.
+    quint64 generation_{0};
     QProcess* process_{nullptr};
     ChildProcessJobs* cliJobs_{nullptr};
+    // What every sidecar starts with; a user's install is added per launch.
+    QProcessEnvironment environment_;
     // What the process was started from, as configureProcess() set it.
     QString launchedSidecar_;
     QByteArray stdoutBuffer_;

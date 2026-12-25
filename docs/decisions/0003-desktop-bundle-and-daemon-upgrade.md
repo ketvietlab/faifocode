@@ -4,10 +4,8 @@ Status: accepted
 
 Date: 2026-09-11
 
-Proposed amendment: [agent tool downloads](2026-12-25-agent-tool-downloads.md). Packaging
-would still carry neither Codex nor Cursor CLI, but FaifoEngine could download them after
-installation on request, and the Claude Agent SDK and Claude Code could leave the package on
-systems where their download is enabled.
+Amendment: [Claude runs from a pair the user installs](2026-12-25-claude-user-installed-pair.md).
+The Claude Agent SDK and Claude Code could leave the package.
 
 ## Context
 
