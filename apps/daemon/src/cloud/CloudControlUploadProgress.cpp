@@ -1,4 +1,5 @@
 #include "cloud/CloudControlClient.h"
+#include "cloud/CloudControlSupport.h"
 #include "storage/LocalJournal.h"
 #include <QJsonDocument>
 #include <QSet>
