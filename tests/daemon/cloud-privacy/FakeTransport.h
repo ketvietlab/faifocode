@@ -94,6 +94,7 @@ class Transport final : public QNetworkAccessManager {
                                              !path.endsWith(QStringLiteral("/approve")) &&
                                              !path.endsWith(QStringLiteral("/revoke")) &&
                                              path != QStringLiteral("/v2/session-keys:append") &&
+                                             path != QStringLiteral("/v2/worktree-keys:append") &&
                                              path != QStringLiteral("/v2/pairing/tickets") &&
                                              path != QStringLiteral("/v2/machines:enroll") &&
                                              path != QStringLiteral("/v2/auth/device/code") &&
