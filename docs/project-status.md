@@ -1261,17 +1261,23 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
   Live Claude turns were checked on 2026-12-25 on Windows 10 Pro 22H2, with a normal Pro build of
   `integration` at 6baf1a087 installed with `cmake --install` (not the MSIX package), not signed in
   to a Faifo account, Claude Code already installed and signed in, model Haiku 5.5, Workspace
-  permission mode, three turns. The app found Claude Code although its `PATH` did not list the
+  permission mode, four turns. The app found Claude Code although its `PATH` did not list the
   install folder. Seen working: the reply appearing progressively; a file read and edit; the
   permission prompt answered with Allow once; the change in Source Control; Attention listing the
   conversation under Needs reply and then Unread results; a PowerShell command whose Vietnamese
-  output, bold and monospaced text render correctly; and a 120-second foreground command (it ran
-  without a permission prompt). That command finished on its own, not through Stop, and Claude Code
-  and its child processes had exited afterwards. A finished conversation was still there after
-  Windows restarted and the app was opened again, and FaifoEngine kept running after the app closed.
-  Not tried with a live provider: Stop turn while a command is running, closing and reopening the
-  app in the middle of a turn, Check again after a sign-in failure, the in-app terminal, the
-  editor's code font, the MSIX package, a signed-in Faifo account and providers other than Claude.
+  output, bold and monospaced text render correctly; and a 120-second foreground command that ran
+  to completion (without a permission prompt), after which Claude Code and its child processes had
+  exited. A finished conversation was still there after Windows restarted and the app was opened
+  again, and FaifoEngine kept running after the app closed.
+  Stop turn was tried once during a 120-second command. The turn ended as interrupted about seven
+  seconds after the click, the composer took text again, and the stopped turn was still shown after
+  closing and reopening the app; Attention, empty before the close, then listed it under Unread
+  results as Finished.
+  Known fault: Stop does not end the running command. Claude Code exited, but the PowerShell process
+  running the command stayed and ran for the full 120 seconds while the app showed the turn stopped.
+  Not tried with a live provider: closing and reopening the app in the middle of a turn, Check again
+  after a sign-in failure, the in-app terminal, the editor's code font, the MSIX package, a signed-in
+  Faifo account and providers other than Claude.
   The `pro-windows` job runs the Pro tests that CMake registers on Windows, which are fewer than
   on macOS (see [testing](testing.md)).
 - Cross-block native selection/accessibility mapping and physical-device
