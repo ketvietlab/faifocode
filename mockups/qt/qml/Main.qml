@@ -4,8 +4,7 @@ import QtQuick.Controls.Basic as Basic
 import QtQuick.Layouts
 import Faifo
 import FaifoCodeMock
-import "agents"
-import "agents/AgentDownloads.js" as Downloads
+import "agents/AgentInstalls.js" as Installs
 import FaifoCodeMock.Native
 import "parts/TerminalSamples.js" as TerminalSamples
 import "schedules/ScheduleRules.js" as ScheduleRules
@@ -47,10 +46,10 @@ Basic.ApplicationWindow {
         "workspace/setup-cli-missing", "workspace/setup-cli-outdated", "workspace/setup-signed-out",
         "workspace/setup-claude-signed-out", "workspace/setup-sidecar-missing", "workspace/setup-expired",
         "workspace/setup-key-rejected", "workspace/setup-limit", "workspace/setup-capacity",
-        "workspace/setup-plan-blocked", "settings/providers-setup",
-        "settings/agent-tools", "settings/agent-tools-first", "settings/agent-tools-errors",
-        "settings/agent-tools-rollback", "settings/agent-tools-outdated", "settings/agent-tools-none"
-    ].concat(Object.keys(Downloads.cards).map(key => "workspace/download-" + key.slice(3)), navigator.screenIds)
+        "workspace/setup-plan-blocked", "settings/providers-setup"
+    ].concat(Installs.states.map(key => "workspace/install-" + key),
+             Installs.states.filter(key => key !== "none").map(key => "settings/install-" + key),
+             navigator.screenIds)
     // One store for those flows, so what happens in one shows in the others.
     readonly property WorkflowStore flows: WorkflowStore {}
     Connections {
@@ -119,10 +118,10 @@ Basic.ApplicationWindow {
     property bool storageWarning: false
     // Each provider's setup state (a Fixtures.providerSetup key), or "" when it is ready.
     property var providerIssues: ({ codex: "", claude: "", cursor: "" })
-    // Agent tool downloads (agents/AgentDownloads.js).
-    property bool agentDownloading: false
-    property string agentToolsState: ""
-    function setupFor(id) { return Fixtures.providerSetup[id] || Downloads.cards[id] || null }
+    // The self-install card (agents/AgentInstalls.js): its state, or "" when it is off, and the
+    // agent it is about.
+    property string installState: ""
+    property string installAgent: "codex"
     // Providers whose guide the user hid above the composer; a new setup state shows it again.
     property var hiddenSetups: ({})
     // Paired devices have done something on this Mac (connections); none yet in
@@ -322,13 +321,6 @@ Basic.ApplicationWindow {
     // The guide of a provider's setup state in a dialog, from anywhere (Model & context).
     function openSetupGuide(provider) {
         const state = providerIssues[provider] || ""
-        // A download card has no steps to open; show it again above the composer.
-        if (Downloads.cards[state]) {
-            const next = Object.assign({}, hiddenSetups)
-            delete next[provider]
-            hiddenSetups = next
-            return
-        }
         if (!Fixtures.providerSetup[state])
             return
         setupDialog.provider = provider
@@ -340,19 +332,19 @@ Basic.ApplicationWindow {
     // conversation with that provider, its guide above the composer; one that ended a turn
     // opens a conversation whose last turn failed with it.
     function openSetup(state) {
-        const setup = setupFor(state)
+        const setup = Fixtures.providerSetup[state]
         if (!setup)
             return
         if (!setup.transient)
             setProviderIssue(setup.provider, state)
-        const number = setup.blocking || setup.download ? "1204" : "7310"
+        const number = setup.blocking ? "1204" : "7310"
         for (const r of Fixtures.repositories) {
             const base = r.conversations.find(c => c.number === number)
             if (base) {
                 openConversation(r.name, Object.assign({}, base, {
                     title: setup.topic || base.title, provider: setup.name, providerId: setup.provider, model: setup.model,
                     effort: setup.provider === "cursor" ? "Default" : "Medium",
-                    transcript: setup.blocking || setup.download ? "welcome" : "setup", setup: state }))
+                    transcript: setup.blocking ? "welcome" : "setup", setup: state }))
                 return
             }
         }
@@ -576,24 +568,27 @@ Basic.ApplicationWindow {
             openConversation(repo.name, Object.assign({}, member, { transcript: state }))
             return
         }
-        if (name === "workspace" && state.startsWith("download-")) {
+        installState = ""
+        if ((name === "workspace" || name === "settings") && state.startsWith("install-")) {
             setCompact(false)
-            workspace.detailsOpen = false
-            agentDownloading = false
-            hiddenSetups = ({})
-            openSetup(state === "download-upgrade" ? "dl-first" : "dl-" + state.slice(9))
-            // The upgrade question is asked when the app opens, before a turn needs Claude.
-            if (state === "download-upgrade")
-                upgradeDialog.open()
-            else
-                upgradeDialog.close()
-            return
-        }
-        if (name === "settings" && state.startsWith("agent-tools")) {
-            setCompact(false)
-            agentToolsState = state.slice(12)
-            settingsTab = "agent-tools"
-            screen = "settings"
+            installState = state.slice(8)
+            installAgent = installState === "newer" || installState === "outdated" ? "codex" : "claude"
+            if (name === "settings") {
+                settingsTab = "providers"
+                screen = "settings"
+            } else {
+                workspace.detailsOpen = false
+                for (const r of Fixtures.repositories) {
+                    const base = r.conversations.find(c => c.number === "1204")
+                    if (base) {
+                        const entry = Fixtures.providers.find(p => p.id === installAgent)
+                        openConversation(r.name, Object.assign({}, base, {
+                            transcript: "welcome", provider: entry ? entry.label : Installs.agents[installAgent].name,
+                            providerId: installAgent, model: Fixtures.providerModels[installAgent][0].name }))
+                        break
+                    }
+                }
+            }
             return
         }
         if (name === "workspace" && state.startsWith("setup-")) {
@@ -987,18 +982,6 @@ Basic.ApplicationWindow {
         actions: [
             FaifoButton { text: "Close"; variant: FaifoTheme.ButtonVariant.Ghost; onClicked: setupDialog.reject() }
         ]
-    }
-
-    FaifoDialog {
-        id: upgradeDialog
-        title: Downloads.cards["dl-upgrade"].title
-        AgentDownloadCard {
-            Layout.fillWidth: true
-            setupId: "dl-upgrade"
-            window: app
-            inDialog: true
-            onActed: upgradeDialog.close()
-        }
     }
 
     // Worktrees are made where a conversation needs one: Repository & worktree → Create

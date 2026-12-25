@@ -72,10 +72,10 @@ Item {
     // the composer, which keeps the draft instead of sending it.
     readonly property string setupId: {
         const id = window.providerIssues[providerId] || ""
-        const setup = window.setupFor(id)
-        return setup && (setup.blocking || setup.download) ? id : ""
+        const setup = Fixtures.providerSetup[id]
+        return setup && setup.blocking ? id : ""
     }
-    readonly property var providerSetup: window.setupFor(window.providerIssues[providerId] || "")
+    readonly property var providerSetup: Fixtures.providerSetup[window.providerIssues[providerId] || ""] || null
     // A job the conversation still owns after its turn (Main.jobFor) keeps the task bar up.
     readonly property var job: window.jobFor ? window.jobFor(conversation.number) : null
     property bool showTasks: running || !!job
@@ -401,22 +401,19 @@ Item {
                 visible: active
                 anchors.horizontalCenter: parent.horizontalCenter
                 width: Math.min(parent.width - screen.px(48), screen.px(760))
-                sourceComponent: screen.providerSetup && screen.providerSetup.download ? downloadCard : setupCard
-                Component {
-                    id: setupCard
-                    ProviderSetupCard {
-                        setupId: screen.setupId
-                        window: screen.window
-                        canHide: true
-                    }
+                sourceComponent: ProviderSetupCard {
+                    setupId: screen.setupId
+                    window: screen.window
+                    canHide: true
                 }
-                Component {
-                    id: downloadCard
-                    AgentDownloadCard {
-                        setupId: screen.setupId
-                        window: screen.window
-                    }
-                }
+            }
+
+            Loader {
+                active: screen.window.installState !== ""
+                visible: active
+                anchors.horizontalCenter: parent.horizontalCenter
+                width: Math.min(parent.width - screen.px(48), screen.px(760))
+                sourceComponent: AgentInstallCard { window: screen.window }
             }
 
             ComposerBar {
@@ -431,10 +428,8 @@ Item {
                 onStopRequested: { if (screen.planRun && screen.planRun.presented) screen.planRun.stop() }
                 // The conversation's provider and model, when its fixture names them.
                 provider: screen.providerId
-                blocked: screen.setupId !== "" && screen.providerSetup.blocking
-                // A download that blocks nothing is no warning on the model button.
-                setup: screen.providerSetup && screen.providerSetup.download && !screen.providerSetup.blocking
-                       ? null : screen.providerSetup
+                blocked: screen.setupId !== ""
+                setup: screen.providerSetup
                 model: (screen.conversation && screen.conversation.model) || "Opus 5.5"
                 effort: (screen.conversation && screen.conversation.effort) || "Medium"
                 placeholder: blocked ? "Write your message now; it sends once " + providerLabel + " is set up"

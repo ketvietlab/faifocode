@@ -3,12 +3,12 @@ import QtQuick
 import QtQuick.Controls.Basic as Basic
 import Faifo
 import FaifoCodeMock
-import FaifoCodeMock.Native
 import "../agents"
+import FaifoCodeMock.Native
 
 // Settings, in the order of apps/desktop SettingsWorkspacePage: Appearance (live theme and
 // zoom), Typography, Account & devices, Agent models (opens the model picker in the Agent
-// Workspace), Teams, Browser, Computer use, Providers, Agent tools, Archived and Updates.
+// Workspace), Teams, Browser, Computer use, Providers, Archived and Updates.
 Item {
     id: screen
 
@@ -27,7 +27,6 @@ Item {
         { id: "browser", text: "Browser", icon: "globe" },
         { id: "computer", text: "Computer use", icon: "display" },
         { id: "providers", text: "Providers", icon: "package" },
-        { id: "agent-tools", text: "Agent tools", icon: "download" },
         { id: "archived", text: "Archived", icon: "archive" },
         { id: "storage", text: "Storage", icon: "layers" },
         { id: "updates", text: "Updates", icon: "download" }
@@ -188,9 +187,10 @@ Item {
 
                     Loader {
                         width: parent.width
-                        sourceComponent: ({ appearance: appearance, typography: typography, account: account,
+                        sourceComponent: screen.current.id === "providers" && screen.window.installState !== ""
+                                         ? installs : ({ appearance: appearance, typography: typography, account: account,
                                             teams: teams, browser: browser, computer: computer, providers: providers,
-                                            archived: archived, storage: storage, "agent-tools": agentTools,
+                                            archived: archived, storage: storage,
                                             updates: updates })[screen.current.id]
                     }
                 }
@@ -413,6 +413,11 @@ Item {
     }
 
     Component {
+        id: installs
+        AgentInstallList { window: screen.window }
+    }
+
+    Component {
         id: providers
         Column {
             spacing: screen.px(14)
@@ -499,11 +504,6 @@ Item {
             }
             Help { text: "Organization month-to-date: 412.80 USD · 38.2M tokens. Updated 10:42." }
         }
-    }
-
-    Component {
-        id: agentTools
-        AgentToolsPage { window: screen.window }
     }
 
     Component {

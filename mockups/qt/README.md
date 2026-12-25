@@ -117,22 +117,19 @@ requested size.
 | Linux machines | `--screen=connections --state=machines` | Show the trusted SSH and Relay hosts. |
 | Computer use | `--screen=settings --state=computer` | Show display, permission and blocked-app controls. |
 
-## Agent tool downloads
+## Installing an agent
 
-The consent card above the composer and Settings → Agent tools
-([ADR](../../docs/decisions/2026-12-25-agent-tool-downloads.md)). Fixtures are in
-`qml/agents/AgentDownloads.js`; nothing is downloaded and terms links only show a toast.
+The self-install card above the composer and in Settings → Providers. The user installs each
+agent with its vendor's command; FaifoCode types it into a terminal and never presses Return.
+Fixtures are in `qml/agents/AgentInstalls.js`; nothing is run and terms links only show a toast.
 
-- `--screen=workspace --state=download-<state>`: `first`, `upgrade` (the question asked when
-  the app opens), `remote`, `progress`, `offline`, `mismatch`, `disk`, `ready`, `older` (a
-  newer version downloading behind the older one), `rollback`, `changed`, `removed`,
-  `blocked`, `node` and `outdated` (the user's own CLI is too old).
-- `--screen=settings --state=agent-tools[-<page>]`: the mixed list (app download and the
-  user's installation side by side), `first`, `errors`, `rollback`, `outdated` and `none`
-  (no agent is enabled on this system).
+- `--screen=workspace --state=install-<state>`: `none` (no agent yet), `install`, `waiting`
+  (typed, waiting for Return), `detected` (installed, sign in next), `notfound`, `outdated`,
+  `newer`, `node` (Node.js missing) and `ready`.
+- `--screen=settings --state=install-<state>`: the same states except `none`, in Providers.
 
-Download Claude on the `first` card walks the transfer to Ready. Captures in light and dark:
-[evidence/agent-downloads](evidence/agent-downloads/README.md).
+Type in Terminal on the `install` card walks to the waiting state. Captures in light and dark:
+[evidence/agent-install](evidence/agent-install/).
 
 ## Evidence
 
