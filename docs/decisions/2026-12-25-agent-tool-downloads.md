@@ -542,23 +542,24 @@ size. None of this was run.
    verified pair, the executable path, versions read from the pair, the real-pair contract
    test, waiting turns, the hold during a Store update, and bringing the Node version in [the
    Linux daemon document](../linux-headless-daemon.md) in line with the sidecar's `engines`.
-   Packaging unchanged. 2. **Interface.** Consent (including that later tested versions
-   download without asking), progress, downloading and waiting-for-network states distinct
-   from errors, the agent tools page, setup steps, every install command of an enabled agent
-   replaced by the download action, the no-agent state, the upgrade question, disk space,
-   which copy is in use, remote machines, a newer Claude downloading behind the older pair,
-   the missing-Node message, blocked and disappeared copies. 3. **Remove Claude from the
-   package**, per enabled system: the Agent SDK, its executable and the rest of the sidecar's
-   `node_modules`. Touches sidecar staging, the macOS bundle and signature checks, the Linux
-   daemon archive and the signed SSH runtime
+   Packaging unchanged.
+2. **Interface.** Consent (including that later tested versions download without asking),
+   progress, downloading and waiting-for-network states distinct from errors, the agent tools
+   page, setup steps, every install command of an enabled agent replaced by the download
+   action, the no-agent state, the upgrade question, disk space, which copy is in use, remote
+   machines, a newer Claude downloading behind the older pair, the missing-Node message,
+   blocked and disappeared copies.
+3. **Remove Claude from the package**, per enabled system: the Agent SDK, its executable and
+   the rest of the sidecar's `node_modules`. Touches sidecar staging, the macOS bundle and
+   signature checks, the Linux daemon archive and the signed SSH runtime
    ([0124](0124-consented-ssh-daemon-installation.md)), Windows MSIX packaging,
    `ProviderCompatibility.cpp` and `packaging/components.json`. The SBOM and third-party
    notices change with what the packages hold. Each package gets a check that it holds
    neither the SDK nor the executable where download is enabled for that system. Their
-   packaging tests change and run on Linux and Windows. 4. **Codex, Cursor, Copilot,
-   Antigravity.** Compatibility entries, copy selection, self-update settings, Cursor
-   isolation with its throwaway-home test. Discovery and launch are tested on all three
-   systems, including npm command shims on Windows.
+   packaging tests change and run on Linux and Windows.
+4. **Codex, Cursor, Copilot, Antigravity.** Compatibility entries, copy selection,
+   self-update settings, Cursor isolation with its throwaway-home test. Discovery and launch
+   are tested on all three systems, including npm command shims on Windows.
 
 Each agent's switch is turned on per system in a later change, with its test evidence.
 
