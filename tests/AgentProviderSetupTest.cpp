@@ -146,10 +146,22 @@ void AgentWorkspaceViewTest::aRetiredProviderKeepsTheMessageAndIsNoChoice() {
     QTRY_VERIFY(shownItem(root, "composerRetiredProvider"));
     QCOMPARE(shownItem(root, "composerRetiredProvider")->property("message").toString(),
              faifocode::retired_providers::message("cursor", true));
+    QVariant label;
+    QVERIFY(QMetaObject::invokeMethod(root, "composerModelText", Q_RETURN_ARG(QVariant, label)));
+    QCOMPARE(label.toString(), QStringLiteral("Cursor"));
     if (const auto capture = qEnvironmentVariable("FAIFOCODE_SETUP_CAPTURE_DIR");
         !capture.isEmpty()) {
-        QTest::qWait(100);
-        QVERIFY(view.quickView()->grabWindow().save(capture + "/composer-cursor-retired.png"));
+        const auto mode = faifo::Appearance::instance().mode();
+        const auto back = qScopeGuard([mode] { faifo::Appearance::instance().setMode(mode); });
+        for (const bool dark : {false, true}) {
+            faifo::Appearance::instance().setMode(dark ? faifo::Appearance::Mode::Dark
+                                                       : faifo::Appearance::Mode::Light);
+            view.applyTheme(testPalette());
+            QTest::qWait(200);
+            QVERIFY(view.quickView()->grabWindow().save(
+                capture + (dark ? "/composer-cursor-retired-dark.png"
+                                : "/composer-cursor-retired-light.png")));
+        }
     }
 
     QSignalSpy sent(&view, &faifocode::AgentWorkspaceView::configuredPromptSubmitted);

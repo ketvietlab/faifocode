@@ -396,6 +396,8 @@ Item {
     }
     function composerModelText() {
         const provider = providerTitle(root.selectedProvider)
+        // A retired agent runs no model; the label must not keep another agent's.
+        if (root.retiredNotice !== "") return provider
         let name = root.modelLabel || root.selectedModel || "Default"
         const prefix = new RegExp("^" + provider + "\\s+", "i")
         name = name.replace(prefix, "")
@@ -405,6 +407,7 @@ Item {
     }
     function composerModelTooltip() {
         const provider = providerTitle(root.selectedProvider)
+        if (root.retiredNotice !== "") return provider
         let name = root.modelLabel || root.selectedModel || "Default"
         const prefix = new RegExp("^" + provider + "\\s+", "i")
         name = name.replace(prefix, "")
