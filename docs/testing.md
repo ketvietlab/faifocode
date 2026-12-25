@@ -1809,6 +1809,11 @@ machine: a downloaded `claude/<version>-<platform>` folder, or
 `npm install --prefix <folder> --ignore-scripts --legacy-peer-deps` of both packages at one
 version. The older pair is optional; without it the cases that need it are skipped.
 
+A known limit of the Agent SDK, with every pair: on Windows, forking a conversation whose working
+folder is given by its 8.3 short name (`C:\Users\LONGNA~1\...`) fails with "session not found",
+because Claude Code stores the session under the long name and the SDK's fork does not expand the
+short one. The test therefore runs from the real path of its temporary folder.
+
 ## Atlas live isolated lane
 
 Build `faifocode_atlas_live_tunnel_tests`, `faifocode_atlas_live_runtime_tests`, and `faifocode_atlas_tunnel_fixture`. Run the first two with CTest; set `FAIFOCODE_KETATLAS_CLI` to a private KetAtlas 0.5.2 executable for the real-runtime test (otherwise that case explicitly skips). No provider invocation, credentials, user daemon or running desktop app is used.
