@@ -1,4 +1,5 @@
 #include "agent/AgentSessionManager.h"
+#include "RetiredProviders.h"
 #include "agent/ActivityGroupLoader.h"
 #include "agent/ProviderDisplay.h"
 
@@ -682,6 +683,9 @@ void AgentSessionManager::loadModels(const QString& cursor) {
                            // The daemon tags each entry with its provider and profiles.
                            if (model.value("provider").toString().isEmpty())
                                model.insert("provider", "codex");
+                           // An older FaifoEngine still lists a retired agent's models.
+                           if (retired_providers::contains(model.value("provider").toString()))
+                               continue;
                            if (!model.contains("permissions"))
                                model.insert("permissions", CodexAppServer::permissionProfilesFor(
                                                                model.value("provider").toString()));

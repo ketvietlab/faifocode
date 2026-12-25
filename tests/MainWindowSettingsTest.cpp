@@ -212,7 +212,9 @@ void MainWindowSettingsTest::providersPageShowsRuntimeStatus() {
                     {"status", "bundled"},
                     {"version", "0.3.1"},
                     {"components", QJsonObject{{"sdk", "0.3.1"}, {"claude_code", "2.1.1"}}}},
-        QJsonObject{{"provider", "cursor"}, {"name", "Cursor CLI"}, {"status", "missing"}}};
+        QJsonObject{{"provider", "copilot"}, {"name", "Copilot CLI"}, {"status", "missing"}},
+        // An older FaifoEngine still reports the retired agent.
+        QJsonObject{{"provider", "cursor"}, {"name", "Cursor CLI"}, {"status", "outdated"}}};
     int fetches = 0;
     QList<bool> rechecks;
     faifocode::SettingsProvidersPage page(
@@ -224,6 +226,7 @@ void MainWindowSettingsTest::providersPageShowsRuntimeStatus() {
     QSignalSpy refreshed(&page, &faifocode::SettingsProvidersPage::refreshed);
     QTRY_COMPARE(refreshed.count(), 1);
     QCOMPARE(page.providers().size(), 3);
+    QVERIFY(!page.findChild<QWidget*>(QStringLiteral("providerRuntime-cursor")));
     auto* codex = page.findChild<QWidget*>(QStringLiteral("providerRuntime-codex"));
     QVERIFY(codex != nullptr);
     auto* codexBadge = codex->findChild<faifo::Badge*>(QStringLiteral("providerRuntimeStatus"));
@@ -252,9 +255,9 @@ void MainWindowSettingsTest::providersPageShowsRuntimeStatus() {
     QVERIFY(claude->findChild<QWidget*>(QStringLiteral("providerRuntimeUpdate")) == nullptr);
     QCOMPARE(claude->findChild<faifo::Badge*>(QStringLiteral("providerRuntimeStatus"))->text(),
              QStringLiteral("Ready")); // the mock's badge for the bundled runtime
-    auto* cursor = page.findChild<QWidget*>(QStringLiteral("providerRuntime-cursor"));
-    QVERIFY(cursor != nullptr);
-    QVERIFY(cursor->findChild<QLabel*>(QStringLiteral("providerRuntimeVersion")) == nullptr);
+    auto* copilot = page.findChild<QWidget*>(QStringLiteral("providerRuntime-copilot"));
+    QVERIFY(copilot != nullptr);
+    QVERIFY(copilot->findChild<QLabel*>(QStringLiteral("providerRuntimeVersion")) == nullptr);
     // Not installed is no reason for attention.
     QCOMPARE(page.findChild<QLabel*>(QStringLiteral("providersStatus"))->text(),
              QStringLiteral("1 provider needs attention."));
@@ -263,20 +266,20 @@ void MainWindowSettingsTest::providersPageShowsRuntimeStatus() {
     // repeated, and the provider does not need attention.
     faifocode::SettingsProvidersPage newer([](bool, auto reply) {
         reply(QJsonArray{QJsonObject{
-                  {"provider", "cursor"},
-                  {"name", "Cursor CLI"},
+                  {"provider", "copilot"},
+                  {"name", "Copilot CLI"},
                   {"status", "newer"},
                   {"executable", "/test/bin/agent"},
                   {"version", "2026.11.11"},
                   {"minimum", "2026.6.25"},
                   {"newest_tested", "2026.9.18"},
                   {"update_command", "agent update"},
-                  {"message", "Cursor CLI 2026.11.11 is newer than the newest version tested."}}},
+                  {"message", "Copilot CLI 2026.11.11 is newer than the newest version tested."}}},
               {});
     });
     QTRY_COMPARE(newer.findChild<QLabel*>(QStringLiteral("providersStatus"))->text(),
                  QStringLiteral("All providers are ready."));
-    auto* newerCard = newer.findChild<QWidget*>(QStringLiteral("providerRuntime-cursor"));
+    auto* newerCard = newer.findChild<QWidget*>(QStringLiteral("providerRuntime-copilot"));
     QVERIFY(newerCard);
     QVERIFY(newerCard->findChild<faifo::Badge*>(QStringLiteral("providerRuntimeStatus"))
                 ->toolTip()

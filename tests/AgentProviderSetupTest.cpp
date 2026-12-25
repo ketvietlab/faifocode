@@ -173,6 +173,18 @@ void AgentWorkspaceViewTest::aRetiredProviderKeepsTheMessageAndIsNoChoice() {
     QCOMPARE(sent.count(), 0);
     QCOMPARE(prompt->property("text").toString(), QStringLiteral("Fix the flaky test"));
 
+    // The picker has no tab for it either.
+    auto* picker = root->property("modelPicker").value<QObject*>();
+    QVERIFY(picker);
+    QVERIFY(QMetaObject::invokeMethod(picker, "open"));
+    QTRY_COMPARE(picker->property("selectedProviderTab").toString(), QStringLiteral("codex"));
+    QVERIFY(QMetaObject::invokeMethod(picker, "close"));
+
+    // An older FaifoEngine still reports it; the app keeps none of that.
+    const auto state = faifocode::ProviderRuntimeStatus::stateFrom(cursorReady());
+    QVERIFY(!state.value("providers").toMap().contains("cursor"));
+    QVERIFY(faifocode::ProviderRuntimeStatus::readyProvider(state, "cursor") != "cursor");
+
     // Another agent takes the conversation and the draft.
     selectProvider(root, "codex");
     QTRY_VERIFY(!shownItem(root, "composerRetiredProvider"));
@@ -479,6 +491,15 @@ void AgentWorkspaceViewTest::aProviderWithoutAModelShowsItsDefault() {
 }
 
 // A used-up limit offers two other agents, never the same one twice.
+void AgentWorkspaceViewTest::theGrokGuideNamesItsVendorsTerms() {
+    const auto guide = faifocode::provider_setup::guide(
+        QJsonObject{{"provider", "grok"}, {"readiness", QJsonObject{{"state", "signed_out"}}}});
+    const auto text =
+        QString::fromUtf8(QJsonDocument::fromVariant(guide).toJson(QJsonDocument::Compact));
+    QVERIFY2(text.contains("https://spacexsi.com/legal/terms-of-service"), qPrintable(text));
+    QVERIFY2(!text.contains("xAI"), qPrintable(text));
+}
+
 void AgentWorkspaceViewTest::theLimitGuideNamesTwoAgents() {
     for (const auto* provider : {"codex", "claude", "cursor", "copilot", "antigravity", "grok"}) {
         const auto guide = faifocode::provider_setup::guide(

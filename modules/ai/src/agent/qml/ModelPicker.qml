@@ -187,7 +187,10 @@ Basic.Popup {
         if (tab === "copilot" && !hasCopilotModels && !hasSetup("copilot")) tab = "codex"
         if (tab === "antigravity" && !hasAntigravityModels && !hasSetup("antigravity")) tab = "codex"
         if (tab === "grok" && !hasGrokModels && !hasSetup("grok")) tab = "codex"
-        if (lockedProvider) tab = lockedProvider
+        // A retired agent has no tab: its conversation moves to another agent from here.
+        const retired = agentHost.retiredProviders || {}
+        if (retired[tab]) tab = "codex"
+        if (lockedProvider && !retired[lockedProvider]) tab = lockedProvider
         selectedProviderTab = tab
         syncCurrentModel()
         modelSearch.forceActiveFocus()

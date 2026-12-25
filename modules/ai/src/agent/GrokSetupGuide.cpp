@@ -40,11 +40,13 @@ QVariantMap grokGuide(const QJsonObject& provider, const QJsonObject& turnError,
               << step(tr("For another install location, set FaifoEngine's --grok absolute path or "
                          "FAIFOCODE_GROK environment variable."));
     }
-    steps << step(tr("Sign in on the machine running FaifoEngine with your xAI account."), login)
-          << step(tr("Using an xAI API key instead? Set XAI_API_KEY in FaifoEngine's environment. "
-                     "FaifoCode does not store it."))
-          << step(tr("Grok Build is subject to xAI's terms of service: "
-                     "https://x.ai/legal/terms-of-service"))
+    steps << step(tr("Sign in on the machine running FaifoEngine with your SpaceXSI account."),
+                  login)
+          << step(tr(
+                 "Using a SpaceXSI API key instead? Set XAI_API_KEY in FaifoEngine's environment. "
+                 "FaifoCode does not store it."))
+          << step(tr("Grok Build is subject to SpaceXSI's terms of service: "
+                     "https://spacexsi.com/legal/terms-of-service"))
           << step(tr("Check again, then retry. Your message stays in the composer."));
     QVariantList details;
     if (missing)

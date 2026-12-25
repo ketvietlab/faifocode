@@ -11,6 +11,10 @@
 
 #include <utility>
 
+#ifdef Q_OS_WIN
+#include <windows.h>
+#endif
+
 namespace faifocode::daemon {
 namespace grok_catalog {
 namespace {
@@ -150,6 +154,10 @@ Selection select(const QJsonObject& session, const QString& sessionId, const QSt
 GrokProbe::GrokProbe(QObject* parent, const int timeoutMs, const int freshMs)
     : QObject(parent), process_(new QProcess(this)), timer_(new QTimer(this)), freshMs_(freshMs) {
     attachProcessTree(process_);
+#ifdef Q_OS_WIN
+    process_->setCreateProcessArgumentsModifier(
+        [](QProcess::CreateProcessArguments* args) { args->flags |= CREATE_NO_WINDOW; });
+#endif
     timer_->setSingleShot(true);
     timer_->setInterval(timeoutMs);
     connect(timer_, &QTimer::timeout, this, [this] { finish(); });

@@ -78,7 +78,9 @@ class AgentWorkspaceViewTest final : public QObject {
     void modelPickerOpensTheProviderSetupGuide();
     void aNewConversationStartsOnAProviderTheMachineHas();
     void aProviderWithoutAModelShowsItsDefault();
+    void theGrokGuideNamesItsVendorsTerms();
     void theLimitGuideNamesTwoAgents();
+    void anOlderEnginesRetiredModelsAreLeftOut();
     void everySetupStateRendersInBothThemesAndZooms();
     void trimmedTurnOpensStorageSettings();
     void compactionReadsAsAnEventLine();
