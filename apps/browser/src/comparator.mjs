@@ -229,7 +229,8 @@ export async function compareRaster(referenceCapture, candidateCapture, diffPath
   const scale = referenceCapture.environment.deviceScaleFactor;
   const [referenceBytes, candidateBytes] = await Promise.all([
     fs.readFile(referenceCapture.path),
-    fs.readFile(candidateCapture.path),
+    // A native-app PNG arrives as the bytes that were checked, not as a path to read again.
+    candidateCapture.bytes ?? fs.readFile(candidateCapture.path),
   ]);
   let reference = decodeBounded(referenceBytes, "Reference");
   let candidate = decodeBounded(candidateBytes, "Candidate");

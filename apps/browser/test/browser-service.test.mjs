@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import fs from "node:fs/promises";
 import http from "node:http";
 import os from "node:os";
@@ -9,6 +10,14 @@ import { BrowserService } from "../src/browser-service.mjs";
 import { LIMITS } from "../src/protocol.mjs";
 
 const fixtureRoot = path.join(path.dirname(fileURLToPath(import.meta.url)), "fixtures");
+
+// %TEMP% can carry rules for other accounts, which the service rightly refuses.
+function makePrivateOnWindows(directory) {
+  if (process.platform !== "win32") return;
+  const run = (name, args) => execFileSync(path.join(process.env.SystemRoot, "System32", name), args, { encoding: "utf8" });
+  const [sid] = /S-1-[\d-]+/.exec(run("whoami.exe", ["/user", "/fo", "csv", "/nh"]));
+  run("icacls.exe", [directory, "/inheritance:r", "/grant:r", `*${sid}:(OI)(CI)F`]);
+}
 
 async function startFixtureServer() {
   const server = http.createServer(async (request, response) => {
@@ -62,6 +71,7 @@ test("observes, acts, fences stale nodes, and compares structured render output"
   const fixture = await startFixtureServer();
   const artifactsDir = await fs.mkdtemp(path.join(os.tmpdir(), "faifocode-browser-test-"));
   const nativeCaptureRoot = await fs.mkdtemp(path.join(os.tmpdir(), "faifocode-browser-native-test-"));
+  makePrivateOnWindows(nativeCaptureRoot);
   const service = new BrowserService({ artifactsDir, nativeCaptureRoot });
   t.after(async () => {
     await service.close();

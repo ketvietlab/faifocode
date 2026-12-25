@@ -19,6 +19,8 @@ function fixture(t, source) {
 }
 
 test("runtime import smoke has a private home and cannot inherit host configuration", (t) => {
+  // Windows gets its own minimal PATH; see smokeEnvironment().
+  const searchPath = process.platform === "win32" ? `${process.env.SystemRoot}\\System32` : "/usr/bin:/bin";
   const { work, stage } = fixture(t, `
     import assert from 'node:assert/strict';
     import fs from 'node:fs';
@@ -26,7 +28,7 @@ test("runtime import smoke has a private home and cannot inherit host configurat
     import path from 'node:path';
     assert.equal(path.basename(os.homedir()), 'smoke-home');
     assert.ok(fs.statSync(os.homedir()).isDirectory());
-    assert.equal(process.env.PATH, '/usr/bin:/bin');
+    assert.equal(process.env.PATH, ${JSON.stringify(searchPath)});
     assert.equal(process.env.NODE_OPTIONS, undefined);
     assert.equal(process.env.PACKAGING_PARENT_ONLY, undefined);
     fs.writeFileSync(path.join(os.homedir(), 'probe'), 'isolated');
