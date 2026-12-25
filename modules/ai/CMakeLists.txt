@@ -134,6 +134,8 @@ add_library(faifocode_ai STATIC
     src/agent/ProviderDisplay.h
     src/agent/CopilotSetupGuide.cpp
     src/agent/CopilotSetupGuide.h
+    src/agent/GrokSetupGuide.cpp
+    src/agent/GrokSetupGuide.h
     src/agent/FileMentions.cpp
     src/agent/FileMentions.h
     src/agent/FileReveal.cpp

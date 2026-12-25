@@ -177,6 +177,7 @@ TeamResult TeamCoordinator::answerDecisions(const qint64 teamId, const QJsonArra
         const QString taskId = decision->taskId;
         // T-56: a fixed choice is known by its place, in whichever language it was raised.
         const QStringList choices = decision->choices;
+        QString mergeWaits;
         const auto chose = [&](const qsizetype index) {
             return index < choices.size() && text == choices.at(index);
         };
@@ -219,8 +220,19 @@ TeamResult TeamCoordinator::answerDecisions(const qint64 teamId, const QJsonArra
             }
         } else if (kind == QStringLiteral("merge")) {
             // ADR 0114 §5: the user allows exactly this merge.
-            if (Task* ready = team->task(taskId); ready && chose(1))
-                ready->leaderMayMerge = true;
+            if (Task* ready = team->task(taskId); ready && chose(1)) {
+                // The answer can come long after the offer: a pull request is read again
+                // first, and offerMerges gives the permission from what it says.
+                if (recordsPullRequest(*ready)) {
+                    mergeWaits = QStringLiteral("Do not merge %1 yet: its pull request is read "
+                                                "again first. A message with the merge command "
+                                                "follows if it still has the accepted commit.")
+                                     .arg(taskId);
+                    askBeforeMerge(teamId, ready->pullRequest);
+                } else {
+                    ready->leaderMayMerge = true;
+                }
+            }
         } else if (kind == firstPlan && !team->hasManagedPlanning() && chose(0)) {
             team->planApproved = true;
             for (Task& task : team->tasks)
@@ -249,7 +261,8 @@ TeamResult TeamCoordinator::answerDecisions(const qint64 teamId, const QJsonArra
                     .arg(team->name, decisionId),
                 say(language, QT_TRANSLATE_NOOP("Team", "Question: %1")).arg(question),
                 say(language, QT_TRANSLATE_NOOP("Team", "Answer: %1")).arg(text),
-                taskId.isEmpty() || (task && task->state == state::blocked)
+                !mergeWaits.isEmpty() ? mergeWaits
+                : taskId.isEmpty() || (task && task->state == state::blocked)
                     ? QString{}
                     : say(language, QT_TRANSLATE_NOOP("Team", "Task %1 can go on.")).arg(taskId)}
                 .join(QLatin1Char('\n'))

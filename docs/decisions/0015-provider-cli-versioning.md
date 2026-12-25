@@ -113,6 +113,26 @@ Support status follows from the detected version:
 - 2026-12-17: Cursor `2026.12.15` added to `tested`, with dialect `cursor-acp-v2` from
   `2026.11.11` (the first verified release with `--trust`). It adds `workspaceTrust`: the
   CLI refuses `session/new` in an untrusted folder, so the daemon starts it with `--trust`.
+- 2026-12-25: Codex `0.180.0` added to `tested`, the release in daily use. Copilot joins with
+  minimum `1.0.100`, tested `1.0.112` and dialect `copilot-acp-v1`. `1.0.100` is later than
+  the three-month window asks: offline, `1.0.89`, `1.0.93`, `1.0.97`, `1.0.98` and `1.0.99`
+  never listed the tools of the MCP server passed at launch, which agent tools need. The
+  Copilot adapter reads the version before a launch and refuses one below the minimum.
+- 2026-12-25: install and update commands name the newest tested Codex and Copilot release
+  (`{tested}` in the manifest), installed with npm on macOS, Linux and Windows. An install that
+  Homebrew or WinGet owns keeps that manager's upgrade command, which cannot name a release, and
+  is offered none when it is newer than the tested one. A runtime also reports `against_tested`
+  (`older`, `same` or `newer`). FaifoCode only shows these commands. FaifoEngine starts Copilot
+  with `COPILOT_AUTO_UPDATE=false`
+  ([evidence](../provider-version-evidence.md)).
+- 2026-12-25: Antigravity joins with minimum `1.5.30`, tested `1.6.4` and dialect
+  `antigravity-acp-v1`. `agy acp` is public from `1.5.0`; `1.5.13` stopped it running shell
+  commands outside the session's folder and `1.5.30` stopped it ignoring saved `deny` rules
+  (both from the vendor's release notes). The Antigravity adapter reads `agy --version` before
+  a launch and refuses a release below the minimum. The vendor's installer and `agy update`
+  take no version, so FaifoCode's commands get the latest release and say so; a runtime at or
+  above the tested one is offered no update command (`update_latest_only` in the manifest).
+  FaifoEngine starts `agy` with `AGY_CLI_DISABLE_AUTO_UPDATE=true`.
 - The bundled Claude Agent SDK is bumped monthly.
 - Codex and Cursor stay user-installed (ADR 0003).
 
@@ -218,12 +238,22 @@ first.
 - Cursor: synthetic `agent models` samples per tested build under
   `tests/providers/cursor/`; the ACP `loadSession` narrowing is covered with the
   fake agent.
+- Copilot CLI publishes no schema. `tests/providers/copilot/offline-contract.py` runs a real
+  release with an empty home, no credentials and offline mode, and records its version line,
+  help flags, ACP `initialize` answer and whether it lists a launch MCP server's tools.
+  `contract.test.mjs` (ctest `faifocode_copilot_contract_tests`) checks the records of the
+  minimum and every tested version against what `CopilotCli.cpp` passes.
+- Antigravity CLI publishes no schema. `tests/providers/antigravity/offline-contract.py` runs
+  a real release with an empty home and configuration and no credentials, and records its
+  version line, help flags and ACP `initialize` answer. `contract.test.mjs` (ctest
+  `faifocode_antigravity_contract_tests`) checks the records of the minimum and every tested
+  version against the commands the adapter runs.
 - Fake providers exercise `-32601` narrowing and the capability gates. No
   provider quota is used.
 - Adding a new CLI release means: generate its snapshot, run the contract test,
   add the version to `tested`, and either extend a dialect range or add a
   dialect.
-- Only `0.154.0` has a snapshot. The `minimum` release is covered by the
+- Codex `0.154.0` and `0.180.0` have a snapshot. The `minimum` release is covered by the
   declared dialect only; add its snapshot when it is next reviewed.
 
 ### 7. Desktop↔daemon protocol

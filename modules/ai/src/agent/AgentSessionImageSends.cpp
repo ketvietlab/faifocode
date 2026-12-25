@@ -44,7 +44,7 @@ struct LoadedImage final {
 // message, so one is refused here instead.
 qint64 imageLimit(const QString& provider, const bool steering) {
     if (provider == QStringLiteral("cursor") || provider == QStringLiteral("copilot") ||
-        provider == QStringLiteral("antigravity"))
+        provider == QStringLiteral("antigravity") || provider == QStringLiteral("grok"))
         return 4 * mebibyte;
     if (steering && provider != QStringLiteral("claude"))
         return 16 * mebibyte;

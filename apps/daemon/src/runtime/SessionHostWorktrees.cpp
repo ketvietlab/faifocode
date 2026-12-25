@@ -623,7 +623,7 @@ QJsonObject SessionHost::worktreePage(Session& current, const QJsonObject& paylo
                  !session->startingTurn && !session->interruptPending &&
                  (session->stored.state == "ready" || session->stored.state == "idle" ||
                   (session->stored.adapter == "codex" && session->stored.state == "running") ||
-                  session->stored.state == "failed")},
+                  session->stored.state == "failed" || session->stored.state == "interrupted")},
             {"context_revision", session->stored.contextRevision},
             {"worktree_path", session->stored.worktreePath},
             {"worktrees", entries},

@@ -228,10 +228,14 @@ void SessionHost::runDueIdleCompactions() {
         if (task != currentTask || !idle_compaction::eligibleRole(role, !currentTask.isEmpty()))
             continue;
         const auto options = journal_->agentOptions();
-        const bool idle = !it->startingTurn && it->stored.state == QStringLiteral("ready") &&
-                          it->stored.archivedAt.isEmpty() && !hasLiveBackgroundTasks(*it) &&
-                          it->postTurnCompactionCursor == 0 && it->handoffFrom.isEmpty() &&
-                          it->contextResetNote.isEmpty() && options && options->idleCompaction;
+        // A stopped Claude turn rests like a finished one.
+        const bool rests = it->stored.state == QStringLiteral("ready") ||
+                           (it->stored.adapter == QStringLiteral("claude") &&
+                            it->stored.state == QStringLiteral("interrupted"));
+        const bool idle = !it->startingTurn && rests && it->stored.archivedAt.isEmpty() &&
+                          !hasLiveBackgroundTasks(*it) && it->postTurnCompactionCursor == 0 &&
+                          it->handoffFrom.isEmpty() && it->contextResetNote.isEmpty() && options &&
+                          options->idleCompaction;
         const QString refused =
             idle_compaction::refusal({.due = at,
                                       .now = now,

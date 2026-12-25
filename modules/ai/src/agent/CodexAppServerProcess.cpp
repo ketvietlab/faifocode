@@ -144,7 +144,7 @@ void CodexAppServer::ensureStarted() {
         const QString reason =
             QStringLiteral("Unable to start Codex app-server: %1 is an npm shim and the Codex "
                            "package it belongs to was not found next to it. Reinstall Codex with "
-                           "npm.cmd install -g @openai/codex.")
+                           "the command in Settings → Providers.")
                 .arg(executable_);
         failPending(reason);
         emit serverStopped(reason);

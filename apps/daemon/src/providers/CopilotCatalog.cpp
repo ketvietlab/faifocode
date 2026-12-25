@@ -223,7 +223,9 @@ void CopilotCatalog::get(const QString& executable, ProviderAdapter::Callback do
     process_->setCreateProcessArgumentsModifier(
         [](QProcess::CreateProcessArguments* args) { args->flags |= CREATE_NO_WINDOW; });
 #endif
-    process_->setProcessEnvironment(context.environment);
+    auto environment = context.environment;
+    copilot_cli::disableSelfUpdate(environment);
+    process_->setProcessEnvironment(environment);
     process_->setWorkingDirectory(directory_.path());
     timer_->start(timeoutMs_);
     process_->start();

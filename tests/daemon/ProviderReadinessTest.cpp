@@ -74,13 +74,40 @@ class ProviderReadinessTest final : public QObject {
         QCOMPARE(codex.value(QStringLiteral("login_command")).toString(),
                  QStringLiteral("codex.cmd login"));
         QCOMPARE(codex.value(QStringLiteral("install_command")).toString(),
-                 QStringLiteral("npm.cmd install -g @openai/codex"));
+                 QStringLiteral("npm.cmd install -g @openai/codex@0.180.0"));
 #else
         QCOMPARE(codex.value(QStringLiteral("login_command")).toString(),
                  QStringLiteral("codex login"));
         QCOMPARE(codex.value(QStringLiteral("install_command")).toString(),
-                 QStringLiteral("npm install -g @openai/codex"));
+                 QStringLiteral("npm install -g @openai/codex@0.180.0"));
 #endif
+    }
+
+    // Only Claude's key lives in FaifoCode, and only a macOS engine can store it.
+    void claudeSaysWhenTheEngineCannotStoreAnApiKey() {
+        ProviderReadiness readiness;
+        const QJsonObject claude =
+            readiness.compose(runtime("claude", compat::SupportStatus::Bundled), {}, 100);
+#if defined(Q_OS_MACOS)
+        QVERIFY(!claude.contains(QStringLiteral("api_key_storage")));
+#else
+        QCOMPARE(claude.value(QStringLiteral("api_key_storage")), QJsonValue(false));
+#endif
+        QVERIFY(!readiness.compose(runtime("codex", compat::SupportStatus::Supported), {}, 100)
+                     .contains(QStringLiteral("api_key_storage")));
+    }
+
+    // The app shows the daemon's command, so it must be the manifest's.
+    void installCommandsComeFromTheManifest() {
+        for (const char* provider : {"codex", "copilot", "grok"}) {
+            const QString expected =
+                compat::policy(QString::fromLatin1(provider)).installCommandForHost();
+            QVERIFY(!expected.isEmpty());
+            QCOMPARE(ProviderReadiness::commands(runtime(provider, compat::SupportStatus::Missing))
+                         .value(QStringLiteral("install_command"))
+                         .toString(),
+                     expected);
+        }
     }
 
     // The command names what the terminal has to run for the CLI that was found.
@@ -102,11 +129,11 @@ class ProviderReadinessTest final : public QObject {
         QCOMPARE(login("cursor", "C:/tools/agent.exe"), QStringLiteral("agent login"));
         QCOMPARE(login("copilot", "C:/Users/k/AppData/Roaming/npm/copilot.cmd"),
                  QStringLiteral("copilot.cmd login"));
-        // WinGet's program, or nothing installed yet: the guide's own `copilot login`.
-        QCOMPARE(login("copilot", "C:/tools/copilot.exe"), QString());
-        QCOMPARE(login("copilot", {}), QString());
+        // Nothing installed yet: the offered npm install leaves a `.cmd` beside a `.ps1`.
+        QCOMPARE(login("copilot", {}), QStringLiteral("copilot.cmd login"));
+        QCOMPARE(login("copilot", "C:/tools/copilot.exe"), QStringLiteral("copilot login"));
         QCOMPARE(compat::policy(QStringLiteral("codex")).updateCommandFor("C:/x/codex.cmd"),
-                 QStringLiteral("npm.cmd install -g @openai/codex@latest"));
+                 QStringLiteral("npm.cmd install -g @openai/codex@0.180.0"));
         QCOMPARE(compat::policy(QStringLiteral("cursor")).updateCommandFor("C:/x/agent.cmd"),
                  QStringLiteral("agent.cmd update"));
         QCOMPARE(compat::policy(QStringLiteral("cursor")).updateCommandFor("C:/x/agent.exe"),

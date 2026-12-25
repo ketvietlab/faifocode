@@ -392,8 +392,14 @@ current-window value.
   checks the daemon `--antigravity <path>` option, then
   `FAIFOCODE_ANTIGRAVITY_CLI`, then `PATH`, then `~/.local/bin/agy` (where the
   official installer puts it), Homebrew and `/usr/local/bin`. Missing CLI shows
-  `curl -fsSL https://antigravity.google/cli/install.sh | bash`. Sign in with
-  `agy login` on the machine running the daemon. Sign-in, entitlements and quota
+  `curl -fsSL https://antigravity.google/cli/install.sh | bash`
+  (`irm https://antigravity.google/cli/install.ps1 | iex` on Windows). Google's installer
+  takes no version, so it installs the latest release, which may be newer than the tested one,
+  and it leaves an existing `agy` as it is. `agy update` also takes no version. The daemon
+  reads `agy --version` (ADR 0015): a release below the minimum is not started, one newer than
+  the tested release runs with a notice, and `agy update` is offered only below the tested one. The `agy` processes
+  FaifoCode starts get `AGY_CLI_DISABLE_AUTO_UPDATE=true`; the user's own runs still update
+  themselves. Sign in with `agy login` on the machine running the daemon. Sign-in, entitlements and quota
   stay with the CLI: FaifoCode never reads its credential files or calls ACP
   `authenticate`. A sign-in failure ends the turn with `agy login` guidance;
   quota and rate limits become "Google Antigravity usage limit reached"
@@ -418,6 +424,26 @@ current-window value.
   `session/new`, as for the other ACP providers. Coverage uses a fake `agy`;
   the authenticated CLI was checked by hand through initialize and
   `session/new` only.
+
+- The daemon's Grok Build adapter uses provider id `grok` and the user-installed
+  `grok` program, started as `grok agent stdio` through the shared ACP engine
+  with self-update off
+  ([decision](decisions/2026-12-25-grok-build-provider.md)). FaifoCode never
+  calls `agent`, and does not bundle or download the program. The install command
+  is the pinned npm package (Node 20 or newer); sign-in is `grok login`, or
+  `grok login --device-auth` on a remote machine, or `XAI_API_KEY`. Model rows
+  offer **Ask for permission** and **Full access**; there is no read-only
+  profile, so a reviewer runs on Grok only with the team's Full access. Steering
+  a running turn, native fork, plan and ask modes and account usage are not
+  available. Coverage uses a fake server, and the pinned npm program has been run
+  against a loopback model server on macOS, Linux and Windows. No real account
+  has been used.
+
+- Cursor is retired in the first release: it is not offered and its CLI is not
+  looked for or run. Stored conversations and teams still open and read, and a
+  message needs another agent first
+  ([contract](retired-provider-contract.md)). The adapter and its tests stay in
+  the tree; the next item describes it.
 
 - The Cursor CLI is discovered from `PATH` and `FAIFOCODE_CURSOR_AGENT`. On
   macOS/Linux the fallbacks are `~/.local/bin/agent`, Homebrew, and
@@ -743,7 +769,9 @@ current-window value.
   machine path. Left-click opens the diff in the owning repository/worktree, while
   the context menu can copy the absolute path, reveal it in the platform file
   manager, or open the complete file in the owning FaifoCode repository window.
-- Stop sends `turn/interrupt` to the selected conversation. New conversation
+- Stop sends `turn/interrupt` to the selected conversation. On Windows a stopped Claude turn
+  also ends the commands it started ([daemon architecture](daemon-architecture.md)). The daemon
+  stores a stopped turn as interrupted, so it is not listed as an unread result. New conversation
   keeps existing conversations available, including ones still running.
 - Conversation ids, thread ids, titles, and the active selection are stored in
   `QSettings` and resumed after restart.
@@ -1629,7 +1657,8 @@ Changes apply to new queries. If Claude still owns background tasks, finish or s
 those tasks before starting a turn with the changed configuration. Removing a key
 returns new queries to existing runtime authentication; it does not stop active work.
 An old daemon shows an update-required message instead of forwarding credentials to
-another provider. Non-macOS hosts retain inherited runtime authentication.
+another provider. Non-macOS hosts retain inherited runtime authentication, and their
+sign-in guide does not offer to add a key.
 
 The optional query budget and latest-query cost are estimates, not a hard account
 spend cap or bill. Consult Anthropic Console for actual usage. See

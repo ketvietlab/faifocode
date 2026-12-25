@@ -5,6 +5,14 @@
 #endif
 
 namespace faifocode::daemon {
+bool ClaudeCredentials::keychainStoresKeys() {
+#if defined(Q_OS_MACOS)
+    return true;
+#else
+    return false;
+#endif
+}
+
 ClaudeCredentials::Storage ClaudeCredentials::keychainStorage(const QString& profile) {
 #if defined(Q_OS_MACOS)
     const QByteArray account =

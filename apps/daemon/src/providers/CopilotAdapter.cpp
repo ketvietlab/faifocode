@@ -54,6 +54,20 @@ struct CopilotAdapter::ManagedMcpFile final {
 CopilotAdapter::CopilotAdapter(const QString& executable, QObject* parent)
     : AcpAdapter(QStringLiteral("GitHub Copilot"), parent), explicitPath_(executable),
       catalog_(new CopilotCatalog(this)) {
+    auto environment = process_->processEnvironment();
+    copilot_cli::disableSelfUpdate(environment);
+    process_->setProcessEnvironment(environment);
+    versionProbe_ = new compat::ProviderVersionProbe(
+        compat::policy(QStringLiteral("copilot")),
+        [](const QString& executable) {
+            const auto context = copilot_cli::systemDiscoveryContext();
+            const auto invocation =
+                copilot_cli::versionInvocation(executable, context.platform, context.environment);
+            return compat::ProviderVersionProbe::Invocation{
+                invocation.program, invocation.arguments, invocation.nativeArguments,
+                &copilot_cli::disableSelfUpdate};
+        },
+        this);
     refreshDiscovery();
 }
 
@@ -90,20 +104,25 @@ bool CopilotAdapter::supports(const QString& capability) const {
 }
 
 void CopilotAdapter::runtimeStatus(std::function<void(const compat::Runtime&)> done) {
-    compat::Runtime runtime;
-    runtime.provider = name();
-    runtime.name = QStringLiteral("GitHub Copilot");
-    runtime.executable = executable();
-    runtime.status =
-        isAvailable() ? compat::SupportStatus::Unknown : compat::SupportStatus::Missing;
-    runtime.message = isAvailable()
-                          ? QStringLiteral("GitHub Copilot uses negotiated ACP capabilities.")
-                          : missingMessage();
+    // The capabilities are what ACP negotiated, not the manifest dialect's.
+    QStringList capabilities;
     for (const auto capability : {compat::capability::turnInterrupt,
                                   compat::capability::threadResume, compat::capability::images})
         if (supports(QString(capability)))
-            runtime.capabilities.append(QString(capability));
-    done(runtime);
+            capabilities.append(QString(capability));
+    if (!isAvailable()) {
+        auto runtime = compat::missing(versionProbe_->policy());
+        runtime.message = missingMessage();
+        runtime.capabilities = capabilities;
+        done(runtime);
+        return;
+    }
+    versionProbe_->check(executable(),
+                         [done = std::move(done), capabilities](const compat::Runtime& probed) {
+                             auto runtime = probed;
+                             runtime.capabilities = capabilities;
+                             done(runtime);
+                         });
 }
 
 void CopilotAdapter::configurationCatalog(Callback done) {
@@ -186,7 +205,13 @@ void CopilotAdapter::checkLaunch(std::function<void(const QString&)> done) {
     const auto invocation =
         copilot_cli::processInvocation(executable(), context.platform, context.environment,
                                        managedMcpFile_ ? managedMcpFile_->fileName() : QString{});
-    done(invocation.error);
+    if (!invocation.error.isEmpty()) {
+        done(invocation.error);
+        return;
+    }
+    versionProbe_->check(executable(), [done = std::move(done)](const compat::Runtime& runtime) {
+        done(runtime.blocksLaunch() ? runtime.message : QString{});
+    });
 }
 
 void CopilotAdapter::configureProcess() {

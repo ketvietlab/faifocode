@@ -12,6 +12,7 @@
 #include "FakeClaude.h"
 #include "FakeCodex.h"
 #include "FakeCursor.h"
+#include "RetiredProviders.h"
 
 #include <QFile>
 #include <QJsonArray>
@@ -75,6 +76,8 @@ struct Fixture final {
     }
 
     bool open(const bool endpoint = false) {
+        // Cursor is retired; the engine's behavior with it is still covered here.
+        faifocode::retired_providers::list().clear();
         if (!directory.isValid())
             return false;
         codexLog = directory.filePath("codex.log");

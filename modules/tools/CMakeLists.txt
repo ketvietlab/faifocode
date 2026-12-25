@@ -16,6 +16,7 @@ add_library(faifocode_tool_locations STATIC
     src/LinkedWorktreeRemoval.h
     src/ProcessEnvironment.cpp
     src/ProcessEnvironment.h
+    src/RetiredProviders.h
     src/ToolLocations.cpp
     src/ToolLocations.h
     src/VisibleText.cpp

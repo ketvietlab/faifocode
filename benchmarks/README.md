@@ -380,3 +380,7 @@ The features brought about 5% more idle instructions than the baseline, without 
 owner accepted that rise on 2026-12-24. #1164 then took idle instructions to about 90% below the
 baseline, so compare idle workloads with a build that has it as well: a rise from there can stay far
 below the baseline.
+
+The workloads above do not open a FaifoTerm window. Tabs that ask Git were measured in one with a patch
+that is not in the repository; the method and the numbers are in
+[results/2026-12-25-terminal-tab-git-macos-m6.md](results/2026-12-25-terminal-tab-git-macos-m6.md).
