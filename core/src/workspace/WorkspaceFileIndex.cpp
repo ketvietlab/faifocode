@@ -1,5 +1,6 @@
 #include "workspace/WorkspaceFileIndex.h"
 
+#include "core/GitInspection.h"
 #include "core/PathLinks.h"
 
 #include <QDir>
@@ -39,10 +40,10 @@ std::optional<QStringList> gitListedPaths(const QString& root, const std::atomic
     environment.insert(QStringLiteral("GIT_OPTIONAL_LOCKS"), QStringLiteral("0"));
     git.setProcessEnvironment(environment);
     git.start(QStringLiteral("git"),
-              {QStringLiteral("-c"), QStringLiteral("core.fsmonitor=false"), QStringLiteral("-C"),
-               root, QStringLiteral("ls-files"), QStringLiteral("--cached"),
-               QStringLiteral("--others"), QStringLiteral("--exclude-standard"),
-               QStringLiteral("-z")},
+              git_inspection::command({QStringLiteral("-C"), root, QStringLiteral("ls-files"),
+                                       QStringLiteral("--cached"), QStringLiteral("--others"),
+                                       QStringLiteral("--exclude-standard"), QStringLiteral("-z")},
+                                      {}),
               QIODevice::ReadOnly);
     if (!git.waitForStarted(2000)) {
         return std::nullopt;

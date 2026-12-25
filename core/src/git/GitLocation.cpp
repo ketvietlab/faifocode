@@ -1,6 +1,7 @@
 #include "git/GitLocation.h"
 
-#include "git/GitCommand.h"
+#include "core/GitInspection.h"
+#include "git/GitInspectionCommand.h"
 #include "git/GitLocationParser.h"
 #include "git/GitParser.h"
 
@@ -17,22 +18,11 @@
 namespace faifocode {
 namespace {
 
-// GitService's environment, and no way to reach a network: a partial clone fetches the objects it
-// lacks, from an address and with a program that its own config names.
-QProcessEnvironment offlineGitEnvironment() {
-    QProcessEnvironment environment = gitProcessEnvironment();
-    environment.insert(QStringLiteral("GIT_NO_LAZY_FETCH"), QStringLiteral("1"));
-    environment.insert(QStringLiteral("GIT_ALLOW_PROTOCOL"), QStringLiteral("none"));
-    environment.insert(QStringLiteral("GIT_TERMINAL_PROMPT"), QStringLiteral("0"));
-    return environment;
-}
-
 // Pins the checkout that was found: if it disappears, Git must not answer for a repository around
 // it instead.
 QStringList pinnedTo(const git_parser::Checkout& checkout) {
-    return {QStringLiteral("-c"),          QStringLiteral("core.fsmonitor=false"),
-            QStringLiteral("--git-dir"),   checkout.gitDirectory,
-            QStringLiteral("--work-tree"), checkout.root};
+    return {QStringLiteral("--git-dir"), checkout.gitDirectory, QStringLiteral("--work-tree"),
+            checkout.root};
 }
 
 } // namespace
@@ -43,7 +33,7 @@ class GitLocationReader::Worker final : public QObject {
   public:
     Worker(GitLocationReader* reader, const QString& gitExecutable, const int timeoutMilliseconds)
         : reader_(reader), git_(gitExecutable), timeout_(timeoutMilliseconds),
-          environment_(offlineGitEnvironment()) {}
+          environment_(gitInspectionEnvironment()) {}
 
     ~Worker() override {
         // Kill everything first, then share one deadline. A process that a dead disk keeps from
@@ -174,23 +164,19 @@ class GitLocationReader::Worker final : public QObject {
                 else if (ticket.kind == Kind::Worktrees)
                     readWorktrees(ticket, *checkout, true);
                 else
-                    readFilters(ticket, *checkout);
+                    readFilters(ticket, *checkout, true);
             });
     }
 
     // Reading config runs nothing. It comes right before the status it protects.
-    void readFilters(const Ticket& ticket, const git_parser::Checkout& checkout) {
-        run(ticket, git_,
-            pinnedTo(checkout) +
-                QStringList{QStringLiteral("config"), QStringLiteral("-z"),
-                            QStringLiteral("--show-scope"), QStringLiteral("--name-only"),
-                            QStringLiteral("--get-regexp"), QStringLiteral("^filter\\.")},
-            [this, ticket, checkout](const int exitCode, const QByteArray& output) {
-                // Exit 1 means no filter is configured; anything else leaves them unknown.
-                const auto overrides = exitCode == 0 || exitCode == 1
-                                           ? git_parser::repositoryFilterOverrides(output)
-                                           : std::nullopt;
-                if (overrides)
+    void readFilters(const Ticket& ticket, const git_parser::Checkout& checkout,
+                     const bool scoped) {
+        run(ticket, git_, git_inspection::filterQuery(pinnedTo(checkout), scoped),
+            [this, ticket, checkout, scoped](const int exitCode, const QByteArray& output) {
+                if (scoped && exitCode == git_inspection::usageError)
+                    readFilters(ticket, checkout, false);
+                else if (const auto overrides =
+                             git_inspection::filterOverrides(exitCode, output, scoped))
                     readStatus(ticket, checkout, *overrides);
                 else
                     answerLocated(ticket, checkout, std::nullopt);
@@ -199,14 +185,14 @@ class GitLocationReader::Worker final : public QObject {
 
     void readStatus(const Ticket& ticket, const git_parser::Checkout& checkout,
                     const QStringList& overrides) {
-        // Submodules count by their commit only: looking inside runs Git there with their config.
         // Untracked files follow the user's own status.showUntrackedFiles.
         run(ticket, git_,
-            overrides + pinnedTo(checkout) +
-                QStringList{QStringLiteral("status"), QStringLiteral("--porcelain=v2"),
-                            QStringLiteral("-z"), QStringLiteral("--branch"),
-                            QStringLiteral("--no-ahead-behind"),
-                            QStringLiteral("--ignore-submodules=dirty")},
+            git_inspection::command(
+                pinnedTo(checkout) + QStringList{QStringLiteral("status"),
+                                                 QStringLiteral("--porcelain=v2"),
+                                                 QStringLiteral("-z"), QStringLiteral("--branch"),
+                                                 QStringLiteral("--no-ahead-behind")},
+                overrides),
             [this, ticket, checkout](const int exitCode, const QByteArray& output) {
                 answerLocated(ticket, checkout,
                               exitCode == 0 ? std::optional(git_parser::parseStatus(
@@ -222,7 +208,7 @@ class GitLocationReader::Worker final : public QObject {
                   << QStringLiteral("--porcelain");
         if (nulSeparated)
             arguments << QStringLiteral("-z");
-        run(ticket, git_, arguments,
+        run(ticket, git_, git_inspection::command(arguments, {}),
             [this, ticket, checkout, nulSeparated](const int exitCode, QByteArray output) {
                 // Git before 2.36 does not know -z here and answers with its usage.
                 constexpr int usageError = 129;

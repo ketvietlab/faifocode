@@ -8,7 +8,7 @@
 namespace faifocode::git {
 
 GitAnswer runGit(const QString& directory, const QStringList& arguments, const int timeoutMs,
-                 const bool cLocale) {
+                 const bool cLocale, const git_inspection::Filters filters) {
     QProcess process;
     auto environment = tool_locations::processEnvironment();
     for (const auto& key : environment.keys())
@@ -19,10 +19,11 @@ GitAnswer runGit(const QString& directory, const QStringList& arguments, const i
         environment.insert(QStringLiteral("LC_ALL"), QStringLiteral("C"));
     process.setProcessEnvironment(environment);
     process.setWorkingDirectory(directory);
-    process.start(QStringLiteral("git"),
-                  QStringList{QStringLiteral("--no-optional-locks"), QStringLiteral("-c"),
-                              QStringLiteral("core.fsmonitor=false")} +
-                      arguments);
+    const auto git = QStringLiteral("git");
+    const auto command = git_inspection::prepare(git, directory, environment, arguments, filters);
+    if (!command)
+        return {{}, QStringLiteral("The repository's filters could not be turned off.")};
+    process.start(git, *command);
     if (!process.waitForFinished(timeoutMs)) {
         process.kill();
         process.waitForFinished(1000);

@@ -203,7 +203,7 @@ void AgentBroker::snapshotWorktree(const QString& worktree,
                            },
                            *index);
                    },
-                   *index);
+                   *index, git_inspection::Filters::KeptForReviewSnapshot);
            });
 }
 

@@ -115,8 +115,9 @@ QString existingCheckout(const QString& repository, const QString& branchRef) {
 }
 
 QString leaveRefusal(const QString& worktree, const QString& publishedHead = {}) {
-    const auto status = output(worktree, {"status", "--porcelain", "--untracked-files=normal",
-                                          "--ignore-submodules=none"});
+    const auto status = inspect(
+        worktree, {"status", "--porcelain", "--untracked-files=normal", "--ignore-submodules=none"},
+        git_inspection::Filters::KeptForCleanCheck);
     if (!status)
         return QStringLiteral("Git could not check for changes in %1.");
     if (!status->isEmpty())
@@ -178,8 +179,10 @@ bool hasCommit(const QString& repository, const QString& ref) {
 // The local changes in `checkout`, as paths, at most `limit` of them.
 QStringList localChanges(const QString& checkout, const qsizetype limit = 5) {
     QStringList paths;
-    const auto status = output(checkout, {"status", "--porcelain", "-z", "--untracked-files=all",
-                                          "--ignore-submodules=none"});
+    const auto status = inspect(
+        checkout,
+        {"status", "--porcelain", "-z", "--untracked-files=all", "--ignore-submodules=none"},
+        git_inspection::Filters::KeptForCleanCheck);
     if (!status)
         return paths;
     const auto entries = status->split(QChar::Null, Qt::SkipEmptyParts);
@@ -233,8 +236,9 @@ QString fastForward(const QString& checkout, const QString& branch, const QStrin
     if (operationUnderWay(QDir(git)))
         return QStringLiteral("Finish or abort the Git operation in %1 before syncing.")
             .arg(branch);
-    const auto status = output(checkout, {"status", "--porcelain", "--untracked-files=normal",
-                                          "--ignore-submodules=none"});
+    const auto status = inspect(
+        checkout, {"status", "--porcelain", "--untracked-files=normal", "--ignore-submodules=none"},
+        git_inspection::Filters::KeptForCleanCheck);
     if (!status)
         return QStringLiteral("Could not check %1 for local changes.").arg(branch);
     const bool dirty = !status->isEmpty();
@@ -275,7 +279,7 @@ QString fastForward(const QString& checkout, const QString& branch, const QStrin
         // untracked file that `commit` adds, so those are checked here.
         QStringList untracked;
         const auto listed =
-            output(checkout, {"ls-files", "-z", "--others", "--exclude-standard", "--directory"});
+            inspect(checkout, {"ls-files", "-z", "--others", "--exclude-standard", "--directory"});
         for (const auto& path : listed.value_or(QString{}).split(QChar::Null, Qt::SkipEmptyParts))
             untracked.append(path);
         if (!untracked.isEmpty()) {

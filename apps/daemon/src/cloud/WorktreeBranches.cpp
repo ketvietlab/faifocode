@@ -25,13 +25,15 @@ struct GitRun {
 // number of refs cannot grow it without bound. The environment is the read path's hardened
 // one (no inherited GIT_DIR/GIT_WORK_TREE/GIT_INDEX_FILE), and fsmonitor is off. Hooks and
 // filters still run for a checkout, as they would for `git worktree add` on this machine.
-GitRun runGit(const QString& directory, const QStringList& arguments, const int timeoutMs) {
+GitRun runGit(const QString& directory, const QStringList& arguments, const int timeoutMs,
+              const ReadOnlyWorkspaceFiles::Downloads downloads =
+                  ReadOnlyWorkspaceFiles::Downloads::Blocked) {
     GitRun result;
     const QString git = QStandardPaths::findExecutable(QStringLiteral("git"));
     if (git.isEmpty())
         return result;
     QProcess process;
-    process.setProcessEnvironment(ReadOnlyWorkspaceFiles::hardenedGitEnvironment());
+    process.setProcessEnvironment(ReadOnlyWorkspaceFiles::hardenedGitEnvironment(downloads));
     process.setProcessChannelMode(QProcess::MergedChannels);
     process.setWorkingDirectory(directory);
     process.start(git, QStringList{QStringLiteral("-c"), QStringLiteral("color.ui=false"),
@@ -170,7 +172,7 @@ AddedWorktree cutWorktree(const QString& repository, const QString& checkout, co
     const GitRun run = runGit(checkout,
                               {QStringLiteral("worktree"), QStringLiteral("add"),
                                QStringLiteral("-b"), branch, QStringLiteral("--"), target, baseRef},
-                              30'000);
+                              30'000, ReadOnlyWorkspaceFiles::Downloads::Allowed);
     if (!run.ok || !QFileInfo(target).isDir()) {
         added.errorCode = QStringLiteral("worktree_create_failed");
         const QString output = QString::fromLocal8Bit(run.output).trimmed();
