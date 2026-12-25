@@ -195,11 +195,18 @@ Qt application shell
   Links ([ADR](decisions/2026-12-23-terminal-links.md)): `findTerminalLink()` looks at one cell, and
   only while the user holds Cmd (Ctrl outside macOS) over it. `TerminalLinkPolicy` is the only place
   that says what may open; it is given the session's directory and machine, and refuses every file
-  of another computer. A web or mail address goes to the system; a file comes out of
+  of another computer. In a terminal of another machine it also refuses a web address that means the
+  computer it opens on (`localhost` and names under it, loopback and unspecified addresses). A web or
+  mail address goes to the system; a file comes out of
   `TerminalView`, `TerminalTab` and `TerminalPanel` as `fileLinkActivated(path, line, column)`.
   FaifoTerm gives it to the default application (`openTerminalFile`), Lite opens it in its editor
   (`openDefinitionLocation`), and Pro in `MainWindow::openResolvedTranscriptFile`, the way files of a
   transcript open.
+
+  A title that a program sets is kept up to 4 KiB; a longer one is dropped. Before a paste,
+  `PasteGuard` also counts characters that are not seen or change the direction of text (the joiners
+  that emoji and scripts such as Arabic or Devanagari use do not count); the question writes them as
+  their Unicode numbers and says when its preview is cut off. They are pasted unchanged.
 
   These come from program output, so they are annotations: nothing may be run, opened or sent only
   because a record says so. `TerminalOsc` parses the sequences, `TerminalCommandLog` keeps the

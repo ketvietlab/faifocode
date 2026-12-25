@@ -72,6 +72,9 @@ class CursorAdapter final : public AcpAdapter {
                                                      const QJsonArray& configOptions);
     [[nodiscard]] static QJsonArray permissionProfiles();
     [[nodiscard]] static QString permissionMode(const QString& profile);
+    // The Cursor CLI that may be told to update itself, after its `--version`; empty when there
+    // is none, or nothing shows that the program is Cursor.
+    void resolveUpdatable(std::function<void(const QString&)> done);
     [[nodiscard]] static QString installCommand();
     // The sign-in command for the CLI found at `executable` (empty before it is installed).
     [[nodiscard]] static QString loginCommand(const QString& executable = {});
@@ -94,6 +97,9 @@ class CursorAdapter final : public AcpAdapter {
     // PATH plus the well-known install locations probed when PATH is stale
     // (GUI apps on Windows often miss %LOCALAPPDATA%\cursor-agent).
     [[nodiscard]] static QStringList wellKnownExecutableCandidates();
+    // Whether `executable` is Grok Build, which also installs itself as `agent`: it lives in
+    // Grok's install folder, or its `--version` already said so.
+    [[nodiscard]] static bool isGrokBuild(const QString& executable);
     struct ProcessInvocation final {
         QString program;
         QStringList arguments;
@@ -137,11 +143,20 @@ class CursorAdapter final : public AcpAdapter {
     // Ends an idle process that was started with `--model`, so the next turn starts one without.
     void restartUnpinned();
     [[nodiscard]] static QString findExecutable();
+    [[nodiscard]] static bool agentIsGrokBuild();
+    // How a terminal starts the Cursor CLI here: `agent` unless Grok Build owns that name.
+    [[nodiscard]] static QString shellCommand();
+    static void observeVersionOutput(const QString& executable, const QString& output);
+    // The discovered path, looked up again once it has become Grok Build.
+    [[nodiscard]] QString currentExecutable() const;
+    // The version check of the Cursor CLI that would start, looking past Grok Build.
+    void probeCursor(std::function<void(const compat::Runtime&)> done);
     [[nodiscard]] static bool looksLikeAuthError(const QString& message);
-    ProviderExecutable executable_;
+    mutable ProviderExecutable executable_;
     QString pendingSpawnModel_;
     QString spawnModel_;
     QProcess* catalogProcess_{nullptr};
+    bool catalogProbing_{false};
     QTimer* catalogTimer_{nullptr};
     QList<Callback> catalogWaiters_;
     QJsonArray cachedCatalog_;

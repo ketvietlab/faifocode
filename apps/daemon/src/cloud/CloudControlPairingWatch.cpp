@@ -39,8 +39,14 @@ void CloudControlClient::watchPairing(const QString& ticketId, const QJsonValue&
 
 void CloudControlClient::pollPairingWatches() {
     const qint64 now = QDateTime::currentMSecsSinceEpoch();
-    for (auto it = pairingWatches_.begin(); it != pairingWatches_.end();)
-        it = it.value() <= now ? pairingWatches_.erase(it) : std::next(it);
+    for (auto it = pairingWatches_.begin(); it != pairingWatches_.end();) {
+        if (it.value() > now) {
+            ++it;
+            continue;
+        }
+        pairingApprovalErrors_.remove(it.key());
+        it = pairingWatches_.erase(it);
+    }
     if (pairingWatches_.isEmpty()) {
         pairingWatchTimer_->stop();
         return;
@@ -50,39 +56,50 @@ void CloudControlClient::pollPairingWatches() {
         if (pairingWatchesBusy_.contains(ticketId))
             continue;
         pairingWatchesBusy_.insert(ticketId);
-        pairingStatus({{QStringLiteral("ticket_id"), ticketId}},
-                      [this, ticketId](const QJsonObject& status, const QString& error) {
-                          if (!error.isEmpty()) {
-                              // Offline or refused: the next tick asks again until the deadline.
-                              pairingWatchesBusy_.remove(ticketId);
-                              return;
-                          }
-                          const QString state = status.value(QStringLiteral("ticket"))
-                                                    .toObject()
-                                                    .value(QStringLiteral("status"))
-                                                    .toString();
-                          if (state == QStringLiteral("open")) {
-                              pairingWatchesBusy_.remove(ticketId);
-                              return;
-                          }
-                          // A claim whose keys do not reproduce its digest is never approved; the
-                          // ticket ends here and the user creates a new code.
-                          if (state != QStringLiteral("claimed") ||
-                              !status.value(QStringLiteral("claim_verified")).toBool()) {
-                              pairingWatches_.remove(ticketId);
-                              pairingWatchesBusy_.remove(ticketId);
-                              return;
-                          }
-                          approvePairing(
-                              {{QStringLiteral("ticket_id"), ticketId},
-                               {QStringLiteral("claim_digest"),
-                                status.value(QStringLiteral("claim_digest"))}},
-                              [this, ticketId](const QJsonObject&, const QString& approveError) {
-                                  pairingWatchesBusy_.remove(ticketId);
-                                  if (approveError.isEmpty())
-                                      pairingWatches_.remove(ticketId);
-                              });
-                      });
+        pairingStatus({{QStringLiteral("ticket_id"), ticketId}}, [this, ticketId](
+                                                                     const QJsonObject& status,
+                                                                     const QString& error) {
+            if (!error.isEmpty()) {
+                // Offline or refused: the next tick asks again until the deadline.
+                pairingWatchesBusy_.remove(ticketId);
+                return;
+            }
+            const QString state = status.value(QStringLiteral("ticket"))
+                                      .toObject()
+                                      .value(QStringLiteral("status"))
+                                      .toString();
+            if (state == QStringLiteral("open")) {
+                pairingWatchesBusy_.remove(ticketId);
+                return;
+            }
+            // A claim whose keys do not reproduce its digest is never approved; the
+            // ticket ends here and the user creates a new code.
+            if (state != QStringLiteral("claimed") ||
+                !status.value(QStringLiteral("claim_verified")).toBool()) {
+                pairingWatches_.remove(ticketId);
+                pairingWatchesBusy_.remove(ticketId);
+                return;
+            }
+            approvePairing(
+                {{QStringLiteral("ticket_id"), ticketId},
+                 {QStringLiteral("claim_digest"), status.value(QStringLiteral("claim_digest"))}},
+                [this, ticketId](const QJsonObject&, const QString& approveError) {
+                    pairingWatchesBusy_.remove(ticketId);
+                    if (approveError.isEmpty()) {
+                        pairingWatches_.remove(ticketId);
+                        pairingApprovalErrors_.remove(ticketId);
+                        return;
+                    }
+                    // Cancelled or expired while the approval was on its way.
+                    if (!pairingWatches_.contains(ticketId))
+                        return;
+                    // The next tick tries again; the pairing dialog says why the
+                    // phone still waits. Each reason is logged once.
+                    if (pairingApprovalErrors_.value(ticketId) != approveError)
+                        qWarning("pairing approval failed: %s", qUtf8Printable(approveError));
+                    pairingApprovalErrors_.insert(ticketId, approveError);
+                });
+        });
     }
 }
 

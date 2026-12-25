@@ -129,6 +129,9 @@ QString refusalText(const TerminalLinkRefusal refusal) {
         return tr("This link does not open: the file is on another computer.");
     case TerminalLinkRefusal::NotAFile:
         return tr("This link does not open: there is no such file.");
+    case TerminalLinkRefusal::LocalAddress:
+        return tr("This link does not open: its address means the computer it opens on, which is "
+                  "this one and not the machine this terminal runs on.");
     }
     return {};
 }

@@ -1,5 +1,8 @@
 // How a terminal tab is named: the user's text, what a program sets and the parts shown beside it.
 #include "terminal/TerminalTitle.h"
+#include "terminal/TerminalSession.h"
+
+#include <QSignalSpy>
 
 #include <QtTest>
 
@@ -26,6 +29,30 @@ class TerminalTitleTest final : public QObject {
     Q_OBJECT
 
   private slots:
+    void aSessionLimitsTheTitleAProgramSets() {
+        TerminalSession session;
+        QSignalSpy titles(&session, &TerminalSession::titleChanged);
+        const auto title = [&titles] { return titles.takeLast().at(0).toString(); };
+
+        // Pieces as they arrive, one character cut in half.
+        session.feedOutput("\x1b]2;Ti\xe1\xba");
+        session.feedOutput("\xbfng Vi\xe1\xbb\x87t\x07");
+        QCOMPARE(titles.size(), 1);
+        QCOMPARE(title(), QString::fromUtf8("Ti\xe1\xba\xbfng Vi\xe1\xbb\x87t"));
+
+        session.feedOutput("\x1b]2;" + QByteArray(4096, 'a') + "\x07");
+        QCOMPARE(titles.size(), 1);
+        QCOMPARE(title(), QString(4096, QLatin1Char('a')));
+
+        session.feedOutput("\x1b]2;" + QByteArray(4097, 'a') + "\x07");
+        session.feedOutput("\x1b]2;" + QByteArray(3000, 'b'));
+        session.feedOutput(QByteArray(3000, 'b'));
+        session.feedOutput("tail\x07");
+        QCOMPARE(titles.size(), 0);
+
+        session.feedOutput("\x1b]2;after\x07");
+        QCOMPARE(title(), QStringLiteral("after"));
+    }
     void aProgramNamesTheTabUntilTheUserDoes() {
         TerminalTitleSettings settings;
         TerminalTitleSource source = running({});

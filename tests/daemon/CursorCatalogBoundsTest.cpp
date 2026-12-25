@@ -10,6 +10,9 @@
 #include <QTimer>
 #include <QtTest>
 
+#include <cstdio>
+#include <memory>
+
 using namespace faifocode::daemon;
 
 namespace {
@@ -53,6 +56,13 @@ int emitCatalog(const QString& shape) {
         QThread::sleep(20);
     }
     return shape == "failed-exit" ? 7 : 0;
+}
+// The adapter asks `--version` before `models`; asking first keeps the catalog process starting
+// inside the call, where the tests below can watch it.
+bool probed(CursorAdapter& adapter) {
+    auto done = std::make_shared<bool>(false);
+    adapter.runtimeStatus([done](const compat::Runtime&) { *done = true; });
+    return QTest::qWaitFor([done] { return *done; }, 10000);
 }
 } // namespace
 
@@ -121,6 +131,7 @@ class CursorCatalogBoundsTest final : public QObject {
             qScopeGuard([&] { qputenv("FAIFOCODE_TEST_CATALOG_SHAPE", previous); });
         qputenv("FAIFOCODE_TEST_CATALOG_SHAPE", shape.toUtf8());
         CursorAdapter adapter(QCoreApplication::applicationFilePath());
+        QVERIFY(probed(adapter));
         int calls = 0;
         for (int i = 0; i < 3; ++i)
             adapter.call("model/list", {}, [&](const QJsonObject&, const QString&) { ++calls; });
@@ -153,6 +164,7 @@ class CursorCatalogBoundsTest final : public QObject {
         CursorAdapter adapter(QCoreApplication::applicationFilePath());
         int calls = 0;
         QList<QJsonArray> results;
+        QVERIFY(probed(adapter));
         for (int i = 0; i < 3; ++i)
             adapter.call("model/list", {}, [&](const QJsonObject& result, const QString&) {
                 results.append(result.value("data").toArray());
@@ -196,6 +208,10 @@ class CursorCatalogBoundsTest final : public QObject {
 
 int main(int argc, char** argv) {
     QCoreApplication app(argc, argv);
+    if (app.arguments().mid(1) == QStringList{"--version"}) {
+        std::puts("2026.9.18");
+        return 0;
+    }
     if (app.arguments().mid(1) == QStringList{"models"})
         return emitCatalog(qEnvironmentVariable("FAIFOCODE_TEST_CATALOG_SHAPE"));
     CursorCatalogBoundsTest test;

@@ -380,7 +380,10 @@ next poll like a failed upload (one second doubling, up to five minutes after
 a refusal and one minute otherwise, with jitter); a hosted service wake-up or a
 successful poll ends the wait. The daemon approves a ticket it created as soon as
 it is claimed, after recomputing the claim digest from the claimed keys (ADR
-"Pairing without a second approval").
+"Pairing without a second approval"). An approval carries at most 500 wrapped session keys,
+the most the hosted service accepts, with archived conversations last; the next heartbeats
+deliver the rest. A failed approval is logged, retried until the ticket expires and returned as
+`approval_error` by `remote.pairing.status`, which Connections shows.
 Only devices pinned on this Mac receive session keys, have their
 commands accepted or open peer links; the devices active when pins were
 introduced were adopted once; a

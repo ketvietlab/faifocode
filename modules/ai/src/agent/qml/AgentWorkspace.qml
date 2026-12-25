@@ -68,6 +68,18 @@ Item {
     // sent. Switching conversation or editing the draft lets it go; switching provider keeps
     // the draft unsent.
     property var heldMessage: null
+    // The provider a composer guide is checking. A check that clears the guide takes its card
+    // away, so the answer for Claude, which only a turn can confirm, is said here.
+    property string composerCheck: ""
+    Connections {
+        target: agentHost
+        function onProviderChecked(ok, error) {
+            const provider = root.composerCheck
+            root.composerCheck = ""
+            if (ok && provider === "claude" && root.providerReady(provider))
+                workspaceToast.show("Checked. Claude confirms the sign-in when it runs your next message.")
+        }
+    }
     function showProviderSetup() {
         const hidden = Object.assign({}, hiddenSetups)
         delete hidden[selectedProvider]

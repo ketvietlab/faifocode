@@ -1,3 +1,4 @@
+#include "git/GitCommand.h"
 #include "git/GitService.h"
 #include <QDir>
 #include <QFile>
@@ -109,7 +110,7 @@ void GitService::runMutation(const QString& operation, const QStringList& argume
     const QStringList args = repositoryArguments() + arguments;
     mutationRunning_ = true;
     emit mutationRunningChanged(true);
-    runGit(
+    runGitChange(
         args, root,
         [this, generation, operation](int exitCode, const QByteArray&, const QByteArray& error,
                                       bool completed) {
@@ -126,5 +127,13 @@ void GitService::runMutation(const QString& operation, const QStringList& argume
             refresh();
         },
         120000);
+}
+void GitService::runGitChange(const QStringList& arguments, const QString& workingDirectory,
+                              CommandCallback callback, const int timeoutMilliseconds) {
+    if (runner_)
+        runner_(arguments, workingDirectory, std::move(callback));
+    else
+        startGitCommand(this, gitExecutable_, arguments, workingDirectory, timeoutMilliseconds,
+                        std::move(callback));
 }
 } // namespace faifocode

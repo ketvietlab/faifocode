@@ -17,6 +17,10 @@ class SshTunnel;
 // Five minutes for validation/startup plus upload time at a conservative 64 KiB/s.
 [[nodiscard]] int daemonInstallTimeoutMs(qint64 archiveBytes);
 
+// The command the host's shell runs for the installer. Python is isolated (-I): a module in the
+// session's folder or named by the account's environment does not replace one of its own.
+[[nodiscard]] QString installerCommand(const QString& script, const QByteArray& argument);
+
 // One explicit operation bound to a verified host identity. The UI asks to review metadata,
 // then separately confirms the complete signed artifact and remote changes. ADR 0124.
 class SshDaemonInstaller final : public QObject {

@@ -37,6 +37,10 @@ class ProviderVersionProbe final : public QObject {
                                   QObject* parent = nullptr);
     ~ProviderVersionProbe() override;
 
+    // Sees the first output line of every probe that ran, before it is evaluated.
+    using OutputObserver = void (*)(const QString& executable, const QString& line);
+    void setOutputObserver(OutputObserver observer) { observer_ = observer; }
+
     // Calls back synchronously when a cached result still matches the executable on disk.
     void check(const QString& executable, Callback callback);
     [[nodiscard]] std::optional<Runtime> cached(const QString& executable) const;
@@ -57,6 +61,7 @@ class ProviderVersionProbe final : public QObject {
 
     Policy policy_;
     InvocationBuilder invocation_;
+    OutputObserver observer_{nullptr};
     QProcess* process_{nullptr};
     QTimer* timeout_{nullptr};
     QString probing_;

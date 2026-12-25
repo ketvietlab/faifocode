@@ -194,8 +194,8 @@ QString captureOriginFiles(const QString& root, const QDir& common, GitFileSnaps
     for (qsizetype index = 0; index + 1 < fields.size(); index += 2) {
         const auto& origin = fields.at(index);
         const auto& entry = fields.at(index + 1);
-        // runGit supplies this one override. It cannot affect the origin.
-        if (origin == "command line:" && entry == "core.fsmonitor\nfalse")
+        // Only runGit's own overrides: it passes on no GIT_* variable. None affects the origin.
+        if (origin == "command line:")
             continue;
         if (!origin.startsWith("file:"))
             return unavailable;
@@ -268,7 +268,9 @@ static QString worktreeRefusal(const QString& path, const IgnoredFiles ignored,
                                 QStringLiteral("--ignore-submodules=none")};
     if (keepIgnored)
         statusArguments.append(QStringLiteral("--ignored=matching"));
-    const auto status = runGit(path, statusArguments, timeoutMs);
+    // `git worktree remove` compares with the repository's filters too.
+    const auto status =
+        runGit(path, statusArguments, timeoutMs, false, git_inspection::Filters::KeptForCleanCheck);
     if (!status.error.isEmpty())
         return QStringLiteral("The worktree could not be read: %1").arg(status.error);
     const auto entries = status.output.split('\0');

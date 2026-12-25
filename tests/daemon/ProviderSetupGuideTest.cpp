@@ -104,6 +104,19 @@ class ProviderSetupGuideTest final : public QObject {
             QStringLiteral("printenv OPENAI_API_KEY | codex login --with-api-key")));
     }
 
+    // Grok Build answers to `agent` too, so the guide checks `cursor-agent` instead, even when
+    // the reported sign-in command predates the switch.
+    void aGrokBuildMessageChecksCursorAgent() {
+        const QVariantMap guide = provider_setup::guide(
+            provider("cursor",
+                     {{"state", "missing"},
+                      {"login_command", "agent login"},
+                      {"message", "`agent` on this machine is Grok Build, not the Cursor CLI."}},
+                     "missing"));
+        QVERIFY2(guide.value("still").toString().contains("cursor-agent"),
+                 qPrintable(guide.value("still").toString()));
+    }
+
     // Antigravity has its own command, account and install folders, never Codex's.
     void antigravityGuidesNameItsOwnCli() {
         for (const auto* state : {"missing", "signed_out"}) {

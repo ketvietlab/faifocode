@@ -21,7 +21,7 @@ add_library(faifocode_tool_locations STATIC
     src/VisibleText.cpp
     src/VisibleText.h
 )
-target_link_libraries(faifocode_tool_locations PUBLIC Qt6::Core)
+target_link_libraries(faifocode_tool_locations PUBLIC Qt6::Core FaifoCodeCM::core)
 if(APPLE)
     # The autorelease pool in ProcessEnvironment.cpp.
     target_link_libraries(faifocode_tool_locations PRIVATE objc)

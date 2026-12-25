@@ -25,7 +25,7 @@ source only; it does not accept an installed package or approve a release.
 | --- | --- | --- |
 | PS-01 Atlas renderer consent | Fixed | [#711](https://github.com/ketvietlab/faifocode/pull/711), [#731](https://github.com/ketvietlab/faifocode/pull/731) |
 | PS-02 Publication history | Open | No remediation merged |
-| PS-03 Git helper during automatic status | Open, partly reduced | [`GitService.cpp`](https://github.com/ketvietlab/faifocode/blob/5a9a3ef80d367c02ce3654e155a594930314bbb6/core/src/git/GitService.cpp#L225-L228) |
+| PS-03 Git helper during automatic status | Fixed, with limits | [`GitInspection.h`](../../core/src/core/GitInspection.h) |
 | PS-04 Browser download integrity | Fixed | [#1186](https://github.com/ketvietlab/faifocode/pull/1186) |
 | PS-05 Binary inventory and notices | Open, partly reduced | [#710](https://github.com/ketvietlab/faifocode/pull/710) |
 | PS-06 Chromium process sandbox | Fixed | [#1186](https://github.com/ketvietlab/faifocode/pull/1186) |
@@ -46,18 +46,6 @@ Missing: the exact list of refs to publish, a scan of their history and messages
 a private decision on each match, and a history strategy chosen by the repository
 owners. This register authorizes no history rewrite, ref deletion or force-push.
 
-### PS-03
-
-`GitService::refresh()` still runs `git status` without overriding
-`core.fsmonitor`, and neither its arguments nor its environment sets the override
-elsewhere. Other readers do turn it off: the terminal's
-[`GitLocation.cpp`](https://github.com/ketvietlab/faifocode/blob/5a9a3ef80d367c02ce3654e155a594930314bbb6/core/src/git/GitLocation.cpp#L31-L37)
-and the daemon's
-[`ReadOnlyWorkspaceFiles.cpp`](https://github.com/ketvietlab/faifocode/blob/5a9a3ef80d367c02ce3654e155a594930314bbb6/apps/daemon/src/workspace/ReadOnlyWorkspaceFiles.cpp#L242-L250).
-They do not cover the reported path.
-
-Missing: the override on automatic queries in `GitService`, a review of the other
-helper surfaces the report names, and a marker test through `GitService`.
 
 ### PS-05
 
@@ -84,6 +72,19 @@ platform, a run of the SBOM on a Windows package, and a licensing review.
 
 ## Fixed findings: remaining limits
 
+- **PS-03** (updated after the commit above): commands FaifoCode runs on its own to
+  look at a repository share
+  [one rule](../git.md#looking-at-a-repository-runs-none-of-its-programs) that turns
+  off the file monitor, hooks, external diff, text conversion and the repository's own
+  filters. Marker tests go through `GitService` and FaifoEngine's callers. It does not
+  block everything:
+  - Two checks keep the repository's own filters: whether a worktree is clean, which
+    also looks inside submodules, and the snapshot for a reviewer.
+  - Filters from the user's or system configuration still run.
+  - Teams keep the repository's SSH command and credential helper for `fetch` and
+    `ls-remote`, and may download objects a partial clone lacks.
+  - Commands the user asks for keep hooks and filters.
+  - The marker tests use shell scripts and do not run on Windows.
 - **PS-01**: the desktop asks before each renderer launch and
   [rechecks the contract](https://github.com/ketvietlab/faifocode/blob/5a9a3ef80d367c02ce3654e155a594930314bbb6/modules/atlas/src/atlas/ManagedAtlasViewers.cpp#L169-L179)
   just before starting it. The daemon's viewer

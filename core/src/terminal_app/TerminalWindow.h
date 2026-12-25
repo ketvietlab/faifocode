@@ -2,6 +2,7 @@
 
 #include <QList>
 #include <QMainWindow>
+#include <QPointer>
 #include <QString>
 
 #include <functional>
@@ -108,6 +109,14 @@ class TerminalWindow final : public QMainWindow {
     void createPaneMenu(QMenu* viewMenu);
     void openTab(const QString& profileId = {});
     void closeTab(int index);
+    // TerminalTabClosing.cpp: Close Other Tabs and Close Tabs to the Right, for the current tab.
+    enum class TabsToClose { Others, ToTheRight };
+    void addCloseTabsActions(QMenu* menu);
+    [[nodiscard]] QList<TerminalPaneArea*> tabsToClose(TerminalPaneArea* kept,
+                                                       TabsToClose which) const;
+    // Asks once when a command may be running in one of them.
+    void closeTabs(TerminalPaneArea* kept, TabsToClose which);
+    void closeTabs(TerminalPaneArea* kept, const QList<QPointer<TerminalPaneArea>>& closing);
     TerminalTab* createPane(const TerminalPaneSpec& spec, const QString& commandPath,
                             QWidget* parent);
     void splitPane(Qt::Orientation orientation);

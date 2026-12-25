@@ -1,3 +1,4 @@
+#include "RenamedFont.h"
 #include "preview/MarkdownPreviewPane.h"
 #include "preview/MermaidRenderer.h"
 #include "ui/BundledFonts.h"
@@ -55,14 +56,17 @@ class SchemeRenderingTest : public QObject {
     void fencedSyntaxRefreshesWithinTheSameDocument_data() {
         QTest::addColumn<QString>("family");
         QTest::addColumn<int>("boldWeight");
-        QTest::newRow("stops at Medium") << QStringLiteral("Porto Faifo Mono") << 500;
-        QTest::newRow("has a Bold") << QStringLiteral("Porto Faifo Sans") << 700;
+        // The bundled faces: offscreen on Windows has no system fonts to choose from.
+        QVERIFY(registerBundledFonts().contains(QStringLiteral("Porto Faifo Mono")));
+        const QString upToMedium =
+            renamedMonoFamily({QStringLiteral("Regular"), QStringLiteral("Medium")}, "Half");
+        QVERIFY(!upToMedium.isEmpty());
+        QTest::newRow("stops at Medium") << upToMedium << 500;
+        QTest::newRow("has a Bold") << QStringLiteral("Porto Faifo Mono") << 700;
     }
     void fencedSyntaxRefreshesWithinTheSameDocument() {
         QFETCH(QString, family);
         QFETCH(int, boldWeight);
-        // The bundled faces: offscreen on Windows has no system fonts to choose from.
-        QVERIFY(registerBundledFonts().contains(family));
         QTextDocument document;
         document.setMarkdown(QStringLiteral("```cpp\nint n = 7; // note\n```"));
         QTextCharFormat codeFont;

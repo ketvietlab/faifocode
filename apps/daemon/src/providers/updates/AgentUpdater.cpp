@@ -143,7 +143,17 @@ void AgentUpdater::runProcess(const Command& command, const Done& done) {
 }
 
 void AgentUpdater::updateCli(const Cli& cli, const Next& next) {
-    const QString executable = cli.executable ? cli.executable() : QString();
+    if (!cli.resolve) {
+        updateExecutable(cli, cli.executable ? cli.executable() : QString(), next);
+        return;
+    }
+    cli.resolve([updater = QPointer<AgentUpdater>(this), cli, next](const QString& executable) {
+        if (updater)
+            updater->updateExecutable(cli, executable, next);
+    });
+}
+
+void AgentUpdater::updateExecutable(const Cli& cli, const QString& executable, const Next& next) {
     if (executable.isEmpty()) {
         next();
         return;
