@@ -395,6 +395,18 @@ void AgentInstallTest::settingsCardsTypeAndWait() {
     QVERIFY(!panel->isVisibleTo(codex));
     codex->findChild<QAbstractButton*>(QStringLiteral("providerRuntimeShowSetup"))->click();
     QVERIFY(panel->isVisibleTo(codex));
+    page.resize(760, 1400);
+    page.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&page));
+    auto* shown = panel->findChild<QLabel*>(QStringLiteral("providerSetupCommandText"));
+    QVERIFY(shown);
+    QCOMPARE(shown->text(), codexInstall);
+    QTRY_VERIFY2(shown->width() > 100 && shown->height() >= shown->fontMetrics().height(),
+                 qPrintable(QStringLiteral("%1x%2 in %3x%4")
+                                .arg(shown->width())
+                                .arg(shown->height())
+                                .arg(panel->width())
+                                .arg(panel->height())));
     QSignalSpy typedSpy(&page, &SettingsProvidersPage::typeInTerminalRequested);
     panel->findChild<QAbstractButton*>(QStringLiteral("agentInstallType"))->click();
     QCOMPARE(typedSpy.count(), 1);
@@ -407,9 +419,6 @@ void AgentInstallTest::settingsCardsTypeAndWait() {
 
     if (const auto directory = qEnvironmentVariable("FAIFOCODE_SETTINGS_CAPTURE_DIR");
         !directory.isEmpty()) {
-        page.resize(760, 1400);
-        page.show();
-        QVERIFY(QTest::qWaitForWindowExposed(&page));
         auto* codexPanel = page.findChild<QWidget*>(QStringLiteral("providerRuntime-codex"))
                                ->findChild<AgentInstallPanel*>();
         codexPanel->setVisible(true);

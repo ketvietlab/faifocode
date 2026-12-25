@@ -64,7 +64,9 @@ Rectangle {
 
     implicitHeight: column.implicitHeight + (inDialog ? 0 : px(28))
                     + (actions.visible ? actions.implicitHeight + px(10) : 0)
-    height: maximumHeight > 0 ? Math.min(implicitHeight, maximumHeight) : implicitHeight
+    readonly property real fittedHeight: maximumHeight > 0 ? Math.min(implicitHeight, maximumHeight)
+                                                           : implicitHeight
+    height: fittedHeight
     radius: px(8)
     color: inDialog ? "transparent" : FaifoTheme.t.panelBg
     border.width: inDialog ? 0 : 1
@@ -103,16 +105,19 @@ Rectangle {
         spacing: card.px(10)
 
         Item {
+            id: heading
             width: parent.width
-            height: Math.max(title.implicitHeight, badge.height, another.visible ? another.height : 0)
+            readonly property bool stacked: another.visible
+                && width - badge.width - hide.width - another.width < card.px(220)
+            height: stacked ? title.height + another.height
+                            : Math.max(title.implicitHeight, badge.height, another.visible ? another.height : 0)
             // Beside the title, not under the buttons: a short window has no row to spare.
             Kit.FaifoButton {
                 id: another
                 objectName: "agentInstallChooseAnother"
                 visible: card.phase !== "none" && card.phase !== "ready" && !card.inDialog
-                anchors.right: badge.left
-                anchors.rightMargin: card.px(8)
-                anchors.verticalCenter: title.verticalCenter
+                x: heading.stacked ? 0 : badge.x - width - card.px(8)
+                y: heading.stacked ? title.height : title.y + (title.height - height) / 2
                 text: qsTr("Choose another agent")
                 variant: FaifoTheme.ButtonVariant.Ghost
                 controlSize: FaifoTheme.ControlSize.Small
@@ -122,10 +127,10 @@ Rectangle {
                 id: title
                 objectName: "agentInstallTitle"
                 textFormat: Text.PlainText
-                anchors.verticalCenter: parent.verticalCenter
+                y: heading.stacked ? 0 : (heading.height - height) / 2
                 width: parent.width - (badge.visible ? badge.width + card.px(10) : 0)
                        - (hide.visible ? hide.width + card.px(8) : 0)
-                       - (another.visible ? another.width + card.px(8) : 0)
+                       - (another.visible && !heading.stacked ? another.width + card.px(8) : 0)
                 wrapMode: Text.Wrap
                 text: card.phase === "none" ? qsTr("Choose an agent to start") : card.install.title || ""
                 color: FaifoTheme.t.textMain

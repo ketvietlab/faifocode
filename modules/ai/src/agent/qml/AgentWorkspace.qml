@@ -2014,7 +2014,7 @@ Item {
                     visible: active
                     Layout.alignment: Qt.AlignHCenter
                     Layout.preferredWidth: Math.min(parent.width - FaifoTheme.px(40, FaifoTheme.zoom), root.conversationColumnWidth)
-                    Layout.preferredHeight: active && item ? item.height : 0
+                    Layout.preferredHeight: active && item ? item.fittedHeight : 0
                     Layout.bottomMargin: active ? FaifoTheme.px(8, FaifoTheme.zoom) : 0
                     sourceComponent: AgentInstallCard {
                         shell: root
