@@ -14,6 +14,7 @@ set(FAIFOCODE_DAEMON_CORE_SOURCES
     src/runtime/SessionHostWorkspaceCatalog.cpp
     src/runtime/SessionHostWorkspaceRemoval.cpp
     src/runtime/SessionHostOwnerAtlas.cpp
+    src/runtime/SessionHostUpdateHold.cpp
     src/runtime/SessionHostOwnerGit.cpp
     src/service/DaemonApplication.h
     src/service/UnixSignals.cpp
@@ -63,6 +64,8 @@ set(FAIFOCODE_DAEMON_CORE_SOURCES
     src/runtime/ManagedTaskPermissions.cpp
     src/runtime/ApprovalQuestion.cpp
     src/runtime/ApprovalQuestion.h
+    src/runtime/CodexApprovals.cpp
+    src/runtime/CodexApprovals.h
     src/runtime/BackgroundTaskSummary.cpp
     src/runtime/BackgroundTaskSummary.h
     src/runtime/ManagedTaskChildren.cpp
@@ -97,6 +100,7 @@ set(FAIFOCODE_DAEMON_CORE_SOURCES
     src/cloud/CloudControlTrust.cpp
     src/cloud/CloudControlClient.cpp
     src/cloud/CloudControlCommands.cpp
+    src/cloud/CloudControlHeldCommands.cpp
     src/cloud/CloudControlRestore.cpp
     src/cloud/CloudControlSupport.cpp
     src/cloud/CloudControlSupport.h
@@ -105,7 +109,10 @@ set(FAIFOCODE_DAEMON_CORE_SOURCES
     src/cloud/CloudControlUploadProgress.cpp
     src/cloud/CloudControlForwardOnly.cpp
     src/cloud/CloudControlTeamCommands.cpp
+    src/cloud/CloudControlWorktreeCatalog.cpp
     src/cloud/CloudControlWorktreeCommands.cpp
+    src/cloud/WorktreeCatalogKey.cpp
+    src/cloud/WorktreeCatalogKey.h
     src/cloud/CloudControlPreparations.cpp
     src/cloud/RemoteWorktreeQuota.cpp
     src/cloud/RemoteAudit.cpp
@@ -172,6 +179,7 @@ set(FAIFOCODE_DAEMON_CORE_SOURCES
     src/cloud/RelayWakeups.cpp
     src/cloud/RelayWakeups.h
     src/ipc/LocalIpcServer.cpp
+    src/ipc/LocalIpcServerUpdate.cpp
     src/ipc/LocalIpcServer.h
     src/protocol/DaemonProtocol.cpp
     src/protocol/DaemonProtocol.h
@@ -346,6 +354,8 @@ set(FAIFOCODE_DAEMON_CORE_SOURCES
     src/runtime/SessionHostTeamTasks.cpp
     src/runtime/SessionHostWorkspacePullRequests.cpp
     src/runtime/SessionHostLeaderCheckout.cpp
+    src/runtime/CheckoutUse.cpp
+    src/runtime/SessionHostLeaderFetch.cpp
     src/runtime/TeamGit.cpp
     src/runtime/TeamGitLeaderCheckout.cpp
     src/runtime/WorktreeAddition.cpp
@@ -430,6 +440,8 @@ set(FAIFOCODE_DAEMON_CORE_SOURCES
     src/workspace/WorkspaceExposure.h
     src/service/DaemonService.cpp
     src/service/DaemonService.h
+    src/service/StoreUpdateIdle.cpp
+    src/service/StoreUpdateIdle.h
     src/storage/LocalJournalActivityBackfill.cpp
     src/storage/LocalJournalActivityGroups.cpp
     src/storage/LocalJournalActivityLatest.cpp

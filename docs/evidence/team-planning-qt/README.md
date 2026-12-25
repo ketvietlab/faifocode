@@ -2,7 +2,7 @@
 
 Initial product and test sources: `4edc63cb0573c826c22ecacd18e829f2fe9821e0`.
 The target-change image was recaptured for the final review follow-up below.
-The macmini ran arm64 macOS 27.2.1, Qt 6.12.0, and the Debug Pro preset.
+The test Mac ran arm64 macOS 27.2.1, Qt 6.12.0, and the Debug Pro preset.
 The captures render the production Qt Widgets Team Page against a fake local
 daemon with the offscreen platform plugin. They do not show a live GitHub
 mutation or a running provider.
@@ -42,7 +42,7 @@ Agent Workspace View and the Team Planning daemon matrix passed. Lite was not
 run because no `core/` files changed.
 
 The two failures also reproduced on unchanged base `e0865830a` on this
-macmini: `faifocode_remote_job_steps_tests` reported a completion payload
+test Mac: `faifocode_remote_job_steps_tests` reported a completion payload
 shape difference and `faifocode_agent_background_tools_tests` expected
 instruction wording that is absent. The final full run and an isolated retry
 both passed the desktop session discovery, Team Task and Team Remote targets
@@ -92,7 +92,7 @@ not offered while offline. Host verification and deduplication remain with
 the daemon. A live task change also rebuilds the panel while **Keep waiting**
 is selected, preserving both the collapsed recovery controls and button focus.
 
-The same full Pro build and six offscreen targets passed on macmini. In the
+The same full Pro build and six offscreen targets passed on the test Mac. In the
 unfiltered 325-target run, 322 passed, two failed and one skipped. The two
 failures were the established baseline cases, `faifocode_remote_job_steps_tests`
 and `faifocode_agent_background_tools_tests`. Team Protocol and Desktop Session

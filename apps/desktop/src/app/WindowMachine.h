@@ -14,7 +14,7 @@ namespace faifocode {
 // shown through that machine's daemon client, which the SSH backend owns and shares.
 struct WindowMachine final {
     QString id{QStringLiteral("local")};
-    // Shown in the window title, the sidebar and provider guides ("kvdev").
+    // Shown in the window title, the sidebar and provider guides ("build-linux").
     QString name;
     QPointer<remote::DaemonClient> daemon;
 

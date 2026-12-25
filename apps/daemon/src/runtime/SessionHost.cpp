@@ -308,6 +308,8 @@ SessionHost::SessionHost(LocalJournal* journal, CodexAdapter* adapter,
       readiness_(ProviderReadiness::pathForJournal(journal->databasePath())) {
     mediaReads_.setMaxThreadCount(mediaReadThreads);
     teamGit_.setMaxThreadCount(1);
+    leaderCheckouts_.setMaxThreadCount(4);
+    integrationFetches_.setMaxThreadCount(2);
     teamWorktreeRemovals_.setMaxThreadCount(1);
     teamBranchNames_.setMaxThreadCount(1);
     worktreeListingReads_.setMaxThreadCount(worktreeListingThreads);
@@ -563,6 +565,9 @@ QJsonObject SessionHost::localEvent(const QJsonObject& event) const {
 }
 
 QJsonObject SessionHost::handleCommand(const QJsonObject& incoming, const QString& clientId) {
+    if (!localClient(clientId))
+        if (const auto refused = remoteRequestRefusal())
+            return *refused;
     const auto request = requestWithPreparationOwner(incoming, clientId);
     const QString type = request.value(QStringLiteral("message_type")).toString();
     const QString messageId = request.value(QStringLiteral("message_id")).toString();
@@ -804,7 +809,8 @@ QJsonObject SessionHost::handleCommand(const QJsonObject& incoming, const QStrin
 
     if (isMutating(type) && result.value("error_code") != "team_checkout_preparing" &&
         result.value("error_code") != "team_checkout_blocked" &&
-        result.value("error_code") != "provider_preparation_pending") {
+        result.value("error_code") != "provider_preparation_pending" &&
+        result.value("error_code") != "daemon_restarting") {
         journal_->storeCommandResult(messageId, result);
     }
     return result;
@@ -1352,6 +1358,9 @@ QJsonObject SessionHost::transcriptPage(const QJsonObject& request) const {
 QJsonObject SessionHost::startTurn(const QJsonObject& request, bool localClient,
                                    const QJsonObject& agentOrigin,
                                    const QJsonObject& ownerDecision) {
+    // Every turn starts here, whoever asked for it.
+    if (updateHeld_)
+        return heldForUpdateError();
     QJsonObject payload = request.value(QStringLiteral("payload")).toObject();
     const QString prompt = payload.value(QStringLiteral("prompt")).toString().trimmed();
     const QJsonArray submittedInput = payload.value(QStringLiteral("input")).toArray();
@@ -2180,6 +2189,11 @@ QJsonObject SessionHost::steer(const QJsonObject& request, CommandCallback outco
 
 void SessionHost::handleCommandDeferred(const QJsonObject& incoming, const QString& clientId,
                                         CommandCallback done) {
+    if (!localClient(clientId))
+        if (const auto refused = remoteRequestRefusal()) {
+            done(*refused);
+            return;
+        }
     const auto request = requestWithPreparationOwner(incoming, clientId);
     if (request.value("message_type") == "session.prepare" ||
         request.value("message_type") == "session.prepare.cancel") {
@@ -2637,6 +2651,9 @@ void SessionHost::handleProviderNotification(const QString& method, const QJsonO
         }
         return;
     }
+    session->fileChanges.note(method, params);
+    if (method == QStringLiteral("item/fileChange/patchUpdated"))
+        return;
     if (method == "codex/event/context_compacted") {
         noteNativeCompaction(*session, eventTurnId);
         return;
@@ -2730,6 +2747,7 @@ void SessionHost::handleProviderNotification(const QString& method, const QJsonO
             completedTurnId != session->stored.turnId || completedTurnId == session->failedTurnId)
             session->turnContextTokens = -1;
         session->completedTurnId = completedTurnId;
+        session->fileChanges.clear();
         abandonTurnApprovals(session->stored.id);
         session->stored.turnId.clear();
         session->stored.state = turn.value(QStringLiteral("status")).toString();
@@ -2765,6 +2783,7 @@ void SessionHost::handleProviderNotification(const QString& method, const QJsonO
             session->failedTurnId = compactFailed && session->stored.turnId.isEmpty()
                                         ? eventTurnId
                                         : session->stored.turnId;
+            session->fileChanges.clear();
             abandonTurnApprovals(session->stored.id);
         }
         const QJsonObject providerError = params.value(QStringLiteral("error")).toObject();
@@ -2920,24 +2939,15 @@ void SessionHost::handleProviderRequest(const QJsonValue& requestId, const QStri
             adapter_->respond(requestId, codex_requests::mcpElicitationResult(true));
             return;
         }
-        const auto question = providerQuestion(codex_requests::mcpToolApprovalDetails(params));
+        const auto question = codexToolQuestion(params);
         admit(QStringLiteral("approval"), question.outgoing, question.local);
         return;
     }
     if (method == QStringLiteral("item/commandExecution/requestApproval") ||
         method == QStringLiteral("item/fileChange/requestApproval")) {
-        QJsonObject details{
-            {QStringLiteral("request_type"),
-             method == QStringLiteral("item/fileChange/requestApproval")
-                 ? QStringLiteral("file_change")
-                 : QStringLiteral("command")},
-            {QStringLiteral("item_id"), params.value(QStringLiteral("itemId")).toString()},
-            {QStringLiteral("reason"), params.value(QStringLiteral("reason")).toString()}};
-        if (params.contains(QStringLiteral("command"))) {
-            details.insert(QStringLiteral("command"), params.value(QStringLiteral("command")));
-        }
-        const auto question =
-            providerQuestion(details, params.value(QStringLiteral("cwd")).toString());
+        const auto question = method == QStringLiteral("item/fileChange/requestApproval")
+                                  ? codexFileChangeQuestion(params, session->fileChanges)
+                                  : codexCommandQuestion(params);
         admit(QStringLiteral("approval"), question.outgoing, question.local);
         return;
     }

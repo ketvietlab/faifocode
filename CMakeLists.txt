@@ -153,6 +153,7 @@ if(NOT FAIFOCODE_BUILD_DESKTOP)
 endif()
 
 add_subdirectory(modules/tools)
+add_subdirectory(modules/store)
 add_subdirectory(modules/browser)
 add_subdirectory(modules/computer)
 add_subdirectory(modules/remote)

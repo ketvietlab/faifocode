@@ -84,8 +84,16 @@ require_ide_bundle() {
     }
 }
 
+# A notarized app is meant for users: it must say what it carries. The check needs no build tree.
+require_component_sbom() {
+    python3 "$script_dir/../component_sbom.py" check --stage "$1" && return
+    [[ $notarize -eq 0 ]] || { echo "error: the app failed the component SBOM check" >&2; exit 1; }
+    echo "warning: this app failed the component SBOM check and cannot be released" >&2
+}
+
 if [[ -n "$source_app" ]]; then
     require_ide_bundle "$source_app"
+    require_component_sbom "$source_app"
     echo "==> Copying staged app to $output"
     ditto "$source_app" "$output"
     app="$output"
@@ -99,6 +107,7 @@ else
     app="$mount/FaifoCode.app"
     [[ -d "$app" ]] || { echo "error: FaifoCode.app is not at the DMG root" >&2; exit 1; }
     require_ide_bundle "$app"
+    require_component_sbom "$app"
 fi
 
 # Apple's timestamp service occasionally fails a request; retry before giving up.

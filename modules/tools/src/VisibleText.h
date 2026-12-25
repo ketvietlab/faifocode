@@ -29,6 +29,9 @@ struct VisiblePrefix final {
                                           VisibleLimit unit = VisibleLimit::Characters,
                                           VisibleLines lines = VisibleLines::Kept);
 
+// What text takes inside a JSON document, as VisibleLimit::JsonBytes counts it.
+[[nodiscard]] qsizetype visibleJsonBytes(QStringView written);
+
 // How much there is to read, and whether blank space separates parts of it: "52 lines, 1204
 // characters. 48 blank lines in a row." Empty for a text short enough to take in at once.
 [[nodiscard]] QString textExtentNote(QStringView text);

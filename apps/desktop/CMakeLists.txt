@@ -45,6 +45,10 @@ add_library(faifocode_desktop_support STATIC
     src/ui/CaptionButtons.h
     src/ui/OneBandHeader.cpp
     src/ui/OneBandHeader.h
+    src/ui/ShownDialogs.cpp
+    src/ui/ShownDialogs.h
+    src/ui/WindowFrameLayout.cpp
+    src/ui/WindowFrameLayout.h
     src/ui/WindowsTitleBar.cpp
     src/ui/WindowsTitleBar.h
     src/remote/RemoteControlView.cpp
@@ -241,8 +245,17 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
         src/app/EmbeddedWindowInput.cpp src/app/EmbeddedWindowInput.h
         src/app/LinuxDisplay.cpp src/app/LinuxDisplay.h
         src/app/LinuxFileDialogs.cpp src/app/LinuxFileDialogs.h
-        src/app/LinuxLauncherBadge.cpp src/app/LinuxLauncherBadge.h)
-    target_link_libraries(faifocode_desktop_support PUBLIC Qt6::DBus PRIVATE Qt6::GuiPrivate)
+        src/app/LinuxLauncherBadge.cpp src/app/LinuxLauncherBadge.h
+        src/ui/LinuxButtonSettings.cpp src/ui/LinuxButtonSettings.h
+        src/ui/LinuxMoveResize.cpp src/ui/LinuxMoveResize.h
+        src/ui/LinuxTitleBar.cpp src/ui/LinuxTitleBar.h)
+    # libxcb asks the X11 window manager what it can do. Qt's X11 plugin loads it as well; the
+    # development package is listed in docs/development.md.
+    find_library(FAIFOCODE_XCB_LIBRARY xcb REQUIRED)
+    find_path(FAIFOCODE_XCB_INCLUDE_DIR xcb/xcb.h REQUIRED)
+    target_include_directories(faifocode_desktop_support PRIVATE "${FAIFOCODE_XCB_INCLUDE_DIR}")
+    target_link_libraries(faifocode_desktop_support PUBLIC Qt6::DBus
+        PRIVATE Qt6::GuiPrivate "${FAIFOCODE_XCB_LIBRARY}")
 endif()
 target_include_directories(faifocode_desktop_support PUBLIC
     "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src>"
@@ -272,7 +285,12 @@ add_library(faifocode_app_updater STATIC
     src/update/AppUpdater.cpp
     src/update/AppUpdater.h
 )
-target_link_libraries(faifocode_app_updater PUBLIC Qt6::Core PRIVATE Qt6::Gui)
+target_link_libraries(faifocode_app_updater
+    PUBLIC Qt6::Core faifocode_store_updates PRIVATE Qt6::Gui)
+target_sources(faifocode_app_updater PRIVATE
+    src/update/StoreAppUpdater.cpp
+    src/update/StoreAppUpdater.h
+)
 if(WIN32)
     target_sources(faifocode_app_updater PRIVATE src/update/WindowsAppUpdater.cpp)
 endif()
@@ -404,6 +422,8 @@ add_library(faifocode_desktop_shell STATIC
     src/app/SettingsProvidersPage.h
     src/app/SettingsUpdatesPage.cpp
     src/app/SettingsUpdatesPage.h
+    src/update/StoreUpdateHost.cpp
+    src/update/StoreUpdateHost.h
     src/app/AgentConversationWidth.cpp
     src/app/AgentConversationWidth.h
     src/app/SettingsRows.cpp
@@ -839,6 +859,8 @@ if(APPLE)
     set_property(TARGET faifocode_pro PROPERTY QT_QML_IMPORT_SCANNER_EXTRA_ROOT_PATHS
         "${PROJECT_SOURCE_DIR}/modules/ai/src/agent/qml"
     )
+    include("${PROJECT_SOURCE_DIR}/cmake/ComponentSbom.cmake")
+    faifocode_component_sbom_script(faifocode_sbom_script PRODUCT desktop)
     # Use an explicit deploy script so Homebrew's symlinked QML plugins can be
     # materialized before macdeployqt inspects and rewrites their dependencies.
     # Copying those symlinks verbatim would leave a package tied to /opt/homebrew.
@@ -863,6 +885,9 @@ qt6_deploy_runtime_dependencies(
         \"-executable=FaifoCode.app/Contents/Helpers/faifocode_job_executor\"
 )
 set(FAIFOCODE_APP_BUNDLE \"\${QT_DEPLOY_PREFIX}/FaifoCode.app\")
+set(SBOM_STAGE \"\${FAIFOCODE_APP_BUNDLE}\")
+include(\"${faifocode_sbom_script}\")
+set(FAIFOCODE_BUNDLE_CHANGED TRUE)
 include(\"${PROJECT_SOURCE_DIR}/packaging/macos/SignDeployedFrameworks.cmake\")"
     )
     install(SCRIPT "${faifocode_qt_deploy_script}" COMPONENT Runtime)

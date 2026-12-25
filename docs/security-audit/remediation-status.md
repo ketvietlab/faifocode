@@ -27,7 +27,7 @@ source only; it does not accept an installed package or approve a release.
 | PS-02 Publication history | Open | No remediation merged |
 | PS-03 Git helper during automatic status | Open, partly reduced | [`GitService.cpp`](https://github.com/ketvietlab/faifocode/blob/5a9a3ef80d367c02ce3654e155a594930314bbb6/core/src/git/GitService.cpp#L225-L228) |
 | PS-04 Browser download integrity | Open | [`engine-installer.mjs`](https://github.com/ketvietlab/faifocode/blob/5a9a3ef80d367c02ce3654e155a594930314bbb6/apps/browser/src/engine-installer.mjs#L13-L15) |
-| PS-05 Binary inventory and notices | Open, tooling merged | [#710](https://github.com/ketvietlab/faifocode/pull/710) |
+| PS-05 Binary inventory and notices | Open, partly reduced | [#710](https://github.com/ketvietlab/faifocode/pull/710) |
 | PS-06 Chromium process sandbox | Open | [`browser-service.mjs`](https://github.com/ketvietlab/faifocode/blob/5a9a3ef80d367c02ce3654e155a594930314bbb6/apps/browser/src/browser-service.mjs#L179-L193) |
 | DA-01 Callback after sign-out | Fixed | [#709](https://github.com/ketvietlab/faifocode/pull/709) |
 | DA-02 Sender-key cache | Fixed | [#713](https://github.com/ketvietlab/faifocode/pull/713) |
@@ -78,9 +78,19 @@ gate, and source and notice access in About. The two packages reviewed with it, 
 See the [evidence record](artifact-inventory-evidence.md) and the
 [known licensing gaps](../licensing.md#known-gaps).
 
-Missing: exact Qt and other third-party notices, source and relink materials, a
-complete embedded-component inventory, a passing gate on a fresh package for each
-platform, and a licensing review.
+Each package now also carries an SBOM made from the files it really holds, with Qt and
+the statically linked and embedded components, and a release path stops when that SBOM is
+missing, names an unknown component, differs from the installed npm packages or lacks a
+license text
+([release process](../release-process.md#component-sbom)). `Qt-Third-Party-Notices.txt`
+is generated on macOS and Linux too, no longer only on Windows; on Linux it includes
+Chromium. The versions in the SBOM
+and in the source tree are checked against public vulnerability databases
+([testing](../testing.md#dependency-scan)).
+
+Missing: the texts of standard licenses that Qt's notices only name, a review of the
+Chromium list, source and relink materials, a passing review gate on a fresh package for each
+platform, a run of the SBOM on a Windows package, and a licensing review.
 
 ### PS-06
 

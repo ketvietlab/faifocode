@@ -206,14 +206,19 @@ void TeamPage::buildSection(const Section section, const QJsonObject& team, cons
 void TeamPage::followTeam() {
     const auto team = teams_->team(teamId_);
     const QJsonObject now = team.value_or(QJsonObject{});
+    // A machine that is back may have changed its worktrees meanwhile: they are read again too.
+    const bool back = shownReadOnly_ && !teams_->isReadOnly();
+    if (back)
+        storageTasks_ = QStringLiteral("-");
     // team.get answers with the Updates; only a change of this team can add one.
-    if (now != readFor_)
+    if (back || now != readFor_)
         readUpdates();
-    if (now == shown_ && content_ &&
+    if (now == shown_ && content_ && teams_->isReadOnly() == shownReadOnly_ &&
         sectionInput(Section::Planning, now) == inputs_.at(static_cast<int>(Section::Planning)))
         return;
-    // The page without a team, a team appearing or going, or another language: all of it.
-    if (!team || !sections_.front() ||
+    // The page without a team, a team appearing or going, another language, or a machine that
+    // went away or came back: all of it.
+    if (!team || teams_->isReadOnly() != shownReadOnly_ || !sections_.front() ||
         now.value(QStringLiteral("language")) != shown_.value(QStringLiteral("language"))) {
         rebuild();
         return;
@@ -258,6 +263,7 @@ void TeamPage::rebuildSections(const QList<Section>& sections) {
         delete old;
         buildSection(section, *team, at);
     }
+    applyReadOnly();
     content_->adjustSize();
     scroll_->verticalScrollBar()->setValue(position);
     if (tasks_ && !currentTask.isEmpty())

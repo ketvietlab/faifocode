@@ -89,8 +89,8 @@ std::optional<bool> SessionHost::branchTaken(const QString& repository,
 // A prepared command's git runs on the thread of the team's other questions, in their order.
 void SessionHost::askWorktree(const teams::Team& team, const teams::Task& task,
                               teams::WorktreeDone done) {
-    teamGit_.start([guard = QPointer<SessionHost>(this), team, task,
-                    busy = busyIntegrationCheckouts(), done = std::move(done)]() mutable {
+    teamGit_.start([guard = QPointer<SessionHost>(this), team, task, busy = checkoutUse(),
+                    done = std::move(done)]() mutable {
         teams::WorktreeAnswer answer;
         // Only a failed fetch holds the assignment: a task starts from origin's integration
         // branch, whatever the user's own checkout of the local branch holds.
@@ -100,7 +100,7 @@ void SessionHost::askWorktree(const teams::Team& team, const teams::Task& task,
                 QStringLiteral("Could not fetch origin/%1. Check the remote and try again.")
                     .arg(scope.integrationBranch);
         else
-            (void)team_git::syncLocalIntegration(scope, busy);
+            (void)team_git::syncLocalIntegration(scope, *busy);
         const QString syncError = answer.error;
         if (answer.error.isEmpty() && task.branch.isEmpty())
             answer = team_git::createWorktree(team, task);

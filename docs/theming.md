@@ -29,6 +29,8 @@ File icon and product icon themes are separate future features.
   extended lexical function/operator/variable styles and reserved built-in font parity.
 - `core/src/terminal/TerminalColorScheme.cpp`: foreground/background/cursor, selection
   and ANSI16; terminal tabs retain their sessions while colors change.
+- `core/src/terminal/TerminalTextColors.cpp`: text the terminal paints in these colors
+  stays readable on its cell ([rules](color-schemes.md#readable-terminal-text)).
 - Diff and Markdown/Mermaid consumers update styles/resources in place; diagram
   cache keys include the captured color configuration.
 

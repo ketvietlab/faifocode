@@ -77,8 +77,12 @@ class ActivityBar final : public QWidget {
     void setAddsOnMachine(bool adds);
     // Shows the "Update ready" reminder above the identity button; empty hides it.
     void setStorageStatus(const QVariantMap& result);
-    // `downloaded` reads "Restart to install"; otherwise the update still needs a review.
-    void setPendingUpdate(const QString& version, bool downloaded = false);
+    // Where an install the application runs itself stands; Offered for everything before it.
+    enum class UpdateState { Offered, Installing, Waiting, Failed, Cancelled };
+    // `downloaded` reads "Restart to install"; otherwise the update still needs a review. The
+    // other states say what happened instead, with `reason` as the tooltip.
+    void setPendingUpdate(const QString& version, bool downloaded = false,
+                          UpdateState state = UpdateState::Offered, const QString& reason = {});
     // The signed-in account from remote.status (ADR 0109); empty shows the product name.
     void setAccount(const QString& name);
     // The keys the user menu shows next to Settings.

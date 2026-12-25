@@ -64,9 +64,7 @@ ChoiceCopy choiceCopy(const QString& answer) {
 
 } // namespace
 
-QString TeamPage::decisionSettingsKey() const {
-    return QStringLiteral("teams/decisionAnswers/") + teamId_;
-}
+QString TeamPage::decisionSettingsKey() const { return teams_->decisionDraftsKey(teamId_); }
 
 QJsonArray TeamPage::stagedDecisionAnswers() const {
     const auto drafts = decisionAnswers();

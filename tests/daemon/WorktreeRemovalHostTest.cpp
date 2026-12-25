@@ -278,6 +278,36 @@ class WorktreeRemovalHostTest final : public QObject {
         fixture.host->workspaceWorktreesBeingRemoved_.clear();
         QTRY_COMPARE_WITH_TIMEOUT(fixture.count(owner, "turn.completed"), 2, 20000);
     }
+
+    // Between two folders a team's cleanup asks Git, off the event loop, and reserves
+    // nothing. A Store update must wait for the whole run all the same.
+    void anUpdateWaitsForATeamsWholeCleanup() {
+        Fixture fixture;
+        QVERIFY(fixture.open(true));
+        auto* teams = fixture.host->teams_;
+        QVERIFY(teams);
+        QVERIFY(fixture.host->updateBlockers().isEmpty());
+        const QStringList removing{"Worktrees are being removed."};
+
+        teams->worktreeRemovals_.insert("folder");
+        QCOMPARE(fixture.host->updateBlockers(), removing);
+        teams->worktreeRemovals_.clear();
+
+        teams->cleanups_[1].waiting.append("T-1");
+        QCOMPARE(fixture.host->updateBlockers(), removing);
+        QVERIFY(!fixture.host->holdForUpdate());
+        teams->cleanups_[1].waiting.clear();
+        teams->cleanups_[1].removing = "T-1";
+        QCOMPARE(fixture.host->updateBlockers(), removing);
+        // The entry stays for the summary of a finished run, which holds nothing back.
+        teams->cleanups_[1].removing.clear();
+        QVERIFY(fixture.host->updateBlockers().isEmpty());
+
+        teams->placeCleanups_.append({.teamId = 1, .taskId = "T-1", .actor = {}, .outcome = {}});
+        QCOMPARE(fixture.host->updateBlockers(), removing);
+        teams->placeCleanups_.clear();
+        QVERIFY(fixture.host->holdForUpdate());
+    }
 };
 } // namespace faifocode::daemon
 

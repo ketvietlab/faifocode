@@ -48,6 +48,8 @@ class ManagedTaskBridge final : public QObject {
     void resume(const BackgroundTaskOwner& owner);
     QJsonObject prepareTurn(const BackgroundTaskOwner& owner);
     [[nodiscard]] bool hasExecutions() const;
+    // A team assignment waits for its worktree's setup to be planned and queued.
+    [[nodiscard]] bool startingSetups() const { return !teamSetupsStarting_.isEmpty(); }
     [[nodiscard]] QString
     removalBlocker(const QSet<QString>& sessions,
                    const std::function<bool(const QString&)>& inRepository) const;
@@ -58,6 +60,9 @@ class ManagedTaskBridge final : public QObject {
     // nobody when it succeeds, so nobody waits for one.
     [[nodiscard]] bool ownsLiveJobs(const BackgroundTaskOwner& owner) const {
         return ledger_.ownsLiveJobs(owner, false);
+    }
+    [[nodiscard]] std::optional<QStringList> liveJobDirectories() const {
+        return ledger_.liveJobDirectories();
     }
     [[nodiscard]] bool ownsJobsOrPendingWake(const BackgroundTaskOwner& owner) const {
         return ledger_.ownsLiveJobs(owner) || ledger_.hasPendingWake(owner);

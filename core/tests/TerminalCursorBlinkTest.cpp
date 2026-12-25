@@ -370,6 +370,9 @@ void TerminalCursorBlinkTest::looksLikeAFullRepaint_data() {
     const QByteArray italic = at(5, 0) + "\x1b[3mfWfWfWfW\x1b[1mfWfWfWfW\x1b[0m";
     const QByteArray filled = at(4, 0) + "\x1b[41mgjgjgjgj" + at(5, 0) + "\x1b[7mgjgjgjgj" +
                               at(6, 0) + "\x1b[4;9;42mgjgjgj\x1b[0m";
+    // White on the light background and its reverse, which are painted in another color.
+    const QByteArray unreadable = at(4, 0) + "\x1b[97mgjgjgjgj" + at(5, 0) + "\x1b[3mfWfWfWfW" +
+                                  at(6, 0) + "\x1b[7mgjgjgjgj\x1b[0m";
 
     const struct {
         const char* name;
@@ -396,6 +399,7 @@ void TerminalCursorBlinkTest::looksLikeAFullRepaint_data() {
          0},
         {"far right of a ligature", at(5, 0) + QStringLiteral("a﷽").toUtf8() + at(5, 7), {}, 0},
         {"backgrounds", filled + at(5, 3), {}, 0},
+        {"text too close to its background", unreadable + at(5, 3), {}, 0},
         {"composed text, cursor at its start", vietnamese + at(5, 2), QStringLiteral("tiếng"), 0},
         {"composed text, cursor inside", vietnamese + at(5, 2), QStringLiteral("tiếng"), 3},
         {"composed text, cursor at its end", vietnamese + at(5, 2), QStringLiteral("tiếng"), 5},

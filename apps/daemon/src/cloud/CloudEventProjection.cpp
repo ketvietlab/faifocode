@@ -127,16 +127,23 @@ bool isSensitiveArgumentKey(const QString& key) {
         QStringLiteral("oldstring"), QStringLiteral("newstring"), QStringLiteral("newsource")};
     if (freeText.contains(marker))
         return true;
-    for (const auto* fragment : {"token", "secret", "password", "passwd", "auth", "cookie",
-                                 "credential", "apikey", "privatekey", "session", "header"}) {
-        if (marker.contains(QLatin1String(fragment)))
-            return true;
-    }
-    return marker.endsWith(QStringLiteral("key")) || key.endsWith(QStringLiteral("Id")) ||
+    return isSecretFieldName(key) || key.endsWith(QStringLiteral("Id")) ||
            key.endsWith(QStringLiteral("Ref"));
 }
 
 } // namespace
+
+bool isSecretFieldName(const QString& name) {
+    const QString marker = normalizedMarker(name);
+    for (const auto* fragment :
+         {"token", "secret", "password", "passwd", "passphrase", "auth", "cookie", "credential",
+          "apikey", "privatekey", "session", "header"}) {
+        if (marker.contains(QLatin1String(fragment)))
+            return true;
+    }
+    // `key` alone names an entry far more often than a credential.
+    return marker.endsWith(QStringLiteral("key")) && marker != QStringLiteral("key");
+}
 
 QString capCloudText(const QString& value, const qsizetype limit) {
     if (value.size() <= limit)

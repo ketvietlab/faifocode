@@ -114,7 +114,15 @@ bool ManagedTaskBridge::initialize(QString* error) {
     runtime_->setLaunchCheck([this](const QJsonObject& task) { return setupLaunchProblem(task); });
     runtime_->setLaunchGate(
         [this](const QJsonObject& task, ManagedTaskRuntime::LaunchAnswer answer) {
-            return admitSetup(task, std::move(answer));
+            const auto admit = [this, task, answer] { return admitSetup(task, answer); };
+            // The job keeps its slot while the team's Git brings its checkout up to date.
+            const auto directory = task.value("execution").toObject().value("cwd").toString();
+            if (host_->waitForCheckoutMove(directory, [admit, answer] {
+                    if (!admit())
+                        answer(ManagedTaskRuntime::Launch::Start);
+                }))
+                return true;
+            return admit();
         });
     auto* streams = host_->githubStreams();
     runtime_->setGitHubMonitor(
@@ -244,6 +252,10 @@ void ManagedTaskBridge::start(const QJsonObject& request, const BackgroundTaskOw
     auto arguments = request.value("payload").toObject();
     const auto mode = arguments.value("_faifocode_start_reply");
     arguments.remove("_faifocode_start_reply");
+    if (host_->heldForUpdate()) {
+        done(SessionHost::heldForUpdateError());
+        return;
+    }
     if (!mode.isUndefined() && mode != "grace_v1") {
         done(failure("invalid_request", "Unknown managed start reply mode."));
         return;
@@ -341,6 +353,11 @@ void ManagedTaskBridge::start(const QJsonObject& request, const BackgroundTaskOw
         const auto current = host_->sessions_.constFind(owner.sessionId);
         if (current == host_->sessions_.cend() || current->stored.generation != owner.generation) {
             answer(failure("stale_owner", "The task owner generation changed."));
+            return;
+        }
+        // An update may have taken hold while the catalog was read.
+        if (host_->heldForUpdate()) {
+            answer(SessionHost::heldForUpdateError());
             return;
         }
         // Catalog lookup may finish after completion/review/new-turn/Stop. A queued

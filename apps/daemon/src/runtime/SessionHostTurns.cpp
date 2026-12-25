@@ -134,6 +134,17 @@ void SessionHost::prepareTurn(const QString& sessionId, const qint64 generation,
     if (it == sessions_.end() || it->stored.generation != generation) {
         return;
     }
+    // The turn is accepted, so its checkout stays as it is; one that Git is moving is over first.
+    if (waitForCheckoutMove(executionDirectory(*it), [this, sessionId, generation, originalInput,
+                                                      options, retry,
+                                                      turn = it->stored.currentTurnSequence] {
+            const auto current = sessions_.constFind(sessionId);
+            // Stopped, or its provider ended, meanwhile.
+            if (current != sessions_.cend() && current->startingTurn &&
+                current->stored.currentTurnSequence == turn)
+                prepareTurn(sessionId, generation, originalInput, options, retry);
+        }))
+        return;
     if (!checkRetryScopeAfterSetup(*it, retry))
         return;
     if (it->decisionLaunchPending && executionDirectory(*it) != it->stored.worktreePath) {
@@ -600,6 +611,7 @@ void SessionHost::providerStopped(const QString& adapterName, const QString& rea
         session.failedTurnId.clear();
         session.completedItems.clear();
         session.completedItemOrder.clear();
+        session.fileChanges.clear();
         endBackgroundTasks(session, QStringLiteral("worker_restart"));
         if (!session.attachedToProvider && !session.startingTurn &&
             session.stored.turnId.isEmpty()) {
@@ -643,6 +655,7 @@ void SessionHost::providerReloaded(const QString& provider, const QString& reaso
             session.failedTurnId.clear();
             session.completedItems.clear();
             session.completedItemOrder.clear();
+            session.fileChanges.clear();
         }
     }
 }
