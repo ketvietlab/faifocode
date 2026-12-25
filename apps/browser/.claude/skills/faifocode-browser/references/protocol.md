@@ -190,7 +190,8 @@ SHA-256, and the image is used only when its bytes have that hash. A refusal
 for another account's access names the `icacls` command, for PowerShell, that
 makes the item private. Write or copy the PNG into the directory; a moved file
 keeps the access list it had. When the lists cannot be read (Windows PowerShell
-missing, restricted or slower than 10 seconds) the capture is refused.
+missing, restricted or slower than 60 seconds) the capture is refused. The first
+comparison on a busy machine can take tens of seconds.
 
 Each capture must match its snapshot's session, page, document revision and action sequence (`EVIDENCE_MISMATCH` otherwise).
 

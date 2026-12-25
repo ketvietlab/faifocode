@@ -12,7 +12,8 @@ const SYSTEM = "S-1-5-18";
 const ADMINISTRATORS = "S-1-5-32-544";
 const OWNER_RIGHTS = "S-1-3-4";
 const CREATOR_OWNER = "S-1-3-0";
-export const ACCESS_TIMEOUT_MS = 10_000;
+// A cold Windows PowerShell on a loaded machine has taken over 30 seconds to answer.
+export const ACCESS_TIMEOUT_MS = 60_000;
 export const MAX_CAPTURE_BYTES = 20_000_000;
 
 // The paths arrive as data in an environment variable, joined by a character no Windows name can

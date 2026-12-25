@@ -91,7 +91,7 @@ test("a PowerShell that fails, hangs or answers something else refuses the captu
   });
   assert.equal(seen.file, "C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe");
   assert.equal(seen.options.env.FAIFOCODE_ACL_PATHS, "C:\\a");
-  assert.equal(seen.options.timeout, 10_000);
+  assert.equal(seen.options.timeout, 60_000);
   assert.ok(seen.options.maxBuffer <= 64 * 1024);
   assert.ok(!seen.args.join(" ").includes("C:\\a"), "a path never becomes part of the script");
   for (const [run, pattern] of [
