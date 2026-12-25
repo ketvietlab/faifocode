@@ -24,11 +24,12 @@ namespace install_guide {
 [[nodiscard]] QVariantMap card(const QJsonObject& entry, const QString& remoteHost = {});
 
 // `base` after the user had its command typed. `typed` is {from: the phase it was typed in,
-// command, checks: how often Check again answered since}.
+// command, checks: how often Check again answered since}. An empty command records a Check
+// again on a card nothing was typed from: the card stays and says what was found.
 [[nodiscard]] QVariantMap afterTyping(const QVariantMap& base, const QVariantMap& typed);
 
-// Claude's sign-in is known only once a turn uses it: the sign-in step for a pair whose typed
-// install now works. Empty for every other agent and state.
+// Some agents cannot say whether they are signed in until a turn uses them: the sign-in step
+// for a typed install that now works. Empty when FaifoEngine knows the sign-in state.
 [[nodiscard]] QVariantMap unconfirmed(const QJsonObject& entry, const QString& remoteHost = {});
 
 // The card of a provider whose typed install now works.

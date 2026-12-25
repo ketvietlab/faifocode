@@ -70,6 +70,8 @@ Item {
     // chooser, or the chooser itself when the machine has none of them yet.
     property bool choosingAgent: false
     property string pickedAgent: ""
+    // Closed while the machine has no agent: the chooser stays away until asked for.
+    property bool chooserHidden: false
     readonly property var installs: (agentHost.providerRuntime || {}).installs || {}
     readonly property string installProvider: pickedAgent || selectedProvider
     readonly property bool noAgentInstalled: {
@@ -85,14 +87,17 @@ Item {
         ? {phase: "none"} : installs[installProvider] || null
     readonly property bool installShown: !!installCard
         && (installCard.phase === "none"
-            || (!hiddenSetups[installProvider]
+            ? choosingAgent || !chooserHidden
+            : (!hiddenSetups[installProvider]
                 && (!(agentHost.providerRuntime.setups || {})[installProvider]
                     || (agentHost.providerRuntime.setups || {})[installProvider].composer === true)))
     function chooseAgent() {
+        chooserHidden = false
         choosingAgent = true
         pickedAgent = ""
     }
     function setUpAgent(provider) {
+        chooserHidden = false
         choosingAgent = false
         if (!(agentHost.providerRuntime.setups || {})[provider]) {
             openModelPicker()
@@ -120,19 +125,27 @@ Item {
         }
     }
     function showProviderSetup() {
+        chooserHidden = false
         const hidden = Object.assign({}, hiddenSetups)
         delete hidden[selectedProvider]
         hiddenSetups = hidden
     }
     function hideInstallCard() {
-        if (installCard && installCard.phase === "none") {
-            choosingAgent = false
-        } else if (installCard && installCard.phase === "ready") {
+        const ready = !!installCard && installCard.phase === "ready"
+        if (ready) {
             agentHost.dismissInstall(installProvider)
+            pickedAgent = ""
             return
         }
         const hidden = Object.assign({}, hiddenSetups)
         hidden[installProvider] = true
+        // With no agent at all, closing is closing: neither the chooser nor the selected
+        // agent's guide takes the closed card's place.
+        if (noAgentInstalled) {
+            hidden[selectedProvider] = true
+            chooserHidden = true
+        }
+        choosingAgent = false
         hiddenSetups = hidden
         pickedAgent = ""
     }

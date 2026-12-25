@@ -116,14 +116,21 @@ QVariantMap ProviderRuntimeStatus::stateFrom(const QJsonArray& providers, const 
                      {QStringLiteral("blocking"), true},
                      {QStringLiteral("composer"), true},
                      {QStringLiteral("primaryAction"), QString()}};
-        if (install.isEmpty() && guide.isEmpty() && typed.contains(id) &&
-            provider.value(QStringLiteral("readiness"))
-                    .toObject()
-                    .value(QStringLiteral("state"))
-                    .toString() == QStringLiteral("ready"))
-            install = install_guide::ready(provider);
-        if (install.isEmpty() && guide.isEmpty() && typed.contains(id))
-            install = install_guide::unconfirmed(provider, remoteHost);
+        if (install.isEmpty() && guide.isEmpty() && typed.contains(id)) {
+            const QString readiness = provider.value(QStringLiteral("readiness"))
+                                          .toObject()
+                                          .value(QStringLiteral("state"))
+                                          .toString();
+            const QString from = typed.value(id).toMap().value(QStringLiteral("from")).toString();
+            // An update or a newer version kept its sign-in.
+            const bool updated =
+                from == QStringLiteral("outdated") || from == QStringLiteral("newer");
+            if (readiness == QStringLiteral("ready") ||
+                (updated && readiness == QStringLiteral("unknown")))
+                install = install_guide::ready(provider);
+            else
+                install = install_guide::unconfirmed(provider, remoteHost);
+        }
         if (!install.isEmpty()) {
             installs.insert(id, install);
             if (!guide.isEmpty())
@@ -267,15 +274,30 @@ void ProviderRuntimeStatus::request(const QJsonObject& params) {
                       }
                       self->providers_ = result.value(QStringLiteral("providers")).toArray();
                       const QString checking = std::exchange(self->checkingInstall_, {});
-                      if (self->typed_.contains(checking)) {
-                          QVariantMap typed = self->typed_.value(checking).toMap();
-                          typed.insert(QStringLiteral("checks"),
-                                       typed.value(QStringLiteral("checks")).toInt() + 1);
-                          self->typed_.insert(checking, typed);
-                      }
+                      if (!checking.isEmpty())
+                          self->countCheck(checking);
                       self->publishProviders();
                       self->finishCheck({});
                   });
+}
+
+void ProviderRuntimeStatus::countCheck(const QString& provider) {
+    QVariantMap typed = typed_.value(provider).toMap();
+    // Nothing typed (Node.js, a remote machine, an update the user runs): remember the card
+    // that was checked, so it can answer.
+    if (typed.value(QStringLiteral("command")).toString().isEmpty()) {
+        const QString phase = state_.value(QStringLiteral("installs"))
+                                  .toMap()
+                                  .value(provider)
+                                  .toMap()
+                                  .value(QStringLiteral("phase"))
+                                  .toString();
+        if (phase.isEmpty())
+            return;
+        typed.insert(QStringLiteral("from"), phase);
+    }
+    typed.insert(QStringLiteral("checks"), typed.value(QStringLiteral("checks")).toInt() + 1);
+    typed_.insert(provider, typed);
 }
 
 void ProviderRuntimeStatus::finishCheck(const QString& error) {

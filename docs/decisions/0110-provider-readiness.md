@@ -152,6 +152,16 @@ its guide still names them after the conversation switches.
 - A live coded error, and a completed turn while a guide is shown, read
   `provider.runtime_status` again; replayed history does not.
 
+#### The self-install card
+
+- Claude has the card only when its runtime_status entry carries `pair` with
+  `source: "user"`, the pair the user installs; any other entry keeps the guide.
+- Copilot, Antigravity and Grok Build can't say whether they are signed in until a
+  turn uses them. A typed install that now works moves to the sign-in step; a typed
+  update or newer version is ready.
+- Check again on a card with nothing typed (Node.js, a remote machine, an update the
+  user runs) says on the card what is still missing.
+
 #### How Check again ends
 
 The published state changes only when the daemon says something new, so it cannot

@@ -206,6 +206,27 @@ class ProviderRecheckTest final : public QObject {
     Q_OBJECT
 
   private slots:
+    // T-41: Node.js has no command to type, and Check again still answers.
+    void checkAgainAnswersWithoutATypedCommand() {
+        const QJsonObject codex{
+            {"provider", "codex"},
+            {"name", "Codex CLI"},
+            {"status", "missing"},
+            {"capabilities", QJsonArray{}},
+            {"readiness", QJsonObject{{"state", "missing"},
+                                      {"node_missing", true},
+                                      {"install_command", "npm install -g sent"}}}};
+        Window window;
+        QVERIFY(window.start("codex", codex));
+        window.answerAll({codex, entry("claude", "ready")});
+        window.status->refresh();
+        const auto card = [&window] { return shownItem(window.root, "agentInstallCard"); };
+        QTRY_COMPARE(text(card(), "agentInstallTitle"), QStringLiteral("Install Node.js first"));
+        click(card(), "agentInstallCheck");
+        QTRY_COMPARE(text(card(), "agentInstallNote"),
+                     QStringLiteral("Node.js is still not found."));
+    }
+
     // T-41: after Type in Terminal the app notices the agent by itself, without a restart or
     // a click, and moves to sign in and then to ready.
     void aTypedInstallIsNoticed() {

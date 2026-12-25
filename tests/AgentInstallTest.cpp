@@ -3,6 +3,7 @@
 // types the command and never presses Return. No provider is started or downloaded.
 #include "agent/AgentInstallGuide.h"
 #include "agent/AgentWorkspaceView.h"
+#include "agent/CodexAppServer.h"
 #include "agent/ProviderRuntimeStatus.h"
 #include "app/AgentInstallPanel.h"
 #include "app/SettingsProvidersPage.h"
@@ -117,6 +118,12 @@ class AgentInstallTest final : public QObject {
     void waitingFollowsTheTypedCommand();
     void claudeSignInIsOfferedAfterItsInstall();
     void claudeThatShipsWithFaifoCodeKeepsItsGuide();
+    void unknownSignInStillMovesOn_data();
+    void unknownSignInStillMovesOn();
+    void checkAgainSaysWhatItFound();
+    void closingWithNoAgentCloses();
+    void settingsOfARemoteMachineTypeNothing();
+    void settingsCardsFitANarrowPage();
     void cardsAboveTheComposer_data();
     void cardsAboveTheComposer();
     void theChooserOffersTheAgents();
@@ -237,6 +244,128 @@ void AgentInstallTest::claudeThatShipsWithFaifoCodeKeepsItsGuide() {
     QCOMPARE(phaseOf(state, "claude"), QString());
     QCOMPARE(state.value("setups").toMap().value("claude").toMap().value("id").toString(),
              QStringLiteral("claude-signed-out"));
+}
+
+// Copilot, Antigravity and Grok Build can't say whether they're signed in until a turn.
+void AgentInstallTest::unknownSignInStillMovesOn_data() {
+    QTest::addColumn<QString>("provider");
+    QTest::addColumn<QString>("login");
+    QTest::newRow("copilot") << "copilot" << "copilot login";
+    QTest::newRow("antigravity") << "antigravity" << "antigravity login";
+    QTest::newRow("grok") << "grok" << "grok login";
+}
+
+void AgentInstallTest::unknownSignInStillMovesOn() {
+    QFETCH(QString, provider);
+    QFETCH(QString, login);
+    // FaifoEngine names no command for Copilot outside Windows.
+    const QJsonObject readiness =
+        provider == "copilot" ? QJsonObject{{"login_command", ""}} : QJsonObject{};
+    const QJsonObject installed = agent(provider, "unknown", {}, readiness);
+    const QVariantMap card =
+        ProviderRuntimeStatus::stateFrom({installed}, {}, typed(provider, "install", 1))
+            .value("installs")
+            .toMap()
+            .value(provider)
+            .toMap();
+    QCOMPARE(card.value("phase").toString(), QStringLiteral("detected"));
+    QCOMPARE(card.value("command").toString(), login);
+    for (const char* from : {"outdated", "newer"})
+        QCOMPARE(phaseOf(ProviderRuntimeStatus::stateFrom({installed}, {}, typed(provider, from)),
+                         provider),
+                 QStringLiteral("ready"));
+    const QJsonObject newer = agent(provider, "unknown", "newer", readiness);
+    QCOMPARE(phaseOf(ProviderRuntimeStatus::stateFrom({newer}), provider), QStringLiteral("newer"));
+    // Nothing typed and nothing to say: no card.
+    QCOMPARE(phaseOf(ProviderRuntimeStatus::stateFrom({installed}), provider), QString());
+}
+
+void AgentInstallTest::checkAgainSaysWhatItFound() {
+    const auto note = [](const QJsonObject& entry, const QString& from) {
+        const QVariantMap record{
+            {"codex", QVariantMap{{"from", from}, {"command", ""}, {"checks", 1}}}};
+        return ProviderRuntimeStatus::stateFrom({entry}, {}, record)
+            .value("installs")
+            .toMap()
+            .value("codex")
+            .toMap()
+            .value("note")
+            .toString();
+    };
+    QCOMPARE(note(agent("codex", "missing", {}, {{"node_missing", true}}), "node"),
+             QStringLiteral("Node.js is still not found."));
+    QCOMPARE(note(agent("codex", "outdated", "outdated", {{"update_command", codexInstall}}),
+                  "outdated"),
+             QStringLiteral("Still too old."));
+}
+
+void AgentInstallTest::closingWithNoAgentCloses() {
+    AgentWorkspaceView view;
+    view.applyTheme(currentThemePalette());
+    view.setAgentAvailable(true);
+    view.resize(1200, 900);
+    view.show();
+    QVERIFY(QTest::qWaitForWindowExposed(view.quickView()));
+    auto* root = view.quickView()->rootObject();
+    root->setProperty("selectedProvider", "codex");
+    view.setProviderRuntime(
+        ProviderRuntimeStatus::stateFrom({agent("codex", "missing"), agent("copilot", "missing")}));
+    const auto click = [root](const char* name) {
+        QQuickItem* item = nullptr;
+        QTRY_VERIFY((item = shownItem(root, QLatin1String(name))));
+        QVERIFY(QMetaObject::invokeMethod(item, "clicked"));
+    };
+    const auto gone = [root] {
+        return !shownItem(root, "agentInstallCard") && !shownItem(root, "agentProviderSetupCard");
+    };
+    click("agentInstallHide");
+    QTRY_VERIFY(gone());
+    // The model button's way back, then the same on a picked agent's card.
+    QVERIFY(QMetaObject::invokeMethod(root, "showProviderSetup"));
+    click("agentInstallPick-copilot");
+    QTRY_COMPARE(shownItem(root, "agentInstallTitle")->property("text").toString(),
+                 QStringLiteral("Install GitHub Copilot"));
+    click("agentInstallHide");
+    QTRY_VERIFY(gone());
+}
+
+void AgentInstallTest::settingsOfARemoteMachineTypeNothing() {
+    CodexAppServer server;
+    ProviderRuntimeStatus status(&server);
+    status.setRemoteHost(QStringLiteral("devbox"));
+    QList<bool> fetched;
+    SettingsProvidersPage page([&fetched](bool recheck, auto reply) {
+        fetched.append(recheck);
+        reply({agent("codex", "signed_out")}, {});
+    });
+    page.setInstallStatus(&status);
+    page.refresh();
+    auto* panel = page.findChild<AgentInstallPanel*>();
+    QVERIFY(panel);
+    QVERIFY(!panel->findChild<QAbstractButton*>(QStringLiteral("agentInstallType")));
+    fetched.clear();
+    panel->findChild<QAbstractButton*>(QStringLiteral("agentInstallCheck"))->click();
+    // The status asks for the recheck; the page only reads the answer.
+    QTRY_COMPARE(fetched, QList<bool>{false});
+    QTest::qWait(50);
+    QCOMPARE(fetched.size(), 1);
+}
+
+void AgentInstallTest::settingsCardsFitANarrowPage() {
+    const QList<QVariantMap> states{
+        ProviderRuntimeStatus::stateFrom({claudePair("missing")}),
+        ProviderRuntimeStatus::stateFrom({agent("codex", "missing")}, {},
+                                         typed("codex", "install")),
+        ProviderRuntimeStatus::stateFrom({agent("codex", "ready", "newer")})};
+    for (const QVariantMap& state : states) {
+        const QVariantMap installs = state.value("installs").toMap();
+        QCOMPARE(installs.size(), 1);
+        AgentInstallPanel panel(installs.first().toMap());
+        panel.ensurePolished();
+        QVERIFY2(panel.minimumSizeHint().width() <= 420,
+                 qPrintable(installs.first().toMap().value("phase").toString() + u' ' +
+                            QString::number(panel.minimumSizeHint().width())));
+    }
 }
 
 void AgentInstallTest::cardsAboveTheComposer_data() {

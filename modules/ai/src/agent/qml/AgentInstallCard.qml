@@ -362,7 +362,7 @@ Rectangle {
                     }
                 }
                 Text {
-                    height: card.px(32)
+                    height: Math.max(card.px(32), implicitHeight)
                     width: Math.min(implicitWidth, press.width)
                     verticalAlignment: Text.AlignVCenter
                     wrapMode: Text.Wrap
@@ -424,7 +424,7 @@ Rectangle {
             }
             Text {
                 visible: typeButton.visible
-                height: typeButton.height
+                height: Math.max(typeButton.height, implicitHeight)
                 width: Math.min(implicitWidth, actions.width)
                 verticalAlignment: Text.AlignVCenter
                 wrapMode: Text.Wrap

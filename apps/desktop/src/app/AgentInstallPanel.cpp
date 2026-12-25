@@ -1,15 +1,19 @@
 #include "app/AgentInstallPanel.h"
 
+#include "FaifoActivityIndicator.h"
 #include "FaifoAppearance.h"
 #include "FaifoBadge.h"
 #include "FaifoButton.h"
 #include "FaifoIcons.h"
+#include "FaifoRecipes.h"
 #include "FaifoTokens.h"
 #include "app/CommandBlock.h"
+#include "teams/TeamPageParts.h"
 #include "ui/ChromeGeometry.h"
 #include "ui/InterfaceZoom.h"
 
 #include <QFontDatabase>
+#include <QFrame>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QPainter>
@@ -41,6 +45,15 @@ AgentInstallPanel::AgentInstallPanel(const QVariantMap& card, QWidget* parent)
         layout->addWidget(value);
         return value;
     };
+    // A line that continues on the next one where Settings is narrow.
+    const auto flow = [layout](const int gap) {
+        auto* host = new QWidget;
+        auto* line = new team_page::Flow(
+            host, InterfaceZoomMetrics::geometry(gap, InterfaceZoomMetrics::current()),
+            InterfaceZoomMetrics::geometry(6, InterfaceZoomMetrics::current()));
+        layout->addWidget(host);
+        return line;
+    };
     const auto button = [this](const QString& words, const char* name,
                                const faifo::ButtonVariant variant) {
         auto* value = new faifo::Button(words, variant, this);
@@ -53,24 +66,25 @@ AgentInstallPanel::AgentInstallPanel(const QVariantMap& card, QWidget* parent)
     if (stage >= 0 && stage < 3) {
         const QStringList names{tr("Type command"), tr("Press Return"), tr("Sign in")};
         // The same rail as in the conversation: a tick behind, the current step marked.
-        auto* rail = new QHBoxLayout;
-        chrome_geometry::spacing(rail, 6);
+        auto* rail = flow(14);
         for (int index = 0; index < names.size(); ++index) {
+            auto* item = new QWidget(this);
+            auto* pair = new QHBoxLayout(item);
+            chrome_geometry::margins(pair, 0, 0, 0, 0);
+            chrome_geometry::spacing(pair, 6);
             auto* mark =
                 new faifo::Badge(index < stage ? QStringLiteral("✓") : QString::number(index + 1),
                                  index < stage    ? faifo::BadgeTone::Success
                                  : index == stage ? faifo::BadgeTone::Accent
                                                   : faifo::BadgeTone::Neutral,
-                                 this);
-            auto* step = new QLabel(names.at(index), this);
+                                 item);
+            auto* step = new QLabel(names.at(index), item);
             step->setObjectName(index == stage ? QStringLiteral("agentInstallStep")
                                                : QStringLiteral("agentInstallOtherStep"));
-            rail->addWidget(mark);
-            rail->addWidget(step);
-            rail->addSpacing(8);
+            pair->addWidget(mark);
+            pair->addWidget(step);
+            rail->addWidget(item);
         }
-        rail->addStretch(1);
-        layout->addLayout(rail);
     }
     label(text("body"), "agentInstallBody");
 
@@ -79,8 +93,7 @@ AgentInstallPanel::AgentInstallPanel(const QVariantMap& card, QWidget* parent)
                                        QStringLiteral("newer"),    QStringLiteral("node"),
                                        QStringLiteral("notfound"), QStringLiteral("damaged")};
     if (withTerms.contains(phase)) {
-        auto* row = new QHBoxLayout;
-        chrome_geometry::spacing(row, 4);
+        auto* row = flow(4);
         auto* from = new QLabel(tr("From %1 · terms:").arg(text("vendor")), this);
         from->setObjectName(QStringLiteral("agentInstallVendor"));
         row->addWidget(from);
@@ -97,8 +110,6 @@ AgentInstallPanel::AgentInstallPanel(const QVariantMap& card, QWidget* parent)
                     [this, url] { emit linkRequested(url); });
             row->addWidget(link);
         }
-        row->addStretch(1);
-        layout->addLayout(row);
     }
 
     static const QStringList withCommand{QStringLiteral("install"),  QStringLiteral("outdated"),
@@ -110,24 +121,50 @@ AgentInstallPanel::AgentInstallPanel(const QVariantMap& card, QWidget* parent)
         label(tr("Run it in a terminal on the Linux machine."), "agentInstallRemote");
 
     if (phase == QStringLiteral("waiting")) {
-        label(QStringLiteral("$ ") + command, "agentInstallTyped")
-            ->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
-        auto* press = new QHBoxLayout;
-        chrome_geometry::spacing(press, 8);
-        press->addWidget(new faifo::Badge(tr("Return ⏎"), faifo::BadgeTone::Accent, this));
-        auto* hint = new QLabel(tr("Click in the Terminal, then press this key"), this);
+        // What the Terminal shows now, and the one key that runs it.
+        const auto box = [this, layout](const char* name) {
+            auto* frame = new QFrame(this);
+            frame->setObjectName(QLatin1String(name));
+            auto* inside = new QVBoxLayout(frame);
+            chrome_geometry::margins(inside, 10, 10, 10, 10);
+            layout->addWidget(frame);
+            return frame;
+        };
+        auto* typed = box("agentInstallTypedBox");
+        auto* line = new QLabel(QStringLiteral("$ ") + command + QStringLiteral("▏"), typed);
+        line->setObjectName(QStringLiteral("agentInstallTyped"));
+        line->setTextFormat(Qt::PlainText);
+        line->setWordWrap(true);
+        line->setFont(QFontDatabase::systemFont(QFontDatabase::FixedFont));
+        typed->layout()->addWidget(line);
+
+        auto* pressBox = box("agentInstallPressBox");
+        auto* press = new team_page::Flow(
+            nullptr, InterfaceZoomMetrics::geometry(10, InterfaceZoomMetrics::current()),
+            InterfaceZoomMetrics::geometry(6, InterfaceZoomMetrics::current()));
+        static_cast<QVBoxLayout*>(pressBox->layout())->addLayout(press);
+        auto* key = new QLabel(tr("Return ⏎"), pressBox);
+        key->setObjectName(QStringLiteral("agentInstallKey"));
+        press->addWidget(key);
+        auto* hint = new QLabel(tr("Click in the Terminal, then press this key"), pressBox);
         hint->setObjectName(QStringLiteral("agentInstallPress"));
+        hint->setWordWrap(true);
         press->addWidget(hint);
-        press->addStretch(1);
-        layout->addLayout(press);
-        label(tr("FaifoCode notices when it's installed and moves to sign in."),
-              "agentInstallNotices");
+
+        auto* notices = new QHBoxLayout;
+        chrome_geometry::spacing(notices, 8);
+        notices->addWidget(new faifo::ActivityIndicator(this));
+        auto* words =
+            new QLabel(tr("FaifoCode notices when it's installed and moves to sign in."), this);
+        words->setObjectName(QStringLiteral("agentInstallNotices"));
+        words->setWordWrap(true);
+        notices->addWidget(words, 1);
+        layout->addLayout(notices);
     }
     note_ = label(text("note"), "agentInstallNote");
     note_->setVisible(!note_->text().isEmpty());
 
-    auto* actions = new QHBoxLayout;
-    chrome_geometry::spacing(actions, 8);
+    auto* actions = flow(8);
     const auto type = [this, provider](const QString& typed) {
         emit typeRequested(provider, typed);
     };
@@ -146,6 +183,8 @@ AgentInstallPanel::AgentInstallPanel(const QVariantMap& card, QWidget* parent)
         auto* promise =
             new QLabel(tr("FaifoCode types it. <b>You press Return</b> to run it."), this);
         promise->setObjectName(QStringLiteral("agentInstallPromise"));
+        promise->setWordWrap(true);
+        promise->setMinimumHeight(primary->sizeHint().height());
         actions->addWidget(promise);
     }
     if (phase == QStringLiteral("node")) {
@@ -185,9 +224,6 @@ AgentInstallPanel::AgentInstallPanel(const QVariantMap& card, QWidget* parent)
                 [this, provider] { emit checkRequested(provider); });
         actions->addWidget(check_);
     }
-    actions->addStretch(1);
-    layout->addLayout(actions);
-
     applyColors();
     connect(&faifo::Appearance::instance(), &faifo::Appearance::themeChanged, this,
             [this] { applyColors(); });
@@ -198,6 +234,8 @@ void AgentInstallPanel::setChecking(const bool checking) {
         check_->setEnabled(!checking);
     if (checking) {
         note_->setText(tr("Checking…"));
+        note_->setProperty("checking", true);
+        applyColors();
         note_->show();
     }
 }
@@ -207,6 +245,10 @@ void AgentInstallPanel::applyColors() {
     const auto color = [theme](QStringView name) {
         return faifo::Tokens::color(name, theme).name(QColor::HexArgb);
     };
+    const int boxRadius = InterfaceZoomMetrics::geometry(6, InterfaceZoomMetrics::current());
+    const QString onAccent =
+        faifo::buttonRecipe(faifo::ButtonVariant::Primary, faifo::ControlSize::Small, {}, theme)
+            .text.name(QColor::HexArgb);
     setStyleSheet(QStringLiteral("QLabel#agentInstallTitle { color:%1; font-weight:500; }"
                                  "QLabel#agentInstallStep { color:%1; font-weight:500; }"
                                  "QLabel#agentInstallVendor, "
@@ -216,9 +258,22 @@ void AgentInstallPanel::applyColors() {
                                  "QLabel#agentInstallNotices, "
                                  "QLabel#agentInstallOtherStep { color:%2; }"
                                  "QLabel#agentInstallPress { color:%3; font-weight:500; }"
-                                 "QLabel#agentInstallNote { color:%4; }")
+                                 "QLabel#agentInstallNote { color:%4; }"
+                                 "QLabel#agentInstallNote[checking=\"true\"] { color:%2; }")
                       .arg(color(u"text-main"), color(u"text-secondary"), color(u"accent-text"),
                            color(u"danger")) +
+                  QStringLiteral("QFrame#agentInstallTypedBox, QFrame#agentInstallPressBox "
+                                 "{ border:1px solid %1; border-radius:%5px; background:%2; }"
+                                 "QFrame#agentInstallPressBox { border-color:%3; background:%4; }")
+                      .arg(color(u"panel-border"), color(u"panel-bg-subtle"), color(u"accent"),
+                           color(u"accent-subtle"))
+                      .arg(boxRadius) +
+                  QStringLiteral("QLabel#agentInstallKey { background:%1; color:%2; "
+                                 "border-radius:%3px; padding:%4px %5px; font-weight:600; }")
+                      .arg(color(u"accent"), onAccent)
+                      .arg(boxRadius)
+                      .arg(InterfaceZoomMetrics::geometry(6, InterfaceZoomMetrics::current()))
+                      .arg(InterfaceZoomMetrics::geometry(12, InterfaceZoomMetrics::current())) +
                   commandBlockStyle());
     update();
 }

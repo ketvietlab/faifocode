@@ -127,9 +127,19 @@ void SettingsProvidersPage::setInstallStatus(ProviderRuntimeStatus* status) {
     // The status polls while an install is waited for; this page then reads again.
     connect(status, &ProviderRuntimeStatus::changed, this, [this](const QVariantMap& state) {
         const QVariantMap cards = state.value(QStringLiteral("installs")).toMap();
-        if (cards != drawn_ && !providers_.isEmpty())
+        // A running Check again redraws when it answers.
+        if (cards != drawn_ && !providers_.isEmpty() && checking_.isEmpty())
             refresh();
     });
+    // The status asked FaifoEngine to check again; this page reads what it found. Queued: the
+    // answer may come inside the click of a button the redraw deletes.
+    connect(
+        status, &ProviderRuntimeStatus::checked, this,
+        [this] {
+            if (!checking_.isEmpty())
+                refresh();
+        },
+        Qt::QueuedConnection);
 }
 
 void SettingsProvidersPage::refresh(const bool recheck) {
@@ -167,11 +177,13 @@ void SettingsProvidersPage::apply(const QJsonArray& providers, const QString& er
     int attention = 0;
     int missing = 0;
     const QSet<QString> checked = std::exchange(checking_, {});
-    const QVariantMap cards = ProviderRuntimeStatus::stateFrom(
-                                  providers_, {}, installs_ ? installs_->typed() : QVariantMap{},
-                                  ProviderRuntimeStatus::keptVersions(providers_))
-                                  .value(QStringLiteral("installs"))
-                                  .toMap();
+    const QString remoteHost = installs_ ? installs_->remoteHost() : QString();
+    const QVariantMap cards =
+        ProviderRuntimeStatus::stateFrom(providers_, remoteHost,
+                                         installs_ ? installs_->typed() : QVariantMap{},
+                                         ProviderRuntimeStatus::keptVersions(providers_))
+            .value(QStringLiteral("installs"))
+            .toMap();
     drawn_ = installs_ ? installs_->state().value(QStringLiteral("installs")).toMap() : cards;
     for (const QJsonValue& value : std::as_const(providers_)) {
         const QJsonObject provider = value.toObject();
@@ -179,7 +191,7 @@ void SettingsProvidersPage::apply(const QJsonArray& providers, const QString& er
         const QString status = provider.value(QStringLiteral("status")).toString();
         // A provider that cannot start a turn shows its setup guide (#170); a capacity or plan
         // error is about one model and never reaches Settings.
-        QVariantMap guide = provider_setup::guide(provider);
+        QVariantMap guide = provider_setup::guide(provider, {}, {}, remoteHost);
         if (guide.value(QStringLiteral("transient")).toBool())
             guide.clear();
         // Not installed is a choice, and newer than tested still works: neither needs attention.
@@ -258,7 +270,8 @@ void SettingsProvidersPage::apply(const QJsonArray& providers, const QString& er
                         panel->setChecking(true);
                         if (installs_)
                             installs_->checkInstall(provider);
-                        refresh(true);
+                        else
+                            refresh(true);
                     });
             connect(panel, &AgentInstallPanel::dismissRequested, this,
                     [this](const QString& provider) {

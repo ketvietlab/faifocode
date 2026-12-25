@@ -62,6 +62,7 @@ class ProviderRuntimeStatus final : public QObject {
     [[nodiscard]] static QString readyProvider(const QVariantMap& state, const QString& preferred);
     // ADR 0144: the providers are those of this Linux machine, named in every guide.
     void setRemoteHost(const QString& name) { remoteHost_ = name; }
+    [[nodiscard]] QString remoteHost() const { return remoteHost_; }
 
   signals:
     void changed(const QVariantMap& state);
@@ -72,6 +73,7 @@ class ProviderRuntimeStatus final : public QObject {
   private:
     void publish(const QVariantMap& state);
     void publishProviders();
+    void countCheck(const QString& provider);
     void request(const QJsonObject& params);
     void updatePoll();
     // Ends a waiting Check again; an empty `error` means the daemon answered.

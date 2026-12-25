@@ -107,6 +107,34 @@ QString installedVersion(const Agent& agent, const QJsonObject& entry) {
     return entry.value(QStringLiteral("version")).toString();
 }
 
+// The command that signs in, on this machine or on the Linux machine that reported.
+QString signInCommand(const Agent& agent, const QJsonObject& readiness, const bool remote) {
+    QString login;
+    if (remote)
+        login = readiness.value(QStringLiteral("remote_login_command")).toString();
+    if (login.isEmpty())
+        login = readiness.value(QStringLiteral("login_command")).toString();
+    // FaifoEngine names Copilot's command only where it is not this one.
+    if (login.isEmpty() && QLatin1String(agent.provider) == QLatin1String("copilot"))
+        login = QStringLiteral("copilot login");
+    return login;
+}
+
+// What Check again found when nothing was typed since the card appeared.
+QString stillNote(const QString& phase) {
+    if (phase == QStringLiteral("node"))
+        return tr("Node.js is still not found.");
+    if (phase == QStringLiteral("outdated"))
+        return tr("Still too old.");
+    if (phase == QStringLiteral("damaged"))
+        return tr("Still needs repair.");
+    if (phase == QStringLiteral("detected"))
+        return tr("Still not signed in.");
+    if (phase == QStringLiteral("install"))
+        return tr("Still not found.");
+    return {};
+}
+
 // The words and step of the phase in `value`.
 QVariantMap dressed(QVariantMap value) {
     const Agent* agent = find(value.value(QStringLiteral("provider")).toString());
@@ -281,12 +309,8 @@ QVariantMap card(const QJsonObject& entry, const QString& remoteHost) {
             shown = install;
     } else if (state == QStringLiteral("signed_out") || state == QStringLiteral("auth_required")) {
         phase = QStringLiteral("detected");
-        shown = command(remote ? "remote_login_command" : "login_command");
-        if (shown.isEmpty())
-            shown = command("login_command");
-        if (shown.isEmpty() && QLatin1String(agent->provider) == QLatin1String("copilot"))
-            shown = QStringLiteral("copilot login");
-    } else if (state == QStringLiteral("ready") &&
+        shown = signInCommand(*agent, readiness, remote);
+    } else if ((state == QStringLiteral("ready") || state == QStringLiteral("unknown")) &&
                entry.value(QStringLiteral("status")).toString() == QStringLiteral("newer")) {
         phase = QStringLiteral("newer");
     } else {
@@ -309,10 +333,13 @@ QVariantMap afterTyping(const QVariantMap& base, const QVariantMap& typed) {
     const bool installing = from == QStringLiteral("install") ||
                             from == QStringLiteral("outdated") ||
                             from == QStringLiteral("damaged") || from == QStringLiteral("newer");
-    if (phase == QStringLiteral("node")) {
+    const QString command = typed.value(QStringLiteral("command")).toString();
+    // Nothing was typed, or nothing can be: the card stays and says what was found.
+    if (command.isEmpty() || phase == QStringLiteral("node")) {
         QVariantMap value = base;
-        if (checks > 0)
-            value.insert(QStringLiteral("note"), tr("Node.js is still not found."));
+        const QString note = stillNote(phase);
+        if (checks > 0 && !note.isEmpty() && !base.value(QStringLiteral("unconfirmed")).toBool())
+            value.insert(QStringLiteral("note"), note);
         return value;
     }
     if (!installing || phase != from)
@@ -321,7 +348,6 @@ QVariantMap afterTyping(const QVariantMap& base, const QVariantMap& typed) {
     const bool lost = from == QStringLiteral("install") && checks > 1;
     value.insert(QStringLiteral("phase"),
                  lost ? QStringLiteral("notfound") : QStringLiteral("waiting"));
-    const QString command = typed.value(QStringLiteral("command")).toString();
     value.insert(QStringLiteral("command"), command);
     if (checks > 0)
         value.insert(QStringLiteral("note"),
@@ -333,16 +359,19 @@ QVariantMap afterTyping(const QVariantMap& base, const QVariantMap& typed) {
 
 QVariantMap unconfirmed(const QJsonObject& entry, const QString& remoteHost) {
     const Agent* agent = find(entry.value(QStringLiteral("provider")).toString());
-    if (agent == nullptr || !isClaude(*agent))
+    if (agent == nullptr)
         return {};
-    const QJsonObject pair = entry.value(QStringLiteral("pair")).toObject();
+    if (isClaude(*agent) &&
+        entry.value(QStringLiteral("pair")).toObject().value(QStringLiteral("source")).toString() !=
+            QStringLiteral("user"))
+        return {};
     const QJsonObject readiness = entry.value(QStringLiteral("readiness")).toObject();
-    const QString login = readiness.value(QStringLiteral("login_command")).toString();
-    if (pair.value(QStringLiteral("source")).toString() != QStringLiteral("user") ||
-        readiness.value(QStringLiteral("state")).toString() != QStringLiteral("unknown") ||
+    const bool remote = !remoteHost.isEmpty();
+    const QString login = signInCommand(*agent, readiness, remote);
+    if (readiness.value(QStringLiteral("state")).toString() != QStringLiteral("unknown") ||
         login.isEmpty())
         return {};
-    QVariantMap value = facts(*agent, entry, !remoteHost.isEmpty());
+    QVariantMap value = facts(*agent, entry, remote);
     value.insert(QStringLiteral("phase"), QStringLiteral("detected"));
     value.insert(QStringLiteral("command"), login);
     value.insert(QStringLiteral("unconfirmed"), true);
