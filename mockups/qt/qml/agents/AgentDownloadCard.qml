@@ -18,6 +18,8 @@ Rectangle {
     readonly property var vendor: Downloads.vendors[state_.provider] || Downloads.vendors.claude
     readonly property bool progressing: state_.total !== undefined
     property real done: state_.progress || 0
+    // Check again always ends in an answer: "checking", then what is still reported.
+    property string check: ""
 
     function px(value) { return FaifoTheme.px(value, FaifoTheme.zoom) }
     function tone(name) {
@@ -37,6 +39,9 @@ Rectangle {
                 window.agentDownloading = true
             else
                 window.notify("Downloading " + vendor.name + " " + vendor.version)
+        } else if (action === "check") {
+            check = "checking"
+            answer.restart()
         } else if (action === "send") {
             window.setProviderIssue(provider, "")
             window.notify(vendor.name + " is working on your message")
@@ -53,6 +58,11 @@ Rectangle {
     }
 
     Timer {
+        id: answer
+        interval: 1200
+        onTriggered: card.check = "still"
+    }
+    Timer {
         running: card.setupId === "dl-progress" && card.window.agentDownloading
         repeat: true
         interval: 600
@@ -64,7 +74,10 @@ Rectangle {
             }
         }
     }
-    onSetupIdChanged: done = window.agentDownloading ? 0 : (state_.progress || 0)
+    onSetupIdChanged: {
+        check = ""
+        done = window.agentDownloading ? 0 : (state_.progress || 0)
+    }
 
     width: parent ? parent.width : 0
     implicitHeight: column.implicitHeight + (inDialog ? 0 : px(28))
@@ -167,6 +180,11 @@ Rectangle {
             visible: !!card.state_.consent
             text: Downloads.laterVersions.replace("this Mac", card.state_.where || "this Mac")
         }
+        Line {
+            visible: card.check === "still"
+            text: card.state_.still || ""
+            color: FaifoTheme.t.danger
+        }
         Flow {
             width: parent.width
             spacing: card.px(10)
@@ -175,7 +193,8 @@ Rectangle {
                 FaifoButton {
                     required property var modelData
                     required property int index
-                    text: modelData[0]
+                    text: modelData[1] === "check" && card.check === "checking" ? "Checking…" : modelData[0]
+                    enabled: !(modelData[1] === "check" && card.check === "checking")
                     iconName: modelData[1] === "download" ? "download" : ""
                     variant: index === 0 ? FaifoTheme.ButtonVariant.Primary : FaifoTheme.ButtonVariant.Ghost
                     onClicked: card.act(modelData[1])

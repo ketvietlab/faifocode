@@ -83,17 +83,20 @@ var cards = {
     "dl-blocked": claude({
         badge: "Blocked", tone: "danger", title: "This computer blocked Claude from starting",
         reason: "The file is unchanged, but the system or security software did not let it run. Allow it there, then try again. FaifoCode won't download it again by itself.",
-        error: "claude: Operation not permitted", actions: [["Try again", "send"], ["Use Codex instead", "switch:codex"]] }),
+        error: "claude: Operation not permitted", still: "Still blocked: Claude did not start.",
+        actions: [["Try again", "check"], ["Use Codex instead", "switch:codex"]] }),
     "dl-node": claude({
         badge: "Node needed", tone: "danger", title: "Claude needs Node 22 or later on kvdev",
         reason: "Nothing was downloaded. FaifoCode doesn't install Node. Install it on kvdev where a non-interactive SSH session finds it.",
-        error: "node --version: v18.19.1", actions: [["Check again", "send"], ["Use Codex instead", "switch:codex"]] }),
+        error: "node --version: v18.19.1", still: "Checked: kvdev still reports Node v18.19.1.",
+        actions: [["Check again", "check"], ["Use Codex instead", "switch:codex"]] }),
     "dl-outdated": {
         download: true, provider: "codex", name: "Codex", model: "GPT-5.6 Luna", blocking: true, tone: "danger",
         badge: "Too old", title: "Your Codex CLI 0.139.0 is too old",
         reason: "FaifoCode needs 0.142.1 or newer. It can download its own tested copy; yours stays as it is.",
         facts: true, consent: true,
-        actions: [["Download Codex", "download"], ["Check again", "send"], ["Use Claude instead", "switch:claude"]] }
+        actions: [["Download Codex", "download"], ["Check again", "check"], ["Use Claude instead", "switch:claude"]],
+        still: "Checked: your Codex CLI is still 0.139.0." }
 }
 
 // Settings → Agent tools. One row per agent:
