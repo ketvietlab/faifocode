@@ -97,8 +97,9 @@ class CursorCatalogBoundsTest final : public QObject {
             QVERIFY2(!QFile::exists(completed), "The producer completed its unbounded flood");
 #endif
         const QJsonArray expected =
-            accepted ? CursorAdapter::parseModelList(QString::fromUtf8(validCatalog))
-                     : CursorAdapter::modelCatalog();
+            accepted ? CursorAdapter::parseModelList(QString::fromUtf8(validCatalog),
+                                                     QCoreApplication::applicationFilePath())
+                     : CursorAdapter::modelCatalog(QCoreApplication::applicationFilePath());
         QCOMPARE(catalog, expected);
         // A cached request must see the same bounded result.
         adapter.call("model/list", {}, [&](const QJsonObject& result, const QString& error) {
@@ -176,7 +177,7 @@ class CursorCatalogBoundsTest final : public QObject {
                 [deadline] { deadline->start(50); });
         QTRY_COMPARE_WITH_TIMEOUT(calls, 3, 10000);
         for (const QJsonArray& result : results)
-            QCOMPARE(result, CursorAdapter::modelCatalog());
+            QCOMPARE(result, CursorAdapter::modelCatalog(QCoreApplication::applicationFilePath()));
         adapter.stop();
         QCOMPARE(calls, 3);
     }

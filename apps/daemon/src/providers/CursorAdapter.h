@@ -41,6 +41,7 @@ class CursorAdapter final : public AcpAdapter {
     [[nodiscard]] QString missingMessage() const override;
     [[nodiscard]] bool isAvailable() const override;
     [[nodiscard]] QString executable() const override;
+    void rediscoverExecutable() override { executable_.rediscoverNow(); }
 
     void call(const QString& method, const QJsonObject& params, Callback callback,
               DispatchGuard beforeDispatch = {}) override;

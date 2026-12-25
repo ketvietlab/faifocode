@@ -1,6 +1,7 @@
 #include "runtime/ProviderReadiness.h"
 #include "protocol/DaemonProtocol.h"
 #include "providers/AntigravityAdapter.h"
+#include "providers/ClaudeAdapter.h"
 #include "providers/CodexAdapter.h"
 #include "providers/CopilotAdapter.h"
 #include "providers/CursorAdapter.h"
@@ -123,7 +124,8 @@ class ProviderReadinessTest final : public QObject {
     void checkAgainFindsACliInstalledAMomentAgo() {
         QTemporaryDir directory;
         QVERIFY(directory.isValid());
-        const QList<QByteArray> names{"FAIFOCODE_ANTIGRAVITY_CLI", "FAIFOCODE_COPILOT"};
+        const QList<QByteArray> names{"FAIFOCODE_ANTIGRAVITY_CLI", "FAIFOCODE_COPILOT",
+                                      "FAIFOCODE_CURSOR_AGENT", "FAIFOCODE_CLAUDE_SIDECAR"};
         QList<std::pair<QByteArray, QByteArray>> previous;
         for (const QByteArray& name : names)
             previous.append({name, qgetenv(name)});
@@ -138,18 +140,28 @@ class ProviderReadinessTest final : public QObject {
 #endif
         const QString agy = directory.filePath(QStringLiteral("agy") + suffix);
         const QString copilot = directory.filePath(QStringLiteral("copilot") + suffix);
+        const QString agent = directory.filePath(QStringLiteral("agent") + suffix);
+        const QString sidecar = directory.filePath(QStringLiteral("index.mjs"));
         qputenv("FAIFOCODE_ANTIGRAVITY_CLI", agy.toLocal8Bit());
         qputenv("FAIFOCODE_COPILOT", copilot.toLocal8Bit());
+        qputenv("FAIFOCODE_CURSOR_AGENT", agent.toLocal8Bit());
+        qputenv("FAIFOCODE_CLAUDE_SIDECAR", sidecar.toLocal8Bit());
 
         faifocode::daemon::LocalJournal journal(QStringLiteral(":memory:"));
         faifocode::daemon::CodexAdapter codex(directory.filePath(QStringLiteral("no-codex")));
         faifocode::daemon::AntigravityAdapter antigravity;
         faifocode::daemon::CopilotAdapter copilotAdapter;
-        faifocode::daemon::SessionHost host(&journal, &codex, {&antigravity, &copilotAdapter});
+        faifocode::daemon::CursorAdapter cursor;
+        faifocode::daemon::ClaudeAdapter claude;
+        faifocode::daemon::SessionHost host(&journal, &codex,
+                                            {&claude, &cursor, &antigravity, &copilotAdapter});
+        // Each looks its CLI up once, before any of these exist.
         QVERIFY(antigravity.executable() != QFileInfo(agy).absoluteFilePath());
         QVERIFY(!copilotAdapter.isAvailable());
+        QVERIFY(cursor.executable() != QFileInfo(agent).absoluteFilePath());
+        QVERIFY(claude.executable() != QFileInfo(sidecar).absoluteFilePath());
 
-        for (const QString& path : {agy, copilot}) {
+        for (const QString& path : {agy, copilot, agent, sidecar}) {
             QVERIFY(writeFile(path, "not run"));
             QVERIFY(QFile::setPermissions(path,
                                           QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner));
@@ -165,6 +177,8 @@ class ProviderReadinessTest final : public QObject {
         QTRY_VERIFY(answer.has_value());
         QCOMPARE(QFileInfo(antigravity.executable()), QFileInfo(agy));
         QCOMPARE(QFileInfo(copilotAdapter.executable()), QFileInfo(copilot));
+        QCOMPARE(QFileInfo(cursor.executable()), QFileInfo(agent));
+        QCOMPARE(QFileInfo(claude.executable()), QFileInfo(sidecar));
     }
 
 #if defined(Q_OS_WIN)

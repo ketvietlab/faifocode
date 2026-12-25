@@ -65,10 +65,10 @@ class CursorInvocationTest final : public QObject {
         CursorAdapter adapter(agent);
 
         std::optional<QJsonObject> catalog;
-        adapter.configurationCatalog(
-            [&catalog](const QJsonObject& result, const QString&) { catalog = result; });
+        adapter.call(QStringLiteral("model/list"), {},
+                     [&catalog](const QJsonObject& result, const QString&) { catalog = result; });
         QTRY_VERIFY(catalog.has_value());
-        const QString description = catalog->value(QStringLiteral("catalog"))
+        const QString description = catalog->value(QStringLiteral("data"))
                                         .toArray()
                                         .first()
                                         .toObject()
