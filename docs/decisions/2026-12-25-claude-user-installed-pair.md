@@ -30,9 +30,10 @@ npm install --prefix '<home>/.faifocode/claude/0.3.354' --save-exact --ignore-sc
   FaifoEngine, on all three systems, and on a machine reached over SSH on that machine. One
   folder per version, so no install ever writes over a version that another FaifoCode, or a
   running turn, is using.
-- **Two packages:** `--omit=peer --legacy-peer-deps` leaves out the SDK's peer dependencies,
+- **Peers left out:** `--omit=peer --legacy-peer-deps` leaves out the SDK's peer dependencies,
   whose versions npm would otherwise choose at install time. The sidecar does not import them,
-  and the real-pair test passes without them.
+  and the real-pair test passes without them. What remains is the SDK and its platform
+  package; older npm on Linux adds a second one (below).
 - **The command FaifoCode shows** carries the absolute folder, never a shell variable. On
   Windows it starts with `npm.cmd`: Windows PowerShell with the default `Restricted` execution
   policy refuses `npm`, which resolves to `npm.ps1`. The path is quoted for the system's shell
@@ -57,6 +58,61 @@ listed pair; the command for the current one is offered), `missing`, `incomplete
 To repair a folder the command is
 `npm ci --prefix '<folder>' --ignore-scripts --omit=peer --legacy-peer-deps`. Running
 `npm install` again does not restore a changed or deleted file.
+
+## Node and npm for the command
+
+This is the Node that runs `npm` once; the sidecar's Node 22 is a separate requirement.
+
+- **Say "Node.js 18.14 or later".** It is what the SDK declares (`engines.node` of
+  `@anthropic-ai/claude-agent-sdk@0.3.354` is `>=18.14.0`). npm reports an older Node as a
+  warning, or as an error with `engine-strict`. Node 16.17.1 with npm 8.15.0 did install a
+  working pair on Windows; that is not a supported floor.
+- **Linux and npm older than 10.4.0:** 8.15.0, 9.9.4, 10.2.4 and 10.3.0 installed the glibc
+  and the musl package, 620 MB instead of about 320; 10.4.0, 10.8.2 and 11.16.0 installed
+  one. On a glibc system the musl executable does not run. FaifoEngine therefore picks the
+  package that matches the system's C library and passes that path to the SDK, and only that
+  one is checked. On macOS npm 6.14.18, 8.15.0 and 11.20.0 installed one platform package.
+
+## Sign-in
+
+This install puts no `claude` command on `PATH`, so the instructions FaifoCode shows today
+("start it, type `/login`") do not work for it. FaifoCode shows the full path of the
+executable it runs, followed by `auth login`:
+
+| System | Command |
+|---|---|
+| macOS | `'<folder>/node_modules/@anthropic-ai/claude-agent-sdk-darwin-arm64/claude' auth login` (`darwin-x64` on Intel) |
+| Linux | `'<folder>/node_modules/@anthropic-ai/claude-agent-sdk-linux-x64/claude' auth login` (`arm64`, `-musl` by system) |
+| Windows PowerShell | `& '<folder>\node_modules\@anthropic-ai\claude-agent-sdk-win32-x64\claude.exe' auth login` |
+| Windows `cmd.exe` | `"<folder>\node_modules\@anthropic-ai\claude-agent-sdk-win32-x64\claude.exe" auth login` |
+
+`<folder>` is the absolute `.faifocode/claude/<SDK version>`. `--console` signs in with
+Console billing instead of a subscription; `auth status` and `auth logout` use the same path.
+`auth login --help` of 2.1.354 was run from such a folder on macOS, Linux and Windows 10,
+the last one in a path with a space under the `Restricted` PowerShell policy. No sign-in was
+started. The command changes with the SDK version, so FaifoCode builds it each time.
+
+**A user already signed in with their own Claude Code** should not need to sign in again.
+From the vendor's
+[authentication documentation](https://code.claude.com/docs/en/authentication): the sign-in is
+stored per user, in the macOS Keychain or in `.claude/.credentials.json` on Linux and Windows,
+not beside the program; with `CLAUDE_CONFIG_DIR` it is stored for that directory only. From
+the code: the sidecar sets no `CLAUDE_CONFIG_DIR`, and the bundled executable already relies
+on the user's sign-in today. Signing out in one signs out both. **Not tried**, because it needs
+a real account: reading a sign-in written by a newer or older Claude Code, and any Keychain
+prompt on macOS.
+
+**A machine reached over SSH:** the command runs in a terminal on that machine, as the account
+that runs FaifoEngine. The vendor documents that without a browser there, the sign-in address
+can be copied and the returned code pasted into the terminal, and that on macOS a Keychain
+locked in an SSH session makes Claude Code write the file instead. Neither was tried.
+
+**API keys** work as before. The sidecar adds the saved key
+([0026](0026-claude-api-key.md), macOS) or inherits `ANTHROPIC_API_KEY` in the environment of
+each query, whichever executable the SDK starts; the key check and analytics run in
+FaifoEngine. The real-pair test runs the external pair with an environment key against the
+stand-in API. The saved-key path with an external pair was not run: it is pinned to the real
+endpoint.
 
 ## Checking the files, not only the version
 
@@ -152,6 +208,13 @@ installed package.
 | Development and public builds on one machine | Each uses the folder of its own version | Nothing |
 | Turn running while its folder is rewritten | Nothing on macOS and Linux. On Windows npm fails with `EPERM` | Wait for the turn to end, run again |
 | Upgrade from a package that carried Claude | Old conversations open from FaifoCode's journal; sending shows `missing` and the command | Run the command, send again |
+| Installed, never signed in | Claude needs a sign-in, with the full-path `auth login` command or an API key | Run it, or add a key |
+| `claude auth login` typed from memory, no own install | The shell finds no `claude` | Copy the command FaifoCode shows |
+| `CLAUDE_CONFIG_DIR` set in the user's shell but not for FaifoEngine | Signed in inside the terminal, not in FaifoCode | Sign in without the variable, or set it for FaifoEngine too |
+| Signed out from their own Claude Code | Claude needs a sign-in again | Sign in |
+| SSH machine without a browser | The command prints an address | Open it elsewhere, paste the code |
+| Node older than 18.14 for the command | npm warns, or refuses with `engine-strict` | Update Node.js |
+| Linux with npm older than 10.4.0 | Works; a second, unused package takes about 300 MB | Nothing, or update npm and reinstall |
 | Command run as another user or in WSL | `missing`: that install is in another home | Run it in a terminal of the account and system running FaifoEngine |
 | Old folders piling up (about 340 MB each) | Settings names the folders no listed pair uses | Delete them |
 
@@ -209,6 +272,7 @@ after some releases.
 1. FaifoEngine: the list, finding and checking the folder, the state and command over the
    daemon protocol.
 2. Sidecar: load the SDK and executable from the folder FaifoEngine names.
-3. UI: the states and their commands.
+3. UI: the states and their commands, and the sign-in and expired-sign-in steps with the
+   full-path command in place of installing Claude Code and `/login`.
 4. Tests for each row above, the real-pair test on the three systems, and
    [headless daemon](../linux-headless-daemon.md) and [testing](../testing.md).
