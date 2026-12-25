@@ -34,6 +34,9 @@ Each provider in `provider.runtime_status` gets a `readiness` object:
   shown only on this Mac and never logged. `provider.runtime_status` remains a
   local-owner query.
 - `install_command`, `login_command` and `update_command` for this platform.
+- `api_key_storage`: `false`, for Claude only, when the engine cannot store an API
+  key (every engine outside macOS in this release). The setup guides then offer no
+  step or button that leads to the key settings. Absent means it can.
 
 The sign-in probes:
 - **Codex:** `account/read` with `refreshToken: false`. An account means `ready`.
@@ -106,9 +109,12 @@ its guide still names them after the conversation switches.
     `SEM_FAILCRITICALERRORS` to its error mode first thing, whatever it inherited,
     and its child processes inherit that.
   - A `.exe` that can be read and has no program header is also never started.
-    This covers Antigravity and Copilot, which no version check runs.
-  - Codex and Cursor report `missing` whenever their version check cannot be
-    started at all. Such a result is not cached.
+    The version check looks for Codex, Cursor and Copilot; Antigravity, which no
+    version check runs, is looked at where its status is built.
+  - Codex, Cursor and Copilot report `missing` whenever their version check cannot
+    be started at all. Such a result is not cached. When FaifoCode itself refuses
+    the launch, such as a script wrapper path `cmd.exe` cannot take, `message` is
+    that refusal.
 - **Classification.** Text is read only when Codex gave no other
   `codexErrorInfo`, and only for the provider's own sentence at the start of the
   message. "MCP server github: authentication required" is about the work, not
@@ -220,7 +226,8 @@ terminal or found by FaifoEngine (owner report, Codex through npm).
     `$env:OPENAI_API_KEY | codex.cmd login --with-api-key`),
     `npm.cmd install -g @openai/codex@latest`;
   - Cursor: `agent.cmd login`, `agent.cmd update`;
-  - Copilot, when installed through npm: `copilot.cmd login`.
+  - Copilot: `copilot.cmd login`, also while nothing is installed yet (the offered install is
+    npm's); a real `copilot.exe` keeps `copilot login`.
   A real `.exe` keeps the bare name.
 - **Antigravity** on Windows installs with
   `irm https://antigravity.google/cli/install.ps1 | iex`

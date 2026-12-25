@@ -30,6 +30,9 @@ struct DiscoveryResult final {
 [[nodiscard]] DiscoveryResult findExecutable(const QString& explicitPath,
                                              const DiscoveryContext& context);
 [[nodiscard]] QString missingExecutableMessage();
+// Every start of the CLI gets this, a version question included: otherwise it replaces itself,
+// or runs a newer copy from its cache, behind the version FaifoCode checked (ADR 0015).
+void disableSelfUpdate(QProcessEnvironment& environment);
 
 struct ProcessInvocation final {
     QString program;
@@ -45,6 +48,8 @@ struct ProcessInvocation final {
 [[nodiscard]] ProcessInvocation processInvocation(const QString& executable, Platform platform,
                                                   const QProcessEnvironment& environment = {},
                                                   const QString& mcpConfigFile = {});
+[[nodiscard]] ProcessInvocation versionInvocation(const QString& executable, Platform platform,
+                                                  const QProcessEnvironment& environment = {});
 
 struct Failure final {
     QJsonObject acpError;

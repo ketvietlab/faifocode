@@ -1,11 +1,12 @@
 #pragma once
 
+#include <QDeadlineTimer>
 #include <QMutex>
-#include <QMutexLocker>
 #include <QRecursiveMutex>
 #include <QString>
 
 #include <memory>
+#include <mutex>
 
 namespace faifocode::daemon {
 
@@ -16,11 +17,15 @@ namespace faifocode::daemon {
 // repositories do not wait. A git the daemon did not start is not held back.
 class WorktreeAddition final {
   public:
-    explicit WorktreeAddition(const QString& checkout);
+    // Waits for the repository until `giveUp`. Check held() after that.
+    explicit WorktreeAddition(const QString& checkout,
+                              QDeadlineTimer giveUp = QDeadlineTimer(QDeadlineTimer::Forever));
+
+    [[nodiscard]] bool held() const { return held_.owns_lock(); }
 
   private:
     std::shared_ptr<QMutex> repository_;
-    QMutexLocker<QMutex> held_;
+    std::unique_lock<QMutex> held_;
 };
 
 // Held while the daemon writes to the repository `checkout` belongs to: a fetch, a branch, a
@@ -31,7 +36,7 @@ class RepositoryWrite final {
   public:
     // Waits for the repository.
     explicit RepositoryWrite(const QString& checkout);
-    // Gives up after `waitMs`: held() then says no.
+    // Gives up after `waitMs`: held() then says no. A negative wait has no limit.
     RepositoryWrite(const QString& checkout, int waitMs);
     ~RepositoryWrite();
     RepositoryWrite(const RepositoryWrite&) = delete;

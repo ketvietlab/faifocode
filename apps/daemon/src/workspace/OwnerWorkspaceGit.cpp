@@ -1,5 +1,4 @@
 #include "workspace/OwnerWorkspaceGit.h"
-#include "workspace/OwnerTrash.h"
 
 #include "core/GitInspection.h"
 #include "core/PathLinks.h"
@@ -7,7 +6,6 @@
 
 #include <QDateTime>
 #include <QDir>
-#include <QElapsedTimer>
 #include <QFile>
 #include <QFileInfo>
 #include <QJsonArray>
@@ -26,7 +24,8 @@ namespace faifocode::daemon {
 namespace {
 
 constexpr qsizetype maximumOutput = 512 * 1024;
-constexpr int timeoutMilliseconds = 15'000;
+// --git-dir <directory> --work-tree <root>, ahead of every command but discovery.
+constexpr qsizetype pinnedArguments = 4;
 
 QJsonObject failure(const char* code, const char* message) {
     return {{"ok", false}, {"error_code", code}, {"error_message", message}};
@@ -40,9 +39,9 @@ struct Result {
 };
 
 Result run(const QString& executable, const QStringList& arguments,
-           const QProcessEnvironment& environment, QElapsedTimer& deadline,
+           const QProcessEnvironment& environment, const QDeadlineTimer& deadline,
            const qsizetype limit = maximumOutput) {
-    if (deadline.elapsed() >= timeoutMilliseconds)
+    if (deadline.hasExpired())
         return {.output = {},
                 .error = {},
                 .failure = failure("git_timeout", "Git timed out on this machine.")};
@@ -52,7 +51,7 @@ Result run(const QString& executable, const QStringList& arguments,
     process.setProcessEnvironment(environment);
     process.start(QIODevice::ReadOnly);
     Result result;
-    if (!process.waitForStarted(2'000)) {
+    if (!process.waitForStarted(int(std::min<qint64>(deadline.remainingTime(), 2'000)))) {
         result.failure = failure("git_unavailable", "Unable to start Git on this machine.");
         return result;
     }
@@ -70,7 +69,7 @@ Result run(const QString& executable, const QStringList& arguments,
                 result.failure = failure("git_failed", "Git stopped unexpectedly on this machine.");
             break;
         }
-        const auto remaining = timeoutMilliseconds - deadline.elapsed();
+        const qint64 remaining = deadline.remainingTime();
         if (remaining <= 0) {
             result.failure = failure("git_timeout", "Git timed out on this machine.");
             break;
@@ -360,7 +359,7 @@ struct Checkout {
     QProcessEnvironment environment;
     QStringList prefix;
     QStringList pin;
-    QElapsedTimer deadline;
+    QDeadlineTimer deadline;
     // `rev-parse --show-toplevel --absolute-git-dir`, for a window that is discovering.
     Result discovered;
 };
@@ -371,7 +370,7 @@ const QStringList discoveryWithMetadata = discovery + QStringList{"--absolute-gi
 // The checks every operation shares: a registered checkout, and a Git directory that is its own.
 // Returns the refusal, or nothing.
 QJsonObject openCheckout(const QStringList& registered, const QString& supplied,
-                         Checkout& checkout) {
+                         const QDeadlineTimer answerBy, Checkout& checkout) {
     if (!QDir::isAbsolutePath(supplied) || supplied.contains(QChar(0)))
         return failure("invalid_worktree", "Choose an absolute checkout path on this machine.");
     const QString root = QFileInfo(supplied).canonicalFilePath();
@@ -411,7 +410,7 @@ QJsonObject openCheckout(const QStringList& registered, const QString& supplied,
     const QFileInfo metadata(QDir(root).filePath(".git"));
     if (metadata.isSymLink() || (!metadata.isFile() && !metadata.isDir()))
         return failure("invalid_worktree", "The registered checkout has no usable Git metadata.");
-    checkout.deadline.start();
+    checkout.deadline = std::min(answerBy, QDeadlineTimer(ownerWorkspaceGitTimeoutMs));
     checkout.discovered = run(checkout.executable, checkout.prefix + discoveryWithMetadata,
                               environment, checkout.deadline);
     const auto& discovered = checkout.discovered;
@@ -457,9 +456,27 @@ QJsonObject gitFailure(const Result& result, const char* message) {
             {"error_message", detail.isEmpty() ? QString::fromLatin1(message) : detail}};
 }
 
+bool changesRepository(const QString& command) {
+    return command == "add" || command == "restore" || command == "rm" || command == "commit";
+}
+
+bool tooLateToChange(const Checkout& checkout) {
+    return checkout.deadline.remainingTime() < ownerWorkspaceGitChangeMs;
+}
+
+QJsonObject expired() {
+    return failure("git_expired", "Too little time was left for this Git command on this machine, "
+                                  "so it did not run. Try again.");
+}
+
 } // namespace
 
-QJsonObject runOwnerWorkspaceGit(const QStringList& registered, const QJsonObject& request) {
+bool changesOwnerWorkspace(const QJsonObject& request) {
+    return changesRepository(request.value("arguments").toArray().at(pinnedArguments).toString());
+}
+
+QJsonObject runOwnerWorkspaceGit(const QStringList& registered, const QJsonObject& request,
+                                 const QDeadlineTimer answerBy) {
     const auto rawArguments = request.value("arguments").toArray();
     QStringList arguments;
     qsizetype argumentBytes = 0;
@@ -472,7 +489,8 @@ QJsonObject runOwnerWorkspaceGit(const QStringList& registered, const QJsonObjec
         arguments.append(argument);
     }
     Checkout checkout;
-    if (const auto refused = openCheckout(registered, request.value("path").toString(), checkout);
+    if (const auto refused =
+            openCheckout(registered, request.value("path").toString(), answerBy, checkout);
         !refused.isEmpty())
         return refused;
     if (arguments == discoveryWithMetadata)
@@ -516,21 +534,25 @@ QJsonObject runOwnerWorkspaceGit(const QStringList& registered, const QJsonObjec
         arguments.last().insert(1, QStringLiteral("0:"));
     // Leaves the commands that change something as they are.
     arguments = git_inspection::withoutPrograms(arguments);
+    if (changesRepository(command) && tooLateToChange(checkout))
+        return expired();
     auto result = runIn(checkout, arguments);
     if (command == "status" && result.failure.isEmpty() && result.exitCode == 0)
         appendRevisions(checkout.root, result.output);
     auto reply = response(result);
-    if (result.exitCode == 0 &&
-        (command == "add" || command == "restore" || command == "rm" || command == "commit"))
+    if (result.exitCode == 0 && changesRepository(command))
         reply.insert("changed", true);
     return reply;
 }
 
-QJsonObject discardOwnerWorkspaceChange(const QStringList& registered, const QJsonObject& request) {
+QJsonObject discardOwnerWorkspaceChange(const QStringList& registered, const QJsonObject& request,
+                                        const QDeadlineTimer answerBy,
+                                        const FileToTrash& moveToTrash) {
     const QString file = request.value("file").toString();
     const QByteArray expected = request.value("revision").toString().toLatin1();
     Checkout checkout;
-    if (const auto refused = openCheckout(registered, request.value("path").toString(), checkout);
+    if (const auto refused =
+            openCheckout(registered, request.value("path").toString(), answerBy, checkout);
         !refused.isEmpty())
         return refused;
     if (file.contains(QChar(0)) || file.toUtf8().size() > 4096 || !validPath(checkout.root, file))
@@ -567,10 +589,21 @@ QJsonObject discardOwnerWorkspaceChange(const QStringList& registered, const QJs
     const auto unchanged = [&] { return entryRevision(checkout.root, *entry) == expected; };
     if (entry == entries.cend() || !unchanged())
         return conflict();
+    if (tooLateToChange(checkout))
+        return expired();
     if (entry->untracked) {
-        // Git has no copy of a new file, so it goes to the account's Trash on this machine.
-        if (!moveFileToTrash(QDir(checkout.root).filePath(file), unchanged))
-            return failure("trash_failed", "The file could not be moved to this machine's Trash.");
+        // Git has no copy of a new file, so it goes to the account's Trash on this machine. A copy
+        // to another disk can outlast the client, which then reports that Discard failed.
+        bool late = false;
+        const auto mayRemove = [&] {
+            const bool same = unchanged();
+            late = answerBy.hasExpired();
+            return same && !late;
+        };
+        if (!moveToTrash(QDir(checkout.root).filePath(file), mayRemove))
+            return late ? expired()
+                        : failure("trash_failed",
+                                  "The file could not be moved to this machine's Trash.");
         return {{"ok", true}, {"changed", true}, {"trashed", true}};
     }
     // Restoring an added-later or unmerged entry would not bring back a version of the file.

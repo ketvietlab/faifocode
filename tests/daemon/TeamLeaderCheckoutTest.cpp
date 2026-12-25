@@ -6,6 +6,7 @@
 #include "runtime/TeamGit.h"
 #include "runtime/TeamPlanningPullRequest.h"
 #include "runtime/TeamWorktreeRemoval.h"
+#include "runtime/WorktreeAddition.h"
 #include "teams/TeamCompletionPolicy.h"
 
 #include <QDir>
@@ -1658,8 +1659,11 @@ class TeamLeaderCheckoutTest final : public QObject {
 
         commitFile(publisher, "merged-pull-request", "merged");
         git(publisher, {"push", "-q", "origin", "release/team"});
-        syncIntegration(fixture);
-        QTRY_COMPARE(ref(repo, "refs/remotes/origin/release/team"), ref(publisher, "HEAD"));
+        // The idle leader follows the sync although the user has the integration branch checked
+        // out. The remote ref moves earlier, while the sync still writes to the repository, and a
+        // turn taken then runs on the old commit. A sync does nothing while another fetch runs.
+        QTRY_VERIFY((syncIntegration(fixture),
+                     ref(initial.worktreePath, "HEAD") == ref(publisher, "HEAD")));
         const auto next = turn(fixture, leader, initial.contextRevision);
         QVERIFY2(next.value("ok").toBool(), qPrintable(text(next)));
         QCOMPARE(executionOf(fixture, leader).worktreePath, initial.worktreePath);
@@ -2275,8 +2279,13 @@ class TeamLeaderCheckoutTest final : public QObject {
                 .size() == 1);
 
         steered.release("fetch");
-        QTRY_COMPARE(ref(repo, "refs/remotes/origin/release/team"), ref(publisher, "HEAD"));
-        syncIntegration(fixture);
+        // The sync behind that fetch ends by moving the local integration branch, and the next
+        // turn must not find it still writing to the repository.
+        QTRY_COMPARE(ref(repo, "refs/heads/release/team"), ref(publisher, "HEAD"));
+        {
+            const faifocode::daemon::RepositoryWrite synced(repo);
+        }
+        // Time for the host to offer the result to the leader, whose turn is still running.
         QTest::qWait(1000);
         QCOMPARE(ref(checkout, "HEAD"), before);
         QVERIFY(!QFileInfo::exists(QDir(checkout).filePath("merged")));
@@ -2307,9 +2316,18 @@ class TeamLeaderCheckoutTest final : public QObject {
         QCOMPARE(fixture.count(leader, "user.message"), 3);
         steered.release("fetch");
         QTRY_COMPARE_WITH_TIMEOUT(fixture.count(leader, "user.message"), 4, 20000);
-        QCOMPARE(ref(checkout, "HEAD"), ref(publisher, "HEAD"));
+        QCOMPARE(ref(repo, "refs/remotes/origin/release/team"), ref(publisher, "HEAD"));
+        // The message waited for the fetch, not for the sync behind it. One retried while that
+        // sync writes runs on the checkout as it is, and says so.
+        const auto kept = fixture.payloads(leader, "conversation.checkout_blocked");
+        if (kept.isEmpty()) {
+            QCOMPARE(ref(checkout, "HEAD"), ref(publisher, "HEAD"));
+        } else {
+            QCOMPARE(kept.size(), 1);
+            QVERIFY(kept.first().value("turn_runs").toBool());
+            QVERIFY(kept.first().value("reason").toString().contains("Another Git command"));
+        }
         QTRY_COMPARE_WITH_TIMEOUT(fixture.count(leader, "turn.completed"), 4, 20000);
-        QCOMPARE(fixture.count(leader, "conversation.checkout_blocked"), 0);
         QVERIFY(!steered.overlapped());
 #endif
     }
@@ -2398,6 +2416,9 @@ class TeamLeaderCheckoutTest final : public QObject {
             QVERIFY(sameRepository);
             QVERIFY(reason.contains("Another Git command"));
             steered.release("fetch");
+            // The sync behind that fetch still writes to the repository, and a turn sent now
+            // keeps the checkout again, with another fetch behind it: let it move the idle leader.
+            QTRY_COMPARE(ref(checkout, "HEAD"), ref(publisher, "HEAD"));
         } while (turns < 8);
         QCOMPARE(turns > 3, sameRepository);
         QCOMPARE(ref(checkout, "HEAD"), ref(publisher, "HEAD"));

@@ -1,5 +1,7 @@
 #pragma once
 
+#include "ipc/RequestArrivals.h"
+
 #include <QByteArray>
 #include <QHash>
 #include <QObject>
@@ -14,6 +16,7 @@
 class QLockFile;
 class QLocalServer;
 class QLocalSocket;
+class QTimer;
 
 namespace faifocode::daemon {
 
@@ -83,13 +86,20 @@ class LocalIpcServer final : public QObject {
         QString agentToken;
         // ADR 0144: what this machine window watches; a child of the socket, gone with it.
         QPointer<OwnerWorkspaceWatch> watch;
+        // How many bytes were read, and when those still unread arrived.
+        qint64 bytesRead{0};
+        RequestArrivals arrivals;
+        QTimer* arrivalChecks{nullptr}; // A child of the socket; runs while requests lie unread.
         // Atlas bundle answers that were ready while the client had much left to read.
         QList<QJsonObject> held;
     };
 
     void acceptConnections();
     void readClient(QLocalSocket* socket);
-    void consumeFrame(QLocalSocket* socket, const QByteArray& frame);
+    void consumeFrame(QLocalSocket* socket, const QByteArray& frame,
+                      RequestArrivals::Clock::time_point arrived);
+    void noteArrivals(QLocalSocket* socket, Connection& connection);
+    void checkArrivals(QLocalSocket* socket);
     void send(QLocalSocket* socket, const QJsonObject& envelope);
     // Sends once the client has read enough of what it was sent before.
     void sendWhenRead(QLocalSocket* socket, const QJsonObject& envelope);

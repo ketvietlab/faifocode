@@ -11,6 +11,7 @@
 #include <optional>
 
 class QProcess;
+class QProcessEnvironment;
 class QTimer;
 
 namespace faifocode::daemon::compat {
@@ -28,6 +29,10 @@ class ProviderVersionProbe final : public QObject {
         QStringList arguments;
         QString
             nativeArguments{}; // Windows cmd.exe command line; see QProcess::setNativeArguments.
+        // Added to the daemon's own environment for this CLI.
+        void (*prepare)(QProcessEnvironment&){nullptr};
+        // Why this CLI cannot be launched at all; nothing is started when set.
+        QString error{};
     };
     using InvocationBuilder = std::function<Invocation(const QString& executable)>;
 

@@ -82,9 +82,18 @@ void ProviderVersionProbe::check(const QString& executable, Callback callback) {
         });
         return;
     }
-    waiters_.append(std::move(callback));
-    if (process_ != nullptr)
+    if (process_ != nullptr) {
+        waiters_.append(std::move(callback));
         return;
+    }
+    const Invocation invocation = invocation_
+                                      ? invocation_(executable)
+                                      : Invocation{executable, {QStringLiteral("--version")}, {}};
+    if (!invocation.error.isEmpty()) {
+        callback(unstartable(executable, invocation.error));
+        return;
+    }
+    waiters_.append(std::move(callback));
     probing_ = executable;
     probingFingerprint_ = fingerprintOf(executable);
     process_ = new QProcess(this);
@@ -92,10 +101,9 @@ void ProviderVersionProbe::check(const QString& executable, Callback callback) {
     QProcessEnvironment environment = QProcessEnvironment::systemEnvironment();
     environment.insert(QStringLiteral("NO_COLOR"), QStringLiteral("1"));
     environment.insert(QStringLiteral("TERM"), QStringLiteral("dumb"));
+    if (invocation.prepare != nullptr)
+        invocation.prepare(environment);
     process_->setProcessEnvironment(environment);
-    const Invocation invocation = invocation_
-                                      ? invocation_(executable)
-                                      : Invocation{executable, {QStringLiteral("--version")}, {}};
     process_->setProgram(invocation.program);
     process_->setArguments(invocation.arguments);
 #if defined(Q_OS_WIN)

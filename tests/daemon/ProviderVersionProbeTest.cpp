@@ -174,6 +174,23 @@ class ProviderVersionProbeTest final : public QObject {
         QVERIFY(!probe.cached(path));
     }
 
+    // A wrapper path cmd.exe cannot take: the builder says why, and that is what is shown.
+    void aRefusedLaunchReportsItsReasonWithoutStartingAnything() {
+        const QString reason = QStringLiteral("This path cannot be passed to the command wrapper.");
+        ProviderVersionProbe probe(fixturePolicy(), [&reason](const QString&) {
+            return ProviderVersionProbe::Invocation{{}, {}, {}, nullptr, reason};
+        });
+        const QString path = QCoreApplication::applicationFilePath();
+        std::optional<Runtime> result;
+        probe.check(path, [&result](const Runtime& runtime) { result = runtime; });
+        // Answered before returning: there is no process to wait for.
+        QVERIFY(result.has_value());
+        QCOMPARE(result->status, SupportStatus::Missing);
+        QCOMPARE(result->executable, path);
+        QCOMPARE(result->message, reason);
+        QVERIFY(!probe.cached(path));
+    }
+
     void concurrentExecutablesKeepTheirOwnResults() {
         QTemporaryDir directory;
         QVERIFY(directory.isValid());

@@ -5,6 +5,58 @@
 #include <algorithm>
 #include <utility>
 namespace faifocode {
+namespace {
+// Tries after 1, 2 and 4 seconds, and none once a minute has passed since the change: a machine
+// may take half a minute to answer that it cannot.
+constexpr int maximumChangeStatusRetries = 3;
+constexpr int firstChangeStatusRetryMs = 1000;
+} // namespace
+
+void GitService::refreshAfterChange() {
+    ++changeGeneration_;
+    changeStatusPending_ = true;
+    changeStatusRetries_ = 0;
+    changeStatusRetryTimer_->stop();
+    changeStatusBudgetTimer_->start(changeStatusBudgetMs_);
+    refresh();
+}
+void GitService::changeStatusFailed(const quint64 change) {
+    if (!changeStatusPending_ || change != changeGeneration_)
+        return;
+    // A refresh for another reason, such as a change notice, can fail before the next try is due.
+    // It does not use that try up.
+    if (changeStatusRetryTimer_->isActive())
+        return;
+    const int delay = firstChangeStatusRetryMs << changeStatusRetries_;
+    // remainingTime() is -1 once the time is up.
+    if (changeStatusRetries_ >= maximumChangeStatusRetries ||
+        changeStatusBudgetTimer_->remainingTime() <= delay) {
+        giveUpOnChangeStatus();
+        return;
+    }
+    ++changeStatusRetries_;
+    changeStatusRetryTimer_->start(delay);
+}
+void GitService::giveUpOnChangeStatus() {
+    // A status that never answers, or is always overtaken by the next one, ends here too.
+    changeStatusRetryTimer_->stop();
+    changeStatusBudgetTimer_->stop();
+    if (!statusOutdated_) {
+        statusOutdated_ = true;
+        emit statusOutdatedChanged(true);
+    }
+}
+void GitService::changeStatusSettled(const quint64 change) {
+    if (change != changeGeneration_)
+        return;
+    changeStatusPending_ = false;
+    changeStatusRetryTimer_->stop();
+    changeStatusBudgetTimer_->stop();
+    if (statusOutdated_) {
+        statusOutdated_ = false;
+        emit statusOutdatedChanged(false);
+    }
+}
 void GitService::stageFile(const QString& path) { mutateFile(path, true); }
 void GitService::unstageFile(const QString& path) { mutateFile(path, false); }
 void GitService::mutateFile(const QString& path, bool stage) {
@@ -57,7 +109,7 @@ void GitService::discardFile(const QString& path, const QString& revision) {
         const bool ok = QFile::moveToTrash(absolutePath);
         emit mutationFinished(operation, ok,
                               ok ? QString{} : tr("Unable to move this file to the Trash."));
-        refresh();
+        refreshAfterChange();
         return;
     }
     runMutation(operation, {QStringLiteral("restore"), QStringLiteral("--worktree"),
@@ -85,7 +137,8 @@ void GitService::discardOnMachine(const QString& relative, const QString& revisi
                    if (generation != workspaceGeneration_)
                        return;
                    emit mutationFinished(operation, error.isEmpty(), error);
-                   refresh();
+                   // Also after an error: a late answer leaves open whether the file changed.
+                   refreshAfterChange();
                });
 }
 
@@ -124,7 +177,7 @@ void GitService::runMutation(const QString& operation, const QStringList& argume
                 ok                ? QString{}
                 : error.isEmpty() ? tr("Git did not complete the action. Refresh and try again.")
                                   : QString::fromUtf8(error).trimmed());
-            refresh();
+            refreshAfterChange();
         },
         120000);
 }

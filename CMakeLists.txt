@@ -152,6 +152,17 @@ if(NOT FAIFOCODE_BUILD_DESKTOP)
     target_link_libraries(faifocode_headless_workspace_search PUBLIC faifocode_product_data)
     add_library(FaifoCodeCM::workspace_search ALIAS faifocode_headless_workspace_search)
     include(core/cmake/ShellIntegration.cmake)
+    # A daemon test joins Source Control's own service to a daemon.
+    if(FAIFOCODE_BUILD_TESTS)
+        add_library(faifocode_headless_git STATIC
+            core/src/git/GitCommand.cpp core/src/git/GitCommand.h
+            core/src/git/GitInspectionCommand.cpp core/src/git/GitInspectionCommand.h
+            core/src/git/GitParser.cpp core/src/git/GitParser.h
+            core/src/git/GitService.cpp core/src/git/GitService.h
+            core/src/git/GitServiceMutations.cpp core/src/git/GitTypes.h)
+        target_link_libraries(faifocode_headless_git PUBLIC faifocode_product_data)
+        add_library(FaifoCodeCM::git ALIAS faifocode_headless_git)
+    endif()
 endif()
 
 add_subdirectory(modules/tools)

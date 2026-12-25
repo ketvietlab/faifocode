@@ -18,6 +18,24 @@
 
 #include <memory>
 
+namespace faifocode::remote {
+class DaemonClientTestAccess {
+  public:
+    // A Git command whose time ran out while it waited for a slot, before its timer was handled.
+    static void queueExpiredGit(DaemonClient& client, DaemonClient::ResponseCallback callback) {
+        client.queued_.append({.type = "git.run",
+                               .payload = {{"path", "/repo"}},
+                               .callback = std::move(callback),
+                               .sequence = expiredSequence,
+                               .deadline = QDeadlineTimer(0)});
+    }
+    static void expire(DaemonClient& client) { client.expireTranscriptCall(expiredSequence); }
+
+  private:
+    static constexpr quint64 expiredSequence = 1'000'000;
+};
+} // namespace faifocode::remote
+
 namespace {
 
 class FakeDaemon final : public QObject {
@@ -30,7 +48,7 @@ class FakeDaemon final : public QObject {
                 connect(socket, &QLocalSocket::disconnected, socket, &QObject::deleteLater);
                 auto buffer = std::make_shared<QByteArray>();
                 connect(socket, &QLocalSocket::readyRead, this,
-                        [socket, buffer] { answerAll(socket, *buffer); });
+                        [this, socket, buffer] { answerAll(socket, *buffer); });
             }
         });
         listening = server.listen(path);
@@ -48,9 +66,10 @@ class FakeDaemon final : public QObject {
     QPointer<QLocalSocket> current;
     bool listening{false};
     int connections{0};
+    QList<QJsonObject> requests;
 
   private:
-    static void answerAll(QLocalSocket* socket, QByteArray& buffer) {
+    void answerAll(QLocalSocket* socket, QByteArray& buffer) {
         buffer.append(socket->readAll());
         while (buffer.size() >= 4) {
             const quint32 size = qFromBigEndian<quint32>(buffer.constData());
@@ -58,6 +77,7 @@ class FakeDaemon final : public QObject {
                 return;
             const QJsonObject request = QJsonDocument::fromJson(buffer.mid(4, size)).object();
             buffer.remove(0, static_cast<qsizetype>(size) + 4);
+            requests.append(request);
             const bool hello = request.value(QStringLiteral("message_type")).toString() ==
                                QStringLiteral("daemon.hello");
             QJsonObject payload{{QStringLiteral("ok"), true}, {QStringLiteral("answered"), true}};
@@ -175,6 +195,59 @@ class DaemonClientReconnectTest final : public QObject {
         QTRY_VERIFY_WITH_TIMEOUT(answered, 10'000);
         QVERIFY(client.isReady());
         QCOMPARE(lost, 1);
+    }
+
+    // The machine holds a Git command that has to wait only for as long as the client listens.
+    void aGitCommandNamesTheTimeLeftForItsAnswer() {
+        QTemporaryDir directory(QDir::tempPath() + "/kp-git-time-XXXXXX");
+        QVERIFY(directory.isValid());
+        const Environment environment(directory);
+        QVERIFY(environment.ok);
+        faifocode::remote::DaemonClient client;
+        bool answered = false;
+        client.call("git.run", {{"path", "/repo"}}, {}, -1,
+                    [&answered](const QJsonObject&, const QString&) { answered = true; });
+        // Time spent waiting for the connection counts too.
+        QTest::qWait(300);
+        FakeDaemon daemon(environment.socket);
+        QVERIFY(daemon.listening);
+        QTRY_VERIFY_WITH_TIMEOUT(answered, 10'000);
+        QVERIFY(callAnswered(client));
+
+        QCOMPARE(daemon.requests.size(), 3);
+        const auto git = daemon.requests.at(1).value("payload").toObject();
+        QCOMPARE(git.value("path").toString(), QString("/repo"));
+        const int left = git.value("timeout_ms").toInt();
+        QVERIFY2(left > 15'000 && left <= 29'700, qPrintable(QString::number(left)));
+        const auto other = daemon.requests.at(2).value("payload").toObject();
+        QVERIFY(!other.contains("timeout_ms"));
+    }
+
+    // The user is about to read that Git did not answer, so the command must not run after that.
+    void aGitCommandWhoseTimeIsUpIsNotSent() {
+        QTemporaryDir directory(QDir::tempPath() + "/kp-git-late-XXXXXX");
+        QVERIFY(directory.isValid());
+        const Environment environment(directory);
+        QVERIFY(environment.ok);
+        FakeDaemon daemon(environment.socket);
+        QVERIFY(daemon.listening);
+        faifocode::remote::DaemonClient client;
+        QTRY_VERIFY_WITH_TIMEOUT(client.isReady(), 10'000);
+
+        using Access = faifocode::remote::DaemonClientTestAccess;
+        QStringList errors;
+        Access::queueExpiredGit(
+            client, [&errors](const QJsonObject&, const QString& error) { errors.append(error); });
+        // The next call is sent past it.
+        QVERIFY(callAnswered(client));
+        QVERIFY(errors.isEmpty());
+        Access::expire(client);
+        QCOMPARE(errors.size(), 1);
+        QVERIFY(!errors.first().isEmpty());
+        QVERIFY(callAnswered(client));
+        for (const QJsonObject& request : std::as_const(daemon.requests))
+            QVERIFY(request.value("message_type").toString() != QString("git.run"));
+        QCOMPARE(daemon.requests.size(), 3);
     }
 
     void aDaemonThatAppearsAfterRefusedAttemptsGetsRepliesToo() {

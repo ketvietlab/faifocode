@@ -316,11 +316,14 @@ SessionHost::SessionHost(LocalJournal* journal, CodexAdapter* adapter,
     worktreeListingReads_.setMaxThreadCount(worktreeListingThreads);
     workspaceRepositoryGit_.setMaxThreadCount(workspaceRepositoryThreads);
     workspaceWorktreeRemovals_.setMaxThreadCount(workspaceRepositoryThreads);
-    ownerWorkspaceGit_.setMaxThreadCount(4);
     ownerAtlasBundles_.setMaxThreadCount(2);
     teamRemote_.setMaxThreadCount(1);
     pullRequestOrigins_ = std::make_shared<TeamRepositoryOrigins>();
     workspacePullRequestPool_.setMaxThreadCount(2);
+    connect(&ownerWorkspaceGit_, &OwnerWorkspaceGitQueue::changed, this,
+            [this](const QString& path) {
+                emit noticeReady("workspace.git.changed", {{"path", path}});
+            });
     // A generated image whose inline pixels history retention drops keeps a 512 px preview.
     journal_->setImagePreviewWriter([this](const QByteArray& image, const QString& sessionId) {
         QBuffer source;
@@ -2193,7 +2196,8 @@ QJsonObject SessionHost::steer(const QJsonObject& request, CommandCallback outco
 }
 
 void SessionHost::handleCommandDeferred(const QJsonObject& incoming, const QString& clientId,
-                                        CommandCallback done) {
+                                        CommandCallback done, const quint64 connection,
+                                        const std::chrono::steady_clock::time_point arrived) {
     if (!localClient(clientId))
         if (const auto refused = remoteRequestRefusal()) {
             done(*refused);
@@ -2212,7 +2216,8 @@ void SessionHost::handleCommandDeferred(const QJsonObject& incoming, const QStri
     const auto type = request.value("message_type").toString();
     if (type.startsWith("git.")) {
         if (localClient(clientId))
-            ownerGitCommand(type, request.value("payload").toObject(), std::move(done));
+            ownerGitCommand(type, request.value("payload").toObject(), std::move(done), connection,
+                            arrived);
         else
             done(error("forbidden", "Git requires the machine's local socket."));
         return;
