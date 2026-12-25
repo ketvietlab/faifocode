@@ -57,7 +57,7 @@ and a digest instead of status messages — and leaves messaging as it is.
   own, the checkout stays where it is and the leader's turn still runs there. The
   journal records `conversation.checkout_blocked` with `turn_runs` and the colliding
   files, and the turn input tells the leader why and to keep notes in the team plan.
-  Git preparation runs on the daemon's team Git worker. The primary
+  Git preparation runs off the daemon's event loop. The primary
   checkout and any checkout of the integration branch keep their branch and local work.
   A repository or integration branch change reselects the checkout when the leader is
   idle, or before its next turn if one is active. Local changes, unpublished commits
@@ -65,7 +65,30 @@ and a digest instead of status messages — and leaves messaging as it is.
   linked checkout the leader would leave. A local branch can keep its commits in a
   repository without remote refs. The conversation journal shows the refusal with
   folder names. Absolute paths are available only in local checkout error replies.
-  A user turn from Desktop or remote control waits for the checkout result.
+  A user turn from Desktop or remote control waits for its checkout, not for the
+  remote. When the checkout is already the one the team asks for, the daemon only
+  fast-forwards it to the integration ref fetched last, on a pool that other teams'
+  Git work does not use, and starts the turn. A fetch then runs behind the turn, after
+  one that is already running. It moves refs only: a checkout where a turn or a managed job
+  works keeps its files, and gets the new integration before a later turn. The move and the
+  start of a turn or job in that checkout exclude each other: work that starts first, even while
+  the remote answers, keeps the move out, and work that comes while Git writes the files is
+  accepted and starts once they are written. A job never holds the
+  leader's turn back: that turn runs beside it on the same commits and is told so. The turn input
+  names the age of the last fetch, however recent: one from before the user's message may
+  miss the merge that message is about. After a
+  failed fetch, or when another Git command holds the repository for more than 100 ms, the
+  turn runs on the checkout as it is, with the same journal event and turn input as a
+  checkout that could not be updated. A missing or different checkout, and an integration
+  branch the leader's branch does not follow yet, still wait for the fetch and the whole
+  preparation on the team Git worker, and a failure there still refuses the turn. Turns
+  started by the team wait for a recent fetch as before, without holding a user turn back.
+  The daemon's own Git commands that write refs, branches, configuration, worktrees or a
+  checkout, the removal of finished worktrees among them, take one lock per repository, so the
+  pools never write one repository at the same time.
+  *Rejected*: a shorter fetch limit, since every turn would still pay for the remote, and
+  moving a running leader's checkout when the fetch ends, since its files would change
+  under it.
   The broker keeps its messages queued while the checkout is blocked, retrying
   after 2 seconds and doubling the delay up to 60 seconds without charging the
   team's turn budget. A checkout-ready event wakes delivery immediately.
@@ -74,9 +97,9 @@ and a digest instead of status messages — and leaves messaging as it is.
   tooltip. Other conversations can still choose their worktrees. The daemon marks
   linked checkouts it creates and can remove one after selecting a different checkout
   if no conversation uses it and Git permits removal without force.
-  On creation, before leader turns (including merge wakes), before an assignment or
-  handover makes a task's worktree, and every minute for idle leaders, the daemon fetches the named
-  integration branch from `origin` on the Git worker. It creates a missing local
+  On creation, before leader turns the team starts (including merge wakes), behind a user's
+  turn, before an assignment or handover makes a task's worktree, and every minute, the daemon
+  fetches the named integration branch from `origin`. It creates a missing local
   branch from that ref or fast-forwards a clean checkout of it; that local sync is best
   effort and never holds up the leader or an assignment. In the leader's own checkout,
   uncommitted changes, unfinished Git operations, unpublished or diverging commits, and

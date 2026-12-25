@@ -157,13 +157,14 @@ void SessionHost::dispatchPostTurnCompaction(const StoredSession& completed, con
         const auto result = prepareLeaderIntegrationCheckout(*it);
         if (result.value("error_code") == "team_checkout_preparing") {
             leaderCheckoutWaiters_[completed.id].append(
-                [this, completed, teamId, role, task](const QJsonObject& outcome) {
-                    // Checkout readiness also releases waiting messages. Let them take the
-                    // session before checking the original turn's fences one more time.
-                    QTimer::singleShot(0, this, [this, completed, teamId, role, task, outcome] {
-                        dispatchPostTurnCompaction(completed, teamId, role, task, &outcome);
-                    });
-                });
+                {[this, completed, teamId, role, task](const QJsonObject& outcome) {
+                     // Checkout readiness also releases waiting messages. Let them take the
+                     // session before checking the original turn's fences one more time.
+                     QTimer::singleShot(0, this, [this, completed, teamId, role, task, outcome] {
+                         dispatchPostTurnCompaction(completed, teamId, role, task, &outcome);
+                     });
+                 },
+                 {}});
             return;
         }
         if (!result.isEmpty())

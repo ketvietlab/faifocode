@@ -218,7 +218,7 @@ void SessionHost::startTeams() {
     connect(integrationSync, &QTimer::timeout, this, [this] {
         for (const auto* team : teams_->teams())
             if (const auto* leader = team->memberWithRole(teams::role::leader))
-                refreshLeaderIntegrationCheckout(leader->sessionId);
+                syncLeaderIntegration(leader->sessionId);
     });
     integrationSync->start(60000);
     connect(teams_, &teams::TeamCoordinator::teamChanged, this, [this](const QJsonObject& team) {

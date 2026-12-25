@@ -308,6 +308,8 @@ SessionHost::SessionHost(LocalJournal* journal, CodexAdapter* adapter,
       readiness_(ProviderReadiness::pathForJournal(journal->databasePath())) {
     mediaReads_.setMaxThreadCount(mediaReadThreads);
     teamGit_.setMaxThreadCount(1);
+    leaderCheckouts_.setMaxThreadCount(4);
+    integrationFetches_.setMaxThreadCount(2);
     teamWorktreeRemovals_.setMaxThreadCount(1);
     teamBranchNames_.setMaxThreadCount(1);
     worktreeListingReads_.setMaxThreadCount(worktreeListingThreads);

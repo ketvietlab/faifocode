@@ -114,7 +114,15 @@ bool ManagedTaskBridge::initialize(QString* error) {
     runtime_->setLaunchCheck([this](const QJsonObject& task) { return setupLaunchProblem(task); });
     runtime_->setLaunchGate(
         [this](const QJsonObject& task, ManagedTaskRuntime::LaunchAnswer answer) {
-            return admitSetup(task, std::move(answer));
+            const auto admit = [this, task, answer] { return admitSetup(task, answer); };
+            // The job keeps its slot while the team's Git brings its checkout up to date.
+            const auto directory = task.value("execution").toObject().value("cwd").toString();
+            if (host_->waitForCheckoutMove(directory, [admit, answer] {
+                    if (!admit())
+                        answer(ManagedTaskRuntime::Launch::Start);
+                }))
+                return true;
+            return admit();
         });
     auto* streams = host_->githubStreams();
     runtime_->setGitHubMonitor(
