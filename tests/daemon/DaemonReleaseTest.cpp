@@ -3,7 +3,10 @@
 #include <QCryptographicHash>
 #include <QJsonArray>
 #include <QJsonDocument>
+#include <QProcess>
 #include <QSignalSpy>
+#include <QStandardPaths>
+#include <QTemporaryDir>
 #include <QtTest>
 #include <openssl/evp.h>
 
@@ -120,6 +123,35 @@ class DaemonReleaseTest final : public QObject {
         for (const auto* path : {"../daemon.tar.gz", "./daemon.tar.gz", "a/../../daemon.tar.gz",
                                  "%2e%2e/daemon.tar.gz", "a%2f..%2fdaemon.tar.gz"})
             QVERIFY2(!channel.permits(QUrl::fromEncoded(prefix + path)), path);
+    }
+    void installerIgnoresTheAccountsModules() {
+#ifdef Q_OS_WIN
+        QSKIP("The command is for the shell of a Linux host");
+#else
+        if (QStandardPaths::findExecutable("python3").isEmpty())
+            QSKIP("needs python3");
+        // One module in the folder the SSH session starts in, one on PYTHONPATH.
+        QTemporaryDir start;
+        QTemporaryDir path;
+        QVERIFY(start.isValid() && path.isValid());
+        for (const QString& file : {start.filePath("json.py"), path.filePath("base64.py")}) {
+            QFile module(file);
+            QVERIFY(module.open(QIODevice::WriteOnly));
+            module.write("print('planted')\n");
+        }
+        QProcess shell;
+        auto environment = QProcessEnvironment::systemEnvironment();
+        environment.insert("PYTHONPATH", path.path());
+        shell.setProcessEnvironment(environment);
+        shell.setWorkingDirectory(start.path());
+        // The quotes check that the script reaches Python as it was written.
+        const QString script = "import base64, json, sys\n"
+                               "print(json.dumps([\"it's\", sys.argv[1]]))";
+        shell.start("/bin/sh", {"-c", installerCommand(script, "YXJn")});
+        QVERIFY(shell.waitForFinished());
+        QCOMPARE(shell.exitCode(), 0);
+        QCOMPARE(shell.readAllStandardOutput(), QByteArray("[\"it's\", \"YXJn\"]\n"));
+#endif
     }
     void noHostOrKeyNeverStartsAnInstall() {
         SshDaemonInstaller installer(nullptr);
