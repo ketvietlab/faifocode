@@ -385,7 +385,9 @@ void SidebarRepositoryList::onRepositoryAction(const QString& path, QWidget* anc
     menu.setObjectName(QStringLiteral("productRepositoryAddMenu"));
     menu.setToolTipsVisible(true);
     const auto actions = addRepositoryAddMenuActions(
-        menu, teamsAvailable_ ? QString{} : tr("Waiting for FaifoEngine to reconnect."));
+        menu, teamsAvailable_           ? QString{}
+              : teamsRefusal_.isEmpty() ? tr("Waiting for FaifoEngine to reconnect.")
+                                        : teamsRefusal_);
     QAction* chosen = menu.exec(anchor->mapToGlobal(QPoint(0, anchor->height())));
     if (chosen == actions.conversation)
         emit newConversationRequested(path);

@@ -54,11 +54,14 @@ faifo::Dialog* teamRepositorySettings(QWidget* anchor, TeamDirectory* teams,
     pathLayout->setSpacing(team_page::px(8));
     auto* path =
         field(QStringLiteral("teamRepositoryPath"), tr("Repository folder"), repository, pathLine);
-    path->setPlaceholderText(QStringLiteral("/Users/you/dev/project"));
+    path->setPlaceholderText(teams->onMachine() ? QStringLiteral("/home/you/project")
+                                                : QStringLiteral("/Users/you/dev/project"));
     auto* choose = new faifo::Button(tr("Choose…"), faifo::ButtonVariant::Ghost, pathLine);
     choose->setObjectName(QStringLiteral("teamRepositoryChoose"));
     pathLayout->addWidget(path, 1);
     pathLayout->addWidget(choose);
+    // ADR 0144: This Mac's folder chooser cannot see the machine's folders.
+    choose->setVisible(!teams->onMachine());
     QObject::connect(choose, &QAbstractButton::clicked, dialog, [dialog, path] {
         const QString chosen =
             QFileDialog::getExistingDirectory(dialog, tr("Choose the repository"), path->text());

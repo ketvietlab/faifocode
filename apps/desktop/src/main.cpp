@@ -14,6 +14,7 @@
 #include "ui/InterfaceFont.h"
 #include "ui/Theme.h"
 #include "update/AppUpdater.h"
+#include "update/StoreUpdateHost.h"
 
 #include "FaifoCodeProductVersion.h"
 #include "ToolLocations.h"
@@ -279,7 +280,10 @@ int main(int argc, char* argv[]) {
             action->setChecked(true);
     }
     // Scheduled update checks start once a window is up, so they never delay launch.
-    QTimer::singleShot(0, &app, [] { faifocode::AppUpdater::instance().start(); });
+    QTimer::singleShot(0, &app, [] {
+        faifocode::connectStoreUpdater();
+        faifocode::AppUpdater::instance().start();
+    });
 
     if (qEnvironmentVariableIsSet("FAIFOCODE_BENCHMARK_STARTUP")) {
         QTimer::singleShot(0, &app, [&app, &startupTimer] {

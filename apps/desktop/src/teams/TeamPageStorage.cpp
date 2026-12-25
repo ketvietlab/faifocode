@@ -33,7 +33,8 @@ QString TeamPage::doneTasks(const QJsonObject& team) {
 }
 
 void TeamPage::readStorage() {
-    if (!teams_->team(teamId_))
+    // A machine that is away is read again with the team, once it is back (followTeam).
+    if (!teams_->team(teamId_) || teams_->isReadOnly())
         return;
     if (storagePending_) {
         storageStale_ = true;
@@ -49,6 +50,9 @@ void TeamPage::readStorage() {
                         // The daemon said it moved while this was on its way.
                         if (std::exchange(alive->storageStale_, false))
                             QTimer::singleShot(0, alive, [alive] { alive->readStorage(); });
+                        // A machine that went away keeps the worktrees last read.
+                        if (alive->teams_->onMachine() && !error.isEmpty())
+                            return;
                         // A daemon without teams.storage/1 refuses it: the page shows neither.
                         const QJsonObject storage =
                             error.isEmpty() ? result.value(QStringLiteral("storage")).toObject()

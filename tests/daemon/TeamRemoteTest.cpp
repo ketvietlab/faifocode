@@ -534,6 +534,12 @@ class TeamRemoteTest final : public QObject {
                                    }};
         row = remote::directoryEntry(team, resolved);
         QCOMPARE(row.value("sidebar_repository_id").toString(), QStringLiteral("shown:moved"));
+        // The path that local clients read never reaches a paired device.
+        auto local = team;
+        local.insert("sidebar_repository_shown", moved);
+        QCOMPARE(remote::directoryEntry(local, resolved), row);
+        QCOMPARE(remote::summary(local, resolved), remote::summary(team, resolved));
+        QVERIFY(!QJsonDocument(remote::summary(local, resolved)).toJson().contains("_shown"));
         QVERIFY(QDir().mkpath(directory.filePath("origin")));
         team.insert("sidebar_repository", directory.filePath("origin"));
         row = remote::directoryEntry(team, resolved);
@@ -790,6 +796,26 @@ class TeamRemoteTest final : public QObject {
         QCOMPARE(local(fixture, "session.list", {}).value("sessions").toArray().size(),
                  conversations);
         QCOMPARE(phone(fixture, "team.list", {}).value("teams_total").toInt(), 1);
+    }
+
+    // Git is read off the event loop, so a Store update can take hold before the command runs.
+    void aChangeThatMeetsAnUpdateAfterGitWasReadRunsLater() {
+        Fixture fixture;
+        QVERIFY(fixture.open());
+        QJsonObject message = request("team.create", createPayload(fixture));
+        message.insert("message_id", "team-command-held");
+        QJsonObject answer;
+        fixture.host->remoteTeamCommand(message, ids,
+                                        [&](const QJsonObject& result) { answer = result; });
+        QVERIFY(answer.isEmpty());
+        QVERIFY(fixture.host->holdForUpdate());
+        QTRY_VERIFY_WITH_TIMEOUT(!answer.isEmpty(), 10000);
+        QCOMPARE(answer.value("error_code").toString(), QStringLiteral("daemon_restarting"));
+        fixture.host->releaseUpdateHold();
+        // The refusal was not kept: the same command creates the team now.
+        const QJsonObject later =
+            phone(fixture, "team.create", createPayload(fixture), "team-command-held");
+        QVERIFY2(later.value("ok").toBool(), qPrintable(text(later)));
     }
 
     // ADR 0114, open point 2: an older phone that sends no budget gets the global value; a

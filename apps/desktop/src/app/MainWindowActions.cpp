@@ -104,6 +104,9 @@ void MainWindow::createActions() {
 
     recentFilesMenu_ = fileMenu->addMenu(QStringLiteral("Open Recent File"));
     connect(recentFilesMenu_, &QMenu::aboutToShow, this, &MainWindow::rebuildRecentFilesMenu);
+    // Both list This Mac's paths.
+    recentFoldersMenu_->setEnabled(!machine_.isRemote());
+    recentFilesMenu_->setEnabled(!machine_.isRemote());
 
     auto* closeTabAction = fileMenu->addAction(QStringLiteral("&Close Tab"));
     closeTabAction->setShortcut(QKeySequence::Close);
@@ -731,9 +734,11 @@ void MainWindow::showSettingsSection(const QString& id) {
 
 void MainWindow::checkForUpdates() {
     auto& updater = AppUpdater::instance();
-    if (updater.isConfigured() && updater.canCheckForUpdates())
+    const bool check = updater.isConfigured() && updater.canCheckForUpdates();
+    if (check)
         updater.checkForUpdates();
-    else
+    // Sparkle shows its own window; the Store updater reports on the Updates page.
+    if (!check || updater.installsInApp())
         showUpdateSettings();
 }
 

@@ -2,6 +2,7 @@
 #include "cloud-privacy/CloudPrivacyTestAccess.h"
 #include "cloud-privacy/FakeTransport.h"
 #include "cloud-privacy/MemoryCredentials.h"
+#include "ipc/LocalIpcServer.h"
 #include "providers/CodexAdapter.h"
 #include "runtime/SessionHost.h"
 #include "transport/Signaling.h"
@@ -136,7 +137,12 @@ class AtlasAccessTest final : public QObject {
         QVERIFY(argv.contains("--read-only"));
         QVERIFY(!argv.contains("--renderer"));
         QVERIFY(!argv.contains("--html-port"));
+        // An open view holds off a Store update like any paired device's session.
+        const LocalIpcServer ipc(&host, "unused", QByteArray(32, 't'), &client);
+        const QString paired("A paired device is connected.");
+        QVERIFY(ipc.updateBlockers().contains(paired));
         runtime->stop();
+        QVERIFY(!ipc.updateBlockers().contains(paired));
         delete runtime.data();
         QVERIFY(!runtime);
         // A new runtime after Stop must not inherit any remote assertion as a grant.
