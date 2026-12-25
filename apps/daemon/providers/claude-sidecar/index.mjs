@@ -1033,6 +1033,15 @@ async function handle(message) {
     else emit({ id: messageId, result: {} });
     return;
   }
+  if (method === "turn/stop_starting") {
+    // The daemon still keeps this Stop. This only keeps a starting Claude from the prompt.
+    const active = activeTurns.get(params.sessionId);
+    if (active?.booting && active.cli) {
+      active.stopRequested = true;
+      stopRun(active);
+    }
+    return;
+  }
   if (method === "turn/interrupt") {
     const active = activeTurns.get(params.sessionId);
     // A query kept open between turns has no turn to stop; its tasks keep running.
@@ -1044,10 +1053,6 @@ async function handle(message) {
       if (active.tasks.hasLive() && typeof active.query?.interrupt === "function")
         active.query.interrupt().catch(() => stopRun(active));
       else stopRun(active);
-    } else if (active?.booting && active.cli) {
-      // Claude is still starting: the prompt is never sent.
-      active.stopRequested = true;
-      stopRun(active);
     }
     // The turn ends through its own loop, which reports it as interrupted.
     emit({ id: messageId, result: {} });

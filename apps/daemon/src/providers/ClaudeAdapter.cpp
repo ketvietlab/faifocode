@@ -308,6 +308,16 @@ void ClaudeAdapter::respondError(const QJsonValue& requestId, const QString& cod
                                                       {QStringLiteral("message"), message}}}});
 }
 
+void ClaudeAdapter::stopStartingTurn(const QString& sessionId) {
+#if defined(Q_OS_WIN)
+    // Only where the CLI is held in a job: its commands would outlive a later Stop otherwise.
+    sendObject({{QStringLiteral("method"), QStringLiteral("turn/stop_starting")},
+                {QStringLiteral("params"), QJsonObject{{QStringLiteral("sessionId"), sessionId}}}});
+#else
+    Q_UNUSED(sessionId)
+#endif
+}
+
 void ClaudeAdapter::stop() {
     stopping_ = true;
     restartTimer_->stop();

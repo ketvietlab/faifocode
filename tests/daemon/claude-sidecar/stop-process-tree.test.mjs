@@ -106,6 +106,8 @@ async function fixture(engine = {}) {
       return call('turn/start', { cwd: directory, prompt, cliProcessTree: true, ...params });
     },
     stop() { return call('turn/interrupt', {}); },
+    // What the daemon sends for a Stop it still keeps: the turn has not answered yet.
+    giveUpStart() { write({ method: 'turn/stop_starting', params: { sessionId: 's' } }); },
     // The turn is running: its prompt reached the model.
     async running(text) {
       const deadline = Date.now() + 5000;
@@ -187,7 +189,8 @@ for (const managed of [false, true]) {
       const mcpServers = { faifocode_agents: { env: {} } };
       f.start('hang', managed ? { managedTransportEpoch: 'epoch', mcpServers } : {});
       await f.until(message => message.method === 'cli/attach');
-      f.stop();
+      // A managed turn answers only once the CLI is up, so the daemon still keeps the Stop.
+      if (managed) f.giveUpStart(); else f.stop();
       f.reply(f.held[0], true);
       await f.completed(1);
       assert.equal(f.events('turn.started').length, 1);

@@ -52,6 +52,9 @@ class ProviderAdapter : public QObject {
     // setup call before accepting another turn for the same conversation.
     virtual void cancelUndispatchedTurn(const QString&, const QString&) {}
     [[nodiscard]] virtual bool turnPreparationPending(const QString&) const { return false; }
+    // Stop while a turn still starts. The daemon keeps that Stop for turn.started; a provider
+    // that can already give up the start here does, so the prompt is never sent.
+    virtual void stopStartingTurn(const QString&) {}
     // Release only a deleted conversation's dedicated transport. Shared adapters
     // have nothing to release; provider history cleanup remains a separate operation.
     virtual bool releaseSessionTransport(const QString&) { return true; }

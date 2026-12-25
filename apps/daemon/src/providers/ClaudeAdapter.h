@@ -57,6 +57,7 @@ class ClaudeAdapter final : public ProviderAdapter {
     void respondError(const QJsonValue& requestId, const QString& code,
                       const QString& message) override;
     void stop() override;
+    void stopStartingTurn(const QString& sessionId) override;
     [[nodiscard]] bool supportsManagedMutations() const override { return true; }
     void setCredentials(ClaudeCredentials* credentials) { credentials_ = credentials; }
 
