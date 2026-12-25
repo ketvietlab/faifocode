@@ -51,11 +51,15 @@ Round create(const qint64 number, const QString& integrationBranch) {
             .integrationBranch = integrationBranch};
 }
 
+bool fromBranch(const PullRequest& fact, const QString& repositoryId, const QString& branch) {
+    return fact.error.isEmpty() && !repositoryId.isEmpty() && !branch.isEmpty() &&
+           !fact.url.isEmpty() && completion::repositoryId(fact.url) == repositoryId &&
+           fact.repositoryId == repositoryId && fact.headRepositoryId == repositoryId &&
+           fact.headBranch == branch;
+}
+
 bool matchesPullRequest(const Round& round, const qint64 teamId, const PullRequest& fact) {
-    return fact.error.isEmpty() && !round.repositoryId.isEmpty() && !fact.url.isEmpty() &&
-           completion::repositoryId(fact.url) == round.repositoryId &&
-           fact.repositoryId == round.repositoryId && fact.headRepositoryId == round.repositoryId &&
-           fact.headBranch == round.branch(teamId) &&
+    return fromBranch(fact, round.repositoryId, round.branch(teamId)) &&
            (round.pullRequest.isEmpty() || round.pullRequest == fact.url);
 }
 
