@@ -25,7 +25,7 @@ adds at most 2.2% CPU time to the other workloads.
 - One Release build of every merge commit, without local changes. The workloads and columns are
   those of [the README](../README.md#terminal).
 - Collected with `measure-terminal.sh` on a machine that other work shares, from 2026-12-23 to
-  2026-12-25. Medians of the first three clean runs of each build. The raw files have the load
+  2026-12-24 (UTC). Medians of the first three clean runs of each build. The raw files have the load
   before and after each run and the number of dropped runs.
 
 ## Each merge
@@ -135,7 +135,8 @@ question running at a time, and requests that arrive meanwhile are joined into o
 With a command every two seconds the app takes 87% more CPU time, over the 15% gate: 193.5 ms a
 minute, about 0.3% of one core or 6.7 ms for each command. The `git` processes take another 43 ms for
 each command, about 2.1% of one core. Idle tabs cost the same as before, since there is no timer. The
-owner has not decided on this result yet (D-6).
+owner decided on 2026-12-25 to lower the cost of each command, and accepts that the branch on a tab
+can then be a little late.
 
 Ten tabs with full scrollbacks of 5000 lines for 60 seconds, after #1143
 ([raw](raw-20261224-terminal-features/953fafdb3-resume.txt)). Every two seconds each tab gets one new

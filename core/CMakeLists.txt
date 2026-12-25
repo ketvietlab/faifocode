@@ -654,6 +654,8 @@ if(APPLE AND FAIFOCODE_CM_BUILD_APP AND FAIFOCODE_CM_BUILD_TERMINAL_APP)
     )
 
     add_library(faifocode_terminal_app_ui STATIC
+        src/terminal_app/LocationPace.cpp
+        src/terminal_app/LocationPace.h
         src/terminal_app/SecureKeyboardEntry.cpp
         src/terminal_app/SecureKeyboardEntry.h
         src/terminal_app/TabLabel.cpp
