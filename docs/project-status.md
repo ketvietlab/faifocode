@@ -1258,22 +1258,20 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
   screen, distraction-free and the compact window, and switching the app to dark while Windows
   stayed light. The menu and header tooltip no longer have black corners.
   Not checked: the Snap Layouts flyout and the Windows 11 frame.
-  Live Claude turns were checked on 2026-12-25 on a physical Windows 10 Pro 22H2 machine
-  (19045.6466) over Remote Desktop, with a normal Pro build of `integration` at 6baf1a087 installed
-  with `cmake --install` (not the MSIX package), not signed in to a Faifo account, Claude Code
-  already installed and signed in, model Haiku 5.5, Workspace permission mode, three turns. The app
-  found Claude Code although its `PATH` did not list the install folder. Seen working: the reply
-  appearing progressively; a file read and edit; the permission prompt answered with Allow once; the
-  change in Source Control; Attention listing the conversation under Needs reply and then Unread
-  results; a PowerShell command whose Vietnamese output, bold and monospaced text render correctly;
-  and a 120-second foreground command running to completion, after which Claude Code and its child
-  processes had exited (this last command ran without a permission prompt). A finished conversation
-  was still there after Windows restarted and the app was opened again, and FaifoEngine kept running
-  after the app closed.
-  Not checked with a live provider: Stop turn during a running command (the window was minimised by
-  someone using the machine), reopening the app after that close, Check again after a sign-in
-  failure, the in-app terminal, the editor's code font, the MSIX package, a signed-in Faifo account
-  and providers other than Claude.
+  Live Claude turns were checked on 2026-12-25 on Windows 10 Pro 22H2, with a normal Pro build of
+  `integration` at 6baf1a087 installed with `cmake --install` (not the MSIX package), not signed in
+  to a Faifo account, Claude Code already installed and signed in, model Haiku 5.5, Workspace
+  permission mode, three turns. The app found Claude Code although its `PATH` did not list the
+  install folder. Seen working: the reply appearing progressively; a file read and edit; the
+  permission prompt answered with Allow once; the change in Source Control; Attention listing the
+  conversation under Needs reply and then Unread results; a PowerShell command whose Vietnamese
+  output, bold and monospaced text render correctly; and a 120-second foreground command (it ran
+  without a permission prompt). That command finished on its own, not through Stop, and Claude Code
+  and its child processes had exited afterwards. A finished conversation was still there after
+  Windows restarted and the app was opened again, and FaifoEngine kept running after the app closed.
+  Not tried with a live provider: Stop turn while a command is running, closing and reopening the
+  app in the middle of a turn, Check again after a sign-in failure, the in-app terminal, the
+  editor's code font, the MSIX package, a signed-in Faifo account and providers other than Claude.
   The `pro-windows` job runs the Pro tests that CMake registers on Windows, which are fewer than
   on macOS (see [testing](testing.md)).
 - Cross-block native selection/accessibility mapping and physical-device
