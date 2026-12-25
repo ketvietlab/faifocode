@@ -982,6 +982,11 @@ void SessionHost::handleProviderQuery(
             readiness_.recheck(QDateTime::currentSecsSinceEpoch());
             for (ProviderAdapter* candidate : std::as_const(providers_))
                 candidate->rediscoverExecutable();
+        } else if (payload.value(QStringLiteral("rediscover")).toBool()) {
+            // The app waits for the user to install a CLI: look for it again, and keep what a
+            // turn reported.
+            for (ProviderAdapter* candidate : std::as_const(providers_))
+                candidate->rediscoverExecutable();
         }
         providerRuntimeStatus(std::move(callback));
         return;

@@ -1,4 +1,5 @@
 #include "agent/AgentWorkspaceView.h"
+#include "agent/AgentInstallGuide.h"
 #include "FaifoAppearance.h"
 #include "FaifoTokens.h"
 #include "agent/AgentMessageFormatter.h"
@@ -337,6 +338,8 @@ void AgentWorkspaceView::focusPrompt() {
         QMetaObject::invokeMethod(view_->rootObject(), "focusPrompt");
     }
 }
+
+QVariantList AgentWorkspaceView::installAgents() const { return install_guide::agents(); }
 
 void AgentWorkspaceView::setAgentAvailable(const bool available) {
     if (agentAvailable_ == available) {

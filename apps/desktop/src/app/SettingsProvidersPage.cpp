@@ -2,7 +2,9 @@
 #include "FaifoBadge.h"
 #include "FaifoButton.h"
 #include "RetiredProviders.h"
+#include "agent/ProviderRuntimeStatus.h"
 #include "agent/ProviderSetupGuide.h"
+#include "app/AgentInstallPanel.h"
 #include "app/ProviderSetupCard.h"
 #include "app/SettingsClaudeAnalytics.h"
 #include "app/SettingsIdleCompaction.h"
@@ -10,6 +12,7 @@
 
 #include <QAbstractButton>
 #include <QClipboard>
+#include <QDesktopServices>
 #include <QGridLayout>
 #include <QGuiApplication>
 #include <QHBoxLayout>
@@ -17,6 +20,7 @@
 #include <QLabel>
 #include <QPointer>
 #include <QTimer>
+#include <QUrl>
 #include <QVBoxLayout>
 
 #include <utility>
@@ -68,7 +72,8 @@ SettingsProvidersPage::SettingsProvidersPage(Fetcher fetcher, QWidget* parent,
         textLabel(tr("Providers"), QStringLiteral("settingsWorkspaceSectionTitle"), this));
     layout->addSpacing(7);
     layout->addWidget(textLabel(tr("Agent CLIs found on this computer, and the Claude Agent SDK "
-                                   "bundled with FaifoCode."),
+                                   "bundled with FaifoCode. You install agents yourself; "
+                                   "FaifoCode never downloads or updates them."),
                                 QStringLiteral("settingsWorkspaceIntro"), this));
     layout->addSpacing(20);
     // The mock's status row: the summary, then Check again beside it.
@@ -115,6 +120,18 @@ QString SettingsProvidersPage::statusText(const QString& status) {
     return tr("Version unknown");
 }
 
+void SettingsProvidersPage::setInstallStatus(ProviderRuntimeStatus* status) {
+    installs_ = status;
+    if (status == nullptr)
+        return;
+    // The status polls while an install is waited for; this page then reads again.
+    connect(status, &ProviderRuntimeStatus::changed, this, [this](const QVariantMap& state) {
+        const QVariantMap cards = state.value(QStringLiteral("installs")).toMap();
+        if (cards != drawn_ && !providers_.isEmpty())
+            refresh();
+    });
+}
+
 void SettingsProvidersPage::refresh(const bool recheck) {
     if (!fetcher_) {
         apply({}, tr("FaifoEngine is not available."));
@@ -150,6 +167,12 @@ void SettingsProvidersPage::apply(const QJsonArray& providers, const QString& er
     int attention = 0;
     int missing = 0;
     const QSet<QString> checked = std::exchange(checking_, {});
+    const QVariantMap cards = ProviderRuntimeStatus::stateFrom(
+                                  providers_, {}, installs_ ? installs_->typed() : QVariantMap{},
+                                  ProviderRuntimeStatus::keptVersions(providers_))
+                                  .value(QStringLiteral("installs"))
+                                  .toMap();
+    drawn_ = installs_ ? installs_->state().value(QStringLiteral("installs")).toMap() : cards;
     for (const QJsonValue& value : std::as_const(providers_)) {
         const QJsonObject provider = value.toObject();
         const QString id = provider.value(QStringLiteral("provider")).toString();
@@ -179,13 +202,19 @@ void SettingsProvidersPage::apply(const QJsonArray& providers, const QString& er
         name->setWordWrap(false);
         heading->addWidget(name);
         const bool guided = !guide.isEmpty();
-        auto* badge = new faifo::Badge(
-            guided ? guide.value(QStringLiteral("badge")).toString() : statusText(status),
-            !guided ? statusTone(status)
-            : guide.value(QStringLiteral("tone")).toString() == QStringLiteral("danger")
-                ? faifo::BadgeTone::Danger
-                : faifo::BadgeTone::Warning,
-            card);
+        const QVariantMap install = cards.value(id).toMap();
+        const QString tone =
+            (install.isEmpty() ? guide : install).value(QStringLiteral("tone")).toString();
+        auto* badge =
+            new faifo::Badge(!install.isEmpty() ? install.value(QStringLiteral("badge")).toString()
+                             : guided           ? guide.value(QStringLiteral("badge")).toString()
+                                                : statusText(status),
+                             install.isEmpty() && !guided        ? statusTone(status)
+                             : tone == QStringLiteral("danger")  ? faifo::BadgeTone::Danger
+                             : tone == QStringLiteral("success") ? faifo::BadgeTone::Success
+                             : tone == QStringLiteral("accent")  ? faifo::BadgeTone::Accent
+                                                                 : faifo::BadgeTone::Warning,
+                             card);
         badge->setObjectName(QStringLiteral("providerRuntimeStatus"));
         badge->setProperty("providerStatus", status);
         badge->setProperty("setupId", guide.value(QStringLiteral("id")));
@@ -215,6 +244,51 @@ void SettingsProvidersPage::apply(const QJsonArray& providers, const QString& er
             heading->addWidget(copy);
         }
         column->addLayout(heading);
+        if (!install.isEmpty()) {
+            auto* panel = new AgentInstallPanel(install, card);
+            connect(panel, &AgentInstallPanel::typeRequested, this,
+                    [this](const QString& provider, const QString& command) {
+                        if (installs_)
+                            installs_->noteTyped(provider, command);
+                        emit typeInTerminalRequested(command);
+                    });
+            connect(panel, &AgentInstallPanel::checkRequested, this,
+                    [this, panel](const QString& provider) {
+                        checking_.insert(provider);
+                        panel->setChecking(true);
+                        if (installs_)
+                            installs_->checkInstall(provider);
+                        refresh(true);
+                    });
+            connect(panel, &AgentInstallPanel::dismissRequested, this,
+                    [this](const QString& provider) {
+                        if (installs_)
+                            installs_->dismissInstall(provider);
+                        refresh();
+                    });
+            connect(panel, &AgentInstallPanel::linkRequested, this,
+                    &SettingsProvidersPage::linkRequested);
+            // Setting up a provider that is not installed is optional: its card opens on
+            // request, unless the user is already part way through it.
+            const QString phase = install.value(QStringLiteral("phase")).toString();
+            if (status == QStringLiteral("missing") && !checked.contains(id) &&
+                (phase == QStringLiteral("install") || phase == QStringLiteral("node"))) {
+                panel->setVisible(false);
+                auto* show = new faifo::Button(tr("Set up"), faifo::ButtonVariant::Ghost, card);
+                show->setControlSize(faifo::ControlSize::Small);
+                show->setObjectName(QStringLiteral("providerRuntimeShowSetup"));
+                show->setAccessibleName(
+                    tr("Set up %1").arg(install.value(QStringLiteral("name")).toString()));
+                connect(show, &QAbstractButton::clicked, card, [panel, show] {
+                    panel->setVisible(true);
+                    show->setVisible(false);
+                });
+                heading->addWidget(show);
+            }
+            column->addWidget(panel);
+            listLayout_->addWidget(card);
+            continue;
+        }
         if (guided) {
             // The guide's facts, then the guide itself, as the mock's provider section.
             auto* facts = new QGridLayout;

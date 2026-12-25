@@ -66,6 +66,47 @@ Item {
     // turn shows it at the end of that turn, and the model button carries the warning.
     readonly property bool providerSetupShown: !!providerSetup && providerSetup.composer === true && !hiddenSetups[selectedProvider]
     property var hiddenSetups: ({})
+    // The self-install card (install_guide): the selected agent's, the one picked in the
+    // chooser, or the chooser itself when the machine has none of them yet.
+    property bool choosingAgent: false
+    property string pickedAgent: ""
+    onSelectedProviderChanged: {
+        choosingAgent = false
+        pickedAgent = ""
+    }
+    readonly property var installs: (agentHost.providerRuntime || {}).installs || {}
+    readonly property string installProvider: pickedAgent || selectedProvider
+    readonly property bool noAgentInstalled: {
+        const listed = Object.keys((agentHost.providerRuntime || {}).providers || {})
+            .filter(provider => provider !== "cursor")
+        return listed.length > 0 && listed.every(provider => {
+            const card = installs[provider]
+            return !!card && (card.phase === "install" || card.phase === "node")
+        })
+    }
+    // Picked in the chooser counts as past it.
+    readonly property var installCard: choosingAgent || (noAgentInstalled && !pickedAgent)
+        ? {phase: "none"} : installs[installProvider] || null
+    readonly property bool installShown: !!installCard
+        && (installCard.phase === "none"
+            || (!hiddenSetups[installProvider]
+                && (!(agentHost.providerRuntime.setups || {})[installProvider]
+                    || (agentHost.providerRuntime.setups || {})[installProvider].composer === true)))
+    function chooseAgent() {
+        choosingAgent = true
+        pickedAgent = ""
+    }
+    function setUpAgent(provider) {
+        choosingAgent = false
+        if (!(agentHost.providerRuntime.setups || {})[provider]) {
+            openModelPicker()
+            return
+        }
+        const hidden = Object.assign({}, hiddenSetups)
+        delete hidden[provider]
+        hiddenSetups = hidden
+        pickedAgent = provider
+    }
     // A held message: the provider it waits for, the conversation's draft scope and the text
     // sent. Switching conversation or editing the draft lets it go; switching provider keeps
     // the draft unsent.
@@ -86,6 +127,18 @@ Item {
         const hidden = Object.assign({}, hiddenSetups)
         delete hidden[selectedProvider]
         hiddenSetups = hidden
+    }
+    function hideInstallCard() {
+        if (installCard && installCard.phase === "none") {
+            choosingAgent = false
+        } else if (installCard && installCard.phase === "ready") {
+            agentHost.dismissInstall(installProvider)
+            return
+        }
+        const hidden = Object.assign({}, hiddenSetups)
+        hidden[installProvider] = true
+        hiddenSetups = hidden
+        pickedAgent = ""
     }
     // The daemon answered and listed the provider without a guide: not a stopped daemon and
     // not a guide that merely stopped blocking.
@@ -684,10 +737,21 @@ Item {
         title: setup ? setup.title : ""
         Loader {
             Layout.fillWidth: true
-            active: !!setupGuideDialog.setup
+            active: !!setupGuideDialog.setup && !setupGuideDialog.setup.install
+            visible: active
             sourceComponent: AgentProviderSetupCard {
                 shell: root
                 setup: setupGuideDialog.setup
+                inDialog: true
+            }
+        }
+        Loader {
+            Layout.fillWidth: true
+            active: !!setupGuideDialog.setup && !!setupGuideDialog.setup.install
+            visible: active
+            sourceComponent: AgentInstallCard {
+                shell: root
+                install: setupGuideDialog.setup && setupGuideDialog.setup.install || ({})
                 inDialog: true
             }
         }
@@ -1925,7 +1989,7 @@ Item {
 
                 Loader {
                     objectName: "composerProviderSetup"
-                    active: root.providerSetupShown && !agentHost.transcriptOnly
+                    active: root.providerSetupShown && !root.installShown && !agentHost.transcriptOnly
                     visible: active
                     Layout.alignment: Qt.AlignHCenter
                     Layout.preferredWidth: Math.min(parent.width - FaifoTheme.px(40, FaifoTheme.zoom), root.conversationColumnWidth)
@@ -1941,6 +2005,24 @@ Item {
                             root.hiddenSetups = hidden
                             workspaceToast.show("Setup steps hidden. Open them again from the model button below, or Settings › Providers.")
                         }
+                    }
+                }
+
+                Loader {
+                    objectName: "composerAgentInstall"
+                    active: root.installShown && !agentHost.transcriptOnly
+                    visible: active
+                    Layout.alignment: Qt.AlignHCenter
+                    Layout.preferredWidth: Math.min(parent.width - FaifoTheme.px(40, FaifoTheme.zoom), root.conversationColumnWidth)
+                    Layout.preferredHeight: active && item ? item.height : 0
+                    Layout.bottomMargin: active ? FaifoTheme.px(8, FaifoTheme.zoom) : 0
+                    sourceComponent: AgentInstallCard {
+                        shell: root
+                        install: root.installCard || ({})
+                        // The composer and the row under it stay whole on a short window.
+                        maximumHeight: Math.max(FaifoTheme.px(200, FaifoTheme.zoom),
+                                                root.height - FaifoTheme.px(280, FaifoTheme.zoom))
+                        onHideRequested: root.hideInstallCard()
                     }
                 }
 

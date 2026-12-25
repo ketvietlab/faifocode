@@ -419,6 +419,10 @@ add_library(faifocode_desktop_shell STATIC
     src/runners/RunnersRequester.h
     src/runners/SettingsRunnersPage.cpp
     src/runners/SettingsRunnersPage.h
+    src/app/AgentInstallPanel.cpp
+    src/app/AgentInstallPanel.h
+    src/app/CommandBlock.cpp
+    src/app/CommandBlock.h
     src/app/ProviderSetupCard.cpp
     src/app/ProviderSetupCard.h
     src/app/SettingsProvidersPage.cpp
