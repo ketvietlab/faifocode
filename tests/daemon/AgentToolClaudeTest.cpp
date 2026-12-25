@@ -120,6 +120,58 @@ class AgentToolClaudeTest final : public QObject {
         adapter.stop();
     }
 
+    // The lease keeps a copy from being removed, so nothing may keep it once nothing runs.
+    void aStoppedOrCrashedSidecarGivesItsCopyBack() {
+        auto manager = make(makePair(*server_, "2.0.0", "0.3.0"));
+        QVERIFY(manager->install(claude).ok());
+        QTRY_COMPARE_WITH_TIMEOUT(manager->status(claude).state, QStringLiteral("ready"), 20000);
+        const QString copy = manager->status(claude).directory;
+        const auto ignore = [](const QJsonObject&, const QString&) {};
+
+        // Stopped while the copy is still being checked.
+        ClaudeAdapter stopped(recordingSidecar());
+        stopped.setDownloads(manager.get());
+        stopped.call(QStringLiteral("model/list"), {}, ignore);
+        stopped.stop();
+        QTest::qWait(1000);
+        QVERIFY(!manager->store().inUse(copy));
+
+        // Destroyed while the copy is still being checked.
+        auto destroyed = std::make_unique<ClaudeAdapter>(recordingSidecar());
+        destroyed->setDownloads(manager.get());
+        destroyed->call(QStringLiteral("model/list"), {}, ignore);
+        destroyed.reset();
+        QTest::qWait(1000);
+        QVERIFY(!manager->store().inUse(copy));
+
+        // The sidecar exits by itself.
+        const QString exits = directory_->filePath(QStringLiteral("package/exits.sh"));
+        QVERIFY(write(exits, "#!/bin/sh\nexit 1\n", true));
+        ClaudeAdapter crashed(exits);
+        crashed.setDownloads(manager.get());
+        bool failed = false;
+        crashed.call(QStringLiteral("model/list"), {},
+                     [&](const QJsonObject&, const QString& error) { failed = !error.isEmpty(); });
+        QTRY_VERIFY_WITH_TIMEOUT(failed, 20000);
+        QTRY_VERIFY(!manager->store().inUse(copy));
+    }
+
+    void aDownloadedPairNeedsANewEnoughNode() {
+        auto manager = make(makePair(*server_, "2.0.0", "0.3.0"));
+        QVERIFY(manager->install(claude).ok());
+        QTRY_COMPARE_WITH_TIMEOUT(manager->status(claude).state, QStringLiteral("ready"), 20000);
+        const QString node = directory_->filePath(QStringLiteral("old-node"));
+        QVERIFY(write(node, "#!/bin/sh\necho v20.11.0\n", true));
+        const QByteArray before = qgetenv("FAIFOCODE_CLAUDE_NODE");
+        qputenv("FAIFOCODE_CLAUDE_NODE", node.toUtf8());
+        const auto restore = qScopeGuard([before] { qputenv("FAIFOCODE_CLAUDE_NODE", before); });
+        ClaudeAdapter adapter(recordingSidecar());
+        adapter.setDownloads(manager.get());
+        const auto runtime = adapter.runtime();
+        QCOMPARE(runtime.status, compat::SupportStatus::Missing);
+        QVERIFY2(runtime.message.contains(QStringLiteral("v20.11.0")), qPrintable(runtime.message));
+    }
+
     void thePackagesOwnPairRunsUntilOneIsDownloaded() {
         auto manager = make(makePair(*server_, "2.0.0", "0.3.0"));
         const QString sidecar = recordingSidecar();

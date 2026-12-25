@@ -11,6 +11,12 @@
 #include <QSslSocket>
 #include <QtTest>
 
+#if !defined(Q_OS_WIN)
+#include <sys/resource.h>
+
+#include <csignal>
+#endif
+
 using namespace faifocode::daemon::downloads;
 using namespace agent_tool_fixtures;
 
@@ -497,6 +503,104 @@ class AgentToolDownloadTest final : public QObject {
         QTRY_COMPARE_WITH_TIMEOUT(state(*manager), QStringLiteral("ready"), 20000);
     }
 
+    // A held switch is resumed by one owner: the copy already in place is the one switched to.
+    void aSwitchHeldForAnUpdateInstallsOnce() {
+        const Pair old = makePair(*server_, "2.0.0", "0.3.0");
+        const Pair next = makePair(*server_, "2.1.0", "0.3.1");
+        {
+            auto manager = make(options(listJson(old)));
+            installAndWait(*manager);
+        }
+        auto hold = options(listJson(next, {old}));
+        const QString copies = hold.root + "/claude/";
+        const QString copy = "0.3.1-" + Host::current().platform();
+        bool released = false;
+        bool held = false;
+        hold.held = [&] {
+            const bool now = !released && QFileInfo::exists(copies + copy);
+            held = held || now;
+            return now;
+        };
+        auto manager = make(std::move(hold));
+        QTRY_VERIFY_WITH_TIMEOUT(held, 20000);
+        QTest::qWait(100);
+        QCOMPARE(manager->status(claude).version, "2.0.0");
+        released = true;
+        QTRY_COMPARE_WITH_TIMEOUT(manager->status(claude).version, QStringLiteral("2.1.0"), 20000);
+        QTest::qWait(100);
+        QCOMPARE(manager->store().state(claude).current.directory, "claude/" + copy);
+        QCOMPARE(QDir(copies).entryList(QDir::Dirs | QDir::NoDotAndDotDot).size(), 2);
+    }
+
+    // The worker that unpacks still writes: the lock stays with it and its copy goes too.
+    void removingWhileACopyUnpacksLeavesNothing() {
+        const Pair pair = makePair(*server_, "2.0.0", "0.3.0");
+        auto manager = make(options(listJson(pair)));
+        Outcome removed{Failure::Io, {}};
+        bool asked = false;
+        bool lockedAfter = false;
+        connect(manager.get(), &ToolManager::changed, this, [&] {
+            if (asked || state(*manager) != QStringLiteral("installing"))
+                return;
+            asked = true;
+            // Queued ahead of the worker's answer, after the worker started.
+            QTimer::singleShot(0, this, [&] {
+                removed = manager->remove(claude, false);
+                lockedAfter = !manager->store().tryLock(claude);
+            });
+        });
+        QVERIFY(manager->install(claude).ok());
+        QTRY_VERIFY_WITH_TIMEOUT(removed.ok(), 20000);
+        QVERIFY(lockedAfter);
+        QTRY_VERIFY_WITH_TIMEOUT(manager->store().tryLock(claude), 20000);
+        QVERIFY(QDir(manager->store().root() + "/claude")
+                    .entryList(QDir::Dirs | QDir::NoDotAndDotDot)
+                    .isEmpty());
+        QCOMPARE(state(*manager), "not_installed");
+    }
+
+    // The engine restarts an idle sidecar when the mark changes.
+    void aSwitchBetweenReadyCopiesChangesTheMark() {
+        const Pair old = makePair(*server_, "2.0.0", "0.3.0");
+        const Pair next = makePair(*server_, "2.1.0", "0.3.1");
+        {
+            auto manager = make(options(listJson(old)));
+            installAndWait(*manager);
+        }
+        auto manager = make(options(listJson(next, {old})));
+        QCOMPARE(state(*manager), "ready");
+        const QString before = manager->status(claude).mark();
+        QTRY_COMPARE_WITH_TIMEOUT(manager->status(claude).version, QStringLiteral("2.1.0"), 20000);
+        QCOMPARE(state(*manager), "ready");
+        const QString updated = manager->status(claude).mark();
+        QVERIFY(updated != before);
+        QVERIFY(manager->rollback(claude).ok());
+        QCOMPARE(state(*manager), "ready");
+        QCOMPARE(manager->status(claude).mark(), before);
+    }
+
+#if !defined(Q_OS_WIN)
+    // A full disk, stood in for by a file size limit: the write fails part way.
+    void aDownloadThatCannotBeWrittenLeavesNoPartialFile() {
+        server_->files.insert("/big", QByteArray(1 << 20, 'x'));
+        const QString part = directory_->filePath(QStringLiteral("big.part"));
+        ToolFetch fetch;
+        QSignalSpy finished(&fetch, &ToolFetch::finished);
+        const auto previous = std::signal(SIGXFSZ, SIG_IGN);
+        rlimit limit{};
+        QCOMPARE(getrlimit(RLIMIT_FSIZE, &limit), 0);
+        const rlimit small{4096, limit.rlim_max};
+        QCOMPARE(setrlimit(RLIMIT_FSIZE, &small), 0);
+        fetch.start(QUrl(server_->url("/big")), part, 1 << 20);
+        const bool answered = QTest::qWaitFor([&] { return !finished.isEmpty(); }, 20000);
+        setrlimit(RLIMIT_FSIZE, &limit);
+        std::signal(SIGXFSZ, previous);
+        QVERIFY(answered);
+        QVERIFY(!finished.first().first().value<Outcome>().ok());
+        QVERIFY(!QFileInfo::exists(part));
+    }
+#endif
+
     void theProxyOfTheEnvironmentIsUsedAndNamed() {
         qputenv("HTTPS_PROXY", "http://proxy.invalid:3128");
         qputenv("NO_PROXY", ".internal.example");
@@ -595,7 +699,6 @@ class AgentToolDownloadTest final : public QObject {
             qFatal("the shipped list does not parse: %s", qPrintable(error));
         return list;
     }
-
 };
 
 } // namespace

@@ -21,7 +21,8 @@ struct ToolManager::Job final {
     qint64 done{0}; // bytes of the parts already fetched
     qint64 total{0};
     int reportedPercent{-1};
-    bool working{false}; // a worker thread runs
+    bool working{false};  // a worker thread runs
+    bool unpacked{false}; // the copy is in place; only the switch is left
     std::shared_ptr<std::atomic_bool> cancelled{std::make_shared<std::atomic_bool>(false)};
 };
 

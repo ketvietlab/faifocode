@@ -473,7 +473,7 @@ resume and fork, including a conversation created with the current pair and cont
 older one (the older one may not read it), against a local stand-in for the API, so it needs no
 account and uses no quota. The current pair has to pass it too. Until a pair has, it is not
 listed. It passes on macOS arm64 with 0.3.354 as the current pair and 0.3.322 as the older one,
-under Node 26.13.1; it has not been run on Linux or Windows.
+under Node 26.13.1, and on Linux x64 and Windows x64 with the downloaded 0.3.354 pair.
 
 With no listed pair installed, as on the first download or after skipping several releases,
 Claude turns wait as above and then fail with the reason, and an update taken offline leaves
@@ -503,7 +503,7 @@ reuses its rule for waiting on idle providers.
 |---|---|
 | Network lost during download | Keep the partial file, offer retry, resume |
 | Digest or size mismatch | Delete, report, do not retry by itself |
-| Disk full | Check before download; on failure remove staging; current version untouched |
+| Disk full | Check before download; a file that cannot be written is removed; current version untouched |
 | Two processes installing | Per-agent lock; the second waits or reports "in progress" |
 | Quit during download or switch | Staging is ignored and cleaned; `state.json` names the old or the new version, never a partial one |
 | App updated, a listed older Claude pair is installed | Turns run on it while the new pair downloads, or while offline |

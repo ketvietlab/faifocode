@@ -165,8 +165,10 @@ void ToolFetch::readData() {
     }
     if (file_.write(data) != data.size() || !file_.flush()) {
         const bool full = QStorageInfo(QFileInfo(file_).absolutePath()).bytesAvailable() < 1 << 20;
+        const QString reason = file_.errorString();
+        file_.remove();
         finish(full ? Failure::DiskSpace : Failure::Io,
-               QStringLiteral("cannot write the download: %1").arg(file_.errorString()));
+               QStringLiteral("cannot write the download: %1").arg(reason));
         return;
     }
     emit progressed(file_.size());

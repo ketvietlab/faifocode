@@ -10,6 +10,7 @@
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QJsonValue>
+#include <QPointer>
 
 #include <functional>
 
@@ -108,6 +109,8 @@ class ClaudeAdapter final : public ProviderAdapter {
     ClaudePair pair_;
     // Raised by stop(), so a start still waiting for its copy does not go on.
     quint64 startGeneration_{0};
+    // Turns waiting for the check of the copy's files, not yet in pending_.
+    int checking_{0};
     QProcess* process_{nullptr};
     // What the process was started from, as configureProcess() set it.
     QString launchedSidecar_;

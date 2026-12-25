@@ -6,6 +6,7 @@
 #include <QProcessEnvironment>
 
 #include <functional>
+#include <memory>
 
 namespace faifocode::daemon {
 
@@ -35,11 +36,17 @@ class ClaudePair final {
     // What the sidecar is started with.
     [[nodiscard]] QProcessEnvironment environment(QProcessEnvironment base) const;
     // Gives up the lease once nothing runs from the copy.
-    void release() { use_ = {}; }
+    // Also drops a prepare() still waiting: its `done` is never called.
+    void release() {
+        ++*request_;
+        use_ = {};
+    }
 
   private:
     QPointer<downloads::ToolManager> manager_;
     downloads::CopyUse use_;
+    // Counts the requests; shared so that a late answer can tell the pair is gone.
+    std::shared_ptr<quint64> request_{std::make_shared<quint64>(0)};
 };
 
 } // namespace faifocode::daemon

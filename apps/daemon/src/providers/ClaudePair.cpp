@@ -14,14 +14,18 @@ downloads::ToolStatus ClaudePair::status() const {
 }
 
 void ClaudePair::prepare(const bool bundled, std::function<void(const QString&)> done) {
-    use_ = {};
+    release();
     if (!enabled()) {
         done({});
         return;
     }
     manager_->acquire(
         claude,
-        [this, bundled, done = std::move(done)](const downloads::CopyUse& use) {
+        [this, bundled, done = std::move(done), alive = std::weak_ptr<quint64>(request_),
+         request = *request_](const downloads::CopyUse& use) {
+            const auto current = alive.lock();
+            if (!current || *current != request)
+                return; // Stopped since: dropping `use` gives its lease back.
             if (use.outcome.ok())
                 use_ = use;
             done(use.outcome.ok() || bundled ? QString() : use.outcome.message);

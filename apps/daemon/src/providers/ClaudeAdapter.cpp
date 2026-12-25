@@ -167,6 +167,7 @@ ClaudeAdapter::ClaudeAdapter(const QString& executable, QObject* parent)
         }
         starting_ = false;
         setReady(false);
+        pair_.release();
         noteUnexpectedStop();
         const QString reason =
             QStringLiteral("Unable to start the Claude sidecar: %1").arg(process_->errorString());
@@ -178,6 +179,7 @@ ClaudeAdapter::ClaudeAdapter(const QString& executable, QObject* parent)
                 consumeStdout();
                 starting_ = false;
                 setReady(false);
+                pair_.release(); // Nothing runs from the copy any more.
                 if (stopping_) {
                     stopping_ = false;
                     failPending(QStringLiteral("The Claude sidecar was stopped."));
@@ -228,11 +230,12 @@ compat::Runtime ClaudeAdapter::runtime() const {
     const bool downloaded = !status.version.isEmpty();
     if (!downloaded && hasBundledPair(executable_.path()))
         return compat::bundledClaude(executable_.path());
-    if (downloaded && !entry.isEmpty() &&
-        !findNode(QCoreApplication::applicationDirPath()).isEmpty())
+    const QString requirement = downloadRequirement();
+    if (downloaded && !entry.isEmpty() && requirement.isEmpty())
         return compat::downloadedClaude(entry, pair_.selectedDirectory());
     compat::Runtime missing = compat::bundledClaude(QString());
-    missing.message = !status.message.isEmpty()
+    missing.message = downloaded && !requirement.isEmpty() ? requirement
+                      : !status.message.isEmpty()
                           ? status.message
                           : QStringLiteral("Claude is not downloaded on this machine yet.");
     return missing;
@@ -321,9 +324,14 @@ void ClaudeAdapter::call(const QString& method, const QJsonObject& params, Callb
         sendCall(method, params, std::move(delivered), std::move(beforeDispatch));
         return;
     }
-    pair_.checkBeforeTurn([this, method, params, delivered = std::move(delivered),
+    ++checking_;
+    pair_.checkBeforeTurn([this, self = QPointer<ClaudeAdapter>(this), method, params,
+                           delivered = std::move(delivered),
                            beforeDispatch = std::move(beforeDispatch),
                            generation = startGeneration_](const QString& error) {
+        if (!self)
+            return;
+        --checking_;
         if (!error.isEmpty())
             delivered({}, error);
         else if (generation != startGeneration_ || !ready_)
@@ -436,7 +444,7 @@ QString ClaudeAdapter::runningSidecar() const {
 bool ClaudeAdapter::restartForUpdatedSidecar() {
     const QString running = runningSidecar();
     if (running.isEmpty() || !ready_ || starting_ || !pending_.isEmpty() || !queued_.isEmpty() ||
-        (running == QFileInfo(executable()).absoluteFilePath() && !pair_.stale()))
+        checking_ > 0 || (running == QFileInfo(executable()).absoluteFilePath() && !pair_.stale()))
         return false;
     // A planned stop, as Codex's after its CLI updated: no crash backoff and no stopped(), which
     // sessions read as a crash. The next call starts the current copy, and reloaded() lets idle

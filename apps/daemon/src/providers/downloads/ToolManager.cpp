@@ -132,6 +132,7 @@ ToolStatus ToolManager::status(const QString& agent) const {
     status.consented = state.consented;
     const Selected selected = select(agent, state);
     status.version = selected.copy.version;
+    status.directory = selected.copy.directory;
     for (const Copy& copy : {state.previous, state.current}) {
         if (copy.isValid() && copy.directory != selected.copy.directory &&
             layoutFor(agent, copy).isValid())
@@ -241,10 +242,13 @@ Outcome ToolManager::rollback(const QString& agent) {
 Outcome ToolManager::remove(const QString& agent, const bool previousOnly) {
     if (!options_.list.agents.contains(agent))
         return {Failure::NotEnabled, QStringLiteral("unknown agent")};
-    if (!previousOnly && jobs_.contains(agent))
+    const auto job = jobs_.value(agent);
+    if (!previousOnly && job)
         end(agent, {Failure::NoConsent, QStringLiteral("%1 was removed").arg(agent)});
-    const auto lock = store_.tryLock(agent);
-    if (!lock)
+    // A worker still unpacking keeps the job's lock until it is done; that lock covers this.
+    const bool locked = !previousOnly && job && job->working && job->lock;
+    const auto lock = locked ? nullptr : store_.tryLock(agent);
+    if (!locked && !lock)
         return {Failure::Io, QStringLiteral("a download of %1 is running").arg(agent)};
     QString error;
     if (!store_.remove(agent, previousOnly, &error))
@@ -277,7 +281,7 @@ void ToolManager::begin(const QString& agent) {
 
 void ToolManager::advance(const QString& agent) {
     const auto job = jobs_.value(agent);
-    if (!job || job->fetch || job->working)
+    if (!job || job->fetch || job->working || job->unpacked)
         return;
     if (options_.held && options_.held()) {
         job->phase = QStringLiteral("waiting_for_update");
@@ -366,9 +370,10 @@ void ToolManager::fetchPart(const QString& agent) {
     });
     connect(
         job->fetch.get(), &ToolFetch::finished, this,
-        [this, agent, path, size = package.size](const Outcome& outcome) {
+        [this, agent, path, size = package.size, fetch = job->fetch.get()](const Outcome& outcome) {
             const auto running = jobs_.value(agent);
-            if (!running)
+            // Queued: the hold or a removal may have released this fetch since.
+            if (!running || running->fetch.get() != fetch)
                 return;
             running->fetch.release()->deleteLater();
             if (!outcome.ok()) {
@@ -413,12 +418,18 @@ void ToolManager::installFetched(const QString& agent) {
         const Outcome outcome = watcher->result();
         watcher->deleteLater();
         job->working = false;
-        if (jobs_.value(agent) != job)
+        if (jobs_.value(agent) != job) {
+            // Removed while the worker ran: what it installed goes too, then the lock.
+            if (outcome.ok())
+                QDir(QDir(store_.root()).filePath(job->destination)).removeRecursively();
+            job->lock.reset();
             return;
+        }
         if (!outcome.ok()) {
             end(agent, outcome);
             return;
         }
+        job->unpacked = true;
         commit(agent);
     });
     watcher->setFuture(QtConcurrent::run(
@@ -430,11 +441,8 @@ void ToolManager::commit(const QString& agent) {
     const auto job = jobs_.value(agent);
     if (options_.held && options_.held()) {
         job->phase = QStringLiteral("waiting_for_update");
-        QTimer::singleShot(options_.pollMs, this, [this, agent, job] {
-            if (jobs_.value(agent) == job)
-                commit(agent);
-        });
-        return;
+        emit changed(agent);
+        return; // checkHold() resumes.
     }
     AgentState state = store_.state(agent);
     // A damaged copy installed again is not the previous version.
@@ -487,7 +495,8 @@ void ToolManager::end(const QString& agent, const Outcome& outcome) {
             retries_.insert(agent, retry);
         }
     }
-    job->lock.reset();
+    if (!job->working)
+        job->lock.reset();
     emit changed(agent);
     resolveWaiters(agent, outcome);
 }
@@ -504,8 +513,12 @@ void ToolManager::checkHold() {
             emit changed(agent);
         } else if (!held && !job->fetch && !job->working &&
                    job->phase == QStringLiteral("waiting_for_update")) {
-            job->phase = QStringLiteral("downloading");
-            advance(agent);
+            if (job->unpacked) {
+                commit(agent);
+            } else {
+                job->phase = QStringLiteral("downloading");
+                advance(agent);
+            }
         }
     }
 }

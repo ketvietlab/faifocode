@@ -391,10 +391,10 @@ void DaemonService::followDownloadedClaude() {
             [this, restartWhenIdle, last = QString()](const QString& agent) mutable {
                 if (agent != QStringLiteral("claude"))
                     return;
-                const QString state = tools_->status(agent).state;
-                if (state == last)
+                const QString mark = tools_->status(agent).mark();
+                if (mark == last)
                     return; // Progress only.
-                last = state;
+                last = mark;
                 host_->forgetProviderFailure(agent);
                 restartWhenIdle();
             });

@@ -809,7 +809,8 @@ if(FAIFOCODE_SIDECAR_TEST_NODE)
         "${FAIFOCODE_SIDECAR_DAEMON_TESTS}/session-delete.test.mjs"
         "${FAIFOCODE_SIDECAR_TESTS}/session-usage.test.mjs"
         "${FAIFOCODE_SIDECAR_TESTS}/managed-transport.test.mjs"
-        "${FAIFOCODE_SIDECAR_TESTS}/background-sdk-offline.test.mjs")
+        "${FAIFOCODE_SIDECAR_TESTS}/background-sdk-offline.test.mjs"
+        "${FAIFOCODE_SIDECAR_TESTS}/downloaded-pair.test.mjs")
     # These hang or fail on Windows under `node --test` (they spawn POSIX helpers and assume
     # POSIX paths and shells), so there they form a separate, disabled test.
     set(FAIFOCODE_SIDECAR_POSIX_FILES
@@ -824,7 +825,6 @@ if(FAIFOCODE_SIDECAR_TEST_NODE)
         "${FAIFOCODE_SIDECAR_TESTS}/background-tasks.test.mjs"
         "${FAIFOCODE_SIDECAR_TESTS}/managed-background.test.mjs"
         "${FAIFOCODE_SIDECAR_TESTS}/model-catalog.test.mjs"
-        "${FAIFOCODE_SIDECAR_TESTS}/downloaded-pair.test.mjs"
         "${FAIFOCODE_SIDECAR_DAEMON_TESTS}/browser.test.mjs"
         "${FAIFOCODE_SIDECAR_DAEMON_TESTS}/review-guard.test.mjs"
         "${FAIFOCODE_SIDECAR_DAEMON_TESTS}/review-profile.test.mjs")

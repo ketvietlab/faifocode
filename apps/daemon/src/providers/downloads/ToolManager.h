@@ -32,7 +32,8 @@ struct ToolStatus final {
     QString state;
     bool enabled{false};
     bool consented{false};
-    QString version; // the copy turns run on, empty when there is none
+    QString version;   // the copy turns run on, empty when there is none
+    QString directory; // that copy's folder in the store; not sent to clients
     QString listedVersion;
     QString previousVersion; // offered by rollback, empty when none is supported
     // A newer listed version is downloading behind the copy in use.
@@ -45,6 +46,8 @@ struct ToolStatus final {
     QString vendor;
     QString termsUrl;
     [[nodiscard]] QJsonObject toJson() const;
+    // Differs when the state or the copy to run differs, not while a download only progresses.
+    [[nodiscard]] QString mark() const { return state + u'|' + directory; }
 };
 
 // Installs, switches and hands out the downloaded agent tools
