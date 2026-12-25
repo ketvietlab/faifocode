@@ -642,6 +642,8 @@ find_package(ZLIB QUIET)
 if(ZLIB_FOUND)
     target_link_libraries(faifocode_agent_tool_download_tests PRIVATE ZLIB::ZLIB)
 else()
+    # As the downloader itself does; imported targets are visible only where they are found.
+    find_package(Qt6 REQUIRED COMPONENTS ZlibPrivate)
     target_link_libraries(faifocode_agent_tool_download_tests PRIVATE Qt6::ZlibPrivate)
 endif()
 target_compile_definitions(faifocode_agent_tool_download_tests PRIVATE
