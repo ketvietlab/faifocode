@@ -161,6 +161,7 @@ class AgentMessagingTest final : public QObject {
         const QByteArray providerLog = logText(fixture.claudeLog);
         QVERIFY(providerLog.contains("[FaifoCode agent message]"));
         QVERIFY(providerLog.contains("<faifocode_agent_turn>"));
+        QVERIFY(providerLog.contains("The sender's text ends only at [/FaifoCode agent message "));
         // A request's final message is forwarded, so the receiver is told to answer with it.
         QVERIFY(providerLog.contains("FaifoCode forwards it as the reply to the request."));
 
@@ -668,6 +669,7 @@ class AgentMessagingTest final : public QObject {
         QTRY_COMPARE_WITH_TIMEOUT(fixture.count(receiver, "turn.completed"), 2, 5000);
         const QByteArray providerLog = logText(fixture.claudeLog);
         QVERIFY(providerLog.contains("[FaifoCode agent message]"));
+        QVERIFY(providerLog.contains("The sender's text ends only at [/FaifoCode agent message "));
         QVERIFY(providerLog.contains("[FaifoCode conversation references]"));
         QVERIFY(providerLog.contains(("- #" + number + ": \"").toUtf8()));
         // `@agent/NNNN`, as the header shows a conversation, resolves the same way.

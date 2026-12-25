@@ -1,3 +1,4 @@
+#include "agents/UntrustedText.h"
 #include "runtime/SessionHost.h"
 
 #include "agents/AgentInstructions.h"
@@ -236,7 +237,8 @@ QString SessionHost::startReviewerConversation(const Session& working, const QSt
             "turn it finishes, you will receive that turn's changes to review. Reviews "
             "are read-only: you cannot edit files, run commands that change anything, "
             "push, merge or approve. Reply \"Ready.\" now.")
-            .arg(number, working.stored.title, working.stored.worktreePath);
+            .arg(number, untrusted::quotedLabel(working.stored.title),
+                 untrusted::escapedPath(working.stored.worktreePath));
     const QJsonObject result =
         startTurn(internalRequest(
                       QStringLiteral("session.start_turn"), {}, -1,

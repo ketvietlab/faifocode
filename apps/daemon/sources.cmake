@@ -259,6 +259,8 @@ set(FAIFOCODE_DAEMON_CORE_SOURCES
     src/agents/ReviewerPolicy.h
     src/agents/AgentBroker.h
     src/agents/AgentInstructions.cpp
+    src/agents/UntrustedText.cpp
+    src/agents/UntrustedText.h
     src/agents/AgentInstructions.h
     src/agents/AgentMcpServer.cpp
     src/agents/AgentSchedule.cpp
