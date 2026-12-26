@@ -488,6 +488,10 @@ class TeamHostPort : public places::Host {
 };
 
 // A new task as the leader or the user writes it.
+namespace sdd {
+struct Validation;
+}
+
 struct TaskDraft final {
     QString title;
     QString description;
@@ -695,6 +699,11 @@ class TeamCoordinator : public QObject {
     // session id of the member that acts; the daemon refuses what its role may not do.
     TeamResult createTask(qint64 teamId, const TaskDraft& draft, const QString& actor,
                           QString* taskId = nullptr);
+    TeamResult handoffSdd(const Team& snapshot, const QString& actor,
+                          const sdd::Validation& validation);
+    [[nodiscard]] static QString sddTaskRevision(const Team& team, const Task& task);
+    [[nodiscard]] static QString sddTaskContext(const Team& team, const Task& task);
+    [[nodiscard]] static bool sddAssignmentMatches(const Team& team, const Task& task);
     // title, description, lane, depends_on (leader, user); pull_request and note (owner,
     // leader, user); met: [{index, met}] (owner, user).
     // Records a route only: no completion, reviewer verdict, merge or permission approval.
@@ -1016,6 +1025,8 @@ class TeamCoordinator : public QObject {
     std::optional<TeamError> changeRepository(Team& team, const QJsonObject& changes,
                                               const QString& actor, QList<Update>& updates);
     // The repository a new task names, checked; empty values for the team's own.
+    TeamResult createTaskWithSddLink(qint64 teamId, const TaskDraft& draft, const QString& actor,
+                                     QString* taskId, const QString& deliverable, QJsonObject link);
     std::optional<TeamError> taskRepository(const Team& team, const TaskDraft& draft,
                                             Task& task) const;
     // T-93 (ADR 0123 §9), in TeamCoordinatorBranchNames.cpp: names the branch of a task not

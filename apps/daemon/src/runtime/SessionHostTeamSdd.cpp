@@ -16,6 +16,20 @@ QJsonObject refused(const QString& code, const QString& message) {
     return {{"ok", false}, {"error_code", code}, {"error_message", message}};
 }
 
+QStringList changedPaths(const QJsonObject& before, const QJsonObject& after) {
+    QStringList changed;
+    for (const auto& path : before.keys() + after.keys())
+        if (before.value(path) != after.value(path) && !changed.contains(path))
+            changed.append(path);
+    changed.sort();
+    if (changed.size() > 8) {
+        const auto more = changed.size() - 8;
+        changed = changed.first(8);
+        changed.append(QStringLiteral("and %1 more paths").arg(more));
+    }
+    return changed;
+}
+
 QJsonObject ownerValidation(const QJsonObject& status) {
     QJsonObject result = status;
     QJsonArray diagnostics;
@@ -47,6 +61,10 @@ void SessionHost::sddPlanningTool(const QString& sessionId, qint64 generation,
     if (caller == sessions_.cend() || caller->stored.generation != generation || !member ||
         member->role != teams::role::leader) {
         done(refused("forbidden", "Only the authenticated Planning leader may check the change."));
+        return;
+    }
+    if (action == "handoff") {
+        sddHandoff(team->id, sessionId, generation, payload, std::move(done));
         return;
     }
     const bool declare = action == "declare";
@@ -136,6 +154,116 @@ void SessionHost::sddPlanningTool(const QString& sessionId, qint64 generation,
                       {"number", team->planNumber},
                       {"sdd", record},
                       {"validation", inspection.status}});
+            },
+            Qt::QueuedConnection);
+    });
+}
+
+void SessionHost::sddHandoff(qint64 teamId, const QString& actor, qint64 generation,
+                             const QJsonObject& payload, CommandCallback done) {
+    const auto* team = teams_ ? teams_->team(teamId) : nullptr;
+    if (!team || team->planning || team->planSdd.value("state") != "approved" ||
+        team->planNumber != payload.value("number").toInteger(-1) ||
+        team->planSdd.value("revision").toInteger() !=
+            payload.value("expected_revision").toInteger(-1) ||
+        team->planSdd.value("merge_commit") != payload.value("merge_commit"))
+        return done(refused("stale_revision", "Use the exact approved Planning round."));
+    if (actor != "user" && !team->leaderWritesRequirements)
+        return done(refused("forbidden", "The owner must confirm the approved handoff."));
+    if (updateHeld_)
+        return done(heldForUpdateError());
+    if (planningOperations_.contains(teamId))
+        return done(refused("planning_conflict", "Wait for the pending Planning operation."));
+    planningOperations_.insert(teamId);
+    const auto snapshot = *team;
+    const QPointer<SessionHost> guard(this);
+    teamGit_.start([guard, snapshot, actor, generation, done] {
+        const auto record = snapshot.planSdd;
+        const auto pinned = record.value("repository_id").toString();
+        const auto origin = team_git::completionOrigin(snapshot.repository);
+        const bool bound = !pinned.isEmpty() && origin == std::optional(pinned);
+        const auto inspection =
+            bound ? team_git::readSddSnapshot(snapshot, record.value("merge_commit").toString(),
+                                              record.value("change_id").toString())
+                  : team_git::SddSnapshot{};
+        const auto integrationRef =
+            QStringLiteral("refs/remotes/origin/%1").arg(snapshot.integrationBranch);
+        const auto observedHead =
+            bound
+                ? team_git::inspect(snapshot.repository, {"rev-parse", "--verify", integrationRef})
+                      .value_or(QString{})
+                      .trimmed()
+                : QString{};
+        const auto merge = record.value("merge_commit").toString();
+        QString snapshotProblem;
+        if (!observedHead.isEmpty() && observedHead != merge && inspection.error.isEmpty()) {
+            const auto behind = team_git::isAncestor(snapshot.repository, observedHead, merge);
+            if (behind != std::optional(true)) {
+                const auto ahead = team_git::isAncestor(snapshot.repository, merge, observedHead);
+                if (ahead != std::optional(true)) {
+                    snapshotProblem =
+                        QStringLiteral("Cannot verify integration ancestry between %1 and %2.")
+                            .arg(merge, observedHead);
+                } else {
+                    const auto current = team_git::readSddSnapshot(
+                        snapshot, observedHead, record.value("change_id").toString());
+                    if (!current.error.isEmpty()) {
+                        snapshotProblem =
+                            QStringLiteral("Cannot read integration snapshot %1 (%2).")
+                                .arg(observedHead, current.error);
+                    } else {
+                        const auto changed = changedPaths(inspection.artifacts, current.artifacts) +
+                                             changedPaths(inspection.baselines, current.baselines);
+                        if (!changed.isEmpty())
+                            snapshotProblem = QStringLiteral("Integration snapshot %1 changes %2.")
+                                                  .arg(observedHead, changed.join(", "));
+                    }
+                }
+            }
+        }
+        const bool sameOrigin = bound && team_git::completionOrigin(snapshot.repository) == origin;
+        if (!guard)
+            return;
+        QMetaObject::invokeMethod(
+            guard,
+            [guard, snapshot, actor, generation, done, inspection, sameOrigin, snapshotProblem] {
+                if (!guard)
+                    return;
+                guard->planningOperations_.remove(snapshot.id);
+                if (actor != "user") {
+                    const auto session = guard->sessions_.constFind(actor);
+                    if (session == guard->sessions_.cend() ||
+                        session->stored.generation != generation)
+                        return done(refused("forbidden", "The Planning member session expired."));
+                }
+                if (guard->updateHeld_)
+                    return done(guard->heldForUpdateError());
+                if (!sameOrigin)
+                    return done(refused("wrong_repository",
+                                        "The origin differs from the approved repository."));
+                if (!snapshotProblem.isEmpty())
+                    return done(refused("snapshot_changed", snapshotProblem));
+                if (!inspection.error.isEmpty())
+                    return done(
+                        refused(inspection.error, "The approved Git snapshot is unavailable."));
+                if (inspection.artifacts != snapshot.planSdd.value("artifacts").toObject() ||
+                    inspection.baselines != snapshot.planSdd.value("baselines").toObject())
+                    return done(
+                        refused("snapshot_changed",
+                                "The spec or checklist differs from the approved snapshot."));
+                if (!inspection.valid)
+                    return done({{"ok", false},
+                                 {"error_code", "sdd_invalid_handoff"},
+                                 {"error_message",
+                                  "The approved checklist no longer maps to valid Team tasks."},
+                                 {"validation", inspection.status}});
+                const auto result =
+                    guard->teams_->handoffSdd(snapshot, actor, inspection.validation);
+                if (!result.ok())
+                    return done(refused(result.error->code, result.error->message));
+                done({{"ok", true},
+                      {"task_links",
+                       guard->teams_->team(snapshot.id)->planSdd.value("task_links")}});
             },
             Qt::QueuedConnection);
     });

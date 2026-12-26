@@ -98,6 +98,7 @@ struct StepDescription {
     QString title;
     QStringList criteria;
     bool verify = false;
+    QStringList criterionItemIds;
 };
 
 struct DeliverableDescription {

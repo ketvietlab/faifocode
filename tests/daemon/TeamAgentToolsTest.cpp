@@ -1470,6 +1470,11 @@ class TeamAgentToolsTest final : public QObject {
         QVERIFY(legacy.contains("team_planning_prepare"));
         QVERIFY(!legacy.contains("team_plan_read"));
         for (const QString& role : {"leader", "developer", "reviewer"}) {
+            const auto approved = listWith({{"team", QJsonObject{{"role", role},
+                                                                 {"planning_by_pull_request", true},
+                                                                 {"spec_driven_handoff", true}}}});
+            QCOMPARE(approved.contains("team_planning_sdd_handoff"), role == "leader");
+            QVERIFY(!approved.contains("team_planning_sdd_check"));
             for (const bool specDriven : {false, true}) {
                 const auto tools =
                     listWith({{"team", QJsonObject{{"role", role},
@@ -1479,6 +1484,7 @@ class TeamAgentToolsTest final : public QObject {
                                             "team_planning_sdd_check"})
                     QCOMPARE(tools.contains(name), role == "leader" && specDriven);
                 QVERIFY(!tools.contains("team_planning_prepare"));
+                QVERIFY(!tools.contains("team_planning_sdd_handoff"));
             }
         }
         QVERIFY(!legacy.contains("team_planning_sdd_status"));

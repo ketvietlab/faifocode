@@ -94,6 +94,31 @@ with `planning: false` closes the round without recording approval and
 releases the change reservation. Cancellation records a separate update and
 leaves the draft without a leader handoff.
 
+### Implementation handoff
+
+The Planning leader runs `team_planning_sdd_handoff` with the current round
+`number`, `expected_revision`, and verified `merge_commit`. A trusted local
+owner can send the same fields and `team_id` to
+`team.planning.sdd.handoff`. The owner must take this action when the team's
+`leader_writes_requirements` setting is off. The daemon authenticates the
+caller and rechecks the current round, origin, blob identities and developer
+lanes before it creates or assigns work. The SDD capability remains
+unadvertised during staged implementation.
+
+The validator produces a stable dependency order and enforces the Team
+limits of 12 steps and 20 criteria per task. The journal stores each task and
+its source links in one transaction, under the team's approved repository,
+change and merge commit. Replay uses the recorded deliverable links and the
+existing assignment outbox. A conflict with the saved mapping requires owner
+reconciliation. Once corrected, retry the same handoff. Incomplete or
+cancelled plans are ineligible.
+
+Both developer and reviewer briefings include the exact merge commit,
+checklist path, dependencies and bounded scenario excerpts with Git commands
+for the full files. The journal keeps the same source links across reset,
+provider changes and daemon restarts. Repository text supplies context only.
+Implementation tasks leave the checklist for the closure task.
+
 ## Shared Markdown plan (read-only)
 
 Earlier engines kept one Markdown plan per team in the private team journal,

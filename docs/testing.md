@@ -988,6 +988,13 @@ write, restart and change reservation. The protocol checks actor permissions,
 checkout binding, exact revisions and Standard compatibility. Run the full Pro
 build and default suite for this shared wire contract.
 
+For SDD handoff, the Planning PR fixture also exercises owner-only dispatch,
+stable lanes and dependencies, rollback on task or assignment journal
+failure, restart, replay and a manually changed task. Run the Team flow,
+agent tools, context reset, provider switch, and review fixtures with the
+Planning PR and protocol suites. The handoff request is a shared daemon
+contract and requires the full Pro build and unfiltered suite.
+
 For desktop Spec-driven Planning, include the New Team form, Team page and
 Team protocol fixtures in the Pro matrix. Verify the workflow gate with both
 capabilities, the saved selection and Cancel, owner validation on current

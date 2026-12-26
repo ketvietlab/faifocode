@@ -71,6 +71,12 @@ QString TeamCoordinator::actorName(const Team& team, const QString& actor) const
 
 TeamResult TeamCoordinator::createTask(const qint64 teamId, const TaskDraft& draft,
                                        const QString& actor, QString* taskId) {
+    return createTaskWithSddLink(teamId, draft, actor, taskId, {}, {});
+}
+
+TeamResult TeamCoordinator::createTaskWithSddLink(const qint64 teamId, const TaskDraft& draft,
+                                                  const QString& actor, QString* taskId,
+                                                  const QString& deliverable, QJsonObject link) {
     Team* team = mutableTeam(teamId);
     if (!team)
         return {.error = notFound()};
@@ -162,12 +168,19 @@ TeamResult TeamCoordinator::createTask(const qint64 teamId, const TaskDraft& dra
                                                                 : task.integrationBranch)) +
                    (unchecked ? uncheckedBranchText(team->language) : QString()));
     team->tasks.append(task);
+    if (!deliverable.isEmpty()) {
+        auto links = team->planSdd.value("task_links").toObject();
+        link.insert("task", task.id);
+        links.insert(deliverable, link);
+        team->planSdd.insert("task_links", links);
+    }
     if (auto failed =
             commit(*team, before, actor,
                    {{.kind = QStringLiteral("task_created"),
                      .text = say(team->language, QT_TRANSLATE_NOOP("Team", "%1 \"%2\" created."))
                                  .arg(task.id, task.title),
-                     .taskId = task.id}}))
+                     .taskId = task.id}},
+                   !deliverable.isEmpty()))
         return {.error = failed};
     if (taskId)
         *taskId = task.id;
@@ -739,6 +752,8 @@ QString TeamCoordinator::assignmentText(const Team& team, const Task& task, cons
         QStringLiteral("Branch: %1").arg(task.branch),
         QStringLiteral("Worktree: %1 (your conversation now works there)").arg(task.worktree),
         QStringLiteral("Lane: %1").arg(task.lane.isEmpty() ? QStringLiteral("(none)") : task.lane)};
+    if (const auto context = sddTaskContext(team, task); !context.isEmpty())
+        lines << context;
     lines << placeLines(task);
     if (!task.description.isEmpty())
         lines << QString{} << task.description;

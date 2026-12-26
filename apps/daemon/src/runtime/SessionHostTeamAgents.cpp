@@ -41,6 +41,8 @@ QJsonObject SessionHost::teamMembership(const QString& sessionId) const {
                      {QStringLiteral("planning_by_pull_request"), team->planningByPullRequest}};
     if (team->planningPullRequestOpen() && !team->planSdd.isEmpty())
         json.insert("spec_driven_planning", true);
+    if (!team->planning && team->planSdd.value("state") == "approved")
+        json.insert("spec_driven_handoff", true);
     if (member->role == teams::role::developer)
         json.insert(QStringLiteral("lane"), member->lane);
     for (const QString& role : {teams::role::leader, teams::role::reviewer})

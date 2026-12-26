@@ -546,7 +546,8 @@ const teams::Task* SessionHost::planningDeliveryTask(const AgentMessageRecord& m
         id = hint->taskId;
     const auto* task = team->task(id);
     if (!task || task->owner != message.toSession || team->planningHolds(*task) ||
-        team->planningRequiresRelease(*task))
+        team->planningRequiresRelease(*task) ||
+        !teams::TeamCoordinator::sddAssignmentMatches(*team, *task))
         return nullptr;
     return task;
 }

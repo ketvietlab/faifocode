@@ -105,7 +105,9 @@ bool describe(Artifacts& artifacts, const Deliverable& deliverable,
         report(artifacts, deliverable.source,
                QStringLiteral("Limit the deliverable title to 300 bytes."));
     for (const auto& item : deliverable.items) {
-        description.steps.append({{item.id}, item.title, item.acceptance, item.verify});
+        StepDescription step{{item.id}, item.title, item.acceptance, item.verify};
+        step.criterionItemIds.fill(item.id, item.acceptance.size());
+        description.steps.append(step);
         if (item.verify) {
             ++explicitVerify;
             if (&item != &deliverable.items.last()) {
@@ -116,6 +118,7 @@ bool describe(Artifacts& artifacts, const Deliverable& deliverable,
         if (!item.verification.isEmpty()) {
             grouped.itemIds.append(item.id);
             grouped.criteria.append(item.verification);
+            grouped.criterionItemIds.append(QStringList(item.verification.size(), item.id));
         }
     }
     const bool hasGroupedVerification = !grouped.criteria.isEmpty();
