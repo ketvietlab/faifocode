@@ -1,0 +1,59 @@
+name: T-41 temporary Direct3D probe
+on:
+  push:
+    branches: [ci/t41-direct3d]
+permissions:
+  contents: read
+jobs:
+  msix:
+    runs-on: windows-2022
+    timeout-minutes: 90
+    env:
+      SCCACHE_GHA_ENABLED: "true"
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          submodules: recursive
+          persist-credentials: false
+      - uses: jurplel/install-qt-action@b344308e4483fc892e0d27b3cd1b173ebdd95f06 # v4
+        with:
+          version: 6.11.1
+          modules: qt5compat qtwebsockets qtwebview
+          cache: true
+          tools: tools_opensslv3_x64,qt.tools.opensslv3.win_x64
+          aqtsource: git+https://github.com/miurahr/aqtinstall.git@4c759852b1108cc801d8e24979136b895b5155d4
+      - shell: bash
+        run: |
+          root="$(cygpath -m "$IQTA_TOOLS")/OpenSSLv3/Win_x64"
+          echo "OPENSSL_ROOT_DIR=$root" >> "$GITHUB_ENV"
+          cygpath -w "$root/bin" >> "$GITHUB_PATH"
+      - uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756 # v1
+      - uses: seanmiddleditch/gha-setup-ninja@96bed6edff20d1dd61ecff9b75cc519d516e6401 # v5
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 24.11.1
+      - uses: mozilla-actions/sccache-action@fc920bf0ec8de6ee65d409111f7ec508035751ba # v0.0.11
+      - name: Let the package reach the probe
+        shell: bash
+        run: |
+          sed -i 's/message(FATAL_ERROR "The MSIX staging folder failed CheckComponentSbom.cmake")/message(WARNING "probe: SBOM stop skipped")/' packaging/windows/MsixPack.cmake
+      - name: Build the MSIX
+        shell: pwsh
+        run: |
+          $env:QT_ROOT = $env:QT_ROOT_DIR
+          cmake --preset release
+          if ($LASTEXITCODE) { exit 1 }
+          cmake --build --preset release
+          if ($LASTEXITCODE) { exit 1 }
+          cmake --build --preset release --target msix
+          if ($LASTEXITCODE) { exit 1 }
+      - name: Where each Direct3D DLL comes from
+        shell: pwsh
+        run: '& ./t41/probe.ps1'
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: t41-direct3d
+          path: t41-out
+          retention-days: 7
