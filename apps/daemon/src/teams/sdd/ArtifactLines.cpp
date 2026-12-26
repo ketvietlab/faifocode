@@ -45,6 +45,8 @@ bool readLines(const Entry& entry, Lines& lines, Artifacts& result) {
     Source opening;
     qsizetype offset = 0;
     qsizetype number = 0;
+    const auto commentStart = QStringLiteral("<!--");
+    const auto commentEnd = QStringLiteral("-->");
     static const QRegularExpression fencePattern(QStringLiteral("^ {0,3}(`{3,}|~{3,})(.*)$"));
     while (offset < entry.bytes.size()) {
         const auto newline = entry.bytes.indexOf('\n', offset);
@@ -66,7 +68,13 @@ bool readLines(const Entry& entry, Lines& lines, Artifacts& result) {
         }
         const QString text = QString::fromUtf8(logical);
         if (comment) {
-            const auto close = text.indexOf(QStringLiteral("-->"));
+            const auto close = text.indexOf(commentEnd);
+            const auto nested = text.indexOf(commentStart);
+            if (nested >= 0 && (close < 0 || nested < close)) {
+                report(result, source,
+                       QStringLiteral("Use separate HTML comments without nesting."));
+                return false;
+            }
             if (close >= 0) {
                 if (!text.sliced(close + 3).trimmed().isEmpty()) {
                     report(result, source,
@@ -105,26 +113,34 @@ bool readLines(const Entry& entry, Lines& lines, Artifacts& result) {
             return false;
         }
 
-        const auto start = text.indexOf(QStringLiteral("<!--"));
-        if (start >= 0 && !hasMarker(text)) {
-            const auto close = text.indexOf(QStringLiteral("-->"), start + 4);
-            const bool standalone = text.first(start).trimmed().isEmpty();
-            if (close < 0 && !standalone) {
-                report(result, source,
-                       QStringLiteral("Put a multiline comment on separate lines."));
+        const auto start = text.indexOf(commentStart);
+        if (start >= 0) {
+            if (text.indexOf(commentStart, start + commentStart.size()) >= 0) {
+                report(result, source, QStringLiteral("Use one HTML comment opening per line."));
                 return false;
             }
-            if (standalone && (close < 0 || text.sliced(close + 3).trimmed().isEmpty())) {
-                comment = close < 0;
-                opening = source;
-                continue;
+            const auto close = text.indexOf(commentEnd, start + commentStart.size());
+            const bool endsLine =
+                close >= 0 && text.sliced(close + commentEnd.size()).trimmed().isEmpty();
+            if (hasMarker(text)) {
+                if (!endsLine) {
+                    report(result, source,
+                           QStringLiteral("Use one complete SDD marker at the end of the line."));
+                    return false;
+                }
+            } else {
+                const bool standalone = text.first(start).trimmed().isEmpty();
+                if (close < 0 && !standalone) {
+                    report(result, source,
+                           QStringLiteral("Put a multiline comment on separate lines."));
+                    return false;
+                }
+                if (standalone && (close < 0 || endsLine)) {
+                    comment = close < 0;
+                    opening = source;
+                    continue;
+                }
             }
-        }
-        if (start >= 0 && hasMarker(text) &&
-            (text.indexOf(QStringLiteral("<!--"), start + 4) >= 0 ||
-             !text.trimmed().endsWith(QStringLiteral("-->")))) {
-            report(result, source, QStringLiteral("Use one complete SDD marker on the line."));
-            return false;
         }
         if (!text.trimmed().isEmpty())
             lines.append({text, source});

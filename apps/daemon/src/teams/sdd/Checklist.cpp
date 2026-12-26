@@ -81,8 +81,8 @@ class ChecklistReader {
         }
         if (result.checklist.isEmpty() && match(QStringLiteral(R"(# +\S.*)"), line.text).hasMatch())
             return;
-        static const QRegularExpression unsupported(
-            QStringLiteral("^\\s*(?:#+\\s|(?:[-*+]|\\d+[.)])\\s+\\[|(?:- )?(?:Accept|Verify):)"));
+        static const QRegularExpression unsupported(QStringLiteral(
+            R"(^\s*(?:#+\s|(?:[-*+]|[0-9]+[.)])\s+\[|(?:(?:[-*+]|[0-9]+[.)])\s+)?(?:Accept|Verify)\s*:))"));
         if (hasMarker(line.text) || line.text.contains(unsupported)) {
             error(line.source,
                   QStringLiteral(

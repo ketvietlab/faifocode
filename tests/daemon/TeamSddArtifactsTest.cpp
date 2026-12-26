@@ -153,6 +153,32 @@ void TeamSddArtifactsTest::rejectsIndependentErrors_data() {
     add("unknown-html-block", 3, "## 2.", "<details>\n## 2.", 3);
     add("unclosed-fence", 3, "## 2.", "```md\n## 2.", 3);
     add("unclosed-comment", 3, "## 2.", "<!-- example\n## 2.", 3);
+    add("second-comment-hides-deliverable", 3, "## 2.", "<!-- note --> <!-- commented out\n## 2.",
+        3);
+    add("second-comment-hides-shall", 2, " SHALL ", " <!-- note --> <!-- SHALL ", 2);
+    add("nested-comment", 3, "## 2.", "<!-- example\n<!-- nested -->\n## 2.", 3);
+    add("multiple-closed-comments", 3, "## 2.", "<!-- note --> <!-- another -->\n## 2.", 3);
+    for (const QByteArray& bullet : {QByteArray("* "), QByteArray("+ "), QByteArray("-  "),
+                                     QByteArray("-\t"), QByteArray("1. "), QByteArray("1) ")}) {
+        const auto tag = bullet.toHex();
+        for (const QByteArray& clause : {QByteArray("Accept"), QByteArray("Verify")}) {
+            const auto label = clause.toLower() + "-alternate-bullet-" + tag;
+            const auto text = QByteArray("  ") + bullet + clause + ": An extra criterion.";
+            add(label, 3,
+                "  - Verify: Exercise the clear action with the keyboard on the empty result.",
+                "  - Verify: Exercise the clear action with the keyboard on the empty result.\n" +
+                    text,
+                3);
+        }
+        if (!bullet.startsWith("- ")) {
+            for (const QByteArray& clause : {QByteArray("WHEN"), QByteArray("THEN")}) {
+                const auto label = clause.toLower() + "-alternate-bullet-" + tag;
+                const auto text = bullet + "**" + clause + "** An extra assertion.";
+                add(label, 2, "### Requirement: Clear the filter",
+                    text + "\n\n### Requirement: Clear the filter", 2);
+            }
+        }
+    }
     add("missing-accept", 3, "  - Accept: Clearing Open restores B.\n", "", 3);
 }
 

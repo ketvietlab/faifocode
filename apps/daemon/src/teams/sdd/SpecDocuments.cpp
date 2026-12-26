@@ -209,7 +209,7 @@ class SpecReader {
         const auto clause = match(QStringLiteral("- +\\*\\*(WHEN|THEN)\\*\\* +(.+)"), line.text);
         if (!clause.hasMatch()) {
             static const QRegularExpression malformedClause(
-                QStringLiteral(R"(^\s*-\s*\*\*(?:WHEN|THEN)\*\*)"));
+                QStringLiteral(R"(^\s*(?:(?:[-*+]|[0-9]+[.)])\s*)?\*\*(?:WHEN|THEN)\*\*)"));
             if (line.text.contains(malformedClause))
                 error(line.source, QStringLiteral("Use '- **WHEN** text' or '- **THEN** text'."));
             return;

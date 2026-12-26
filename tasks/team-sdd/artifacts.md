@@ -139,8 +139,10 @@ blob, 4,096 lines per blob and 4,096 bytes per line. One change declares at most
 
 The subset uses ATX headings at the start of the line, standalone ID markers
 following their headings, and inline item markers. Accept and Verify lines are
-indented two or three spaces and can use a dash bullet. Backtick or tilde
-fences and standalone HTML comments may enclose examples. Use UTF-8 without a
+indented two or three spaces and can use a dash followed by one space. WHEN
+and THEN use dash bullets. Backtick or tilde fences and standalone HTML
+comments may enclose examples. Outside fences, use one HTML comment opening
+per line and put multiline comments on their own lines. Use UTF-8 without a
 BOM and LF or CRLF. For a removal, write `Reason: <text>` before the first
 scenario. An existing baseline uses `## Requirements` and the same marked
 requirement and scenario structure. A legacy target without a stable ID must
