@@ -39,8 +39,13 @@ void MainWindow::forgetMachineDiff() {
 }
 
 void MainWindow::machineDiffFailed(const QString& reason) {
-    if (!std::exchange(machineDiff_, {}))
+    if (!machineDiff_)
         return;
+    if (shownDiffScreen() != machineDiff_->screen) {
+        forgetMachineDiff();
+        return;
+    }
+    machineDiff_.reset();
     statusBar()->showMessage(tr("Unable to show Git diff: %1").arg(reason), 6000);
 }
 

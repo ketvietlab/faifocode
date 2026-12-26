@@ -284,32 +284,55 @@ class MachineDiffTest final : public QObject {
         QTest::addColumn<QString>("command");
         QTest::addColumn<QByteArray>("error");
         QTest::addColumn<QString>("reported");
-        QTest::newRow("status fails")
-            << "status" << QByteArray("fatal: index file corrupt") << "index file corrupt";
-        QTest::newRow("the repository is unreadable")
-            << "rev-parse" << QByteArray("fatal: detected dubious ownership")
-            << "dubious ownership";
-        QTest::newRow("the repository is gone")
-            << "rev-parse"
-            << QByteArray("fatal: not a git repository (or any of the parent directories): .git")
-            << "no longer a Git repository";
+        QTest::addColumn<bool>("elsewhere");
+        for (const bool elsewhere : {false, true}) {
+            const char* where = elsewhere ? ", the user went elsewhere" : "";
+            QTest::addRow("status fails%s", where)
+                << "status" << QByteArray("fatal: index file corrupt") << "index file corrupt"
+                << elsewhere;
+            QTest::addRow("the repository is unreadable%s", where)
+                << "rev-parse" << QByteArray("fatal: detected dubious ownership")
+                << "dubious ownership" << elsewhere;
+            QTest::addRow("the repository is gone%s", where)
+                << "rev-parse"
+                << QByteArray(
+                       "fatal: not a git repository (or any of the parent directories): .git")
+                << "no longer a Git repository" << elsewhere;
+        }
     }
 
     void aRepositoryThatCannotBeReadIsReported() {
         QFETCH(QString, command);
         QFETCH(QByteArray, error);
         QFETCH(QString, reported);
+        QFETCH(bool, elsewhere);
         OpenMachine machine;
         QVERIFY(machine.open());
         machine.show(ActivityBar::Mode::SourceControl);
+        machine.window->openFile(plan);
+        machine.window->openFile(notes);
         QVERIFY(machine.ask());
         QVERIFY(machine.lose());
+        if (elsewhere)
+            machine.showTabOf(plan);
+        QVERIFY(!elsewhere || machine.showsTabOf(plan));
+        QVERIFY(machine.message().contains("notes.md"));
         machine.failing = command;
         machine.failure = error;
+        QStringList messages;
+        connect(machine.window->statusBar(), &QStatusBar::messageChanged, this,
+                [&messages](const QString& message) { messages.append(message); });
         QVERIFY(machine.comeBack());
-        QTRY_VERIFY2(machine.message().startsWith("Unable to show Git diff") &&
-                         machine.message().contains(reported),
-                     qPrintable(machine.message()));
+        if (elsewhere) {
+            // Git has answered once the promise to load the diff is taken back.
+            QTRY_VERIFY2(!machine.message().contains("notes.md"), qPrintable(machine.message()));
+            QTest::qWait(200);
+            QVERIFY2(messages.filter("Git diff").isEmpty(), qPrintable(messages.join('\n')));
+        } else {
+            QTRY_VERIFY2(machine.message().startsWith("Unable to show Git diff") &&
+                             machine.message().contains(reported),
+                         qPrintable(machine.message()));
+        }
         QCOMPARE(machine.diffsAsked, 1);
     }
 
