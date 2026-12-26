@@ -556,8 +556,9 @@ class TeamPageTest final : public QObject {
         auto* select = dialog->findChild<faifo::Select*>("teamPlanningWorkflow");
         QVERIFY(select);
         QCOMPARE(select->currentData().toString(), "spec_driven");
-        select->setCurrentIndex(0);
-        dialog->reject();
+        QTest::keyClick(select, Qt::Key_Up);
+        QCOMPARE(select->currentData().toString(), "standard");
+        QTest::keyClick(dialog, Qt::Key_Escape);
         QTRY_VERIFY(!dialog);
         QCOMPARE(daemon_.count("team.update"), 0);
         dialog = open();
@@ -572,10 +573,11 @@ class TeamPageTest final : public QObject {
     void specDrivenProgressUsesOwnerReadAndReflows() {
         const auto directory = qEnvironmentVariable("FAIFOCODE_PLANNING_GRABS");
         auto& appearance = faifo::Appearance::instance();
-        const auto oldMode = appearance.mode();
+        ThemeManager theme(*qApp);
+        const auto oldMode = theme.mode();
         const auto oldZoom = appearance.zoom();
         const auto restore = qScopeGuard([&] {
-            appearance.setMode(oldMode);
+            theme.setMode(oldMode);
             appearance.setZoom(oldZoom);
         });
         auto data = fixture(7, 1, false, false);
@@ -613,9 +615,9 @@ class TeamPageTest final : public QObject {
         QVERIFY(page.findChild<QLabel*>("teamSddDiagnostic")->text().contains(":12"));
         QVERIFY(page.findChild<QLabel*>("teamSddApproval")->text().contains("wrong_head"));
         QCOMPARE(page.findChild<QLabel*>("teamSddArchive")->text(), QString("Archive: Conflict"));
-        for (const auto mode : {faifo::Appearance::Mode::Light, faifo::Appearance::Mode::Dark,
-                                faifo::Appearance::Mode::System}) {
-            appearance.setMode(mode);
+        for (const auto mode :
+             {ThemeManager::Mode::Light, ThemeManager::Mode::Dark, ThemeManager::Mode::System}) {
+            theme.setMode(mode);
             for (const int zoom : InterfaceZoomMetrics::steps()) {
                 appearance.setZoom(InterfaceZoomMetrics::factor(zoom));
                 for (const int width : {380, 1050}) {
