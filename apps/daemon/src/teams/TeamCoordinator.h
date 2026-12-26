@@ -701,6 +701,7 @@ class TeamCoordinator : public QObject {
                           QString* taskId = nullptr);
     TeamResult handoffSdd(const Team& snapshot, const QString& actor,
                           const sdd::Validation& validation);
+    [[nodiscard]] static QString sddTaskRevision(const Team& team, const Task& task);
     [[nodiscard]] static QString sddTaskContext(const Team& team, const Task& task);
     [[nodiscard]] static bool sddAssignmentMatches(const Team& team, const Task& task);
     // title, description, lane, depends_on (leader, user); pull_request and note (owner,

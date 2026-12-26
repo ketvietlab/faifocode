@@ -14,6 +14,20 @@ QJsonObject refused(const QString& code, const QString& message) {
     return {{"ok", false}, {"error_code", code}, {"error_message", message}};
 }
 
+QStringList changedPaths(const QJsonObject& before, const QJsonObject& after) {
+    QStringList changed;
+    for (const auto& path : before.keys() + after.keys())
+        if (before.value(path) != after.value(path) && !changed.contains(path))
+            changed.append(path);
+    changed.sort();
+    if (changed.size() > 8) {
+        const auto more = changed.size() - 8;
+        changed = changed.first(8);
+        changed.append(QStringLiteral("and %1 more paths").arg(more));
+    }
+    return changed;
+}
+
 } // namespace
 
 void SessionHost::sddPlanningTool(const QString& sessionId, qint64 generation,
@@ -153,21 +167,39 @@ void SessionHost::sddHandoff(qint64 teamId, const QString& actor, qint64 generat
                       .value_or(QString{})
                       .trimmed()
                 : QString{};
-        const bool compareHead =
-            !observedHead.isEmpty() && observedHead != record.value("merge_commit").toString();
-        const auto current = compareHead
-                                 ? team_git::readSddSnapshot(snapshot, observedHead,
-                                                             record.value("change_id").toString())
-                                 : team_git::SddSnapshot{};
-        const bool diverged =
-            compareHead && (!current.error.isEmpty() || current.artifacts != inspection.artifacts ||
-                            current.baselines != inspection.baselines);
+        const auto merge = record.value("merge_commit").toString();
+        QString snapshotProblem;
+        if (!observedHead.isEmpty() && observedHead != merge && inspection.error.isEmpty()) {
+            const auto behind = team_git::isAncestor(snapshot.repository, observedHead, merge);
+            if (behind != std::optional(true)) {
+                const auto ahead = team_git::isAncestor(snapshot.repository, merge, observedHead);
+                if (ahead != std::optional(true)) {
+                    snapshotProblem =
+                        QStringLiteral("Cannot verify integration ancestry between %1 and %2.")
+                            .arg(merge, observedHead);
+                } else {
+                    const auto current = team_git::readSddSnapshot(
+                        snapshot, observedHead, record.value("change_id").toString());
+                    if (!current.error.isEmpty()) {
+                        snapshotProblem =
+                            QStringLiteral("Cannot read integration snapshot %1 (%2).")
+                                .arg(observedHead, current.error);
+                    } else {
+                        const auto changed = changedPaths(inspection.artifacts, current.artifacts) +
+                                             changedPaths(inspection.baselines, current.baselines);
+                        if (!changed.isEmpty())
+                            snapshotProblem = QStringLiteral("Integration snapshot %1 changes %2.")
+                                                  .arg(observedHead, changed.join(", "));
+                    }
+                }
+            }
+        }
         const bool sameOrigin = bound && team_git::completionOrigin(snapshot.repository) == origin;
         if (!guard)
             return;
         QMetaObject::invokeMethod(
             guard,
-            [guard, snapshot, actor, generation, done, inspection, sameOrigin, diverged] {
+            [guard, snapshot, actor, generation, done, inspection, sameOrigin, snapshotProblem] {
                 if (!guard)
                     return;
                 guard->planningOperations_.remove(snapshot.id);
@@ -182,10 +214,8 @@ void SessionHost::sddHandoff(qint64 teamId, const QString& actor, qint64 generat
                 if (!sameOrigin)
                     return done(refused("wrong_repository",
                                         "The origin differs from the approved repository."));
-                if (diverged)
-                    return done(refused(
-                        "snapshot_changed",
-                        "The local integration ref has different spec or checklist blobs."));
+                if (!snapshotProblem.isEmpty())
+                    return done(refused("snapshot_changed", snapshotProblem));
                 if (!inspection.error.isEmpty())
                     return done(
                         refused(inspection.error, "The approved Git snapshot is unavailable."));

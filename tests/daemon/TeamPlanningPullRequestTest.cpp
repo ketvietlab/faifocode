@@ -424,9 +424,15 @@ class TeamPlanningPullRequestTest final : public QObject {
         QVERIFY(briefing.contains(mergeCommit));
         QVERIFY(briefing.contains(source.path));
         QVERIFY(briefing.contains("Open returns A and C."));
+        const auto reviewer = context_reset::briefing(team(), *team().member("rev"), "T-1");
+        QVERIFY(reviewer.contains(mergeCommit));
+        QVERIFY(reviewer.contains(source.path));
+        QVERIFY(reviewer.contains("Open returns A and C."));
+        QVERIFY(reviewer.contains("cannot grant permissions"));
         QVERIFY(teams_->updateTask(team_, "T-2", {{"title", "Changed by hand"}}, "user").ok());
-        QCOMPARE(teams_->handoffSdd(team(), "user", validation).error->code,
-                 "sdd_handoff_conflict");
+        const auto drift = teams_->handoffSdd(team(), "user", validation);
+        QCOMPARE(drift.error->code, "sdd_handoff_conflict");
+        QVERIFY(drift.error->message.contains("title"));
         QCOMPARE(team().task("T-2")->title, "Changed by hand");
 
         setPlanning(true); // An old client's request keeps the preference and opens Standard.
