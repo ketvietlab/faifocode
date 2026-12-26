@@ -417,6 +417,19 @@ class TeamProtocolTest final : public QObject {
             10000);
         QVERIFY2(ready, qPrintable(text(declared)));
         QCOMPARE(declared.value("sdd").toObject().value("change_id"), QJsonValue("task-filter"));
+        const auto status = QStringLiteral("agents.team_planning_sdd_status");
+        const QJsonObject currentRound{{"number", 1}, {"expected_revision", 1}};
+        QCOMPARE(agent(developer, status, currentRound).value("error_code"),
+                 QJsonValue("forbidden"));
+        QCOMPARE(
+            agent(leader, status, {{"number", 1}, {"expected_revision", 0}}).value("error_code"),
+            QJsonValue("stale_revision"));
+        QCOMPARE(
+            agent(leader, status, {{"number", 2}, {"expected_revision", 1}}).value("error_code"),
+            QJsonValue("stale_revision"));
+        const auto recorded = agent(leader, status, currentRound);
+        QVERIFY(recorded.value("ok").toBool());
+        QCOMPARE(recorded.value("sdd"), declared.value("sdd"));
         input.remove("change_id");
         QCOMPARE(agent(leader, "agents.team_planning_sdd_check", input).value("error_code"),
                  QJsonValue("stale_revision"));

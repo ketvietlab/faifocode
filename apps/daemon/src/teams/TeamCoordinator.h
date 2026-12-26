@@ -984,7 +984,7 @@ class TeamCoordinator : public QObject {
                                             const QString& actor, QList<Update>& updates) const;
     void planningEnded(qint64 teamId);
     // TeamCoordinatorPlanningPullRequest.cpp: planning by pull request.
-    std::optional<TeamError> changePullRequestPlanning(Team& team, bool planning,
+    std::optional<TeamError> changePullRequestPlanning(Team& team, bool planning, bool cancelled,
                                                        QList<Update>& updates) const;
     void planningOpened(qint64 teamId);
     // A plan pull request found for the plan branch, or the facts read for it. Returns true

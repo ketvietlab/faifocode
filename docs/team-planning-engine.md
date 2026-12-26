@@ -73,7 +73,8 @@ in the same journal transaction. Older round records survive workflow changes.
 An approved change is reserved until archive. A PR closed without merge
 leaves the round open. Ending manually or using `planning_cancel: true`
 with `planning: false` closes the round without recording approval and
-releases the change reservation.
+releases the change reservation. Cancellation records a separate update and
+leaves the draft without a leader handoff.
 
 ## Shared Markdown plan (read-only)
 

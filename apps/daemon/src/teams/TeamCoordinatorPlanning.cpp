@@ -244,7 +244,7 @@ std::optional<TeamError> TeamCoordinator::changePlanning(Team& team, const QJson
     if (planning == team.planning)
         return std::nullopt;
     if (team.planningDocument) {
-        if (auto error = changePullRequestPlanning(team, planning, updates))
+        if (auto error = changePullRequestPlanning(team, planning, cancel.toBool(), updates))
             return error;
         if (planning) {
             if (!workflow.isUndefined())
@@ -269,11 +269,11 @@ std::optional<TeamError> TeamCoordinator::changePlanning(Team& team, const QJson
     return std::nullopt;
 }
 
-// The plan is agreed: the leader turns it into tasks now.
+// An owner can end Planning by hand or abandon a Spec-driven draft.
 void TeamCoordinator::planningEnded(const qint64 teamId) {
     const Team* team = this->team(teamId);
     const Member* leader = team ? team->memberWithRole(role::leader) : nullptr;
-    if (!leader || !team->leaderStarted)
+    if (!leader || !team->leaderStarted || team->planSdd.value("state") == "cancelled")
         return;
     wake(*team, {.teamId = teamId,
                  .teamName = team->name,

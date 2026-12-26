@@ -74,14 +74,15 @@ bool TeamCoordinator::applySddPlanFact(Team& team, const PullRequestFact& fact,
     auto& sdd = team.planSdd;
     if (!team.planningPullRequestOpen() || team.planPullRequest.isEmpty() ||
         fact.sddRound != team.planNumber || fact.sddRevision != sdd.value("revision").toInteger() ||
-        fact.url != team.planPullRequest || !fact.error.isEmpty())
+        !fact.error.isEmpty() || !fact.originId)
         return false;
     QString problem;
     const auto pinned = sdd.value("repository_id").toString();
-    if (fact.fromFork == std::optional(true))
+    if (fact.url != team.planPullRequest)
+        problem = "wrong_pull_request";
+    else if (fact.fromFork == std::optional(true))
         problem = "fork";
-    else if (fact.url != team.planPullRequest || !fact.originId || fact.originId->isEmpty() ||
-             fact.repositoryId != *fact.originId ||
+    else if (fact.originId->isEmpty() || fact.repositoryId != *fact.originId ||
              (!pinned.isEmpty() && pinned != *fact.originId) ||
              fact.originRepository != team.repository ||
              completion::repositoryId(fact.url) != fact.repositoryId)

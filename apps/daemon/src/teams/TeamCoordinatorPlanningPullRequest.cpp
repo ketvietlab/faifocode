@@ -17,15 +17,21 @@ bool isCommitId(const QString& text) {
 } // namespace
 
 std::optional<TeamError> TeamCoordinator::changePullRequestPlanning(Team& team, const bool planning,
+                                                                    const bool cancelled,
                                                                     QList<Update>& updates) const {
     if (!planning) {
         // The owner may end planning without a merged plan; the leader goes on from the
         // conversation, as with the earlier planning flag.
         team.planning = false;
         updates.append(
-            {.kind = QStringLiteral("planning_ended"),
-             .text = say(team.language, QT_TRANSLATE_NOOP("Team", "Planning ended without a merged "
-                                                                  "plan."))});
+            {.kind = cancelled ? QStringLiteral("planning_cancelled")
+                               : QStringLiteral("planning_ended"),
+             .text = cancelled
+                         ? say(team.language,
+                               QT_TRANSLATE_NOOP("Team", "Spec-driven Planning was cancelled."))
+                         : say(team.language,
+                               QT_TRANSLATE_NOOP("Team", "Planning ended without a merged "
+                                                         "plan."))});
         return std::nullopt;
     }
     if (team.repository.isEmpty() || team.integrationBranch.isEmpty())

@@ -257,6 +257,11 @@ class TeamPlanningPullRequestTest final : public QObject {
         QVERIFY(!team().planSdd.contains("merge_problem"));
         ++answer.sddRevision;
         const PullRequestFact eligible = answer;
+        host_.unansweredOrigin = true;
+        teams_->checkPullRequests(team_);
+        QVERIFY(!team().planSdd.contains("merge_problem"));
+        QVERIFY(team().planning);
+        host_.unansweredOrigin = false;
         const auto blocked = [&](const QString& reason, const bool forgetsPR) {
             teams_->checkPullRequests(team_);
             QCOMPARE(team().planSdd.value("merge_problem"), QJsonValue(reason));
@@ -275,6 +280,8 @@ class TeamPlanningPullRequestTest final : public QObject {
         blocked("fork", true);
         answer.baseBranch = "main";
         blocked("wrong_branch", true);
+        answer.url = QStringLiteral("https://example.invalid/team/shop/pull/19");
+        blocked("wrong_pull_request", false);
         answer.repositoryId = QString(64, u'e');
         blocked("wrong_repository", false);
         answer.draft = true;
@@ -335,9 +342,17 @@ class TeamPlanningPullRequestTest final : public QObject {
             teams_->recordSddCheck(team(), "lead", "task-filter", identity, planHead, false, false);
         QVERIFY(!duplicate.ok());
         QCOMPARE(duplicate.error->code, QStringLiteral("sdd_change_in_use"));
+        QTRY_VERIFY(!host_.messages.isEmpty() &&
+                    host_.messages.last().body.contains(team().planBranch()));
+        host_.messages.clear();
+        const int ended = updates("planning_ended");
         QVERIFY(
             teams_->update(team_, {{"planning", false}, {"planning_cancel", true}}, "user").ok());
         QCOMPARE(team().planSdd.value("state"), QJsonValue("cancelled"));
+        QCOMPARE(updates("planning_cancelled"), 1);
+        QCOMPARE(updates("planning_ended"), ended);
+        QCoreApplication::processEvents();
+        QVERIFY(host_.messages.isEmpty());
     }
 
     // The check worker reads the origin with the answer, so applying it starts no git.
