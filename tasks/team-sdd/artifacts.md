@@ -1,6 +1,6 @@
 # Spec-driven v1 artifact contract
 
-This is a proposed fixture for the [plan](plan.md). The task filter illustrates
+This fixture accompanies the [plan](plan.md). The task filter illustrates
 the workflow in a temporary repository. It adds no filter to the product.
 Only the paths in the example repository are relative to that repository.
 
@@ -119,6 +119,50 @@ The board SHALL restore the full list when the filter is cleared.
   links, non-regular entries, invalid encoding and oversized input with bounded
   path-specific diagnostics. Specify and test size, count and nesting limits
   in the implementation before advertising support. Do not execute file content.
+
+## Native reader
+
+PR A provides a Qt Core snapshot reader and validator inside the Pro daemon.
+Callers supply a projection of one immutable snapshot with exact repository-relative
+paths, original blob bytes and entry kinds. Supply every entry under the selected
+change's `specs/` directory and the full paths of its proposal, design, checklist
+and relevant baselines. Include link or conflicting ancestor entries so the reader
+can reject them. Snapshot acquisition and verified Git provenance belong to the
+Planning integration in PR B.
+
+Use canonical forward-slash paths, with up to eight ASCII path components and
+256 characters total. Path components use letters, digits, dots, underscores
+and hyphens. The reader refuses traversal, case aliases and links in required
+artifact paths. It accepts at most 256 entries, 1 MiB combined, 128 KiB per parsed
+blob, 4,096 lines per blob and 4,096 bytes per line. One change declares at most
+32 capabilities. Diagnostics cap at 128 entries with a final overflow message.
+
+The subset uses ATX headings at the start of the line, standalone ID markers
+following their headings, and inline item markers. Accept and Verify lines are
+indented two or three spaces and can use a dash followed by one space. WHEN
+and THEN use dash bullets. Backtick or tilde fences and standalone HTML
+comments may enclose examples. Outside fences, use one HTML comment opening
+per line and put multiline comments on their own lines. Use UTF-8 without a
+BOM and LF or CRLF. For a removal, write `Reason: <text>` before the first
+scenario. An existing baseline uses `## Requirements` and the same marked
+requirement and scenario structure. A legacy target without a stable ID must
+be migrated before use. Rename by changing the title in a MODIFIED requirement.
+
+A source reports the line and half-open byte range of its heading, item or
+diagnostic. Line ranges exclude LF and include any preceding CR. A checkbox
+source selects exactly the state byte. The snapshot is read-only and belongs
+to the caller. Blocked or invalid snapshots yield diagnostics and no deliverable
+descriptions. Presence, validity and upstream blocking are separate fields.
+When a prerequisite is unavailable, local checks can still validate a
+downstream document. The aggregate specs presence is present if any relevant
+delta is present, unreadable if none is present and any is unreadable, and
+missing otherwise.
+
+The description list places prerequisites first and orders available
+deliverables by ID. Its prerequisite lists are ordered by ID. Steps keep checklist order for execution, with each step
+referencing its source item ID. The grouped verification step records every
+contributing item ID. Team checks enforce the step and criterion limits.
+Planning approval, task creation, completion and archive remain in PRs B–E.
 
 ## Expected replay
 

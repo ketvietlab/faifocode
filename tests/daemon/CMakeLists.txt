@@ -656,6 +656,9 @@ faifocode_add_daemon_test(faifocode_team_pull_request_match_tests TeamPullReques
 faifocode_add_daemon_test(faifocode_team_pull_request_origins_tests TeamPullRequestOriginsTest.cpp)
 # Planning by the leader's pull request; its merge ends planning.
 faifocode_add_daemon_test(faifocode_team_planning_pull_request_tests TeamPlanningPullRequestTest.cpp)
+faifocode_add_daemon_test(faifocode_team_sdd_artifacts_tests TeamSddArtifactsTest.cpp)
+target_compile_definitions(faifocode_team_sdd_artifacts_tests PRIVATE
+    FAIFOCODE_SDD_CONTRACT="${PROJECT_SOURCE_DIR}/tasks/team-sdd/artifacts.md")
 # ADR 0114 §10: the disk warning and the removal of a done task's worktree.
 faifocode_add_daemon_test(faifocode_team_storage_tests TeamStorageTest.cpp)
 target_include_directories(faifocode_team_storage_tests PRIVATE "${PROJECT_SOURCE_DIR}/core/tests")

@@ -590,6 +590,12 @@ yet. See [ADR 0030](decisions/0030-faifocomputer-agent-app.md) and
 
 ## Local daemon slice
 
+The Pro daemon's SDD artifact reader validates a bounded Markdown subset from
+immutable snapshot entries. It produces source locations, artifact dependency
+status and deterministic Team deliverable descriptions. Planning acquisition,
+approval and dispatch build on that boundary. See the
+[SDD artifact contract](../tasks/team-sdd/artifacts.md).
+
 Worktree selection is provider-specific. Codex can select the next turn's cwd during
 an active turn. Claude supports selection between turns, with startup, shutdown,
 pending input and live background tasks fenced by the daemon. Its next SDK query
