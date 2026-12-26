@@ -179,7 +179,8 @@ TeamResult TeamCoordinator::createTaskWithSddLink(const qint64 teamId, const Tas
                    {{.kind = QStringLiteral("task_created"),
                      .text = say(team->language, QT_TRANSLATE_NOOP("Team", "%1 \"%2\" created."))
                                  .arg(task.id, task.title),
-                     .taskId = task.id}}))
+                     .taskId = task.id}},
+                   !deliverable.isEmpty()))
         return {.error = failed};
     if (taskId)
         *taskId = task.id;

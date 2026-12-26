@@ -103,7 +103,8 @@ TeamResult TeamCoordinator::assignTask(const qint64 teamId, const QString& taskI
                      .text = say(team->language, QT_TRANSLATE_NOOP("Team", "%1 assigned to %2."))
                                  .arg(taskId, name),
                      .taskId = taskId,
-                     .data = {{QStringLiteral("owner"), owner}}}}))
+                     .data = {{QStringLiteral("owner"), owner}}}},
+                   !sddTaskContext(*team, *task).isEmpty()))
         return {.error = failed};
     if (planningAssignment)
         scheduleOutbox();
