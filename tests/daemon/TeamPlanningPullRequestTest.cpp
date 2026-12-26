@@ -5,6 +5,8 @@
 #include "TeamFakeHost.h"
 #include "storage/LocalJournal.h"
 #include "teams/TeamCompletionPolicy.h"
+#include "teams/TeamContextReset.h"
+#include "teams/sdd/Artifacts.h"
 
 #include <QJsonObject>
 #include <QSqlDatabase>
@@ -329,6 +331,91 @@ class TeamPlanningPullRequestTest final : public QObject {
         QCOMPARE(team().planSdd.value("artifacts"), QJsonValue(artifacts));
         QCOMPARE(team().planSdd.value("baselines"), QJsonValue(baselines));
         QCOMPARE(updates("planning_ended"), 1);
+
+        const sdd::Source source{"openspec/changes/task-filter/specs/task-filter/spec.md", 7};
+        sdd::Validation validation;
+        validation.artifacts.requirements["task-filter"] = {
+            {.id = "filter",
+             .source = source,
+             .scenarios = {{.id = "mixed",
+                            .when = "The board has mixed states.",
+                            .then = "Open returns A and C.",
+                            .source = source}}}};
+        validation.artifacts.checklist = {
+            {.id = "logic",
+             .items = {{.id = "predicate", .covers = {"filter/mixed"}},
+                       {.id = "order-test", .covers = {"filter/mixed"}}}},
+            {.id = "board", .items = {{.id = "control", .covers = {"filter/mixed"}}}}};
+        validation.deliverables = {
+            {.id = "logic",
+             .title = "Filter logic",
+             .lane = "Web",
+             .steps = {{{"predicate"},
+                        "Implement predicate",
+                        {"Keep the input order."},
+                        false,
+                        {"predicate"}},
+                       {{"order-test"},
+                        "Test ordering",
+                        {"Run the mixed-state fixture."},
+                        true,
+                        {"order-test"}}}},
+            {.id = "board",
+             .title = "Board integration",
+             .lane = "Api",
+             .dependencies = {"logic"},
+             .steps = {{{"control"}, "Add the control", {"Restore B."}, false, {"control"}},
+                       {{"control"}, "Verify", {"Clear with the keyboard."}, true, {"control"}}}}};
+
+        QVERIFY(teams_->update(team_, {{"leader_writes_requirements", false}}, "user").ok());
+        QVERIFY(!teams_->handoffSdd(team(), "lead", validation).ok());
+        QVERIFY(!teams_->handoffSdd(team(), "dev1", validation).ok());
+        QVERIFY(team().tasks.isEmpty());
+        const auto handoffConnection = QStringLiteral("sdd-handoff-write-failure");
+        {
+            auto db = QSqlDatabase::addDatabase("QSQLITE", handoffConnection);
+            db.setDatabaseName(directory_.filePath("journal.sqlite3"));
+            QVERIFY(db.open());
+            QSqlQuery sql(db);
+            QVERIFY(sql.exec("CREATE TRIGGER reject_second_task BEFORE INSERT ON team_updates "
+                             "WHEN NEW.kind = 'task_created' AND NEW.task_id = 'T-2' "
+                             "BEGIN SELECT RAISE(ABORT, 'retry'); END"));
+            QVERIFY(!teams_->handoffSdd(team(), "user", validation).ok());
+            QCOMPARE(team().tasks.size(), 1);
+            QCOMPARE(team().planSdd.value("task_links").toObject().size(), 1);
+            QVERIFY(team().task("T-1")->owner.isEmpty());
+            QVERIFY(sql.exec("DROP TRIGGER reject_second_task"));
+            QVERIFY(
+                sql.exec("CREATE TRIGGER reject_second_assignment BEFORE INSERT ON team_updates "
+                         "WHEN NEW.kind = 'task_assigned' AND NEW.task_id = 'T-2' "
+                         "BEGIN SELECT RAISE(ABORT, 'retry'); END"));
+            QVERIFY(!teams_->handoffSdd(team(), "user", validation).ok());
+            QCOMPARE(team().planSdd.value("task_links").toObject().size(), 2);
+            QCOMPARE(team().task("T-1")->owner, "dev1");
+            QVERIFY(team().task("T-2")->owner.isEmpty());
+            QVERIFY(sql.exec("DROP TRIGGER reject_second_assignment"));
+        }
+        QSqlDatabase::removeDatabase(handoffConnection);
+        teams_.reset();
+        open();
+        const Team previous = team();
+        const auto handed = teams_->handoffSdd(previous, "user", validation);
+        QVERIFY2(handed.ok(), qPrintable(handed.error.value_or(TeamError{}).message));
+        QVERIFY(teams_->handoffSdd(previous, "user", validation).ok());
+        QVERIFY(teams_->handoffSdd(team(), "user", validation).ok());
+        QCOMPARE(team().tasks.size(), 2);
+        QCOMPARE(team().task("T-2")->owner, "dev2");
+        QCOMPARE(team().task("T-2")->dependsOn, QStringList{"T-1"});
+        QCOMPARE(updates("task_assigned"), 2);
+
+        const auto briefing = context_reset::briefing(team(), *team().member("dev1"), "T-1");
+        QVERIFY(briefing.contains(mergeCommit));
+        QVERIFY(briefing.contains(source.path));
+        QVERIFY(briefing.contains("Open returns A and C."));
+        QVERIFY(teams_->updateTask(team_, "T-2", {{"title", "Changed by hand"}}, "user").ok());
+        QCOMPARE(teams_->handoffSdd(team(), "user", validation).error->code,
+                 "sdd_handoff_conflict");
+        QCOMPARE(team().task("T-2")->title, "Changed by hand");
 
         setPlanning(true); // An old client's request keeps the preference and opens Standard.
         QVERIFY(team().planSdd.isEmpty());

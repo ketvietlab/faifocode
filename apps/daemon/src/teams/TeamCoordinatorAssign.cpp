@@ -35,6 +35,10 @@ std::optional<TeamError> TeamCoordinator::assignRefusal(const Team& team, const 
                                                         const QString& actor) const {
     if (!leaderOrUser(actorRole(team, actor)))
         return forbidden(QStringLiteral("assign tasks"), QStringLiteral("the leader"));
+    const bool specDriven = !sddTaskContext(team, task).isEmpty();
+    if (specDriven &&
+        (!sddAssignmentMatches(team, task) || (actor != "user" && !team.leaderWritesRequirements)))
+        return refusal("sdd_handoff_conflict", "The owner must reconcile or confirm the handoff.");
     if (team.planningPullRequestOpen() && team.planningHolds(task))
         return refusal(QStringLiteral("team_planning"),
                        QStringLiteral("Planning is open: tasks are assigned once the plan's "
@@ -46,6 +50,8 @@ std::optional<TeamError> TeamCoordinator::assignRefusal(const Team& team, const 
     if (!member || member->role != role::developer)
         return refusal(QStringLiteral("invalid_payload"),
                        QStringLiteral("A task is owned by a developer of the team."));
+    if (specDriven && member->lane != task.lane)
+        return refusal("sdd_handoff_conflict", "Use the lane recorded in the approved checklist.");
     if (!task.owner.isEmpty())
         return refusal(QStringLiteral("invalid_transition"),
                        QStringLiteral("%1 has an owner; hand it over instead.").arg(task.id));
@@ -87,7 +93,8 @@ TeamResult TeamCoordinator::assignTask(const qint64 teamId, const QString& taskI
                    .arg(member->name, actorName(*team, actor)),
                {{QStringLiteral("from"), QString{}}, {QStringLiteral("to"), owner}});
     const QString name = member->name;
-    const bool planningAssignment = !team->planningDocument && team->lastMergedPlan();
+    const bool planningAssignment = (!team->planningDocument && team->lastMergedPlan()) ||
+                                    !sddTaskContext(*team, *task).isEmpty();
     if (planningAssignment)
         enqueuePlanningAssignment(*team, *task, actor);
     if (auto failed =

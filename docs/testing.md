@@ -988,6 +988,13 @@ write, restart and change reservation. The protocol checks actor permissions,
 checkout binding, exact revisions and Standard compatibility. Run the full Pro
 build and default suite for this shared wire contract.
 
+For SDD handoff, the Planning PR fixture also exercises owner-only dispatch,
+stable lanes and dependencies, rollback on task or assignment journal
+failure, restart, replay and a manually changed task. Run the Team flow,
+agent tools, context reset, provider switch, and review fixtures with the
+Planning PR and protocol suites. The handoff request is a shared daemon
+contract and requires the full Pro build and unfiltered suite.
+
 Team token changes run the ACP browser/provider fixtures, agent messaging, Team agent tools,
 Team flow, idle compaction, managed fork and work report fixtures. These use fake providers.
 Run `python3 -I tests/daemon/test_journal_usage.py` for reporting by UTC week, cumulative

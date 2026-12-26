@@ -214,8 +214,8 @@ SddSnapshot readSddSnapshot(const teams::Team& team, const QString& commit, cons
     for (const auto& member : team.members)
         if (member.role == teams::role::developer)
             lanes.insert(member.lane);
-    const auto validated = validateArtifacts(reader.entries, change, lanes);
-    const auto& documents = validated.artifacts;
+    result.validation = validateArtifacts(reader.entries, change, lanes);
+    const auto& documents = result.validation.artifacts;
     QJsonArray diagnostics;
     for (const auto& issue : documents.diagnostics)
         diagnostics.append(QJsonObject{{"path", issue.source.path},
@@ -230,7 +230,7 @@ SddSnapshot readSddSnapshot(const teams::Team& team, const QString& commit, cons
                      {"deltas", statuses(documents.deltas)},
                      {"baselines", statuses(documents.baselines)},
                      {"diagnostics", diagnostics}};
-    result.valid = !validated.deliverables.isEmpty();
+    result.valid = !result.validation.deliverables.isEmpty();
     return result;
 }
 

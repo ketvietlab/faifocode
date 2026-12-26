@@ -457,18 +457,28 @@ void TeamSddArtifactsTest::boundsSnapshot() {
     snapshot = example;
     const auto accept = snapshot.last().bytes.indexOf("  - Accept:");
     QVERIFY(accept > 0);
-    snapshot.last().bytes.insert(accept, QByteArray("  - Accept: An extra check.\n").repeated(20));
+    const QByteArray extraCriterion("  - Accept: An extra check.\n");
+    snapshot.last().bytes.insert(accept, extraCriterion.repeated(18));
+    const auto atCriterionLimit = validateArtifacts(snapshot, change, lanes);
+    QCOMPARE(atCriterionLimit.deliverables.size(), 2);
+    snapshot.last().bytes.insert(accept, extraCriterion);
     const auto result = validateArtifacts(snapshot, change, lanes);
     QVERIFY(result.deliverables.isEmpty());
     QVERIFY(atPath(result, snapshot.last().path));
 
     snapshot = example;
     QByteArray items;
-    for (int index = 1; index <= 12; ++index) {
+    for (int index = 1; index <= 10; ++index) {
         items += "- [ ] Extra. <!-- sdd item extra-" + QByteArray::number(index) +
                  " covers=filter/mixed -->\n  - Accept: Passes.\n";
     }
     snapshot.last().bytes.insert(snapshot.last().bytes.indexOf("- [ ] 1.2"), items);
+    const auto atStepLimit = validateArtifacts(snapshot, change, lanes);
+    QCOMPARE(atStepLimit.deliverables.size(), 2);
+    QCOMPARE(atStepLimit.deliverables.first().steps.size(), 12);
+    snapshot.last().bytes.insert(snapshot.last().bytes.indexOf("- [ ] 1.2"),
+                                 "- [ ] Overflow. <!-- sdd item overflow covers=filter/mixed -->\n"
+                                 "  - Accept: Passes.\n");
     const auto tooManySteps = validateArtifacts(snapshot, change, lanes);
     QVERIFY(tooManySteps.deliverables.isEmpty());
     QVERIFY(atPath(tooManySteps, snapshot.last().path));

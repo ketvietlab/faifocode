@@ -2,6 +2,7 @@
 #include "AttachmentQuote.h"
 #include "ThisMachine.h"
 #include "core/PathLinks.h"
+#include "teams/TeamContextReset.h"
 #include "workspace/OwnerAtlasBundles.h"
 #include "workspace/OwnerWorkspaceFiles.h"
 #include "workspace/OwnerWorkspaceSearch.h"
@@ -1717,8 +1718,19 @@ QJsonObject SessionHost::startTurn(const QJsonObject& request, bool localClient,
     const QString threadBeforeReset = it->stored.threadId;
     if (agentOrigin.value(QStringLiteral("team_wake")).toBool() && it->handoffFrom.isEmpty())
         resetTeamContext(*it, wakeTask);
-    else if (!it->handoffFrom.isEmpty() && teams_)
+    else if (!it->handoffFrom.isEmpty() && teams_) {
         teams_->noteHandoffContext(sessionId, it->stored.currentTurnSequence);
+        const auto* team = teams_->teamOf(sessionId);
+        const auto* member = team ? team->member(sessionId) : nullptr;
+        if (member) {
+            const auto taskId = teams::context_reset::memberTask(*team, *member, wakeTask);
+            const auto* task = team->task(taskId);
+            if (task && !teams::TeamCoordinator::sddTaskContext(*team, *task).isEmpty())
+                input.prepend(
+                    QJsonObject{{"type", "text"},
+                                {"text", teams::context_reset::briefing(*team, *member, taskId)}});
+        }
+    }
     // A Cursor or Copilot thread that the rules above neither reset nor resumed began in the
     // worktree the conversation left: a fresh context starts here (moveSessionWorktree).
     if (std::exchange(it->contextWorktreePending, false) && it->handoffFrom.isEmpty() &&
@@ -2345,6 +2357,12 @@ void SessionHost::handleCommandDeferred(const QJsonObject& incoming, const QStri
             const auto payload = request.value("payload").toObject();
             teamPlanDocument(payload.value("team_id").toString().toLongLong(), "user",
                              type == "team.plan.save", payload, std::move(done));
+            return;
+        }
+        if (type == "team.planning.sdd.handoff") {
+            const auto payload = request.value("payload").toObject();
+            sddHandoff(payload.value("team_id").toString().toLongLong(), "user", 0, payload,
+                       std::move(done));
             return;
         }
         if (type == QStringLiteral("team.planning.artifact.get")) {

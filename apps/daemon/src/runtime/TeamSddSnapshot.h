@@ -2,6 +2,7 @@
 #pragma once
 
 #include "teams/TeamCoordinator.h"
+#include "teams/sdd/Artifacts.h"
 
 namespace faifocode::daemon::team_git {
 
@@ -11,6 +12,7 @@ struct SddSnapshot {
     QJsonObject status;
     QString error;
     bool valid{false};
+    teams::sdd::Validation validation;
 };
 
 [[nodiscard]] SddSnapshot readSddSnapshot(const teams::Team& team, const QString& commit,

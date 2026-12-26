@@ -240,7 +240,9 @@ void TeamCoordinator::planMerged(const qint64 teamId) {
                      .toSession = leader->sessionId,
                      .kind = QStringLiteral("team"),
                      .body = QStringLiteral("Spec-driven Planning merged. The verified "
-                                            "snapshot for %1 is recorded at %2.")
+                                            "snapshot for %1 is recorded at %2. Use "
+                                            "team_planning_sdd_handoff when empowered to write "
+                                            "requirements; otherwise wait for owner confirmation.")
                                  .arg(team->planSdd.value("change_id").toString(),
                                       team->planMergeCommit)});
     } else if (team->leaderStarted)
