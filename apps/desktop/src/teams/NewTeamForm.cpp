@@ -235,8 +235,17 @@ QWidget* NewTeamForm::settings() {
     planning_->setObjectName(QStringLiteral("teamPlanningFirst"));
     planningCheck_ = new TeamCheck(planning_, {});
     connect(teams_, &TeamDirectory::planningSupportChanged, this, &NewTeamForm::describePlanning);
-    describePlanning();
     grid->add(planningCheck_, 2);
+
+    planningWorkflow_ = new faifo::Select;
+    planningWorkflow_->setObjectName("teamPlanningWorkflow");
+    planningWorkflow_->setAccessibleName(tr("Planning workflow"));
+    planningWorkflow_->addItem(tr("Standard"), "standard");
+    planningWorkflow_->addItem(tr("Spec-driven"), "spec_driven");
+    planningWorkflowField_ = new TeamField(tr("Planning workflow"), planningWorkflow_, false);
+    grid->add(planningWorkflowField_, 2);
+    connect(planning_, &QAbstractButton::toggled, this, &NewTeamForm::describePlanning);
+    describePlanning();
 
     requirements_ = new faifo::Checkbox(tr("The leader also writes the requirements"));
     requirements_->setObjectName(QStringLiteral("teamLeaderWritesRequirements"));
@@ -306,6 +315,7 @@ void NewTeamForm::describePermissions() {
 
 // How the plan ends depends on what the engine can do.
 void NewTeamForm::describePlanning() {
+    planningWorkflowField_->setVisible(planning_->isChecked() && teams_->planningSddSupported());
     planningCheck_->setDescription(
         teams_->planPullRequestSupported()
             ? tr("You agree on the plan first: tasks wait for its pull request to merge.")
@@ -361,6 +371,8 @@ QJsonObject NewTeamForm::payload() const {
         result.insert(QStringLiteral("planning_mode"), QStringLiteral("document"));
     else if (teams_->planningSupported())
         result.insert(QStringLiteral("planning_mode"), QStringLiteral("rounds"));
+    if (planning_->isChecked() && teams_->planningSddSupported())
+        result.insert("planning_workflow", planningWorkflow_->currentData().toString());
     QJsonObject plan{{QStringLiteral("leader"), agents_.value(leader).json()},
                      {QStringLiteral("developers"), developers}};
     // T-23: two or more reviewers go as "reviewers", all on the reviewer's agent; one stays

@@ -995,6 +995,14 @@ agent tools, context reset, provider switch, and review fixtures with the
 Planning PR and protocol suites. The handoff request is a shared daemon
 contract and requires the full Pro build and unfiltered suite.
 
+For desktop Spec-driven Planning, include the New Team form, Team page and
+Team protocol fixtures in the Pro matrix. Verify the workflow gate with both
+capabilities, the saved selection and Cancel, owner validation on current
+and historical rounds, stale revisions, and archive evidence. Use
+`FAIFOCODE_PLANNING_GRABS` with the Team page fixture to capture the native
+Qt Planning progress panel at both widths in Light, Dark and Follow System
+across every interface zoom step.
+
 Team token changes run the ACP browser/provider fixtures, agent messaging, Team agent tools,
 Team flow, idle compaction, managed fork and work report fixtures. These use fake providers.
 Run `python3 -I tests/daemon/test_journal_usage.py` for reporting by UTC week, cumulative

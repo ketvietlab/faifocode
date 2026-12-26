@@ -48,9 +48,12 @@ and `spec_driven`. The authenticated owner can select a workflow on
 or when `team.update` opens a new PR Planning round. Omitting the choice
 opens Standard and retains `planning_workflow_preference`. An explicit
 choice updates the preference. The round's workflow is fixed until it ends.
-Standard does no SDD filesystem work. The SDD capability is reserved for the
-complete rollout, and clients must require it before sending an explicit
-Spec-driven choice to a daemon of unknown version.
+Standard does no SDD filesystem work. Desktop requires both
+`teams.planning_pr/1` and `teams.planning_sdd/1` for its workflow picker
+and progress panel. The daemon advertises the latter only after the complete
+rollout. **New planning** starts with the team's saved choice. Cancel leaves
+that choice intact. The Planning section shows the workflow of the displayed
+round.
 
 On the registered Planning branch, the authenticated leader declares one
 `change_id` with `team_planning_sdd_declare`. Declaration and
@@ -60,7 +63,22 @@ read committed files at that head and return artifact presence, validity,
 dependency blocking and path diagnostics. Check again after committing
 changes. `team_planning_sdd_status` reads the current record by number and
 revision. These tools do not create tasks. The local owner can read an older
-record with `team.planning.sdd.get` by team ID and round number.
+record with `team.planning.sdd.get` by `team_id` and `number`. The reply
+contains `sdd.number`, `sdd.revision`, and `sdd.head` for the requested
+round. Optional `expected_revision` fences the read and returns
+`stale_revision` on a mismatch. A completed check stores bounded
+`sdd.validation` in the round journal, with document status and diagnostics
+at relative paths and one-based lines (zero for file-level diagnostics).
+Detailed validation stays out of `team.get` and the team directory summary.
+An older journal can have a round without saved validation.
+
+The optional `sdd.archive` record has `state` (`pending`, `in_progress`,
+`conflict`, or `archived`), and can include `task_id`, `pull_request`,
+`merge_commit`, and a relative `path`. The top-level `sdd.revision` and
+`sdd.merge_commit` still identify the Planning approval. Desktop displays
+archive completion only when both states are `archived` and the archive
+record carries the verified evidence. The daemon records both states
+atomically after verifying the archive PR and its resulting tree.
 
 The owner approves by merging the Planning PR. The monitor verifies the
 pinned repository, non-fork source, PR URL, branch, destination, and

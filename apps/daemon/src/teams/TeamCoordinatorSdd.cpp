@@ -29,7 +29,8 @@ bool TeamCoordinator::sddChangeInUse(const Team& team, const QString& change,
 
 TeamResult TeamCoordinator::recordSddCheck(const Team& snapshot, const QString& actor,
                                            const QString& change, const QString& repositoryId,
-                                           const QString& head, bool checked, bool valid) {
+                                           const QString& head, bool checked, bool valid,
+                                           const QJsonObject& validation) {
     auto* live = mutableTeam(snapshot.id);
     if (!live || actorRole(*live, actor) != role::leader)
         return {.error = TeamError{"forbidden", "Only the Planning leader can select a change."}};
@@ -54,6 +55,10 @@ TeamResult TeamCoordinator::recordSddCheck(const Team& snapshot, const QString& 
         record.insert("repository_id", repositoryId);
     record.insert("head", head);
     record.insert("state", !checked ? "declared" : valid ? "checked" : "invalid");
+    if (checked)
+        record.insert("validation", validation);
+    else
+        record.remove("validation");
     record.remove("merge_problem");
     if (record == before.planSdd)
         return {.teamId = live->id};

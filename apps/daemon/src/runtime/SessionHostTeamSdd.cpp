@@ -5,6 +5,8 @@
 #include "runtime/TeamSddSnapshot.h"
 #include "teams/sdd/ArtifactReader.h"
 
+#include <QDir>
+#include <QJsonArray>
 #include <QPointer>
 
 namespace faifocode::daemon {
@@ -26,6 +28,26 @@ QStringList changedPaths(const QJsonObject& before, const QJsonObject& after) {
         changed.append(QStringLiteral("and %1 more paths").arg(more));
     }
     return changed;
+}
+
+QJsonObject ownerValidation(const QJsonObject& status) {
+    QJsonObject result = status;
+    QJsonArray diagnostics;
+    for (const auto& entry : status.value("diagnostics").toArray()) {
+        const auto diagnostic = entry.toObject();
+        const auto path = diagnostic.value("path").toString();
+        const auto line = diagnostic.value("line").toInteger(-1);
+        // The reader bounds both file content and diagnostic count. Keep only locations in
+        // the checkout and omit raw byte offsets from the owner-facing record.
+        if (path.isEmpty() || QDir::isAbsolutePath(path) || QDir::cleanPath(path) != path ||
+            path == "." || path == ".." || path.startsWith("../") || path.contains(u'\\') ||
+            line < 0 || line > teams::sdd::detail::maximumLines)
+            continue;
+        diagnostics.append(
+            QJsonObject{{"path", path}, {"line", line}, {"message", diagnostic.value("message")}});
+    }
+    result.insert("diagnostics", diagnostics);
+    return result;
 }
 
 } // namespace
@@ -61,7 +83,9 @@ void SessionHost::sddPlanningTool(const QString& sessionId, qint64 generation,
         return;
     }
     if (read) {
-        done({{"ok", true}, {"number", team->planNumber}, {"sdd", team->planSdd}});
+        auto record = team->planSdd;
+        record.remove("validation");
+        done({{"ok", true}, {"number", team->planNumber}, {"sdd", record}});
         return;
     }
     if (updateHeld_) {
@@ -117,15 +141,18 @@ void SessionHost::sddPlanningTool(const QString& sessionId, qint64 generation,
                     return;
                 }
                 const auto result = guard->teams_->recordSddCheck(
-                    snapshot, sessionId, change, *identity, head, !declare, inspection.valid);
+                    snapshot, sessionId, change, *identity, head, !declare, inspection.valid,
+                    ownerValidation(inspection.status));
                 if (!result.ok()) {
                     done(refused(result.error->code, result.error->message));
                     return;
                 }
                 const auto* team = guard->teams_->team(snapshot.id);
+                auto record = team->planSdd;
+                record.remove("validation");
                 done({{"ok", true},
                       {"number", team->planNumber},
-                      {"sdd", team->planSdd},
+                      {"sdd", record},
                       {"validation", inspection.status}});
             },
             Qt::QueuedConnection);
