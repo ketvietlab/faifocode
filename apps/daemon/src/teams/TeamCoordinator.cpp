@@ -278,6 +278,7 @@ QJsonObject TeamCoordinator::teamJson(const Team& team) const {
             projection.remove("baselines");
             projection.remove("repository_id");
             projection.remove("repository");
+            projection.remove("validation");
             json.insert("plan_sdd", projection);
         }
     }

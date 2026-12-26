@@ -164,6 +164,33 @@ QJsonObject SessionHost::teamCommand(const QString& type, const QJsonObject& req
     if (!teams_->isLoaded())
         return failure(QStringLiteral("teams_unavailable"),
                        QStringLiteral("The teams could not be read. Try again."));
+    if (type == QStringLiteral("team.planning.sdd.get")) {
+        const auto* team = teams_->team(teamId);
+        const auto round = payload.value("number").toInteger(-1);
+        const auto expected = payload.value("expected_revision");
+        if (!expected.isUndefined() && expected.toInteger(-1) < 0)
+            return failure("invalid_payload", "Supply a valid Spec-driven revision.");
+        QJsonObject record;
+        if (team && round > 0) {
+            if (round == team->planNumber)
+                record = team->planSdd;
+            else
+                for (const auto& item : team->planSddHistory)
+                    if (item.toObject().value("number").toInteger() == round) {
+                        record = item.toObject();
+                        break;
+                    }
+        }
+        if (record.isEmpty())
+            return failure("sdd_round_unavailable", "That Spec-driven round is unavailable.");
+        const auto revision = record.value("revision");
+        if (!expected.isUndefined() && revision != expected)
+            return failure("stale_revision", "The Spec-driven Planning round changed.");
+        record.insert("number", round);
+        record.insert("head", record.value("head").toString());
+        return {{"ok", true}, {"sdd", record}};
+    }
+
     // ADR 0116 §4: a change drawn from an older revision of the part it acts on is refused,
     // with the team as it is now. Local clients that send no expected_revision are unfenced.
     if (const teams::Team* fenced = teams_->team(teamId)) {
@@ -223,18 +250,6 @@ QJsonObject SessionHost::teamCommand(const QString& type, const QJsonObject& req
         return createTeam(payload);
     if (type == QStringLiteral("team.update"))
         return answer(teams_->update(teamId, payload, QStringLiteral("user")));
-    if (type == QStringLiteral("team.planning.sdd.get")) {
-        const auto* team = teams_->team(teamId);
-        const auto round = payload.value("number").toInteger(-1);
-        if (team && round > 0) {
-            if (round == team->planNumber && !team->planSdd.isEmpty())
-                return {{"ok", true}, {"sdd", team->planSdd}};
-            for (const auto& item : team->planSddHistory)
-                if (item.toObject().value("number").toInteger() == round)
-                    return {{"ok", true}, {"sdd", item}};
-        }
-        return failure("sdd_round_unavailable", "That Spec-driven round is unavailable.");
-    }
     if (type == QStringLiteral("team.planning.start"))
         return answer(teams_->startPlanning(teamId, payload, QStringLiteral("user")));
     if (type == QStringLiteral("team.planning.scope") ||

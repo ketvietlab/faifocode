@@ -55,6 +55,10 @@ class TeamDirectory final : public QObject {
     [[nodiscard]] bool planDocumentSupported() const noexcept { return planDocumentSupported_; }
     // The engine plans by pull request (teams.planning_pr/1): the Markdown plan is read-only.
     void setPlanPullRequestSupported(bool supported);
+    void setPlanningSddSupported(bool supported);
+    [[nodiscard]] bool planningSddSupported() const noexcept {
+        return planPullRequestSupported_ && planningSddSupported_;
+    }
     [[nodiscard]] bool planPullRequestSupported() const noexcept {
         return planPullRequestSupported_;
     }
@@ -154,6 +158,7 @@ class TeamDirectory final : public QObject {
     bool planningSupported_{false};
     bool planDocumentSupported_{false};
     bool planPullRequestSupported_{false};
+    bool planningSddSupported_{false};
     bool contextLimitsSupported_{false};
     QHash<QString, qint64> dismissedCleanups_;
     // A list that failed is asked for again, later each time: the daemon may still be

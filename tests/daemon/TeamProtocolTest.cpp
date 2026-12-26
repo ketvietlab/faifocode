@@ -6,6 +6,7 @@
 #include <QCoreApplication>
 #include <QDateTime>
 #include <QDir>
+#include <QFile>
 #include <QProcess>
 #include <QSet>
 #include <QSignalSpy>
@@ -346,9 +347,9 @@ class TeamProtocolTest final : public QObject {
         QVERIFY(fixture.open());
         const auto repository = fixture.directory.filePath("repo");
         QVERIFY(QDir().mkpath(repository));
-        const auto git = [&](QStringList args) {
+        const auto git = [&](QStringList args, const QString& checkout = {}) {
             QProcess process;
-            process.setWorkingDirectory(repository);
+            process.setWorkingDirectory(checkout.isEmpty() ? repository : checkout);
             process.start("git", QStringList{"-c", "user.name=Fixture", "-c",
                                              "user.email=test@example.invalid", "-c",
                                              "commit.gpgsign=false"} +
@@ -439,6 +440,68 @@ class TeamProtocolTest final : public QObject {
         QCOMPARE(
             checked.value("validation").toObject().value("proposal").toObject().value("presence"),
             QJsonValue("missing"));
+        const auto read = [&](int revision) {
+            return command(fixture, "team.planning.sdd.get",
+                           {{"team_id", id}, {"number", 1}, {"expected_revision", revision}});
+        };
+        QCOMPARE(read(-1).value("error_code"), QJsonValue("invalid_payload"));
+        QCOMPARE(read(1).value("error_code"), QJsonValue("stale_revision"));
+        const auto proposal = read(2).value("sdd").toObject();
+        QCOMPARE(proposal.value("number"), QJsonValue(1));
+        QCOMPARE(proposal.value("revision"), QJsonValue(2));
+        QCOMPARE(proposal.value("head"), input.value("head_commit"));
+        QCOMPARE(proposal.value("validation").toObject().value("proposal"),
+                 checked.value("validation").toObject().value("proposal"));
+        const auto projected = command(fixture, "team.get", {{"team_id", id}})
+                                   .value("team")
+                                   .toObject()
+                                   .value("plan_sdd")
+                                   .toObject();
+        QVERIFY(!projected.isEmpty());
+        QVERIFY(!projected.contains("validation"));
+        const QJsonObject ownerRequest{{"team_id", id}, {"number", 1}};
+        QCOMPARE(agent(leader, "team.planning.sdd.get", ownerRequest).value("error_code"),
+                 QJsonValue("unsupported_operation"));
+        QCOMPARE(command(fixture, "team.planning.sdd.get", ownerRequest, "cloud-control-v2")
+                     .value("error_code"),
+                 QJsonValue("forbidden"));
+        const auto listed = command(fixture, "team.list", {}).value("teams").toArray();
+        QCOMPARE(listed.size(), 1);
+        QVERIFY(!listed.first().toObject().value("plan_sdd").toObject().contains("validation"));
+        const auto leaderStatus = agent(leader, status, {{"number", 1}, {"expected_revision", 2}});
+        QVERIFY(leaderStatus.value("ok").toBool());
+        QVERIFY(!leaderStatus.value("sdd").toObject().contains("validation"));
+
+        QString checkout;
+        const auto sessions = fixture.journal->readSessions();
+        QVERIFY(sessions);
+        for (const auto& session : *sessions)
+            if (session.id == leader)
+                checkout = session.worktreePath;
+        QVERIFY(!checkout.isEmpty());
+        QVERIFY(checkout != repository);
+        const QString proposalDir = "openspec/changes/task-filter";
+        QVERIFY(QDir(checkout).mkpath(proposalDir));
+        QFile draft(QDir(checkout).filePath(proposalDir + "/proposal.md"));
+        QVERIFY(draft.open(QIODevice::WriteOnly));
+        QVERIFY(draft.write("# Incomplete proposal\n") > 0);
+        draft.close();
+        git({"add", proposalDir + "/proposal.md"}, checkout);
+        git({"commit", "-m", "Draft proposal"}, checkout);
+        const auto nextHead = git({"rev-parse", "HEAD"}, checkout);
+        QVERIFY(!nextHead.isEmpty());
+        QVERIFY(nextHead != head);
+        input.insert("expected_revision", 2);
+        input.insert("head_commit", nextHead);
+        const auto rechecked = agent(leader, "agents.team_planning_sdd_check", input);
+        QVERIFY2(rechecked.value("ok").toBool(), qPrintable(text(rechecked)));
+        QCOMPARE(read(2).value("error_code"), QJsonValue("stale_revision"));
+        const auto revised = read(3).value("sdd").toObject();
+        QCOMPARE(revised.value("revision"), QJsonValue(3));
+        QCOMPARE(revised.value("head"), QJsonValue(nextHead));
+        const auto validation = revised.value("validation").toObject();
+        QCOMPARE(validation.value("proposal").toObject().value("presence"), QJsonValue("present"));
+        QVERIFY(revised.value("validation") != proposal.value("validation"));
         QVERIFY(command(fixture, "team.update", {{"team_id", id}, {"planning", false}})
                     .value("ok")
                     .toBool());
@@ -454,6 +517,8 @@ class TeamProtocolTest final : public QObject {
         const auto previous =
             command(fixture, "team.planning.sdd.get", {{"team_id", id}, {"number", 1}});
         QCOMPARE(previous.value("sdd").toObject().value("state"), QJsonValue("ended_manually"));
+        QCOMPARE(previous.value("sdd").toObject().value("validation"), revised.value("validation"));
+        QCOMPARE(previous.value("sdd").toObject().value("head"), QJsonValue(nextHead));
     }
 
     // A path that was no repository when it was first asked about is asked again (#473): its
