@@ -160,11 +160,30 @@ core target. The local slice includes:
   truncates, answers, or exposes a valid subset. Defer is idempotent per request
   revision, so retries cannot append duplicate lifecycle events;
 - bounded inbound frames, event payloads, replay pages, and outbound socket
-  queues. A client with more than one MiB of unread answers is not read from
-  until it catches up, so a burst of requests waits instead of overrunning the
-  two-MiB queue; the queue limit still disconnects a client that stops reading
-  while events are broadcast to it.
+  queues. A burst of requests waits instead of overrunning the two-MiB queue ("A client
+  that reads slowly" below); the queue limit still disconnects a client that stops
+  reading while events are broadcast to it;
 - daemon-owned model discovery and rate-limit queries used by Desktop settings.
+
+**A client that reads slowly.** The daemon counts what a connection has not taken yet:
+bytes in its queue, and large answers kept back ("Large answers" in docs/git.md).
+
+- **Above one MiB in total**, requests are still read, but wait. They are answered in the
+  order they came once the total is one MiB or less. The time they waited counts: from
+  their arrival, or for Git commands and changes to files from when they left the window
+  if it says so ("Time on its way" in docs/git.md). If the connection closes first, they
+  are dropped and never run.
+- **Open terminals are the exception.** Every `pty.*` request except `pty.open` is answered
+  at once, so that Ctrl-C works. These requests keep their order among themselves, but pass
+  the requests that wait: a command typed in a terminal can run before a stage requested
+  just earlier in Source Control. No other request passes one that waits.
+- **Reading stops altogether**, for terminals too, while more than one MiB is in the queue
+  itself or more than one MiB of requests waits. The last request read can exceed that
+  limit by its own size, at most a frame. Ctrl-C then waits as well. In the first case that
+  lasts until the client has read the excess, less than one MiB. In the second it lasts
+  until enough of the waiting requests are answered, for which the client may first have to
+  read all but one MiB of the answers kept back. If the client reads nothing more, neither
+  ends; closing the connection detaches its terminals and leaves their programs running.
 
 Desktop uses this endpoint through `modules/remote`. It discovers existing
 sessions, attaches and replays ordered journal events, and starts a detached daemon
@@ -985,7 +1004,8 @@ apps/daemon/src/workspace). Like `fs.*` they are for the local socket only.
   and `open_files`, the relative paths the client searches itself.
 - **Pages.** `search.next` takes a `cursor` and returns `items`, the next
   `cursor` and `done`, with `truncated` and `timed_out` at the end. It waits up to
-  1 second when nothing is ready. The last page can be asked for again.
+  1 second when nothing is ready. The last page can be asked for again. On a slow link a
+  page waits its turn with the answers of Git and Atlas ("Large answers" in docs/git.md).
 - **Items.** Relative paths for `files`. For `text`, `{path, matches}` with each
   match as `[line, column, length, preview]` and `more` when the file goes on in
   the next item, or `{path, open}` for a file named in `open_files`.

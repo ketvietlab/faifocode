@@ -6,6 +6,7 @@
 
 #include <QByteArray>
 #include <QHash>
+#include <QJsonObject>
 #include <QObject>
 #include <QPointer>
 #include <QString>
@@ -76,6 +77,11 @@ class LocalIpcServer final : public QObject {
     void shutdownRequested();
 
   private:
+    struct Request final {
+        QJsonObject envelope;
+        RequestArrivals::Clock::time_point arrived;
+        qint64 bytes{0};
+    };
     struct Connection final {
         quint64 id{0};
         QByteArray frame;
@@ -91,18 +97,35 @@ class LocalIpcServer final : public QObject {
         // How many bytes were read, and when those still unread arrived.
         qint64 bytesRead{0};
         RequestArrivals arrivals;
-        QTimer* arrivalChecks{nullptr}; // A child of the socket; runs while requests lie unread.
-        // Atlas bundle answers that were ready while the client had much left to read.
-        QList<QJsonObject> held;
+        QTimer* arrivalChecks{nullptr}; // A child of the socket; runs while requests must wait.
+        // Requests read while the client had much left to read, in order, and their size. Gone with
+        // the connection, as if they had never been read.
+        QList<Request> waiting;
+        qint64 waitingBytes{0};
+        // Large answers, as frames, that were ready while the client had much left to read.
+        QList<QByteArray> held;
+        qint64 heldBytes{0};
+        // Bytes sent since the first of them began to wait or the last one went out.
+        qint64 sentPastHeld{0};
+        bool terminalTurn{false}; // Terminals may write now, though answers wait.
     };
 
     void acceptConnections();
     void readClient(QLocalSocket* socket);
     void consumeFrame(QLocalSocket* socket, const QByteArray& frame,
                       RequestArrivals::Clock::time_point arrived);
+    // Whether an authenticated client has to read more before this request is answered.
+    [[nodiscard]] bool mustWait(const QLocalSocket* socket, const Connection& connection,
+                                const QString& type) const;
+    void answerWaiting(QLocalSocket* socket);
+    void answerRequest(QLocalSocket* socket, const QJsonObject& request,
+                       RequestArrivals::Clock::time_point arrived);
     void noteArrivals(QLocalSocket* socket, Connection& connection);
     void checkArrivals(QLocalSocket* socket);
     void send(QLocalSocket* socket, const QJsonObject& envelope);
+    [[nodiscard]] QByteArray frameFor(QLocalSocket* socket, const QJsonObject& envelope) const;
+    void write(QLocalSocket* socket, const QByteArray& frame);
+    void noteBacklog(QLocalSocket* socket, Connection& connection);
     // Since this server was made, sleep included (git.sent_clock/1).
     [[nodiscard]] std::chrono::milliseconds clock() const { return sleepClockNow() - clockStart_; }
     // Sends once the client has read enough of what it was sent before.

@@ -1,6 +1,6 @@
 // Git commands that lie unread because the window reads slower than the machine answers, or that
 // are held up on their way to it. Their client counts that time, so once it has reported a command
-// as failed, the command must not run.
+// as failed, the command must not run. Changes to files wait behind the same answers.
 // The real daemon, its socket, Git and DaemonClient, on every system.
 #include "DaemonClient.h"
 #include "WindowLink.h"
@@ -303,6 +303,135 @@ class UnreadGitCommandsTest final : public QObject {
         QCOMPARE(machine.lastMessage(), QByteArray("Held"));
         QCOMPARE(machine.read({"diff", "--name-only", "--", "draft.md"}), QByteArray());
         QCOMPARE(machine.read({"rev-parse", "held"}), machine.read({"rev-parse", "HEAD"}));
+    }
+
+    // First the connection stands still, then the daemon keeps the commit waiting because the
+    // window has much left to read. Neither time alone is too long.
+    void timeOnItsWayAndTimeKeptWaitingAddUp_data() {
+        QTest::addColumn<int>("onItsWayMs");
+        QTest::addColumn<int>("keptMs");
+        QTest::addColumn<bool>("runs");
+        QTest::newRow("mostly on its way") << 14'000 << 1'000 << true;
+        QTest::newRow("mostly kept waiting") << 1'000 << 14'000 << true;
+        QTest::newRow("both") << 14'000 << 17'000 << false;
+    }
+    void timeOnItsWayAndTimeKeptWaitingAddUp() {
+        QFETCH(int, onItsWayMs);
+        QFETCH(int, keptMs);
+        QFETCH(bool, runs);
+        Machine& machine = *machine_;
+        QVERIFY(connectWindow());
+        link_->holdAnswers(true);
+        for (int index = 0; index < 4; ++index)
+            client_->call("git.run", machine.difference(), {}, -1, {});
+        QVERIFY(machine.stopsReading([this](const QString& type, const QJsonObject& payload) {
+            client_->call(type, payload, {}, -1, {});
+        }));
+        const QByteArray before = machine.state();
+
+        QHash<QString, QString> errors;
+        const auto send = [&](const QString& name, const QJsonObject& payload) {
+            client_->call("git.run", payload, {}, -1,
+                          [&errors, name](const QJsonObject&, const QString& error) {
+                              errors.insert(name, error);
+                          });
+        };
+        link_->holdRequests(true);
+        send("commit", machine.git({"commit", "-m", "Delayed twice"}));
+        QTest::qWait(onItsWayMs);
+        link_->holdRequests(false);
+        QTest::qWait(keptMs);
+        QCOMPARE(machine.state(), before);
+        if (!runs) {
+            QTRY_VERIFY_WITH_TIMEOUT(errors.contains("commit"), 10'000);
+            QVERIFY2(errors.value("commit").startsWith("Git did not answer in time."),
+                     qPrintable(errors.value("commit")));
+        }
+        QCOMPARE(errors.contains("commit"), !runs);
+
+        link_->holdAnswers(false);
+        // Answered after the commit, so the daemon has come to it.
+        send("read", machine.difference());
+        QTRY_VERIFY_WITH_TIMEOUT(errors.contains("read"), 20'000);
+        QCOMPARE(errors.value("read"), QString());
+        if (runs) {
+            QTRY_VERIFY_WITH_TIMEOUT(errors.contains("commit"), 20'000);
+            QCOMPARE(errors.value("commit"), QString());
+            QCOMPARE(machine.lastMessage(), QByteArray("Delayed twice"));
+        } else {
+            QTest::qWait(3'000);
+            QCOMPARE(machine.state(), before);
+        }
+    }
+
+    // Changes to files that the daemon keeps waiting because the window has much left to read: one
+    // whose window has stopped listening changes nothing, and one that still has time runs.
+    void changesToFilesKeptWaitingCountThatTime_data() {
+        QTest::addColumn<bool>("saysWhenItLeft");
+        QTest::newRow("from when it arrived") << false;
+        QTest::newRow("from when it left") << true;
+    }
+    void changesToFilesKeptWaitingCountThatTime() {
+        QFETCH(bool, saysWhenItLeft);
+        Machine& machine = *machine_;
+        const auto path = [&machine](const QString& name) { return machine.root + '/' + name; };
+        const auto content = [&path](const QString& name) {
+            QFile file(path(name));
+            return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray("none");
+        };
+        for (const char* name :
+             {"late-remove", "late-save", "late-rename", "remove", "save", "rename"})
+            QVERIFY(writeFile(path(name), "old"));
+
+        PlainWindow window(*machine.server);
+        QVERIFY(window.connected);
+        const QString asked = window.send("daemon.clock", {});
+        QVERIFY(window.answered(asked));
+        QElapsedTimer sinceClock;
+        sinceClock.start();
+        window.socket.setReadBufferSize(1024);
+        for (int index = 0; index < 4; ++index)
+            window.send("git.run", machine.difference());
+        QVERIFY(machine.stopsReading([&window](const QString& type, const QJsonObject& payload) {
+            window.send(type, payload);
+        }));
+
+        const auto change = [&](const QString& prefix, const int timeoutMs) {
+            const auto send = [&](const QString& type, QJsonObject payload) {
+                if (saysWhenItLeft)
+                    payload.insert("sent_clock_ms", window.clock + sinceClock.elapsed());
+                return window.send(type, within(payload, timeoutMs));
+            };
+            return QStringList{
+                send("fs.remove", {{"path", path(prefix + "remove")}}),
+                send("fs.write", {{"path", path(prefix + "save")}, {"content_base64", "bmV3"}}),
+                send("fs.rename",
+                     {{"path", path(prefix + "rename")}, {"to", path(prefix + "renamed")}}),
+                send("fs.mkdir", {{"path", path(prefix + "folder")}}),
+            };
+        };
+        const QStringList late = change("late-", 3'000);
+        const QStringList inTime = change({}, 20'000);
+        QTest::qWait(5'000);
+        for (const char* name : {"remove", "save", "rename"})
+            QCOMPARE(content(name), QByteArray("old")); // It still waits.
+
+        QVERIFY(window.answered(inTime.constLast()));
+        for (const QString& id : late)
+            QCOMPARE(window.error(id), QString("fs_expired"));
+        for (const char* name : {"late-remove", "late-save", "late-rename"})
+            QCOMPARE(content(name), QByteArray("old"));
+        QVERIFY(!QFileInfo::exists(path("late-renamed")));
+        QVERIFY(!QFileInfo::exists(path("late-folder")));
+
+        for (const QString& id : inTime) {
+            QVERIFY(window.answers.contains(id));
+            QCOMPARE(window.error(id), QString());
+        }
+        QVERIFY(!QFileInfo::exists(path("remove")));
+        QCOMPARE(content("save"), QByteArray("new"));
+        QCOMPARE(content("renamed"), QByteArray("old"));
+        QVERIFY(QFileInfo(path("folder")).isDir());
     }
 
     // Older apps do not say when a command left, and others may say what cannot be.

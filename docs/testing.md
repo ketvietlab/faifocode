@@ -668,6 +668,7 @@ and local/archive includes with cycles, escapes and the 16-level boundary.
 | Machine files (ADR 0144 phase 3) | `faifocode_machine_files_tests` (Lite) | `Document` reads a machine's file through a `WorkspaceFileSystem`, saves against the SHA-256 it read, refuses a file changed there until Overwrite, and reports a removed file; the Explorer lists the machine's folder (folders first, hidden on request), opens files, creates without replacing, renames inline keeping the folder expanded, and shows changes after Refresh; reported changes keep the selection, expansion and scroll position, and one that arrives during a listing is not lost |
 | Machine images and links (ADR 0144, #637) | `faifocode_machine_images_tests`, `faifocode_machine_window_tests` (when the worktree is asked for again), `faifocode_machine_rich_transcript_tests`, `faifocode_machine_file_system_tests`, `faifocode_machine_end_to_end_tests`, `faifocode_image_view_tests` (Lite) | With a different file at the same path on this computer: a path image shows the machine's bytes; damaged, oversized, missing and refused images say why; a lost connection retries on return; a worktree the machine cannot name says so and is asked for again, also after a move; no Markdown image form loads a local file; the SSH and hosted-service transcripts read images the same way; a relative image of a conversation that moved to another worktree is refused with the reason; at most 300 images are kept while many load at once; two worktrees that this computer resolves to one folder stay two conversations; large files read and save in parts and a lost connection keeps the old file; links open the file at its line or are refused with a reason |
 | Open files when the app becomes active (ADR 0144) | `faifocode_machine_activation_tests`, `faifocode_machine_files_tests` (Lite) | against a fake daemon that holds its answer: the window that takes the focus closes while the machine is asked, and Qt is done with it by then; a tab or the whole window closes while the machine is asked or its file is read; coming back again meanwhile waits for its turn; files changed on the machine and on this computer are read again. Freed memory is overwritten in both programs, so reading a closed tab fails |
+| A diff and a lost connection (docs/git.md) | `faifocode_machine_diff_tests` | against a fake daemon that holds the diff: it is asked for again on the screen that asked, once; a second loss, a status that fails and a repository that is gone are reported; another tab, screen or checkout forgets it |
 | Machine watch, window side (ADR 0144) | `faifocode_machine_watch_client_tests` | against a fake daemon: an unanswered `fs.watch` is sent again on the same connection and the full read still follows it once; a set larger than a frame falls back to Refresh and keeps the connection, and a smaller set is watched again |
 | Looking at a repository ([docs/git.md](git.md#looking-at-a-repository-runs-none-of-its-programs)) | `faifocode_git_inspection_tests` (Lite), `faifocode_git_inspection_callers_tests`, `faifocode_git_listings_tests` | a temporary repository names a harmless marker program of each kind: file monitor, filter, text conversion, diff driver, external diff, hook, one inside a submodule and an SSH command. Plain Git runs it, which proves the marker works; opening, refreshing, showing a diff and listing files do not. Staging and committing still run the filter and the hook. A fresh worktree with a filter counts as clean, and a review snapshot stores no unfiltered contents. Shell scripts, so skipped on Windows |
 | Atlas of a Linux machine window | `faifocode_machine_atlas_tests`, `faifocode_machine_atlas_card_tests`, `faifocode_machine_atlas_end_to_end_tests`, `faifocode_owner_atlas_bundles_tests` | over a fake machine: hostile and colliding names, order of replacement, leftover copies, a changing, missing or wrongly answered bundle that leaves the old copy, a lost connection, watch limits, folders that are still empty, a list that was cut, pictures that name a file outside the copy, a browser viewer without its renderer; the card of an Atlas link in the chat with an engine that is too old, while the connection is lost and once it is back; a client that reads slowly, or not at all, while answers wait for it; the window over a real `faifoengine` behind a loopback `sshd` (skipped without `sshd`): list, open, follow edits, lose and regain the connection, switch branch and worktree, open the source. `FAIFOCODE_E2E_KETATLAS=<ketatlas>` runs the window case with the real viewer, which needs a display (`-platform cocoa` on macOS). `FAIFOCODE_E2E_LINUX_SSH_CONFIG` and `FAIFOCODE_E2E_LINUX_WORKTREE` add a case on a Linux host elsewhere, with times; it adds a note, a branch and a worktree with names of its own and removes only those |
@@ -1245,8 +1246,8 @@ route refused), `faifocode_terminal_history_tests` (every
 platform: kept output, cuts between characters and escape sequences, the modes a replay
 restores), `faifocode_machine_terminal_tests` (Linux only, with real shells and sockets:
 `pty.*` open, input offsets, resize, reattach, take-over, flow control, limits, clean-up of
-processes, the shell's environment, its prompt marks when asked, nothing logged, the hosted route refused and the update
-refusal), `faifocode_headless_daemon_tests` (zero-session catalog, local auth, bounded
+processes, the shell's environment, its prompt marks when asked, nothing logged, the hosted route refused, the update
+refusal, and endless output beside diffs and a search on a slow link), `faifocode_headless_daemon_tests` (zero-session catalog, local auth, bounded
 credential admission/preservation/repair at daemon startup and client hello,
 isolated real daemon/CLI, SIGTERM), `faifocode_device_authorization_tests` (PKCE, polling,
 cancellation and expiry) and `faifocode_remote_control_client_tests` (host/client
@@ -1327,6 +1328,8 @@ repositories saved for them, and a disk that does not answer. Except on Windows,
 entry that is a pipe stands in for that disk: the daemon answers other requests, a commit
 sent meanwhile stays out of the new worktree, and nothing is created once time runs out,
 the window closes or the daemon stops.
+`faifocode_owner_workspace_git_queue_tests` also has a window that reads slowly or not at
+all while diffs, search pages, Atlas bundles, files and a large event are sent to it.
 `faifocode_unread_git_commands_tests` covers commands that lie unread because the window
 reads slowly, on every system, with the real daemon, socket and Git. Through
 `DaemonClient`, a commit, a Discard and a new worktree that the window gave up on change
@@ -1336,7 +1339,11 @@ parts, many at once, a full buffer, a busy event loop, a commit sent just before
 resumes and a connection that closes. After each refusal a new commit succeeds.
 The same test holds requests back on their way, as a connection that stands still does: a
 commit, a stage, a Discard and a new worktree that the window gave up on change nothing when
-they arrive, and those held for five seconds run. Except on Windows, a new worktree whose
+they arrive, and those held for five seconds run. A commit held on its way and then kept
+waiting by the daemon runs when either takes 14 seconds, but not when both together take
+longer than the window listens. A delete, a save, a rename and a new folder kept waiting
+the same way change nothing once their time is over, and run while some is left. Except on
+Windows, a new worktree whose
 time was mostly spent on its way stops looking for its base checkout when the rest is over.
 `faifocode_owner_workspace_git_queue_tests` moves the clock that counts sleep ahead while
 commands wait: those the machine slept through never start, before or after their checkout is

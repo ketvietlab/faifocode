@@ -373,6 +373,7 @@ add_library(faifocode_desktop_shell STATIC
     src/app/MachineSearchMatcher.cpp
     src/app/MainWindowMachineSearch.cpp
     src/app/MainWindowMachine.cpp
+    src/app/MainWindowMachineDiff.cpp
     src/app/MainWindowMachineWindow.cpp
     src/app/MainWindowMachineWorktrees.cpp
     src/app/MainWindowMachineFiles.cpp
