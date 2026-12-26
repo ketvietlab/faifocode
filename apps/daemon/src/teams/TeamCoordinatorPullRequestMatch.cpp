@@ -103,7 +103,9 @@ bool TeamCoordinator::pullRequestCarriesWork(Team& team, Task& task, const PullR
     if (fact.state == QStringLiteral("merged") || fact.state == QStringLiteral("closed"))
         return false;
     const QString problem =
-        answered(fact)
+        !sddArchiveFactMatches(team, task, fact)
+            ? QStringLiteral("The archive tree or integration base could not be verified.")
+        : answered(fact)
             ? mismatch(team, task, fact)
             : QStringLiteral("%1 could not be read, so %2 is not offered for merging yet. It is "
                              "asked again at each check. %3")
@@ -144,7 +146,10 @@ void TeamCoordinator::withdrawMovedOffers(Team& team, const PullRequestFacts& fa
         }
         if (fact->state != QStringLiteral("open") || !answered(*fact))
             continue;
-        const QString problem = mismatch(team, task, *fact);
+        const QString problem =
+            !sddArchiveFactMatches(team, task, *fact)
+                ? QStringLiteral("The archive tree or integration base changed.")
+                : mismatch(team, task, *fact);
         if (problem.isEmpty())
             continue;
         withdrawMergeOffer(team, task, problem);

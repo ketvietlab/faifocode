@@ -36,6 +36,28 @@ in the Team coordinator. A final task owns the only worktree that updates the
 checklist, applies the deltas and archives the change. It has its own review
 and merge. Until then, the archive is at most a proposal on that branch.
 
+The local owner requests that task with `team.planning.sdd.archive.create`,
+using the team, round number, expected revision and approved merge commit.
+Assign/start it through ordinary Team operations. With the archive checkout
+idle and based on the current integration commit, use
+`team.planning.sdd.archive.prepare` with the team and archive task ID. The
+daemon journals the target and base before the first file write. On an
+interrupted write, repeat preparation on that base. The daemon only resumes
+paths that still contain their original or exact desired bytes. Preserve
+unexpected files and reconcile them before retrying.
+
+The writer supports the artifact contract's stable-ID delta subset. A
+replacement or removal with unrecognised material in the target requirement
+blocks preparation. Additions and unrelated baseline regions retain their
+existing bytes. The source artifacts are moved into the UTC-dated archive;
+only evidenced checkbox bytes change. Review and merge the exact generated
+change using the normal Team PR policy. If integration advances, synchronize
+the archive branch and repeat preparation and review on the new base. Merge
+verification requires the recorded base as first parent and the exact archive
+tree changes. Archive PRs with extra changes or an unverified merge stay
+unarchived. Journal replay keeps the task and the approved Planning identities
+separate from the completed archive PR identity.
+
 ## Consequences
 
 - A team can adopt this incrementally. A repository containing OpenSpec files

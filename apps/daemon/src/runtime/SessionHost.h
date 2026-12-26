@@ -821,6 +821,7 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
                                const QJsonObject& payload, CommandCallback done);
     void sddHandoff(qint64 teamId, const QString& actor, qint64 generation,
                     const QJsonObject& payload, CommandCallback done);
+    void prepareSddArchive(qint64 teamId, const QString& taskId, CommandCallback done);
     void sddPlanningTool(const QString& sessionId, qint64 generation, const QString& action,
                          const QJsonObject& payload, CommandCallback done);
     void planningTool(const QString& sessionId, qint64 generation, const QString& action,

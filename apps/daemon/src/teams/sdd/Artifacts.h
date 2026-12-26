@@ -6,6 +6,8 @@
 #include <QSet>
 #include <QStringList>
 
+#include <optional>
+
 namespace faifocode::daemon::teams::sdd {
 
 // The caller supplies entries from one immutable snapshot, including Git entry
@@ -117,5 +119,11 @@ struct Validation {
 [[nodiscard]] Artifacts readArtifacts(const QList<Entry>& snapshot, const QString& changeId);
 [[nodiscard]] Validation validateArtifacts(const QList<Entry>& snapshot, const QString& changeId,
                                            const QSet<QString>& lanes);
+// Return the exact checklist edit, refusing missing, extra, duplicate or already checked IDs.
+[[nodiscard]] std::optional<QByteArray> archiveChecklist(const Entry& entry,
+                                                         const Artifacts& artifacts,
+                                                         const QSet<QString>& acceptedItems);
+[[nodiscard]] std::optional<QByteArray>
+applySpecDelta(const std::optional<Entry>& baseline, const Entry& delta, const QString& capability);
 
 } // namespace faifocode::daemon::teams::sdd

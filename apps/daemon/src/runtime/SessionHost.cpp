@@ -2365,6 +2365,32 @@ void SessionHost::handleCommandDeferred(const QJsonObject& incoming, const QStri
                        std::move(done));
             return;
         }
+        if (type == "team.planning.sdd.archive.create") {
+            if (updateHeld_)
+                return done(heldForUpdateError());
+            const auto payload = request.value("payload").toObject();
+            if (!teams_ || payload.size() != 4)
+                return done(
+                    error("invalid_payload", "Supply the team and approved round reference."));
+            QString taskId;
+            const auto result = teams_->createSddArchiveTask(
+                payload.value("team_id").toString().toLongLong(),
+                payload.value("number").toInteger(-1),
+                payload.value("expected_revision").toInteger(-1),
+                payload.value("merge_commit").toString(), "user", &taskId);
+            if (!result.ok())
+                return done(error(result.error->code, result.error->message));
+            done({{"ok", true}, {"task_id", taskId}});
+            return;
+        }
+        if (type == "team.planning.sdd.archive.prepare") {
+            const auto payload = request.value("payload").toObject();
+            if (payload.size() != 2)
+                return done(error("invalid_payload", "Supply the team and archive task ID."));
+            prepareSddArchive(payload.value("team_id").toString().toLongLong(),
+                              payload.value("task_id").toString(), std::move(done));
+            return;
+        }
         if (type == QStringLiteral("team.planning.artifact.get")) {
             const auto payload = request.value(QStringLiteral("payload")).toObject();
             readDesktopPlan(payload.value(QStringLiteral("team_id")).toString().toLongLong(),

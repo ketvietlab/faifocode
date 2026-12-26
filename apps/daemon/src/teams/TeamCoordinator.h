@@ -168,6 +168,7 @@ struct PullRequestFact final {
     qint64 sddRevision{-1};
     QJsonObject sddMerge;
     QString sddError;
+    QJsonObject archiveEvidence;
 };
 using PullRequestsDone = std::function<void(const QHash<QString, PullRequestFact>&)>;
 // T-3: what the remote has open for a task's branch: the one pull request that is the task's, or
@@ -701,7 +702,16 @@ class TeamCoordinator : public QObject {
                           QString* taskId = nullptr);
     TeamResult handoffSdd(const Team& snapshot, const QString& actor,
                           const sdd::Validation& validation);
+    TeamResult createSddArchiveTask(qint64 teamId, qint64 number, qint64 revision,
+                                    const QString& approvedMerge, const QString& actor,
+                                    QString* taskId);
     [[nodiscard]] static QString sddTaskRevision(const Team& team, const Task& task);
+    [[nodiscard]] static QJsonObject sddArchiveRound(const Team& team, const QString& taskId);
+    [[nodiscard]] static QSet<QString> sddArchiveItems(const Team& team, const QJsonObject& round);
+    [[nodiscard]] static QStringList sddArchiveDeliveryMerges(const Team& team,
+                                                              const QJsonObject& round);
+    TeamResult prepareSddArchive(qint64 teamId, const QString& taskId, const QString& actor,
+                                 const QJsonObject& round, const QString& base);
     [[nodiscard]] static QString sddTaskContext(const Team& team, const Task& task);
     [[nodiscard]] static bool sddAssignmentMatches(const Team& team, const Task& task);
     // title, description, lane, depends_on (leader, user); pull_request and note (owner,
@@ -1026,7 +1036,13 @@ class TeamCoordinator : public QObject {
                                               const QString& actor, QList<Update>& updates);
     // The repository a new task names, checked; empty values for the team's own.
     TeamResult createTaskWithSddLink(qint64 teamId, const TaskDraft& draft, const QString& actor,
-                                     QString* taskId, const QString& deliverable, QJsonObject link);
+                                     QString* taskId, const QString& deliverable, QJsonObject link,
+                                     std::optional<qsizetype> archiveRound = std::nullopt);
+    [[nodiscard]] static QJsonObject sddArchiveEvidence(const Team& team, const QJsonObject& round);
+    static void setSddArchive(Team& team, const QString& taskId, const QJsonObject& archive,
+                              bool archived = false);
+    [[nodiscard]] static bool sddArchiveFactMatches(const Team& team, const Task& task,
+                                                    const PullRequestFact& fact);
     std::optional<TeamError> taskRepository(const Team& team, const TaskDraft& draft,
                                             Task& task) const;
     // T-93 (ADR 0123 §9), in TeamCoordinatorBranchNames.cpp: names the branch of a task not

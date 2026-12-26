@@ -254,3 +254,129 @@ bool parseRequirements(const Lines& lines, QList<Requirement>& requirements, boo
 }
 
 } // namespace faifocode::daemon::teams::sdd::detail
+
+namespace faifocode::daemon::teams::sdd {
+namespace {
+using namespace detail;
+
+struct SpecDocument {
+    Lines lines;
+    QList<Requirement> requirements;
+};
+
+std::optional<SpecDocument> readSpec(const Entry& entry, bool baseline) {
+    SpecDocument document;
+    Artifacts diagnostics;
+    if (entry.kind != EntryKind::Regular || !readLines(entry, document.lines, diagnostics) ||
+        !parseRequirements(document.lines, document.requirements, baseline, entry.path,
+                           diagnostics))
+        return std::nullopt;
+    return document;
+}
+
+QByteArray requirementBytes(const Entry& entry, const Lines& lines,
+                            const Requirement& requirement) {
+    for (const auto& line : lines) {
+        if (line.source.offset <= requirement.source.offset)
+            continue;
+        if (match(QStringLiteral("## +.*|### +.*"), line.text).hasMatch())
+            return entry.bytes.sliced(requirement.source.offset,
+                                      line.source.offset - requirement.source.offset);
+    }
+    return entry.bytes.sliced(requirement.source.offset);
+}
+
+// Replacing a requirement replaces its conventional prose and scenarios. Refuse to
+// discard attached material whose meaning the archive writer cannot determine.
+bool replaceable(const QByteArray& bytes) {
+    static const QRegularExpression supported(QStringLiteral(
+        R"(### Requirement: .+|#### Scenario: .+|<!-- sdd (?:req|scenario) [a-z0-9-]+ -->|- +\*\*(?:WHEN|THEN)\*\* .+|[^<>`#]*\b(?:SHALL|MUST)\b[^<>`#]+)"));
+    for (const auto& raw : bytes.split('\n')) {
+        const auto line = QString::fromUtf8(raw).trimmed();
+        if (!line.isEmpty() && !match(supported.pattern(), line).hasMatch())
+            return false;
+    }
+    return true;
+}
+
+void appendRequirement(QByteArray& bytes, const QByteArray& requirement, const QByteArray& eol) {
+    if (!bytes.endsWith(eol))
+        bytes += eol;
+    if (!bytes.endsWith(eol + eol))
+        bytes += eol;
+    bytes += requirement;
+}
+
+} // namespace
+
+std::optional<QByteArray> applySpecDelta(const std::optional<Entry>& baseline, const Entry& delta,
+                                         const QString& capability) {
+    if (!validId(capability))
+        return std::nullopt;
+    const auto changes = readSpec(delta, false);
+    if (!changes)
+        return std::nullopt;
+    const auto current = baseline ? readSpec(*baseline, true) : std::nullopt;
+    if (baseline && !current)
+        return std::nullopt;
+    const QByteArray eol = baseline && baseline->bytes.contains("\r\n") ? "\r\n" : "\n";
+    QByteArray bytes = baseline ? baseline->bytes
+                                : "# " + capability.toUtf8() + "\n\n## Purpose\n\nSpecify " +
+                                      capability.toUtf8() + ".\n\n## Requirements\n";
+    QMap<qsizetype, QPair<qsizetype, QByteArray>> edits;
+    QByteArray additions;
+    for (const auto& change : changes->requirements) {
+        const Requirement* previous = nullptr;
+        if (current)
+            for (const auto& requirement : current->requirements)
+                if (requirement.id == change.id)
+                    previous = &requirement;
+        auto replacement = requirementBytes(delta, changes->lines, change);
+        replacement.replace("\r\n", "\n");
+        if (eol == "\r\n")
+            replacement.replace("\n", eol);
+        if (change.operation == Operation::Add) {
+            if (previous)
+                return std::nullopt;
+            appendRequirement(additions, replacement, eol);
+            continue;
+        }
+        if (!previous)
+            return std::nullopt;
+        const auto old = requirementBytes(*baseline, current->lines, *previous);
+        if (!replaceable(old))
+            return std::nullopt;
+        if (change.operation == Operation::Remove)
+            replacement.clear();
+        else if (!replacement.endsWith(eol))
+            replacement += eol;
+        edits.insert(previous->source.offset, {old.size(), replacement});
+    }
+    if (!additions.isEmpty()) {
+        // A supported baseline may place Purpose after Requirements.
+        qsizetype end = bytes.size();
+        if (current) {
+            bool requirements = false;
+            for (const auto& line : current->lines) {
+                if (!match(QStringLiteral("## +.+"), line.text).hasMatch())
+                    continue;
+                if (requirements) {
+                    end = line.source.offset;
+                    break;
+                }
+                requirements = line.text.sliced(2).trimmed() == "Requirements";
+            }
+        }
+        bytes.insert(end, additions + (end == bytes.size() ? QByteArray{} : eol));
+    }
+    auto edit = edits.constEnd();
+    while (edit != edits.constBegin()) {
+        --edit;
+        bytes.replace(edit.key(), edit.value().first, edit.value().second);
+    }
+    if (!readSpec({baseline ? baseline->path : delta.path, bytes}, true))
+        return std::nullopt;
+    return bytes;
+}
+
+} // namespace faifocode::daemon::teams::sdd

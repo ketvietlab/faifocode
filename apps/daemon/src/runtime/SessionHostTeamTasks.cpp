@@ -407,6 +407,13 @@ void SessionHost::askPullRequests(const teams::Team& team, const QStringList& ur
             if (!team.planSdd.isEmpty())
                 team_git::attachSddMerge(team, *plan);
         }
+        for (const auto& task : team.tasks) {
+            if (task.state != teams::state::ready || stopping->load())
+                continue;
+            const auto fact = facts.find(task.pullRequest.trimmed());
+            if (fact != facts.end())
+                team_git::attachSddArchive(team, task, *fact);
+        }
         const auto rows = workspace_pull_requests::project(pinned, facts, readAt);
         QMetaObject::invokeMethod(
             guard,

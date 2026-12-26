@@ -1003,6 +1003,15 @@ and historical rounds, stale revisions, and archive evidence. Use
 Qt Planning progress panel at both widths in Light, Dark and Follow System
 across every interface zoom step.
 
+For SDD archive, run the SDD artifacts, Planning PR and Team protocol tests
+before the full Pro build and default suite. The Git fixture compares exact
+artifact and baseline blobs, verifies the archive tree at a commit and retries
+from a partial write. The Planning PR fixture covers two linked implementation
+tasks, an open PR, wrong head, a separate archive task, historical round lookup
+and an exact merge receipt replayed through the journal. Run the existing
+Team review, acceptance, merge and Done fixtures and keep provider fixtures
+local.
+
 Team token changes run the ACP browser/provider fixtures, agent messaging, Team agent tools,
 Team flow, idle compaction, managed fork and work report fixtures. These use fake providers.
 Run `python3 -I tests/daemon/test_journal_usage.py` for reporting by UTC week, cumulative

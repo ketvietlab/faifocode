@@ -383,7 +383,7 @@ class TeamProtocolTest final : public QObject {
         const auto team = created.value("team").toObject();
         const auto id = team.value("id");
         QCOMPARE(team.value("planning_workflow"), QJsonValue("spec_driven"));
-        QVERIFY(!protocol::features(1).contains("teams.planning_sdd/1"));
+        QVERIFY(protocol::features(1).contains("teams.planning_sdd/1"));
         QString leader;
         QString developer;
         for (const auto& item : team.value("members").toArray()) {
@@ -587,6 +587,18 @@ class TeamProtocolTest final : public QObject {
         const auto id = created.value("team").toObject().value("id");
         QJsonObject input{
             {"team_id", id}, {"number", 1}, {"expected_revision", 1}, {"merge_commit", merge}};
+        const auto archiveRequest = [&](const QString& message, const QJsonObject& payload) {
+            QJsonObject reply;
+            fixture.host->handleCommandDeferred(request(message, payload), "desktop-test",
+                                                [&](const auto& value) { reply = value; });
+            return reply;
+        };
+        QCOMPARE(archiveRequest("team.planning.sdd.archive.create", input).value("error_code"),
+                 QJsonValue("stale_revision"));
+        QCOMPARE(archiveRequest("team.planning.sdd.archive.prepare",
+                                {{"team_id", id}, {"task_id", "T-1"}})
+                     .value("error_code"),
+                 QJsonValue("sdd_archive_not_ready"));
         const auto owner = [&](const QJsonObject& payload) {
             const auto reply = std::make_shared<QJsonObject>();
             fixture.host->handleCommandDeferred(request("team.planning.sdd.handoff", payload),
@@ -617,6 +629,8 @@ class TeamProtocolTest final : public QObject {
         const auto leader = stored.memberWithRole(teams::role::leader)->sessionId;
         const auto developer = stored.memberWithRole(teams::role::developer)->sessionId;
         fixture.restart();
+        QCOMPARE(archiveRequest("team.planning.sdd.archive.create", input).value("error_code"),
+                 QJsonValue("sdd_archive_not_ready"));
         const auto tools =
             agent_mcp::handleMessage({{"jsonrpc", "2.0"}, {"id", 1}, {"method", "tools/list"}},
                                      [&](const QString& operation, const QJsonObject& args) {
