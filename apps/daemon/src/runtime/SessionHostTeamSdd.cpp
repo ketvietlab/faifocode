@@ -6,6 +6,7 @@
 #include "teams/sdd/ArtifactReader.h"
 
 #include <QDir>
+#include <QFileInfo>
 #include <QJsonArray>
 #include <QPointer>
 
@@ -264,6 +265,124 @@ void SessionHost::sddHandoff(qint64 teamId, const QString& actor, qint64 generat
                 done({{"ok", true},
                       {"task_links",
                        guard->teams_->team(snapshot.id)->planSdd.value("task_links")}});
+            },
+            Qt::QueuedConnection);
+    });
+}
+
+void SessionHost::prepareSddArchive(qint64 teamId, const QString& taskId, CommandCallback done) {
+    const auto* team = teams_ ? teams_->team(teamId) : nullptr;
+    const auto* task = team ? team->task(taskId) : nullptr;
+    if (!task || task->state != teams::state::inProgress || task->worktree.isEmpty())
+        return done(
+            refused("sdd_archive_not_ready", "Start the archive task in its own checkout."));
+    const auto round = teams::TeamCoordinator::sddArchiveRound(*team, taskId);
+    const auto items = teams::TeamCoordinator::sddArchiveItems(*team, round);
+    if (items.isEmpty())
+        return done(refused("sdd_archive_not_ready", "The approved delivery evidence is missing."));
+    if (updateHeld_)
+        return done(heldForUpdateError());
+    if (planningOperations_.contains(teamId))
+        return done(refused("planning_conflict", "Wait for the pending Planning operation."));
+    planningOperations_.insert(teamId);
+    teamGit_.start([guard = QPointer<SessionHost>(this), team = *team, task = *task, round, items,
+                    use = checkoutUse(), done = std::move(done)] {
+        const auto identity = round.value("repository_id").toString();
+        const auto ref = QStringLiteral("refs/remotes/origin/%1").arg(team.integrationBranch);
+        const auto integration = [&]() {
+            return team_git::inspect(team.repository, {"rev-parse", "--verify", ref})
+                .value_or(QString{})
+                .trimmed();
+        };
+        QString problem, base, head;
+        team_git::SddArchivePlan plan;
+        if (identity.isEmpty() ||
+            team_git::completionOrigin(team.repository) != std::optional(identity) ||
+            team_git::fetchIntegration(team) != team_git::IntegrationFetch::fetched ||
+            team_git::completionOrigin(team.repository) != std::optional(identity)) {
+            problem = "archive_integration_unavailable";
+        } else {
+            base = integration();
+            const auto deliveries = teams::TeamCoordinator::sddArchiveDeliveryMerges(team, round);
+            for (const auto& merge : deliveries)
+                if (team_git::isAncestor(team.repository, merge, base) != std::optional(true))
+                    problem = "archive_delivery_missing";
+            if (problem.isEmpty()) {
+                plan = team_git::planSddArchive(team, round, base, items);
+                problem = plan.error;
+                head = team_git::inspect(task.worktree, {"rev-parse", "--verify", "HEAD"})
+                           .value_or(QString{})
+                           .trimmed();
+                if (problem.isEmpty() && head != base)
+                    problem = team_git::verifySddArchiveCommit(team.repository, base, head, plan);
+            }
+        }
+        if (!guard)
+            return;
+        QMetaObject::invokeMethod(
+            guard,
+            [guard, team, task, round, items, use, done, ref, base, head, plan, problem] {
+                if (!guard)
+                    return;
+                guard->planningOperations_.remove(team.id);
+                if (!problem.isEmpty())
+                    return done(
+                        refused(problem, "The approved archive inputs could not be verified."));
+                if (guard->updateHeld_)
+                    return done(guard->heldForUpdateError());
+                const auto* live = guard->teams_->team(team.id);
+                const auto* current = live ? live->task(task.id) : nullptr;
+                if (!current || current->worktree != task.worktree ||
+                    current->branch != task.branch ||
+                    teams::TeamCoordinator::sddArchiveRound(*live, task.id) != round ||
+                    teams::TeamCoordinator::sddArchiveItems(*live, round) != items)
+                    return done(refused("stale_revision", "The archive task or evidence changed."));
+                if (QFileInfo(task.worktree).canonicalFilePath() != task.worktree ||
+                    QFileInfo(team.repository).canonicalFilePath() == task.worktree ||
+                    QFileInfo(team_git::repositoryOf(task.worktree)).canonicalFilePath() !=
+                        QFileInfo(team.repository).canonicalFilePath())
+                    return done(
+                        refused("wrong_checkout", "Use the archive task's linked checkout."));
+                const CheckoutUse::Move move(*use, task.worktree);
+                if (!move.held())
+                    return done(
+                        refused("checkout_busy", "Wait until the archive checkout is idle."));
+                const auto read = [](const QString& directory, const QStringList& arguments) {
+                    return team_git::inspect(directory, arguments).value_or(QString{}).trimmed();
+                };
+                if (task.branch.isEmpty() ||
+                    read(task.worktree, {"symbolic-ref", "--quiet", "HEAD"}) !=
+                        "refs/heads/" + task.branch)
+                    return done(refused("wrong_checkout", "Use the archive task's own branch."));
+                if (read(task.worktree, {"rev-parse", "--verify", "HEAD"}) != head ||
+                    read(team.repository, {"rev-parse", "--verify", ref}) != base ||
+                    !team_git::inspect(task.worktree, {"diff", "--cached", "--quiet"}))
+                    return done(refused(
+                        "archive_base_changed",
+                        "Update the archive branch to integration and clear staged changes."));
+                const auto archive = round.value("archive").toObject();
+                const bool alreadyCommitted = head != base;
+                const bool retry = alreadyCommitted || archive.value("base_commit") == base;
+                if (alreadyCommitted &&
+                    !team_git::inspect(task.worktree, {"diff", "--quiet", "HEAD"}))
+                    return done(refused("archive_worktree_changed",
+                                        "Use the clean rebased archive commit."));
+                auto error = team_git::writeSddArchive(task.worktree, plan, retry, true);
+                if (!error.isEmpty())
+                    return done(refused(error, "The archive worktree has unexpected contents."));
+                const auto result =
+                    guard->teams_->prepareSddArchive(team.id, task.id, "user", round, base);
+                if (!result.ok())
+                    return done(refused(result.error->code, result.error->message));
+                if (!alreadyCommitted)
+                    error = team_git::writeSddArchive(task.worktree, plan, retry);
+                if (!error.isEmpty())
+                    return done(
+                        refused(error, "Retry preparation on the same base to resume the write."));
+                done({{"ok", true},
+                      {"task_id", task.id},
+                      {"base_commit", base},
+                      {"path", archive.value("path")}});
             },
             Qt::QueuedConnection);
     });

@@ -76,7 +76,8 @@ TeamResult TeamCoordinator::createTask(const qint64 teamId, const TaskDraft& dra
 
 TeamResult TeamCoordinator::createTaskWithSddLink(const qint64 teamId, const TaskDraft& draft,
                                                   const QString& actor, QString* taskId,
-                                                  const QString& deliverable, QJsonObject link) {
+                                                  const QString& deliverable, QJsonObject link,
+                                                  std::optional<qsizetype> archiveRound) {
     Team* team = mutableTeam(teamId);
     if (!team)
         return {.error = notFound()};
@@ -168,7 +169,16 @@ TeamResult TeamCoordinator::createTaskWithSddLink(const qint64 teamId, const Tas
                                                                 : task.integrationBranch)) +
                    (unchecked ? uncheckedBranchText(team->language) : QString()));
     team->tasks.append(task);
-    if (!deliverable.isEmpty()) {
+    if (archiveRound) {
+        link.insert("task_id", task.id);
+        if (*archiveRound == -1) {
+            team->planSdd.insert("archive", link);
+        } else {
+            auto round = team->planSddHistory.at(*archiveRound).toObject();
+            round.insert("archive", link);
+            team->planSddHistory.replace(*archiveRound, round);
+        }
+    } else if (!deliverable.isEmpty()) {
         auto links = team->planSdd.value("task_links").toObject();
         link.insert("task", task.id);
         links.insert(deliverable, link);
@@ -180,7 +190,7 @@ TeamResult TeamCoordinator::createTaskWithSddLink(const qint64 teamId, const Tas
                      .text = say(team->language, QT_TRANSLATE_NOOP("Team", "%1 \"%2\" created."))
                                  .arg(task.id, task.title),
                      .taskId = task.id}},
-                   !deliverable.isEmpty()))
+                   archiveRound.has_value() || !deliverable.isEmpty()))
         return {.error = failed};
     if (taskId)
         *taskId = task.id;

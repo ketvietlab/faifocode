@@ -32,6 +32,8 @@ class TeamSddArtifactsTest : public QObject {
   private slots:
     void initTestCase();
     void mapsTaskFilter();
+    void archivesOnlyEvidencedItems();
+    void appliesArchiveDeltaWithoutDiscardingUnknownText();
     void readsOnlyTheHostMergeAndApprovedHead();
     void missingDocuments_data();
     void missingDocuments();
@@ -90,6 +92,57 @@ void TeamSddArtifactsTest::mapsTaskFilter() {
     QCOMPARE(logic.steps.first().itemIds, QStringList{QStringLiteral("predicate")});
     QCOMPARE(logic.steps.last().itemIds, QStringList{QStringLiteral("order-test")});
     QVERIFY(logic.steps.last().verify);
+}
+
+void TeamSddArtifactsTest::archivesOnlyEvidencedItems() {
+    auto snapshot = example;
+    auto& checklist = snapshot.last();
+    checklist.bytes.prepend("<!-- An example checkbox: [ ] -->\n");
+    checklist.bytes.replace("\n", "\r\n");
+    const auto plan = validateArtifacts(snapshot, change, lanes);
+    const QSet<QString> ids{"predicate", "order-test", "control"};
+    const auto edited = archiveChecklist(checklist, plan.artifacts, ids);
+    QVERIFY(edited);
+    auto expected = checklist.bytes;
+    expected.replace("- [ ] ", "- [x] ");
+    QCOMPARE(*edited, expected);
+    QVERIFY(!archiveChecklist(checklist, plan.artifacts, {"predicate", "order-test"}));
+    QVERIFY(!archiveChecklist(checklist, plan.artifacts, ids + QSet<QString>{"unknown"}));
+    checklist.bytes = *edited;
+    QVERIFY(!archiveChecklist(checklist, plan.artifacts, ids));
+}
+
+void TeamSddArtifactsTest::appliesArchiveDeltaWithoutDiscardingUnknownText() {
+    const QByteArray prefix = "# Filter\r\n\r\n## Purpose\r\n\r\n"
+                              "Keep this purpose.\r\n<!-- Keep these bytes. -->\r\n\r\n"
+                              "## Requirements\r\n\r\n";
+    const QByteArray existing = "### Requirement: First\r\n<!-- sdd req first -->\r\n"
+                                "The board SHALL filter entries.\r\n"
+                                "#### Scenario: Open\r\n<!-- sdd scenario open -->\r\n"
+                                "- **WHEN** opened\r\n- **THEN** filter\r\n\r\n";
+    const QByteArray retired = "### Requirement: Second\r\n<!-- sdd req second -->\r\n"
+                               "The board SHALL keep a toggle.\r\n"
+                               "#### Scenario: Old\r\n<!-- sdd scenario old -->\r\n"
+                               "- **WHEN** opened\r\n- **THEN** show the toggle\r\n";
+    const Entry delta{
+        "delta.md", "## MODIFIED Requirements\n\n### Requirement: Renamed\n<!-- sdd req first -->\n"
+                    "The board SHALL preserve ordering.\n"
+                    "#### Scenario: Open\n<!-- sdd scenario open -->\n"
+                    "- **WHEN** opened\n- **THEN** preserve ordering\n\n"
+                    "## REMOVED Requirements\n\n### Requirement: Second\n<!-- sdd req second -->\n"
+                    "Reason: The toggle was retired.\n"
+                    "#### Scenario: Migration\n<!-- sdd scenario old -->\n"
+                    "- **WHEN** upgraded\n- **THEN** hide the toggle\n"};
+    Entry spec{"spec.md", prefix + existing + retired};
+    const auto updated = applySpecDelta(spec, delta, "task-filter");
+    QVERIFY(updated);
+    QVERIFY(updated->startsWith(prefix));
+    QVERIFY(updated->contains("### Requirement: Renamed\r\n"));
+    QVERIFY(!updated->contains("### Requirement: Second"));
+    spec.bytes = prefix + existing + "<!-- Hand-written migration detail. -->\r\n" + retired;
+    QVERIFY(!applySpecDelta(spec, delta, "task-filter"));
+    spec.bytes = prefix + existing;
+    QVERIFY(!applySpecDelta(spec, delta, "task-filter"));
 }
 
 void TeamSddArtifactsTest::readsOnlyTheHostMergeAndApprovedHead() {
@@ -175,6 +228,50 @@ void TeamSddArtifactsTest::readsOnlyTheHostMergeAndApprovedHead() {
     team_git::attachSddMerge(team, changed);
     QCOMPARE(changed.sddError, QStringLiteral("missing_commit"));
     QVERIFY(changed.sddMerge.isEmpty());
+
+    auto round = fact.sddMerge;
+    const QString archive = "openspec/changes/archive/2026-12-26-task-filter";
+    round.insert("archive", QJsonObject{{"path", archive}, {"date", "2026-12-26"}});
+    const QSet<QString> items{"predicate", "order-test", "control"};
+    QCOMPARE(team_git::planSddArchive(team, round, different, items).error,
+             QStringLiteral("snapshot_changed"));
+    QCOMPARE(team_git::planSddArchive(team, round, merge, {"predicate"}).error,
+             QStringLiteral("archive_missing_item_evidence"));
+    git({"switch", "-c", "archive-task", merge});
+    const auto plan = team_git::planSddArchive(team, round, merge, items);
+    QVERIFY2(plan.error.isEmpty(), qPrintable(plan.error));
+    QCOMPARE(plan.edits.size(), 9);
+    QVERIFY(QDir().mkdir(directory.filePath(archive).section('/', 0, -2)));
+    QVERIFY(QDir().mkdir(directory.filePath(archive)));
+    QCOMPARE(team_git::writeSddArchive(directory.path(), plan, false),
+             QStringLiteral("archive_path_exists"));
+    QVERIFY(QDir().rmdir(directory.filePath(archive)));
+    // An interrupted writer has installed one exact destination and kept the originals.
+    QVERIFY(QDir().mkpath(directory.filePath(archive)));
+    QFile copied(directory.filePath(archive + "/proposal.md"));
+    QVERIFY(copied.open(QIODevice::WriteOnly));
+    const auto proposal = *plan.edits.value(archive + "/proposal.md").after;
+    QCOMPARE(copied.write(proposal), proposal.size());
+    copied.close();
+    QCOMPARE(team_git::writeSddArchive(directory.path(), plan, true), QString{});
+    QCOMPARE(team_git::writeSddArchive(directory.path(), plan, true), QString{});
+    git({"add", "-A", "--", "openspec"});
+    git({"commit", "-m", "Archive task-filter"});
+    const auto closure = git({"rev-parse", "HEAD"});
+    QCOMPARE(team_git::verifySddArchiveTree(team.repository, closure, plan), QString{});
+    QCOMPARE(team_git::verifySddArchiveCommit(team.repository, merge, closure, plan), QString{});
+    QVERIFY(git({"show", closure + ":" + baseline}).contains("## Purpose"));
+    QCOMPARE(git({"show", closure + ":" + archive + "/tasks.md"}).count("- [x] "), 3);
+    QVERIFY(!team_git::verifySddArchiveTree(team.repository, merge, plan).isEmpty());
+    QFile extra(directory.filePath("unrelated.md"));
+    QVERIFY(extra.open(QIODevice::WriteOnly));
+    QVERIFY(extra.write("Unrelated") > 0);
+    extra.close();
+    git({"add", "unrelated.md"});
+    git({"commit", "-m", "Unrelated change"});
+    QCOMPARE(
+        team_git::verifySddArchiveCommit(team.repository, merge, git({"rev-parse", "HEAD"}), plan),
+        QStringLiteral("archive_tree_changed"));
 }
 
 void TeamSddArtifactsTest::missingDocuments_data() {

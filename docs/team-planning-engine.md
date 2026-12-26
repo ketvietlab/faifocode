@@ -80,6 +80,24 @@ archive completion only when both states are `archived` and the archive
 record carries the verified evidence. The daemon records both states
 atomically after verifying the archive PR and its resulting tree.
 
+The local owner sends `team.planning.sdd.archive.create` with `team_id`,
+`number`, `expected_revision`, and the approved `merge_commit`. Replaying
+the request returns the same `task_id`. Creation waits for verified merges
+and current exact-head acceptance on every deliverable in the verified
+handoff manifest. If a handoff was interrupted, replay it to finish the task
+links before requesting the archive. Start the resulting task
+through the Team board, then invoke `team.planning.sdd.archive.prepare` with
+`team_id` and `task_id` while its checkout is idle. The reply includes the
+pinned `base_commit` and relative archive `path`. Commit the generated
+changes and submit the separate PR through the normal Team review policy.
+
+A conflicting base requires an update onto integration and review of the new
+head. Retry interrupted writes at the pinned base. If the daemon reports
+unexpected worktree contents, preserve them and reconcile before retrying.
+Archive verification compares the committed spec and archived artifacts on
+the PR and the host's exact merge commit. Only that merge can set the state
+to `archived`.
+
 The owner approves by merging the Planning PR. The monitor verifies the
 pinned repository, non-fork source, PR URL, branch, destination, and
 checked head. It reads the host's exact merge commit and checks that artifact

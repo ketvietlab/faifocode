@@ -5,10 +5,14 @@
 #include "runtime/TeamGit.h"
 #include "teams/sdd/ArtifactReader.h"
 
+#include <QDir>
+#include <QDirIterator>
 #include <QElapsedTimer>
+#include <QFile>
 #include <QFileInfo>
 #include <QProcess>
 #include <QRegularExpression>
+#include <QSaveFile>
 
 namespace faifocode::daemon::team_git {
 namespace {
@@ -231,6 +235,7 @@ SddSnapshot readSddSnapshot(const teams::Team& team, const QString& commit, cons
                      {"baselines", statuses(documents.baselines)},
                      {"diagnostics", diagnostics}};
     result.valid = !result.validation.deliverables.isEmpty();
+    result.entries = std::move(reader.entries);
     return result;
 }
 
@@ -290,6 +295,262 @@ void attachSddMerge(const teams::Team& team, teams::PullRequestFact& fact) {
                      {"change_id", change},
                      {"artifacts", merged.artifacts},
                      {"baselines", merged.baselines}};
+}
+
+SddArchivePlan planSddArchive(const teams::Team& team, const QJsonObject& round,
+                              const QString& base, const QSet<QString>& acceptedItems) {
+    const auto change = round.value("change_id").toString();
+    const auto approved = round.value("merge_commit").toString();
+    const auto archive = round.value("archive").toObject();
+    const auto date = archive.value("date").toString();
+    const auto destination = archive.value("path").toString();
+    const auto source = QStringLiteral("openspec/changes/%1/").arg(change);
+    const auto parsedDate = QDate::fromString(date, Qt::ISODate);
+    if (!validId(change) || !oid(approved) || !oid(base) || !parsedDate.isValid() ||
+        parsedDate.toString(Qt::ISODate) != date ||
+        destination != QStringLiteral("openspec/changes/archive/%1-%2").arg(date, change))
+        return {.error = "invalid_archive_identity"};
+    if (isAncestor(team.repository, approved, base) != std::optional(true))
+        return {.error = "archive_base_changed"};
+    const auto snapshot = readSddSnapshot(team, base, change);
+    if (!snapshot.valid || snapshot.artifacts != round.value("artifacts").toObject() ||
+        snapshot.baselines != round.value("baselines").toObject())
+        return {.error = "snapshot_changed"};
+    SnapshotReader reader(team.repository);
+    QJsonObject active, occupied;
+    if (!reader.read(base, source.chopped(1), active, true) ||
+        !reader.read(base, destination, occupied, true))
+        return {.error = "archive_tree_unreadable"};
+    if (active != snapshot.artifacts)
+        return {.error = "archive_unknown_artifact"};
+    if (!occupied.isEmpty() || reader.entries.size() != active.size())
+        return {.error = "archive_path_exists"};
+    SddArchivePlan result{.sourceRoot = source.chopped(1), .archiveRoot = destination};
+    const auto& artifacts = snapshot.validation.artifacts;
+    QMap<QString, Entry> entries;
+    for (const auto& entry : snapshot.entries)
+        entries.insert(entry.path, entry);
+    for (auto it = active.begin(); it != active.end(); ++it) {
+        const auto& entry = entries[it.key()];
+        const auto mode = it.value().toObject().value("mode").toString();
+        if (entry.kind != EntryKind::Regular || (mode != "100644" && mode != "100755"))
+            return {.error = "archive_unknown_artifact"};
+        auto bytes = std::optional(entry.bytes);
+        if (it.key() == source + "tasks.md")
+            bytes = archiveChecklist(entry, artifacts, acceptedItems);
+        if (!bytes)
+            return {.error = "archive_missing_item_evidence"};
+        result.edits.insert(it.key(), {entry.bytes, std::nullopt, mode});
+        result.edits.insert(destination + u'/' + it.key().sliced(source.size()),
+                            {std::nullopt, *bytes, mode});
+    }
+    for (const auto& capability : artifacts.capabilities) {
+        const auto path = QStringLiteral("openspec/specs/%1/spec.md").arg(capability);
+        const auto delta = source + QStringLiteral("specs/%1/spec.md").arg(capability);
+        if (!entries.contains(delta))
+            return {.error = "archive_unknown_artifact"};
+        const auto before =
+            entries.contains(path) ? std::optional(entries.value(path)) : std::nullopt;
+        const auto after = applySpecDelta(before, entries.value(delta), capability);
+        if (!after)
+            return {.error = "archive_unsafe_delta"};
+        if (!before || before->bytes != *after) {
+            const auto mode =
+                before ? snapshot.baselines.value(path).toObject().value("mode").toString()
+                       : QStringLiteral("100644");
+            result.edits.insert(
+                path, {before ? std::optional(before->bytes) : std::nullopt, *after, mode});
+        }
+    }
+    return result;
+}
+
+QString verifySddArchiveTree(const QString& repository, const QString& commit,
+                             const SddArchivePlan& plan) {
+    if (!oid(commit) || !plan.error.isEmpty() || plan.edits.isEmpty())
+        return "invalid_archive_tree";
+    SnapshotReader reader(repository);
+    if (reader.git({"cat-file", "-t", commit}, 32).value_or(QByteArray{}).trimmed() != "commit")
+        return "missing_commit";
+    QJsonObject source, archive;
+    if (!reader.read(commit, plan.sourceRoot, source, true) ||
+        !reader.read(commit, plan.archiveRoot, archive, true) || !source.isEmpty())
+        return "archive_tree_changed";
+    for (const auto& path : archive.keys())
+        if (!plan.edits.contains(path))
+            return "archive_tree_changed";
+    for (auto it = plan.edits.begin(); it != plan.edits.end(); ++it) {
+        QJsonObject objects;
+        reader.entries.clear();
+        if (!reader.read(commit, it.key(), objects))
+            return "archive_tree_unreadable";
+        if (it->after) {
+            if (reader.entries.size() != 1 || reader.entries.first().path != it.key() ||
+                reader.entries.first().kind != EntryKind::Regular ||
+                reader.entries.first().bytes != *it->after ||
+                objects.value(it.key()).toObject().value("mode") != it->mode)
+                return "archive_tree_changed";
+        } else if (!reader.entries.isEmpty() || objects.value(it.key()) != QJsonValue::Null) {
+            return "archive_tree_changed";
+        }
+    }
+    return {};
+}
+
+QString verifySddArchiveCommit(const QString& repository, const QString& base,
+                               const QString& commit, const SddArchivePlan& plan) {
+    if (!oid(base) || !oid(commit) || isAncestor(repository, base, commit) != std::optional(true))
+        return "archive_base_changed";
+    const auto error = verifySddArchiveTree(repository, commit, plan);
+    if (!error.isEmpty())
+        return error;
+    SnapshotReader reader(repository);
+    const auto diff = reader.git(
+        {"diff-tree", "--no-commit-id", "--no-renames", "--name-only", "-z", "-r", base, commit},
+        treeBytes);
+    if (!diff)
+        return "archive_tree_unreadable";
+    QStringList paths;
+    for (const auto& path : diff->split('\0'))
+        if (!path.isEmpty())
+            paths.append(QString::fromUtf8(path));
+    paths.sort();
+    return paths == plan.edits.keys() ? QString{} : QStringLiteral("archive_tree_changed");
+}
+
+void attachSddArchive(const teams::Team& team, const teams::Task& task,
+                      teams::PullRequestFact& fact) {
+    const auto round = teams::TeamCoordinator::sddArchiveRound(team, task.id);
+    if (round.isEmpty() || (fact.state != "open" && fact.state != "merged") || fact.draft ||
+        !fact.error.isEmpty() || fact.fromFork != std::optional(false) ||
+        fact.url != task.pullRequest || fact.headCommit != task.headCommit ||
+        fact.headBranch != task.branch || fact.baseBranch != team.integrationBranch)
+        return;
+    const auto identity = round.value("repository_id").toString();
+    const auto archive = round.value("archive").toObject();
+    const auto base = archive.value("base_commit").toString();
+    if (!oid(base) || identity.isEmpty() || fact.repositoryId != identity ||
+        completionOrigin(team.repository) != std::optional(identity) ||
+        fetchIntegration(team) != IntegrationFetch::fetched ||
+        completionOrigin(team.repository) != std::optional(identity))
+        return;
+    const auto ref = QStringLiteral("refs/remotes/origin/%1").arg(team.integrationBranch);
+    const auto tip =
+        inspect(team.repository, {"rev-parse", "--verify", ref}).value_or(QString{}).trimmed();
+    SnapshotReader reader(team.repository);
+    const auto head = fact.headCommit;
+    const bool merged = fact.state == "merged";
+    const auto result = merged ? fact.mergeCommit : head;
+    if (!oid(tip) || !oid(head) || !oid(result) || (!merged && base != tip) ||
+        (merged && isAncestor(team.repository, result, tip) != std::optional(true)) ||
+        isAncestor(team.repository, base, head) != std::optional(true) ||
+        (merged && reader.git({"rev-parse", "--verify", result + "^1"}, 128)
+                           .value_or(QByteArray{})
+                           .trimmed() != base.toLatin1()))
+        return;
+    const auto items = teams::TeamCoordinator::sddArchiveItems(team, round);
+    for (const auto& delivery : teams::TeamCoordinator::sddArchiveDeliveryMerges(team, round))
+        if (isAncestor(team.repository, delivery, base) != std::optional(true))
+            return;
+    const auto plan = planSddArchive(team, round, base, items);
+    if (!verifySddArchiveCommit(team.repository, base, head, plan).isEmpty() ||
+        (merged && !verifySddArchiveCommit(team.repository, base, result, plan).isEmpty()))
+        return;
+    fact.archiveEvidence = {{"number", round.value("number")},
+                            {"revision", round.value("revision")},
+                            {"change_id", round.value("change_id")},
+                            {"base_commit", base},
+                            {"head", head},
+                            {"merge_commit", merged ? result : QString{}},
+                            {"path", archive.value("path")}};
+}
+
+QString writeSddArchive(const QString& checkout, const SddArchivePlan& plan, bool retry,
+                        bool checkOnly) {
+    if (!plan.error.isEmpty() || plan.edits.isEmpty())
+        return "invalid_archive_tree";
+    QStringList pending;
+    for (auto it = plan.edits.begin(); it != plan.edits.end(); ++it) {
+        if (!safePath(it.key()))
+            return "archive_unsafe_path";
+        QString directory = checkout;
+        const auto parts = it.key().split(u'/');
+        for (qsizetype i = 0; i < parts.size(); ++i) {
+            const auto& component = parts.at(i);
+            const auto matches = QDir(directory).entryList(QDir::AllEntries | QDir::Hidden |
+                                                           QDir::System | QDir::NoDotAndDotDot);
+            for (const auto& name : matches)
+                if (name != component && name.compare(component, Qt::CaseInsensitive) == 0)
+                    return "archive_unsafe_path";
+            directory += u'/' + component;
+            const QFileInfo info(directory);
+            if (info.isSymLink() || (info.exists() && i + 1 < parts.size() && !info.isDir()))
+                return "archive_unsafe_path";
+        }
+        std::optional<QByteArray> bytes;
+        const QFileInfo info(directory);
+        if (info.exists()) {
+            QFile file(directory);
+            if (!info.isFile() || !file.open(QIODevice::ReadOnly) ||
+                info.permission(QFileDevice::ExeOwner) != (it->mode == "100755"))
+                return "archive_unsafe_path";
+            bytes = file.read(maximumBlobBytes + 1);
+            if (file.error() != QFileDevice::NoError || bytes->size() > maximumBlobBytes)
+                return "archive_worktree_changed";
+        }
+        if (retry && bytes == it->after)
+            continue;
+        if (bytes != it->before)
+            return "archive_worktree_changed";
+        pending.append(it.key());
+    }
+    for (const auto& root : {plan.sourceRoot, plan.archiveRoot}) {
+        const auto path = checkout + u'/' + root;
+        if (QFileInfo(path).isSymLink() ||
+            (!retry && root == plan.archiveRoot && QFileInfo::exists(path)))
+            return "archive_path_exists";
+        QDirIterator it(path, QDir::AllEntries | QDir::Hidden | QDir::System | QDir::NoDotAndDotDot,
+                        QDirIterator::Subdirectories);
+        while (it.hasNext()) {
+            const auto info = QFileInfo(it.next());
+            const auto relative = info.filePath().sliced(checkout.size() + 1);
+            if (info.isSymLink())
+                return "archive_unsafe_path";
+            if (info.isDir()) {
+                const auto prefix = relative + u'/';
+                const auto expected = plan.edits.lowerBound(prefix);
+                if (expected == plan.edits.end() || !expected.key().startsWith(prefix))
+                    return "archive_unknown_artifact";
+            } else if (!plan.edits.contains(relative)) {
+                return "archive_unknown_artifact";
+            }
+        }
+    }
+    if (checkOnly)
+        return {};
+    // Keep the source until all replacements exist. Each file commits atomically. An interrupted
+    // request can resume only from a mixture of its original and exact desired bytes.
+    for (const auto& path : pending) {
+        const auto& edit = plan.edits[path];
+        if (!edit.after)
+            continue;
+        const auto full = checkout + u'/' + path;
+        if (!QDir().mkpath(QFileInfo(full).absolutePath()))
+            return "archive_write_failed";
+        QSaveFile file(full);
+        if (!file.open(QIODevice::WriteOnly) || file.write(*edit.after) != edit.after->size())
+            return "archive_write_failed";
+        if (edit.mode == "100755" &&
+            !file.setPermissions(file.permissions() | QFileDevice::ExeOwner |
+                                 QFileDevice::ExeGroup | QFileDevice::ExeOther))
+            return "archive_write_failed";
+        if (!file.commit())
+            return "archive_write_failed";
+    }
+    for (const auto& path : pending)
+        if (!plan.edits[path].after && !QFile::remove(checkout + u'/' + path))
+            return "archive_write_failed";
+    return {};
 }
 
 } // namespace faifocode::daemon::team_git

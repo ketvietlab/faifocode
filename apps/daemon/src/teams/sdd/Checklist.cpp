@@ -154,3 +154,29 @@ bool parseChecklist(const Lines& lines, const QString& path, Artifacts& result) 
 }
 
 } // namespace faifocode::daemon::teams::sdd::detail
+
+namespace faifocode::daemon::teams::sdd {
+
+std::optional<QByteArray> archiveChecklist(const Entry& entry, const Artifacts& artifacts,
+                                           const QSet<QString>& acceptedItems) {
+    if (!artifacts.tasks.valid || acceptedItems.isEmpty() || entry.kind != EntryKind::Regular)
+        return std::nullopt;
+    QSet<QString> edited;
+    auto bytes = entry.bytes;
+    for (const auto& deliverable : artifacts.checklist) {
+        for (const auto& item : deliverable.items) {
+            const auto space = item.checkbox.offset;
+            if (item.checkbox.path != entry.path || item.checkbox.length != 1 || space < 0 ||
+                space >= bytes.size() || bytes.at(space) != ' ' ||
+                !acceptedItems.contains(item.id) || edited.contains(item.id))
+                return std::nullopt;
+            bytes[space] = 'x';
+            edited.insert(item.id);
+        }
+    }
+    if (edited != acceptedItems)
+        return std::nullopt;
+    return bytes;
+}
+
+} // namespace faifocode::daemon::teams::sdd
