@@ -407,6 +407,18 @@ class TeamPlanningPullRequestTest final : public QObject {
         QCOMPARE(team().task("T-2")->owner, "dev2");
         QCOMPARE(team().task("T-2")->dependsOn, QStringList{"T-1"});
         QCOMPARE(updates("task_assigned"), 2);
+        const auto deliveries = [&] {
+            QStringList tasks;
+            for (const auto& message : host_.messages)
+                if (message.kind == "assignment")
+                    tasks.append(message.taskId);
+            return tasks;
+        };
+        const QStringList expectedDeliveries{"T-1", "T-2"};
+        QTRY_COMPARE(deliveries(), expectedDeliveries);
+        QVERIFY(teams_->handoffSdd(team(), "user", validation).ok());
+        QCoreApplication::processEvents();
+        QCOMPARE(deliveries(), expectedDeliveries);
 
         const auto briefing = context_reset::briefing(team(), *team().member("dev1"), "T-1");
         QVERIFY(briefing.contains(mergeCommit));
@@ -439,7 +451,8 @@ class TeamPlanningPullRequestTest final : public QObject {
         QCOMPARE(updates("planning_cancelled"), 1);
         QCOMPARE(updates("planning_ended"), ended);
         QCoreApplication::processEvents();
-        QVERIFY(host_.messages.isEmpty());
+        for (const auto& message : host_.messages)
+            QVERIFY(message.toSession != "lead");
     }
 
     // The check worker reads the origin with the answer, so applying it starts no git.
