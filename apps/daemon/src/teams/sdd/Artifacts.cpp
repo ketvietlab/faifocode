@@ -3,11 +3,7 @@
 #include <algorithm>
 
 namespace faifocode::daemon::teams::sdd {
-namespace {
-
-using namespace detail;
-
-bool safePath(const QString& path) {
+bool detail::safePath(const QString& path) {
     if (path.size() > 256)
         return false;
     static const QRegularExpression component(
@@ -18,6 +14,10 @@ bool safePath(const QString& path) {
                       !part.endsWith(u'.') && component.match(part).hasMatch();
            });
 }
+
+namespace {
+
+using namespace detail;
 
 QMap<QString, const Entry*> indexSnapshot(const QList<Entry>& snapshot, Artifacts& result) {
     QMap<QString, const Entry*> index;

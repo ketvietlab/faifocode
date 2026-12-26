@@ -341,6 +341,121 @@ class TeamProtocolTest final : public QObject {
         QVERIFY(!reopened.contains("plan_markdown"));
     }
 
+    void specDrivenWorkflowIsExplicitAndUsesTheLeaderCheckout() {
+        Fixture fixture;
+        QVERIFY(fixture.open());
+        const auto repository = fixture.directory.filePath("repo");
+        QVERIFY(QDir().mkpath(repository));
+        const auto git = [&](QStringList args) {
+            QProcess process;
+            process.setWorkingDirectory(repository);
+            process.start("git", QStringList{"-c", "user.name=Fixture", "-c",
+                                             "user.email=test@example.invalid", "-c",
+                                             "commit.gpgsign=false"} +
+                                     args);
+            if (!process.waitForFinished() || process.exitCode() != 0) {
+                QTest::qFail(process.readAllStandardError().constData(), __FILE__, __LINE__);
+                return QString{};
+            }
+            return QString::fromLatin1(process.readAllStandardOutput().trimmed());
+        };
+        git({"init", "-b", "integration"});
+        QVERIFY(QDir().mkpath(repository + "/openspec"));
+        git({"commit", "--allow-empty", "-m", "Base"});
+        const auto head = git({"rev-parse", "HEAD"});
+        QJsonObject args{{"repository", repository},
+                         {"name", "Spec Workflow"},
+                         {"goal", "Add a filter"},
+                         {"integration_branch", "integration"},
+                         {"plan", plan()},
+                         {"planning", true},
+                         {"planning_mode", "document"},
+                         {"planning_workflow", "spec_driven"}};
+        QCOMPARE(command(fixture, "team.create", args).value("error_code"),
+                 QJsonValue("invalid_payload"));
+        args.insert("planning_mode", "pull_request");
+        const auto created = command(fixture, "team.create", args);
+        QVERIFY2(created.value("ok").toBool(), qPrintable(text(created)));
+        const auto team = created.value("team").toObject();
+        const auto id = team.value("id");
+        QCOMPARE(team.value("planning_workflow"), QJsonValue("spec_driven"));
+        QVERIFY(!protocol::features(1).contains("teams.planning_sdd/1"));
+        QString leader;
+        QString developer;
+        for (const auto& item : team.value("members").toArray()) {
+            const auto member = item.toObject();
+            if (member.value("role") == "leader")
+                leader = member.value("session_id").toString();
+            if (member.value("role") == "developer")
+                developer = member.value("session_id").toString();
+        }
+        const auto agent = [&](const QString& session, const QString& op,
+                               const QJsonObject& input) {
+            const auto reply = std::make_shared<QJsonObject>();
+            fixture.host->handleAgentCommandDeferred(
+                fixture.host->agentToken(session), op, input,
+                [reply](const auto& value) { *reply = value; });
+            (void)QTest::qWaitFor([reply] { return !reply->isEmpty(); });
+            return *reply;
+        };
+        const auto declare = QStringLiteral("agents.team_planning_sdd_declare");
+        QJsonObject input{{"number", 1},
+                          {"expected_revision", 0},
+                          {"head_commit", head},
+                          {"change_id", "task-filter"}};
+        QCOMPARE(agent(developer, declare, input).value("error_code"), QJsonValue("forbidden"));
+        // Wait for the daemon's own linked checkout. A caller-supplied path is never accepted.
+        input.insert("worktree", fixture.directory.path());
+        QCOMPARE(agent(leader, declare, input).value("error_code"), QJsonValue("invalid_payload"));
+        input.remove("worktree");
+        QJsonObject declared;
+        const bool ready = QTest::qWaitFor(
+            [&] {
+                declared = agent(leader, declare, input);
+                return declared.value("ok").toBool();
+            },
+            10000);
+        QVERIFY2(ready, qPrintable(text(declared)));
+        QCOMPARE(declared.value("sdd").toObject().value("change_id"), QJsonValue("task-filter"));
+        const auto status = QStringLiteral("agents.team_planning_sdd_status");
+        const QJsonObject currentRound{{"number", 1}, {"expected_revision", 1}};
+        QCOMPARE(agent(developer, status, currentRound).value("error_code"),
+                 QJsonValue("forbidden"));
+        QCOMPARE(
+            agent(leader, status, {{"number", 1}, {"expected_revision", 0}}).value("error_code"),
+            QJsonValue("stale_revision"));
+        QCOMPARE(
+            agent(leader, status, {{"number", 2}, {"expected_revision", 1}}).value("error_code"),
+            QJsonValue("stale_revision"));
+        const auto recorded = agent(leader, status, currentRound);
+        QVERIFY(recorded.value("ok").toBool());
+        QCOMPARE(recorded.value("sdd"), declared.value("sdd"));
+        input.remove("change_id");
+        QCOMPARE(agent(leader, "agents.team_planning_sdd_check", input).value("error_code"),
+                 QJsonValue("stale_revision"));
+        input.insert("expected_revision", 1);
+        const auto checked = agent(leader, "agents.team_planning_sdd_check", input);
+        QVERIFY2(checked.value("ok").toBool(), qPrintable(text(checked)));
+        QCOMPARE(
+            checked.value("validation").toObject().value("proposal").toObject().value("presence"),
+            QJsonValue("missing"));
+        QVERIFY(command(fixture, "team.update", {{"team_id", id}, {"planning", false}})
+                    .value("ok")
+                    .toBool());
+        QVERIFY(command(fixture, "team.update", {{"team_id", id}, {"planning", true}})
+                    .value("ok")
+                    .toBool());
+        fixture.restart();
+        const auto standard =
+            command(fixture, "team.get", {{"team_id", id}}).value("team").toObject();
+        QCOMPARE(standard.value("planning_workflow"), QJsonValue("standard"));
+        QCOMPARE(standard.value("planning_workflow_preference"), QJsonValue("spec_driven"));
+        QVERIFY(!standard.contains("plan_sdd"));
+        const auto previous =
+            command(fixture, "team.planning.sdd.get", {{"team_id", id}, {"number", 1}});
+        QCOMPARE(previous.value("sdd").toObject().value("state"), QJsonValue("ended_manually"));
+    }
+
     // A path that was no repository when it was first asked about is asked again (#473): its
     // teams are found once it is one.
     void aPathThatBecomesARepositoryFindsItsTeams() {

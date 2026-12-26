@@ -669,6 +669,12 @@ QJsonObject toJson(const Team& team) {
         if (team.planRevision > 0)
             json.insert("plan_markdown", team.planMarkdown);
     }
+    if (!team.planningWorkflowPreference.isEmpty())
+        json.insert("planning_workflow_preference", team.planningWorkflowPreference);
+    if (!team.planSdd.isEmpty())
+        json.insert("plan_sdd", team.planSdd);
+    if (!team.planSddHistory.isEmpty())
+        json.insert("plan_sdd_history", team.planSddHistory);
     if (team.planningByPullRequest)
         json.insert("plan_pull_request", QJsonObject{{"number", team.planNumber},
                                                      {"branch", team.planBranch()},
@@ -741,6 +747,9 @@ Team teamFromJson(const QJsonObject& json) {
         team.planHead = plan["head_commit"].toString();
         team.planMergeCommit = plan["merge_commit"].toString();
     }
+    team.planningWorkflowPreference = json.value("planning_workflow_preference").toString();
+    team.planSdd = json.value("plan_sdd").toObject();
+    team.planSddHistory = json.value("plan_sdd_history").toArray();
     // Only planning by pull request keeps the flag beside the document.
     if (team.planningDocument && !team.planningPullRequestOpen())
         team.planning = false;

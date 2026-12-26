@@ -98,6 +98,9 @@ TeamResult TeamCoordinator::startPlanning(const qint64 teamId, const QJsonObject
     if (team->planningDocument)
         return {.error =
                     TeamError{"planning_retired", "Open the team's Markdown plan on the board."}};
+    if (input.contains(planning::workflowKey))
+        return {.error = TeamError{"planning_mode_unsupported",
+                                   "Choose the workflow when opening PR Planning."}};
     const auto expected = input.value(QStringLiteral("expected_team_revision")).toInteger(-1);
     const auto requestId = input.value(QStringLiteral("request_id")).toString();
     if (expected < 0 || requestId.isEmpty() || requestId.size() > 128 ||
@@ -220,6 +223,14 @@ TeamCoordinator::recordPlanningWrite(const qint64 teamId, const QString& actor,
 std::optional<TeamError> TeamCoordinator::changePlanning(Team& team, const QJsonObject& changes,
                                                          const QString& actor,
                                                          QList<Update>& updates) const {
+    const auto workflow = changes.value(planning::workflowKey);
+    const auto cancel = changes.value("planning_cancel");
+    if (!planning::validWorkflow(workflow) ||
+        (!workflow.isUndefined() &&
+         (changes.value("planning") != true || team.planning || !team.planningDocument)) ||
+        (!cancel.isUndefined() && (cancel != true || changes.value("planning") != false ||
+                                   !team.planningPullRequestOpen() || team.planSdd.isEmpty())))
+        return TeamError{"invalid_payload", "Choose the workflow when opening PR Planning."};
     if (!changes.contains(QStringLiteral("planning")))
         return std::nullopt;
     const auto value = changes.value(QStringLiteral("planning"));
@@ -232,8 +243,19 @@ std::optional<TeamError> TeamCoordinator::changePlanning(Team& team, const QJson
     const bool planning = value.toBool();
     if (planning == team.planning)
         return std::nullopt;
-    if (team.planningDocument)
-        return changePullRequestPlanning(team, planning, updates);
+    if (team.planningDocument) {
+        if (auto error = changePullRequestPlanning(team, planning, cancel.toBool(), updates))
+            return error;
+        if (planning) {
+            if (!workflow.isUndefined())
+                team.planningWorkflowPreference = workflow.toString();
+            if (workflow == teams::planning::specDrivenWorkflow)
+                team.planSdd = teams::planning::newSpecDrivenRound();
+        } else if (!team.planSdd.isEmpty()) {
+            team.planSdd.insert("state", cancel.toBool() ? "cancelled" : "ended_manually");
+        }
+        return std::nullopt;
+    }
     if (team.hasManagedPlanning())
         return TeamError{QStringLiteral("planning_conflict"),
                          QStringLiteral("Use the Planning commands. An active round ends only "
@@ -247,11 +269,11 @@ std::optional<TeamError> TeamCoordinator::changePlanning(Team& team, const QJson
     return std::nullopt;
 }
 
-// The plan is agreed: the leader turns it into tasks now.
+// An owner can end Planning by hand or abandon a Spec-driven draft.
 void TeamCoordinator::planningEnded(const qint64 teamId) {
     const Team* team = this->team(teamId);
     const Member* leader = team ? team->memberWithRole(role::leader) : nullptr;
-    if (!leader || !team->leaderStarted)
+    if (!leader || !team->leaderStarted || team->planSdd.value("state") == "cancelled")
         return;
     wake(*team, {.teamId = teamId,
                  .teamName = team->name,

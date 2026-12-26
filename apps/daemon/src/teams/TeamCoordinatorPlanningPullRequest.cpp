@@ -17,15 +17,21 @@ bool isCommitId(const QString& text) {
 } // namespace
 
 std::optional<TeamError> TeamCoordinator::changePullRequestPlanning(Team& team, const bool planning,
+                                                                    const bool cancelled,
                                                                     QList<Update>& updates) const {
     if (!planning) {
         // The owner may end planning without a merged plan; the leader goes on from the
         // conversation, as with the earlier planning flag.
         team.planning = false;
         updates.append(
-            {.kind = QStringLiteral("planning_ended"),
-             .text = say(team.language, QT_TRANSLATE_NOOP("Team", "Planning ended without a merged "
-                                                                  "plan."))});
+            {.kind = cancelled ? QStringLiteral("planning_cancelled")
+                               : QStringLiteral("planning_ended"),
+             .text = cancelled
+                         ? say(team.language,
+                               QT_TRANSLATE_NOOP("Team", "Spec-driven Planning was cancelled."))
+                         : say(team.language,
+                               QT_TRANSLATE_NOOP("Team", "Planning ended without a merged "
+                                                         "plan."))});
         return std::nullopt;
     }
     if (team.repository.isEmpty() || team.integrationBranch.isEmpty())
@@ -34,6 +40,12 @@ std::optional<TeamError> TeamCoordinator::changePullRequestPlanning(Team& team, 
                                         "branch.")};
     team.planningByPullRequest = true;
     team.planning = true;
+    if (!team.planSdd.isEmpty()) {
+        auto prior = team.planSdd;
+        prior.insert("number", team.planNumber);
+        team.planSddHistory.append(prior);
+        team.planSdd = {};
+    }
     ++team.planNumber;
     team.planPullRequest.clear();
     team.planHead.clear();
@@ -49,16 +61,24 @@ std::optional<TeamError> TeamCoordinator::changePullRequestPlanning(Team& team, 
 }
 
 QString TeamCoordinator::planningInstructions(const Team& team) {
-    return QStringLiteral(
-               "Planning is open: the user works out the plan with you alone, and no new task "
-               "goes to the developers until it merges. Your checkout is on the plan branch %1, "
-               "made from %2. Discuss the goal with the user, then write the plan there: "
-               "documents, decision records (ADRs), mocks and images, whatever the plan needs, "
-               "but no product code. When the user agrees, commit, push the branch and open a "
-               "pull request into %2. The user reviews and merges it. FaifoCode finds the pull "
-               "request and tells you when it merges; then you split the merged plan into tasks. "
-               "Until then team_task_create is refused.")
-        .arg(team.planBranch(), team.integrationBranch);
+    auto instructions =
+        QStringLiteral(
+            "Planning is open: the user works out the plan with you alone, and no new task "
+            "goes to the developers until it merges. Your checkout is on the plan branch %1, "
+            "made from %2. Discuss the goal with the user, then write the plan there: "
+            "documents, decision records (ADRs), mocks and images, whatever the plan needs, "
+            "but no product code. When the user agrees, commit, push the branch and open a "
+            "pull request into %2. The user reviews and merges it. FaifoCode finds the pull "
+            "request and tells you when it merges; then you split the merged plan into tasks. "
+            "Until then team_task_create is refused.")
+            .arg(team.planBranch(), team.integrationBranch);
+    if (!team.planSdd.isEmpty())
+        instructions += QStringLiteral(
+            " This round uses Spec-driven Planning. Declare one change with "
+            "team_planning_sdd_declare. Commit the change artifacts on this branch, then "
+            "call team_planning_sdd_check at that exact head before the owner reviews "
+            "and merges the pull request. If you change the head, check it again.");
+    return instructions;
 }
 
 QString TeamCoordinator::planningTurnNote(const Team& team) {
@@ -132,6 +152,8 @@ void TeamCoordinator::linkPlanPullRequest(Team& team, const PullRequestLink& lin
 
 bool TeamCoordinator::applyPlanFact(Team& team, const PullRequestFact& fact,
                                     QList<Update>& updates) {
+    if (!team.planSdd.isEmpty() && !applySddPlanFact(team, fact, updates))
+        return false;
     // `fact` is the answer for the plan's pull request URL.
     if (!team.planningPullRequestOpen() || team.planPullRequest.isEmpty() || !fact.error.isEmpty())
         return false;
@@ -187,6 +209,12 @@ bool TeamCoordinator::applyPlanFact(Team& team, const PullRequestFact& fact,
     team.planning = false;
     team.planHead = fact.headCommit;
     team.planMergeCommit = fact.mergeCommit;
+    if (!team.planSdd.isEmpty()) {
+        for (auto field = fact.sddMerge.constBegin(); field != fact.sddMerge.constEnd(); ++field)
+            team.planSdd.insert(field.key(), field.value());
+        team.planSdd.insert("state", "approved");
+        team.planSdd.remove("merge_problem");
+    }
     updates.append(
         {.kind = QStringLiteral("planning_ended"),
          .text = say(team.language, QT_TRANSLATE_NOOP("Team", "The plan merged into %1 (%2). The "
@@ -206,7 +234,16 @@ void TeamCoordinator::planMerged(const qint64 teamId) {
     // The leader's next turn runs in its copy of the integration branch again, which now has
     // the plan.
     emit leaderIntegrationChanged(leader->sessionId);
-    if (team->leaderStarted)
+    if (team->leaderStarted && !team->planSdd.isEmpty()) {
+        wake(*team, {.teamId = teamId,
+                     .teamName = team->name,
+                     .toSession = leader->sessionId,
+                     .kind = QStringLiteral("team"),
+                     .body = QStringLiteral("Spec-driven Planning merged. The verified "
+                                            "snapshot for %1 is recorded at %2.")
+                                 .arg(team->planSdd.value("change_id").toString(),
+                                      team->planMergeCommit)});
+    } else if (team->leaderStarted)
         wake(*team,
              {.teamId = teamId,
               .teamName = team->name,

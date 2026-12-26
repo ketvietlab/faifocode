@@ -4,8 +4,11 @@
 // and sends the leader to split the work. A fake runtime and a fake remote; no network.
 #include "TeamFakeHost.h"
 #include "storage/LocalJournal.h"
+#include "teams/TeamCompletionPolicy.h"
 
 #include <QJsonObject>
+#include <QSqlDatabase>
+#include <QSqlQuery>
 #include <QStandardPaths>
 #include <QTemporaryDir>
 #include <QTest>
@@ -17,7 +20,7 @@ using namespace team_test;
 
 namespace {
 
-const QString planUrl = QStringLiteral("https://example.invalid/shop/pull/12");
+const QString planUrl = QStringLiteral("https://example.invalid/team/shop/pull/12");
 const QString mergeCommit = QStringLiteral("0123456789abcdef0123456789abcdef01234567");
 const QString planHead = QStringLiteral("89abcdef0123456789abcdef0123456789abcdef");
 
@@ -218,6 +221,138 @@ class TeamPlanningPullRequestTest final : public QObject {
         QVERIFY(team().planPullRequest.isEmpty());
         QVERIFY(team().planMergeCommit.isEmpty());
         QVERIFY(planNotes(true).join(' ').contains("not from a branch of this team's repository"));
+    }
+
+    void specDrivenRequiresACheckedMergeAndReplaysAtomically() {
+        const QJsonObject opening{{"planning", true}, {"planning_workflow", "spec_driven"}};
+        QVERIFY(!teams_->update(team_, opening, "lead").ok());
+        QVERIFY(teams_->update(team_, opening, "user").ok());
+        QVERIFY(!teams_->update(team_, opening, "user").ok());
+        const auto identity = completion::repositoryId(planUrl);
+        QVERIFY(!identity.isEmpty());
+        host_.movedOrigin = identity;
+        QVERIFY(
+            !teams_->recordSddCheck(team(), "dev1", "task-filter", identity, planHead, false, false)
+                 .ok());
+        const Team initial = team();
+        QVERIFY(
+            teams_->recordSddCheck(initial, "lead", "task-filter", identity, planHead, false, false)
+                .ok());
+        QCOMPARE(
+            teams_->recordSddCheck(initial, "lead", "task-filter", identity, planHead, false, false)
+                .error->code,
+            QStringLiteral("stale_revision"));
+        QVERIFY(
+            teams_->recordSddCheck(team(), "lead", "task-filter", identity, planHead, true, true)
+                .ok());
+        const auto branch = team().planBranch();
+        host_.branchPullRequests.insert(branch, planUrl);
+        teams_->checkPullRequests(team_);
+        QCOMPARE(team().planPullRequest, planUrl);
+        answerPlan("merged");
+        auto& answer = host_.pullRequests[planUrl];
+        answer.sddRound = team().planNumber;
+        answer.sddRevision = team().planSdd.value("revision").toInteger() - 1;
+        teams_->checkPullRequests(team_);
+        QVERIFY(!team().planSdd.contains("merge_problem"));
+        ++answer.sddRevision;
+        const PullRequestFact eligible = answer;
+        host_.unansweredOrigin = true;
+        teams_->checkPullRequests(team_);
+        QVERIFY(!team().planSdd.contains("merge_problem"));
+        QVERIFY(team().planning);
+        host_.unansweredOrigin = false;
+        const auto blocked = [&](const QString& reason, const bool forgetsPR) {
+            teams_->checkPullRequests(team_);
+            QCOMPARE(team().planSdd.value("merge_problem"), QJsonValue(reason));
+            QVERIFY(team().planning);
+            QVERIFY(team().planMergeCommit.isEmpty());
+            if (forgetsPR) {
+                QVERIFY(team().planPullRequest.isEmpty());
+                teams_->checkPullRequests(team_);
+                QCOMPARE(team().planPullRequest, planUrl);
+            }
+            answer = eligible;
+        };
+        answer.state = "closed";
+        blocked("closed", true);
+        answer.fromFork = true;
+        blocked("fork", true);
+        answer.baseBranch = "main";
+        blocked("wrong_branch", true);
+        answer.url = QStringLiteral("https://example.invalid/team/shop/pull/19");
+        blocked("wrong_pull_request", false);
+        answer.repositoryId = QString(64, u'e');
+        blocked("wrong_repository", false);
+        answer.draft = true;
+        blocked("draft", false);
+        answer.headCommit = mergeCommit;
+        teams_->checkPullRequests(team_);
+        QCOMPARE(team().planSdd.value("merge_problem"), QJsonValue("wrong_head"));
+        answer.headCommit = planHead;
+        answer.sddError = "missing_commit";
+        teams_->checkPullRequests(team_);
+        QCOMPARE(team().planSdd.value("merge_problem"), QJsonValue("missing_commit"));
+        answer.sddError.clear();
+        const QJsonObject artifacts{{"openspec/changes/task-filter/proposal.md",
+                                     QJsonObject{{"oid", planHead}, {"mode", "100644"}}}};
+        const QJsonObject baselines{{"openspec/specs/task-filter/spec.md", QJsonValue::Null}};
+        answer.sddMerge = {{"repository_id", identity},
+                           {"change_id", "task-filter"},
+                           {"pull_request", planUrl},
+                           {"head", planHead},
+                           {"merge_commit", mergeCommit},
+                           {"branch", branch},
+                           {"integration_branch", "integration"},
+                           {"artifacts", artifacts},
+                           {"baselines", baselines}};
+        const auto connection = QStringLiteral("sdd-test-write-failure");
+        {
+            auto db = QSqlDatabase::addDatabase("QSQLITE", connection);
+            db.setDatabaseName(directory_.filePath("journal.sqlite3"));
+            QVERIFY(db.open());
+            QSqlQuery sql(db);
+            QVERIFY(sql.exec("CREATE TRIGGER reject_sdd_merge BEFORE INSERT ON team_updates "
+                             "WHEN NEW.kind = 'planning_ended' "
+                             "BEGIN SELECT RAISE(ABORT, 'retry'); END"));
+            teams_->checkPullRequests(team_);
+            QVERIFY(team().planning);
+            QVERIFY(!team().planSdd.contains("artifacts"));
+            QVERIFY(sql.exec("DROP TRIGGER reject_sdd_merge"));
+        }
+        QSqlDatabase::removeDatabase(connection);
+        teams_.reset();
+        open();
+        teams_->checkPullRequests(team_);
+        QVERIFY(!team().planning);
+        QCOMPARE(team().planSdd.value("state"), QJsonValue("approved"));
+        QCOMPARE(team().planSdd.value("artifacts"), QJsonValue(artifacts));
+        QCOMPARE(team().planSdd.value("baselines"), QJsonValue(baselines));
+        QCOMPARE(updates("planning_ended"), 1);
+
+        setPlanning(true); // An old client's request keeps the preference and opens Standard.
+        QVERIFY(team().planSdd.isEmpty());
+        QCOMPARE(team().planningWorkflowPreference, QStringLiteral("spec_driven"));
+        QCOMPARE(team().planSddHistory.size(), 1);
+        QCOMPARE(team().planSddHistory.first().toObject().value("merge_commit"),
+                 QJsonValue(mergeCommit));
+        setPlanning(false);
+        QVERIFY(teams_->update(team_, opening, "user").ok());
+        const auto duplicate =
+            teams_->recordSddCheck(team(), "lead", "task-filter", identity, planHead, false, false);
+        QVERIFY(!duplicate.ok());
+        QCOMPARE(duplicate.error->code, QStringLiteral("sdd_change_in_use"));
+        QTRY_VERIFY(!host_.messages.isEmpty() &&
+                    host_.messages.last().body.contains(team().planBranch()));
+        host_.messages.clear();
+        const int ended = updates("planning_ended");
+        QVERIFY(
+            teams_->update(team_, {{"planning", false}, {"planning_cancel", true}}, "user").ok());
+        QCOMPARE(team().planSdd.value("state"), QJsonValue("cancelled"));
+        QCOMPARE(updates("planning_cancelled"), 1);
+        QCOMPARE(updates("planning_ended"), ended);
+        QCoreApplication::processEvents();
+        QVERIFY(host_.messages.isEmpty());
     }
 
     // The check worker reads the origin with the answer, so applying it starts no git.

@@ -1,6 +1,12 @@
+#include "runtime/TeamSddSnapshot.h"
+#include "teams/TeamCompletionPolicy.h"
 #include "teams/sdd/Artifacts.h"
 
+#include <QDir>
 #include <QFile>
+#include <QFileInfo>
+#include <QProcess>
+#include <QTemporaryDir>
 #include <QtTest>
 
 #include <algorithm>
@@ -26,6 +32,7 @@ class TeamSddArtifactsTest : public QObject {
   private slots:
     void initTestCase();
     void mapsTaskFilter();
+    void readsOnlyTheHostMergeAndApprovedHead();
     void missingDocuments_data();
     void missingDocuments();
     void rejectsIndependentErrors_data();
@@ -83,6 +90,91 @@ void TeamSddArtifactsTest::mapsTaskFilter() {
     QCOMPARE(logic.steps.first().itemIds, QStringList{QStringLiteral("predicate")});
     QCOMPARE(logic.steps.last().itemIds, QStringList{QStringLiteral("order-test")});
     QVERIFY(logic.steps.last().verify);
+}
+
+void TeamSddArtifactsTest::readsOnlyTheHostMergeAndApprovedHead() {
+    using namespace faifocode::daemon;
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto git = [&](QStringList args) {
+        QProcess process;
+        process.setWorkingDirectory(directory.path());
+        process.start("git",
+                      QStringList{"-c", "user.name=Fixture", "-c",
+                                  "user.email=test@example.invalid", "-c", "commit.gpgsign=false"} +
+                          args);
+        if (!process.waitForFinished() || process.exitCode() != 0) {
+            QTest::qFail(process.readAllStandardError().constData(), __FILE__, __LINE__);
+            return QString{};
+        }
+        return QString::fromLatin1(process.readAllStandardOutput().trimmed());
+    };
+    teams::Team team;
+    team.id = 2;
+    team.repository = directory.path();
+    team.integrationBranch = "integration";
+    team.planning = true;
+    team.planningByPullRequest = true;
+    team.planNumber = 3;
+    team.planPullRequest = "https://example.invalid/team/shop/pull/42";
+    const auto identity = teams::completion::repositoryId(team.planPullRequest);
+    for (const auto& lane : lanes)
+        team.members.append({.role = teams::role::developer, .lane = lane});
+
+    git({"init", "-b", "integration"});
+    git({"commit", "--allow-empty", "-m", "Base"});
+    git({"switch", "-c", team.planBranch()});
+    for (const auto& entry : example) {
+        QFile file(directory.filePath(entry.path));
+        QVERIFY(QDir().mkpath(QFileInfo(file).absolutePath()));
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        QCOMPARE(file.write(entry.bytes), entry.bytes.size());
+    }
+    git({"add", "--", "openspec"});
+    git({"commit", "-m", "Approved plan"});
+    const auto head = git({"rev-parse", "HEAD"});
+    team.planSdd = {{"revision", 2},
+                    {"state", "checked"},
+                    {"head", head},
+                    {"change_id", change},
+                    {"repository_id", identity}};
+    git({"switch", "integration"});
+    git({"merge", "--no-ff", team.planBranch()});
+    const auto merge = git({"rev-parse", "HEAD"});
+    teams::PullRequestFact fact{.state = "merged",
+                                .mergeCommit = merge,
+                                .headCommit = head,
+                                .headBranch = team.planBranch(),
+                                .baseBranch = team.integrationBranch,
+                                .url = team.planPullRequest,
+                                .repositoryId = identity,
+                                .fromFork = false,
+                                .originRepository = team.repository,
+                                .originId = identity};
+
+    // Neither dirty content nor a later commit can replace the exact merged tree.
+    QFile later(directory.filePath(root + "proposal.md"));
+    QVERIFY(later.open(QIODevice::Append));
+    QVERIFY(later.write("\n<!-- separate edit -->\n") > 0);
+    later.close();
+    git({"commit", "-am", "Later edit"});
+    const auto different = git({"rev-parse", "HEAD"});
+    team_git::attachSddMerge(team, fact);
+    QVERIFY2(fact.sddError.isEmpty(), qPrintable(fact.sddError));
+    QCOMPARE(fact.sddMerge.value("baselines").toObject().value(baseline), QJsonValue::Null);
+    QCOMPARE(fact.sddMerge.value("artifacts").toObject().size(), 4);
+    auto changed = fact;
+    changed.sddMerge = {};
+    changed.mergeCommit = different;
+    team_git::attachSddMerge(team, changed);
+    QCOMPARE(changed.sddError, QStringLiteral("snapshot_changed"));
+    QVERIFY(changed.sddMerge.isEmpty());
+
+    changed.sddError.clear();
+    changed.mergeCommit = QString(40, u'7');
+    team_git::attachSddMerge(team, changed);
+    QCOMPARE(changed.sddError, QStringLiteral("missing_commit"));
+    QVERIFY(changed.sddMerge.isEmpty());
 }
 
 void TeamSddArtifactsTest::missingDocuments_data() {

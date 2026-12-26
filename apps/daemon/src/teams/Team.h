@@ -478,6 +478,9 @@ struct Team final {
     // a pull request into the integration branch, and its merge ends planning. Each planning
     // gets the next number and its own branch.
     bool planningByPullRequest{false};
+    QString planningWorkflowPreference;
+    QJsonObject planSdd;
+    QJsonArray planSddHistory;
     qint64 planNumber{0};
     QString planPullRequest;
     QString planHead;
