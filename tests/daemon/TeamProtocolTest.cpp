@@ -439,6 +439,24 @@ class TeamProtocolTest final : public QObject {
         QCOMPARE(
             checked.value("validation").toObject().value("proposal").toObject().value("presence"),
             QJsonValue("missing"));
+        const auto read = [&](int revision) {
+            return command(fixture, "team.planning.sdd.get",
+                           {{"team_id", id}, {"number", 1}, {"expected_revision", revision}});
+        };
+        QCOMPARE(read(1).value("error_code"), QJsonValue("stale_revision"));
+        const auto proposal = read(2).value("sdd").toObject();
+        QCOMPARE(proposal.value("number"), QJsonValue(1));
+        QCOMPARE(proposal.value("revision"), QJsonValue(2));
+        QCOMPARE(proposal.value("head"), input.value("head_commit"));
+        QCOMPARE(proposal.value("validation").toObject().value("proposal"),
+                 checked.value("validation").toObject().value("proposal"));
+        const auto projected = command(fixture, "team.get", {{"team_id", id}})
+                                   .value("team")
+                                   .toObject()
+                                   .value("plan_sdd")
+                                   .toObject();
+        QVERIFY(!projected.isEmpty());
+        QVERIFY(!projected.contains("validation"));
         QVERIFY(command(fixture, "team.update", {{"team_id", id}, {"planning", false}})
                     .value("ok")
                     .toBool());
@@ -454,6 +472,8 @@ class TeamProtocolTest final : public QObject {
         const auto previous =
             command(fixture, "team.planning.sdd.get", {{"team_id", id}, {"number", 1}});
         QCOMPARE(previous.value("sdd").toObject().value("state"), QJsonValue("ended_manually"));
+        QCOMPARE(previous.value("sdd").toObject().value("validation"),
+                 proposal.value("validation"));
     }
 
     // A path that was no repository when it was first asked about is asked again (#473): its

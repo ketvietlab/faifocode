@@ -226,14 +226,28 @@ QJsonObject SessionHost::teamCommand(const QString& type, const QJsonObject& req
     if (type == QStringLiteral("team.planning.sdd.get")) {
         const auto* team = teams_->team(teamId);
         const auto round = payload.value("number").toInteger(-1);
+        const auto expected = payload.value("expected_revision");
+        if (!expected.isUndefined() && expected.toInteger(-1) < 0)
+            return failure("invalid_payload", "Supply a valid Spec-driven revision.");
+        QJsonObject record;
         if (team && round > 0) {
-            if (round == team->planNumber && !team->planSdd.isEmpty())
-                return {{"ok", true}, {"sdd", team->planSdd}};
-            for (const auto& item : team->planSddHistory)
-                if (item.toObject().value("number").toInteger() == round)
-                    return {{"ok", true}, {"sdd", item}};
+            if (round == team->planNumber)
+                record = team->planSdd;
+            else
+                for (const auto& item : team->planSddHistory)
+                    if (item.toObject().value("number").toInteger() == round) {
+                        record = item.toObject();
+                        break;
+                    }
         }
-        return failure("sdd_round_unavailable", "That Spec-driven round is unavailable.");
+        if (record.isEmpty())
+            return failure("sdd_round_unavailable", "That Spec-driven round is unavailable.");
+        const auto revision = record.value("revision");
+        if (!expected.isUndefined() && revision != expected)
+            return failure("stale_revision", "The Spec-driven Planning round changed.");
+        record.insert("number", round);
+        record.insert("head", record.value("head").toString());
+        return {{"ok", true}, {"sdd", record}};
     }
     if (type == QStringLiteral("team.planning.start"))
         return answer(teams_->startPlanning(teamId, payload, QStringLiteral("user")));

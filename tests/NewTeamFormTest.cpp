@@ -11,6 +11,7 @@
 #include "FaifoStyle.h"
 #include "FaifoTextArea.h"
 #include "FaifoTextField.h"
+#include "FaifoToggle.h"
 #include "TeamLanguage.h"
 #include "teams/TeamContextLimitField.h"
 #include "teams/TeamDirectory.h"
@@ -166,6 +167,33 @@ class NewTeamFormTest final : public QObject {
         // The developers' turns and rest are not in this form: the engine's defaults stand.
         QVERIFY(!sent_.first().contains("context_reset_turns"));
         QVERIFY(!sent_.first().contains("context_reset_idle_minutes"));
+    }
+
+    void planningWorkflowRequiresBothCapabilitiesAndPlanning() {
+        NewTeamForm form(teams_.get(), "/repo", models);
+        form.nameField()->setText("Shop");
+        auto* planning = form.findChild<faifo::Checkbox*>("teamPlanningFirst");
+        auto* workflow = form.findChild<faifo::Select*>("teamPlanningWorkflow");
+        QVERIFY(planning);
+        QVERIFY(workflow);
+        planning->setChecked(true);
+        teams_->setPlanningSddSupported(true);
+        QVERIFY(workflow->parentWidget()->isHidden());
+        form.submit({});
+        QVERIFY(!sent_.last().contains("planning_workflow"));
+        teams_->setPlanPullRequestSupported(true);
+        QVERIFY(!workflow->parentWidget()->isHidden());
+        QCOMPARE(workflow->currentData().toString(), "standard");
+        workflow->setCurrentIndex(1);
+        teams_->setPlanningSddSupported(false);
+        form.submit({});
+        QVERIFY(!sent_.last().contains("planning_workflow"));
+        teams_->setPlanningSddSupported(true);
+        form.submit({});
+        QCOMPARE(sent_.last().value("planning_workflow"), QJsonValue("spec_driven"));
+        planning->setChecked(false);
+        form.submit({});
+        QVERIFY(!sent_.last().contains("planning_workflow"));
     }
 
     void createSendsTheChosenLimits() {

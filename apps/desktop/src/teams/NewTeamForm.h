@@ -105,6 +105,8 @@ class NewTeamForm final : public QWidget {
     // The leader plans with the user and creates no task until the user ends planning.
     faifo::Checkbox* planning_{nullptr};
     TeamCheck* planningCheck_{nullptr};
+    faifo::Select* planningWorkflow_{nullptr};
+    TeamField* planningWorkflowField_{nullptr};
     faifo::Checkbox* requirements_{nullptr};
     TeamMembersFields* members_{nullptr};
     QLabel* hint_;
