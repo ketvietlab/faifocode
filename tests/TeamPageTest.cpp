@@ -661,6 +661,11 @@ class TeamPageTest final : public QObject {
         const auto answer = [&](const QJsonObject& value) {
             daemon_.answers.insert("team.planning.sdd.get", {{"ok", true}, {"sdd", value}});
         };
+        const auto lacksArchiveDetails = [](const TeamPage& page) {
+            return !page.findChild<QWidget*>("teamSddArchiveTask") &&
+                   !page.findChild<QWidget*>("teamSddArchivePath") &&
+                   !page.findChild<QWidget*>("teamSddArchivePR");
+        };
         answer(record);
         {
             TeamPage page(teams_.get(), "7", "/work/shop");
@@ -678,10 +683,15 @@ class TeamPageTest final : public QObject {
             QVERIFY(approval);
             QVERIFY(progress);
             QVERIFY(approval->text().contains(planningMerge));
-            if (state == "archived")
+            if (state == "archived") {
                 QVERIFY(progress->text().contains(archiveMerge));
-            else
+                QVERIFY(page.findChild<QWidget*>("teamSddArchiveTask"));
+                QVERIFY(page.findChild<QWidget*>("teamSddArchivePath"));
+                QVERIFY(page.findChild<QWidget*>("teamSddArchivePR"));
+            } else {
                 QCOMPARE(progress->text(), QString("Archive: Pending"));
+                QVERIFY(lacksArchiveDetails(page));
+            }
         }
         record.insert("state", "approved");
         answer(record);
@@ -689,6 +699,23 @@ class TeamPageTest final : public QObject {
             TeamPage page(teams_.get(), "7", "/work/shop");
             QCOMPARE(page.findChild<QLabel*>("teamSddArchive")->text(),
                      QString("Archive: No archive record"));
+            QVERIFY(lacksArchiveDetails(page));
+        }
+        record.insert("state", "archived");
+        for (const auto& replacement :
+             {QJsonObject{{"path", "/private/path"}}, QJsonObject{{"path", "../outside"}},
+              QJsonObject{{"path", "C:/outside"}},
+              QJsonObject{{"merge_commit", archiveMerge + '\n'}}, QJsonObject{{"task_id", ""}}}) {
+            auto invalidArchive = archive;
+            for (auto it = replacement.begin(); it != replacement.end(); ++it)
+                invalidArchive.insert(it.key(), it.value());
+            auto invalid = record;
+            invalid.insert("archive", invalidArchive);
+            answer(invalid);
+            TeamPage page(teams_.get(), "7", "/work/shop");
+            QCOMPARE(page.findChild<QLabel*>("teamSddArchive")->text(),
+                     QString("Archive: No archive record"));
+            QVERIFY(lacksArchiveDetails(page));
         }
         for (const QString key : {"number", "revision"}) {
             auto stale = record;
@@ -698,6 +725,14 @@ class TeamPageTest final : public QObject {
             QVERIFY(!page.findChild<QLabel*>("teamSddArchive"));
             QVERIFY(page.findChild<QLabel*>("teamSddReadStatus")->text().contains("unavailable"));
         }
+
+        data.insert("plan_sdd", QJsonObject{{"state", "archived"}});
+        start(data);
+        teams_->setPlanPullRequestSupported(true);
+        teams_->setPlanningSddSupported(true);
+        TeamPage page(teams_.get(), "7", "/work/shop");
+        QCOMPARE(daemon_.count("team.planning.sdd.get"), 0);
+        QVERIFY(page.findChild<QLabel*>("teamSddReadStatus")->text().contains("unavailable"));
     }
 
     void planningBannerEndsPlanning() {

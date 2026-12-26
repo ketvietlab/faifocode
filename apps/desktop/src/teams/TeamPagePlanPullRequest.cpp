@@ -77,8 +77,22 @@ QString approvalStatus(const QJsonObject& record) {
                              : Tr::tr("Merge verification blocked (%1)").arg(problem);
 }
 
-QString archiveStatus(const QJsonObject& record) {
-    const auto archive = record.value("archive").toObject();
+bool hasVerifiedArchive(const QJsonObject& record, const QJsonObject& archive, const QUrl& pr) {
+    const auto path = archive.value("path").toString();
+    const auto merge = archive.value("merge_commit").toString();
+    static const QRegularExpression commitId(
+        QStringLiteral(R"(\A(?:[0-9a-f]{40}|[0-9a-f]{64})\z)"));
+    static const QRegularExpression unsafePathCharacter(QStringLiteral(R"([[:cntrl:]:\\])"));
+    return record.value("state") == "archived" && archive.value("state") == "archived" &&
+           !archive.value("task_id").toString().trimmed().isEmpty() && !pr.isEmpty() &&
+           commitId.match(merge).hasMatch() && !path.isEmpty() && !QDir::isAbsolutePath(path) &&
+           QDir::cleanPath(path) == path && path != "." && path != ".." &&
+           !path.startsWith("../") && !path.contains(unsafePathCharacter);
+}
+
+QString archiveStatus(const QJsonObject& archive, bool verified) {
+    if (verified)
+        return Tr::tr("Archived at %1").arg(archive.value("merge_commit").toString());
     const auto state = archive.value("state").toString();
     if (state == "pending")
         return Tr::tr("Pending");
@@ -86,17 +100,6 @@ QString archiveStatus(const QJsonObject& record) {
         return Tr::tr("In progress");
     if (state == "conflict")
         return Tr::tr("Conflict");
-    if (state == "archived" && record.value("state") == "archived") {
-        const auto path = archive.value("path").toString();
-        const auto merge = archive.value("merge_commit").toString();
-        static const QRegularExpression commitId(QStringLiteral("^(?:[0-9a-f]{40}|[0-9a-f]{64})$"));
-        if (!archive.value("task_id").toString().isEmpty() &&
-            !pullRequestUrl(archive.value("pull_request").toString()).isEmpty() &&
-            commitId.match(merge).hasMatch() && !path.isEmpty() && !QDir::isAbsolutePath(path) &&
-            QDir::cleanPath(path) == path && path != "." && path != ".." &&
-            !path.startsWith("../") && !path.contains(u'\\'))
-            return Tr::tr("Archived at %1").arg(merge);
-    }
     return Tr::tr("No archive record");
 }
 
@@ -134,22 +137,19 @@ void renderSdd(QVBoxLayout* layout, QWidget* panel, const QJsonObject& record, q
         add(next, "teamSddNextAction");
     add(Tr::tr("Planning approval: %1").arg(approvalStatus(record)), "teamSddApproval");
     const auto archive = record.value("archive").toObject();
-    add(Tr::tr("Archive: %1").arg(archiveStatus(record)), "teamSddArchive");
-    const auto task = archive.value("task_id").toString();
-    if (!task.isEmpty())
-        add(Tr::tr("Archive task: %1").arg(task), "teamSddArchiveTask");
-    const auto path = archive.value("path").toString();
-    if (!path.isEmpty())
-        add(path, "teamSddArchivePath");
     const auto pr = pullRequestUrl(archive.value("pull_request").toString());
-    if (!pr.isEmpty()) {
-        auto* open =
-            new faifo::Button(Tr::tr("Open archive PR"), faifo::ButtonVariant::Secondary, panel);
-        open->setObjectName("teamSddArchivePR");
-        QObject::connect(open, &QAbstractButton::clicked, panel,
-                         [pr] { QDesktopServices::openUrl(pr); });
-        layout->addWidget(open, 0, Qt::AlignLeft);
-    }
+    const bool verified = hasVerifiedArchive(record, archive, pr);
+    add(Tr::tr("Archive: %1").arg(archiveStatus(archive, verified)), "teamSddArchive");
+    if (!verified)
+        return;
+    add(Tr::tr("Archive task: %1").arg(archive.value("task_id").toString()), "teamSddArchiveTask");
+    add(archive.value("path").toString(), "teamSddArchivePath");
+    auto* open =
+        new faifo::Button(Tr::tr("Open archive PR"), faifo::ButtonVariant::Secondary, panel);
+    open->setObjectName("teamSddArchivePR");
+    QObject::connect(open, &QAbstractButton::clicked, panel,
+                     [pr] { QDesktopServices::openUrl(pr); });
+    layout->addWidget(open, 0, Qt::AlignLeft);
 }
 
 } // namespace
@@ -290,8 +290,11 @@ void TeamPage::buildPullRequestPlanning(const QJsonObject& team) {
                          panel);
             readStatus->setObjectName("teamSddReadStatus");
             details->addWidget(readStatus);
-            if (online) {
-                const auto revision = sdd.value("revision").toInteger(-1);
+            const auto revision = sdd.value("revision").toInteger(-1);
+            if (online && revision < 0)
+                readStatus->setText(
+                    tr("Spec-driven progress is unavailable. Refresh to try again."));
+            if (online && revision >= 0) {
                 teams_->request(
                     "team.planning.sdd.get",
                     {{"team_id", teamId_}, {"number", number}, {"expected_revision", revision}},

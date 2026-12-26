@@ -102,26 +102,26 @@ QJsonValue TeamPage::sectionInput(const Section section, const QJsonObject& team
                            {L("quiesced_reason"), team.value(L("quiesced_reason"))},
                            {L("members"), members(team, {L("role")})}};
     case Section::Planning:
-        return QJsonObject{{L("planning"), team.value(L("planning"))},
-                           {L("planning_document_mode"), team.value(L("planning_document_mode"))},
-                           {L("plan_pull_request"), team.value(L("plan_pull_request"))},
-                           {L("plan_revision"), team.value(L("plan_revision"))},
-                           {L("plan_sdd"), team.value(L("plan_sdd"))},
-                           {L("plan_sdd_supported"), teams_->planningSddSupported()},
-                           {L("planning_workflow_preference"),
-                            team.value(L("planning_workflow_preference"))},
-                           {L("plan_pr_supported"), teams_->planPullRequestSupported()},
-                           {L("online"), teams_->isAvailable()},
-                           {L("paused"), team.value(L("paused"))},
-                           {L("planning_handoff"), team.value(L("planning_handoff"))},
-                           {L("planning_round"), team.value(L("planning_round"))},
-                           {L("last_merged_plan"), team.value(L("last_merged_plan"))},
-                           {L("merge_policy"), team.value(L("merge_policy"))},
-                           {L("repository"), team.value(L("repository"))},
-                           {L("integration_branch"), team.value(L("integration_branch"))},
-                           {L("tasks"), tasks(team, {L("id"), L("state"), L("planning_round_id"),
-                                                     L("planning_revision")})},
-                           {L("members"), members(team, {L("role"), L("session_id"), L("name")})}};
+        return QJsonObject{
+            {L("planning"), team.value(L("planning"))},
+            {L("planning_document_mode"), team.value(L("planning_document_mode"))},
+            {L("plan_pull_request"), team.value(L("plan_pull_request"))},
+            {L("plan_revision"), team.value(L("plan_revision"))},
+            {L("plan_sdd"), team.value(L("plan_sdd"))},
+            {L("plan_sdd_supported"), teams_->planningSddSupported()},
+            {L("planning_workflow_preference"), team.value(L("planning_workflow_preference"))},
+            {L("plan_pr_supported"), teams_->planPullRequestSupported()},
+            {L("online"), teams_->isAvailable()},
+            {L("paused"), team.value(L("paused"))},
+            {L("planning_handoff"), team.value(L("planning_handoff"))},
+            {L("planning_round"), team.value(L("planning_round"))},
+            {L("last_merged_plan"), team.value(L("last_merged_plan"))},
+            {L("merge_policy"), team.value(L("merge_policy"))},
+            {L("repository"), team.value(L("repository"))},
+            {L("integration_branch"), team.value(L("integration_branch"))},
+            {L("tasks"),
+             tasks(team, {L("id"), L("state"), L("planning_round_id"), L("planning_revision")})},
+            {L("members"), members(team, {L("role"), L("session_id"), L("name")})}};
     case Section::Decisions: {
         QJsonArray open;
         for (const auto& value : team.value(L("decisions")).toArray())
