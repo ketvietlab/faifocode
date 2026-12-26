@@ -40,6 +40,41 @@ The shared Markdown plan of earlier engines is read-only. `team.plan.get` and
 gets planning by pull request, without a document. When the team has
 no repository, the document request creates the team without planning.
 
+## Spec-driven PR Planning
+
+The PR Planning contract accepts optional `planning_workflow` values `standard`
+and `spec_driven`. The authenticated owner can select a workflow on
+`team.create` with `planning: true` and `planning_mode: "pull_request"`,
+or when `team.update` opens a new PR Planning round. Omitting the choice
+opens Standard and retains `planning_workflow_preference`. An explicit
+choice updates the preference. The round's workflow is fixed until it ends.
+Standard does no SDD filesystem work. The SDD capability is reserved for the
+complete rollout, and clients must require it before sending an explicit
+Spec-driven choice to a daemon of unknown version.
+
+On the registered Planning branch, the authenticated leader declares one
+`change_id` with `team_planning_sdd_declare`. Declaration and
+`team_planning_sdd_check` require the round `number`, the
+`expected_revision` from `plan_sdd`, and the exact `head_commit`. Checks
+read committed files at that head and return artifact presence, validity,
+dependency blocking and path diagnostics. Check again after committing
+changes. `team_planning_sdd_status` reads the current record by number and
+revision. These tools do not create tasks. The local owner can read an older
+record with `team.planning.sdd.get` by team ID and round number.
+
+The owner approves by merging the Planning PR. The monitor verifies the
+pinned repository, non-fork source, PR URL, branch, destination, and
+checked head. It reads the host's exact merge commit and checks that artifact
+and baseline object IDs and modes match the checked head, including null
+entries for absent baseline specs. An unavailable object or a changed
+snapshot leaves Planning open. A retry addresses the same revision while
+that host fact still applies. The verified merge and its source record commit
+in the same journal transaction. Older round records survive workflow changes.
+An approved change is reserved until archive. A PR closed without merge
+leaves the round open. Ending manually or using `planning_cancel: true`
+with `planning: false` closes the round without recording approval and
+releases the change reservation.
+
 ## Shared Markdown plan (read-only)
 
 Earlier engines kept one Markdown plan per team in the private team journal,

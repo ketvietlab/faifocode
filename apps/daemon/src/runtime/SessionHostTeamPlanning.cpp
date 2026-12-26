@@ -209,6 +209,10 @@ void SessionHost::planningTool(const QString& sessionId, const qint64 generation
         done(refused("forbidden", "The Planning member session expired."));
         return;
     }
+    if (action.startsWith("sdd_")) {
+        sddPlanningTool(sessionId, generation, action.sliced(4), payload, std::move(done));
+        return;
+    }
     if (team->planningDocument) {
         done(refused("planning_retired", "Plans are pull requests: the owner opens planning "
                                          "and you commit the plan on its branch. Task commands "

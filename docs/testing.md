@@ -979,6 +979,14 @@ For the Pro daemon SDD reader, run `faifocode_team_sdd_artifacts_tests` and
 the directly affected Team Planning PR, task steps and lane fixtures. Changes
 to build wiring use the full Pro build and unfiltered default CTest suite.
 The same focused fixture is available with `daemon-dev` for the headless build.
+For SDD PR Planning, also run `faifocode_team_protocol_tests`,
+`faifocode_team_planning_pull_request_tests` and
+`faifocode_team_acceptance_record_tests`. The local Git fixture compares checked
+and merge objects, an absent baseline, a later commit and a missing object. The
+fake host and real journal cover a stale answer, moved head, failed atomic
+write, restart and change reservation. The protocol checks actor permissions,
+checkout binding, exact revisions and Standard compatibility. Run the full Pro
+build and default suite for this shared wire contract.
 
 Team token changes run the ACP browser/provider fixtures, agent messaging, Team agent tools,
 Team flow, idle compaction, managed fork and work report fixtures. These use fake providers.

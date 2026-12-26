@@ -223,6 +223,18 @@ QJsonObject SessionHost::teamCommand(const QString& type, const QJsonObject& req
         return createTeam(payload);
     if (type == QStringLiteral("team.update"))
         return answer(teams_->update(teamId, payload, QStringLiteral("user")));
+    if (type == QStringLiteral("team.planning.sdd.get")) {
+        const auto* team = teams_->team(teamId);
+        const auto round = payload.value("number").toInteger(-1);
+        if (team && round > 0) {
+            if (round == team->planNumber && !team->planSdd.isEmpty())
+                return {{"ok", true}, {"sdd", team->planSdd}};
+            for (const auto& item : team->planSddHistory)
+                if (item.toObject().value("number").toInteger() == round)
+                    return {{"ok", true}, {"sdd", item}};
+        }
+        return failure("sdd_round_unavailable", "That Spec-driven round is unavailable.");
+    }
     if (type == QStringLiteral("team.planning.start"))
         return answer(teams_->startPlanning(teamId, payload, QStringLiteral("user")));
     if (type == QStringLiteral("team.planning.scope") ||
@@ -470,6 +482,14 @@ QJsonObject SessionHost::createTeam(const QJsonObject& payload) {
     // Planning by pull request (ADR 2026-12-14) replaces the shared Markdown document: a client
     // that still asks for a document gets it too, and no team starts a new document.
     const bool explicitPullRequest = planningMode == QStringLiteral("pull_request");
+    const auto workflow = payload.value(teams::planning::workflowKey);
+    if (!teams::planning::validWorkflow(workflow) ||
+        (!workflow.isUndefined() && (!planning.toBool() || !explicitPullRequest)))
+        return failure(QStringLiteral("invalid_payload"),
+                       QStringLiteral("Choose a workflow when opening PR Planning."));
+    draft.planningWorkflowPreference = workflow.toString();
+    if (workflow == teams::planning::specDrivenWorkflow)
+        draft.planSdd = teams::planning::newSpecDrivenRound();
     draft.planningByPullRequest = explicitPullRequest || planningMode == QStringLiteral("document");
     draft.planningDocument = draft.planningByPullRequest;
     draft.planApproved = draft.planningDocument;

@@ -26,6 +26,7 @@ struct Line {
 using Lines = QList<Line>;
 
 void report(Artifacts& result, const Source& source, const QString& message);
+bool safePath(const QString& path);
 bool validId(const QString& text);
 QRegularExpressionMatch match(const QString& pattern, const QString& text);
 bool hasMarker(const QString& text);

@@ -431,7 +431,7 @@ void TeamCoordinator::applyPullRequestFacts(const qint64 teamId,
     }
     if (finished)
         noteGoalReached(*team, updates);
-    if (commit(*team, before, QStringLiteral("daemon"), updates)) {
+    if (commit(*team, before, QStringLiteral("daemon"), updates, team->planSdd != before.planSdd)) {
         qWarning("Unable to record the pull requests of team %lld.",
                  static_cast<long long>(teamId));
         return;

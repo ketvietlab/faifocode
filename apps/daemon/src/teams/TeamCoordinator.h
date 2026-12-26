@@ -164,6 +164,10 @@ struct PullRequestFact final {
     // checkout's origin, read by the worker. Nothing when git did not tell; empty without one.
     QString originRepository;
     std::optional<QString> originId;
+    qint64 sddRound{0};
+    qint64 sddRevision{-1};
+    QJsonObject sddMerge;
+    QString sddError;
 };
 using PullRequestsDone = std::function<void(const QHash<QString, PullRequestFact>&)>;
 // T-3: what the remote has open for a task's branch: the one pull request that is the task's, or
@@ -618,6 +622,9 @@ class TeamCoordinator : public QObject {
     // turn_budget, the context settings (changeContextReset), and repository with an optional
     // reason (T-90); other keys are ignored.
     TeamResult update(qint64 teamId, const QJsonObject& changes, const QString& actor);
+    TeamResult recordSddCheck(const Team& snapshot, const QString& actor, const QString& change,
+                              const QString& repositoryId, const QString& head, bool checked,
+                              bool valid);
     TeamResult startPlanning(qint64 teamId, const QJsonObject& input, const QString& actor);
     // What the leader is told while planning by pull request is open.
     [[nodiscard]] static QString planningInstructions(const Team& team);
@@ -986,6 +993,9 @@ class TeamCoordinator : public QObject {
     // Tells the leader once why the plan's pull request is not linked, until the reason changes.
     void notePlanProblem(const Team& team, const QString& problem, bool actionable,
                          QList<Update>& updates);
+    [[nodiscard]] bool sddChangeInUse(const Team& team, const QString& change,
+                                      const QString& repositoryId) const;
+    bool applySddPlanFact(Team& team, const PullRequestFact& fact, QList<Update>& updates);
     bool applyPlanFact(Team& team, const PullRequestFact& fact, QList<Update>& updates);
     void planMerged(qint64 teamId);
     void enqueuePlanningWake(Team& team, const TeamMessage& message);

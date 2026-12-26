@@ -1,6 +1,8 @@
 // ADR 0114 §6: the task side of teams in the session runtime — the task's worktree, the
 // owner's conversation, team messages, and the teams.tasks/1 requests.
 #include "runtime/SessionHost.h"
+
+#include "runtime/TeamSddSnapshot.h"
 #include "runtime/WorkspacePullRequests.h"
 
 #include "protocol/DaemonProtocol.h"
@@ -402,6 +404,8 @@ void SessionHost::askPullRequests(const teams::Team& team, const QStringList& ur
             const teams::Task task{.id = QStringLiteral("plan"), .branch = team.planBranch()};
             plan->originRepository = teams::taskScope(team, task).repository;
             plan->originId = origins->read(plan->originRepository);
+            if (!team.planSdd.isEmpty())
+                team_git::attachSddMerge(team, *plan);
         }
         const auto rows = workspace_pull_requests::project(pinned, facts, readAt);
         QMetaObject::invokeMethod(

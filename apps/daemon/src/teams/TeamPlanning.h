@@ -9,6 +9,13 @@
 
 namespace faifocode::daemon::teams::planning {
 
+inline constexpr QLatin1StringView standardWorkflow{"standard"};
+inline constexpr QLatin1StringView specDrivenWorkflow{"spec_driven"};
+inline constexpr QLatin1StringView workflowKey{"planning_workflow"};
+
+[[nodiscard]] bool validWorkflow(const QJsonValue& choice);
+[[nodiscard]] QJsonObject newSpecDrivenRound();
+
 enum class State {
     empty,
     draft,
