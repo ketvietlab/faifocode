@@ -330,6 +330,13 @@ set(FAIFOCODE_DAEMON_CORE_SOURCES
     src/teams/TeamCoordinatorAttribution.cpp
     src/teams/TeamCoordinatorDecisions.cpp
     src/teams/TeamPlanDocument.cpp
+    src/teams/sdd/Artifacts.h
+    src/teams/sdd/ArtifactReader.h
+    src/teams/sdd/ArtifactLines.cpp
+    src/teams/sdd/Artifacts.cpp
+    src/teams/sdd/ArtifactValidation.cpp
+    src/teams/sdd/Checklist.cpp
+    src/teams/sdd/SpecDocuments.cpp
     src/teams/TeamCoordinatorDependencies.cpp
     src/teams/TeamCoordinatorFlow.cpp
     src/teams/TeamDigest.cpp
