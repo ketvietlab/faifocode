@@ -33,6 +33,7 @@ class TeamSddArtifactsTest : public QObject {
     void initTestCase();
     void mapsTaskFilter();
     void archivesOnlyEvidencedItems();
+    void appliesArchiveDeltaWithoutDiscardingUnknownText();
     void readsOnlyTheHostMergeAndApprovedHead();
     void missingDocuments_data();
     void missingDocuments();
@@ -109,6 +110,39 @@ void TeamSddArtifactsTest::archivesOnlyEvidencedItems() {
     QVERIFY(!archiveChecklist(checklist, plan.artifacts, ids + QSet<QString>{"unknown"}));
     checklist.bytes = *edited;
     QVERIFY(!archiveChecklist(checklist, plan.artifacts, ids));
+}
+
+void TeamSddArtifactsTest::appliesArchiveDeltaWithoutDiscardingUnknownText() {
+    const QByteArray prefix = "# Filter\r\n\r\n## Purpose\r\n\r\n"
+                              "Keep this purpose.\r\n<!-- Keep these bytes. -->\r\n\r\n"
+                              "## Requirements\r\n\r\n";
+    const QByteArray existing = "### Requirement: First\r\n<!-- sdd req first -->\r\n"
+                                "The board SHALL filter entries.\r\n"
+                                "#### Scenario: Open\r\n<!-- sdd scenario open -->\r\n"
+                                "- **WHEN** opened\r\n- **THEN** filter\r\n\r\n";
+    const QByteArray retired = "### Requirement: Second\r\n<!-- sdd req second -->\r\n"
+                               "The board SHALL keep a toggle.\r\n"
+                               "#### Scenario: Old\r\n<!-- sdd scenario old -->\r\n"
+                               "- **WHEN** opened\r\n- **THEN** show the toggle\r\n";
+    const Entry delta{
+        "delta.md", "## MODIFIED Requirements\n\n### Requirement: Renamed\n<!-- sdd req first -->\n"
+                    "The board SHALL preserve ordering.\n"
+                    "#### Scenario: Open\n<!-- sdd scenario open -->\n"
+                    "- **WHEN** opened\n- **THEN** preserve ordering\n\n"
+                    "## REMOVED Requirements\n\n### Requirement: Second\n<!-- sdd req second -->\n"
+                    "Reason: The toggle was retired.\n"
+                    "#### Scenario: Migration\n<!-- sdd scenario old -->\n"
+                    "- **WHEN** upgraded\n- **THEN** hide the toggle\n"};
+    Entry spec{"spec.md", prefix + existing + retired};
+    const auto updated = applySpecDelta(spec, delta, "task-filter");
+    QVERIFY(updated);
+    QVERIFY(updated->startsWith(prefix));
+    QVERIFY(updated->contains("### Requirement: Renamed\r\n"));
+    QVERIFY(!updated->contains("### Requirement: Second"));
+    spec.bytes = prefix + existing + "<!-- Hand-written migration detail. -->\r\n" + retired;
+    QVERIFY(!applySpecDelta(spec, delta, "task-filter"));
+    spec.bytes = prefix + existing;
+    QVERIFY(!applySpecDelta(spec, delta, "task-filter"));
 }
 
 void TeamSddArtifactsTest::readsOnlyTheHostMergeAndApprovedHead() {

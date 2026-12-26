@@ -352,8 +352,9 @@ void SessionHost::prepareSddArchive(qint64 teamId, const QString& taskId, Comman
                 };
                 if (task.branch.isEmpty() ||
                     read(task.worktree, {"symbolic-ref", "--quiet", "HEAD"}) !=
-                        "refs/heads/" + task.branch ||
-                    read(task.worktree, {"rev-parse", "--verify", "HEAD"}) != head ||
+                        "refs/heads/" + task.branch)
+                    return done(refused("wrong_checkout", "Use the archive task's own branch."));
+                if (read(task.worktree, {"rev-parse", "--verify", "HEAD"}) != head ||
                     read(team.repository, {"rev-parse", "--verify", ref}) != base ||
                     !team_git::inspect(task.worktree, {"diff", "--cached", "--quiet"}))
                     return done(refused(

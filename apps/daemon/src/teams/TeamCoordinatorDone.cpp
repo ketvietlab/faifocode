@@ -324,19 +324,19 @@ void TeamCoordinator::applyPullRequestFacts(const qint64 teamId,
         const auto archiveRound = sddArchiveRound(*team, task.id);
         auto archive = archiveRound.value("archive").toObject();
         const bool archiveMatches = sddArchiveFactMatches(*team, task, *fact);
-        if (!archive.isEmpty() && (fact->state == "open" || fact->state == "merged")) {
-            const auto status =
-                archiveMatches ? QStringLiteral("in_progress") : QStringLiteral("conflict");
+        const auto storeArchiveStatus = [&](const QString& status) {
             if (archive.value("state") != status) {
                 archive.insert("state", status);
                 setSddArchive(*team, task.id, archive);
                 updates.append({.kind = "sdd_archive_checked",
-                                .text = archiveMatches
+                                .text = status == "in_progress"
                                             ? "Verified the archive pull request."
                                             : "The archive pull request needs reconciliation.",
                                 .taskId = task.id});
             }
-        }
+        };
+        if (!archive.isEmpty() && task.state == state::ready && fact->state == "open")
+            storeArchiveStatus(archiveMatches ? "in_progress" : "conflict");
         if (fact->state == QStringLiteral("merged")) {
             // Do not retain a Team copy across finishTask(): it shares tasks;
             // a later mutable traversal would detach and strand the audit entry.
@@ -356,6 +356,8 @@ void TeamCoordinator::applyPullRequestFacts(const qint64 teamId,
             if (!mismatched && !changed && now.unread)
                 continue;
             if (mismatched || changed) {
+                if (!archive.isEmpty())
+                    storeArchiveStatus("conflict");
                 const QString note = QStringLiteral("Merged PR is not verified completion at the "
                                                     "accepted head, repository and integration; "
                                                     "fresh review/proof or explicit user action "

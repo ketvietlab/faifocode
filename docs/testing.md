@@ -1012,6 +1012,13 @@ and an exact merge receipt replayed through the journal. Run the existing
 Team review, acceptance, merge and Done fixtures and keep provider fixtures
 local.
 
+The Team protocol fixture runs the owner archive preparation in a linked Git
+worktree, rejects the leader's checkout and a moved spec baseline, and
+checks offer withdrawal after integration moves. It uses a local fetch and
+scripted host answer to verify the exact archive merge through the normal
+monitor, then reopens the journal and reads the archived round. The artifacts
+fixture also checks replacement and removal by ID with unknown-text refusal.
+
 Team token changes run the ACP browser/provider fixtures, agent messaging, Team agent tools,
 Team flow, idle compaction, managed fork and work report fixtures. These use fake providers.
 Run `python3 -I tests/daemon/test_journal_usage.py` for reporting by UTC week, cumulative

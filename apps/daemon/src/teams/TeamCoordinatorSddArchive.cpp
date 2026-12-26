@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 #include "teams/TeamCoordinator.h"
 
+#include "teams/TeamCompletionPolicy.h"
 #include "teams/sdd/ArtifactReader.h"
 
 #include <QDateTime>
@@ -9,6 +10,9 @@ namespace faifocode::daemon::teams {
 
 QJsonObject TeamCoordinator::sddArchiveEvidence(const Team& team, const QJsonObject& round) {
     const auto links = round.value("task_links").toObject();
+    const auto expected = round.value("expected_deliverables").toArray();
+    if (expected.isEmpty() || expected != QJsonArray::fromStringList(links.keys()))
+        return {};
     const auto repositoryId = round.value("repository_id").toString();
     QJsonObject evidence;
     for (auto it = links.begin(); it != links.end(); ++it) {
@@ -23,7 +27,14 @@ QJsonObject TeamCoordinator::sddArchiveEvidence(const Team& team, const QJsonObj
             if (!criterion.met)
                 return {};
         const auto merge = mergeEvidence(team, *task);
-        if (repositoryId.isEmpty() || merge.value("repository_id") != repositoryId)
+        // Done preserves the sealed acceptance. Recheck it against the current policy,
+        // requirements and dependencies at the delivered head.
+        auto accepted = *task;
+        accepted.state = state::ready;
+        if (repositoryId.isEmpty() || merge.value("repository_id") != repositoryId ||
+            !completion::canFinish(team, accepted) ||
+            accepted.acceptance->repositoryId != repositoryId ||
+            merge.value("acceptance_source") != accepted.acceptance->source)
             return {};
         evidence.insert(task->id, merge);
     }

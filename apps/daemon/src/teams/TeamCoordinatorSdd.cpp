@@ -317,6 +317,17 @@ TeamResult TeamCoordinator::handoffSdd(const Team& snapshot, const QString& acto
     if (mapped.size() != existing.size())
         return conflict("The journal contains a link to an unknown deliverable.");
 
+    const auto expected = QJsonArray::fromStringList(owners.keys());
+    const auto manifest = live->planSdd.value("expected_deliverables");
+    if (!manifest.isUndefined() && manifest != expected)
+        return conflict("The approved deliverable manifest changed.");
+    if (manifest.isUndefined()) {
+        const Team before = *live;
+        live->planSdd.insert("expected_deliverables", expected);
+        if (const auto failure = commit(*live, before, actor, {}, true))
+            return {.error = failure};
+    }
+
     QMap<QString, QString> taskIds;
     for (const auto& deliverable : validation.deliverables) {
         const auto previous = existing.value(deliverable.id).toObject();

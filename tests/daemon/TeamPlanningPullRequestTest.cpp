@@ -479,22 +479,28 @@ class TeamPlanningPullRequestTest final : public QObject {
             teams_.reset();
             open();
         };
+        const auto save = [&](const Team& saved) {
+            QVERIFY(
+                journal_->saveTeam(team_, saved.revision, toJson(saved), saved.memberSessions()));
+            restart();
+        };
         const auto ready = [&](const QString& id, const QString& url) {
             Team saved = team();
             auto* task = saved.task(id);
             task->state = state::ready;
+            task->reviewBlock.clear();
             task->headCommit = host_.taskCommit(saved, *task);
             task->pullRequest = url;
             for (auto& criterion : task->criteria)
                 criterion.met = true;
             QVERIFY(completion::seal(saved, *task, "owner_acceptance", "user", identity));
+            host_.pullRequests.insert(url, host_.openPullRequest(saved, *task));
             QStringList sessions;
             for (const auto& member : saved.members)
                 sessions.append(member.sessionId);
             QVERIFY(journal_->saveTeam(team_, saved.revision, toJson(saved), sessions));
             restart();
             QVERIFY(completion::valid(team(), *team().task(id)));
-            host_.pullRequests.insert(url, host_.openPullRequest(team(), *team().task(id)));
         };
         const auto number = team().planNumber;
         const auto revision = team().planSdd.value("revision").toInteger();
@@ -516,6 +522,18 @@ class TeamPlanningPullRequestTest final : public QObject {
         ready("T-1", first);
         merge(first, QString(40, u'a'));
         QCOMPARE(team().task("T-1")->state, state::done);
+        const auto fullLinks = team().planSdd.value("task_links").toObject();
+        {
+            Team partial = team();
+            auto links = fullLinks;
+            links.remove("board");
+            partial.planSdd.insert("task_links", links);
+            save(partial);
+            QCOMPARE(create().error.value_or(TeamError{}).code, "sdd_archive_not_ready");
+            partial = team();
+            partial.planSdd.insert("task_links", fullLinks);
+            save(partial);
+        }
         ready("T-2", second);
         QCOMPARE(create().error.value_or(TeamError{}).code, "sdd_archive_not_ready");
         QCOMPARE(team().tasks.size(), 2);
@@ -527,6 +545,17 @@ class TeamPlanningPullRequestTest final : public QObject {
         secondFact.headCommit = rightHead;
         teams_->checkPullRequests(team_);
         QCOMPARE(team().task("T-2")->state, state::done);
+        {
+            Team lost = team();
+            const auto sealed = lost.task("T-1")->acceptance;
+            QVERIFY(sealed);
+            lost.task("T-1")->acceptance.reset();
+            save(lost);
+            QCOMPARE(create().error.value_or(TeamError{}).code, "sdd_archive_not_ready");
+            lost = team();
+            lost.task("T-1")->acceptance = sealed;
+            save(lost);
+        }
         const auto created = create();
         QVERIFY2(created.ok(), qPrintable(created.error.value_or(TeamError{}).message));
         QCOMPARE(closure, QStringLiteral("T-3"));
@@ -547,6 +576,13 @@ class TeamPlanningPullRequestTest final : public QObject {
                     ->prepareSddArchive(team_, closure, "user",
                                         TeamCoordinator::sddArchiveRound(team(), closure), base)
                     .ok());
+        QVERIFY(teams_->updateTask(team_, closure, {{"pull_request", final}}, "dev1").ok());
+        teams_->checkPullRequests(team_);
+        QCOMPARE(TeamCoordinator::sddArchiveRound(team(), closure)
+                     .value("archive")
+                     .toObject()
+                     .value("state"),
+                 QJsonValue("in_progress"));
         ready(closure, final);
         merge(final, QString(40, u'c'));
         QVERIFY(team().task(closure)->state != state::done);
@@ -558,6 +594,19 @@ class TeamPlanningPullRequestTest final : public QObject {
                  {"head", team().task(closure)->headCommit},
                  {"path", pinned.value("path")},
                  {"merge_commit", QString(40, u'c')}};
+        const auto validMergeFact = host_.pullRequests.value(final);
+        const auto checkout = team().task(closure)->worktree;
+        host_.dirty.insert(checkout);
+        teams_->checkPullRequests(team_);
+        QCOMPARE(TeamCoordinator::sddArchiveRound(team(), closure)
+                     .value("archive")
+                     .toObject()
+                     .value("state"),
+                 QJsonValue("conflict"));
+        QVERIFY(team().task(closure)->state != state::done);
+        host_.dirty.remove(checkout);
+        ready(closure, final);
+        host_.pullRequests.insert(final, validMergeFact);
         const QString connection = "sdd-archive-final-write-failure";
         bool stayedOpen = false;
         {
