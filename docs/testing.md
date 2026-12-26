@@ -1162,6 +1162,11 @@ documented command names a target or test that no CMake file defines. The
 `public-tree-hygiene` workflow runs it on pull requests into `integration`, where the
 package recipes themselves do not run.
 
+Changes to the Claude sidecar staging, to `packaging/CheckNoClaude.cmake` or to a step that
+calls it run `faifocode_package_without_claude_tests`
+(`python3 tests/packaging/test_check_no_claude.py`), and the signing, update and Linux package
+tests below for the step they change.
+
 Linux Pro packaging changes run `tests/packaging/test_linux_desktop_packages.py`,
 the offscreen bundled-browser/Claude-adapter tests and production build-info
 checks through `packaging/linux/build-desktop.sh`. Verify both actual package

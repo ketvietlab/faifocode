@@ -95,6 +95,15 @@ SESSION_PLUGINS = [
 ]
 
 
+def check_no_claude(prefix):
+    """FaifoCode does not ship Claude: packaging/CheckNoClaude.cmake says what counts."""
+    result = subprocess.run(["cmake", f"-DTREE={prefix}", "-P",
+                             str(Path(__file__).resolve().parents[1] / "CheckNoClaude.cmake")],
+                            capture_output=True, text=True)
+    if result.returncode:
+        raise ValueError(result.stderr.strip())
+
+
 def validate_prefix(prefix):
     required = ["bin/faifocode-pro", "bin/faifoengine", "bin/faifoctl", "faifocode-pro",
                 "bin/qt.conf", "libexec/qt.conf", "lib/libQt6Core.so.6", "lib/libQt6Widgets.so.6",
@@ -107,6 +116,8 @@ def validate_prefix(prefix):
                 "share/applications/faifocode-pro.desktop",
                 "share/icons/hicolor/512x512/apps/faifocode-pro.png",
                 "lib/faifocode/faifocode-browser/runtime.json",
+                "lib/faifocode/claude-sidecar/index.mjs",
+                "lib/faifocode/claude-sidecar/package.json",
                 "lib/faifocode/claude-sidecar/runtime.json"]
     missing = [name for name in required if not (prefix / name).is_file()]
     if missing:
@@ -115,10 +126,7 @@ def validate_prefix(prefix):
                  "libexec/QtWebEngineProcess", "lib/faifocode/faifocode-browser/bin/node"]:
         if not os.access(prefix / name, os.X_OK):
             raise ValueError(f"Installed runtime is not executable: {name}")
-    claude = list((prefix / "lib/faifocode/claude-sidecar/node_modules/@anthropic-ai").glob(
-        "claude-agent-sdk-linux-*/claude"))
-    if len(claude) != 1 or not os.access(claude[0], os.X_OK):
-        raise ValueError("The native Claude sidecar executable is missing or not executable")
+    check_no_claude(prefix)
     if not list((prefix / "plugins/webview").glob("*.so")):
         raise ValueError("The WebView backend plugin was not deployed")
     if any(path.name != "libqsqlite.so" for path in (prefix / "plugins/sqldrivers").glob("*.so")):

@@ -108,7 +108,9 @@ its guide still names them after the conversation switches.
 - **A CLI file that cannot be started** (a cut or failed download) is `missing`,
   with the reason in `message`. Only a file known to be broken (no program header)
   is told to be installed again; any other launch failure may pass, so `message`
-  gives the system's reason and asks for Check again first.
+  gives the system's reason and asks for Check again first. The entry's
+  `start_failure` says which: `broken_file` or `launch`. The self-install card
+  shows `message`, with installing again as its main step only for `broken_file`.
   - On Windows, `CreateProcess` on a `.exe` that is not a program opens its own
     "Unsupported 16-Bit Application" box on the calling thread and waits for an
     answer, which would stop the whole engine. FaifoEngine therefore adds
@@ -268,8 +270,6 @@ signed out or unfinished, and when its version is newer than the tested one.
   10 minutes at most. When FaifoEngine finds the agent it moves on to sign-in, without a
   restart.
 - A newer version works; the user keeps it or types the tested version's command.
-- Claude gets the card only when FaifoEngine reports the folder the user installs it into
-  (`readiness.folder`).
 - An expired sign-in, a rejected key and a limit keep the guide.
 
 ## Consequences

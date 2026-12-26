@@ -170,12 +170,19 @@ if(APPLE OR WIN32 OR CMAKE_SYSTEM_NAME STREQUAL "Linux")
     endif()
 endif()
 
-# Claude Agent SDK sidecar: JS + production node_modules. Node itself is not
-# copied; the daemon runs this tree with faifocode-browser's bundled node
+# Claude sidecar: FaifoCode's own JavaScript. Node itself is not copied; the daemon
+# runs this tree with faifocode-browser's bundled node
 # (Contents/Resources/faifocode-browser/bin/node) or a build-host node on PATH.
 # Always staged: without it every Claude session fails with "Claude Agent SDK
-# sidecar was not found". Staging runs `npm ci`, which needs a build-host Node
-# and the network, unless FAIFOCODE_CLAUDE_SIDECAR_DIR points at a staged tree.
+# sidecar was not found".
+#
+# FaifoCode does not ship the Claude Agent SDK or Claude Code: users install them
+# (docs/decisions/2026-12-25-claude-user-installed-pair.md). ON bundles them into a
+# development build, which needs `npm ci` and the network unless
+# FAIFOCODE_CLAUDE_SIDECAR_DIR points at a staged tree. Every packaging step refuses
+# such a tree (packaging/CheckNoClaude.cmake).
+option(FAIFOCODE_BUNDLE_CLAUDE
+    "Bundle the Claude Agent SDK and Claude Code into a development build" OFF)
 set(FAIFOCODE_CLAUDE_SIDECAR_DIR "" CACHE PATH
     "Prebuilt staged Claude sidecar to copy instead of running package-sidecar.mjs")
 
@@ -183,6 +190,13 @@ set(FAIFOCODE_CLAUDE_SIDECAR_SOURCE
     "${CMAKE_CURRENT_SOURCE_DIR}/providers/claude-sidecar")
 
 if(FAIFOCODE_CLAUDE_SIDECAR_DIR)
+    if(NOT FAIFOCODE_BUNDLE_CLAUDE
+       AND EXISTS "${FAIFOCODE_CLAUDE_SIDECAR_DIR}/node_modules/@anthropic-ai")
+        message(FATAL_ERROR
+            "FAIFOCODE_CLAUDE_SIDECAR_DIR holds the Claude Agent SDK, which this build leaves out: "
+            "${FAIFOCODE_CLAUDE_SIDECAR_DIR}. Set -DFAIFOCODE_BUNDLE_CLAUDE=ON for a development "
+            "build, or clear FAIFOCODE_CLAUDE_SIDECAR_DIR.")
+    endif()
     if(NOT EXISTS "${FAIFOCODE_CLAUDE_SIDECAR_DIR}/runtime.json"
        OR NOT EXISTS "${FAIFOCODE_CLAUDE_SIDECAR_DIR}/index.mjs"
        OR NOT EXISTS "${FAIFOCODE_CLAUDE_SIDECAR_DIR}/authentication.mjs"
@@ -206,15 +220,25 @@ else()
             "The Claude sidecar needs a build-host node to stage it, or FAIFOCODE_CLAUDE_SIDECAR_DIR "
             "pointing at a tree staged with apps/daemon/providers/claude-sidecar/package-sidecar.mjs")
     endif()
-    set(FAIFOCODE_CLAUDE_SIDECAR_STAGE "${CMAKE_CURRENT_BINARY_DIR}/claude-sidecar-stage" CACHE INTERNAL
+    # One stage and stamp per form, so that changing the option never reuses the other.
+    if(FAIFOCODE_BUNDLE_CLAUDE)
+        set(faifocode_claude_sidecar_form "bundled")
+        set(faifocode_claude_sidecar_flags "")
+    else()
+        set(faifocode_claude_sidecar_form "own")
+        set(faifocode_claude_sidecar_flags "--without-sdk")
+    endif()
+    set(FAIFOCODE_CLAUDE_SIDECAR_STAGE
+        "${CMAKE_CURRENT_BINARY_DIR}/claude-sidecar-${faifocode_claude_sidecar_form}" CACHE INTERNAL
         "Staged Claude Agent SDK sidecar directory")
-    set(faifocode_claude_sidecar_stamp "${CMAKE_CURRENT_BINARY_DIR}/claude-sidecar.stamp")
+    set(faifocode_claude_sidecar_stamp
+        "${CMAKE_CURRENT_BINARY_DIR}/claude-sidecar-${faifocode_claude_sidecar_form}.stamp")
     add_custom_command(
         OUTPUT "${faifocode_claude_sidecar_stamp}"
             "${FAIFOCODE_CLAUDE_SIDECAR_STAGE}/runtime.json"
         COMMAND "${FAIFOCODE_NODE_EXECUTABLE}"
             "${FAIFOCODE_CLAUDE_SIDECAR_SOURCE}/package-sidecar.mjs"
-            --out "${FAIFOCODE_CLAUDE_SIDECAR_STAGE}"
+            --out "${FAIFOCODE_CLAUDE_SIDECAR_STAGE}" ${faifocode_claude_sidecar_flags}
         COMMAND "${CMAKE_COMMAND}" -E touch "${faifocode_claude_sidecar_stamp}"
         DEPENDS
             "${FAIFOCODE_CLAUDE_SIDECAR_SOURCE}/authentication.mjs"
@@ -232,13 +256,16 @@ else()
             "${FAIFOCODE_CLAUDE_SIDECAR_SOURCE}/session-delete.mjs"
             "${FAIFOCODE_CLAUDE_SIDECAR_SOURCE}/package.json"
             "${FAIFOCODE_CLAUDE_SIDECAR_SOURCE}/package-lock.json"
-        COMMENT "Staging Claude Agent SDK sidecar"
+        COMMENT "Staging Claude sidecar"
         VERBATIM
     )
 endif()
 add_custom_target(faifocode_stage_claude_sidecar ALL
     DEPENDS "${faifocode_claude_sidecar_stamp}")
 add_dependencies(faifoengine faifocode_stage_claude_sidecar)
+# The copy beside faifoengine is made when it links: changing the option must relink it.
+target_compile_definitions(faifoengine PRIVATE
+    FAIFOCODE_BUNDLE_CLAUDE=$<BOOL:${FAIFOCODE_BUNDLE_CLAUDE}>)
 
 if(APPLE)
     set(faifocode_copy_claude_sidecar
@@ -260,6 +287,10 @@ add_custom_command(TARGET faifoengine POST_BUILD
 
 if(NOT APPLE OR NOT FAIFOCODE_BUILD_DESKTOP)
     install(TARGETS faifoengine RUNTIME DESTINATION bin COMPONENT Runtime)
+    # Replace the folder: an SDK that an earlier install left there must not stay.
+    install(CODE "file(REMOVE_RECURSE
+        \"\$ENV{DESTDIR}\${CMAKE_INSTALL_PREFIX}/lib/faifocode/claude-sidecar\")"
+        COMPONENT Runtime)
     install(DIRECTORY "${FAIFOCODE_CLAUDE_SIDECAR_STAGE}/"
         DESTINATION lib/faifocode/claude-sidecar USE_SOURCE_PERMISSIONS COMPONENT Runtime)
     install(DIRECTORY "${PROJECT_SOURCE_DIR}/assets/agent-skills"

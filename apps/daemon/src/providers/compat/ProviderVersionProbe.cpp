@@ -68,7 +68,7 @@ void ProviderVersionProbe::check(const QString& executable, Callback callback) {
         return;
     }
     if (!isProgramImage(executable)) {
-        callback(unstartable(executable, brokenProgramMessage(policy_.name)));
+        callback(unstartable(executable, brokenProgramMessage(policy_.name), true));
         return;
     }
     if (process_ != nullptr &&
@@ -142,11 +142,13 @@ void ProviderVersionProbe::check(const QString& executable, Callback callback) {
     process_->start();
 }
 
-Runtime ProviderVersionProbe::unstartable(const QString& executable, const QString& message) const {
+Runtime ProviderVersionProbe::unstartable(const QString& executable, const QString& message,
+                                          const bool brokenFile) const {
     Runtime runtime = missing(policy_);
     runtime.executable = executable;
     runtime.message = message;
     runtime.unstartable = true;
+    runtime.brokenFile = brokenFile;
     return runtime;
 }
 

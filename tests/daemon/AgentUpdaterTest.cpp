@@ -378,6 +378,42 @@ class AgentUpdaterTest final : public QObject {
         QCOMPARE(updatedSidecarEntry(bundled + "/index.mjs"), QString());
     }
 
+    void aPackageWithoutTheSdkGetsNoneAndUsesNoDownloadedCopy() {
+        QTemporaryDir directory(QDir::tempPath() + "/kp-au-XXXXXX");
+        QVERIFY(directory.isValid());
+        const QString base = QFileInfo(directory.path()).canonicalFilePath();
+        const QString bundled = base + "/claude-sidecar";
+        QVERIFY(writeFile(bundled + "/index.mjs", "export {};\n"));
+        QVERIFY(writeFile(bundled + "/runtime.json", R"({"name":"faifocode-claude-sidecar"})"));
+        const QString npm = base + "/npm";
+        QVERIFY(writeFile(npm, "#!/bin/sh\n", true));
+        const QString root = base + "/updates";
+        setUpdatedSidecarRoot(root);
+        // What an earlier build with the SDK had downloaded.
+        QVERIFY(writeFile(root + "/current", "1.0.0\n"));
+        QVERIFY(writeFile(root + "/1.0.0/index.mjs", "export {};\n"));
+        QVERIFY(
+            writeFile(root + "/1.0.0/runtime.json",
+                      QJsonDocument(updatedSidecarRuntime(root + "/1.0.0", sidecarSource(bundled)))
+                          .toJson()));
+        QVERIFY(writeFile(root + "/1.0.0/node_modules/@anthropic-ai/claude-agent-sdk/package.json",
+                          packageJson("@anthropic-ai/claude-agent-sdk", "1.0.0")));
+        FakeRunner fake;
+        AgentUpdater::Options options;
+        options.bundledSidecar = [&] { return QString(bundled + "/index.mjs"); };
+        options.sidecarRoot = root;
+        options.findTool = [&](const QString& name) { return name == "npm" ? npm : QString(); };
+        options.runner = fake.runner();
+        AgentUpdater updater(options);
+        QSignalSpy finished(&updater, &AgentUpdater::passFinished);
+
+        updater.runPass();
+        QVERIFY(finished.count() == 1 || finished.wait(5000));
+        QCOMPARE(fake.commands.size(), 0);
+        QCOMPARE(updatedSidecarEntry(bundled + "/index.mjs"), QString());
+        setUpdatedSidecarRoot({});
+    }
+
     void onlyTheCurrentAndPreviousSidecarsAreKept() {
         QTemporaryDir directory(QDir::tempPath() + "/kp-au-XXXXXX");
         QVERIFY(directory.isValid());

@@ -22,6 +22,15 @@
 
 namespace faifocode {
 
+QFont commandFont(const QFont& base) {
+    QFont font = base;
+    const QString family = faifo::Profile::current().monoFamily();
+    if (!family.isEmpty())
+        font.setFamily(family);
+    font.setStyleHint(QFont::Monospace);
+    return font;
+}
+
 QFrame* commandBlock(const QString& command, QWidget* parent, std::function<void()> copied) {
     // The mock's FaifoCodeBlock: the code block recipe's padding, and Copy in the corner.
     const faifo::CodeBlockRecipe recipe =
@@ -37,12 +46,7 @@ QFrame* commandBlock(const QString& command, QWidget* parent, std::function<void
     code->setObjectName(QStringLiteral("providerSetupCommandText"));
     code->setTextFormat(Qt::PlainText);
     code->setWordWrap(true);
-    QFont font = parent->font();
-    const QString family = faifo::Profile::current().monoFamily();
-    if (!family.isEmpty())
-        font.setFamily(family);
-    font.setStyleHint(QFont::Monospace);
-    code->setFont(font);
+    code->setFont(commandFont(parent->font()));
     code->setTextInteractionFlags(Qt::TextSelectableByMouse);
     auto* column = new QVBoxLayout;
     chrome_geometry::margins(column, 0, padding - padding / 2, 0, padding - padding / 2);
