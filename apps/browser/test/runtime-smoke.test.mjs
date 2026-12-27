@@ -14,7 +14,9 @@ function fixture(t, source) {
   fs.mkdirSync(library, { recursive: true });
   fs.mkdirSync(path.join(stage, "src"));
   fs.writeFileSync(path.join(stage, "src/browser-service.mjs"), source);
+  fs.writeFileSync(path.join(stage, "src/origin-proxy.mjs"), "");
   fs.writeFileSync(path.join(library, "coreBundle.js"), "module.exports = {};\n");
+  fs.writeFileSync(path.join(library, "../index.js"), "module.exports = {};\n");
   return { work, stage };
 }
 
@@ -52,4 +54,12 @@ test("runtime import smoke has a private home and cannot inherit host configurat
 test("runtime import failures still fail the packaging probe", (t) => {
   const { work, stage } = fixture(t, "throw new Error('fixture import failure');");
   assert.throws(() => smokeRuntime(process.execPath, stage, work), /fixture import failure/);
+});
+
+test("parts the server loads later must be in the package too", (t) => {
+  for (const part of ["src/origin-proxy.mjs", "node_modules/playwright-core/index.js"]) {
+    const { work, stage } = fixture(t, "");
+    fs.rmSync(path.join(stage, part));
+    assert.throws(() => smokeRuntime(process.execPath, stage, work), /ERR_MODULE_NOT_FOUND|MODULE_NOT_FOUND/, part);
+  }
 });

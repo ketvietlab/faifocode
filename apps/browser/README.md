@@ -28,6 +28,13 @@ process with a fresh temporary profile. A future broker can
 be implemented in C++, Rust, or Go and retain the same JSON-RPC messages while
 keeping this process as a replaceable browser worker.
 
+Every conversation starts a server, and most never open a browser. Playwright and the origin
+proxy, which needs `node:http`, are therefore loaded at the first session (`src/load-part.mjs`) and
+not at the start. Import neither at the top of a module that `src/mcp.mjs` reaches. Unused, a server
+takes about 46 MB on macOS instead of 132 MB; Node alone takes 13 MB. The first session waits some
+0.2 seconds longer, and a part that cannot be loaded is reported as `BROWSER_UNAVAILABLE` with the
+reason `load`; the next session tries again.
+
 `src/protocol.mjs` is the single source of the `browser.v0` contract. Every
 transport goes through `BrowserService.dispatch`, which validates parameters
 and limits before the engine sees them. `browser.protocol.schema` returns the

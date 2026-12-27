@@ -588,6 +588,13 @@ faifocode_add_daemon_test(faifocode_team_finding_resolution_tests TeamFindingRes
 faifocode_add_daemon_test(faifocode_team_severities_tests TeamSeveritiesTest.cpp)
 faifocode_add_daemon_test(faifocode_team_finding_routing_tests TeamFindingRoutingTest.cpp)
 faifocode_add_daemon_test(faifocode_team_protocol_tests TeamProtocolTest.cpp)
+if(WIN32)
+    # The SDD archive row's git and gh. Plain Win32, so a copy runs from any folder.
+    add_executable(faifocode_sdd_tool_fixture SddToolFixture.cpp)
+    add_dependencies(faifocode_team_protocol_tests faifocode_sdd_tool_fixture)
+    target_compile_definitions(faifocode_team_protocol_tests
+        PRIVATE FAIFOCODE_SDD_TOOL_FIXTURE="$<TARGET_FILE:faifocode_sdd_tool_fixture>")
+endif()
 faifocode_add_daemon_test(faifocode_team_leader_checkout_tests TeamLeaderCheckoutTest.cpp)
 add_dependencies(faifocode_team_leader_checkout_tests faifocode_job_executor)
 # T-2: team.provider.set through the provider handoff, against the fake providers.

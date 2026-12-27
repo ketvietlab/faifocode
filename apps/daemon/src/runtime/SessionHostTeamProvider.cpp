@@ -178,8 +178,10 @@ QJsonObject SessionHost::setTeamProvider(const QJsonObject& payload) {
         }
         // Already there, with nothing else to change: nothing waits, and an earlier pending
         // switch is withdrawn.
-        if (session->stored.adapter == target.provider && target.model.isEmpty() &&
-            target.effort.isEmpty()) {
+        // An empty model or effort asks for no change; a given one must be what it runs.
+        if (session->stored.adapter == target.provider &&
+            (target.model.isEmpty() || session->stored.model == target.model) &&
+            (target.effort.isEmpty() || session->stored.effort == target.effort)) {
             result.insert(QStringLiteral("status"), QStringLiteral("unchanged"));
             results.append(result);
             continue;
