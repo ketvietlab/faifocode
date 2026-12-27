@@ -24,10 +24,20 @@ A maintenance pass removes task lists that a newer one replaced from the replay 
   row that is a large-payload manifest, as in ADR 0037: a list over 256 KiB is refused when it is
   journaled, so there should be none, and this pass owns no payloads.
 - **When.** Every 5 seconds while a sweep over the conversations is under way, then once a minute. It also
-  runs while conversations are active. After a pass that took more than 50 ms the next one waits a minute.
-- **How much.** At most 32 rows or 1 MiB in one transaction, and at most 128 conversations looked at. The
-  pass does not wait for another writer; the next one repeats it. Where the sweep has come to is
+  runs while conversations are active. After a pass that took more than 50 ms the next one waits a minute,
+  and so it does after a copy of the log that took more than 250 ms, counted from the end of the copy.
+  The longest copy measured on an internal disk took 33 ms; a slow disk is given time for other work.
+- **How much.** At most 32 rows or 1 MiB in one transaction, and at most 128 conversations looked at. A pass
+  takes up no further row or conversation once it has run for 10 ms, and removes what it has chosen by then.
+  Every pass gets on by at least one row or conversation, so that a slow machine does not stop the sweep.
+  The limit is on the work a pass takes up: a single read or commit that the machine holds up can still take
+  longer. The pass does not wait for another writer; the next one repeats it. Where the sweep has come to is
   kept in memory only: after a restart it begins again, and what is gone costs it nothing.
+- **The commit of a pass does not wait for the disk.** The daemon's connection has `synchronous=FULL`. For a
+  pass it is `NORMAL`, set before the transaction begins and put back after it ends, since SQLite does not
+  change it inside one. The daemon reads the value back; if it is not `FULL` it warns and tries again before
+  the next pass. This is safe: a power cut can only undo the last removals, and a later pass repeats them. The
+  next commit with `FULL` syncs the log together with the frames before its own.
 - **Copying the log back is left to another thread.** Now and then a commit fills SQLite's write-ahead log,
   and SQLite then copies it into the file before that commit returns. In a pass that would hold up the
   daemon's main thread, and with it the requests of clients, for as long as the disk needs. So automatic
