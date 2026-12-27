@@ -34,6 +34,12 @@ def elf(build_id, extra=b""):
     return header + struct.pack("<IIQQQQQQ", 4, 4, 120, 0, 0, len(note), len(note), 4) + note + extra
 
 
+def pe(version):
+    """A Windows DLL as far as its version resource goes."""
+    major, minor, build, revision = (int(part) for part in version.split("."))
+    return b"MZ" + bytes(62) + struct.pack("<IIII", 0xFEEF04BD, 0x10000, major << 16 | minor, build << 16 | revision)
+
+
 class ComponentSbomTest(unittest.TestCase):
     def setUp(self):
         directory = tempfile.TemporaryDirectory()
@@ -170,6 +176,41 @@ class ComponentSbomTest(unittest.TestCase):
         self.write(self.stage / "lib/libicudata.so.74.1", elf(b"icu-data"))
         self.write(self.sdk / "lib/libicudata.so.74.1", elf(b"icu-data"))
         with self.assertRaisesRegex(ValueError, "Two versions of icu"):
+            self.collect()
+
+
+class Direct3DTest(unittest.TestCase):
+    """The shader compilers of the Windows SDK each carry a version of their own (run 51868499229)."""
+    INSTALLED = {"d3dcompiler_47.dll": "10.0.26100.9457", "dxcompiler.dll": "10.0.19041.5609",
+                 "dxil.dll": "101.6.2112.13"}
+
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.stage = Path(directory.name).resolve() / "stage"
+        self.licenses = self.stage / "share/licenses/faifocode"
+        ComponentSbomTest.write(self.stage / "bin/faifoengine.exe", pe("1.2.3.0"))
+        ComponentSbomTest.write(self.licenses / "LICENSE", b"license text")
+        for name, version in self.INSTALLED.items():
+            ComponentSbomTest.write(self.stage / "bin" / name, pe(version))
+        source = json.loads((ROOT / "packaging/components.json").read_text(encoding="utf-8"))
+        self.manifest = {"pinned": [], "libraries": source["libraries"]}
+
+    def collect(self):
+        return component_sbom.collect(self.stage, "daemon", "1.2.3", manifest=self.manifest)
+
+    def test_each_compiler_is_listed_with_its_own_version(self):
+        self.assertEqual(self.collect(), [])
+        self.assertEqual(component_sbom.check(self.stage, self.manifest)[0], [])
+        document = json.loads((self.licenses / "SBOM.spdx.json").read_text(encoding="utf-8"))
+        listed = {reference["referenceLocator"].partition("#")[0]: package["versionInfo"]
+                  for package in document["packages"] if package["SPDXID"] != "SPDXRef-Product"
+                  for reference in package["externalRefs"] if reference["referenceType"] == "native-file"}
+        self.assertEqual(listed, {f"bin/{name}": version for name, version in self.INSTALLED.items()})
+
+    def test_two_versions_of_one_compiler_are_refused(self):
+        ComponentSbomTest.write(self.stage / "bin/other/d3dcompiler_47.dll", pe("6.3.9600.16384"))
+        with self.assertRaisesRegex(ValueError, "Two versions of d3dcompiler are installed"):
             self.collect()
 
 

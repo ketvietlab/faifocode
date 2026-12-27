@@ -1047,8 +1047,8 @@
       ]
     },
     {
-      "id": "direct3d-compiler",
-      "name": "Microsoft Direct3D shader compilers",
+      "id": "d3dcompiler",
+      "name": "Microsoft Direct3D HLSL compiler (d3dcompiler_47)",
       "license": "LicenseRef-Microsoft",
       "url": "https://learn.microsoft.com/windows/win32/direct3dtools/dx-graphics-tools-compiler",
       "advisories": {
@@ -1058,8 +1058,36 @@
       "trustName": true,
       "noticeGap": "covered by Microsoft's redistribution terms, whose text is not installed",
       "files": [
-        "d3dcompiler_47.dll",
-        "dxcompiler.dll",
+        "d3dcompiler_47.dll"
+      ]
+    },
+    {
+      "id": "dxcompiler",
+      "name": "Microsoft DirectX shader compiler (dxcompiler)",
+      "license": "LicenseRef-Microsoft",
+      "url": "https://learn.microsoft.com/windows/win32/direct3dtools/dx-graphics-tools-compiler",
+      "advisories": {
+        "source": "none",
+        "reason": "Microsoft updates it with the Windows SDK."
+      },
+      "trustName": true,
+      "noticeGap": "covered by Microsoft's redistribution terms, whose text is not installed",
+      "files": [
+        "dxcompiler.dll"
+      ]
+    },
+    {
+      "id": "dxil",
+      "name": "Microsoft DirectX IL signing library (dxil)",
+      "license": "LicenseRef-Microsoft",
+      "url": "https://learn.microsoft.com/windows/win32/direct3dtools/dx-graphics-tools-compiler",
+      "advisories": {
+        "source": "none",
+        "reason": "Microsoft updates it with the Windows SDK."
+      },
+      "trustName": true,
+      "noticeGap": "covered by Microsoft's redistribution terms, whose text is not installed",
+      "files": [
         "dxil.dll"
       ]
     }
