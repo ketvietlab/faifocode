@@ -1,9 +1,11 @@
 #include "workspace/ActivityBar.h"
+
 #include "ui/BrandLockup.h"
 #include "ui/ChromeGeometry.h"
 #include "ui/InterfaceZoom.h"
 #include "ui/SymbolIcon.h"
 #include "ui/TitleBand.h"
+#include "workspace/AttentionBell.h"
 #include <QApplication>
 
 #include "FaifoAppearance.h"
@@ -11,7 +13,6 @@
 #include "FaifoBanner.h"
 #include "FaifoButton.h"
 #include "FaifoIcons.h"
-#include "FaifoNavItem.h"
 #include "FaifoSegmentedControl.h"
 #include "FaifoTokens.h"
 #include "FaifoUpdateCard.h"
@@ -127,6 +128,8 @@ QString journalSize(qint64 bytes) {
 
 constexpr int kResizeHandleWidth = 5;
 const auto kWidthSetting = QStringLiteral("sidebar/width");
+// Points at 100% zoom between the destination switch and the Attention bell.
+constexpr int kBellSpacing = 4;
 
 // Drag target on the sidebar's right edge. The width is persisted when the drag ends.
 class SidebarResizeHandle final : public QWidget {
@@ -175,7 +178,7 @@ ActivityBar::ActivityBar(QWidget* parent) : QWidget(parent) {
 
     // The mock's top band: the window buttons (when the window has no title bar) and the
     // sidebar toggle on the left, above the brand, and the Agent Workspace | Connections switch
-    // on the right. Files and changes open from the View menu.
+    // with the Attention bell on the right. Files and changes open from the View menu.
     titleBand_ = new TitleBand(TitleBand::Surface::Clear, this);
     titleBand_->setObjectName(QStringLiteral("sidebarTitleBand"));
     layout->addWidget(titleBand_);
@@ -185,11 +188,19 @@ ActivityBar::ActivityBar(QWidget* parent) : QWidget(parent) {
     destinationSwitch_->setAccessibleName(tr("Destination"));
     destinationSwitch_->setIcons({QStringLiteral("chats"), QStringLiteral("network")});
     destinationSwitch_->setIconOnly(true);
+    attentionBell_ = new AttentionBell(destinationSwitch_, titleBand_);
+    attentionBell_->setObjectName(QStringLiteral("sidebarAttention"));
     // 10 from the sidebar's edge, past the layout's right margin of 4.
-    titleBand_->setTrailing(destinationSwitch_, 6);
+    titleBand_->setTrailing({destinationSwitch_, attentionBell_}, 6, kBellSpacing);
+    // The page's own state lights the bell, not the click.
+    connect(attentionBell_, &QAbstractButton::clicked, this, [this] {
+        refreshDestination();
+        emit attentionRequested();
+    });
     connect(destinationSwitch_, &faifo::SegmentedControl::activated, this, [this](int index) {
         mode_ = index == 1 ? Mode::Remote : Mode::AgentWorkspace;
         emit modeRequested(mode_);
+        refreshDestination();
     });
     connect(titleBand_, &TitleBand::toggleMoved, this, &ActivityBar::refreshWidth);
     connect(&faifo::Appearance::instance(), &faifo::Appearance::zoomChanged, this,
@@ -217,17 +228,6 @@ ActivityBar::ActivityBar(QWidget* parent) : QWidget(parent) {
             [this](const QString& text) { repositoryList_->setFilterText(text); });
     layout->addWidget(repositoryFilter_);
     chrome_geometry::addSpacing(layout, 8);
-
-    attentionItem_ = new faifo::NavItem(tr("Attention"), QStringLiteral("view-list"), this);
-    attentionItem_->setObjectName(QStringLiteral("sidebarAttention"));
-    attentionItem_->setCheckable(true);
-    attentionItem_->setToolTip(tr("Everything that waits for you"));
-    // The page's own state decides the mark, not the click.
-    connect(attentionItem_, &QAbstractButton::clicked, this, [this](const bool checked) {
-        attentionItem_->setChecked(!checked);
-        emit attentionRequested();
-    });
-    layout->addWidget(attentionItem_);
 
     auto* contextScroll = new QScrollArea(this);
     contextScroll_ = contextScroll;
@@ -574,11 +574,14 @@ void ActivityBar::setSidebarWidth(const int unscaledWidth) {
 void ActivityBar::refreshWidth() {
     const int preferred = InterfaceZoomMetrics::geometry(qRound(sidebarWidth_ * widthFactor()),
                                                          chrome_geometry::zoomPercent(this));
-    // The switch keeps a gap of 8 after the toggle and 10 before the sidebar's edge. The sidebar
-    // starts at the window's left edge, where the toggle is measured from.
+    // The switch keeps a gap of 8 after the toggle and the bell 10 before the sidebar's edge. The
+    // sidebar starts at the window's left edge, where the toggle is measured from.
     const qreal zoom = faifo::Appearance::instance().zoom();
+    // The bell counts at its widest, so a count that appears does not move the sidebar.
     const int band = qRound(titleBand_->toggleRight() + faifo::Appearance::scale(8 + 10, zoom)) +
-                     destinationSwitch_->sizeHint().width();
+                     destinationSwitch_->sizeHint().width() +
+                     qRound(faifo::Appearance::scale(kBellSpacing, zoom)) +
+                     attentionBell_->widestWidth();
     // Nor so narrow that the FaifoCode lockup is squeezed: the brand row's minimum counts.
     brandLockup_->setMinimumWidth(brandLockup_->sizeHint().width());
     const int content = layout() ? layout()->minimumSize().width() : 0;
@@ -618,9 +621,18 @@ void ActivityBar::resizeEvent(QResizeEvent* event) {
 
 void ActivityBar::setMode(const Mode mode) {
     mode_ = mode;
-    // Atlas belongs to the Agent Workspace; files, changes and Settings are elsewhere.
-    const bool workspace = mode == Mode::AgentWorkspace || mode == Mode::Atlas;
-    destinationSwitch_->setCurrentIndex(workspace ? 0 : mode == Mode::Remote ? 1 : -1);
+    refreshDestination();
+}
+
+void ActivityBar::refreshDestination() {
+    // Atlas belongs to the Agent Workspace; files, changes and Settings are elsewhere. The
+    // Attention page takes the place of all of them.
+    const bool workspace = mode_ == Mode::AgentWorkspace || mode_ == Mode::Atlas;
+    destinationSwitch_->setCurrentIndex(attentionShown_         ? -1
+                                        : workspace             ? 0
+                                        : mode_ == Mode::Remote ? 1
+                                                                : -1);
+    attentionBell_->setChecked(attentionShown_);
 }
 
 void ActivityBar::setMachines(const QStringList& ids, const QStringList& names,
@@ -687,14 +699,16 @@ void ActivityBar::focusRepositoryFilter() { repositoryFilter_->focusFilter(); }
 
 void ActivityBar::setAttention(const int total,
                                const QHash<QString, attention::Counts>& byRepository) {
-    attentionItem_->setCount(total > 0 ? std::optional(total) : std::nullopt);
-    attentionItem_->setAccessibleDescription(total == 0   ? tr("Nothing waits for you")
-                                             : total == 1 ? tr("1 waiting for you")
-                                                          : tr("%1 waiting for you").arg(total));
+    attentionBell_->setCount(total);
+    // The bell's width follows its number.
+    titleBand_->refresh();
     repositoryList_->setAttention(byRepository);
 }
 
-void ActivityBar::setAttentionShown(const bool shown) { attentionItem_->setChecked(shown); }
+void ActivityBar::setAttentionShown(const bool shown) {
+    attentionShown_ = shown;
+    refreshDestination();
+}
 
 void ActivityBar::setRepositories(const QVector<SidebarRepository>& repositories) {
     repositoryList_->setRepositories(repositories);

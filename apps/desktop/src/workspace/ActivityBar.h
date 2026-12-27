@@ -29,6 +29,7 @@ class Banner;
 
 namespace faifocode {
 
+class AttentionBell;
 class SidebarFilterField;
 
 class ActivityBar final : public QWidget {
@@ -61,12 +62,13 @@ class ActivityBar final : public QWidget {
     // kWideWindow.
     [[nodiscard]] qreal widthFactor() const noexcept { return narrow_ ? kNarrowFactor : 1.0; }
     void setRepositories(const QVector<SidebarRepository>& repositories);
-    // Everything that waits for the user, on every machine; the entry shows no number at zero.
+    // Everything that waits for the user, on every machine; the bell shows no number at zero.
     void setAttention(int total, const QHash<QString, attention::Counts>& byRepository);
-    // The Attention page is open.
+    // The Attention page is open: the bell is lit in place of the switch.
     void setAttentionShown(bool shown);
     [[nodiscard]] SidebarRepositoryList* repositoryList() const { return repositoryList_; }
-    // The top band, which holds the sidebar toggle and the Agent Workspace | Connections switch.
+    // The top band, which holds the sidebar toggle, the Agent Workspace | Connections switch
+    // and the Attention bell.
     [[nodiscard]] TitleBand* titleBand() const { return titleBand_; }
     [[nodiscard]] faifo::SegmentedControl* destinationSwitch() const { return destinationSwitch_; }
     void setMachines(const QStringList& machineIds, const QStringList& names,
@@ -127,6 +129,8 @@ class ActivityBar final : public QWidget {
     // Shows the persisted width at the zoom and window width, never so narrow that the switch
     // runs under the sidebar toggle.
     void refreshWidth();
+    // Lights the one of the bell and the switch's segments that shows what is on screen.
+    void refreshDestination();
     void refreshIdentityText();
     // Fonts, text colours and icons from faifo::Tokens at the current theme and zoom.
     void refreshAppearance();
@@ -134,7 +138,7 @@ class ActivityBar final : public QWidget {
 
     SidebarFilterField* repositoryFilter_{nullptr};
     QScrollArea* contextScroll_{nullptr};
-    faifo::NavItem* attentionItem_{nullptr};
+    AttentionBell* attentionBell_{nullptr};
     BrandLockup* brandLockup_{nullptr};
     TitleBand* titleBand_{nullptr};
     faifo::SegmentedControl* destinationSwitch_{nullptr};
@@ -160,6 +164,7 @@ class ActivityBar final : public QWidget {
     bool narrow_{false};
     int zoomPercent_{100};
     Mode mode_{Mode::Explorer};
+    bool attentionShown_{false};
 };
 
 } // namespace faifocode

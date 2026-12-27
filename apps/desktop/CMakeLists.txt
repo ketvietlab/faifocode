@@ -105,6 +105,7 @@ add_library(faifocode_desktop_support STATIC
     src/attention/AttentionRow.cpp
     src/attention/AttentionRow.h
     src/workspace/ActivityBar.cpp
+    src/workspace/AttentionBell.cpp
     src/workspace/ActivityBarAppearance.cpp
     src/workspace/ActivityBarReveal.cpp
     src/workspace/SidebarChrome.cpp
@@ -112,6 +113,7 @@ add_library(faifocode_desktop_support STATIC
     src/workspace/SidebarControls.cpp
     src/workspace/SidebarControls.h
     src/workspace/ActivityBar.h
+    src/workspace/AttentionBell.h
     src/workspace/SymbolIcons.h
     src/workspace/SidebarRepositoryListFilter.cpp
     src/workspace/SidebarFilterText.h

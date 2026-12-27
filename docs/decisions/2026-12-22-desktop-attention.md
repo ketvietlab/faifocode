@@ -120,8 +120,10 @@ teams of other machines are not listed, as in their windows
 
 ### In the window
 
-The sidebar has an Attention row with the total, and each repository a badge with its own count
-that opens Attention at a group. The badge replaces the kit header's waiting dot and shows on open
+The sidebar's top band has an Attention bell right of the Agent Workspace | Connections switch,
+with the total beside it ("99+" from 100), and each repository a badge with its own count that
+opens Attention at a group. The bell replaced an Attention row under the filter on 2026-12-27,
+as on the phone; it is lit while the page is open, and the switch then selects neither. The badge replaces the kit header's waiting dot and shows on open
 and folded repositories alike. The page replaces the workspace like the team page does.
 
 ## Consequences

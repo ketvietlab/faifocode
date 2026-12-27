@@ -72,10 +72,11 @@ void TitleBand::setToggleShown(const bool shown) {
     relayout();
 }
 
-void TitleBand::setTrailing(QWidget* widget, const int margin) {
-    trailing_ = widget;
+void TitleBand::setTrailing(const QList<QWidget*>& widgets, const int margin, const int spacing) {
+    trailing_ = widgets;
     trailingMargin_ = margin;
-    if (widget != nullptr) {
+    trailingSpacing_ = spacing;
+    for (QWidget* widget : trailing_) {
         widget->setParent(this);
         widget->show();
     }
@@ -134,11 +135,12 @@ void TitleBand::relayout() {
     menu_->move(qRound(toggleLeft(zoom, buttonsShown_ ? buttonsRight : 0)) - origin,
                 (height() - menu_->height()) / 2);
     menu_->setVisible(menuLayout && leadingControls_);
-    if (trailing_ != nullptr) {
-        trailing_->resize(trailing_->sizeHint());
-        trailing_->move(width() - qRound(faifo::Appearance::scale(trailingMargin_, zoom)) -
-                            trailing_->width(),
-                        (height() - trailing_->height()) / 2);
+    int right = width() - qRound(faifo::Appearance::scale(trailingMargin_, zoom));
+    for (auto widget = trailing_.crbegin(); widget != trailing_.crend(); ++widget) {
+        (*widget)->resize((*widget)->sizeHint());
+        right -= (*widget)->width();
+        (*widget)->move(right, (height() - (*widget)->height()) / 2);
+        right -= qRound(faifo::Appearance::scale(trailingSpacing_, zoom));
     }
 }
 

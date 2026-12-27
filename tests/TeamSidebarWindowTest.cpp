@@ -1,6 +1,7 @@
 // T-89: in the real window, the + on a team folder in the sidebar opens Add a member. Against a
 // scripted daemon on a private socket that offers teams/1, from the editor as well. Run with
 // QT_QPA_PLATFORM=offscreen.
+#include "SidebarDestinations.h"
 #include "TitleBandTestSupport.h"
 
 #include "DaemonClient.h"
@@ -598,6 +599,66 @@ class TeamSidebarWindowTest final : public QObject {
         });
         // The window that reported them is gone.
         QCOMPARE(faifocode::attention::Board::instance().total().total(), 0);
+    }
+
+    // Only one of the sidebar band's three buttons is lit, whichever way the Attention page is
+    // opened or left.
+    void theBellAndTheSwitchNeverBothLight() {
+        withSidebarWindow([](faifocode::MainWindow& window, ScriptedDaemon&,
+                             const QString& repository) {
+            auto& board = faifocode::attention::Board::instance();
+            QTRY_COMPARE_WITH_TIMEOUT(board.total().needsReply, 1, 10000);
+            auto* bar = window.findChild<faifocode::ActivityBar*>();
+            auto* bell = window.findChild<QAbstractButton*>("sidebarAttention");
+            auto* destinations = sidebar_destinations::destinationSwitch(window);
+            QVERIFY(bar && bell && destinations);
+            // The switch's segment, or -1, and whether the bell is lit.
+            const auto lit = [destinations, bell] {
+                return std::pair{destinations->currentIndex(), bell->isChecked()};
+            };
+            const std::pair bellAlone{-1, true};
+            const std::pair workspaceAlone{0, false};
+            const std::pair connectionsAlone{1, false};
+            const auto page = [&window] { return window.findChild<faifocode::attention::Page*>(); };
+
+            bell->click();
+            QVERIFY(page() && page()->isVisible());
+            QCOMPARE(lit(), bellAlone);
+            QVERIFY(sidebar_destinations::openConnections(window));
+            QTRY_VERIFY(!page());
+            QCOMPARE(lit(), connectionsAlone);
+
+            // From Connections, through the View menu and then an entry's team page.
+            window.findChild<QAction*>("attentionAction")->trigger();
+            QCOMPARE(lit(), bellAlone);
+            QTRY_VERIFY(window.findChild<QAbstractButton*>("attentionFact"));
+            window.findChild<QAbstractButton*>("attentionFact")->click();
+            QTRY_VERIFY(!page());
+            QVERIFY(window.findChild<faifocode::TeamPage*>());
+            QCOMPARE(lit(), workspaceAlone);
+
+            // "Show in Attention" of a repository's menu.
+            emit bar->repositoryList()->attentionRequested(repository, std::nullopt);
+            QVERIFY(page() && page()->isVisible());
+            QCOMPARE(lit(), bellAlone);
+            QVERIFY(sidebar_destinations::openAgentWorkspace(window));
+            QTRY_VERIFY(!page());
+            QCOMPARE(lit(), workspaceAlone);
+
+            bell->click();
+            QAbstractButton* row = nullptr;
+            QTRY_VERIFY((row = window.findChild<QAbstractButton*>("productConversationButton")));
+            row->click();
+            QTRY_VERIFY(!page());
+            QCOMPARE(lit(), workspaceAlone);
+
+            // Settings opens over the page, which stays.
+            bell->click();
+            bar->findChild<QAction*>("productSettingsAction")->trigger();
+            QTest::qWait(200);
+            QVERIFY(page());
+            QCOMPARE(lit(), bellAlone);
+        });
     }
 
     // The team page has no row of its own: in the one-band layout it starts below the band,

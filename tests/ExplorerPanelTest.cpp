@@ -9,6 +9,7 @@
 #include "SidebarDestinations.h"
 #include "ui/TitleBand.h"
 #include "workspace/ActivityBar.h"
+#include "workspace/AttentionBell.h"
 #include "workspace/SymbolIcons.h"
 
 #include "ui/InterfaceZoom.h"
@@ -23,6 +24,7 @@
 #include <QFileSystemModel>
 #include <QHBoxLayout>
 #include <QLabel>
+#include <QLineEdit>
 #include <QMetaObject>
 #include <QPointer>
 #include <QProgressBar>
@@ -47,6 +49,9 @@ class ExplorerPanelTest final : public QObject {
     void opensFilesFromTheTree();
     void togglesFoldersFromTheTree();
     void switchesActivityModes();
+    void countsWaitingBesideTheBell();
+    void bellAnswersTheKeyboardAndKeepsFocus();
+    void bellFitsTheNarrowestSidebar();
     void identityNamesTheSignedInAccount();
     void collapsesAndPreviewsRepositoryConversations();
     void conversationStatusMarksUnreadCompletionAndRotatesWorkingIcon();
@@ -368,9 +373,107 @@ void ExplorerPanelTest::switchesActivityModes() {
     QTRY_COMPARE(hostedSwitch->size(), hostedSwitch->sizeHint());
     QVERIFY(hostedSwitch->mapTo(hosted, QPoint()).x() >=
             toggle->mapTo(hosted, QPoint(toggle->width(), 0)).x() + 8);
+    auto* bell = hosted->findChild<faifocode::AttentionBell*>();
+    QVERIFY(bell);
     QCOMPARE(hosted->width(), qMax(qRound(faifocode::ActivityBar::kMinWidth * 0.85),
                                    qRound(hosted->titleBand()->toggleRight()) + 18 +
-                                       hostedSwitch->sizeHint().width()));
+                                       hostedSwitch->sizeHint().width() + 4 + bell->widestWidth()));
+}
+
+void ExplorerPanelTest::countsWaitingBesideTheBell() {
+    faifocode::ActivityBar bar;
+    auto* bell = bar.findChild<faifocode::AttentionBell*>(QStringLiteral("sidebarAttention"));
+    QVERIFY(bell);
+    QVERIFY(bell->parentWidget() == bar.titleBand());
+    const QList<QPair<int, QString>> counts = {{0, QString()}, {1, "1"},     {87, "87"},
+                                               {99, "99"},     {100, "99+"}, {1234, "99+"},
+                                               {0, QString()}};
+    for (const auto& [total, shown] : counts) {
+        bar.setAttention(total, {});
+        QCOMPARE(bell->text(), shown);
+        const QString said = total == 0   ? QStringLiteral("Nothing waits for you")
+                             : total == 1 ? QStringLiteral("1 waiting for you")
+                                          : QStringLiteral("%1 waiting for you").arg(total);
+        QCOMPARE(bell->accessibleDescription(), said);
+        QCOMPARE(bell->toolTip(), QStringLiteral("Attention: ") + said);
+        QCOMPARE(bell->accessibleName(), QStringLiteral("Attention"));
+        QCOMPARE(bell->size(), bell->sizeHint());
+        QVERIFY(bell->width() <= bell->widestWidth());
+    }
+}
+
+void ExplorerPanelTest::bellAnswersTheKeyboardAndKeepsFocus() {
+    QWidget window;
+    window.resize(900, 600);
+    auto* bar = new faifocode::ActivityBar(&window);
+    auto* typing = new QLineEdit(&window);
+    typing->move(400, 100);
+    window.show();
+    QVERIFY(QTest::qWaitForWindowActive(&window));
+    auto* bell = bar->findChild<faifocode::AttentionBell*>();
+    QVERIFY(bell);
+    QCOMPARE(bell->focusPolicy(), Qt::TabFocus);
+    QSignalSpy requested(bar, &faifocode::ActivityBar::attentionRequested);
+    typing->setFocus();
+    QTest::mouseClick(bell, Qt::LeftButton);
+    QCOMPARE(requested.count(), 1);
+    QCOMPARE(window.focusWidget(), typing);
+    // The page, not the click, lights it.
+    QVERIFY(!bell->isChecked());
+
+    bell->setFocus(Qt::TabFocusReason);
+    for (const Qt::Key key : {Qt::Key_Space, Qt::Key_Return, Qt::Key_Enter})
+        QTest::keyClick(bell, key);
+    QCOMPARE(requested.count(), 4);
+    QVERIFY(!bell->isChecked());
+
+    bar->setMode(faifocode::ActivityBar::Mode::Remote);
+    bar->setAttentionShown(true);
+    QVERIFY(bell->isChecked());
+    QCOMPARE(bar->destinationSwitch()->currentIndex(), -1);
+    bar->setAttentionShown(false);
+    QVERIFY(!bell->isChecked());
+    QCOMPARE(bar->destinationSwitch()->currentIndex(), 1);
+}
+
+void ExplorerPanelTest::bellFitsTheNarrowestSidebar() {
+    const auto reset = qScopeGuard([] {
+        faifocode::TitleBand::setWindowButtonsRight(0);
+        faifo::Appearance::instance().setZoom(1.0);
+    });
+    // Without and with the macOS window buttons, which full screen hides again.
+    for (const qreal buttons : {0.0, 70.0}) {
+        faifocode::TitleBand::setWindowButtonsRight(buttons);
+        QWidget window;
+        window.resize(1200, 700);
+        auto* bar = new faifocode::ActivityBar(&window);
+        bar->setSidebarWidth(faifocode::ActivityBar::kMinWidth);
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        auto* bell = bar->findChild<faifocode::AttentionBell*>();
+        auto* toggle = bar->titleBand()->sidebarToggle();
+        auto* destinations = bar->destinationSwitch();
+        for (const int zoom : {80, 90, 100, 125, 150, 200}) {
+            faifo::Appearance::instance().setZoom(faifocode::InterfaceZoomMetrics::factor(zoom));
+            bar->applyZoom(zoom);
+            for (const bool shown : {true, false}) {
+                bar->titleBand()->setWindowButtonsShown(shown);
+                bar->setAttention(0, {});
+                QCoreApplication::processEvents();
+                const int width = bar->width();
+                bar->setAttention(100, {});
+                QCoreApplication::processEvents();
+                QCOMPARE(bar->width(), width);
+                QCOMPARE(bell->size(), bell->sizeHint());
+                const int bellLeft = bell->mapTo(bar, QPoint()).x();
+                const int switchLeft = destinations->mapTo(bar, QPoint()).x();
+                QVERIFY(bellLeft + bell->width() <= bar->width());
+                QVERIFY(switchLeft + destinations->width() <= bellLeft);
+                QVERIFY(switchLeft >= toggle->mapTo(bar, QPoint(toggle->width(), 0)).x());
+            }
+        }
+        faifo::Appearance::instance().setZoom(1.0);
+    }
 }
 
 void ExplorerPanelTest::collapsesAndPreviewsRepositoryConversations() {
