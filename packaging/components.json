@@ -15,8 +15,13 @@
       "pins": [
         {
           "file": "packaging/linux/Dockerfile.build",
-          "text": "desktop 6.11.1 ",
-          "version": "6.11.1"
+          "text": "desktop 6.11.3 ",
+          "version": "6.11.3"
+        },
+        {
+          "file": ".github/workflows/build.yml",
+          "text": "qt-version: \"6.11.3\"",
+          "version": "6.11.3"
         },
         {
           "file": "tools/windows/install-toolchain.ps1",

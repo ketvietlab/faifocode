@@ -1,3 +1,52 @@
 {
-  "exceptions": []
+  "exceptions": [
+    {
+      "id": "UBUNTU-CVE-2026-120664",
+      "component": "OpenSSL",
+      "reason": "Ubuntu 24.04 has not published a fixed package. Rebuild the AppImage with it when it does.",
+      "expires": "2027-01-26"
+    },
+    {
+      "id": "CVE-2026-154739",
+      "component": "SQLite",
+      "reason": "The flaw is in FTS5. The application creates no FTS5 table and opens only databases it created itself. SQLite 3.55.0 has the fix; Qt 6.11.3 does not carry it.",
+      "expires": "2027-03-26"
+    },
+    {
+      "id": "CVE-2026-154740",
+      "component": "SQLite",
+      "reason": "The flaw is in FTS5. The application creates no FTS5 table and opens only databases it created itself. SQLite 3.55.0 has the fix; Qt 6.11.3 does not carry it.",
+      "expires": "2027-03-26"
+    },
+    {
+      "id": "CVE-2026-159452",
+      "component": "SQLite",
+      "reason": "The flaw is in FTS5. The application creates no FTS5 table and opens only databases it created itself. SQLite 3.55.0 has the fix; Qt 6.11.3 does not carry it.",
+      "expires": "2027-03-26"
+    },
+    {
+      "id": "CVE-2026-113679",
+      "component": "HarfBuzz",
+      "reason": "The flaw is in the WebAssembly shaper, which Qt does not build.",
+      "expires": "2027-03-26"
+    },
+    {
+      "id": "OSV-2026-1068",
+      "component": "libjpeg-turbo",
+      "reason": "The record is in the TurboJPEG compressor, which Qt does not build and the application does not call.",
+      "expires": "2027-03-26"
+    },
+    {
+      "id": "OSV-2026-343",
+      "component": "PCRE2",
+      "reason": "The record names pcre2_compile_32. Qt builds only the 16-bit library.",
+      "expires": "2027-03-26"
+    },
+    {
+      "id": "OSV-2022-126",
+      "component": "MD4C",
+      "reason": "Qt 6.11.3 ships MD4C 0.6.0 and no fixed release is recorded. Look again when Qt or MD4C updates.",
+      "expires": "2027-03-26"
+    }
+  ]
 }

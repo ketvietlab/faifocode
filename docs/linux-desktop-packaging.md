@@ -21,8 +21,12 @@ and retain a matching Git checkout on the destination for build identity. Sync
 the committed source before the final build. Never run from a dirty source tree
 when recording release provenance.
 
+The image takes its Ubuntu packages, such as the OpenSSL the AppImage carries, when
+its layers are built. `--pull --no-cache` keeps a rebuild from reusing older ones
+from the local layer cache.
+
 ```sh
-docker build --build-arg FAIFOCODE_DESKTOP=1 \
+docker build --pull --no-cache --build-arg FAIFOCODE_DESKTOP=1 \
   --build-arg 'QT_MODULES=qt5compat qtwebengine qtwebview qtwebsockets qtwebchannel qtpositioning qtshadertools' \
   -f packaging/linux/Dockerfile.build -t faifocode-pro-builder .
 mkdir -p "$BUILD_ROOT/home"
@@ -36,7 +40,7 @@ output directory must be new; packaging refuses to delete existing artifacts.
 `FAIFOCODE_LINUX_PACKAGE_OUTPUT_DIR` can select a new output when reusing a build.
 The script builds Release Pro with `FAIFOCODE_PRODUCTION_RELEASE=ON`, remote demo
 disabled, and the production control policy; it does not change account or
-service configuration. Qt 6.11.1, Node and browser/sidecar dependencies use their
+service configuration. Qt 6.11.3, Node and browser/sidecar dependencies use their
 existing pins. The AppImage runtime is pinned by immutable asset ID and SHA-256
 in `appimage-runtime.json`; a download or cache hash mismatch aborts packaging.
 Before assembling either format, a pinned notice supplement restores the MIT

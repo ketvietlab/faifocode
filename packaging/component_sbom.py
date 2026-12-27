@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: MPL-2.0
 """The SBOM a package carries: which third-party components are really in it.
 
-  component_sbom.py collect --stage DIR --product desktop --version 1.2.3 --origin qt@6.11.1=/opt/qt
+  component_sbom.py collect --stage DIR --product desktop --version 1.2.3 --origin qt@6.11.3=/opt/qt
   component_sbom.py check --stage DIR
 
 `collect` runs after everything is installed. It finds out where each program and library came
@@ -160,7 +160,8 @@ class Origins:
         candidates = self.files.get(path.name, [])
         wanted = identity(path) if candidates else None
         for source, component, version, keg in candidates:
-            if identity(source) != wanted:
+            # A universal source thinned at install keeps one of its slices' UUIDs.
+            if not set(wanted.split("+")) <= set(identity(source).split("+")):
                 continue
             named = by_name(self.manifest, path.name)
             if named and named != component:

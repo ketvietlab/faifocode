@@ -31,8 +31,8 @@ RUN case "$TARGETARCH" in \
       arm64) qt_platform=linux_arm64; qt_arch=linux_gcc_arm64; qt_directory=gcc_arm64 ;; \
       *) echo "Unsupported Linux Qt architecture: $TARGETARCH" >&2; exit 1 ;; \
     esac && \
-    /opt/aqt/bin/aqt install-qt "$qt_platform" desktop 6.11.1 "$qt_arch" -O /opt/qt -m $QT_MODULES && \
-    ln -s "/opt/qt/6.11.1/$qt_directory" /opt/qt/current
+    /opt/aqt/bin/aqt install-qt "$qt_platform" desktop 6.11.3 "$qt_arch" -O /opt/qt -m $QT_MODULES && \
+    ln -s "/opt/qt/6.11.3/$qt_directory" /opt/qt/current
 ENV QT_ROOT=/opt/qt/current
 ENV QT_QPA_PLATFORM=offscreen
 WORKDIR /src
