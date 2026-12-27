@@ -1289,14 +1289,17 @@ class TeamSidebarWindowTest final : public QObject {
             [](faifocode::MainWindow& window, ScriptedDaemon& daemon, const QString& repository) {
                 auto* list = window.findChild<faifocode::SidebarRepositoryList*>();
                 QVERIFY(list);
-                const auto remove = [&] {
+                // Waiting and clicking are separate: QTRY_VERIFY evaluates its expression again
+                // after it is true, and each click asks for another preview.
+                const auto remove = [&](const bool click = true) {
                     const std::unique_ptr<QMenu> menu(
                         list->createRepositoryMenu(repository, &window));
                     auto* action =
                         menu ? menu->findChild<QAction*>("productRepositoryRemoveAction") : nullptr;
                     if (action == nullptr || !action->isEnabled())
                         return false;
-                    action->trigger();
+                    if (click)
+                        action->trigger();
                     return true;
                 };
                 const auto teamGroup = [&window] {
@@ -1306,8 +1309,17 @@ class TeamSidebarWindowTest final : public QObject {
                     return QString{};
                 };
                 QTRY_COMPARE_WITH_TIMEOUT(teamGroup(), QString("/srv/earlier"), 10000);
-                QTRY_VERIFY(remove());
-                QTRY_COMPARE(daemon.commands.count("workspace.repository.preview"), 1);
+                QTRY_VERIFY(remove(false));
+                // Clicked twice before the first click has taken effect: one preview is asked.
+                daemon.holds = {"workspace.repository.preview"};
+                QVERIFY(remove());
+                QVERIFY(remove());
+                QTRY_COMPARE(daemon.heldCount(), 1);
+                QTest::qWait(500);
+                QCOMPARE(daemon.commands.count("workspace.repository.preview"), 1);
+                QVERIFY(!remove(false));
+                daemon.holds.clear();
+                daemon.answerHeld();
                 QTRY_VERIFY(window.statusBar()->currentMessage().contains(
                     "does not say which teams that would delete. Update FaifoEngine on this "
                     "machine"));
