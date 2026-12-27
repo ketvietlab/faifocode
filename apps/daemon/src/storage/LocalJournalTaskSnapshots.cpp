@@ -63,20 +63,21 @@ LocalJournal::pruneSupersededTaskSnapshots(const int maximumRows, const qint64 m
         setError(QStringLiteral("Invalid task snapshot budget."));
         return std::nullopt;
     }
+    // This commit need not wait for the disk: a power loss undoes at most the last removals, and a
+    // later sweep repeats them. The guard runs after the commit or rollback below, last of all, as
+    // it may replace the connection.
+    if (!relaxCommits())
+        return std::nullopt;
+    const auto durable = qScopeGuard([this] {
+        if (!restoreCommits())
+            qWarning("journal: closed until the next pass, nothing can be stored: %s",
+                     qPrintable(error_));
+    });
     const NoBusyWait noWait(database_);
     if (!noWait.ready()) {
         setError(database_.lastError().text());
         return std::nullopt;
     }
-    // This commit need not wait for the disk: a power loss undoes at most the last removals, and a
-    // later sweep repeats them. The guard runs after the commit or rollback below.
-    if (!relaxCommits())
-        return std::nullopt;
-    const auto durable = qScopeGuard([this] {
-        if (!restoreCommits())
-            qWarning("journal: commits do not wait for the disk until the next pass: %s",
-                     qPrintable(error_));
-    });
     // The first read or delete that meets another writer ends the pass; the next one repeats it.
     const auto fail = [&](const QSqlError& failure) -> std::optional<TaskSnapshotPass> {
         database_.rollback();

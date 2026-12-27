@@ -29,6 +29,7 @@ namespace {
 constexpr int automaticPages = 1000; // SQLite's default
 constexpr int normalSync = 1;
 constexpr int fullSync = 2;
+const QRegularExpression replaced("^journal: replacing the connection");
 
 QStringList connections(const QString& prefix) {
     return QSqlDatabase::connectionNames().filter(QRegularExpression("^" + prefix));
@@ -253,24 +254,64 @@ class JournalCheckpointTest : public QObject {
         QVERIFY(other.exec("COMMIT"));
     }
 
-    void aSettingThatDidNotComeBackIsRestoredByTheNextPass() {
+    void anEventAfterAFailedRestoreWaitsForTheDisk() {
+        QTemporaryDir dir;
+        const auto path = dir.filePath("journal.sqlite");
+        qint64 cursor = 0;
+        {
+            LocalJournal journal(path);
+            QVERIFY(addLists(journal, "a", 3));
+            QVERIFY(journal.relaxCommits());
+            QCOMPARE(commitSync(), normalSync);
+            // SQLite refuses the change inside a transaction, as after a rollback that failed.
+            QVERIFY(journalExec("BEGIN"));
+            QVERIFY(journalExec("DELETE FROM replay_events"));
+            QTest::ignoreMessage(QtWarningMsg, replaced);
+            QVERIFY2(journal.restoreCommits(), qPrintable(journal.errorString()));
+            QVERIFY(journal.isOpen());
+            QCOMPARE(commitSync(), fullSync);
+            QCOMPARE(journalSetting("foreign_keys"), 1);
+            cursor = journal.appendEvent("a", 1, "item.completed", {{"text", "after"}});
+            QVERIFY2(cursor > 0, qPrintable(journal.errorString()));
+            QCOMPARE(commitSync(), fullSync);
+            QCOMPARE(journalValue("SELECT count(*) FROM replay_events").toInt(), 4);
+            // The passes go on over the new connection.
+            const auto pass = unhurriedPass(journal);
+            QVERIFY2(pass, qPrintable(journal.errorString()));
+            QCOMPARE(pass->rows, 2);
+            QCOMPARE(commitSync(), fullSync);
+        }
+        LocalJournal next(path);
+        QCOMPARE(journalValue("SELECT max(cursor) FROM replay_events").toLongLong(), cursor);
+    }
+
+    void nothingIsStoredWhileCommitsCannotBeMadeToWait() {
+#if defined(Q_OS_WIN)
+        QSKIP("An open journal cannot be renamed here.");
+#endif
         QTemporaryDir dir;
         const auto path = dir.filePath("journal.sqlite");
         LocalJournal journal(path);
         QVERIFY(addLists(journal, "a", 3));
         QVERIFY(journal.relaxCommits());
-        // SQLite refuses the change inside a transaction.
         QVERIFY(journalExec("BEGIN"));
+        QVERIFY(QFile::rename(path, path + ".away"));
+        QTest::ignoreMessage(QtWarningMsg, replaced);
         QVERIFY(!journal.restoreCommits());
-        QVERIFY(!journal.errorString().isEmpty());
+        QVERIFY(!journal.isOpen());
+        QVERIFY(!QFile::exists(path)); // no empty journal in its place
+        QVERIFY(journal.appendEvent("a", 1, "item.completed", {{"text", "lost"}}) < 1);
         QVERIFY(!journal.pruneSupersededTaskSnapshots());
-        QCOMPARE(commitSync(), normalSync);
-        QCOMPARE(journalValue("SELECT count(*) FROM replay_events").toInt(), 3);
-        QVERIFY(journalExec("COMMIT"));
+        QVERIFY(journal.appendEvent("a", 1, "item.completed", {{"text", "lost"}}) < 1);
+
+        // The next pass opens it again.
+        QVERIFY(QFile::rename(path + ".away", path));
         const auto pass = unhurriedPass(journal);
         QVERIFY2(pass, qPrintable(journal.errorString()));
         QCOMPARE(pass->rows, 2);
         QCOMPARE(commitSync(), fullSync);
+        QVERIFY(journal.appendEvent("a", 1, "item.completed", {{"text", "kept"}}) > 0);
+        QCOMPARE(journalValue("SELECT count(*) FROM replay_events").toInt(), 2);
     }
 
     void theEngineAnswersWhileTheLogIsCopied() {

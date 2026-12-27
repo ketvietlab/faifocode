@@ -314,7 +314,8 @@ Each `tasks.changed` replaces the one before it. Every 5 seconds during a sweep,
 once a minute, and also while turns run, a separate pass removes at most 32 of them or 1 MiB
 from the replay projection: those that a newer one replaced and every client acknowledged.
 It takes up no more work after 10 ms, but always gets on by a row or a conversation. Its commit uses
-`synchronous=NORMAL`; the connection is back at `FULL` before anything else is written. After a pass of
+`synchronous=NORMAL`; the connection is back at `FULL` before anything else is written. If that cannot be
+restored, the daemon replaces the connection, or keeps the journal closed until a later pass can. After a pass of
 more than 50 ms, or a copy of the log of more than 250 ms, the next pass waits a minute. What a pass wrote is copied from the
 write-ahead log back into the file by a second connection on a thread of its own; SQLite's automatic
 checkpoints are off on the daemon's connection until that ends, for 30 seconds at most, and no other

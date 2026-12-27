@@ -35,9 +35,12 @@ A maintenance pass removes task lists that a newer one replaced from the replay 
   kept in memory only: after a restart it begins again, and what is gone costs it nothing.
 - **The commit of a pass does not wait for the disk.** The daemon's connection has `synchronous=FULL`. For a
   pass it is `NORMAL`, set before the transaction begins and put back after it ends, since SQLite does not
-  change it inside one. The daemon reads the value back; if it is not `FULL` it warns and tries again before
-  the next pass. This is safe: a power cut can only undo the last removals, and a later pass repeats them. The
-  next commit with `FULL` syncs the log together with the frames before its own.
+  change it inside one. This is safe for the pass: a power cut can only undo the last removals, and a
+  later pass repeats them. The next commit with `FULL` syncs the log together with the frames before its own.
+- **Nothing else is written before `FULL` is back.** The daemon reads the value back. If the setting cannot be
+  restored, it closes the connection, which also undoes a transaction left open, opens a new one and checks
+  that one. If that fails too, the journal stays closed: every write fails and is reported as failed, instead
+  of being reported as stored and then lost with the power. The next pass tries to open it again.
 - **Copying the log back is left to another thread.** Now and then a commit fills SQLite's write-ahead log,
   and SQLite then copies it into the file before that commit returns. In a pass that would hold up the
   daemon's main thread, and with it the requests of clients, for as long as the disk needs. So automatic

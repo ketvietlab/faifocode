@@ -475,8 +475,9 @@ class LocalJournal final {
     bool resumeCheckpoints();
     // Every commit waits until the disk has it (synchronous=FULL). Between these two calls, both
     // made outside a transaction, one does not: a power loss may undo it, and the journal stays
-    // consistent. Restoring reads the setting back; where that fails, the next relaxing call
-    // restores it first or does nothing.
+    // consistent. Restoring reads the setting back. Where that fails it replaces the connection,
+    // and where that fails too it leaves the journal closed and returns false: nothing is written
+    // until the next of these calls has opened it with every commit waiting again.
     bool relaxCommits();
     bool restoreCommits();
     // Stores a bounded preview of an image the detail pass compacts and returns its media

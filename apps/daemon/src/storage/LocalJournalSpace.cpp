@@ -110,19 +110,49 @@ bool LocalJournal::relaxCommits() {
 bool LocalJournal::restoreCommits() {
     if (!commitsRelaxed_)
         return true;
-    constexpr int full = 2;
-    QSqlQuery query(database_);
-    if (!query.exec(QStringLiteral("PRAGMA synchronous=FULL")) ||
-        !query.exec(QStringLiteral("PRAGMA synchronous")) || !query.next()) {
-        setError(query.lastError().text());
-        return false;
+    QString error;
+    const auto commitsWait = [&] {
+        constexpr int full = 2;
+        QSqlQuery query(database_);
+        if (!query.exec(QStringLiteral("PRAGMA synchronous=FULL")) ||
+            !query.exec(QStringLiteral("PRAGMA synchronous")) || !query.next()) {
+            error = query.lastError().text();
+            return false;
+        }
+        if (query.value(0).toInt() != full) {
+            error = QStringLiteral("The journal did not accept synchronous=FULL.");
+            return false;
+        }
+        return true;
+    };
+    if (database_.isOpen() && commitsWait()) {
+        commitsRelaxed_ = false;
+        return true;
     }
-    if (query.value(0).toInt() != full) {
-        setError(QStringLiteral("The journal did not accept synchronous=FULL."));
-        return false;
+    // An event written over this connection could be reported as stored and then lost with the
+    // power. Closing it also undoes a transaction that could not be rolled back. The settings
+    // below are those of initialize() that belong to the connection and not to the file.
+    if (!error.isEmpty())
+        qWarning("journal: replacing the connection, its commits do not wait for the disk: %s",
+                 qPrintable(error));
+    database_.close();
+    if (!QFileInfo::exists(database_.databaseName())) {
+        error = QStringLiteral("The journal's file is gone."); // opening would make an empty one
+    } else if (!database_.open()) {
+        error = database_.lastError().text();
+    } else {
+        QSqlQuery query(database_);
+        if (!query.exec(QStringLiteral("PRAGMA foreign_keys=ON"))) {
+            error = query.lastError().text();
+        } else if (commitsWait()) {
+            commitsRelaxed_ = false;
+            return true;
+        }
     }
-    commitsRelaxed_ = false;
-    return true;
+    // Closed, it refuses every write until a later call succeeds.
+    database_.close();
+    setError(error);
+    return false;
 }
 
 bool LocalJournal::checkpointReclaimedPages() {
