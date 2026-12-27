@@ -313,7 +313,10 @@ before. See [ADR 0037](decisions/0037-bounded-usage-retention.md).
 Each `tasks.changed` replaces the one before it. Every 5 seconds during a sweep, otherwise
 once a minute, and also while turns run, a separate pass removes at most 32 of them or 1 MiB
 from the replay projection: those that a newer one replaced and every client acknowledged.
-After a pass of more than 50 ms the next one waits a minute.
+After a pass of more than 50 ms the next one waits a minute. What a pass wrote is copied from the
+write-ahead log back into the file by a second connection on a thread of its own; SQLite's automatic
+checkpoints are off on the daemon's connection until that ends, for 30 seconds at most, and no other
+pass runs meanwhile. The daemon waits for that thread before it closes the journal.
 The newest of each conversation stays, and the projection revision does not change. See
 [the decision](decisions/2026-12-27-replaced-task-lists.md).
 
