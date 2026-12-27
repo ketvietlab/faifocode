@@ -19,6 +19,7 @@
 namespace faifocode::daemon::detail {
 QString newestTaskSnapshot();
 QString oldestTaskSnapshots();
+QString oldestUnacknowledged();
 } // namespace faifocode::daemon::detail
 
 using namespace faifocode::daemon;
@@ -288,6 +289,29 @@ class JournalTaskSnapshotTest : public QObject {
         QCOMPARE(db.scalar(snapshotRows), 1);
     }
 
+    void waitsForAClientThatRegistersLate() {
+        QTemporaryDir dir;
+        const auto path = dir.filePath("journal.sqlite");
+        LocalJournal journal(path);
+        Database db(path);
+        QVERIFY(addSession(journal, "a"));
+        QVERIFY(addTurns(journal, "a", 4)); // seven events a turn, lists at 3, 4 and 5
+        // The desktop was the only client and has everything: the outbox is empty.
+        QVERIFY(acknowledge(journal, db, "a", lastCursor(db, "a"), "desktop"));
+        QCOMPARE(db.scalar("SELECT count(*) FROM events"), 0);
+        // The relay joins at the first list of turn two and replays from there.
+        QVERIFY(acknowledge(journal, db, "a", 10));
+        const auto expected = db.value("SELECT group_concat(cursor) FROM replay_events WHERE "
+                                       "cursor>10");
+        QCOMPARE(sweep(journal), 4); // those up to its cursor
+        QCOMPARE(db.value("SELECT group_concat(cursor) FROM replay_events WHERE cursor>10"),
+                 expected);
+        QCOMPARE(sweep(journal), 0);
+        QVERIFY(acknowledge(journal, db, "a", lastCursor(db, "a")));
+        QCOMPARE(sweep(journal), 7);
+        QCOMPARE(db.scalar(snapshotRows), 1);
+    }
+
     void budgetsBoundAPassAndTheNextOnesFinish() {
         QTemporaryDir dir;
         const auto path = dir.filePath("journal.sqlite");
@@ -516,6 +540,8 @@ class JournalTaskSnapshotTest : public QObject {
         // Text that only looks like a manifest's key is still an ordinary list.
         QVERIFY(journal.appendEvent("a", 1, "tasks.changed",
                                     {{"tasks", QJsonArray{"\"large_event\""}}}) > 0);
+        QVERIFY(journal.appendEvent("a", 1, "tasks.changed",
+                                    {{"tasks", QJsonArray{"large_event"}}}) > 0);
         QVERIFY(journal.appendEvent("a", 1, "tasks.changed", {{"tasks", QJsonArray{}}}) > 0);
         QVERIFY(acknowledge(journal, db, "a", lastCursor(db, "a")));
         // One is put there by hand, with its payload.
@@ -526,12 +552,50 @@ class JournalTaskSnapshotTest : public QObject {
                         " VALUES('a',1,'t','tasks.changed','',1,'d',X'','2020-01-01',10)"));
         QVERIFY(db.exec("INSERT INTO large_event_payload_chunks "
                         "VALUES('a',1,'t',0,zeroblob(10))"));
-        QCOMPARE(sweep(journal), 6);
+        QCOMPARE(sweep(journal), 7);
         QCOMPARE(db.scalar(snapshotRows + " AND cursor=4"), 1);
         for (int pass = 0; pass < 4; ++pass)
             QVERIFY(journal.pruneLargePayloadGarbage());
         QCOMPARE(db.scalar("SELECT count(*) FROM large_event_payloads"), 1);
         QCOMPARE(db.scalar("SELECT count(*) FROM large_event_payload_chunks"), 1);
+    }
+
+    void rowsThatStayDoNotHideThoseBehindThem() {
+        QTemporaryDir dir;
+        const auto path = dir.filePath("journal.sqlite");
+        LocalJournal journal(path);
+        Database db(path);
+        // 600 rows at the start, more than two passes look at, then four ordinary lists.
+        const auto fill = [&](const QString& id, const QString& payload) {
+            return db.exec(QString("WITH RECURSIVE n(x) AS (VALUES(1) UNION ALL SELECT x+1 FROM n "
+                                   "WHERE x<604) INSERT INTO replay_events(session_id,generation,"
+                                   "cursor,event_type,item_id,payload,sent_at) SELECT '%1',1,x,"
+                                   "'tasks.changed','',CASE WHEN x<=600 THEN '%2' ELSE "
+                                   "'{\"tasks\":[]}' END,'' FROM n")
+                               .arg(id, payload));
+        };
+        for (const QString id : {"manifests", "unreadable", "values"})
+            QVERIFY(addSession(journal, id));
+        QVERIFY(fill("manifests", "{\"large_event\":{\"transfer_id\":\"t\"}}"));
+        QVERIFY(fill("unreadable", "{\"large_event\":"));
+        // The same word as a value is an ordinary list.
+        QVERIFY(fill("values", "{\"tasks\":[\"large_event\"]}"));
+        QCOMPARE(sweep(journal), 3 + 3 + 603);
+        QCOMPARE(db.scalar(snapshotRows + " AND session_id='manifests' AND cursor<=600"), 600);
+        QCOMPARE(db.scalar(snapshotRows + " AND session_id='unreadable' AND cursor<=600"), 600);
+        QCOMPARE(db.scalar(snapshotRows + " AND cursor=604"), 3);
+        QCOMPARE(db.scalar(snapshotRows), 1203);
+        QCOMPARE(sweep(journal), 0);
+        // Stopped inside a conversation that is then deleted, the sweep starts the next one
+        // at its first row.
+        QVERIFY(addSession(journal, "next"));
+        QVERIFY(fill("next", "{\"tasks\":[]}"));
+        const auto pass = journal.pruneSupersededTaskSnapshots();
+        QVERIFY(pass && pass->more);
+        QCOMPARE(pass->rows, 0);
+        QVERIFY(db.exec("DELETE FROM sessions WHERE id='manifests'"));
+        QCOMPARE(sweep(journal), 603);
+        QCOMPARE(db.scalar(snapshotRows + " AND session_id='next'"), 1);
     }
 
     void otherGenerationsAndUnlistedRowsStay() {
@@ -571,12 +635,18 @@ class JournalTaskSnapshotTest : public QObject {
         LocalJournal journal(path);
         Database db(path);
         for (const auto& plan : {db.plan(detail::newestTaskSnapshot(), {"a", 1}),
-                                 db.plan(detail::oldestTaskSnapshots(), {"a", 1, 256})}) {
+                                 db.plan(detail::oldestTaskSnapshots(), {"a", 1, 0, 256})}) {
             QVERIFY2(plan.contains("replay_events_item (session_id=? AND generation=? AND "
-                                   "item_id=? AND event_type=?)"),
+                                   "item_id=? AND event_type=?"),
                      qPrintable(plan));
             QVERIFY2(!plan.contains("TEMP B-TREE"), qPrintable(plan));
         }
+        // A pass that goes on in a conversation does not read its first rows again.
+        const auto resumed = db.plan(detail::oldestTaskSnapshots(), {"a", 1, 0, 256});
+        QVERIFY2(resumed.contains("rowid>?"), qPrintable(resumed));
+        const auto fence = db.plan(detail::oldestUnacknowledged(), {"a", 1});
+        QVERIFY2(!fence.contains("SCAN events") && !fence.contains("SCAN client_cursors"),
+                 qPrintable(fence));
     }
 
     void aSlowPassIsFollowedByARest() {

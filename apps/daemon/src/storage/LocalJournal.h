@@ -787,8 +787,13 @@ class LocalJournal final {
     // A reclaim whose checkpoint a reader held back: the file has not shrunk yet.
     bool reclaimCheckpointPending_{false};
     qint64 detailRetentionScanRow_{0};
-    // The last conversation the current task snapshot sweep finished; empty between sweeps.
-    QString taskSnapshotSession_;
+    // Where the current task snapshot sweep has come to; empty between sweeps.
+    struct TaskSnapshotPosition final {
+        QString finished; // the last conversation it is done with
+        QString current;  // one it stopped in, after this row
+        qint64 row{0};
+    };
+    TaskSnapshotPosition taskSnapshotPosition_;
     ImagePreviewWriter imagePreview_;
     bool sizePressureRecent_{false};
     bool sizePressureActive_{false};

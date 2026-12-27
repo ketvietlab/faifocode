@@ -18,8 +18,9 @@ and that pass only runs while no conversation is active, which on a busy machine
 A maintenance pass removes task lists that a newer one replaced from the replay projection.
 
 - **What stays.** The newest list of each conversation, always. Every list at or after the oldest event that
-  a client or the relay has not acknowledged: the raw outbox `events` holds exactly those, and this pass
-  only reads it. Rows of another generation, and those of a fork that is still being copied. A
+  a client or the relay has not acknowledged: those in the raw outbox `events`, and those after the lowest
+  cursor in `client_cursors`, since a client that registers late is behind an outbox already emptied for the
+  others. This pass only reads both. Rows of another generation, and those of a fork that is still being copied. A
   row that is a large-payload manifest, as in ADR 0037: a list over 256 KiB is refused when it is
   journaled, so there should be none, and this pass owns no payloads.
 - **When.** Every 5 seconds while a sweep over the conversations is under way, then once a minute. It also
