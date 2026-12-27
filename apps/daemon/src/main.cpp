@@ -6,6 +6,8 @@
 #include "providers/updates/AgentUpdatePlan.h"
 #include "service/DaemonApplication.h"
 #include "service/DaemonService.h"
+#include "service/EngineLog.h"
+#include "service/SecureTransport.h"
 #include "service/UnixSignals.h"
 #include "service/WindowsShutdown.h"
 
@@ -119,6 +121,11 @@ int main(int argc, char* argv[]) {
         return 0;
     }
 
+    engine_log::install();
+    // Before anything starts, while no work depends on this process (SecureTransport.h).
+    if (!secure_transport::load())
+        secure_transport::recover(argv);
+
     DaemonConfiguration configuration = DaemonService::defaultConfiguration();
     if (parser.isSet(QStringLiteral("socket"))) {
         configuration.socketName = parser.value(QStringLiteral("socket"));
@@ -154,14 +161,14 @@ int main(int argc, char* argv[]) {
 #if defined(Q_OS_UNIX)
     UnixSignals shutdownSignals;
     if (!shutdownSignals.isReady()) {
-        QTextStream(stderr) << "Unable to install FaifoEngine shutdown handlers.\n";
+        qCritical("Unable to install FaifoEngine shutdown handlers.");
         return 1;
     }
 #endif
 #if defined(Q_OS_WIN)
     WindowsShutdown shutdownSignals;
     if (!shutdownSignals.isReady()) {
-        QTextStream(stderr) << "Unable to install FaifoEngine shutdown handlers.\n";
+        qCritical("Unable to install FaifoEngine shutdown handlers.");
         return 1;
     }
     // Provider processes and their helpers must not outlive the daemon, even when it is killed.
@@ -171,7 +178,7 @@ int main(int argc, char* argv[]) {
 #endif
     DaemonService service(std::move(configuration));
     if (!service.start()) {
-        QTextStream(stderr) << "FaifoEngine failed to start: " << service.errorString() << '\n';
+        qCritical("FaifoEngine failed to start: %s", qUtf8Printable(service.errorString()));
         return 1;
     }
     return application.exec();

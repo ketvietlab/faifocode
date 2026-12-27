@@ -177,6 +177,9 @@ set(FAIFOCODE_DAEMON_CORE_SOURCES
     src/cloud/CloudEventProjection.h
     src/agents/WorkReport.cpp
     src/agents/WorkReport.h
+    src/cloud/NetworkWatch.cpp
+    src/cloud/NetworkWatch.h
+    src/cloud/CloudControlReachability.cpp
     src/cloud/RelayWakeups.cpp
     src/cloud/RelayWakeups.h
     src/ipc/LocalIpcServer.cpp
@@ -487,6 +490,10 @@ set(FAIFOCODE_DAEMON_CORE_SOURCES
     src/workspace/WorkspaceExposure.h
     src/service/DaemonService.cpp
     src/service/DaemonService.h
+    src/service/EngineLog.cpp
+    src/service/EngineLog.h
+    src/service/SecureTransport.cpp
+    src/service/SecureTransport.h
     src/service/StoreUpdateIdle.cpp
     src/service/StoreUpdateIdle.h
     src/storage/LocalJournalActivityBackfill.cpp
