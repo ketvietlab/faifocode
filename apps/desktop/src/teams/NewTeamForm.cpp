@@ -389,8 +389,8 @@ QJsonObject NewTeamForm::payload() const {
         result.insert(QStringLiteral("planning_mode"), QStringLiteral("document"));
     else if (teams_->planningSupported())
         result.insert(QStringLiteral("planning_mode"), QStringLiteral("rounds"));
-    if (planning_->isChecked() && teams_->planningSddSupported())
-        result.insert("planning_workflow", planningWorkflow_->currentData().toString());
+    if (planning_->isChecked())
+        teams_->addPlanningWorkflow(result, planningWorkflow_->currentData().toString());
     QJsonObject plan{{QStringLiteral("leader"), agents_.value(leader).json()},
                      {QStringLiteral("developers"), developers}};
     // T-23: two or more reviewers go as "reviewers", all on the reviewer's agent; one stays

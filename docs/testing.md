@@ -1038,6 +1038,15 @@ moves neither a column of the task table nor a choice of its filter, and that th
 directory form of a team already read changes nothing. Run it with
 `faifocode_team_page_tests` after changing `apps/desktop/src/teams`.
 
+For desktop Spec-driven Planning, run `faifocode_new_team_form_tests`,
+`faifocode_team_page_tests`, and `faifocode_team_protocol_tests`. The fake
+daemon exercises legacy and V2 negotiation, Cancel, exact historical reads
+and out-of-order replies. For Planning progress PNGs, set
+`FAIFOCODE_PLANNING_GRABS` to an existing directory and run
+`faifocode_team_page_tests specDrivenProgressUsesOwnerReadAndReflows`.
+It captures V1 and V2 at 380 and 1050 logical pixels for Light, Dark and
+System at every supported zoom step.
+
 ## Minimum verification
 
 For the Pro daemon SDD reader, run `faifocode_team_sdd_artifacts_tests` and

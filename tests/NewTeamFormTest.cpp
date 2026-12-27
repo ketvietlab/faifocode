@@ -212,6 +212,14 @@ class NewTeamFormTest final : public QObject {
         teams_->setPlanningSddSupported(true);
         form.submit({});
         QCOMPARE(sent_.last().value("planning_workflow"), QJsonValue("spec_driven"));
+        QVERIFY(!sent_.last().contains("planning_sdd_version"));
+        teams_->setPlanningSddV2Supported(true);
+        form.submit({});
+        QCOMPARE(sent_.last().value("planning_sdd_version"), QJsonValue(2));
+        workflow->setCurrentIndex(0);
+        form.submit({});
+        QCOMPARE(sent_.last().value("planning_workflow"), QJsonValue("standard"));
+        QVERIFY(!sent_.last().contains("planning_sdd_version"));
         planning->setChecked(false);
         form.submit({});
         QVERIFY(!sent_.last().contains("planning_workflow"));

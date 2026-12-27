@@ -55,6 +55,22 @@ rollout. **New planning** starts with the team's saved choice. Cancel leaves
 that choice intact. The Planning section shows the workflow of the displayed
 round.
 
+When the daemon also advertises `teams.planning_sdd/2`, the existing
+Spec-driven choice opens a Spec Kit round with `planning_sdd_version: 2`.
+The field is omitted for Standard and for older daemons. A saved workflow
+preference selects the workflow, while the daemon fixes the format per round.
+The desktop reads an existing round using its recorded format, including a
+stored V2 round before the daemon advertises creation of new V2 rounds.
+
+**Spec Kit history** on the Team page reads a round by number. Leave the
+revision blank for the latest result of that round or enter a revision for
+the exact historical check. Results include the specified feature, stages,
+diagnostic locations and remedies, and separate approval, dispatch and
+convergence statuses. V1 progress continues to display the archive record.
+The desktop uses the detail response from the daemon and does not open or
+parse specification files. See the
+[V2 request and response fixtures](../specs/001-team-spec-kit/contracts/profile.md#v2-request-and-read-fixtures).
+
 On the registered Planning branch, the authenticated leader declares one
 `change_id` with `team_planning_sdd_declare`. Declaration and
 `team_planning_sdd_check` require the round `number`, the
