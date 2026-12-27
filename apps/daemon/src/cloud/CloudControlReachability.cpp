@@ -5,7 +5,7 @@
 #include <QDateTime>
 #include <QJsonObject>
 #include <QNetworkReply>
-#include <QRegularExpression>
+#include <QSet>
 #include <QSslSocket>
 
 #include <algorithm>
@@ -32,10 +32,36 @@ constexpr qint64 failureLogMilliseconds = 5 * 60 * 1'000;
 
 const QString unanswered = QStringLiteral("The relay did not answer in time.");
 
-// The relay's answers name a failure with a code; anything else stays out of the log.
+// Only names written here reach the log. A relay's answer is not trusted to hold a failure code
+// where one belongs: a token or a device id can look just like one.
 QString loggable(const QString& failure) {
-    static const QRegularExpression code(QStringLiteral("^[a-z][a-z0-9_]{0,63}$"));
-    return code.match(failure).hasMatch() ? failure : QStringLiteral("unnamed_failure");
+    static const QSet<QString> known{
+        // This end's own.
+        QStringLiteral("account_changed"),
+        QStringLiteral("credential_store_unavailable"),
+        QStringLiteral("heartbeat_failed"),
+        QStringLiteral("journal_unavailable"),
+        QStringLiteral("no_answer"),
+        QStringLiteral("no_credential"),
+        QStringLiteral("sealing_failed"),
+        QStringLiteral("transport_failed"),
+        QStringLiteral("worktrees_slow"),
+        // The relay's answers to a heartbeat.
+        QStringLiteral("internal_error"),
+        QStringLiteral("invalid_body"),
+        QStringLiteral("invalid_daemon_access"),
+        QStringLiteral("invalid_heartbeat"),
+        QStringLiteral("invalid_request"),
+        QStringLiteral("invalid_session_metadata"),
+        QStringLiteral("invalid_session_snapshot"),
+        QStringLiteral("invalid_worktree_metadata"),
+        QStringLiteral("rate_limited"),
+        QStringLiteral("relay_unavailable"),
+        QStringLiteral("request_too_large"),
+        QStringLiteral("snapshot_required"),
+        QStringLiteral("unsupported_media_type"),
+    };
+    return known.contains(failure) ? failure : QStringLiteral("unnamed_failure");
 }
 
 } // namespace
@@ -105,6 +131,7 @@ void CloudControlClient::armHeartbeatDeadline() {
 quint64 CloudControlClient::beginHeartbeat() {
     heartbeatInFlight_ = true;
     heartbeatRun_.stage = HeartbeatStage::Credential;
+    heartbeatRun_.presenceOnly = false;
     heartbeatRun_.answers = transportAnswers_;
     heartbeatRun_.startedAt.start();
     armHeartbeatDeadline();
@@ -182,10 +209,12 @@ void CloudControlClient::abandonCredentialRequest() {
 }
 
 // While a snapshot is still being read: the one the relay already has, which usually goes as its
-// digest only, without conversations deleted since.
+// digest only, without conversations deleted since. Before the first one there is none, and the
+// heartbeat names no conversation: the relay keeps those a heartbeat leaves out as they are.
 void CloudControlClient::sendPresence() {
     if (!publishedSnapshot_ || !accountCurrent(publishedSnapshot_->account)) {
-        heartbeatFailed(QStringLiteral("worktrees_slow"));
+        heartbeatRun_.presenceOnly = true;
+        sendHeartbeatBatches({QJsonArray{}}, 0, accountFence());
         return;
     }
     const std::optional<QSet<QString>> live = journal_->sessionIds();

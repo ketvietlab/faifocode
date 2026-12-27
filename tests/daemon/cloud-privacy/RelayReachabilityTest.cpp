@@ -165,6 +165,43 @@ class RelayReachabilityTest final : public QObject {
                                   (QStringList{"session-one", "session-two"}), 5'000);
     }
 
+    // Before, a machine whose first snapshot after a start was slow had nothing to send and
+    // stayed offline until git was done.
+    void slowWorktreesAfterAStartDoNotKeepTheMachineOffline() {
+        Fixture f;
+        const QString devices = QStringLiteral("/v2/devices");
+        QVERIFY(f.remember("session-one"));
+        QVERIFY(QDir(f.directory.path()).mkdir("session-one"));
+        QSemaphore gate;
+        Access::holdWorktreeReads(f.client, gate);
+        const auto open = qScopeGuard([&gate] { gate.release(); });
+        Access::heartbeatDeadline(f.client, 200);
+        const auto restore = captureLog();
+        Access::publishHeartbeat(f.client);
+        QTRY_VERIFY_WITH_TIMEOUT(f.count(route) == 1 && Access::heartbeatIdle(f.client), 3'000);
+        const QJsonObject presence = f.lastHeartbeat();
+        QVERIFY(presence.value("sessions").isArray());
+        QVERIFY(sessionIds(presence).isEmpty());
+        QVERIFY(!presence.contains("unchanged"));
+        QVERIFY(Access::error(f.client).isEmpty());
+        QCOMPARE(logged().size(), 2);
+        QVERIFY2(logged().first().startsWith("relay heartbeat failed: worktrees_slow after "),
+                 qPrintable(logged().first()));
+
+        // It goes on for as long as git takes.
+        QVERIFY(f.publish());
+        QCOMPARE(f.lastHeartbeat().value("unchanged").toString(), digest);
+        // Which conversations the relay refuses is not known: their events and keys wait.
+        QCOMPARE(f.count(devices), 0);
+
+        gate.release();
+        QTRY_COMPARE_WITH_TIMEOUT(sessionIds(f.lastHeartbeat()), QStringList{"session-one"}, 5'000);
+        // Rows the presence left out would have become inactive on the relay.
+        QVERIFY(!presence.value("worktrees").toArray().isEmpty());
+        QCOMPARE(presence.value("worktrees"), f.lastHeartbeat().value("worktrees"));
+        QTRY_VERIFY(f.count(devices) >= 1);
+    }
+
     void aDeletedConversationIsNotReportedAgain() {
         Fixture f;
         QVERIFY(f.remember("session-one"));
@@ -223,6 +260,30 @@ class RelayReachabilityTest final : public QObject {
             QVERIFY(f.publish());
         QCOMPARE(logged().size(), 1);
         QVERIFY2(logged().first().startsWith("relay heartbeat failed: unnamed_failure after "),
+                 qPrintable(logged().first()));
+    }
+
+    // Lower-case letters and digits, as a failure code: only known names may be logged.
+    void aSecretThatLooksLikeAFailureCodeIsNotLogged_data() {
+        QTest::addColumn<QString>("code");
+        QTest::addColumn<QString>("named");
+        QTest::newRow("token") << "sk_live_9f8e7d6c5b4a39281706"
+                               << "unnamed_failure";
+        QTest::newRow("hexadecimal token") << "a3f1" + QString(60, u'0') << "unnamed_failure";
+        QTest::newRow("device") << "device_7f3a9c21b4" << "unnamed_failure";
+        QTest::newRow("known") << "invalid_heartbeat" << "invalid_heartbeat";
+    }
+    void aSecretThatLooksLikeAFailureCodeIsNotLogged() {
+        QFETCH(QString, code);
+        QFETCH(QString, named);
+        Fixture f;
+        f.transport.statusForPath.insert(route, 503);
+        f.transport.responseForPath.insert(
+            route, QJsonDocument(QJsonObject{{"code", code}}).toJson(QJsonDocument::Compact));
+        const auto restore = captureLog();
+        QVERIFY(f.publish());
+        QCOMPARE(logged().size(), 1);
+        QVERIFY2(logged().first().startsWith("relay heartbeat failed: " + named + " after "),
                  qPrintable(logged().first()));
     }
 

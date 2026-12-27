@@ -213,9 +213,12 @@ void CloudControlClient::sendHeartbeatBatches(const QList<QJsonArray>& batches,
     }
     if (index >= batches.size()) {
         heartbeatAccepted();
+        lastError_.clear();
+        // Which conversations the relay refuses is not known yet, so events and keys wait.
+        if (heartbeatRun_.presenceOnly)
+            return;
         if (catalog)
             publishedSnapshot_ = PublishedSnapshot{requestAccount, batches, *catalog};
-        lastError_.clear();
         refusedSessions_ = refusalsThisHeartbeat_;
         // The relay answers again: uploads that only failed to reach it need not wait.
         eventUploadBackoff_.removeIf([](const QHash<QString, EventUploadBackoff>::iterator entry) {

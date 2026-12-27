@@ -33,6 +33,12 @@ class WakeWatch final {
     // with it.
     static unsigned long __stdcall powerEvent(void* context, unsigned long type, void* setting);
     [[nodiscard]] void* context() const;
+#elif defined(Q_OS_MACOS)
+    // The routine IOKit calls on the watch's queue, the context registered with it, and the
+    // Mach port IOKit sends to: a message on it takes the way of a real notification.
+    static void powerEvent(void* context, unsigned int service, unsigned int type, void* argument);
+    [[nodiscard]] void* context() const;
+    [[nodiscard]] unsigned int notificationPort() const;
 #endif
 
   private:

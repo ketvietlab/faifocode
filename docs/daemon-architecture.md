@@ -569,7 +569,7 @@ every 15 s. What the daemon does about each way of losing the relay
 | The relay ends the socket soon after opening it | The wait before the next attempt doubles up to 8 s, not to the 60 s maximum: the relay is there |
 | The relay cannot be reached, refuses the handshake or closes with 4003 (revoked) | The wait doubles from 1 s up to 60 s. Every wait is 50 to 150% of these values, at random |
 | A heartbeat or its credential request gets no answer | Given up after 10 s and sent again at once; 20 s and then 30 s for the next ones, for a slow link. If nothing else answered either, the pooled connections are dropped first |
-| Git takes long to read a worktree | After the same 10 s the last published snapshot is sent, normally as its digest and without conversations deleted since; the new one follows when it is ready. Before the first snapshot after a start there is nothing to send |
+| Git takes long to read a worktree | After the same 10 s the last published snapshot is sent, normally as its digest and without conversations deleted since; the new one follows when it is ready. Before the first snapshot after a start the heartbeat lists the worktrees and no conversation, which leaves the conversations the service has as they are; events and keys wait for the snapshot |
 | The machine wakes, or macOS reports another primary network (`NetworkWatch`) | After 300 ms the remaining wait is dropped, an open socket must answer a ping within 5 s, a pending handshake is replaced, and a heartbeat and a command poll go out now. That heartbeat gets 4 s, and up to three quick repeats |
 
 On systems other than macOS only the ping notices another network. A socket counts as healthy
@@ -599,7 +599,9 @@ library writes to standard error by itself have none. About the relay the log ho
 - After three failed attempts in a row one line every five minutes, with the number left out.
   `relay socket stays open` ends such a series.
 - `relay heartbeat failed: CODE ...` for the first failure and then every five minutes, and
-  `relay heartbeat accepted again after N failed`.
+  `relay heartbeat accepted again after N failed`. A code outside the fixed list in
+  `CloudControlReachability.cpp` is logged as `unnamed_failure`: a token or an id can look
+  like a code.
 - `checking the relay connection now: ...` after a wake or a network change.
 
 None of them holds a token, key, SDP, address, URL, device id or anything a conversation says.

@@ -62,7 +62,7 @@ void post(std::uintptr_t key, const Listener& listener) {
     QMetaObject::invokeMethod(listener.receiver, [key] { run(key); }, Qt::QueuedConnection);
 }
 
-#ifdef Q_OS_WIN
+#if defined(Q_OS_MACOS) || defined(Q_OS_WIN)
 void notify(std::uintptr_t key) {
     const std::lock_guard lock(listeners().mutex);
     const auto found = listeners().open.find(key);
@@ -80,7 +80,7 @@ void notify(std::uintptr_t key) {
 // system to give up on this process's answer.
 struct WakeWatch::System {
     explicit System(std::uintptr_t watchKey) : key(watchKey) {
-        connection = IORegisterForSystemPower(this, &port, &System::powerEvent, &notifier);
+        connection = IORegisterForSystemPower(this, &port, &WakeWatch::powerEvent, &notifier);
         if (connection != 0 && port != nullptr) {
             queue = dispatch_queue_create("com.ketsuite.faifoengine.wake", DISPATCH_QUEUE_SERIAL);
             IONotificationPortSetDispatchQueue(port, queue);
@@ -102,21 +102,6 @@ struct WakeWatch::System {
             IONotificationPortDestroy(port);
     }
 
-    static void powerEvent(void* refcon, io_service_t, uint32_t messageType, void* argument) {
-        const auto* system = static_cast<const System*>(refcon);
-        if (messageType == kIOMessageSystemHasPoweredOn) {
-            const std::lock_guard lock(listeners().mutex);
-            const auto found = listeners().open.find(system->key);
-            if (found != listeners().open.end())
-                post(system->key, found->second);
-            return;
-        }
-        // Sleep is never held up.
-        if (messageType == kIOMessageCanSystemSleep || messageType == kIOMessageSystemWillSleep)
-            IOAllowPowerChange(system->connection,
-                               static_cast<long>(reinterpret_cast<std::intptr_t>(argument)));
-    }
-
     [[nodiscard]] bool subscribed() const { return connection != 0; }
 
     std::uintptr_t key{0};
@@ -125,6 +110,24 @@ struct WakeWatch::System {
     io_object_t notifier{0};
     dispatch_queue_t queue{nullptr};
 };
+
+void WakeWatch::powerEvent(void* context, unsigned int, unsigned int type, void* argument) {
+    const auto* system = static_cast<const System*>(context);
+    if (type == kIOMessageSystemHasPoweredOn) {
+        notify(system->key);
+        return;
+    }
+    // Sleep is never held up.
+    if (type == kIOMessageCanSystemSleep || type == kIOMessageSystemWillSleep)
+        IOAllowPowerChange(system->connection,
+                           static_cast<long>(reinterpret_cast<std::intptr_t>(argument)));
+}
+
+void* WakeWatch::context() const { return system_.get(); }
+
+unsigned int WakeWatch::notificationPort() const {
+    return system_->port != nullptr ? IONotificationPortGetMachPort(system_->port) : 0;
+}
 
 #elif defined(Q_OS_WIN)
 

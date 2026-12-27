@@ -423,6 +423,8 @@ class CloudControlClient final : public QObject {
         QElapsedTimer startedAt;
         quint64 answers{0}; // transportAnswers_ when it began
         QPointer<QNetworkReply> reply;
+        // It names no conversation, so accepting it says nothing about them.
+        bool presenceOnly{false};
         // The heartbeat thread is reading worktrees, for this attempt or an earlier one.
         bool reading{false};
         int overdue{0};
