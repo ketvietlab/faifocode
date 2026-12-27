@@ -40,6 +40,22 @@ def pe(version):
     return b"MZ" + bytes(62) + struct.pack("<IIII", 0xFEEF04BD, 0x10000, major << 16 | minor, build << 16 | revision)
 
 
+def mach_o(uuid):
+    """A 64-bit Mach-O file that carries only its LC_UUID."""
+    header = b"\xcf\xfa\xed\xfe" + struct.pack("<iiIIIII", 0x0100000C, 0, 6, 1, 24, 0, 0)
+    return header + struct.pack("<II", 0x1B, 24) + uuid
+
+
+def universal(*slices):
+    offsets = [4096 * (index + 1) for index in range(len(slices))]
+    content = b"\xca\xfe\xba\xbe" + struct.pack(">I", len(slices))
+    for offset, part in zip(offsets, slices):
+        content += struct.pack(">iiIII", 0x0100000C, 0, offset, len(part), 12)
+    for offset, part in zip(offsets, slices):
+        content += bytes(offset - len(content)) + part
+    return content
+
+
 class ComponentSbomTest(unittest.TestCase):
     def setUp(self):
         directory = tempfile.TemporaryDirectory()
@@ -96,6 +112,18 @@ class ComponentSbomTest(unittest.TestCase):
         self.write(self.stage / "lib/libQt6Core.so.6.1.2", elf(b"another"))
         self.assertEqual(self.collect(), ["lib/libQt6Core.so.6.1.2"])
         self.assertTrue(self.problems())
+
+    def test_a_thinned_copy_of_a_universal_library_is_known(self):
+        arm, intel = mach_o(b"a" * 16), mach_o(b"x" * 16)
+        self.write(self.sdk / "lib/libqcocoa.dylib", universal(arm, intel))
+        self.write(self.stage / "lib/libqcocoa.dylib", arm)
+        self.assertEqual(self.collect(), [])
+        self.assertEqual(self.problems(), [])
+
+    def test_another_build_under_a_universal_library_name_fails(self):
+        self.write(self.sdk / "lib/libqcocoa.dylib", universal(mach_o(b"a" * 16), mach_o(b"x" * 16)))
+        self.write(self.stage / "lib/libqcocoa.dylib", mach_o(b"o" * 16))
+        self.assertEqual(self.collect(), ["lib/libqcocoa.dylib"])
 
     def test_file_added_or_replaced_after_the_sbom_fails(self):
         self.collect()

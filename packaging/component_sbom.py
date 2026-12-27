@@ -160,7 +160,8 @@ class Origins:
         candidates = self.files.get(path.name, [])
         wanted = identity(path) if candidates else None
         for source, component, version, keg in candidates:
-            if identity(source) != wanted:
+            # A universal source thinned at install keeps one of its slices' UUIDs.
+            if not set(wanted.split("+")) <= set(identity(source).split("+")):
                 continue
             named = by_name(self.manifest, path.name)
             if named and named != component:
