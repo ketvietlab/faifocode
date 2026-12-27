@@ -461,6 +461,11 @@ void ExplorerPanelTest::bellAnswersTheKeyboardAndKeepsFocus() {
 }
 
 void ExplorerPanelTest::bellFitsTheNarrowestSidebar() {
+    // A drag saves the width: into a folder of this test's, never the machine's own settings.
+    QTemporaryDir settings;
+    QVERIFY(settings.isValid());
+    QSettings::setDefaultFormat(QSettings::IniFormat);
+    QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, settings.path());
     const auto reset = qScopeGuard([] {
         faifocode::TitleBand::setWindowButtonsRight(0);
         faifo::Appearance::instance().setZoom(1.0);
