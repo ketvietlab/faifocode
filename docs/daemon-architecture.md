@@ -310,6 +310,13 @@ gets `snapshot_changed`. A competing SQLite writer aborts maintenance without
 waiting; the normal busy timeout is restored. Free-page reclamation follows as
 before. See [ADR 0037](decisions/0037-bounded-usage-retention.md).
 
+Each `tasks.changed` replaces the one before it. Every 5 seconds during a sweep, otherwise
+once a minute, and also while turns run, a separate pass removes at most 32 of them or 1 MiB
+from the replay projection: those that a newer one replaced and every client acknowledged.
+After a pass of more than 50 ms the next one waits a minute.
+The newest of each conversation stays, and the projection revision does not change. See
+[the decision](decisions/2026-12-27-replaced-task-lists.md).
+
 The same projection exposes `session.transcript_page`. The journal assigns a durable
 provider-neutral `turn_sequence`, returns the newest three turns by default, and pages backward by
 turn boundary without parsing the full journal. Pages are filled newest-first under the replay
