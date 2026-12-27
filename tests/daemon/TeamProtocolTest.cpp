@@ -999,9 +999,16 @@ class TeamProtocolTest final : public QObject {
             QCOMPARE(retained.tasks.size(), 2);
             QCOMPARE(retained.task("T-2")->title, QString("Changed by hand"));
             QCOMPARE(retained.planSdd.value("task_links"), result.planSdd.value("task_links"));
+            QVERIFY(retained.planSdd.value("convergence_revision").toInteger() >
+                    result.planSdd.value("convergence_revision").toInteger());
             const auto updates = command(fixture, "team.updates.list", {{"team_id", id}});
             QVERIFY(text(updates).contains("sdd_handoff_drift"));
             QVERIFY(text(updates).contains("owner reconciliation"));
+            if (!largeBriefing) {
+                const auto tree = git({"status", "--porcelain", "--untracked-files=no"});
+                verifyConvergence(fixture, result, retained.revision, checkoutBase);
+                QCOMPARE(git({"status", "--porcelain", "--untracked-files=no"}), tree);
+            }
         }
     }
 
@@ -1051,7 +1058,7 @@ class TeamProtocolTest final : public QObject {
         QCOMPARE(convergence().value("evidence").toArray().size(), 2);
         QVERIFY(!teams::refreshSddConvergence(team));
         const auto verified = convergence();
-        const QJsonObject detail{{"team_id", team.id},
+        const QJsonObject detail{{"team_id", QString::number(team.id)},
                                  {"number", team.planNumber},
                                  {"expected_revision", team.planSdd.value("revision")},
                                  {"planning_sdd_version", 2}};
@@ -1070,13 +1077,14 @@ class TeamProtocolTest final : public QObject {
         QCOMPARE(read().value("convergence"), QJsonValue(verified));
         QVERIFY(!read().contains("convergence_manifest"));
         QVERIFY(!read().contains("task_links"));
-        const auto summary = command(fixture, "team.get", {{"team_id", team.id}})
+        const auto summary = command(fixture, "team.get", {{"team_id", QString::number(team.id)}})
                                  .value("team")
                                  .toObject()
                                  .value("plan_sdd")
                                  .toObject();
         QVERIFY(!summary.contains("convergence"));
         QVERIFY(!summary.contains("handoff"));
+        QVERIFY(summary.value("convergence_revision").toInteger() > 0);
         const auto recovered = teams::teamFromJson(fixture.journal->teamDocuments().first());
         QCOMPARE(recovered.tasks.size(), 2);
         QCOMPARE(recovered.nextTask, team.nextTask);
@@ -1091,12 +1099,39 @@ class TeamProtocolTest final : public QObject {
         QCOMPARE(convergence().value("state"), QJsonValue("gaps"));
 
         last->history.last() = receipt;
-        last->criteria.first().met = false;
+        team.task("T-1")->criteria.first().met = false;
         QVERIFY(teams::refreshSddConvergence(team));
         QCOMPARE(convergence().value("state"), QJsonValue("gaps"));
-        const auto gap = convergence().value("gaps").toArray().first().toObject();
-        QCOMPARE(gap.value("reason"), QJsonValue("criteria_unmet"));
-        QVERIFY(!gap.value("source_ids").toArray().isEmpty());
+        const auto gaps = convergence().value("gaps").toArray();
+        const auto logic = std::find_if(gaps.begin(), gaps.end(), [](const QJsonValue& gap) {
+            return gap.toObject().value("deliverable") == "logic";
+        });
+        QVERIFY(logic != gaps.end());
+        QCOMPARE(logic->toObject().value("reason"), QJsonValue("criteria_unmet"));
+        QCOMPARE(logic->toObject().value("source_ids"),
+                 QJsonValue(QJsonArray{"FR-001/AS-001", "T001"}));
+
+        team = recovered;
+        auto manifest = team.planSdd.value("convergence_manifest").toObject();
+        auto links = team.planSdd.value("task_links").toObject();
+        manifest.remove("board");
+        links.remove("board");
+        team.planSdd.insert("convergence_manifest", manifest);
+        team.planSdd.insert("task_links", links);
+        persist(recovered.revision);
+        const auto partial = read().value("convergence").toObject();
+        QCOMPARE(partial.value("state"), QJsonValue("gaps"));
+        QCOMPARE(partial.value("gaps").toArray().first().toObject().value("deliverable"),
+                 QJsonValue("board"));
+
+        const auto afterPartial = teams::teamFromJson(fixture.journal->teamDocuments().first());
+        team.planSdd.insert("convergence_manifest", QJsonObject{});
+        team.planSdd.insert("task_links", QJsonObject{});
+        team.planSdd.insert("convergence", verified);
+        persist(afterPartial.revision);
+        const auto empty = read().value("convergence").toObject();
+        QCOMPARE(empty.value("state"), QJsonValue("gaps"));
+        QCOMPARE(empty.value("gaps").toArray().size(), 2);
     }
 
     static void writeSpecKitFilter(const QString& repo, const QString& root, bool overLimit,
@@ -1136,7 +1171,7 @@ Test independently with a board containing mixed states.
   Covers: FR-001/AS-001
   Accept: Keep the input order.
 - [ ] T002 [US1] Test the ordering.
-  Covers: FR-001/AS-001
+  Covers: FR-001/AS-001, FR-002/AS-002
   Accept: Check the mixed-state fixture.
   Verify: Run logic tests.
 

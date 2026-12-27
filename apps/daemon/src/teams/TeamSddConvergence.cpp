@@ -91,6 +91,29 @@ QString evidenceGap(const Task& task, const QJsonObject& proof) {
     return {};
 }
 
+QJsonArray unmetSources(const Task& task, const QJsonObject& link) {
+    const auto items = link.value("items").toObject();
+    const auto steps = link.value("steps").toArray();
+    QSet<QString> missing;
+    for (qsizetype index = 0; index < task.criteria.size(); ++index) {
+        const auto& criterion = task.criteria.at(index);
+        if (criterion.met || criterion.step < 0 || criterion.step >= steps.size())
+            continue;
+        for (const auto& value : steps.at(criterion.step).toObject().value("criteria").toArray()) {
+            const auto mapping = value.toObject();
+            if (mapping.value("criterion").toInteger(-1) != index)
+                continue;
+            const auto item = mapping.value("item").toString();
+            missing.insert(item);
+            for (const auto& pair : items.value(item).toArray())
+                missing.insert(pair.toString());
+        }
+    }
+    auto ids = missing.values();
+    ids.sort();
+    return QJsonArray::fromStringList(ids);
+}
+
 bool mappedTask(const Team& team, const QJsonObject& round, const Task& task,
                 const QJsonObject& link) {
     const auto scope = taskScope(team, task);
@@ -102,10 +125,17 @@ bool mappedTask(const Team& team, const QJsonObject& round, const Task& task,
 bool refreshRound(const Team& team, QJsonObject& round) {
     if (planning::sddVersion(round) != 2 || round.value("state") != "approved")
         return false;
+    const auto expected = round.value("expected_deliverables");
     const auto manifest = round.value("convergence_manifest").toObject();
     const auto links = round.value("task_links").toObject();
-    if (manifest.isEmpty() && links.isEmpty())
-        return false;
+    if (expected.isUndefined() && manifest.isEmpty() && links.isEmpty() &&
+        !round.contains("handoff") && !round.contains("convergence"))
+        return false; // Approved, but handoff has not started.
+    const auto expectedIds = expected.toArray();
+    QSet<QString> deliverables;
+    for (const auto& id : expectedIds)
+        if (!id.toString().isEmpty())
+            deliverables.insert(id.toString());
 
     QJsonArray gaps;
     QJsonArray waiting;
@@ -117,10 +147,27 @@ bool refreshRound(const Team& team, QJsonObject& round) {
                                 {"reason", reason},
                                 {"source_ids", source.value("source_ids").toArray()}});
     };
+    if (deliverables.isEmpty() || deliverables.size() != expectedIds.size())
+        gap({}, QStringLiteral("manifest_incomplete"), {});
+    for (const auto& value : expectedIds) {
+        const auto id = value.toString();
+        if (!id.isEmpty() && !manifest.contains(id))
+            gap(id, QStringLiteral("manifest_incomplete"),
+                sddSourceManifest(links.value(id).toObject()));
+    }
     for (auto it = manifest.begin(); it != manifest.end(); ++it) {
         const auto id = it.key();
         const auto source = it.value().toObject();
         const auto link = links.value(id).toObject();
+        if (!deliverables.contains(id) || source.value("source_ids").toArray().isEmpty() ||
+            source.value("digest").toString().isEmpty()) {
+            gap(id, QStringLiteral("manifest_incomplete"), source);
+            continue;
+        }
+        if (link.isEmpty() && links.contains(id)) {
+            gap(id, QStringLiteral("mapping_changed"), source);
+            continue;
+        }
         if (link.isEmpty()) {
             waiting.append(QJsonObject{{"deliverable", id},
                                        {"reason", "dispatch_pending"},
@@ -129,7 +176,7 @@ bool refreshRound(const Team& team, QJsonObject& round) {
         }
         const auto* task = team.task(link.value("task").toString());
         if (!task || seen.contains(task->id) || link.value("deliverable") != id ||
-            source.value("digest") != sourceDigest(link) || !mappedTask(team, round, *task, link)) {
+            source != sddSourceManifest(link) || !mappedTask(team, round, *task, link)) {
             gap(id, QStringLiteral("mapping_changed"), source);
             continue;
         }
@@ -140,7 +187,9 @@ bool refreshRound(const Team& team, QJsonObject& round) {
             task->state == state::done ? mergeEvidence(team, round, *task) : QJsonObject{};
         const auto problem = evidenceGap(*task, proof);
         if (!problem.isEmpty()) {
-            gap(id, problem, source);
+            const auto missing =
+                problem == "criteria_unmet" ? unmetSources(*task, link) : QJsonArray{};
+            gap(id, problem, missing.isEmpty() ? source : QJsonObject{{"source_ids", missing}});
         } else if (task->state == state::done) {
             auto reference = proof;
             reference.insert("deliverable", id);
@@ -162,7 +211,7 @@ bool refreshRound(const Team& team, QJsonObject& round) {
                                {"planning_merge", round.value("merge_commit")}};
     auto handoff = identity;
     handoff.insert("tasks", dispatched);
-    handoff.insert("state", !manifest.isEmpty() && dispatched.size() == manifest.size()
+    handoff.insert("state", !deliverables.isEmpty() && dispatched.size() == deliverables.size()
                                 ? "dispatched"
                                 : "pending");
     auto convergence = identity;
@@ -179,6 +228,7 @@ bool refreshRound(const Team& team, QJsonObject& round) {
         return false;
     round.insert("convergence", convergence);
     round.insert("handoff", handoff);
+    round.insert("convergence_revision", round.value("convergence_revision").toInteger() + 1);
     return true;
 }
 

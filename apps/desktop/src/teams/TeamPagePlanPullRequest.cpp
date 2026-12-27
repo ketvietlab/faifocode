@@ -106,7 +106,8 @@ QString convergenceReason(const QJsonValue& reason) {
         return Tr::tr("Some acceptance criteria are still unmet.");
     if (reason == "merge_unverified" || reason == "merge_evidence_missing")
         return Tr::tr("Check the task's accepted head and merge evidence.");
-    if (reason == "mapping_changed" || reason == "unexpected_mapping")
+    if (reason == "mapping_changed" || reason == "unexpected_mapping" ||
+        reason == "manifest_incomplete")
         return Tr::tr("Reconcile the task with the approved Planning documents.");
     return Tr::tr("Review this delivery evidence with the Team owner.");
 }

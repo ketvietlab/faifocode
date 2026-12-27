@@ -171,7 +171,8 @@ checks the approved group mapping, all recorded criteria, sealed acceptance and
 the daemon's verified merge receipt for each delivered task. Multiple groups
 that cover the same scenario must all supply evidence. Dispatch and convergence
 are projected only in owner Planning detail, with the approval revision and
-merge commit. Delivery gaps identify the source IDs and the remediation the
+merge commit. The summary carries a convergence revision so a Team page can
+refresh owner detail when evidence changes. Delivery gaps identify the source IDs and the remediation the
 owner should consider. A new Planning round keeps earlier approvals and evidence
 available in history. Reconciliation adds no tasks, commits or archive PRs.
 
