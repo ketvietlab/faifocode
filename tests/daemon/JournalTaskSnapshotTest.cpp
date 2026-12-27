@@ -1,6 +1,7 @@
 #include "providers/CodexAdapter.h"
 #include "runtime/SessionHost.h"
 #include "service/DaemonService.h"
+#include "storage/JournalCheckpoint.h"
 #include "storage/JournalSpace.h"
 #include "storage/LocalJournal.h"
 
@@ -745,11 +746,17 @@ class JournalTaskSnapshotTest : public QObject {
         // For comparison, what recording events costs on the same disk.
         QList<double> writes;
         const QJsonObject text{{"text", QString(28000, 'x')}};
-        for (int i = 0; i < 200; ++i) {
+        const auto write = [&](QList<double>& times) {
             QElapsedTimer timer;
             timer.start();
-            QVERIFY(journal.appendEvent("s000", 1, "user.message", text) > 0);
-            writes.append(timer.nsecsElapsed() / 1e6);
+            const bool written = journal.appendEvent("s000", 1, "user.message", text) > 0;
+            times.append(timer.nsecsElapsed() / 1e6);
+            return written;
+        };
+        // Over about as long as the passes take, so both meet the same other work on the disk.
+        for (int i = 0; i < 1000; ++i) {
+            QVERIFY(write(writes));
+            QTest::qSleep(10);
         }
         QVERIFY(db.exec("DELETE FROM events"));
         QVERIFY(db.exec("PRAGMA wal_checkpoint(TRUNCATE)"));
@@ -757,18 +764,35 @@ class JournalTaskSnapshotTest : public QObject {
         const auto totalBefore = total();
         const int budget =
             qEnvironmentVariableIntValue("FAIFOCODE_MEASURE_TASK_SNAPSHOT_PASS_ROWS");
-        QList<double> passes;
+        // Events are recorded all the while the log is copied back, and once after it, when a
+        // write may have to copy what the others added.
+        QList<double> passes, copies, beside, behind;
+        JournalCheckpoint checkpoint(journal, path);
         for (bool more = true; more;) {
+            std::optional<LocalJournal::TaskSnapshotPass> pass;
             QElapsedTimer timer;
             timer.start();
-            const auto pass = journal.pruneSupersededTaskSnapshots(
-                budget > 0 ? budget : LocalJournal::taskSnapshotPassRows);
+            checkpoint.after([&] {
+                pass = journal.pruneSupersededTaskSnapshots(
+                    budget > 0 ? budget : LocalJournal::taskSnapshotPassRows);
+                return pass && pass->rows > 0;
+            });
             passes.append(timer.nsecsElapsed() / 1e6);
             QVERIFY(pass);
             more = pass->more;
+            if (!checkpoint.running())
+                continue;
+            timer.start();
+            while (checkpoint.running()) {
+                QVERIFY(write(beside));
+                QCoreApplication::processEvents();
+            }
+            copies.append(timer.nsecsElapsed() / 1e6);
+            QVERIFY(write(behind));
         }
         QCOMPARE(db.scalar(snapshotRows), conversations);
-        QCOMPARE(db.scalar("SELECT count(*) FROM replay_events") - conversations, others + 200);
+        QCOMPARE(db.scalar("SELECT count(*) FROM replay_events") - conversations,
+                 others + writes.size() + beside.size() + behind.size());
         const auto liveAfter = live();
         while (journal.reclaimFreePages(4096).value_or(0) > 0) {
         }
@@ -790,7 +814,10 @@ class JournalTaskSnapshotTest : public QObject {
               "file %.0f -> %.0f MB",
               rows, others, liveBefore, liveAfter, totalBefore, total());
         qInfo("task snapshot passes: %s; nothing to do %.1f ms", qPrintable(times(passes)), idle);
+        qInfo("task snapshots, copies of the log: %s", qPrintable(times(copies)));
         qInfo("task snapshots, event writes before them: %s", qPrintable(times(writes)));
+        qInfo("task snapshots, event writes during a copy: %s", qPrintable(times(beside)));
+        qInfo("task snapshots, first event write after one: %s", qPrintable(times(behind)));
     }
 };
 

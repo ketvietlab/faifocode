@@ -66,6 +66,37 @@ std::optional<QJsonObject> LocalJournal::diskUsage() const {
     return result;
 }
 
+bool LocalJournal::suspendCheckpoints() {
+    if (suspendedCheckpointPages_)
+        return true;
+    QSqlQuery query(database_);
+    if (!query.exec(QStringLiteral("PRAGMA wal_autocheckpoint")) || !query.next()) {
+        setError(query.lastError().text());
+        return false;
+    }
+    const int pages = query.value(0).toInt();
+    query.finish();
+    if (!query.exec(QStringLiteral("PRAGMA wal_autocheckpoint=0"))) {
+        setError(query.lastError().text());
+        return false;
+    }
+    suspendedCheckpointPages_ = pages;
+    return true;
+}
+
+bool LocalJournal::resumeCheckpoints() {
+    if (!suspendedCheckpointPages_)
+        return true;
+    QSqlQuery query(database_);
+    if (!query.exec(
+            QStringLiteral("PRAGMA wal_autocheckpoint=%1").arg(*suspendedCheckpointPages_))) {
+        setError(query.lastError().text());
+        return false;
+    }
+    suspendedCheckpointPages_.reset();
+    return true;
+}
+
 bool LocalJournal::checkpointReclaimedPages() {
     // The smaller size is committed to the write-ahead log; the file shrinks when a checkpoint
     // copies all of it back. A passive checkpoint never waits: when a reader holds frames back it

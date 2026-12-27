@@ -19,6 +19,7 @@
 #include "runner/remote/RemoteJobsService.h"
 #include "runtime/SessionHost.h"
 #include "service/StoreUpdateIdle.h"
+#include "storage/JournalCheckpoint.h"
 #include "storage/JournalSpace.h"
 #include "storage/LocalJournal.h"
 #include "storage/McpMediaStore.h"
@@ -152,6 +153,8 @@ DaemonService::~DaemonService() {
     cursor_.reset();
     claude_.reset();
     adapter_.reset();
+    // Its thread and connection end first: the next start needs the journal to itself.
+    checkpoint_.reset();
     journal_.reset();
 }
 
@@ -209,6 +212,7 @@ bool DaemonService::start() {
         error_ = journal_->errorString();
         return false;
     }
+    checkpoint_ = std::make_unique<JournalCheckpoint>(*journal_, configuration_.statePath);
 #if defined(Q_OS_UNIX)
     if (!QFile::setPermissions(configuration_.statePath, ownerFile)) {
         error_ = QStringLiteral("Unable to protect the FaifoEngine journal.");
@@ -396,15 +400,18 @@ void DaemonService::reclaimJournalSpace() {
 }
 
 void DaemonService::pruneTaskSnapshots() {
-    if (!journal_)
+    if (!checkpoint_ || checkpoint_->running())
         return;
-    QElapsedTimer elapsed;
-    elapsed.start();
-    const auto pass = journal_->pruneSupersededTaskSnapshots();
-    if (!pass)
-        qWarning("journal: task snapshot maintenance failed: %s",
-                 qPrintable(journal_->errorString()));
-    taskSnapshotTimer_->setInterval(taskSnapshotDelayMs(pass && pass->more, elapsed.elapsed()));
+    checkpoint_->after([this] {
+        QElapsedTimer elapsed;
+        elapsed.start();
+        const auto pass = journal_->pruneSupersededTaskSnapshots();
+        if (!pass)
+            qWarning("journal: task snapshot maintenance failed: %s",
+                     qPrintable(journal_->errorString()));
+        taskSnapshotTimer_->setInterval(taskSnapshotDelayMs(pass && pass->more, elapsed.elapsed()));
+        return pass && pass->rows > 0;
+    });
 }
 
 QString DaemonService::errorString() const { return error_; }

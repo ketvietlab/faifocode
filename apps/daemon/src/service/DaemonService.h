@@ -25,6 +25,7 @@ class CloudControlClient;
 class LocalIpcServer;
 class StoreUpdateIdle;
 class LocalJournal;
+class JournalCheckpoint;
 class ClaudeCredentials;
 class SessionHost;
 namespace runner::remote {
@@ -58,9 +59,9 @@ class DaemonService final : public QObject {
     [[nodiscard]] static DaemonConfiguration defaultConfiguration();
 
     // Replaced task snapshots go in small passes that also run during turns: close together
-    // while a sweep is under way, far apart once it has ended. Now and then a pass also pays
-    // for SQLite's checkpoint, which takes long on a slow disk whatever the size of the pass:
-    // after one like that the daemon gets the longer rest too.
+    // while a sweep is under way, far apart once it has ended. Copying what a pass wrote back
+    // into the file is left to checkpoint_, and no pass runs until that has ended. A pass that
+    // was slow for another reason is followed by the longer rest too.
     static constexpr int taskSnapshotSweepMs = 5'000;
     static constexpr int taskSnapshotRestMs = 60'000;
     static constexpr qint64 taskSnapshotSlowPassMs = 50;
@@ -68,6 +69,8 @@ class DaemonService final : public QObject {
         return more && elapsedMs <= taskSnapshotSlowPassMs ? taskSnapshotSweepMs
                                                            : taskSnapshotRestMs;
     }
+    // Null until the engine has started.
+    [[nodiscard]] JournalCheckpoint* checkpointForTest() const { return checkpoint_.get(); }
 
   private:
     // Free pages go back to the disk in batches while no turn runs (#128).
@@ -83,6 +86,8 @@ class DaemonService final : public QObject {
     QString error_;
     std::unique_ptr<QLockFile> journalLock_;
     std::unique_ptr<LocalJournal> journal_;
+    // After journal_, whose log it copies back; destroyed before it.
+    std::unique_ptr<JournalCheckpoint> checkpoint_;
     std::unique_ptr<CodexAdapter> adapter_;
     std::unique_ptr<ClaudeCredentials> claudeCredentials_;
     std::unique_ptr<ClaudeAdapter> claude_;

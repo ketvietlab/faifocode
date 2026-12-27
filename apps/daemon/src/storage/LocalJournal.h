@@ -466,6 +466,10 @@ class LocalJournal final {
     std::optional<TaskSnapshotPass>
     pruneSupersededTaskSnapshots(int maximumRows = taskSnapshotPassRows,
                                  qint64 maximumBytes = taskSnapshotPassBytes);
+    // SQLite copies the log back into the file inside the commit that fills it. JournalCheckpoint
+    // turns that off on this connection for one copy of its own. Resuming twice is harmless.
+    bool suspendCheckpoints();
+    bool resumeCheckpoints();
     // Stores a bounded preview of an image the detail pass compacts and returns its media
     // reference, or an empty object to keep the caption only (#128). Unset means caption only.
     using ImagePreviewWriter =
@@ -786,6 +790,7 @@ class LocalJournal final {
     int remoteCommandsSincePrune_{0};
     // A reclaim whose checkpoint a reader held back: the file has not shrunk yet.
     bool reclaimCheckpointPending_{false};
+    std::optional<int> suspendedCheckpointPages_;
     qint64 detailRetentionScanRow_{0};
     // Where the current task snapshot sweep has come to; empty between sweeps.
     struct TaskSnapshotPosition final {
