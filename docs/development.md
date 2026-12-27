@@ -144,6 +144,10 @@ The Visual Studio installer must be recent enough for the Qt build (MSVC 14.4x);
 an old Build Tools install is brought up to date with
 `vs_BuildTools.exe update --quiet --wait --installPath <path>`.
 
+Do not move the tools folder by copying it: the Python installer registers its location and CMake
+finds Python through that registration, so a build keeps using the old copy. Uninstall that Python
+with its installer (`/uninstall /quiet`), then run `install-toolchain.ps1 -Root <new folder>`.
+
 `tools/windows/vsenv.cmd <command>` runs a command with `vcvars64`, CMake,
 Ninja, `QT_ROOT` and `OPENSSL_ROOT_DIR` set from `FAIFOCODE_TOOLS_ROOT` (default
 `C:\dev\faifocode-runtime`); run it without arguments to print the resolved tools. A
