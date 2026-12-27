@@ -672,7 +672,7 @@ class SidebarRepositoryOrderTest final : public QObject {
         };
         QTRY_VERIFY(developerRow() &&
                     developerRow()->status() == faifo::ConversationStatus::Working);
-        auto* spinner = folderOfTeam()->findChild<QWidget*>("productTeamSpinner");
+        auto* spinner = folderOfTeam()->findChild<QWidget*>("productTeamStatus");
         QVERIFY(spinner && spinner->isHidden());
 
         team.insert("planning_round", QJsonObject{{"state", "merging"}});

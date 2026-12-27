@@ -5,6 +5,7 @@
 // an agent started start at the text of their label, a level under their owner's title.
 #include "FaifoAppearance.h"
 #include "FaifoSidebarTree.h"
+#include "workspace/SidebarFoldRow.h"
 #include "workspace/SidebarRepositoryList.h"
 
 #include <cmath>
@@ -72,9 +73,24 @@ QStringList SidebarRepositoryList::layoutProblems() const {
                           .arg(mark));
             }
         }
+        // "Members (n)" reads under its team's name.
+        for (auto* folder : group->findChildren<QWidget*>(QStringLiteral("productTeamFolder"))) {
+            auto* branch = folder->findChild<faifo::SidebarTeamBranch*>(
+                QStringLiteral("productTeamFolderHeader"), Qt::FindDirectChildrenOnly);
+            auto* fold =
+                folder->findChild<SidebarFoldRow*>(QStringLiteral("productTeamMembersFold"));
+            if (branch == nullptr || fold == nullptr || !fold->isVisible())
+                continue;
+            const int name = leftIn(this, branch, branch->nameRect());
+            const int edge = leftIn(this, fold, fold->textRect());
+            check(std::abs(edge - name) <= 1, QStringLiteral("%1: members at %2, team at %3")
+                                                  .arg(branch->name())
+                                                  .arg(edge)
+                                                  .arg(name));
+        }
         for (auto* block : group->findChildren<QWidget*>(QStringLiteral("productAgentChildren"))) {
-            auto* label = block->findChild<faifo::SidebarSectionLabel*>(
-                QStringLiteral("productAgentChildrenLabel"), Qt::FindDirectChildrenOnly);
+            auto* label = block->findChild<SidebarFoldRow*>(
+                QStringLiteral("productAgentChildrenFold"), Qt::FindDirectChildrenOnly);
             auto* guide = block->findChild<faifo::SidebarTreeGuide*>(
                 QStringLiteral("productAgentChildrenRows"), Qt::FindDirectChildrenOnly);
             if (label == nullptr || guide == nullptr || !label->isVisible())

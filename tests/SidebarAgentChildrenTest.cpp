@@ -6,6 +6,7 @@
 #include "FaifoSidebarTree.h"
 #include "FaifoStyle.h"
 #include "daemon/TestSettings.h"
+#include "workspace/SidebarFoldRow.h"
 #include "workspace/SidebarRepositoryList.h"
 
 #include <QApplication>
@@ -67,9 +68,9 @@ QWidget* blockOf(QWidget* list, const QString& ownerId) {
     return nullptr;
 }
 
-faifo::SidebarSectionLabel* labelOf(QWidget* block) {
-    return block->findChild<faifo::SidebarSectionLabel*>("productAgentChildrenLabel",
-                                                         Qt::FindDirectChildrenOnly);
+SidebarFoldRow* labelOf(QWidget* block) {
+    return block->findChild<SidebarFoldRow*>("productAgentChildrenFold",
+                                             Qt::FindDirectChildrenOnly);
 }
 
 QWidget* rowsOf(QWidget* block) {
@@ -155,7 +156,7 @@ class SidebarAgentChildrenTest final : public QObject {
         QCOMPARE(labelOf(nested)->count(), 2);
         QCOMPARE(labelOf(nested)->level(), 2);
         QVERIFY(!row(&list, "c4")->isVisibleTo(&list));
-        labelOf(nested)->action()->click();
+        labelOf(nested)->click();
         QVERIFY(row(&list, "c4")->isVisibleTo(&list));
         list.show();
         QVERIFY(QTest::qWaitForWindowExposed(&list));
@@ -175,7 +176,7 @@ class SidebarAgentChildrenTest final : public QObject {
             // All have ended: folded until the user opens them.
             QVERIFY(block->isVisibleTo(&list));
             QVERIFY(!rowsOf(block)->isVisibleTo(&list));
-            auto* fold = label->action();
+            auto* fold = label;
             QCOMPARE(fold->objectName(), QStringLiteral("productAgentChildrenFold"));
             QCOMPARE(fold->label(), QStringLiteral("Show the agents of #1"));
             fold->click();
@@ -187,7 +188,7 @@ class SidebarAgentChildrenTest final : public QObject {
         list.resize(280, 800);
         list.setRepositories({family(false)});
         QVERIFY(rowsOf(blockOf(&list, "c1"))->isVisibleTo(&list));
-        labelOf(blockOf(&list, "c1"))->action()->click();
+        labelOf(blockOf(&list, "c1"))->click();
         list.setRepositories({family(true)});
         QVERIFY(!rowsOf(blockOf(&list, "c1"))->isVisibleTo(&list));
     }

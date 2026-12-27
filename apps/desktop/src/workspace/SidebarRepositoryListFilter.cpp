@@ -88,6 +88,7 @@ void SidebarRepositoryList::applyFilter() {
         }
         bool hasContent = conversations > 0;
         for (auto* folder : folders) {
+            filterMembers(folder);
             int members = 0;
             for (auto* row : folder->findChildren<faifo::SidebarRow*>())
                 members += row->isHidden() ? 0 : 1;

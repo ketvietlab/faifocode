@@ -287,6 +287,8 @@ target_link_libraries(faifocode_failed_jobs_tests PRIVATE Qt6::Test faifocode_ai
 
 faifocode_add_gui_test(faifocode_sidebar_teams_tests SidebarTeamsTest.cpp)
 target_link_libraries(faifocode_sidebar_teams_tests PRIVATE Qt6::Test faifocode_desktop_shell)
+faifocode_add_gui_test(faifocode_sidebar_members_tests SidebarMembersTest.cpp)
+target_link_libraries(faifocode_sidebar_members_tests PRIVATE Qt6::Test faifocode_desktop_shell)
 # Several conversations and teams selected together, and Archive and Delete on all of them.
 faifocode_add_gui_test(faifocode_sidebar_multi_select_tests SidebarMultiSelectTest.cpp)
 target_link_libraries(faifocode_sidebar_multi_select_tests PRIVATE Qt6::Test

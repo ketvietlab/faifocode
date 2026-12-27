@@ -158,6 +158,7 @@ class SidebarTeamsTest final : public QObject {
     // The new tree is on screen in the same pass: a group left to the layout's queued show drew an
     // empty sidebar until the next event loop turn, and running agents made it flicker.
     void aRebuiltTreeIsShownAtOnce() {
+        QSettings().setValue("sidebar/expandedTeamMembers", QStringList{"/repo\n7"});
         QWidget window;
         auto* list = new SidebarRepositoryList(&window);
         list->setRepositories({repository("/repo")});
@@ -210,7 +211,7 @@ class SidebarTeamsTest final : public QObject {
         QStringList members;
         for (auto* row : rowsIn(folder)) {
             members.append(row->property("teamRole").toString());
-            QCOMPARE(row->level(), 1);
+            QCOMPARE(row->level(), members.last() == "leader" ? 1 : 2);
             QVERIFY(row->accessibleDescription().contains(team_roles::label(members.last())));
             QVERIFY(row->toolTip().contains(team_roles::label(members.last())));
         }
@@ -241,7 +242,7 @@ class SidebarTeamsTest final : public QObject {
         list.setRepositories({repository("/repo", 0)});
         QCOMPARE(list.findChild<QWidget*>("productTeamFolder"), folder);
         QCOMPARE(branch->decisionCount(), 0);
-        auto* spinner = folder->findChild<QWidget*>("productTeamSpinner");
+        auto* spinner = folder->findChild<QWidget*>("productTeamStatus");
         QVERIFY(spinner && spinner->isHidden());
         auto working = repository("/repo", 1);
         working.teams.first().activity = "Finalizing plan";
@@ -371,7 +372,8 @@ class SidebarTeamsTest final : public QObject {
         QTRY_VERIFY(onScreen(list->revealedWidget()));
         QCOMPARE(list->revealedWidget()->property("conversationId").toString(),
                  QStringLiteral("c-dev1"));
-        QVERIFY(QSettings().value("sidebar/collapsedTeams").toStringList().isEmpty());
+        // Opened for this session: the stored fold stays the user's.
+        QVERIFY(!QSettings().value("sidebar/collapsedTeams").toStringList().isEmpty());
 
         // The team itself: its branch, whose own fold stays as the user left it.
         fold();
@@ -417,11 +419,12 @@ class SidebarTeamsTest final : public QObject {
     }
 
     // A team's fold belongs to its repository: another repository's team with the same id keeps
-    // its own. A team that left a repository forgets its fold; a repository whose teams have not
-    // arrived yet keeps them.
+    // its own. A team that left a repository forgets its fold, once the list of teams is
+    // complete; until then every fold is kept.
     void aTeamsFoldIsItsRepositorysAndForgetsRemovedTeams() {
         const QString setting = QStringLiteral("sidebar/collapsedTeams");
         SidebarRepositoryList list;
+        list.setTeamsListed(true);
         list.setTeamsAvailable(true);
         list.setRepositories({repository("/one"), repository("/two")});
         list.show();
@@ -435,14 +438,21 @@ class SidebarTeamsTest final : public QObject {
         QVERIFY(second->findChild<faifo::SidebarTeamBranch*>()->isExpanded());
         QCOMPARE(QSettings().value(setting).toStringList(), QStringList{"/one\n7"});
 
-        // /two lists no team yet: its stored folds stay.
-        QSettings().setValue(setting, QStringList{"/one\n7", "/two\n7", "legacy-id"});
-        SidebarRepository loading = repository("/two");
-        loading.teams.clear();
+        // The list of teams is not read yet: every stored fold stays.
+        const QStringList stored{"/one\n7", "/two\n7", "legacy-id"};
+        QSettings().setValue(setting, stored);
+        SidebarRepository unread = repository("/two");
+        unread.teams.clear();
+        SidebarRepositoryList loading;
+        loading.setTeamsAvailable(true);
+        loading.setRepositories({repository("/one", 0, false, "8"), unread});
+        QCOMPARE(QSettings().value(setting).toStringList(), stored);
+
+        // Team 7 left /one and /two keeps its own; an id stored alone cannot be placed.
         SidebarRepositoryList restarted;
+        restarted.setTeamsListed(true);
         restarted.setTeamsAvailable(true);
-        restarted.setRepositories({repository("/one", 0, false, "8"), loading});
-        // Team 7 left /one; /two keeps its fold; an id stored alone cannot be placed.
+        restarted.setRepositories({repository("/one", 0, false, "8"), repository("/two")});
         QCOMPARE(QSettings().value(setting).toStringList(), QStringList{"/two\n7"});
     }
 

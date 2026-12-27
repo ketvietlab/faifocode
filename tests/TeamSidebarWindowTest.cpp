@@ -27,6 +27,7 @@
 #include "ui/OneBandHeader.h"
 #include "ui/Theme.h"
 #include "workspace/ActivityBar.h"
+#include "workspace/SidebarFoldRow.h"
 #include "workspace/SidebarRepositoryList.h"
 
 #include <QAbstractButton>
@@ -1094,6 +1095,31 @@ class TeamSidebarWindowTest final : public QObject {
     // Selecting a team member whose task runs in a checkout of another repository highlights
     // the member under its team. That repository gets no group of its own: it appeared on
     // every selection of the member and vanished on the next, shifting the whole sidebar.
+    // An @agent link taken before any conversation was selected still opens Members.
+    void aMentionOpensTheMembersLineOfAWindowWithNothingSelected() {
+        withSidebarWindow(
+            [](faifocode::MainWindow& window, ScriptedDaemon&, const QString&) {
+                auto* list = window.findChild<faifocode::SidebarRepositoryList*>();
+                QVERIFY(list);
+                const auto row = [&]() -> QAbstractButton* {
+                    for (auto* button : list->findChildren<QAbstractButton*>(
+                             QStringLiteral("productConversationButton")))
+                        if (button->property("conversationId").toString() == "s-dev1")
+                            return button;
+                    return nullptr;
+                };
+                QTRY_VERIFY_WITH_TIMEOUT(row() != nullptr, 10000);
+                QVERIFY(!row()->isVisibleTo(list));
+                auto* name = list->findChild<QAbstractButton*>("productTeamFolderName");
+                QVERIFY(name);
+                name->click();
+                QTRY_VERIFY(window.findChild<faifocode::TeamPage*>());
+                emit window.findChild<faifocode::TeamPage*>()->mentionRequested("1234");
+                QTRY_VERIFY_WITH_TIMEOUT(row() && row()->isVisibleTo(list), 10000);
+            },
+            true);
+    }
+
     void aMemberTaskCheckoutAddsNoRepositoryGroup() {
         withSidebarWindow(
             [](faifocode::MainWindow& window, ScriptedDaemon& daemon, const QString&) {
@@ -1784,6 +1810,40 @@ class TeamSidebarWindowTest final : public QObject {
             true, listRepository, true);
     }
 
+    // The count is one copy of the team: a page's read counts its tasks, the list's form
+    // says the total itself while the older array stays with the team.
+    void aTeamLineCountsItsDoneTasks_data() {
+        QTest::addColumn<bool>("onMachine");
+        QTest::newRow("This Mac") << false;
+        QTest::newRow("Linux machine") << true;
+    }
+
+    void aTeamLineCountsItsDoneTasks() {
+        QFETCH(bool, onMachine);
+        withSidebarWindow(
+            [](faifocode::MainWindow& window, ScriptedDaemon& daemon, const QString&) {
+                const auto words = [&window] {
+                    auto* count = window.findChild<QWidget*>("productTeamTasks");
+                    return count == nullptr ? QString() : count->accessibleName();
+                };
+                QTRY_COMPARE_WITH_TIMEOUT(words(), QStringLiteral("5 of 8 tasks done"), 10000);
+                const QPointer<QWidget> folder = window.findChild<QWidget*>("productTeamFolder");
+                daemon.changeTeam({{"directory", true}, {"tasks_done", 9}, {"tasks_total", 10}});
+                QTRY_COMPARE(words(), QStringLiteral("9 of 10 tasks done"));
+                QVERIFY(!folder.isNull());
+            },
+            false,
+            [](ScriptedDaemon& daemon, const QString&) {
+                QJsonArray tasks;
+                for (int index = 1; index <= 8; ++index)
+                    tasks.append(QJsonObject{{"id", QStringLiteral("T-%1").arg(index)},
+                                             {"title", "A task"},
+                                             {"state", index <= 5 ? "done" : "todo"}});
+                daemon.setTeam({{"tasks", tasks}, {"tasks_done", 5}});
+            },
+            onMachine);
+    }
+
     // Archiving a team deletes it with its conversations. Their rows leave on the confirmation,
     // while the engine still has the team and then while it still has the conversations.
     void deletedRowsLeaveAtOnceAndReturnWhenRefused_data() {
@@ -1827,6 +1887,8 @@ class TeamSidebarWindowTest final : public QObject {
                         add(folder, "teamId");
                     return QStringList(shown.values());
                 };
+                QTRY_VERIFY(window.findChild<QAbstractButton*>("productTeamMembersFold"));
+                window.findChild<QAbstractButton*>("productTeamMembersFold")->click();
                 QTRY_VERIFY(rows().contains("7") && rows().contains(member) &&
                             rows().contains(solo) && rows().contains(kept));
                 const QStringList before = rows();
@@ -1975,10 +2037,13 @@ class TeamSidebarWindowTest final : public QObject {
                     });
                     emit window.findChild<faifocode::SidebarRepositoryList*>()
                         ->selectionContextMenuRequested(
-                            {QVariantMap{
-                                {"path", path}, {"id", solo}, {"sessionId", "s-solo"}}},
+                            {QVariantMap{{"path", path}, {"id", solo}, {"sessionId", "s-solo"}}},
                             {"7"});
                 }
+                // A folded team and its folded Members line count every conversation all the same.
+                auto* fold = window.findChild<QAbstractButton*>("productTeamMembersFold");
+                QVERIFY(fold && !static_cast<faifocode::SidebarFoldRow*>(fold)->isExpanded());
+                window.findChild<QAbstractButton*>("productTeamFolderFold")->click();
                 QStringList actions;
                 QTimer::singleShot(0, &window, [&] {
                     auto* menu = qobject_cast<QMenu*>(QApplication::activePopupWidget());

@@ -126,6 +126,11 @@ add_library(faifocode_desktop_support STATIC
     src/workspace/SidebarRepositoryListRows.cpp
     src/workspace/SidebarRepositoryListSelection.cpp
     src/workspace/SidebarRepositoryListChildren.cpp
+    src/workspace/SidebarRepositoryListMembers.cpp
+    src/workspace/SidebarStatusMarks.cpp
+    src/workspace/SidebarStatusMarks.h
+    src/workspace/SidebarFoldRow.cpp
+    src/workspace/SidebarFoldRow.h
     src/workspace/SidebarRepositoryListTeams.cpp
     src/workspace/SidebarRepositoryPins.cpp
     src/workspace/SidebarRepositoryPins.h

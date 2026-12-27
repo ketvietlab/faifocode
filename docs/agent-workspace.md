@@ -1729,6 +1729,21 @@ three **reviewers** (Claude conversations; with none, the leader reviews). A con
   deployment or another conversation's answer; a job's wake leaves such a wait in place.
 - **Decisions.** Only the leader raises one; the user answers on the team page. The
   team's row in the sidebar shows a needs-input mark while one waits.
+- **A team in the sidebar.** Under the team's name stand the leader, the leader's own
+  `Agents (n)` if any, then `Members (n)` at the leader's level: developers and reviewers,
+  one level deeper when open, and their agents a level below them. Members starts folded;
+  the choice is kept per team and repository on this computer and dropped once a complete
+  team list no longer has the team. Going to a member opens what hides them for this
+  session only, and a filter shows every match, neither changing the stored choice. A
+  folded Members or Agents line shows failed, waiting for you and working, each with its
+  count, else one mark of the state at rest. A line too narrow for its whole label and all
+  three drops running, then waiting, and keeps the heaviest; its words still say all. Only
+  the working mark turns. A folded team shows one mark, the heaviest of
+  its leader and members, or the decision mark when what waits is a decision
+  ([ADR](decisions/2026-12-27-team-members-line.md)).
+  A team with tasks also says `<done>/<total> done` before that mark, folded or open; a
+  sidebar where some line cannot keep room for its name beside the word drops it on every
+  line at once. The name gives way first; the numbers and the mark are never cut.
 - **Commands from the page.** Every control that sends a team command (a decision's
   choices, Pause and Resume, the menu's merge policy and Delete, Remove…, and the Save,
   Create, Add and Hand over of the team dialogs) goes through `TeamCommands`. In the same

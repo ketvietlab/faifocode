@@ -1,9 +1,8 @@
 // The conversations agents started, under the conversation whose agent started them (ADR 0143):
-// a label, "Running agents (n)" or "Agents (n)", with a fold, then their rows along a guide one
-// level deeper. The parts are the kit's sidebar tree (#402).
-#include "FaifoButton.h"
-#include "FaifoIcons.h"
+// a line, "Running agents (n)" or "Agents (n)", that folds them, then their rows along a guide one
+// level deeper. The rows and the guide are the kit's sidebar tree (#402).
 #include "FaifoSidebarTree.h"
+#include "workspace/SidebarFoldRow.h"
 #include "workspace/SidebarRepositoryList.h"
 #include "workspace/SidebarRepositoryListDetail.h"
 
@@ -20,7 +19,8 @@ const auto kChildrenKey = QStringLiteral("agentChildren");
 const auto kFoldsSetting = QStringLiteral("sidebar/agentChildrenFolds");
 // Folds kept: the oldest choices are forgotten past this.
 constexpr qsizetype kKeptFolds = 300;
-// The deepest row level: children of a conversation of no team are at 1, theirs at 2.
+// The deepest level the data nests to: children of a conversation of no team are at 1,
+// theirs at 2. A team member's children are one level under the member.
 constexpr int kDeepestLevel = 2;
 
 QString sessionOf(const QVariantMap& conversation) {
@@ -138,9 +138,9 @@ int allChildren(const QVariantMap& owner) {
     return count;
 }
 
-faifo::SidebarSectionLabel* labelOf(QWidget* block) {
-    return block->findChild<faifo::SidebarSectionLabel*>(
-        QStringLiteral("productAgentChildrenLabel"), Qt::FindDirectChildrenOnly);
+SidebarFoldRow* foldOf(QWidget* block) {
+    return block->findChild<SidebarFoldRow*>(QStringLiteral("productAgentChildrenFold"),
+                                             Qt::FindDirectChildrenOnly);
 }
 
 faifo::SidebarTreeGuide* rowsOf(QWidget* block) {
@@ -222,7 +222,7 @@ QWidget* SidebarRepositoryList::createAgentChildren(QWidget* parent, faifo::Side
     if (children.isEmpty())
         return nullptr;
     const QString ownerId = owner.value(QStringLiteral("id")).toString();
-    const int level = std::min(ownerLevel + 1, kDeepestLevel);
+    const int level = ownerLevel + 1;
     auto* block = new QWidget(parent);
     block->setObjectName(QStringLiteral("productAgentChildren"));
     block->setProperty("ownerId", ownerId);
@@ -232,14 +232,12 @@ QWidget* SidebarRepositoryList::createAgentChildren(QWidget* parent, faifo::Side
     layout->setContentsMargins(0, 0, 0, 0);
     layout->setSpacing(0);
 
-    auto* label = new faifo::SidebarSectionLabel(tr("Agents"), block);
-    label->setObjectName(QStringLiteral("productAgentChildrenLabel"));
-    label->setLevel(level);
-    auto* fold = label->action();
+    auto* fold = new SidebarFoldRow(block);
     fold->setObjectName(QStringLiteral("productAgentChildrenFold"));
-    connect(label, &faifo::SidebarSectionLabel::actionTriggered, this,
+    fold->setLevel(level);
+    connect(fold, &QAbstractButton::clicked, this,
             [this, ownerId] { toggleAgentChildren(ownerId); });
-    layout->addWidget(label);
+    layout->addWidget(fold);
 
     auto* rows = new faifo::SidebarTreeGuide(level, block);
     rows->setObjectName(QStringLiteral("productAgentChildrenRows"));
@@ -293,19 +291,19 @@ void SidebarRepositoryList::presentAgentChildren() {
         const QVariantMap owner = agentOwners_.value(ownerId);
         const int live = liveChildren(owner);
         const bool expanded = agentChildrenExpanded(ownerId);
-        auto* label = labelOf(block);
-        label->setText(live > 0 ? tr("Running agents") : tr("Agents"));
-        label->setCount(live > 0 ? live : allChildren(owner));
-        auto* fold = label->action();
-        fold->setIcon(faifo::Icons::icon(expanded ? u"chevron-down" : u"chevron-right"));
+        auto* fold = foldOf(block);
         const QString number = owner.value(QStringLiteral("number")).toString();
-        const QString action = expanded ? tr("Hide the agents of #%1").arg(number)
-                                        : tr("Show the agents of #%1").arg(number);
-        fold->setLabel(action);
-        fold->setToolTip(action);
+        fold->present(live > 0 ? tr("Running agents") : tr("Agents"),
+                      live > 0 ? live : allChildren(owner), expanded,
+                      expanded ? tr("Hide the agents of #%1").arg(number)
+                               : tr("Show the agents of #%1").arg(number));
+        SidebarStatusSummary summary;
+        sidebar_list::forEachListed(sidebar_list::agentChildrenOf(owner),
+                                    [&summary](const QVariantMap& child) { summary.add(child); });
+        fold->setSummary(summary);
         QWidget* ownerRow = ownerRowOf(block);
         block->setVisible(ownerRow != nullptr && !ownerRow->isHidden());
-        label->show();
+        fold->show();
         auto* rows = rowsOf(block);
         for (auto* row : rows->findChildren<faifo::SidebarRow*>())
             row->show();
@@ -335,7 +333,9 @@ void SidebarRepositoryList::filterAgentChildren(QWidget* group, const QString& q
             any = any || !row->isHidden();
         block->setVisible(any);
         rows->setVisible(any);
-        labelOf(block)->setCount(matched);
+        auto* fold = foldOf(block);
+        fold->present(fold->text(), matched, true, fold->label());
+        fold->setSummary({});
         if (QWidget* owner = ownerRowOf(block); any && owner != nullptr)
             owner->show();
     }

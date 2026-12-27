@@ -171,6 +171,7 @@ void TeamDirectory::setAvailable(const bool available) {
         return;
     available_ = available;
     stale_ = false;
+    listed_ = false;
     if (!available_) {
         teams_.clear();
         emit changed();
@@ -184,6 +185,7 @@ void TeamDirectory::setDisconnected() {
     if (!available_)
         return;
     available_ = false;
+    listed_ = false;
     stale_ = !teams_.isEmpty();
     ++listRequest_; // an answer still on its way is dropped
     emit changed();
@@ -210,6 +212,7 @@ void TeamDirectory::refresh() {
                    }
                    alive->retryDelayMs_ = alive->firstRetry_;
                    alive->teams_.clear();
+                   alive->listed_ = true;
                    for (const auto& value : result.value(QStringLiteral("teams")).toArray()) {
                        const QJsonObject team = value.toObject();
                        alive->teams_.insert(team.value(QStringLiteral("id")).toString(), team);

@@ -118,6 +118,15 @@ MainWindow::takeSidebarTeams(const QString& repository,
                     team_roles::maximumDevelopers,
             .addRefusal = team_roles::fullReason(team),
         };
+        // The list's form counts the tasks itself and may still carry an older page's array
+        // (TeamDirectory::store), so its total comes first.
+        const QJsonValue total = team.value(QStringLiteral("tasks_total"));
+        folder.tasksTotal =
+            total.isDouble()
+                ? total.toInt()
+                : static_cast<int>(team.value(QStringLiteral("tasks")).toArray().size());
+        folder.tasksDone =
+            std::min(team.value(QStringLiteral("tasks_done")).toInt(), folder.tasksTotal);
         if (teams_->isAvailable()) {
             const auto progress = TeamDirectory::planningProgress(team);
             if (progress.busy)
@@ -311,6 +320,8 @@ void MainWindow::openTeamMember(const QString& sessionId) {
         for (const QVariant& value : agentManager_->conversations(path)) {
             const QVariantMap conversation = value.toMap();
             if (conversation.value(QStringLiteral("sessionId")).toString() == sessionId) {
+                // Going there opens what hides its row, even as the first selection.
+                activityBar_->reveal({}, sessionId);
                 openSidebarConversation(path, conversation.value(QStringLiteral("id")).toString());
                 return;
             }
@@ -325,6 +336,8 @@ void MainWindow::openConversationNumber(const QString& number) {
         for (const QVariant& value : agentManager_->conversations(path)) {
             const QVariantMap conversation = value.toMap();
             if (conversation.value(QStringLiteral("number")).toString() == number) {
+                activityBar_->reveal({},
+                                     conversation.value(QStringLiteral("sessionId")).toString());
                 openSidebarConversation(path, conversation.value(QStringLiteral("id")).toString());
                 return;
             }

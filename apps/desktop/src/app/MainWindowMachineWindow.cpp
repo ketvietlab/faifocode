@@ -526,6 +526,9 @@ void MainWindow::refreshMachineSidebar() {
                              .removable = machineRepositories_.contains(root)});
     }
     sortSidebarRepositories(repositories);
+    // A team hidden while its deletion is asked is not gone: it keeps its folds.
+    activityBar_->repositoryList()->setTeamsListed(teams_ != nullptr && teams_->isListed() &&
+                                                   sidebarRemovals_.teams.isEmpty());
     activityBar_->setRepositories(repositories);
     updateTeamRoles();
     publishAttention(repositories);

@@ -145,6 +145,8 @@ void SidebarRepositoryList::setRepositories(const QVector<SidebarRepository>& pr
         });
     }
     agentOwners_ = agentOwners;
+    followSelection(repositories);
+    forgetMissingTeams(repositories);
     // Streaming status updates often repeat the same projection; keep the rows stable.
     if (built_ && repositories == repositories_) {
         if (seenChanged) {
@@ -154,7 +156,6 @@ void SidebarRepositoryList::setRepositories(const QVector<SidebarRepository>& pr
         return;
     }
     repositories_ = repositories;
-    forgetMissingTeams(repositories);
     // Selecting a conversation only changes state; rebuilding would flash the sidebar. Only the
     // groups whose shown structure changed are built again.
     presentGroups(repositories);
@@ -243,6 +244,7 @@ void SidebarRepositoryList::applyPresentation() {
         }
         presentTeamFolders(held);
     }
+    presentTaskCounts();
     presentAgentChildren();
     applyFilter();
     const auto refreshLayout = [](QWidget* widget) {
@@ -263,6 +265,11 @@ void SidebarRepositoryList::applyPresentation() {
         refreshLayout(*it);
     }
     for (QWidget* folder : std::as_const(folders_)) {
+        if (auto* block = folder->findChild<QWidget*>(QStringLiteral("productTeamMembersBlock"))) {
+            refreshLayout(block->findChild<faifo::SidebarTreeGuide*>(
+                QStringLiteral("productTeamMembersRows"), Qt::FindDirectChildrenOnly));
+            refreshLayout(block);
+        }
         refreshLayout(folder->findChild<faifo::SidebarTreeGuide*>(
             QStringLiteral("productTeamMembers"), Qt::FindDirectChildrenOnly));
         refreshLayout(folder);

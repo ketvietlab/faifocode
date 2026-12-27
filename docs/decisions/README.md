@@ -84,3 +84,4 @@ decision, retain the old record and link both documents.
 - [Grok Build replaces Cursor in the first public release](2026-12-25-grok-build-provider.md)
 - [A change to a machine's files counts from when it left the window](2026-12-26-file-change-sent-clock.md)
 - [The journal keeps only the newest task list of a conversation](2026-12-27-replaced-task-lists.md)
+- [A team's Members line and its folded state marks](2026-12-27-team-members-line.md)
