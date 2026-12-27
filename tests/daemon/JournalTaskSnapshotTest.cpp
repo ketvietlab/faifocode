@@ -743,6 +743,8 @@ class JournalTaskSnapshotTest : public QObject {
         const auto total = [&] { return QFile(path).size() / 1e6; };
         const auto rows = db.scalar(snapshotRows);
         const auto others = db.scalar("SELECT count(*) FROM replay_events") - rows;
+        const auto liveBefore = live();
+        const auto totalBefore = total();
         // For comparison, what recording events costs on the same disk.
         QList<double> writes;
         const QJsonObject text{{"text", QString(28000, 'x')}};
@@ -760,8 +762,6 @@ class JournalTaskSnapshotTest : public QObject {
         }
         QVERIFY(db.exec("DELETE FROM events"));
         QVERIFY(db.exec("PRAGMA wal_checkpoint(TRUNCATE)"));
-        const auto liveBefore = live();
-        const auto totalBefore = total();
         const int budget =
             qEnvironmentVariableIntValue("FAIFOCODE_MEASURE_TASK_SNAPSHOT_PASS_ROWS");
         // Events are recorded all the while the log is copied back, and once after it, when a
@@ -793,6 +793,9 @@ class JournalTaskSnapshotTest : public QObject {
         QCOMPARE(db.scalar(snapshotRows), conversations);
         QCOMPARE(db.scalar("SELECT count(*) FROM replay_events") - conversations,
                  others + writes.size() + beside.size() + behind.size());
+        // The sizes are those of the journal without the events recorded here.
+        QVERIFY(db.exec("DELETE FROM events"));
+        QVERIFY(db.exec("DELETE FROM replay_events WHERE event_type='user.message'"));
         const auto liveAfter = live();
         while (journal.reclaimFreePages(4096).value_or(0) > 0) {
         }
