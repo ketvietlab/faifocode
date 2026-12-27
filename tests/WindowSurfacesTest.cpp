@@ -146,7 +146,7 @@ class WindowSurfacesTest final : public QObject {
         });
         row("bulk action", [](QWidget* window, TeamDirectory*) {
             BulkPlan plan;
-            plan.archive.append({"/work/a", "1"});
+            plan.archive.emplaceBack("/work/a", "1");
             return bulkActionConfirmation(window, BulkAction::Archive, plan);
         });
         row("about", [](QWidget* window, TeamDirectory*) {
