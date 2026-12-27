@@ -2,15 +2,11 @@
 // conversations. Its chevron folds it, its name opens the team page, and while a decision waits it
 // shows the needs-input mark and a semibold name. A conversation dragged onto a team of its own
 // repository joins as a developer.
-#include "FaifoAnimationClock.h"
-#include "FaifoAppearance.h"
 #include "FaifoButton.h"
-#include "FaifoConversationRecipes.h"
-#include "FaifoIcons.h"
 #include "FaifoSidebarTree.h"
-#include "FaifoSpinnerFrames.h"
 #include "teams/TeamMenus.h"
 #include "workspace/SidebarRepositoryList.h"
+#include "workspace/SidebarStatusMarks.h"
 
 #include <QAbstractButton>
 #include <QApplication>
@@ -24,7 +20,6 @@
 #include <QMenu>
 #include <QMimeData>
 #include <QMouseEvent>
-#include <QPainter>
 #include <QSettings>
 #include <QVBoxLayout>
 
@@ -41,55 +36,6 @@ void applyAddRefusal(faifo::SidebarTeamBranch* branch, const QString& refusal) {
                         ? QCoreApplication::translate("SidebarRepositoryList", "Add member")
                         : refusal);
 }
-
-class TeamSpinner final : public QWidget {
-  public:
-    explicit TeamSpinner(QWidget* parent) : QWidget(parent) {
-        setObjectName(QStringLiteral("productTeamSpinner"));
-        auto& appearance = faifo::Appearance::instance();
-        const auto resize = [this] {
-            const int side = qRound(faifo::Appearance::instance().scaled(16));
-            setFixedSize(side, side);
-        };
-        resize();
-        connect(&appearance, &faifo::Appearance::zoomChanged, this, resize);
-        connect(&appearance, &faifo::Appearance::themeChanged, this, qOverload<>(&QWidget::update));
-    }
-
-    void setActivity(const QString& text) {
-        setAccessibleName(text);
-        setToolTip(text);
-        setVisible(!text.isEmpty());
-    }
-
-  protected:
-    void showEvent(QShowEvent* event) override {
-        QWidget::showEvent(event);
-        faifo::AnimationClock::instance().subscribe(this, [this] { update(); });
-    }
-
-    void hideEvent(QHideEvent* event) override {
-        faifo::AnimationClock::instance().unsubscribe(this);
-        QWidget::hideEvent(event);
-    }
-
-    // Blits the kit's cached frame for this clock step, as the member rows do: one frame a
-    // step, never a rotated draw.
-    void paintEvent(QPaintEvent*) override {
-        const auto recipe = faifo::conversationStatusRecipe(faifo::ConversationStatus::Working,
-                                                            faifo::Appearance::instance().theme());
-        const qreal side = width() * 0.81;
-        const QPointF topLeft((width() - side) / 2.0, (height() - side) / 2.0);
-        QPainter painter(this);
-        if (recipe.spinMs > 0)
-            faifo::SpinnerFrames::paint(painter, topLeft, recipe.icon, side, devicePixelRatioF(),
-                                        recipe.iconColor, recipe.spinMs,
-                                        faifo::AnimationClock::instance().steppedMs());
-        else
-            painter.drawPixmap(topLeft, faifo::Icons::pixmap(recipe.icon, side, devicePixelRatioF(),
-                                                             recipe.iconColor));
-    }
-};
 
 const auto kCollapsedTeamsSetting = QStringLiteral("sidebar/collapsedTeams");
 
@@ -142,6 +88,7 @@ void SidebarRepositoryList::loadCollapsedTeams() {
     collapsedTeamsLoaded_ = true;
     const QStringList stored = QSettings().value(kCollapsedTeamsSetting).toStringList();
     collapsedTeams_ = QSet<QString>(stored.cbegin(), stored.cend());
+    loadExpandedMembers();
 }
 
 void SidebarRepositoryList::setTeamFolded(const QString& repositoryPath, const QString& teamId,
@@ -159,28 +106,27 @@ void SidebarRepositoryList::setTeamFolded(const QString& repositoryPath, const Q
 
 void SidebarRepositoryList::forgetMissingTeams(const QVector<SidebarRepository>& repositories) {
     loadCollapsedTeams();
-    // Teams can arrive after the repositories; a repository without them yet keeps its folds.
-    if (!teamsAvailable_)
+    // Only a complete list says a team is gone: not while it loads, fails or is out of reach.
+    if (!teamsListed_)
         return;
     QHash<QString, QSet<QString>> listed;
     for (const SidebarRepository& repository : repositories) {
-        if (repository.teams.isEmpty())
-            continue;
         QSet<QString>& teams = listed[repository.path];
         for (const SidebarTeam& team : repository.teams)
             teams.insert(team.id);
     }
-    const auto before = collapsedTeams_.size();
-    collapsedTeams_.removeIf([&listed](const QString& key) {
+    const auto gone = [&listed](const QString& key) {
         const auto split = key.indexOf(QLatin1Char('\n'));
         // A fold stored by id alone, before folds named their repository, cannot be placed.
         if (split < 0)
             return true;
         const auto repository = listed.constFind(key.left(split));
         return repository != listed.cend() && !repository->contains(key.mid(split + 1));
-    });
-    if (collapsedTeams_.size() != before)
+    };
+    if (collapsedTeams_.removeIf(gone) > 0)
         storeCollapsedTeams(collapsedTeams_);
+    if (expandedMembers_.removeIf(gone) > 0)
+        storeExpandedMembers();
 }
 
 QWidget* SidebarRepositoryList::createTeamFolder(QWidget* group,
@@ -222,7 +168,10 @@ QWidget* SidebarRepositoryList::createTeamFolder(QWidget* group,
     // A click, not toggled: presenting the stored fold must not store it again.
     connect(branch->foldButton(), &QAbstractButton::clicked, this,
             [this, path = repository.path, id = team.id] {
-                setTeamFolded(path, id, !collapsedTeams_.contains(teamFoldKey(path, id)));
+                const QString key = teamFoldKey(path, id);
+                const bool folded = teamFolded(key);
+                peekedTeams_.remove(key);
+                setTeamFolded(path, id, !folded);
                 applyPresentation();
             });
     branch->nameButton()->installEventFilter(this);
@@ -240,24 +189,15 @@ QWidget* SidebarRepositoryList::createTeamFolder(QWidget* group,
     header->setContentsMargins(0, 0, 0, 0);
     header->setSpacing(0);
     header->addWidget(branch, 1);
-    auto* spinner = new TeamSpinner(folder);
-    spinner->setActivity(team.activity);
-    header->addWidget(spinner, 0, Qt::AlignVCenter);
+    auto* status = new SidebarStatusMarks(folder, true);
+    status->setObjectName(QStringLiteral("productTeamStatus"));
+    header->addWidget(status, 0, Qt::AlignVCenter);
     layout->addLayout(header);
 
     auto* members = new faifo::SidebarTreeGuide(1, folder);
     members->setObjectName(QStringLiteral("productTeamMembers"));
     layout->addWidget(members);
-    for (const QVariant& value : team.members) {
-        auto* member = createRow(members, value.toMap(), 1);
-        member->setProperty("teamRole", value.toMap().value(QStringLiteral("teamRole")));
-        member->setProperty("teamMember", true);
-        member->setProperty("repositoryPath", repository.path);
-        members->addPart(member);
-        if (QWidget* children =
-                createAgentChildren(members, member, value.toMap(), 1, repository.path))
-            members->addPart(children);
-    }
+    addTeamMembers(members, repository, team);
     folders_.append(folder);
     return folder;
 }
@@ -273,26 +213,72 @@ void SidebarRepositoryList::updateTeamFolders(const QVector<SidebarRepository>& 
                 if (auto* branch = branchOf(folder)) {
                     applyAddRefusal(branch, team.addRefusal);
                     branch->setMemberCount(static_cast<int>(team.members.size()));
-                    branch->setDecisionCount(team.openDecisions);
-                    auto* spinner = folder->findChild<QWidget*>(
-                        QStringLiteral("productTeamSpinner"), Qt::FindDirectChildrenOnly);
-                    static_cast<TeamSpinner*>(spinner)->setActivity(team.activity);
                 }
             }
     }
 }
 
+// A folded team says its heaviest state with one mark: the app's, or the kit's decision mark
+// when what waits for the user is a decision.
+void SidebarRepositoryList::presentTeamHeader(QWidget* folder, const SidebarTeam& team,
+                                              const bool folded) {
+    using Status = faifo::ConversationStatus;
+    auto* branch = branchOf(folder);
+    auto* mark = static_cast<SidebarStatusMarks*>(folder->findChild<QWidget*>(
+        QStringLiteral("productTeamStatus"), Qt::FindDirectChildrenOnly));
+    const QString open = tr("Open the team page of %1").arg(team.name);
+    if (!folded) {
+        branch->setDecisionCount(team.openDecisions);
+        mark->setMarks(team.activity.isEmpty()
+                           ? QVector<SidebarStatusMarks::Mark>{}
+                           : QVector<SidebarStatusMarks::Mark>{{Status::Working}},
+                       team.activity);
+        branch->nameButton()->setToolTip(open);
+        branch->nameButton()->setAccessibleDescription({});
+        return;
+    }
+    SidebarStatusSummary summary;
+    for (const QVariant& value : team.members)
+        summary.add(value.toMap());
+    std::optional<Status> worst = summary.worst();
+    if (worst != Status::Error && team.openDecisions > 0)
+        worst = Status::NeedsInput;
+    else if (worst != Status::Error && worst != Status::NeedsInput && !team.activity.isEmpty())
+        worst = Status::Working;
+
+    QStringList words = summary.attentionWords();
+    if (!team.activity.isEmpty())
+        words << team.activity;
+    if (team.openDecisions > 0)
+        words << (team.openDecisions == 1 ? tr("1 decision open")
+                                          : tr("%1 decisions open").arg(team.openDecisions));
+    const QString said = words.isEmpty() ? summary.words() : words.join(QStringLiteral(", "));
+
+    const bool decisionMark = team.openDecisions > 0 && worst != Status::Error;
+    branch->setDecisionCount(decisionMark ? team.openDecisions : 0);
+    mark->setMarks(decisionMark || !worst ? QVector<SidebarStatusMarks::Mark>{}
+                                          : QVector<SidebarStatusMarks::Mark>{{*worst}},
+                   said);
+    branch->nameButton()->setToolTip(said.isEmpty() ? open : open + QLatin1Char('\n') + said);
+    branch->nameButton()->setAccessibleDescription(said);
+}
+
 void SidebarRepositoryList::presentTeamFolders(QWidget* group) {
+    const bool filtering = !filterText_.trimmed().isEmpty();
     for (QWidget* folder : group->findChildren<QWidget*>(QStringLiteral("productTeamFolder"),
                                                          Qt::FindDirectChildrenOnly)) {
         folder->show();
-        const bool folded = collapsedTeams_.contains(teamFoldKey(
-            folder->property("repositoryPath").toString(), folder->property("teamId").toString()));
+        const bool folded = teamFolded(teamFoldKey(folder->property("repositoryPath").toString(),
+                                                   folder->property("teamId").toString()));
         auto* branch = branchOf(folder);
         branch->setExpanded(!folded);
         auto* members = membersOf(folder);
         for (auto* row : members->findChildren<faifo::SidebarRow*>())
             row->show();
+        if (const SidebarTeam* team = teamOfFolder(folder)) {
+            presentMembers(folder, *team);
+            presentTeamHeader(folder, *team, folded && !filtering);
+        }
         members->setVisible(!folded && !members->findChildren<faifo::SidebarRow*>().isEmpty());
     }
 }
@@ -379,6 +365,11 @@ bool SidebarRepositoryList::handleDrag(QObject* watched, QEvent* event) {
             return true;
         }
         drop->acceptProposedAction();
+        // Shows the one who joins, once the team lists them.
+        const QString key = teamFoldKey(repository, teamId);
+        peekedTeams_.insert(key);
+        peekedMembers_.insert(key);
+        applyPresentation();
         emit teamJoinRequested(teamId, conversation->sessionId);
         return true;
     }

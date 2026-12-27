@@ -301,6 +301,7 @@ void MainWindow::refreshSidebarRepositories() {
     distinguishSidebarRepositoryNames(repositories);
     markMissingSidebarRepositories(repositories);
     if (showsThisMac) {
+        activityBar_->repositoryList()->setTeamsListed(teams_ != nullptr && teams_->isListed());
         activityBar_->setRepositories(repositories);
         updateTeamRoles();
     }

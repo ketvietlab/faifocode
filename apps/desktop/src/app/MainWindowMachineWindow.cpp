@@ -526,6 +526,7 @@ void MainWindow::refreshMachineSidebar() {
                              .removable = machineRepositories_.contains(root)});
     }
     sortSidebarRepositories(repositories);
+    activityBar_->repositoryList()->setTeamsListed(teams_ != nullptr && teams_->isListed());
     activityBar_->setRepositories(repositories);
     updateTeamRoles();
     publishAttention(repositories);

@@ -115,6 +115,9 @@ class SidebarRepositoryList final : public QWidget {
         teamsReconnecting_ = reconnecting || !refusal.isEmpty();
         teamsRefusal_ = refusal;
     }
+    // Whether the teams of the next setRepositories() are all the daemon has. Only then are
+    // the stored folds of a team that is not among them forgotten.
+    void setTeamsListed(bool listed) { teamsListed_ = listed; }
     // A conversation of `repositoryPath` dragged onto the folder of `teamId` joins as a developer:
     // same repository, a team that is not full, and not on a team already.
     [[nodiscard]] bool acceptsDrop(const QString& teamId, const QString& repositoryPath,
@@ -209,6 +212,22 @@ class SidebarRepositoryList final : public QWidget {
     QWidget* createTeamFolder(QWidget* group, const SidebarRepository& repository,
                               const SidebarTeam& team);
     void updateTeamFolders(const QVector<SidebarRepository>& repositories);
+    void presentTeamHeader(QWidget* folder, const SidebarTeam& team, bool folded);
+    [[nodiscard]] const SidebarTeam* teamOfFolder(const QWidget* folder) const;
+    // The leader's row, then "Members (n)" with everyone else (SidebarRepositoryListMembers.cpp).
+    void addTeamMembers(faifo::SidebarTreeGuide* guide, const SidebarRepository& repository,
+                        const SidebarTeam& team);
+    void presentMembers(QWidget* folder, const SidebarTeam& team);
+    // While filtering: Members is open and counts its matches.
+    void filterMembers(QWidget* folder);
+    void toggleMembers(const QString& key);
+    void loadExpandedMembers();
+    void storeExpandedMembers() const;
+    [[nodiscard]] bool teamFolded(const QString& key) const;
+    [[nodiscard]] bool membersExpanded(const QString& key) const;
+    // Opens, for this session, what hides `member` of the team at `key`.
+    void peekMember(const QString& key, const QVariantMap& member);
+    void followSelection(const QVector<SidebarRepository>& repositories);
     void presentTeamFolders(QWidget* group);
     // A team's fold is stored for its repository: team ids are numbered per daemon, so another
     // machine's `teams/1` is a different team.
@@ -219,8 +238,7 @@ class SidebarRepositoryList final : public QWidget {
     bool unfoldRevealed();
     // After the list changed: whether what reveal() waits for is there now.
     void continueReveal();
-    // Forgets the folds of teams that left a repository that lists teams; a repository with no
-    // team listed (not loaded yet, or its last team removed) keeps its folds.
+    // Forgets the folds of teams that left a listed repository, once setTeamsListed(true).
     void forgetMissingTeams(const QVector<SidebarRepository>& repositories);
     void presentAttention();
     bool handleDrag(QObject* watched, QEvent* event);
@@ -279,6 +297,12 @@ class SidebarRepositoryList final : public QWidget {
     SidebarRepositoryPins pins_;
     QSet<QString> collapsedTeams_;
     bool collapsedTeamsLoaded_{false};
+    // Teams whose Members the user unfolded, and what the app opened for this session only.
+    QSet<QString> expandedMembers_;
+    QSet<QString> peekedTeams_;
+    QSet<QString> peekedMembers_;
+    QString lastSelected_;
+    bool teamsListed_{false};
     // Owners of agent children by conversation id, as last listed, and their children's blocks.
     QHash<QString, QVariantMap> agentOwners_;
     QVector<QPointer<QWidget>> agentBlocks_;

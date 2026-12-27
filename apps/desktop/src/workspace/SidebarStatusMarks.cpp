@@ -1,0 +1,235 @@
+#include "workspace/SidebarStatusMarks.h"
+
+#include "FaifoAnimationClock.h"
+#include "FaifoAppearance.h"
+#include "FaifoIcons.h"
+#include "FaifoSidebarTreeRecipes.h"
+#include "FaifoSpinnerFrames.h"
+#include "workspace/SidebarRepositoryListDetail.h"
+
+#include <QCoreApplication>
+#include <QPainter>
+
+#include <algorithm>
+
+namespace faifocode {
+namespace {
+
+using Status = faifo::ConversationStatus;
+
+// Between a mark and its number, and between two marks, in design pixels.
+constexpr int kCountGap = 4;
+constexpr int kMarkGap = 10;
+
+int restWeight(const Status status) {
+    switch (status) {
+    case Status::WaitingOnTask:
+        return 3;
+    case Status::Completed:
+        return 2;
+    case Status::Stopped:
+        return 1;
+    default:
+        return 0;
+    }
+}
+
+qreal scaled(const qreal pixels) { return faifo::Appearance::instance().scaled(pixels); }
+
+faifo::SidebarRowRecipe rowRecipe() {
+    return faifo::sidebarRowRecipe(false, false, {}, faifo::Appearance::instance().theme());
+}
+
+QString translated(const char* text) {
+    return QCoreApplication::translate("SidebarStatusSummary", text);
+}
+
+} // namespace
+
+void SidebarStatusSummary::add(const Status status) {
+    switch (status) {
+    case Status::Error:
+        ++failed;
+        break;
+    case Status::NeedsInput:
+    case Status::AwaitingReply:
+        ++waiting;
+        break;
+    case Status::Working:
+        ++working;
+        break;
+    default:
+        if (!rest || restWeight(status) > restWeight(*rest))
+            rest = status;
+        break;
+    }
+}
+
+void SidebarStatusSummary::add(const QVariantMap& conversation) {
+    add(sidebar_list::conversationStatus(conversation));
+}
+
+std::optional<Status> SidebarStatusSummary::worst() const {
+    if (failed > 0)
+        return Status::Error;
+    if (waiting > 0)
+        return Status::NeedsInput;
+    if (working > 0)
+        return Status::Working;
+    return rest;
+}
+
+QStringList SidebarStatusSummary::attentionWords() const {
+    QStringList words;
+    if (failed > 0)
+        words << (failed == 1 ? translated("1 reply failed")
+                              : translated("%1 replies failed").arg(failed));
+    if (waiting > 0)
+        words << translated("%1 waiting for you").arg(waiting);
+    if (working > 0)
+        words << translated("%1 working").arg(working);
+    return words;
+}
+
+QString SidebarStatusSummary::words() const {
+    const QStringList attention = attentionWords();
+    if (!attention.isEmpty() || !rest)
+        return attention.join(QStringLiteral(", "));
+    switch (*rest) {
+    case Status::WaitingOnTask:
+        return translated("Waiting on a job");
+    case Status::Completed:
+        return translated("Completed");
+    case Status::Stopped:
+        return translated("Stopped");
+    default:
+        return translated("Not started");
+    }
+}
+
+QVector<SidebarStatusMarks::Mark> SidebarStatusMarks::counted(const SidebarStatusSummary& summary) {
+    QVector<Mark> marks;
+    if (summary.failed > 0)
+        marks.append({Status::Error, summary.failed});
+    if (summary.waiting > 0)
+        marks.append({Status::NeedsInput, summary.waiting});
+    if (summary.working > 0)
+        marks.append({Status::Working, summary.working});
+    if (marks.isEmpty() && summary.rest)
+        marks.append({*summary.rest, 0});
+    return marks;
+}
+
+SidebarStatusMarks::SidebarStatusMarks(QWidget* parent, const bool trailingSpace)
+    : QWidget(parent), trailingSpace_(trailingSpace) {
+    auto& appearance = faifo::Appearance::instance();
+    connect(&appearance, &faifo::Appearance::zoomChanged, this, &SidebarStatusMarks::resizeToMarks);
+    connect(&appearance, &faifo::Appearance::themeChanged, this, qOverload<>(&QWidget::update));
+    hide();
+}
+
+void SidebarStatusMarks::setMarks(const QVector<Mark>& marks, const QString& words) {
+    setAccessibleName(words);
+    setToolTip(words);
+    QStringList names;
+    for (const Mark& mark : marks)
+        names << QStringLiteral("%1:%2")
+                     .arg(faifo::conversationStatusRecipe(mark.status,
+                                                          faifo::Appearance::instance().theme())
+                              .icon)
+                     .arg(mark.count);
+    // What is drawn, "icon:count" each, for tests.
+    setProperty("marks", names);
+    if (marks != marks_) {
+        marks_ = marks;
+        resizeToMarks();
+        updateSpinner();
+    }
+    setVisible(!marks_.isEmpty());
+}
+
+QFont SidebarStatusMarks::countFont(const Status status) const {
+    const auto section = faifo::sidebarSectionRecipe(faifo::Appearance::instance().theme());
+    QFont font = this->font();
+    font.setPixelSize(qRound(scaled(section.pixels)));
+    // A count that asks for the user is heavier than one that only runs.
+    font.setWeight(status == Status::Working ? QFont::Normal : QFont::DemiBold);
+    return font;
+}
+
+void SidebarStatusMarks::resizeToMarks() {
+    const auto row = rowRecipe();
+    const int side = qRound(scaled(row.markSize));
+    qreal width = 0;
+    for (const Mark& mark : std::as_const(marks_)) {
+        width += (width > 0 ? scaled(kMarkGap) : 0) + side;
+        if (mark.count > 0)
+            width += scaled(kCountGap) + QFontMetricsF(countFont(mark.status))
+                                             .horizontalAdvance(QString::number(mark.count));
+    }
+    if (trailingSpace_)
+        width +=
+            scaled(faifo::sidebarTeamRecipe(false, false, {}, faifo::Appearance::instance().theme())
+                       .trailingEnd);
+    setFixedSize(qCeil(width), qRound(scaled(row.height)));
+    update();
+}
+
+// The clock runs only for a shown widget that has something turning.
+void SidebarStatusMarks::updateSpinner() {
+    const bool spin = isVisible() && std::ranges::any_of(marks_, [](const Mark& mark) {
+                          return mark.status == Status::Working;
+                      });
+    if (spin == spinning_)
+        return;
+    spinning_ = spin;
+    if (spin)
+        faifo::AnimationClock::instance().subscribe(this, [this] { update(); });
+    else
+        faifo::AnimationClock::instance().unsubscribe(this);
+}
+
+void SidebarStatusMarks::showEvent(QShowEvent* event) {
+    QWidget::showEvent(event);
+    updateSpinner();
+}
+
+void SidebarStatusMarks::hideEvent(QHideEvent* event) {
+    QWidget::hideEvent(event);
+    updateSpinner();
+}
+
+void SidebarStatusMarks::paintEvent(QPaintEvent*) {
+    const faifo::Theme theme = faifo::Appearance::instance().theme();
+    const qreal side = qRound(scaled(rowRecipe().markSize));
+    const qreal top = (height() - side) / 2.0;
+    QPainter painter(this);
+    qreal x = 0;
+    for (const Mark& mark : std::as_const(marks_)) {
+        const auto recipe = faifo::conversationStatusRecipe(mark.status, theme);
+        x += x > 0 ? scaled(kMarkGap) : 0;
+        const QPointF at(x, top);
+        // Blits the kit's cached frame for this clock step, as the rows do.
+        if (recipe.spinMs > 0)
+            faifo::SpinnerFrames::paint(painter, at, recipe.icon, side, devicePixelRatioF(),
+                                        recipe.iconColor, recipe.spinMs,
+                                        faifo::AnimationClock::instance().steppedMs());
+        else
+            painter.drawPixmap(
+                at, faifo::Icons::pixmap(recipe.icon, side, devicePixelRatioF(), recipe.iconColor));
+        x += side;
+        if (mark.count <= 0)
+            continue;
+        x += scaled(kCountGap);
+        const QFont font = countFont(mark.status);
+        const QString count = QString::number(mark.count);
+        const qreal advance = QFontMetricsF(font).horizontalAdvance(count);
+        painter.setFont(font);
+        painter.setPen(recipe.iconColor);
+        painter.drawText(QRectF(x, 0, advance + 1, height()), Qt::AlignLeft | Qt::AlignVCenter,
+                         count);
+        x += advance;
+    }
+}
+
+} // namespace faifocode

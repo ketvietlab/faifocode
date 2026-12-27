@@ -208,7 +208,7 @@ class SidebarTeamsTest final : public QObject {
         QStringList members;
         for (auto* row : rowsIn(folder)) {
             members.append(row->property("teamRole").toString());
-            QCOMPARE(row->level(), 1);
+            QCOMPARE(row->level(), members.last() == "leader" ? 1 : 2);
             QVERIFY(row->accessibleDescription().contains(team_roles::label(members.last())));
             QVERIFY(row->toolTip().contains(team_roles::label(members.last())));
         }
@@ -239,7 +239,7 @@ class SidebarTeamsTest final : public QObject {
         list.setRepositories({repository("/repo", 0)});
         QCOMPARE(list.findChild<QWidget*>("productTeamFolder"), folder);
         QCOMPARE(branch->decisionCount(), 0);
-        auto* spinner = folder->findChild<QWidget*>("productTeamSpinner");
+        auto* spinner = folder->findChild<QWidget*>("productTeamStatus");
         QVERIFY(spinner && spinner->isHidden());
         auto working = repository("/repo", 1);
         working.teams.first().activity = "Finalizing plan";
@@ -371,7 +371,8 @@ class SidebarTeamsTest final : public QObject {
         QTRY_VERIFY(onScreen(list->revealedWidget()));
         QCOMPARE(list->revealedWidget()->property("conversationId").toString(),
                  QStringLiteral("c-dev1"));
-        QVERIFY(QSettings().value("sidebar/collapsedTeams").toStringList().isEmpty());
+        // Opened for this session: the stored fold stays the user's.
+        QVERIFY(!QSettings().value("sidebar/collapsedTeams").toStringList().isEmpty());
 
         // The team itself: its branch, whose own fold stays as the user left it.
         fold();
@@ -422,6 +423,7 @@ class SidebarTeamsTest final : public QObject {
     void aTeamsFoldIsItsRepositorysAndForgetsRemovedTeams() {
         const QString setting = QStringLiteral("sidebar/collapsedTeams");
         SidebarRepositoryList list;
+        list.setTeamsListed(true);
         list.setTeamsAvailable(true);
         list.setRepositories({repository("/one"), repository("/two")});
         list.show();

@@ -56,7 +56,9 @@ bool SidebarRepositoryList::unfoldRevealed() {
                 found = team.id == revealTeam_;
             } else if (way = wayTo(team.members, revealSession_); !way.isEmpty()) {
                 found = true;
-                setTeamFolded(repository.path, team.id, false);
+                for (const QVariant& member : team.members)
+                    if (!wayTo(member.toMap(), revealSession_).isEmpty())
+                        peekMember(teamFoldKey(repository.path, team.id), member.toMap());
             }
             if (found)
                 break;
