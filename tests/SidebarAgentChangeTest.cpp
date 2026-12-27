@@ -187,11 +187,11 @@ class SidebarAgentChangeTest final : public QObject {
         const AgentChangeSelection selection =
             choose({"7"}, {selected("c1", "dev1"), selected("solo"), selected("solo"),
                            selected("c2", "maker"), selected("gone")});
-        QCOMPARE(keys(selection), (QStringList{"lead", "dev1", "dev2", "rev", "maker", "solo"}));
+        QCOMPARE(keys(selection), (QStringList{"lead", "dev1", "dev2", "rev", "solo", "maker"}));
         QCOMPARE(selection.teams.size(), 2);
         QCOMPARE(selection.wholeTeams, QSet<QString>{"7"});
         QVERIFY(selection.rows.at(2).running);
-        QVERIFY(selection.rows.last().running);
+        QVERIFY(selection.rows.at(4).running);
     }
 
     void theWholeTeamMovesItsDefaultAndLoneMembersDoNot() {
@@ -241,6 +241,7 @@ class SidebarAgentChangeTest final : public QObject {
     void aWholeTeamAlreadyThereStillMovesItsDefault() {
         QJsonObject team = site();
         team.insert("provider", "claude");
+        team.insert("execution_policy", "full");
         const AgentChangeSelection selection =
             agentChangeSelection({}, {"8"}, {team}, conversations);
         const AgentChangePlan plan = agentChangePlan(selection, all(selection), codex);
@@ -256,7 +257,7 @@ class SidebarAgentChangeTest final : public QObject {
         QCOMPARE(plan.when.value("rev"), AgentChangeWhen::NeedsFullAccess);
         QCOMPARE(plan.teams.first().payload.value("members").toArray(), QJsonArray{"lead"});
         QVERIFY(!plan.teams.first().payload.contains("execution_policy"));
-        QCOMPARE(plan.defaultKept, QStringList{"Shop"});
+        QVERIFY(plan.defaultKept.isEmpty());
         const AgentChangePlan never =
             agentChangePlan(selection, all(selection), {"copilot", "gpt-4", "medium"});
         QCOMPARE(never.when.value("rev"), AgentChangeWhen::CannotReview);
@@ -284,7 +285,7 @@ class SidebarAgentChangeTest final : public QObject {
         pick(form, "codex");
         auto* blocked = form.findChild<faifo::Banner*>("agentChangeBlocked");
         QVERIFY(blocked->message().contains("Full access"));
-        QCOMPARE(badge(form, "rev"), QStringLiteral("Unchanged"));
+        QCOMPARE(badge(form, "rev"), QStringLiteral("Not switched"));
         for (const QString& key : all(selection))
             form.row(key)->setChecked(false);
         QVERIFY(!form.canSubmit());
@@ -371,7 +372,7 @@ class SidebarAgentChangeTest final : public QObject {
         window.show();
         QVERIFY(QTest::qWaitForWindowExposed(&window));
         faifo::Dialog* dialog = SidebarAgentChangeForm::present(
-            &window, services(), choose({"7"}, {selected("solo"), selected("c3", "maker")}),
+            &window, services(), choose({"7"}, {selected("kept"), selected("c3", "maker")}),
             models);
         auto* form = dialog->findChild<SidebarAgentChangeForm*>();
         pick(*form, "codex");
@@ -379,18 +380,16 @@ class SidebarAgentChangeTest final : public QObject {
         const auto shoot = [&](const char* name) {
             QTest::qWait(300);
             if (!shots.isEmpty())
-                QVERIFY(window.grab().save(QStringLiteral("%1/%2-%3.png")
-                                               .arg(shots, QLatin1String(name),
-                                                    QLatin1String(dark ? "dark" : "light"))));
+                QVERIFY(window.grab().save(
+                    QStringLiteral("%1/%2-%3.png")
+                        .arg(shots, QLatin1String(name), QLatin1String(dark ? "dark" : "light"))));
         };
         QTRY_VERIFY(dialog->card()->geometry().bottom() < window.height());
         shoot("dialog");
         form->submit();
         daemon_.replies.at(0)(
-            {{"ok", true},
-             {"results", QJsonArray{result("lead", "pending", "next_turn")}}},
-            {});
-        applies_.value("solo")({});
+            {{"ok", true}, {"results", QJsonArray{result("lead", "pending", "next_turn")}}}, {});
+        applies_.value("kept")({});
         QVERIFY(form->showsResults());
         QTRY_VERIFY(dialog->card()->geometry().bottom() < window.height());
         QVERIFY(line(form, "rev").contains("Full access"));
