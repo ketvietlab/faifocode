@@ -119,6 +119,8 @@ void MainWindow::setupMachineWindow() {
             return;
         const auto path =
             window->fileContextRoot_.isEmpty() ? window->workspaceRoot_ : window->fileContextRoot_;
+        if (!ready)
+            window->machineDiffLost();
         window->git_->setWorkspacePath(ready ? path : QString{});
         window->updateGitActions();
         if (ready) {
@@ -139,6 +141,14 @@ void MainWindow::setupMachineWindow() {
                     type == QStringLiteral("workspace.git.changed"))
                     window->git_->scheduleRefresh();
             });
+    const auto notRead = [this](const QString& reason) {
+        if (machineDiff_ && machineDiff_->lost && machineGitUnavailableReason().isEmpty())
+            machineDiffFailed(reason);
+    };
+    connect(git_, &GitService::errorOccurred, this, notRead);
+    connect(git_, &GitService::repositoryMissing, this, [this, notRead] {
+        notRead(tr("the folder is no longer a Git repository on %1.").arg(machine_.name));
+    });
     if (daemon->isReady())
         refreshMachineRepositories();
     setAgentWorkspaceVisible(true);
@@ -341,6 +351,7 @@ void MainWindow::closeMachineRepository() {
     workspaceRoot_.clear();
     repositoryDisplayRoot_.clear();
     fileContextRoot_.clear();
+    forgetMachineDiff();
     resetMachineSearch();
     if (explorer_ != nullptr)
         explorer_->setRootPath({});

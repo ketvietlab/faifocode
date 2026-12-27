@@ -26,7 +26,7 @@ bool hasMarker(const QString& text) {
     return text.contains(marker);
 }
 
-bool readLines(const Entry& entry, Lines& lines, Artifacts& result) {
+bool readLines(const Entry& entry, Lines& lines, Artifacts& result, LineMode mode) {
     if (entry.bytes.size() > maximumBlobBytes) {
         report(result, {entry.path}, QStringLiteral("Reduce the file to at most 128 KiB."));
         return false;
@@ -66,7 +66,12 @@ bool readLines(const Entry& entry, Lines& lines, Artifacts& result) {
             report(result, source, QStringLiteral("Use LF or CRLF line endings."));
             return false;
         }
-        const QString text = QString::fromUtf8(logical);
+        QString text = QString::fromUtf8(logical);
+        if (mode == LineMode::Text) {
+            if (!text.trimmed().isEmpty())
+                lines.append({text, source});
+            continue;
+        }
         if (comment) {
             const auto close = text.indexOf(commentEnd);
             const auto nested = text.indexOf(commentStart);
@@ -122,7 +127,9 @@ bool readLines(const Entry& entry, Lines& lines, Artifacts& result) {
             const auto close = text.indexOf(commentEnd, start + commentStart.size());
             const bool endsLine =
                 close >= 0 && text.sliced(close + commentEnd.size()).trimmed().isEmpty();
-            if (hasMarker(text)) {
+            static const QRegularExpression teamMarker(QStringLiteral(R"(<!--\s*team\b)"),
+                                                       QRegularExpression::CaseInsensitiveOption);
+            if (mode == LineMode::OpenSpec ? hasMarker(text) : text.contains(teamMarker)) {
                 if (!endsLine) {
                     report(result, source,
                            QStringLiteral("Use one complete SDD marker at the end of the line."));
@@ -140,6 +147,8 @@ bool readLines(const Entry& entry, Lines& lines, Artifacts& result) {
                     opening = source;
                     continue;
                 }
+                if (mode == LineMode::SpecKit && close >= 0)
+                    text.replace(start, close + commentEnd.size() - start, u' ');
             }
         }
         if (!text.trimmed().isEmpty())

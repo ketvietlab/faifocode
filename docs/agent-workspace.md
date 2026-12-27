@@ -40,9 +40,11 @@ absolute path of a checkout's root on the machine and sends `workspace.register`
 to its daemon, which checks it; the window then lists and opens it, and lists
 again whenever it becomes active, since a registration sends no notice. Skills
 come only from the machine, never from This Mac's skill folders. The title, the
-picker, the provider setup guides and the empty state name the machine. The
-header shows the Git | Editor | Chat switch; Git and Editor refuse there and the
-switch stays on Chat. Files list and change the machine's checkout through its
+picker, the provider setup guides and the empty state name the machine. A window
+opened before a saved machine first named itself keeps showing that machine in
+its picker. The header's Git | Editor | Chat switch works there: Git View needs
+`git/1` and Editor View the daemon's file operations, and an older daemon asks to
+update FaifoEngine. Files list and change the machine's checkout through its
 daemon's `fs.*` operations and open files in editor tabs that save back there
 (ADR 0144 phase 3; up to 16 MiB). Images open there and in the transcript, and file and
 diff links open the machine's files, never this computer's. Search, Replace All and Quick
@@ -1248,8 +1250,10 @@ models and modes depends on the installed daemon's Copilot adapter.
   a model id (Cursor effort families such as `gpt-5.6-luna`). The composer and `/model` open the same picker. Voice input is not included.
 
 Authenticated Claude turns need the Agent SDK sidecar. Packaged FaifoCode stages
-it into `Contents/Resources/claude-sidecar` (`index.mjs`, `transcript.mjs`, `input.mjs`, `node_modules`,
-`runtime.json`) and runs it with the bundled `faifocode-browser` Node. Override
+it into `Contents/Resources/claude-sidecar` (`index.mjs`, `transcript.mjs`, `input.mjs`,
+`runtime.json`; no Claude Agent SDK or Claude Code, which the user installs, see
+[the decision](decisions/2026-12-25-claude-user-installed-pair.md)) and runs it with the bundled
+`faifocode-browser` Node. Override
 with `--claude` / `FAIFOCODE_CLAUDE_SIDECAR`, or `FAIFOCODE_CLAUDE_NODE` to pick a
 different Node. A source checkout can `npm install` in
 `apps/daemon/providers/claude-sidecar` and point the env vars at that tree.
@@ -1630,6 +1634,35 @@ scroll and Markdown mode preserved. Unsaved edits remain untouched. A failed rea
 keeps the current buffer and opens a visible error dialog. Refresh happens on an
 explicit reopen; this is not a background filesystem watcher.
 
+
+### Changing the agent of several conversations
+
+With two or more conversations or teams selected in the sidebar on This Mac, the context menu
+offers **Change Agent for N Conversations…** above Archive and Delete. N counts
+conversations: a selected team row counts every member, and nobody is counted twice. The
+dialog picks agent, model and effort once; a provider that cannot start a turn (signed out,
+missing and so on) is not offered. Each conversation has a line with its team or
+"Conversation", its current agent and when it would switch, and can be unchecked.
+
+- **A conversation off a team** keeps the choice in the desktop, as its composer does: it
+  switches with the user's **next message**, with a fresh context that reads the transcript.
+  A turn that a schedule, a background job, another agent or another device starts before
+  that message still runs on the current agent. The choice survives an app restart; if
+  another client moved the conversation while the app was closed, the engine's agent wins.
+- **Team members** move through `team.provider.set`, one request per team, at their **next
+  turn** (after the running one, which is not interrupted). A member with a switch already
+  waiting is asked again even when the chosen agent is the one it runs on, which takes the
+  waiting switch back.
+- **The team's default agent** moves only when the team row was selected and every member is
+  still checked, including when every member already runs on that agent. Members selected
+  one by one never change it. The dialog says which teams' defaults change or stay.
+- **Reviewers** that could not review on the chosen agent are left out. The dialog never
+  gives a team Full access; use Change provider… on the team for that.
+
+A refused team or conversation does not stop the others. The dialog stays and writes each
+line's result and reason, and says why a team's default agent did not change. An agent that
+stopped being ready while the dialog was open is not sent: the dialog says so and keeps the
+choice open. Composer drafts are not touched.
 
 ### Conversation repository picker
 

@@ -352,6 +352,10 @@ struct LargeBundle final {
     bool ready{false};
 };
 
+const QStringList difference{
+    "diff", "--no-ext-diff",     "--no-color", "--submodule=short", "--find-renames",
+    "--",   ":(literal)notes.md"};
+
 // The two commands GitService sends together for every refresh of a window.
 const QList<QStringList> refreshCommands{
     {"status", "--porcelain=v2", "-z", "--branch", "--untracked-files=all"},
@@ -757,16 +761,25 @@ class OwnerWorkspaceGitQueueTest final : public QObject {
     void aSlowWindowGetsEveryLargeAnswer_data() {
         QTest::addColumn<int>("differences");
         QTest::addColumn<int>("files");
-        QTest::newRow("Atlas alone") << 0 << 4;
-        QTest::newRow("Git alone") << 4 << 0;
-        QTest::newRow("Git beside Atlas") << 4 << 4;
+        QTest::addColumn<int>("searches");
+        QTest::addColumn<int>("eventBytes");
+        QTest::newRow("Atlas alone") << 0 << 4 << 0 << 0;
+        QTest::newRow("Git alone") << 4 << 0 << 0 << 0;
+        QTest::newRow("Git beside Atlas") << 4 << 4 << 0 << 0;
+        QTest::newRow("Git, then searches") << 10 << 0 << 8 << 0;
+        QTest::newRow("Git, then a large event") << 10 << 0 << 0 << 1'000'000;
     }
     void aSlowWindowGetsEveryLargeAnswer() {
         QFETCH(int, differences);
         QFETCH(int, files);
+        QFETCH(int, searches);
+        QFETCH(int, eventBytes);
         SlowGit git;
         QVERIFY(git.ready);
         QVERIFY(writeFile(git.root + "/notes.md", QByteArray(500 * 1024, 'b') + '\n'));
+        if (searches > 0)
+            QVERIFY(writeFile(git.root + "/found.txt",
+                              ("needle " + QByteArray(92, 'x') + '\n').repeated(6'000)));
         const LargeBundle bundle(git.root);
         QVERIFY(bundle.ready);
         LocalJournal journal(git.directory.filePath("journal.db"));
@@ -783,14 +796,21 @@ class OwnerWorkspaceGitQueueTest final : public QObject {
         QVERIFY(window.connected);
         for (int file = 0; file < files; ++file)
             window.send("fs.read_bundle", bundle.question());
-        for (int difference = 0; difference < differences; ++difference)
-            window.send("git.run", command(git.root, {"diff", "--no-ext-diff", "--no-color",
-                                                      "--submodule=short", "--find-renames", "--",
-                                                      ":(literal)notes.md"}));
+        for (int count = 0; count < differences; ++count)
+            window.send("git.run", command(git.root, difference));
+        for (int search = 0; search < searches; ++search) {
+            const QString id = QUuid::createUuid().toString(QUuid::WithoutBraces);
+            window.send(
+                "search.start",
+                {{"search_id", id}, {"path", git.root}, {"kind", "text"}, {"query", "needle"}});
+            window.send("search.next", {{"search_id", id}, {"cursor", 0}});
+        }
         QTest::qWait(2'000); // Time for every answer to be ready while none is read.
+        if (eventBytes > 0)
+            emit host.noticeReady("test.notice", {{"text", QString(eventBytes, 'n')}});
         QCOMPARE(server.connectionCount(), 1);
         window.socket.setReadBufferSize(0);
-        QTRY_COMPARE_WITH_TIMEOUT(window.read(), 1 + differences + files, 20'000);
+        QTRY_COMPARE_WITH_TIMEOUT(window.read(), 1 + differences + files + 2 * searches, 20'000);
         int large = 0;
         for (const auto& answer : window.answers.mid(1)) {
             QVERIFY2(answer.value("ok").toBool(),
@@ -798,6 +818,92 @@ class OwnerWorkspaceGitQueueTest final : public QObject {
             large += QJsonDocument(answer).toJson().size() > 600 * 1024 ? 1 : 0;
         }
         QCOMPARE(large, differences + files);
+    }
+
+    void aWindowThatStoppedReadingIsDropped_data() {
+        QTest::addColumn<int>("questions");
+        QTest::addColumn<bool>("kept");
+        QTest::newRow("what may wait") << 32 << true;
+        QTest::newRow("more than may wait") << 36 << false;
+    }
+
+    // One that reads nothing at all is let go once more than 32 answers wait for it.
+    void aWindowThatStoppedReadingIsDropped() {
+        QFETCH(int, questions);
+        QFETCH(bool, kept);
+        SlowGit git;
+        QVERIFY(git.ready);
+        QVERIFY(writeFile(git.root + "/notes.md", QByteArray(500 * 1024, 'b') + '\n'));
+        LocalJournal journal(git.directory.filePath("journal.db"));
+        CodexAdapter adapter("/nonexistent/faifocode-test-codex");
+        SessionHost host(&journal, &adapter);
+        QVERIFY(host.handleCommand(request("workspace.register", {{"path", git.root}}), "window-1")
+                    .value("ok")
+                    .toBool());
+        const QString token(40, 'k');
+        LocalIpcServer server(&host, git.directory.filePath("ipc.sock"), token.toUtf8());
+        QVERIFY2(server.listen(), qPrintable(server.errorString()));
+        SlowWindow window(server, token);
+        QVERIFY(window.connected);
+        QTRY_COMPARE(server.connectionCount(), 1);
+        if (!kept)
+            QTest::ignoreMessage(QtWarningMsg, "Dropping a client: 32 answers already wait.");
+        for (int count = 0; count < questions; ++count)
+            window.send("git.run", command(git.root, difference));
+        if (!kept) {
+            QTRY_COMPARE_WITH_TIMEOUT(server.connectionCount(), 0, 20'000);
+            return;
+        }
+        QTest::qWait(6'000); // Time for every answer to be ready while none is read.
+        QCOMPARE(server.connectionCount(), 1);
+        window.socket.setReadBufferSize(0);
+        QTRY_COMPARE_WITH_TIMEOUT(window.read(), 1 + questions, 20'000);
+    }
+
+    // Files are answered at once. A window that always has more of them on order keeps much
+    // unread, and a diff asked for meanwhile must still reach it.
+    void aDiffPassesFilesThatKeepComing() {
+        SlowGit git;
+        QVERIFY(git.ready);
+        QVERIFY(writeFile(git.root + "/notes.md", QByteArray(500 * 1024, 'b') + '\n'));
+        LocalJournal journal(git.directory.filePath("journal.db"));
+        CodexAdapter adapter("/nonexistent/faifocode-test-codex");
+        SessionHost host(&journal, &adapter);
+        QVERIFY(host.handleCommand(request("workspace.register", {{"path", git.root}}), "window-1")
+                    .value("ok")
+                    .toBool());
+        const QString token(40, 'k');
+        LocalIpcServer server(&host, git.directory.filePath("ipc.sock"), token.toUtf8());
+        QVERIFY2(server.listen(), qPrintable(server.errorString()));
+        SlowWindow window(server, token);
+        QVERIFY(window.connected);
+        window.socket.setReadBufferSize(64 * 1024);
+        QTRY_COMPARE(window.read(), 1);
+
+        const QJsonObject file{{"path", git.root + "/notes.md"}};
+        for (int wanted = 0; wanted < 4; ++wanted)
+            window.send("fs.read", file);
+        window.send("git.run", command(git.root, difference));
+        int files = 0;
+        bool shown = false;
+        QElapsedTimer clock;
+        clock.start();
+        for (qsizetype seen = 1; !shown && files < 20 && clock.elapsed() < 30'000;) {
+            QTest::qWait(20); // About 3 MB/s.
+            window.read();
+            for (; seen < window.answers.size(); ++seen) {
+                const auto answer = window.answers.at(seen);
+                QVERIFY2(answer.value("ok").toBool(),
+                         qPrintable(answer.value("error_message").toString()));
+                shown = shown || answer.contains("stdout_base64");
+                if (answer.contains("content_base64")) {
+                    ++files;
+                    window.send("fs.read", file);
+                }
+            }
+        }
+        QVERIFY2(shown, qPrintable(QStringLiteral("%1 files, no diff").arg(files)));
+        QVERIFY2(files <= 8, qPrintable(QStringLiteral("after %1 files").arg(files)));
     }
 
     // A client keeps its id when it reconnects, and its old socket can close after that.

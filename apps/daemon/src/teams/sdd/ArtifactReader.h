@@ -30,7 +30,9 @@ bool safePath(const QString& path);
 bool validId(const QString& text);
 QRegularExpressionMatch match(const QString& pattern, const QString& text);
 bool hasMarker(const QString& text);
-bool readLines(const Entry& entry, Lines& lines, Artifacts& result);
+enum class LineMode { OpenSpec, SpecKit, Text };
+bool readLines(const Entry& entry, Lines& lines, Artifacts& result,
+               LineMode mode = LineMode::OpenSpec);
 bool parseSections(const Lines& lines, QMap<QString, Section>& sections, const QStringList& names,
                    const QString& path, Artifacts& result);
 bool parseRequirements(const Lines& lines, QList<Requirement>& requirements, bool baseline,

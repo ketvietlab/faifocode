@@ -123,6 +123,9 @@ target_link_libraries(faifocode_atlas_workspace_tests PRIVATE
     faifocode_desktop_shell
 )
 
+faifocode_add_gui_test(faifocode_window_surfaces_tests WindowSurfacesTest.cpp)
+target_link_libraries(faifocode_window_surfaces_tests PRIVATE Qt6::Test faifocode_desktop_shell)
+
 faifocode_add_gui_test(faifocode_git_listings_tests GitListingsTest.cpp)
 target_link_libraries(faifocode_git_listings_tests PRIVATE Qt6::Test faifocode_ai faifocode_atlas)
 target_include_directories(faifocode_git_listings_tests
@@ -311,6 +314,8 @@ faifocode_add_gui_test(faifocode_team_dialogs_tests TeamDialogsTest.cpp)
 target_link_libraries(faifocode_team_dialogs_tests PRIVATE Qt6::Test faifocode_desktop_shell)
 faifocode_add_gui_test(faifocode_team_provider_dialog_tests TeamProviderDialogTest.cpp)
 target_link_libraries(faifocode_team_provider_dialog_tests PRIVATE Qt6::Test faifocode_desktop_shell)
+faifocode_add_gui_test(faifocode_sidebar_agent_change_tests SidebarAgentChangeTest.cpp)
+target_link_libraries(faifocode_sidebar_agent_change_tests PRIVATE Qt6::Test faifocode_desktop_shell)
 faifocode_add_gui_test(faifocode_team_sidebar_window_tests TeamSidebarWindowTest.cpp)
 target_link_libraries(faifocode_team_sidebar_window_tests PRIVATE Qt6::Test faifocode_desktop_shell)
 faifocode_add_gui_test(faifocode_copilot_presentation_tests CopilotPresentationTest.cpp)
@@ -519,6 +524,14 @@ target_link_libraries(faifocode_machine_activation_tests PRIVATE
 )
 set_property(TEST faifocode_machine_activation_tests APPEND PROPERTY
     ENVIRONMENT "MallocScribble=1" "MALLOC_PERTURB_=165")
+
+# docs/git.md: a diff a machine's window waits for while its connection is lost.
+faifocode_add_gui_test(faifocode_machine_diff_tests MachineDiffTest.cpp)
+target_include_directories(faifocode_machine_diff_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+target_link_libraries(faifocode_machine_diff_tests PRIVATE
+    Qt6::Test
+    faifocode_desktop_shell
+)
 
 # ADR 0144: another machine's images and links, with a different file at the same path here.
 faifocode_add_gui_test(faifocode_machine_images_tests MachineImagesTest.cpp)

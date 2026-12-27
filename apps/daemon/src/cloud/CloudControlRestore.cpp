@@ -131,6 +131,7 @@ void CloudControlClient::executeWorkspaceFiles(const QJsonObject& command,
                                    command.value(QStringLiteral("repositoryId")).toString(),
                                    command.value(QStringLiteral("worktreeId")).toString(),
                                    resourceRoot};
+    worktreesRead_.insert(resourceRoot);
     QJsonObject request = payload;
     request.insert(QStringLiteral("owner_subject_id"), scope.ownerSubjectId);
     request.insert(QStringLiteral("workspace_id"), scope.workspaceId);

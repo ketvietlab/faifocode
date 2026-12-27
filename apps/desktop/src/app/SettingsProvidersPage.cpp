@@ -71,9 +71,8 @@ SettingsProvidersPage::SettingsProvidersPage(Fetcher fetcher, QWidget* parent,
     layout->addWidget(
         textLabel(tr("Providers"), QStringLiteral("settingsWorkspaceSectionTitle"), this));
     layout->addSpacing(7);
-    layout->addWidget(textLabel(tr("Agent CLIs found on this computer, and the Claude Agent SDK "
-                                   "bundled with FaifoCode. You install agents yourself; "
-                                   "FaifoCode never downloads or updates them."),
+    layout->addWidget(textLabel(tr("The agents FaifoCode can run on this computer and the "
+                                   "versions it finds. Set up only the ones you use."),
                                 QStringLiteral("settingsWorkspaceIntro"), this));
     layout->addSpacing(20);
     // The mock's status row: the summary, then Check again beside it.
@@ -176,6 +175,7 @@ void SettingsProvidersPage::apply(const QJsonArray& providers, const QString& er
     }
     int attention = 0;
     int missing = 0;
+    int installed = 0;
     const QSet<QString> checked = std::exchange(checking_, {});
     const QString remoteHost = installs_ ? installs_->remoteHost() : QString();
     const QVariantMap cards =
@@ -197,9 +197,12 @@ void SettingsProvidersPage::apply(const QJsonArray& providers, const QString& er
         // Not installed is a choice, and newer than tested still works: neither needs attention.
         if (status == QStringLiteral("missing"))
             ++missing;
-        else if (!guide.isEmpty() || status == QStringLiteral("outdated") ||
-                 status == QStringLiteral("unknown"))
-            ++attention;
+        else {
+            ++installed;
+            if (!guide.isEmpty() || status == QStringLiteral("outdated") ||
+                status == QStringLiteral("unknown"))
+                ++attention;
+        }
 
         auto* card = new QWidget(list_);
         card->setObjectName(QStringLiteral("providerRuntime-%1").arg(id));
@@ -373,10 +376,12 @@ void SettingsProvidersPage::apply(const QJsonArray& providers, const QString& er
             column->addWidget(textLabel(message, QStringLiteral("settingsWorkspaceHelp"), card));
         listLayout_->addWidget(card);
     }
-    status_->setText(attention == 1  ? tr("1 provider needs attention.")
-                     : attention > 1 ? tr("%1 providers need attention.").arg(attention)
-                     : missing == 0  ? tr("All providers are ready.")
-                                     : tr("All installed providers are ready."));
+    // tools/ci/msix_smoke.ps1 waits for one of these lines as proof that FaifoEngine answered.
+    status_->setText(attention == 1   ? tr("1 provider needs attention.")
+                     : attention > 1  ? tr("%1 providers need attention.").arg(attention)
+                     : installed == 0 ? tr("No agents are installed yet.")
+                     : missing == 0   ? tr("All providers are ready.")
+                                      : tr("All installed providers are ready."));
     emit refreshed();
 }
 

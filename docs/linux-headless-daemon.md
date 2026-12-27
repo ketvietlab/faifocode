@@ -213,9 +213,10 @@ Remaining follow-ups:
   (D-4). Granting it is work in the private auth service; until then the hosted service
   route is available only where that service grants it, and SSH needs no
   account.
-- **Remote daemon install over SSH.** A host without `faifoengine` is
-  reported as "daemon not installed"; installing or upgrading the daemon over
-  the SSH route is not implemented. Install it on the host as described above.
+- **Release key for the install over SSH.** Connections can install, upgrade,
+  start and uninstall the daemon over the SSH route (#666, ADR 0124), but only in
+  a build configured with the pinned release public key; production builds have
+  none yet. Until then, install it on the host as described above.
 
 `modules/remote/src/control/ControlV2Client` provides origin-scoped credentials,
 refresh recovery, key-bound pairing/cancellation, session/worktree indexes,

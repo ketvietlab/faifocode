@@ -490,8 +490,8 @@ It runs `--version`, caches the result by executable fingerprint, and classifies
 it as `supported`, `newer`, `outdated` or `unknown`. An outdated CLI is not
 started; the turn fails with the update command. Newer or unreadable versions
 run and journal one `provider.runtime` notice per session. The
-`provider.runtime_status` query also reports Claude's bundled SDK and Claude
-Code versions, and Settings > Providers shows the result. The supported window is
+`provider.runtime_status` query also reports the versions of the Claude SDK and Claude
+Code that run, and Settings > Providers shows the result. The supported window is
 releases from the last three months, reviewed monthly.
 Each provider entry also carries `readiness` (ADR 0110). It says whether the
 provider can start a turn (`ready`, `missing`, `outdated`, `signed_out`, `expired`,
@@ -595,6 +595,16 @@ immutable snapshot entries. It produces source locations, artifact dependency
 status and deterministic Team deliverable descriptions. Planning acquisition,
 approval and dispatch build on that boundary. See the
 [SDD artifact contract](../tasks/team-sdd/artifacts.md).
+
+The Spec Kit V2 reader accepts an explicit feature ID and a projection of one
+immutable Git snapshot. It validates the project rules and the selected
+feature against the [Spec Kit profile](../specs/001-team-spec-kit/contracts/profile.md).
+Its source model retains stable IDs, byte ranges, deliverable dependencies and
+coverage from each requirement/scenario pair to every covering task. It orders
+deliverables by prerequisites and then by ID, and keeps task order within each
+deliverable. An invalid snapshot yields stage status and diagnostics with no
+deliverables or coverage for dispatch. Git acquisition and approval belong to
+the Planning integration.
 
 Worktree selection is provider-specific. Codex can select the next turn's cwd during
 an active turn. Claude supports selection between turns, with startup, shutdown,
