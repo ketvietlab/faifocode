@@ -9,7 +9,9 @@
 #include "FaifoButton.h"
 #include "FaifoDialog.h"
 #include "FaifoSelect.h"
+#include "FaifoTextField.h"
 #include "teams/TeamCommands.h"
+#include "teams/TeamDialogs.h"
 #include "teams/TeamDirectory.h"
 #include "teams/TeamFieldGrid.h"
 #include "teams/TeamPageParts.h"
@@ -19,6 +21,7 @@
 #include <QJsonArray>
 #include <QPointer>
 #include <QRegularExpression>
+#include <QScrollArea>
 #include <QUrl>
 #include <QVBoxLayout>
 
@@ -38,8 +41,10 @@ QUrl pullRequestUrl(const QString& text) {
                : QUrl{};
 }
 
-QString artifactStatus(const QJsonObject& artifact) {
+QString artifactStatus(const QJsonObject& artifact, bool v2 = false) {
     const auto presence = artifact.value("presence").toString();
+    if (v2 && artifact.value("blocked").toBool())
+        return Tr::tr("Blocked");
     if (presence == "missing")
         return Tr::tr("Missing");
     if (presence == "unreadable")
@@ -66,9 +71,22 @@ QString nextAction(const QJsonObject& record) {
     return {};
 }
 
-QString approvalStatus(const QJsonObject& record) {
-    if ((record.value("state") == "approved" || record.value("state") == "archived") &&
-        !record.value("merge_commit").toString().isEmpty())
+bool hasCommitId(const QString& value) {
+    static const QRegularExpression commitId(
+        QStringLiteral(R"(\A(?:[0-9a-f]{40}|[0-9a-f]{64})\z)"));
+    return commitId.match(value).hasMatch();
+}
+
+bool hasV2Approval(const QJsonObject& record) {
+    return record.value("state") == "approved" &&
+           hasCommitId(record.value("merge_commit").toString()) &&
+           !pullRequestUrl(record.value("pull_request").toString()).isEmpty();
+}
+
+QString approvalStatus(const QJsonObject& record, bool v2) {
+    if (v2 ? hasV2Approval(record)
+           : (record.value("state") == "approved" || record.value("state") == "archived") &&
+                 !record.value("merge_commit").toString().isEmpty())
         return Tr::tr("Verified merge %1").arg(record.value("merge_commit").toString());
     if (record.value("state") == "cancelled" || record.value("state") == "ended_manually")
         return Tr::tr("Closed without approval");
@@ -80,12 +98,10 @@ QString approvalStatus(const QJsonObject& record) {
 bool hasVerifiedArchive(const QJsonObject& record, const QJsonObject& archive, const QUrl& pr) {
     const auto path = archive.value("path").toString();
     const auto merge = archive.value("merge_commit").toString();
-    static const QRegularExpression commitId(
-        QStringLiteral(R"(\A(?:[0-9a-f]{40}|[0-9a-f]{64})\z)"));
     static const QRegularExpression unsafePathCharacter(QStringLiteral(R"([[:cntrl:]:\\])"));
     return record.value("state") == "archived" && archive.value("state") == "archived" &&
            !archive.value("task_id").toString().trimmed().isEmpty() && !pr.isEmpty() &&
-           commitId.match(merge).hasMatch() && !path.isEmpty() && !QDir::isAbsolutePath(path) &&
+           hasCommitId(merge) && !path.isEmpty() && !QDir::isAbsolutePath(path) &&
            QDir::cleanPath(path) == path && path != "." && path != ".." &&
            !path.startsWith("../") && !path.contains(unsafePathCharacter);
 }
@@ -103,39 +119,68 @@ QString archiveStatus(const QJsonObject& archive, bool verified) {
     return Tr::tr("No archive record");
 }
 
-void renderSdd(QVBoxLayout* layout, QWidget* panel, const QJsonObject& record, qint64 revision) {
+void renderSdd(QVBoxLayout* layout, QWidget* panel, const QJsonObject& record, bool v2) {
     const auto add = [layout, panel](const QString& text, const QString& name) {
         auto* value = new Text(text, panel);
         value->setObjectName(name);
         layout->addWidget(value);
     };
-    add(Tr::tr("Revision %1").arg(revision), "teamSddRevision");
-    const auto change = record.value("change_id").toString();
-    if (!change.isEmpty())
+    const auto revision = record.value("revision").toInteger();
+    add(v2 ? Tr::tr("Round %1 · Revision %2").arg(record.value("number").toInteger()).arg(revision)
+           : Tr::tr("Revision %1").arg(revision),
+        "teamSddRevision");
+    const auto change = record.value(v2 ? "feature_id" : "change_id").toString();
+    if (v2 && !change.isEmpty())
+        add(Tr::tr("Feature: %1").arg(change), "teamSddChange");
+    else if (!change.isEmpty())
         add(Tr::tr("Change: %1").arg(change), "teamSddChange");
     const auto validation = record.value("validation").toObject();
-    add(Tr::tr("Proposal: %1").arg(artifactStatus(validation.value("proposal").toObject())),
-        "teamSddProposal");
-    add(Tr::tr("Specs: %1").arg(artifactStatus(validation.value("specs").toObject())),
-        "teamSddSpecs");
-    add(Tr::tr("Design: %1").arg(artifactStatus(validation.value("design").toObject())),
-        "teamSddDesign");
-    add(Tr::tr("Tasks document: %1").arg(artifactStatus(validation.value("tasks").toObject())),
-        "teamSddTasks");
+    const auto stage = [&](const QString& label, const char* key, const char* name) {
+        add(label.arg(artifactStatus(validation.value(key).toObject(), v2)), name);
+    };
+    if (v2) {
+        stage(Tr::tr("Constitution: %1"), "constitution", "teamSddConstitution");
+        stage(Tr::tr("Project instructions: %1"), "agents", "teamSddAgents");
+        stage(Tr::tr("Specify: %1"), "specify", "teamSddSpecify");
+        stage(Tr::tr("Plan: %1"), "plan", "teamSddPlan");
+        stage(Tr::tr("Checklist: %1"), "checklist", "teamSddChecklist");
+        stage(Tr::tr("Tasks document: %1"), "tasks", "teamSddTasks");
+        stage(Tr::tr("Analyze: %1"), "analyze", "teamSddAnalyze");
+    } else {
+        stage(Tr::tr("Proposal: %1"), "proposal", "teamSddProposal");
+        stage(Tr::tr("Specs: %1"), "specs", "teamSddSpecs");
+        stage(Tr::tr("Design: %1"), "design", "teamSddDesign");
+        stage(Tr::tr("Tasks document: %1"), "tasks", "teamSddTasks");
+    }
     for (const auto& entry : validation.value("diagnostics").toArray()) {
         const auto issue = entry.toObject();
         const auto path = issue.value("path").toString();
         const auto line = issue.value("line").toInt();
-        const auto message = issue.value("message").toString();
+        auto message = issue.value(v2 ? "remedy" : "message").toString();
+        const auto id = issue.value("id").toString();
+        if (v2 && !id.isEmpty())
+            message = Tr::tr("%1 · %2").arg(id, message);
         add(path.isEmpty() ? message
             : line > 0     ? Tr::tr("%1:%2 · %3").arg(path).arg(line).arg(message)
                            : Tr::tr("%1 · %2").arg(path, message),
             "teamSddDiagnostic");
     }
-    const auto next = nextAction(record);
+    const auto next = v2 && record.value("state") == "undeclared"
+                          ? Tr::tr("Ask the leader to declare the feature.")
+                          : nextAction(record);
     if (!next.isEmpty())
         add(next, "teamSddNextAction");
-    add(Tr::tr("Planning approval: %1").arg(approvalStatus(record)), "teamSddApproval");
+    add(Tr::tr("Planning approval: %1").arg(approvalStatus(record, v2)), "teamSddApproval");
+    if (v2) {
+        const auto state = record.value("convergence").toObject().value("state").toString();
+        // The current detail contract does not expose the handoff or delivery receipts.
+        add(hasV2Approval(record) ? Tr::tr("Dispatch: Awaiting handoff evidence")
+                                  : Tr::tr("Dispatch: Awaiting approval"),
+            "teamSddDispatch");
+        add(state == "gaps" ? Tr::tr("Convergence: Gaps") : Tr::tr("Convergence: Pending"),
+            "teamSddConvergence");
+        return;
+    }
     const auto archive = record.value("archive").toObject();
     const auto pr = pullRequestUrl(archive.value("pull_request").toString());
     const bool verified = hasVerifiedArchive(record, archive, pr);
@@ -150,6 +195,113 @@ void renderSdd(QVBoxLayout* layout, QWidget* panel, const QJsonObject& record, q
     QObject::connect(open, &QAbstractButton::clicked, panel,
                      [pr] { QDesktopServices::openUrl(pr); });
     layout->addWidget(open, 0, Qt::AlignLeft);
+}
+
+QWidget* readSddProgress(QWidget* parent, TeamDirectory* teams, const QString& teamId,
+                         qint64 number, qint64 revision, bool v2) {
+    auto* panel = new QWidget(parent);
+    panel->setObjectName("teamSddProgress");
+    auto* details = new QVBoxLayout(panel);
+    details->setContentsMargins(0, 0, 0, 0);
+    details->setSpacing(px(6));
+    auto* status = new Text(Tr::tr("Loading Spec-driven progress…"), panel);
+    status->setObjectName("teamSddReadStatus");
+    details->addWidget(status);
+    if (!teams->isAvailable()) {
+        status->setText(Tr::tr("Connect to the engine to read Spec-driven progress."));
+        return panel;
+    }
+    if (revision < 0 && !v2) {
+        status->setText(Tr::tr("Spec-driven progress is unavailable. Refresh to try again."));
+        return panel;
+    }
+    QJsonObject request{{"team_id", teamId}, {"number", number}};
+    if (revision >= 0)
+        request.insert("expected_revision", revision);
+    if (v2)
+        request.insert("planning_sdd_version", 2);
+    teams->request(
+        "team.planning.sdd.get", request,
+        [live = QPointer<QWidget>(panel), details, status, number, revision,
+         v2](const QJsonObject& result, const QString& error) {
+            if (!live)
+                return;
+            const auto record = result.value("sdd").toObject();
+            const auto version = record.value("planning_sdd_version");
+            const bool matchesVersion = v2 ? version == 2 : version.isUndefined() || version == 1;
+            const auto actualRevision = record.value("revision").toInteger(-1);
+            if (!error.isEmpty() || !result.value("ok").toBool() || !matchesVersion ||
+                record.value("number").toInteger(-1) != number || actualRevision < 0 ||
+                (revision >= 0 && actualRevision != revision)) {
+                status->setText(v2 ? Tr::tr("This Spec Kit round or revision is unavailable. "
+                                            "Check the numbers and try again.")
+                                   : Tr::tr("Spec-driven progress is unavailable. "
+                                            "Refresh to try again."));
+                return;
+            }
+            status->hide();
+            renderSdd(details, live, record, v2);
+        });
+    return panel;
+}
+
+void openSddHistory(QWidget* anchor, TeamDirectory* teams, const QString& teamId,
+                    qint64 currentRound) {
+    auto* dialog = new faifo::Dialog(Tr::tr("Spec Kit history"), anchor);
+    dialog->setObjectName("teamSddHistoryDialog");
+    auto* body = new QWidget;
+    auto* fields = new QVBoxLayout(body);
+    fields->setContentsMargins(0, 0, 0, 0);
+    fields->setSpacing(px(8));
+    fields->setAlignment(Qt::AlignTop);
+    auto* round = new faifo::TextField;
+    round->setObjectName("teamSddHistoryRound");
+    if (currentRound > 0)
+        round->setText(QString::number(currentRound));
+    fields->addWidget(new TeamField(Tr::tr("Round number"), round, false));
+    auto* revision = new faifo::TextField;
+    revision->setObjectName("teamSddHistoryRevision");
+    revision->setPlaceholderText(Tr::tr("Latest revision"));
+    fields->addWidget(new TeamField(Tr::tr("Revision (optional)"), revision, false));
+    auto* hint = new Text({}, body);
+    hint->hide();
+    fields->addWidget(hint);
+    auto* close = dialog->addButton(Tr::tr("Close"), faifo::ButtonVariant::Ghost);
+    auto* read = dialog->addButton(Tr::tr("Read progress"), faifo::ButtonVariant::Primary);
+    read->setObjectName("teamSddHistoryRead");
+    QObject::connect(close, &QAbstractButton::clicked, dialog, &faifo::Dialog::reject);
+    QObject::connect(dialog, &faifo::Dialog::finished, dialog, [dialog](int) {
+        // Invalidate outstanding reads as soon as the dialog closes.
+        dialog->setBody(new QWidget);
+        dialog->deleteLater();
+    });
+    QObject::connect(read, &QAbstractButton::clicked, dialog,
+                     [teams, teamId, body, fields, round, revision, hint,
+                      progress = QPointer<QWidget>()]() mutable {
+                         delete progress.data();
+                         bool roundOk = false;
+                         bool revisionOk = false;
+                         const auto number = round->text().toLongLong(&roundOk);
+                         const auto expected = revision->text().toLongLong(&revisionOk);
+                         const bool latest = revision->text().trimmed().isEmpty();
+                         round->setInvalid(!roundOk || number <= 0);
+                         revision->setInvalid(!latest && (!revisionOk || expected < 0));
+                         if (round->isInvalid() || revision->isInvalid()) {
+                             hint->setText(Tr::tr("Enter a positive round and a revision of zero "
+                                                  "or greater, or leave the revision blank."));
+                             hint->show();
+                             return;
+                         }
+                         hint->hide();
+                         progress = readSddProgress(body, teams, teamId, number,
+                                                    latest ? -1 : expected, true);
+                         fields->addWidget(progress);
+                     });
+    auto* scroll = team_dialogs::scrolling(body, anchor);
+    dialog->setBody(scroll);
+    dialog->setCardHeight(520);
+    dialog->open();
+    round->setFocus();
 }
 
 } // namespace
@@ -248,15 +400,13 @@ void TeamPage::buildPullRequestPlanning(const QJsonObject& team) {
                         return;
                     }
                     const QPointer<faifo::Dialog> alive(dialog);
-                    teams_->commands()->send(
-                        key, {}, "team.update",
-                        {{"team_id", teamId_},
-                         {"planning", true},
-                         {"planning_workflow", workflow->currentData().toString()}},
-                        [alive](const QJsonObject&, const QString& error) {
-                            if (alive && error.isEmpty())
-                                alive->accept();
-                        });
+                    QJsonObject payload{{"team_id", teamId_}, {"planning", true}};
+                    teams_->addPlanningWorkflow(payload, workflow->currentData().toString());
+                    teams_->commands()->send(key, {}, "team.update", payload,
+                                             [alive](const QJsonObject&, const QString& error) {
+                                                 if (alive && error.isEmpty())
+                                                     alive->accept();
+                                             });
                 });
                 dialog->open();
                 workflow->setFocus();
@@ -269,6 +419,8 @@ void TeamPage::buildPullRequestPlanning(const QJsonObject& team) {
     const auto sdd = team.value("plan_sdd").toObject();
     if (teams_->planningSddSupported()) {
         const auto number = plan.value("number").toInteger();
+        const auto version = sdd.value("planning_sdd_version");
+        const bool v2 = version == 2;
         if (number > 0) {
             auto* workflow =
                 new Text(sdd.isEmpty() ? tr("Round %1 workflow: Standard").arg(number)
@@ -278,42 +430,22 @@ void TeamPage::buildPullRequestPlanning(const QJsonObject& team) {
             layout_->addWidget(workflow);
         }
         if (number > 0 && !sdd.isEmpty()) {
-            auto* panel = new QWidget(column_);
-            panel->setObjectName("teamSddProgress");
-            auto* details = new QVBoxLayout(panel);
-            details->setContentsMargins(0, 0, 0, 0);
-            details->setSpacing(px(6));
-            layout_->addWidget(panel);
-            auto* readStatus =
-                new Text(online ? tr("Loading Spec-driven progress…")
-                                : tr("Connect to the engine to read Spec-driven progress."),
-                         panel);
-            readStatus->setObjectName("teamSddReadStatus");
-            details->addWidget(readStatus);
             const auto revision = sdd.value("revision").toInteger(-1);
-            if (online && revision < 0)
-                readStatus->setText(
-                    tr("Spec-driven progress is unavailable. Refresh to try again."));
-            if (online && revision >= 0) {
-                teams_->request(
-                    "team.planning.sdd.get",
-                    {{"team_id", teamId_}, {"number", number}, {"expected_revision", revision}},
-                    [live = QPointer<QWidget>(panel), details, readStatus, number,
-                     revision](const QJsonObject& result, const QString& error) {
-                        if (!live)
-                            return;
-                        const auto record = result.value("sdd").toObject();
-                        if (!error.isEmpty() || !result.value("ok").toBool() || record.isEmpty() ||
-                            record.value("number").toInteger(-1) != number ||
-                            record.value("revision").toInteger(-1) != revision) {
-                            readStatus->setText(Tr::tr(
-                                "Spec-driven progress is unavailable. Refresh to try again."));
-                            return;
-                        }
-                        readStatus->hide();
-                        renderSdd(details, live, record, revision);
-                    });
+            if ((v2 || version.isUndefined() || version == 1) && revision >= 0) {
+                layout_->addWidget(readSddProgress(column_, teams_, teamId_, number, revision, v2));
+            } else {
+                auto* status = new Text(tr("Spec-driven progress is unavailable."), column_);
+                status->setObjectName("teamSddReadStatus");
+                layout_->addWidget(status);
             }
+        }
+        if (online && number > 0 && (v2 || teams_->planningSddV2Supported())) {
+            auto* history =
+                new faifo::Button(tr("Spec Kit history"), faifo::ButtonVariant::Secondary, column_);
+            history->setObjectName("teamSddHistoryOpen");
+            connect(history, &QAbstractButton::clicked, this,
+                    [this, number] { openSddHistory(this, teams_, teamId_, number); });
+            layout_->addWidget(history, 0, Qt::AlignLeft);
         }
     }
     auto* status = new team_page::Text({}, column_);
