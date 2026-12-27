@@ -4,7 +4,9 @@
 #include <QProcessEnvironment>
 #include <QStringList>
 
+#include <atomic>
 #include <functional>
+#include <memory>
 
 class QTimer;
 
@@ -17,7 +19,8 @@ namespace faifocode::daemon::agent_updates {
 // newest version npm reports, one installed by Homebrew is upgraded, and one that updates itself
 // (Cursor's `agent update`) is asked to. The sidecar is copied out of the bundle, which stays
 // signed and unchanged, and the newer SDK is installed into the copy. Nothing is installed while
-// a turn runs: the pass skips that step and the next pass comes sooner.
+// a turn runs: the pass skips that step and the next pass comes sooner. A pass ends by removing
+// the sidecar copies nobody needs any more, whether or not a turn runs.
 class AgentUpdater final : public QObject {
     Q_OBJECT
 
@@ -100,7 +103,8 @@ class AgentUpdater final : public QObject {
     void installSidecar(const QString& npm, const QProcessEnvironment& environment,
                         const QString& bundledDirectory, const QString& source,
                         const QString& version, const Next& next);
-    void pruneSidecars(const QString& keep, const QString& previous);
+    // Removes unneededSidecarCopies() on another thread, then calls `next`.
+    void pruneSidecars(const Next& next);
     // Moves a sidecar still running from an older copy onto the current one, once no turn runs.
     void moveSidecarToCurrent(const QString& bundled);
     // False, and the pass marked deferred, while a turn runs.
@@ -114,6 +118,8 @@ class AgentUpdater final : public QObject {
     QList<Step> steps_;
     bool running_{false};
     bool deferred_{false};
+    // Set when the updater goes, so that quitting waits for one copy's removal at most.
+    std::shared_ptr<std::atomic_bool> stopPruning_{std::make_shared<std::atomic_bool>(false)};
 };
 
 } // namespace faifocode::daemon::agent_updates

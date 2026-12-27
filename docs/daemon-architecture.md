@@ -310,6 +310,19 @@ gets `snapshot_changed`. A competing SQLite writer aborts maintenance without
 waiting; the normal busy timeout is restored. Free-page reclamation follows as
 before. See [ADR 0037](decisions/0037-bounded-usage-retention.md).
 
+Each `tasks.changed` replaces the one before it. Every 5 seconds during a sweep, otherwise
+once a minute, and also while turns run, a separate pass removes at most 32 of them or 1 MiB
+from the replay projection: those that a newer one replaced and every client acknowledged.
+It takes up no more work after 10 ms, but always gets on by a row or a conversation. Its commit uses
+`synchronous=NORMAL`; the connection is back at `FULL` before anything else is written. If that cannot be
+restored, the daemon replaces the connection, or keeps the journal closed until a later pass can. After a pass of
+more than 50 ms, or a copy of the log of more than 250 ms, the next pass waits a minute. What a pass wrote is copied from the
+write-ahead log back into the file by a second connection on a thread of its own; SQLite's automatic
+checkpoints are off on the daemon's connection until that ends, for 30 seconds at most, and no other
+pass runs meanwhile. The daemon waits for that thread before it closes the journal.
+The newest of each conversation stays, and the projection revision does not change. See
+[the decision](decisions/2026-12-27-replaced-task-lists.md).
+
 The same projection exposes `session.transcript_page`. The journal assigns a durable
 provider-neutral `turn_sequence`, returns the newest three turns by default, and pages backward by
 turn boundary without parsing the full journal. Pages are filled newest-first under the replay
@@ -434,6 +447,10 @@ The commands on a worktree before its conversation exists (`session.create`,
 carry the `session.create` capability, as through the relay, and are sealed to the host. The
 daemon logs each offer it receives, refuses or ignores (when the relay did not negotiate peer
 transport) and each link it closes, by the attempt's random connection id and the reason only.
+A link over the relay socket is logged without an id, which would name the device. The reason of
+a link that ended by itself is its own: `ice_failed`, `connection_failed`, `connection_closed`,
+`channel_closed`, `message_too_large`, and a few for a refused offer or answer. The hosted
+service is still told `link_closed` for all of them.
 
 The sender-key cache is an optimization, not pairing authority: every hit checks the
 current local pin and the account epoch, enrollment revision and machine/workspace scope.
@@ -551,6 +568,57 @@ offline until it restarted. Requests in flight when the pool is dropped end as
 canceled and retry like any other transport failure. A timeout while other
 requests are being answered leaves the connections alone. Desktop's Control v2 client
 recovers the same way.
+
+### Staying reachable
+
+The hosted service shows a machine offline 45 s after its last heartbeat, and one goes out
+every 15 s. What the daemon does about each way of losing the relay
+(`RelayWakeups`, `CloudControlReachability.cpp`):
+
+| What happens | What the daemon does |
+| --- | --- |
+| The socket's path dies without closing TCP | A ping every 20 s must be answered within 10 s, so a new socket is on its way after 30 s at most |
+| A socket handshake is never answered | Dropped after 14 s |
+| The relay ends the socket soon after opening it | The wait before the next attempt doubles up to 8 s, not to the 60 s maximum: the relay is there |
+| The relay cannot be reached, refuses the handshake or closes with 4003 (revoked) | The wait doubles from 1 s up to 60 s. Every wait is 50 to 150% of these values, at random |
+| A heartbeat or its credential request gets no answer | Given up after 10 s and sent again at once, without ending a heartbeat request that a command waits for; 20 s and then 30 s for the next ones, for a slow link. If nothing else answered either, the pooled connections are dropped first, with every request still on them |
+| Git takes long to read a worktree | After the same 10 s the last published snapshot is sent, without conversations deleted since and with the worktrees as they are now, normally as its digest; the new one follows when it is ready. Before the first snapshot after a start the heartbeat lists the worktrees and no conversation, which leaves the conversations the service has as they are; events and keys wait for the snapshot |
+| The machine wakes, or macOS reports another primary network (`NetworkWatch`) | After 300 ms the remaining wait is dropped, an open socket must answer a ping within 5 s, a pending handshake is replaced, and a heartbeat and a command poll go out now. That heartbeat gets 4 s, and up to three quick repeats |
+
+On systems other than macOS only the ping notices another network. A socket counts as healthy
+after 30 s, which resets its waits.
+
+### TLS after an update
+
+Qt loads its TLS backend, a plugin, for the first connection. On macOS an update that replaced
+the app before then gave a running engine the plugin of another build, which brought a second
+copy of Qt with it: no backend was usable, and every connection failed until the engine
+restarted. The engine therefore loads the backend at startup (`secure_transport::load`), and a
+bundle replaced later changes nothing for it. When it has no TLS at startup and a new process
+of the program on disk does, it replaces itself with that program before it starts serving, so
+no turn can be cut off. Without TLS after that it logs one error, contacts no relay, keeps
+serving local clients and answers `remote.status` with `tls_unavailable: true`, which
+Connections shows.
+
+### Engine log
+
+Every line starts with the time in UTC to the millisecond (`engine_log`); lines a system
+library writes to standard error by itself have none. About the relay the log holds:
+
+- `relay socket open: handshake N ms, attempt N`, `relay socket closed: REASON, open N ms;
+  next attempt in N ms` and `relay socket not opened: REASON after N ms; ...`. The reason is
+  `close code N`, an HTTP status, Qt's name of the socket error or the daemon's own
+  (`ping unanswered`, `handshake timed out`).
+- After three failed attempts in a row one line every five minutes, with the number left out.
+  `relay socket stays open` ends such a series.
+- `relay heartbeat failed: CODE ...` for the first failure and then every five minutes, and
+  `relay heartbeat accepted again after N failed`. A code outside the fixed list in
+  `CloudControlReachability.cpp` is logged as `unnamed_failure`: a token or an id can look
+  like a code.
+- `checking the relay connection now: ...` after a wake or a network change.
+
+None of them holds a token, key, SDP, address, URL, device id or anything a conversation says.
+Text from the other end, such as a close reason, is not logged either.
 
 A control reply that fails in transport (connection loss, transfer timeout,
 protocol error) is a failure even when its status line had already arrived.

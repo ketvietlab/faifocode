@@ -130,6 +130,21 @@ void TeamDirectory::setPlanningSddSupported(bool supported) {
     emit planningSupportChanged();
 }
 
+void TeamDirectory::setPlanningSddV2Supported(bool supported) {
+    if (planningSddV2Supported_ == supported)
+        return;
+    planningSddV2Supported_ = supported;
+    emit planningSupportChanged();
+}
+
+void TeamDirectory::addPlanningWorkflow(QJsonObject& payload, const QString& workflow) const {
+    if (!planningSddSupported())
+        return;
+    payload.insert("planning_workflow", workflow);
+    if (planningSddV2Supported() && workflow == "spec_driven")
+        payload.insert("planning_sdd_version", 2);
+}
+
 void TeamDirectory::setContextLimitsSupported(const bool supported) {
     if (contextLimitsSupported_ == supported)
         return;

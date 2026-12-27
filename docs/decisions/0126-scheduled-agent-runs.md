@@ -79,7 +79,8 @@ manages; it does not create.
 
    A daemon that stays up through a sleep catches up when the machine wakes. It
    listens for the system's resume notification (`schedule/WakeWatch`): IOKit on
-   macOS, and on Windows the callback form of
+   macOS, delivered on a dispatch queue because the daemon's event loop never runs the
+   main run loop, and on Windows the callback form of
    `PowerRegisterSuspendResumeNotification`, because the daemon has no window. The
    notification only asks the runner to look again, so two of them for one resume
    still run each missed schedule once. The one-minute clock check stays, and is

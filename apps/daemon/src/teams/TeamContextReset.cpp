@@ -14,11 +14,11 @@ QString line(const QString& text, const qsizetype bound) {
 }
 
 // `text` cut to at most `bytes` of UTF-8 at a character boundary, saying so at its end.
-QString withinBytes(const QString& text, const qsizetype bytes) {
+QString withinBytes(const QString& text, const qsizetype bytes,
+                    const QString& tail = QStringLiteral(
+                        "\n(briefing shortened; read the rest with team_get and team_tasks)\n\n")) {
     if (text.toUtf8().size() <= bytes)
         return text;
-    static const QString tail =
-        QStringLiteral("\n(briefing shortened; read the rest with team_get and team_tasks)\n\n");
     QString cut = text;
     const qsizetype room = bytes - tail.toUtf8().size();
     while (!cut.isEmpty() && cut.toUtf8().size() > room)
@@ -26,6 +26,13 @@ QString withinBytes(const QString& text, const qsizetype bytes) {
     if (!cut.isEmpty() && cut.back().isHighSurrogate())
         cut.chop(1);
     return cut + tail;
+}
+
+QStringList restoredSteps(const Task& task) {
+    auto summary = steps::briefLines(task, true);
+    for (auto& entry : summary)
+        entry = withinBytes(untrusted::oneLine(entry), 70, QStringLiteral("…"));
+    return summary;
 }
 
 QStringList readingList(const Task& task) {
@@ -190,24 +197,34 @@ QString briefing(const Team& team, const Member& member, const QString& taskId) 
                     .arg(memberName(team, task->owner));
         if (!task->worktree.isEmpty())
             text << QStringLiteral("Worktree: %1").arg(task->worktree);
-        text << QStringLiteral("Files to read in the task worktree:");
-        for (const QString& file : readingList(*task))
-            text << QStringLiteral("- %1").arg(file);
-        if (!task->description.isEmpty())
-            text << QStringLiteral("Task summary: %1").arg(line(task->description, 360));
-        if (const auto context = TeamCoordinator::sddTaskContext(team, *task); !context.isEmpty())
-            text << context;
-        if (!task->criteria.isEmpty()) {
-            text << QStringLiteral("Acceptance criteria (summary):");
-            for (const Criterion& criterion : task->criteria)
-                text << QStringLiteral("- [%1] %2")
-                            .arg(criterion.met ? QStringLiteral("x") : QStringLiteral(" "),
-                                 line(criterion.text, 240));
+        QString excerpts;
+        const auto context = TeamCoordinator::sddTaskContext(team, *task, &excerpts);
+        if (!context.isEmpty()) {
+            text << context
+                 << QStringLiteral(
+                        "Read the full task with team_tasks task_id=%1, the team with team_get.")
+                        .arg(task->id)
+                 << QStringLiteral("Acceptance criteria (summary):") << restoredSteps(*task);
+            if (!excerpts.isEmpty())
+                text << excerpts;
+        } else {
+            text << QStringLiteral("Files to read in the task worktree:");
+            for (const QString& file : readingList(*task))
+                text << QStringLiteral("- %1").arg(file);
+            if (!task->description.isEmpty())
+                text << QStringLiteral("Task summary: %1").arg(line(task->description, 360));
+            if (!task->criteria.isEmpty()) {
+                text << QStringLiteral("Acceptance criteria (summary):");
+                for (const Criterion& criterion : task->criteria)
+                    text << QStringLiteral("- [%1] %2")
+                                .arg(criterion.met ? QStringLiteral("x") : QStringLiteral(" "),
+                                     line(criterion.text, 240));
+            }
+            text << QStringLiteral(
+                        "Read the full task with team_tasks task_id=%1, the team with team_get.")
+                        .arg(task->id);
         }
         text << reviewDelta(team, *task);
-        text << QStringLiteral(
-                    "Read the full task with team_tasks task_id=%1, the team with team_get.")
-                    .arg(task->id);
         text << lastHistory(team, *task);
     } else if (const auto* plan = team.activePlanningRound();
                plan && taskId == QStringLiteral("planning/") + plan->id) {
@@ -287,8 +304,15 @@ QString resumeNote(const Team& team, const Member& member, const QString& taskId
             .arg(memberName(team, task->owner), member.role)};
     if (!task->worktree.isEmpty())
         text << QStringLiteral("Worktree: %1").arg(task->worktree);
-    if (const auto context = TeamCoordinator::sddTaskContext(team, *task); !context.isEmpty())
-        text << context << steps::briefLines(*task, false);
+    QString excerpts;
+    if (const auto context = TeamCoordinator::sddTaskContext(team, *task, &excerpts);
+        !context.isEmpty()) {
+        text << context
+             << QStringLiteral("Read the full task with team_tasks task_id=%1.").arg(task->id)
+             << restoredSteps(*task);
+        if (!excerpts.isEmpty())
+            text << excerpts;
+    }
     text << reviewDelta(team, *task) << lastHistory(team, *task);
     return withinBytes(text.join(QLatin1Char('\n')) + QStringLiteral("\n\n"), maximumBriefingBytes);
 }

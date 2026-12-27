@@ -14,6 +14,9 @@ class PeerLink : public QObject {
     virtual bool send(const Packet& packet) = 0;
     virtual quint64 buffered(Channel channel) const = 0;
     virtual void close() = 0;
+    // Why the link ended, from a fixed set of words that is safe to log; empty while it is open
+    // and for a link that has no more to say than that it closed.
+    QString closeReason() const { return closeReason_; }
 
   signals:
     void opened();
@@ -21,7 +24,15 @@ class PeerLink : public QObject {
     void closed();
     void writable();
 
+  protected:
+    // The first reason stays: what follows it is only the rest of the link going down.
+    void noteCloseReason(const QString& reason) {
+        if (closeReason_.isEmpty())
+            closeReason_ = reason;
+    }
+
   private:
+    QString closeReason_;
     qint64 diagnosticEpoch_{0};
 };
 } // namespace faifocode::daemon::transport

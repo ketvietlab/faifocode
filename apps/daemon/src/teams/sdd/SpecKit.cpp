@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MPL-2.0
 #include "teams/sdd/SpecKitReader.h"
 
+#include <QJsonArray>
+
 #include <algorithm>
 
 namespace faifocode::daemon::teams::sdd::spec_kit {
@@ -219,6 +221,66 @@ Feature readFeature(const QList<Entry>& entries, const QString& featureId,
         tasks, result.tasks, [&](const auto& lines) { parseTasks(lines, result, lanes); },
         result.checklist.blocked || !result.checklist.valid);
     analyze(result);
+    return result;
+}
+
+namespace {
+
+QJsonObject location(const Source& source) {
+    return {{"path", source.path}, {"line", source.line}};
+}
+
+} // namespace
+
+Validation describeHandoff(const Feature& feature) {
+    Validation result;
+    if (!feature.valid())
+        return result;
+
+    for (auto requirement = feature.requirements.cbegin();
+         requirement != feature.requirements.cend(); ++requirement) {
+        Requirement description{.id = requirement.key(), .source = requirement->source};
+        for (const auto& id : requirement->references) {
+            const auto& scenario = feature.scenarios[id];
+            description.scenarios.append(
+                {.id = id, .when = scenario.text, .source = scenario.source});
+        }
+        result.artifacts.requirements[requirement->story].append(std::move(description));
+    }
+
+    for (const auto& group : feature.groups) {
+        Deliverable checklist{.id = group.id};
+        DeliverableDescription draft{.id = group.id,
+                                     .title = group.title,
+                                     .lane = group.lane,
+                                     .dependencies = group.dependencies};
+        QJsonObject sources;
+        for (const auto& task : group.tasks) {
+            checklist.items.append({.id = task.id, .covers = task.covers});
+            draft.steps.append({{task.id},
+                                task.title,
+                                task.acceptance,
+                                false,
+                                QStringList(task.acceptance.size(), task.id)});
+            QJsonArray acceptance;
+            for (const auto& source : task.acceptanceSources)
+                acceptance.append(location(source));
+            auto item = location(task.source);
+            item.insert("story", task.story);
+            item.insert("story_source", location(feature.stories[task.story].source));
+            item.insert("coverage_source", location(task.coverageSource));
+            item.insert("acceptance", acceptance);
+            if (!task.verification.isEmpty()) {
+                item.insert("verification", location(task.verificationSource));
+                draft.steps.append(
+                    {{task.id}, QStringLiteral("Verify"), {task.verification}, true, {task.id}});
+            }
+            sources.insert(task.id, item);
+        }
+        draft.specKitSources = {{"group", location(group.source)}, {"tasks", sources}};
+        result.artifacts.checklist.append(std::move(checklist));
+        result.deliverables.append(std::move(draft));
+    }
     return result;
 }
 

@@ -72,7 +72,8 @@ target_link_libraries(r03_privacy_core PUBLIC Qt6::Concurrent Qt6::Core Qt6::Gui
   OpenSSL::Crypto LibDataChannel::LibDataChannelStatic faifocode_peer_link faifocode_tool_locations)
 if(APPLE)
   # Linked like the daemon; the Claude login entries are not used by these tests.
-  target_link_libraries(r03_privacy_core PRIVATE "-framework Security" "-framework CoreFoundation")
+  target_link_libraries(r03_privacy_core PRIVATE "-framework Security" "-framework CoreFoundation"
+    "-framework IOKit" "-framework SystemConfiguration")
 endif()
 add_executable(r03_cloud_privacy_tests CloudPrivacyTest.cpp)
 target_link_libraries(r03_cloud_privacy_tests PRIVATE r03_privacy_core Qt6::Test)

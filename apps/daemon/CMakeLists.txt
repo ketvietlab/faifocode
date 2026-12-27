@@ -12,7 +12,7 @@ target_sources(faifocode_daemon_core PRIVATE
     src/runtime/SessionHostTeamRouting.cpp)
 if(APPLE)
     target_sources(faifocode_daemon_core PRIVATE src/service/DaemonApplicationMac.mm)
-    target_link_libraries(faifocode_daemon_core PRIVATE "-framework Security" "-framework CoreFoundation" "-framework Foundation" "-framework IOKit" proc)
+    target_link_libraries(faifocode_daemon_core PRIVATE "-framework Security" "-framework CoreFoundation" "-framework Foundation" "-framework IOKit" "-framework SystemConfiguration" proc)
 elseif(WIN32)
     # Suspend and resume notifications for scheduled runs.
     target_link_libraries(faifocode_daemon_core PRIVATE powrprof)

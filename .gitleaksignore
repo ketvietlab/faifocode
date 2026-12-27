@@ -14,3 +14,6 @@ a2ede2b90f28f29225d6496ca0e014e9ec986e21:tests/daemon/SnapshotKeysTest.cpp:gener
 
 # A made-up header value in the test that such values are left out of an approval question.
 e1ebfee781cd4a48dcb560545e5c5d10b7a6125d:tests/daemon/ApprovalQuestionTest.cpp:curl-auth-header:224
+
+# A made-up value in the test that a secret sent as a failure code stays out of the log.
+ca8b7f08615bb379ef744d32555a2b8621c6c467:tests/daemon/cloud-privacy/RelayReachabilityTest.cpp:stripe-access-token:270

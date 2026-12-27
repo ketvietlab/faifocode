@@ -113,8 +113,10 @@ void SessionHost::readWorkspacePullRequests(const QJsonObject& payload, CommandC
         ++workspacePullRequestReads_;
         workspacePullRequestPool_.start([guard = QPointer<SessionHost>(this), key, scope, id,
                                          checkout, generation, request = entry.request,
-                                         links = std::move(links), stopping = teamRemoteStopping_] {
-            const auto result = workspace_pull_requests::read(checkout, links, stopping.get());
+                                         links = std::move(links), runs = workflowRuns_,
+                                         stopping = teamRemoteStopping_] {
+            const auto result =
+                workspace_pull_requests::read(checkout, links, stopping.get(), {}, runs.get());
             QMetaObject::invokeMethod(
                 guard,
                 [guard, key, scope, id, checkout, generation, request, result] {

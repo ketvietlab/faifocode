@@ -328,6 +328,14 @@ target_sources(faifocode_worktree_catalog_key_tests PRIVATE
     WorktreeCatalogReader.h cloud-privacy/MemoryCredentials.cpp)
 faifocode_add_daemon_test(faifocode_daemon_stalled_transport_tests cloud-privacy/StalledTransportTest.cpp)
 target_sources(faifocode_daemon_stalled_transport_tests PRIVATE cloud-privacy/MemoryCredentials.cpp)
+faifocode_add_daemon_test(faifocode_daemon_relay_reachability_tests cloud-privacy/RelayReachabilityTest.cpp)
+target_sources(faifocode_daemon_relay_reachability_tests PRIVATE cloud-privacy/MemoryCredentials.cpp)
+# A process without a TLS backend, and what the real engine does with its own at startup.
+faifocode_add_daemon_test(faifocode_daemon_secure_transport_tests cloud-privacy/SecureTransportTest.cpp)
+target_sources(faifocode_daemon_secure_transport_tests PRIVATE cloud-privacy/MemoryCredentials.cpp)
+add_dependencies(faifocode_daemon_secure_transport_tests faifoengine)
+target_compile_definitions(faifocode_daemon_secure_transport_tests PRIVATE
+    FAIFOENGINE_TEST_EXECUTABLE="$<TARGET_FILE:faifoengine>")
 faifocode_add_daemon_test(faifocode_daemon_forward_only_upload_tests cloud-privacy/ForwardOnlyUploadTest.cpp)
 target_sources(faifocode_daemon_forward_only_upload_tests PRIVATE cloud-privacy/MemoryCredentials.cpp)
 faifocode_add_daemon_test(faifocode_daemon_unchanged_heartbeat_tests cloud-privacy/UnchangedHeartbeatTest.cpp)
@@ -661,6 +669,9 @@ faifocode_add_daemon_test(faifocode_team_done_tests TeamDoneTest.cpp)
 # ADR 0118: which pull request is a task's, and the check before its merge is offered.
 faifocode_add_daemon_test(faifocode_team_pull_request_match_tests TeamPullRequestMatchTest.cpp)
 faifocode_add_daemon_test(faifocode_team_pull_request_origins_tests TeamPullRequestOriginsTest.cpp)
+# How many gh processes a check of every team opens, and that a batched read says what a single one does.
+faifocode_add_daemon_test(faifocode_team_pull_request_round_tests TeamPullRequestRoundTest.cpp)
+faifocode_add_daemon_test(faifocode_team_pull_request_reads_tests TeamPullRequestReadsTest.cpp)
 # Planning by the leader's pull request; its merge ends planning.
 faifocode_add_daemon_test(faifocode_team_planning_pull_request_tests TeamPlanningPullRequestTest.cpp)
 faifocode_add_daemon_test(faifocode_team_sdd_artifacts_tests TeamSddArtifactsTest.cpp)
@@ -771,6 +782,13 @@ if(WIN32) # Passes in about 6 minutes there (SQLite commits are slow on NTFS).
     set_tests_properties(faifocode_daemon_usage_retention_tests PROPERTIES TIMEOUT 900)
 endif()
 faifocode_add_daemon_test(faifocode_daemon_garbage_collection_tests JournalGarbageCollectionTest.cpp)
+faifocode_add_daemon_test(faifocode_daemon_task_snapshot_tests JournalTaskSnapshotTest.cpp)
+faifocode_add_daemon_test(faifocode_daemon_journal_checkpoint_tests JournalCheckpointTest.cpp)
+if(TARGET SQLite::SQLite3) # Its measurement tells the steps of a pass apart with it.
+    target_link_libraries(faifocode_daemon_journal_checkpoint_tests PRIVATE SQLite::SQLite3)
+    target_compile_definitions(faifocode_daemon_journal_checkpoint_tests PRIVATE
+        FAIFOCODE_TEST_SQLITE_TRACE)
+endif()
 faifocode_add_daemon_test(faifocode_daemon_metadata_retention_tests JournalMetadataRetentionTest.cpp)
 faifocode_add_daemon_test(faifocode_daemon_cloud_cache_retention_tests JournalCloudCacheRetentionTest.cpp)
 faifocode_add_daemon_test(faifocode_daemon_attachment_retention_tests StagedAttachmentRetentionTest.cpp)
@@ -908,6 +926,12 @@ target_include_directories(faifocode_peer_link_tests SYSTEM
     PRIVATE $<TARGET_PROPERTY:plog,INTERFACE_INCLUDE_DIRECTORIES>)
 add_test(NAME faifocode_peer_link_tests COMMAND faifocode_peer_link_tests)
 set_tests_properties(faifocode_peer_link_tests PROPERTIES TIMEOUT 90)
+qt_add_executable(faifocode_peer_link_ice_failure_tests PeerLinkIceFailureTest.cpp)
+faifocode_enable_warnings(faifocode_peer_link_ice_failure_tests)
+target_link_libraries(faifocode_peer_link_ice_failure_tests
+    PRIVATE Qt6::Test Qt6::Network faifocode_peer_link)
+add_test(NAME faifocode_peer_link_ice_failure_tests COMMAND faifocode_peer_link_ice_failure_tests)
+set_tests_properties(faifocode_peer_link_ice_failure_tests PROPERTIES TIMEOUT 120)
 # usrsctp, which carries those data channels, alone: its timers are fired by hand, so it gets a
 # process where nothing else has started it.
 qt_add_executable(faifocode_sctp_retransmission_tests SctpRetransmissionTest.cpp)

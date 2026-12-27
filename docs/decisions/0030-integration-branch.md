@@ -33,6 +33,7 @@ A staging integration branch amortizes the build matrix across a batch of change
 - Promotions are merged with a merge commit, never squashed or rebased.
 - `build.yml` and `webrtc-spike.yml` run on pull requests into `develop` and
   `main` and on pushes to `main`, and `build.yml` can also be started by hand.
+  `compiler-cache.yml` starts it on `integration` every night to compile only.
   Pushes to `develop` no longer build, because the promotion pull request built
   the same tree.
 - `main` and the release flow are unchanged.

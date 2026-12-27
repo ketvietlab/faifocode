@@ -13,6 +13,8 @@
 namespace faifocode::daemon {
 namespace {
 
+namespace planning = teams::planning;
+
 QJsonObject refused(const QString& code, const QString& message) {
     return {{"ok", false}, {"error_code", code}, {"error_message", message}};
 }
@@ -44,8 +46,11 @@ QJsonObject ownerValidation(const QJsonObject& status) {
             path == "." || path == ".." || path.startsWith("../") || path.contains(u'\\') ||
             line < 0 || line > teams::sdd::detail::maximumLines)
             continue;
-        diagnostics.append(
-            QJsonObject{{"path", path}, {"line", line}, {"message", diagnostic.value("message")}});
+        QJsonObject item{{"path", path}, {"line", line}};
+        for (const auto* key : {"id", "remedy", "message"})
+            if (diagnostic.contains(key))
+                item.insert(key, diagnostic.value(key));
+        diagnostics.append(item);
     }
     result.insert("diagnostics", diagnostics);
     return result;
@@ -70,34 +75,65 @@ void SessionHost::sddPlanningTool(const QString& sessionId, qint64 generation,
     }
     const bool declare = action == "declare";
     const bool read = action == "status";
-    if ((!declare && !read && action != "check") || payload.size() != (declare ? 4
-                                                                       : read  ? 2
-                                                                               : 3)) {
+    const auto requestVersion = payload.value(planning::sddVersionKey);
+    if ((!declare && !read && action != "check") ||
+        !planning::validSddVersion(planning::specDrivenWorkflow, requestVersion) ||
+        payload.size() != (declare ? 4
+                           : read  ? 2
+                                   : 3) +
+                              payload.contains(planning::sddVersionKey)) {
         done(refused("invalid_payload", "Supply the round number, revision and exact head."));
         return;
     }
-    if (!team->planningPullRequestOpen() || team->planSdd.isEmpty() ||
-        team->planNumber != payload.value("number").toInteger(-1) ||
-        team->planSdd.value("revision").toInteger() !=
-            payload.value("expected_revision").toInteger(-1)) {
+    const bool v2 = requestVersion == 2;
+    const auto number = payload.value("number").toInteger(-1);
+    const auto revision = payload.value("expected_revision");
+    QJsonObject record = team->planSdd;
+    if (read && v2 && number > 0 && number != team->planNumber) {
+        record = {};
+        for (const auto& prior : team->planSddHistory)
+            if (prior.toObject().value("number") == number) {
+                record = prior.toObject();
+                break;
+            }
+    }
+    if (record.isEmpty() || number <= 0 || revision.toInteger(-1) < 0 ||
+        ((!read || !v2) && (!team->planningPullRequestOpen() || team->planNumber != number))) {
         done(refused("stale_revision", "Use the current Spec-driven Planning round."));
         return;
     }
+    if (planning::sddVersion(record) != (v2 ? 2 : 1)) {
+        done(refused("sdd_version_mismatch", "Use the round's Spec-driven format."));
+        return;
+    }
     if (read) {
-        auto record = team->planSdd;
-        record.remove("validation");
-        done({{"ok", true}, {"number", team->planNumber}, {"sdd", record}});
+        record = planning::sddRecordAt(record, revision);
+        if (record.isEmpty()) {
+            done(refused("stale_revision", "That Spec-driven revision is unavailable."));
+            return;
+        }
+        if (v2)
+            record = planning::sddDetails(record, number);
+        else
+            record.remove("validation");
+        done({{"ok", true}, {"number", number}, {"sdd", record}});
+        return;
+    }
+    if (record.value("revision") != revision) {
+        done(refused("stale_revision", "Use the current Spec-driven revision."));
         return;
     }
     if (updateHeld_) {
         done(heldForUpdateError());
         return;
     }
-    const auto change = declare ? payload.value("change_id").toString()
-                                : team->planSdd.value("change_id").toString();
+    const auto identityKey = v2 ? "feature_id" : "change_id";
+    const auto change = (declare ? payload : record).value(identityKey).toString();
     const auto head = payload.value("head_commit").toString();
-    if (!teams::sdd::detail::validId(change)) {
-        done(refused("invalid_payload", "Select one change using a valid change ID."));
+    if (!(v2 ? teams::sdd::spec_kit::validFeatureId(change)
+             : teams::sdd::detail::validId(change))) {
+        done(refused("invalid_payload", v2 ? "Select one valid Spec Kit feature ID."
+                                           : "Select one change using a valid change ID."));
         return;
     }
     const auto checkout = caller->stored.worktreePath;
@@ -107,13 +143,14 @@ void SessionHost::sddPlanningTool(const QString& sessionId, qint64 generation,
     }
     planningOperations_.insert(team->id);
     teamGit_.start([guard = QPointer<SessionHost>(this), snapshot = *team, sessionId, generation,
-                    checkout, change, head, declare, done = std::move(done)] {
+                    checkout, change, head, declare, v2, done = std::move(done)] {
         auto error = team_git::checkSddCheckout(snapshot, checkout, head);
         auto identity =
             error.isEmpty() ? team_git::completionOrigin(snapshot.repository) : std::nullopt;
         team_git::SddSnapshot inspection;
         if (error.isEmpty() && !declare) {
-            inspection = team_git::readSddSnapshot(snapshot, head, change);
+            inspection = v2 ? team_git::readSpecKitSnapshot(snapshot, head, change)
+                            : team_git::readSddSnapshot(snapshot, head, change);
             error = inspection.error;
         }
         if (error.isEmpty())
@@ -122,7 +159,7 @@ void SessionHost::sddPlanningTool(const QString& sessionId, qint64 generation,
             error = "wrong_repository";
         QMetaObject::invokeMethod(
             guard,
-            [guard, snapshot, sessionId, generation, checkout, change, head, declare, done,
+            [guard, snapshot, sessionId, generation, checkout, change, head, declare, v2, done,
              identity, inspection, error] {
                 if (!guard)
                     return;
@@ -143,18 +180,21 @@ void SessionHost::sddPlanningTool(const QString& sessionId, qint64 generation,
                 }
                 const auto result = guard->teams_->recordSddCheck(
                     snapshot, sessionId, change, *identity, head, !declare, inspection.valid,
-                    ownerValidation(inspection.status));
+                    ownerValidation(inspection.status), inspection.artifacts, inspection.baselines);
                 if (!result.ok()) {
                     done(refused(result.error->code, result.error->message));
                     return;
                 }
                 const auto* team = guard->teams_->team(snapshot.id);
                 auto record = team->planSdd;
-                record.remove("validation");
+                if (v2)
+                    record = planning::sddDetails(record, team->planNumber);
+                else
+                    record.remove("validation");
                 done({{"ok", true},
                       {"number", team->planNumber},
                       {"sdd", record},
-                      {"validation", inspection.status}});
+                      {"validation", v2 ? ownerValidation(inspection.status) : inspection.status}});
             },
             Qt::QueuedConnection);
     });
@@ -169,6 +209,10 @@ void SessionHost::sddHandoff(qint64 teamId, const QString& actor, qint64 generat
             payload.value("expected_revision").toInteger(-1) ||
         team->planSdd.value("merge_commit") != payload.value("merge_commit"))
         return done(refused("stale_revision", "Use the exact approved Planning round."));
+    const auto requestVersion = payload.value(planning::sddVersionKey);
+    const auto version = planning::sddVersion(team->planSdd);
+    if (version == 0 || (requestVersion.isUndefined() ? version != 1 : requestVersion != version))
+        return done(refused("sdd_version_mismatch", "Use the approved round's format."));
     if (actor != "user" && !team->leaderWritesRequirements)
         return done(refused("forbidden", "The owner must confirm the approved handoff."));
     if (updateHeld_)
@@ -178,25 +222,22 @@ void SessionHost::sddHandoff(qint64 teamId, const QString& actor, qint64 generat
     planningOperations_.insert(teamId);
     const auto snapshot = *team;
     const QPointer<SessionHost> guard(this);
-    teamGit_.start([guard, snapshot, actor, generation, done] {
+    teamGit_.start([guard, snapshot, actor, generation, version, done] {
         const auto record = snapshot.planSdd;
         const auto pinned = record.value("repository_id").toString();
         const auto origin = team_git::completionOrigin(snapshot.repository);
         const bool bound = !pinned.isEmpty() && origin == std::optional(pinned);
-        const auto inspection =
-            bound ? team_git::readSddSnapshot(snapshot, record.value("merge_commit").toString(),
-                                              record.value("change_id").toString())
-                  : team_git::SddSnapshot{};
-        const auto integrationRef =
-            QStringLiteral("refs/remotes/origin/%1").arg(snapshot.integrationBranch);
-        const auto observedHead =
-            bound
-                ? team_git::inspect(snapshot.repository, {"rev-parse", "--verify", integrationRef})
-                      .value_or(QString{})
-                      .trimmed()
-                : QString{};
+        const auto readSnapshot =
+            version == 2 ? team_git::readSpecKitSnapshot : team_git::readSddSnapshot;
+        const auto identity = record.value(version == 2 ? "feature_id" : "change_id").toString();
         const auto merge = record.value("merge_commit").toString();
+        const auto inspection =
+            bound ? readSnapshot(snapshot, merge, identity) : team_git::SddSnapshot{};
+        const auto observedHead = bound ? team_git::taskIntegrationTip(snapshot) : QString{};
+        auto verifiedBase = merge;
         QString snapshotProblem;
+        if (bound && observedHead.isEmpty())
+            snapshotProblem = QStringLiteral("Cannot resolve the task checkout integration tip.");
         if (!observedHead.isEmpty() && observedHead != merge && inspection.error.isEmpty()) {
             const auto behind = team_git::isAncestor(snapshot.repository, observedHead, merge);
             if (behind != std::optional(true)) {
@@ -206,8 +247,7 @@ void SessionHost::sddHandoff(qint64 teamId, const QString& actor, qint64 generat
                         QStringLiteral("Cannot verify integration ancestry between %1 and %2.")
                             .arg(merge, observedHead);
                 } else {
-                    const auto current = team_git::readSddSnapshot(
-                        snapshot, observedHead, record.value("change_id").toString());
+                    const auto current = readSnapshot(snapshot, observedHead, identity);
                     if (!current.error.isEmpty()) {
                         snapshotProblem =
                             QStringLiteral("Cannot read integration snapshot %1 (%2).")
@@ -218,6 +258,8 @@ void SessionHost::sddHandoff(qint64 teamId, const QString& actor, qint64 generat
                         if (!changed.isEmpty())
                             snapshotProblem = QStringLiteral("Integration snapshot %1 changes %2.")
                                                   .arg(observedHead, changed.join(", "));
+                        else
+                            verifiedBase = observedHead;
                     }
                 }
             }
@@ -227,41 +269,66 @@ void SessionHost::sddHandoff(qint64 teamId, const QString& actor, qint64 generat
             return;
         QMetaObject::invokeMethod(
             guard,
-            [guard, snapshot, actor, generation, done, inspection, sameOrigin, snapshotProblem] {
+            [guard, snapshot, actor, generation, done, inspection, sameOrigin, snapshotProblem,
+             verifiedBase, version] {
                 if (!guard)
                     return;
                 guard->planningOperations_.remove(snapshot.id);
                 if (actor != "user") {
                     const auto session = guard->sessions_.constFind(actor);
+                    const auto* live = guard->teams_->team(snapshot.id);
+                    const auto* member = live ? live->member(actor) : nullptr;
                     if (session == guard->sessions_.cend() ||
-                        session->stored.generation != generation)
+                        session->stored.generation != generation || !member ||
+                        member->role != teams::role::leader)
                         return done(refused("forbidden", "The Planning member session expired."));
+                    if (!live->leaderWritesRequirements)
+                        return done(
+                            refused("forbidden", "The owner must confirm the approved handoff."));
                 }
                 if (guard->updateHeld_)
                     return done(guard->heldForUpdateError());
+                const auto drift = [&](const QString& code, const QString& message) {
+                    guard->teams_->noteSddHandoffDrift(snapshot, message);
+                    done(refused(code, message));
+                };
                 if (!sameOrigin)
-                    return done(refused("wrong_repository",
-                                        "The origin differs from the approved repository."));
+                    return drift("wrong_repository",
+                                 "The origin differs from the approved repository.");
                 if (!snapshotProblem.isEmpty())
-                    return done(refused("snapshot_changed", snapshotProblem));
+                    return drift("snapshot_changed", snapshotProblem);
                 if (!inspection.error.isEmpty())
                     return done(
                         refused(inspection.error, "The approved Git snapshot is unavailable."));
                 if (inspection.artifacts != snapshot.planSdd.value("artifacts").toObject() ||
                     inspection.baselines != snapshot.planSdd.value("baselines").toObject())
-                    return done(
-                        refused("snapshot_changed",
-                                "The spec or checklist differs from the approved snapshot."));
-                if (!inspection.valid)
+                    return drift("snapshot_changed",
+                                 "The files differ from the approved Git snapshot.");
+                if (!inspection.valid) {
+                    if (inspection.feature && !inspection.feature->issues.isEmpty()) {
+                        const auto& issue = inspection.feature->issues.first();
+                        guard->teams_->noteSddHandoffDrift(snapshot,
+                                                           QStringLiteral("%1:%2 %3 %4")
+                                                               .arg(issue.source.path)
+                                                               .arg(issue.source.line)
+                                                               .arg(issue.id, issue.remedy));
+                    }
                     return done({{"ok", false},
                                  {"error_code", "sdd_invalid_handoff"},
                                  {"error_message",
                                   "The approved checklist no longer maps to valid Team tasks."},
                                  {"validation", inspection.status}});
-                const auto result =
-                    guard->teams_->handoffSdd(snapshot, actor, inspection.validation);
-                if (!result.ok())
+                }
+                const auto validation =
+                    inspection.feature ? teams::sdd::spec_kit::describeHandoff(*inspection.feature)
+                                       : inspection.validation;
+                const auto result = guard->teams_->handoffSdd(
+                    snapshot, actor, validation, version == 2 ? verifiedBase : QString{});
+                if (!result.ok()) {
+                    if (result.error->code == "sdd_handoff_conflict")
+                        return drift(result.error->code, result.error->message);
                     return done(refused(result.error->code, result.error->message));
+                }
                 done({{"ok", true},
                       {"task_links",
                        guard->teams_->team(snapshot.id)->planSdd.value("task_links")}});

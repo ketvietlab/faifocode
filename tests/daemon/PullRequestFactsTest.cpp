@@ -119,8 +119,8 @@ class PullRequestFactsTest final : public QObject {
         QCOMPARE(mergeTeamMonitor(snapshot, links, {url}, {row(head)}), snapshot);
     }
 
-    // The team monitor reads the checks alone. It neither verifies a review that a full read
-    // could not get, nor brings back a commit that a later read replaced.
+    // A pull request the team monitor read by itself has its checks alone. It neither verifies a
+    // review that a full read could not get, nor brings back a commit that a later read replaced.
     void theMonitorVerifiesOnlyWhatItRead() {
         using namespace workspace_pull_requests;
         const QString head(40, u'a');
@@ -168,8 +168,45 @@ class PullRequestFactsTest final : public QObject {
         QVERIFY(!sameFacts(partial, full));
     }
 
-    // A conversation's checks and its review are two questions to GitHub. While the second one
-    // fails, the first one's answer is not the whole state.
+    // The monitor asked first and its answer came last. A full read in between got the checks
+    // alone, so the row it left still has the conflict of the read before it, and nobody verified
+    // that.
+    void aLateMonitorAnswerVerifiesNothing() {
+        using namespace workspace_pull_requests;
+        const QList<Link> links{{.url = url}};
+        const auto read = [](const qint64 at, QJsonObject facts = {}) {
+            facts.insert("state", "open");
+            facts.insert("read_at", at);
+            return QJsonArray{row(QString(40, u'a'), facts)};
+        };
+        const auto whole = [&read](const qint64 at, const bool conflict) {
+            return read(at, {{"conflict", conflict},
+                             {"comment_times", QJsonArray{"2026-12-20T10:00:00Z"}}});
+        };
+        const auto conflictOf = [](const QJsonObject& snapshot) {
+            return snapshot.value("rows").toArray().first().toObject().value("conflict");
+        };
+        const QJsonObject first{{"rows", whole(1000, true)}, {"freshness", "current"}};
+        const auto partial = settleRead(first, {{"rows", read(2000)},
+                                                {"freshness", "stale"},
+                                                {"partial_facts", true},
+                                                {"checks_verified", true}});
+        QCOMPARE(conflictOf(partial), QJsonValue(true));
+
+        const auto late = mergeTeamMonitor(partial, links, {url}, whole(1500, false));
+        QCOMPARE(late, partial);
+        // The next answer is newer than that row and is used.
+        const auto next = mergeTeamMonitor(late, links, {url}, whole(3000, false));
+        QCOMPARE(next.value("freshness").toString(), QStringLiteral("current"));
+        QCOMPARE(conflictOf(next), QJsonValue(false));
+        QVERIFY(!next.contains("partial_facts"));
+        // A late answer takes nothing from a snapshot whose facts were all read.
+        QCOMPARE(mergeTeamMonitor(next, links, {url}, whole(2500, true)), next);
+        QCOMPARE(mergeTeamMonitor(next, links, {url}, read(2500)), next);
+    }
+
+    // Only the batch has the review. While it fails, the checks read one by one are not the whole
+    // state.
     void aFailedReviewReadIsStale() {
 #ifdef Q_OS_WIN
         QSKIP("The GitHub fixture is a POSIX shell script.");

@@ -72,7 +72,14 @@ QString TeamCoordinator::planningInstructions(const Team& team) {
             "request and tells you when it merges; then you split the merged plan into tasks. "
             "Until then team_task_create is refused.")
             .arg(team.planBranch(), team.integrationBranch);
-    if (!team.planSdd.isEmpty())
+    if (planning::sddVersion(team.planSdd) == 2)
+        instructions += QStringLiteral(
+            " This round uses Spec Kit V2. Supply planning_sdd_version=2 to the Spec-driven "
+            "tools. Select one feature_id with team_planning_sdd_declare and commit the inputs "
+            "under specs/<feature_id>/ with the project rules. Run team_planning_sdd_check "
+            "at the exact head before the owner reviews and merges the pull request. "
+            "If you change the head, check it again.");
+    else if (!team.planSdd.isEmpty())
         instructions += QStringLiteral(
             " This round uses Spec-driven Planning. Declare one change with "
             "team_planning_sdd_declare. Commit the change artifacts on this branch, then "
@@ -234,7 +241,19 @@ void TeamCoordinator::planMerged(const qint64 teamId) {
     // The leader's next turn runs in its copy of the integration branch again, which now has
     // the plan.
     emit leaderIntegrationChanged(leader->sessionId);
-    if (team->leaderStarted && !team->planSdd.isEmpty()) {
+    if (team->leaderStarted && planning::sddVersion(team->planSdd) == 2) {
+        wake(*team,
+             {.teamId = teamId,
+              .teamName = team->name,
+              .toSession = leader->sessionId,
+              .kind = QStringLiteral("team"),
+              .body =
+                  QStringLiteral("Spec Kit Planning merged. The verified snapshot "
+                                 "for %1 is recorded at %2. Use team_planning_sdd_handoff "
+                                 "with planning_sdd_version=2 when empowered to write "
+                                 "requirements; otherwise wait for owner confirmation.")
+                      .arg(team->planSdd.value("feature_id").toString(), team->planMergeCommit)});
+    } else if (team->leaderStarted && !team->planSdd.isEmpty()) {
         wake(*team, {.teamId = teamId,
                      .teamName = team->name,
                      .toSession = leader->sessionId,

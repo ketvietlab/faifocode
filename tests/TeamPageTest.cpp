@@ -538,13 +538,24 @@ class TeamPageTest final : public QObject {
     }
 
     // Legacy owner and client compatibility.
+    void newPlanningUsesTheSavedWorkflowOnlyOnSubmit_data() {
+        QTest::addColumn<bool>("v2");
+        QTest::addColumn<bool>("specDriven");
+        QTest::newRow("legacy spec-driven") << false << true;
+        QTest::newRow("V2 spec-driven") << true << true;
+        QTest::newRow("V2 standard") << true << false;
+    }
+
     void newPlanningUsesTheSavedWorkflowOnlyOnSubmit() {
+        QFETCH(bool, v2);
+        QFETCH(bool, specDriven);
         auto data = fixture();
         data.insert("planning_document_mode", true);
         data.insert("planning_workflow_preference", "spec_driven");
         start(data);
         teams_->setPlanPullRequestSupported(true);
         teams_->setPlanningSddSupported(true);
+        teams_->setPlanningSddV2Supported(v2);
         TeamPage page(teams_.get(), "7", "/work/shop");
         page.show();
         const auto open = [&page] {
@@ -565,12 +576,26 @@ class TeamPageTest final : public QObject {
         QVERIFY(dialog);
         select = dialog->findChild<faifo::Select*>("teamPlanningWorkflow");
         QCOMPARE(select->currentData().toString(), "spec_driven");
-        select->setCurrentIndex(0);
+        QCOMPARE(select->count(), 2);
+        select->setCurrentIndex(specDriven ? 1 : 0);
         dialog->findChild<QAbstractButton*>("teamPlanningWorkflowSubmit")->click();
-        QCOMPARE(daemon_.last("team.update").value("planning_workflow"), QJsonValue("standard"));
+        const auto payload = daemon_.last("team.update");
+        QCOMPARE(payload.value("planning_workflow"),
+                 QJsonValue(specDriven ? "spec_driven" : "standard"));
+        if (v2 && specDriven)
+            QCOMPARE(payload.value("planning_sdd_version"), QJsonValue(2));
+        else
+            QVERIFY(!payload.contains("planning_sdd_version"));
+    }
+
+    void specDrivenProgressUsesOwnerReadAndReflows_data() {
+        QTest::addColumn<bool>("v2");
+        QTest::newRow("V1") << false;
+        QTest::newRow("V2") << true;
     }
 
     void specDrivenProgressUsesOwnerReadAndReflows() {
+        QFETCH(bool, v2);
         const auto directory = qEnvironmentVariable("FAIFOCODE_PLANNING_GRABS");
         auto& appearance = faifo::Appearance::instance();
         ThemeManager theme(*qApp);
@@ -584,37 +609,65 @@ class TeamPageTest final : public QObject {
         data.insert("planning_document_mode", true);
         data.insert("planning", true);
         data.insert("plan_pull_request", QJsonObject{{"number", 3}, {"branch", "team/7/plan-3"}});
-        data.insert("plan_sdd", QJsonObject{{"revision", 4}, {"state", "invalid"}});
+        QJsonObject summary{{"revision", 4}, {"state", "invalid"}};
+        if (v2)
+            summary.insert("planning_sdd_version", 2);
+        data.insert("plan_sdd", summary);
         start(data);
         teams_->setPlanPullRequestSupported(true);
         teams_->setPlanningSddSupported(true);
+        QJsonObject diagnostic{
+            {"path", (v2 ? "specs/" : "openspec/changes/") + QString(150, 'x') + "/spec.md"},
+            {"line", 12},
+            {v2 ? "remedy" : "message", "Thiếu một kịch bản."}};
+        if (v2)
+            diagnostic.insert("id", "AS-002");
         const QJsonObject validation{
-            {"proposal", QJsonObject{{"presence", "missing"}}},
+            {v2 ? "specify" : "proposal", QJsonObject{{"presence", "missing"}}},
             {"tasks", QJsonObject{{"presence", "present"}, {"blocked", true}}},
-            {"diagnostics",
-             QJsonArray{QJsonObject{{"path", "openspec/changes/" + QString(150, 'x') + "/spec.md"},
-                                    {"line", 12},
-                                    {"message", "Thiếu một kịch bản."}}}}};
-        const QJsonObject record{{"number", 3},
-                                 {"revision", 4},
-                                 {"state", "invalid"},
-                                 {"validation", validation},
-                                 {"merge_problem", "wrong_head"},
-                                 {"archive", QJsonObject{{"state", "conflict"}}}};
+            {"diagnostics", QJsonArray{diagnostic}}};
+        QJsonObject record{{"number", 3},
+                           {"revision", 4},
+                           {"state", "invalid"},
+                           {"validation", validation},
+                           {"merge_problem", "wrong_head"},
+                           {"archive", QJsonObject{{"state", "conflict"}}}};
+        if (v2) {
+            record.insert("planning_sdd_version", 2);
+            record.insert("feature_id", "001-team-spec-kit");
+            record.insert("convergence", QJsonObject{{"state", "pending"}});
+        }
         daemon_.answers.insert("team.planning.sdd.get", {{"ok", true}, {"sdd", record}});
         TeamPage page(teams_.get(), "7", "/work/shop");
         page.show();
         const auto request = daemon_.last("team.planning.sdd.get");
         QCOMPARE(request.value("number"), QJsonValue(3));
         QCOMPARE(request.value("expected_revision"), QJsonValue(4));
-        QCOMPARE(page.findChild<QLabel*>("teamSddProposal")->text(), QString("Proposal: Missing"));
+        if (v2) {
+            QCOMPARE(request.value("planning_sdd_version"), QJsonValue(2));
+            QCOMPARE(page.findChild<QLabel*>("teamSddSpecify")->text(),
+                     QString("Specify: Missing"));
+            QCOMPARE(page.findChild<QLabel*>("teamSddRevision")->text(),
+                     QString("Round 3 · Revision 4"));
+            QVERIFY(page.findChild<QLabel*>("teamSddDiagnostic")->text().contains("AS-002"));
+            QCOMPARE(page.findChild<QLabel*>("teamSddDispatch")->text(),
+                     QString("Dispatch: Awaiting approval"));
+            QCOMPARE(page.findChild<QLabel*>("teamSddConvergence")->text(),
+                     QString("Convergence: Pending"));
+            QVERIFY(!page.findChild<QLabel*>("teamSddArchive"));
+        } else {
+            QVERIFY(!request.contains("planning_sdd_version"));
+            QCOMPARE(page.findChild<QLabel*>("teamSddProposal")->text(),
+                     QString("Proposal: Missing"));
+            QCOMPARE(page.findChild<QLabel*>("teamSddArchive")->text(),
+                     QString("Archive: Conflict"));
+        }
         QCOMPARE(page.findChild<QLabel*>("teamSddTasks")->text(),
                  QString("Tasks document: Blocked"));
         QVERIFY(
             page.findChild<QLabel*>("teamSddDiagnostic")->text().contains("Thiếu một kịch bản."));
         QVERIFY(page.findChild<QLabel*>("teamSddDiagnostic")->text().contains(":12"));
         QVERIFY(page.findChild<QLabel*>("teamSddApproval")->text().contains("wrong_head"));
-        QCOMPARE(page.findChild<QLabel*>("teamSddArchive")->text(), QString("Archive: Conflict"));
         for (const auto mode :
              {ThemeManager::Mode::Light, ThemeManager::Mode::Dark, ThemeManager::Mode::System}) {
             theme.setMode(mode);
@@ -629,14 +682,173 @@ class TeamPageTest final : public QObject {
                                     diagnostic->heightForWidth(diagnostic->width()));
                     QVERIFY(panel->rect().contains(diagnostic->geometry()));
                     if (!directory.isEmpty())
-                        QVERIFY(panel->grab().save(QString("%1/sdd-%2-%3-%4.png")
+                        QVERIFY(panel->grab().save(QString("%1/sdd-v%2-%3-%4-%5.png")
                                                        .arg(directory)
+                                                       .arg(v2 ? 2 : 1)
                                                        .arg(int(mode))
                                                        .arg(zoom)
                                                        .arg(width)));
                 }
             }
         }
+    }
+
+    void specKitHistoryIgnoresAnEarlierRead() {
+        auto data = fixture();
+        data.insert("planning_document_mode", true);
+        data.insert("plan_pull_request", QJsonObject{{"number", 3}});
+        start(data);
+        teams_->setPlanPullRequestSupported(true);
+        teams_->setPlanningSddSupported(true);
+        teams_->setPlanningSddV2Supported(true);
+        TeamPage page(teams_.get(), "7", "/work/shop");
+        page.show();
+        page.findChild<QAbstractButton*>("teamSddHistoryOpen")->click();
+        auto* dialog = page.window()->findChild<faifo::Dialog*>("teamSddHistoryDialog");
+        QVERIFY(dialog);
+        auto* round = dialog->findChild<faifo::TextField*>("teamSddHistoryRound");
+        auto* revision = dialog->findChild<faifo::TextField*>("teamSddHistoryRevision");
+        auto* read = dialog->findChild<QAbstractButton*>("teamSddHistoryRead");
+        QVERIFY(round && revision && read);
+        QCOMPARE(round->text(), QString("3"));
+        daemon_.hold = true;
+        auto respondWith = [&](int number, int check) {
+            daemon_.answers.insert("team.planning.sdd.get",
+                                   {{"ok", true},
+                                    {"sdd", QJsonObject{{"planning_sdd_version", 2},
+                                                        {"number", number},
+                                                        {"revision", check},
+                                                        {"state", "invalid"}}}});
+        };
+        round->setText("1");
+        revision->setText("2");
+        respondWith(1, 2);
+        read->click();
+        QCOMPARE(daemon_.last("team.planning.sdd.get").value("expected_revision"), QJsonValue(2));
+        round->setText("2");
+        revision->clear();
+        respondWith(2, 5);
+        read->click();
+        const auto request = daemon_.last("team.planning.sdd.get");
+        QCOMPARE(request.value("number"), QJsonValue(2));
+        QCOMPARE(request.value("planning_sdd_version"), QJsonValue(2));
+        QVERIFY(!request.contains("expected_revision"));
+        QCOMPARE(daemon_.late.size(), 2);
+        daemon_.late.takeLast()();
+        daemon_.late.takeFirst()();
+        QCOMPARE(dialog->findChildren<QLabel*>("teamSddRevision").size(), 1);
+        QCOMPARE(dialog->findChild<QLabel*>("teamSddRevision")->text(),
+                 QString("Round 2 · Revision 5"));
+        QVERIFY(
+            !page.findChild<QLabel*>("teamPlanningRoundWorkflow")->text().contains("Spec-driven"));
+    }
+
+    void specKitHistoryScrollsLongDiagnostics() {
+        auto data = fixture();
+        data.insert("planning_document_mode", true);
+        data.insert("plan_pull_request", QJsonObject{{"number", 3}});
+        start(data);
+        teams_->setPlanPullRequestSupported(true);
+        teams_->setPlanningSddSupported(true);
+        teams_->setPlanningSddV2Supported(true);
+        QJsonArray diagnostics;
+        for (int line = 1; line <= 24; ++line)
+            diagnostics.append(QJsonObject{
+                {"path", "specs/001-team-spec-kit/contracts/profile.md"},
+                {"line", line},
+                {"id", "AS-002"},
+                {"remedy", "Supply the missing scenario and describe its expected result."}});
+        const QJsonObject record{{"planning_sdd_version", 2},
+                                 {"number", 3},
+                                 {"revision", 4},
+                                 {"state", "invalid"},
+                                 {"validation", QJsonObject{{"diagnostics", diagnostics}}}};
+        daemon_.answers.insert("team.planning.sdd.get", {{"ok", true}, {"sdd", record}});
+        TeamPage page(teams_.get(), "7", "/work/shop");
+        page.resize(1050, 720);
+        page.show();
+        auto* open = page.findChild<QAbstractButton*>("teamSddHistoryOpen");
+        QVERIFY(open);
+        open->click();
+        auto* dialog = page.findChild<faifo::Dialog*>("teamSddHistoryDialog");
+        QVERIFY(dialog);
+        auto* read = dialog->findChild<QAbstractButton*>("teamSddHistoryRead");
+        QVERIFY(read);
+        read->click();
+        auto* scroll = dialog->findChild<QScrollArea*>("teamDialogScroll");
+        QVERIFY(scroll);
+        const auto labels = scroll->findChildren<team_page::Text*>("teamSddDiagnostic");
+        QCOMPARE(labels.size(), diagnostics.size());
+        const auto directory = qEnvironmentVariable("FAIFOCODE_PLANNING_GRABS");
+        auto& appearance = faifo::Appearance::instance();
+        ThemeManager theme(*qApp);
+        const auto oldMode = theme.mode();
+        const auto oldZoom = appearance.zoom();
+        const auto restore = qScopeGuard([&] {
+            theme.setMode(oldMode);
+            appearance.setZoom(oldZoom);
+        });
+        for (const auto mode :
+             {ThemeManager::Mode::Light, ThemeManager::Mode::Dark, ThemeManager::Mode::System}) {
+            theme.setMode(mode);
+            for (const int zoom : InterfaceZoomMetrics::steps()) {
+                appearance.setZoom(InterfaceZoomMetrics::factor(zoom));
+                for (const int width : {380, 1050}) {
+                    page.resize(team_page::px(width), 720);
+                    QTRY_VERIFY(scroll->viewport()->height() >= team_page::px(220));
+                    QTRY_VERIFY(scroll->verticalScrollBar()->maximum() > 0);
+                    for (auto* label : labels) {
+                        QTRY_VERIFY(label->width() > 0 &&
+                                    label->height() >= label->heightForWidth(label->width()));
+                    }
+                    auto* last = labels.constLast();
+                    QCOMPARE(last->text(), QString("specs/001-team-spec-kit/contracts/profile.md:"
+                                                   "24 · AS-002 · Supply the missing scenario "
+                                                   "and describe its expected result."));
+                    scroll->verticalScrollBar()->setValue(scroll->verticalScrollBar()->maximum());
+                    QTRY_VERIFY(scroll->viewport()->rect().contains(
+                        QRect(last->mapTo(scroll->viewport(), QPoint{}), last->size())));
+                    const auto* footer = read->parentWidget();
+                    const auto* viewport = scroll->viewport();
+                    QTRY_VERIFY(viewport->mapTo(dialog, QPoint(0, viewport->height())).y() <=
+                                footer->mapTo(dialog, QPoint{}).y());
+                    QVERIFY(dialog->rect().contains(
+                        QRect(read->mapTo(dialog, QPoint{}), read->size())));
+                    if (!directory.isEmpty())
+                        QVERIFY(dialog->grab().save(QString("%1/sdd-history-%2-%3-%4.png")
+                                                        .arg(directory)
+                                                        .arg(int(mode))
+                                                        .arg(zoom)
+                                                        .arg(width)));
+                }
+            }
+        }
+    }
+
+    void specKitApprovalAloneDoesNotVerifyDelivery() {
+        auto data = fixture();
+        data.insert("planning_document_mode", true);
+        data.insert("plan_pull_request", QJsonObject{{"number", 3}});
+        data.insert("plan_sdd", QJsonObject{{"planning_sdd_version", 2}, {"revision", 4}});
+        start(data);
+        teams_->setPlanPullRequestSupported(true);
+        teams_->setPlanningSddSupported(true);
+        const QString merge(40, 'a');
+        const QJsonObject record{{"planning_sdd_version", 2},
+                                 {"number", 3},
+                                 {"revision", 4},
+                                 {"state", "approved"},
+                                 {"pull_request", "https://github.com/acme/shop/pull/42"},
+                                 {"merge_commit", merge},
+                                 {"convergence", QJsonObject{{"state", "verified"}}}};
+        daemon_.answers.insert("team.planning.sdd.get", {{"ok", true}, {"sdd", record}});
+        TeamPage page(teams_.get(), "7", "/work/shop");
+        page.show();
+        QCOMPARE(labels(&page, "teamSddApproval"),
+                 QStringList{"Planning approval: Verified merge " + merge});
+        QCOMPARE(labels(&page, "teamSddDispatch"),
+                 QStringList{"Dispatch: Awaiting handoff evidence"});
+        QCOMPARE(labels(&page, "teamSddConvergence"), QStringList{"Convergence: Pending"});
     }
 
     void specDrivenReadKeepsArchiveEvidenceAndRevisionSeparate() {

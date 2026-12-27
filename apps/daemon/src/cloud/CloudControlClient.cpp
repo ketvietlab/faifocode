@@ -15,6 +15,7 @@
 #include "FaifoCodeProductVersion.h"
 #include "protocol/DaemonProtocol.h"
 #include "runtime/SessionHost.h"
+#include "schedule/WakeWatch.h"
 #include "storage/LocalJournal.h"
 #include "workspace/ReadOnlyWorkspaceFiles.h"
 
@@ -106,6 +107,7 @@ CloudControlClient::CloudControlClient(LocalJournal* journal, SessionHost* host,
       }) {
     restoreEnrollment();
     initializePeerTransport();
+    initializeReachability();
     syncTimer_.setInterval(15'000);
     commandTimer_.setInterval(2'000);
     workspaceFilesPool_.setMaxThreadCount(2);
@@ -177,6 +179,8 @@ QUrl CloudControlClient::configuredControlUrl() { return controlBaseUrl(); }
 
 void CloudControlClient::start() {
     pruneSessionCredentials();
+    if (secureTransportMissing())
+        return;
     syncTimer_.start();
     commandTimer_.start();
     if (!machineId_.isEmpty()) {
@@ -248,10 +252,16 @@ void CloudControlClient::handleLocal(const QString& type, const QJsonObject& pay
     }
 }
 
-void CloudControlClient::request(const QByteArray& method, const QString& path,
-                                 const QJsonValue& body, const QString& bearer,
-                                 const QHash<QByteArray, QByteArray>& headers,
-                                 ReplyCallback callback) {
+QNetworkReply* CloudControlClient::request(const QByteArray& method, const QString& path,
+                                           const QJsonValue& body, const QString& bearer,
+                                           const QHash<QByteArray, QByteArray>& headers,
+                                           ReplyCallback callback) {
+    if (tlsUnavailable_) {
+        QMetaObject::invokeMethod(
+            this, [callback = std::move(callback)] { callback(0, {}, tlsUnavailableMessage()); },
+            Qt::QueuedConnection);
+        return nullptr;
+    }
     QNetworkRequest request(controlEndpoint(baseUrl_, path));
     request.setAttribute(QNetworkRequest::RedirectPolicyAttribute,
                          QNetworkRequest::SameOriginRedirectPolicy);
@@ -330,11 +340,11 @@ void CloudControlClient::request(const QByteArray& method, const QString& path,
                     // engine ran. Nothing answered since this request was sent, so the pool is
                     // dropped and the next request connects afresh. Requests still in flight end as
                     // canceled, with their callbacks, and retry as after any other failure.
-                    ++transportResets_;
-                    transport_->clearConnectionCache();
+                    dropConnections();
                 }
                 callback(status, value, error);
             });
+    return reply;
 }
 
 int CloudControlClient::openAtlasViews() const {
@@ -476,6 +486,8 @@ QJsonObject CloudControlClient::status() const {
         {QStringLiteral("product_version"), QStringLiteral(FAIFOCODE_PRODUCT_VERSION)},
         {QStringLiteral("session_count"), journal_->sessions().size()},
         {QStringLiteral("last_error"), lastError_},
+        // The relay stays out of reach until this process is replaced.
+        {QStringLiteral("tls_unavailable"), tlsUnavailable_},
         // A browser sign-in waiting for its callback, or why the last one failed.
         {QStringLiteral("sign_in_pending"),
          !browserSignIn_.isNull() || deviceSignInStarting_ || !deviceCode_.isEmpty()},

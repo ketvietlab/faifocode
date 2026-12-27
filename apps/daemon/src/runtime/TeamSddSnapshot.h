@@ -2,7 +2,7 @@
 #pragma once
 
 #include "teams/TeamCoordinator.h"
-#include "teams/sdd/Artifacts.h"
+#include "teams/sdd/SpecKit.h"
 
 namespace faifocode::daemon::team_git {
 
@@ -14,10 +14,13 @@ struct SddSnapshot {
     bool valid{false};
     teams::sdd::Validation validation;
     QList<teams::sdd::Entry> entries;
+    std::optional<teams::sdd::spec_kit::Feature> feature;
 };
 
 [[nodiscard]] SddSnapshot readSddSnapshot(const teams::Team& team, const QString& commit,
                                           const QString& change);
+[[nodiscard]] SddSnapshot readSpecKitSnapshot(const teams::Team& team, const QString& commit,
+                                              const QString& featureId);
 [[nodiscard]] QString checkSddCheckout(const teams::Team& team, const QString& worktree,
                                        const QString& head);
 void attachSddMerge(const teams::Team& team, teams::PullRequestFact& fact);

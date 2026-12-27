@@ -6,6 +6,9 @@
 #include <QStorageInfo>
 #include <QVariant>
 
+#include "storage/ExistingJournal.h"
+#include "storage/JournalFormat.h"
+
 namespace faifocode::daemon {
 
 std::optional<journal_space::Usage> LocalJournal::space() const {
@@ -64,6 +67,97 @@ std::optional<QJsonObject> LocalJournal::diskUsage() const {
         result.insert("filesystem_available_bytes", storage.bytesAvailable());
     // Missing filesystem availability is unknown, never a fabricated zero/healthy state.
     return result;
+}
+
+bool LocalJournal::suspendCheckpoints() {
+    if (suspendedCheckpointPages_)
+        return true;
+    QSqlQuery query(database_);
+    if (!query.exec(QStringLiteral("PRAGMA wal_autocheckpoint")) || !query.next()) {
+        setError(query.lastError().text());
+        return false;
+    }
+    const int pages = query.value(0).toInt();
+    query.finish();
+    if (!query.exec(QStringLiteral("PRAGMA wal_autocheckpoint=0"))) {
+        setError(query.lastError().text());
+        return false;
+    }
+    suspendedCheckpointPages_ = pages;
+    return true;
+}
+
+bool LocalJournal::resumeCheckpoints() {
+    if (!suspendedCheckpointPages_)
+        return true;
+    QSqlQuery query(database_);
+    if (!query.exec(
+            QStringLiteral("PRAGMA wal_autocheckpoint=%1").arg(*suspendedCheckpointPages_))) {
+        setError(query.lastError().text());
+        return false;
+    }
+    suspendedCheckpointPages_.reset();
+    return true;
+}
+
+bool LocalJournal::relaxCommits() {
+    if (!restoreCommits())
+        return false;
+    QSqlQuery query(database_);
+    commitsRelaxed_ = query.exec(QStringLiteral("PRAGMA synchronous=NORMAL"));
+    if (!commitsRelaxed_)
+        setError(query.lastError().text());
+    return commitsRelaxed_;
+}
+
+bool LocalJournal::restoreCommits() {
+    if (!commitsRelaxed_)
+        return true;
+    QString error;
+    const auto commitsWait = [&] {
+        constexpr int full = 2;
+        QSqlQuery query(database_);
+        if (!query.exec(QStringLiteral("PRAGMA synchronous=FULL")) ||
+            !query.exec(QStringLiteral("PRAGMA synchronous")) || !query.next()) {
+            error = query.lastError().text();
+            return false;
+        }
+        if (query.value(0).toInt() != full) {
+            error = QStringLiteral("The journal did not accept synchronous=FULL.");
+            return false;
+        }
+        return true;
+    };
+    if (database_.isOpen() && commitsWait()) {
+        commitsRelaxed_ = false;
+        return true;
+    }
+    // An event written over this connection could be reported as stored and then lost with the
+    // power. Closing it also undoes a transaction that could not be rolled back. The settings
+    // below are those of initialize() that belong to the connection and not to the file.
+    if (!error.isEmpty())
+        qWarning("journal: replacing the connection, its commits do not wait for the disk: %s",
+                 qPrintable(error));
+    database_.close();
+    suspendedCheckpointPages_.reset(); // off on that connection only; a new one has them on
+    error = openExistingJournal(database_, database_.databaseName());
+    if (error.isEmpty()) {
+        QSqlQuery query(database_);
+        if (!query.exec(QStringLiteral("PRAGMA foreign_keys=ON")) ||
+            !query.exec(QStringLiteral("PRAGMA user_version")) || !query.next()) {
+            error = query.lastError().text();
+        } else if (query.value(0).toInt() != journal_format::current) {
+            // An empty database, or another file, has taken the journal's place.
+            error = QStringLiteral("The file is not the journal that was open.");
+        } else if (query.finish(); commitsWait()) {
+            commitsRelaxed_ = false;
+            return true;
+        }
+    }
+    // Closed, it refuses every write until a later call succeeds.
+    database_.close();
+    setError(error);
+    return false;
 }
 
 bool LocalJournal::checkpointReclaimedPages() {

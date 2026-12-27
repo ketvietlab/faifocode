@@ -19,6 +19,7 @@
 #include "runner/remote/RemoteJobsService.h"
 #include "runtime/SessionHost.h"
 #include "service/StoreUpdateIdle.h"
+#include "storage/JournalCheckpoint.h"
 #include "storage/JournalSpace.h"
 #include "storage/LocalJournal.h"
 #include "storage/McpMediaStore.h"
@@ -30,6 +31,7 @@
 #include <QCoreApplication>
 #include <QDir>
 #include <QDirIterator>
+#include <QElapsedTimer>
 #include <QFile>
 #include <QFileInfo>
 #include <QLockFile>
@@ -151,6 +153,8 @@ DaemonService::~DaemonService() {
     cursor_.reset();
     claude_.reset();
     adapter_.reset();
+    // Its thread and connection end first: the next start needs the journal to itself.
+    checkpoint_.reset();
     journal_.reset();
 }
 
@@ -208,6 +212,7 @@ bool DaemonService::start() {
         error_ = journal_->errorString();
         return false;
     }
+    checkpoint_ = std::make_unique<JournalCheckpoint>(*journal_, configuration_.statePath);
 #if defined(Q_OS_UNIX)
     if (!QFile::setPermissions(configuration_.statePath, ownerFile)) {
         error_ = QStringLiteral("Unable to protect the FaifoEngine journal.");
@@ -349,6 +354,16 @@ bool DaemonService::start() {
     spaceTimer_->setInterval(reclaimIntervalMs);
     connect(spaceTimer_, &QTimer::timeout, this, &DaemonService::reclaimJournalSpace);
     spaceTimer_->start();
+    taskSnapshotTimer_ = new QTimer(this);
+    taskSnapshotTimer_->setObjectName(QStringLiteral("task-snapshots"));
+    taskSnapshotTimer_->setInterval(taskSnapshotSweepMs);
+    connect(taskSnapshotTimer_, &QTimer::timeout, this, &DaemonService::pruneTaskSnapshots);
+    taskSnapshotTimer_->start();
+    // The rest counts from the end of the copy, whatever the pass before it asked for.
+    connect(checkpoint_.get(), &JournalCheckpoint::copied, this, [this](const qint64 elapsedMs) {
+        if (elapsedMs > taskSnapshotSlowCopyMs)
+            taskSnapshotTimer_->start(taskSnapshotRestMs);
+    });
     return true;
 }
 
@@ -388,6 +403,21 @@ void DaemonService::reclaimJournalSpace() {
     const bool expired = host_ && host_->expireArchivedSessions(QDateTime::currentDateTimeUtc());
     if ((changed && *changed > 0) || expired)
         journal_->reclaimFreePages(reclaimBatchPages);
+}
+
+void DaemonService::pruneTaskSnapshots() {
+    if (!checkpoint_ || checkpoint_->running())
+        return;
+    checkpoint_->after([this] {
+        QElapsedTimer elapsed;
+        elapsed.start();
+        const auto pass = journal_->pruneSupersededTaskSnapshots();
+        if (!pass)
+            qWarning("journal: task snapshot maintenance failed: %s",
+                     qPrintable(journal_->errorString()));
+        taskSnapshotTimer_->setInterval(taskSnapshotDelayMs(pass && pass->more, elapsed.elapsed()));
+        return pass && pass->rows > 0;
+    });
 }
 
 QString DaemonService::errorString() const { return error_; }

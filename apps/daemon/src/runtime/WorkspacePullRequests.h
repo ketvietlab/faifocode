@@ -16,6 +16,10 @@ struct PullRequestFact;
 struct Team;
 } // namespace faifocode::daemon::teams
 
+namespace faifocode::daemon::team_pull_requests {
+class WorkflowRunMemory;
+}
+
 namespace faifocode::daemon::workspace_pull_requests {
 
 struct Link final {
@@ -29,9 +33,11 @@ struct Link final {
 
 // A team passes its recorded links, each tethered to the owning task's checkout.
 // A conversation passes a checkout and uses exact-head GitHub discovery. `reason` is `gh_missing`
-// or `gh_signed_out` when this machine's GitHub CLI is why nothing could be read.
+// or `gh_signed_out` when this machine's GitHub CLI is why nothing could be read. `runs` keeps the
+// workflow runs between reads.
 [[nodiscard]] QJsonObject read(const QString& checkout, QList<Link> links,
-                               const std::atomic_bool* cancelled, const QString& program = {});
+                               const std::atomic_bool* cancelled, const QString& program = {},
+                               team_pull_requests::WorkflowRunMemory* runs = nullptr);
 [[nodiscard]] QStringList scopeKey(const QString& checkout, const QList<Link>& links);
 [[nodiscard]] QList<Link> teamLinks(const teams::Team& team);
 [[nodiscard]] QList<Link> pinLinks(const QList<Link>& links);

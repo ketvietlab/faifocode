@@ -131,7 +131,7 @@ esac
         return workspace_pull_requests::read({}, teamLinks(numbers), nullptr,
                                              directory_.filePath("gh"));
     }
-    // `snapshot` after the team monitor read all of them: their state and checks alone.
+    // `snapshot` after the team monitor read all of them.
     [[nodiscard]] QJsonObject monitorTeam(const QJsonObject& snapshot,
                                           const QList<int>& numbers) const {
         const auto links = teamLinks(numbers);

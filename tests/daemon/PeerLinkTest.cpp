@@ -296,6 +296,7 @@ class PeerLinkTest final : public QObject {
         QVERIFY(pair.offerer.offer({}));
         QTRY_VERIFY_WITH_TIMEOUT(pair.answerRefused, 10'000);
         QCOMPARE(closed.count(), 1);
+        QCOMPARE(pair.offerer.closeReason(), QStringLiteral("answer_refused"));
         QVERIFY(!pair.offerer.send({Channel::Control, "{\"type\":\"ping\"}", false}));
         QTest::qWait(500);
         QCOMPARE(opened.count(), 0);
@@ -320,6 +321,7 @@ class PeerLinkTest final : public QObject {
         QVERIFY(pair.offerer.offer({}));
         QTRY_VERIFY_WITH_TIMEOUT(pair.answerAccepted, 10'000);
         QTRY_COMPARE_WITH_TIMEOUT(closed.count(), 1, 20'000);
+        QCOMPARE(pair.offerer.closeReason(), QStringLiteral("connection_failed"));
         QCOMPARE(opened.count(), 0);
         QVERIFY(!pair.offerer.send({Channel::Control, "{\"type\":\"ping\"}", false}));
         QVERIFY(pair.offererInbox.packets.isEmpty());
@@ -415,6 +417,24 @@ class PeerLinkTest final : public QObject {
         QCOMPARE(answererClosed.count(), 1);
         QTRY_COMPARE_WITH_TIMEOUT(offererClosed.count(), 1, 10'000);
         pair.reset();
+    }
+
+    // Every way a link ends used to be the same "link_closed" in the log.
+    void aLinkKnowsWhyItEnded() {
+        Pair pair;
+        QSignalSpy offererOpened(&pair.offerer, &PeerLink::opened);
+        QSignalSpy answererOpened(&pair.answerer, &PeerLink::opened);
+        QVERIFY(pair.offerer.offer({}));
+        QTRY_VERIFY_WITH_TIMEOUT(offererOpened.count() == 1 && answererOpened.count() == 1, 10'000);
+        QVERIFY(pair.answerer.closeReason().isEmpty());
+        QSignalSpy closed(&pair.answerer, &PeerLink::closed);
+        pair.offerer.close();
+        QCOMPARE(pair.offerer.closeReason(), QStringLiteral("closed_here"));
+        QTRY_COMPARE_WITH_TIMEOUT(closed.count(), 1, 10'000);
+        // Its channels or the whole connection, whichever news arrives first.
+        QVERIFY2(pair.answerer.closeReason() == QLatin1String("channel_closed") ||
+                     pair.answerer.closeReason() == QLatin1String("connection_closed"),
+                 qUtf8Printable(pair.answerer.closeReason()));
     }
 
     void aBusyLinkCanBeDestroyed() {

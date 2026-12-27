@@ -139,10 +139,12 @@ void CloudControlClient::executeWorkspaceFiles(const QJsonObject& command,
     request.insert(QStringLiteral("repository_id"), scope.repositoryId);
     request.insert(QStringLiteral("worktree_id"), scope.worktreeId);
     request.insert(QStringLiteral("revision"), command.value(QStringLiteral("workspaceRevision")));
-    // The relay only lists the revision this daemon last published, which trails the worktree
-    // by up to a heartbeat while an agent edits it. A revision published recently for this
-    // session is served as the worktree is now instead of failing as stale; any other one is
-    // still checked against the worktree with git.
+    // The relay only lists the revision this daemon last published, which trails the worktree by
+    // up to WorktreeRevisionCache's limits plus a heartbeat: about a minute while an agent edits
+    // it, and up to ten minutes (an hour when every conversation there is archived) for an edit
+    // made outside any conversation. A revision published recently for this session is served as
+    // the worktree is now instead of failing as stale; any other one is still checked against
+    // the worktree with git.
     const auto fence =
         revisionPublished(sessionId, command.value(QStringLiteral("workspaceRevision")).toString())
             ? ReadOnlyWorkspaceFiles::RevisionFence::Published

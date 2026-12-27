@@ -70,9 +70,9 @@ void CloudControlClient::logUntrustedDevice(const QString& deviceId, const int k
     if (loggedUntrustedDevices_.size() >= 256)
         loggedUntrustedDevices_.clear();
     loggedUntrustedDevices_.insert(key);
-    qWarning("device %s is active on the relay but not paired with this %s: %s",
-             qUtf8Printable(key), qUtf8Printable(faifocode::remote::machineNoun()),
-             qUtf8Printable(reason));
+    // Which device it is stays out of the log; the paired ones are listed in the app.
+    qWarning("a device is active on the relay but not paired with this %s: %s",
+             qUtf8Printable(faifocode::remote::machineNoun()), qUtf8Printable(reason));
 }
 
 void CloudControlClient::invalidateSenderKeys() {

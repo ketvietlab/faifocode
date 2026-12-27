@@ -55,6 +55,26 @@ rollout. **New planning** starts with the team's saved choice. Cancel leaves
 that choice intact. The Planning section shows the workflow of the displayed
 round.
 
+When the daemon also advertises `teams.planning_sdd/2`, the existing
+Spec-driven choice opens a Spec Kit round with `planning_sdd_version: 2`.
+The field is omitted for Standard and for older daemons. A saved workflow
+preference selects the workflow, while the daemon fixes the format per round.
+The desktop reads an existing round using its recorded format, including a
+stored V2 round before the daemon advertises creation of new V2 rounds.
+
+**Spec Kit history** on the Team page reads a round by number. Leave the
+revision blank for the latest result of that round or enter a revision for
+the exact historical check. Results include the specified feature, stages,
+diagnostic locations and remedies, and separate approval, dispatch and
+convergence statuses. The history body scrolls to keep long diagnostics and
+their remedies accessible. While the detail response lacks handoff and
+delivery evidence references, approval leaves dispatch awaiting evidence
+and convergence pending unless the daemon reports gaps. V1 progress
+continues to display the archive record.
+The desktop uses the detail response from the daemon and does not open or
+parse specification files. See the
+[V2 request and response fixtures](../specs/001-team-spec-kit/contracts/profile.md#v2-request-and-read-fixtures).
+
 On the registered Planning branch, the authenticated leader declares one
 `change_id` with `team_planning_sdd_declare`. Declaration and
 `team_planning_sdd_check` require the round `number`, the
@@ -117,7 +137,9 @@ leaves the draft without a leader handoff.
 The Planning leader runs `team_planning_sdd_handoff` with the current round
 `number`, `expected_revision`, and verified `merge_commit`. A trusted local
 owner can send the same fields and `team_id` to
-`team.planning.sdd.handoff`. The owner must take this action when the team's
+`team.planning.sdd.handoff`. For V1, omit `planning_sdd_version` or set it
+to `1`. For a recorded Spec Kit V2 round, supply `planning_sdd_version: 2`.
+The daemon refuses a version that does not match the approved round. The owner must take this action when the team's
 `leader_writes_requirements` setting is off. The daemon authenticates the
 caller and rechecks the current round, origin, blob identities and developer
 lanes before it creates or assigns work. The SDD capability remains
@@ -127,14 +149,22 @@ The validator produces a stable dependency order and enforces the Team
 limits of 12 steps and 20 criteria per task. The journal stores each task and
 its source links in one transaction, under the team's approved repository,
 change and merge commit. Replay uses the recorded deliverable links and the
-existing assignment outbox. A conflict with the saved mapping requires owner
-reconciliation. Once corrected, retry the same handoff. Incomplete or
+existing assignment outbox. For V2, each annotated group maps to one task,
+its source items become ordered steps with their Accept criteria, and a final
+Verify adds a verification step. The links retain each source task ID, story,
+FR/AS pair and source location under the approved feature and round.
+The daemon stores the verified checkout commit with each V2 task link. A
+delayed worktree creation uses that commit even if the integration ref moves.
+A conflict with the saved mapping requires owner reconciliation. Once corrected, retry the same handoff. Incomplete or
 cancelled plans are ineligible.
 
 Both developer and reviewer briefings include the exact merge commit,
 checklist path, dependencies and bounded scenario excerpts with Git commands
 for the full files. The journal keeps the same source links across reset,
-provider changes and daemon restarts. Repository text supplies context only.
+provider changes and daemon restarts. V2 briefings include the feature path,
+source task and story IDs, and coverage for each step. Longer coverage lists
+reference the exact checklist line. Repository text supplies
+context only.
 Implementation tasks leave the checklist for the closure task.
 
 ## Shared Markdown plan (read-only)

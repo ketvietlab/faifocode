@@ -25,6 +25,7 @@ jobs:
       # The build workflow's test sharding; needs no build tree.
       - run: python3 tests/ci/test_shard_tests.py
       - run: python3 tests/ci/test_prune_caches.py
+      - run: python3 tests/ci/test_compiler_cache.py
 
   # Reads only the commits a pull request adds: see "Secret scan" in docs/testing.md.
   secret-scan:
