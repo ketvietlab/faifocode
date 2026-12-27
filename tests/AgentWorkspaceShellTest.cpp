@@ -27,11 +27,11 @@
 #include "workspace/AtlasIndex.h"
 #include "workspace/ExplorerPanel.h"
 
+#include "FaifoSegmentedControl.h"
 #include "app/SpotlightDialog.h"
+#include "ui/TitleBand.h"
 #include "workspace/ActivityBar.h"
 #include "workspace/AttentionBell.h"
-#include "ui/TitleBand.h"
-#include "FaifoSegmentedControl.h"
 #include <QAbstractButton>
 #include <QAction>
 #include <QCheckBox>
