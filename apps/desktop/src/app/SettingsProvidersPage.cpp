@@ -376,6 +376,7 @@ void SettingsProvidersPage::apply(const QJsonArray& providers, const QString& er
             column->addWidget(textLabel(message, QStringLiteral("settingsWorkspaceHelp"), card));
         listLayout_->addWidget(card);
     }
+    // tools/ci/msix_smoke.ps1 waits for one of these lines as proof that FaifoEngine answered.
     status_->setText(attention == 1   ? tr("1 provider needs attention.")
                      : attention > 1  ? tr("%1 providers need attention.").arg(attention)
                      : installed == 0 ? tr("No agents are installed yet.")

@@ -243,13 +243,14 @@ try {
     Start-Sleep -Milliseconds 300
     [Win]::mouse_event(2, 0, 0, 0, [IntPtr]::Zero)
     [Win]::mouse_event(4, 0, 0, 0, [IntPtr]::Zero)
-    # The summary lines of SettingsProvidersPage.
+    # The summary lines of SettingsProvidersPage, only those it shows once FaifoEngine has
+    # answered. Change them there and here together.
     $summary = Wait-Until 'provider summary from FaifoEngine' 120 {
         $texts = @(App-Texts)
         $bad = $texts | Where-Object { $_ -match 'could not be checked|FaifoEngine is not available' } |
             Select-Object -First 1
         if ($bad) { throw "Settings > Providers: $bad" }
-        $texts | Where-Object { $_ -match 'providers? needs? attention|providers are ready' } |
+        $texts | Where-Object { $_ -match 'providers? needs? attention|providers are ready|No agents are installed yet' } |
             Select-Object -First 1
     }
     Log "Settings > Providers: $summary"
