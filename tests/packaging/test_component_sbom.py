@@ -36,7 +36,7 @@ def elf(build_id, extra=b""):
 
 def pe(version):
     """A Windows DLL as far as its version resource goes."""
-    major, minor, build, revision = (int(part) for part in version.split("."))
+    major, minor, build, revision = (int(part) for part in (version + ".0").split(".")[:4])
     return b"MZ" + bytes(62) + struct.pack("<IIII", 0xFEEF04BD, 0x10000, major << 16 | minor, build << 16 | revision)
 
 
@@ -179,10 +179,12 @@ class ComponentSbomTest(unittest.TestCase):
             self.collect()
 
 
-class Direct3DTest(unittest.TestCase):
-    """The shader compilers of the Windows SDK each carry a version of their own (run 51868499229)."""
+class MicrosoftRuntimeTest(unittest.TestCase):
+    """The Microsoft DLLs of a Windows package carry the versions of several products."""
     INSTALLED = {"d3dcompiler_47.dll": "10.0.26100.9457", "dxcompiler.dll": "10.0.19041.5609",
-                 "dxil.dll": "101.6.2112.13"}
+                 "dxil.dll": "101.6.2112.13",
+                 "vcruntime140.dll": "14.44.35211", "msvcp140.dll": "14.44.35211",
+                 "ucrtbase.dll": "10.0.26100.9457", "api-ms-win-crt-heap-l1-1-0.dll": "10.0.26100.9457"}
 
     def setUp(self):
         directory = tempfile.TemporaryDirectory()
@@ -199,7 +201,7 @@ class Direct3DTest(unittest.TestCase):
     def collect(self):
         return component_sbom.collect(self.stage, "daemon", "1.2.3", manifest=self.manifest)
 
-    def test_each_compiler_is_listed_with_its_own_version(self):
+    def test_each_library_is_listed_with_its_own_version(self):
         self.assertEqual(self.collect(), [])
         self.assertEqual(component_sbom.check(self.stage, self.manifest)[0], [])
         document = json.loads((self.licenses / "SBOM.spdx.json").read_text(encoding="utf-8"))
@@ -208,9 +210,14 @@ class Direct3DTest(unittest.TestCase):
                   for reference in package["externalRefs"] if reference["referenceType"] == "native-file"}
         self.assertEqual(listed, {f"bin/{name}": version for name, version in self.INSTALLED.items()})
 
-    def test_two_versions_of_one_compiler_are_refused(self):
+    def test_two_versions_of_one_library_are_refused(self):
         ComponentSbomTest.write(self.stage / "bin/other/d3dcompiler_47.dll", pe("6.3.9600.16384"))
         with self.assertRaisesRegex(ValueError, "Two versions of d3dcompiler are installed"):
+            self.collect()
+
+    def test_two_versions_of_the_c_runtime_are_refused(self):
+        ComponentSbomTest.write(self.stage / "bin/concrt140.dll", pe("14.29.30133"))
+        with self.assertRaisesRegex(ValueError, "Two versions of msvc-runtime are installed"):
             self.collect()
 
 
