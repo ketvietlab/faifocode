@@ -140,6 +140,8 @@ void CloudControlClient::heartbeat() {
         // thread and back without sharing.
         WorktreeRevisionCache revisionCache = std::move(revisionCache_);
         revisionCache_ = {};
+        revisionCache.noteReads(std::exchange(worktreesRead_, {}),
+                                QDateTime::currentMSecsSinceEpoch());
         heartbeatPool_.start([guard, stored, repositories, agentMetadata, tagColors, requestAccount,
                               workspaceId, machineId, salt, heldBack, everyAdapter,
                               revisionCache = std::move(revisionCache)]() mutable {
