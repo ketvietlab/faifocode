@@ -151,6 +151,7 @@ add_library(faifocode_desktop_support STATIC
     src/teams/TeamSettingsMenu.cpp
     src/teams/TeamSettingsMenu.h
     src/teams/TeamMenus.h
+    src/teams/TeamModels.h
     src/teams/SidebarBulkActions.cpp
     src/teams/SidebarBulkActions.h
     src/teams/NewTeamForm.cpp

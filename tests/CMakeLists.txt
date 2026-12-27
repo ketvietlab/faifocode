@@ -606,6 +606,16 @@ target_link_libraries(faifocode_provider_recheck_tests PRIVATE
     FaifoCodeCM::ui
 )
 
+# Claude installed while the app runs: the model list and the team dialogs over a fake daemon.
+faifocode_add_gui_test(faifocode_team_models_tests TeamModelsTest.cpp)
+target_include_directories(faifocode_team_models_tests PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/daemon)
+target_link_libraries(faifocode_team_models_tests PRIVATE
+    Qt6::Test
+    faifocode_desktop_shell
+    faifocode_remote_ssh_backend
+)
+
 # ADR 0144: Schedules and Pull requests of a machine window, over the same loopback sshd.
 faifocode_add_gui_test(faifocode_machine_services_end_to_end_tests MachineServicesEndToEndTest.cpp)
 target_include_directories(faifocode_machine_services_end_to_end_tests PRIVATE

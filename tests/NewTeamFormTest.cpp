@@ -169,6 +169,27 @@ class NewTeamFormTest final : public QObject {
         QVERIFY(!sent_.first().contains("context_reset_idle_minutes"));
     }
 
+    // Claude set up while the form is open: untouched roles take the new defaults, a chosen
+    // agent stays, and the one-provider advice goes.
+    void aNewerListMovesOnlyUntouchedRoles() {
+        QVariantList codexOnly;
+        for (const QVariant& value : models)
+            if (value.toMap().value("provider").toString() == QStringLiteral("codex"))
+                codexOnly.append(value);
+        QVERIFY(!codexOnly.isEmpty());
+        NewTeamForm form(teams_.get(), "/repo", codexOnly);
+        QCOMPARE(form.agent("leader").provider, QStringLiteral("codex"));
+        TeamAgent chosen = form.agent("developer");
+        chosen.effort = QStringLiteral("low");
+        form.setAgent("developer", chosen);
+        const QString advice = form.hint();
+        form.setModels(models);
+        QCOMPARE(form.agent("leader").provider, QStringLiteral("claude"));
+        QCOMPARE(form.agent("reviewer").provider, QStringLiteral("claude"));
+        QCOMPARE(form.agent("developer"), chosen);
+        QVERIFY(form.hint() != advice);
+    }
+
     void planningWorkflowRequiresBothCapabilitiesAndPlanning() {
         NewTeamForm form(teams_.get(), "/repo", models);
         form.nameField()->setText("Shop");

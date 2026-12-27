@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QHash>
 #include <QJsonObject>
 #include <QString>
 #include <QVariantList>
@@ -8,6 +9,7 @@
 
 namespace faifo {
 class Dialog;
+class FieldRow;
 class Select;
 } // namespace faifo
 class QLabel;
@@ -31,6 +33,9 @@ namespace team_agents {
 [[nodiscard]] QString providerLabel(const QString& provider);
 // The provider's default model and its default effort; empty when the provider has none.
 [[nodiscard]] TeamAgent defaultFor(const QVariantList& models, const QString& provider);
+// `agent` when `models` still has it, else its provider's default, else `fallback`.
+[[nodiscard]] TeamAgent carried(const QVariantList& models, const TeamAgent& agent,
+                                const TeamAgent& fallback);
 // "Claude · Opus · high".
 [[nodiscard]] QString label(const QVariantList& models, const TeamAgent& agent);
 
@@ -42,6 +47,10 @@ struct Defaults final {
     bool singleProvider{false};
 };
 [[nodiscard]] Defaults defaults(const QVariantList& models);
+// The members' agents by role after the list went from `before` to `after`: one still on its
+// default takes the new default, one the user chose is carried.
+void follow(QHash<QString, TeamAgent>& agents, const QVariantList& before,
+            const QVariantList& after);
 // A new reviewer starts on Claude, which keeps a review read-only (ADR 0067).
 inline constexpr char reviewerProvider[] = "claude";
 // faifocode#295: Codex, Cursor, Antigravity and Grok Build review only with Full access;
@@ -70,6 +79,9 @@ class TeamAgentChooser final : public QWidget {
     [[nodiscard]] TeamAgent agent() const;
     [[nodiscard]] faifo::Select* providers() const { return providers_; }
     [[nodiscard]] faifo::Select* modelSelect() const { return models_; }
+    // A newer model list: the choice stays when the list still has it.
+    void setModels(const QVariantList& models);
+    void setModels(const QVariantList& models, const TeamAgent& current);
     // Whether any provider offered can be chosen.
     [[nodiscard]] bool hasChoice() const;
 
@@ -78,11 +90,19 @@ class TeamAgentChooser final : public QWidget {
                                   const TeamAgent& current, AgentChoice choice,
                                   std::function<void(const TeamAgent&)> chosen);
 
+  signals:
+    void modelsChanged();
+
   private:
+    // Every provider this choice offers, those that cannot be chosen disabled.
+    void fillProviders();
+    void select(const TeamAgent& current);
     void fillModels(const QString& model);
     void fillEfforts(const QString& effort);
 
     QVariantList entries_;
+    AgentChoice choice_;
+    faifo::FieldRow* providerRow_{nullptr};
     faifo::Select* providers_;
     faifo::Select* models_;
     faifo::Select* efforts_;

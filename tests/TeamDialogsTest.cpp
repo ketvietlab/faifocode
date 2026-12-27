@@ -763,6 +763,34 @@ class TeamDialogsTest final : public QObject {
         QVERIFY(!fourth.findChild<faifo::Choice*>("addMemberReviewer")->isEnabled());
     }
 
+    // Claude set up while Add member is open: the reviewer gets it, also in the open chooser,
+    // and a developer's agent the user chose stays.
+    void aNewerListReachesAddMemberAndItsChooser() {
+        const QVariantList codexOnly{model("codex", "gpt-5", "GPT-5", true),
+                                     model("codex", "gpt-5-mini", "GPT-5 mini")};
+        QWidget window;
+        window.resize(1024, 640);
+        window.show();
+        auto* dialog = AddMemberForm::present(&window, teams_.get(), team(2), codexOnly);
+        auto* form = dialog->findChild<AddMemberForm*>();
+        const TeamAgent chosen{"codex", "gpt-5-mini", "low"};
+        form->setAgent(chosen);
+        form->setRole(QStringLiteral("reviewer"));
+        QVERIFY(form->agent("reviewer").isEmpty());
+        form->findChild<faifo::Button*>("teamAgent_reviewer")->click();
+        auto* use = window.findChild<faifo::Button*>("teamAgentUse");
+        QVERIFY(use);
+        QVERIFY(!use->isEnabled());
+        form->setModels(codexOnly + bothProviders.mid(1));
+        QCOMPARE(form->agent("reviewer").model, QStringLiteral("opus"));
+        QVERIFY(form->findChild<faifo::Button*>("teamAgent_reviewer")->text().contains("Opus"));
+        QCOMPARE(form->agent("developer"), chosen);
+        QVERIFY(use->isEnabled());
+        use->click();
+        QCOMPARE(form->agent("reviewer").model, QStringLiteral("opus"));
+        dialog->reject();
+    }
+
     void addingADeveloperNeedsANameAndStopsAtTen() {
         AddMemberForm form(teams_.get(), team(2), bothProviders);
         QVERIFY(form.hint().contains("single reviewer"));

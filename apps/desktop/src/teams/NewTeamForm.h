@@ -58,6 +58,8 @@ class NewTeamForm final : public QWidget {
     [[nodiscard]] TeamMembersFields* members() const { return members_; }
     [[nodiscard]] TeamAgent agent(const QString& role) const { return agents_.value(role); }
     void setAgent(const QString& role, const TeamAgent& agent);
+    // A newer model list: an agent the user chose stays when the list still has it.
+    void setModels(const QVariantList& models);
     [[nodiscard]] faifo::Button* agentButton(const QString& role) const;
     [[nodiscard]] QString error(const QString& role) const { return errors_.value(role); }
     // Advice about the plan of members, under their table; empty when there is none.
@@ -70,6 +72,7 @@ class NewTeamForm final : public QWidget {
 
   signals:
     void memberCountChanged(int count);
+    void modelsChanged(const QVariantList& models);
 
   private:
     TeamField* addField(const QString& key, TeamField* field);
