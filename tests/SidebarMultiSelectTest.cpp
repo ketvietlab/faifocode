@@ -14,6 +14,7 @@
 #include <QJsonArray>
 #include <QLabel>
 #include <QProcess>
+#include <QSettings>
 #include <QSignalSpy>
 #include <QStandardPaths>
 #include <QTemporaryDir>
@@ -104,7 +105,10 @@ class SidebarMultiSelectTest final : public QObject {
     void modifierClicksSelectWithoutOpening() {
         QWidget window;
         auto* list = new SidebarRepositoryList(&window);
+        // The team's developer is among the rows a Shift-click takes.
+        QSettings().setValue("sidebar/expandedTeamMembers", QStringList{"/repo\n7"});
         list->setRepositories({repository()});
+        QSettings().remove("sidebar/expandedTeamMembers");
         window.resize(280, 600);
         window.show();
         QVERIFY(QTest::qWaitForWindowExposed(&window));

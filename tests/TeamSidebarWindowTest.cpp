@@ -1723,6 +1723,8 @@ class TeamSidebarWindowTest final : public QObject {
                         add(folder, "teamId");
                     return QStringList(shown.values());
                 };
+                QTRY_VERIFY(window.findChild<QAbstractButton*>("productTeamMembersFold"));
+                window.findChild<QAbstractButton*>("productTeamMembersFold")->click();
                 QTRY_VERIFY(rows().contains("7") && rows().contains(member) &&
                             rows().contains(solo) && rows().contains(kept));
                 const QStringList before = rows();
