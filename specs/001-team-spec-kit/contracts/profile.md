@@ -21,6 +21,72 @@
   Support historical reads. Reject stale requests, unauthorized callers
   and V1 archive operations against V2. Test IPC and agent permissions.
 
+## V2 request and read fixtures
+
+For a new or reopened Spec-driven PR Planning round, send
+`planning_workflow: "spec_driven"` and `planning_sdd_version: 2`. While
+the round is open the leader declares and checks the committed head:
+
+```json
+{"number":1,"expected_revision":0,"head_commit":"89abcdef0123456789abcdef0123456789abcdef","planning_sdd_version":2,"feature_id":"001-team-spec-kit"}
+```
+
+Check uses the same fields with the next revision and omits `feature_id`.
+Status takes `number`, `expected_revision` and `planning_sdd_version`.
+The local owner calls `team.planning.sdd.get` with `team_id`, `number`
+and `planning_sdd_version: 2`, optionally including `expected_revision`.
+Omit the revision to fetch the latest state of the named round. Pass a
+revision to inspect exactly that check, even after another check or round.
+A missing revision returns `stale_revision`. A format mismatch returns
+`sdd_version_mismatch`.
+
+This detailed response represents an invalid check with later stages blocked:
+
+```json
+{
+  "ok": true,
+  "sdd": {
+    "planning_sdd_version": 2,
+    "number": 1,
+    "revision": 2,
+    "feature_id": "001-team-spec-kit",
+    "head": "89abcdef0123456789abcdef0123456789abcdef",
+    "state": "invalid",
+    "validation": {
+      "constitution": {"presence": "present", "valid": true, "blocked": false},
+      "agents": {"presence": "missing", "valid": false, "blocked": false},
+      "specify": {"presence": "missing", "valid": false, "blocked": false},
+      "plan": {"presence": "missing", "valid": false, "blocked": true},
+      "checklist": {"presence": "missing", "valid": false, "blocked": true},
+      "tasks": {"presence": "missing", "valid": false, "blocked": true},
+      "analyze": {"presence": "present", "valid": false, "blocked": true},
+      "diagnostics": [
+        {"path": "specs/001-team-spec-kit/spec.md", "line": 0, "id": "", "remedy": "Supply the missing artifact."},
+        {"path": "specs/001-team-spec-kit/plan.md", "line": 0, "id": "", "remedy": "Supply the missing artifact."},
+        {"path": "specs/001-team-spec-kit/checklists/requirements.md", "line": 0, "id": "", "remedy": "Supply the missing artifact."},
+        {"path": "specs/001-team-spec-kit/tasks.md", "line": 0, "id": "", "remedy": "Supply the missing artifact."}
+      ]
+    },
+    "convergence": {"state": "pending"}
+  }
+}
+```
+
+`team.get` and `team.list` expose the current round summary under
+`plan_sdd`. Fetch details for diagnostics, check history and convergence.
+The approval receipt adds `pull_request` and `merge_commit` and changes
+`state` to `approved`. Dispatch and delivery state come from the
+handoff and convergence records.
+
+Inside the daemon, `team_git::readSpecKitSnapshot` returns the native
+feature model and the same Git manifest used to approve the round.
+Handoff reads this at the recorded merge commit and compares the resulting
+`artifacts` and `baselines` to the receipt before using the model. The
+first manifest contains the selected feature paths and the second contains
+the project rules. Each value is a Git object ID and mode, with a null
+entry recording an absent optional rule file. These manifests stay in
+the journal and are excluded from the owner detail response.
+
 ## Git inputs
 
 Select exactly specs/<feature_id>/, for example specs/001-team-spec-kit/.

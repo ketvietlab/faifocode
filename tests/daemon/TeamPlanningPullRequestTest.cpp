@@ -227,33 +227,42 @@ class TeamPlanningPullRequestTest final : public QObject {
 
     void specDrivenRequiresACheckedMergeAndReplaysAtomically_data() {
         QTest::addColumn<bool>("archive");
-        QTest::newRow("handoff") << false;
-        QTest::newRow("archive") << true;
+        QTest::addColumn<bool>("specKit");
+        QTest::newRow("handoff") << false << false;
+        QTest::newRow("archive") << true << false;
+        QTest::newRow("spec-kit-approval") << false << true;
     }
 
     void specDrivenRequiresACheckedMergeAndReplaysAtomically() {
         QFETCH(bool, archive);
-        const QJsonObject opening{{"planning", true}, {"planning_workflow", "spec_driven"}};
+        QFETCH(bool, specKit);
+        QJsonObject opening{{"planning", true}, {"planning_workflow", "spec_driven"}};
+        if (specKit)
+            opening.insert("planning_sdd_version", 2);
+        const QString feature = specKit ? "001-task-filter" : "task-filter";
+        const QString artifact =
+            specKit ? "specs/001-task-filter/spec.md" : "openspec/changes/task-filter/proposal.md";
+        const QJsonObject artifacts{{artifact, QJsonObject{{"oid", planHead}, {"mode", "100644"}}}};
+        const QString baseline = specKit ? "AGENTS.md" : "openspec/specs/task-filter/spec.md";
+        const QJsonObject baselines{{baseline, QJsonValue::Null}};
         QVERIFY(!teams_->update(team_, opening, "lead").ok());
         QVERIFY(teams_->update(team_, opening, "user").ok());
         QVERIFY(!teams_->update(team_, opening, "user").ok());
         const auto identity = completion::repositoryId(planUrl);
         QVERIFY(!identity.isEmpty());
         host_.movedOrigin = identity;
-        QVERIFY(
-            !teams_->recordSddCheck(team(), "dev1", "task-filter", identity, planHead, false, false)
-                 .ok());
+        QVERIFY(!teams_->recordSddCheck(team(), "dev1", feature, identity, planHead, false, false)
+                     .ok());
         const Team initial = team();
-        QVERIFY(
-            teams_->recordSddCheck(initial, "lead", "task-filter", identity, planHead, false, false)
-                .ok());
-        QCOMPARE(
-            teams_->recordSddCheck(initial, "lead", "task-filter", identity, planHead, false, false)
-                .error->code,
-            QStringLiteral("stale_revision"));
-        QVERIFY(
-            teams_->recordSddCheck(team(), "lead", "task-filter", identity, planHead, true, true)
-                .ok());
+        QVERIFY(teams_->recordSddCheck(initial, "lead", feature, identity, planHead, false, false)
+                    .ok());
+        QCOMPARE(teams_->recordSddCheck(initial, "lead", feature, identity, planHead, false, false)
+                     .error->code,
+                 QStringLiteral("stale_revision"));
+        QVERIFY(teams_
+                    ->recordSddCheck(team(), "lead", feature, identity, planHead, true, true, {},
+                                     artifacts, baselines)
+                    .ok());
         const auto branch = team().planBranch();
         host_.branchPullRequests.insert(branch, planUrl);
         teams_->checkPullRequests(team_);
@@ -303,11 +312,8 @@ class TeamPlanningPullRequestTest final : public QObject {
         teams_->checkPullRequests(team_);
         QCOMPARE(team().planSdd.value("merge_problem"), QJsonValue("missing_commit"));
         answer.sddError.clear();
-        const QJsonObject artifacts{{"openspec/changes/task-filter/proposal.md",
-                                     QJsonObject{{"oid", planHead}, {"mode", "100644"}}}};
-        const QJsonObject baselines{{"openspec/specs/task-filter/spec.md", QJsonValue::Null}};
         answer.sddMerge = {{"repository_id", identity},
-                           {"change_id", "task-filter"},
+                           {specKit ? "feature_id" : "change_id", feature},
                            {"pull_request", planUrl},
                            {"head", planHead},
                            {"merge_commit", mergeCommit},
@@ -315,6 +321,19 @@ class TeamPlanningPullRequestTest final : public QObject {
                            {"integration_branch", "integration"},
                            {"artifacts", artifacts},
                            {"baselines", baselines}};
+        if (specKit) {
+            answer.sddMerge.insert("planning_sdd_version", 2);
+            const auto verifiedReceipt = answer.sddMerge;
+            answer.sddMerge.insert("artifacts", QJsonObject{{"wrong", true}});
+            teams_->checkPullRequests(team_);
+            QVERIFY(team().planning);
+            QCOMPARE(team().planSdd.value("merge_problem"), QJsonValue("missing_snapshot"));
+            answer.sddMerge = verifiedReceipt;
+            answer.state = "open";
+            teams_->checkPullRequests(team_);
+            QVERIFY(team().planning);
+            answer.state = "merged";
+        }
         const auto connection = QStringLiteral("sdd-test-write-failure");
         {
             auto db = QSqlDatabase::addDatabase("QSQLITE", connection);
@@ -338,6 +357,11 @@ class TeamPlanningPullRequestTest final : public QObject {
         QCOMPARE(team().planSdd.value("artifacts"), QJsonValue(artifacts));
         QCOMPARE(team().planSdd.value("baselines"), QJsonValue(baselines));
         QCOMPARE(updates("planning_ended"), 1);
+
+        if (specKit) {
+            QVERIFY(team().tasks.isEmpty());
+            return;
+        }
 
         const sdd::Source source{"openspec/changes/task-filter/specs/task-filter/spec.md", 7};
         sdd::Validation validation;

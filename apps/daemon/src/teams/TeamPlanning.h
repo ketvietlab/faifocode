@@ -14,7 +14,14 @@ inline constexpr QLatin1StringView specDrivenWorkflow{"spec_driven"};
 inline constexpr QLatin1StringView workflowKey{"planning_workflow"};
 
 [[nodiscard]] bool validWorkflow(const QJsonValue& choice);
-[[nodiscard]] QJsonObject newSpecDrivenRound();
+inline constexpr QLatin1StringView sddVersionKey{"planning_sdd_version"};
+inline constexpr QLatin1StringView sddHistoryKey{"check_history"};
+
+[[nodiscard]] bool validSddVersion(const QJsonValue& workflow, const QJsonValue& version);
+[[nodiscard]] int sddVersion(const QJsonObject& record);
+[[nodiscard]] QJsonObject sddRecordAt(const QJsonObject& record, const QJsonValue& revision);
+[[nodiscard]] QJsonObject sddDetails(QJsonObject record, qint64 number);
+[[nodiscard]] QJsonObject newSpecDrivenRound(const QJsonValue& version = QJsonValue::Undefined);
 
 enum class State {
     empty,

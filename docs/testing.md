@@ -991,7 +991,10 @@ and merge objects, an absent baseline, a later commit and a missing object. The
 fake host and real journal cover a stale answer, moved head, failed atomic
 write, restart and change reservation. The protocol checks actor permissions,
 checkout binding, exact revisions and Standard compatibility. Run the full Pro
-build and default suite for this shared wire contract.
+build and default suite for this shared wire contract. The Spec Kit suite also
+exercises the V2 Git manifest, including optional project rules and unrelated
+changes. The protocol checks historical V2 reads across restart, and the
+Planning PR fixture covers V2 receipt mismatches and atomic retry.
 
 For SDD handoff, the Planning PR fixture also exercises owner-only dispatch,
 stable lanes and dependencies, rollback on task or assignment journal

@@ -168,6 +168,9 @@ QJsonObject SessionHost::teamCommand(const QString& type, const QJsonObject& req
         const auto* team = teams_->team(teamId);
         const auto round = payload.value("number").toInteger(-1);
         const auto expected = payload.value("expected_revision");
+        const auto version = payload.value(teams::planning::sddVersionKey);
+        if (!teams::planning::validSddVersion(teams::planning::specDrivenWorkflow, version))
+            return failure("invalid_payload", "Supply a supported Spec-driven format.");
         if (!expected.isUndefined() && expected.toInteger(-1) < 0)
             return failure("invalid_payload", "Supply a valid Spec-driven revision.");
         QJsonObject record;
@@ -183,12 +186,13 @@ QJsonObject SessionHost::teamCommand(const QString& type, const QJsonObject& req
         }
         if (record.isEmpty())
             return failure("sdd_round_unavailable", "That Spec-driven round is unavailable.");
-        const auto revision = record.value("revision");
-        if (!expected.isUndefined() && revision != expected)
-            return failure("stale_revision", "The Spec-driven Planning round changed.");
-        record.insert("number", round);
-        record.insert("head", record.value("head").toString());
-        return {{"ok", true}, {"sdd", record}};
+        if (teams::planning::sddVersion(record) != (version == 2 ? 2 : 1))
+            return failure("sdd_version_mismatch",
+                           "Use a client that supports this round's format.");
+        record = teams::planning::sddRecordAt(record, expected);
+        if (record.isEmpty())
+            return failure("stale_revision", "That Spec-driven revision is unavailable.");
+        return {{"ok", true}, {"sdd", teams::planning::sddDetails(record, round)}};
     }
 
     // ADR 0116 §4: a change drawn from an older revision of the part it acts on is refused,
@@ -498,13 +502,15 @@ QJsonObject SessionHost::createTeam(const QJsonObject& payload) {
     // that still asks for a document gets it too, and no team starts a new document.
     const bool explicitPullRequest = planningMode == QStringLiteral("pull_request");
     const auto workflow = payload.value(teams::planning::workflowKey);
+    const auto sddVersion = payload.value(teams::planning::sddVersionKey);
     if (!teams::planning::validWorkflow(workflow) ||
+        !teams::planning::validSddVersion(workflow, sddVersion) ||
         (!workflow.isUndefined() && (!planning.toBool() || !explicitPullRequest)))
         return failure(QStringLiteral("invalid_payload"),
                        QStringLiteral("Choose a workflow when opening PR Planning."));
     draft.planningWorkflowPreference = workflow.toString();
     if (workflow == teams::planning::specDrivenWorkflow)
-        draft.planSdd = teams::planning::newSpecDrivenRound();
+        draft.planSdd = teams::planning::newSpecDrivenRound(sddVersion);
     draft.planningByPullRequest = explicitPullRequest || planningMode == QStringLiteral("document");
     draft.planningDocument = draft.planningByPullRequest;
     draft.planApproved = draft.planningDocument;

@@ -1,8 +1,12 @@
 // SPDX-License-Identifier: MPL-2.0
+#include "runtime/TeamSddSnapshot.h"
+#include "teams/TeamCompletionPolicy.h"
 #include "teams/sdd/SpecKit.h"
 
 #include <QDirIterator>
 #include <QFile>
+#include <QProcess>
+#include <QTemporaryDir>
 #include <QtTest>
 
 #include <algorithm>
@@ -33,6 +37,7 @@ class TeamSpecKitTest : public QObject {
   private slots:
     void initTestCase();
     void readsPilot();
+    void pinsCheckedGitObjects();
     void reordersByDependenciesThenId();
     void rejectsInvalidInputs_data();
     void rejectsInvalidInputs();
@@ -55,6 +60,100 @@ void TeamSpecKitTest::initTestCase() {
         QVERIFY2(file.open(QIODevice::ReadOnly), qPrintable(path));
         fixture_.append({path, file.readAll()});
     }
+}
+
+void TeamSpecKitTest::pinsCheckedGitObjects() {
+    using namespace faifocode::daemon;
+    QTemporaryDir repository;
+    QVERIFY(repository.isValid());
+    const auto git = [&](const QStringList& args) {
+        QProcess process;
+        process.setWorkingDirectory(repository.path());
+        process.start("git",
+                      QStringList{"-c", "user.name=Fixture", "-c",
+                                  "user.email=test@example.invalid", "-c", "commit.gpgsign=false"} +
+                          args);
+        if (!process.waitForFinished() || process.exitCode() != 0) {
+            QTest::qFail(process.readAllStandardError().constData(), __FILE__, __LINE__);
+            return QString{};
+        }
+        return QString::fromLatin1(process.readAllStandardOutput().trimmed());
+    };
+    const auto write = [&](const QString& path, const QByteArray& bytes) {
+        QFile file(repository.filePath(path));
+        QVERIFY(QDir().mkpath(QFileInfo(file).absolutePath()));
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        QCOMPARE(file.write(bytes), bytes.size());
+    };
+    teams::Team team;
+    team.id = 1;
+    team.repository = repository.path();
+    team.integrationBranch = "integration";
+    team.planNumber = 1;
+    team.planPullRequest = "https://example.invalid/team/shop/pull/42";
+    const auto identity = teams::completion::repositoryId(team.planPullRequest);
+    for (const auto& lane : lanes)
+        team.members.append({.role = teams::role::developer, .lane = lane});
+
+    git({"init", "-b", team.integrationBranch});
+    git({"commit", "--allow-empty", "-m", "Base"});
+    git({"switch", "-c", team.planBranch()});
+    for (const auto& entry : fixture_)
+        if (entry.path != "AGENTS.md")
+            write(entry.path, entry.bytes);
+    git({"add", "."});
+    git({"commit", "-m", "Review inputs"});
+    const auto head = git({"rev-parse", "HEAD"});
+    const auto checked = team_git::readSpecKitSnapshot(team, head, feature);
+    QVERIFY2(checked.feature, qPrintable(checked.error));
+    QVERIFY2(checked.valid, qPrintable(issues(*checked.feature)));
+    QCOMPARE(checked.baselines.value("AGENTS.md"), QJsonValue::Null);
+    QCOMPARE(checked.artifacts.size(), fixture_.size() - 2);
+    team.planSdd = {{"planning_sdd_version", 2},
+                    {"revision", 2},
+                    {"state", "checked"},
+                    {"head", head},
+                    {"feature_id", feature},
+                    {"repository_id", identity},
+                    {"checked_artifacts", checked.artifacts},
+                    {"checked_baselines", checked.baselines}};
+    git({"switch", team.integrationBranch});
+    write("specs/002-other/spec.md", "# Unrelated feature");
+    git({"add", "specs"});
+    git({"commit", "-m", "Unrelated base change"});
+    git({"merge", "--no-ff", team.planBranch()});
+    const auto merged = git({"rev-parse", "HEAD"});
+    teams::PullRequestFact fact{.state = "merged",
+                                .mergeCommit = merged,
+                                .headCommit = head,
+                                .headBranch = team.planBranch(),
+                                .baseBranch = team.integrationBranch,
+                                .url = team.planPullRequest,
+                                .repositoryId = identity,
+                                .fromFork = false,
+                                .originRepository = team.repository,
+                                .originId = identity};
+    const auto check = [&] {
+        auto observed = fact;
+        team_git::attachSddMerge(team, observed);
+        return observed;
+    };
+    write("AGENTS.md", "# New project rules");
+    const auto approved = check();
+    QVERIFY2(approved.sddError.isEmpty(), qPrintable(approved.sddError));
+    QCOMPARE(approved.sddMerge.value("feature_id"), QJsonValue(feature));
+    QCOMPARE(approved.sddMerge.value("artifacts").toObject(), checked.artifacts);
+    QCOMPARE(approved.sddMerge.value("baselines").toObject(), checked.baselines);
+
+    git({"add", "AGENTS.md"});
+    git({"commit", "-m", "Commit the rule drift"});
+    fact.mergeCommit = git({"rev-parse", "HEAD"});
+    QCOMPARE(check().sddError, QStringLiteral("snapshot_changed"));
+    fact.mergeCommit = QString(40, u'7');
+    QCOMPARE(check().sddError, QStringLiteral("missing_commit"));
+    fact.mergeCommit = merged;
+    team.planSdd.insert("checked_artifacts", QJsonObject{});
+    QCOMPARE(check().sddError, QStringLiteral("snapshot_changed"));
 }
 
 void TeamSpecKitTest::readsPilot() {
