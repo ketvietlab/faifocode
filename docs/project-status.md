@@ -488,6 +488,16 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
   offers it. Closing its tab ends it. Shell
   integration is loaded there for bash, zsh and fish. "Type in Terminal" in
   Settings stays off, because its commands set up This Mac.
+  The Mac app's machine window has been accepted against a real Linux host over
+  SSH with a fake provider and temporary repositories: files and editing, auto
+  refresh, Git diff, stage and commit, Discard, images and links, Search and
+  Quick Open, new worktree conversations, Teams, Schedules, Pull requests,
+  attachments, a command sent from Terminal to a conversation, and recovery from a
+  dropped tunnel, a paused or restarted daemon. Not covered: the Mac sleeping, real
+  provider turns and control of the Linux machine from an iPhone. Known gap: with
+  fish 4 the attachment of a command says "Directory: not reported", because fish
+  also reports the directory with the machine's host name, which the app does not
+  know.
 
 - The unreviewed Pro overlays layer uses kit Quick search and conversation menus.
   Compact conversation window preserves the mounted session/draft and restores
@@ -1203,8 +1213,8 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
 
 - Linux machine follow-ups to #419: the hosted service entitlement issued by
   the private auth service (Desktop fails closed until a session names it, D-4), and
-  installing or updating the daemon on a remote host over SSH (today Connections
-  shows such a host as "Daemon not installed"; see `linux-headless-daemon.md`).
+  configuring the pinned release public key that enables installing or updating the
+  daemon over SSH in production builds (ADR 0124; see `linux-headless-daemon.md`).
 - Deployment and production operation of the versioned cloud Control API.
 - Entitlements and organization-aware session policy beyond personal workspaces.
 - KétRouter client integration and cloud services.
