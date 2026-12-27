@@ -26,6 +26,9 @@ spinner: a failed reply or a member waiting for the user stayed invisible.
   user and uses the kit's decision mark; under an error the decision mark is withheld and
   the hint still says that decisions are open.
 - A member's agents report on their own Agents line, not on the Members or team line.
+- A team line with tasks shows how many are done, both numbers from one copy of the team.
+  The word `done` goes when the list is narrower than 200 design pixels, for every line
+  together, so the team names keep their room.
 
 ## Consequences
 

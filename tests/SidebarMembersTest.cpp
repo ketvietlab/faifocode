@@ -373,6 +373,15 @@ class SidebarMembersTest final : public QObject {
         QVERIFY(!tasks->geometry().intersects(branch(&list)->geometry()));
         QVERIFY(!tasks->geometry().intersects(mark->geometry()));
         QVERIFY(mark->geometry().right() < folder->width());
+
+        // From the word's width up it comes back, the line still in one piece.
+        list.resize(200, 800);
+        list.setRepositories({counted(5, 8, "A team with a very long name indeed")});
+        QCoreApplication::processEvents();
+        QCOMPARE(tasks->text(), QStringLiteral("5/8 done"));
+        QVERIFY(!tasks->geometry().intersects(branch(&list)->geometry()));
+        QVERIFY(!tasks->geometry().intersects(mark->geometry()));
+        QVERIFY(mark->geometry().right() < folder->width());
     }
 };
 

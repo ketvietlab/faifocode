@@ -40,7 +40,7 @@ void applyAddRefusal(faifo::SidebarTeamBranch* branch, const QString& refusal) {
 
 // Below this list width, in design pixels, every team's count drops "done" to leave the name
 // its room: one width for the whole list, so the lines never differ among themselves.
-constexpr int kTaskCountWordWidth = 260;
+constexpr int kTaskCountWordWidth = 200;
 
 const auto kCollapsedTeamsSetting = QStringLiteral("sidebar/collapsedTeams");
 
