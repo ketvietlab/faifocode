@@ -37,46 +37,49 @@ std::optional<QJsonArray> CloudControlClient::publishedWorktrees(const QString& 
     return worktrees;
 }
 
-void CloudControlClient::postHeartbeat(const QJsonObject& body, HeartbeatCallback callback) {
+void CloudControlClient::postHeartbeat(const QJsonObject& body, HeartbeatCallback callback,
+                                       const std::optional<quint64> attempt) {
     static const QString worktreesField = QStringLiteral("worktrees");
     const QHash<QByteArray, QByteArray> headers{
         {QByteArray("X-KetPlus-Daemon-Version"), QByteArray(FAIFOCODE_PRODUCT_VERSION)}};
     const QJsonArray worktrees = body.value(worktreesField).toArray();
     const auto account = accountFence();
-    heartbeatRun_.reply =
-        request("POST", QStringLiteral("/v2/daemon/heartbeat"), body, daemonToken_, headers,
-                [this, attempt = heartbeatRun_.attempt, body, headers, worktrees, account,
-                 callback = std::move(callback)](const int status, const QJsonValue& value,
-                                                 const QString& transportError) {
-                    const QString code = responseCode(value, {});
-                    if (attempt != heartbeatRun_.attempt || !accountCurrent(account) ||
-                        !transportError.isEmpty() || (status != 400 && status != 422) ||
-                        !WorktreeCatalogKey::isSealed(worktrees) ||
-                        code == QStringLiteral("invalid_session_metadata")) {
-                        callback(status, value, transportError, worktrees);
-                        return;
-                    }
-                    // A refused heartbeat records nothing, which would show this machine as
-                    // offline. Any other refusal may have another cause: the names are at fault
-                    // only if the same heartbeat is accepted without them.
-                    const bool named = code == QStringLiteral("invalid_worktree_metadata");
-                    if (named)
+    QNetworkReply* const reply = request(
+        "POST", QStringLiteral("/v2/daemon/heartbeat"), body, daemonToken_, headers,
+        [this, attempt, body, headers, worktrees, account, callback = std::move(callback)](
+            const int status, const QJsonValue& value, const QString& transportError) {
+            const QString code = responseCode(value, {});
+            const bool givenUp = attempt && *attempt != heartbeatRun_.attempt;
+            if (givenUp || !accountCurrent(account) || !transportError.isEmpty() ||
+                (status != 400 && status != 422) || !WorktreeCatalogKey::isSealed(worktrees) ||
+                code == QStringLiteral("invalid_session_metadata")) {
+                callback(status, value, transportError, worktrees);
+                return;
+            }
+            // A refused heartbeat records nothing, which would show this machine as
+            // offline. Any other refusal may have another cause: the names are at fault
+            // only if the same heartbeat is accepted without them.
+            const bool named = code == QStringLiteral("invalid_worktree_metadata");
+            if (named)
+                worktreeCatalogKey_.pauseSealing();
+            const QJsonArray plain = WorktreeCatalogKey::withoutSealed(worktrees);
+            QJsonObject retry = body;
+            retry.insert(worktreesField, plain);
+            QNetworkReply* const again = request(
+                "POST", QStringLiteral("/v2/daemon/heartbeat"), retry, daemonToken_, headers,
+                [this, plain, account, named, callback](const int retryStatus,
+                                                        const QJsonValue& retryValue,
+                                                        const QString& retryError) {
+                    if (accountCurrent(account) && !named && retryStatus == 202 &&
+                        retryError.isEmpty())
                         worktreeCatalogKey_.pauseSealing();
-                    const QJsonArray plain = WorktreeCatalogKey::withoutSealed(worktrees);
-                    QJsonObject retry = body;
-                    retry.insert(worktreesField, plain);
-                    heartbeatRun_.reply =
-                        request("POST", QStringLiteral("/v2/daemon/heartbeat"), retry, daemonToken_,
-                                headers,
-                                [this, plain, account, named,
-                                 callback](const int retryStatus, const QJsonValue& retryValue,
-                                           const QString& retryError) {
-                                    if (accountCurrent(account) && !named && retryStatus == 202 &&
-                                        retryError.isEmpty())
-                                        worktreeCatalogKey_.pauseSealing();
-                                    callback(retryStatus, retryValue, retryError, plain);
-                                });
+                    callback(retryStatus, retryValue, retryError, plain);
                 });
+            if (attempt)
+                heartbeatRun_.reply = again;
+        });
+    if (attempt)
+        heartbeatRun_.reply = reply;
 }
 
 void CloudControlClient::distributeWorktreeKey(const QJsonArray& devices) {

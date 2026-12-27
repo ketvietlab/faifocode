@@ -234,10 +234,12 @@ class CloudControlClient final : public QObject {
     // leaves out comes first, in place of the last one when the catalogue is full.
     [[nodiscard]] std::optional<QJsonArray> publishedWorktrees(const QString& required = {});
     // Sends a heartbeat, once more without the sealed worktree names when the relay refuses it
-    // with them. The callback also gets the worktrees that were sent last.
+    // with them. The callback also gets the worktrees that were sent last. The periodic heartbeat
+    // names its attempt and is dropped with it; one sent for a device's command names none.
     using HeartbeatCallback =
         std::function<void(int, const QJsonValue&, const QString&, const QJsonArray& worktrees)>;
-    void postHeartbeat(const QJsonObject& body, HeartbeatCallback callback);
+    void postHeartbeat(const QJsonObject& body, HeartbeatCallback callback,
+                       std::optional<quint64> attempt = std::nullopt);
     void distributeWorktreeKey(const QJsonArray& devices);
     void retireWorktreeKey(const QString& deviceId);
     // With `deliveries`, leaves out keys the relay accepted within the resend interval and
@@ -422,6 +424,7 @@ class CloudControlClient final : public QObject {
         int deadlineMilliseconds{0}; // set by tests
         QElapsedTimer startedAt;
         quint64 answers{0}; // transportAnswers_ when it began
+        // This attempt's own request, never a command's.
         QPointer<QNetworkReply> reply;
         // It names no conversation, so accepting it says nothing about them.
         bool presenceOnly{false};
@@ -439,7 +442,6 @@ class CloudControlClient final : public QObject {
     struct PublishedSnapshot {
         AccountFence account;
         QList<QJsonArray> batches;
-        QJsonArray worktrees;
     };
     std::optional<PublishedSnapshot> publishedSnapshot_;
     NetworkWatch networkWatch_;

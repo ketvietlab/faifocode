@@ -72,6 +72,16 @@ struct Fixture {
         session.generation = 1;
         return journal.upsertSession(session);
     }
+    bool addWorktree(const QString& name) {
+        return QDir(directory.path()).mkdir(name) &&
+               journal.rememberWorktree(directory.filePath(name));
+    }
+    // A phone asks for the worktrees, which publishes them.
+    void listWorktrees(const QString& worktree) {
+        transport.statusForPath.insert(QStringLiteral("/v2/commands/command-list/ack"), 200);
+        Access::answerWorktrees(client, {{"id", "command-list"}, {"kind", "session.worktrees"}},
+                                {{"ok", true}, {"worktree_path", directory.filePath(worktree)}});
+    }
     bool publish() {
         const int before = count(route);
         Access::publishHeartbeat(client);
@@ -128,6 +138,27 @@ class RelayReachabilityTest final : public QObject {
                  qPrintable(logged().first()));
         QVERIFY2(logged().last().startsWith("relay heartbeat accepted again after 1 failed, "),
                  qPrintable(logged().last()));
+    }
+
+    // The heartbeat request a phone's command waits for is not the periodic one.
+    void aHeartbeatThatIsGivenUpLeavesACommandAlone() {
+        Fixture f;
+        QVERIFY(f.addWorktree("one"));
+        f.transport.heldPaths.insert(route);
+        Access::heartbeatDeadline(f.client, 200);
+        Access::publishHeartbeat(f.client);
+        QTRY_COMPARE(f.count(route), 1);
+        f.listWorktrees("one");
+        QTRY_COMPARE(f.count(route), 2);
+        const auto held = f.transport.heldReplies;
+        QCOMPARE(held.size(), 2);
+        f.transport.heldPaths.clear();
+        QTRY_VERIFY_WITH_TIMEOUT(f.count(route) == 3 && Access::heartbeatIdle(f.client), 3'000);
+        QVERIFY(held.first() && held.last());
+        QCOMPARE(held.first()->error(), QNetworkReply::OperationCanceledError);
+        QCOMPARE(held.last()->error(), QNetworkReply::NoError);
+        f.transport.release(route);
+        QTRY_COMPARE(f.count(QStringLiteral("/v2/commands/command-list/ack")), 1);
     }
 
     void aStuckCredentialRequestIsReplaced() {
@@ -251,6 +282,51 @@ class RelayReachabilityTest final : public QObject {
                                compute);
             QCOMPARE(computed, 2);
         }
+    }
+
+    // A list without a worktree marks it as gone on the relay.
+    void slowWorktreesDoNotHideOneACommandPublished() {
+        Fixture f;
+        QVERIFY(f.addWorktree("one"));
+        QVERIFY(f.remember("session-one"));
+        QVERIFY(f.publish());
+        const auto before = f.lastHeartbeat().value("worktrees").toArray();
+        QSemaphore gate;
+        Access::holdWorktreeReads(f.client, gate);
+        const auto open = qScopeGuard([&gate] { gate.release(); });
+        Access::heartbeatDeadline(f.client, 400);
+        Access::publishHeartbeat(f.client);
+        QVERIFY(f.addWorktree("two"));
+        f.listWorktrees("two");
+        QTRY_COMPARE(f.count(route), 2);
+        const auto published = f.lastHeartbeat().value("worktrees").toArray();
+        QCOMPARE(published.size(), before.size() + 1);
+
+        QTRY_VERIFY_WITH_TIMEOUT(f.count(route) == 3 && Access::heartbeatIdle(f.client), 3'000);
+        QCOMPARE(sessionIds(f.lastHeartbeat()), QStringList{"session-one"});
+        QCOMPARE(f.lastHeartbeat().value("worktrees").toArray(), published);
+    }
+
+    // The command's heartbeat replaces the snapshot, so the relay refuses the digest of the old
+    // one.
+    void aRefusedDigestIsFollowedByTheCurrentWorktrees() {
+        Fixture f;
+        QVERIFY(f.addWorktree("one"));
+        QVERIFY(f.publish());
+        f.transport.queuedForPath[route] = {{409, "{}"}};
+        f.transport.heldPaths.insert(route);
+        Access::publishHeartbeat(f.client);
+        QTRY_COMPARE(f.count(route), 2);
+        QCOMPARE(f.lastHeartbeat().value("unchanged").toString(), digest);
+        f.transport.heldPaths.clear();
+        QVERIFY(f.addWorktree("two"));
+        f.listWorktrees("two");
+        QTRY_COMPARE(f.count(route), 3);
+        const auto published = f.lastHeartbeat().value("worktrees").toArray();
+        QCOMPARE(published.size(), 2);
+        f.transport.release(route);
+        QTRY_VERIFY(f.count(route) == 4 && Access::heartbeatIdle(f.client));
+        QCOMPARE(f.lastHeartbeat().value("worktrees").toArray(), published);
     }
 
     void aDeletedConversationIsNotReportedAgain() {

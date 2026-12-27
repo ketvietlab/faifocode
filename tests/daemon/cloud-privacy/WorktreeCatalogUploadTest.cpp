@@ -266,6 +266,25 @@ class WorktreeCatalogUploadTest final : public QObject {
         QCOMPARE(f.worktrees().size(), 2);
     }
 
+    // Another heartbeat beginning meanwhile must not cost the phone its second try.
+    void aRefusedListIsSentAgainWhileAnotherHeartbeatRuns() {
+        Fixture f;
+        f.sealing();
+        f.refuseOnce(400, "invalid_worktree_metadata");
+        f.transport.heldPaths.insert(heartbeatRoute);
+        Access::answerWorktrees(*f.client,
+                                {{"id", "command-worktrees"}, {"kind", "session.worktrees"}},
+                                {{"ok", true}, {"worktree_path", f.root.filePath("checkout")}});
+        QTRY_COMPARE(f.sent(heartbeatRoute).size(), 1);
+        Access::publishHeartbeat(*f.client);
+        QTRY_COMPARE(f.sent(heartbeatRoute).size(), 2);
+        f.transport.heldPaths.clear();
+        f.transport.release(heartbeatRoute);
+        QTRY_COMPARE(f.sent(heartbeatRoute).size(), 3);
+        QVERIFY(!WorktreeCatalogKey::isSealed(f.worktrees()));
+        QCOMPARE(f.worktrees().size(), 2);
+    }
+
     void aPreparedConversationKeepsTheList_data() {
         QTest::addColumn<int>("conversations");
         QTest::addColumn<bool>("listed");

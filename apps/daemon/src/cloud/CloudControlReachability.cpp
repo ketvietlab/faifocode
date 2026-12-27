@@ -208,9 +208,11 @@ void CloudControlClient::abandonCredentialRequest() {
     finishCredentialWaiters(false, unanswered);
 }
 
-// While a snapshot is still being read: the one the relay already has, which usually goes as its
-// digest only, without conversations deleted since. Before the first one there is none, and the
-// heartbeat names no conversation: the relay keeps those a heartbeat leaves out as they are.
+// While a snapshot is still being read: the conversations the relay already has, without those
+// deleted since, and the worktrees as they are now, because a list without one a command published
+// meanwhile would mark it as gone. It usually goes as its digest only. Before the first one there
+// is none, and the heartbeat names no conversation: the relay keeps those a heartbeat leaves out as
+// they are.
 void CloudControlClient::sendPresence() {
     if (!publishedSnapshot_ || !accountCurrent(publishedSnapshot_->account)) {
         heartbeatRun_.presenceOnly = true;
@@ -231,7 +233,7 @@ void CloudControlClient::sendPresence() {
         batches.append(kept);
     }
     refusalsThisHeartbeat_ = refusedSessions_;
-    sendHeartbeatBatches(batches, 0, publishedSnapshot_->account, publishedSnapshot_->worktrees);
+    sendHeartbeatBatches(batches, 0, publishedSnapshot_->account);
 }
 
 } // namespace faifocode::daemon

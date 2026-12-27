@@ -221,7 +221,7 @@ void CloudControlClient::sendHeartbeatBatches(const QList<QJsonArray>& batches,
         if (heartbeatRun_.presenceOnly)
             return;
         if (catalog)
-            publishedSnapshot_ = PublishedSnapshot{requestAccount, batches, *catalog};
+            publishedSnapshot_ = PublishedSnapshot{requestAccount, batches};
         refusedSessions_ = refusalsThisHeartbeat_;
         // The relay answers again: uploads that only failed to reach it need not wait.
         eventUploadBackoff_.removeIf([](const QHash<QString, EventUploadBackoff>::iterator entry) {
@@ -275,10 +275,10 @@ void CloudControlClient::sendHeartbeatBatches(const QList<QJsonArray>& batches,
             body.insert(QStringLiteral("batchCount"), qint64(batches.size()));
         }
     }
-    postHeartbeat(body, [this, attempt = heartbeatRun_.attempt, batches, index, requestAccount,
-                         catalog = worktrees, unchanged](const int status, const QJsonValue& value,
-                                                         const QString& transportError,
-                                                         const QJsonArray& sent) {
+    auto answered = [this, attempt = heartbeatRun_.attempt, batches, index, requestAccount,
+                     catalog = worktrees, unchanged](const int status, const QJsonValue& value,
+                                                     const QString& transportError,
+                                                     const QJsonArray& sent) {
         if (attempt != heartbeatRun_.attempt)
             return;
         // An unchanged heartbeat names no worktrees of its own.
@@ -292,7 +292,9 @@ void CloudControlClient::sendHeartbeatBatches(const QList<QJsonArray>& batches,
         // The relay no longer holds that snapshot, or predates unchanged heartbeats:
         // send the snapshot itself now rather than leave the machine a heartbeat behind.
         if (unchanged && transportError.isEmpty() && (status == 409 || status == 422)) {
-            sendHeartbeatBatches(batches, index, requestAccount, worktrees);
+            // With the worktrees as they are now: a command may just have published a new one, and
+            // a list without it would mark it as gone.
+            sendHeartbeatBatches(batches, index, requestAccount);
             return;
         }
         if (status != 202 || !transportError.isEmpty()) {
@@ -335,7 +337,8 @@ void CloudControlClient::sendHeartbeatBatches(const QList<QJsonArray>& batches,
         armHeartbeatDeadline();
         sendHeartbeatBatches(batches, unchanged ? batches.size() : index + 1, requestAccount,
                              worktrees);
-    });
+    };
+    postHeartbeat(body, std::move(answered), heartbeatRun_.attempt);
 }
 
 QByteArray CloudControlClient::eventAssociatedData(const QJsonObject& event,
