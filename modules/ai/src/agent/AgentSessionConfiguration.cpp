@@ -53,9 +53,34 @@ void AgentSessionManager::setConversationConfiguration(const QString& worktreePa
     if (!session) {
         return;
     }
-    const auto finish = [this, session](const QString& error = QString{}) {
-        emit conversationConfigurationApplyFinished(session->path, session->id, error);
-    };
+    applyConfiguration(session, model, effort, permission, provider, changes, true,
+                       [this, session](const QString& error) {
+                           emit conversationConfigurationApplyFinished(session->path, session->id,
+                                                                       error);
+                       });
+}
+
+void AgentSessionManager::setConversationAgent(const QString& worktreePath,
+                                               const QString& conversationId,
+                                               const QString& provider, const QString& model,
+                                               const QString& effort,
+                                               std::function<void(const QString&)> done) {
+    if (ensureSession(worktreePath)) {
+        for (const SessionPtr& session : conversationsByPath_.value(normalizedPath(worktreePath))) {
+            if (session->id != conversationId || session->deleting)
+                continue;
+            applyConfiguration(session, model, effort, {}, provider, {}, false, std::move(done));
+            return;
+        }
+    }
+    done(tr("The conversation no longer exists."));
+}
+
+void AgentSessionManager::applyConfiguration(const SessionPtr& session, const QString& model,
+                                             const QString& effort, const QString& permission,
+                                             const QString& provider, const QVariantMap& changes,
+                                             const bool remember,
+                                             std::function<void(const QString&)> finish) {
     const bool hasCompactWindow = changes.contains("compactWindow");
     const QJsonValue compactWindow = QJsonObject::fromVariantMap(changes).value("compactWindow");
     const QString targetProvider = provider.trimmed().isEmpty()
@@ -95,10 +120,11 @@ void AgentSessionManager::setConversationConfiguration(const QString& worktreePa
         (!hasCompactWindow ||
          compactWindow == QJsonObject::fromVariantMap(session->options).value("compactWindow") ||
          (compactWindow.isNull() && !session->options.contains("compactWindow")))) {
-        finish();
+        finish({});
         return;
     }
     if (server_->usesDaemon() && !session->threadId.isEmpty() &&
+        (session->daemonAdapter.isEmpty() || targetProvider == session->daemonAdapter) &&
         (normalizedProvider.isEmpty() ||
          normalizedProvider == session->options.value("provider").toString().trimmed().toLower())) {
         QJsonObject payload{
@@ -119,7 +145,7 @@ void AgentSessionManager::setConversationConfiguration(const QString& worktreePa
         }
         serverExecutionWorktreeCommand(
             session->threadId, "session.configuration.apply", payload,
-            [this, session](const QJsonObject& result, const QString& error) {
+            [this, session, finish](const QJsonObject& result, const QString& error) {
                 if (!error.isEmpty() || !result.value("ok").toBool()) {
                     const QString reason =
                         error.isEmpty() ? result.value("error_message").toString() : error;
@@ -129,19 +155,18 @@ void AgentSessionManager::setConversationConfiguration(const QString& worktreePa
                                          : reason;
                     serverExecutionWorktreeCommand(
                         session->threadId, "session.configuration.read", {},
-                        [this, session, message](const QJsonObject& fresh,
-                                                 const QString& readError) {
+                        [this, session, message, finish](const QJsonObject& fresh,
+                                                         const QString& readError) {
                             if (readError.isEmpty())
                                 acceptDaemonConfiguration(session, fresh);
                             session->configurationApplying = false;
-                            emit conversationConfigurationApplyFinished(session->path, session->id,
-                                                                        message);
+                            finish(message);
                         });
                     return;
                 }
                 acceptDaemonConfiguration(session, result);
                 session->configurationApplying = false;
-                emit conversationConfigurationApplyFinished(session->path, session->id, {});
+                finish({});
             });
         return;
     }
@@ -164,13 +189,14 @@ void AgentSessionManager::setConversationConfiguration(const QString& worktreePa
         session->options.insert(QStringLiteral("effort"), session->effort);
     }
     persistWorkspace(session->path);
-    rememberLastConversationConfiguration(
-        session->model, session->effort, session->permission,
-        session->options.value("provider").toString().trimmed().toLower());
+    if (remember)
+        rememberLastConversationConfiguration(
+            session->model, session->effort, session->permission,
+            session->options.value("provider").toString().trimmed().toLower());
     notifyConversationsChanged(session->path);
     emitConfiguration(session);
     emitUsageSnapshot(session);
-    finish();
+    finish({});
 }
 
 } // namespace faifocode

@@ -134,6 +134,12 @@ class AgentSessionManager final : public QObject {
                                       const QString& effort, const QString& permission = {},
                                       const QString& provider = {},
                                       const QVariantMap& changes = {});
+    // Moves one conversation, open or not, to another agent from its next message on. The
+    // permission stays, a running turn finishes, and the settings new conversations start on
+    // stay. `done` takes an empty string, or why nothing changed.
+    void setConversationAgent(const QString& worktreePath, const QString& conversationId,
+                              const QString& provider, const QString& model, const QString& effort,
+                              std::function<void(const QString&)> done);
     void newSession(const QString& worktreePath);
     void markActiveConversationOwnsWorktree(const QString& worktreePath);
     // A worktree the user created for this conversation from its picker; deleting the
@@ -448,6 +454,12 @@ class AgentSessionManager final : public QObject {
                          std::function<void(QJsonArray, QString, QString)> callback);
     void copyHistoryPage(const SessionPtr& session, int generation);
     void emitConfiguration(const SessionPtr& session);
+    // The shared body of the two public configuration calls; `remember` keeps the choice for
+    // new conversations.
+    void applyConfiguration(const SessionPtr& session, const QString& model, const QString& effort,
+                            const QString& permission, const QString& provider,
+                            const QVariantMap& changes, bool remember,
+                            std::function<void(const QString&)> finish);
     // Whether the agent of provider offers its compact command in this conversation now.
     void noteCompactSupport(const SessionPtr& session, const QString& provider, bool supported);
     // A conversation with no turn yet whose provider the user did not pick moves to one the

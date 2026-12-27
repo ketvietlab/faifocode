@@ -413,6 +413,8 @@ QVariantList AgentSessionManager::conversations(const QString& worktreePath) con
              session->sidebarRepository.value_or(QString{})},
             {QStringLiteral("sidebarRepositoryFallback"), session->sidebarRepositoryFallback},
             {QStringLiteral("provider"), listedProvider(session->options)},
+            {QStringLiteral("model"), session->model},
+            {QStringLiteral("effort"), session->effort},
             {QStringLiteral("title"), session->title},
             {QStringLiteral("number"), session->number},
             // The daemon session, which names the conversation on a team (ADR 0114).
@@ -1696,6 +1698,8 @@ AgentSessionManager::SessionPtr AgentSessionManager::ensureSession(const QString
             const QString provider = stored.value(QStringLiteral("provider")).toString().trimmed();
             if (!provider.isEmpty())
                 session->options.insert(QStringLiteral("provider"), provider.toLower());
+            // Absent in settings of an earlier release: the daemon's agent then wins.
+            session->daemonAdapter = stored.value(QStringLiteral("daemonAdapter")).toString();
             if (!session->model.isEmpty()) {
                 session->options.insert(QStringLiteral("model"), session->model);
             }

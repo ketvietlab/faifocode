@@ -1,16 +1,20 @@
-// Archive and Delete on several conversations and teams selected together in the sidebar.
+// Change Agent, Archive and Delete on several conversations and teams selected together in the
+// sidebar.
 #include "LinkedWorktreeRemoval.h"
 #include "ThisMachine.h"
 #include "app/MainWindow.h"
 
 #include "FaifoDialog.h"
 #include "agent/AgentSessionManager.h"
+#include "agent/ProviderRuntimeStatus.h"
 #include "app/AgentWorktreeDialog.h"
 #include "git/GitService.h"
+#include "teams/SidebarAgentChangeDialog.h"
 #include "teams/SidebarBulkActions.h"
 #include "teams/TeamCommands.h"
 #include "teams/TeamDirectory.h"
 #include "teams/TeamMenus.h"
+#include "teams/TeamModels.h"
 #include "workspace/ActivityBar.h"
 #include "workspace/SidebarRepositoryList.h"
 
@@ -60,6 +64,49 @@ WorktreeRemovalResult removeWorktrees(const QList<BulkWorktree>& removals,
 
 } // namespace
 
+AgentChangeSelection MainWindow::sidebarAgentChangeSelection(const QVariantList& conversations,
+                                                             const QStringList& teamIds) const {
+    QHash<QString, QVariantList> listed;
+    for (const QString& path : agentManager_->conversationPaths().values())
+        listed.insert(path, agentManager_->conversations(path));
+    return agentChangeSelection(conversations, teamIds,
+                                teams_ ? teams_->teams() : QList<QJsonObject>{}, listed);
+}
+
+void MainWindow::showSidebarAgentChange(const QVariantList& conversations,
+                                        const QStringList& teamIds) {
+    if (agentManager_ == nullptr ||
+        agentDialogOpen(this, QStringLiteral("sidebarAgentChangeDialog")))
+        return;
+    AgentChangeSelection selection = sidebarAgentChangeSelection(conversations, teamIds);
+    if (selection.rows.isEmpty() || (!selection.teams.isEmpty() && refuseTeamChange()))
+        return;
+    SidebarAgentChangeForm::Services services{
+        .teams = teams_,
+        .unusable =
+            [agents = agentManager_] {
+                return agents->providerStatus()
+                    ->state()
+                    .value(QStringLiteral("setups"))
+                    .toMap()
+                    .keys();
+            },
+        .apply =
+            [agents = agentManager_](const AgentChangeRow& row, const TeamAgent& agent,
+                                     std::function<void(const QString&)> done) {
+                agents->setConversationAgent(row.path, row.conversationId, agent.provider,
+                                             agent.model, agent.effort, std::move(done));
+            }};
+    auto* dialog = SidebarAgentChangeForm::present(this, std::move(services), std::move(selection),
+                                                   agentManager_->models());
+    connect(dialog->findChild<SidebarAgentChangeForm*>(), &SidebarAgentChangeForm::resultsShown,
+            this, [this] {
+                if (auto* list = activityBar_->repositoryList())
+                    list->clearSelection();
+            });
+    team_dialogs::followModels<SidebarAgentChangeForm>(dialog, agentManager_);
+}
+
 void MainWindow::showSidebarSelectionMenu(const QVariantList& conversations,
                                           const QStringList& teamIds) {
     if (selectedMachineId_ != QStringLiteral("local")) {
@@ -72,11 +119,28 @@ void MainWindow::showSidebarSelectionMenu(const QVariantList& conversations,
     const int count = static_cast<int>(conversations.size() + teamIds.size());
     QMenu menu(this);
     menu.setObjectName(QStringLiteral("sidebarSelectionMenu"));
+    const int talks =
+        agentManager_ == nullptr
+            ? 0
+            : static_cast<int>(sidebarAgentChangeSelection(conversations, teamIds).rows.size());
+    QAction* change = nullptr;
+    if (talks > 0) {
+        change = menu.addAction(talks == 1 ? tr("Change Agent for 1 Conversation…")
+                                           : tr("Change Agent for %1 Conversations…").arg(talks));
+        change->setObjectName(QStringLiteral("sidebarSelectionChangeAgent"));
+        menu.addSeparator();
+    }
     QAction* archive = menu.addAction(tr("Archive %1 Items").arg(count));
     archive->setObjectName(QStringLiteral("sidebarSelectionArchive"));
     QAction* remove = menu.addAction(tr("Delete %1 Items…").arg(count));
     remove->setObjectName(QStringLiteral("sidebarSelectionDelete"));
     QAction* chosen = menu.exec(QCursor::pos());
+    if (change != nullptr && chosen == change) {
+        afterMenuCloses(this, [this, conversations, teamIds] {
+            showSidebarAgentChange(conversations, teamIds);
+        });
+        return;
+    }
     if (chosen != archive && chosen != remove)
         return;
     const BulkAction action = chosen == archive ? BulkAction::Archive : BulkAction::Delete;
