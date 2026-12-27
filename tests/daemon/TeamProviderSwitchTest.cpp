@@ -305,9 +305,13 @@ class TeamProviderSwitchTest final : public QObject {
         QVERIFY(turn(fixture, developer, "Take the model"));
         QCOMPARE(stored(fixture, developer).model, QStringLiteral("gpt-5"));
 
-        const QJsonObject switched =
-            command(fixture, "team.provider.set",
-                    {{"team_id", teamId}, {"provider", "codex"}, {"model", "gpt-5"}});
+        // The reviewer moves to Codex with the whole team, which takes Full access.
+        const QJsonObject switched = command(fixture, "team.provider.set",
+                                             {{"team_id", teamId},
+                                              {"provider", "codex"},
+                                              {"model", "gpt-5"},
+                                              {"execution_policy", "full"},
+                                              {"risk_acknowledged", true}});
         QVERIFY2(switched.value("ok").toBool(), qPrintable(text(switched)));
         QCOMPARE(resultFor(switched, developer).value("status").toString(),
                  QStringLiteral("unchanged"));
