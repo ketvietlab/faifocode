@@ -463,9 +463,12 @@ class LocalJournal final {
     };
     static constexpr int taskSnapshotPassRows = 32;
     static constexpr qint64 taskSnapshotPassBytes = 1024 * 1024;
+    // No further row or conversation is taken up after this long; every pass does at least one.
+    static constexpr qint64 taskSnapshotPassMs = 10;
     std::optional<TaskSnapshotPass>
     pruneSupersededTaskSnapshots(int maximumRows = taskSnapshotPassRows,
-                                 qint64 maximumBytes = taskSnapshotPassBytes);
+                                 qint64 maximumBytes = taskSnapshotPassBytes,
+                                 qint64 maximumMs = taskSnapshotPassMs);
     // SQLite copies the log back into the file inside the commit that fills it. JournalCheckpoint
     // turns that off on this connection for one copy of its own. Resuming twice is harmless.
     bool suspendCheckpoints();

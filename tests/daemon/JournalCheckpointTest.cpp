@@ -1,5 +1,6 @@
 #include "storage/JournalCheckpoint.h"
 #include "DaemonWireClient.h"
+#include "PassSteps.h"
 #include "SyntheticJournal.h"
 #include "cloud/OpenSslProvider.h"
 #include "service/DaemonService.h"
@@ -218,14 +219,14 @@ class JournalCheckpointTest : public QObject {
         QVERIFY(journalExec("CREATE TEMP TABLE seen(sync)"));
         QVERIFY(journalExec("CREATE TEMP TRIGGER look AFTER DELETE ON main.replay_events BEGIN "
                             "INSERT INTO seen SELECT synchronous FROM pragma_synchronous; END"));
-        auto pass = journal.pruneSupersededTaskSnapshots();
+        auto pass = unhurriedPass(journal);
         QVERIFY2(pass, qPrintable(journal.errorString()));
         QCOMPARE(pass->rows, 2);
         QCOMPARE(journalValue("SELECT count(*) FROM seen").toInt(), 2);
         QCOMPARE(journalValue("SELECT max(sync) FROM seen").toInt(), normalSync);
         QCOMPARE(commitSync(), fullSync);
         // Nothing left to remove.
-        pass = journal.pruneSupersededTaskSnapshots();
+        pass = unhurriedPass(journal);
         QVERIFY(pass);
         QCOMPARE(pass->rows, 0);
         QCOMPARE(commitSync(), fullSync);
@@ -266,7 +267,7 @@ class JournalCheckpointTest : public QObject {
         QCOMPARE(commitSync(), normalSync);
         QCOMPARE(journalValue("SELECT count(*) FROM replay_events").toInt(), 3);
         QVERIFY(journalExec("COMMIT"));
-        const auto pass = journal.pruneSupersededTaskSnapshots();
+        const auto pass = unhurriedPass(journal);
         QVERIFY2(pass, qPrintable(journal.errorString()));
         QCOMPARE(pass->rows, 2);
         QCOMPARE(commitSync(), fullSync);
@@ -292,7 +293,9 @@ class JournalCheckpointTest : public QObject {
         const QString lists =
             "SELECT count(*) FROM replay_events WHERE event_type='tasks.changed' AND cursor<=96";
         const int left = journalValue(lists).toInt();
-        QCOMPARE(left, 2 * LocalJournal::taskSnapshotPassRows);
+        // One pass, which may have run out of time before it had all of its rows.
+        QVERIFY(left < 96);
+        QVERIFY(left >= 96 - LocalJournal::taskSnapshotPassRows);
         const QString cursor =
             "SELECT cursor FROM client_cursors WHERE client_id='wire-test' AND session_id='a'";
         QVERIFY(!journalValue(cursor).isValid());
@@ -369,7 +372,8 @@ class JournalCheckpointTest : public QObject {
         DaemonService next(options);
         QVERIFY2(next.start(), qPrintable(next.errorString()));
         QCOMPARE(journalValue("PRAGMA integrity_check").toString(), QString("ok"));
-        QCOMPARE(journalValue("SELECT count(*) FROM replay_events WHERE cursor<10").toInt(), 0);
+        // What the pass removed is gone: all nine, or fewer where it ran out of time.
+        QVERIFY(journalValue("SELECT count(*) FROM replay_events WHERE cursor<10").toInt() < 9);
     }
 
     // How long a client waits for a started engine that sweeps a journal shaped like a real one.
@@ -384,9 +388,6 @@ class JournalCheckpointTest : public QObject {
         QVERIFY(faifocode::control_crypto::keepDefaultProviderLoaded());
         constexpr int conversations = 120;
         constexpr int quietMs = 10'000;
-        const int lists = conversations * (measuredRounds() - 1);
-        const int expected =
-            (lists + LocalJournal::taskSnapshotPassRows - 1) / LocalJournal::taskSnapshotPassRows;
         QTemporaryDir dir;                           // TMPDIR chooses the disk
         QTemporaryDir endpoint("/tmp/kp-cp-XXXXXX"); // a socket path is short
         QVERIFY(dir.isValid() && endpoint.isValid());
@@ -417,12 +418,20 @@ class JournalCheckpointTest : public QObject {
         QElapsedTimer clock;
         clock.start();
         QList<Span> passes, copies;
+        QList<PassSteps> steps;
+        PassTrace trace(connections("faifoengine-(?!checkpoint)").value(0));
         qint64 passStart = 0;
-        BeforeTimeout before([&] { passStart = clock.nsecsElapsed(); });
+        BeforeTimeout before([&] {
+            trace.begin();
+            passStart = clock.nsecsElapsed();
+        });
         timer->installEventFilter(&before);
         // Connected after the engine's own slot, so it runs when the pass is over.
-        const auto counted = connect(timer, &QTimer::timeout, this,
-                                     [&] { passes.append({passStart, clock.nsecsElapsed()}); });
+        const auto counted = connect(timer, &QTimer::timeout, this, [&] {
+            passes.append({passStart, clock.nsecsElapsed()});
+            steps.append(trace.end());
+            steps.last().rested = timer->interval() == DaemonService::taskSnapshotRestMs;
+        });
         connect(service.checkpointForTest(), &JournalCheckpoint::copied, this,
                 [&] { copies.append({passes.last().to, clock.nsecsElapsed()}); });
 
@@ -466,7 +475,13 @@ class JournalCheckpointTest : public QObject {
         client->start();
         QTest::qWait(quietMs);
         const qint64 from = clock.nsecsElapsed();
-        for (int pass = 1; pass <= expected && client->isRunning(); ++pass) {
+        // The engine rests after a slow pass and at the end of the sweep.
+        const auto ended = [&] {
+            return !steps.isEmpty() && steps.last().rested &&
+                   steps.last().total <= DaemonService::taskSnapshotSlowPassMs;
+        };
+        while (!ended() && client->isRunning()) {
+            const auto pass = passes.size() + 1;
             timer->start(0);
             QTRY_COMPARE_WITH_TIMEOUT(passes.size(), pass, 120'000);
             timer->stop();
@@ -480,7 +495,7 @@ class JournalCheckpointTest : public QObject {
         QTRY_VERIFY_WITH_TIMEOUT(client->isFinished(), 120'000);
         disconnect(counted);
         QVERIFY2(problem.isEmpty(), qPrintable(problem));
-        QCOMPARE(copies.size(), passes.size());
+        QVERIFY(copies.size() >= passes.size() - 1); // the last one may find nothing to remove
         QCOMPARE(journalValue("SELECT count(*) FROM replay_events WHERE "
                               "event_type='tasks.changed'")
                      .toInt(),
@@ -493,6 +508,25 @@ class JournalCheckpointTest : public QObject {
         for (const Span& copy : std::as_const(copies))
             copyTimes.append(copy.ms());
         qInfo("requests: %lld passes: %s", qint64(passes.size()), qPrintable(times(passTimes)));
+        const std::pair<const char*, double PassSteps::*> parts[]{{"find", &PassSteps::find},
+                                                                  {"remove", &PassSteps::remove},
+                                                                  {"commit", &PassSteps::commit},
+                                                                  {"computing", &PassSteps::cpu}};
+        for (const auto& [name, part] : parts) {
+            QList<double> values;
+            for (const PassSteps& pass : std::as_const(steps))
+                values.append(pass.*part);
+            qInfo("requests: passes, %s: %s", name,
+                  trace.seesStatements() || part == &PassSteps::cpu ? qPrintable(times(values))
+                                                                    : "not seen");
+        }
+        std::sort(steps.begin(), steps.end(), [](const PassSteps& one, const PassSteps& other) {
+            return one.total > other.total;
+        });
+        for (qsizetype n = 0; n < steps.size(); ++n)
+            if (n < 5 || steps.at(n).total > DaemonService::taskSnapshotSlowPassMs)
+                qInfo("requests: slowest pass %lld, %s", qint64(n + 1),
+                      qPrintable(describe(steps.at(n))));
         qInfo("requests: copies of the log: %s", qPrintable(times(copyTimes)));
         const std::pair<const char*, const QList<Span>*> kinds[]{{"reads", &reads},
                                                                  {"writes", &writes}};

@@ -9,6 +9,7 @@
 #include <QUuid>
 #include <QtTest>
 #include <algorithm>
+#include <optional>
 
 namespace synthetic_journal {
 
@@ -68,6 +69,13 @@ inline bool addSession(LocalJournal& journal, const QString& id, qint64 generati
     session.adapter = "codex";
     session.state = "ready";
     return journal.upsertSession(session);
+}
+
+// A pass that the time limit does not cut short, for what must not depend on the machine's speed.
+inline std::optional<LocalJournal::TaskSnapshotPass>
+unhurriedPass(LocalJournal& journal, int rows = LocalJournal::taskSnapshotPassRows,
+              qint64 bytes = LocalJournal::taskSnapshotPassBytes) {
+    return journal.pruneSupersededTaskSnapshots(rows, bytes, 3'600'000);
 }
 
 // Lists per conversation of the journal to measure, 0 when no measurement is asked for.

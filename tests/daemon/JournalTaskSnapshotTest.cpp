@@ -269,17 +269,17 @@ class JournalTaskSnapshotTest : public QObject {
             QVERIFY(addTurns(*journal, id, 5));
             QVERIFY(acknowledge(*journal, db, id, lastCursor(db, id)));
         }
-        auto pass = journal->pruneSupersededTaskSnapshots(10);
+        auto pass = unhurriedPass(*journal, 10);
         QVERIFY(pass && pass->more);
         QCOMPARE(pass->rows, 10);
         QCOMPARE(db.scalar(snapshotRows), 35);
         // Two lists of about 2 KB fit; a third would not.
-        pass = journal->pruneSupersededTaskSnapshots(64, 5000);
+        pass = unhurriedPass(*journal, 64, 5000);
         QVERIFY(pass && pass->more);
         QCOMPARE(pass->rows, 2);
         QVERIFY(pass->bytes <= 5000);
         // A list larger than the whole budget goes alone instead of staying for good.
-        pass = journal->pruneSupersededTaskSnapshots(64, 100);
+        pass = unhurriedPass(*journal, 64, 100);
         QVERIFY(pass && pass->more);
         QCOMPARE(pass->rows, 1);
         QCOMPARE(db.scalar(snapshotRows), 32);
@@ -291,6 +291,54 @@ class JournalTaskSnapshotTest : public QObject {
         QCOMPARE(replay(*journal, "b").tasks, taskList(15));
         QVERIFY(!journal->pruneSupersededTaskSnapshots(0));
         QVERIFY(!journal->pruneSupersededTaskSnapshots(1, 0));
+        QVERIFY(!journal->pruneSupersededTaskSnapshots(1, 1, -1));
+    }
+
+    // With no time at all a pass takes one step: a row looked at, or a conversation finished.
+    void aPassOutOfTimeStillGetsOnAndTheSweepEndsTheSame() {
+        QTemporaryDir dir;
+        const auto path = dir.filePath("journal.sqlite");
+        {
+            LocalJournal journal(path);
+            Database db(path);
+            for (const QString id : {"a", "b", "c", "d", "e"})
+                QVERIFY(addSession(journal, id));
+            for (const QString id : {"a", "c", "d", "e"}) {
+                QVERIFY(addTurns(journal, id, 4));
+                QVERIFY(acknowledge(journal, db, id, id == "d" ? 10 : lastCursor(db, id)));
+            }
+            // Two in "c" name a payload stored elsewhere and stay.
+            QVERIFY(db.exec("UPDATE replay_events SET payload='{\"large_event\":{}}' WHERE "
+                            "session_id='c' AND cursor IN (3,11)"));
+            QVERIFY(db.exec("PRAGMA wal_checkpoint(TRUNCATE)"));
+        }
+        const auto copy = dir.filePath("copy.sqlite");
+        QVERIFY(QFile::copy(path, copy));
+        const QString rows =
+            "SELECT group_concat(session_id||':'||cursor||':'||event_type||':'||payload) FROM "
+            "(SELECT * FROM replay_events ORDER BY rowid)";
+
+        LocalJournal whole(copy);
+        const auto once = unhurriedPass(whole, 1000);
+        QVERIFY(once && !once->more);
+        QVERIFY(once->rows > 32);
+
+        LocalJournal journal(path);
+        int removed = 0;
+        int passes = 0;
+        for (bool more = true; more; ++passes) {
+            QVERIFY(passes < 1000);
+            const auto pass = journal.pruneSupersededTaskSnapshots(
+                LocalJournal::taskSnapshotPassRows, LocalJournal::taskSnapshotPassBytes, 0);
+            QVERIFY2(pass, qPrintable(journal.errorString()));
+            QVERIFY(pass->rows <= 1);
+            removed += pass->rows;
+            more = pass->more;
+        }
+        QCOMPARE(removed, once->rows);
+        // Every row removed, the two that stay in "c" and the five conversations: no step twice.
+        QCOMPARE(passes, once->rows + 2 + 5);
+        QCOMPARE(Database(path).value(rows), Database(copy).value(rows));
     }
 
     void aSweepReachesEveryConversation() {

@@ -1,5 +1,6 @@
 #include "storage/LocalJournal.h"
 
+#include <QElapsedTimer>
 #include <QScopeGuard>
 #include <QSqlError>
 #include <QSqlQuery>
@@ -34,10 +35,10 @@ QString newestTaskSnapshot() {
 }
 QString oldestTaskSnapshots() {
     // A manifest names a payload stored elsewhere, which this pass does not own (ADR 0037).
-    // The search spares ordinary lists the parsing.
+    // The search spares ordinary lists the parsing; AND alone would parse them all the same.
     return snapshots(QStringLiteral("rowid, cursor, length(CAST(payload AS BLOB)), "
-                                    "instr(payload, '\"large_event\"') > 0 AND "
-                                    "json_type(payload, '$.large_event') IS NOT NULL"),
+                                    "CASE WHEN instr(payload, '\"large_event\"') > 0 THEN "
+                                    "json_type(payload, '$.large_event') IS NOT NULL ELSE 0 END"),
                      QStringLiteral("AND rowid > ? ORDER BY rowid LIMIT ?"));
 }
 QString oldestUnacknowledged() {
@@ -50,9 +51,15 @@ QString oldestUnacknowledged() {
 } // namespace detail
 
 std::optional<LocalJournal::TaskSnapshotPass>
-LocalJournal::pruneSupersededTaskSnapshots(const int maximumRows, const qint64 maximumBytes) {
+LocalJournal::pruneSupersededTaskSnapshots(const int maximumRows, const qint64 maximumBytes,
+                                           const qint64 maximumMs) {
+    QElapsedTimer clock;
+    clock.start();
+    // Asked only after a step, a row looked at or a conversation finished, so that every pass gets
+    // on however slow the machine is. What was chosen by then is still removed.
+    const auto outOfTime = [&] { return clock.elapsed() >= maximumMs; };
     setError({});
-    if (maximumRows < 1 || maximumBytes < 1) {
+    if (maximumRows < 1 || maximumBytes < 1 || maximumMs < 0) {
         setError(QStringLiteral("Invalid task snapshot budget."));
         return std::nullopt;
     }
@@ -114,7 +121,8 @@ LocalJournal::pruneSupersededTaskSnapshots(const int maximumRows, const qint64 m
 
     TaskSnapshotPass pass;
     TaskSnapshotPosition position = taskSnapshotPosition_;
-    bool unfinished = false;
+    bool unfinished = false; // in a conversation
+    bool stopped = false;    // between two of them
     for (const Identity& identity : std::as_const(identities)) {
         const auto bindIdentity = [&](QSqlQuery& query) {
             query.bindValue(0, identity.session);
@@ -157,23 +165,24 @@ LocalJournal::pruneSupersededTaskSnapshots(const int maximumRows, const qint64 m
                 if (candidates.value(1).toLongLong() >= before)
                     break; // rows were stored in cursor order: nothing further qualifies
                 const qint64 row = candidates.value(0).toLongLong();
-                if (candidates.value(3).toLongLong() > 0) {
-                    position.row = row;
-                    ++examined;
-                    continue;
+                if (candidates.value(3).toLongLong() == 0) {
+                    const qint64 bytes = candidates.value(2).toLongLong();
+                    // One row over the byte budget still goes, alone, or it would stay for good.
+                    if (pass.rows >= maximumRows ||
+                        (pass.rows > 0 && pass.bytes + bytes > maximumBytes)) {
+                        unfinished = true;
+                        break;
+                    }
+                    superseded.append(row);
+                    ++pass.rows;
+                    pass.bytes += bytes;
                 }
-                const qint64 bytes = candidates.value(2).toLongLong();
-                // One row over the byte budget still goes, alone, or it would stay for good.
-                if (pass.rows >= maximumRows ||
-                    (pass.rows > 0 && pass.bytes + bytes > maximumBytes)) {
+                position.row = row;
+                ++examined;
+                if (outOfTime()) {
                     unfinished = true;
                     break;
                 }
-                superseded.append(row);
-                position.row = row;
-                ++examined;
-                ++pass.rows;
-                pass.bytes += bytes;
             }
             if (candidates.lastError().isValid())
                 return fail(candidates.lastError());
@@ -188,10 +197,14 @@ LocalJournal::pruneSupersededTaskSnapshots(const int maximumRows, const qint64 m
         if (unfinished)
             break; // the next pass goes on in this conversation, after the last row looked at
         position = {identity.session, {}, 0};
+        if (&identity != &identities.constLast() && outOfTime()) {
+            stopped = true;
+            break;
+        }
     }
     if (!database_.commit())
         return fail(database_.lastError());
-    pass.more = unfinished || identities.size() == sessionsPerPass;
+    pass.more = unfinished || stopped || identities.size() == sessionsPerPass;
     taskSnapshotPosition_ = pass.more ? position : TaskSnapshotPosition{};
     return pass;
 }
