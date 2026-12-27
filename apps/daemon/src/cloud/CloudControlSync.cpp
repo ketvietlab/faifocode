@@ -148,6 +148,9 @@ void CloudControlClient::heartbeat() {
         heartbeatRun_.stage = HeartbeatStage::Snapshot;
         WorktreeRevisionCache revisionCache = std::move(revisionCache_);
         revisionCache_ = {};
+        // Cannot be lost with an attempt that is given up: its thread still returns the cache.
+        revisionCache.noteReads(std::exchange(worktreesRead_, {}),
+                                QDateTime::currentMSecsSinceEpoch());
         heartbeatPool_.start([guard, attempt, stored, repositories, agentMetadata, tagColors,
                               requestAccount, workspaceId, machineId, salt, heldBack, everyAdapter,
                               revisionCache = std::move(revisionCache)]() mutable {

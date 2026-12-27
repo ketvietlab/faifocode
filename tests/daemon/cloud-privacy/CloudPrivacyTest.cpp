@@ -435,8 +435,11 @@ class CloudPrivacyTest final : public QObject {
         const auto wrongWorktree = call("phone-wrong-worktree", "workspace.files.file",
                                         {{"path", "notes.md"}}, {}, QString(64, u'1'));
         QCOMPARE(wrongWorktree.value("error_code").toString(), QString("scope_forbidden"));
+        QVERIFY(Access::worktreesRead(*fixture.client).isEmpty());
         const auto tree = call("phone-tree", "workspace.files.tree", {{"path", "."}, {"limit", 1}});
         QVERIFY(tree.value("ok").toBool());
+        // The next heartbeat keeps the revision of a worktree a device reads fresher.
+        QCOMPARE(Access::worktreesRead(*fixture.client), QSet<QString>{root});
         QCOMPARE(tree.value("entries").toArray().size(), 1);
         QCOMPARE(tree.value("next_offset").toInt(-1), 1);
         const auto next = call("phone-tree-next", "workspace.files.tree",

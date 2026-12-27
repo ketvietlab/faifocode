@@ -213,6 +213,7 @@ jobs:
       configure-args: -DCMAKE_BUILD_TYPE=Release -DFAIFOCODE_PRODUCTION_RELEASE=ON -DFAIFOCODE_EDITION=pro
       node: true
       build-timeout: 120
+      msix: true
       # One test at a time per runner, as on macOS. faifocode_agent_tests alone
       # takes about 15 minutes on Windows, past CTest's own limit on a slow runner.
       test-shards: 8

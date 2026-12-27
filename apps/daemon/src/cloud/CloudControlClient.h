@@ -520,6 +520,9 @@ class CloudControlClient final : public QObject {
     QThreadPool heartbeatPool_;
     // Owned by the heartbeat: copied into its thread and handed back with the result.
     WorktreeRevisionCache revisionCache_;
+    // Worktrees whose files a device read since the last heartbeat; the next one hands them to
+    // the cache, which keeps their revisions fresher.
+    QSet<QString> worktreesRead_;
     std::atomic_int workspaceFilesPending_{0};
     // session -> (workspace revision, ms since epoch) this daemon recently published for it.
     QHash<QString, QList<std::pair<QString, qint64>>> publishedRevisions_;
