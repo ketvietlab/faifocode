@@ -57,14 +57,22 @@ class DaemonService final : public QObject {
     [[nodiscard]] QString errorString() const;
     [[nodiscard]] static DaemonConfiguration defaultConfiguration();
 
+    // Replaced task snapshots go in small passes that also run during turns: close together
+    // while a sweep is under way, far apart once it has ended. Now and then a pass also pays
+    // for SQLite's checkpoint, which takes long on a slow disk whatever the size of the pass:
+    // after one like that the daemon gets the longer rest too.
+    static constexpr int taskSnapshotSweepMs = 5'000;
+    static constexpr int taskSnapshotRestMs = 60'000;
+    static constexpr qint64 taskSnapshotSlowPassMs = 50;
+    [[nodiscard]] static constexpr int taskSnapshotDelayMs(bool more, qint64 elapsedMs) {
+        return more && elapsedMs <= taskSnapshotSlowPassMs ? taskSnapshotSweepMs
+                                                           : taskSnapshotRestMs;
+    }
+
   private:
     // Free pages go back to the disk in batches while no turn runs (#128).
     static constexpr int reclaimIntervalMs = 60'000;
     static constexpr qint64 reclaimBatchPages = 4'096;
-    // Replaced task snapshots go in small passes that also run during turns: close together
-    // while a sweep is under way, far apart once it has ended.
-    static constexpr int taskSnapshotSweepMs = 5'000;
-    static constexpr int taskSnapshotRestMs = 60'000;
 
     [[nodiscard]] QByteArray loadOrCreateToken();
     void compactJournal();

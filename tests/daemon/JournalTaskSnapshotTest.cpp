@@ -127,7 +127,8 @@ bool acknowledge(LocalJournal& journal, Database& db, const QString& id, qint64 
 }
 
 // Runs passes until the sweep ends; -1 on an error, a budget overrun or a sweep without end.
-int sweep(LocalJournal& journal, int rows = 64, qint64 bytes = 2 * 1024 * 1024) {
+int sweep(LocalJournal& journal, int rows = LocalJournal::taskSnapshotPassRows,
+          qint64 bytes = LocalJournal::taskSnapshotPassBytes) {
     int removed = 0;
     for (int pass = 0; pass < 4096; ++pass) {
         const auto result = journal.pruneSupersededTaskSnapshots(rows, bytes);
@@ -578,6 +579,14 @@ class JournalTaskSnapshotTest : public QObject {
         }
     }
 
+    void aSlowPassIsFollowedByARest() {
+        const auto delay = &DaemonService::taskSnapshotDelayMs;
+        QCOMPARE(delay(true, 0), DaemonService::taskSnapshotSweepMs);
+        QCOMPARE(delay(true, 50), DaemonService::taskSnapshotSweepMs);
+        QCOMPARE(delay(true, 51), DaemonService::taskSnapshotRestMs);
+        QCOMPARE(delay(false, 0), DaemonService::taskSnapshotRestMs);
+    }
+
     void theEngineCleansAnOldJournal() {
         QTemporaryDir dir(QDir::tempPath() + "/kp-ts-XXXXXX"); // a socket path is short
         const auto path = dir.filePath("journal.sqlite3");
@@ -663,8 +672,6 @@ class JournalTaskSnapshotTest : public QObject {
         const auto total = [&] { return QFile(path).size() / 1e6; };
         const auto rows = db.scalar(snapshotRows);
         const auto others = db.scalar("SELECT count(*) FROM replay_events") - rows;
-        const auto liveBefore = live();
-        const auto totalBefore = total();
         // For comparison, what recording events costs on the same disk.
         QList<double> writes;
         const QJsonObject text{{"text", QString(28000, 'x')}};
@@ -676,6 +683,8 @@ class JournalTaskSnapshotTest : public QObject {
         }
         QVERIFY(db.exec("DELETE FROM events"));
         QVERIFY(db.exec("PRAGMA wal_checkpoint(TRUNCATE)"));
+        const auto liveBefore = live();
+        const auto totalBefore = total();
         const int budget =
             qEnvironmentVariableIntValue("FAIFOCODE_MEASURE_TASK_SNAPSHOT_PASS_ROWS");
         QList<double> passes;

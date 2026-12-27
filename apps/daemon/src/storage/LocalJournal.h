@@ -461,8 +461,8 @@ class LocalJournal final {
         // The sweep over the conversations has not reached its end: call again soon.
         bool more{false};
     };
-    static constexpr int taskSnapshotPassRows = 64;
-    static constexpr qint64 taskSnapshotPassBytes = 2 * 1024 * 1024;
+    static constexpr int taskSnapshotPassRows = 32;
+    static constexpr qint64 taskSnapshotPassBytes = 1024 * 1024;
     std::optional<TaskSnapshotPass>
     pruneSupersededTaskSnapshots(int maximumRows = taskSnapshotPassRows,
                                  qint64 maximumBytes = taskSnapshotPassBytes);

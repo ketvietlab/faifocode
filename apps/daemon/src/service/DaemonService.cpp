@@ -30,6 +30,7 @@
 #include <QCoreApplication>
 #include <QDir>
 #include <QDirIterator>
+#include <QElapsedTimer>
 #include <QFile>
 #include <QFileInfo>
 #include <QLockFile>
@@ -397,11 +398,13 @@ void DaemonService::reclaimJournalSpace() {
 void DaemonService::pruneTaskSnapshots() {
     if (!journal_)
         return;
+    QElapsedTimer elapsed;
+    elapsed.start();
     const auto pass = journal_->pruneSupersededTaskSnapshots();
     if (!pass)
         qWarning("journal: task snapshot maintenance failed: %s",
                  qPrintable(journal_->errorString()));
-    taskSnapshotTimer_->setInterval(pass && pass->more ? taskSnapshotSweepMs : taskSnapshotRestMs);
+    taskSnapshotTimer_->setInterval(taskSnapshotDelayMs(pass && pass->more, elapsed.elapsed()));
 }
 
 QString DaemonService::errorString() const { return error_; }
