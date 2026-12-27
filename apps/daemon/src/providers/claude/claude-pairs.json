@@ -1,0 +1,42 @@
+{
+  "pairs": [
+    {
+      "sdk": "0.3.354",
+      "claude_code": "2.1.354",
+      "sdk_tree_sha256": "0c7b6e5b015ed7d3d7ce62a828352ea5013e25deaff9f08bbcda789a131f3498",
+      "platforms": {
+        "darwin-arm64": {
+          "size": 339628400,
+          "sha256": "249230c523fc20284f09e5f944511769cc4662a0e5799b37dbe545bd8d887618"
+        },
+        "linux-x64": {
+          "size": 326361776,
+          "sha256": "90de4f327e39b750d9592f5c5254b398f43b5dbc6faa91dc688b7006966ed7e5"
+        },
+        "win32-x64": {
+          "size": 328441504,
+          "sha256": "93abcc68fac0d2ae8fd38ad83a4e87318b899e441faf9ab1403632f380bd874f"
+        }
+      }
+    },
+    {
+      "sdk": "0.3.322",
+      "claude_code": "2.1.322",
+      "sdk_tree_sha256": "cd27e058a817041791ffe90d9bda3d7d4f1b54dbe8ce2f94a8e2284fc4b980d3",
+      "platforms": {
+        "darwin-arm64": {
+          "size": 323702464,
+          "sha256": "a9d237949db816a0b7afd88a9a8e1df36b3a597a30f5a41d1c0539eb180a3450"
+        },
+        "linux-x64": {
+          "size": 341914128,
+          "sha256": "bfb3703ad5380242328459bc62ada4bde8ae7ba57c6e1eeadb9c00e08874c478"
+        },
+        "win32-x64": {
+          "size": 346496160,
+          "sha256": "345996b4bdbae21d817f750fae2f34cbf8d81224a5444c78136091d121beb298"
+        }
+      }
+    }
+  ]
+}

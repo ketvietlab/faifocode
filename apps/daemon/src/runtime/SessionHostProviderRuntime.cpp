@@ -25,11 +25,12 @@ void SessionHost::providerRuntimeStatus(
     // Codex and Cursor answer asynchronously (a cached probe answers at once).
     struct Pending final {
         QJsonObject codex;
+        QJsonObject claude;
         QJsonObject cursor;
         QJsonObject copilot;
         QJsonObject antigravity;
         QJsonObject grok;
-        int remaining{2};
+        int remaining{3};
     };
     auto pending = std::make_shared<Pending>();
     ProviderAdapter* const copilot = provider(QStringLiteral("copilot"));
@@ -45,15 +46,7 @@ void SessionHost::providerRuntimeStatus(
     const auto finish = [self, pending, callback = std::move(callback)] {
         if (--pending->remaining > 0 || self.isNull())
             return;
-        const ProviderAdapter* const claudeProvider = self->provider(QStringLiteral("claude"));
-        const compat::Runtime claude =
-            compat::bundledClaude(claudeProvider ? claudeProvider->executable() : QString());
-        QJsonObject claudeJson = claude.toJson();
-        // Claude's sign-in is what its last query reported (#170); FaifoCode never reads Claude
-        // Code's credentials.
-        claudeJson.insert(QStringLiteral("readiness"),
-                          self->readiness_.compose(claude, {}, QDateTime::currentSecsSinceEpoch()));
-        QJsonArray providers{pending->codex, claudeJson};
+        QJsonArray providers{pending->codex, pending->claude};
         if (!retired_providers::contains(QStringLiteral("cursor")))
             providers.append(pending->cursor);
         if (!pending->copilot.isEmpty())
@@ -64,6 +57,21 @@ void SessionHost::providerRuntimeStatus(
             providers.append(pending->grok);
         callback({{QStringLiteral("ok"), true}, {QStringLiteral("providers"), providers}}, {});
     };
+    // Claude's sign-in is what its last query reported (#170); FaifoCode never reads Claude
+    // Code's credentials.
+    const auto claudeDone = [self, pending, finish](const compat::Runtime& runtime) {
+        pending->claude = runtime.toJson();
+        if (!self.isNull())
+            pending->claude.insert(
+                QStringLiteral("readiness"),
+                self->readiness_.compose(runtime, {}, QDateTime::currentSecsSinceEpoch()));
+        finish();
+    };
+    ProviderAdapter* const claude = provider(QStringLiteral("claude"));
+    if (auto* adapter = qobject_cast<ClaudeAdapter*>(claude))
+        adapter->runtimeStatus(claudeDone);
+    else
+        claudeDone(compat::bundledClaude(claude ? claude->executable() : QString()));
     if (copilot != nullptr)
         copilot->runtimeStatus([self, pending, finish](const compat::Runtime& runtime) {
             pending->copilot = runtime.toJson();

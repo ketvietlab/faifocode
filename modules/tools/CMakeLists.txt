@@ -3,7 +3,7 @@
 # (modules/browser has its own node probes for now). Also the linked-worktree removal checks
 # the desktop and the daemon share (LinkedWorktreeRemoval, with GitCommand, FolderMounts and
 # FolderProcesses), the environment for child processes started on worker threads
-# (ProcessEnvironment), and how text a person decides on is written so that nothing in it is hidden
+# (ProcessEnvironment), a clock that counts sleep (SleepClock), and how text a person decides on is written so that nothing in it is hidden
 # (VisibleText). Qt Core only.
 add_library(faifocode_tool_locations STATIC
     src/FolderMounts.cpp
@@ -17,6 +17,8 @@ add_library(faifocode_tool_locations STATIC
     src/ProcessEnvironment.cpp
     src/ProcessEnvironment.h
     src/RetiredProviders.h
+    src/SleepClock.cpp
+    src/SleepClock.h
     src/ToolLocations.cpp
     src/ToolLocations.h
     src/VisibleText.cpp

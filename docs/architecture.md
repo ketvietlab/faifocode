@@ -355,22 +355,21 @@ also forwards raw app-server notifications that SessionHost projects; Claude and
 Cursor translate their own streams into canonical events. Codex remains the default
 provider. A Claude adapter can run beside it: the daemon supervises a Claude Agent SDK
 sidecar, normalizes its stream into the same journal events, and Desktop only
-selects the provider. The sidecar is packaged as JavaScript plus production
-`node_modules` in `FaifoCode.app/Contents/Resources/claude-sidecar` (not
-`Contents/Helpers`; codesign treats every file there as nested code). It does
-not ship a second Node: the daemon launches `index.mjs` with the bundled
-`faifocode-browser` Node at `Contents/Resources/faifocode-browser/bin/node`.
-Every build stages that tree with
-`apps/daemon/providers/claude-sidecar/package-sidecar.mjs` (a build-host Node and
-network access for `npm ci`, or `FAIFOCODE_CLAUDE_SIDECAR_DIR` pointing at a staged
-tree); there is no option to leave it out, and the bundle check fails without it.
-`cmake --install` copies the staged sidecar and `assets/agent-skills` after the
-bundle and replaces the installed copies, so neither keeps files from the tree
-the bundle was last built with (#124), as for the browser runtime (#94).
+selects the provider. The sidecar is packaged as FaifoCode's JavaScript in
+`FaifoCode.app/Contents/Resources/claude-sidecar` (not `Contents/Helpers`; codesign treats
+every file there as nested code). It does not ship a second Node: the daemon launches
+`index.mjs` with the bundled `faifocode-browser` Node at
+`Contents/Resources/faifocode-browser/bin/node`. Every build stages that tree with
+`apps/daemon/providers/claude-sidecar/package-sidecar.mjs`, and the bundle check fails
+without it. `cmake --install` copies the staged sidecar and `assets/agent-skills` after the
+bundle and replaces the installed copies, so neither keeps files from the tree the bundle was
+last built with (#124), as for the browser runtime (#94).
 
-A proposed, not yet implemented, change has FaifoEngine download tested agent tools
-after installation and leave the Claude Agent SDK and Claude Code out of the package per
-operating system: [agent tool downloads](decisions/2026-12-25-agent-tool-downloads.md).
+Packages carry no Claude Agent SDK and no Claude Code. FaifoEngine runs a tested pair that the
+user installed (`apps/daemon/src/providers/claude`: it only reads those folders, checks their
+digests before a turn and names them to the sidecar):
+[Claude runs from a pair the user installs](decisions/2026-12-25-claude-user-installed-pair.md).
+A development build may bundle them (`FAIFOCODE_BUNDLE_CLAUDE`).
 
 The daemon builds agent messaging instructions and team role guidance from
 fixed text. It puts conversation identity, team settings and the assignment
@@ -590,6 +589,12 @@ yet. See [ADR 0030](decisions/0030-faifocomputer-agent-app.md) and
 [ADR 0032](decisions/0032-computer-use-work-display.md).
 
 ## Local daemon slice
+
+The Pro daemon's SDD artifact reader validates a bounded Markdown subset from
+immutable snapshot entries. It produces source locations, artifact dependency
+status and deterministic Team deliverable descriptions. Planning acquisition,
+approval and dispatch build on that boundary. See the
+[SDD artifact contract](../tasks/team-sdd/artifacts.md).
 
 Worktree selection is provider-specific. Codex can select the next turn's cwd during
 an active turn. Claude supports selection between turns, with startup, shutdown,

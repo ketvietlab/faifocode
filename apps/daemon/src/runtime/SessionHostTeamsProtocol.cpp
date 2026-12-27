@@ -164,6 +164,33 @@ QJsonObject SessionHost::teamCommand(const QString& type, const QJsonObject& req
     if (!teams_->isLoaded())
         return failure(QStringLiteral("teams_unavailable"),
                        QStringLiteral("The teams could not be read. Try again."));
+    if (type == QStringLiteral("team.planning.sdd.get")) {
+        const auto* team = teams_->team(teamId);
+        const auto round = payload.value("number").toInteger(-1);
+        const auto expected = payload.value("expected_revision");
+        if (!expected.isUndefined() && expected.toInteger(-1) < 0)
+            return failure("invalid_payload", "Supply a valid Spec-driven revision.");
+        QJsonObject record;
+        if (team && round > 0) {
+            if (round == team->planNumber)
+                record = team->planSdd;
+            else
+                for (const auto& item : team->planSddHistory)
+                    if (item.toObject().value("number").toInteger() == round) {
+                        record = item.toObject();
+                        break;
+                    }
+        }
+        if (record.isEmpty())
+            return failure("sdd_round_unavailable", "That Spec-driven round is unavailable.");
+        const auto revision = record.value("revision");
+        if (!expected.isUndefined() && revision != expected)
+            return failure("stale_revision", "The Spec-driven Planning round changed.");
+        record.insert("number", round);
+        record.insert("head", record.value("head").toString());
+        return {{"ok", true}, {"sdd", record}};
+    }
+
     // ADR 0116 §4: a change drawn from an older revision of the part it acts on is refused,
     // with the team as it is now. Local clients that send no expected_revision are unfenced.
     if (const teams::Team* fenced = teams_->team(teamId)) {
@@ -470,6 +497,14 @@ QJsonObject SessionHost::createTeam(const QJsonObject& payload) {
     // Planning by pull request (ADR 2026-12-14) replaces the shared Markdown document: a client
     // that still asks for a document gets it too, and no team starts a new document.
     const bool explicitPullRequest = planningMode == QStringLiteral("pull_request");
+    const auto workflow = payload.value(teams::planning::workflowKey);
+    if (!teams::planning::validWorkflow(workflow) ||
+        (!workflow.isUndefined() && (!planning.toBool() || !explicitPullRequest)))
+        return failure(QStringLiteral("invalid_payload"),
+                       QStringLiteral("Choose a workflow when opening PR Planning."));
+    draft.planningWorkflowPreference = workflow.toString();
+    if (workflow == teams::planning::specDrivenWorkflow)
+        draft.planSdd = teams::planning::newSpecDrivenRound();
     draft.planningByPullRequest = explicitPullRequest || planningMode == QStringLiteral("document");
     draft.planningDocument = draft.planningByPullRequest;
     draft.planApproved = draft.planningDocument;

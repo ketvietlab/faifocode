@@ -228,9 +228,14 @@ QJsonObject Runtime::toJson() const {
     insert(QStringLiteral("against_tested"), againstTested);
     insert(QStringLiteral("update_command"), updateCommand);
     insert(QStringLiteral("message"), message);
+    if (unstartable)
+        json.insert(QStringLiteral("start_failure"),
+                    brokenFile ? QStringLiteral("broken_file") : QStringLiteral("launch"));
     if (!components.isEmpty())
         json.insert(QStringLiteral("components"), components);
     insert(QStringLiteral("dialect"), dialect);
+    if (!pair.isEmpty())
+        json.insert(QStringLiteral("pair"), pair);
     json.insert(QStringLiteral("capabilities"), QJsonArray::fromStringList(capabilities));
     return json;
 }

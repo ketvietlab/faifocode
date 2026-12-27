@@ -1,5 +1,6 @@
 # Checks a Windows install tree the way a user's machine would meet it:
 #   cmake -DSTAGE=<install prefix> [-DFAIFOCODE_VERSION=x.y.z] -P packaging/windows/VerifyStagedTree.cmake
+# -DALLOW_BUNDLED_CLAUDE=ON accepts a development tree built with FAIFOCODE_BUNDLE_CLAUDE.
 # Every program starts with PATH reduced to the Windows directories, so a Qt, OpenSSL or Visual
 # Studio folder that happens to be on this machine's PATH cannot hide a missing DLL.
 if(NOT STAGE OR NOT IS_DIRECTORY "${STAGE}")
@@ -12,11 +13,16 @@ foreach(required
         bin/faifoengine.exe bin/faifoctl.exe bin/faifocode_job_executor.exe bin/Qt6Core.dll bin/libcrypto-3-x64.dll
         bin/vcruntime140.dll bin/msvcp140.dll plugins/sqldrivers/qsqlite.dll
         share/licenses/faifocode/LICENSE share/licenses/faifocode/THIRD_PARTY_NOTICES.md
-        lib/faifocode/claude-sidecar/index.mjs)
+        lib/faifocode/claude-sidecar/index.mjs lib/faifocode/claude-sidecar/package.json
+        lib/faifocode/claude-sidecar/runtime.json)
     if(NOT EXISTS "${STAGE}/${required}")
         message(FATAL_ERROR "Missing from the staged tree: ${required}")
     endif()
 endforeach()
+if(NOT ALLOW_BUNDLED_CLAUDE)
+    set(TREE "${STAGE}")
+    include("${CMAKE_CURRENT_LIST_DIR}/../CheckNoClaude.cmake")
+endif()
 # Every license text the shipped files need, by name (docs/licensing.md, "Required distribution
 # files"): an unrelated extra file must not make up for a missing one.
 foreach(license_text OpenSSL-Apache-2.0.txt Qt-LGPL-3.0.txt GPL-3.0.txt

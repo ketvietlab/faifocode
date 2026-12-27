@@ -1,6 +1,24 @@
 # FaifoEngine downloads agent tools after installation
 
-Status: proposed. Not implemented.
+Status: not followed (2026-12-25). Nothing of it is in FaifoCode. For Claude see
+[Claude runs from a pair the user installs](2026-12-25-claude-user-installed-pair.md); the
+other agents stay installed by the user.
+
+The app no longer downloads or updates agent tools:
+
+- **Machinery FaifoEngine would have to own.** Fetching, verifying, extracting, switching
+  versions atomically, locking between processes, holding a copy while a turn runs, rolling
+  back and cleaning up, on three systems. Building it for Claude alone took several thousand
+  lines, and review found faults in the life of the copy in use.
+- **Unseen changes on the user's machine.** A new list in a release would have fetched
+  hundreds of megabytes on its own, through whatever network and security software the
+  machine has, with failures the user could only retry. A command run in the user's terminal
+  shows what is installed, where, and why it failed, and uses their own proxy and registry
+  settings.
+- **A package manager already does it.** npm fetches, checks integrity and lays out the two
+  Claude packages in seconds. The app only has to check what it is about to run.
+
+The text below is kept as a record of the design.
 
 Amends [0003](0003-desktop-bundle-and-daemon-upgrade.md),
 [0015](0015-provider-cli-versioning.md), [Windows Store](2026-12-08-windows-store-msix.md) and

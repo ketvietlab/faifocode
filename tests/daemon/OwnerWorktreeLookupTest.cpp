@@ -21,6 +21,7 @@
 #include <atomic>
 #include <memory>
 #include <mutex>
+#include <optional>
 
 #ifndef Q_OS_WIN
 #include <fcntl.h>
@@ -539,18 +540,20 @@ class OwnerWorktreeLookupTest final : public QObject {
     void aDaemonThatStopsWhileTheBaseIsLookedForMakesNoWorktree() {
         Repository repository;
         QVERIFY(repository.ready);
-        StalledEntry stalled(repository.root);
-        QVERIFY(stalled.ready);
+        // It outlives the machine, but its time starts once the checkouts are registered.
+        std::optional<StalledEntry> stalled;
         std::unique_ptr<QThread> disk;
         {
             Machine machine(repository);
             QVERIFY(machine.ready);
+            stalled.emplace(repository.root);
+            QVERIFY(stalled->ready);
             machine.addWorktree("topic/new", repository.root);
-            QTRY_VERIFY(stalled.isRead());
+            QTRY_VERIFY(stalled->isRead());
             // Stopping waits for the read, as it does for any command that runs.
             disk.reset(QThread::create([&stalled] {
                 QThread::msleep(300);
-                stalled.answer();
+                stalled->answer();
             }));
             disk->start();
         }

@@ -74,6 +74,8 @@ if [[ "$bundle_id" != "dev.faifocode.pro" ]]; then
     fi
 fi
 if [[ "$mode" == release ]]; then
+    cmake -DTREE="$app" -P "$(dirname "$0")/../CheckNoClaude.cmake" ||
+        fail "the app holds Claude, which FaifoCode does not ship"
     python3 "$(dirname "$0")/../component_sbom.py" check --stage "$app" ||
         fail "the app failed the component SBOM check"
 fi

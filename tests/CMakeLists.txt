@@ -14,6 +14,13 @@ if(WIN32)
     add_compile_definitions(FAIFOCODE_TASK_COMMAND="$<TARGET_FILE:faifocode_task_command_fixture>")
 endif()
 
+find_package(Python3 COMPONENTS Interpreter)
+if(Python3_Interpreter_FOUND)
+    add_test(NAME faifocode_package_without_claude_tests
+        COMMAND "${Python3_EXECUTABLE}" "${PROJECT_SOURCE_DIR}/tests/packaging/test_check_no_claude.py")
+    set_tests_properties(faifocode_package_without_claude_tests PROPERTIES LABELS packaging)
+endif()
+
 if(APPLE)
     find_package(Python3 REQUIRED COMPONENTS Interpreter)
     add_test(NAME faifocode_macos_install_destination_tests
@@ -711,6 +718,7 @@ if(APPLE)
             "-DFAIFOCODE_CONTROL_URL=${FAIFOCODE_CONTROL_URL}"
             "-DFAIFOCODE_PRODUCTION_RELEASE=${FAIFOCODE_PRODUCTION_RELEASE}"
             "-DFAIFOCODE_AGENT_UPDATES_ENABLED=${FAIFOCODE_AGENT_UPDATES_ENABLED}"
+            "-DFAIFOCODE_BUNDLE_CLAUDE=${FAIFOCODE_BUNDLE_CLAUDE}"
             -P "${PROJECT_SOURCE_DIR}/packaging/macos/VerifyBundle.cmake"
     )
 endif()

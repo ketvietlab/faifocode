@@ -39,8 +39,6 @@ cost we do not have yet. The FaifoCode product is registered in the Microsoft St
 - FaifoCode downloads, signs and installs nothing itself on Windows. The Store package checks,
   downloads and installs through the Store's own API (below); the ZIP says to replace it by
   hand.
-  Proposed amendment: [agent tool downloads](2026-12-25-agent-tool-downloads.md). FaifoEngine
-  would download agent tools after installation where that download is enabled on Windows.
 
 ## Updates that wait for agents (added 2026-12-24)
 

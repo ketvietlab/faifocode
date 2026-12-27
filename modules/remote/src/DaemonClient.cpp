@@ -2,6 +2,7 @@
 #include "DaemonCredentialFile.h"
 #include "DaemonPaths.h"
 #include "OwnerOnlyAccess.h"
+#include "SleepClock.h"
 
 #include "FaifoCodeProductVersion.h"
 
@@ -106,6 +107,25 @@ bool replaysAfterDisconnect(const QString& type) {
     return replayable.contains(type);
 }
 
+constexpr QLatin1StringView clockRequest("daemon.clock");
+
+// Requests that change a machine's files, large saves included. fs.write_abort only drops one.
+bool changesFiles(const QString& type) {
+    static const QSet<QString> changes{
+        QStringLiteral("fs.write"),      QStringLiteral("fs.write_begin"),
+        QStringLiteral("fs.write_part"), QStringLiteral("fs.write_commit"),
+        QStringLiteral("fs.mkdir"),      QStringLiteral("fs.rename"),
+        QStringLiteral("fs.remove")};
+    return changes.contains(type);
+}
+
+// The feature of a daemon that refuses a late `type` when told when it left; else empty.
+QString sentClockFeature(const QString& type) {
+    return type.startsWith(QStringLiteral("git.")) ? QStringLiteral("git.sent_clock/1")
+           : changesFiles(type)                    ? QStringLiteral("fs.sent_clock/1")
+                                                   : QString();
+}
+
 QString notConnectedReason() { return QStringLiteral("FaifoEngine is not connected."); }
 
 QString gitNotAnsweredReason() {
@@ -178,6 +198,7 @@ DaemonClient::DaemonClient(CredentialSource credential, QObject* parent)
 }
 
 void DaemonClient::initialiseTimers() {
+    clockNow_ = sleepClockNow;
     reconnectTimer_.setSingleShot(true);
     connect(&reconnectTimer_, &QTimer::timeout, this, &DaemonClient::connectToDaemon);
     stableTimer_.setSingleShot(true);
@@ -203,6 +224,9 @@ void DaemonClient::adoptConnection(QLocalSocket* socket) {
 
 void DaemonClient::attachSocket(QLocalSocket* socket) {
     socket_ = socket;
+    // Another daemon may answer now, with a clock of its own.
+    daemonClock_ = {};
+    askingClock_ = false;
     // Keep transport backpressure active even while application dispatch is paused.
     socket->setReadBufferSize(maximumFrameBytes + 4);
     connect(socket, &QLocalSocket::readyRead, this, &DaemonClient::readFrames);
@@ -364,10 +388,11 @@ void DaemonClient::call(const QString& type, const QJsonObject& payload, const Q
             : fileOperation                                   ? fileRequestTimeoutMs
             : updateRequest                                   ? updateRequestTimeoutMs_
                                                               : transcriptRequestTimeoutMs;
-        if (git)
+        // The machine is told how long this client listens for these, so that has to be exact.
+        const bool told = git || changesFiles(type);
+        if (told)
             call.deadline.setRemainingTime(timeoutMs);
-        // The machine is told how long this client listens for Git, so that has to be exact.
-        QTimer::singleShot(timeoutMs, git ? Qt::PreciseTimer : Qt::CoarseTimer, this,
+        QTimer::singleShot(timeoutMs, told ? Qt::PreciseTimer : Qt::CoarseTimer, this,
                            [this, sequence] { expireTranscriptCall(sequence); });
     }
     enqueue(std::move(call));
@@ -438,12 +463,26 @@ void DaemonClient::enqueue(QueuedCall call) {
 void DaemonClient::sendQueued() {
     for (qsizetype next = 0;
          ready_ && pending_.size() < maximumCallsInFlight && next < queued_.size();) {
+        const QueuedCall& call = queued_.at(next);
         // Its timer is due and reports the failure. Sent now, the command could still run.
-        if (queued_.at(next).deadline.hasExpired())
+        if (call.deadline.hasExpired() || waitsForClock(call.type))
             ++next;
         else
             sendCall(queued_.takeAt(next));
     }
+}
+
+bool DaemonClient::waitsForClock(const QString& type) {
+    const QString feature = sentClockFeature(type);
+    if (feature.isEmpty() || !hasFeature(feature))
+        return false;
+    if (!askingClock_ && daemonClock_.refreshDue(clockNow_())) {
+        askingClock_ = true;
+        QueuedCall request;
+        request.type = clockRequest;
+        sendCall(std::move(request));
+    }
+    return askingClock_;
 }
 
 QString DaemonClient::defaultSocketPath() { return DaemonPaths::socket(); }
@@ -630,6 +669,11 @@ void DaemonClient::sendCall(QueuedCall call) {
     QJsonObject payload = call.payload;
     if (!call.deadline.isForever())
         payload.insert(QStringLiteral("timeout_ms"), call.deadline.remainingTime());
+    call.sentAt = clockNow_();
+    if (const QString feature = sentClockFeature(call.type);
+        !feature.isEmpty() && hasFeature(feature))
+        if (const auto theirs = daemonClock_.at(call.sentAt))
+            payload.insert(QStringLiteral("sent_clock_ms"), qint64(theirs->count()));
     QJsonObject envelope{
         {QStringLiteral("protocol_version"), protocolVersion},
         {QStringLiteral("message_id"), messageId},
@@ -724,6 +768,15 @@ void DaemonClient::consumeFrame(const QByteArray& frame) {
     const bool terminal = pendingTerminal_.contains(correlationId);
     const QueuedCall call =
         terminal ? pendingTerminal_.take(correlationId) : pending_.take(correlationId);
+    // Not for a call this client gave up on: when it was sent is no longer known.
+    if (const QJsonValue theirs = envelope.value(QStringLiteral("clock_ms"));
+        theirs.isDouble() && !call.type.isEmpty())
+        daemonClock_.answered(call.sentAt, clockNow_(),
+                              std::chrono::milliseconds(theirs.toInteger()));
+    if (call.type == clockRequest) {
+        askingClock_ = false;
+        daemonClock_.refreshed(clockNow_());
+    }
     if (!terminal)
         sendQueued();
     if (!call.callback) {

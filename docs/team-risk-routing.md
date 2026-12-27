@@ -82,8 +82,9 @@ order. At global capacity a new team with no existing slot receives
 `verification_busy`; it cannot evict another team's evidence. Duplicate IDs are
 refused without overwriting or renewing a live receipt.
 
-Lookup binds a host-computed semantic revision: the task document except note
-history and its transport revision, relevant decision/dependency state, settings
+Lookup binds a host-computed semantic revision: the task document except note,
+workplaces and pull request notice history and its transport revision (a pull
+request, offer or state change is bound through its own field), relevant decision/dependency state, settings
 and membership fences, policy/permissions, full commit, base, worktree, branch,
 repository and integration target. Reporting the proven head in a round-zero
 task is equivalent to its previously empty head field; a different reported head

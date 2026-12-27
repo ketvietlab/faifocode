@@ -164,6 +164,8 @@ class ProviderVersionProbeTest final : public QObject {
         QCOMPARE(result->status, SupportStatus::Missing);
         QCOMPARE(result->executable, path);
         QVERIFY(result->blocksLaunch());
+        QCOMPARE(result->toJson().value(QStringLiteral("start_failure")).toString(),
+                 knownBroken ? QStringLiteral("broken_file") : QStringLiteral("launch"));
         QVERIFY2(result->message.startsWith(QStringLiteral("Codex fixture could not be started: ")),
                  qPrintable(result->message));
         // Only a file known to be broken is told to be installed again outright: another
@@ -189,6 +191,8 @@ class ProviderVersionProbeTest final : public QObject {
         QCOMPARE(result->status, SupportStatus::Missing);
         QCOMPARE(result->executable, path);
         QCOMPARE(result->message, reason);
+        QCOMPARE(result->toJson().value(QStringLiteral("start_failure")).toString(),
+                 QStringLiteral("launch"));
         QVERIFY(result->blocksLaunch());
         QVERIFY(!probe.cached(path));
     }

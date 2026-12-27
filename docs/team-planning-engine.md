@@ -40,6 +40,103 @@ The shared Markdown plan of earlier engines is read-only. `team.plan.get` and
 gets planning by pull request, without a document. When the team has
 no repository, the document request creates the team without planning.
 
+## Spec-driven PR Planning
+
+The PR Planning contract accepts optional `planning_workflow` values `standard`
+and `spec_driven`. The authenticated owner can select a workflow on
+`team.create` with `planning: true` and `planning_mode: "pull_request"`,
+or when `team.update` opens a new PR Planning round. Omitting the choice
+opens Standard and retains `planning_workflow_preference`. An explicit
+choice updates the preference. The round's workflow is fixed until it ends.
+Standard does no SDD filesystem work. Desktop requires both
+`teams.planning_pr/1` and `teams.planning_sdd/1` for its workflow picker
+and progress panel. The daemon advertises the latter only after the complete
+rollout. **New planning** starts with the team's saved choice. Cancel leaves
+that choice intact. The Planning section shows the workflow of the displayed
+round.
+
+On the registered Planning branch, the authenticated leader declares one
+`change_id` with `team_planning_sdd_declare`. Declaration and
+`team_planning_sdd_check` require the round `number`, the
+`expected_revision` from `plan_sdd`, and the exact `head_commit`. Checks
+read committed files at that head and return artifact presence, validity,
+dependency blocking and path diagnostics. Check again after committing
+changes. `team_planning_sdd_status` reads the current record by number and
+revision. These tools do not create tasks. The local owner can read an older
+record with `team.planning.sdd.get` by `team_id` and `number`. The reply
+contains `sdd.number`, `sdd.revision`, and `sdd.head` for the requested
+round. Optional `expected_revision` fences the read and returns
+`stale_revision` on a mismatch. A completed check stores bounded
+`sdd.validation` in the round journal, with document status and diagnostics
+at relative paths and one-based lines (zero for file-level diagnostics).
+Detailed validation stays out of `team.get` and the team directory summary.
+An older journal can have a round without saved validation.
+
+The optional `sdd.archive` record has `state` (`pending`, `in_progress`,
+`conflict`, or `archived`), and can include `task_id`, `pull_request`,
+`merge_commit`, and a relative `path`. The top-level `sdd.revision` and
+`sdd.merge_commit` still identify the Planning approval. Desktop displays
+archive completion only when both states are `archived` and the archive
+record carries the verified evidence. The daemon records both states
+atomically after verifying the archive PR and its resulting tree.
+
+The local owner sends `team.planning.sdd.archive.create` with `team_id`,
+`number`, `expected_revision`, and the approved `merge_commit`. Replaying
+the request returns the same `task_id`. Creation waits for verified merges
+and current exact-head acceptance on every deliverable in the verified
+handoff manifest. If a handoff was interrupted, replay it to finish the task
+links before requesting the archive. Start the resulting task
+through the Team board, then invoke `team.planning.sdd.archive.prepare` with
+`team_id` and `task_id` while its checkout is idle. The reply includes the
+pinned `base_commit` and relative archive `path`. Commit the generated
+changes and submit the separate PR through the normal Team review policy.
+
+A conflicting base requires an update onto integration and review of the new
+head. Retry interrupted writes at the pinned base. If the daemon reports
+unexpected worktree contents, preserve them and reconcile before retrying.
+Archive verification compares the committed spec and archived artifacts on
+the PR and the host's exact merge commit. Only that merge can set the state
+to `archived`.
+
+The owner approves by merging the Planning PR. The monitor verifies the
+pinned repository, non-fork source, PR URL, branch, destination, and
+checked head. It reads the host's exact merge commit and checks that artifact
+and baseline object IDs and modes match the checked head, including null
+entries for absent baseline specs. An unavailable object or a changed
+snapshot leaves Planning open. A retry addresses the same revision while
+that host fact still applies. The verified merge and its source record commit
+in the same journal transaction. Older round records survive workflow changes.
+An approved change is reserved until archive. A PR closed without merge
+leaves the round open. Ending manually or using `planning_cancel: true`
+with `planning: false` closes the round without recording approval and
+releases the change reservation. Cancellation records a separate update and
+leaves the draft without a leader handoff.
+
+### Implementation handoff
+
+The Planning leader runs `team_planning_sdd_handoff` with the current round
+`number`, `expected_revision`, and verified `merge_commit`. A trusted local
+owner can send the same fields and `team_id` to
+`team.planning.sdd.handoff`. The owner must take this action when the team's
+`leader_writes_requirements` setting is off. The daemon authenticates the
+caller and rechecks the current round, origin, blob identities and developer
+lanes before it creates or assigns work. The SDD capability remains
+unadvertised during staged implementation.
+
+The validator produces a stable dependency order and enforces the Team
+limits of 12 steps and 20 criteria per task. The journal stores each task and
+its source links in one transaction, under the team's approved repository,
+change and merge commit. Replay uses the recorded deliverable links and the
+existing assignment outbox. A conflict with the saved mapping requires owner
+reconciliation. Once corrected, retry the same handoff. Incomplete or
+cancelled plans are ineligible.
+
+Both developer and reviewer briefings include the exact merge commit,
+checklist path, dependencies and bounded scenario excerpts with Git commands
+for the full files. The journal keeps the same source links across reset,
+provider changes and daemon restarts. Repository text supplies context only.
+Implementation tasks leave the checklist for the closure task.
+
 ## Shared Markdown plan (read-only)
 
 Earlier engines kept one Markdown plan per team in the private team journal,

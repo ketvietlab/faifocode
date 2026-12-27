@@ -132,6 +132,8 @@ QString stillNote(const QString& phase) {
         return tr("Still not signed in.");
     if (phase == QStringLiteral("install"))
         return tr("Still not found.");
+    if (phase == QStringLiteral("unstartable"))
+        return tr("It still can't be started.");
     return {};
 }
 
@@ -209,6 +211,14 @@ QVariantMap dressed(QVariantMap value) {
                   "until it is repaired.");
         badge = tr("Repair needed");
         tone = QStringLiteral("danger");
+    } else if (phase == QStringLiteral("unstartable")) {
+        // FaifoEngine's own words: what is wrong with the file it found.
+        title = tr("%1 can't be started").arg(name);
+        body = value.value(QStringLiteral("reason")).toString();
+        badge = tr("Can't start");
+        tone = QStringLiteral("danger");
+        if (value.value(QStringLiteral("reinstall")).toBool())
+            stage = 0;
     } else if (phase == QStringLiteral("node")) {
         title = tr("Install Node.js first");
         const QString minimum = value.value(QStringLiteral("nodeMinimum")).toString();
@@ -286,14 +296,26 @@ QVariantMap card(const QJsonObject& entry, const QString& remoteHost) {
     const QString install = command("install_command");
     QString phase;
     QString shown = install;
+    // The CLI file is there and cannot be started (ADR 0110). Claude's pair says that with its
+    // own states. A FaifoEngine that does not say which failure it is gets Check again first.
+    const bool unstartable = !isClaude(*agent) && state == QStringLiteral("missing") &&
+                             !entry.value(QStringLiteral("executable")).toString().isEmpty() &&
+                             !entry.value(QStringLiteral("message")).toString().isEmpty();
     // A pair state that needs npm to be put right.
     const bool broken = state == QStringLiteral("missing") ||
                         state == QStringLiteral("incomplete") ||
                         state == QStringLiteral("mismatch") || state == QStringLiteral("outdated");
-    if (state == QStringLiteral("node_missing") ||
-        (state == QStringLiteral("missing") &&
-         readiness.value(QStringLiteral("node_missing")).toBool()) ||
-        (broken && isClaude(*agent) && !pair.value(QStringLiteral("npm_found")).toBool(true))) {
+    if (unstartable) {
+        // What is wrong with the file comes before a missing npm, which only leaves nothing
+        // to type.
+        phase = QStringLiteral("unstartable");
+        if (readiness.value(QStringLiteral("node_missing")).toBool())
+            shown.clear();
+    } else if (state == QStringLiteral("node_missing") ||
+               (state == QStringLiteral("missing") &&
+                readiness.value(QStringLiteral("node_missing")).toBool()) ||
+               (broken && isClaude(*agent) &&
+                !pair.value(QStringLiteral("npm_found")).toBool(true))) {
         phase = QStringLiteral("node");
     } else if (state == QStringLiteral("missing")) {
         phase = QStringLiteral("install");
@@ -317,12 +339,19 @@ QVariantMap card(const QJsonObject& entry, const QString& remoteHost) {
         return {};
     }
     // Without a command there is nothing to type: the setup guide explains instead.
-    if (shown.isEmpty() && phase != QStringLiteral("node") && phase != QStringLiteral("newer"))
+    if (shown.isEmpty() && phase != QStringLiteral("node") && phase != QStringLiteral("newer") &&
+        phase != QStringLiteral("unstartable"))
         return {};
     QVariantMap value = facts(*agent, entry, remote);
     value.insert(QStringLiteral("phase"), phase);
     value.insert(QStringLiteral("command"), shown);
     value.insert(QStringLiteral("installCommand"), install);
+    if (unstartable) {
+        value.insert(QStringLiteral("reason"), entry.value(QStringLiteral("message")).toString());
+        value.insert(QStringLiteral("reinstall"),
+                     entry.value(QStringLiteral("start_failure")).toString() ==
+                         QStringLiteral("broken_file"));
+    }
     return dressed(value);
 }
 
@@ -332,13 +361,17 @@ QVariantMap afterTyping(const QVariantMap& base, const QVariantMap& typed) {
     const int checks = typed.value(QStringLiteral("checks")).toInt();
     const bool installing = from == QStringLiteral("install") ||
                             from == QStringLiteral("outdated") ||
-                            from == QStringLiteral("damaged") || from == QStringLiteral("newer");
+                            from == QStringLiteral("damaged") || from == QStringLiteral("newer") ||
+                            from == QStringLiteral("unstartable");
     const QString command = typed.value(QStringLiteral("command")).toString();
     // Nothing was typed, or nothing can be: the card stays and says what was found.
     if (command.isEmpty() || phase == QStringLiteral("node")) {
         QVariantMap value = base;
         const QString note = stillNote(phase);
-        if (checks > 0 && !note.isEmpty() && !base.value(QStringLiteral("unconfirmed")).toBool())
+        // "Still" is about the card that was checked: after Node.js arrives, the install it
+        // unblocks has not been checked yet.
+        if (checks > 0 && (from.isEmpty() || from == phase) && !note.isEmpty() &&
+            !base.value(QStringLiteral("unconfirmed")).toBool())
             value.insert(QStringLiteral("note"), note);
         return value;
     }

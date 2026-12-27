@@ -84,7 +84,8 @@ bool OwnerFileParts::handles(const QString& type) {
 }
 
 QJsonObject OwnerFileParts::handle(const OwnerWorkspaceFiles& files, const QString& type,
-                                   const QJsonObject& payload, const QString& clientId) {
+                                   const QJsonObject& payload, const QString& clientId,
+                                   const bool tooLate) {
     expire();
     QJsonObject failure;
     // Checked for every part: a checkout can be removed while an upload is under way.
@@ -94,12 +95,17 @@ QJsonObject OwnerFileParts::handle(const OwnerWorkspaceFiles& files, const QStri
     if (type == "fs.read_part")
         return read(files, path, payload);
     if (type == "fs.write_begin")
-        return begin(path, files.resolvedInside(path), payload, clientId);
+        return tooLate ? OwnerWorkspaceFiles::tooLateAnswer()
+                       : begin(path, files.resolvedInside(path), payload, clientId);
 
     const QString id = payload.value("upload_id").toString();
     const auto upload = uploads_.find(id);
     if (upload == uploads_.end() || upload->clientId != clientId || upload->path != path)
         return failed("upload_expired", "The save was interrupted. Save the file again.");
+    if (tooLate) {
+        uploads_.erase(upload);
+        return OwnerWorkspaceFiles::tooLateAnswer();
+    }
     if (type == "fs.write_part")
         return append(id, payload);
     if (type == "fs.write_abort") {

@@ -1,12 +1,19 @@
 // ADR 0114: the teams/1 protocol and the member scaffold, against a SessionHost with the
 // scripted fake providers. No real provider is started and no turn runs.
 #include "AgentTestFixture.h"
+#include "agents/AgentMcpServer.h"
+#include "runtime/TeamGit.h"
+#include "runtime/TeamSddSnapshot.h"
 #include "teams/Team.h"
+#include "teams/TeamCompletionPolicy.h"
 
 #include <QCoreApplication>
 #include <QDateTime>
 #include <QDir>
+#include <QFile>
+#include <QJsonDocument>
 #include <QProcess>
+#include <QScopeGuard>
 #include <QSet>
 #include <QSignalSpy>
 #include <QStandardPaths>
@@ -340,6 +347,576 @@ class TeamProtocolTest final : public QObject {
         QCOMPARE(reopened.value("plan_pull_request").toObject().value("number").toInteger(), 2);
         QVERIFY(!reopened.contains("plan_markdown"));
     }
+
+    void specDrivenWorkflowIsExplicitAndUsesTheLeaderCheckout() {
+        Fixture fixture;
+        QVERIFY(fixture.open());
+        const auto repository = fixture.directory.filePath("repo");
+        QVERIFY(QDir().mkpath(repository));
+        const auto git = [&](QStringList args, const QString& checkout = {}) {
+            QProcess process;
+            process.setWorkingDirectory(checkout.isEmpty() ? repository : checkout);
+            process.start("git", QStringList{"-c", "user.name=Fixture", "-c",
+                                             "user.email=test@example.invalid", "-c",
+                                             "commit.gpgsign=false"} +
+                                     args);
+            if (!process.waitForFinished() || process.exitCode() != 0) {
+                QTest::qFail(process.readAllStandardError().constData(), __FILE__, __LINE__);
+                return QString{};
+            }
+            return QString::fromLatin1(process.readAllStandardOutput().trimmed());
+        };
+        git({"init", "-b", "integration"});
+        QVERIFY(QDir().mkpath(repository + "/openspec"));
+        git({"commit", "--allow-empty", "-m", "Base"});
+        const auto head = git({"rev-parse", "HEAD"});
+        QJsonObject args{{"repository", repository},
+                         {"name", "Spec Workflow"},
+                         {"goal", "Add a filter"},
+                         {"integration_branch", "integration"},
+                         {"plan", plan()},
+                         {"planning", true},
+                         {"planning_mode", "document"},
+                         {"planning_workflow", "spec_driven"}};
+        QCOMPARE(command(fixture, "team.create", args).value("error_code"),
+                 QJsonValue("invalid_payload"));
+        args.insert("planning_mode", "pull_request");
+        const auto created = command(fixture, "team.create", args);
+        QVERIFY2(created.value("ok").toBool(), qPrintable(text(created)));
+        const auto team = created.value("team").toObject();
+        const auto id = team.value("id");
+        QCOMPARE(team.value("planning_workflow"), QJsonValue("spec_driven"));
+        QVERIFY(protocol::features(1).contains("teams.planning_sdd/1"));
+        QString leader;
+        QString developer;
+        for (const auto& item : team.value("members").toArray()) {
+            const auto member = item.toObject();
+            if (member.value("role") == "leader")
+                leader = member.value("session_id").toString();
+            if (member.value("role") == "developer")
+                developer = member.value("session_id").toString();
+        }
+        const auto agent = [&](const QString& session, const QString& op,
+                               const QJsonObject& input) {
+            const auto reply = std::make_shared<QJsonObject>();
+            fixture.host->handleAgentCommandDeferred(
+                fixture.host->agentToken(session), op, input,
+                [reply](const auto& value) { *reply = value; });
+            (void)QTest::qWaitFor([reply] { return !reply->isEmpty(); });
+            return *reply;
+        };
+        const auto declare = QStringLiteral("agents.team_planning_sdd_declare");
+        QJsonObject input{{"number", 1},
+                          {"expected_revision", 0},
+                          {"head_commit", head},
+                          {"change_id", "task-filter"}};
+        QCOMPARE(agent(developer, declare, input).value("error_code"), QJsonValue("forbidden"));
+        // Wait for the daemon's own linked checkout. A caller-supplied path is never accepted.
+        input.insert("worktree", fixture.directory.path());
+        QCOMPARE(agent(leader, declare, input).value("error_code"), QJsonValue("invalid_payload"));
+        input.remove("worktree");
+        QJsonObject declared;
+        const bool ready = QTest::qWaitFor(
+            [&] {
+                declared = agent(leader, declare, input);
+                return declared.value("ok").toBool();
+            },
+            10000);
+        QVERIFY2(ready, qPrintable(text(declared)));
+        QCOMPARE(declared.value("sdd").toObject().value("change_id"), QJsonValue("task-filter"));
+        const auto status = QStringLiteral("agents.team_planning_sdd_status");
+        const QJsonObject currentRound{{"number", 1}, {"expected_revision", 1}};
+        QCOMPARE(agent(developer, status, currentRound).value("error_code"),
+                 QJsonValue("forbidden"));
+        QCOMPARE(
+            agent(leader, status, {{"number", 1}, {"expected_revision", 0}}).value("error_code"),
+            QJsonValue("stale_revision"));
+        QCOMPARE(
+            agent(leader, status, {{"number", 2}, {"expected_revision", 1}}).value("error_code"),
+            QJsonValue("stale_revision"));
+        const auto recorded = agent(leader, status, currentRound);
+        QVERIFY(recorded.value("ok").toBool());
+        QCOMPARE(recorded.value("sdd"), declared.value("sdd"));
+        input.remove("change_id");
+        QCOMPARE(agent(leader, "agents.team_planning_sdd_check", input).value("error_code"),
+                 QJsonValue("stale_revision"));
+        input.insert("expected_revision", 1);
+        const auto checked = agent(leader, "agents.team_planning_sdd_check", input);
+        QVERIFY2(checked.value("ok").toBool(), qPrintable(text(checked)));
+        QCOMPARE(
+            checked.value("validation").toObject().value("proposal").toObject().value("presence"),
+            QJsonValue("missing"));
+        const auto read = [&](int revision) {
+            return command(fixture, "team.planning.sdd.get",
+                           {{"team_id", id}, {"number", 1}, {"expected_revision", revision}});
+        };
+        QCOMPARE(read(-1).value("error_code"), QJsonValue("invalid_payload"));
+        QCOMPARE(read(1).value("error_code"), QJsonValue("stale_revision"));
+        const auto proposal = read(2).value("sdd").toObject();
+        QCOMPARE(proposal.value("number"), QJsonValue(1));
+        QCOMPARE(proposal.value("revision"), QJsonValue(2));
+        QCOMPARE(proposal.value("head"), input.value("head_commit"));
+        QCOMPARE(proposal.value("validation").toObject().value("proposal"),
+                 checked.value("validation").toObject().value("proposal"));
+        const auto projected = command(fixture, "team.get", {{"team_id", id}})
+                                   .value("team")
+                                   .toObject()
+                                   .value("plan_sdd")
+                                   .toObject();
+        QVERIFY(!projected.isEmpty());
+        QVERIFY(!projected.contains("validation"));
+        const QJsonObject ownerRequest{{"team_id", id}, {"number", 1}};
+        QCOMPARE(agent(leader, "team.planning.sdd.get", ownerRequest).value("error_code"),
+                 QJsonValue("unsupported_operation"));
+        QCOMPARE(command(fixture, "team.planning.sdd.get", ownerRequest, "cloud-control-v2")
+                     .value("error_code"),
+                 QJsonValue("forbidden"));
+        const auto listed = command(fixture, "team.list", {}).value("teams").toArray();
+        QCOMPARE(listed.size(), 1);
+        QVERIFY(!listed.first().toObject().value("plan_sdd").toObject().contains("validation"));
+        const auto leaderStatus = agent(leader, status, {{"number", 1}, {"expected_revision", 2}});
+        QVERIFY(leaderStatus.value("ok").toBool());
+        QVERIFY(!leaderStatus.value("sdd").toObject().contains("validation"));
+
+        QString checkout;
+        const auto sessions = fixture.journal->readSessions();
+        QVERIFY(sessions);
+        for (const auto& session : *sessions)
+            if (session.id == leader)
+                checkout = session.worktreePath;
+        QVERIFY(!checkout.isEmpty());
+        QVERIFY(checkout != repository);
+        const QString proposalDir = "openspec/changes/task-filter";
+        QVERIFY(QDir(checkout).mkpath(proposalDir));
+        QFile draft(QDir(checkout).filePath(proposalDir + "/proposal.md"));
+        QVERIFY(draft.open(QIODevice::WriteOnly));
+        QVERIFY(draft.write("# Incomplete proposal\n") > 0);
+        draft.close();
+        git({"add", proposalDir + "/proposal.md"}, checkout);
+        git({"commit", "-m", "Draft proposal"}, checkout);
+        const auto nextHead = git({"rev-parse", "HEAD"}, checkout);
+        QVERIFY(!nextHead.isEmpty());
+        QVERIFY(nextHead != head);
+        input.insert("expected_revision", 2);
+        input.insert("head_commit", nextHead);
+        const auto rechecked = agent(leader, "agents.team_planning_sdd_check", input);
+        QVERIFY2(rechecked.value("ok").toBool(), qPrintable(text(rechecked)));
+        QCOMPARE(read(2).value("error_code"), QJsonValue("stale_revision"));
+        const auto revised = read(3).value("sdd").toObject();
+        QCOMPARE(revised.value("revision"), QJsonValue(3));
+        QCOMPARE(revised.value("head"), QJsonValue(nextHead));
+        const auto validation = revised.value("validation").toObject();
+        QCOMPARE(validation.value("proposal").toObject().value("presence"), QJsonValue("present"));
+        QVERIFY(revised.value("validation") != proposal.value("validation"));
+        QVERIFY(command(fixture, "team.update", {{"team_id", id}, {"planning", false}})
+                    .value("ok")
+                    .toBool());
+        QVERIFY(command(fixture, "team.update", {{"team_id", id}, {"planning", true}})
+                    .value("ok")
+                    .toBool());
+        fixture.restart();
+        const auto standard =
+            command(fixture, "team.get", {{"team_id", id}}).value("team").toObject();
+        QCOMPARE(standard.value("planning_workflow"), QJsonValue("standard"));
+        QCOMPARE(standard.value("planning_workflow_preference"), QJsonValue("spec_driven"));
+        QVERIFY(!standard.contains("plan_sdd"));
+        const auto previous =
+            command(fixture, "team.planning.sdd.get", {{"team_id", id}, {"number", 1}});
+        QCOMPARE(previous.value("sdd").toObject().value("state"), QJsonValue("ended_manually"));
+        QCOMPARE(previous.value("sdd").toObject().value("validation"), revised.value("validation"));
+        QCOMPARE(previous.value("sdd").toObject().value("head"), QJsonValue(nextHead));
+    }
+
+    void approvedSddHandoffSurvivesStaleIntegrationAndRejectsDrift_data() {
+        QTest::addColumn<bool>("archive");
+        QTest::newRow("handoff") << false;
+        QTest::newRow("archive") << true;
+    }
+
+    void approvedSddHandoffSurvivesStaleIntegrationAndRejectsDrift() {
+        using namespace faifocode::daemon;
+        QFETCH(bool, archive);
+        Fixture fixture;
+        QVERIFY(fixture.open());
+        const auto repo = fixture.directory.filePath("repo");
+        QVERIFY(QDir().mkpath(repo));
+        const auto git = [&](const QStringList& args) {
+            QProcess p;
+            p.setWorkingDirectory(repo);
+            p.start("git",
+                    QStringList{"-c", "user.name=Fixture", "-c", "user.email=test@example.invalid",
+                                "-c", "commit.gpgsign=false"} +
+                        args);
+            if (!p.waitForFinished() || p.exitStatus() != QProcess::NormalExit || p.exitCode()) {
+                QTest::qFail(p.readAllStandardError().constData(), __FILE__, __LINE__);
+                return QString{};
+            }
+            return QString::fromLatin1(p.readAllStandardOutput().trimmed());
+        };
+        git({"init", "-b", "integration"});
+        git({"commit", "--allow-empty", "-m", "Base"});
+        const auto base = git({"rev-parse", "HEAD"});
+        const auto origin = QStringLiteral("https://github.com/example/sdd-fixture.git");
+        git({"remote", "add", "origin", origin});
+        const auto ref = QStringLiteral("refs/remotes/origin/integration");
+        git({"update-ref", ref, base});
+
+        QFile contract(QFINDTESTDATA("../../tasks/team-sdd/artifacts.md"));
+        QVERIFY(contract.open(QIODevice::ReadOnly));
+        const auto markdown = contract.readAll().replace("\r\n", "\n");
+        const auto root = repo + "/openspec/changes/task-filter/";
+        QVERIFY(QDir().mkpath(root + "specs/task-filter"));
+        qsizetype cursor = 0;
+        for (const auto& path :
+             {"proposal.md", "design.md", "specs/task-filter/spec.md", "tasks.md"}) {
+            const auto opening = markdown.indexOf("```markdown\n", cursor);
+            QVERIFY(opening >= 0);
+            const auto start = opening + QByteArrayView("```markdown\n").size();
+            const auto end = markdown.indexOf("\n```", start);
+            QVERIFY(end > start);
+            auto contents = markdown.sliced(start, end - start + 1);
+            contents.replace("Developer 1", "Web").replace("Developer 2", "Api");
+            QFile file(root + path);
+            QVERIFY(file.open(QIODevice::WriteOnly));
+            QCOMPARE(file.write(contents), contents.size());
+            cursor = end + 4;
+        }
+        git({"add", "openspec"});
+        git({"commit", "-m", "Approved SDD snapshot"});
+        const auto merge = git({"rev-parse", "HEAD"});
+        const auto created = command(fixture, "team.create",
+                                     {{"repository", repo},
+                                      {"integration_branch", "integration"},
+                                      {"name", "SDD"},
+                                      {"goal", "Filter tasks"},
+                                      {"plan", plan()},
+                                      {"planning", true},
+                                      {"planning_mode", "pull_request"},
+                                      {"planning_workflow", "spec_driven"}});
+        QVERIFY2(created.value("ok").toBool(), qPrintable(text(created)));
+        const auto id = created.value("team").toObject().value("id");
+        QJsonObject input{
+            {"team_id", id}, {"number", 1}, {"expected_revision", 1}, {"merge_commit", merge}};
+        const auto archiveRequest = [&](const QString& message, const QJsonObject& payload) {
+            QJsonObject reply;
+            fixture.host->handleCommandDeferred(request(message, payload), "desktop-test",
+                                                [&](const auto& value) { reply = value; });
+            return reply;
+        };
+        QCOMPARE(archiveRequest("team.planning.sdd.archive.create", input).value("error_code"),
+                 QJsonValue("stale_revision"));
+        QCOMPARE(archiveRequest("team.planning.sdd.archive.prepare",
+                                {{"team_id", id}, {"task_id", "T-1"}})
+                     .value("error_code"),
+                 QJsonValue("sdd_archive_not_ready"));
+        const auto owner = [&](const QJsonObject& payload) {
+            const auto reply = std::make_shared<QJsonObject>();
+            fixture.host->handleCommandDeferred(request("team.planning.sdd.handoff", payload),
+                                                "desktop-test",
+                                                [reply](const auto& value) { *reply = value; });
+            return reply;
+        };
+        QCOMPARE(owner(input)->value("error_code"), QJsonValue("stale_revision"));
+
+        auto stored = teams::teamFromJson(fixture.journal->teamDocuments().first());
+        const auto inspection = team_git::readSddSnapshot(stored, merge, "task-filter");
+        QVERIFY2(inspection.valid, qPrintable(text(inspection.status)));
+        stored.planning = false;
+        stored.leaderWritesRequirements = false;
+        stored.planMergeCommit = merge;
+        stored.planSdd = {{"state", "approved"},
+                          {"number", 1},
+                          {"revision", 1},
+                          {"repository", stored.repository},
+                          {"repository_id", *team_git::completionOrigin(repo)},
+                          {"integration_branch", "integration"},
+                          {"change_id", "task-filter"},
+                          {"merge_commit", merge},
+                          {"artifacts", inspection.artifacts},
+                          {"baselines", inspection.baselines}};
+        QVERIFY(fixture.journal->saveTeam(stored.id, stored.revision, teams::toJson(stored),
+                                          stored.memberSessions()));
+        const auto leader = stored.memberWithRole(teams::role::leader)->sessionId;
+        const auto developer = stored.memberWithRole(teams::role::developer)->sessionId;
+        fixture.restart();
+        QCOMPARE(archiveRequest("team.planning.sdd.archive.create", input).value("error_code"),
+                 QJsonValue("sdd_archive_not_ready"));
+        const auto tools =
+            agent_mcp::handleMessage({{"jsonrpc", "2.0"}, {"id", 1}, {"method", "tools/list"}},
+                                     [&](const QString& operation, const QJsonObject& args) {
+                                         return fixture.agents(leader, operation, args);
+                                     });
+        QVERIFY(text(tools).contains("team_planning_sdd_handoff"));
+        QVERIFY(!text(tools).contains("team_planning_sdd_check"));
+        auto agentInput = input;
+        agentInput.remove("team_id");
+        const auto wait = [](const auto& reply) {
+            return QTest::qWaitFor([&] { return !reply->isEmpty(); }, 12000);
+        };
+        const auto agent = [&](const QString& id) {
+            const auto reply = std::make_shared<QJsonObject>();
+            fixture.host->handleAgentCommandDeferred(
+                fixture.host->agentToken(id), "agents.team_planning_sdd_handoff", agentInput,
+                [reply](const auto& value) { *reply = value; });
+            return reply;
+        };
+        for (const auto& id : {leader, developer}) {
+            const auto denied = agent(id);
+            QVERIFY(wait(denied));
+            QCOMPARE(denied->value("error_code"), QJsonValue("forbidden"));
+        }
+
+        git({"remote", "set-url", "origin", "https://github.com/example/other.git"});
+        const auto wrong = owner(input);
+        QVERIFY(wait(wrong));
+        QCOMPARE(wrong->value("error_code"), QJsonValue("wrong_repository"));
+        git({"remote", "set-url", "origin", origin});
+        for (const auto& path : {"tasks.md", "specs/task-filter/spec.md"}) {
+            QFile changed(root + path);
+            QVERIFY(changed.open(QIODevice::Append));
+            QVERIFY(changed.write("\nChanged on integration.\n") > 0);
+            changed.close();
+            git({"add", "openspec"});
+            git({"commit", "-m", "Drift"});
+            git({"update-ref", ref, "HEAD"});
+            const auto drift = owner(input);
+            QVERIFY(wait(drift));
+            QCOMPARE(drift->value("error_code"), QJsonValue("snapshot_changed"));
+            QVERIFY(drift->value("error_message").toString().contains(path));
+            git({"reset", "--hard", merge});
+        }
+        git({"update-ref", ref, base});
+        const auto pending = owner(input);
+        QCOMPARE(owner(input)->value("error_code"), QJsonValue("planning_conflict"));
+        QVERIFY(wait(pending));
+        QVERIFY2(pending->value("ok").toBool(), qPrintable(text(*pending)));
+        auto result = teams::teamFromJson(fixture.journal->teamDocuments().first());
+        QCOMPARE(result.tasks.size(), 2);
+        QCOMPARE(result.task("T-2")->dependsOn, QStringList{"T-1"});
+        QCOMPARE(result.task("T-1")->baseCommit, merge);
+
+        QVERIFY(
+            command(fixture, "team.update", {{"team_id", id}, {"leader_writes_requirements", true}})
+                .value("ok")
+                .toBool());
+        const auto replay = agent(leader);
+        QVERIFY(wait(replay));
+        QVERIFY2(replay->value("ok").toBool(), qPrintable(text(*replay)));
+        QCOMPARE(teams::teamFromJson(fixture.journal->teamDocuments().first()).tasks.size(), 2);
+        if (archive) {
+            archiveThroughHost(fixture, repo, id, input, git);
+            return;
+        }
+
+        QTRY_VERIFY_WITH_TIMEOUT(fixture.count(developer, "turn.completed") > 0, 12000);
+        const auto start = fixture.agents(developer, "agents.team_task_update",
+                                          {{"task_id", "T-1"}, {"state", "in_progress"}});
+        QVERIFY2(start.value("ok").toBool(), qPrintable(text(start)));
+        const auto switched =
+            command(fixture, "team.provider.set",
+                    {{"team_id", id}, {"provider", "claude"}, {"members", QJsonArray{developer}}});
+        QVERIFY2(switched.value("ok").toBool(), qPrintable(text(switched)));
+        const auto wake = fixture.agents(
+            leader, "agents.send",
+            {{"to", fixture.number(developer)}, {"text", "Continue the approved task."}});
+        QVERIFY2(wake.value("ok").toBool(), qPrintable(text(wake)));
+        QTRY_VERIFY_WITH_TIMEOUT(logText(fixture.claudeLog).contains("[FaifoCode team briefing]") &&
+                                     logText(fixture.claudeLog).contains(merge.toUtf8()),
+                                 12000);
+    }
+
+  private:
+    void archiveThroughHost(Fixture& fixture, const QString& repo, const QJsonValue& id,
+                            const QJsonObject& input,
+                            const std::function<QString(const QStringList&)>& git) {
+        using namespace faifocode::daemon;
+        const auto current = [&] {
+            return teams::teamFromJson(fixture.journal->teamDocuments().first());
+        };
+        const auto save = [&](const teams::Team& team) {
+            QVERIFY(fixture.journal->saveTeam(team.id, team.revision, teams::toJson(team),
+                                              team.memberSessions()));
+            fixture.restart();
+        };
+        const auto requestArchive = [&](const QString& operation, const QJsonObject& payload) {
+            const auto reply = std::make_shared<QJsonObject>();
+            fixture.host->handleCommandDeferred(request(operation, payload), "desktop-test",
+                                                [reply](const auto& answer) { *reply = answer; });
+            return reply;
+        };
+        const auto integration = QStringLiteral("refs/remotes/origin/integration");
+        const auto identity = *team_git::completionOrigin(repo);
+        auto delivered = current();
+        for (int index = 1; index <= 2; ++index) {
+            git({"commit", "--allow-empty", "-m", QStringLiteral("Deliver %1").arg(index)});
+            auto* task = delivered.task(QStringLiteral("T-%1").arg(index));
+            task->state = index == 1 ? teams::state::done : teams::state::ready;
+            task->branch = QStringLiteral("fixture-delivery-%1").arg(index);
+            task->headCommit = git({"rev-parse", "HEAD"});
+            task->pullRequest =
+                QStringLiteral("https://github.com/example/sdd-fixture/pull/%1").arg(index);
+            for (auto& criterion : task->criteria)
+                criterion.met = true;
+            QVERIFY(
+                teams::completion::seal(delivered, *task, "owner_acceptance", "user", identity));
+            task->history.append({.actor = "daemon",
+                                  .kind = "merged",
+                                  .data = {{"merge_commit", task->headCommit},
+                                           {"accepted_head", task->headCommit},
+                                           {"accepted_branch", task->branch},
+                                           {"acceptance_source", "owner_acceptance"},
+                                           {"repository_id", identity},
+                                           {"integration_branch", "integration"},
+                                           {"pull_request", task->pullRequest}}});
+        }
+        const auto base = git({"rev-parse", "HEAD"});
+        git({"update-ref", integration, base});
+        const auto bin = fixture.directory.filePath("archive-bin");
+        QVERIFY(QDir().mkpath(bin));
+        const auto file = fixture.directory.filePath("archive-pr.json");
+        const auto oldPath = qgetenv("PATH");
+        const auto reset = qScopeGuard([&] {
+            qputenv("PATH", oldPath);
+            qunsetenv("SDD_FIXTURE_GIT");
+            qunsetenv("SDD_FIXTURE_PR");
+        });
+        const auto script = [&](const QString& name, const QByteArray& contents) {
+            QFile program(bin + u'/' + name);
+            QVERIFY(program.open(QIODevice::WriteOnly));
+            QCOMPARE(program.write(contents), contents.size());
+            program.close();
+            QVERIFY(program.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner |
+                                           QFileDevice::ExeOwner));
+        };
+        const auto realGit = QStandardPaths::findExecutable("git");
+        QVERIFY(!realGit.isEmpty());
+        script("git", "#!/bin/sh\nif [ \"$1\" = fetch ]; then\n"
+                      "  for ref do :; done\n"
+                      "  exec \"$SDD_FIXTURE_GIT\" fetch --quiet --no-write-fetch-head . \"$ref\"\n"
+                      "fi\nexec \"$SDD_FIXTURE_GIT\" \"$@\"\n");
+        script("gh", "#!/bin/sh\nif [ \"$1 $2\" = 'pr view' ]; then exec /bin/cat "
+                     "\"$SDD_FIXTURE_PR\"; fi\nexit 1\n");
+        qputenv("SDD_FIXTURE_GIT", realGit.toUtf8());
+        qputenv("SDD_FIXTURE_PR", file.toUtf8());
+        qputenv("PATH", bin.toUtf8() + ':' + oldPath);
+        save(delivered);
+        QCOMPARE(requestArchive("team.planning.sdd.archive.create", input)->value("error_code"),
+                 QJsonValue("sdd_archive_not_ready"));
+        delivered = current();
+        delivered.task("T-2")->state = teams::state::done;
+        save(delivered);
+        const auto created = requestArchive("team.planning.sdd.archive.create", input);
+        QVERIFY2(created->value("ok").toBool(), qPrintable(text(*created)));
+        const auto taskId = created->value("task_id").toString();
+        QCOMPARE(taskId, "T-3");
+        auto active = current();
+        auto* closure = active.task(taskId);
+        closure->state = teams::state::inProgress;
+        closure->worktree = repo;
+        closure->branch = "docs/archive-fixture";
+        save(active);
+        const QJsonObject prepare{{"team_id", id}, {"task_id", taskId}};
+        const auto wrongCheckout = requestArchive("team.planning.sdd.archive.prepare", prepare);
+        QTRY_VERIFY_WITH_TIMEOUT(!wrongCheckout->isEmpty(), 12000);
+        QCOMPARE(wrongCheckout->value("error_code"), QJsonValue("wrong_checkout"));
+        QVERIFY(QFile::exists(repo + "/openspec/changes/task-filter/tasks.md"));
+
+        const auto leaderCheckout = fixture.directory.filePath("leader-checkout");
+        git({"worktree", "add", "-b", team_git::leaderBranch(active.id), leaderCheckout, base});
+        const auto closureBranch = closure->branch;
+        active = current();
+        active.task(taskId)->worktree = QFileInfo(leaderCheckout).canonicalFilePath();
+        save(active);
+        const auto wrongBranch = requestArchive("team.planning.sdd.archive.prepare", prepare);
+        QTRY_VERIFY_WITH_TIMEOUT(!wrongBranch->isEmpty(), 12000);
+        QCOMPARE(wrongBranch->value("error_code"), QJsonValue("wrong_checkout"));
+        QVERIFY(QFile::exists(leaderCheckout + "/openspec/changes/task-filter/tasks.md"));
+
+        const auto archivePath = fixture.directory.filePath("archive-checkout");
+        git({"worktree", "add", "-b", closureBranch, archivePath, base});
+        const auto checkout = QFileInfo(archivePath).canonicalFilePath();
+        active = current();
+        active.task(taskId)->worktree = checkout;
+        save(active);
+        const auto baseline = repo + "/openspec/specs/task-filter/spec.md";
+        QVERIFY(QDir().mkpath(QFileInfo(baseline).absolutePath()));
+        QFile drift(baseline);
+        QVERIFY(drift.open(QIODevice::WriteOnly));
+        QVERIFY(drift.write("An unexpected baseline") > 0);
+        drift.close();
+        git({"add", "openspec"});
+        git({"commit", "-m", "Unexpected spec baseline"});
+        const auto wrongBaseline = requestArchive("team.planning.sdd.archive.prepare", prepare);
+        QTRY_VERIFY_WITH_TIMEOUT(!wrongBaseline->isEmpty(), 12000);
+        QCOMPARE(wrongBaseline->value("error_code"), QJsonValue("snapshot_changed"));
+        git({"update-ref", integration, base});
+        git({"reset", "--hard", base});
+        QCOMPARE(git({"rev-parse", "refs/heads/integration"}), base);
+        const auto restored = team_git::readSddSnapshot(current(), base, "task-filter");
+        QVERIFY2(restored.valid, qPrintable(text(restored.status)));
+        QCOMPARE(restored.artifacts, current().planSdd.value("artifacts").toObject());
+        QCOMPARE(restored.baselines, current().planSdd.value("baselines").toObject());
+        const auto prepared = requestArchive("team.planning.sdd.archive.prepare", prepare);
+        QTRY_VERIFY_WITH_TIMEOUT(!prepared->isEmpty(), 12000);
+        QVERIFY2(prepared->value("ok").toBool(), qPrintable(text(*prepared)));
+        const auto path = prepared->value("path").toString();
+        QFile checklist(checkout + u'/' + path + "/tasks.md");
+        QVERIFY(checklist.open(QIODevice::ReadOnly));
+        QCOMPARE(checklist.readAll().count("- [x] "), 3);
+        QVERIFY(QFile::exists(checkout + "/openspec/specs/task-filter/spec.md"));
+        QVERIFY(QFile::exists(repo + "/openspec/changes/task-filter/tasks.md"));
+        git({"-C", checkout, "add", "-A"});
+        git({"-C", checkout, "commit", "-m", "Archive task-filter"});
+        const auto head = git({"-C", checkout, "rev-parse", "HEAD"});
+        auto ready = current();
+        auto* reviewed = ready.task(taskId);
+        reviewed->state = teams::state::ready;
+        reviewed->headCommit = head;
+        reviewed->pullRequest = "https://github.com/example/sdd-fixture/pull/3";
+        reviewed->criteria[0].met = true;
+        QVERIFY(teams::completion::seal(ready, *reviewed, "owner_acceptance", "user", identity));
+        const auto answer = [&](const QString& state, const QString& commit = {}) {
+            QFile output(file);
+            QVERIFY(output.open(QIODevice::WriteOnly | QIODevice::Truncate));
+            const auto json =
+                QJsonDocument(QJsonObject{{"state", state},
+                                          {"headRefOid", head},
+                                          {"headRefName", reviewed->branch},
+                                          {"baseRefName", "integration"},
+                                          {"url", reviewed->pullRequest},
+                                          {"isCrossRepository", false},
+                                          {"mergeCommit", QJsonObject{{"oid", commit}}}});
+            QVERIFY(output.write(json.toJson(QJsonDocument::Compact)) > 0);
+        };
+        answer("OPEN");
+        save(ready);
+        const auto refresh = [&] {
+            (void)command(fixture, "team.get", {{"team_id", id}});
+            return current();
+        };
+        QTRY_VERIFY_WITH_TIMEOUT(refresh().task(taskId)->mergeOffered, 12000);
+        git({"commit", "--allow-empty", "-m", "Integration moved"});
+        // These are separate host observations. Restart resets the polling throttle and
+        // preserves the previous merge offer in the journal.
+        fixture.restart();
+        QTRY_VERIFY_WITH_TIMEOUT(!refresh().task(taskId)->mergeOffered, 12000);
+        QCOMPARE(current().planSdd.value("archive").toObject().value("state"),
+                 QJsonValue("conflict"));
+        git({"update-ref", integration, base});
+        git({"reset", "--hard", base});
+        git({"merge", "--no-ff", reviewed->branch, "-m", "Merge reviewed archive"});
+        const auto merged = git({"rev-parse", "HEAD"});
+        answer("MERGED", merged);
+        fixture.restart();
+        QTRY_COMPARE_WITH_TIMEOUT(refresh().planSdd.value("state"), QJsonValue("archived"), 12000);
+        QCOMPARE(current().planSdd.value("archive").toObject().value("merge_commit"),
+                 QJsonValue(merged));
+        fixture.restart();
+        QCOMPARE(current().tasks.size(), 3);
+        QCOMPARE(current().planSdd.value("state"), QJsonValue("archived"));
+    }
+
+  private slots:
 
     // A path that was no repository when it was first asked about is asked again (#473): its
     // teams are found once it is one.

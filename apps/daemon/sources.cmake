@@ -184,6 +184,8 @@ set(FAIFOCODE_DAEMON_CORE_SOURCES
     src/ipc/LocalIpcServer.h
     src/ipc/RequestArrivals.cpp
     src/ipc/RequestArrivals.h
+    src/ipc/SentClock.cpp
+    src/ipc/SentClock.h
     src/protocol/DaemonProtocol.cpp
     src/protocol/DaemonProtocol.h
     src/protocol/ScheduleProtocol.cpp
@@ -208,6 +210,9 @@ set(FAIFOCODE_DAEMON_CORE_SOURCES
     src/providers/AntigravityCatalog.cpp
     src/providers/AntigravityCatalog.h
     src/providers/ClaudeAdapter.cpp
+    src/providers/claude/ClaudePairFolder.cpp
+    src/providers/claude/ClaudePairGate.cpp
+    src/providers/claude/ClaudePairList.cpp
     src/providers/ClaudeAdapter.h
     src/providers/CopilotAdapter.cpp
     src/providers/CopilotAdapter.h
@@ -325,6 +330,13 @@ set(FAIFOCODE_DAEMON_CORE_SOURCES
     src/teams/TeamCoordinatorAttribution.cpp
     src/teams/TeamCoordinatorDecisions.cpp
     src/teams/TeamPlanDocument.cpp
+    src/teams/sdd/Artifacts.h
+    src/teams/sdd/ArtifactReader.h
+    src/teams/sdd/ArtifactLines.cpp
+    src/teams/sdd/Artifacts.cpp
+    src/teams/sdd/ArtifactValidation.cpp
+    src/teams/sdd/Checklist.cpp
+    src/teams/sdd/SpecDocuments.cpp
     src/teams/TeamCoordinatorDependencies.cpp
     src/teams/TeamCoordinatorFlow.cpp
     src/teams/TeamDigest.cpp
@@ -377,6 +389,11 @@ set(FAIFOCODE_DAEMON_CORE_SOURCES
     src/runtime/TeamGitLeaderCheckout.cpp
     src/runtime/WorktreeAddition.cpp
     src/runtime/TeamGitPlanning.cpp
+    src/runtime/TeamSddSnapshot.cpp
+    src/runtime/TeamSddSnapshot.h
+    src/runtime/SessionHostTeamSdd.cpp
+    src/teams/TeamCoordinatorSdd.cpp
+    src/teams/TeamCoordinatorSddArchive.cpp
     src/runtime/TeamPlanningPullRequest.cpp
     src/runtime/TeamGit.h
     src/runtime/SessionHostTaskPlaces.cpp

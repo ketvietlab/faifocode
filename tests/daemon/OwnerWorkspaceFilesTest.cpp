@@ -396,6 +396,62 @@ class OwnerWorkspaceFilesTest final : public QObject {
         QVERIFY(!begin(after, {}).isEmpty());
     }
 
+    void onlyALateChangeWhoseClientSaysHowLongItListensIsRefused() {
+        const auto late = [](const QString& type, const QJsonObject& payload, const int ageMs) {
+            return OwnerWorkspaceFiles::tooLate(
+                type, payload, std::chrono::steady_clock::now() - std::chrono::milliseconds(ageMs));
+        };
+        const QJsonObject listens{{"timeout_ms", 20'000}};
+        for (const auto* type : {"fs.write", "fs.write_begin", "fs.write_part", "fs.write_commit",
+                                 "fs.mkdir", "fs.rename", "fs.remove"}) {
+            QVERIFY(!late(type, listens, 0));
+            QVERIFY(!late(type, listens, 15'000));
+            QVERIFY(late(type, listens, 19'000)); // A second is left for the answer.
+            QVERIFY(late(type, {{"timeout_ms", 0}}, 0));
+            // An app from before fs.sent_clock/1.
+            QVERIFY(!late(type, {}, 3'600'000));
+        }
+        for (const auto* type : {"fs.list", "fs.stat", "fs.read", "fs.read_part", "fs.write_abort"})
+            QVERIFY(!late(type, listens, 3'600'000));
+    }
+
+    void aLateStepDropsOnlyItsOwnUpload() {
+        QTemporaryDir directory(QDir::tempPath() + "/kp-fs-XXXXXX");
+        const QString root = QFileInfo(directory.path()).canonicalFilePath() + "/repo";
+        QVERIFY(QDir().mkpath(root));
+        const OwnerWorkspaceFiles files({root});
+        OwnerFileParts parts;
+        const QString file = root + "/large.txt";
+        const QByteArray bytes("content");
+        const auto code = [](const QJsonObject& reply) {
+            return reply.value("error_code").toString();
+        };
+        const QJsonObject start{{"path", file}, {"size", bytes.size()}, {"sha256", sha256(bytes)}};
+        for (int index = 0; index < OwnerFileParts::maximumUploads; ++index)
+            QCOMPARE(code(parts.handle(files, "fs.write_begin", start, "admin", true)),
+                     QString("fs_expired"));
+        QCOMPARE(parts.uploads(), 0);
+
+        for (const QString type : {"fs.write_part", "fs.write_commit"}) {
+            const QString id =
+                parts.handle(files, "fs.write_begin", start, "admin").value("upload_id").toString();
+            const QJsonObject step{{"path", file},
+                                   {"upload_id", id},
+                                   {"offset", 0},
+                                   {"content_base64", QString::fromLatin1(bytes.toBase64())}};
+            QCOMPARE(code(parts.handle(files, type, step, "another", true)),
+                     QString("upload_expired"));
+            QJsonObject elsewhere = step;
+            elsewhere.insert("path", root + "/other.txt");
+            QCOMPARE(code(parts.handle(files, type, elsewhere, "admin", true)),
+                     QString("upload_expired"));
+            QCOMPARE(parts.uploads(), 1);
+            QCOMPARE(code(parts.handle(files, type, step, "admin", true)), QString("fs_expired"));
+            QCOMPARE(parts.uploads(), 0);
+        }
+        QVERIFY(QDir(root).isEmpty());
+    }
+
 #if !defined(Q_OS_WIN)
     // #637: opening a pipe waits for its other end, which would stop the whole daemon.
     void aPipeOrSocketInPlaceOfAFileNeverBlocks() {
@@ -414,7 +470,7 @@ class OwnerWorkspaceFilesTest final : public QObject {
         const auto call = [&](const QString& type, const QJsonObject& payload) {
             return host.handleCommand(request(type, payload), "admin");
         };
-        const auto registered = call("workspace.register", {{"path", root}});
+        const auto registered = call("workspace.register", {{ "path", root }});
         QVERIFY2(registered.value("ok").toBool(),
                  qPrintable(registered.value("error_message").toString()));
         const auto base64 = [](const QByteArray& bytes) {
@@ -423,14 +479,16 @@ class OwnerWorkspaceFilesTest final : public QObject {
         const QString upload = call("fs.write_begin", {{"path", file},
                                                        {"size", after.size()},
                                                        {"sha256", sha256(after)},
-                                                       {"expected_sha256", sha256(before)}})
+                                                       { "expected_sha256",
+                                                         sha256(before) }})
                                    .value("upload_id")
                                    .toString();
         QVERIFY(!upload.isEmpty());
         QVERIFY(call("fs.write_part", {{"path", file},
                                        {"upload_id", upload},
                                        {"offset", 0},
-                                       {"content_base64", base64(after)}})
+                                       { "content_base64",
+                                         base64(after) }})
                     .value("ok")
                     .toBool());
 
@@ -438,14 +496,15 @@ class OwnerWorkspaceFilesTest final : public QObject {
         QCOMPARE(::mkfifo(QFile::encodeName(file).constData(), 0600), 0);
         // A regression ends the run here, rather than leaving it waiting without end.
         ::alarm(20);
-        const auto committed = call("fs.write_commit", {{"path", file}, {"upload_id", upload}});
+        const auto committed = call("fs.write_commit", {{"path", file}, { "upload_id", upload }});
         QCOMPARE(committed.value("error_code").toString(), QString("not_a_file"));
         for (const char* type : {"fs.read", "fs.read_part"})
-            QVERIFY2(!call(type, {{"path", file}}).value("ok").toBool(), type);
-        QVERIFY(call("fs.stat", {{"path", file}}).value("sha256").toString().isEmpty());
+            QVERIFY2(!call(type, {{ "path", file }}).value("ok").toBool(), type);
+        QVERIFY(call("fs.stat", {{ "path", file }}).value("sha256").toString().isEmpty());
         const auto written = call("fs.write", {{"path", file},
                                                {"content_base64", base64(after)},
-                                               {"expected_sha256", sha256(before)}});
+                                               { "expected_sha256",
+                                                 sha256(before) }});
         QCOMPARE(written.value("error_code").toString(), QString("not_a_file"));
         // A socket is refused the same way.
         const QString socketPath = root + "/s";
@@ -458,8 +517,10 @@ class OwnerWorkspaceFilesTest final : public QObject {
         const auto closed = qScopeGuard([listener] { ::close(listener); });
         QCOMPARE(::bind(listener, reinterpret_cast<const sockaddr*>(&address), sizeof(address)), 0);
         for (const char* type : {"fs.read", "fs.read_part"})
-            QVERIFY2(!call(type, {{"path", socketPath}}).value("ok").toBool(), type);
-        QCOMPARE(call("fs.write", {{"path", socketPath}, {"content_base64", base64(after)}})
+            QVERIFY2(!call(type, {{ "path", socketPath }}).value("ok").toBool(), type);
+        QCOMPARE(call("fs.write", {{"path", socketPath},
+                                   { "content_base64",
+                                     base64(after) }})
                      .value("error_code")
                      .toString(),
                  QString("not_a_file"));
@@ -475,7 +536,7 @@ class OwnerWorkspaceFilesTest final : public QObject {
         // It still answers, and the pipe was left as it was.
         const QString other = root + "/other.txt";
         QVERIFY(writeFile(other, before));
-        QCOMPARE(call("fs.stat", {{"path", other}}).value("sha256").toString(), sha256(before));
+        QCOMPARE(call("fs.stat", {{ "path", other }}).value("sha256").toString(), sha256(before));
         QVERIFY(QFileInfo::exists(file) && !QFileInfo(file).isFile());
         QCOMPARE(QDir(root).entryList(QDir::Files | QDir::Hidden), QStringList{"other.txt"});
     }
@@ -997,6 +1058,8 @@ class OwnerWorkspaceFilesTest final : public QObject {
                  QString("outside_workspace"));
         QVERIFY(protocol::features(protocol::currentMinor).contains(QStringLiteral("fs/1")));
         QVERIFY(protocol::features(protocol::currentMinor).contains(QStringLiteral("fs.parts/1")));
+        QVERIFY(
+            protocol::features(protocol::currentMinor).contains(QStringLiteral("fs.sent_clock/1")));
     }
 };
 

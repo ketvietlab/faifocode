@@ -4,8 +4,13 @@
 // and sends the leader to split the work. A fake runtime and a fake remote; no network.
 #include "TeamFakeHost.h"
 #include "storage/LocalJournal.h"
+#include "teams/TeamCompletionPolicy.h"
+#include "teams/TeamContextReset.h"
+#include "teams/sdd/Artifacts.h"
 
 #include <QJsonObject>
+#include <QSqlDatabase>
+#include <QSqlQuery>
 #include <QStandardPaths>
 #include <QTemporaryDir>
 #include <QTest>
@@ -17,7 +22,7 @@ using namespace team_test;
 
 namespace {
 
-const QString planUrl = QStringLiteral("https://example.invalid/shop/pull/12");
+const QString planUrl = QStringLiteral("https://example.invalid/team/shop/pull/12");
 const QString mergeCommit = QStringLiteral("0123456789abcdef0123456789abcdef01234567");
 const QString planHead = QStringLiteral("89abcdef0123456789abcdef0123456789abcdef");
 
@@ -219,6 +224,420 @@ class TeamPlanningPullRequestTest final : public QObject {
         QVERIFY(team().planMergeCommit.isEmpty());
         QVERIFY(planNotes(true).join(' ').contains("not from a branch of this team's repository"));
     }
+
+    void specDrivenRequiresACheckedMergeAndReplaysAtomically_data() {
+        QTest::addColumn<bool>("archive");
+        QTest::newRow("handoff") << false;
+        QTest::newRow("archive") << true;
+    }
+
+    void specDrivenRequiresACheckedMergeAndReplaysAtomically() {
+        QFETCH(bool, archive);
+        const QJsonObject opening{{"planning", true}, {"planning_workflow", "spec_driven"}};
+        QVERIFY(!teams_->update(team_, opening, "lead").ok());
+        QVERIFY(teams_->update(team_, opening, "user").ok());
+        QVERIFY(!teams_->update(team_, opening, "user").ok());
+        const auto identity = completion::repositoryId(planUrl);
+        QVERIFY(!identity.isEmpty());
+        host_.movedOrigin = identity;
+        QVERIFY(
+            !teams_->recordSddCheck(team(), "dev1", "task-filter", identity, planHead, false, false)
+                 .ok());
+        const Team initial = team();
+        QVERIFY(
+            teams_->recordSddCheck(initial, "lead", "task-filter", identity, planHead, false, false)
+                .ok());
+        QCOMPARE(
+            teams_->recordSddCheck(initial, "lead", "task-filter", identity, planHead, false, false)
+                .error->code,
+            QStringLiteral("stale_revision"));
+        QVERIFY(
+            teams_->recordSddCheck(team(), "lead", "task-filter", identity, planHead, true, true)
+                .ok());
+        const auto branch = team().planBranch();
+        host_.branchPullRequests.insert(branch, planUrl);
+        teams_->checkPullRequests(team_);
+        QCOMPARE(team().planPullRequest, planUrl);
+        answerPlan("merged");
+        auto& answer = host_.pullRequests[planUrl];
+        answer.sddRound = team().planNumber;
+        answer.sddRevision = team().planSdd.value("revision").toInteger() - 1;
+        teams_->checkPullRequests(team_);
+        QVERIFY(!team().planSdd.contains("merge_problem"));
+        ++answer.sddRevision;
+        const PullRequestFact eligible = answer;
+        host_.unansweredOrigin = true;
+        teams_->checkPullRequests(team_);
+        QVERIFY(!team().planSdd.contains("merge_problem"));
+        QVERIFY(team().planning);
+        host_.unansweredOrigin = false;
+        const auto blocked = [&](const QString& reason, const bool forgetsPR) {
+            teams_->checkPullRequests(team_);
+            QCOMPARE(team().planSdd.value("merge_problem"), QJsonValue(reason));
+            QVERIFY(team().planning);
+            QVERIFY(team().planMergeCommit.isEmpty());
+            if (forgetsPR) {
+                QVERIFY(team().planPullRequest.isEmpty());
+                teams_->checkPullRequests(team_);
+                QCOMPARE(team().planPullRequest, planUrl);
+            }
+            answer = eligible;
+        };
+        answer.state = "closed";
+        blocked("closed", true);
+        answer.fromFork = true;
+        blocked("fork", true);
+        answer.baseBranch = "main";
+        blocked("wrong_branch", true);
+        answer.url = QStringLiteral("https://example.invalid/team/shop/pull/19");
+        blocked("wrong_pull_request", false);
+        answer.repositoryId = QString(64, u'e');
+        blocked("wrong_repository", false);
+        answer.draft = true;
+        blocked("draft", false);
+        answer.headCommit = mergeCommit;
+        teams_->checkPullRequests(team_);
+        QCOMPARE(team().planSdd.value("merge_problem"), QJsonValue("wrong_head"));
+        answer.headCommit = planHead;
+        answer.sddError = "missing_commit";
+        teams_->checkPullRequests(team_);
+        QCOMPARE(team().planSdd.value("merge_problem"), QJsonValue("missing_commit"));
+        answer.sddError.clear();
+        const QJsonObject artifacts{{"openspec/changes/task-filter/proposal.md",
+                                     QJsonObject{{"oid", planHead}, {"mode", "100644"}}}};
+        const QJsonObject baselines{{"openspec/specs/task-filter/spec.md", QJsonValue::Null}};
+        answer.sddMerge = {{"repository_id", identity},
+                           {"change_id", "task-filter"},
+                           {"pull_request", planUrl},
+                           {"head", planHead},
+                           {"merge_commit", mergeCommit},
+                           {"branch", branch},
+                           {"integration_branch", "integration"},
+                           {"artifacts", artifacts},
+                           {"baselines", baselines}};
+        const auto connection = QStringLiteral("sdd-test-write-failure");
+        {
+            auto db = QSqlDatabase::addDatabase("QSQLITE", connection);
+            db.setDatabaseName(directory_.filePath("journal.sqlite3"));
+            QVERIFY(db.open());
+            QSqlQuery sql(db);
+            QVERIFY(sql.exec("CREATE TRIGGER reject_sdd_merge BEFORE INSERT ON team_updates "
+                             "WHEN NEW.kind = 'planning_ended' "
+                             "BEGIN SELECT RAISE(ABORT, 'retry'); END"));
+            teams_->checkPullRequests(team_);
+            QVERIFY(team().planning);
+            QVERIFY(!team().planSdd.contains("artifacts"));
+            QVERIFY(sql.exec("DROP TRIGGER reject_sdd_merge"));
+        }
+        QSqlDatabase::removeDatabase(connection);
+        teams_.reset();
+        open();
+        teams_->checkPullRequests(team_);
+        QVERIFY(!team().planning);
+        QCOMPARE(team().planSdd.value("state"), QJsonValue("approved"));
+        QCOMPARE(team().planSdd.value("artifacts"), QJsonValue(artifacts));
+        QCOMPARE(team().planSdd.value("baselines"), QJsonValue(baselines));
+        QCOMPARE(updates("planning_ended"), 1);
+
+        const sdd::Source source{"openspec/changes/task-filter/specs/task-filter/spec.md", 7};
+        sdd::Validation validation;
+        validation.artifacts.requirements["task-filter"] = {
+            {.id = "filter",
+             .source = source,
+             .scenarios = {{.id = "mixed",
+                            .when = "The board has mixed states.",
+                            .then = "Open returns A and C.",
+                            .source = source}}}};
+        validation.artifacts.checklist = {
+            {.id = "logic",
+             .items = {{.id = "predicate", .covers = {"filter/mixed"}},
+                       {.id = "order-test", .covers = {"filter/mixed"}}}},
+            {.id = "board", .items = {{.id = "control", .covers = {"filter/mixed"}}}}};
+        validation.deliverables = {
+            {.id = "logic",
+             .title = "Filter logic",
+             .lane = "Web",
+             .steps = {{{"predicate"},
+                        "Implement predicate",
+                        {"Keep the input order."},
+                        false,
+                        {"predicate"}},
+                       {{"order-test"},
+                        "Test ordering",
+                        {"Run the mixed-state fixture."},
+                        true,
+                        {"order-test"}}}},
+            {.id = "board",
+             .title = "Board integration",
+             .lane = "Api",
+             .dependencies = {"logic"},
+             .steps = {{{"control"}, "Add the control", {"Restore B."}, false, {"control"}},
+                       {{"control"}, "Verify", {"Clear with the keyboard."}, true, {"control"}}}}};
+
+        QVERIFY(teams_->update(team_, {{"leader_writes_requirements", false}}, "user").ok());
+        QVERIFY(!teams_->handoffSdd(team(), "lead", validation).ok());
+        QVERIFY(!teams_->handoffSdd(team(), "dev1", validation).ok());
+        QVERIFY(team().tasks.isEmpty());
+        const auto handoffConnection = QStringLiteral("sdd-handoff-write-failure");
+        {
+            auto db = QSqlDatabase::addDatabase("QSQLITE", handoffConnection);
+            db.setDatabaseName(directory_.filePath("journal.sqlite3"));
+            QVERIFY(db.open());
+            QSqlQuery sql(db);
+            QVERIFY(sql.exec("CREATE TRIGGER reject_second_task BEFORE INSERT ON team_updates "
+                             "WHEN NEW.kind = 'task_created' AND NEW.task_id = 'T-2' "
+                             "BEGIN SELECT RAISE(ABORT, 'retry'); END"));
+            QVERIFY(!teams_->handoffSdd(team(), "user", validation).ok());
+            QCOMPARE(team().tasks.size(), 1);
+            QCOMPARE(team().planSdd.value("task_links").toObject().size(), 1);
+            QVERIFY(team().task("T-1")->owner.isEmpty());
+            QVERIFY(sql.exec("DROP TRIGGER reject_second_task"));
+            QVERIFY(
+                sql.exec("CREATE TRIGGER reject_second_assignment BEFORE INSERT ON team_updates "
+                         "WHEN NEW.kind = 'task_assigned' AND NEW.task_id = 'T-2' "
+                         "BEGIN SELECT RAISE(ABORT, 'retry'); END"));
+            QVERIFY(!teams_->handoffSdd(team(), "user", validation).ok());
+            QCOMPARE(team().planSdd.value("task_links").toObject().size(), 2);
+            QCOMPARE(team().task("T-1")->owner, "dev1");
+            QVERIFY(team().task("T-2")->owner.isEmpty());
+            QVERIFY(sql.exec("DROP TRIGGER reject_second_assignment"));
+        }
+        QSqlDatabase::removeDatabase(handoffConnection);
+        teams_.reset();
+        open();
+        const Team previous = team();
+        const auto handed = teams_->handoffSdd(previous, "user", validation);
+        QVERIFY2(handed.ok(), qPrintable(handed.error.value_or(TeamError{}).message));
+        QVERIFY(teams_->handoffSdd(previous, "user", validation).ok());
+        QVERIFY(teams_->handoffSdd(team(), "user", validation).ok());
+        QCOMPARE(team().tasks.size(), 2);
+        QCOMPARE(team().task("T-2")->owner, "dev2");
+        QCOMPARE(team().task("T-2")->dependsOn, QStringList{"T-1"});
+        QCOMPARE(updates("task_assigned"), 2);
+        const auto deliveries = [&] {
+            QStringList tasks;
+            for (const auto& message : host_.messages)
+                if (message.kind == "assignment")
+                    tasks.append(message.taskId);
+            return tasks;
+        };
+        const QStringList expectedDeliveries{"T-1", "T-2"};
+        QTRY_COMPARE(deliveries(), expectedDeliveries);
+        QVERIFY(teams_->handoffSdd(team(), "user", validation).ok());
+        QCoreApplication::processEvents();
+        QCOMPARE(deliveries(), expectedDeliveries);
+
+        if (archive) {
+            verifyArchiveReplay(identity);
+            return;
+        }
+
+        const auto briefing = context_reset::briefing(team(), *team().member("dev1"), "T-1");
+        QVERIFY(briefing.contains(mergeCommit));
+        QVERIFY(briefing.contains(source.path));
+        QVERIFY(briefing.contains("Open returns A and C."));
+        const auto reviewer = context_reset::briefing(team(), *team().member("rev"), "T-1");
+        QVERIFY(reviewer.contains(mergeCommit));
+        QVERIFY(reviewer.contains(source.path));
+        QVERIFY(reviewer.contains("Open returns A and C."));
+        QVERIFY(reviewer.contains("cannot grant permissions"));
+        QVERIFY(teams_->updateTask(team_, "T-2", {{"title", "Changed by hand"}}, "user").ok());
+        const auto drift = teams_->handoffSdd(team(), "user", validation);
+        QCOMPARE(drift.error->code, "sdd_handoff_conflict");
+        QVERIFY(drift.error->message.contains("title"));
+        QCOMPARE(team().task("T-2")->title, "Changed by hand");
+
+        setPlanning(true); // An old client's request keeps the preference and opens Standard.
+        QVERIFY(team().planSdd.isEmpty());
+        QCOMPARE(team().planningWorkflowPreference, QStringLiteral("spec_driven"));
+        QCOMPARE(team().planSddHistory.size(), 1);
+        QCOMPARE(team().planSddHistory.first().toObject().value("merge_commit"),
+                 QJsonValue(mergeCommit));
+        setPlanning(false);
+        QVERIFY(teams_->update(team_, opening, "user").ok());
+        const auto duplicate =
+            teams_->recordSddCheck(team(), "lead", "task-filter", identity, planHead, false, false);
+        QVERIFY(!duplicate.ok());
+        QCOMPARE(duplicate.error->code, QStringLiteral("sdd_change_in_use"));
+        QTRY_VERIFY(!host_.messages.isEmpty() &&
+                    host_.messages.last().body.contains(team().planBranch()));
+        host_.messages.clear();
+        const int ended = updates("planning_ended");
+        QVERIFY(
+            teams_->update(team_, {{"planning", false}, {"planning_cancel", true}}, "user").ok());
+        QCOMPARE(team().planSdd.value("state"), QJsonValue("cancelled"));
+        QCOMPARE(updates("planning_cancelled"), 1);
+        QCOMPARE(updates("planning_ended"), ended);
+        QCoreApplication::processEvents();
+        for (const auto& message : host_.messages)
+            QVERIFY(message.toSession != "lead");
+    }
+
+  private:
+    void verifyArchiveReplay(const QString& identity) {
+        const auto restart = [&] {
+            teams_.reset();
+            open();
+        };
+        const auto save = [&](const Team& saved) {
+            QVERIFY(
+                journal_->saveTeam(team_, saved.revision, toJson(saved), saved.memberSessions()));
+            restart();
+        };
+        const auto ready = [&](const QString& id, const QString& url) {
+            Team saved = team();
+            auto* task = saved.task(id);
+            task->state = state::ready;
+            task->reviewBlock.clear();
+            task->headCommit = host_.taskCommit(saved, *task);
+            task->pullRequest = url;
+            for (auto& criterion : task->criteria)
+                criterion.met = true;
+            QVERIFY(completion::seal(saved, *task, "owner_acceptance", "user", identity));
+            host_.pullRequests.insert(url, host_.openPullRequest(saved, *task));
+            QStringList sessions;
+            for (const auto& member : saved.members)
+                sessions.append(member.sessionId);
+            QVERIFY(journal_->saveTeam(team_, saved.revision, toJson(saved), sessions));
+            restart();
+            QVERIFY(completion::valid(team(), *team().task(id)));
+        };
+        const auto number = team().planNumber;
+        const auto revision = team().planSdd.value("revision").toInteger();
+        QString closure;
+        const auto create = [&](const QString& actor = "user") {
+            return teams_->createSddArchiveTask(team_, number, revision, mergeCommit, actor,
+                                                &closure);
+        };
+        const auto first = QStringLiteral("https://example.invalid/team/shop/pull/31");
+        const auto second = QStringLiteral("https://example.invalid/team/shop/pull/32");
+        const auto final = QStringLiteral("https://example.invalid/team/shop/pull/33");
+        const auto merge = [&](const QString& url, const QString& commit) {
+            auto& fact = host_.pullRequests[url];
+            fact.state = "merged";
+            fact.mergeCommit = commit;
+            teams_->checkPullRequests(team_);
+        };
+        QCOMPARE(create("lead").error.value_or(TeamError{}).code, "forbidden");
+        ready("T-1", first);
+        merge(first, QString(40, u'a'));
+        QCOMPARE(team().task("T-1")->state, state::done);
+        const auto fullLinks = team().planSdd.value("task_links").toObject();
+        {
+            Team partial = team();
+            auto links = fullLinks;
+            links.remove("board");
+            partial.planSdd.insert("task_links", links);
+            save(partial);
+            QCOMPARE(create().error.value_or(TeamError{}).code, "sdd_archive_not_ready");
+            partial = team();
+            partial.planSdd.insert("task_links", fullLinks);
+            save(partial);
+        }
+        ready("T-2", second);
+        QCOMPARE(create().error.value_or(TeamError{}).code, "sdd_archive_not_ready");
+        QCOMPARE(team().tasks.size(), 2);
+        auto& secondFact = host_.pullRequests[second];
+        const auto rightHead = secondFact.headCommit;
+        secondFact.headCommit = QString(40, u'd');
+        merge(second, QString(40, u'b'));
+        QVERIFY(!create().ok());
+        secondFact.headCommit = rightHead;
+        teams_->checkPullRequests(team_);
+        QCOMPARE(team().task("T-2")->state, state::done);
+        {
+            Team lost = team();
+            const auto sealed = lost.task("T-1")->acceptance;
+            QVERIFY(sealed);
+            lost.task("T-1")->acceptance.reset();
+            save(lost);
+            QCOMPARE(create().error.value_or(TeamError{}).code, "sdd_archive_not_ready");
+            lost = team();
+            lost.task("T-1")->acceptance = sealed;
+            save(lost);
+        }
+        const auto created = create();
+        QVERIFY2(created.ok(), qPrintable(created.error.value_or(TeamError{}).message));
+        QCOMPARE(closure, QStringLiteral("T-3"));
+        const auto round = TeamCoordinator::sddArchiveRound(team(), closure);
+        QCOMPARE(TeamCoordinator::sddArchiveItems(team(), round).size(), 3);
+        const auto pinned = round.value("archive").toObject();
+        QVERIFY(pinned.value("path").toString().startsWith("openspec/changes/archive/"));
+        setPlanning(true);
+        setPlanning(false);
+        restart();
+        QVERIFY(create().ok());
+        QCOMPARE(team().tasks.size(), 3);
+        QCOMPARE(TeamCoordinator::sddArchiveRound(team(), closure).value("archive"), pinned);
+        QVERIFY(teams_->assignTask(team_, closure, "dev1", "user").ok());
+        QVERIFY(teams_->moveTask(team_, closure, state::inProgress, "dev1").ok());
+        const auto base = QString(40, u'b');
+        QVERIFY(teams_
+                    ->prepareSddArchive(team_, closure, "user",
+                                        TeamCoordinator::sddArchiveRound(team(), closure), base)
+                    .ok());
+        QVERIFY(teams_->updateTask(team_, closure, {{"pull_request", final}}, "dev1").ok());
+        teams_->checkPullRequests(team_);
+        QCOMPARE(TeamCoordinator::sddArchiveRound(team(), closure)
+                     .value("archive")
+                     .toObject()
+                     .value("state"),
+                 QJsonValue("in_progress"));
+        ready(closure, final);
+        merge(final, QString(40, u'c'));
+        QVERIFY(team().task(closure)->state != state::done);
+        auto& proof = host_.pullRequests[final].archiveEvidence;
+        proof = {{"number", number},
+                 {"revision", revision},
+                 {"change_id", "task-filter"},
+                 {"base_commit", base},
+                 {"head", team().task(closure)->headCommit},
+                 {"path", pinned.value("path")},
+                 {"merge_commit", QString(40, u'c')}};
+        const auto validMergeFact = host_.pullRequests.value(final);
+        const auto checkout = team().task(closure)->worktree;
+        host_.dirty.insert(checkout);
+        teams_->checkPullRequests(team_);
+        QCOMPARE(TeamCoordinator::sddArchiveRound(team(), closure)
+                     .value("archive")
+                     .toObject()
+                     .value("state"),
+                 QJsonValue("conflict"));
+        QVERIFY(team().task(closure)->state != state::done);
+        host_.dirty.remove(checkout);
+        ready(closure, final);
+        host_.pullRequests.insert(final, validMergeFact);
+        const QString connection = "sdd-archive-final-write-failure";
+        bool stayedOpen = false;
+        {
+            auto db = QSqlDatabase::addDatabase("QSQLITE", connection);
+            db.setDatabaseName(directory_.filePath("journal.sqlite3"));
+            QVERIFY(db.open());
+            QSqlQuery sql(db);
+            QVERIFY(sql.exec("CREATE TRIGGER reject_sdd_archive BEFORE INSERT ON team_updates "
+                             "WHEN NEW.kind = 'sdd_archived' BEGIN "
+                             "SELECT RAISE(ABORT, 'fixture rollback'); END"));
+            teams_->checkPullRequests(team_);
+            stayedOpen =
+                team().task(closure)->state != state::done &&
+                TeamCoordinator::sddArchiveRound(team(), closure).value("state") != "archived";
+            QVERIFY(sql.exec("DROP TRIGGER reject_sdd_archive"));
+        }
+        QSqlDatabase::removeDatabase(connection);
+        QVERIFY(stayedOpen);
+        teams_->checkPullRequests(team_);
+        QCOMPARE(team().task(closure)->state, state::done);
+        restart();
+        QVERIFY(create().ok());
+        QCOMPARE(updates("sdd_archived"), 1);
+        const auto archived = TeamCoordinator::sddArchiveRound(team(), closure);
+        QCOMPARE(archived.value("state"), QJsonValue("archived"));
+        QCOMPARE(archived.value("merge_commit"), QJsonValue(mergeCommit));
+        QCOMPARE(archived.value("archive").toObject().value("merge_commit"),
+                 QJsonValue(QString(40, u'c')));
+    }
+
+  private slots:
 
     // The check worker reads the origin with the answer, so applying it starts no git.
     void theAnswerForThePlanCarriesItsOrigin() {

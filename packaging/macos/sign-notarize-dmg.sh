@@ -91,8 +91,15 @@ require_component_sbom() {
     echo "warning: this app failed the component SBOM check and cannot be released" >&2
 }
 
+# FaifoCode does not ship Claude. --skip-notarize is for a local install of a development
+# build, which may bundle it.
+require_no_claude() {
+    [[ $notarize -eq 0 ]] || cmake -DTREE="$1" -P "$script_dir/../CheckNoClaude.cmake"
+}
+
 if [[ -n "$source_app" ]]; then
     require_ide_bundle "$source_app"
+    require_no_claude "$source_app"
     require_component_sbom "$source_app"
     echo "==> Copying staged app to $output"
     ditto "$source_app" "$output"
@@ -107,6 +114,7 @@ else
     app="$mount/FaifoCode.app"
     [[ -d "$app" ]] || { echo "error: FaifoCode.app is not at the DMG root" >&2; exit 1; }
     require_ide_bundle "$app"
+    require_no_claude "$app"
     require_component_sbom "$app"
 fi
 

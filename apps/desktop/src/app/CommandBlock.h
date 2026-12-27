@@ -4,6 +4,7 @@
 
 #include <functional>
 
+class QFont;
 class QFrame;
 class QWidget;
 
@@ -16,5 +17,8 @@ namespace faifocode {
                                    std::function<void()> copied);
 // The colours of that block, to append to the owner's style sheet.
 [[nodiscard]] QString commandBlockStyle();
+
+// `base` in the app's mono font, the one a command is shown in.
+[[nodiscard]] QFont commandFont(const QFont& base);
 
 } // namespace faifocode

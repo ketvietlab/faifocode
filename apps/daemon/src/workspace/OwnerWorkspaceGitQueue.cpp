@@ -50,8 +50,9 @@ OwnerWorkspaceGitQueue::OwnerWorkspaceGitQueue(Registered registered, QObject* p
     : OwnerWorkspaceGitQueue(std::move(registered), runOwnerWorkspaceGit, parent) {}
 
 OwnerWorkspaceGitQueue::OwnerWorkspaceGitQueue(Registered registered, Execute execute,
-                                               QObject* parent)
-    : QObject(parent), registered_(std::move(registered)), execute_(std::move(execute)) {
+                                               QObject* parent, Clock clock)
+    : QObject(parent), registered_(std::move(registered)), execute_(std::move(execute)),
+      clock_(std::move(clock)) {
     pool_.setMaxThreadCount(maximumRunning);
 }
 
@@ -98,11 +99,13 @@ void OwnerWorkspaceGitQueue::run(const quint64 connection, Operation operation,
         return;
     }
     const quint64 id = ++nextId_;
+    const std::chrono::milliseconds now = clock_();
     // One checkout can be written in more than one way, such as with a slash at the end.
     waiting_.append({id, connection, QDir::cleanPath(operation.path), operation.change,
                      std::move(operation.locate), operation.locateMs, false,
                      std::move(operation.prepare), std::move(reply), QDeadlineTimer(wait),
-                     QDeadlineTimer(answerWithin)});
+                     QDeadlineTimer(answerWithin), now + std::chrono::milliseconds(wait),
+                     now + std::chrono::milliseconds(answerWithin)});
     startWaiting(id);
     // Everything that can start has started, so a command still last in line has to wait, unless
     // its checkout is being looked up.
@@ -132,6 +135,10 @@ void OwnerWorkspaceGitQueue::connectionClosed(const quint64 connection) {
             refusal("git_cancelled", "The connection closed before this Git command ran."));
 }
 
+bool OwnerWorkspaceGitQueue::overdue(const Command& command) const {
+    return command.startBy.hasExpired() || clock_() >= command.startByClock;
+}
+
 void OwnerWorkspaceGitQueue::startWaiting(const quint64 arriving) {
     // Commands behind a change to the same checkout, running or started here, keep their place.
     QSet<QString> held(changing_.keyBegin(), changing_.keyEnd());
@@ -139,8 +146,8 @@ void OwnerWorkspaceGitQueue::startWaiting(const quint64 arriving) {
     bool anyHeld = false;
     for (qsizetype index = 0; index < waiting_.size() && running_ < maximumRunning;) {
         Command& next = waiting_[index];
-        // An overdue command is left to its timer, which a busy event loop can delay.
-        if (next.id != arriving && next.startBy.hasExpired()) {
+        // An overdue command is left to its timer, which a busy event loop or sleep can delay.
+        if (next.id != arriving && overdue(next)) {
             ++index;
             continue;
         }
@@ -168,6 +175,10 @@ void OwnerWorkspaceGitQueue::start(Command command) {
     ++running_;
     if (command.change)
         changing_.insert(command.path, command.id);
+    // Time asleep while it waited is gone for its answer too.
+    const auto left = std::max(command.answerByClock - clock_(), std::chrono::milliseconds::zero());
+    if (left < command.answerBy.remainingTimeAsDuration())
+        command.answerBy = QDeadlineTimer(left);
     const Release releaseEarly = [this, id = command.id, path = command.path] {
         QMetaObject::invokeMethod(
             this, [this, id, path] { release(id, path); }, Qt::QueuedConnection);
@@ -202,7 +213,7 @@ void OwnerWorkspaceGitQueue::located(const quint64 id, const Located& result) {
     --running_;
     const auto command = waitingCommand(id);
     if (command != waiting_.end()) {
-        if (!result.refusal.isEmpty() || command->startBy.hasExpired()) {
+        if (!result.refusal.isEmpty() || overdue(*command)) {
             const Reply reply = command->reply;
             waiting_.erase(command);
             startWaiting();

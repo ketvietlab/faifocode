@@ -40,6 +40,11 @@ QString providerErrorCode(const QString& provider, const QJsonValue& providerInf
 
     if (opens(message, "[\\w .-]+ (?:sidecar|cli) was not found"))
         return QStringLiteral("provider_unavailable");
+    // A Claude the user installs (claude::Snapshot::problem).
+    if (provider == QStringLiteral("claude") &&
+        opens(message, "claude is not installed|the claude install (is incomplete|differs)|"
+                       "the installed claude is older|claude needs node\\.js"))
+        return QStringLiteral("provider_unavailable");
     // CursorAdapter's words when `agent`, or the user's own path, is Grok Build.
     if (provider == QStringLiteral("cursor") &&
         opens(message, "(?:`agent` on this machine|.+) is grok build, not the cursor cli"))

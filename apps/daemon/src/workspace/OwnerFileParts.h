@@ -27,9 +27,11 @@ class OwnerFileParts final {
     OwnerFileParts();
 
     [[nodiscard]] static bool handles(const QString& type);
-    // `files` checks every path; `clientId` owns the uploads it begins.
+    // `files` checks every path; `clientId` owns the uploads it begins. A request that is
+    // `tooLate` begins nothing, and drops the upload it belongs to: its client has given up.
     [[nodiscard]] QJsonObject handle(const OwnerWorkspaceFiles& files, const QString& type,
-                                     const QJsonObject& payload, const QString& clientId);
+                                     const QJsonObject& payload, const QString& clientId,
+                                     bool tooLate = false);
     [[nodiscard]] int uploads() const { return int(uploads_.size()); }
 
   private:

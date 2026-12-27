@@ -1,5 +1,6 @@
 #pragma once
 
+#include "SleepClock.h"
 #include "workspace/OwnerWorkspaceGit.h"
 
 #include <QDeadlineTimer>
@@ -39,6 +40,8 @@ class OwnerWorkspaceGitQueue final : public QObject {
     using Reply = std::function<void(const QJsonObject&)>;
     // Runs on a worker thread. The deadline is as for Execute.
     using Work = std::function<QJsonObject(QDeadlineTimer)>;
+    // Time that also passes while the machine sleeps, which QDeadlineTimer leaves out on Linux.
+    using Clock = std::function<std::chrono::milliseconds()>;
     // Lets the commands behind a change start before it is done. Any thread may call it.
     using Release = std::function<void()>;
 
@@ -73,7 +76,8 @@ class OwnerWorkspaceGitQueue final : public QObject {
     // `registered` names the checkouts commands may use. It is read when a command starts, so a
     // checkout removed while the command waited is refused.
     explicit OwnerWorkspaceGitQueue(Registered registered, QObject* parent = nullptr);
-    OwnerWorkspaceGitQueue(Registered registered, Execute execute, QObject* parent = nullptr);
+    OwnerWorkspaceGitQueue(Registered registered, Execute execute, QObject* parent = nullptr,
+                           Clock clock = sleepClockNow);
     // Drops the commands still waiting, unanswered, and lets the running ones finish.
     ~OwnerWorkspaceGitQueue() override;
 
@@ -112,8 +116,12 @@ class OwnerWorkspaceGitQueue final : public QObject {
         Reply reply;
         QDeadlineTimer startBy;
         QDeadlineTimer answerBy;
+        // The same two moments on `clock_`: sooner when the machine sleeps meanwhile.
+        std::chrono::milliseconds startByClock{0};
+        std::chrono::milliseconds answerByClock{0};
     };
 
+    [[nodiscard]] bool overdue(const Command& command) const;
     // Starts what can start. `arriving` is a command that has not waited yet, if there is one.
     void startWaiting(quint64 arriving = 0);
     void start(Command command);
@@ -129,6 +137,7 @@ class OwnerWorkspaceGitQueue final : public QObject {
 
     Registered registered_;
     Execute execute_;
+    Clock clock_;
     quint64 nextId_{0};
     int running_{0};
     // Checkouts held by a running change, and the change that holds each.

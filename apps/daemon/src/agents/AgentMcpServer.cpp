@@ -527,9 +527,13 @@ QJsonObject handleMessage(const QJsonObject& message, const DaemonCall& call,
                 const bool member = name == "team_task_places";
                 const bool developer = name == "team_task_update" || name == "team_wait" ||
                                        name == "team_task_route_verify";
-                const bool leader = role == "leader" &&
-                                    (!name.startsWith("team_planning_") || legacyPlanning) &&
-                                    (name != "team_plan_read" || planDocument);
+                const bool planning = name == "team_planning_sdd_handoff"
+                                          ? team.value("spec_driven_handoff").toBool()
+                                      : name.startsWith("team_planning_sdd_")
+                                          ? team.value("spec_driven_planning").toBool()
+                                          : !name.startsWith("team_planning_") || legacyPlanning;
+                const bool leader =
+                    role == "leader" && planning && (name != "team_plan_read" || planDocument);
                 if (read || member || leader || (role == "developer" && developer))
                     listed.append(forRole(tool.toObject(), role));
             }

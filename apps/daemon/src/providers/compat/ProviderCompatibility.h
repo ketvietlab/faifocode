@@ -102,6 +102,10 @@ struct Runtime final {
     QString message;
     // Bundled runtimes list their component versions (for Claude: SDK and Claude Code).
     QJsonObject components;
+    // Claude only: where its SDK and Claude Code come from, and for a user's install the commands
+    // readiness shows (docs/decisions/2026-12-25-claude-user-installed-pair.md).
+    QJsonObject pair;
+    QJsonObject commands;
     // Dialect id and the capabilities of this runtime (ADR 0015 §3), sorted.
     QString dialect;
     QStringList capabilities;
@@ -109,6 +113,8 @@ struct Runtime final {
     bool foreign{false};
     // Its file is there, but the version check could not start it; `message` says why.
     bool unstartable{false};
+    // Unstartable because the file is known to be broken: only installing it again helps.
+    bool brokenFile{false};
     [[nodiscard]] bool blocksLaunch() const noexcept {
         return foreign || unstartable || status == SupportStatus::Outdated;
     }

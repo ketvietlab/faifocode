@@ -274,6 +274,24 @@ Two registered tests do not run there either:
 assume POSIX paths and shells, and `faifocode_ssh_install_transaction_tests` skips
 itself anywhere but Linux.
 
+### Claude pair with the real packages
+
+`tests/daemon/claude-real-pair` runs the sidecar with a real Claude Agent SDK and Claude Code
+against a local stand-in for the API: no account and no quota. It is not registered with CTest
+because it needs the packages. Install each listed pair of
+`apps/daemon/src/providers/claude/claude-pairs.json` with the command FaifoCode shows, into an
+empty folder, then:
+
+```sh
+FAIFOCODE_REAL_CLAUDE_PAIR=<folder of the current pair> \
+FAIFOCODE_REAL_CLAUDE_OLDER_PAIR=<folder of the older pair> \
+node --test tests/daemon/claude-real-pair/real-pair.test.mjs
+```
+
+Run it on macOS, Linux and Windows before adding a pair to the list. An entry records the
+SHA-256 and size of the program per platform, and one SHA-256 over the SDK package's files
+(`claude::treeDigest`).
+
 ### Test labels, costs and CI shards
 
 `faifocode_label_tests(<area>)` (`cmake/TestLabels.cmake`) labels every test of
@@ -708,6 +726,7 @@ and local/archive includes with cycles, escapes and the 16-level boundary.
 | Provider handoff history | `faifocode_provider_handoff_tests` | history after delivery acknowledgment, compacted cursor gaps, event/byte-limited paging, session/generation isolation |
 | Team task steps (ADR 2026-12-09) | `faifocode_team_task_steps_tests`, `faifocode_team_agent_tools_tests`, `faifocode_team_page_tests` | coordinator on a real journal with a fake host: a task created with steps keeps each criterion in its step across a restart and sends `steps`, `current_step` and each criterion's `step` only for such a task; criteria with steps, a step without title or criteria, an unknown kind, more than 20 criteria and a developer are refused; the assignment lists the criteria under their steps; the current step follows the met marks; `addStep` wraps a plain task's criteria in a first step; `removeStep` drops a step with its criteria and marks, moves the later steps' criteria up, keeps the history and survives a restart, and refuses the last step, a step out of range, a done task and a developer; replacing the criteria keeps their steps and marks; `foldTask` moves an untouched To do task into another as its last step with its marks, carries and remaps dependencies, never reuses the id and survives a restart, and refuses an assigned task, itself, a developer and a dependency circle; a document with odd step indices is normalized. Through the agent tools: the leader creates a task with steps, adds a follow-up step, removes it by its number from 1 and folds a To do task, a developer is refused, and `team_tasks` shows the step progress. Desktop: the dialog shows the steps, opens only the step in progress, folds and opens steps, removes a step after the user confirms (`team.task.step.remove`), offers no removal for a single step or a done task, and the board names the current step. No provider |
 | Team planning by pull request (ADR 2026-12-14) | `faifocode_team_planning_pull_request_tests`, `faifocode_team_protocol_tests`, `faifocode_team_leader_checkout_tests`, `faifocode_team_page_tests` | coordinator on a real journal with a fake host and fake remote: opening planning numbers the plan branch, holds only unstarted tasks and refuses the leader's tasks; the plan branch's pull request is found, a closed one or one into another base is dropped, and the merge ends planning across a restart and tells the leader to split the plan; the Markdown plan answers `plan_read_only`. Protocol: `team.create` with `planning_mode` `pull_request` or `document`, `team.update` opens and ends planning. Desktop: **New planning**, the planning banner with its branch, the plan PR link and the read-only earlier plan. No provider, no network |
+| Team SDD artifact validation | `faifocode_team_sdd_artifacts_tests` | Qt Core fixture using the four task-filter examples from the [artifact contract](../tasks/team-sdd/artifacts.md). Covers baseline operations, artifact dependencies, coverage, lanes, cycles, verification, reader limits, byte locations and unsafe snapshot entries. Uses local data only. |
 | Team without a reviewer (ADR 2026-12-14) | `faifocode_team_reviewers_tests`, `faifocode_team_store_tests`, `faifocode_team_protocol_tests`, `faifocode_team_agent_tools_tests`, `faifocode_team_dialogs_tests`, `faifocode_sidebar_teams_tests` | coordinator: the leader holds the one review slot, is sent the review where it is (no worktree move), its verdict moves the task and seals `leader_review`, the slot survives a restart; a joining reviewer takes the review in flight as the same round and the leader's late answer is ignored; the last reviewer leaving or deleted hands the reviews back without a pause; a leader on Codex without Full access keeps the last reviewer, refuses a team without one and leaves a deleted reviewer's team paused. Protocol: an empty `reviewers` creates the team, a Codex leader is refused before any conversation starts. Desktop: New team offers 0/1/2 reviewers, 0 sends an empty `reviewers`, disables the reviewer's agent and refuses a leader that cannot review; the last reviewer can leave |
 | Sidebar multiple selection | `faifocode_sidebar_multi_select_tests` | ⌘-click (Ctrl elsewhere) toggles and adds the open conversation, Shift-click takes the rows shown from the last one clicked, team branches included, a plain click or Escape clears, neither modifier click opens a conversation; a context menu on a selected row is the selection's, elsewhere it clears the selection. Delete leaves every leader, a selected team's conversations count once; Archive archives loose conversations and deletes a selected team with all its conversations and worktrees; the confirmation offers "Also delete worktrees with changes" only for teams and has nothing to accept while one runs; `removeLinkedWorktree` keeps a dirty worktree unless told to discard and never removes a main checkout |
 | Leader context overhead (ADR 2026-12-21) | `faifocode_leader_context_budget_tests`, `faifocode_team_digest_actor_tests`, `faifocode_team_agent_tools_tests`, `faifocode_daemon_worktree_context_tests`, `faifocode_agent_messaging_tests`, `faifocode_provider_handoff_tests` | synthetic input only: 40 leader turns, 36 digests, `tools/list` for each role and two screenshots, each part printed in bytes (`context-budget` lines) and held to a bound; to compare revisions, run the same test file on each. Digest: one routine line a task with the newest note and checks, no line of its own from a member's text, whole characters, every update opened again through `updates_before` after a restart, refused to other roles. Execution context: whole after a switch, a compaction, a failed turn and a restart, short otherwise. Images: `high` for a Codex leader, the sender's `original` kept, other roles and providers untouched, the stored original named, nothing sent again on the next turn or after a provider change |
@@ -956,6 +975,50 @@ directory form of a team already read changes nothing. Run it with
 
 ## Minimum verification
 
+For the Pro daemon SDD reader, run `faifocode_team_sdd_artifacts_tests` and
+the directly affected Team Planning PR, task steps and lane fixtures. Changes
+to build wiring use the full Pro build and unfiltered default CTest suite.
+The same focused fixture is available with `daemon-dev` for the headless build.
+For SDD PR Planning, also run `faifocode_team_protocol_tests`,
+`faifocode_team_planning_pull_request_tests` and
+`faifocode_team_acceptance_record_tests`. The local Git fixture compares checked
+and merge objects, an absent baseline, a later commit and a missing object. The
+fake host and real journal cover a stale answer, moved head, failed atomic
+write, restart and change reservation. The protocol checks actor permissions,
+checkout binding, exact revisions and Standard compatibility. Run the full Pro
+build and default suite for this shared wire contract.
+
+For SDD handoff, the Planning PR fixture also exercises owner-only dispatch,
+stable lanes and dependencies, rollback on task or assignment journal
+failure, restart, replay and a manually changed task. Run the Team flow,
+agent tools, context reset, provider switch, and review fixtures with the
+Planning PR and protocol suites. The handoff request is a shared daemon
+contract and requires the full Pro build and unfiltered suite.
+
+For desktop Spec-driven Planning, include the New Team form, Team page and
+Team protocol fixtures in the Pro matrix. Verify the workflow gate with both
+capabilities, the saved selection and Cancel, owner validation on current
+and historical rounds, stale revisions, and archive evidence. Use
+`FAIFOCODE_PLANNING_GRABS` with the Team page fixture to capture the native
+Qt Planning progress panel at both widths in Light, Dark and Follow System
+across every interface zoom step.
+
+For SDD archive, run the SDD artifacts, Planning PR and Team protocol tests
+before the full Pro build and default suite. The Git fixture compares exact
+artifact and baseline blobs, verifies the archive tree at a commit and retries
+from a partial write. The Planning PR fixture covers two linked implementation
+tasks, an open PR, wrong head, a separate archive task, historical round lookup
+and an exact merge receipt replayed through the journal. Run the existing
+Team review, acceptance, merge and Done fixtures and keep provider fixtures
+local.
+
+The Team protocol fixture runs the owner archive preparation in a linked Git
+worktree, rejects the leader's checkout and a moved spec baseline, and
+checks offer withdrawal after integration moves. It uses a local fetch and
+scripted host answer to verify the exact archive merge through the normal
+monitor, then reopens the journal and reads the archived round. The artifacts
+fixture also checks replacement and removal by ID with unknown-text refusal.
+
 Team token changes run the ACP browser/provider fixtures, agent messaging, Team agent tools,
 Team flow, idle compaction, managed fork and work report fixtures. These use fake providers.
 Run `python3 -I tests/daemon/test_journal_usage.py` for reporting by UTC week, cumulative
@@ -1144,6 +1207,11 @@ documented command names a target or test that no CMake file defines. The
 `public-tree-hygiene` workflow runs it on pull requests into `integration`, where the
 package recipes themselves do not run.
 
+Changes to the Claude sidecar staging, to `packaging/CheckNoClaude.cmake` or to a step that
+calls it run `faifocode_package_without_claude_tests`
+(`python3 tests/packaging/test_check_no_claude.py`), and the signing, update and Linux package
+tests below for the step they change.
+
 Linux Pro packaging changes run `tests/packaging/test_linux_desktop_packages.py`,
 the offscreen bundled-browser/Claude-adapter tests and production build-info
 checks through `packaging/linux/build-desktop.sh`. Verify both actual package
@@ -1311,6 +1379,26 @@ nothing once the connection moves again, nor do those of an app that sends no
 `timeout_ms`; a commit held for a moment runs. A plain socket covers a request in two
 parts, many at once, a full buffer, a busy event loop, a commit sent just before reading
 resumes and a connection that closes. After each refusal a new commit succeeds.
+The same test holds requests back on their way, as a connection that stands still does: a
+commit, a stage, a Discard and a new worktree that the window gave up on change nothing when
+they arrive, and those held for five seconds run. Except on Windows, a new worktree whose
+time was mostly spent on its way stops looking for its base checkout when the rest is over.
+`faifocode_owner_workspace_git_queue_tests` moves the clock that counts sleep ahead while
+commands wait: those the machine slept through never start, before or after their checkout is
+found, and a short sleep leaves less time. `faifocode_sent_clock_tests` covers the
+estimate of the daemon's clock with given times (slow answers, drift, a clock that stood
+still), what the daemon makes of `sent_clock_ms`, and `clock_ms` at the frame limit.
+`faifocode_daemon_client_reconnect_tests` covers daemons with and without
+`git.sent_clock/1` and `fs.sent_clock/1`, and changes that wait in order for `daemon.clock`.
+No automated test puts a computer to sleep.
+`faifocode_late_file_changes_tests` does the same for files, on every system, with the real
+daemon, socket, disk and `DaemonClient`: a delete, an overwrite, a save, a rename, a new
+file, a new folder and each step of a large save that the window gave up on change nothing
+when they arrive, also when a new file has taken the name, and late uploads keep no place.
+Those held for five seconds run, and a refusal that arrives in time says that nothing was
+changed. `faifocode_owner_workspace_files_tests` covers which requests can be too late and
+whose upload a late step drops, and `faifocode_machine_file_system_tests` that a refused
+save keeps the unsaved text.
 `GitParserTest` fails the status after a successful stage (busy and unanswered, with
 and without the machine's change notice) and checks that the list catches up, that the
 tries end and that the panel's notice is then set; `faifocode_machine_git_refresh_tests`

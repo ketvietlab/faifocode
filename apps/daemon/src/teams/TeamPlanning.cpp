@@ -39,6 +39,12 @@ std::optional<State> readState(const QString& state) {
 
 } // namespace
 
+bool validWorkflow(const QJsonValue& choice) {
+    return choice.isUndefined() || choice == standardWorkflow || choice == specDrivenWorkflow;
+}
+
+QJsonObject newSpecDrivenRound() { return {{"revision", 0}, {"state", "undeclared"}}; }
+
 QString Round::branch(const qint64 teamId) const {
     return QStringLiteral("team/%1/planning/%2").arg(teamId).arg(id);
 }

@@ -376,8 +376,11 @@ QString RoutingEvidence::semanticRevision(const Team& team, const Task& task,
     if (!task.reviewFindings && (task.headCommit.isEmpty() || task.headCommit == revision))
         work.insert(QStringLiteral("head_commit"), revision);
     QJsonArray history;
+    // A "pull_request" entry only tells what the background check saw ("GitHub did not
+    // answer"), and can arrive at any moment. What it changes is a field bound above.
     for (const auto& entry : task.history)
-        if (entry.kind != QStringLiteral("note") && entry.kind != QStringLiteral("workplaces"))
+        if (entry.kind != QStringLiteral("note") && entry.kind != QStringLiteral("workplaces") &&
+            entry.kind != QStringLiteral("pull_request"))
             history.append(toJson(entry));
     work.insert(QStringLiteral("proof_history"), history);
     QJsonArray members, decisions, dependencies;

@@ -267,6 +267,22 @@ Team* TeamCoordinator::mutableTeamOf(const QString& sessionId) {
 QJsonObject TeamCoordinator::teamJson(const Team& team) const {
     QJsonObject json = toJson(team);
     json.remove(QStringLiteral("planning_rounds"));
+    json.remove(QStringLiteral("plan_sdd_history"));
+    json.remove(QStringLiteral("plan_sdd"));
+    if (team.planningByPullRequest && team.planNumber > 0) {
+        json.insert(planning::workflowKey, team.planSdd.isEmpty() ? planning::standardWorkflow
+                                                                  : planning::specDrivenWorkflow);
+        if (!team.planSdd.isEmpty()) {
+            auto projection = team.planSdd;
+            projection.remove("artifacts");
+            projection.remove("baselines");
+            projection.remove("repository_id");
+            projection.remove("repository");
+            projection.remove("task_links");
+            projection.remove("validation");
+            json.insert("plan_sdd", projection);
+        }
+    }
     json.remove(QStringLiteral("plan_markdown"));
     json.remove(QStringLiteral("draft_plan_at_start"));
     // Another machine's window cannot check these folders. Present only while the sidebar lists
@@ -727,7 +743,7 @@ TeamResult TeamCoordinator::update(const qint64 teamId, const QJsonObject& chang
     // Before any pointer into the team: the copy shares its lists until they detach.
     const Team before = *team;
     QList<Update> updates;
-    if (team->hasManagedPlanning() && team->planning &&
+    if (team->planning && (team->hasManagedPlanning() || !team->planSdd.isEmpty()) &&
         (changes.contains(QStringLiteral("repository")) ||
          changes.contains(QStringLiteral("integration_branch"))))
         return {.error = TeamError{QStringLiteral("planning_conflict"),

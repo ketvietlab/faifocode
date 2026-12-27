@@ -1,10 +1,11 @@
-// Git commands that lie unread because the window reads slower than the machine answers. Their
-// client counts that time, so once it has reported a command as failed, the command must not run.
+// Git commands that lie unread because the window reads slower than the machine answers, or that
+// are held up on their way to it. Their client counts that time, so once it has reported a command
+// as failed, the command must not run.
 // The real daemon, its socket, Git and DaemonClient, on every system.
 #include "DaemonClient.h"
+#include "WindowLink.h"
 #include "ipc/LocalIpcServer.h"
 #include "ipc/RequestArrivals.h"
-#include "protocol/DaemonProtocol.h"
 #include "providers/CodexAdapter.h"
 #include "runtime/SessionHost.h"
 #include "storage/LocalJournal.h"
@@ -12,92 +13,30 @@
 
 #include <QDir>
 #include <QElapsedTimer>
-#include <QEventLoop>
 #include <QFile>
 #include <QJsonArray>
-#include <QJsonDocument>
-#include <QLocalServer>
-#include <QLocalSocket>
-#include <QPointer>
 #include <QProcess>
+#include <QScopeGuard>
 #include <QTemporaryDir>
 #include <QThread>
-#include <QTimer>
 #include <QUuid>
-#include <QtEndian>
 #include <QtTest>
 
 #include <memory>
 #include <utility>
 
+#ifndef Q_OS_WIN
+#include <fcntl.h>
+#include <sys/stat.h>
+#include <unistd.h>
+#endif
+
 using faifocode::remote::DaemonClient;
 using namespace faifocode::daemon;
+using namespace faifocode::daemon::window_link;
 using namespace std::chrono_literals;
 
 namespace {
-
-const QByteArray token(43, 'k');
-
-bool writeFile(const QString& path, const QByteArray& bytes) {
-    QFile file(path);
-    return file.open(QIODevice::WriteOnly) && file.write(bytes) == bytes.size();
-}
-
-QString endpoint() {
-    const QString name = "fc-" + QUuid::createUuid().toString(QUuid::Id128).left(12);
-#ifdef Q_OS_WIN
-    return name;
-#else
-    return QDir::temp().filePath(name);
-#endif
-}
-
-// The way from the window to the machine, as an SSH connection is. It can keep the answers back
-// while it stays open; they arrive when it moves again.
-class Link final {
-  public:
-    bool open(const QString& daemon) {
-        QObject::connect(&server_, &QLocalServer::newConnection, &server_, [this, daemon] {
-            window_ = server_.nextPendingConnection();
-            machine_ = new QLocalSocket(window_);
-            for (QLocalSocket* end : {window_.data(), machine_.data()}) {
-                end->setReadBufferSize(4096); // The rest stays with the sender.
-                QObject::connect(end, &QLocalSocket::readyRead, &server_, [this] { move(); });
-                QObject::connect(end, &QLocalSocket::bytesWritten, &server_, [this] { move(); });
-            }
-            QObject::connect(machine_, &QLocalSocket::connected, &server_, [this] { move(); });
-            QObject::connect(machine_, &QLocalSocket::disconnected, window_,
-                             &QLocalSocket::disconnectFromServer);
-            QObject::connect(window_, &QLocalSocket::disconnected, window_, &QObject::deleteLater);
-            machine_->connectToServer(daemon);
-        });
-        return server_.listen(endpoint());
-    }
-    [[nodiscard]] QString name() const { return server_.fullServerName(); }
-
-    void holdAnswers(const bool hold) {
-        answersHeld_ = hold;
-        move();
-    }
-
-  private:
-    void move() {
-        if (!window_ || !machine_ || machine_->state() != QLocalSocket::ConnectedState)
-            return;
-        pass(*window_, *machine_);
-        if (!answersHeld_)
-            pass(*machine_, *window_);
-    }
-    static void pass(QLocalSocket& from, QLocalSocket& to) {
-        while (from.bytesAvailable() > 0 && to.bytesToWrite() < 64 * 1024)
-            to.write(from.read(4096));
-    }
-
-    QLocalServer server_;
-    QPointer<QLocalSocket> window_;
-    QPointer<QLocalSocket> machine_;
-    bool answersHeld_{false};
-};
 
 // A machine with one repository. Its notes.md has a change whose diff takes more than half of a
 // frame, draft.md and old.md have one to discard, and staged.md waits for a commit.
@@ -200,77 +139,6 @@ class Machine final {
     std::unique_ptr<LocalIpcServer> server;
 };
 
-// A window's own socket, for what DaemonClient does not do: it sends a request in parts, says
-// nothing about its patience as older apps do, or leaves the answers unread.
-class PlainWindow final {
-  public:
-    explicit PlainWindow(const LocalIpcServer& server) {
-        socket.setReadBufferSize(1024); // What is not read stays with the daemon.
-        socket.connectToServer(server.fullServerName());
-        connected = socket.waitForConnected();
-        send("daemon.hello", {{"token", QString::fromUtf8(token)}, {"client_id", "window-1"}});
-    }
-
-    static QByteArray frame(const QString& id, const QString& type, const QJsonObject& payload) {
-        return protocol::encodeFrame({{"protocol_version", protocol::currentVersion},
-                                      {"message_id", id},
-                                      {"message_type", type},
-                                      {"sent_at", protocol::timestamp()},
-                                      {"payload", payload}});
-    }
-    QString send(const QString& type, const QJsonObject& payload) {
-        const QString id = QUuid::createUuid().toString();
-        socket.write(frame(id, type, payload));
-        return id;
-    }
-
-    // Reads from now on, until request `id` is answered. It reads as the bytes come: macOS passes
-    // 8 KiB at a time, and qWaitFor() would sleep after each of them.
-    bool answered(const QString& id) {
-        QEventLoop loop;
-        const auto readMore = [&] {
-            read();
-            if (answers.contains(id))
-                loop.quit();
-        };
-        QObject::connect(&socket, &QLocalSocket::readyRead, &loop, readMore);
-        QTimer::singleShot(20'000, &loop, &QEventLoop::quit);
-        socket.setReadBufferSize(0);
-        read();
-        if (!answers.contains(id))
-            loop.exec();
-        return answers.contains(id);
-    }
-    QString error(const QString& id) const {
-        return answers.value(id).value("error_code").toString();
-    }
-
-    QLocalSocket socket;
-    QHash<QString, QJsonObject> answers;
-    bool connected{false};
-
-  private:
-    void read() {
-        buffer_ += socket.readAll();
-        while (buffer_.size() >= 4) {
-            const auto length = qsizetype(qFromBigEndian<quint32>(buffer_.constData()));
-            if (buffer_.size() - 4 < length)
-                break;
-            const auto answer = QJsonDocument::fromJson(buffer_.mid(4, length)).object();
-            answers.insert(answer.value("correlation_id").toString(),
-                           answer.value("payload").toObject());
-            buffer_.remove(0, 4 + length);
-        }
-    }
-
-    QByteArray buffer_;
-};
-
-QJsonObject within(QJsonObject payload, const int timeoutMs) {
-    payload.insert("timeout_ms", timeoutMs);
-    return payload;
-}
-
 } // namespace
 
 class UnreadGitCommandsTest final : public QObject {
@@ -364,6 +232,151 @@ class UnreadGitCommandsTest final : public QObject {
         QCOMPARE(errors.value("again"), QString());
         QCOMPARE(machine.lastMessage(), QByteArray("Sent again"));
     }
+
+    // The connection stands still just after the user acted, and moves again only when the window
+    // has reported every command as failed.
+    void whatWasOnItsWayTooLongNeverRuns() {
+        Machine& machine = *machine_;
+        QVERIFY(connectWindow());
+        const QJsonObject draft = machine.discard("draft.md");
+        QVERIFY(!draft.isEmpty());
+        const QByteArray before = machine.state();
+
+        QHash<QString, QString> errors;
+        const auto send = [&](const QString& name, const QString& type,
+                              const QJsonObject& payload) {
+            client_->call(type, payload, {}, -1,
+                          [&errors, name](const QJsonObject&, const QString& error) {
+                              errors.insert(name, error);
+                          });
+        };
+        link_->holdRequests(true);
+        send("commit", "git.run", machine.git({"commit", "-m", "Given up"}));
+        send("stage", "git.run", machine.git({"add", "--", ":(literal)notes.md"}));
+        send("discard", "git.discard", draft);
+        send("worktree", "git.worktree.add",
+             {{"path", machine.root}, {"branch", "late"}, {"base", "HEAD"}});
+        QTRY_COMPARE_WITH_TIMEOUT(errors.size(), 4, 70'000);
+        for (const QString& error : std::as_const(errors))
+            QVERIFY2(error.startsWith("Git did not answer in time."), qPrintable(error));
+
+        link_->holdRequests(false);
+        // Answered after all four, so the daemon has read them.
+        send("read", "git.run", machine.difference());
+        QTRY_VERIFY_WITH_TIMEOUT(errors.contains("read"), 20'000);
+        QCOMPARE(errors.value("read"), QString());
+        QTest::qWait(3'000);
+        QCOMPARE(machine.state(), before);
+
+        // The connection serves again at once.
+        send("again", "git.run", machine.git({"commit", "-m", "Sent again"}));
+        QTRY_VERIFY_WITH_TIMEOUT(errors.contains("again"), 20'000);
+        QCOMPARE(errors.value("again"), QString());
+        QCOMPARE(machine.lastMessage(), QByteArray("Sent again"));
+    }
+
+    void whatWasOnItsWayForAMomentRuns() {
+        Machine& machine = *machine_;
+        QVERIFY(connectWindow());
+        const QJsonObject draft = machine.discard("draft.md");
+        QVERIFY(!draft.isEmpty());
+        QHash<QString, QString> errors;
+        const auto send = [&](const QString& name, const QString& type,
+                              const QJsonObject& payload) {
+            client_->call(type, payload, {}, -1,
+                          [&errors, name](const QJsonObject&, const QString& error) {
+                              errors.insert(name, error);
+                          });
+        };
+        link_->holdRequests(true);
+        send("commit", "git.run", machine.git({"commit", "-m", "Held"}));
+        send("discard", "git.discard", draft);
+        send("worktree", "git.worktree.add",
+             {{"path", machine.root}, {"branch", "held"}, {"base", "HEAD"}});
+        QTest::qWait(5'000);
+        QVERIFY(errors.isEmpty());
+        QCOMPARE(machine.lastMessage(), QByteArray("Add notes"));
+        link_->holdRequests(false);
+        QTRY_COMPARE_WITH_TIMEOUT(errors.size(), 3, 40'000);
+        for (const QString& error : std::as_const(errors))
+            QCOMPARE(error, QString());
+        QCOMPARE(machine.lastMessage(), QByteArray("Held"));
+        QCOMPARE(machine.read({"diff", "--name-only", "--", "draft.md"}), QByteArray());
+        QCOMPARE(machine.read({"rev-parse", "held"}), machine.read({"rev-parse", "HEAD"}));
+    }
+
+    // Older apps do not say when a command left, and others may say what cannot be.
+    void aCommandCountsFromWhenItLeft_data() {
+        QTest::addColumn<QJsonValue>("left"); // After the daemon's clock in its last answer.
+        QTest::addColumn<QString>("error");
+        QTest::newRow("not said") << QJsonValue(QJsonValue::Undefined) << QString();
+        QTest::newRow("just now") << QJsonValue(0) << QString();
+        QTest::newRow("long ago") << QJsonValue(-31'000) << QString("git_expired");
+        QTest::newRow("ages ago") << QJsonValue(-1e300) << QString("git_expired");
+        QTest::newRow("still to come") << QJsonValue(3'600'000) << QString();
+        QTest::newRow("no number") << QJsonValue("soon") << QString();
+    }
+    void aCommandCountsFromWhenItLeft() {
+        QFETCH(QJsonValue, left);
+        QFETCH(QString, error);
+        Machine& machine = *machine_;
+        PlainWindow window(*machine.server);
+        QVERIFY(window.connected);
+        const QString asked = window.send("daemon.clock", {});
+        QVERIFY(window.answered(asked));
+        QCOMPARE(window.error(asked), QString());
+        QVERIFY(window.clock >= 0);
+        QJsonObject commit = within(machine.git({"commit", "-m", "Counted"}), 30'000);
+        if (left.isDouble())
+            commit.insert("sent_clock_ms", double(window.clock) + left.toDouble());
+        else if (!left.isUndefined())
+            commit.insert("sent_clock_ms", left);
+        const QString id = window.send("git.run", commit);
+        QVERIFY(window.answered(id));
+        QCOMPARE(window.error(id), error);
+        QCOMPARE(machine.lastMessage(), QByteArray(error.isEmpty() ? "Counted" : "Add notes"));
+    }
+
+#ifndef Q_OS_WIN
+    // The checkout of the base branch is looked for within the same time.
+    void timeOnItsWayIsGoneForTheLookupToo() {
+        Machine& machine = *machine_;
+        const QString branch = QString::fromUtf8(machine.read({"symbolic-ref", "HEAD"}));
+        const QByteArray before = machine.state();
+        PlainWindow window(*machine.server);
+        QVERIFY(window.connected);
+        QVERIFY(window.answered(window.send("daemon.clock", {})));
+
+        // Reading a pipe waits until its writer closes it, like a disk that does not answer.
+        const QString entry = machine.root + "/.git/worktrees/a-stalled";
+        const QByteArray pipe = QFile::encodeName(entry + "/gitdir");
+        QVERIFY(QDir().mkpath(entry));
+        QCOMPARE(::mkfifo(pipe.constData(), 0600), 0);
+        const auto answerDisk = [&] {
+            const int writer = ::open(pipe.constData(), O_WRONLY | O_NONBLOCK);
+            QDir(entry).removeRecursively();
+            if (writer >= 0)
+                ::close(writer);
+            return writer >= 0;
+        };
+        auto disk = qScopeGuard(answerDisk);
+
+        // Of its 60 seconds, 34 are kept for Git and the answer, and 24 were spent on its way.
+        QJsonObject worktree =
+            within({{"path", machine.root}, {"branch", "late"}, {"base", branch}}, 60'000);
+        worktree.insert("sent_clock_ms", window.clock - 24'000);
+        QElapsedTimer waited;
+        waited.start();
+        const QString id = window.send("git.worktree.add", worktree);
+        QVERIFY(window.answered(id));
+        QCOMPARE(window.error(id), QString("git_expired"));
+        QVERIFY2(waited.elapsed() < 6'000, qPrintable(QString::number(waited.elapsed())));
+        disk.dismiss();
+        QVERIFY(answerDisk()); // It was being read.
+        QTest::qWait(1'500);
+        QCOMPARE(machine.state(), before);
+    }
+#endif
 
     void aCommitHeldForAMomentRuns() {
         Machine& machine = *machine_;

@@ -47,6 +47,16 @@ QByteArray encodeFrame(const QJsonObject& envelope) {
     return frame;
 }
 
+QByteArray encodeAnswer(QJsonObject envelope, const std::chrono::milliseconds clock) {
+    const QString key = QStringLiteral("clock_ms");
+    envelope.insert(key, qint64(clock.count()));
+    const QByteArray frame = encodeFrame(envelope);
+    if (frame.size() <= maximumFrameBytes + 4)
+        return frame;
+    envelope.remove(key);
+    return encodeFrame(envelope);
+}
+
 QJsonObject response(const QJsonObject& request, const QJsonObject& payload) {
     return {
         {QStringLiteral("protocol_version"), currentVersion},
@@ -116,7 +126,7 @@ QJsonArray features(const int minor) {
             QStringLiteral("teams.settings/1"), QStringLiteral("teams.storage/1"),
             QStringLiteral("teams.cleanup/1"), QStringLiteral("schedules/1"),
             QStringLiteral("teams.planning/1"), QStringLiteral("teams.plan_document/1"),
-            QStringLiteral("teams.planning_pr/1"),
+            QStringLiteral("teams.planning_pr/1"), QStringLiteral("teams.planning_sdd/1"),
             // team.create and team.update take the context limits by role (ADR 0114 §11).
             QStringLiteral("teams.context_limits/1"),
             QStringLiteral("workspace.repository_remove/1"),
@@ -131,6 +141,10 @@ QJsonArray features(const int minor) {
             QStringLiteral("fs.bundles/1"),
             // git.branches and git.worktree.add; git.discard and the revisions it checks.
             QStringLiteral("git.worktrees/1"), QStringLiteral("git.discard/1"),
+            // Answers carry clock_ms, git.* takes sent_clock_ms, and daemon.clock is answered.
+            QStringLiteral("git.sent_clock/1"),
+            // Requests that change files take timeout_ms and sent_clock_ms as well.
+            QStringLiteral("fs.sent_clock/1"),
             // search.start, search.next and search.cancel for that window's Search and Quick Open.
             QStringLiteral("search/1"), QStringLiteral("transport.oversized/1")};
 }

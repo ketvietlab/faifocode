@@ -164,6 +164,11 @@ struct PullRequestFact final {
     // checkout's origin, read by the worker. Nothing when git did not tell; empty without one.
     QString originRepository;
     std::optional<QString> originId;
+    qint64 sddRound{0};
+    qint64 sddRevision{-1};
+    QJsonObject sddMerge;
+    QString sddError;
+    QJsonObject archiveEvidence;
 };
 using PullRequestsDone = std::function<void(const QHash<QString, PullRequestFact>&)>;
 // T-3: what the remote has open for a task's branch: the one pull request that is the task's, or
@@ -484,6 +489,10 @@ class TeamHostPort : public places::Host {
 };
 
 // A new task as the leader or the user writes it.
+namespace sdd {
+struct Validation;
+}
+
 struct TaskDraft final {
     QString title;
     QString description;
@@ -618,6 +627,9 @@ class TeamCoordinator : public QObject {
     // turn_budget, the context settings (changeContextReset), and repository with an optional
     // reason (T-90); other keys are ignored.
     TeamResult update(qint64 teamId, const QJsonObject& changes, const QString& actor);
+    TeamResult recordSddCheck(const Team& snapshot, const QString& actor, const QString& change,
+                              const QString& repositoryId, const QString& head, bool checked,
+                              bool valid, const QJsonObject& validation = {});
     TeamResult startPlanning(qint64 teamId, const QJsonObject& input, const QString& actor);
     // What the leader is told while planning by pull request is open.
     [[nodiscard]] static QString planningInstructions(const Team& team);
@@ -688,6 +700,20 @@ class TeamCoordinator : public QObject {
     // session id of the member that acts; the daemon refuses what its role may not do.
     TeamResult createTask(qint64 teamId, const TaskDraft& draft, const QString& actor,
                           QString* taskId = nullptr);
+    TeamResult handoffSdd(const Team& snapshot, const QString& actor,
+                          const sdd::Validation& validation);
+    TeamResult createSddArchiveTask(qint64 teamId, qint64 number, qint64 revision,
+                                    const QString& approvedMerge, const QString& actor,
+                                    QString* taskId);
+    [[nodiscard]] static QString sddTaskRevision(const Team& team, const Task& task);
+    [[nodiscard]] static QJsonObject sddArchiveRound(const Team& team, const QString& taskId);
+    [[nodiscard]] static QSet<QString> sddArchiveItems(const Team& team, const QJsonObject& round);
+    [[nodiscard]] static QStringList sddArchiveDeliveryMerges(const Team& team,
+                                                              const QJsonObject& round);
+    TeamResult prepareSddArchive(qint64 teamId, const QString& taskId, const QString& actor,
+                                 const QJsonObject& round, const QString& base);
+    [[nodiscard]] static QString sddTaskContext(const Team& team, const Task& task);
+    [[nodiscard]] static bool sddAssignmentMatches(const Team& team, const Task& task);
     // title, description, lane, depends_on (leader, user); pull_request and note (owner,
     // leader, user); met: [{index, met}] (owner, user).
     // Records a route only: no completion, reviewer verdict, merge or permission approval.
@@ -977,7 +1003,7 @@ class TeamCoordinator : public QObject {
                                             const QString& actor, QList<Update>& updates) const;
     void planningEnded(qint64 teamId);
     // TeamCoordinatorPlanningPullRequest.cpp: planning by pull request.
-    std::optional<TeamError> changePullRequestPlanning(Team& team, bool planning,
+    std::optional<TeamError> changePullRequestPlanning(Team& team, bool planning, bool cancelled,
                                                        QList<Update>& updates) const;
     void planningOpened(qint64 teamId);
     // A plan pull request found for the plan branch, or the facts read for it. Returns true
@@ -986,6 +1012,9 @@ class TeamCoordinator : public QObject {
     // Tells the leader once why the plan's pull request is not linked, until the reason changes.
     void notePlanProblem(const Team& team, const QString& problem, bool actionable,
                          QList<Update>& updates);
+    [[nodiscard]] bool sddChangeInUse(const Team& team, const QString& change,
+                                      const QString& repositoryId) const;
+    bool applySddPlanFact(Team& team, const PullRequestFact& fact, QList<Update>& updates);
     bool applyPlanFact(Team& team, const PullRequestFact& fact, QList<Update>& updates);
     void planMerged(qint64 teamId);
     void enqueuePlanningWake(Team& team, const TeamMessage& message);
@@ -1006,6 +1035,14 @@ class TeamCoordinator : public QObject {
     std::optional<TeamError> changeRepository(Team& team, const QJsonObject& changes,
                                               const QString& actor, QList<Update>& updates);
     // The repository a new task names, checked; empty values for the team's own.
+    TeamResult createTaskWithSddLink(qint64 teamId, const TaskDraft& draft, const QString& actor,
+                                     QString* taskId, const QString& deliverable, QJsonObject link,
+                                     std::optional<qsizetype> archiveRound = std::nullopt);
+    [[nodiscard]] static QJsonObject sddArchiveEvidence(const Team& team, const QJsonObject& round);
+    static void setSddArchive(Team& team, const QString& taskId, const QJsonObject& archive,
+                              bool archived = false);
+    [[nodiscard]] static bool sddArchiveFactMatches(const Team& team, const Task& task,
+                                                    const PullRequestFact& fact);
     std::optional<TeamError> taskRepository(const Team& team, const TaskDraft& draft,
                                             Task& task) const;
     // T-93 (ADR 0123 §9), in TeamCoordinatorBranchNames.cpp: names the branch of a task not

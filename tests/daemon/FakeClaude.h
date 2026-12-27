@@ -39,6 +39,9 @@ def log(value):
         output.write(value + '\n')
 
 log('args:' + json.dumps(sys.argv[1:]))
+if os.environ.get('FAIFOCODE_CLAUDE_PAIR'):
+    log('pair:' + os.environ['FAIFOCODE_CLAUDE_PAIR'])
+    log('program:' + os.environ.get('FAIFOCODE_CLAUDE_EXECUTABLE', ''))
 
 def finish(session_id, turn_id, thread_id, text='finished', context=85000, cache_ttl=None,
            terminal_usage=False, native=False, status='completed', background=False):

@@ -267,7 +267,9 @@ void AgentUpdater::updateNpmCli(const Cli& cli, const QString& prefix, const Nex
 
 void AgentUpdater::updateSidecar(const Next& next) {
     const QString bundled = options_.bundledSidecar ? options_.bundledSidecar() : QString();
-    if (bundled.isEmpty() || options_.sidecarRoot.isEmpty()) {
+    // A package without the SDK gets none: the user installs Claude.
+    if (bundled.isEmpty() || options_.sidecarRoot.isEmpty() ||
+        sidecarSdkVersion(QFileInfo(bundled).absolutePath()).isEmpty()) {
         next();
         return;
     }

@@ -2,6 +2,7 @@
 #include "AttachmentQuote.h"
 #include "ThisMachine.h"
 #include "core/PathLinks.h"
+#include "teams/TeamContextReset.h"
 #include "workspace/OwnerAtlasBundles.h"
 #include "workspace/OwnerWorkspaceFiles.h"
 #include "workspace/OwnerWorkspaceSearch.h"
@@ -373,10 +374,11 @@ SessionHost::SessionHost(LocalJournal* journal, CodexAdapter* adapter,
         if (auto* claude = qobject_cast<ClaudeAdapter*>(provider)) {
             connect(claude, &ClaudeAdapter::authenticationObserved, this,
                     [this](const QString& source) { readiness_.observeClaudeSource(source); });
-            connect(claude, &ClaudeAdapter::reloaded, this, [this](const QString& reason) {
-                catalogCache_.invalidate("claude");
-                providerReloaded(QStringLiteral("claude"), reason);
-            });
+            connect(claude, &ClaudeAdapter::reloaded, this,
+                    [this](const QString& reason, const QString& startingSession) {
+                        catalogCache_.invalidate("claude");
+                        providerReloaded(QStringLiteral("claude"), reason, startingSession);
+                    });
         }
     for (const StoredSession& stored : journal_->sessions()) {
         liveSessions.insert(stored.id);
@@ -571,7 +573,8 @@ QJsonObject SessionHost::localEvent(const QJsonObject& event) const {
     return result;
 }
 
-QJsonObject SessionHost::handleCommand(const QJsonObject& incoming, const QString& clientId) {
+QJsonObject SessionHost::handleCommand(const QJsonObject& incoming, const QString& clientId,
+                                       const std::chrono::steady_clock::time_point counted) {
     if (!localClient(clientId))
         if (const auto refused = remoteRequestRefusal())
             return *refused;
@@ -707,9 +710,11 @@ QJsonObject SessionHost::handleCommand(const QJsonObject& incoming, const QStrin
             return error("forbidden", "File operations require the machine's local socket.");
         const OwnerWorkspaceFiles files(journal_->worktreePaths());
         const auto payload = request.value("payload").toObject();
+        const bool tooLate = OwnerWorkspaceFiles::tooLate(type, payload, counted);
         result = OwnerFileParts::handles(type)
-                     ? ownerFileParts_.handle(files, type, payload, clientId)
-                     : files.handle(type, payload);
+                     ? ownerFileParts_.handle(files, type, payload, clientId, tooLate)
+                 : tooLate ? OwnerWorkspaceFiles::tooLateAnswer()
+                           : files.handle(type, payload);
     } else if (type.startsWith("storage.size.")) {
         result = storageSize(type, request.value("payload").toObject());
     } else if (type.startsWith("storage.retention.")) {
@@ -843,6 +848,20 @@ bool SessionHost::mayReloadProvider(const QString& provider) const {
     return std::none_of(sessions_.cbegin(), sessions_.cend(), [&provider](const Session& session) {
         return session.stored.adapter == provider && hasLiveBackgroundTasks(session);
     });
+}
+
+bool SessionHost::mayReplaceProvider(const QString& provider,
+                                     const QString& startingSession) const {
+    for (auto it = sessions_.cbegin(); it != sessions_.cend(); ++it) {
+        if (it->stored.adapter != provider || it.key() == startingSession)
+            continue;
+        const QString& state = it->stored.state;
+        if (it->startingTurn || state == QStringLiteral("starting") ||
+            state == QStringLiteral("running") || state == QStringLiteral("waiting_for_input") ||
+            state == QStringLiteral("stopping") || hasLiveBackgroundTasks(*it))
+            return false;
+    }
+    return true;
 }
 
 void SessionHost::appendModelLists(QList<QPointer<ProviderAdapter>> providers, QJsonArray merged,
@@ -1699,8 +1718,19 @@ QJsonObject SessionHost::startTurn(const QJsonObject& request, bool localClient,
     const QString threadBeforeReset = it->stored.threadId;
     if (agentOrigin.value(QStringLiteral("team_wake")).toBool() && it->handoffFrom.isEmpty())
         resetTeamContext(*it, wakeTask);
-    else if (!it->handoffFrom.isEmpty() && teams_)
+    else if (!it->handoffFrom.isEmpty() && teams_) {
         teams_->noteHandoffContext(sessionId, it->stored.currentTurnSequence);
+        const auto* team = teams_->teamOf(sessionId);
+        const auto* member = team ? team->member(sessionId) : nullptr;
+        if (member) {
+            const auto taskId = teams::context_reset::memberTask(*team, *member, wakeTask);
+            const auto* task = team->task(taskId);
+            if (task && !teams::TeamCoordinator::sddTaskContext(*team, *task).isEmpty())
+                input.prepend(
+                    QJsonObject{{"type", "text"},
+                                {"text", teams::context_reset::briefing(*team, *member, taskId)}});
+        }
+    }
     // A Cursor or Copilot thread that the rules above neither reset nor resumed began in the
     // worktree the conversation left: a fresh context starts here (moveSessionWorktree).
     if (std::exchange(it->contextWorktreePending, false) && it->handoffFrom.isEmpty() &&
@@ -2327,6 +2357,38 @@ void SessionHost::handleCommandDeferred(const QJsonObject& incoming, const QStri
             const auto payload = request.value("payload").toObject();
             teamPlanDocument(payload.value("team_id").toString().toLongLong(), "user",
                              type == "team.plan.save", payload, std::move(done));
+            return;
+        }
+        if (type == "team.planning.sdd.handoff") {
+            const auto payload = request.value("payload").toObject();
+            sddHandoff(payload.value("team_id").toString().toLongLong(), "user", 0, payload,
+                       std::move(done));
+            return;
+        }
+        if (type == "team.planning.sdd.archive.create") {
+            if (updateHeld_)
+                return done(heldForUpdateError());
+            const auto payload = request.value("payload").toObject();
+            if (!teams_ || payload.size() != 4)
+                return done(
+                    error("invalid_payload", "Supply the team and approved round reference."));
+            QString taskId;
+            const auto result = teams_->createSddArchiveTask(
+                payload.value("team_id").toString().toLongLong(),
+                payload.value("number").toInteger(-1),
+                payload.value("expected_revision").toInteger(-1),
+                payload.value("merge_commit").toString(), "user", &taskId);
+            if (!result.ok())
+                return done(error(result.error->code, result.error->message));
+            done({{"ok", true}, {"task_id", taskId}});
+            return;
+        }
+        if (type == "team.planning.sdd.archive.prepare") {
+            const auto payload = request.value("payload").toObject();
+            if (payload.size() != 2)
+                return done(error("invalid_payload", "Supply the team and archive task ID."));
+            prepareSddArchive(payload.value("team_id").toString().toLongLong(),
+                              payload.value("task_id").toString(), std::move(done));
             return;
         }
         if (type == QStringLiteral("team.planning.artifact.get")) {
