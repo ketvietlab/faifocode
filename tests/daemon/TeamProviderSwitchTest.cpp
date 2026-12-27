@@ -294,7 +294,7 @@ class TeamProviderSwitchTest final : public QObject {
         const QJsonObject created = create(fixture).value("team").toObject();
         const QString teamId = created.value("id").toString();
         const QString developer = memberWith(created, "Developer 1");
-        const QString other = memberWith(created, "Developer 2");
+        const QString reviewer = memberWith(created, "Reviewer");
         QVERIFY(command(fixture, "team.provider.set",
                         {{"team_id", teamId},
                          {"provider", "codex"},
@@ -316,7 +316,8 @@ class TeamProviderSwitchTest final : public QObject {
         QCOMPARE(resultFor(switched, developer).value("status").toString(),
                  QStringLiteral("unchanged"));
         QVERIFY(!memberOf(switched.value("team").toObject(), developer).contains("pending_switch"));
-        QCOMPARE(resultFor(switched, other).value("status").toString(), QStringLiteral("pending"));
+        QCOMPARE(resultFor(switched, reviewer).value("status").toString(),
+                 QStringLiteral("pending"));
     }
 
     // T-3: Full access comes with the switch only when the user acknowledged it, as for
