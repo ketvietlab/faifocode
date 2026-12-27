@@ -62,7 +62,7 @@ can do:
 | Capability | First release |
 |---|---|
 | Steering a running turn | not available |
-| Forking a conversation | by handing its history to a new conversation, not the vendor's own fork |
+| Forking a conversation | not available; `session.fork` answers `unsupported_provider_operation`. Switching the agent within the same conversation still keeps its history |
 | Images | available, not yet tried with a real account |
 | Compacting the context | only when the running session announces the command |
 

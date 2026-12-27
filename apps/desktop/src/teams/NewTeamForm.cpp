@@ -235,8 +235,17 @@ QWidget* NewTeamForm::settings() {
     planning_->setObjectName(QStringLiteral("teamPlanningFirst"));
     planningCheck_ = new TeamCheck(planning_, {});
     connect(teams_, &TeamDirectory::planningSupportChanged, this, &NewTeamForm::describePlanning);
-    describePlanning();
     grid->add(planningCheck_, 2);
+
+    planningWorkflow_ = new faifo::Select;
+    planningWorkflow_->setObjectName("teamPlanningWorkflow");
+    planningWorkflow_->setAccessibleName(tr("Planning workflow"));
+    planningWorkflow_->addItem(tr("Standard"), "standard");
+    planningWorkflow_->addItem(tr("Spec-driven"), "spec_driven");
+    planningWorkflowField_ = new TeamField(tr("Planning workflow"), planningWorkflow_, false);
+    grid->add(planningWorkflowField_, 2);
+    connect(planning_, &QAbstractButton::toggled, this, &NewTeamForm::describePlanning);
+    describePlanning();
 
     requirements_ = new faifo::Checkbox(tr("The leader also writes the requirements"));
     requirements_->setObjectName(QStringLiteral("teamLeaderWritesRequirements"));
@@ -273,17 +282,35 @@ void NewTeamForm::setAgent(const QString& role, const TeamAgent& agent) {
     advise();
 }
 
+void NewTeamForm::setModels(const QVariantList& models) {
+    if (models == models_)
+        return;
+    team_agents::follow(agents_, models_, models);
+    models_ = models;
+    singleProvider_ = team_agents::defaults(models_).singleProvider;
+    for (auto it = agents_.cbegin(); it != agents_.cend(); ++it) {
+        members_->setAgentText(it.key(), team_agents::label(models_, it.value()));
+        if (!it.value().isEmpty() && errors_.contains(it.key()))
+            setError(it.key(), {});
+    }
+    advise();
+    emit modelsChanged(models_);
+}
+
 void NewTeamForm::chooseAgent(const QString& role) {
     const QPointer<NewTeamForm> alive(this);
-    TeamAgentChooser::present(window(), team_roles::label(role), models_, agents_.value(role),
-                              role != reviewer ? AgentChoice::member
-                              : permissions_->currentData().toString() == QStringLiteral("full")
-                                  ? AgentChoice::fullAccessReviewer
-                                  : AgentChoice::reviewer,
-                              [alive, role](const TeamAgent& agent) {
-                                  if (alive)
-                                      alive->setAgent(role, agent);
-                              });
+    auto* dialog =
+        TeamAgentChooser::present(window(), team_roles::label(role), models_, agents_.value(role),
+                                  role != reviewer ? AgentChoice::member
+                                  : permissions_->currentData().toString() == QStringLiteral("full")
+                                      ? AgentChoice::fullAccessReviewer
+                                      : AgentChoice::reviewer,
+                                  [alive, role](const TeamAgent& agent) {
+                                      if (alive)
+                                          alive->setAgent(role, agent);
+                                  });
+    connect(this, &NewTeamForm::modelsChanged, dialog->findChild<TeamAgentChooser*>(),
+            qOverload<const QVariantList&>(&TeamAgentChooser::setModels));
 }
 
 void NewTeamForm::describeMerges() {
@@ -306,6 +333,7 @@ void NewTeamForm::describePermissions() {
 
 // How the plan ends depends on what the engine can do.
 void NewTeamForm::describePlanning() {
+    planningWorkflowField_->setVisible(planning_->isChecked() && teams_->planningSddSupported());
     planningCheck_->setDescription(
         teams_->planPullRequestSupported()
             ? tr("You agree on the plan first: tasks wait for its pull request to merge.")
@@ -361,6 +389,8 @@ QJsonObject NewTeamForm::payload() const {
         result.insert(QStringLiteral("planning_mode"), QStringLiteral("document"));
     else if (teams_->planningSupported())
         result.insert(QStringLiteral("planning_mode"), QStringLiteral("rounds"));
+    if (planning_->isChecked() && teams_->planningSddSupported())
+        result.insert("planning_workflow", planningWorkflow_->currentData().toString());
     QJsonObject plan{{QStringLiteral("leader"), agents_.value(leader).json()},
                      {QStringLiteral("developers"), developers}};
     // T-23: two or more reviewers go as "reviewers", all on the reviewer's agent; one stays

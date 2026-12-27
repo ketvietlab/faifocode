@@ -277,19 +277,26 @@ class AtlasWorkspaceTest final : public QObject {
         auto* bar = window.findChild<faifocode::ActivityBar*>();
         QVERIFY(bar);
         // The mock's places, 35 px lower since the 44 px top band (window buttons, the sidebar
-        // toggle and the Agent Workspace | Connections switch) sits above the brand. The
-        // machine follows the filter and the Attention row, as in the mock.
+        // toggle, the Agent Workspace | Connections switch and the Attention bell) sits above the
+        // brand, and 31 px higher since the Attention row left. The machine follows the filter.
         const QList<QPair<QString, int>> landmarks = {
-            {QStringLiteral("productMachineSelect"), 178},
+            {QStringLiteral("productMachineSelect"), 147},
         };
         auto* destinations =
             bar->findChild<faifo::SegmentedControl*>(QStringLiteral("sidebarDestinationSwitch"));
         auto* band = bar->findChild<QWidget*>(QStringLiteral("sidebarTitleBand"));
         QVERIFY(destinations && band);
-        // In the band's middle, 10 from the sidebar's edge.
+        auto* bell = bar->findChild<QWidget*>(QStringLiteral("sidebarAttention"));
+        QVERIFY(bell);
+        // In the band's middle, the bell 6 from the sidebar's edge and the switch beside it.
         QCOMPARE(destinations->mapTo(bar, destinations->rect().center()).y(),
                  band->mapTo(bar, band->rect().center()).y());
-        QCOMPARE(bar->width() - destinations->mapTo(bar, QPoint(destinations->width(), 0)).x(), 10);
+        QCOMPARE(bell->mapTo(bar, bell->rect().center()).y(),
+                 band->mapTo(bar, band->rect().center()).y());
+        QCOMPARE(bar->width() - bell->mapTo(bar, QPoint(bell->width(), 0)).x(), 6);
+        QCOMPARE(bell->mapTo(bar, QPoint()).x() -
+                     destinations->mapTo(bar, QPoint(destinations->width(), 0)).x(),
+                 2);
         for (const auto& [name, mockY] : landmarks) {
             auto* control = bar->findChild<QWidget*>(name);
             QVERIFY2(control, qPrintable(name));
@@ -302,11 +309,8 @@ class AtlasWorkspaceTest final : public QObject {
         auto* machineSelect = bar->findChild<QComboBox*>(QStringLiteral("productMachineSelect"));
         QVERIFY(machineSelect);
         auto* filter = bar->findChild<QWidget*>(QStringLiteral("sidebarFilterField"));
-        auto* attention = bar->findChild<QWidget*>(QStringLiteral("sidebarAttention"));
-        QVERIFY(filter && attention);
+        QVERIFY(filter);
         QVERIFY(filter->mapTo(bar, filter->rect().bottomLeft()).y() <
-                attention->mapTo(bar, QPoint()).y());
-        QVERIFY(attention->mapTo(bar, attention->rect().bottomLeft()).y() <
                 machineSelect->mapTo(bar, QPoint()).y());
         // The sidebar and its picker paint from the kit's tokens; no style sheet of their own.
         QVERIFY(bar->styleSheet().isEmpty());

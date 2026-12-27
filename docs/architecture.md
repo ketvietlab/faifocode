@@ -355,22 +355,21 @@ also forwards raw app-server notifications that SessionHost projects; Claude and
 Cursor translate their own streams into canonical events. Codex remains the default
 provider. A Claude adapter can run beside it: the daemon supervises a Claude Agent SDK
 sidecar, normalizes its stream into the same journal events, and Desktop only
-selects the provider. The sidecar is packaged as JavaScript plus production
-`node_modules` in `FaifoCode.app/Contents/Resources/claude-sidecar` (not
-`Contents/Helpers`; codesign treats every file there as nested code). It does
-not ship a second Node: the daemon launches `index.mjs` with the bundled
-`faifocode-browser` Node at `Contents/Resources/faifocode-browser/bin/node`.
-Every build stages that tree with
-`apps/daemon/providers/claude-sidecar/package-sidecar.mjs` (a build-host Node and
-network access for `npm ci`, or `FAIFOCODE_CLAUDE_SIDECAR_DIR` pointing at a staged
-tree); there is no option to leave it out, and the bundle check fails without it.
-`cmake --install` copies the staged sidecar and `assets/agent-skills` after the
-bundle and replaces the installed copies, so neither keeps files from the tree
-the bundle was last built with (#124), as for the browser runtime (#94).
+selects the provider. The sidecar is packaged as FaifoCode's JavaScript in
+`FaifoCode.app/Contents/Resources/claude-sidecar` (not `Contents/Helpers`; codesign treats
+every file there as nested code). It does not ship a second Node: the daemon launches
+`index.mjs` with the bundled `faifocode-browser` Node at
+`Contents/Resources/faifocode-browser/bin/node`. Every build stages that tree with
+`apps/daemon/providers/claude-sidecar/package-sidecar.mjs`, and the bundle check fails
+without it. `cmake --install` copies the staged sidecar and `assets/agent-skills` after the
+bundle and replaces the installed copies, so neither keeps files from the tree the bundle was
+last built with (#124), as for the browser runtime (#94).
 
-A proposed, not yet implemented, change has FaifoEngine download tested agent tools
-after installation and leave the Claude Agent SDK and Claude Code out of the package per
-operating system: [agent tool downloads](decisions/2026-12-25-agent-tool-downloads.md).
+Packages carry no Claude Agent SDK and no Claude Code. FaifoEngine runs a tested pair that the
+user installed (`apps/daemon/src/providers/claude`: it only reads those folders, checks their
+digests before a turn and names them to the sidecar):
+[Claude runs from a pair the user installs](decisions/2026-12-25-claude-user-installed-pair.md).
+A development build may bundle them (`FAIFOCODE_BUNDLE_CLAUDE`).
 
 The daemon builds agent messaging instructions and team role guidance from
 fixed text. It puts conversation identity, team settings and the assignment
@@ -491,8 +490,8 @@ It runs `--version`, caches the result by executable fingerprint, and classifies
 it as `supported`, `newer`, `outdated` or `unknown`. An outdated CLI is not
 started; the turn fails with the update command. Newer or unreadable versions
 run and journal one `provider.runtime` notice per session. The
-`provider.runtime_status` query also reports Claude's bundled SDK and Claude
-Code versions, and Settings > Providers shows the result. The supported window is
+`provider.runtime_status` query also reports the versions of the Claude SDK and Claude
+Code that run, and Settings > Providers shows the result. The supported window is
 releases from the last three months, reviewed monthly.
 Each provider entry also carries `readiness` (ADR 0110). It says whether the
 provider can start a turn (`ready`, `missing`, `outdated`, `signed_out`, `expired`,
@@ -590,6 +589,25 @@ yet. See [ADR 0030](decisions/0030-faifocomputer-agent-app.md) and
 [ADR 0032](decisions/0032-computer-use-work-display.md).
 
 ## Local daemon slice
+
+The Pro daemon's SDD artifact reader validates a bounded Markdown subset from
+immutable snapshot entries. It produces source locations, artifact dependency
+status and deterministic Team deliverable descriptions. Planning acquisition,
+approval and dispatch build on that boundary. See the
+[SDD artifact contract](../tasks/team-sdd/artifacts.md).
+
+The Spec Kit V2 reader accepts an explicit feature ID and a projection of one
+immutable Git snapshot. It validates the project rules and the selected
+feature against the [Spec Kit profile](../specs/001-team-spec-kit/contracts/profile.md).
+Its source model retains stable IDs, byte ranges, deliverable dependencies and
+coverage from each requirement/scenario pair to every covering task. It orders
+deliverables by prerequisites and then by ID, and keeps task order within each
+deliverable. An invalid snapshot yields stage status and diagnostics with no
+deliverables or coverage for dispatch. Planning binds an explicit format and
+feature to the round, reads the exact checked Git objects and journals per-revision
+validation. Approval compares the checked manifest with the host merge commit
+and records the result atomically. The detailed Planning response exposes check
+history by revision. The V2 capability is reserved for the completed workflow.
 
 Worktree selection is provider-specific. Codex can select the next turn's cwd during
 an active turn. Claude supports selection between turns, with startup, shutdown,
@@ -790,13 +808,19 @@ Windows keeps for itself. The toggle's tooltip names the keys it is bound to, in
 and under the system's title bar; the macOS band's names none.
 
 The sidebar's band ends with an icon-only Agent Workspace | Connections switch
-(`sidebarDestinationSwitch`, a kit SegmentedControl), as in the mock; it selects neither while
-files, changes or Settings show. Its one destination row, Attention, opens the page of what waits
-for the user ([2026-12-22](decisions/2026-12-22-desktop-attention.md)); files and changes
-open from View > Explorer, Focus Explorer and Git > Source Control. The persisted width
+(`sidebarDestinationSwitch`, a kit SegmentedControl) and the Attention bell beside it
+(`sidebarAttention`). The switch selects neither while files, changes, Settings or the Attention
+page show, so at most one of the three is lit. The bell opens the page of what waits for the user
+([2026-12-22](decisions/2026-12-22-desktop-attention.md)) and counts it beside its icon, in a chip
+filled with the accent: no number at zero, "99+" from 100; its tooltip and accessible description
+keep the real number.
+Files and changes open from View > Explorer, Focus Explorer and Git > Source Control. The persisted width
 (`sidebar/width`, 180 by default) shows 15% narrower (153) while the window is under
-1600 points wide, and never so narrow that the switch runs under the toggle, the FaifoCode
-logo is squeezed, or the machine picker cuts a listed machine's state (`ActivityBar`).
+1600 points wide, and never so narrow that the switch and the bell at its widest run under the
+toggle, the FaifoCode logo is squeezed, or the machine picker cuts a listed machine's state
+(`ActivityBar`). A saved width narrower than that shows at what is needed, and a drag starts from
+the shown width and stops there. With the bell the band needs more than the default, above all
+beside the macOS window buttons.
 
 Each conversation opens as Chat, Editor or Git, as in the mock's `WorkspaceScreen`
 (`MainWindowConversationViews.cpp`). A Git | Editor | Chat switch (the kit's

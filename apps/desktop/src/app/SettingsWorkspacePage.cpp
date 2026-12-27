@@ -11,6 +11,8 @@
 #include "ui/InterfaceFont.h"
 #include "update/AppUpdater.h"
 
+#include <QDesktopServices>
+#include <QUrl>
 #include <QListWidget>
 #include <QSignalBlocker>
 #include <QStackedWidget>
@@ -81,10 +83,12 @@ SettingsWorkspacePage::SettingsWorkspacePage(SettingsDialog* dialog,
         addSection(tr("Computer use"), QStringLiteral("computer"),
                    new SettingsComputerPage({}, {}, this));
     }
-    auto* providersPage =
+    auto* providersPage = providersPage_ =
         new SettingsProvidersPage(std::move(providers), this, std::move(credentials));
     connect(providersPage, &SettingsProvidersPage::typeInTerminalRequested, this,
             &SettingsWorkspacePage::typeInTerminalRequested);
+    connect(providersPage, &SettingsProvidersPage::linkRequested, this,
+            [](const QString& url) { QDesktopServices::openUrl(QUrl(url)); });
     connect(providersPage, &SettingsProvidersPage::sectionRequested, this,
             [this](const QString& id) { showSection(id); });
     addSection(tr("Providers"), QStringLiteral("providers"), providersPage);

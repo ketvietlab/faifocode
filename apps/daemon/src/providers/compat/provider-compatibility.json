@@ -117,6 +117,26 @@
                 }
             ]
         },
+        "antigravity": {
+            "name": "Google Antigravity",
+            "minimum": "1.5.30",
+            "tested": [
+                "1.6.4"
+            ],
+            "update": "agy update",
+            "update_latest_only": true,
+            "dialects": [
+                {
+                    "id": "antigravity-acp-v1",
+                    "from": "1.5.30",
+                    "capabilities": [
+                        "images",
+                        "threadResume",
+                        "turnInterrupt"
+                    ]
+                }
+            ]
+        },
         "claude": {
             "name": "Claude Agent SDK",
             "bundled": true,

@@ -65,6 +65,8 @@ class DependencyScanTest(unittest.TestCase):
         for name in scan.FETCH_FILES:
             self.write(name, "")
         self.write("core/cmake/Dependencies.cmake", f"GIT_TAG {COMMIT}\n")
+        self.write(scan.CLAUDE_PAIRS, {"pairs": [{"sdk": "0.3.2", "claude_code": "2.1.2",
+                                                  "platforms": {"linux-x64": {}}}]})
         for name in scan.LOCK_FILES:
             self.write(name, {"packages": {"": {}, "node_modules/left": {"version": "1.0.0"}}})
         self.exceptions()
@@ -238,7 +240,7 @@ class DependencyScanTest(unittest.TestCase):
         workflow = (REPO / ".github/workflows/dependency-scan.yml").read_text(encoding="utf-8")
         paths = workflow.partition("    paths:\n")[2].partition("  schedule:")[0]
         for name in {*scan.LOCK_FILES, *scan.FETCH_FILES, "packaging/components.json",
-                     "tools/ci/dependency-exceptions.json", "tools/ci/scan_dependencies.py",
+                     scan.CLAUDE_PAIRS, "tools/ci/dependency-exceptions.json", "tools/ci/scan_dependencies.py",
                      "tools/ci/install_osv_scanner.sh",
                      *(pin["file"] for component in manifest["pinned"] for pin in component["pins"])}:
             self.assertIn(f"      - {name}\n", paths)
@@ -294,6 +296,15 @@ class DependencyScanTest(unittest.TestCase):
         manifest = scan.read_json(REPO / "packaging/components.json")
         names = {entry["name"] for entry in scan.source_items(REPO, manifest) if entry["advisories"]["source"] == "none"}
         self.assertLessEqual({"Chromium in Qt WebEngine", "Libraries inside the Claude CLI"}, names)
+
+    def test_the_claude_pairs_users_are_told_to_install_are_looked_up(self):
+        self.vulnerable["@anthropic-ai/claude-code", "2.1.2"] = [("GHSA-cli", "8.8")]
+        self.check(1, "VULNERABLE   @anthropic-ai/claude-code 2.1.2: GHSA-cli")
+        names = {(entry["name"], entry["version"]) for entry in scan.claude_items(self.repo)}
+        self.assertEqual(names, {("@anthropic-ai/claude-agent-sdk", "0.3.2"),
+                                 ("@anthropic-ai/claude-code", "2.1.2"),
+                                 ("@anthropic-ai/claude-agent-sdk-linux-x64", "0.3.2"),
+                                 ("@anthropic-ai/claude-agent-sdk-linux-x64-musl", "0.3.2")})
 
     def test_linux_packages_are_scanned_in_ci(self):
         workflow = (REPO / ".github/workflows/linux-pro-packages.yml").read_text(encoding="utf-8")

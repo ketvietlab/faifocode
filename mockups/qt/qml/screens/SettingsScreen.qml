@@ -3,6 +3,7 @@ import QtQuick
 import QtQuick.Controls.Basic as Basic
 import Faifo
 import FaifoCodeMock
+import "../agents"
 import FaifoCodeMock.Native
 
 // Settings, in the order of apps/desktop SettingsWorkspacePage: Appearance (live theme and
@@ -186,7 +187,8 @@ Item {
 
                     Loader {
                         width: parent.width
-                        sourceComponent: ({ appearance: appearance, typography: typography, account: account,
+                        sourceComponent: screen.current.id === "providers" && screen.window.installState !== ""
+                                         ? installs : ({ appearance: appearance, typography: typography, account: account,
                                             teams: teams, browser: browser, computer: computer, providers: providers,
                                             archived: archived, storage: storage,
                                             updates: updates })[screen.current.id]
@@ -408,6 +410,11 @@ Item {
             FaifoButton { text: "Open Privacy & Security"; iconName: "shield"; onClicked: screen.window.notify("Opens System Settings › Privacy & Security") }
             Help { text: "FaifoComputer is installed with this app." }
         }
+    }
+
+    Component {
+        id: installs
+        AgentInstallList { window: screen.window }
     }
 
     Component {

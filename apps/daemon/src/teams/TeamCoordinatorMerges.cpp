@@ -26,6 +26,8 @@ void TeamCoordinator::offerMerges(Team& team, QList<Update>& updates, const Pull
             (task.reviewFindings && review_policy::blocks(*task.reviewFindings)))
             continue;
         const bool byPullRequest = recordsPullRequest(task);
+        if (!byPullRequest && !sddArchiveRound(team, task.id).isEmpty())
+            continue;
         if (byPullRequest && !pullRequestCarriesWork(team, task, fresh, askMissing, updates))
             continue;
         task.mergeOffered = true;
@@ -168,7 +170,8 @@ void TeamCoordinator::applyMergeFacts(const qint64 teamId, const QList<Task>& as
             !completion::valid(*team, *task) ||
             (task->reviewFindings && review_policy::blocks(*task->reviewFindings)))
             continue;
-        const bool contained = fact->merged && *fact->merged && !recordsPullRequest(*task);
+        const bool contained = fact->merged && *fact->merged && !recordsPullRequest(*task) &&
+                               sddArchiveRound(*team, task->id).isEmpty();
         const AcceptedWork now = readAcceptedWork(*team, *task, contained);
         if (now.changed || (contained && !risk::evidenceId(task->acceptance->repositoryId))) {
             scopeChanged.insert(task->id);

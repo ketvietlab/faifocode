@@ -14,6 +14,13 @@ if(WIN32)
     add_compile_definitions(FAIFOCODE_TASK_COMMAND="$<TARGET_FILE:faifocode_task_command_fixture>")
 endif()
 
+find_package(Python3 COMPONENTS Interpreter)
+if(Python3_Interpreter_FOUND)
+    add_test(NAME faifocode_package_without_claude_tests
+        COMMAND "${Python3_EXECUTABLE}" "${PROJECT_SOURCE_DIR}/tests/packaging/test_check_no_claude.py")
+    set_tests_properties(faifocode_package_without_claude_tests PROPERTIES LABELS packaging)
+endif()
+
 if(APPLE)
     find_package(Python3 REQUIRED COMPONENTS Interpreter)
     add_test(NAME faifocode_macos_install_destination_tests
@@ -110,6 +117,9 @@ target_link_libraries(faifocode_atlas_workspace_tests PRIVATE
     Qt6::Test
     faifocode_desktop_shell
 )
+
+faifocode_add_gui_test(faifocode_window_surfaces_tests WindowSurfacesTest.cpp)
+target_link_libraries(faifocode_window_surfaces_tests PRIVATE Qt6::Test faifocode_desktop_shell)
 
 faifocode_add_gui_test(faifocode_git_listings_tests GitListingsTest.cpp)
 target_link_libraries(faifocode_git_listings_tests PRIVATE Qt6::Test faifocode_ai faifocode_atlas)
@@ -299,6 +309,8 @@ faifocode_add_gui_test(faifocode_team_dialogs_tests TeamDialogsTest.cpp)
 target_link_libraries(faifocode_team_dialogs_tests PRIVATE Qt6::Test faifocode_desktop_shell)
 faifocode_add_gui_test(faifocode_team_provider_dialog_tests TeamProviderDialogTest.cpp)
 target_link_libraries(faifocode_team_provider_dialog_tests PRIVATE Qt6::Test faifocode_desktop_shell)
+faifocode_add_gui_test(faifocode_sidebar_agent_change_tests SidebarAgentChangeTest.cpp)
+target_link_libraries(faifocode_sidebar_agent_change_tests PRIVATE Qt6::Test faifocode_desktop_shell)
 faifocode_add_gui_test(faifocode_team_sidebar_window_tests TeamSidebarWindowTest.cpp)
 target_link_libraries(faifocode_team_sidebar_window_tests PRIVATE Qt6::Test faifocode_desktop_shell)
 faifocode_add_gui_test(faifocode_copilot_presentation_tests CopilotPresentationTest.cpp)
@@ -361,8 +373,20 @@ faifocode_add_gui_test(faifocode_team_repository_settings_tests TeamRepositorySe
 target_link_libraries(faifocode_team_repository_settings_tests PRIVATE Qt6::Test
                       faifocode_desktop_shell)
 
+# The Help menu's way to report a problem or AI content.
+faifocode_add_gui_test(faifocode_support_page_tests SupportPageTest.cpp)
+target_link_libraries(faifocode_support_page_tests PRIVATE Qt6::Test faifocode_desktop_shell)
+
 faifocode_add_gui_test(faifocode_settings_integration_tests MainWindowSettingsTest.cpp)
 target_link_libraries(faifocode_settings_integration_tests PRIVATE
+    Qt6::Test
+    faifocode_desktop_shell
+)
+
+# T-41: the self-install card and Type in Terminal, which never presses Return.
+faifocode_add_gui_test(faifocode_agent_install_tests AgentInstallTest.cpp)
+target_link_libraries(faifocode_agent_install_tests PRIVATE
+    Qt6::Quick
     Qt6::Test
     faifocode_desktop_shell
 )
@@ -496,6 +520,14 @@ target_link_libraries(faifocode_machine_activation_tests PRIVATE
 set_property(TEST faifocode_machine_activation_tests APPEND PROPERTY
     ENVIRONMENT "MallocScribble=1" "MALLOC_PERTURB_=165")
 
+# docs/git.md: a diff a machine's window waits for while its connection is lost.
+faifocode_add_gui_test(faifocode_machine_diff_tests MachineDiffTest.cpp)
+target_include_directories(faifocode_machine_diff_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+target_link_libraries(faifocode_machine_diff_tests PRIVATE
+    Qt6::Test
+    faifocode_desktop_shell
+)
+
 # ADR 0144: another machine's images and links, with a different file at the same path here.
 faifocode_add_gui_test(faifocode_machine_images_tests MachineImagesTest.cpp)
 target_link_libraries(faifocode_machine_images_tests PRIVATE
@@ -585,6 +617,16 @@ target_link_libraries(faifocode_provider_recheck_tests PRIVATE
     faifocode_ai
     faifocode_remote_ssh_backend
     FaifoCodeCM::ui
+)
+
+# Claude installed while the app runs: the model list and the team dialogs over a fake daemon.
+faifocode_add_gui_test(faifocode_team_models_tests TeamModelsTest.cpp)
+target_include_directories(faifocode_team_models_tests PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR}/daemon)
+target_link_libraries(faifocode_team_models_tests PRIVATE
+    Qt6::Test
+    faifocode_desktop_shell
+    faifocode_remote_ssh_backend
 )
 
 # ADR 0144: Schedules and Pull requests of a machine window, over the same loopback sshd.
@@ -699,6 +741,7 @@ if(APPLE)
             "-DFAIFOCODE_CONTROL_URL=${FAIFOCODE_CONTROL_URL}"
             "-DFAIFOCODE_PRODUCTION_RELEASE=${FAIFOCODE_PRODUCTION_RELEASE}"
             "-DFAIFOCODE_AGENT_UPDATES_ENABLED=${FAIFOCODE_AGENT_UPDATES_ENABLED}"
+            "-DFAIFOCODE_BUNDLE_CLAUDE=${FAIFOCODE_BUNDLE_CLAUDE}"
             -P "${PROJECT_SOURCE_DIR}/packaging/macos/VerifyBundle.cmake"
     )
 endif()

@@ -22,6 +22,7 @@
 #include <QScopeGuard>
 #include <QScrollArea>
 #include <QScrollBar>
+#include <QSignalSpy>
 #include <QStandardItemModel>
 #include <QStandardPaths>
 #include <QtTest>
@@ -125,6 +126,30 @@ class TeamProviderDialogTest final : public QObject {
         QCOMPARE(effort.y(), model.y());
         QVERIFY(effort.x() > model.x());
         QVERIFY(providers->width() > form.width() * 0.8);
+    }
+
+    // A newer list keeps what the user chose, and drops a model the provider no longer has.
+    void aNewerListKeepsTheChoice() {
+        const QVariantList codexOnly{model("codex", "gpt-5", "GPT-5", true),
+                                     model("codex", "gpt-5-mini", "GPT-5 mini")};
+        TeamProviderForm form(teams_.get(), codexTeam(), codexOnly);
+        TeamAgentChooser* chooser = form.chooser();
+        QCOMPARE(chooser->agent().provider, QStringLiteral("codex"));
+        chooser->modelSelect()->setCurrentIndex(1);
+        form.member("dev1")->setChecked(false);
+        QSignalSpy changed(&form, &TeamProviderForm::changed);
+        form.setModels(codexOnly + models.mid(1));
+        QCOMPARE(changed.size(), 1);
+        QCOMPARE(chooser->agent().model, QStringLiteral("gpt-5-mini"));
+        QVERIFY(!form.member("dev1")->isChecked());
+        const auto* items = qobject_cast<QStandardItemModel*>(chooser->providers()->model());
+        QVERIFY(items->item(chooser->providers()->findData("claude"))->isEnabled());
+        form.setModels(models);
+        QCOMPARE(chooser->agent().model, QStringLiteral("gpt-5"));
+        // The same list again changes nothing.
+        changed.clear();
+        form.setModels(models);
+        QCOMPARE(changed.size(), 0);
     }
 
     // Every member is checked; the running one says it switches when its turn ends. The whole

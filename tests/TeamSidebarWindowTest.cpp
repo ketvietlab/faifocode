@@ -1,6 +1,7 @@
 // T-89: in the real window, the + on a team folder in the sidebar opens Add a member. Against a
 // scripted daemon on a private socket that offers teams/1, from the editor as well. Run with
 // QT_QPA_PLATFORM=offscreen.
+#include "SidebarDestinations.h"
 #include "TitleBandTestSupport.h"
 
 #include "DaemonClient.h"
@@ -18,6 +19,7 @@
 #include "attention/AttentionBoard.h"
 #include "attention/AttentionPage.h"
 #include "attention/AttentionPullRequests.h"
+#include "teams/SidebarAgentChangeDialog.h"
 #include "teams/TeamContextLimitField.h"
 #include "teams/TeamContextSettings.h"
 #include "teams/TeamDirectory.h"
@@ -100,6 +102,9 @@ class ScriptedDaemon final : public QObject {
     QJsonArray addedWorktrees;
     // Commands of these types wait until answerHeld(), which refuses them when given a reason.
     QStringList holds;
+    // The models it offers, and each team.provider.set it was asked.
+    QJsonArray providerModels;
+    QList<QJsonObject> providerRequests;
     [[nodiscard]] qsizetype heldCount() const { return held_.size(); }
     void answerHeld(const QString& refusal = {}) {
         for (const auto& [socket, envelope] : std::exchange(held_, {}))
@@ -233,6 +238,17 @@ class ScriptedDaemon final : public QObject {
             changes.insert("revision", ++revision_);
             setTeam(changes);
             payload.insert("team", teamList_.value("teams").toArray().first());
+        } else if (type == "provider.models" && !providerModels.isEmpty())
+            payload.insert("data", providerModels);
+        else if (type == "team.provider.set") {
+            providerRequests.append(envelope.value("payload").toObject());
+            QJsonArray results;
+            for (const auto value :
+                 teamList_.value("teams").toArray().first().toObject().value("members").toArray())
+                results.append(QJsonObject{{"session_id", value.toObject().value("session_id")},
+                                           {"status", "pending"},
+                                           {"applies", "next_turn"}});
+            payload.insert("results", results);
         } else if (type == "session.list")
             payload.insert("sessions", sessions);
         else if (type == "team.delete")
@@ -547,7 +563,9 @@ class TeamSidebarWindowTest final : public QObject {
             using faifocode::attention::Board;
             auto& board = Board::instance();
             QTRY_COMPARE_WITH_TIMEOUT(board.total().needsReply, 1, 10000);
-            QCOMPARE(board.repositoryCounts("local").value(repository).total(), 1);
+            QCOMPARE(std::ranges::count(board.entries(), repository,
+                                        &faifocode::attention::Entry::repository),
+                     1);
             auto* item = window.findChild<QAbstractButton*>("sidebarAttention");
             QVERIFY(item);
             const auto facts = [&window] {
@@ -598,6 +616,80 @@ class TeamSidebarWindowTest final : public QObject {
         });
         // The window that reported them is gone.
         QCOMPARE(faifocode::attention::Board::instance().total().total(), 0);
+    }
+
+    // Only one of the sidebar band's three buttons is lit, whichever way the Attention page is
+    // opened or left.
+    void theBellAndTheSwitchNeverBothLight() {
+        withSidebarWindow(
+            [](faifocode::MainWindow& window, ScriptedDaemon&, const QString& repository) {
+                auto& board = faifocode::attention::Board::instance();
+                QTRY_COMPARE_WITH_TIMEOUT(board.total().needsReply, 1, 10000);
+                auto* bar = window.findChild<faifocode::ActivityBar*>();
+                auto* bell = window.findChild<QAbstractButton*>("sidebarAttention");
+                auto* destinations = sidebar_destinations::destinationSwitch(window);
+                QVERIFY(bar && bell && destinations);
+                // The switch's segment, or -1, and whether the bell is lit.
+                const auto lit = [destinations, bell] {
+                    return std::pair{destinations->currentIndex(), bell->isChecked()};
+                };
+                const std::pair bellAlone{-1, true};
+                const std::pair workspaceAlone{0, false};
+                const std::pair connectionsAlone{1, false};
+                const auto page = [&window] {
+                    return window.findChild<faifocode::attention::Page*>();
+                };
+
+                bell->click();
+                QVERIFY(page() && page()->isVisible());
+                QCOMPARE(lit(), bellAlone);
+                QVERIFY(sidebar_destinations::openConnections(window));
+                QTRY_VERIFY(!page());
+                QCOMPARE(lit(), connectionsAlone);
+
+                // From Connections, through the View menu and then an entry's team page.
+                window.findChild<QAction*>("attentionAction")->trigger();
+                QCOMPARE(lit(), bellAlone);
+                QTRY_VERIFY(window.findChild<QAbstractButton*>("attentionFact"));
+                window.findChild<QAbstractButton*>("attentionFact")->click();
+                QTRY_VERIFY(!page());
+                QVERIFY(window.findChild<faifocode::TeamPage*>());
+                QCOMPARE(lit(), workspaceAlone);
+
+                // "Show in Attention" of a repository's menu.
+                emit bar->repositoryList()->attentionRequested(repository);
+                QVERIFY(page() && page()->isVisible());
+                QCOMPARE(lit(), bellAlone);
+                QVERIFY(sidebar_destinations::openAgentWorkspace(window));
+                QTRY_VERIFY(!page());
+                QCOMPARE(lit(), workspaceAlone);
+
+                bell->click();
+                QAbstractButton* row = nullptr;
+                QTRY_VERIFY(
+                    (row = window.findChild<QAbstractButton*>("productConversationButton")));
+                row->click();
+                QTRY_VERIFY(!page());
+                QCOMPARE(lit(), workspaceAlone);
+
+                // Settings opens over the page, which stays.
+                bell->click();
+                bar->findChild<QAction*>("productSettingsAction")->trigger();
+                QTest::qWait(200);
+                QVERIFY(page());
+                QCOMPARE(lit(), bellAlone);
+            },
+            true,
+            [](ScriptedDaemon& daemon, const QString& repository) {
+                // A conversation outside the team, for the sidebar row to click.
+                auto solo = daemon.sessions.first().toObject();
+                solo.insert("session_id", "s-solo");
+                solo.insert("title", "Refund endpoint");
+                solo.insert("number", "1235");
+                solo.insert("conversation_path", repository);
+                solo.insert("worktree_path", repository);
+                daemon.sessions = {solo};
+            });
     }
 
     // The team page has no row of its own: in the one-band layout it starts below the band,
@@ -1289,14 +1381,17 @@ class TeamSidebarWindowTest final : public QObject {
             [](faifocode::MainWindow& window, ScriptedDaemon& daemon, const QString& repository) {
                 auto* list = window.findChild<faifocode::SidebarRepositoryList*>();
                 QVERIFY(list);
-                const auto remove = [&] {
+                // Waiting and clicking are separate: QTRY_VERIFY evaluates its expression again
+                // after it is true, and each click asks for another preview.
+                const auto remove = [&](const bool click = true) {
                     const std::unique_ptr<QMenu> menu(
                         list->createRepositoryMenu(repository, &window));
                     auto* action =
                         menu ? menu->findChild<QAction*>("productRepositoryRemoveAction") : nullptr;
                     if (action == nullptr || !action->isEnabled())
                         return false;
-                    action->trigger();
+                    if (click)
+                        action->trigger();
                     return true;
                 };
                 const auto teamGroup = [&window] {
@@ -1306,8 +1401,17 @@ class TeamSidebarWindowTest final : public QObject {
                     return QString{};
                 };
                 QTRY_COMPARE_WITH_TIMEOUT(teamGroup(), QString("/srv/earlier"), 10000);
-                QTRY_VERIFY(remove());
-                QTRY_COMPARE(daemon.commands.count("workspace.repository.preview"), 1);
+                QTRY_VERIFY(remove(false));
+                // Clicked twice before the first click has taken effect: one preview is asked.
+                daemon.holds = {"workspace.repository.preview"};
+                QVERIFY(remove());
+                QVERIFY(remove());
+                QTRY_COMPARE(daemon.heldCount(), 1);
+                QTest::qWait(500);
+                QCOMPARE(daemon.commands.count("workspace.repository.preview"), 1);
+                QVERIFY(!remove(false));
+                daemon.holds.clear();
+                daemon.answerHeld();
                 QTRY_VERIFY(window.statusBar()->currentMessage().contains(
                     "does not say which teams that would delete. Update FaifoEngine on this "
                     "machine"));
@@ -1810,6 +1914,122 @@ class TeamSidebarWindowTest final : public QObject {
                 }
             },
             onMachine);
+    }
+
+    // Change Agent for N Conversations… on a team row and one conversation beside it: the menu
+    // entry above Archive and Delete, one request for the team, the conversation's new agent in
+    // its picker, and the composer's draft kept.
+    void changeAgentOfASidebarSelection() {
+        withSidebarWindow(
+            [](faifocode::MainWindow& window, ScriptedDaemon& daemon, const QString& repository) {
+                faifocode::AgentSessionManager* manager = nullptr;
+                QTRY_VERIFY_WITH_TIMEOUT(
+                    (manager = window.findChild<faifocode::AgentSessionManager*>()) != nullptr,
+                    10000);
+                QString path;
+                QString solo;
+                const auto found = [&] {
+                    for (const auto& listed : manager->conversationPaths())
+                        for (const auto& value : manager->conversations(listed))
+                            if (value.toMap().value("sessionId") == "s-solo") {
+                                path = listed;
+                                solo = value.toMap().value("id").toString();
+                            }
+                    return !solo.isEmpty();
+                };
+                QTRY_VERIFY_WITH_TIMEOUT(found(), 10000);
+                QTRY_VERIFY_WITH_TIMEOUT(!manager->models().isEmpty(), 10000);
+                const auto conversation = [&] {
+                    for (const auto& value : manager->conversations(path))
+                        if (value.toMap().value("id") == solo)
+                            return value.toMap();
+                    return QVariantMap{};
+                };
+                manager->activate(path);
+                manager->selectConversation(path, solo);
+                auto* view = window.findChild<faifocode::AgentWorkspaceView*>();
+                QVERIFY(view);
+                QQuickItem* prompt = nullptr;
+                QTRY_VERIFY(view->quickView()->rootObject() &&
+                            (prompt = view->quickView()->rootObject()->findChild<QQuickItem*>(
+                                 "agentPrompt")) != nullptr);
+                prompt->setProperty("text", "half written");
+
+                const QString shots = qEnvironmentVariable("FAIFOCODE_SIDEBAR_AGENT_SHOTS");
+                const auto shoot = [&shots](QWidget* widget, const char* name) {
+                    if (!shots.isEmpty())
+                        widget->grab().save(QDir(shots).filePath(name));
+                };
+                // The menu in both themes, closed again, then chosen from.
+                for (const bool dark : {true, false}) {
+                    if (shots.isEmpty())
+                        break;
+                    faifocode::ThemeManager theme(*qApp);
+                    theme.setMode(dark ? faifocode::ThemeManager::Mode::Dark
+                                       : faifocode::ThemeManager::Mode::Light);
+                    QTimer::singleShot(0, &window, [&] {
+                        auto* menu = qobject_cast<QMenu*>(QApplication::activePopupWidget());
+                        QVERIFY(menu);
+                        shoot(menu, dark ? "menu-dark.png" : "menu-light.png");
+                        menu->close();
+                    });
+                    emit window.findChild<faifocode::SidebarRepositoryList*>()
+                        ->selectionContextMenuRequested(
+                            {QVariantMap{
+                                {"path", path}, {"id", solo}, {"sessionId", "s-solo"}}},
+                            {"7"});
+                }
+                QStringList actions;
+                QTimer::singleShot(0, &window, [&] {
+                    auto* menu = qobject_cast<QMenu*>(QApplication::activePopupWidget());
+                    QVERIFY(menu);
+                    for (const auto* action : menu->actions())
+                        actions.append(action->isSeparator() ? "-" : action->text());
+                    auto* change = menu->findChild<QAction*>("sidebarSelectionChangeAgent");
+                    QVERIFY(change);
+                    menu->setActiveAction(change);
+                    QTest::keyClick(menu, Qt::Key_Return);
+                });
+                emit window.findChild<faifocode::SidebarRepositoryList*>()
+                    ->selectionContextMenuRequested(
+                        {QVariantMap{{"path", path}, {"id", solo}, {"sessionId", "s-solo"}}},
+                        {"7"});
+                QCOMPARE(actions, (QStringList{"Change Agent for 4 Conversations…", "-",
+                                               "Archive 2 Items", "Delete 2 Items…"}));
+                faifocode::SidebarAgentChangeForm* form = nullptr;
+                QTRY_VERIFY((form = window.findChild<faifocode::SidebarAgentChangeForm*>()) !=
+                            nullptr);
+                faifo::Select* providers = form->chooser()->providers();
+                providers->setCurrentIndex(providers->findData("claude"));
+                QVERIFY(form->canSubmit());
+                form->submit();
+                QTRY_VERIFY(form->showsResults());
+                QCOMPARE(daemon.providerRequests.size(), 1);
+                QCOMPARE(daemon.providerRequests.first().value("team_id").toString(), QString("7"));
+                QCOMPARE(daemon.providerRequests.first().value("provider").toString(),
+                         QString("claude"));
+                QTRY_COMPARE(conversation().value("provider").toString(), QString("claude"));
+                QCOMPARE(conversation().value("model").toString(), QString("opus"));
+                QCOMPARE(prompt->property("text").toString(), QString("half written"));
+            },
+            true,
+            [](ScriptedDaemon& daemon, const QString& path) {
+                daemon.workspaces = {
+                    QJsonObject{{"path", path}, {"repository_path", path}, {"available", true}}};
+                auto session = daemon.sessions.first().toObject();
+                session.insert("session_id", "s-solo");
+                session.insert("title", "Refund endpoint");
+                session.insert("number", "4567");
+                session.insert("worktree_path", session.value("conversation_path"));
+                daemon.sessions.append(session);
+                for (const auto& [provider, model] :
+                     {std::pair{"codex", "gpt-5"}, std::pair{"claude", "opus"}})
+                    daemon.providerModels.append(QJsonObject{{"provider", provider},
+                                                             {"id", model},
+                                                             {"model", model},
+                                                             {"displayName", model},
+                                                             {"isDefault", true}});
+            });
     }
 
     // Whether a team's placement folder is gone is the machine's to say: the same paths may

@@ -9,6 +9,7 @@
 #include "SidebarDestinations.h"
 #include "ui/TitleBand.h"
 #include "workspace/ActivityBar.h"
+#include "workspace/AttentionBell.h"
 #include "workspace/SymbolIcons.h"
 
 #include "ui/InterfaceZoom.h"
@@ -23,6 +24,7 @@
 #include <QFileSystemModel>
 #include <QHBoxLayout>
 #include <QLabel>
+#include <QLineEdit>
 #include <QMetaObject>
 #include <QPointer>
 #include <QProgressBar>
@@ -47,6 +49,9 @@ class ExplorerPanelTest final : public QObject {
     void opensFilesFromTheTree();
     void togglesFoldersFromTheTree();
     void switchesActivityModes();
+    void countsWaitingBesideTheBell();
+    void bellAnswersTheKeyboardAndKeepsFocus();
+    void bellFitsTheNarrowestSidebar();
     void identityNamesTheSignedInAccount();
     void collapsesAndPreviewsRepositoryConversations();
     void conversationStatusMarksUnreadCompletionAndRotatesWorkingIcon();
@@ -175,7 +180,8 @@ void ExplorerPanelTest::identityNamesTheSignedInAccount() {
     QVERIFY2(name->text().endsWith(QChar(0x2026)), qPrintable(name->text()));
     QVERIFY(name->fontMetrics().horizontalAdvance(name->text()) <= name->width());
     QCOMPARE(identity->toolTip(), longName);
-    QCOMPARE(bar.width(), faifocode::ActivityBar::kWidth);
+    // The default width, or what the top band needs where that is more.
+    QCOMPARE(bar.width(), qMax(faifocode::ActivityBar::kWidth, bar.narrowestSidebarWidth()));
     // So does the second line, where wider fonts or a narrower sidebar leave it too little room.
     QFont large = subtitle->font();
     large.setPixelSize(large.pixelSize() * 2);
@@ -323,42 +329,40 @@ void ExplorerPanelTest::switchesActivityModes() {
     bar.setSidebarWidth(1000);
     QCOMPARE(bar.width(), faifocode::ActivityBar::kMaxWidth);
     bar.setSidebarWidth(10);
-    QCOMPARE(bar.width(), faifocode::ActivityBar::kMinWidth);
+    QCOMPARE(bar.width(), qMax(faifocode::ActivityBar::kMinWidth, bar.narrowestSidebarWidth()));
     QCOMPARE(widthChanged.count(), 2);
 
     // Interface zoom scales the shown width and keeps the unscaled choice.
+    // A width with room to spare, so what the top band needs does not decide what is shown.
+    const int roomy = 300;
     faifocode::ThemeManager theme(*qApp);
-    bar.setSidebarWidth(faifocode::ActivityBar::kWidth);
+    bar.setSidebarWidth(roomy);
     widthChanged.clear();
     const int large = 125;
     bar.applyZoom(large);
-    const int scaled =
-        faifocode::InterfaceZoomMetrics::geometry(faifocode::ActivityBar::kWidth, large);
-    QVERIFY(scaled > faifocode::ActivityBar::kWidth);
+    const int scaled = faifocode::InterfaceZoomMetrics::geometry(roomy, large);
+    QVERIFY(scaled > roomy);
     QCOMPARE(bar.width(), scaled);
-    QCOMPARE(bar.sidebarWidth(), faifocode::ActivityBar::kWidth);
+    QCOMPARE(bar.sidebarWidth(), roomy);
     QCOMPARE(widthChanged.count(), 1);
     QCOMPARE(widthChanged.last().first().toInt(), scaled);
     bar.applyZoom(faifocode::InterfaceZoomMetrics::defaultPercent);
-    QCOMPARE(bar.width(), faifocode::ActivityBar::kWidth);
+    QCOMPARE(bar.width(), roomy);
 
     // In a window narrower than 1600 points the sidebar gives up 15% and keeps the chosen width;
     // from 1600 it shows all of it.
     QWidget window;
     window.resize(1200, 700);
     auto* hosted = new faifocode::ActivityBar(&window);
-    hosted->setSidebarWidth(faifocode::ActivityBar::kWidth);
-    // 15% less, but never narrower than the sidebar's own content (the FaifoCode lockup).
-    const int narrowWidth =
-        qMax(qRound(faifocode::ActivityBar::kWidth * faifocode::ActivityBar::kNarrowFactor),
-             hosted->layout()->minimumSize().width());
+    hosted->setSidebarWidth(roomy);
+    const int narrowWidth = qRound(roomy * faifocode::ActivityBar::kNarrowFactor);
     window.show();
     QVERIFY(QTest::qWaitForWindowExposed(&window));
     QTRY_COMPARE(hosted->width(), narrowWidth);
     QCOMPARE(hosted->widthFactor(), faifocode::ActivityBar::kNarrowFactor);
     window.resize(faifocode::ActivityBar::kWideWindow, 700);
-    QTRY_COMPARE(hosted->width(), faifocode::ActivityBar::kWidth);
-    QCOMPARE(hosted->sidebarWidth(), faifocode::ActivityBar::kWidth);
+    QTRY_COMPARE(hosted->width(), roomy);
+    QCOMPARE(hosted->sidebarWidth(), roomy);
     window.resize(1200, 700);
     QTRY_COMPARE(hosted->width(), narrowWidth);
     // Never so narrow that the switch runs under the toggle.
@@ -367,10 +371,168 @@ void ExplorerPanelTest::switchesActivityModes() {
     auto* hostedSwitch = hosted->destinationSwitch();
     QTRY_COMPARE(hostedSwitch->size(), hostedSwitch->sizeHint());
     QVERIFY(hostedSwitch->mapTo(hosted, QPoint()).x() >=
-            toggle->mapTo(hosted, QPoint(toggle->width(), 0)).x() + 8);
+            toggle->mapTo(hosted, QPoint(toggle->width(), 0)).x() + 4);
+    auto* bell = hosted->findChild<faifocode::AttentionBell*>();
+    QVERIFY(bell);
     QCOMPARE(hosted->width(), qMax(qRound(faifocode::ActivityBar::kMinWidth * 0.85),
-                                   qRound(hosted->titleBand()->toggleRight()) + 18 +
-                                       hostedSwitch->sizeHint().width()));
+                                   qRound(hosted->titleBand()->toggleRight()) + 10 +
+                                       hostedSwitch->sizeHint().width() + 2 + bell->widestWidth()));
+}
+
+void ExplorerPanelTest::countsWaitingBesideTheBell() {
+    faifocode::ActivityBar bar;
+    auto* bell = bar.findChild<faifocode::AttentionBell*>(QStringLiteral("sidebarAttention"));
+    QVERIFY(bell);
+    QVERIFY(bell->parentWidget() == bar.titleBand());
+    const QList<QPair<int, QString>> counts = {{0, QString()}, {1, "1"},     {87, "87"},
+                                               {99, "99"},     {100, "99+"}, {1234, "99+"},
+                                               {0, QString()}};
+    for (const auto& [total, shown] : counts) {
+        bar.setAttention(total);
+        QCOMPARE(bell->text(), shown);
+        const QString said = total == 0   ? QStringLiteral("Nothing waits for you")
+                             : total == 1 ? QStringLiteral("1 waiting for you")
+                                          : QStringLiteral("%1 waiting for you").arg(total);
+        QCOMPARE(bell->accessibleDescription(), said);
+        QCOMPARE(bell->toolTip(), QStringLiteral("Attention: ") + said);
+        QCOMPARE(bell->accessibleName(), QStringLiteral("Attention"));
+        QCOMPARE(bell->size(), bell->sizeHint());
+        QVERIFY(bell->width() <= bell->widestWidth());
+    }
+
+    // The number stands in a chip filled with the accent, lit bell or not; zero has none.
+    const auto reset =
+        qScopeGuard([] { faifo::Appearance::instance().setMode(faifo::Appearance::Mode::System); });
+    for (const auto mode : {faifo::Appearance::Mode::Light, faifo::Appearance::Mode::Dark}) {
+        faifo::Appearance::instance().setMode(mode);
+        const QColor accent =
+            faifo::Tokens::color(u"accent", faifo::Appearance::instance().theme());
+        const auto filled = [bell, accent] {
+            const QImage image = bell->grab().toImage();
+            int pixels = 0;
+            for (int y = 0; y < image.height(); ++y)
+                for (int x = 0; x < image.width(); ++x)
+                    pixels += image.pixelColor(x, y) == accent ? 1 : 0;
+            return pixels;
+        };
+        for (const bool lit : {false, true}) {
+            bar.setAttentionShown(lit);
+            bar.setAttention(0);
+            QCOMPARE(filled(), 0);
+            bar.setAttention(87);
+            QVERIFY(filled() > 100);
+        }
+        bar.setAttentionShown(false);
+    }
+}
+
+void ExplorerPanelTest::bellAnswersTheKeyboardAndKeepsFocus() {
+    QWidget window;
+    window.resize(900, 600);
+    auto* bar = new faifocode::ActivityBar(&window);
+    auto* typing = new QLineEdit(&window);
+    typing->move(400, 100);
+    window.show();
+    QVERIFY(QTest::qWaitForWindowActive(&window));
+    auto* bell = bar->findChild<faifocode::AttentionBell*>();
+    QVERIFY(bell);
+    QCOMPARE(bell->focusPolicy(), Qt::TabFocus);
+    QSignalSpy requested(bar, &faifocode::ActivityBar::attentionRequested);
+    typing->setFocus();
+    QTest::mouseClick(bell, Qt::LeftButton);
+    QCOMPARE(requested.count(), 1);
+    QCOMPARE(window.focusWidget(), typing);
+    // The page, not the click, lights it.
+    QVERIFY(!bell->isChecked());
+
+    bell->setFocus(Qt::TabFocusReason);
+    for (const Qt::Key key : {Qt::Key_Space, Qt::Key_Return, Qt::Key_Enter})
+        QTest::keyClick(bell, key);
+    QCOMPARE(requested.count(), 4);
+    QVERIFY(!bell->isChecked());
+
+    bar->setMode(faifocode::ActivityBar::Mode::Remote);
+    bar->setAttentionShown(true);
+    QVERIFY(bell->isChecked());
+    QCOMPARE(bar->destinationSwitch()->currentIndex(), -1);
+    bar->setAttentionShown(false);
+    QVERIFY(!bell->isChecked());
+    QCOMPARE(bar->destinationSwitch()->currentIndex(), 1);
+}
+
+void ExplorerPanelTest::bellFitsTheNarrowestSidebar() {
+    // A drag saves the width: into a folder of this test's, never the machine's own settings.
+    QTemporaryDir settings;
+    QVERIFY(settings.isValid());
+    QSettings::setDefaultFormat(QSettings::IniFormat);
+    QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, settings.path());
+    const auto reset = qScopeGuard([] {
+        faifocode::TitleBand::setWindowButtonsRight(0);
+        faifo::Appearance::instance().setZoom(1.0);
+    });
+    // Without and with the macOS window buttons, which full screen hides again.
+    for (const qreal buttons : {0.0, 70.0}) {
+        faifocode::TitleBand::setWindowButtonsRight(buttons);
+        QWidget window;
+        window.resize(1200, 700);
+        auto* bar = new faifocode::ActivityBar(&window);
+        bar->setSidebarWidth(faifocode::ActivityBar::kMinWidth);
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        auto* bell = bar->findChild<faifocode::AttentionBell*>();
+        auto* toggle = bar->titleBand()->sidebarToggle();
+        auto* destinations = bar->destinationSwitch();
+        // A saved width the band does not fit is shown wider, and a drag starts from what is
+        // shown: no part of it does nothing, and it stops where the band needs.
+        const int narrowest = bar->narrowestSidebarWidth();
+        QVERIFY(narrowest >= faifocode::ActivityBar::kMinWidth);
+        // The window is narrower than 1600 points, so the saved width shows at 85%.
+        const auto shownAs = [bar](int saved) { return qRound(saved * bar->widthFactor()); };
+        QVERIFY(qAbs(bar->width() - shownAs(narrowest)) <= 1);
+        auto* handle = bar->findChild<QWidget*>(QStringLiteral("productSidebarResizeHandle"));
+        QVERIFY(handle);
+        const auto pointer = [handle](QEvent::Type type, int x, Qt::MouseButtons held) {
+            QMouseEvent event(type, QPointF(1, 1), QPointF(x, 1),
+                              type == QEvent::MouseMove ? Qt::NoButton : Qt::LeftButton, held,
+                              Qt::NoModifier);
+            QCoreApplication::sendEvent(handle, &event);
+        };
+        const int before = bar->width();
+        pointer(QEvent::MouseButtonPress, 500, Qt::LeftButton);
+        pointer(QEvent::MouseMove, 520, Qt::LeftButton);
+        QVERIFY(qAbs(bar->width() - (before + 20)) <= 1);
+        pointer(QEvent::MouseMove, 200, Qt::LeftButton);
+        QVERIFY(qAbs(bar->width() - before) <= 1);
+        pointer(QEvent::MouseButtonRelease, 200, Qt::NoButton);
+        QVERIFY(bar->sidebarWidth() >= narrowest);
+        // What the band costs, for the record; a little over the default without window buttons.
+        qInfo() << "narrowest sidebar at 100%, window buttons end" << buttons << "->" << before
+                << "switch" << destinations->width() << "bell" << bell->widestWidth();
+        if (buttons == 0.0)
+            QVERIFY(before <= 210);
+        for (const int zoom : {80, 90, 100, 125, 150, 200}) {
+            faifo::Appearance::instance().setZoom(faifocode::InterfaceZoomMetrics::factor(zoom));
+            bar->applyZoom(zoom);
+            for (const bool shown : {true, false}) {
+                bar->titleBand()->setWindowButtonsShown(shown);
+                bar->setAttention(0);
+                QCoreApplication::processEvents();
+                const int width = bar->width();
+                bar->setAttention(100);
+                QCoreApplication::processEvents();
+                QCOMPARE(bar->width(), width);
+                QCOMPARE(bell->size(), bell->sizeHint());
+                const int bellLeft = bell->mapTo(bar, QPoint()).x();
+                const int switchLeft = destinations->mapTo(bar, QPoint()).x();
+                QVERIFY(bellLeft + bell->width() <= bar->width());
+                QVERIFY(switchLeft + destinations->width() <= bellLeft);
+                QVERIFY(switchLeft >= toggle->mapTo(bar, QPoint(toggle->width(), 0)).x());
+            }
+        }
+        // The interface zoom is the process's: the tests that follow start at 100%.
+        faifo::Appearance::instance().setZoom(1.0);
+        bar->applyZoom(faifocode::InterfaceZoomMetrics::defaultPercent);
+    }
 }
 
 void ExplorerPanelTest::collapsesAndPreviewsRepositoryConversations() {

@@ -134,6 +134,12 @@ class AgentSessionManager final : public QObject {
                                       const QString& effort, const QString& permission = {},
                                       const QString& provider = {},
                                       const QVariantMap& changes = {});
+    // Moves one conversation, open or not, to another agent from its next message on. The
+    // permission stays, a running turn finishes, and the settings new conversations start on
+    // stay. `done` takes an empty string, or why nothing changed.
+    void setConversationAgent(const QString& worktreePath, const QString& conversationId,
+                              const QString& provider, const QString& model, const QString& effort,
+                              std::function<void(const QString&)> done);
     void newSession(const QString& worktreePath);
     void markActiveConversationOwnsWorktree(const QString& worktreePath);
     // A worktree the user created for this conversation from its picker; deleting the
@@ -448,11 +454,20 @@ class AgentSessionManager final : public QObject {
                          std::function<void(QJsonArray, QString, QString)> callback);
     void copyHistoryPage(const SessionPtr& session, int generation);
     void emitConfiguration(const SessionPtr& session);
+    // The shared body of the two public configuration calls; `remember` keeps the choice for
+    // new conversations.
+    void applyConfiguration(const SessionPtr& session, const QString& model, const QString& effort,
+                            const QString& permission, const QString& provider,
+                            const QVariantMap& changes, bool remember,
+                            std::function<void(const QString&)> finish);
     // Whether the agent of provider offers its compact command in this conversation now.
     void noteCompactSupport(const SessionPtr& session, const QString& provider, bool supported);
     // A conversation with no turn yet whose provider the user did not pick moves to one the
     // machine can run when its remembered one cannot. Returns whether it moved.
     bool settleDefaultProvider(const SessionPtr& session);
+    // Reads the model list again once a provider that could not start a turn is set up: what
+    // the list said of it before no longer holds.
+    void reloadModelsAfterSetup();
     void emitUsageSnapshot(const SessionPtr& session);
     void emitBackgroundTasks(const SessionPtr& session);
     void refreshBackgroundTaskMetadata(const SessionPtr& session);
@@ -552,7 +567,13 @@ class AgentSessionManager final : public QObject {
     bool deferredActivity_{false};
     QHash<QString, qint64> deletedDaemonGenerations_;
     QVariantList models_;
+    // The answer being read; models_ stays whole until it is complete.
+    QVariantList incomingModels_;
     bool loadingModels_{false};
+    // A provider was set up while the list was being read: read it once more.
+    bool modelsStale_{false};
+    // The setup guide each provider last had (its id), of those that had one.
+    QHash<QString, QString> setupGuides_;
     QString modelOverride_;
     QString effortOverride_;
     QString activePath_;

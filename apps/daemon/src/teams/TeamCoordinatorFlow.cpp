@@ -265,11 +265,14 @@ void TeamCoordinator::sendFromOutbox() {
         bool found = false;
         for (const QJsonValue& value : team->outbox) {
             entry = value.toObject();
-            const QString session = heldMessage(*team, entry).toSession;
+            const auto message = heldMessage(*team, entry);
+            const QString session = message.toSession;
+            const auto* task = team->task(message.taskId);
             // The order of one member's messages is kept: nothing passes a held one.
             if (waiting.contains(session))
                 continue;
-            if (outboxBackoff_.contains(entry.value("id").toString()) ||
+            if ((message.kind == "assignment" && task && !sddAssignmentMatches(*team, *task)) ||
+                outboxBackoff_.contains(entry.value("id").toString()) ||
                 resumeWaitsForOtherTask(*team, entry) || waitsForPreparation(*team, entry) ||
                 holdForQuiet(*team, entry)) {
                 waiting.insert(session);
@@ -295,6 +298,12 @@ void TeamCoordinator::sendFromOutbox() {
             if (!self)
                 return;
             self->outboxSending_ = false;
+            const auto* current = self->team(id);
+            const auto* task = current ? current->task(message.taskId) : nullptr;
+            if (message.kind == "assignment" && task && !sddAssignmentMatches(*current, *task)) {
+                self->retryOutboxEntry(message.id);
+                return;
+            }
             const bool deliver = self->stillDelivers(id, message);
             if (deliver && message.planningAssignment) {
                 const auto conversation = self->host_->teamConversation(message.toSession);

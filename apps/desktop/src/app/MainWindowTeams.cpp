@@ -12,6 +12,7 @@
 #include "teams/TeamDialogs.h"
 #include "teams/TeamDirectory.h"
 #include "teams/TeamMenus.h"
+#include "teams/TeamModels.h"
 #include "teams/TeamPage.h"
 #include "teams/TeamProviderDialog.h"
 #include "teams/TeamSettingsMenu.h"
@@ -71,6 +72,7 @@ void MainWindow::setupTeams() {
             teams_->setPlanningSupported(daemon->hasFeature(QStringLiteral("teams.planning/1")));
             teams_->setPlanDocumentSupported(daemon->hasFeature("teams.plan_document/1"));
             teams_->setPlanPullRequestSupported(daemon->hasFeature("teams.planning_pr/1"));
+            teams_->setPlanningSddSupported(daemon->hasFeature("teams.planning_sdd/1"));
             teams_->setCleanupAvailable(daemon->hasFeature(QStringLiteral("teams.cleanup/1")));
             teams_->setContextLimitsSupported(
                 daemon->hasFeature(QStringLiteral("teams.context_limits/1")));
@@ -338,6 +340,9 @@ void MainWindow::showTeamPage(const QString& teamId, const QString& repository) 
     setRemoteWorkspaceVisible(false);
     setAtlasWorkspaceVisible(false);
     setAgentWorkspaceVisible(false);
+    // The team page replaced Connections, so the sidebar no longer marks it.
+    if (activityBar_->mode() == ActivityBar::Mode::Remote)
+        activityBar_->setMode(ActivityBar::Mode::AgentWorkspace);
     teamPage_ = new TeamPage(teams_, teamId, repository, workspaceSplit_);
     workspaceSplit_->addWidget(teamPage_);
     workspaceSplit_->setStretchFactor(workspaceSplit_->indexOf(teamPage_), 1);
@@ -511,7 +516,7 @@ void MainWindow::showNewTeamDialog(const QString& repository) {
     // T-89: the sidebar shows teams in the editor too, before the agent workspace exists.
     ensureAgentSessions();
     const auto open = [this, repository](const QVariantList& models) {
-        NewTeamForm::present(
+        auto* dialog = NewTeamForm::present(
             this, teams_, repository, models,
             [this](const QJsonObject& team) {
                 statusBar()->showMessage(
@@ -519,6 +524,7 @@ void MainWindow::showNewTeamDialog(const QString& repository) {
                     5000);
             },
             [this] { return agentManager_->numberedConversations(); });
+        team_dialogs::followModels<NewTeamForm>(dialog, agentManager_);
     };
     // The roles choose among the models the app lists; read them first if it has none yet.
     if (!agentManager_->models().isEmpty()) {
@@ -541,7 +547,8 @@ void MainWindow::showAddTeamMemberDialog(const QString& teamId) {
     if (!team || agentDialogOpen(this, QStringLiteral("addMemberDialog")))
         return;
     ensureAgentSessions();
-    AddMemberForm::present(this, teams_, *team, agentManager_->models());
+    team_dialogs::followModels<AddMemberForm>(
+        AddMemberForm::present(this, teams_, *team, agentManager_->models()), agentManager_);
 }
 
 void MainWindow::showAddTeamReviewerDialog(const QString& teamId) {
@@ -552,8 +559,10 @@ void MainWindow::showAddTeamReviewerDialog(const QString& teamId) {
         return;
     ensureAgentSessions();
     // T-23: the same Add a member dialog, on Reviewer.
-    AddMemberForm::present(this, teams_, *team, agentManager_->models(),
-                           QStringLiteral("reviewer"));
+    team_dialogs::followModels<AddMemberForm>(AddMemberForm::present(this, teams_, *team,
+                                                                     agentManager_->models(),
+                                                                     QStringLiteral("reviewer")),
+                                              agentManager_);
 }
 
 void MainWindow::showTeamProviderDialog(const QString& teamId) {
@@ -563,7 +572,8 @@ void MainWindow::showTeamProviderDialog(const QString& teamId) {
     if (!team || agentDialogOpen(this, QStringLiteral("teamProviderDialog")))
         return;
     ensureAgentSessions();
-    TeamProviderForm::present(this, teams_, *team, agentManager_->models());
+    team_dialogs::followModels<TeamProviderForm>(
+        TeamProviderForm::present(this, teams_, *team, agentManager_->models()), agentManager_);
 }
 
 } // namespace faifocode

@@ -121,6 +121,7 @@ AgentSessionManager::AgentSessionManager(CodexAppServer* server, QObject* parent
                     emitConfiguration(session);
             emit conversationsChanged(it.key(), conversations(it.key()));
         }
+        reloadModelsAfterSetup();
     });
     idleSettle_.setSingleShot(true);
     idleSettle_.setInterval(250);
@@ -412,6 +413,8 @@ QVariantList AgentSessionManager::conversations(const QString& worktreePath) con
              session->sidebarRepository.value_or(QString{})},
             {QStringLiteral("sidebarRepositoryFallback"), session->sidebarRepositoryFallback},
             {QStringLiteral("provider"), listedProvider(session->options)},
+            {QStringLiteral("model"), session->model},
+            {QStringLiteral("effort"), session->effort},
             {QStringLiteral("title"), session->title},
             {QStringLiteral("number"), session->number},
             // The daemon session, which names the conversation on a team (ADR 0114).
@@ -664,7 +667,8 @@ void AgentSessionManager::loadModels(const QString& cursor) {
         if (loadingModels_)
             return;
         loadingModels_ = true;
-        models_.clear();
+        modelsStale_ = false;
+        incomingModels_.clear();
     }
     QJsonObject params{{QStringLiteral("limit"), 100}};
     if (!cursor.isEmpty())
@@ -674,7 +678,9 @@ void AgentSessionManager::loadModels(const QString& cursor) {
                    if (!error.isEmpty()) {
                        loadingModels_ = false;
                        emit errorOccurred(error);
-                       emit modelsLoaded({});
+                       emit modelsLoaded(models_);
+                       if (modelsStale_)
+                           loadModels();
                        return;
                    }
                    for (const auto& entry : result.value(QStringLiteral("data")).toArray()) {
@@ -696,7 +702,7 @@ void AgentSessionManager::loadModels(const QString& cursor) {
                                    model.value("provider").toString()) &&
                                model.value("permissions").toList().isEmpty())
                                continue;
-                           models_.append(model);
+                           incomingModels_.append(model);
                        }
                    }
                    const QString next = result.value(QStringLiteral("nextCursor")).toString();
@@ -704,9 +710,35 @@ void AgentSessionManager::loadModels(const QString& cursor) {
                        loadModels(next);
                    else {
                        loadingModels_ = false;
+                       models_ = std::exchange(incomingModels_, {});
                        emit modelsLoaded(models_);
+                       if (modelsStale_)
+                           loadModels();
                    }
                });
+}
+
+void AgentSessionManager::reloadModelsAfterSetup() {
+    const QVariantMap state = providerStatus_->state();
+    const QVariantMap providers = state.value(QStringLiteral("providers")).toMap();
+    const QVariantMap setups = state.value(QStringLiteral("setups")).toMap();
+    bool settled = false;
+    // While the daemon has not answered it lists no provider, and what it last said is kept.
+    for (auto it = providers.cbegin(); it != providers.cend(); ++it) {
+        const QVariantMap setup = setups.value(it.key()).toMap();
+        const QString guide = setup.value(QStringLiteral("blocking")).toBool()
+                                  ? setup.value(QStringLiteral("id")).toString()
+                                  : QString{};
+        const QString before = setupGuides_.value(it.key());
+        settled = settled || (!before.isEmpty() && before != guide);
+        setupGuides_.insert(it.key(), guide);
+    }
+    if (!settled)
+        return;
+    if (loadingModels_)
+        modelsStale_ = true;
+    else
+        loadModels();
 }
 
 void AgentSessionManager::activate(const QString& worktreePath, const bool loadTranscript,
@@ -1666,6 +1698,8 @@ AgentSessionManager::SessionPtr AgentSessionManager::ensureSession(const QString
             const QString provider = stored.value(QStringLiteral("provider")).toString().trimmed();
             if (!provider.isEmpty())
                 session->options.insert(QStringLiteral("provider"), provider.toLower());
+            // Absent in settings of an earlier release: the daemon's agent then wins.
+            session->daemonAdapter = stored.value(QStringLiteral("daemonAdapter")).toString();
             if (!session->model.isEmpty()) {
                 session->options.insert(QStringLiteral("model"), session->model);
             }

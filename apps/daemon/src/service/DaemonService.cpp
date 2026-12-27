@@ -263,6 +263,9 @@ bool DaemonService::start() {
     host_->setClaudeAccountUsage(accountUsage);
     connect(claudeCredentials_.get(), &ClaudeCredentials::changed, host_.get(),
             [host = host_.get()] { host->forgetProviderFailure(QStringLiteral("claude")); });
+    claude_->setReloadGate([host = host_.get()](const QString& startingSession) {
+        return host->mayReplaceProvider(QStringLiteral("claude"), startingSession);
+    });
     cloud_ = std::make_unique<CloudControlClient>(journal_.get(), host_.get());
     ipc_ = std::make_unique<LocalIpcServer>(host_.get(), configuration_.socketName, token,
                                             cloud_.get());

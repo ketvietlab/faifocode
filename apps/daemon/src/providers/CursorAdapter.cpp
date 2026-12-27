@@ -97,7 +97,8 @@ CursorAdapter::CursorAdapter(const QString& executable, QObject* parent)
         [](const QString& executable) {
             const ProcessInvocation invocation = versionInvocation(executable);
             return compat::ProviderVersionProbe::Invocation{
-                invocation.program, invocation.arguments, invocation.nativeArguments};
+                invocation.program, invocation.arguments, invocation.nativeArguments, nullptr,
+                invocation.error};
         },
         this);
     versionProbe_->setOutputObserver(&CursorAdapter::observeVersionOutput);

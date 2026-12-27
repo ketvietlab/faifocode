@@ -15,7 +15,9 @@ foreach(faifocode_deployed_target IN LISTS faifocode_windows_deployed_targets)
         continue()
     endif()
     # The headless programs draw nothing: skip the Direct3D shader compilers windeployqt adds.
-    set(faifocode_deploy_options "")
+    # Nothing uses OpenGL (Qt Quick draws with Direct3D 11, through WARP without a GPU), so no
+    # package carries Qt's software OpenGL, an old Mesa without a version resource.
+    set(faifocode_deploy_options DEPLOY_TOOL_OPTIONS --no-opengl-sw)
     if(faifocode_deployed_target MATCHES "^(faifoengine|faifoctl|faifocode_job_executor)$")
         set(faifocode_deploy_options DEPLOY_TOOL_OPTIONS
             --no-system-d3d-compiler --no-system-dxc-compiler --no-opengl-sw)

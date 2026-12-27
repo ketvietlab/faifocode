@@ -1,15 +1,19 @@
 #!/usr/bin/env node
-// Stages the Claude Agent SDK sidecar for FaifoCode.app:
+// Stages the Claude sidecar:
 //
 //   <out>/
-//     index.mjs, package.json, package-lock.json
-//     node_modules/     production deps including the platform Claude CLI
+//     index.mjs, the other *.mjs files and package.json
 //     runtime.json
+//     node_modules/     production deps including the platform Claude CLI (development only)
+//     package-lock.json (development only)
+//
+// With --without-sdk, the form every package carries, only FaifoCode's own files are
+// staged: no npm run, and the daemon runs the SDK and CLI the user installed.
 //
 // Node itself is not copied: the daemon runs this tree with the bundled
 // faifocode-browser Node (Contents/Resources/faifocode-browser/bin/node).
 //
-// Usage: node package-sidecar.mjs --out <dir>
+// Usage: node package-sidecar.mjs --out <dir> [--without-sdk]
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
@@ -21,10 +25,11 @@ const sidecarDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)));
 const { values } = parseArgs({
   options: {
     out: { type: "string" },
+    "without-sdk": { type: "boolean" },
   },
 });
 if (!values.out) {
-  console.error("usage: package-sidecar.mjs --out <dir>");
+  console.error("usage: package-sidecar.mjs --out <dir> [--without-sdk]");
   process.exit(2);
 }
 
@@ -57,32 +62,24 @@ for (const name of required) {
   }
 }
 
+const bundled = !values["without-sdk"];
 const staging = fs.mkdtempSync(path.join(os.tmpdir(), "faifocode-claude-sidecar-"));
 try {
   for (const name of required) {
-    fs.copyFileSync(path.join(sidecarDir, name), path.join(staging, name));
-  }
-  log(`npm ci --omit=dev in ${staging}`);
-  runNpm(["ci", "--omit=dev", "--ignore-scripts=false"], {
-    cwd: staging,
-    stdio: ["ignore", "inherit", "inherit"],
-    env: { ...process.env, npm_config_audit: "false", npm_config_fund: "false" },
-  });
-  const sdkDir = path.join(staging, "node_modules", "@anthropic-ai", "claude-agent-sdk");
-  if (!fs.existsSync(sdkDir)) {
-    throw new Error("npm ci did not install @anthropic-ai/claude-agent-sdk");
+    // The lock file lists packages that a tree without the SDK does not hold.
+    if (bundled || name !== "package-lock.json") {
+      fs.copyFileSync(path.join(sidecarDir, name), path.join(staging, name));
+    }
   }
   const packageJson = JSON.parse(fs.readFileSync(path.join(staging, "package.json"), "utf8"));
-  const sdkPackage = JSON.parse(fs.readFileSync(path.join(sdkDir, "package.json"), "utf8"));
+  const sdk = bundled ? installSdk() : {};
   fs.writeFileSync(
     path.join(staging, "runtime.json"),
     `${JSON.stringify(
       {
         name: "faifocode-claude-sidecar",
         version: packageJson.version || "0.1.0",
-        sdk: sdkPackage.name,
-        sdkVersion: sdkPackage.version,
-        claudeCodeVersion: sdkPackage.claudeCodeVersion,
+        ...sdk,
         entry: "index.mjs",
       },
       null,
@@ -96,4 +93,23 @@ try {
   log(`staged ${out}`);
 } finally {
   fs.rmSync(staging, { recursive: true, force: true });
+}
+
+function installSdk() {
+  log(`npm ci --omit=dev in ${staging}`);
+  runNpm(["ci", "--omit=dev", "--ignore-scripts=false"], {
+    cwd: staging,
+    stdio: ["ignore", "inherit", "inherit"],
+    env: { ...process.env, npm_config_audit: "false", npm_config_fund: "false" },
+  });
+  const sdkDir = path.join(staging, "node_modules", "@anthropic-ai", "claude-agent-sdk");
+  if (!fs.existsSync(sdkDir)) {
+    throw new Error("npm ci did not install @anthropic-ai/claude-agent-sdk");
+  }
+  const sdkPackage = JSON.parse(fs.readFileSync(path.join(sdkDir, "package.json"), "utf8"));
+  return {
+    sdk: sdkPackage.name,
+    sdkVersion: sdkPackage.version,
+    claudeCodeVersion: sdkPackage.claudeCodeVersion,
+  };
 }

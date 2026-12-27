@@ -399,6 +399,27 @@ class ProviderCompatibilityTest final : public QObject {
         }
     }
 
+    void builtInManifestRangeForAntigravity() {
+        const auto status = [](const QString& provider, const char* line) {
+            return compat::evaluate(compat::policy(provider), QStringLiteral("/usr/local/bin/agy"),
+                                    QString::fromLatin1(line))
+                .status;
+        };
+        const QString antigravity = QStringLiteral("antigravity");
+        const compat::Policy policy = compat::policy(antigravity);
+        QVERIFY(policy.isValid());
+        QVERIFY(policy.dialectFor(policy.minimum) != nullptr);
+        QCOMPARE(status(antigravity, "1.5.29"), compat::SupportStatus::Outdated);
+        QCOMPARE(status(antigravity, "1.5.30"), compat::SupportStatus::Supported);
+        QCOMPARE(status(antigravity, "1.6.4"), compat::SupportStatus::Supported);
+        QCOMPARE(status(antigravity, "1.6.5"), compat::SupportStatus::Newer);
+        const QString exe = QStringLiteral("/usr/local/bin/agy");
+        QCOMPARE(compat::evaluate(policy, exe, QStringLiteral("1.5.29")).updateCommand,
+                 QStringLiteral("agy update"));
+        for (const auto* version : {"1.6.4", "1.6.5"})
+            QVERIFY(compat::evaluate(policy, exe, QString::fromLatin1(version))
+                        .updateCommand.isEmpty());
+    }
     void builtInManifestDeclaresCapabilities() {
         for (const QString provider : {QStringLiteral("codex"), QStringLiteral("cursor")}) {
             const compat::Policy policy = compat::policy(provider);

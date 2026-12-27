@@ -135,6 +135,8 @@ QString TeamCoordinator::reviewText(const Team& team, const Task& task,
                           .arg(untrusted::oneLine(task.branch),
                                untrusted::oneLine(taskScope(team, task).integrationBranch)),
                       QStringLiteral("Worktree: %1").arg(untrusted::escapedPath(task.worktree))};
+    if (const auto context = sddTaskContext(team, task); !context.isEmpty())
+        lines << context;
     lines << placeLines(task);
     if (TeamCoordinator::recordsPullRequest(task))
         lines << QStringLiteral("Pull request: %1").arg(untrusted::oneLine(task.pullRequest));

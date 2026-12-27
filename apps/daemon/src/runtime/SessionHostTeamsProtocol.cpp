@@ -164,6 +164,37 @@ QJsonObject SessionHost::teamCommand(const QString& type, const QJsonObject& req
     if (!teams_->isLoaded())
         return failure(QStringLiteral("teams_unavailable"),
                        QStringLiteral("The teams could not be read. Try again."));
+    if (type == QStringLiteral("team.planning.sdd.get")) {
+        const auto* team = teams_->team(teamId);
+        const auto round = payload.value("number").toInteger(-1);
+        const auto expected = payload.value("expected_revision");
+        const auto version = payload.value(teams::planning::sddVersionKey);
+        if (!teams::planning::validSddVersion(teams::planning::specDrivenWorkflow, version))
+            return failure("invalid_payload", "Supply a supported Spec-driven format.");
+        if (!expected.isUndefined() && expected.toInteger(-1) < 0)
+            return failure("invalid_payload", "Supply a valid Spec-driven revision.");
+        QJsonObject record;
+        if (team && round > 0) {
+            if (round == team->planNumber)
+                record = team->planSdd;
+            else
+                for (const auto& item : team->planSddHistory)
+                    if (item.toObject().value("number").toInteger() == round) {
+                        record = item.toObject();
+                        break;
+                    }
+        }
+        if (record.isEmpty())
+            return failure("sdd_round_unavailable", "That Spec-driven round is unavailable.");
+        if (teams::planning::sddVersion(record) != (version == 2 ? 2 : 1))
+            return failure("sdd_version_mismatch",
+                           "Use a client that supports this round's format.");
+        record = teams::planning::sddRecordAt(record, expected);
+        if (record.isEmpty())
+            return failure("stale_revision", "That Spec-driven revision is unavailable.");
+        return {{"ok", true}, {"sdd", teams::planning::sddDetails(record, round)}};
+    }
+
     // ADR 0116 §4: a change drawn from an older revision of the part it acts on is refused,
     // with the team as it is now. Local clients that send no expected_revision are unfenced.
     if (const teams::Team* fenced = teams_->team(teamId)) {
@@ -470,6 +501,18 @@ QJsonObject SessionHost::createTeam(const QJsonObject& payload) {
     // Planning by pull request (ADR 2026-12-14) replaces the shared Markdown document: a client
     // that still asks for a document gets it too, and no team starts a new document.
     const bool explicitPullRequest = planningMode == QStringLiteral("pull_request");
+    const auto workflow = payload.value(teams::planning::workflowKey);
+    const auto sddVersion = payload.value(teams::planning::sddVersionKey);
+    if (!teams::planning::validWorkflow(workflow) ||
+        !teams::planning::validSddVersion(workflow, sddVersion) ||
+        (!workflow.isUndefined() && (!planning.toBool() || !explicitPullRequest)))
+        return failure(QStringLiteral("invalid_payload"),
+                       QStringLiteral("Choose a workflow when opening PR Planning."));
+    if (!teams::planning::canStartSddVersion(sddVersion))
+        return failure("sdd_version_unavailable", "This daemon cannot open a V2 Planning round.");
+    draft.planningWorkflowPreference = workflow.toString();
+    if (workflow == teams::planning::specDrivenWorkflow)
+        draft.planSdd = teams::planning::newSpecDrivenRound(sddVersion);
     draft.planningByPullRequest = explicitPullRequest || planningMode == QStringLiteral("document");
     draft.planningDocument = draft.planningByPullRequest;
     draft.planApproved = draft.planningDocument;

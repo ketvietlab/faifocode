@@ -18,7 +18,7 @@ FaifoFieldRow {
     property bool hasGrokModels: false
     property string cursorInstallCommand
     property string copilotInstallHint
-    property string antigravityInstallCommand
+    property string antigravityInstallHint
     property string grokInstallHint
     property bool engineLacksGrok: false
     // Providers with a setup guide (ADR 0110): they can be chosen, so the picker's banner shows.
@@ -38,7 +38,7 @@ FaifoFieldRow {
         const reason = supported ? (lockedOut ? "Switch to " + entry.name + " after this turn" : "")
             : entry.id === "cursor" ? "Install Cursor CLI: " + cursorInstallCommand
             : entry.id === "copilot" ? copilotInstallHint
-            : entry.id === "antigravity" ? "Install Google Antigravity CLI: " + antigravityInstallCommand
+            : entry.id === "antigravity" ? antigravityInstallHint
             : entry.id === "grok" ? (engineLacksGrok ? "Update FaifoEngine to use Grok Build"
                                                  : grokInstallHint)
             : "Not supported yet"

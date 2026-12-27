@@ -277,7 +277,8 @@ class MachineEndToEndTest final : public QObject {
         connect(&theme, &ThemeManager::themeChanged, &bar, [&bar] { bar.applyZoom(100); });
         bar.resize(ActivityBar::kWidth, 760);
         bar.show();
-        QCOMPARE(bar.width(), ActivityBar::kWidth);
+        // The default width, or what the top band needs with the Attention bell.
+        QCOMPARE(bar.width(), qMax(ActivityBar::kWidth, bar.narrowestSidebarWidth()));
         auto* picker = machinePicker(&bar);
         QVERIFY(picker);
         for (auto state : {LinuxMachine::State::Connected, LinuxMachine::State::Connecting,

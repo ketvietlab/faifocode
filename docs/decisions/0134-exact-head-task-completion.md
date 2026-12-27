@@ -102,6 +102,7 @@ receipts keep their digest and stay as strict as before.
 | Question, resume state, held assignment, review rounds, limits and place, reviewer, branch naming, planning ids, history, revisions, merge offer | No | Coordination, or bookkeeping of a finished round |
 | Members and their settings, team settings, merge policy, plan, pause, turn budget | No | How the team runs, not what was reviewed |
 | Decisions | No | An answer that changes the work does so through the fields above |
+| Spec-driven workflow preference, round record and round history | No | These records capture Planning provenance. A running task retains its own requirements and acceptance. |
 
 | Event on a Ready task | Acceptance |
 |---|---|

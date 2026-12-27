@@ -16,6 +16,8 @@
 #include <QtEndian>
 #include <QtTest>
 
+#include <chrono>
+#include <functional>
 #include <memory>
 
 namespace faifocode::remote {
@@ -30,6 +32,9 @@ class DaemonClientTestAccess {
                                .deadline = QDeadlineTimer(0)});
     }
     static void expire(DaemonClient& client) { client.expireTranscriptCall(expiredSequence); }
+    static void useClock(DaemonClient& client, std::function<std::chrono::milliseconds()> clock) {
+        client.clockNow_ = std::move(clock);
+    }
 
   private:
     static constexpr quint64 expiredSequence = 1'000'000;
@@ -37,6 +42,9 @@ class DaemonClientTestAccess {
 } // namespace faifocode::remote
 
 namespace {
+
+using faifocode::remote::DaemonClient;
+using faifocode::remote::DaemonClientTestAccess;
 
 class FakeDaemon final : public QObject {
   public:
@@ -67,6 +75,24 @@ class FakeDaemon final : public QObject {
     bool listening{false};
     int connections{0};
     QList<QJsonObject> requests;
+    QJsonArray features;
+    // Set, every answer carries it.
+    std::function<qint64()> clock;
+    bool clockRequestsHeld{false};
+    QList<QJsonObject> held;
+
+    [[nodiscard]] QStringList types() const {
+        QStringList names;
+        for (const QJsonObject& request : requests)
+            names.append(request.value("message_type").toString());
+        return names;
+    }
+    void answer(QLocalSocket* socket, const QJsonObject& request, const QJsonObject& payload) {
+        QJsonObject envelope{{"correlation_id", request.value("message_id")}, {"payload", payload}};
+        if (clock)
+            envelope.insert("clock_ms", clock());
+        send(socket, envelope);
+    }
 
   private:
     void answerAll(QLocalSocket* socket, QByteArray& buffer) {
@@ -83,11 +109,15 @@ class FakeDaemon final : public QObject {
             QJsonObject payload{{QStringLiteral("ok"), true}, {QStringLiteral("answered"), true}};
             if (hello) {
                 payload.insert(QStringLiteral("protocol_minor"), 1);
-                payload.insert(QStringLiteral("features"), QJsonArray{});
+                payload.insert(QStringLiteral("features"), features);
             }
-            send(socket,
-                 {{QStringLiteral("correlation_id"), request.value(QStringLiteral("message_id"))},
-                  {QStringLiteral("payload"), payload}});
+            if (request.value("message_type") == "daemon.clock") {
+                if (clockRequestsHeld) {
+                    held.append(request);
+                    continue;
+                }
+            }
+            answer(socket, request, payload);
         }
     }
 };
@@ -248,6 +278,130 @@ class DaemonClientReconnectTest final : public QObject {
         for (const QJsonObject& request : std::as_const(daemon.requests))
             QVERIFY(request.value("message_type").toString() != QString("git.run"));
         QCOMPARE(daemon.requests.size(), 3);
+    }
+
+    // git.sent_clock/1 and fs.sent_clock/1: what must not run late says when it left, by the
+    // daemon's clock.
+    void aChangeSaysWhenItLeftOnlyToADaemonThatCounts_data() {
+        QTest::addColumn<QStringList>("features");
+        QTest::addColumn<QStringList>("types");
+        QTest::addColumn<bool>("counts");
+        const QStringList git{"git.run", "git.discard"};
+        const QStringList both{"git.sent_clock/1", "fs.sent_clock/1"};
+        QTest::newRow("Git, current daemon") << both << git << true;
+        QTest::newRow("Git, older daemon") << QStringList{} << git << false;
+        for (const QString type : {"fs.write", "fs.write_begin", "fs.write_part", "fs.write_commit",
+                                   "fs.mkdir", "fs.rename", "fs.remove"}) {
+            const QStringList types{type, type};
+            QTest::addRow("%s, current daemon", qPrintable(type)) << both << types << true;
+            QTest::addRow("%s, daemon that counts for Git only", qPrintable(type))
+                << QStringList{"git.sent_clock/1"} << types << false;
+        }
+    }
+    void aChangeSaysWhenItLeftOnlyToADaemonThatCounts() {
+        QFETCH(QStringList, features);
+        QFETCH(QStringList, types);
+        QFETCH(bool, counts);
+        QTemporaryDir directory(QDir::tempPath() + "/kp-reconnect-XXXXXX");
+        QVERIFY(directory.isValid());
+        const Environment environment(directory);
+        QVERIFY(environment.ok);
+        FakeDaemon daemon(environment.socket);
+        QVERIFY(daemon.listening);
+        qint64 now = 10'000'000; // This computer's clock.
+        daemon.features = QJsonArray::fromStringList(features);
+        if (!features.isEmpty())
+            daemon.clock = [&now] { return now - 9'000'000; };
+        DaemonClient client;
+        DaemonClientTestAccess::useClock(client, [&now] { return std::chrono::milliseconds(now); });
+        QTRY_VERIFY_WITH_TIMEOUT(client.isReady(), 10'000);
+        int answered = 0;
+        const auto change = [&client, &answered](const QString& type) {
+            client.call(type, {{"path", "/repo"}}, {}, -1,
+                        [&answered](const QJsonObject&, const QString& error) {
+                            answered += error.isEmpty() ? 1 : 0;
+                        });
+        };
+        now += 2'000;
+        change(types.constFirst());
+        QVERIFY(callAnswered(client));
+        QTRY_COMPARE(answered, 1);
+        const QJsonObject sent = daemon.requests.at(1).value("payload").toObject();
+        QVERIFY(sent.contains("timeout_ms"));
+        QCOMPARE(sent.contains("sent_clock_ms"), counts);
+        if (counts) // 2 ms are set aside for drift.
+            QCOMPARE(sent.value("sent_clock_ms").toInteger(), qint64(1'001'998));
+        QVERIFY(!daemon.requests.at(2).value("payload").toObject().contains("sent_clock_ms"));
+
+        // After hours without a word, only a daemon that counts is asked for its clock.
+        now += 4 * 3'600'000;
+        change(types.constLast());
+        QTRY_COMPARE(answered, 2);
+        QCOMPARE(daemon.types().contains("daemon.clock"), counts);
+        if (counts)
+            QCOMPARE(daemon.requests.constLast().value("payload").toObject().value("sent_clock_ms"),
+                     QJsonValue(now - 9'000'000));
+
+        // A new connection may lead to another daemon: nothing of the old clock is left.
+        daemon.features = {};
+        daemon.clock = nullptr;
+        daemon.current->abort();
+        QTRY_COMPARE_WITH_TIMEOUT(daemon.connections, 2, 10'000);
+        QTRY_VERIFY_WITH_TIMEOUT(client.isReady(), 10'000);
+        now += 4 * 3'600'000;
+        change(types.constFirst());
+        QTRY_COMPARE(answered, 3);
+        QVERIFY(!daemon.requests.constLast().value("payload").toObject().contains("sent_clock_ms"));
+    }
+
+    void changesWaitForTheClockInOrderAndNothingElseDoes_data() {
+        QTest::addColumn<QString>("outcome");
+        QTest::newRow("answered") << "answered";
+        QTest::newRow("refused") << "refused";
+        QTest::newRow("connection lost") << "lost";
+    }
+    void changesWaitForTheClockInOrderAndNothingElseDoes() {
+        QFETCH(QString, outcome);
+        QTemporaryDir directory(QDir::tempPath() + "/kp-reconnect-XXXXXX");
+        QVERIFY(directory.isValid());
+        const Environment environment(directory);
+        QVERIFY(environment.ok);
+        FakeDaemon daemon(environment.socket);
+        QVERIFY(daemon.listening);
+        qint64 now = 10'000'000;
+        daemon.features = {"git.sent_clock/1", "fs.sent_clock/1"};
+        daemon.clock = [&now] { return now; };
+        DaemonClient client;
+        DaemonClientTestAccess::useClock(client, [&now] { return std::chrono::milliseconds(now); });
+        QTRY_VERIFY_WITH_TIMEOUT(client.isReady(), 10'000);
+        now += 1'000'000;
+        daemon.clockRequestsHeld = true;
+        QStringList answered;
+        const auto change = [&client, &answered](const QString& type) {
+            client.call(type, {{"path", "/repo"}}, {}, -1,
+                        [&answered, type](const QJsonObject&, const QString& error) {
+                            answered.append(error.isEmpty() ? type : error);
+                        });
+        };
+        change("git.run");
+        change("fs.remove");
+        QVERIFY(callAnswered(client));
+        change("git.branches");
+        QTest::qWait(200);
+        QCOMPARE(daemon.types(), QStringList({"daemon.hello", "daemon.clock", "remote.status"}));
+
+        daemon.clockRequestsHeld = false;
+        if (outcome == "lost") {
+            daemon.current->abort(); // They had not left, so they go out on the next connection.
+        } else {
+            QCOMPARE(daemon.held.size(), 1);
+            daemon.answer(daemon.current, daemon.held.constFirst(),
+                          {{"ok", outcome == "answered"}});
+        }
+        const QStringList order{"git.run", "fs.remove", "git.branches"};
+        QTRY_COMPARE_WITH_TIMEOUT(answered, order, 10'000);
+        QCOMPARE(daemon.types().mid(outcome == "lost" ? 4 : 3), order);
+        QCOMPARE(daemon.types().count("daemon.clock"), 1);
     }
 
     void aDaemonThatAppearsAfterRefusedAttemptsGetsRepliesToo() {

@@ -225,11 +225,6 @@ QLabel[kvRole="gitRepositoryBranch"] {
     font-weight: 400;
 }
 
-QLabel[kvRole="emptyTitle"] {
-    color: {{textMuted}};
-    font-size: 12px;
-}
-
 QTreeView {
     border: 0;
     outline: 0;

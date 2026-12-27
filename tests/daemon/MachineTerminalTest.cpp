@@ -10,12 +10,15 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QLocalSocket>
+#include <QProcess>
 #include <QSignalSpy>
 #include <QTemporaryDir>
+#include <QTimer>
 #include <QUuid>
 #include <QtEndian>
 #include <QtTest>
 
+#include <algorithm>
 #include <csignal>
 #include <memory>
 #include <sys/stat.h>
@@ -53,7 +56,10 @@ bool alive(const qint64 pid) {
 class Client final : public QObject {
   public:
     explicit Client(const QString& endpoint, const QJsonObject& credential = {}) {
-        connect(&socket_, &QLocalSocket::readyRead, this, [this] { read(); });
+        connect(&socket_, &QLocalSocket::readyRead, this, [this] {
+            if (!pace_.isActive())
+                read(socket_.readAll());
+        });
         socket_.connectToServer(endpoint);
         if (!socket_.waitForConnected(2'000))
             return;
@@ -64,8 +70,11 @@ class Client final : public QObject {
         hello_ = call("daemon.hello", hello);
     }
 
-    void send(const QString& type, const QJsonObject& payload) {
-        socket_.write(protocol::encodeFrame(envelope(type, payload)));
+    // Returns the identifier its reply has in replies().
+    QString send(const QString& type, const QJsonObject& payload) {
+        const auto request = envelope(type, payload);
+        socket_.write(protocol::encodeFrame(request));
+        return request.value("message_id").toString();
     }
 
     QJsonObject call(const QString& type, const QJsonObject& payload = {}, int timeoutMs = 10'000) {
@@ -101,6 +110,20 @@ class Client final : public QObject {
             inputOffset = reply.value("input_offset").toInteger();
         return reply;
     }
+
+    // From here on, reads as a link of this speed delivers.
+    void slowDown(const qint64 bytesPerSecond) {
+        socket_.setReadBufferSize(64 * 1024);
+        connect(&pace_, &QTimer::timeout, this, [this, bytesPerSecond] {
+            read(socket_.read(
+                std::max<qint64>(0, paced_.elapsed() * bytesPerSecond / 1'000 - taken_)));
+        });
+        paced_.start();
+        pace_.start(5);
+    }
+
+    // For requests sent with send().
+    [[nodiscard]] QHash<QString, QJsonObject> replies() const { return replies_; }
 
     [[nodiscard]] QJsonObject target() const {
         return {{"terminal_id", terminal}, {"attachment_id", attachment}};
@@ -139,8 +162,9 @@ class Client final : public QObject {
         offset = reply.value("offset").toInteger();
     }
 
-    void read() {
-        buffer_ += socket_.readAll();
+    void read(const QByteArray& bytes) {
+        taken_ += bytes.size();
+        buffer_ += bytes;
         while (buffer_.size() >= 4) {
             const auto size = qFromBigEndian<quint32>(buffer_.constData());
             if (buffer_.size() < qsizetype(size) + 4)
@@ -183,6 +207,9 @@ class Client final : public QObject {
 
     QByteArray buffer_;
     QHash<QString, QJsonObject> replies_;
+    QTimer pace_;
+    QElapsedTimer paced_;
+    qint64 taken_{0};
 };
 
 struct Daemon final {
@@ -747,6 +774,99 @@ class MachineTerminalTest final : public QObject {
                 return event.value("terminal_id") == third;
             });
         QCOMPARE(resets, 1);
+    }
+
+    // Output that never ends and answers of Git and Search share a slow link. The answers must not
+    // wait for the output to stop, nor the output for the last answer.
+    void outputAndLargeAnswersTakeTurns() {
+        Daemon daemon;
+        const auto git = [&daemon](const QStringList& arguments) {
+            return QProcess::execute("git", QStringList{"-C", daemon.root, "-c", "user.name=Test",
+                                                        "-c", "user.email=test@example.invalid"} +
+                                                arguments) == 0;
+        };
+        QFile file(daemon.root + "/notes.md");
+        QVERIFY(file.open(QIODevice::WriteOnly) && file.write("before\n") > 0);
+        file.close();
+        QVERIFY(git({"init", "-q"}) && git({"add", "."}) && git({"commit", "-qm", "Start"}));
+        QVERIFY(file.open(QIODevice::WriteOnly) &&
+                file.write(("needle " + QByteArray(92, 'x') + '\n').repeated(4'500)) > 0);
+        file.close();
+        Client client(daemon.endpoint());
+        QVERIFY(client.call("workspace.register", {{"path", daemon.root}}).value("ok").toBool());
+        client.open(daemon.root);
+        client.type("stty -echo; PS1=; printf '@ready=%s;' $((1))\n");
+        QTRY_COMPARE_WITH_TIMEOUT(client.printed("ready"), QByteArray("1"), wait);
+        client.slowDown(1024 * 1024);
+        client.type("yes 'a line that is printed again and again'\n");
+        QTest::qWait(2'000); // The output fills what it may.
+
+        const QString root = daemon.root;
+        QStringList asked;
+        const auto run = [&](const QStringList& arguments) {
+            asked.append(client.send(
+                "git.run",
+                {{"path", root},
+                 {"arguments", QJsonArray::fromStringList(
+                                   QStringList{"--git-dir", root + "/.git", "--work-tree", root} +
+                                   arguments)}}));
+        };
+        const QStringList status{"status", "--porcelain=v2", "-z", "--branch",
+                                 "--untracked-files=all"};
+        const QStringList difference{
+            "diff", "--no-ext-diff",     "--no-color", "--submodule=short", "--find-renames",
+            "--",   ":(literal)notes.md"};
+        run(status);
+        for (int count = 0; count < 6; ++count)
+            run(difference);
+        const QString search = QUuid::createUuid().toString(QUuid::WithoutBraces);
+        asked.append(client.send(
+            "search.start",
+            {{"search_id", search}, {"path", root}, {"kind", "text"}, {"query", "needle"}}));
+        asked.append(client.send("search.next", {{"search_id", search}, {"cursor", 0}}));
+        run(status);
+        const auto answered = [&] {
+            const auto replies = client.replies();
+            return std::all_of(asked.cbegin(), asked.cend(),
+                               [&replies](const QString& id) { return replies.contains(id); });
+        };
+        QElapsedTimer clock;
+        clock.start();
+        qsizetype events = client.outputs.size();
+        qint64 quiet = 0;
+        qint64 longest = 0;
+        while (!answered() && clock.elapsed() < 20'000) {
+            QTest::qWait(10);
+            if (client.outputs.size() != events) {
+                events = client.outputs.size();
+                quiet = clock.elapsed();
+            }
+            longest = std::max(longest, clock.elapsed() - quiet);
+        }
+        QVERIFY(answered());
+        qsizetype differences = 0;
+        for (const auto& id : std::as_const(asked)) {
+            const auto reply = client.replies().value(id);
+            QVERIFY2(reply.value("ok").toBool(), qPrintable(code(reply)));
+            differences += reply.value("stdout_base64").toString().size() > 500'000 ? 1 : 0;
+        }
+        QCOMPARE(differences, 6);
+        QCOMPARE(daemon.server->connectionCount(), 1);
+        QVERIFY2(longest < 4'000, qPrintable(QStringLiteral("no output for %1 ms").arg(longest)));
+
+        // Ctrl-C is read while answers still wait.
+        asked.clear();
+        for (int count = 0; count < 6; ++count)
+            run(difference);
+        QTest::qWait(300);
+        clock.restart();
+        QVERIFY(client.type("\x03").value("ok").toBool());
+        QVERIFY2(clock.elapsed() < 5'000, qPrintable(QString::number(clock.elapsed())));
+        QVERIFY(!answered());
+        QTRY_VERIFY_WITH_TIMEOUT(answered(), 20'000);
+        client.type("printf '@after=%s;' $((3+4))\n");
+        QTRY_COMPARE_WITH_TIMEOUT(client.printed("after"), QByteArray("7"), wait);
+        QVERIFY(client.inOrder);
     }
 
     // The others are older, always have more waiting than the room, and are answered in batches.

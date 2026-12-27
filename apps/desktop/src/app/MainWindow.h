@@ -7,6 +7,7 @@
 #include "core/Document.h"
 #include "editor/EditorViewOptions.h"
 #include "git/GitTypes.h"
+#include "teams/SidebarAgentChange.h"
 #include "teams/SidebarBulkActions.h"
 #include "workspace/ActivityBar.h"
 #include "workspace/NavigationPanelWidth.h"
@@ -373,8 +374,13 @@ class MainWindow final : public QMainWindow {
     void joinTeam(const QString& teamId, const QString& sessionId);
     void leaveTeam(const QString& teamId, const QString& sessionId);
     void deleteTeam(const QString& teamId);
-    // Archive and Delete on a sidebar selection of two or more (MainWindowBulkActions.cpp).
+    // Change Agent, Archive and Delete on a sidebar selection of two or more
+    // (MainWindowBulkActions.cpp).
     void showSidebarSelectionMenu(const QVariantList& conversations, const QStringList& teamIds);
+    [[nodiscard]] AgentChangeSelection
+    sidebarAgentChangeSelection(const QVariantList& conversations,
+                                const QStringList& teamIds) const;
+    void showSidebarAgentChange(const QVariantList& conversations, const QStringList& teamIds);
     void runSidebarBulkAction(const QVariantList& conversations, const QStringList& teamIds,
                               BulkAction action);
     void applySidebarBulkPlan(const BulkPlan& plan, const QList<BulkWorktree>& worktrees,
@@ -677,6 +683,30 @@ class MainWindow final : public QMainWindow {
     void openMachineTerminal(const QString& directory, const QString& terminalId = {});
     MachineTerminals* machineTerminals_{nullptr};
     [[nodiscard]] QString machineGitUnavailableReason() const;
+    // MainWindowMachineDiff.cpp: the diff this window waits for. When the connection is lost, it
+    // is asked for once more after the machine is back, unless the user went elsewhere.
+    struct DiffScreen final {
+        ActivityBar::Mode mode{};
+        QString checkout;
+        QString conversation; // Empty outside the Agent Workspace.
+        QPointer<QWidget> tab;
+        bool operator==(const DiffScreen&) const = default;
+    };
+    struct MachineDiff final {
+        QString path;
+        GitDiffMode mode{GitDiffMode::Combined};
+        DiffScreen screen;
+        QString message; // What the status bar says about it.
+        bool lost{false};
+        bool again{false};
+    };
+    [[nodiscard]] DiffScreen shownDiffScreen() const;
+    void awaitMachineDiff(const QString& path, GitDiffMode mode);
+    void forgetMachineDiff();
+    void machineDiffFailed(const QString& reason);
+    void machineDiffLost();
+    void reloadMachineDiff();
+    std::optional<MachineDiff> machineDiff_;
     // MainWindowMachineSearch.cpp: Search and Quick Open through the machine's daemon. The
     // reason they are unavailable now, empty when they work and in a This Mac window.
     [[nodiscard]] QString machineSearchUnavailableReason() const;
@@ -728,8 +758,7 @@ class MainWindow final : public QMainWindow {
     void presentAttention();
     void publishAttention(const QVector<SidebarRepository>& repositories);
     void publishPickedMachine(const QVector<SidebarRepository>& repositories);
-    void showAttention(const QString& machineId, const QString& repository,
-                       std::optional<attention::Group> group);
+    void showAttention(const QString& machineId, const QString& repository);
     void hideAttention();
     void openAttention(const attention::Board::Destination& destination);
     void openAttentionSurface(const attention::Board::Destination& destination);

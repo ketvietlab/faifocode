@@ -132,14 +132,17 @@ AddMemberForm::AddMemberForm(TeamDirectory* teams, const QJsonObject& team,
     layout->addWidget(agentRow_);
     connect(agentButton_, &QAbstractButton::clicked, this, [this] {
         const QPointer<AddMemberForm> alive(this);
-        TeamAgentChooser::present(window(), team_roles::label(role_), models_, agents_.value(role_),
-                                  role_ != reviewer  ? AgentChoice::member
-                                  : fullAccessTeam() ? AgentChoice::fullAccessReviewer
-                                                     : AgentChoice::reviewer,
-                                  [alive](const TeamAgent& agent) {
-                                      if (alive)
-                                          alive->setAgent(agent);
-                                  });
+        auto* dialog = TeamAgentChooser::present(
+            window(), team_roles::label(role_), models_, agents_.value(role_),
+            role_ != reviewer  ? AgentChoice::member
+            : fullAccessTeam() ? AgentChoice::fullAccessReviewer
+                               : AgentChoice::reviewer,
+            [alive](const TeamAgent& agent) {
+                if (alive)
+                    alive->setAgent(agent);
+            });
+        connect(this, &AddMemberForm::modelsChanged, dialog->findChild<TeamAgentChooser*>(),
+                qOverload<const QVariantList&>(&TeamAgentChooser::setModels));
     });
     name_->setObjectName(QStringLiteral("developerNameField"));
     nameRow_ = new faifo::FieldRow(
@@ -269,6 +272,17 @@ void AddMemberForm::setAgent(const TeamAgent& agent) {
     agentRow_->setError({});
 }
 
+void AddMemberForm::setModels(const QVariantList& models) {
+    if (models == models_)
+        return;
+    team_agents::follow(agents_, models_, models);
+    models_ = models;
+    setTeamAgentLabel(agentButton_, team_agents::label(models_, agents_.value(role_)));
+    if (!agents_.value(role_).isEmpty())
+        agentRow_->setError({});
+    emit modelsChanged(models_);
+}
+
 QJsonObject AddMemberForm::payload() const {
     QJsonObject result = agents_.value(role_).json();
     result.insert(QStringLiteral("team_id"), team_.value(QStringLiteral("id")).toString());
@@ -353,7 +367,8 @@ faifo::Dialog* AddMemberForm::present(QWidget* anchor, TeamDirectory* teams,
     auto* dialog = new faifo::Dialog(
         tr("Add a member to %1").arg(team.value(QStringLiteral("name")).toString()), anchor);
     dialog->setObjectName(QStringLiteral("addMemberDialog"));
-    dialog->setAttribute(Qt::WA_DeleteOnClose);
+    // The kit's dialog hides when it finishes; kept, it holds the window's buffers.
+    QObject::connect(dialog, &faifo::Dialog::finished, dialog, &QObject::deleteLater);
     auto* form = new AddMemberForm(teams, team, models, role);
     QScrollArea* scroll = team_dialogs::scrolling(form, anchor);
     dialog->setBody(scroll);

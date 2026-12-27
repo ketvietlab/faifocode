@@ -21,8 +21,8 @@ GrokAdapter::GrokAdapter(const QString& executable, QObject* parent)
           [](const QString& path) {
               const auto invocation =
                   grok_cli::processInvocation(path, grok_cli::versionArguments());
-              return compat::ProviderVersionProbe::Invocation{invocation.program,
-                                                              invocation.arguments};
+              return compat::ProviderVersionProbe::Invocation{
+                  invocation.program, invocation.arguments, {}, nullptr, invocation.error};
           },
           this)),
       probe_(new GrokProbe(this)) {
@@ -72,7 +72,7 @@ bool GrokAdapter::supports(const QString& capability) const {
 
 void GrokAdapter::runtimeStatus(std::function<void(const compat::Runtime&)> done) {
     versionProbe_->check(executable(), [this, done = std::move(done)](compat::Runtime runtime) {
-        if (runtime.status == compat::SupportStatus::Missing && !runtime.foreign)
+        if (runtime.status == compat::SupportStatus::Missing && !runtime.blocksLaunch())
             runtime.message = missingMessage();
         runtime = narrowing_.apply(runtime);
         // Only a program that proved to be Grok Build is run as an agent.

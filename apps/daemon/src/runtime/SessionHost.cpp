@@ -2,6 +2,7 @@
 #include "AttachmentQuote.h"
 #include "ThisMachine.h"
 #include "core/PathLinks.h"
+#include "teams/TeamContextReset.h"
 #include "workspace/OwnerAtlasBundles.h"
 #include "workspace/OwnerWorkspaceFiles.h"
 #include "workspace/OwnerWorkspaceSearch.h"
@@ -373,10 +374,11 @@ SessionHost::SessionHost(LocalJournal* journal, CodexAdapter* adapter,
         if (auto* claude = qobject_cast<ClaudeAdapter*>(provider)) {
             connect(claude, &ClaudeAdapter::authenticationObserved, this,
                     [this](const QString& source) { readiness_.observeClaudeSource(source); });
-            connect(claude, &ClaudeAdapter::reloaded, this, [this](const QString& reason) {
-                catalogCache_.invalidate("claude");
-                providerReloaded(QStringLiteral("claude"), reason);
-            });
+            connect(claude, &ClaudeAdapter::reloaded, this,
+                    [this](const QString& reason, const QString& startingSession) {
+                        catalogCache_.invalidate("claude");
+                        providerReloaded(QStringLiteral("claude"), reason, startingSession);
+                    });
         }
     for (const StoredSession& stored : journal_->sessions()) {
         liveSessions.insert(stored.id);
@@ -405,6 +407,7 @@ SessionHost::SessionHost(LocalJournal* journal, CodexAdapter* adapter,
              session.stored.state == QStringLiteral("starting") ||
              session.stored.state == QStringLiteral("recovering") ||
              session.stored.state == QStringLiteral("offline"))) {
+            session.interruptedAtStart = true;
             session.stored.state = QStringLiteral("interrupted");
             session.stored.turnId.clear();
             if (!journal_->upsertSession(session.stored))
@@ -570,7 +573,8 @@ QJsonObject SessionHost::localEvent(const QJsonObject& event) const {
     return result;
 }
 
-QJsonObject SessionHost::handleCommand(const QJsonObject& incoming, const QString& clientId) {
+QJsonObject SessionHost::handleCommand(const QJsonObject& incoming, const QString& clientId,
+                                       const std::chrono::steady_clock::time_point counted) {
     if (!localClient(clientId))
         if (const auto refused = remoteRequestRefusal())
             return *refused;
@@ -706,9 +710,11 @@ QJsonObject SessionHost::handleCommand(const QJsonObject& incoming, const QStrin
             return error("forbidden", "File operations require the machine's local socket.");
         const OwnerWorkspaceFiles files(journal_->worktreePaths());
         const auto payload = request.value("payload").toObject();
+        const bool tooLate = OwnerWorkspaceFiles::tooLate(type, payload, counted);
         result = OwnerFileParts::handles(type)
-                     ? ownerFileParts_.handle(files, type, payload, clientId)
-                     : files.handle(type, payload);
+                     ? ownerFileParts_.handle(files, type, payload, clientId, tooLate)
+                 : tooLate ? OwnerWorkspaceFiles::tooLateAnswer()
+                           : files.handle(type, payload);
     } else if (type.startsWith("storage.size.")) {
         result = storageSize(type, request.value("payload").toObject());
     } else if (type.startsWith("storage.retention.")) {
@@ -842,6 +848,20 @@ bool SessionHost::mayReloadProvider(const QString& provider) const {
     return std::none_of(sessions_.cbegin(), sessions_.cend(), [&provider](const Session& session) {
         return session.stored.adapter == provider && hasLiveBackgroundTasks(session);
     });
+}
+
+bool SessionHost::mayReplaceProvider(const QString& provider,
+                                     const QString& startingSession) const {
+    for (auto it = sessions_.cbegin(); it != sessions_.cend(); ++it) {
+        if (it->stored.adapter != provider || it.key() == startingSession)
+            continue;
+        const QString& state = it->stored.state;
+        if (it->startingTurn || state == QStringLiteral("starting") ||
+            state == QStringLiteral("running") || state == QStringLiteral("waiting_for_input") ||
+            state == QStringLiteral("stopping") || hasLiveBackgroundTasks(*it))
+            return false;
+    }
+    return true;
 }
 
 void SessionHost::appendModelLists(QList<QPointer<ProviderAdapter>> providers, QJsonArray merged,
@@ -979,6 +999,11 @@ void SessionHost::handleProviderQuery(
         // Check again (#170): forget reported sign-in failures and read every probe afresh.
         if (payload.value(QStringLiteral("recheck")).toBool()) {
             readiness_.recheck(QDateTime::currentSecsSinceEpoch());
+            for (ProviderAdapter* candidate : std::as_const(providers_))
+                candidate->rediscoverExecutable();
+        } else if (payload.value(QStringLiteral("rediscover")).toBool()) {
+            // The app waits for the user to install a CLI: look for it again, and keep what a
+            // turn reported.
             for (ProviderAdapter* candidate : std::as_const(providers_))
                 candidate->rediscoverExecutable();
         }
@@ -1693,8 +1718,19 @@ QJsonObject SessionHost::startTurn(const QJsonObject& request, bool localClient,
     const QString threadBeforeReset = it->stored.threadId;
     if (agentOrigin.value(QStringLiteral("team_wake")).toBool() && it->handoffFrom.isEmpty())
         resetTeamContext(*it, wakeTask);
-    else if (!it->handoffFrom.isEmpty() && teams_)
+    else if (!it->handoffFrom.isEmpty() && teams_) {
         teams_->noteHandoffContext(sessionId, it->stored.currentTurnSequence);
+        const auto* team = teams_->teamOf(sessionId);
+        const auto* member = team ? team->member(sessionId) : nullptr;
+        if (member) {
+            const auto taskId = teams::context_reset::memberTask(*team, *member, wakeTask);
+            const auto* task = team->task(taskId);
+            if (task && !teams::TeamCoordinator::sddTaskContext(*team, *task).isEmpty())
+                input.prepend(
+                    QJsonObject{{"type", "text"},
+                                {"text", teams::context_reset::briefing(*team, *member, taskId)}});
+        }
+    }
     // A Cursor or Copilot thread that the rules above neither reset nor resumed began in the
     // worktree the conversation left: a fresh context starts here (moveSessionWorktree).
     if (std::exchange(it->contextWorktreePending, false) && it->handoffFrom.isEmpty() &&
@@ -2323,6 +2359,38 @@ void SessionHost::handleCommandDeferred(const QJsonObject& incoming, const QStri
                              type == "team.plan.save", payload, std::move(done));
             return;
         }
+        if (type == "team.planning.sdd.handoff") {
+            const auto payload = request.value("payload").toObject();
+            sddHandoff(payload.value("team_id").toString().toLongLong(), "user", 0, payload,
+                       std::move(done));
+            return;
+        }
+        if (type == "team.planning.sdd.archive.create") {
+            if (updateHeld_)
+                return done(heldForUpdateError());
+            const auto payload = request.value("payload").toObject();
+            if (!teams_ || payload.size() != 4)
+                return done(
+                    error("invalid_payload", "Supply the team and approved round reference."));
+            QString taskId;
+            const auto result = teams_->createSddArchiveTask(
+                payload.value("team_id").toString().toLongLong(),
+                payload.value("number").toInteger(-1),
+                payload.value("expected_revision").toInteger(-1),
+                payload.value("merge_commit").toString(), "user", &taskId);
+            if (!result.ok())
+                return done(error(result.error->code, result.error->message));
+            done({{"ok", true}, {"task_id", taskId}});
+            return;
+        }
+        if (type == "team.planning.sdd.archive.prepare") {
+            const auto payload = request.value("payload").toObject();
+            if (payload.size() != 2)
+                return done(error("invalid_payload", "Supply the team and archive task ID."));
+            prepareSddArchive(payload.value("team_id").toString().toLongLong(),
+                              payload.value("task_id").toString(), std::move(done));
+            return;
+        }
         if (type == QStringLiteral("team.planning.artifact.get")) {
             const auto payload = request.value(QStringLiteral("payload")).toObject();
             readDesktopPlan(payload.value(QStringLiteral("team_id")).toString().toLongLong(),
@@ -2462,6 +2530,7 @@ QJsonObject SessionHost::interrupt(const QJsonObject& request) {
         // announces turn.started.  Returning accepted keeps the Desktop control responsive.
         if (session->startingTurn) {
             session->interruptPending = true;
+            target->stopStartingTurn(sessionId);
             // A compaction can wait for the agent to name its commands; nothing else ends that.
             if (session->compactionSource == QStringLiteral("manual") &&
                 sessionCompactSupport(session->stored))
@@ -3512,8 +3581,12 @@ void SessionHost::handleCanonicalEvent(const QString& provider, const QString& s
             it->turnContextTokens = payload.value("context_tokens").toInteger(-1);
         it->stored.turnId.clear();
         const QString status = payload.value(QStringLiteral("status")).toString();
-        it->stored.state = status == QStringLiteral("failed") && it->compactionSource.isEmpty()
-                               ? QStringLiteral("failed")
+        // A stopped turn stays stopped, as Codex stores it: a client that opens later reads
+        // this state, and "ready" reads to it as a finished turn.
+        const bool work = it->compactionSource.isEmpty();
+        it->stored.state = work && status == QStringLiteral("failed") ? QStringLiteral("failed")
+                           : work && status == QStringLiteral("interrupted")
+                               ? QStringLiteral("interrupted")
                                : QStringLiteral("ready");
         journal_->upsertSession(it->stored);
         appendEvent(*it, QStringLiteral("turn.completed"), turnCompletion(*it, status));

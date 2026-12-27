@@ -40,9 +40,11 @@ absolute path of a checkout's root on the machine and sends `workspace.register`
 to its daemon, which checks it; the window then lists and opens it, and lists
 again whenever it becomes active, since a registration sends no notice. Skills
 come only from the machine, never from This Mac's skill folders. The title, the
-picker, the provider setup guides and the empty state name the machine. The
-header shows the Git | Editor | Chat switch; Git and Editor refuse there and the
-switch stays on Chat. Files list and change the machine's checkout through its
+picker, the provider setup guides and the empty state name the machine. A window
+opened before a saved machine first named itself keeps showing that machine in
+its picker. The header's Git | Editor | Chat switch works there: Git View needs
+`git/1` and Editor View the daemon's file operations, and an older daemon asks to
+update FaifoEngine. Files list and change the machine's checkout through its
 daemon's `fs.*` operations and open files in editor tabs that save back there
 (ADR 0144 phase 3; up to 16 MiB). Images open there and in the transcript, and file and
 diff links open the machine's files, never this computer's. Search, Replace All and Quick
@@ -392,8 +394,14 @@ current-window value.
   checks the daemon `--antigravity <path>` option, then
   `FAIFOCODE_ANTIGRAVITY_CLI`, then `PATH`, then `~/.local/bin/agy` (where the
   official installer puts it), Homebrew and `/usr/local/bin`. Missing CLI shows
-  `curl -fsSL https://antigravity.google/cli/install.sh | bash`. Sign in with
-  `agy login` on the machine running the daemon. Sign-in, entitlements and quota
+  `curl -fsSL https://antigravity.google/cli/install.sh | bash`
+  (`irm https://antigravity.google/cli/install.ps1 | iex` on Windows). Google's installer
+  takes no version, so it installs the latest release, which may be newer than the tested one,
+  and it leaves an existing `agy` as it is. `agy update` also takes no version. The daemon
+  reads `agy --version` (ADR 0015): a release below the minimum is not started, one newer than
+  the tested release runs with a notice, and `agy update` is offered only below the tested one. The `agy` processes
+  FaifoCode starts get `AGY_CLI_DISABLE_AUTO_UPDATE=true`; the user's own runs still update
+  themselves. Sign in with `agy login` on the machine running the daemon. Sign-in, entitlements and quota
   stay with the CLI: FaifoCode never reads its credential files or calls ACP
   `authenticate`. A sign-in failure ends the turn with `agy login` guidance;
   quota and rate limits become "Google Antigravity usage limit reached"
@@ -428,10 +436,10 @@ current-window value.
   `grok login --device-auth` on a remote machine, or `XAI_API_KEY`. Model rows
   offer **Ask for permission** and **Full access**; there is no read-only
   profile, so a reviewer runs on Grok only with the team's Full access. Steering
-  a running turn, native fork, plan and ask modes and account usage are not
-  available. Coverage uses a fake server, and the pinned npm program has been run
-  against a loopback model server on macOS, Linux and Windows. No real account
-  has been used.
+  a running turn, forking a conversation, plan and ask modes and account usage
+  are not available. Coverage uses a fake server, and the pinned npm program has
+  been run against a loopback model server on macOS, Linux and Windows. No real
+  account has been used.
 
 - Cursor is retired in the first release: it is not offered and its CLI is not
   looked for or run. Stored conversations and teams still open and read, and a
@@ -763,7 +771,9 @@ current-window value.
   machine path. Left-click opens the diff in the owning repository/worktree, while
   the context menu can copy the absolute path, reveal it in the platform file
   manager, or open the complete file in the owning FaifoCode repository window.
-- Stop sends `turn/interrupt` to the selected conversation. New conversation
+- Stop sends `turn/interrupt` to the selected conversation. On Windows a stopped Claude turn
+  also ends the commands it started ([daemon architecture](daemon-architecture.md)). The daemon
+  stores a stopped turn as interrupted, so it is not listed as an unread result. New conversation
   keeps existing conversations available, including ones still running.
 - Conversation ids, thread ids, titles, and the active selection are stored in
   `QSettings` and resumed after restart.
@@ -836,9 +846,9 @@ current-window value.
   conversation while history is fetched, like the footer button) and Fork this
   conversation for the active conversation; rows with their own menu (changed
   files) keep theirs. Forking is enabled only for a started, daemon-backed
-  conversation whose provider reports `threadFork` (Codex and Claude, not
-  Cursor). The fork is titled "<title> (fork)", keeps the worktree without
-  owning it, and opens selected (ADR 0016). Running conversations may be forked;
+  conversation whose provider reports `threadFork` (only Codex and Claude). The
+  fork is titled "<title> (fork)", keeps the worktree without owning it, and
+  opens selected (ADR 0016). Running conversations may be forked;
   the source keeps running while the copied transcript is settled in the ready fork.
   A fork contains the provider history available when its native fork call executes,
   not future output from the source.
@@ -1148,7 +1158,10 @@ models and modes depends on the installed daemon's Copilot adapter.
 - `model/list` is requested as soon as the daemon or Codex transport is ready,
   so Codex, Claude, and Cursor catalogs are already merged before the picker
   opens. Opening the picker does not start a new catalog load when models are
-  present. Pagination is handled by the manager. Codex uses the app-server catalog.
+  present. The list is read again when a provider's blocking setup guide changes or
+  goes, and when a team dialog opens; the last list stays until the new one is
+  complete, also when reading it fails. A machine with no Claude to run lists no
+  Claude models. Pagination is handled by the manager. Codex uses the app-server catalog.
   Claude uses the sidecar's live SDK list (with alias fallback). Cursor uses
   `agent models`, groups effort-suffixed ids into families, and advertises those
   efforts for the picker slider.
@@ -1237,8 +1250,10 @@ models and modes depends on the installed daemon's Copilot adapter.
   a model id (Cursor effort families such as `gpt-5.6-luna`). The composer and `/model` open the same picker. Voice input is not included.
 
 Authenticated Claude turns need the Agent SDK sidecar. Packaged FaifoCode stages
-it into `Contents/Resources/claude-sidecar` (`index.mjs`, `transcript.mjs`, `input.mjs`, `node_modules`,
-`runtime.json`) and runs it with the bundled `faifocode-browser` Node. Override
+it into `Contents/Resources/claude-sidecar` (`index.mjs`, `transcript.mjs`, `input.mjs`,
+`runtime.json`; no Claude Agent SDK or Claude Code, which the user installs, see
+[the decision](decisions/2026-12-25-claude-user-installed-pair.md)) and runs it with the bundled
+`faifocode-browser` Node. Override
 with `--claude` / `FAIFOCODE_CLAUDE_SIDECAR`, or `FAIFOCODE_CLAUDE_NODE` to pick a
 different Node. A source checkout can `npm install` in
 `apps/daemon/providers/claude-sidecar` and point the env vars at that tree.
@@ -1619,6 +1634,35 @@ scroll and Markdown mode preserved. Unsaved edits remain untouched. A failed rea
 keeps the current buffer and opens a visible error dialog. Refresh happens on an
 explicit reopen; this is not a background filesystem watcher.
 
+
+### Changing the agent of several conversations
+
+With two or more conversations or teams selected in the sidebar on This Mac, the context menu
+offers **Change Agent for N Conversations…** above Archive and Delete. N counts
+conversations: a selected team row counts every member, and nobody is counted twice. The
+dialog picks agent, model and effort once; a provider that cannot start a turn (signed out,
+missing and so on) is not offered. Each conversation has a line with its team or
+"Conversation", its current agent and when it would switch, and can be unchecked.
+
+- **A conversation off a team** keeps the choice in the desktop, as its composer does: it
+  switches with the user's **next message**, with a fresh context that reads the transcript.
+  A turn that a schedule, a background job, another agent or another device starts before
+  that message still runs on the current agent. The choice survives an app restart; if
+  another client moved the conversation while the app was closed, the engine's agent wins.
+- **Team members** move through `team.provider.set`, one request per team, at their **next
+  turn** (after the running one, which is not interrupted). A member with a switch already
+  waiting is asked again even when the chosen agent is the one it runs on, which takes the
+  waiting switch back.
+- **The team's default agent** moves only when the team row was selected and every member is
+  still checked, including when every member already runs on that agent. Members selected
+  one by one never change it. The dialog says which teams' defaults change or stay.
+- **Reviewers** that could not review on the chosen agent are left out. The dialog never
+  gives a team Full access; use Change provider… on the team for that.
+
+A refused team or conversation does not stop the others. The dialog stays and writes each
+line's result and reason, and says why a team's default agent did not change. An agent that
+stopped being ready while the dialog was open is not sent: the dialog says so and keeps the
+choice open. Composer drafts are not touched.
 
 ### Conversation repository picker
 

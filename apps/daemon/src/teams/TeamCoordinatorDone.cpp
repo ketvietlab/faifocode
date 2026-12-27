@@ -181,6 +181,8 @@ void TeamCoordinator::checkPullRequests(const qint64 teamId) {
 
 void TeamCoordinator::askToCloseMerged(Team& team, const Task& task, const PullRequestFact& fact,
                                        QList<Update>& updates) {
+    if (!sddArchiveRound(team, task.id).isEmpty())
+        return;
     // Asked once per task: an answer to keep it open leaves it to the leader.
     for (const Decision& decision : std::as_const(team.decisions))
         if (decision.kind == decision_kind::mergedUnverified && decision.taskId == task.id)
@@ -319,6 +321,22 @@ void TeamCoordinator::applyPullRequestFacts(const qint64 teamId,
         if (task.state == state::done || fact == facts.cend())
             continue;
         observePullRequestCi(*team, task, *fact, observations, updates);
+        const auto archiveRound = sddArchiveRound(*team, task.id);
+        auto archive = archiveRound.value("archive").toObject();
+        const bool archiveMatches = sddArchiveFactMatches(*team, task, *fact);
+        const auto storeArchiveStatus = [&](const QString& status) {
+            if (archive.value("state") != status) {
+                archive.insert("state", status);
+                setSddArchive(*team, task.id, archive);
+                updates.append({.kind = "sdd_archive_checked",
+                                .text = status == "in_progress"
+                                            ? "Verified the archive pull request."
+                                            : "The archive pull request needs reconciliation.",
+                                .taskId = task.id});
+            }
+        };
+        if (!archive.isEmpty() && task.state == state::ready && fact->state == "open")
+            storeArchiveStatus(archiveMatches ? "in_progress" : "conflict");
         if (fact->state == QStringLiteral("merged")) {
             // Do not retain a Team copy across finishTask(): it shares tasks;
             // a later mutable traversal would detach and strand the audit entry.
@@ -328,7 +346,7 @@ void TeamCoordinator::applyPullRequestFacts(const qint64 teamId,
                 accepted ? readAcceptedWork(*team, task, true) : AcceptedWork{};
             const bool changed = now.changed || now.movedFrom(task.headCommit);
             const bool mismatched =
-                !accepted || !completion::canFinish(*team, task) ||
+                !accepted || !completion::canFinish(*team, task) || !archiveMatches ||
                 fact->headCommit != task.headCommit || fact->headBranch != task.branch ||
                 fact->baseBranch != integration || fact->url != task.pullRequest.trimmed() ||
                 !risk::evidenceId(task.acceptance->repositoryId) ||
@@ -338,6 +356,8 @@ void TeamCoordinator::applyPullRequestFacts(const qint64 teamId,
             if (!mismatched && !changed && now.unread)
                 continue;
             if (mismatched || changed) {
+                if (!archive.isEmpty())
+                    storeArchiveStatus("conflict");
                 const QString note = QStringLiteral("Merged PR is not verified completion at the "
                                                     "accepted head, repository and integration; "
                                                     "fresh review/proof or explicit user action "
@@ -367,6 +387,16 @@ void TeamCoordinator::applyPullRequestFacts(const qint64 teamId,
             if (!task.worktree.isEmpty())
                 task.mergedWorktreeCleanup = mergedWorktreeRecord(
                     *team, task, evidence, host_->cleanupWorktreeIdentity(task.worktree));
+            if (!archive.isEmpty()) {
+                archive.insert("state", "archived");
+                archive.insert("pull_request", task.pullRequest);
+                archive.insert("merge_commit", commit);
+                setSddArchive(*team, task.id, archive, true);
+                updates.append({.kind = "sdd_archived",
+                                .text = "Verified the archive at the merged commit.",
+                                .taskId = task.id,
+                                .data = fact->archiveEvidence});
+            }
             finishTask(
                 *team, task, QStringLiteral("daemon"),
                 commit.isEmpty()
@@ -431,7 +461,9 @@ void TeamCoordinator::applyPullRequestFacts(const qint64 teamId,
     }
     if (finished)
         noteGoalReached(*team, updates);
-    if (commit(*team, before, QStringLiteral("daemon"), updates)) {
+    const bool sddChanged =
+        team->planSdd != before.planSdd || team->planSddHistory != before.planSddHistory;
+    if (commit(*team, before, QStringLiteral("daemon"), updates, sddChanged)) {
         qWarning("Unable to record the pull requests of team %lld.",
                  static_cast<long long>(teamId));
         return;

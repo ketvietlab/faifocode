@@ -76,9 +76,14 @@ Basic.Popup {
         return model.provider === "antigravity" && !model.hidden
             && model.permissions && model.permissions.length > 0
     })
-    readonly property string antigravityInstallCommand: Qt.platform.os === "windows"
-        ? "irm https://antigravity.google/cli/install.ps1 | iex"
-        : "curl -fsSL https://antigravity.google/cli/install.sh | bash"
+    // As for Grok Build, the command comes from FaifoEngine.
+    readonly property string antigravityInstallCommand: {
+        const setup = ((agentHost.providerRuntime || {}).setups || {}).antigravity
+        return setup && setup.id === "cli-missing" ? setup.steps[0].command || "" : ""
+    }
+    readonly property string antigravityInstallHint: antigravityInstallCommand
+        ? "Install Google Antigravity CLI (latest release): " + antigravityInstallCommand
+        : "Set up Google Antigravity in Settings → Providers."
     readonly property bool hasGrokModels: models.some(function(model) {
         return model.provider === "grok" && !model.hidden
             && model.permissions && model.permissions.length > 0
@@ -326,7 +331,7 @@ Basic.Popup {
             hasGrokModels: picker.hasGrokModels
             cursorInstallCommand: picker.cursorInstallCommand
             copilotInstallHint: picker.copilotInstallHint
-            antigravityInstallCommand: picker.antigravityInstallCommand
+            antigravityInstallHint: picker.antigravityInstallHint
             grokInstallHint: picker.grokInstallHint
             engineLacksGrok: picker.engineLacksGrok
             setupProviders: Object.keys(picker.setups)
@@ -377,7 +382,7 @@ Basic.Popup {
                   : picker.selectedProviderTab === "antigravity"
                     ? (picker.hasAntigravityModels
                        ? "Google Antigravity lists models from its installed CLI (`agy models`)."
-                       : "Install Google Antigravity CLI: " + picker.antigravityInstallCommand)
+                       : picker.antigravityInstallHint)
                   : picker.selectedProviderTab === "grok"
                     ? (picker.hasGrokModels
                        ? "Grok Build lists the models of your account. It cannot review without Full access."

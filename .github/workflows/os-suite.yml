@@ -4,7 +4,9 @@ name: os-suite
 # build job compiles the test targets once, on the oldest runner of the set so
 # its binaries load on the newer ones, and hands the build tree to test jobs:
 # test-shards per runner version, each running its share of the suite
-# (tools/ci/shard_tests.py). Called from build.yml only.
+# (tools/ci/shard_tests.py). With `msix`, the build job also packs the Windows
+# Store package and the msix-smoke jobs install and start it on every runner of
+# the set. Called from build.yml only.
 on:
   workflow_call:
     inputs:
@@ -66,8 +68,13 @@ on:
         required: false
         type: number
         default: 1
+      msix:
+        description: "Windows Pro only: pack the MSIX, install it and start the app"
+        required: false
+        type: boolean
+        default: false
       compile-only:
-        description: "Store the compiler objects and stop: no build tree, no tests"
+        description: "Store the compiler objects and stop: no build tree, no MSIX, no tests"
         required: false
         type: boolean
         default: false
@@ -88,6 +95,8 @@ jobs:
     timeout-minutes: ${{ inputs.build-timeout }}
     outputs:
       shards: ${{ steps.shards.outputs.list }}
+      tree-ready: ${{ steps.tree.outputs.ready }}
+      msix-ready: ${{ steps.msix.outputs.ready }}
     steps:
       - name: List the test shards
         id: shards
@@ -265,9 +274,78 @@ jobs:
           # build.yml deletes it sooner, once every suite has passed.
           retention-days: 1
 
+      # The test jobs run once the tree is up, whatever happens to the package below.
+      - name: Note that the build tree is uploaded
+        id: tree
+        if: ${{ !inputs.compile-only }}
+        shell: bash
+        run: echo "ready=true" >> "$GITHUB_OUTPUT"
+
+      # The msix target stages the install tree again and runs VerifyStagedTree.cmake and the
+      # component SBOM check on it. It runs here because the uploaded tree cannot relink.
+      - name: Pack the MSIX
+        if: ${{ inputs.msix && !inputs.compile-only }}
+        run: cmake --build build --target msix
+
+      # Unsigned and kept one day: input for msix-smoke, not something to install or ship.
+      - name: Upload the test package
+        if: ${{ inputs.msix && !inputs.compile-only }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: msix-ci-test-not-a-release-${{ inputs.suite }}
+          path: build/*.msix
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 1
+
+      - name: Note that the package is uploaded
+        id: msix
+        if: ${{ inputs.msix && !inputs.compile-only }}
+        shell: bash
+        run: echo "ready=true" >> "$GITHUB_OUTPUT"
+
+  # No Qt, compiler or Node setup: the installed package has to bring what it needs.
+  msix-smoke:
+    needs: build
+    if: ${{ !cancelled() && inputs.msix && needs.build.outputs.msix-ready == 'true' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: ${{ fromJSON(inputs.test-runners) }}
+    name: msix-smoke (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: msix-ci-test-not-a-release-${{ inputs.suite }}
+          path: msix
+
+      # Windows PowerShell 5.1: the Appx module works there without a compatibility session.
+      - name: Install the package and start the app
+        shell: powershell
+        run: ./tools/ci/msix_smoke.ps1 -PackageDirectory msix -Evidence msix-evidence
+
+      # Screenshots, logs and the package's SHA-256. The script keeps the certificate outside.
+      - name: Keep the evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: msix-smoke-evidence-${{ inputs.suite }}-${{ matrix.os }}
+          path: msix-evidence
+          if-no-files-found: ignore
+          retention-days: 14
+
   test:
     needs: build
-    if: ${{ !inputs.compile-only }}
+    # A failed MSIX step leaves the build job red but the tree usable, so the tests still report.
+    # A build that fails before the upload skips them, and tests-passed then fails. A
+    # compile-only run uploads no tree and skips both.
+    if: ${{ !cancelled() && needs.build.outputs.tree-ready == 'true' }}
     strategy:
       fail-fast: false
       matrix:

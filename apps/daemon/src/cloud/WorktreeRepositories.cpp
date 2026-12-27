@@ -8,6 +8,19 @@
 #include <QSet>
 
 namespace faifocode::daemon {
+namespace {
+
+// Git resolves a relative link from the folder that holds it, wherever a symbolic link to that
+// folder is. What it names may be gone, so only the folder is looked up. An absolute link is
+// returned as written.
+QString linkedPath(const QString& folder, const QString& link) {
+    if (QFileInfo(link).isAbsolute())
+        return link;
+    const QString real = QFileInfo(folder).canonicalFilePath();
+    return QDir::cleanPath(QDir(real.isEmpty() ? folder : real).absoluteFilePath(link));
+}
+
+} // namespace
 
 QString worktreeGitDirectory(const QString& worktree) {
     const QFileInfo dotGit(QDir(worktree).filePath(QStringLiteral(".git")));
@@ -21,9 +34,17 @@ QString worktreeGitDirectory(const QString& worktree) {
     const QString value = QString::fromUtf8(marker.readLine()).trimmed();
     if (!value.startsWith(QStringLiteral("gitdir: ")))
         return {};
-    const QString candidate = value.mid(8).trimmed();
-    return QFileInfo(candidate).isAbsolute() ? candidate
-                                             : QDir(worktree).absoluteFilePath(candidate);
+    return linkedPath(worktree, value.mid(8).trimmed());
+}
+
+QString linkedCheckout(const QString& administration) {
+    QFile gitdir(QDir(administration).filePath(QStringLiteral("gitdir")));
+    if (!gitdir.open(QIODevice::ReadOnly))
+        return {};
+    const QString dotGit = QString::fromUtf8(gitdir.readLine()).trimmed();
+    if (!dotGit.endsWith(QStringLiteral("/.git")))
+        return {};
+    return QDir::cleanPath(linkedPath(administration, dotGit).chopped(5));
 }
 
 QString worktreeCommonDirectory(const QString& worktree) {
@@ -68,6 +89,13 @@ QHash<QString, QString> resolveWorktreeRepositories(LocalJournal& journal) {
     QStringList unresolved;
     for (auto it = repositories.begin(); it != repositories.end(); ++it) {
         const QString worktree = comparablePath(it.key());
+        // Relative links used to be saved as <worktree>/../<repository>, which leads nowhere once
+        // the worktree is deleted. The worktree's path had no symbolic links in it.
+        if (it.value().contains(QStringLiteral("/../"))) {
+            const QString repository = QDir::cleanPath(it.value());
+            if (journal.rememberWorktreeRepository(it.key(), repository))
+                it.value() = repository;
+        }
         if (QFileInfo(worktree).isDir()) {
             const QString repository = worktreeRepository(worktree);
             known.insert(repository);
@@ -90,12 +118,9 @@ QHash<QString, QString> resolveWorktreeRepositories(LocalJournal& journal) {
     for (const QString& repository : std::as_const(known)) {
         const QDir administration(QDir(repository).filePath(QStringLiteral(".git/worktrees")));
         for (const QString& name : administration.entryList(QDir::Dirs | QDir::NoDotAndDotDot)) {
-            QFile gitdir(administration.filePath(name + QStringLiteral("/gitdir")));
-            if (!gitdir.open(QIODevice::ReadOnly))
-                continue;
-            const QString dotGit = QString::fromUtf8(gitdir.readLine()).trimmed();
-            if (dotGit.endsWith(QStringLiteral("/.git")))
-                registered.insert(QDir::cleanPath(dotGit.chopped(5)), repository);
+            const QString worktree = linkedCheckout(administration.filePath(name));
+            if (!worktree.isEmpty())
+                registered.insert(worktree, repository);
         }
     }
     for (const QString& worktree : std::as_const(unresolved)) {

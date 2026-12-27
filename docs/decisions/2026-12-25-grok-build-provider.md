@@ -151,9 +151,13 @@ In the first release: create, resume, stream, stop, permissions, tools, images,
 model and effort, compaction if a real turn confirms it, teams.
 
 Not in the first release, and said in the interface where the user would look
-for it: steering a running turn, native fork (the handoff is used), rename in
-the vendor's history, plan and ask modes, account usage and limits, sandbox
-profiles, audio.
+for it: steering a running turn, forking a conversation, rename in the vendor's
+history, plan and ask modes, account usage and limits, sandbox profiles, audio.
+
+Only Codex and Claude conversations can be forked. For Grok the desktop does not
+offer the action and the daemon answers `session.fork` with
+`unsupported_provider_operation`. The handoff does not fork: it applies when the
+agent is switched within one conversation, which keeps its history.
 
 There is no read-only access level, because `mkdir` and `touch` run without a
 request and `--sandbox read-only` is unverified. A Grok team reviewer can review

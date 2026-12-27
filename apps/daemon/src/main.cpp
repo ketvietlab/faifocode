@@ -2,6 +2,7 @@
 #include "cloud/CloudControlClient.h"
 #include "cloud/OpenSslProvider.h"
 #include "platform/ProcessTree.h"
+#include "providers/ProgramLaunch.h"
 #include "providers/updates/AgentUpdatePlan.h"
 #include "service/DaemonApplication.h"
 #include "service/DaemonService.h"
@@ -30,6 +31,8 @@
 using namespace faifocode::daemon;
 
 int main(int argc, char* argv[]) {
+    // Before anything starts a process: a broken CLI file must fail, not wait on a dialog.
+    faifocode::daemon::returnLaunchFailuresToCaller();
 #if defined(Q_OS_UNIX)
     // Everything the daemon creates (journal, SQLite WAL/SHM, token, credentials, attachment
     // staging) holds transcripts or secrets. Owner-only from creation, not chmod afterwards.

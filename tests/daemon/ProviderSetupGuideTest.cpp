@@ -133,6 +133,22 @@ class ProviderSetupGuideTest final : public QObject {
         }
     }
 
+    // Google's installer and `agy update` take no version, and the guide says so.
+    void antigravityCommandsSayTheyGetTheLatestRelease_data() {
+        QTest::addColumn<QString>("state");
+        QTest::newRow("missing") << "missing";
+        QTest::newRow("outdated") << "outdated";
+    }
+
+    void antigravityCommandsSayTheyGetTheLatestRelease() {
+        QFETCH(QString, state);
+        const QVariantMap guide =
+            provider_setup::guide(provider("antigravity", {{"state", state}}, state));
+        const QString first =
+            guide.value("steps").toList().value(0).toMap().value("text").toString();
+        QVERIFY2(first.contains("latest release"), qPrintable(first));
+    }
+
     void aCommandTheDaemonDidNotReportLeavesTheStepAsText() {
         const QVariantMap guide =
             provider_setup::guide(provider("cursor", {{"state", "signed_out"}}));
@@ -225,6 +241,43 @@ class ProviderSetupGuideTest final : public QObject {
         QVERIFY(!provider_setup::guide(provider("cursor", {{"state", "signed_out"}}))
                      .value("blocking")
                      .toBool());
+    }
+
+    // Packages leave Claude out, so the guides never say it ships with FaifoCode, in a build
+    // that bundles it or one that runs the user's install.
+    void claudesGuidesDoNotSayItShipsWithFaifoCode_data() {
+        QTest::addColumn<QString>("source");
+        QTest::addColumn<QString>("status");
+        QTest::newRow("bundled build") << "package" << "bundled";
+        QTest::newRow("user install") << "user" << "supported";
+    }
+
+    void claudesGuidesDoNotSayItShipsWithFaifoCode() {
+        QFETCH(QString, source);
+        QFETCH(QString, status);
+        for (const bool storesApiKey : {true, false}) {
+            QJsonObject claude = provider("claude",
+                                          {{"state", "signed_out"},
+                                           {"login_command", "claude"},
+                                           {"api_key_storage", storesApiKey}},
+                                          status);
+            claude.insert("pair", QJsonObject{{"source", source}, {"state", "ready"}});
+            const QVariantMap guide = provider_setup::guide(claude);
+            QCOMPARE(guide.value("id").toString(), QStringLiteral("claude-signed-out"));
+            QCOMPARE(guide.value("reason").toString(),
+                     storesApiKey
+                         ? QStringLiteral("Claude can use your Claude subscription, signed in "
+                                          "through Claude Code, or your own Anthropic API key.")
+                         : QStringLiteral("Claude can use your Claude subscription, signed in "
+                                          "through Claude Code."));
+        }
+        const QString reason =
+            provider_setup::guide(provider("claude", {{"state", "runtime_missing"}}, "missing"))
+                .value("reason")
+                .toString();
+        QCOMPARE(reason, QStringLiteral("The part of FaifoCode that runs Claude is missing, often "
+                                        "after an interrupted update. Your conversations are "
+                                        "safe."));
     }
 
     void keepsTheProvidersOwnWords() {

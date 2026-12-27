@@ -4,6 +4,7 @@ import QtQuick.Controls.Basic as Basic
 import QtQuick.Layouts
 import Faifo
 import FaifoCodeMock
+import "agents/AgentInstalls.js" as Installs
 import FaifoCodeMock.Native
 import "parts/TerminalSamples.js" as TerminalSamples
 import "schedules/ScheduleRules.js" as ScheduleRules
@@ -46,7 +47,9 @@ Basic.ApplicationWindow {
         "workspace/setup-claude-signed-out", "workspace/setup-sidecar-missing", "workspace/setup-expired",
         "workspace/setup-key-rejected", "workspace/setup-limit", "workspace/setup-capacity",
         "workspace/setup-plan-blocked", "settings/providers-setup"
-    ].concat(navigator.screenIds)
+    ].concat(Installs.states.map(key => "workspace/install-" + key),
+             Installs.states.filter(key => key !== "none").map(key => "settings/install-" + key),
+             navigator.screenIds)
     // One store for those flows, so what happens in one shows in the others.
     readonly property WorkflowStore flows: WorkflowStore {}
     Connections {
@@ -115,6 +118,10 @@ Basic.ApplicationWindow {
     property bool storageWarning: false
     // Each provider's setup state (a Fixtures.providerSetup key), or "" when it is ready.
     property var providerIssues: ({ codex: "", claude: "", cursor: "" })
+    // The self-install card (agents/AgentInstalls.js): its state, or "" when it is off, and the
+    // agent it is about.
+    property string installState: ""
+    property string installAgent: "codex"
     // Providers whose guide the user hid above the composer; a new setup state shows it again.
     property var hiddenSetups: ({})
     // Paired devices have done something on this Mac (connections); none yet in
@@ -559,6 +566,29 @@ Basic.ApplicationWindow {
             const repo = Fixtures.repositories[0]
             const member = repo.conversations.find(c => c.number === teamTranscripts[state])
             openConversation(repo.name, Object.assign({}, member, { transcript: state }))
+            return
+        }
+        installState = ""
+        if ((name === "workspace" || name === "settings") && state.startsWith("install-")) {
+            setCompact(false)
+            installState = state.slice(8)
+            installAgent = installState === "newer" || installState === "outdated" ? "codex" : "claude"
+            if (name === "settings") {
+                settingsTab = "providers"
+                screen = "settings"
+            } else {
+                workspace.detailsOpen = false
+                for (const r of Fixtures.repositories) {
+                    const base = r.conversations.find(c => c.number === "1204")
+                    if (base) {
+                        const entry = Fixtures.providers.find(p => p.id === installAgent)
+                        openConversation(r.name, Object.assign({}, base, {
+                            transcript: "welcome", provider: entry ? entry.label : Installs.agents[installAgent].name,
+                            providerId: installAgent, model: Fixtures.providerModels[installAgent][0].name }))
+                        break
+                    }
+                }
+            }
             return
         }
         if (name === "workspace" && state.startsWith("setup-")) {

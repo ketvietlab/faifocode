@@ -105,15 +105,22 @@ if(EXISTS "${FAIFOCODE_APP_BUNDLE}/Contents/Helpers/claude-sidecar")
 endif()
 # Without the sidecar every Claude session fails with "Claude Agent SDK sidecar
 # was not found", so a bundle without a complete one is never shippable.
-foreach(sidecar_required IN ITEMS
-        index.mjs transcript.mjs input.mjs runtime.json
-        node_modules/@anthropic-ai/claude-agent-sdk/package.json)
+set(sidecar_required_files index.mjs transcript.mjs input.mjs package.json runtime.json)
+if(FAIFOCODE_BUNDLE_CLAUDE)
+    list(APPEND sidecar_required_files node_modules/@anthropic-ai/claude-agent-sdk/package.json)
+endif()
+foreach(sidecar_required IN LISTS sidecar_required_files)
     if(NOT EXISTS "${FAIFOCODE_APP_BUNDLE}/Contents/Resources/claude-sidecar/${sidecar_required}")
         message(FATAL_ERROR
             "FaifoCode.app is missing Contents/Resources/claude-sidecar/${sidecar_required}; "
             "stage it with apps/daemon/providers/claude-sidecar/package-sidecar.mjs")
     endif()
 endforeach()
+# A build without the option must hold nothing an earlier bundled build left behind.
+if(NOT FAIFOCODE_BUNDLE_CLAUDE)
+    set(TREE "${FAIFOCODE_APP_BUNDLE}")
+    include("${CMAKE_CURRENT_LIST_DIR}/../CheckNoClaude.cmake")
+endif()
 
 # Agents are told to read these default skills; a missing one silently drops it.
 foreach(agent_skill IN ITEMS ket-atlas enterprise-grade frontend-design faifo-design)
@@ -189,8 +196,8 @@ if(FAIFOCODE_REQUIRE_DEPLOYED_RUNTIME)
     if(NOT codesign_result EQUAL 0)
         message(FATAL_ERROR "FaifoCode.app has an invalid code signature: ${codesign_error}")
     endif()
-    # --deep does not reach Mach-O files under Contents/Resources, and the Claude
-    # sidecar ships the native claude CLI and addons there.
+    # --deep does not reach Mach-O files under Contents/Resources, and a development
+    # build with FAIFOCODE_BUNDLE_CLAUDE ships the native claude CLI and addons there.
     if(EXISTS "${FAIFOCODE_APP_BUNDLE}/Contents/Resources/claude-sidecar")
         file(GLOB_RECURSE sidecar_files LIST_DIRECTORIES false
             "${FAIFOCODE_APP_BUNDLE}/Contents/Resources/claude-sidecar/*")

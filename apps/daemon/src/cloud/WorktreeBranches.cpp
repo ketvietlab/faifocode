@@ -65,19 +65,12 @@ QStringList repositoryCheckouts(const QString& repository) {
     if (!QFileInfo(QDir(repository).filePath(QStringLiteral(".git"))).isDir())
         return checkouts;
     checkouts.append(repository);
-    // Git lists each linked worktree under <repository>/.git/worktrees/<name>/gitdir, which
-    // holds the path of the worktree's .git file.
+    // Git lists each linked worktree under <repository>/.git/worktrees/<name>.
     const QDir administration(QDir(repository).filePath(QStringLiteral(".git/worktrees")));
     for (const QString& name :
          administration.entryList(QDir::Dirs | QDir::NoDotAndDotDot, QDir::Name)) {
-        QFile gitdir(administration.filePath(name + QStringLiteral("/gitdir")));
-        if (!gitdir.open(QIODevice::ReadOnly))
-            continue;
-        const QString dotGit = QString::fromUtf8(gitdir.readLine()).trimmed();
-        if (!dotGit.endsWith(QStringLiteral("/.git")))
-            continue;
-        const QString worktree = QDir::cleanPath(dotGit.chopped(5));
-        if (QFileInfo(worktree).isDir() && !checkouts.contains(worktree))
+        const QString worktree = linkedCheckout(administration.filePath(name));
+        if (!worktree.isEmpty() && QFileInfo(worktree).isDir() && !checkouts.contains(worktree))
             checkouts.append(worktree);
     }
     return checkouts;
@@ -92,13 +85,18 @@ QString checkoutBranch(const QString& worktree) {
     return value.startsWith(prefix) ? value.mid(prefix.size()) : QString();
 }
 
-RepositoryBranches readRepositoryBranches(const QString& repository) {
+RepositoryBranches readRepositoryBranches(const QString& repository,
+                                          const QDeadlineTimer answerBy) {
+    constexpr int mostMs = 10'000;
+    const int listMs = answerBy.isForever()
+                           ? mostMs
+                           : int(std::clamp<qint64>(answerBy.remainingTime(), 0, mostMs));
     RepositoryBranches branches;
     const GitRun run = runGit(repository,
                               {QStringLiteral("for-each-ref"), QStringLiteral("--sort=refname"),
                                QStringLiteral("--format=%(refname)%09%(symref)"),
                                QStringLiteral("refs/heads"), QStringLiteral("refs/remotes")},
-                              10'000);
+                              listMs);
     if (!run.ok)
         return branches;
     for (const QByteArray& line : run.output.split('\n')) {

@@ -383,11 +383,19 @@ teams::WorktreeAnswer createWorktree(const teams::Team& whole, const teams::Task
                 .error = QStringLiteral("An existing main repository checkout is required.")};
     // The fetched origin branch is the team's integration line: the local branch may lag
     // behind it while its checkout holds the user's own work.
-    const QString base = team.integrationBranch.isEmpty() ? QStringLiteral("HEAD")
-                         : output(root, {QStringLiteral("rev-parse"), QStringLiteral("--verify"),
-                                         QStringLiteral("--quiet"), remoteIntegration(team)})
-                             ? remoteIntegration(team)
-                             : team.integrationBranch;
+    QString base = team.integrationBranch.isEmpty() ? QStringLiteral("HEAD")
+                   : output(root, {QStringLiteral("rev-parse"), QStringLiteral("--verify"),
+                                   QStringLiteral("--quiet"), remoteIntegration(team)})
+                       ? remoteIntegration(team)
+                       : team.integrationBranch;
+    const auto approved = teams::TeamCoordinator::sddTaskRevision(whole, task);
+    if (!approved.isEmpty()) {
+        if (isAncestor(root, base, approved) == std::optional(true))
+            base = approved;
+        else if (isAncestor(root, approved, base) != std::optional(true))
+            return {.error = QStringLiteral(
+                        "The task base does not contain the approved spec snapshot.")};
+    }
     const auto commit =
         output(root, {QStringLiteral("rev-parse"), QStringLiteral("--verify"),
                       QStringLiteral("--end-of-options"), base + QStringLiteral("^{commit}")});

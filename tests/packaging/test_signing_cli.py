@@ -100,6 +100,19 @@ elif "--entitlements" in args:
         self.assertIn("component SBOM", result.stderr)
         self.assertFalse(self.output.exists())
 
+    def test_only_a_local_signature_accepts_bundled_claude(self):
+        claude = self.source / "Contents/Resources/claude-sidecar/node_modules/x"
+        claude.mkdir(parents=True)
+        result = subprocess.run(
+            ["/bin/bash", str(SCRIPT), "--app", str(self.source), "--output", str(self.output),
+             "--identity", IDENTITY, "--notary-profile", "test"],
+            env=self.env, text=True, capture_output=True)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("does not ship", result.stderr)
+        self.assertFalse(self.output.exists())
+        result = self.run_sign()
+        self.assertNotIn("does not ship", result.stderr)
+
     def test_rejects_ad_hoc_identity_before_copying(self):
         result = self.run_sign(identity="-")
         self.assertNotEqual(result.returncode, 0)

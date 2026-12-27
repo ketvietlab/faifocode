@@ -464,7 +464,9 @@ void AgentSessionManager::writeWorkspace(QSettings& settings, const QString& pat
                         {QStringLiteral("sessionUsage"), session->sessionUsage},
                         {QStringLiteral("lastTurnStartedAt"), session->lastTurnStartedAt},
                         {QStringLiteral("provider"),
-                         session->options.value(QStringLiteral("provider")).toString()}});
+                         session->options.value(QStringLiteral("provider")).toString()},
+                        // Tells a choice made here from a move made elsewhere after a restart.
+                        {QStringLiteral("daemonAdapter"), session->daemonAdapter}});
     }
     settings.setValue(persistedKey(path),
                       QVariantMap{{QStringLiteral("path"), path},

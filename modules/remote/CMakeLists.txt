@@ -9,6 +9,8 @@ add_library(faifocode_remote STATIC
     src/OwnerOnlyAccess.h
     src/DaemonClient.cpp
     src/DaemonClient.h
+    src/DaemonClock.cpp
+    src/DaemonClock.h
     src/Schedule.cpp
     src/Schedule.h
     src/DaemonMachineBackend.cpp
@@ -35,7 +37,7 @@ add_library(faifocode_remote STATIC
 target_compile_definitions(faifocode_remote PRIVATE
     FAIFOCODE_AUTO_UPGRADE_DAEMON=$<BOOL:${FAIFOCODE_AUTO_UPGRADE_DAEMON}>)
 target_link_libraries(faifocode_remote PUBLIC Qt6::Core Qt6::Network faifocode_product_version)
-target_link_libraries(faifocode_remote PRIVATE FaifoCodeCM::core)
+target_link_libraries(faifocode_remote PRIVATE FaifoCodeCM::core faifocode_tool_locations)
 if(WIN32)
     target_link_libraries(faifocode_remote PRIVATE advapi32)
 endif()

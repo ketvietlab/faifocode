@@ -89,8 +89,6 @@ add_library(faifocode_desktop_support STATIC
     src/app/WaitingBadge.cpp
     src/app/WaitingBadge.h
     src/app/MainWindowAttention.cpp
-    src/attention/AttentionBadge.cpp
-    src/attention/AttentionBadge.h
     src/attention/AttentionBoard.cpp
     src/attention/AttentionBoard.h
     src/attention/AttentionCounts.h
@@ -105,6 +103,7 @@ add_library(faifocode_desktop_support STATIC
     src/attention/AttentionRow.cpp
     src/attention/AttentionRow.h
     src/workspace/ActivityBar.cpp
+    src/workspace/AttentionBell.cpp
     src/workspace/ActivityBarAppearance.cpp
     src/workspace/ActivityBarReveal.cpp
     src/workspace/SidebarChrome.cpp
@@ -112,6 +111,7 @@ add_library(faifocode_desktop_support STATIC
     src/workspace/SidebarControls.cpp
     src/workspace/SidebarControls.h
     src/workspace/ActivityBar.h
+    src/workspace/AttentionBell.h
     src/workspace/SymbolIcons.h
     src/workspace/SidebarRepositoryListFilter.cpp
     src/workspace/SidebarFilterText.h
@@ -151,6 +151,11 @@ add_library(faifocode_desktop_support STATIC
     src/teams/TeamSettingsMenu.cpp
     src/teams/TeamSettingsMenu.h
     src/teams/TeamMenus.h
+    src/teams/TeamModels.h
+    src/teams/SidebarAgentChange.cpp
+    src/teams/SidebarAgentChange.h
+    src/teams/SidebarAgentChangeDialog.cpp
+    src/teams/SidebarAgentChangeDialog.h
     src/teams/SidebarBulkActions.cpp
     src/teams/SidebarBulkActions.h
     src/teams/NewTeamForm.cpp
@@ -333,6 +338,8 @@ add_library(faifocode_desktop_shell STATIC
     src/app/MainWindow.cpp
     src/app/MainWindow.h
     src/app/MainWindowActions.cpp
+    src/app/SupportPage.cpp
+    src/app/SupportPage.h
     src/app/MainWindowStorage.cpp
     src/app/MainWindowAccount.cpp
     src/app/MainWindowCompact.cpp
@@ -360,6 +367,7 @@ add_library(faifocode_desktop_shell STATIC
     src/app/MainWindowPanels.cpp
     src/app/MainWindowTerminalSend.cpp
     src/app/MainWindowDetailActions.cpp
+    src/app/TabScrollButtons.cpp
     src/app/MainWindowWorkReport.cpp
     src/app/MainWindowPullRequests.cpp
     src/app/MachineWindows.cpp
@@ -371,6 +379,7 @@ add_library(faifocode_desktop_shell STATIC
     src/app/MachineSearchMatcher.cpp
     src/app/MainWindowMachineSearch.cpp
     src/app/MainWindowMachine.cpp
+    src/app/MainWindowMachineDiff.cpp
     src/app/MainWindowMachineWindow.cpp
     src/app/MainWindowMachineWorktrees.cpp
     src/app/MainWindowMachineFiles.cpp
@@ -419,6 +428,10 @@ add_library(faifocode_desktop_shell STATIC
     src/runners/RunnersRequester.h
     src/runners/SettingsRunnersPage.cpp
     src/runners/SettingsRunnersPage.h
+    src/app/AgentInstallPanel.cpp
+    src/app/AgentInstallPanel.h
+    src/app/CommandBlock.cpp
+    src/app/CommandBlock.h
     src/app/ProviderSetupCard.cpp
     src/app/ProviderSetupCard.h
     src/app/SettingsProvidersPage.cpp

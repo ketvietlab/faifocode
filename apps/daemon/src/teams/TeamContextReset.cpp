@@ -1,5 +1,6 @@
 #include "teams/TeamContextReset.h"
 #include "agents/UntrustedText.h"
+#include "teams/TeamCoordinator.h"
 
 #include <QRegularExpression>
 #include <QStringList>
@@ -194,6 +195,8 @@ QString briefing(const Team& team, const Member& member, const QString& taskId) 
             text << QStringLiteral("- %1").arg(file);
         if (!task->description.isEmpty())
             text << QStringLiteral("Task summary: %1").arg(line(task->description, 360));
+        if (const auto context = TeamCoordinator::sddTaskContext(team, *task); !context.isEmpty())
+            text << context;
         if (!task->criteria.isEmpty()) {
             text << QStringLiteral("Acceptance criteria (summary):");
             for (const Criterion& criterion : task->criteria)
@@ -284,6 +287,8 @@ QString resumeNote(const Team& team, const Member& member, const QString& taskId
             .arg(memberName(team, task->owner), member.role)};
     if (!task->worktree.isEmpty())
         text << QStringLiteral("Worktree: %1").arg(task->worktree);
+    if (const auto context = TeamCoordinator::sddTaskContext(team, *task); !context.isEmpty())
+        text << context << steps::briefLines(*task, false);
     text << reviewDelta(team, *task) << lastHistory(team, *task);
     return withinBytes(text.join(QLatin1Char('\n')) + QStringLiteral("\n\n"), maximumBriefingBytes);
 }

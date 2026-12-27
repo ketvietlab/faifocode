@@ -6,12 +6,11 @@
 #include "FaifoProfile.h"
 #include "FaifoRichRecipes.h"
 #include "FaifoTokens.h"
+#include "app/CommandBlock.h"
 #include "ui/ChromeGeometry.h"
 #include "ui/InterfaceZoom.h"
 
 #include <QAbstractButton>
-#include <QApplication>
-#include <QClipboard>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QPainter>
@@ -90,34 +89,10 @@ ProviderSetupCard::ProviderSetupCard(const QVariantMap& guide, QWidget* parent)
             label(step.value(QStringLiteral("text")).toString(), "providerSetupStep", this));
         const QString command = step.value(QStringLiteral("command")).toString();
         if (!command.isEmpty()) {
-            // The mock's FaifoCodeBlock: the code block recipe's padding, and Copy in the corner.
             const faifo::CodeBlockRecipe recipe =
                 faifo::codeBlockRecipe(faifo::Appearance::instance().theme());
-            const int padding = qRound(recipe.padding);
-            auto* block = new QFrame(this);
-            block->setObjectName(QStringLiteral("providerSetupCommand"));
-            auto* blockLayout = new QHBoxLayout(block);
-            // Copy sits half a padding from the corner; the code keeps the full padding.
-            chrome_geometry::margins(blockLayout, padding, padding / 2, padding / 2, padding / 2);
-            chrome_geometry::spacing(blockLayout, 8);
-            auto* code = label(command, "providerSetupCommandText", block);
-            code->setFont(monoFont(this));
-            code->setTextInteractionFlags(Qt::TextSelectableByMouse);
-            auto* codeColumn = new QVBoxLayout;
-            chrome_geometry::margins(codeColumn, 0, padding - padding / 2, 0,
-                                     padding - padding / 2);
-            codeColumn->addWidget(code);
-            blockLayout->addLayout(codeColumn, 1);
-            auto* copy = new faifo::IconButton(faifo::Icons::icon(u"copy"),
-                                               tr("Copy %1").arg(command), block);
-            copy->setObjectName(QStringLiteral("providerSetupCopy"));
-            copy->setVariant(faifo::ButtonVariant::Ghost);
-            copy->setControlSize(faifo::ControlSize::Small);
-            connect(copy, &QAbstractButton::clicked, this, [this, command] {
-                QApplication::clipboard()->setText(command);
-                emit commandCopied(command);
-            });
-            blockLayout->addWidget(copy, 0, Qt::AlignTop);
+            auto* block =
+                commandBlock(command, this, [this, command] { emit commandCopied(command); });
             auto* gap = new QWidget(this); // the block's margin, less the step spacing
             chrome_geometry::fixedHeight(gap, qRound(recipe.margin) - 4);
             body->addWidget(gap);
@@ -194,14 +169,10 @@ void ProviderSetupCard::applyColors() {
                        "QLabel#providerSetupStep { color:%3; }"
                        "QLabel#providerSetupStepNumber { color:%1; background:%4; border:1px solid "
                        "%5; border-radius:10px; font-weight:500; }"
-                       "QFrame#providerSetupCommand { background:%4; border:1px solid %5; "
-                       "border-radius:%7px; }"
-                       "QLabel#providerSetupCommandText { color:%3; background:transparent; }"
                        "QLabel#providerSetupStill { color:%6; }")
             .arg(color(u"text-secondary"), color(u"text-muted"), color(u"text-main"),
-                 color(u"panel-bg-subtle"), color(u"panel-border"), color(u"danger"))
-            .arg(InterfaceZoomMetrics::geometry(qRound(faifo::codeBlockRecipe(theme).radius),
-                                                InterfaceZoomMetrics::current())));
+                 color(u"panel-bg-subtle"), color(u"panel-border"), color(u"danger")) +
+        commandBlockStyle());
     update();
 }
 

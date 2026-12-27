@@ -51,6 +51,8 @@ struct Policy final {
     // A package manager that picks the version itself: its installs are updated through it.
     QString homebrewUpdateCommand;
     QString wingetUpdateCommand;
+    // The vendor's own update command takes no version: it cannot go back to the tested one.
+    bool updatesToLatestOnly{false};
     // What a Windows terminal runs instead: PowerShell refuses the `.ps1` a bare name picks.
     QString windowsUpdateCommand;
     // For a CLI whose name other programs also use: what `--version` must print to be this one.
@@ -100,13 +102,21 @@ struct Runtime final {
     QString message;
     // Bundled runtimes list their component versions (for Claude: SDK and Claude Code).
     QJsonObject components;
+    // Claude only: where its SDK and Claude Code come from, and for a user's install the commands
+    // readiness shows (docs/decisions/2026-12-25-claude-user-installed-pair.md).
+    QJsonObject pair;
+    QJsonObject commands;
     // Dialect id and the capabilities of this runtime (ADR 0015 §3), sorted.
     QString dialect;
     QStringList capabilities;
     // The program under this name is another one (Policy::identityPattern); it is not started.
     bool foreign{false};
+    // Its file is there, but the version check could not start it; `message` says why.
+    bool unstartable{false};
+    // Unstartable because the file is known to be broken: only installing it again helps.
+    bool brokenFile{false};
     [[nodiscard]] bool blocksLaunch() const noexcept {
-        return foreign || status == SupportStatus::Outdated;
+        return foreign || unstartable || status == SupportStatus::Outdated;
     }
     [[nodiscard]] bool supports(const QString& capability) const {
         return capabilities.contains(capability);
@@ -118,6 +128,11 @@ struct Runtime final {
 [[nodiscard]] Runtime evaluate(const Policy& policy, const QString& executable,
                                const QString& versionOutput);
 [[nodiscard]] Runtime missing(const Policy& policy);
+// A CLI whose file is there but cannot be started is reported as missing, with one of these.
+// The file is known to be broken, so only installing it again helps.
+[[nodiscard]] QString brokenProgramMessage(const QString& name);
+// The launch failed, maybe only for now: a file held by an update or a scanner, no process left.
+[[nodiscard]] QString launchFailureMessage(const QString& name, const QString& reason);
 // The Claude sidecar records its SDK version in runtime.json next to index.mjs.
 [[nodiscard]] Runtime bundledClaude(const QString& sidecarEntry);
 // Tests: the same against a manifest document.

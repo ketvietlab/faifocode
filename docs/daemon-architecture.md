@@ -160,11 +160,30 @@ core target. The local slice includes:
   truncates, answers, or exposes a valid subset. Defer is idempotent per request
   revision, so retries cannot append duplicate lifecycle events;
 - bounded inbound frames, event payloads, replay pages, and outbound socket
-  queues. A client with more than one MiB of unread answers is not read from
-  until it catches up, so a burst of requests waits instead of overrunning the
-  two-MiB queue; the queue limit still disconnects a client that stops reading
-  while events are broadcast to it.
+  queues. A burst of requests waits instead of overrunning the two-MiB queue ("A client
+  that reads slowly" below); the queue limit still disconnects a client that stops
+  reading while events are broadcast to it;
 - daemon-owned model discovery and rate-limit queries used by Desktop settings.
+
+**A client that reads slowly.** The daemon counts what a connection has not taken yet:
+bytes in its queue, and large answers kept back ("Large answers" in docs/git.md).
+
+- **Above one MiB in total**, requests are still read, but wait. They are answered in the
+  order they came once the total is one MiB or less. The time they waited counts: from
+  their arrival, or for Git commands and changes to files from when they left the window
+  if it says so ("Time on its way" in docs/git.md). If the connection closes first, they
+  are dropped and never run.
+- **Open terminals are the exception.** Every `pty.*` request except `pty.open` is answered
+  at once, so that Ctrl-C works. These requests keep their order among themselves, but pass
+  the requests that wait: a command typed in a terminal can run before a stage requested
+  just earlier in Source Control. No other request passes one that waits.
+- **Reading stops altogether**, for terminals too, while more than one MiB is in the queue
+  itself or more than one MiB of requests waits. The last request read can exceed that
+  limit by its own size, at most a frame. Ctrl-C then waits as well. In the first case that
+  lasts until the client has read the excess, less than one MiB. In the second it lasts
+  until enough of the waiting requests are answered, for which the client may first have to
+  read all but one MiB of the answers kept back. If the client reads nothing more, neither
+  ends; closing the connection detaches its terminals and leaves their programs running.
 
 Desktop uses this endpoint through `modules/remote`. It discovers existing
 sessions, attaches and replays ordered journal events, and starts a detached daemon
@@ -797,13 +816,23 @@ for that session in the last 10 minutes is served from the worktree as it is
 now and answers with the requested revision, without running git again. Any
 other revision is recomputed with git before and after the read and fails as
 `stale_revision` when it differs. Heartbeats compute revisions on their own
-thread, so they never queue a phone's read. A heartbeat runs git for a worktree
-again only when a conversation on it recorded an event or changed state, git's
-`HEAD`, `logs/HEAD` or `index` file changed (found by walking up from the
-workspace, as for subfolders of a repository), or its revision is older than two minutes
-(edits made outside any conversation); otherwise it publishes the cached
-revision (`WorktreeRevisionCache`). A failed git run is not kept, so the next
-heartbeat tries again.
+thread, so they never queue a phone's read. Otherwise a heartbeat publishes the
+cached revision (`WorktreeRevisionCache`) and runs git for a worktree again only
+when its revision is due:
+
+| What happened | Next computation |
+| --- | --- |
+| `HEAD`, its ref or `logs/HEAD` changed, or a conversation changed state (the end of a turn does) | Next heartbeat |
+| A conversation recorded an event, or `index` changed | Next heartbeat, then at most once a minute for each of the two |
+| Nothing; only an edit made outside any conversation could have changed it | After 2 minutes, doubled each time the revision comes out the same, up to 10 minutes, or 60 when every conversation on the worktree is archived |
+| A device read files of the worktree in the last 10 minutes | At most 2 minutes after the last one |
+| git failed or timed out | Next heartbeat, then after 30 seconds, doubled up to 10 minutes; no revision is published meanwhile |
+| The worktree is gone | Never; no revision is published |
+
+The git files are found by walking up from the workspace, as for subfolders of a
+repository. The cache is in memory, so the first heartbeat after a restart
+computes every worktree. An older revision never changes what a read returns; a
+device only learns later that something changed.
 
 The daemon process
 runs with umask 077; its state and token directories are owner-only, and the
@@ -901,6 +930,11 @@ paths are listed and writes are allowed.
   replaces the file atomically (`QSaveFile`) only while it still has
   `expected_sha256` (`conflict`), and `create_only` refuses an existing name
   (`exists`).
+- **Late changes.** With `fs.sent_clock/1`, requests that change files carry
+  `timeout_ms` and `sent_clock_ms`, as Git commands do. One that would be answered
+  after the client stopped listening gets `fs_expired` and changes nothing; a late
+  step of a large save drops that upload
+  (`docs/decisions/2026-12-26-file-change-sent-clock.md`).
 - **Regular files only.** A file is opened without waiting and checked on the open
   descriptor, so a pipe or a device that takes its place, even before
   `fs.write_commit`, is refused (`not_a_file` for a save) and never stops the daemon.
@@ -980,7 +1014,8 @@ apps/daemon/src/workspace). Like `fs.*` they are for the local socket only.
   and `open_files`, the relative paths the client searches itself.
 - **Pages.** `search.next` takes a `cursor` and returns `items`, the next
   `cursor` and `done`, with `truncated` and `timed_out` at the end. It waits up to
-  1 second when nothing is ready. The last page can be asked for again.
+  1 second when nothing is ready. The last page can be asked for again. On a slow link a
+  page waits its turn with the answers of Git and Atlas ("Large answers" in docs/git.md).
 - **Items.** Relative paths for `files`. For `text`, `{path, matches}` with each
   match as `[line, column, length, preview]` and `more` when the file goes on in
   the next item, or `{path, open}` for a file named in `open_files`.
@@ -1177,6 +1212,23 @@ differs from macOS/Linux:
   terminated again when the root exits, so shell wrappers and helper processes are not
   orphaned. A grandchild spawned between `CreateProcess` and the job assignment escapes the
   private job, but not the daemon-wide one.
+- **Stop of a Claude turn.** The provider job above lives as long as the sidecar, and ending the
+  Claude CLI alone leaves its commands running. On Windows the engine therefore sends
+  `cliProcessTree` with `turn/start`; the sidecar then asks it (`cli/attach`, `cli/terminate`,
+  `cli/release`) to hold the CLI in a job of its own (`platform/ChildProcessJobs`, without
+  kill-on-close) before the prompt is sent. Stop terminates that job and the turn reports
+  stopped only after the job holds no process. It ends everything the CLI started, including what
+  a command detached on purpose: a development server, or a build service such as `mspdbsrv`,
+  an sccache server, an MSBuild node or a Gradle daemon that this CLI started. FaifoCode's own
+  background jobs run outside the CLI and are not affected. A turn that keeps a live Claude
+  background task is only interrupted, so its CLI and commands stay; a CLI that hangs in that
+  state is not ended. Each engine answer is awaited for 2 seconds and the fallback
+  `taskkill /T /F` for 3; the turn ends at most 15 seconds after Stop even if nothing answers,
+  and when the sidecar could not confirm that the commands ended, the conversation says that one
+  may still be running. A Stop while the CLI is still starting keeps the prompt from being sent:
+  the engine sends the sidecar `turn/stop_starting` and still keeps the Stop until the turn
+  answers. Processes the CLI starts before it is in the job (in its first
+  milliseconds) are not covered. macOS and Linux are unchanged. Not tried with real Claude Code.
 - **Provider launch.** `.cmd`/`.bat` wrappers must apply `nativeArguments` (see
   [development](development.md)); the Copilot and Cursor adapters do. Codex and Cursor go through
   `providers/WindowsScriptLaunch`: npm's `codex.cmd` is never run by cmd.exe; it is replaced by
@@ -1801,7 +1853,8 @@ missed conversation therefore sees its session. A run still `running` when the
 process starts, and a `queued` run whose turn is gone (no session, or a session
 this startup marked `interrupted`), is stored as `failed` with `runtime_stopped`
 and `finished_at`, and emitted as `schedule.run`. That does not move `nextRunAt`.
-A queued run whose session is still idle is resumed. When a turn ends (`turn.completed`
+A queued run whose session is still idle is resumed. That includes a session that was
+already stored `interrupted`, as a Stop leaves it, when this startup began. When a turn ends (`turn.completed`
 or `runtime.stopped`) the host calls `runFinished` for the run that started it and
 `turnFinished` so a queued run can start. System wake, and a wall-clock jump larger
 than the one-minute clock watch, call `noteClockChanged` so a sleep does not wait

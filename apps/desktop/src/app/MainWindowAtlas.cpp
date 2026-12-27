@@ -6,6 +6,7 @@
 #include "app/MainWindow.h"
 #include "app/RepositoryRouter.h"
 #include "app/SpotlightDialog.h"
+#include "app/TabScrollButtons.h"
 #include "atlas/AtlasTab.h"
 #include "atlas/AtlasText.h"
 #include "workspace/AtlasIndex.h"
@@ -541,6 +542,7 @@ void MainWindow::setAtlasWorkspaceVisible(const bool visible) {
         atlasTabs_->tabBar()->setExpanding(false);
         atlasTabs_->tabBar()->setElideMode(Qt::ElideRight);
         atlasTabs_->tabBar()->setUsesScrollButtons(true);
+        installKitTabScrollButtons(*atlasTabs_->tabBar(), theme_);
         workspaceSplit_->addWidget(atlasTabs_);
         connect(atlasHost->addButton(), &QAbstractButton::clicked, this,
                 &MainWindow::openAtlasPicker);

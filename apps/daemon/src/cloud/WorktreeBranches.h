@@ -23,8 +23,11 @@ struct RepositoryBranches {
 };
 
 /// A repository's local and remote-tracking branches, read with `git for-each-ref` and no
-/// fetch. Blocks for up to 10 s and reads at most 1 MiB, so it runs off the main thread.
-RepositoryBranches readRepositoryBranches(const QString& repository);
+/// fetch. Blocks for up to 10 s, or until `answerBy` if that is sooner, and reads at most 1 MiB,
+/// so it runs off the main thread.
+RepositoryBranches
+readRepositoryBranches(const QString& repository,
+                       QDeadlineTimer answerBy = QDeadlineTimer(QDeadlineTimer::Forever));
 
 /// Whether Git would take `name` for a new branch: the rules of
 /// `git check-ref-format --branch`, checked without running Git.

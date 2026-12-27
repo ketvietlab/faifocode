@@ -144,6 +144,9 @@ QString updatedSidecarEntry(const QString& bundledEntry) {
     if (!QFileInfo(entry).isFile() || !QFileInfo::exists(updated.filePath(sdkPackage)))
         return {};
     const QString bundledDirectory = QFileInfo(bundledEntry).absolutePath();
+    // A package that leaves the SDK out runs the user's install, never a downloaded copy.
+    if (sidecarSdkVersion(bundledDirectory).isEmpty())
+        return {};
     const QJsonObject runtime = readJson(updated.filePath(QStringLiteral("runtime.json")));
     if (runtime.value(QStringLiteral("source")).toString() != sidecarSource(bundledDirectory))
         return {};

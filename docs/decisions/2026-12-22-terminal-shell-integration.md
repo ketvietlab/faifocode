@@ -70,6 +70,12 @@ answers for the visible screen, so `VtermLineInfo.c` reads them for the primary 
 ## Consequences
 
 - Features read `commands()` and `currentDirectory()` and do not parse output.
+- fish 4 names the machine in its own OSC 7 report. A terminal on another machine does not know
+  that name and reports the directory as unknown, so the script replaces fish's
+  `__fish_update_cwd_osc` with one that names no host. A host name the terminal does not know is
+  still refused, as a shell reached with `ssh` from inside the terminal needs. A fish started inside
+  the shell, under tmux or by typing `fish`, loads no script, so on another machine its directory
+  can still be unknown.
 - bash before 4.4 has no `PS0`, so the script uses a `DEBUG` trap. If the user has one, it stays and
   commands are not recorded. That bash also does not call the trap for a line that is only a
   subshell, such as `(make)`, so it records nothing for it.

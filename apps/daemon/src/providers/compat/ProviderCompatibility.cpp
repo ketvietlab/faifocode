@@ -189,6 +189,7 @@ Policy policyFrom(const QJsonObject& manifest, const QString& provider) {
     result.homebrewUpdateCommand = command("update_homebrew");
     result.wingetUpdateCommand = command("update_winget");
     result.windowsUpdateCommand = command("update_windows");
+    result.updatesToLatestOnly = entry.value(QStringLiteral("update_latest_only")).toBool();
     result.identityPattern = entry.value(QStringLiteral("identity_pattern")).toString();
     result.versionPattern = entry.value(QStringLiteral("version_pattern")).toString();
     result.updateMarker = entry.value(QStringLiteral("update_marker")).toString();
@@ -227,9 +228,14 @@ QJsonObject Runtime::toJson() const {
     insert(QStringLiteral("against_tested"), againstTested);
     insert(QStringLiteral("update_command"), updateCommand);
     insert(QStringLiteral("message"), message);
+    if (unstartable)
+        json.insert(QStringLiteral("start_failure"),
+                    brokenFile ? QStringLiteral("broken_file") : QStringLiteral("launch"));
     if (!components.isEmpty())
         json.insert(QStringLiteral("components"), components);
     insert(QStringLiteral("dialect"), dialect);
+    if (!pair.isEmpty())
+        json.insert(QStringLiteral("pair"), pair);
     json.insert(QStringLiteral("capabilities"), QJsonArray::fromStringList(capabilities));
     return json;
 }
@@ -287,7 +293,9 @@ Runtime evaluate(const Policy& policy, const QString& executable, const QString&
                                 : order > 0 ? QStringLiteral("newer")
                                             : QStringLiteral("same");
         // A package manager only moves forward, so it has no way back to the tested version.
-        if (order > 0 && policy.packageManaged(executable))
+        // An updater that takes no version would leave it, so it is offered only below it.
+        if ((order > 0 && policy.packageManaged(executable)) ||
+            (order >= 0 && policy.updatesToLatestOnly))
             runtime.updateCommand.clear();
     }
     if (compare(version, policy.minimum) < 0) {
@@ -317,6 +325,22 @@ Runtime missing(const Policy& policy) {
     runtime.newestTested = policy.newestTested.toString();
     runtime.message = QStringLiteral("%1 was not found.").arg(policy.name);
     return runtime;
+}
+
+QString brokenProgramMessage(const QString& name) {
+    return QStringLiteral("%1 could not be started: the file is not a Windows program. "
+                          "Install it again.")
+        .arg(name);
+}
+
+QString launchFailureMessage(const QString& name, const QString& reason) {
+    // System error texts come with and without their own full stop.
+    QString why = reason.trimmed();
+    while (why.endsWith(QLatin1Char('.')))
+        why.chop(1);
+    return QStringLiteral("%1 could not be started: %2. Check again, or install it again if "
+                          "this continues.")
+        .arg(name, why);
 }
 
 Runtime bundledClaude(const QString& sidecarEntry) {

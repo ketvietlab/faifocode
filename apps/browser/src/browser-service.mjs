@@ -4,11 +4,11 @@ import path from "node:path";
 import { createHash, randomUUID } from "node:crypto";
 import { createRequire } from "node:module";
 import { launchBrowser } from "./browser-run.mjs";
+import { loadPart } from "./load-part.mjs";
 import { readNativeCapture } from "./native-capture.mjs";
 import { BrowserApiError, assertApi, toApiError } from "./errors.mjs";
 import { defaultBrowserCacheDir, enginePreference, sandboxUnavailable, selectEngine } from "./engine.mjs";
 import { OriginPolicy, safeUrl } from "./origin-policy.mjs";
-import { startOriginProxy } from "./origin-proxy.mjs";
 import { assertValidSelector, descriptorScript, disposeHandles, observePage } from "./observation.mjs";
 import { PageDiagnostics } from "./page-diagnostics.mjs";
 import { inspectHandle, inspectLocator, inspectionOptions } from "./inspection.mjs";
@@ -265,6 +265,8 @@ export class BrowserService {
     evidenceContext = {},
   } = {}) {
     const policy = this.hostPolicy.narrow(allowedOrigins);
+    // Without its proxy a session could reach any origin, so none starts before it is loaded.
+    const { startOriginProxy } = await loadPart("the origin proxy", () => import("./origin-proxy.mjs"));
     const browser = await this.ensureBrowser();
     const sessionId = `session-${randomUUID()}`;
     const session = {

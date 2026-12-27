@@ -4,12 +4,14 @@
 #include "FaifoStyle.h"
 #include "app/MainWindow.h"
 #include "app/SpotlightDialog.h"
+#include "attention/AttentionPage.h"
 #include "ui/InterfaceZoom.h"
 #include "ui/Theme.h"
 #include "workspace/ActivityBar.h"
 #include "workspace/SidebarControls.h"
 #include "workspace/SidebarFilterText.h"
 #include "workspace/SidebarRepositoryList.h"
+#include <QAbstractButton>
 #include <QAction>
 #include <QDir>
 #include <QLabel>
@@ -468,6 +470,32 @@ class SidebarFilterTest final : public QObject {
         for (auto* action : window.findChildren<QAction*>())
             chord = chord || action->shortcut() == QKeySequence("Ctrl+K, Ctrl+O");
         QVERIFY(chord);
+    }
+    // The bar alone keeps focus on a click; the window then opens the page, which must too.
+    void bellClickKeepsTheFilterFocused() {
+        ThemeManager theme(*qApp);
+        MainWindow window(theme);
+        window.resize(1100, 720);
+        window.show();
+        window.activateWindow();
+        QVERIFY(QTest::qWaitForWindowActive(&window));
+        auto* field = window.findChild<QLineEdit*>("sidebarRepositoryFilter");
+        auto* bell = window.findChild<QAbstractButton*>("sidebarAttention");
+        QVERIFY(field && bell);
+        field->setFocus();
+        QTRY_VERIFY(field->hasFocus());
+        // Opening the page, then clicking again with it open.
+        for (int click = 0; click < 2; ++click) {
+            QTest::mouseClick(bell, Qt::LeftButton);
+            auto* page = window.findChild<attention::Page*>();
+            QVERIFY(page && page->isVisible());
+            QCOMPARE(window.focusWidget(), field);
+        }
+        // From the keyboard the bell holds the focus, and the page takes it.
+        bell->setFocus(Qt::TabFocusReason);
+        QTest::keyClick(bell, Qt::Key_Space);
+        // The page hands it to the list inside.
+        QVERIFY(window.findChild<attention::Page*>()->isAncestorOf(window.focusWidget()));
     }
     void renderedField_data() {
         QTest::addColumn<QString>("locale");

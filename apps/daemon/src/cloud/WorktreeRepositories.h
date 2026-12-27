@@ -11,6 +11,10 @@ class LocalJournal;
 /// Empty when the worktree is gone or is not a Git checkout.
 QString worktreeGitDirectory(const QString& worktree);
 
+/// The checkout that `administration`, a folder under a repository's `.git/worktrees`, belongs
+/// to. It may no longer exist. Empty when the folder does not say.
+QString linkedCheckout(const QString& administration);
+
 /// The canonical Git common directory every checkout of one repository shares, including linked
 /// checkouts of a bare repository, which `worktreeRepository` tells apart. Empty when the
 /// worktree is not a Git checkout.

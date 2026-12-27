@@ -634,13 +634,15 @@ void SessionHost::providerStopped(const QString& adapterName, const QString& rea
     }
 }
 
-void SessionHost::providerReloaded(const QString& provider, const QString& reason) {
+void SessionHost::providerReloaded(const QString& provider, const QString& reason,
+                                   const QString& startingSession) {
     Q_UNUSED(reason)
     // A planned reload (Codex's browser settings or updated CLI, an updated Claude sidecar)
     // only happens while no turn, call or approval is outstanding. Sessions keep their state and
     // journal: nothing failed, the thread is simply resumed in the new process on the next turn.
     for (Session& session : sessions_) {
-        if (session.stored.adapter != provider)
+        // The turn that asked for the reload is not running yet: the new process gets it.
+        if (session.stored.adapter != provider || session.stored.id == startingSession)
             continue;
         if (session.stored.state == QStringLiteral("running") || session.startingTurn) {
             // Not idle after all (fail-safe): treat as a provider stop for this session.

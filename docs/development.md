@@ -134,7 +134,7 @@ nothing here names a host, so pass it through the environment.
 On the Windows machine, in an administrator PowerShell or over ssh as an
 administrator, run `tools/windows/install-toolchain.ps1` (copy it with
 `install_qt.py`; both sit side by side). `-Root` selects the install folder
-(default `C:\faifocode-tools`). It installs Python 3, CMake, Ninja, MSVC Build
+(default `C:\dev\faifocode-runtime`). It installs Python 3, CMake, Ninja, MSVC Build
 Tools 2022 with the Windows SDK, Qt 6.11 `msvc2022_64` with the add-ons the
 project needs (WebSockets, WebView, Core5Compat, ShaderTools, ImageFormats) and
 the prebuilt OpenSSL 3 that Qt publishes. Qt is fetched by `install_qt.py`
@@ -144,9 +144,13 @@ The Visual Studio installer must be recent enough for the Qt build (MSVC 14.4x);
 an old Build Tools install is brought up to date with
 `vs_BuildTools.exe update --quiet --wait --installPath <path>`.
 
+Do not move the tools folder by copying it: the Python installer registers its location and CMake
+finds Python through that registration, so a build keeps using the old copy. Uninstall that Python
+with its installer (`/uninstall /quiet`), then run `install-toolchain.ps1 -Root <new folder>`.
+
 `tools/windows/vsenv.cmd <command>` runs a command with `vcvars64`, CMake,
 Ninja, `QT_ROOT` and `OPENSSL_ROOT_DIR` set from `FAIFOCODE_TOOLS_ROOT` (default
-`C:\faifocode-tools`); run it without arguments to print the resolved tools. A
+`C:\dev\faifocode-runtime`); run it without arguments to print the resolved tools. A
 `QT_ROOT` already set wins; otherwise `FAIFOCODE_QT_VERSION` (for example
 `6.11.3`) selects a version, and without it the highest installed version is
 used (compared as version numbers). The
@@ -175,7 +179,7 @@ of a snapshot:
 
 ```sh
 export FAIFOCODE_WIN_HOST=user@host            # required
-export FAIFOCODE_WIN_ROOT=C:/faifocode-work      # optional parent folder on Windows
+export FAIFOCODE_WIN_ROOT=C:/dev/faifocode-work  # optional parent folder on Windows
 tools/windows/win-sync.sh start              # also: stop | status | flush
 tools/windows/win-run.sh cmake --preset lite-dev
 tools/windows/win-run.sh cmake --build --preset lite-dev
@@ -472,10 +476,12 @@ launched children keep their old attribution until the user restarts them.
 `--skip-notarize` is for a local replacement; public distribution still requires
 notarization and stapling as described in `release-process.md`.
 
-Every build stages the Claude sidecar (`package-sidecar.mjs`, which runs
-`npm ci`), so configuring needs a build-host `node` and the first build needs
-network access; set `FAIFOCODE_CLAUDE_SIDECAR_DIR` to reuse an already staged
-tree offline. There is no option to build without it. Claude sidecar staging
+Every build stages the Claude sidecar (`package-sidecar.mjs`). By default it holds only
+FaifoCode's own files, needs no network, and runs the Claude Agent SDK and Claude Code that you
+install with the command Settings > Providers shows. `-DFAIFOCODE_BUNDLE_CLAUDE=ON` bundles
+both into a development build: staging then runs `npm ci`, which needs a build-host `node` and
+network access, unless `FAIFOCODE_CLAUDE_SIDECAR_DIR` points at an already staged tree. Such a
+build cannot be packaged or released. Claude sidecar staging
 preserves npm's relative symlinks so the bundle remains
 relocatable after the temporary install directory is removed. The macOS bundle
 layout check rejects broken or absolute links inside the sidecar.

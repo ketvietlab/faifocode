@@ -21,6 +21,7 @@
 
 #include "FaifoAppearance.h"
 #include "FaifoChrome.h"
+#include "FaifoEmptyState.h"
 #include "FaifoFileRow.h"
 #include "FaifoNavItem.h"
 #include "FaifoTokens.h"
@@ -41,6 +42,7 @@
 #include <QMenuBar>
 #include <QMouseEvent>
 #include <QProcess>
+#include <QScopeGuard>
 #include <QSet>
 #include <QSettings>
 #include <QSignalSpy>
@@ -565,6 +567,83 @@ class LiteWindowTest final : public QObject {
         explorer->revealPath(explorer->rootPath() + QStringLiteral("/docs/guide.md"));
         QVERIFY(root->isChecked());
         QVERIFY(tree->isVisibleTo(&window));
+    }
+
+    // A computer without Git, as a Microsoft Store reviewer's may be: Source Control says so,
+    // and editing, saving and the terminal go on working.
+    void withoutGitSourceControlSaysSoAndTheRestWorks() {
+        QTemporaryDir folder;
+        QTemporaryDir nothing;
+        QVERIFY(folder.isValid() && nothing.isValid());
+        const QString notes = folder.filePath(QStringLiteral("notes.txt"));
+        write(notes, "before\n");
+        const QByteArray path = qgetenv("PATH");
+        const bool hadShell = qEnvironmentVariableIsSet("SHELL");
+        const QByteArray shell = qgetenv("SHELL");
+        const auto restore = qScopeGuard([&path, hadShell, &shell] {
+            qputenv("PATH", path);
+            if (hadShell)
+                qputenv("SHELL", shell);
+            else
+                qunsetenv("SHELL");
+        });
+#ifdef Q_OS_WIN
+        // The shell still needs Windows itself.
+        const QString system = qEnvironmentVariable("SystemRoot") + QStringLiteral("\\System32");
+        qputenv("PATH", (system + QStringLiteral(";") + system +
+                         QStringLiteral("\\WindowsPowerShell\\v1.0"))
+                            .toLocal8Bit());
+#else
+        qputenv("PATH", nothing.path().toLocal8Bit());
+        // Without SHELL the terminal looks for a shell on PATH, which is empty here.
+        qputenv("SHELL", "/bin/sh");
+#endif
+        QVERIFY(QStandardPaths::findExecutable(QStringLiteral("git")).isEmpty());
+
+        faifocode::ThemeManager theme(*qApp);
+        faifocode::MainWindow window(theme);
+        window.resize(1100, 700);
+        window.openFolder(folder.path());
+        window.show();
+        auto* sourceControl = viewAction(window, QStringLiteral("Source Control"));
+        QVERIFY(sourceControl->isEnabled());
+        sourceControl->trigger();
+        auto* changes = window.findChild<faifocode::GitChangesPanel*>();
+        QVERIFY(changes != nullptr);
+        auto* empty = changes->findChild<faifo::EmptyState*>(QStringLiteral("sourceControlEmpty"));
+        QCOMPARE(empty->title(), QStringLiteral("Git not found"));
+
+        window.openFile(notes);
+        // The split view holds an editor of its own, so ask the tabs for the one on screen.
+        auto* tabs = window.findChild<QTabWidget*>();
+        auto* editor = qobject_cast<faifocode::EditorWidget*>(tabs->currentWidget());
+        QVERIFY(editor != nullptr);
+        QCOMPARE(QFileInfo(editor->document().filePath()).canonicalFilePath(),
+                 QFileInfo(notes).canonicalFilePath());
+        QTest::keyClicks(editor, QStringLiteral("after "));
+        QVERIFY(editor->document().isModified());
+        auto* save = menuAction(window, QStringLiteral("File"), QStringLiteral("Save"));
+        QVERIFY(save != nullptr);
+        save->trigger();
+        QFile saved(notes);
+        QVERIFY(saved.open(QIODevice::ReadOnly));
+        QCOMPARE(saved.readAll().trimmed(), QByteArray("after before"));
+
+        viewAction(window, QStringLiteral("Terminal"))->trigger();
+        auto* view = window.findChild<faifocode::TerminalView*>();
+        QVERIFY(view != nullptr);
+        // Typing before the shell has drawn its prompt may be lost.
+        QTRY_VERIFY_WITH_TIMEOUT(!view->visibleText().trimmed().isEmpty(), 20000);
+        QTest::keyClicks(view, QStringLiteral("echo ran > terminal-ran.txt"));
+        QTest::keyClick(view, Qt::Key_Return);
+        QFileInfo ran(folder.filePath(QStringLiteral("terminal-ran.txt")));
+        const bool done = QTest::qWaitFor(
+            [ran]() mutable {
+                ran.refresh();
+                return ran.size() > 0;
+            },
+            20000);
+        QVERIFY2(done, qPrintable(view->visibleText()));
     }
 
     void terminalSitsBelowTheEditorOnly() {

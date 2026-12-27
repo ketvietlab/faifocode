@@ -226,7 +226,11 @@ QVariantMap guide(const QJsonObject& provider, const QJsonObject& turnError, con
                                .arg(thisComputer(remoteHost)));
         value.insert(QStringLiteral("error"), firstLine(message));
         value.insert(QStringLiteral("source"), QStringLiteral("FaifoCode"));
-        steps << step(tr("Install the %1 in a terminal.").arg(cli), install)
+        steps << step(id == QStringLiteral("antigravity")
+                          ? tr("Install the Antigravity CLI in a terminal. Google's installer "
+                               "takes no version: you get the latest release.")
+                          : tr("Install the %1 in a terminal.").arg(cli),
+                      install)
               << step(id == QStringLiteral("cursor")
                           ? tr("Sign in with the account that has your Cursor plan. A browser "
                                "window opens.")
@@ -273,7 +277,11 @@ QVariantMap guide(const QJsonObject& provider, const QJsonObject& turnError, con
                      tr("FaifoCode needs %1 %2 or newer to talk to it. Updating keeps your %3 "
                         "sign-in and settings.")
                          .arg(cli, provider.value(QStringLiteral("minimum")).toString(), name));
-        steps << step(tr("Update the %1 in a terminal.").arg(cli), update);
+        steps << step(id == QStringLiteral("antigravity")
+                          ? tr("Update the Antigravity CLI in a terminal. `agy update` takes no "
+                               "version: you get the latest release.")
+                          : tr("Update the %1 in a terminal.").arg(cli),
+                      update);
         if (id == QStringLiteral("codex") && !update.startsWith(QStringLiteral("brew ")))
             steps << step(tr("Installed it with Homebrew? Use this instead."),
                           QStringLiteral("brew upgrade codex"));
@@ -334,11 +342,9 @@ QVariantMap guide(const QJsonObject& provider, const QJsonObject& turnError, con
         value.insert(
             QStringLiteral("reason"),
             storesApiKey
-                ? tr("Claude runs from the Agent SDK bundled with FaifoCode. It can use your "
-                     "Claude subscription, signed in through Claude Code, or your own "
-                     "Anthropic API key.")
-                : tr("Claude runs from the Agent SDK bundled with FaifoCode. It can use your "
-                     "Claude subscription, signed in through Claude Code."));
+                ? tr("Claude can use your Claude subscription, signed in through Claude Code, "
+                     "or your own Anthropic API key.")
+                : tr("Claude can use your Claude subscription, signed in through Claude Code."));
         steps << step(storesApiKey ? tr("Subscription: install Claude Code if you don't have it.")
                                    : tr("Install Claude Code if you don't have it."),
                       install)
@@ -359,8 +365,8 @@ QVariantMap guide(const QJsonObject& provider, const QJsonObject& turnError, con
         value.insert(QStringLiteral("badge"), tr("Damaged install"));
         value.insert(
             QStringLiteral("reason"),
-            tr("The Claude Agent SDK that ships inside FaifoCode is missing, often after an "
-               "interrupted update. Your conversations are safe."));
+            tr("The part of FaifoCode that runs Claude is missing, often after an interrupted "
+               "update. Your conversations are safe."));
         value.insert(QStringLiteral("error"), firstLine(message));
         value.insert(QStringLiteral("source"), QStringLiteral("FaifoCode"));
         steps << step(tr("Install the latest FaifoCode over this copy from Settings › Updates, or "

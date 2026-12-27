@@ -1469,6 +1469,25 @@ class TeamAgentToolsTest final : public QObject {
             {{"team", QJsonObject{{"role", "leader"}, {"planning_document_mode", false}}}});
         QVERIFY(legacy.contains("team_planning_prepare"));
         QVERIFY(!legacy.contains("team_plan_read"));
+        for (const QString& role : {"leader", "developer", "reviewer"}) {
+            const auto approved = listWith({{"team", QJsonObject{{"role", role},
+                                                                 {"planning_by_pull_request", true},
+                                                                 {"spec_driven_handoff", true}}}});
+            QCOMPARE(approved.contains("team_planning_sdd_handoff"), role == "leader");
+            QVERIFY(!approved.contains("team_planning_sdd_check"));
+            for (const bool specDriven : {false, true}) {
+                const auto tools =
+                    listWith({{"team", QJsonObject{{"role", role},
+                                                   {"planning_by_pull_request", true},
+                                                   {"spec_driven_planning", specDriven}}}});
+                for (const QString& name : {"team_planning_sdd_declare", "team_planning_sdd_status",
+                                            "team_planning_sdd_check"})
+                    QCOMPARE(tools.contains(name), role == "leader" && specDriven);
+                QVERIFY(!tools.contains("team_planning_prepare"));
+                QVERIFY(!tools.contains("team_planning_sdd_handoff"));
+            }
+        }
+        QVERIFY(!legacy.contains("team_planning_sdd_status"));
         const auto developer = listWith({{"team", QJsonObject{{"role", "developer"}}}});
         QVERIFY(developer.contains("team_task_route_verify"));
         QVERIFY(developer.contains("team_task_update"));

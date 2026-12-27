@@ -17,6 +17,7 @@
 #include "agent/CodexAppServer.h"
 #include "agent/CodexRateLimits.h"
 #include "app/SettingsDialog.h"
+#include "agent/ProviderRuntimeStatus.h"
 #include "app/SettingsWorkspacePage.h"
 #include "editor/EditorSplitPane.h"
 #include "editor/EditorWidget.h"
@@ -1067,6 +1068,8 @@ void MainWindow::setSettingsWorkspaceVisible(const bool visible) {
     });
     connect(settingsWorkspace_, &SettingsWorkspacePage::typeInTerminalRequested, this,
             &MainWindow::typeInTerminal);
+    if (agentManager_ != nullptr)
+        settingsWorkspace_->setInstallStatus(agentManager_->providerStatus());
 
     settingsWorkspaceMode_ = true;
     modal->open();

@@ -77,6 +77,11 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     void setClaudeAccountUsage(ClaudeAccountUsage* usage) { claudeAccountUsage_ = usage; }
     // T-10: replaces the wall clock that times how long a thread rested, for tests.
     void setClockForTest(std::function<QDateTime()> clock) { clock_ = std::move(clock); }
+    // Called before the disk is read to find an owner's checkout and its repository, on the thread
+    // that reads it, for tests.
+    void setOwnerCheckoutReadForTest(std::function<void()> read) {
+        ownerCheckoutRead_ = std::move(read);
+    }
     // Git that follows an answer, such as the read of a new worktree's setup, has ended.
     [[nodiscard]] bool waitForTeamGitForTest(int ms) { return teamGit_.waitForDone(ms); }
     // ADR 0139: starts every idle compaction that is due by clock_(); its timer calls it.
@@ -86,7 +91,11 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
 
     using CommandCallback = std::function<void(const QJsonObject&)>;
 
-    [[nodiscard]] QJsonObject handleCommand(const QJsonObject& request, const QString& clientId);
+    // `counted` is when the request counts from: its arrival, or when the client sent it if the
+    // client says so. A change to the owner's files that is too old by then is refused.
+    [[nodiscard]] QJsonObject
+    handleCommand(const QJsonObject& request, const QString& clientId,
+                  std::chrono::steady_clock::time_point counted = std::chrono::steady_clock::now());
     // Whether `clientId` came over the owner's local socket, not the hosted service.
     [[nodiscard]] static bool isLocalClient(const QString& clientId);
     // An event as a local client is shown it: a request still waiting carries its exact question
@@ -155,6 +164,10 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     // No turn runs, and no conversation of `provider` has a background task its process runs:
     // that process may be restarted without ending anyone's work.
     [[nodiscard]] bool mayReloadProvider(const QString& provider) const;
+    // As above, but other providers' turns do not count, nor does `startingSession`: the turn
+    // that needs the new process.
+    [[nodiscard]] bool mayReplaceProvider(const QString& provider,
+                                          const QString& startingSession) const;
     // Deletes at most one conversation archived longer than the Storage option
     // `archived_history_days` (ADR 0108; Never keeps them), through the same guards as
     // session.delete. Returns whether one was deleted.
@@ -255,6 +268,9 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
         // A Stop can arrive while an adapter is still creating its provider-native session.
         // Keep it until that adapter has actually started the prompt and the Stop is sent.
         bool interruptPending{false};
+        // This start found the turn cut off and marked it interrupted. A stored
+        // "interrupted" alone does not say that: a Stop stores it too.
+        bool interruptedAtStart{false};
         // A client's Stop is ending this turn, so its interrupted end says so.
         bool stopRequested{false};
         // Which Stop that is, and how many of its interrupts the provider has not refused.
@@ -388,7 +404,6 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     void workspaceRepositoryRemoval(const QString& type, const QJsonObject& payload,
                                     CommandCallback done);
     // The machine owner's git.* operations (ADR 0144); the caller has checked the client is local.
-    [[nodiscard]] QString ownerRepository(const QString& checkout) const;
     void ownerGitCommand(const QString& type, const QJsonObject& payload, CommandCallback done,
                          quint64 connection, std::chrono::steady_clock::time_point arrived);
     // The same for fs.find_bundles, fs.list_bundle and fs.read_bundle.
@@ -804,6 +819,11 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
                               const QJsonObject& payload, std::function<void()> then);
     void writePlanningArtifact(const QString& sessionId, qint64 generation,
                                const QJsonObject& payload, CommandCallback done);
+    void sddHandoff(qint64 teamId, const QString& actor, qint64 generation,
+                    const QJsonObject& payload, CommandCallback done);
+    void prepareSddArchive(qint64 teamId, const QString& taskId, CommandCallback done);
+    void sddPlanningTool(const QString& sessionId, qint64 generation, const QString& action,
+                         const QJsonObject& payload, CommandCallback done);
     void planningTool(const QString& sessionId, qint64 generation, const QString& action,
                       const QJsonObject& payload, CommandCallback done);
     void finalizePlanning(qint64 teamId, const QJsonObject& payload, CommandCallback done);
@@ -960,7 +980,8 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     static bool hasLiveBackgroundTasks(const Session& session);
     // The process that ran the session's background tasks is gone: whatever still ran ended.
     void endBackgroundTasks(Session& session, const QString& reason);
-    void providerReloaded(const QString& provider, const QString& reason);
+    void providerReloaded(const QString& provider, const QString& reason,
+                          const QString& startingSession = {});
     // Adds a message's images and text files to its provider input and records each image in
     // `messageImages`, and in `storedImages` by the path the provider reads. Staged attachments
     // and temporary copies join the turn's, released when it ends; on failure only those this
@@ -1236,6 +1257,7 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     QThreadPool workspaceRepositoryGit_;
     QThreadPool workspaceWorktreeRemovals_;
     OwnerWorkspaceGitQueue ownerWorkspaceGit_{[this] { return journal_->worktreePaths(); }};
+    std::function<void()> ownerCheckoutRead_;
     QThreadPool ownerAtlasBundles_;
     // A child, made for the first search of a machine window.
     OwnerWorkspaceSearch* ownerWorkspaceSearch_{nullptr};

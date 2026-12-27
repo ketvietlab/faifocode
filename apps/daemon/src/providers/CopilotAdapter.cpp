@@ -65,7 +65,7 @@ CopilotAdapter::CopilotAdapter(const QString& executable, QObject* parent)
                 copilot_cli::versionInvocation(executable, context.platform, context.environment);
             return compat::ProviderVersionProbe::Invocation{
                 invocation.program, invocation.arguments, invocation.nativeArguments,
-                &copilot_cli::disableSelfUpdate};
+                &copilot_cli::disableSelfUpdate, invocation.error};
         },
         this);
     refreshDiscovery();

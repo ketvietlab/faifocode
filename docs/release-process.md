@@ -191,6 +191,9 @@ GNU build ID, which survive signing and run path changes, or the SHA-256 on Wind
 Components that no file shows, because they are linked statically or embedded as data
 (fonts, symbols, design tokens, color themes), come from `packaging/components.json`.
 The npm packages are listed with their folder, name and version.
+A component has exactly one version in a package, so libraries with version numbers of
+their own are separate components, such as the Visual C++ runtime, the Universal C
+runtime and each Direct3D compiler DLL.
 Lite builds are not covered.
 
 | Step | Missing SBOM, unknown component, npm package that differs from the SBOM, or missing or empty license text |
@@ -238,6 +241,9 @@ The Microsoft Store receives the Pro desktop as an MSIX (`--target msix`, see
 [development](development.md#microsoft-store-package-msix)). The Store signs the package, so it
 needs no Authenticode certificate of ours. Submitting it is done by hand by the holder of the
 Partner Center account; no script or CI job signs in there or publishes anything.
+The full CI run packs an MSIX of its own and checks that it installs and starts
+([testing](testing.md#windows-store-package-in-ci)); that package is not the one to submit, and it
+does not replace the steps below.
 
 Before the upload:
 

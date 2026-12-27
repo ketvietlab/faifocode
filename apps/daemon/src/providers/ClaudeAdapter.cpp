@@ -4,6 +4,7 @@
 #include "BundledBrowserRuntime.h"
 #include "ComputerAgentInstructions.h"
 #include "ComputerToolLaunch.h"
+#include "platform/ChildProcessJobs.h"
 #include "platform/ProcessTree.h"
 #include "providers/ClaudeCredentials.h"
 #include "providers/ProviderFrameValidation.h"
@@ -15,6 +16,7 @@
 
 #include <QCoreApplication>
 #include <QDir>
+#include <QFile>
 #include <QFileInfo>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -31,6 +33,8 @@ namespace {
 
 constexpr qsizetype maximumProviderMessageBytes = 16 * 1024 * 1024;
 constexpr qsizetype maximumStderrBytes = 1024 * 1024;
+// Set in the result of a call refused because the machine has no Claude to run.
+constexpr QLatin1StringView refusedInstall("refused_install");
 
 QString errorText(const QJsonObject& error) {
     const QString message = error.value(QStringLiteral("message")).toString();
@@ -108,19 +112,20 @@ QJsonObject decorateClaudeModel(QJsonObject source) {
 
 ClaudeAdapter::ClaudeAdapter(const QString& executable, QObject* parent)
     : ProviderAdapter(parent), executable_(executable, &findExecutable),
-      process_(new QProcess(this)), restartTimer_(new QTimer(this)) {
+      process_(new QProcess(this)), cliJobs_(new ChildProcessJobs(this)),
+      restartTimer_(new QTimer(this)) {
     attachProcessTree(process_);
     restartTimer_->setSingleShot(true);
-    connect(restartTimer_, &QTimer::timeout, this, [this] {
-        if (!queued_.isEmpty())
-            ensureStarted();
-    });
+    // Through dispatch(): the folders may have changed while the backoff ran.
+    connect(restartTimer_, &QTimer::timeout, this, &ClaudeAdapter::dispatch);
     process_->setProcessChannelMode(QProcess::SeparateChannels);
     QProcessEnvironment environment = QProcessEnvironment::systemEnvironment();
     environment.insert(QStringLiteral("NO_COLOR"), QStringLiteral("1"));
     environment.insert(QStringLiteral("TERM"), QStringLiteral("dumb"));
     environment.insert(QStringLiteral("NODE_OPTIONS"), QString());
-    process_->setProcessEnvironment(environment);
+    environment.remove(QStringLiteral("FAIFOCODE_CLAUDE_PAIR"));
+    environment.remove(QStringLiteral("FAIFOCODE_CLAUDE_EXECUTABLE"));
+    environment_ = environment;
 
     connect(process_, &QProcess::started, this, &ClaudeAdapter::initialize);
     connect(process_, &QProcess::readyReadStandardOutput, this, &ClaudeAdapter::consumeStdout);
@@ -149,6 +154,8 @@ ClaudeAdapter::ClaudeAdapter(const QString& executable, QObject* parent)
     connect(process_, qOverload<int, QProcess::ExitStatus>(&QProcess::finished), this,
             [this](const int, const QProcess::ExitStatus) {
                 consumeStdout();
+                // The sidecar's own job ends what its CLIs started.
+                cliJobs_->clear();
                 starting_ = false;
                 setReady(false);
                 if (stopping_) {
@@ -188,8 +195,46 @@ QString ClaudeAdapter::missingSidecarMessage() {
 
 QString ClaudeAdapter::missingMessage() const { return missingSidecarMessage(); }
 
+bool ClaudeAdapter::packagesClaude(const QString& sidecarEntry) {
+    const QDir packages(QFileInfo(sidecarEntry)
+                            .absoluteDir()
+                            .filePath(QStringLiteral("node_modules/@anthropic-ai")));
+    const QStringList platforms =
+        packages.entryList({QStringLiteral("claude-agent-sdk-*")}, QDir::Dirs);
+    return std::any_of(platforms.cbegin(), platforms.cend(), [&](const QString& name) {
+        return QFileInfo(packages.filePath(name + QStringLiteral("/claude"))).isFile() ||
+               QFileInfo(packages.filePath(name + QStringLiteral("/claude.exe"))).isFile();
+    });
+}
+
+bool ClaudeAdapter::usesUserInstall() const {
+    const QString entry = executable_.path();
+    if (entry.isEmpty() || packagesClaude(entry))
+        return false;
+    QFile manifest(QFileInfo(entry).absoluteDir().filePath(QStringLiteral("package.json")));
+    return manifest.open(QIODevice::ReadOnly) &&
+           QJsonDocument::fromJson(manifest.readAll())
+                   .object()
+                   .value(QStringLiteral("name"))
+                   .toString() == QStringLiteral("faifocode-claude-sidecar");
+}
+
 void ClaudeAdapter::runtimeStatus(std::function<void(const compat::Runtime&)> callback) {
-    callback(compat::bundledClaude(executable_.path()));
+    const QString entry = executable_.path();
+    compat::Runtime runtime = compat::bundledClaude(entry);
+    if (!usesUserInstall()) {
+        if (!entry.isEmpty() && packagesClaude(entry))
+            runtime.pair = {{QStringLiteral("source"), QStringLiteral("package")},
+                            {QStringLiteral("state"), QStringLiteral("ready")}};
+        callback(runtime);
+        return;
+    }
+    // A status read starts and stops nothing: the app asks every few seconds while the user
+    // installs. Only a waiting turn moves the sidecar to another install (dispatchChecked).
+    pairs_.check(findNode(QCoreApplication::applicationDirPath()),
+                 [runtime, callback = std::move(callback)](const claude::Snapshot& snapshot) {
+                     callback(claude::runtimeFor(runtime, snapshot));
+                 });
 }
 
 bool ClaudeAdapter::supports(const QString& capability) const {
@@ -255,6 +300,11 @@ void ClaudeAdapter::call(const QString& method, const QJsonObject& params, Callb
     Callback delivered = std::move(callback);
     if (method == QStringLiteral("model/list")) {
         delivered = [delivered](const QJsonObject& result, const QString& providerError) {
+            // No Claude can run here: a built-in name would pass for one of its models.
+            if (result.value(refusedInstall).toBool()) {
+                delivered(QJsonObject{{QStringLiteral("data"), QJsonArray{}}}, providerError);
+                return;
+            }
             QJsonArray data;
             if (providerError.isEmpty()) {
                 for (const QJsonValue& value : result.value(QStringLiteral("data")).toArray()) {
@@ -268,17 +318,96 @@ void ClaudeAdapter::call(const QString& method, const QJsonObject& params, Callb
             delivered(QJsonObject{{QStringLiteral("data"), data}}, {});
         };
     }
-    if (!ready_) {
+    // Every turn looks at a user's install first, and nothing overtakes a call that waits.
+    if (!ready_ || checking_ || (method == QStringLiteral("turn/start") && usesUserInstall())) {
         queued_.append({method, params, std::move(delivered), std::move(beforeDispatch)});
-        ensureStarted();
+        dispatch();
         return;
     }
     sendCall(method, params, std::move(delivered), std::move(beforeDispatch));
 }
 
+void ClaudeAdapter::dispatch() {
+    if (checking_ || queued_.isEmpty())
+        return;
+    if (!usesUserInstall()) {
+        install_ = {};
+        ensureStarted();
+        if (ready_)
+            sendQueued();
+        return;
+    }
+    checking_ = true;
+    pairs_.check(findNode(QCoreApplication::applicationDirPath()),
+                 [this, generation = generation_](const claude::Snapshot& snapshot) {
+                     if (generation != generation_)
+                         return; // stop() failed what was waiting.
+                     checking_ = false;
+                     dispatchChecked(snapshot);
+                 });
+}
+
+void ClaudeAdapter::dispatchChecked(const claude::Snapshot& snapshot) {
+    const bool running = process_->state() != QProcess::NotRunning;
+    const bool intact =
+        running && install_.isValid() && snapshot.folders.at(install_.folder) == install_;
+    const auto turn = std::find_if(queued_.cbegin(), queued_.cend(), [](const QueuedCall& call) {
+        return call.method == QStringLiteral("turn/start");
+    });
+    const bool turnWaits = turn != queued_.cend();
+    const QString startingSession =
+        turnWaits ? turn->params.value(QStringLiteral("sessionId")).toString() : QString();
+    QString refusal;
+    if (!snapshot.canRun()) {
+        // A running sidecar still answers what is about its turns, such as an interrupt.
+        refusal = snapshot.problem();
+    } else if (running && turnWaits && (!intact || install_ != snapshot.folders.selected())) {
+        // Another install is the one to run, or the folder it started from is gone or changed.
+        if (pending_.isEmpty() && (!reloadAllowed_ || reloadAllowed_(startingSession))) {
+            const QList<QueuedCall> waiting = std::exchange(queued_, {});
+            stop();
+            emit reloaded(QStringLiteral("sidecar_updated"), startingSession);
+            queued_ = waiting + queued_;
+        } else if (!intact) {
+            // Only a new process may run a turn then.
+            refusal = QStringLiteral("Claude was installed again while it was running. Send again "
+                                     "once the other Claude turns have ended.");
+        }
+    }
+    if (!refusal.isEmpty()) {
+        const bool alive = process_->state() != QProcess::NotRunning;
+        QList<QueuedCall> refused;
+        for (qsizetype index = queued_.size() - 1; index >= 0; --index)
+            if (!alive || queued_.at(index).method == QStringLiteral("turn/start"))
+                refused.prepend(queued_.takeAt(index));
+        const quint64 generation = generation_;
+        const QJsonObject refusedResult =
+            snapshot.canRun() ? QJsonObject{} : QJsonObject{{refusedInstall, true}};
+        for (const QueuedCall& call : refused)
+            call.callback(refusedResult, refusal);
+        if (generation != generation_)
+            return;
+    }
+    // A callback above may have asked again, which started another look.
+    if (checking_ || queued_.isEmpty())
+        return;
+    if (process_->state() == QProcess::NotRunning && snapshot.canRun()) {
+        install_ = snapshot.folders.selected();
+        ensureStarted();
+    } else if (ready_) {
+        sendQueued();
+    }
+}
+
+void ClaudeAdapter::sendQueued() {
+    const QList<QueuedCall> calls = std::exchange(queued_, {});
+    for (const QueuedCall& call : calls)
+        sendCall(call.method, call.params, call.callback, call.beforeDispatch);
+}
+
 void ClaudeAdapter::configurationCatalog(Callback callback) {
     call(QStringLiteral("model/list"), {},
-         [callback = std::move(callback)](const QJsonObject& result, const QString&) {
+         [callback = std::move(callback)](const QJsonObject& result, const QString& error) {
              QJsonArray catalog;
              for (const QJsonValue& value : result.value(QStringLiteral("data")).toArray()) {
                  const QJsonObject source = value.toObject();
@@ -289,7 +418,7 @@ void ClaudeAdapter::configurationCatalog(Callback callback) {
                      {QStringLiteral("default_effort"),
                       source.value(QStringLiteral("default_effort"))}});
              }
-             callback(QJsonObject{{QStringLiteral("catalog"), catalog}}, {});
+             callback(QJsonObject{{QStringLiteral("catalog"), catalog}}, error);
          });
 }
 
@@ -304,7 +433,19 @@ void ClaudeAdapter::respondError(const QJsonValue& requestId, const QString& cod
                                                       {QStringLiteral("message"), message}}}});
 }
 
+void ClaudeAdapter::stopStartingTurn(const QString& sessionId) {
+#if defined(Q_OS_WIN)
+    // Only where the CLI is held in a job: its commands would outlive a later Stop otherwise.
+    sendObject({{QStringLiteral("method"), QStringLiteral("turn/stop_starting")},
+                {QStringLiteral("params"), QJsonObject{{QStringLiteral("sessionId"), sessionId}}}});
+#else
+    Q_UNUSED(sessionId)
+#endif
+}
+
 void ClaudeAdapter::stop() {
+    ++generation_;
+    checking_ = false;
     stopping_ = true;
     restartTimer_->stop();
     failPending(QStringLiteral("The Claude sidecar was stopped."));
@@ -338,6 +479,16 @@ void ClaudeAdapter::ensureStarted() {
 }
 
 void ClaudeAdapter::configureProcess() {
+    // A user's install is named to the sidecar; its own imports do not reach outside its folder.
+    QProcessEnvironment environment = environment_;
+    if (install_.isValid()) {
+        environment.insert(QStringLiteral("FAIFOCODE_CLAUDE_PAIR"), install_.folder);
+        environment.insert(QStringLiteral("FAIFOCODE_CLAUDE_EXECUTABLE"), install_.program);
+        // FaifoCode tested this version; it changes only when the user installs another.
+        environment.insert(QStringLiteral("DISABLE_AUTOUPDATER"), QStringLiteral("1"));
+        environment.insert(QStringLiteral("DISABLE_UPDATES"), QStringLiteral("1"));
+    }
+    process_->setProcessEnvironment(environment);
     const QFileInfo info(executable_.path());
     launchedSidecar_ = info.absoluteFilePath();
     const QString suffix = info.suffix().toLower();
@@ -389,10 +540,8 @@ void ClaudeAdapter::initialize() {
             return;
         }
         setReady(true);
-        const QList<QueuedCall> calls = std::exchange(queued_, {});
-        for (const QueuedCall& call : calls) {
-            sendCall(call.method, call.params, call.callback, call.beforeDispatch);
-        }
+        if (!checking_)
+            sendQueued();
     });
 }
 
@@ -410,6 +559,10 @@ void ClaudeAdapter::sendCall(const QString& method, const QJsonObject& params, C
         providerParams.insert(QStringLiteral("authentication"), configuration);
     }
     if (method == QStringLiteral("turn/start")) {
+#if defined(Q_OS_WIN)
+        // Ending the CLI leaves its commands running here; the sidecar asks for a job per CLI.
+        providerParams.insert(QStringLiteral("cliProcessTree"), true);
+#endif
         const auto launch =
             browser_tools::browserLaunchFromUserSettings(QCoreApplication::applicationDirPath());
         // ADR 0030: the computer front is per conversation; the agent app enforces access.
@@ -539,9 +692,18 @@ void ClaudeAdapter::consumeLine(const QByteArray& line) {
                 emit authenticationObserved(payload.value(QStringLiteral("source")).toString());
             return;
         }
+        if (params.value(QStringLiteral("type")).toString() == QStringLiteral("provider.runtime"))
+            qWarning("Claude: %s", qUtf8Printable(params.value(QStringLiteral("payload"))
+                                                      .toObject()
+                                                      .value(QStringLiteral("message"))
+                                                      .toString()));
         emit canonicalEvent(params.value(QStringLiteral("sessionId")).toString(),
                             params.value(QStringLiteral("type")).toString(),
                             params.value(QStringLiteral("payload")).toObject());
+        return;
+    }
+    if (method.startsWith(QStringLiteral("cli/"))) {
+        consumeCliRequest(method, object);
         return;
     }
     if (!method.isEmpty() && object.contains(QStringLiteral("id"))) {
@@ -566,6 +728,27 @@ void ClaudeAdapter::consumeLine(const QByteArray& line) {
         callback({}, errorText(object.value(QStringLiteral("error")).toObject()));
     } else {
         callback(object.value(QStringLiteral("result")).toObject(), {});
+    }
+}
+
+void ClaudeAdapter::consumeCliRequest(const QString& method, const QJsonObject& message) {
+    const QJsonValue id = message.value(QStringLiteral("id"));
+    const qint64 pid =
+        message.value(QStringLiteral("params")).toObject().value(QStringLiteral("pid")).toInteger();
+    if (method == QStringLiteral("cli/attach")) {
+        const bool attached = cliJobs_->attach(pid, process_->processId());
+        if (!attached)
+            qWarning(
+                "Unable to place the Claude CLI in a job object; Stop falls back to taskkill.");
+        respond(id, {{QStringLiteral("attached"), attached}});
+    } else if (method == QStringLiteral("cli/terminate")) {
+        cliJobs_->terminate(pid, [this, id](const bool terminated) {
+            if (!terminated)
+                qWarning("Unable to confirm that a stopped Claude CLI's processes have ended.");
+            respond(id, {{QStringLiteral("terminated"), terminated}});
+        });
+    } else if (method == QStringLiteral("cli/release")) {
+        cliJobs_->release(pid);
     }
 }
 

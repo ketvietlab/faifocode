@@ -40,6 +40,8 @@ struct GitSnapshot final {
     int ahead{0};
     int behind{0};
     QVector<GitFileStatus> files;
+    // No Git program was found on this computer, so no folder here can be read as a repository.
+    bool gitMissing{false};
 
     [[nodiscard]] bool isRepository() const noexcept { return !repositoryRoot.isEmpty(); }
 };

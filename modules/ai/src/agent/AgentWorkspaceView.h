@@ -345,6 +345,16 @@ class AgentWorkspaceView final : public QWidget {
     Q_INVOKABLE void typeInTerminal(const QString& command) {
         emit typeInTerminalRequested(command);
     }
+    // The self-install card: the same typing, remembered so the card can wait for the install.
+    Q_INVOKABLE void typeInstallCommand(const QString& provider, const QString& command) {
+        emit installCommandTyped(provider, command);
+        emit typeInTerminalRequested(command);
+    }
+    Q_INVOKABLE void checkInstall(const QString& provider) { emit installCheckRequested(provider); }
+    Q_INVOKABLE void dismissInstall(const QString& provider) {
+        emit installDismissRequested(provider);
+    }
+    Q_INVOKABLE QVariantList installAgents() const;
     void setProviderRuntime(const QVariantMap& value) {
         providerRuntime_ = value;
         emit providerRuntimeChanged();
@@ -852,6 +862,9 @@ class AgentWorkspaceView final : public QWidget {
     // The newest Check again ended (ProviderRuntimeStatus::checked).
     void providerChecked(bool ok, const QString& error);
     void typeInTerminalRequested(const QString& command);
+    void installCommandTyped(const QString& provider, const QString& command);
+    void installCheckRequested(const QString& provider);
+    void installDismissRequested(const QString& provider);
     void productNavigationRequested(const QString& destination);
     void atlasRunningCountChanged();
     void addWorktreeRequested();

@@ -34,6 +34,8 @@ THRESHOLD = 7.0
 MAX_EXCEPTION_DAYS = 90
 LOCK_FILES = ("apps/browser/package-lock.json",
               "apps/daemon/providers/claude-sidecar/package-lock.json")
+# The SDK and Claude Code versions the app tells users to install. No package holds them.
+CLAUDE_PAIRS = "apps/daemon/src/providers/claude/claude-pairs.json"
 FETCH_FILES = ("core/cmake/BundledFonts.cmake", "core/cmake/Dependencies.cmake",
                "core/cmake/ThemeInput.cmake", "cmake/WebRtc.cmake", "cmake/Sparkle.cmake")
 SOURCES = ("osv", "nvd", "none", "own", "data")
@@ -88,6 +90,22 @@ def hidden(entry):
     return item(entry["name"], "", {"source": "none", "reason": entry["reason"]})
 
 
+def claude_items(repo):
+    pairs = read_json(repo / CLAUDE_PAIRS).get("pairs")
+    if not pairs:
+        raise ScanError(f"{CLAUDE_PAIRS} lists no pairs")
+    items = []
+    for pair in pairs:
+        # On Linux FaifoCode takes the package of the system's C library.
+        platforms = [name + libc for name in pair["platforms"]
+                     for libc in (("", "-musl") if name.startswith("linux-") else ("",))]
+        packages = [("claude-agent-sdk", pair["sdk"]), ("claude-code", pair["claude_code"])]
+        packages += [(f"claude-agent-sdk-{name}", pair["sdk"]) for name in platforms]
+        items += [item(f"@anthropic-ai/{name}", version, {**NPM, "package": f"@anthropic-ai/{name}"})
+                  for name, version in packages]
+    return items
+
+
 def source_items(repo, manifest):
     check_pins(repo, manifest)
     items = []
@@ -97,6 +115,7 @@ def source_items(repo, manifest):
     names = ", ".join(library["name"] for library in manifest["libraries"])
     items.append(item("Libraries of the build machine", "", {
         "source": "none", "reason": "Their versions are known only in a package; scan its SBOM. " + names}))
+    items += claude_items(repo)
     return items + [hidden(entry) for entry in manifest.get("untracked", [])]
 
 

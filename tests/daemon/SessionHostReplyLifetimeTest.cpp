@@ -38,6 +38,7 @@ class HeldAdapter final : public ProviderAdapter {
         replies.append({QStringLiteral("catalog"), std::move(callback)});
     }
     void respond(const QJsonValue&, const QJsonObject&) override {}
+    void stopStartingTurn(const QString&) override { ++startsGivenUp; }
     void respondError(const QJsonValue&, const QString&, const QString&) override {}
     void stop() override {}
 
@@ -64,6 +65,7 @@ class HeldAdapter final : public ProviderAdapter {
     }
 
     QList<QPair<QString, Callback>> replies;
+    int startsGivenUp = 0;
     QList<std::function<void(const compat::Runtime&)>> runtimes;
 
   private:
@@ -385,6 +387,7 @@ class SessionHostReplyLifetimeTest final : public QObject {
         QTRY_VERIFY_WITH_TIMEOUT(held.holds("turn/start"), waitMs);
         QVERIFY(send("session.interrupt", {}));
         QVERIFY(!held.holds("turn/interrupt"));
+        QCOMPARE(held.startsGivenUp, 1);
         accept("turn-1");
         QCOMPARE(end("turn-1"), QStringLiteral("user"));
 

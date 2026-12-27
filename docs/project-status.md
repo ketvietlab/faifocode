@@ -488,6 +488,17 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
   offers it. Closing its tab ends it. Shell
   integration is loaded there for bash, zsh and fish. "Type in Terminal" in
   Settings stays off, because its commands set up This Mac.
+  The Mac app's machine window has been accepted against a real Linux host over
+  SSH with a fake provider and temporary repositories: files and editing, auto
+  refresh, Git diff, stage and commit, Discard, images and links, Search and
+  Quick Open, new worktree conversations, Teams, Schedules, Pull requests,
+  attachments, a command sent from Terminal to a conversation, and recovery from a
+  dropped tunnel, a paused or restarted daemon. Not covered: the Mac sleeping, real
+  provider turns and control of the Linux machine from an iPhone. A shell started
+  with fish 4 reports its directory without a host name, so an attached command
+  says where it ran; a fish started inside the shell loads no integration and may
+  still say "Directory: not reported". A Linux machine needs a daemon with the
+  updated script.
 
 - The unreviewed Pro overlays layer uses kit Quick search and conversation menus.
   Compact conversation window preserves the mounted session/draft and restores
@@ -536,7 +547,7 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
   `workspace` and `workspace/storage-warning` at zoom 1 and 1.25 (#158).
 - Attention ([2026-12-22](decisions/2026-12-22-desktop-attention.md)): one page of the
   conversations that wait for the user, in Needs reply, Needs review and Unread results, from the
-  sidebar's Attention row, a repository's badge or View > Attention. It filters by group,
+  sidebar's Attention bell, a repository's menu or View > Attention. It filters by group,
   repository and machine, keeps the last verified entries of an offline machine and opens the
   question, decision, pull request, job log or result where it is handled. It covers This Mac,
   machines with a window and the machine picked in a sidebar; pull requests and teams are This
@@ -871,6 +882,14 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
   Activity file actions do not fall back to a raw path without a source event.
   MIME and bounded content checks keep binary data out of transcript-opened editors.
 
+- Claude from a user's install: without a Claude Code in the package, FaifoEngine looks for
+  the tested SDK and Claude Code pair under `~/.faifocode/claude/`, reports its state and the
+  commands in `provider.runtime_status`, and runs a turn only when the files match. It never
+  installs or changes them.
+- Packages without Claude: they carry the sidecar's own files only, and every packaging step
+  stops on a tree that holds the SDK or CLI. `FAIFOCODE_BUNDLE_CLAUDE=ON` bundles them into a
+  development build.
+
 - Claude BYOK on macOS: Settings → Providers saves a host-scoped key in Keychain,
   checks Anthropic catalog access, selects inherited/API authentication, and sets
   an optional estimated query budget. Local-only IPC never journals keys; paired
@@ -1195,8 +1214,8 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
 
 - Linux machine follow-ups to #419: the hosted service entitlement issued by
   the private auth service (Desktop fails closed until a session names it, D-4), and
-  installing or updating the daemon on a remote host over SSH (today Connections
-  shows such a host as "Daemon not installed"; see `linux-headless-daemon.md`).
+  configuring the pinned release public key that enables installing or updating the
+  daemon over SSH in production builds (ADR 0124; see `linux-headless-daemon.md`).
 - Deployment and production operation of the versioned cloud Control API.
 - Entitlements and organization-aware session policy beyond personal workspaces.
 - KétRouter client integration and cloud services.
@@ -1254,8 +1273,10 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
   Not checked: the Windows 11 frame (the machine runs Windows 10), changing the display scale
   while running and several monitors (not possible in the Remote Desktop session), and an Agent
   Workspace turn with a provider (checked later, below).
-  Known display fault left open: the signed-out Connections illustration still shows the former
-  product name. An opened Atlas keeps KetAtlas's own theme on every platform.
+  An opened Atlas keeps KetAtlas's own theme on every platform.
+  On Windows and Linux, Help > Report a Problem or Inappropriate AI Content opens the support page
+  in the browser and sends nothing with it. When Git is not found, Source Control says so and how
+  to install it, in both editions, instead of reporting no repository.
   Off macOS the app repaints its machine name and quick search keys.
   Since that check the Pro main window draws one 44-point band in place of the native title bar
   and menu row, with the menus behind ☰, Alt and F10 ([architecture](architecture.md)). View >
@@ -1281,10 +1302,16 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
   Stop turn was tried once during a 120-second command, about 15 seconds after the command card
   appeared. The turn ended as interrupted about seven seconds after the click, the composer took
   text again, and the stopped turn was still shown after closing and reopening the app; Attention,
-  empty before the close, then listed it under Unread results as Finished.
-  Known fault: Stop does not end the running command. Claude Code exited, but the PowerShell process
-  running the command stayed, ran for its full 120 seconds and exited about 99 seconds after the app
-  showed the turn stopped. The cause is not proved.
+  empty before the close, then listed it under Unread results as Finished. The PowerShell command
+  stayed alive: it ran for its full 120 seconds and exited about 99 seconds after the app showed
+  the turn stopped.
+  Both faults have since been changed, and the change is checked with a stand-in CLI only, not with
+  real Claude Code. The command survived because Stop ended one process and Windows does not end
+  its children with it; a shell that had already exited also cut the command off from that tree.
+  The engine now keeps the Claude CLI and what it starts in a job object and ends the job before
+  the turn reports stopped (see [daemon architecture](daemon-architecture.md)). A stopped Claude
+  turn is now stored as interrupted rather than ready, so a client opened later shows it as
+  Stopped instead of an unread finished result (all platforms).
   Not tried with a live provider: closing and reopening the app in the middle of a turn, Check again
   after a sign-in failure, the in-app terminal, the editor's code font, the MSIX package, a signed-in
   Faifo account and providers other than Claude.

@@ -212,7 +212,8 @@ faifo::Dialog* TeamTurnBudgetForm::present(QWidget* anchor, TeamDirectory* teams
     auto* dialog = new faifo::Dialog(
         tr("Automatic turns for %1").arg(team.value(QStringLiteral("name")).toString()), anchor);
     dialog->setObjectName(QStringLiteral("teamTurnBudgetDialog"));
-    dialog->setAttribute(Qt::WA_DeleteOnClose);
+    // The kit's dialog hides when it finishes; kept, it holds the window's buffers.
+    QObject::connect(dialog, &faifo::Dialog::finished, dialog, &QObject::deleteLater);
     auto* form = new TeamTurnBudgetForm(teams, team);
     dialog->setBody(form);
     dialog->setCardWidth(480);
