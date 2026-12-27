@@ -243,6 +243,10 @@ class AgentBroker final : public QObject {
                             bool urgent = false);
     // ADR 0067: a reviewer was assigned; the next finished turn is compared with this moment.
     void noteReviewerAssigned(const QString& sessionId);
+    // The tree the next review is compared with; empty until its snapshot has finished.
+    [[nodiscard]] QString reviewBaselineForTest(const QString& sessionId) const {
+        return reviewSnapshots_.value(sessionId);
+    }
     // ADR 0067: the reviewer's last "Verdict:" line says "no findings".
     [[nodiscard]] static bool verdictHasNoFindings(const QString& text);
     // ADR 0067, faifocode#295: Claude, or Codex, Cursor or Antigravity with Full access

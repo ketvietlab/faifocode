@@ -1,5 +1,6 @@
 #include "snapshot/WorktreeSnapshot.h"
 
+#include "GitIndexCopy.h"
 #include "snapshot/RepositoryLayout.h"
 #include "snapshot/UserGitRules.h"
 
@@ -120,14 +121,16 @@ std::optional<Error> prepareStore(const SealedGit& git, const QString& storePath
 }
 
 // A copy of the worktree's index (and any split-index shared files), so the stat cache makes
-// `git add` cheap while the user's own index is never opened for writing.
+// `git add` cheap while the user's own index is never opened for writing. Git takes the time it
+// compares file times with from the index alone, so the shared files need no time of their own.
 std::optional<Error> copyIndex(const RepositoryLayout& layout, const QString& storePath,
                                const QString& target) {
     if (!QFileInfo::exists(layout.indexFile))
         return std::nullopt;
-    if (!QFile::copy(layout.indexFile, target))
-        return Error{ErrorCode::Io, QStringLiteral("cannot copy %1").arg(layout.indexFile)};
-    QFile::setPermissions(target, QFile::ReadOwner | QFile::WriteOwner);
+    if (!faifocode::git::copyGitIndex(layout.indexFile, target))
+        return Error{
+            ErrorCode::Io,
+            QStringLiteral("cannot copy %1 and keep its modification time").arg(layout.indexFile)};
     const QDir gitDir(layout.gitDir);
     for (const QString& shared : gitDir.entryList({QStringLiteral("sharedindex.*")}, QDir::Files)) {
         const QString destination = QDir(storePath).filePath(shared);

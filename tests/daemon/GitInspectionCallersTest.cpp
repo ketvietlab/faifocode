@@ -6,6 +6,7 @@
 #include "LinkedWorktreeRemoval.h"
 #include "PlantedGit.h"
 #include "TestPaths.h"
+#include "agents/AgentBroker.h"
 #include "agents/ReviewIntegrity.h"
 #include "cloud/WorktreeBranches.h"
 #include "runtime/ManagedTaskWorktree.h"
@@ -251,6 +252,78 @@ class GitInspectionCallersTest final : public QObject {
         QCOMPARE(*shown, QString());
     }
 
+    void aReviewSeesAChangeMadeAsTheIndexWasWritten_data() {
+        QTest::addColumn<bool>("indexRemoved");
+        QTest::newRow("index copied") << false;
+        QTest::newRow("no index yet") << true;
+    }
+    // A same-size edit that leaves the file's mtime as the index recorded it, in the moment the
+    // index was written: only the index file's own time tells Git to read the file again.
+    void aReviewSeesAChangeMadeAsTheIndexWasWritten() {
+        QFETCH(bool, indexRemoved);
+        const QDateTime moment = QDateTime::fromSecsSinceEpoch(1700000000);
+        const auto setMoment = [&moment](const QString& path) {
+            QFile file(path);
+            return file.open(QIODevice::ReadWrite) &&
+                   file.setFileTime(moment, QFileDevice::FileModificationTime);
+        };
+        PlantedGit planted;
+        const QString root = planted.path("harbor");
+        QVERIFY(PlantedGit::createRepository(root));
+        // Without this, the change time (which no test can set) would also show the edit.
+        QVERIFY(PlantedGit::git(root, {"config", "core.checkStat", "minimal"}));
+        const QString racy = root + "/racy.txt";
+        QVERIFY(PlantedGit::write(racy, "one\n"));
+        QVERIFY(setMoment(racy));
+        QVERIFY(PlantedGit::git(root, {"add", "racy.txt"}));
+        QVERIFY(PlantedGit::git(root, {"commit", "-q", "-m", "racy"}));
+        const QString index = root + "/.git/index";
+
+        Fixture fixture;
+        QVERIFY(fixture.open());
+        const QString working = fixture.start("claude", "working", {}, root);
+        const QString reviewer = fixture.start("claude", "reviewer", {}, root);
+        QTRY_COMPARE_WITH_TIMEOUT(fixture.count(working, "turn.completed"), 1, 5000);
+        QTRY_COMPARE_WITH_TIMEOUT(fixture.count(reviewer, "turn.completed"), 1, 5000);
+        QVERIFY(setMoment(index));
+        const QJsonObject set = fixture.host->handleCommand(
+            request("session.reviewer.set", {{"reviewer_session_id", reviewer}}, working, 1),
+            "desktop-test");
+        QVERIFY2(set.value("ok").toBool(), qPrintable(text(set)));
+        const auto* broker = fixture.host->findChild<AgentBroker*>();
+        QVERIFY(broker);
+        QTRY_VERIFY_WITH_TIMEOUT(!broker->reviewBaselineForTest(working).isEmpty(), 20000);
+
+        QVERIFY(PlantedGit::write(racy, "two\n"));
+        QVERIFY(setMoment(racy));
+        if (indexRemoved)
+            QVERIFY(QFile::remove(index));
+        else
+            QVERIFY(setMoment(index));
+        const auto indexBytes = [&index] {
+            QFile file(index);
+            return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray();
+        };
+        const QByteArray before = indexBytes();
+
+        QVERIFY(!fixture.start("claude", "Edit it", working, root).isEmpty());
+        QTRY_COMPARE_WITH_TIMEOUT(fixture.count(reviewer, "turn.completed"), 2, 10000);
+        const QString body = fixture.payloads(reviewer, "user.message")
+                                 .last()
+                                 .value("agent_messages")
+                                 .toArray()
+                                 .first()
+                                 .toObject()
+                                 .value("body")
+                                 .toString();
+        QVERIFY2(body.contains("Changed files: racy.txt\n"), qPrintable(body));
+        QVERIFY2(body.contains("+two"), qPrintable(body));
+        QCOMPARE(indexBytes(), before);
+        QCOMPARE(QFile::exists(index), !indexRemoved);
+        if (!indexRemoved)
+            QCOMPARE(QFileInfo(index).lastModified(), moment);
+    }
+
     void aReviewerSeesOnlyWhatChangedInAFilteredWorktree() {
         PlantedGit planted;
         const QString root = planted.path("harbor");
@@ -268,7 +341,9 @@ class GitInspectionCallersTest final : public QObject {
             request("session.reviewer.set", {{"reviewer_session_id", reviewer}}, working, 1),
             "desktop-test");
         QVERIFY2(set.value("ok").toBool(), qPrintable(text(set)));
-        QTest::qWait(500); // The baseline snapshot after assignment.
+        const auto* broker = fixture.host->findChild<AgentBroker*>();
+        QVERIFY(broker);
+        QTRY_VERIFY_WITH_TIMEOUT(!broker->reviewBaselineForTest(working).isEmpty(), 20000);
         QVERIFY(PlantedGit::write(worktree + "/edited.txt", "two\n"));
         QVERIFY(PlantedGit::write(worktree + "/added.txt", "fresh\n"));
         QVERIFY(PlantedGit::touch(worktree, 3));

@@ -1,4 +1,5 @@
 #include "ToolLocations.h"
+#include "GitIndexCopy.h"
 #include "ProcessEnvironment.h"
 
 #include <QDir>
@@ -10,6 +11,7 @@
 #include <QStandardPaths>
 #include <QTemporaryDir>
 #include <QTest>
+#include <QTimeZone>
 
 namespace tools = faifocode::tool_locations;
 
@@ -295,6 +297,47 @@ class ToolLocationsTest final : public QObject {
         qunsetenv(name.toLatin1());
         QVERIFY(!tools::processEnvironment().contains(name));
         QCOMPARE(tools::processEnvironment(), QProcessEnvironment::systemEnvironment());
+    }
+
+    void aCopiedGitIndexIsNeverNewerThanItsSource() {
+        QTemporaryDir directory;
+        const QString source = directory.filePath("index");
+        const QString target = directory.filePath("copy");
+        const QDateTime written = QDateTime::fromMSecsSinceEpoch(1700000000123, QTimeZone::UTC);
+        QFile file(source);
+        QVERIFY(file.open(QIODevice::WriteOnly) && file.write("DIRC") == 4 && file.flush());
+        QVERIFY(file.setFileTime(written, QFileDevice::FileModificationTime));
+        file.close();
+
+        QVERIFY(faifocode::git::copyGitIndex(source, target));
+        QVERIFY(QFileInfo(target).lastModified(QTimeZone::UTC) <= written);
+        QCOMPARE(QFileInfo(source).lastModified(QTimeZone::UTC), written);
+    }
+
+    // A copy that would look newer than the index hides changes from Git, so none is left.
+    void aGitIndexCopyThatCannotKeepItsTimeFails_data() {
+        QTest::addColumn<bool>("claimsSuccess");
+        QTest::newRow("refused") << false;
+        QTest::newRow("ignored by the file system") << true;
+    }
+    void aGitIndexCopyThatCannotKeepItsTimeFails() {
+        QFETCH(bool, claimsSuccess);
+        QTemporaryDir directory;
+        const QString source = directory.filePath("index");
+        const QString target = directory.filePath("copy");
+        QFile file(source);
+        QVERIFY(file.open(QIODevice::WriteOnly) && file.write("DIRC") == 4 && file.flush());
+        QVERIFY(file.setFileTime(QDateTime::fromMSecsSinceEpoch(1700000000000, QTimeZone::UTC),
+                                 QFileDevice::FileModificationTime));
+        file.close();
+
+        QVERIFY(!faifocode::git::copyGitIndex(
+            source, target, [claimsSuccess](QFile& copy, const QDateTime&) {
+                return copy.setFileTime(QDateTime::currentDateTimeUtc(),
+                                        QFileDevice::FileModificationTime) &&
+                       claimsSuccess;
+            }));
+        QVERIFY(!QFile::exists(target));
     }
 };
 
