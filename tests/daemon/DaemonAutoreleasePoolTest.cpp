@@ -132,15 +132,15 @@ class DaemonAutoreleasePoolTest final : public QObject {
                 qunsetenv(name.constData());
         });
 
-        // The count covers the whole process, where blocks of 128 KB to 8 MB come and go on their
-        // own, in either direction. A leak grows every window, so the median of several windows
-        // keeps it and leaves a passing block out.
+        // The count covers the whole process, where blocks of 128 KB to 16 MB come and go on their
+        // own, in either direction. A leak grows every window by megabytes, so take the third
+        // smallest of nine: passing blocks can inflate six windows or free memory in two.
         const auto growthOf = [](const std::function<void()>& work) {
             QList<qint64> grown;
             QThreadPool pool;
             pool.start([&work, &grown] {
                 work(); // What the first call keeps for good is not growth.
-                for (int window = 0; window < 5; ++window) {
+                for (int window = 0; window < 9; ++window) {
                     const qint64 before = allocatedBytes();
                     for (int round = 0; round < 20; ++round)
                         work();
@@ -149,7 +149,7 @@ class DaemonAutoreleasePoolTest final : public QObject {
             });
             pool.waitForDone();
             std::sort(grown.begin(), grown.end());
-            return grown.at(grown.size() / 2);
+            return grown.at(2);
         };
         const qint64 oneCopy = 200'000;
         QCOMPARE_LT(growthOf([] { (void)ReadOnlyWorkspaceFiles::hardenedGitEnvironment(); }),
