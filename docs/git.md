@@ -251,9 +251,11 @@ overlap, in one window or in two, take all four. Further commands wait for a tur
   seconds and never into the last 16 seconds of that time, which its own budget
   and the answer need. After that, or when the queue is full, the answer is
   `git_busy`. The desktop does not send a command whose time is already up.
-- **Time spent unread.** The daemon stops reading a window's requests while about 1 MiB
-  of answers waits for that window. The client's time runs from when a command reached
-  the machine, not from when it was read, for every `git.*` operation and also without
+- **Time spent unread.** The daemon leaves a window's requests aside while about 1 MiB
+  of answers waits for that window, sent or kept back (Large answers). Meanwhile it
+  answers only open terminals, such as their Ctrl-C ("A client that reads slowly" in
+  docs/daemon-architecture.md). The client's time runs from when a command reached
+  the machine, not from when its turn came, for every `git.*` operation and also without
   `timeout_ms`. While requests lie unread, the daemon checks the connection every half
   second. A command counts from the last check that found nothing on its way, so a busy
   daemon does not make it younger. When about 1 MiB of requests lies unread, more can
@@ -302,11 +304,24 @@ overlap, in one window or in two, take all four. Further commands wait for a tur
   renaming and deleting files (`fs.*`) follow the same rule
   (`docs/decisions/2026-12-26-file-change-sent-clock.md`).
 
-- **Large answers.** Several diffs can be ready before a window on a slow link has read
-  the first. The daemon keeps a finished answer back until the window has read enough,
-  as it does for Atlas (`docs/decisions/2026-12-22-linux-machine-atlas.md`), instead of
-  taking it for a client that stopped reading. At most 32 answers, Git and Atlas
-  together, are kept for one connection; one more closes it.
+- **Large answers.** Several diffs can be ready before a window on a slow link has
+  read the first. The daemon keeps a finished answer back until at most 192 KiB sent
+  earlier is unread, as it does for search pages and for Atlas
+  (`docs/decisions/2026-12-22-linux-machine-atlas.md`), instead of taking it for a
+  client that stopped reading. Beside a diff of the largest size, 512 KiB, there is
+  still room for the largest event. While answers wait,
+  terminals may add up to 64 KiB before each of them. Smaller answers and files are
+  sent at once; when more than a frame of them has passed, one that waits is sent
+  among them. At most 32 answers, of Git, search and Atlas together, are kept for one
+  connection; one more closes it.
+- **One diff after another.** Going down the list of changes asks for a diff of each file.
+  A machine window has at most two of them on their way. Of the others it asks only for
+  the newest, once one of the two has been answered or has failed.
+- **A diff and a lost connection.** A diff that had not arrived when the connection was
+  lost is asked for once more after the machine is back and its status has been read. The
+  status bar says so meanwhile. The window forgets it when the user has moved to another
+  tab, screen, conversation or checkout, and reports an error when the connection is lost
+  a second time or the repository cannot be read.
 
 When the status after a change made in Source Control cannot be read, on this
 computer or on a machine, Source Control tries again after 1, 2 and 4 seconds. No

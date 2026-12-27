@@ -50,6 +50,7 @@ class GitParserTest final : public QObject {
     void parsesPorcelainV2Status();
     void machineRunnerKeepsTheSamePathLocalRepositoryUntouched();
     void machineRefreshesDoNotOverlap();
+    void machineDiffsSkipWhatNobodyWaitsFor();
     void machineDiscardKeepsTheSamePathLocalFile();
     void machineDiscoveryCanRetryAfterBusy_data();
     void machineDiscoveryCanRetryAfterBusy();
@@ -786,6 +787,68 @@ void GitParserTest::machineRefreshesDoNotOverlap() {
     QVERIFY(service.snapshot().branch != QString("stale"));
     statuses.takeFirst()(0, nulSeparated({"# branch.head third"}), {}, true);
     QCOMPARE(service.snapshot().branch, QString("third"));
+}
+
+// Going down a list of files asks for a diff of each. A machine sends every one in full, so only
+// two are on their way at a time and only the newest of the others is asked for.
+void GitParserTest::machineDiffsSkipWhatNobodyWaitsFor() {
+    const QString root = QStringLiteral("/srv/repo");
+    const QByteArray rootLine = root.toUtf8() + '\n';
+    faifocode::GitService service;
+    QStringList asked;
+    QList<faifocode::GitService::CommandCallback> diffs;
+    service.setRunner([&](const QStringList& args, const QString&,
+                          faifocode::GitService::CommandCallback done) {
+        if (args.first() == "rev-parse") {
+            done(0, args.size() == 2 ? rootLine : rootLine + root.toUtf8() + "/.git\n", {}, true);
+        } else if (args.at(4) == "diff") {
+            asked.append(args.last().section(u'/', -1).remove(":(literal)"));
+            diffs.append(std::move(done));
+        } else {
+            done(0, args.at(4) == "status" ? nulSeparated({"# branch.head main"}) : QByteArray{},
+                 {}, true);
+        }
+    });
+    service.setWorkspacePath(root);
+    QStringList shown;
+    connect(&service, &faifocode::GitService::diffReady, this,
+            [&shown](const QString& path, faifocode::GitDiffMode, const QString& diff,
+                     const QString& error) {
+                shown.append(path.section(u'/', -1) + ": " + (error.isEmpty() ? diff : error));
+            });
+    const auto ask = [&service, &root](const int from, const int to) {
+        for (int file = from; file <= to; ++file)
+            service.requestDiff(root + QStringLiteral("/%1.txt").arg(file));
+    };
+
+    ask(1, 10);
+    QCOMPARE(asked, (QStringList{"1.txt", "2.txt"}));
+    diffs.takeLast()(0, "second", {}, true);
+    QCOMPARE(asked, (QStringList{"1.txt", "2.txt", "10.txt"}));
+    QVERIFY(shown.isEmpty());
+    diffs.takeLast()(0, "tenth", {}, true);
+    QCOMPARE(shown, QStringList{"10.txt: tenth"});
+
+    // One that fails or times out makes room as well, and the newest still ends in its error.
+    ask(11, 13);
+    QCOMPARE(asked.mid(3), QStringList{"11.txt"});
+    diffs.takeFirst()(-1, {}, "no answer in time", false);
+    QCOMPARE(asked.mid(3), (QStringList{"11.txt", "13.txt"}));
+    diffs.takeLast()(-1, {}, "connection lost", false);
+    QCOMPARE(shown.mid(1), QStringList{"13.txt: connection lost"});
+
+    // Another folder: what waited is not asked for there.
+    ask(14, 16);
+    QCOMPARE(asked.mid(5), QStringList{"14.txt"});
+    service.setWorkspacePath(root);
+    while (!diffs.isEmpty())
+        diffs.takeFirst()(0, "late", {}, true);
+    QCOMPARE(asked.mid(5), QStringList{"14.txt"});
+    QCOMPARE(shown.size(), 2);
+    ask(17, 17);
+    QCOMPARE(diffs.size(), 1);
+    diffs.takeFirst()(0, "seventeenth", {}, true);
+    QCOMPARE(shown.last(), QString("17.txt: seventeenth"));
 }
 
 // Discard Changes on a machine names the file and the revision that was shown; the local file at

@@ -14,6 +14,7 @@
 #include <QPointer>
 #include <QTest>
 
+#include <functional>
 #include <memory>
 #include <utility>
 
@@ -66,6 +67,8 @@ class FakeDaemon final : public QObject {
             }
             requests.append(type);
             payloads.append(request.value("payload").toObject());
+            if (takes && takes(socket, request))
+                continue;
             if (type == "workspace.list")
                 answer(socket, request,
                        {{"ok", true},
@@ -116,6 +119,8 @@ class FakeDaemon final : public QObject {
     QStringList unknownOperations;
     // The answer to an operation; without one it is a bare success.
     QHash<QString, QJsonObject> answers;
+    // Sees every request first; true when it answers that request itself, now or later.
+    std::function<bool(QLocalSocket* socket, const QJsonObject& request)> takes;
     // An operation that is recorded and answered only by release().
     QString heldOperation;
     QList<std::pair<QPointer<QLocalSocket>, QJsonObject>> held;

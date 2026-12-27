@@ -515,6 +515,14 @@ target_link_libraries(faifocode_machine_activation_tests PRIVATE
 set_property(TEST faifocode_machine_activation_tests APPEND PROPERTY
     ENVIRONMENT "MallocScribble=1" "MALLOC_PERTURB_=165")
 
+# docs/git.md: a diff a machine's window waits for while its connection is lost.
+faifocode_add_gui_test(faifocode_machine_diff_tests MachineDiffTest.cpp)
+target_include_directories(faifocode_machine_diff_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+target_link_libraries(faifocode_machine_diff_tests PRIVATE
+    Qt6::Test
+    faifocode_desktop_shell
+)
+
 # ADR 0144: another machine's images and links, with a different file at the same path here.
 faifocode_add_gui_test(faifocode_machine_images_tests MachineImagesTest.cpp)
 target_link_libraries(faifocode_machine_images_tests PRIVATE
