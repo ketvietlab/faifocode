@@ -17,8 +17,8 @@ import { readlinkSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
-import { chromium } from "playwright-core";
 import { BrowserApiError } from "./errors.mjs";
+import { loadPart } from "./load-part.mjs";
 
 const PREFIX = "faifocode-browser-run-";
 const OWNER = "owner.json";
@@ -251,6 +251,8 @@ async function openBlankPage(browser) {
  */
 export async function launchBrowser({ executablePath, ...others } = {}, { root = TEMP } = {}) {
   if (Object.keys(others).length) throw new TypeError(`launchBrowser does not take ${Object.keys(others).join(", ")}`);
+  // Before a launch points TMPDIR at its own folder, which goes away with the browser.
+  const { chromium } = await loadPart("Playwright", () => import("playwright-core"));
   const run = await fs.mkdtemp(path.join(root, PREFIX));
   const owner = { version: 1, pid: process.pid, pidNamespace };
   const finish = async () => {
