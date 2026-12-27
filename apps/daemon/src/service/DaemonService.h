@@ -25,6 +25,7 @@ class CloudControlClient;
 class LocalIpcServer;
 class StoreUpdateIdle;
 class LocalJournal;
+class JournalCheckpoint;
 class ClaudeCredentials;
 class SessionHost;
 namespace runner::remote {
@@ -57,6 +58,22 @@ class DaemonService final : public QObject {
     [[nodiscard]] QString errorString() const;
     [[nodiscard]] static DaemonConfiguration defaultConfiguration();
 
+    // Replaced task snapshots go in small passes that also run during turns: close together
+    // while a sweep is under way, far apart once it has ended. Copying what a pass wrote back
+    // into the file is left to checkpoint_, and no pass runs until that has ended. After a slow
+    // pass or a slow copy comes the longer rest: over 250 ms, copying would keep a disk busy for
+    // more than a twentieth of a sweep. Measurements are in ADR 2026-12-27.
+    static constexpr int taskSnapshotSweepMs = 5'000;
+    static constexpr int taskSnapshotRestMs = 60'000;
+    static constexpr qint64 taskSnapshotSlowPassMs = 50;
+    static constexpr qint64 taskSnapshotSlowCopyMs = 250;
+    [[nodiscard]] static constexpr int taskSnapshotDelayMs(bool more, qint64 elapsedMs) {
+        return more && elapsedMs <= taskSnapshotSlowPassMs ? taskSnapshotSweepMs
+                                                           : taskSnapshotRestMs;
+    }
+    // Null until the engine has started.
+    [[nodiscard]] JournalCheckpoint* checkpointForTest() const { return checkpoint_.get(); }
+
   private:
     // Free pages go back to the disk in batches while no turn runs (#128).
     static constexpr int reclaimIntervalMs = 60'000;
@@ -65,11 +82,14 @@ class DaemonService final : public QObject {
     [[nodiscard]] QByteArray loadOrCreateToken();
     void compactJournal();
     void reclaimJournalSpace();
+    void pruneTaskSnapshots();
 
     DaemonConfiguration configuration_;
     QString error_;
     std::unique_ptr<QLockFile> journalLock_;
     std::unique_ptr<LocalJournal> journal_;
+    // After journal_, whose log it copies back; destroyed before it.
+    std::unique_ptr<JournalCheckpoint> checkpoint_;
     std::unique_ptr<CodexAdapter> adapter_;
     std::unique_ptr<ClaudeCredentials> claudeCredentials_;
     std::unique_ptr<ClaudeAdapter> claude_;
@@ -89,6 +109,7 @@ class DaemonService final : public QObject {
     // Dev builds only; reads the adapters and host_, so destroyed before them.
     std::unique_ptr<agent_updates::AgentUpdater> agentUpdates_;
     QTimer* spaceTimer_{nullptr};
+    QTimer* taskSnapshotTimer_{nullptr};
 };
 
 } // namespace faifocode::daemon

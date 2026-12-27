@@ -782,6 +782,13 @@ if(WIN32) # Passes in about 6 minutes there (SQLite commits are slow on NTFS).
     set_tests_properties(faifocode_daemon_usage_retention_tests PROPERTIES TIMEOUT 900)
 endif()
 faifocode_add_daemon_test(faifocode_daemon_garbage_collection_tests JournalGarbageCollectionTest.cpp)
+faifocode_add_daemon_test(faifocode_daemon_task_snapshot_tests JournalTaskSnapshotTest.cpp)
+faifocode_add_daemon_test(faifocode_daemon_journal_checkpoint_tests JournalCheckpointTest.cpp)
+if(TARGET SQLite::SQLite3) # Its measurement tells the steps of a pass apart with it.
+    target_link_libraries(faifocode_daemon_journal_checkpoint_tests PRIVATE SQLite::SQLite3)
+    target_compile_definitions(faifocode_daemon_journal_checkpoint_tests PRIVATE
+        FAIFOCODE_TEST_SQLITE_TRACE)
+endif()
 faifocode_add_daemon_test(faifocode_daemon_metadata_retention_tests JournalMetadataRetentionTest.cpp)
 faifocode_add_daemon_test(faifocode_daemon_cloud_cache_retention_tests JournalCloudCacheRetentionTest.cpp)
 faifocode_add_daemon_test(faifocode_daemon_attachment_retention_tests StagedAttachmentRetentionTest.cpp)

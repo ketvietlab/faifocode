@@ -451,6 +451,35 @@ class LocalJournal final {
     // Also trim eligible completed command output to UTF-8 head/tail with an explicit marker.
     // Returns changed rows, or nullopt on error. The scan resumes in the next call.
     std::optional<qint64> pruneReplayDetails(const QDateTime& olderThan, int maximumRows = 128);
+    // Each tasks.changed replaces the one before it. Removes from the replay projection those a
+    // newer one replaced and every client acknowledged; the newest of a conversation always
+    // stays (ADR 2026-12-27). Returns nullopt on an error; a pass another writer held up
+    // removes nothing and is repeated by the next one.
+    struct TaskSnapshotPass final {
+        int rows{0};
+        qint64 bytes{0};
+        // The sweep over the conversations has not reached its end: call again soon.
+        bool more{false};
+    };
+    static constexpr int taskSnapshotPassRows = 32;
+    static constexpr qint64 taskSnapshotPassBytes = 1024 * 1024;
+    // No further row or conversation is taken up after this long; every pass does at least one.
+    static constexpr qint64 taskSnapshotPassMs = 10;
+    std::optional<TaskSnapshotPass>
+    pruneSupersededTaskSnapshots(int maximumRows = taskSnapshotPassRows,
+                                 qint64 maximumBytes = taskSnapshotPassBytes,
+                                 qint64 maximumMs = taskSnapshotPassMs);
+    // SQLite copies the log back into the file inside the commit that fills it. JournalCheckpoint
+    // turns that off on this connection for one copy of its own. Resuming twice is harmless.
+    bool suspendCheckpoints();
+    bool resumeCheckpoints();
+    // Every commit waits until the disk has it (synchronous=FULL). Between these two calls, both
+    // made outside a transaction, one does not: a power loss may undo it, and the journal stays
+    // consistent. Restoring reads the setting back. Where that fails it replaces the connection,
+    // and where that fails too it leaves the journal closed and returns false: nothing is written
+    // until the next of these calls has opened it with every commit waiting again.
+    bool relaxCommits();
+    bool restoreCommits();
     // Stores a bounded preview of an image the detail pass compacts and returns its media
     // reference, or an empty object to keep the caption only (#128). Unset means caption only.
     using ImagePreviewWriter =
@@ -771,7 +800,16 @@ class LocalJournal final {
     int remoteCommandsSincePrune_{0};
     // A reclaim whose checkpoint a reader held back: the file has not shrunk yet.
     bool reclaimCheckpointPending_{false};
+    std::optional<int> suspendedCheckpointPages_;
+    bool commitsRelaxed_{false};
     qint64 detailRetentionScanRow_{0};
+    // Where the current task snapshot sweep has come to; empty between sweeps.
+    struct TaskSnapshotPosition final {
+        QString finished; // the last conversation it is done with
+        QString current;  // one it stopped in, after this row
+        qint64 row{0};
+    };
+    TaskSnapshotPosition taskSnapshotPosition_;
     ImagePreviewWriter imagePreview_;
     bool sizePressureRecent_{false};
     bool sizePressureActive_{false};
