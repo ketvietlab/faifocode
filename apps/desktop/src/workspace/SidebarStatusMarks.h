@@ -67,4 +67,25 @@ class SidebarStatusMarks final : public QWidget {
     bool spinning_{false};
 };
 
+// A team's "5/8 done" at the end of its line, before the state mark. Hidden without tasks.
+class SidebarTaskCount final : public QWidget {
+  public:
+    explicit SidebarTaskCount(QWidget* parent);
+
+    // `compact` drops "done". `last` keeps the number off the sidebar's edge when no mark
+    // follows it. The tooltip and the accessible name always say it in full.
+    void setCount(int done, int total, bool compact, bool last);
+    [[nodiscard]] QString text() const { return text_; }
+
+  protected:
+    void paintEvent(QPaintEvent* event) override;
+
+  private:
+    void resizeToText();
+    [[nodiscard]] QFont textFont() const;
+
+    QString text_;
+    bool last_{false};
+};
+
 } // namespace faifocode

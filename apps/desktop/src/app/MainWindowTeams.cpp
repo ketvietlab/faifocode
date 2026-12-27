@@ -117,6 +117,15 @@ MainWindow::takeSidebarTeams(const QString& repository,
                     team_roles::maximumDevelopers,
             .addRefusal = team_roles::fullReason(team),
         };
+        // The list's form counts the tasks itself and may still carry an older page's array
+        // (TeamDirectory::store), so its total comes first.
+        const QJsonValue total = team.value(QStringLiteral("tasks_total"));
+        folder.tasksTotal =
+            total.isDouble()
+                ? total.toInt()
+                : static_cast<int>(team.value(QStringLiteral("tasks")).toArray().size());
+        folder.tasksDone =
+            std::min(team.value(QStringLiteral("tasks_done")).toInt(), folder.tasksTotal);
         if (teams_->isAvailable()) {
             const auto progress = TeamDirectory::planningProgress(team);
             if (progress.busy)

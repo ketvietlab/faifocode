@@ -1680,6 +1680,40 @@ class TeamSidebarWindowTest final : public QObject {
             true, listRepository, true);
     }
 
+    // The count is one copy of the team: a page's read counts its tasks, the list's form
+    // says the total itself while the older array stays with the team.
+    void aTeamLineCountsItsDoneTasks_data() {
+        QTest::addColumn<bool>("onMachine");
+        QTest::newRow("This Mac") << false;
+        QTest::newRow("Linux machine") << true;
+    }
+
+    void aTeamLineCountsItsDoneTasks() {
+        QFETCH(bool, onMachine);
+        withSidebarWindow(
+            [](faifocode::MainWindow& window, ScriptedDaemon& daemon, const QString&) {
+                const auto words = [&window] {
+                    auto* count = window.findChild<QWidget*>("productTeamTasks");
+                    return count == nullptr ? QString() : count->accessibleName();
+                };
+                QTRY_COMPARE_WITH_TIMEOUT(words(), QStringLiteral("5 of 8 tasks done"), 10000);
+                const QPointer<QWidget> folder = window.findChild<QWidget*>("productTeamFolder");
+                daemon.changeTeam({{"directory", true}, {"tasks_done", 9}, {"tasks_total", 10}});
+                QTRY_COMPARE(words(), QStringLiteral("9 of 10 tasks done"));
+                QVERIFY(!folder.isNull());
+            },
+            false,
+            [](ScriptedDaemon& daemon, const QString&) {
+                QJsonArray tasks;
+                for (int index = 1; index <= 8; ++index)
+                    tasks.append(QJsonObject{{"id", QStringLiteral("T-%1").arg(index)},
+                                             {"title", "A task"},
+                                             {"state", index <= 5 ? "done" : "todo"}});
+                daemon.setTeam({{"tasks", tasks}, {"tasks_done", 5}});
+            },
+            onMachine);
+    }
+
     // Archiving a team deletes it with its conversations. Their rows leave on the confirmation,
     // while the engine still has the team and then while it still has the conversations.
     void deletedRowsLeaveAtOnceAndReturnWhenRefused_data() {

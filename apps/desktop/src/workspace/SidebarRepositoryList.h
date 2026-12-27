@@ -41,6 +41,9 @@ struct SidebarTeam final {
     QString addRefusal;
     QVariantList members;
     QString activity;
+    // Tasks done of all the team has, from one copy of the team; none while it has no task.
+    int tasksDone{0};
+    int tasksTotal{0};
 
     friend bool operator==(const SidebarTeam&, const SidebarTeam&) = default;
 };

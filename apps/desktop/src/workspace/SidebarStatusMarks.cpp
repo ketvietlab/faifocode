@@ -232,4 +232,59 @@ void SidebarStatusMarks::paintEvent(QPaintEvent*) {
     }
 }
 
+SidebarTaskCount::SidebarTaskCount(QWidget* parent) : QWidget(parent) {
+    auto& appearance = faifo::Appearance::instance();
+    connect(&appearance, &faifo::Appearance::zoomChanged, this, &SidebarTaskCount::resizeToText);
+    connect(&appearance, &faifo::Appearance::themeChanged, this, qOverload<>(&QWidget::update));
+    hide();
+}
+
+void SidebarTaskCount::setCount(const int done, const int total, const bool compact,
+                                const bool last) {
+    const QString number = QStringLiteral("%1/%2").arg(done).arg(total);
+    const QString text =
+        total <= 0 ? QString()
+        : compact
+            ? number
+            : QCoreApplication::translate("faifocode::SidebarTaskCount", "%1 done").arg(number);
+    const QString words = total <= 0 ? QString()
+                                     : QCoreApplication::translate("faifocode::SidebarTaskCount",
+                                                                   "%1 of %2 tasks done")
+                                           .arg(done)
+                                           .arg(total);
+    setToolTip(words);
+    setAccessibleName(words);
+    if (text != text_ || last != last_) {
+        text_ = text;
+        last_ = last;
+        resizeToText();
+    }
+    setVisible(!text_.isEmpty());
+}
+
+QFont SidebarTaskCount::textFont() const {
+    const auto section = faifo::sidebarSectionRecipe(faifo::Appearance::instance().theme());
+    QFont font = this->font();
+    font.setPixelSize(qRound(scaled(section.pixels)));
+    font.setWeight(QFont::DemiBold);
+    return font;
+}
+
+void SidebarTaskCount::resizeToText() {
+    const qreal after =
+        last_ ? faifo::sidebarTeamRecipe(false, false, {}, faifo::Appearance::instance().theme())
+                    .trailingEnd
+              : kMarkGap;
+    setFixedSize(qCeil(QFontMetricsF(textFont()).horizontalAdvance(text_) + scaled(after)),
+                 qRound(scaled(rowRecipe().height)));
+    update();
+}
+
+void SidebarTaskCount::paintEvent(QPaintEvent*) {
+    QPainter painter(this);
+    painter.setFont(textFont());
+    painter.setPen(faifo::sidebarSectionRecipe(faifo::Appearance::instance().theme()).text);
+    painter.drawText(rect(), Qt::AlignLeft | Qt::AlignVCenter, text_);
+}
+
 } // namespace faifocode

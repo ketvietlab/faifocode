@@ -2,6 +2,7 @@
 // conversations. Its chevron folds it, its name opens the team page, and while a decision waits it
 // shows the needs-input mark and a semibold name. A conversation dragged onto a team of its own
 // repository joins as a developer.
+#include "FaifoAppearance.h"
 #include "FaifoButton.h"
 #include "FaifoSidebarTree.h"
 #include "teams/TeamMenus.h"
@@ -36,6 +37,10 @@ void applyAddRefusal(faifo::SidebarTeamBranch* branch, const QString& refusal) {
                         ? QCoreApplication::translate("SidebarRepositoryList", "Add member")
                         : refusal);
 }
+
+// Below this list width, in design pixels, every team's count drops "done" to leave the name
+// its room: one width for the whole list, so the lines never differ among themselves.
+constexpr int kTaskCountWordWidth = 260;
 
 const auto kCollapsedTeamsSetting = QStringLiteral("sidebar/collapsedTeams");
 
@@ -189,6 +194,9 @@ QWidget* SidebarRepositoryList::createTeamFolder(QWidget* group,
     header->setContentsMargins(0, 0, 0, 0);
     header->setSpacing(0);
     header->addWidget(branch, 1);
+    auto* tasks = new SidebarTaskCount(folder);
+    tasks->setObjectName(QStringLiteral("productTeamTasks"));
+    header->addWidget(tasks, 0, Qt::AlignVCenter);
     auto* status = new SidebarStatusMarks(folder, true);
     status->setObjectName(QStringLiteral("productTeamStatus"));
     header->addWidget(status, 0, Qt::AlignVCenter);
@@ -227,6 +235,14 @@ void SidebarRepositoryList::presentTeamHeader(QWidget* folder, const SidebarTeam
     auto* mark = static_cast<SidebarStatusMarks*>(folder->findChild<QWidget*>(
         QStringLiteral("productTeamStatus"), Qt::FindDirectChildrenOnly));
     const QString open = tr("Open the team page of %1").arg(team.name);
+    auto* tasks = static_cast<SidebarTaskCount*>(folder->findChild<QWidget*>(
+        QStringLiteral("productTeamTasks"), Qt::FindDirectChildrenOnly));
+    // After the mark is chosen: whether one follows decides the room after the number.
+    const auto presentTasks = [this, &team, tasks, mark] {
+        const bool compact =
+            width() < qRound(faifo::Appearance::instance().scaled(kTaskCountWordWidth));
+        tasks->setCount(team.tasksDone, team.tasksTotal, compact, mark->isHidden());
+    };
     if (!folded) {
         branch->setDecisionCount(team.openDecisions);
         mark->setMarks(team.activity.isEmpty()
@@ -235,6 +251,7 @@ void SidebarRepositoryList::presentTeamHeader(QWidget* folder, const SidebarTeam
                        team.activity);
         branch->nameButton()->setToolTip(open);
         branch->nameButton()->setAccessibleDescription({});
+        presentTasks();
         return;
     }
     SidebarStatusSummary summary;
@@ -261,6 +278,7 @@ void SidebarRepositoryList::presentTeamHeader(QWidget* folder, const SidebarTeam
                    said);
     branch->nameButton()->setToolTip(said.isEmpty() ? open : open + QLatin1Char('\n') + said);
     branch->nameButton()->setAccessibleDescription(said);
+    presentTasks();
 }
 
 void SidebarRepositoryList::presentTeamFolders(QWidget* group) {

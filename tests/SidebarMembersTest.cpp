@@ -6,6 +6,7 @@
 #include "daemon/TestSettings.h"
 #include "workspace/SidebarFoldRow.h"
 #include "workspace/SidebarRepositoryList.h"
+#include "workspace/SidebarStatusMarks.h"
 
 #include <QDropEvent>
 #include <QJsonDocument>
@@ -333,6 +334,45 @@ class SidebarMembersTest final : public QObject {
         list.setRepositories({empty});
         QVERIFY(QSettings().value("sidebar/expandedTeamMembers").toStringList().isEmpty());
         QVERIFY(QSettings().value("sidebar/collapsedTeams").toStringList().isEmpty());
+    }
+
+    void aTeamSaysHowManyTasksAreDone() {
+        const auto counted = [](int done, int total, const QString& name = "Shop") {
+            SidebarRepository shown = two(failed);
+            shown.teams[0].name = name;
+            shown.teams[0].tasksDone = done;
+            shown.teams[0].tasksTotal = total;
+            return shown;
+        };
+        SidebarRepositoryList list;
+        show(list, counted(0, 0));
+        auto* tasks = static_cast<SidebarTaskCount*>(list.findChild<QWidget*>("productTeamTasks"));
+        QVERIFY(tasks != nullptr && tasks->isHidden());
+        const QPointer<QWidget> folder = list.findChild<QWidget*>("productTeamFolder");
+
+        list.setRepositories({counted(5, 8)});
+        QCOMPARE(tasks->text(), QStringLiteral("5/8 done"));
+        QCOMPARE(tasks->accessibleName(), QStringLiteral("5 of 8 tasks done"));
+        QCOMPARE(tasks->toolTip(), tasks->accessibleName());
+        // A new count changes the line in place.
+        list.setRepositories({counted(6, 9)});
+        QCOMPARE(tasks->text(), QStringLiteral("6/9 done"));
+        QVERIFY(!folder.isNull());
+        foldTeam(&list);
+        QCOMPARE(tasks->text(), QStringLiteral("6/9 done"));
+        QVERIFY(tasks->isVisible());
+
+        // A narrow sidebar drops the word; the number stays whole, beside the name and mark.
+        list.setRepositories({counted(128, 254, "A team with a very long name indeed")});
+        list.resize(180, 800);
+        QCoreApplication::processEvents();
+        QCOMPARE(tasks->text(), QStringLiteral("128/254"));
+        QCOMPARE(tasks->accessibleName(), QStringLiteral("128 of 254 tasks done"));
+        QWidget* mark = teamMark(&list);
+        QVERIFY(mark->isVisible());
+        QVERIFY(!tasks->geometry().intersects(branch(&list)->geometry()));
+        QVERIFY(!tasks->geometry().intersects(mark->geometry()));
+        QVERIFY(mark->geometry().right() < folder->width());
     }
 };
 
