@@ -629,7 +629,8 @@ class TeamCoordinator : public QObject {
     TeamResult update(qint64 teamId, const QJsonObject& changes, const QString& actor);
     TeamResult recordSddCheck(const Team& snapshot, const QString& actor, const QString& change,
                               const QString& repositoryId, const QString& head, bool checked,
-                              bool valid, const QJsonObject& validation = {});
+                              bool valid, const QJsonObject& validation = {},
+                              const QJsonObject& artifacts = {}, const QJsonObject& baselines = {});
     TeamResult startPlanning(qint64 teamId, const QJsonObject& input, const QString& actor);
     // What the leader is told while planning by pull request is open.
     [[nodiscard]] static QString planningInstructions(const Team& team);

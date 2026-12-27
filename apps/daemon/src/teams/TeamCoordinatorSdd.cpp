@@ -4,7 +4,7 @@
 #include "agents/UntrustedText.h"
 #include "teams/TeamCompletionPolicy.h"
 #include "teams/sdd/ArtifactReader.h"
-#include "teams/sdd/Artifacts.h"
+#include "teams/sdd/SpecKit.h"
 
 namespace faifocode::daemon::teams {
 
@@ -12,8 +12,12 @@ bool TeamCoordinator::sddChangeInUse(const Team& team, const QString& change,
                                      const QString& repositoryId) const {
     const auto reserved = [&](const QJsonObject& record) {
         const auto lifecycle = record.value("state").toString();
-        return record.value("change_id") == change && lifecycle != "cancelled" &&
-               lifecycle != "ended_manually" && lifecycle != "archived" &&
+        const bool v2 = planning::sddVersion(record) == 2;
+        return record.value(v2 ? "feature_id" : "change_id") == change &&
+               planning::sddVersion(record) == planning::sddVersion(team.planSdd) &&
+               (!v2 || record.value("convergence").toObject().value("state") != "verified") &&
+               lifecycle != "cancelled" && lifecycle != "ended_manually" &&
+               lifecycle != "archived" &&
                ((!repositoryId.isEmpty() && record.value("repository_id") == repositoryId) ||
                 record.value("repository") == team.repository);
     };
@@ -30,7 +34,9 @@ bool TeamCoordinator::sddChangeInUse(const Team& team, const QString& change,
 TeamResult TeamCoordinator::recordSddCheck(const Team& snapshot, const QString& actor,
                                            const QString& change, const QString& repositoryId,
                                            const QString& head, bool checked, bool valid,
-                                           const QJsonObject& validation) {
+                                           const QJsonObject& validation,
+                                           const QJsonObject& artifacts,
+                                           const QJsonObject& baselines) {
     auto* live = mutableTeam(snapshot.id);
     if (!live || actorRole(*live, actor) != role::leader)
         return {.error = TeamError{"forbidden", "Only the Planning leader can select a change."}};
@@ -40,16 +46,22 @@ TeamResult TeamCoordinator::recordSddCheck(const Team& snapshot, const QString& 
         live->membersRevision != snapshot.membersRevision ||
         live->planSdd.value("revision") != snapshot.planSdd.value("revision"))
         return {.error = TeamError{"stale_revision", "The Spec-driven Planning round changed."}};
-    const auto declared = live->planSdd.value("change_id").toString();
+    const auto version = planning::sddVersion(live->planSdd);
+    if (version == 0 || version != planning::sddVersion(snapshot.planSdd))
+        return {.error = TeamError{"sdd_version_mismatch", "Use the round's format."}};
+    const bool v2 = version == 2;
+    const auto identityKey = v2 ? "feature_id" : "change_id";
+    const auto declared = live->planSdd.value(identityKey).toString();
     const auto pinned = live->planSdd.value("repository_id").toString();
-    if (!sdd::detail::validId(change) || (checked ? declared != change : !declared.isEmpty()) ||
+    if (!(v2 ? sdd::spec_kit::validFeatureId(change) : sdd::detail::validId(change)) ||
+        (checked ? declared != change : !declared.isEmpty()) ||
         (!pinned.isEmpty() && repositoryId != pinned))
         return {.error = TeamError{"sdd_conflict", "Use the round's change and repository."}};
     if (sddChangeInUse(*live, change, repositoryId))
         return {.error = TeamError{"sdd_change_in_use", "This change is already active."}};
     const Team before = *live;
     auto& record = live->planSdd;
-    record.insert("change_id", change);
+    record.insert(identityKey, change);
     record.insert("repository", live->repository);
     if (!repositoryId.isEmpty())
         record.insert("repository_id", repositoryId);
@@ -59,9 +71,21 @@ TeamResult TeamCoordinator::recordSddCheck(const Team& snapshot, const QString& 
         record.insert("validation", validation);
     else
         record.remove("validation");
+    if (v2 && checked) {
+        record.insert("checked_artifacts", artifacts);
+        record.insert("checked_baselines", baselines);
+    }
     record.remove("merge_problem");
     if (record == before.planSdd)
         return {.teamId = live->id};
+    if (v2) {
+        auto prior = before.planSdd;
+        auto history = prior.take(planning::sddHistoryKey).toObject();
+        prior.remove("checked_artifacts");
+        prior.remove("checked_baselines");
+        history.insert(QString::number(prior.value("revision").toInteger()), prior);
+        record.insert(planning::sddHistoryKey, history);
+    }
     record.insert("revision", record.value("revision").toInteger() + 1);
     if (const auto error = commit(*live, before, actor,
                                   {{.kind = checked ? "sdd_checked" : "sdd_declared",
@@ -69,7 +93,7 @@ TeamResult TeamCoordinator::recordSddCheck(const Team& snapshot, const QString& 
                                                     : "Declared the Spec-driven change.",
                                     .data = {{"number", live->planNumber},
                                              {"revision", record.value("revision")},
-                                             {"change_id", change},
+                                             {identityKey, change},
                                              {"head", head}}}},
                                   true))
         return {.error = error};
@@ -83,9 +107,14 @@ bool TeamCoordinator::applySddPlanFact(Team& team, const PullRequestFact& fact,
         fact.sddRound != team.planNumber || fact.sddRevision != sdd.value("revision").toInteger() ||
         !fact.error.isEmpty() || !fact.originId)
         return false;
+    const auto version = planning::sddVersion(sdd);
+    const bool v2 = version == 2;
+    const auto identityKey = v2 ? "feature_id" : "change_id";
     QString problem;
     const auto pinned = sdd.value("repository_id").toString();
-    if (fact.url != team.planPullRequest)
+    if (version == 0)
+        problem = "sdd_version_mismatch";
+    else if (fact.url != team.planPullRequest)
         problem = "wrong_pull_request";
     else if (fact.fromFork == std::optional(true))
         problem = "fork";
@@ -99,7 +128,7 @@ bool TeamCoordinator::applySddPlanFact(Team& team, const PullRequestFact& fact,
     else if (fact.state == "closed")
         problem = "closed";
     else if (fact.state == "merged") {
-        const auto change = sdd.value("change_id").toString();
+        const auto change = sdd.value(identityKey).toString();
         if (fact.draft)
             problem = "draft";
         else if (sdd.value("state") != "checked" || pinned.isEmpty() ||
@@ -110,7 +139,10 @@ bool TeamCoordinator::applySddPlanFact(Team& team, const PullRequestFact& fact,
         else if (!fact.sddError.isEmpty())
             problem = fact.sddError;
         else if (fact.sddMerge.value("repository_id") != pinned ||
-                 fact.sddMerge.value("change_id") != change ||
+                 fact.sddMerge.value(identityKey) != change ||
+                 (v2 && (fact.sddMerge.value(planning::sddVersionKey) != 2 ||
+                         fact.sddMerge.value("artifacts") != sdd.value("checked_artifacts") ||
+                         fact.sddMerge.value("baselines") != sdd.value("checked_baselines"))) ||
                  fact.sddMerge.value("pull_request") != fact.url ||
                  fact.sddMerge.value("head") != fact.headCommit ||
                  fact.sddMerge.value("merge_commit") != fact.mergeCommit ||

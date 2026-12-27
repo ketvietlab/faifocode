@@ -603,8 +603,11 @@ Its source model retains stable IDs, byte ranges, deliverable dependencies and
 coverage from each requirement/scenario pair to every covering task. It orders
 deliverables by prerequisites and then by ID, and keeps task order within each
 deliverable. An invalid snapshot yields stage status and diagnostics with no
-deliverables or coverage for dispatch. Git acquisition and approval belong to
-the Planning integration.
+deliverables or coverage for dispatch. Planning binds an explicit format and
+feature to the round, reads the exact checked Git objects and journals per-revision
+validation. Approval compares the checked manifest with the host merge commit
+and records the result atomically. The detailed Planning response exposes check
+history by revision. The V2 capability is reserved for the completed workflow.
 
 Worktree selection is provider-specific. Codex can select the next turn's cwd during
 an active turn. Claude supports selection between turns, with startup, shutdown,
