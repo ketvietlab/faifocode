@@ -33,19 +33,18 @@ QString newestTaskSnapshot() {
 }
 QString oldestTaskSnapshots() {
     // A manifest names a payload stored elsewhere, which this pass does not own (ADR 0037).
-    // The search spares ordinary lists the parsing. Text that cannot be read as JSON stays.
+    // The search spares ordinary lists the parsing.
     return snapshots(QStringLiteral("rowid, cursor, length(CAST(payload AS BLOB)), "
-                                    "CASE WHEN instr(payload, '\"large_event\"') = 0 THEN 0 "
-                                    "WHEN json_valid(payload) THEN "
-                                    "json_type(payload, '$.large_event') IS NOT NULL ELSE 1 END"),
+                                    "instr(payload, '\"large_event\"') > 0 AND "
+                                    "json_type(payload, '$.large_event') IS NOT NULL"),
                      QStringLiteral("AND rowid > ? ORDER BY rowid LIMIT ?"));
 }
 QString oldestUnacknowledged() {
     // The outbox holds what a known client still waits for. One that registered later, at an
     // older cursor, finds those events gone from it and only its own cursor tells.
     return QStringLiteral(
-        "SELECT (SELECT MIN(cursor) FROM events WHERE session_id = ?1 AND generation = ?2), "
-        "(SELECT MIN(cursor) + 1 FROM client_cursors WHERE session_id = ?1 AND generation = ?2)");
+        "SELECT (SELECT MIN(cursor) FROM events WHERE session_id = ? AND generation = ?), "
+        "(SELECT MIN(cursor) + 1 FROM client_cursors WHERE session_id = ? AND generation = ?)");
 }
 } // namespace detail
 
@@ -123,6 +122,8 @@ LocalJournal::pruneSupersededTaskSnapshots(const int maximumRows, const qint64 m
         newest.finish();
         if (found) {
             bindIdentity(pending);
+            pending.bindValue(2, identity.session);
+            pending.bindValue(3, identity.generation);
             if (!pending.exec() || !pending.next())
                 return fail(pending.lastError());
             // A client or the relay has not acknowledged this event and those after it.

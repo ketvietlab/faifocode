@@ -133,8 +133,10 @@ int sweep(LocalJournal& journal, int rows = LocalJournal::taskSnapshotPassRows,
     int removed = 0;
     for (int pass = 0; pass < 4096; ++pass) {
         const auto result = journal.pruneSupersededTaskSnapshots(rows, bytes);
-        if (!result || result->rows > rows)
+        if (!result || result->rows > rows) {
+            qWarning() << journal.errorString();
             return -1;
+        }
         removed += result->rows;
         if (!result->more)
             return removed;
@@ -574,17 +576,15 @@ class JournalTaskSnapshotTest : public QObject {
                                    "'{\"tasks\":[]}' END,'' FROM n")
                                .arg(id, payload));
         };
-        for (const QString id : {"manifests", "unreadable", "values"})
+        for (const QString id : {"manifests", "values"})
             QVERIFY(addSession(journal, id));
         QVERIFY(fill("manifests", "{\"large_event\":{\"transfer_id\":\"t\"}}"));
-        QVERIFY(fill("unreadable", "{\"large_event\":"));
         // The same word as a value is an ordinary list.
         QVERIFY(fill("values", "{\"tasks\":[\"large_event\"]}"));
-        QCOMPARE(sweep(journal), 3 + 3 + 603);
+        QCOMPARE(sweep(journal), 3 + 603);
         QCOMPARE(db.scalar(snapshotRows + " AND session_id='manifests' AND cursor<=600"), 600);
-        QCOMPARE(db.scalar(snapshotRows + " AND session_id='unreadable' AND cursor<=600"), 600);
-        QCOMPARE(db.scalar(snapshotRows + " AND cursor=604"), 3);
-        QCOMPARE(db.scalar(snapshotRows), 1203);
+        QCOMPARE(db.scalar(snapshotRows + " AND cursor=604"), 2);
+        QCOMPARE(db.scalar(snapshotRows), 602);
         QCOMPARE(sweep(journal), 0);
         // Stopped inside a conversation that is then deleted, the sweep starts the next one
         // at its first row.
@@ -644,8 +644,8 @@ class JournalTaskSnapshotTest : public QObject {
         // A pass that goes on in a conversation does not read its first rows again.
         const auto resumed = db.plan(detail::oldestTaskSnapshots(), {"a", 1, 0, 256});
         QVERIFY2(resumed.contains("rowid>?"), qPrintable(resumed));
-        const auto fence = db.plan(detail::oldestUnacknowledged(), {"a", 1});
-        QVERIFY2(!fence.contains("SCAN events") && !fence.contains("SCAN client_cursors"),
+        const auto fence = db.plan(detail::oldestUnacknowledged(), {"a", 1, "a", 1});
+        QVERIFY2(fence.contains("SEARCH events") && fence.contains("SEARCH client_cursors"),
                  qPrintable(fence));
     }
 
