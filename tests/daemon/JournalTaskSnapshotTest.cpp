@@ -12,6 +12,7 @@
 #include <QTemporaryDir>
 #include <QUuid>
 #include <QtTest>
+#include <algorithm>
 #include <memory>
 
 // Internal link seam: test the production queries, not a copied SQL approximation.
@@ -664,17 +665,31 @@ class JournalTaskSnapshotTest : public QObject {
         const auto others = db.scalar("SELECT count(*) FROM replay_events") - rows;
         const auto liveBefore = live();
         const auto totalBefore = total();
+        // For comparison, what recording events costs on the same disk.
+        QList<double> writes;
+        const QJsonObject text{{"text", QString(28000, 'x')}};
+        for (int i = 0; i < 200; ++i) {
+            QElapsedTimer timer;
+            timer.start();
+            QVERIFY(journal.appendEvent("s000", 1, "user.message", text) > 0);
+            writes.append(timer.nsecsElapsed() / 1e6);
+        }
+        QVERIFY(db.exec("DELETE FROM events"));
+        QVERIFY(db.exec("PRAGMA wal_checkpoint(TRUNCATE)"));
+        const int budget =
+            qEnvironmentVariableIntValue("FAIFOCODE_MEASURE_TASK_SNAPSHOT_PASS_ROWS");
         QList<double> passes;
         for (bool more = true; more;) {
             QElapsedTimer timer;
             timer.start();
-            const auto pass = journal.pruneSupersededTaskSnapshots();
+            const auto pass = journal.pruneSupersededTaskSnapshots(
+                budget > 0 ? budget : LocalJournal::taskSnapshotPassRows);
             passes.append(timer.nsecsElapsed() / 1e6);
             QVERIFY(pass);
             more = pass->more;
         }
         QCOMPARE(db.scalar(snapshotRows), conversations);
-        QCOMPARE(db.scalar("SELECT count(*) FROM replay_events") - conversations, others);
+        QCOMPARE(db.scalar("SELECT count(*) FROM replay_events") - conversations, others + 200);
         const auto liveAfter = live();
         while (journal.reclaimFreePages(4096).value_or(0) > 0) {
         }
@@ -682,13 +697,21 @@ class JournalTaskSnapshotTest : public QObject {
         rest.start();
         QVERIFY(journal.pruneSupersededTaskSnapshots());
         const auto idle = rest.nsecsElapsed() / 1e6;
-        std::sort(passes.begin(), passes.end());
+        const auto times = [](QList<double> values) {
+            std::sort(values.begin(), values.end());
+            const auto slow = std::count_if(values.cbegin(), values.cend(),
+                                            [](double value) { return value > 50; });
+            return QString("%1, median %2 ms, longest %3 ms, %4 over 50 ms")
+                .arg(values.size())
+                .arg(values.at(values.size() / 2), 0, 'f', 1)
+                .arg(values.last(), 0, 'f', 1)
+                .arg(slow);
+        };
         qInfo("task snapshots: %lld lists, %lld other rows; in use %.0f -> %.0f MB; "
-              "file %.0f -> %.0f MB; %lld passes, median %.1f ms, p99 %.1f ms, longest %.1f ms; "
-              "nothing to do %.1f ms",
-              rows, others, liveBefore, liveAfter, totalBefore, total(),
-              static_cast<long long>(passes.size()), passes.at(passes.size() / 2),
-              passes.at(passes.size() * 99 / 100), passes.last(), idle);
+              "file %.0f -> %.0f MB",
+              rows, others, liveBefore, liveAfter, totalBefore, total());
+        qInfo("task snapshot passes: %s; nothing to do %.1f ms", qPrintable(times(passes)), idle);
+        qInfo("task snapshots, event writes before them: %s", qPrintable(times(writes)));
     }
 };
 
