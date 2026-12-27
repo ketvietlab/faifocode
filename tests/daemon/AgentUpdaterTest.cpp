@@ -779,6 +779,11 @@ class AgentUpdaterTest final : public QObject {
         AgentUpdater::Options options;
         options.bundledSidecar = [&] { return QString(base + "/claude-sidecar/index.mjs"); };
         options.sidecarRoot = root;
+        int listings = 0;
+        options.runningSidecar = [&] {
+            ++listings;
+            return QString();
+        };
         AgentUpdater updater(options);
         QSignalSpy finished(&updater, &AgentUpdater::passFinished);
 
@@ -795,6 +800,7 @@ class AgentUpdaterTest final : public QObject {
         });
         pool->start([&] { gate.acquire(); });
         updater.runPass();
+        QTRY_COMPARE(listings, 1);
         QCOMPARE(finished.count(), 0);
 
         // A copy moved elsewhere with a link in its place, and a person's folder in place of
