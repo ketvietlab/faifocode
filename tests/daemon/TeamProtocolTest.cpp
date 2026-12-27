@@ -348,6 +348,38 @@ class TeamProtocolTest final : public QObject {
         QVERIFY(!reopened.contains("plan_markdown"));
     }
 
+    void unavailableSpecKitVersionCannotOpenPlanning_data() {
+        QTest::addColumn<bool>("update");
+        QTest::newRow("create") << false;
+        QTest::newRow("update") << true;
+    }
+
+    void unavailableSpecKitVersionCannotOpenPlanning() {
+        QFETCH(bool, update);
+        Fixture fixture;
+        QVERIFY(fixture.open());
+        const QJsonObject draft{{"repository", fixture.directory.path()},
+                                {"integration_branch", "integration"},
+                                {"name", "Spec Workflow"},
+                                {"goal", "Add a filter"},
+                                {"plan", plan()},
+                                {"planning_mode", "pull_request"}};
+        QJsonObject input{
+            {"planning", true}, {"planning_workflow", "spec_driven"}, {"planning_sdd_version", 2}};
+        if (update) {
+            const auto created = command(fixture, "team.create", draft);
+            QVERIFY2(created.value("ok").toBool(), qPrintable(text(created)));
+            input.insert("team_id", created.value("team").toObject().value("id"));
+        } else {
+            for (auto it = draft.begin(); it != draft.end(); ++it)
+                input.insert(it.key(), it.value());
+        }
+        const auto before = fixture.journal->teamDocuments();
+        const auto result = command(fixture, update ? "team.update" : "team.create", input);
+        QCOMPARE(result.value("error_code"), QJsonValue("sdd_version_unavailable"));
+        QCOMPARE(fixture.journal->teamDocuments(), before);
+    }
+
     void specDrivenWorkflowIsExplicitAndUsesTheLeaderCheckout_data() {
         QTest::addColumn<bool>("specKit");
         QTest::newRow("V1") << false;
@@ -404,7 +436,6 @@ class TeamProtocolTest final : public QObject {
         invalid.insert("planning_workflow", "standard");
         QCOMPARE(command(fixture, "team.create", invalid).value("error_code"),
                  QJsonValue("invalid_payload"));
-        args = versioned(args);
         const auto created = command(fixture, "team.create", args);
         QVERIFY2(created.value("ok").toBool(), qPrintable(text(created)));
         const auto team = created.value("team").toObject();
@@ -412,9 +443,14 @@ class TeamProtocolTest final : public QObject {
         QCOMPARE(team.value("planning_workflow"), QJsonValue("spec_driven"));
         QVERIFY(protocol::features(1).contains("teams.planning_sdd/1"));
         QVERIFY(!protocol::features(1).contains("teams.planning_sdd/2"));
-        if (specKit)
-            QCOMPARE(team.value("plan_sdd").toObject().value("planning_sdd_version"),
-                     QJsonValue(2));
+        if (specKit) {
+            // Seed an existing V2 round in the journal while V2 creation is disabled.
+            auto stored = teams::teamFromJson(fixture.journal->teamDocuments().first());
+            stored.planSdd = versioned(stored.planSdd);
+            QVERIFY(fixture.journal->saveTeam(stored.id, stored.revision, teams::toJson(stored),
+                                              stored.memberSessions()));
+            fixture.restart();
+        }
         QString leader;
         QString developer;
         for (const auto& item : team.value("members").toArray()) {
@@ -714,6 +750,15 @@ class TeamProtocolTest final : public QObject {
         const auto wait = [](const auto& reply) {
             return QTest::qWaitFor([&] { return !reply->isEmpty(); }, 12000);
         };
+        const auto before = fixture.journal->teamDocuments();
+        for (const auto version : {2, 3}) {
+            auto versioned = input;
+            versioned.insert("planning_sdd_version", version);
+            const auto denied = owner(versioned);
+            QVERIFY(wait(denied));
+            QCOMPARE(denied->value("error_code"), QJsonValue("sdd_version_mismatch"));
+        }
+        QCOMPARE(fixture.journal->teamDocuments(), before);
         const auto agent = [&](const QString& id) {
             const auto reply = std::make_shared<QJsonObject>();
             fixture.host->handleAgentCommandDeferred(
@@ -760,6 +805,7 @@ class TeamProtocolTest final : public QObject {
             command(fixture, "team.update", {{"team_id", id}, {"leader_writes_requirements", true}})
                 .value("ok")
                 .toBool());
+        agentInput.insert("planning_sdd_version", 1);
         const auto replay = agent(leader);
         QVERIFY(wait(replay));
         QVERIFY2(replay->value("ok").toBool(), qPrintable(text(*replay)));

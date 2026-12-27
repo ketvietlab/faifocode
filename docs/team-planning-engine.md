@@ -117,7 +117,9 @@ leaves the draft without a leader handoff.
 The Planning leader runs `team_planning_sdd_handoff` with the current round
 `number`, `expected_revision`, and verified `merge_commit`. A trusted local
 owner can send the same fields and `team_id` to
-`team.planning.sdd.handoff`. The owner must take this action when the team's
+`team.planning.sdd.handoff`. For V1, omit `planning_sdd_version` or set it
+to `1`. The daemon returns `sdd_version_mismatch` for other versions
+before dispatch. The owner must take this action when the team's
 `leader_writes_requirements` setting is off. The daemon authenticates the
 caller and rechecks the current round, origin, blob identities and developer
 lanes before it creates or assigns work. The SDD capability remains

@@ -241,6 +241,8 @@ std::optional<TeamError> TeamCoordinator::changePlanning(Team& team, const QJson
     if (actorRole(team, actor) != QStringLiteral("user"))
         return TeamError{QStringLiteral("forbidden"),
                          QStringLiteral("Only the user starts or ends planning.")};
+    if (!planning::canStartSddVersion(sddVersion))
+        return TeamError{"sdd_version_unavailable", "This daemon cannot open a V2 Planning round."};
     const bool planning = value.toBool();
     if (planning == team.planning)
         return std::nullopt;

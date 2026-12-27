@@ -18,6 +18,7 @@ inline constexpr QLatin1StringView sddVersionKey{"planning_sdd_version"};
 inline constexpr QLatin1StringView sddHistoryKey{"check_history"};
 
 [[nodiscard]] bool validSddVersion(const QJsonValue& workflow, const QJsonValue& version);
+[[nodiscard]] bool canStartSddVersion(const QJsonValue& version);
 [[nodiscard]] int sddVersion(const QJsonObject& record);
 [[nodiscard]] QJsonObject sddRecordAt(const QJsonObject& record, const QJsonValue& revision);
 [[nodiscard]] QJsonObject sddDetails(QJsonObject record, qint64 number);

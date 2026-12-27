@@ -209,7 +209,9 @@ void SessionHost::sddHandoff(qint64 teamId, const QString& actor, qint64 generat
             payload.value("expected_revision").toInteger(-1) ||
         team->planSdd.value("merge_commit") != payload.value("merge_commit"))
         return done(refused("stale_revision", "Use the exact approved Planning round."));
-    if (planning::sddVersion(team->planSdd) != 1)
+    const auto requestVersion = payload.value(planning::sddVersionKey);
+    if ((!requestVersion.isUndefined() && requestVersion != 1) ||
+        planning::sddVersion(team->planSdd) != 1)
         return done(refused("sdd_version_mismatch", "This handoff supports the V1 format."));
     if (actor != "user" && !team->leaderWritesRequirements)
         return done(refused("forbidden", "The owner must confirm the approved handoff."));

@@ -508,6 +508,8 @@ QJsonObject SessionHost::createTeam(const QJsonObject& payload) {
         (!workflow.isUndefined() && (!planning.toBool() || !explicitPullRequest)))
         return failure(QStringLiteral("invalid_payload"),
                        QStringLiteral("Choose a workflow when opening PR Planning."));
+    if (!teams::planning::canStartSddVersion(sddVersion))
+        return failure("sdd_version_unavailable", "This daemon cannot open a V2 Planning round.");
     draft.planningWorkflowPreference = workflow.toString();
     if (workflow == teams::planning::specDrivenWorkflow)
         draft.planSdd = teams::planning::newSpecDrivenRound(sddVersion);

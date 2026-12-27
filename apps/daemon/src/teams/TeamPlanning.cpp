@@ -1,5 +1,6 @@
 #include "teams/TeamPlanning.h"
 
+#include "protocol/DaemonProtocol.h"
 #include "teams/TeamCompletionPolicy.h"
 
 #include <QRegularExpression>
@@ -46,6 +47,11 @@ bool validWorkflow(const QJsonValue& choice) {
 bool validSddVersion(const QJsonValue& workflow, const QJsonValue& version) {
     return version.isUndefined() ||
            (workflow == specDrivenWorkflow && (version == 1 || version == 2));
+}
+
+bool canStartSddVersion(const QJsonValue& version) {
+    return version != 2 || protocol::features(protocol::currentMinor)
+                               .contains(QStringLiteral("teams.planning_sdd/2"));
 }
 
 int sddVersion(const QJsonObject& record) {

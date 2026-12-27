@@ -23,9 +23,11 @@
 
 ## V2 request and read fixtures
 
-For a new or reopened Spec-driven PR Planning round, send
-`planning_workflow: "spec_driven"` and `planning_sdd_version: 2`. While
-the round is open the leader declares and checks the committed head:
+When the daemon advertises `teams.planning_sdd/2`, open a Spec-driven PR
+Planning round with `planning_workflow: "spec_driven"` and
+`planning_sdd_version: 2`. Until then, opening a V2 round returns
+`sdd_version_unavailable`. Existing V2 rounds remain readable. While the
+round is open the leader declares and checks the committed head:
 
 ```json
 {"number":1,"expected_revision":0,"head_commit":"89abcdef0123456789abcdef0123456789abcdef","planning_sdd_version":2,"feature_id":"001-team-spec-kit"}
