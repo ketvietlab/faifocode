@@ -112,6 +112,8 @@ struct IntegrationFreshness final {
 [[nodiscard]] std::optional<QString>
 inspect(const QString& directory, const QStringList& arguments,
         git_inspection::Filters filters = git_inspection::Filters::Blocked);
+// Resolve the integration tip used as the task checkout base, preferring origin.
+[[nodiscard]] QString taskIntegrationTip(const teams::Team& team, QString* ref = nullptr);
 // The main worktree of the repository `worktreePath` is in (a bare repository is its own);
 // empty when the path is no repository or git did not answer in time.
 [[nodiscard]] QString repositoryOf(const QString& worktreePath);

@@ -720,7 +720,8 @@ class TeamCoordinator : public QObject {
                                                               const QJsonObject& round);
     TeamResult prepareSddArchive(qint64 teamId, const QString& taskId, const QString& actor,
                                  const QJsonObject& round, const QString& base);
-    [[nodiscard]] static QString sddTaskContext(const Team& team, const Task& task);
+    [[nodiscard]] static QString sddTaskContext(const Team& team, const Task& task,
+                                                QString* excerpts = nullptr);
     [[nodiscard]] static bool sddAssignmentMatches(const Team& team, const Task& task);
     // title, description, lane, depends_on (leader, user); pull_request and note (owner,
     // leader, user); met: [{index, met}] (owner, user).

@@ -233,15 +233,10 @@ void SessionHost::sddHandoff(qint64 teamId, const QString& actor, qint64 generat
         const auto merge = record.value("merge_commit").toString();
         const auto inspection =
             bound ? readSnapshot(snapshot, merge, identity) : team_git::SddSnapshot{};
-        const auto integrationRef =
-            QStringLiteral("refs/remotes/origin/%1").arg(snapshot.integrationBranch);
-        const auto observedHead =
-            bound
-                ? team_git::inspect(snapshot.repository, {"rev-parse", "--verify", integrationRef})
-                      .value_or(QString{})
-                      .trimmed()
-                : QString{};
+        const auto observedHead = bound ? team_git::taskIntegrationTip(snapshot) : QString{};
         QString snapshotProblem;
+        if (bound && observedHead.isEmpty())
+            snapshotProblem = QStringLiteral("Cannot resolve the task checkout integration tip.");
         if (!observedHead.isEmpty() && observedHead != merge && inspection.error.isEmpty()) {
             const auto behind = team_git::isAncestor(snapshot.repository, observedHead, merge);
             if (behind != std::optional(true)) {
@@ -305,12 +300,21 @@ void SessionHost::sddHandoff(qint64 teamId, const QString& actor, qint64 generat
                     inspection.baselines != snapshot.planSdd.value("baselines").toObject())
                     return drift("snapshot_changed",
                                  "The files differ from the approved Git snapshot.");
-                if (!inspection.valid)
+                if (!inspection.valid) {
+                    if (inspection.feature && !inspection.feature->issues.isEmpty()) {
+                        const auto& issue = inspection.feature->issues.first();
+                        guard->teams_->noteSddHandoffDrift(snapshot,
+                                                           QStringLiteral("%1:%2 %3 %4")
+                                                               .arg(issue.source.path)
+                                                               .arg(issue.source.line)
+                                                               .arg(issue.id, issue.remedy));
+                    }
                     return done({{"ok", false},
                                  {"error_code", "sdd_invalid_handoff"},
                                  {"error_message",
                                   "The approved checklist no longer maps to valid Team tasks."},
                                  {"validation", inspection.status}});
+                }
                 const auto validation =
                     inspection.feature ? teams::sdd::spec_kit::describeHandoff(*inspection.feature)
                                        : inspection.validation;

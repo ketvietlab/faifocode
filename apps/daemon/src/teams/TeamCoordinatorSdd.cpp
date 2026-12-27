@@ -468,7 +468,7 @@ QString TeamCoordinator::sddTaskRevision(const Team& team, const Task& task) {
     return recordFor(team, task).round.value("merge_commit").toString();
 }
 
-QString TeamCoordinator::sddTaskContext(const Team& team, const Task& task) {
+QString TeamCoordinator::sddTaskContext(const Team& team, const Task& task, QString* details) {
     const auto record = recordFor(team, task);
     if (record.link.isEmpty())
         return {};
@@ -492,39 +492,39 @@ QString TeamCoordinator::sddTaskContext(const Team& team, const Task& task) {
         lines.insert(1, QStringLiteral("Spec Kit feature %1.").arg(feature));
         const auto sources = record.link.value("spec_kit_sources").toObject();
         const auto tasks = sources.value("tasks").toObject();
-        const auto items = record.link.value("items").toObject();
         const auto steps = record.link.value("steps").toArray();
         for (qsizetype index = 0; index < steps.size(); ++index) {
             const auto ids = steps.at(index).toObject().value("items").toArray();
             for (const auto& value : ids) {
                 const auto id = value.toString();
                 const auto item = tasks.value(id).toObject();
-                QStringList pairs;
-                for (const auto& pair : items.value(id).toArray())
-                    pairs.append(pair.toString());
-                lines << QStringLiteral("Step %1: %2 [%3] at %4:%5. Covers %6.")
+                lines << QStringLiteral("Step %1: %2 [%3], checklist line %4.")
                              .arg(index + 1)
-                             .arg(id, item.value("story").toString(), item.value("path").toString())
-                             .arg(item.value("line").toInteger())
-                             .arg(pairs.join(", ").left(240));
+                             .arg(id, item.value("story").toString())
+                             .arg(item.value("line").toInteger());
             }
         }
     }
+    QStringList excerpts;
     for (const auto& value : record.link.value("excerpts").toArray()) {
         const auto excerpt = value.toObject();
         const auto path = excerpt.value("path").toString();
-        lines << QStringLiteral("%1 at %2:%3. Full file: git show %4:%2")
-                     .arg(excerpt.value("id").toString(), path)
-                     .arg(excerpt.value("line").toInteger())
-                     .arg(commit);
+        excerpts << QStringLiteral("%1 at %2:%3. Full file: git show %4:%2")
+                        .arg(excerpt.value("id").toString(), path)
+                        .arg(excerpt.value("line").toInteger())
+                        .arg(commit);
         const auto text = excerpt.value("excerpt").toString().split(u'\n');
         for (const auto& line : text)
-            lines << QStringLiteral("> ") + untrusted::oneLine(line);
+            excerpts << QStringLiteral("> ") + untrusted::oneLine(line);
     }
     if (record.link.value("shortened").toBool() ||
         record.link.value("excerpts").toArray().isEmpty())
-        lines << QStringLiteral(
+        excerpts << QStringLiteral(
             "Some spec content is missing from this briefing. Read the exact Git snapshot.");
+    if (details)
+        *details = excerpts.join(u'\n');
+    else
+        lines << excerpts;
     return lines.join(u'\n');
 }
 

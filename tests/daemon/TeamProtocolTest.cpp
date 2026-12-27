@@ -835,6 +835,16 @@ class TeamProtocolTest final : public QObject {
             QVERIFY(wait(drift));
             QCOMPARE(drift->value("error_code"), QJsonValue("snapshot_changed"));
             QVERIFY(drift->value("error_message").toString().contains(path));
+            if (specKit) {
+                git({"update-ref", "-d", ref});
+                const auto localDrift = owner(input);
+                QVERIFY(wait(localDrift));
+                QCOMPARE(localDrift->value("error_code"), QJsonValue("snapshot_changed"));
+                QVERIFY(localDrift->value("error_message").toString().contains(path));
+                const auto current = teams::teamFromJson(fixture.journal->teamDocuments().first());
+                QCOMPARE(current.nextTask, stored.nextTask);
+                QVERIFY(current.tasks.isEmpty());
+            }
             git({"reset", "--hard", merge});
         }
         git({"update-ref", ref, base});
@@ -879,7 +889,7 @@ class TeamProtocolTest final : public QObject {
         QVERIFY2(replay->value("ok").toBool(), qPrintable(text(*replay)));
         QCOMPARE(teams::teamFromJson(fixture.journal->teamDocuments().first()).tasks.size(), 2);
         if (specKit) {
-            QCOMPARE(result.task("T-1")->steps.size(), 3);
+            QCOMPARE(result.task("T-1")->steps.size(), teams::maximumSteps);
             QCOMPARE(result.task("T-2")->steps.size(), 2);
             QCOMPARE(result.task("T-1")->steps.last().kind, QString("verify"));
             const auto links = result.planSdd.value("task_links");
@@ -894,6 +904,14 @@ class TeamProtocolTest final : public QObject {
             QCOMPARE(result.tasks.size(), 2);
             const auto reviewer = result.memberWithRole(teams::role::reviewer);
             QVERIFY(reviewer);
+            const auto verifyLargeBriefing = [&](const QString& briefing) {
+                QVERIFY(briefing.toUtf8().size() <= teams::context_reset::maximumBriefingBytes);
+                QVERIFY2(briefing.contains("Step 12: T012 [US1]"), qPrintable(briefing));
+                QVERIFY2(briefing.contains("Keep the input order."), qPrintable(briefing));
+                QVERIFY2(briefing.contains("Run logic tests."), qPrintable(briefing));
+            };
+            verifyLargeBriefing(teams::context_reset::briefing(result, *reviewer, "T-1"));
+            verifyLargeBriefing(teams::context_reset::resumeNote(result, *reviewer, "T-1"));
             const auto briefing = teams::context_reset::briefing(result, *reviewer, "T-1");
             for (const auto& marker :
                  {merge, QString("T001"), QString("US1"), QString("FR-001/AS-001"),
@@ -926,6 +944,25 @@ class TeamProtocolTest final : public QObject {
             QVERIFY(log.contains("specs/001-task-filter/tasks.md"));
             QVERIFY(log.contains("FR-001/AS-001"));
             QVERIFY(log.contains("Keep the input order."));
+            QVERIFY(log.contains("Step 12: T012 [US1]"));
+            QVERIFY(log.contains("Run logic tests."));
+            const auto apiOwner = result.task("T-2")->owner;
+            const auto renameLane = [&](const QString& lane) {
+                return command(fixture, "team.member.update",
+                               {{"team_id", id}, {"session_id", apiOwner}, {"lane", lane}});
+            };
+            const auto renamed = renameLane("Renamed API");
+            QVERIFY2(renamed.value("ok").toBool(), qPrintable(text(renamed)));
+            const auto laneDrift = agent(leader);
+            QVERIFY(wait(laneDrift));
+            QCOMPARE(laneDrift->value("error_code"), QJsonValue("sdd_invalid_handoff"));
+            const auto afterRename = teams::teamFromJson(fixture.journal->teamDocuments().first());
+            QCOMPARE(afterRename.nextTask, result.nextTask);
+            QCOMPARE(afterRename.planSdd.value("task_links"), result.planSdd.value("task_links"));
+            const auto laneUpdates = text(command(fixture, "team.updates.list", {{"team_id", id}}));
+            QVERIFY(laneUpdates.contains("sdd_handoff_drift"));
+            QVERIFY(laneUpdates.contains("exact name of an existing Team lane"));
+            QVERIFY(renameLane("Api").value("ok").toBool());
             QVERIFY(command(fixture, "team.task.update",
                             {{"team_id", id}, {"task_id", "T-2"}, {"title", "Changed by hand"}})
                         .value("ok")
@@ -962,7 +999,7 @@ Reviewed with the owner.
 Use the board.
 )");
         write(root + "checklists/requirements.md", "# Quality\n- [x] Reviewed.\n");
-        write(root + "spec.md", R"(## User Scenarios & Testing
+        QByteArray spec = R"(## User Scenarios & Testing
 ### User Story 1 - Filter tasks (Priority: P1)
 Test independently with a board containing mixed states.
 - AS-001 Open returns A and C.
@@ -972,7 +1009,7 @@ Test independently with a board containing mixed states.
 - FR-002 [US1] Restore the full board. Covers AS-002.
 ## Success Criteria
 - SC-001 The fixture matches expected rows. FR-001, FR-002.
-)");
+)";
         QByteArray tasks = R"(## Filter logic
 <!-- team id=logic lane="Web" depends_on=- -->
 
@@ -996,6 +1033,29 @@ Test independently with a board containing mixed states.
             tasks.replace("  Verify: Clear",
                           QByteArray("  Accept: Extra criterion.\n").repeated(20) +
                               "  Verify: Clear");
+        QByteArray scenarios, requirements, outcomes, coverage = "FR-001/AS-001";
+        for (int index = 3; index < 18; ++index) {
+            const auto number = QByteArray::number(index).rightJustified(3, '0');
+            scenarios += "- AS-" + number + " Additional filter case.\n";
+            requirements +=
+                "- FR-" + number + " [US1] Cover another case. Covers AS-" + number + ".\n";
+            outcomes += "- SC-" + number + " The added case passes. FR-" + number + ".\n";
+            coverage += ", FR-" + number + "/AS-" + number;
+        }
+        spec.replace("## Requirements", scenarios + "## Requirements");
+        spec.replace("## Success Criteria", requirements + "## Success Criteria");
+        QByteArray additionalTasks;
+        for (int index = 4; index <= 12; ++index) {
+            const auto number = QByteArray::number(index).rightJustified(3, '0');
+            additionalTasks += "- [ ] T" + number +
+                               " [US1] Check the filter.\n"
+                               "  Covers: FR-001/AS-001\n"
+                               "  Accept: Check the expected rows.\n";
+        }
+        tasks.replace("  Verify: Run logic tests.\n",
+                      additionalTasks + "  Verify: Run logic tests.\n");
+        tasks.replace("Covers: FR-001/AS-001", "Covers: " + coverage);
+        write(root + "spec.md", spec + outcomes);
         write(root + "tasks.md", tasks);
     }
 
