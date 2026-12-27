@@ -505,6 +505,23 @@ void RemoteControlViewTest::linuxPairingStaysReachableWithoutThePhoneRelay() {
     });
     QTest::mouseClick(add, Qt::LeftButton);
     QVERIFY(checked);
+
+    // An engine without TLS says so, and that sessions go on: nothing here can repair it.
+    const auto says = [&view](const QString& text) {
+        const auto labels = view.findChildren<QLabel*>();
+        return std::any_of(labels.cbegin(), labels.cend(), [&text](const QLabel* label) {
+            return !label->isHidden() && label->text().contains(text);
+        });
+    };
+    const QString noTls = QStringLiteral("FaifoEngine cannot make secure connections");
+    QVERIFY(!says(noTls));
+    view.applyStatus({{QStringLiteral("configured"), true},
+                      {QStringLiteral("tls_unavailable"), true},
+                      {QStringLiteral("last_error"), QStringLiteral("unavailable")}});
+    QVERIFY(says(noTls));
+    QVERIFY(says(QStringLiteral("Your local sessions keep running")));
+    view.applyStatus({{QStringLiteral("configured"), true}, {QStringLiteral("online"), true}});
+    QVERIFY(!says(noTls));
 }
 
 void RemoteControlViewTest::linuxMachineIconsFollowTheTheme() {

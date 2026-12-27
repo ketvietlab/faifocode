@@ -57,20 +57,26 @@ void CloudControlClient::sync() {
 }
 
 void CloudControlClient::heartbeat() {
-    if (heartbeatInFlight_)
+    if (heartbeatInFlight_ || tlsUnavailable_)
         return;
-    heartbeatInFlight_ = true;
-    ensureDaemonCredential([this](const bool ready, const QString& error) {
+    const quint64 attempt = beginHeartbeat();
+    ensureDaemonCredential([this, attempt](const bool ready, const QString& error) {
+        if (attempt != heartbeatRun_.attempt)
+            return;
         if (!ready) {
-            heartbeatInFlight_ = false;
             lastError_ = error;
+            heartbeatFailed(QStringLiteral("no_credential"));
+            return;
+        }
+        if (heartbeatRun_.reading) {
+            sendPresence();
             return;
         }
         QString saltError;
         const QByteArray salt = ensurePathIdSalt(&saltError);
         if (salt.isEmpty()) {
-            heartbeatInFlight_ = false;
             lastError_ = saltError;
+            heartbeatFailed(QStringLiteral("credential_store_unavailable"));
             return;
         }
         const QList<StoredSession> stored = journal_->sessions();
@@ -136,12 +142,14 @@ void CloudControlClient::heartbeat() {
         const QString workspaceId = workspaceId_;
         const QString machineId = machineId_;
         const QPointer<CloudControlClient> guard(this);
-        // Only one heartbeat runs at a time (heartbeatInFlight_), so the cache is handed to its
-        // thread and back without sharing.
+        // Only one snapshot is read at a time (HeartbeatRun::reading), so the cache is handed to
+        // its thread and back without sharing.
+        heartbeatRun_.reading = true;
+        heartbeatRun_.stage = HeartbeatStage::Snapshot;
         WorktreeRevisionCache revisionCache = std::move(revisionCache_);
         revisionCache_ = {};
-        heartbeatPool_.start([guard, stored, repositories, agentMetadata, tagColors, requestAccount,
-                              workspaceId, machineId, salt, heldBack, everyAdapter,
+        heartbeatPool_.start([guard, attempt, stored, repositories, agentMetadata, tagColors,
+                              requestAccount, workspaceId, machineId, salt, heldBack, everyAdapter,
                               revisionCache = std::move(revisionCache)]() mutable {
             QHash<QString, QJsonObject> metadata;
             revisionCache.retain(stored);
@@ -154,20 +162,35 @@ void CloudControlClient::heartbeat() {
                     heldBack));
             QMetaObject::invokeMethod(
                 guard,
-                [guard, batches, metadata, requestAccount, heldBack,
+                [guard, attempt, batches, metadata, requestAccount, heldBack,
                  revisionCache = std::move(revisionCache)]() mutable {
                     if (!guard)
                         return;
+                    guard->heartbeatRun_.reading = false;
                     guard->revisionCache_ = std::move(revisionCache);
+                    const bool late = attempt != guard->heartbeatRun_.attempt;
                     if (!guard->accountCurrent(requestAccount)) {
-                        guard->heartbeatInFlight_ = false;
+                        if (!late)
+                            guard->heartbeatFailed(QStringLiteral("account_changed"));
                         return;
+                    }
+                    if (late) {
+                        // Its attempt was given up and others only said that this machine is
+                        // present. This snapshot is newer than what those sent.
+                        if (guard->daemonToken_.isEmpty() ||
+                            (guard->heartbeatInFlight_ &&
+                             guard->heartbeatRun_.stage == HeartbeatStage::Credential)) {
+                            guard->stateSyncTimer_.start(0); // read again, now from the cache
+                            return;
+                        }
+                        guard->abandonHeartbeat();
+                        guard->beginHeartbeat();
                     }
                     // Sessions left out are still refused: their events and keys stay here.
                     guard->refusalsThisHeartbeat_ = heldBack;
                     const auto sealed = guard->withSessionMetadata(batches, metadata);
                     if (sealed.isEmpty() && !batches.isEmpty()) {
-                        guard->heartbeatInFlight_ = false;
+                        guard->heartbeatFailed(QStringLiteral("sealing_failed"));
                         return;
                     }
                     guard->notePublishedRevisions(batches);
@@ -183,12 +206,15 @@ void CloudControlClient::sendHeartbeatBatches(const QList<QJsonArray>& batches,
                                               const AccountFence& requestAccount,
                                               const std::optional<QJsonArray>& catalog) {
     const auto& machineId = requestAccount.machine;
+    heartbeatRun_.stage = HeartbeatStage::Sending;
     if (!accountCurrent(requestAccount)) {
-        heartbeatInFlight_ = false;
+        heartbeatFailed(QStringLiteral("account_changed"));
         return;
     }
     if (index >= batches.size()) {
-        heartbeatInFlight_ = false;
+        heartbeatAccepted();
+        if (catalog)
+            publishedSnapshot_ = PublishedSnapshot{requestAccount, batches, *catalog};
         lastError_.clear();
         refusedSessions_ = refusalsThisHeartbeat_;
         // The relay answers again: uploads that only failed to reach it need not wait.
@@ -203,7 +229,7 @@ void CloudControlClient::sendHeartbeatBatches(const QList<QJsonArray>& batches,
         // One catalog, sealed once, serves every batch of this heartbeat.
         const auto published = publishedWorktrees();
         if (!published) {
-            heartbeatInFlight_ = false;
+            heartbeatFailed(QStringLiteral("credential_store_unavailable"));
             return;
         }
         sendHeartbeatBatches(heartbeatBatchesWithinLimit(batches, *published), index,
@@ -243,13 +269,16 @@ void CloudControlClient::sendHeartbeatBatches(const QList<QJsonArray>& batches,
             body.insert(QStringLiteral("batchCount"), qint64(batches.size()));
         }
     }
-    postHeartbeat(body, [this, batches, index, requestAccount, catalog = worktrees,
-                         unchanged](const int status, const QJsonValue& value,
-                                    const QString& transportError, const QJsonArray& sent) {
+    postHeartbeat(body, [this, attempt = heartbeatRun_.attempt, batches, index, requestAccount,
+                         catalog = worktrees, unchanged](const int status, const QJsonValue& value,
+                                                         const QString& transportError,
+                                                         const QJsonArray& sent) {
+        if (attempt != heartbeatRun_.attempt)
+            return;
         // An unchanged heartbeat names no worktrees of its own.
         const QJsonArray& worktrees = unchanged ? catalog : sent;
         if (!accountCurrent(requestAccount)) {
-            heartbeatInFlight_ = false;
+            heartbeatFailed(QStringLiteral("account_changed"));
             return;
         }
         if (status != 202 || !transportError.isEmpty())
@@ -261,7 +290,9 @@ void CloudControlClient::sendHeartbeatBatches(const QList<QJsonArray>& batches,
             return;
         }
         if (status != 202 || !transportError.isEmpty()) {
-            heartbeatInFlight_ = false;
+            heartbeatFailed(transportError.isEmpty()
+                                ? responseCode(value, QStringLiteral("heartbeat_failed"))
+                                : QStringLiteral("transport_failed"));
             lastError_ = transportError.isEmpty()
                              ? responseCode(value, QStringLiteral("heartbeat_failed"))
                              : transportError;
@@ -294,6 +325,8 @@ void CloudControlClient::sendHeartbeatBatches(const QList<QJsonArray>& batches,
                 deletion.value("sessionGeneration").toInteger(),
                 deletion.value("operationId").toString());
         }
+        // Each accepted batch shows this machine present, so the next one gets its own time.
+        armHeartbeatDeadline();
         sendHeartbeatBatches(batches, unchanged ? batches.size() : index + 1, requestAccount,
                              worktrees);
     });

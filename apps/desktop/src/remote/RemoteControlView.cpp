@@ -1122,7 +1122,14 @@ void RemoteControlView::applyStatus(const QJsonObject& status) {
     overviewStatus_->style()->unpolish(overviewStatus_);
     overviewStatus_->style()->polish(overviewStatus_);
     intro_->setExpired(!configured_ && !lastError.isEmpty());
-    if (offline_)
+    if (status.value(QStringLiteral("tls_unavailable")).toBool())
+        // Waiting does not help here: this FaifoEngine process never reaches the relay.
+        setNotice(QStringLiteral("FaifoEngine cannot make secure connections, so your devices "
+                                 "cannot reach %1. Your local sessions keep running. When they "
+                                 "are finished, restart the computer to restart FaifoEngine.")
+                      .arg(faifocode::remote::thisMachineName()),
+                  true);
+    else if (offline_)
         setNotice(QStringLiteral("%1 is offline. Your local sessions keep running. Remote "
                                  "updates resume when connected.")
                       .arg(faifocode::remote::thisMachineName()));

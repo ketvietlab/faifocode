@@ -328,6 +328,14 @@ target_sources(faifocode_worktree_catalog_key_tests PRIVATE
     WorktreeCatalogReader.h cloud-privacy/MemoryCredentials.cpp)
 faifocode_add_daemon_test(faifocode_daemon_stalled_transport_tests cloud-privacy/StalledTransportTest.cpp)
 target_sources(faifocode_daemon_stalled_transport_tests PRIVATE cloud-privacy/MemoryCredentials.cpp)
+faifocode_add_daemon_test(faifocode_daemon_relay_reachability_tests cloud-privacy/RelayReachabilityTest.cpp)
+target_sources(faifocode_daemon_relay_reachability_tests PRIVATE cloud-privacy/MemoryCredentials.cpp)
+# A process without a TLS backend, and what the real engine does with its own at startup.
+faifocode_add_daemon_test(faifocode_daemon_secure_transport_tests cloud-privacy/SecureTransportTest.cpp)
+target_sources(faifocode_daemon_secure_transport_tests PRIVATE cloud-privacy/MemoryCredentials.cpp)
+add_dependencies(faifocode_daemon_secure_transport_tests faifoengine)
+target_compile_definitions(faifocode_daemon_secure_transport_tests PRIVATE
+    FAIFOENGINE_TEST_EXECUTABLE="$<TARGET_FILE:faifoengine>")
 faifocode_add_daemon_test(faifocode_daemon_forward_only_upload_tests cloud-privacy/ForwardOnlyUploadTest.cpp)
 target_sources(faifocode_daemon_forward_only_upload_tests PRIVATE cloud-privacy/MemoryCredentials.cpp)
 faifocode_add_daemon_test(faifocode_daemon_unchanged_heartbeat_tests cloud-privacy/UnchangedHeartbeatTest.cpp)

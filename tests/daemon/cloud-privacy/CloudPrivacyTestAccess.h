@@ -3,6 +3,7 @@
 #include "storage/LocalJournal.h"
 #include <QDateTime>
 #include <QJsonArray>
+#include <QSemaphore>
 #include <functional>
 namespace faifocode::daemon {
 class CloudPrivacyTestAccess {
@@ -101,6 +102,27 @@ class CloudPrivacyTestAccess {
     }
     static bool heartbeatIdle(const CloudControlClient& client) {
         return !client.heartbeatInFlight_;
+    }
+    static void heartbeatDeadline(CloudControlClient& client, int milliseconds) {
+        client.heartbeatRun_.deadlineMilliseconds = milliseconds;
+    }
+    static int heartbeatDeadlineLeft(const CloudControlClient& client) {
+        return client.heartbeatRun_.deadline.remainingTime();
+    }
+    // Keeps worktrees from being read until `gate` is released, as a slow git does.
+    static void holdWorktreeReads(CloudControlClient& client, QSemaphore& gate) {
+        client.heartbeatPool_.start([&gate] { gate.acquire(); });
+    }
+    static void expireCredential(CloudControlClient& client) { client.daemonToken_.clear(); }
+    static void logUntrustedDevice(CloudControlClient& client, const QString& device,
+                                   const QString& reason) {
+        client.logUntrustedDevice(device, 1, reason);
+    }
+    static void notePathChange(CloudControlClient& client, const char* cause) {
+        client.notePathChange(cause);
+    }
+    static bool watchesNetwork(const CloudControlClient& client) {
+        return client.networkWatch_.subscribed();
     }
     // The sessions the last heartbeat left refused: their events and keys stay local.
     static QSet<QString> refusedSessions(const CloudControlClient& client) {

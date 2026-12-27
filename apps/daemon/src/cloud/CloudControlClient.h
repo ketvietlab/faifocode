@@ -2,6 +2,7 @@
 
 #include "cloud/CloudCrypto.h"
 #include "cloud/DevicePins.h"
+#include "cloud/NetworkWatch.h"
 #include "cloud/OwnedElsewhereSessions.h"
 #include "cloud/RelayWakeups.h"
 #include "cloud/RemoteWorktreeQuota.h"
@@ -20,6 +21,7 @@
 #include <QJsonValue>
 #include <QList>
 #include <QNetworkAccessManager>
+#include <QNetworkReply>
 #include <QObject>
 #include <QPointer>
 #include <QSet>
@@ -40,6 +42,10 @@ namespace runner {
 class CloudRunnerRelay;
 class RunnerService;
 } // namespace runner
+
+namespace schedule {
+class WakeWatch;
+} // namespace schedule
 
 class BrowserSignIn;
 class LocalJournal;
@@ -116,9 +122,10 @@ class CloudControlClient final : public QObject {
     using ReplyCallback = std::function<void(int, const QJsonValue&, const QString&)>;
     using ReadyCallback = std::function<void(bool, const QString&)>;
 
-    void request(const QByteArray& method, const QString& path, const QJsonValue& body,
-                 const QString& bearer, const QHash<QByteArray, QByteArray>& headers,
-                 ReplyCallback callback);
+    // Null when nothing was sent because this process has no TLS; the callback still runs.
+    QNetworkReply* request(const QByteArray& method, const QString& path, const QJsonValue& body,
+                           const QString& bearer, const QHash<QByteArray, QByteArray>& headers,
+                           ReplyCallback callback);
     void ensureDaemonCredential(ReadyCallback callback);
     void finishCredentialWaiters(bool ready, const QString& error);
     // Starts a browser sign-in and answers with the page to open; see CloudControlSignIn.cpp.
@@ -172,6 +179,26 @@ class CloudControlClient final : public QObject {
                           QString* error);
     void sync();
     void heartbeat();
+    // CloudControlReachability.cpp: staying reachable across sleep, network changes and
+    // requests that are never answered.
+    void initializeReachability();
+    // True, once with an error in the log, when the relay needs TLS and this process has none.
+    [[nodiscard]] bool secureTransportMissing();
+    [[nodiscard]] static QString tlsUnavailableMessage();
+    void notePathChange(const char* cause);
+    void checkRelayPath();
+    // Drops the pooled connections; requests in flight end as canceled.
+    void dropConnections();
+    quint64 beginHeartbeat();
+    void armHeartbeatDeadline();
+    void heartbeatAccepted();
+    // `failure` is a code, for the log.
+    void heartbeatFailed(const QString& failure);
+    void noteHeartbeatFailure(const QString& failure);
+    void abandonHeartbeat();
+    void heartbeatOverdue();
+    void abandonCredentialRequest();
+    void sendPresence();
     struct AccountFence {
         quint64 epoch;
         quint64 enrollmentRevision;
@@ -383,7 +410,41 @@ class CloudControlClient final : public QObject {
     QDateTime daemonTokenExpiresAt_;
     QList<ReadyCallback> credentialWaiters_;
     bool credentialRequestInFlight_{false};
+    // Raised when a credential request is given up, so that its late answer is ignored.
+    quint64 credentialAttempt_{0};
     bool heartbeatInFlight_{false};
+    enum class HeartbeatStage { Credential, Snapshot, Sending };
+    struct HeartbeatRun {
+        // Whatever answers an earlier attempt is ignored.
+        quint64 attempt{0};
+        HeartbeatStage stage{HeartbeatStage::Credential};
+        QTimer deadline;
+        int deadlineMilliseconds{0}; // set by tests
+        QElapsedTimer startedAt;
+        quint64 answers{0}; // transportAnswers_ when it began
+        QPointer<QNetworkReply> reply;
+        // The heartbeat thread is reading worktrees, for this attempt or an earlier one.
+        bool reading{false};
+        int overdue{0};
+        int quickRetries{0};
+        // For the log: failed attempts in a row.
+        int failures{0};
+        QElapsedTimer failingSince;
+        QElapsedTimer failureLogged;
+    };
+    HeartbeatRun heartbeatRun_;
+    // What the relay last accepted in full.
+    struct PublishedSnapshot {
+        AccountFence account;
+        QList<QJsonArray> batches;
+        QJsonArray worktrees;
+    };
+    std::optional<PublishedSnapshot> publishedSnapshot_;
+    NetworkWatch networkWatch_;
+    std::unique_ptr<schedule::WakeWatch> wakeWatch_;
+    QTimer pathTimer_;
+    const char* pathCause_{""};
+    bool tlsUnavailable_{false};
     bool commandPollInFlight_{false};
     bool commandPollAgain_{false};
     // Consecutive failed polls or credential requests, and when the timer may poll again.

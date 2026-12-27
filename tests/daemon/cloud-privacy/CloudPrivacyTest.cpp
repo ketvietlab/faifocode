@@ -226,6 +226,21 @@ QJsonObject restorePage(Context& c, const QString& requestId, QByteArray* serial
 class CloudPrivacyTest final : public QObject {
     Q_OBJECT
   private slots:
+    void anUntrustedDeviceIsLoggedWithoutItsId() {
+        QTemporaryDir directory;
+        Context c(directory.filePath("journal.sqlite"));
+        c.start();
+        static QStringList lines;
+        lines.clear();
+        const auto previous = qInstallMessageHandler(
+            [](QtMsgType, const QMessageLogContext&, const QString& line) { lines.append(line); });
+        const auto restore = qScopeGuard([previous] { qInstallMessageHandler(previous); });
+        for (int repeat = 0; repeat < 2; ++repeat)
+            Access::logUntrustedDevice(*c.client, "device-private-id", "no pinned key");
+        QCOMPARE(lines.size(), 1);
+        QVERIFY(lines.first().contains("no pinned key"));
+        QVERIFY(!lines.first().contains("device-private-id"));
+    }
     void deletedGenerationStopsInFlightCloudUpload_data() {
         QTest::addColumn<int>("status");
         QTest::newRow("413 retry") << 413;
