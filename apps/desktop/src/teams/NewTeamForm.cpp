@@ -282,17 +282,35 @@ void NewTeamForm::setAgent(const QString& role, const TeamAgent& agent) {
     advise();
 }
 
+void NewTeamForm::setModels(const QVariantList& models) {
+    if (models == models_)
+        return;
+    team_agents::follow(agents_, models_, models);
+    models_ = models;
+    singleProvider_ = team_agents::defaults(models_).singleProvider;
+    for (auto it = agents_.cbegin(); it != agents_.cend(); ++it) {
+        members_->setAgentText(it.key(), team_agents::label(models_, it.value()));
+        if (!it.value().isEmpty() && errors_.contains(it.key()))
+            setError(it.key(), {});
+    }
+    advise();
+    emit modelsChanged(models_);
+}
+
 void NewTeamForm::chooseAgent(const QString& role) {
     const QPointer<NewTeamForm> alive(this);
-    TeamAgentChooser::present(window(), team_roles::label(role), models_, agents_.value(role),
-                              role != reviewer ? AgentChoice::member
-                              : permissions_->currentData().toString() == QStringLiteral("full")
-                                  ? AgentChoice::fullAccessReviewer
-                                  : AgentChoice::reviewer,
-                              [alive, role](const TeamAgent& agent) {
-                                  if (alive)
-                                      alive->setAgent(role, agent);
-                              });
+    auto* dialog =
+        TeamAgentChooser::present(window(), team_roles::label(role), models_, agents_.value(role),
+                                  role != reviewer ? AgentChoice::member
+                                  : permissions_->currentData().toString() == QStringLiteral("full")
+                                      ? AgentChoice::fullAccessReviewer
+                                      : AgentChoice::reviewer,
+                                  [alive, role](const TeamAgent& agent) {
+                                      if (alive)
+                                          alive->setAgent(role, agent);
+                                  });
+    connect(this, &NewTeamForm::modelsChanged, dialog->findChild<TeamAgentChooser*>(),
+            qOverload<const QVariantList&>(&TeamAgentChooser::setModels));
 }
 
 void NewTeamForm::describeMerges() {

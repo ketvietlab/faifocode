@@ -191,6 +191,9 @@ GNU build ID, which survive signing and run path changes, or the SHA-256 on Wind
 Components that no file shows, because they are linked statically or embedded as data
 (fonts, symbols, design tokens, color themes), come from `packaging/components.json`.
 The npm packages are listed with their folder, name and version.
+A component has exactly one version in a package, so libraries with version numbers of
+their own are separate components, such as the Visual C++ runtime, the Universal C
+runtime and each Direct3D compiler DLL.
 Lite builds are not covered.
 
 | Step | Missing SBOM, unknown component, npm package that differs from the SBOM, or missing or empty license text |

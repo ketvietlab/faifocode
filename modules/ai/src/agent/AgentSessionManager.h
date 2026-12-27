@@ -453,6 +453,9 @@ class AgentSessionManager final : public QObject {
     // A conversation with no turn yet whose provider the user did not pick moves to one the
     // machine can run when its remembered one cannot. Returns whether it moved.
     bool settleDefaultProvider(const SessionPtr& session);
+    // Reads the model list again once a provider that could not start a turn is set up: what
+    // the list said of it before no longer holds.
+    void reloadModelsAfterSetup();
     void emitUsageSnapshot(const SessionPtr& session);
     void emitBackgroundTasks(const SessionPtr& session);
     void refreshBackgroundTaskMetadata(const SessionPtr& session);
@@ -552,7 +555,13 @@ class AgentSessionManager final : public QObject {
     bool deferredActivity_{false};
     QHash<QString, qint64> deletedDaemonGenerations_;
     QVariantList models_;
+    // The answer being read; models_ stays whole until it is complete.
+    QVariantList incomingModels_;
     bool loadingModels_{false};
+    // A provider was set up while the list was being read: read it once more.
+    bool modelsStale_{false};
+    // The setup guide each provider last had (its id), of those that had one.
+    QHash<QString, QString> setupGuides_;
     QString modelOverride_;
     QString effortOverride_;
     QString activePath_;

@@ -33,6 +33,8 @@ namespace {
 
 constexpr qsizetype maximumProviderMessageBytes = 16 * 1024 * 1024;
 constexpr qsizetype maximumStderrBytes = 1024 * 1024;
+// Set in the result of a call refused because the machine has no Claude to run.
+constexpr QLatin1StringView refusedInstall("refused_install");
 
 QString errorText(const QJsonObject& error) {
     const QString message = error.value(QStringLiteral("message")).toString();
@@ -298,6 +300,11 @@ void ClaudeAdapter::call(const QString& method, const QJsonObject& params, Callb
     Callback delivered = std::move(callback);
     if (method == QStringLiteral("model/list")) {
         delivered = [delivered](const QJsonObject& result, const QString& providerError) {
+            // No Claude can run here: a built-in name would pass for one of its models.
+            if (result.value(refusedInstall).toBool()) {
+                delivered(QJsonObject{{QStringLiteral("data"), QJsonArray{}}}, providerError);
+                return;
+            }
             QJsonArray data;
             if (providerError.isEmpty()) {
                 for (const QJsonValue& value : result.value(QStringLiteral("data")).toArray()) {
@@ -374,8 +381,10 @@ void ClaudeAdapter::dispatchChecked(const claude::Snapshot& snapshot) {
             if (!alive || queued_.at(index).method == QStringLiteral("turn/start"))
                 refused.prepend(queued_.takeAt(index));
         const quint64 generation = generation_;
+        const QJsonObject refusedResult =
+            snapshot.canRun() ? QJsonObject{} : QJsonObject{{refusedInstall, true}};
         for (const QueuedCall& call : refused)
-            call.callback({}, refusal);
+            call.callback(refusedResult, refusal);
         if (generation != generation_)
             return;
     }
@@ -398,7 +407,7 @@ void ClaudeAdapter::sendQueued() {
 
 void ClaudeAdapter::configurationCatalog(Callback callback) {
     call(QStringLiteral("model/list"), {},
-         [callback = std::move(callback)](const QJsonObject& result, const QString&) {
+         [callback = std::move(callback)](const QJsonObject& result, const QString& error) {
              QJsonArray catalog;
              for (const QJsonValue& value : result.value(QStringLiteral("data")).toArray()) {
                  const QJsonObject source = value.toObject();
@@ -409,7 +418,7 @@ void ClaudeAdapter::configurationCatalog(Callback callback) {
                      {QStringLiteral("default_effort"),
                       source.value(QStringLiteral("default_effort"))}});
              }
-             callback(QJsonObject{{QStringLiteral("catalog"), catalog}}, {});
+             callback(QJsonObject{{QStringLiteral("catalog"), catalog}}, error);
          });
 }
 

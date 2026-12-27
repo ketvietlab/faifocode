@@ -64,6 +64,9 @@ class AddMemberForm final : public QWidget {
     [[nodiscard]] TeamDeveloperRows* developerRows() const { return rows_; }
     [[nodiscard]] QString error() const;
     void setAgent(const TeamAgent& agent);
+    [[nodiscard]] TeamAgent agent(const QString& role) const { return agents_.value(role); }
+    // A newer model list: an agent the user chose stays when the list still has it.
+    void setModels(const QVariantList& models);
 
     // `role` preselects Developer or Reviewer (the second one).
     static faifo::Dialog* present(QWidget* anchor, TeamDirectory* teams, const QJsonObject& team,
@@ -72,6 +75,7 @@ class AddMemberForm final : public QWidget {
 
   signals:
     void roleChanged(const QString& role);
+    void modelsChanged(const QVariantList& models);
     void developerCountChanged(int count);
     void layoutChanged();
 
