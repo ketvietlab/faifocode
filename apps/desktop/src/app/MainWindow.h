@@ -7,6 +7,7 @@
 #include "core/Document.h"
 #include "editor/EditorViewOptions.h"
 #include "git/GitTypes.h"
+#include "teams/SidebarAgentChange.h"
 #include "teams/SidebarBulkActions.h"
 #include "workspace/ActivityBar.h"
 #include "workspace/NavigationPanelWidth.h"
@@ -373,8 +374,13 @@ class MainWindow final : public QMainWindow {
     void joinTeam(const QString& teamId, const QString& sessionId);
     void leaveTeam(const QString& teamId, const QString& sessionId);
     void deleteTeam(const QString& teamId);
-    // Archive and Delete on a sidebar selection of two or more (MainWindowBulkActions.cpp).
+    // Change Agent, Archive and Delete on a sidebar selection of two or more
+    // (MainWindowBulkActions.cpp).
     void showSidebarSelectionMenu(const QVariantList& conversations, const QStringList& teamIds);
+    [[nodiscard]] AgentChangeSelection
+    sidebarAgentChangeSelection(const QVariantList& conversations,
+                                const QStringList& teamIds) const;
+    void showSidebarAgentChange(const QVariantList& conversations, const QStringList& teamIds);
     void runSidebarBulkAction(const QVariantList& conversations, const QStringList& teamIds,
                               BulkAction action);
     void applySidebarBulkPlan(const BulkPlan& plan, const QList<BulkWorktree>& worktrees,
