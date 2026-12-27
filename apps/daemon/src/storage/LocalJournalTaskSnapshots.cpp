@@ -71,7 +71,8 @@ LocalJournal::pruneSupersededTaskSnapshots(const int maximumRows, const qint64 m
     QSqlQuery scan(database_);
     scan.prepare(
         QStringLiteral("SELECT id, generation FROM sessions WHERE id > ? ORDER BY id LIMIT ?"));
-    scan.addBindValue(taskSnapshotSession_);
+    // A null string would be bound as NULL, which no id is greater than.
+    scan.addBindValue(taskSnapshotSession_.isEmpty() ? QStringLiteral("") : taskSnapshotSession_);
     scan.addBindValue(sessionsPerPass);
     if (!scan.exec())
         return fail(scan.lastError());

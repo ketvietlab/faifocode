@@ -118,10 +118,11 @@ bool acknowledge(LocalJournal& journal, Database& db, const QString& id, qint64 
                  const QString& client = "relay") {
     if (!journal.acknowledgeCursor(client, id, 1, cursor))
         return false;
-    for (int pass = 0; pass < 512; ++pass)
+    const QString queued = "SELECT count(*) FROM journal_ack_gc";
+    for (int pass = 0; pass < 512 && db.scalar(queued) > 0; ++pass)
         if (!journal.pruneAcknowledgedEvents())
             return false;
-    return db.scalar("SELECT count(*) FROM journal_ack_gc") == 0;
+    return db.scalar(queued) == 0;
 }
 
 // Runs passes until the sweep ends; -1 on an error, a budget overrun or a sweep without end.
