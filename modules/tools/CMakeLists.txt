@@ -2,7 +2,7 @@
 # managers) live and how npm-installed CLIs are started, including Windows' npm `.cmd` shims. Shared by modules/ai and modules/atlas
 # (modules/browser has its own node probes for now). Also the linked-worktree removal checks
 # the desktop and the daemon share (LinkedWorktreeRemoval, with GitCommand, FolderMounts and
-# FolderProcesses), the environment for child processes started on worker threads
+# FolderProcesses), the copy of a Git index that snapshots stage into (GitIndexCopy), the environment for child processes started on worker threads
 # (ProcessEnvironment), a clock that counts sleep (SleepClock), and how text a person decides on is written so that nothing in it is hidden
 # (VisibleText). Qt Core only.
 add_library(faifocode_tool_locations STATIC
@@ -12,6 +12,8 @@ add_library(faifocode_tool_locations STATIC
     src/FolderProcesses.h
     src/GitCommand.cpp
     src/GitCommand.h
+    src/GitIndexCopy.cpp
+    src/GitIndexCopy.h
     src/LinkedWorktreeRemoval.cpp
     src/LinkedWorktreeRemoval.h
     src/ProcessEnvironment.cpp

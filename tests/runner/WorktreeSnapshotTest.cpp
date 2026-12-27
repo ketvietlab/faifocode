@@ -195,6 +195,8 @@ class WorktreeSnapshotTest : public QObject {
     void unsafePathPredicate();
     void snapshotCapturesWorktreeState();
     void snapshotOfLinkedWorktree();
+    void aChangeMadeAsTheIndexWasWrittenIsSnapshotted_data();
+    void aChangeMadeAsTheIndexWasWrittenIsSnapshotted();
     void userRepositoryIsUnchanged();
     void secondPackHoldsOnlyNewObjects();
     void applyMatchesSnapshotTree();
@@ -471,6 +473,55 @@ void WorktreeSnapshotTest::snapshotCapturesWorktreeState() {
     const auto again = createSnapshot({repo, path(QStringLiteral("store"))});
     EXPECT_OK(again);
     QCOMPARE(again.value().commit, snapshot.value().commit);
+}
+
+void WorktreeSnapshotTest::aChangeMadeAsTheIndexWasWrittenIsSnapshotted_data() {
+    QTest::addColumn<bool>("splitIndex");
+    QTest::newRow("one index") << false;
+    QTest::newRow("split index") << true;
+}
+
+// A same-size edit that leaves the file's mtime as the index recorded it, in the moment the index
+// was written: only the index file's own time tells Git to read the file again.
+void WorktreeSnapshotTest::aChangeMadeAsTheIndexWasWrittenIsSnapshotted() {
+    QFETCH(bool, splitIndex);
+    const QDateTime moment = QDateTime::fromSecsSinceEpoch(1'700'000'000);
+    const auto setMoment = [&moment](const QString& filePath) {
+        QFile file(filePath);
+        return file.open(QIODevice::ReadWrite) &&
+               file.setFileTime(moment, QFileDevice::FileModificationTime);
+    };
+    const QString repo = makeRepository(QStringLiteral("repo"));
+    const QString racy = QDir(repo).filePath(QStringLiteral("racy.txt"));
+    QVERIFY(writeFile(racy, "one\n"));
+    QVERIFY(setMoment(racy));
+    GIT(add, repo, {QStringLiteral("add"), QStringLiteral("-A")});
+    GIT(commit, repo, {QStringLiteral("commit"), QStringLiteral("-qm"), QStringLiteral("base")});
+    if (splitIndex) {
+        GIT(split, repo, {QStringLiteral("update-index"), QStringLiteral("--split-index")});
+        QVERIFY(!QDir(repo + QStringLiteral("/.git"))
+                     .entryList({QStringLiteral("sharedindex.*")}, QDir::Files)
+                     .isEmpty());
+    }
+    const QString index = repo + QStringLiteral("/.git/index");
+    QVERIFY(setMoment(index));
+
+    const QString store = path(QStringLiteral("store"));
+    EXPECT_OK(createSnapshot({repo, store}));
+    // Without this, the change time (which no test can set) would also show the edit.
+    GIT(minimal, m_home,
+        {QStringLiteral("--git-dir=") + store, QStringLiteral("config"),
+         QStringLiteral("core.checkStat"), QStringLiteral("minimal")});
+
+    QVERIFY(writeFile(racy, "two\n"));
+    QVERIFY(setMoment(racy));
+    QVERIFY(setMoment(index));
+    const auto before = fingerprint(repo);
+    const auto snapshot = createSnapshot({repo, store});
+    EXPECT_OK(snapshot);
+    QCOMPARE(treeOf(store, snapshot.value().commit).value(QStringLiteral("racy.txt")).content,
+             QByteArray("two\n"));
+    QCOMPARE(fingerprint(repo), before);
 }
 
 void WorktreeSnapshotTest::snapshotOfLinkedWorktree() {

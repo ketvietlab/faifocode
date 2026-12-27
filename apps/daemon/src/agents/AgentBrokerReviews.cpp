@@ -1,4 +1,5 @@
 // ADR 0067: automatic review of a conversation's finished turns by its chosen reviewer.
+#include "GitIndexCopy.h"
 #include "agents/AgentBroker.h"
 #include "agents/GitProcess.h"
 #include "agents/ReviewVerdict.h"
@@ -187,7 +188,7 @@ void AgentBroker::snapshotWorktree(const QString& worktree,
                    delete name;
                });
                const QString source = QDir(worktree).absoluteFilePath(indexPath->trimmed());
-               if (QFileInfo::exists(source) && !QFile::copy(source, *index))
+               if (QFileInfo::exists(source) && !faifocode::git::copyGitIndex(source, *index))
                    return done(std::nullopt);
                runGit(
                    self, worktree, {QStringLiteral("add"), QStringLiteral("-A")},
