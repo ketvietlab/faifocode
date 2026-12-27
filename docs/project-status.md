@@ -494,10 +494,11 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
   Quick Open, new worktree conversations, Teams, Schedules, Pull requests,
   attachments, a command sent from Terminal to a conversation, and recovery from a
   dropped tunnel, a paused or restarted daemon. Not covered: the Mac sleeping, real
-  provider turns and control of the Linux machine from an iPhone. Known gap: with
-  fish 4 the attachment of a command says "Directory: not reported", because fish
-  also reports the directory with the machine's host name, which the app does not
-  know.
+  provider turns and control of the Linux machine from an iPhone. A shell started
+  with fish 4 reports its directory without a host name, so an attached command
+  says where it ran; a fish started inside the shell loads no integration and may
+  still say "Directory: not reported". A Linux machine needs a daemon with the
+  updated script.
 
 - The unreviewed Pro overlays layer uses kit Quick search and conversation menus.
   Compact conversation window preserves the mounted session/draft and restores
