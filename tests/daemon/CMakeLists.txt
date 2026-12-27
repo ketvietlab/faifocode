@@ -661,6 +661,9 @@ faifocode_add_daemon_test(faifocode_team_done_tests TeamDoneTest.cpp)
 # ADR 0118: which pull request is a task's, and the check before its merge is offered.
 faifocode_add_daemon_test(faifocode_team_pull_request_match_tests TeamPullRequestMatchTest.cpp)
 faifocode_add_daemon_test(faifocode_team_pull_request_origins_tests TeamPullRequestOriginsTest.cpp)
+# How many gh processes a check of every team opens, and that a batched read says what a single one does.
+faifocode_add_daemon_test(faifocode_team_pull_request_round_tests TeamPullRequestRoundTest.cpp)
+faifocode_add_daemon_test(faifocode_team_pull_request_reads_tests TeamPullRequestReadsTest.cpp)
 # Planning by the leader's pull request; its merge ends planning.
 faifocode_add_daemon_test(faifocode_team_planning_pull_request_tests TeamPlanningPullRequestTest.cpp)
 faifocode_add_daemon_test(faifocode_team_sdd_artifacts_tests TeamSddArtifactsTest.cpp)

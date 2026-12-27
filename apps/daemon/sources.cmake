@@ -420,6 +420,8 @@ set(FAIFOCODE_DAEMON_CORE_SOURCES
     src/runtime/TeamPullRequestLinks.cpp
     src/runtime/TeamGitHubChecks.cpp
     src/runtime/TeamPullRequests.h
+    src/runtime/TeamWorkflowRuns.cpp
+    src/runtime/TeamWorkflowRuns.h
     src/runtime/TeamRepositoryOrigins.cpp
     src/runtime/TeamRepositoryOrigins.h
     src/runtime/WorkspacePullRequests.cpp

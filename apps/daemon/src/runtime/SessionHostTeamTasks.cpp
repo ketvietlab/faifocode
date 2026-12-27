@@ -386,8 +386,8 @@ void SessionHost::askPullRequests(const teams::Team& team, const QStringList& ur
         links.removeIf([&urls](const auto& link) { return !urls.contains(link.url); });
     }
     teamRemote_.start([guard = QPointer<SessionHost>(this), team, urls, links = std::move(links),
-                       origins = pullRequestOrigins_, stopping = teamRemoteStopping_,
-                       done = std::move(done)]() mutable {
+                       origins = pullRequestOrigins_, runs = workflowRuns_,
+                       stopping = teamRemoteStopping_, done = std::move(done)]() mutable {
         const auto branches = monitoredBranches(
             team,
             [&origins, &stopping](const QString& path) {
@@ -396,8 +396,8 @@ void SessionHost::askPullRequests(const teams::Team& team, const QStringList& ur
             urls);
         const auto pinned = workspace_pull_requests::pinLinks(links);
         const auto readAt = QDateTime::currentDateTimeUtc();
-        QHash<QString, teams::PullRequestFact> facts =
-            team_pull_requests::ask(team.repository, urls, {}, {}, stopping.get(), branches);
+        QHash<QString, teams::PullRequestFact> facts = team_pull_requests::ask(
+            team.repository, urls, {}, {}, stopping.get(), branches, runs.get());
         // The plan's answer is compared with the origin, which is read here too.
         if (const auto plan = facts.find(team.planPullRequest);
             plan != facts.end() && team.planningPullRequestOpen() && !stopping->load()) {
