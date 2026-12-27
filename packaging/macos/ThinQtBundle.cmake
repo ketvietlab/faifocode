@@ -2,6 +2,8 @@
 # whose own programs have one. Cut what came from Qt down to the architecture being packaged.
 # Run it before the bundle is signed and before anything records what the files contain.
 # FAIFOCODE_BUNDLE_ARCHITECTURES keeps the bundle universal when it names more than one.
+# cmake -P starts with no policies, and CMake 3 reads IN_LIST only under this one.
+cmake_policy(SET CMP0057 NEW)
 if(NOT DEFINED FAIFOCODE_APP_BUNDLE OR NOT IS_DIRECTORY "${FAIFOCODE_APP_BUNDLE}")
     message(FATAL_ERROR "FaifoCode app bundle is unavailable for thinning")
 endif()

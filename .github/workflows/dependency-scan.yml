@@ -7,6 +7,7 @@ on:
     branches: [integration, develop, main]
     # tests/ci/test_scan_dependencies.py checks that every scanned file is listed.
     paths:
+      - .github/workflows/build.yml
       - .github/workflows/dependency-scan.yml
       - THIRD_PARTY_NOTICES.md
       - apps/browser/package-lock.json
