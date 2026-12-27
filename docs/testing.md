@@ -274,6 +274,31 @@ Two registered tests do not run there either:
 assume POSIX paths and shells, and `faifocode_ssh_install_transaction_tests` skips
 itself anywhere but Linux.
 
+### Windows Store package in CI
+
+`pro-windows` also packs the MSIX (`--target msix`, which runs
+`VerifyStagedTree.cmake` and the component SBOM check on its staging folder) in
+its build job. `msix-smoke` jobs on `windows-2022` and `windows-2025`, with no Qt
+or compiler set up, then run `tools/ci/msix_smoke.ps1`. The job fails when the
+package cannot be packed or installed, or the installed app:
+
+- shows no main window (its menu bar, so an error box does not count) within
+  120 seconds, or exits within 30 seconds of showing it;
+- does not start the bundled FaifoEngine from the package, or `faifoctl status`,
+  through its execution alias, gets no answer from it;
+- shows no provider summary from FaifoEngine in Settings > Providers.
+
+The script signs the package with a certificate it makes on the runner, with a
+key that cannot be exported, and removes it afterwards. The job keeps
+screenshots, logs (including the loaded graphics modules) and the package's
+SHA-256 for 14 days. The unsigned package is an artifact for one day; it is test
+input, not a release. The script refuses to run outside CI.
+
+A green `msix-smoke` does not cover: the package as signed and delivered by the
+Store, Store updates, upgrading or uninstalling over user data, ARM64, a machine
+with a GPU, a machine without Git or Node, editing, Git or terminal actions in
+the installed app, or a turn with a real agent.
+
 ### Claude pair with the real packages
 
 `tests/daemon/claude-real-pair` runs the sidecar with a real Claude Agent SDK and Claude Code
