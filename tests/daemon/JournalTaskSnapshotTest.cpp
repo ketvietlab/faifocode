@@ -621,7 +621,7 @@ class JournalTaskSnapshotTest : public QObject {
             // Conversations take turns, so the rows of one are spread over the file.
             return QString("INSERT INTO replay_events(session_id,generation,cursor,event_type,"
                            "item_id,payload,sent_at,turn_sequence) "
-                           "SELECT printf('s%%03d',c.value),1,(r.value*32)+%1+k.value,'%2',%3,"
+                           "SELECT 's'||substr('00'||c.value,-3),1,(r.value*32)+%1+k.value,'%2',%3,"
                            "json_object('text',hex(randomblob(%4))),'2026-12-01T00:00:00.000Z',"
                            "r.value+1 FROM generate r,generate c,generate k WHERE r.value<%5 AND "
                            "c.value<%6 AND k.value<%7 ORDER BY r.value,c.value,k.value")
