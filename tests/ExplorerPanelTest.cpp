@@ -524,7 +524,9 @@ void ExplorerPanelTest::bellFitsTheNarrowestSidebar() {
                 QVERIFY(switchLeft >= toggle->mapTo(bar, QPoint(toggle->width(), 0)).x());
             }
         }
+        // The interface zoom is the process's: the tests that follow start at 100%.
         faifo::Appearance::instance().setZoom(1.0);
+        bar->applyZoom(faifocode::InterfaceZoomMetrics::defaultPercent);
     }
 }
 
