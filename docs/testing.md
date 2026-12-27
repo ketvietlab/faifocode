@@ -288,6 +288,9 @@ package cannot be packed or installed, or the installed app:
   through its execution alias, gets no answer from it;
 - shows no provider summary from FaifoEngine in Settings > Providers.
 
+It also fails when the screenshot of the main window or of Settings > Providers
+cannot be saved. The screenshot of a failure is best effort.
+
 The script signs the package with a certificate it makes on the runner, with a
 key that cannot be exported, and removes it afterwards. The job keeps
 screenshots, logs (including the loaded graphics modules) and the package's

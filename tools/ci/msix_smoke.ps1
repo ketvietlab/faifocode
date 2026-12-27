@@ -42,15 +42,16 @@ function Log([string]$text) {
     Add-Content "$Evidence\log.txt" $text -Encoding UTF8
 }
 
+# Throws when the image cannot be taken or written: a passing run must have its screenshots.
 function Shot([string]$name) {
+    $area = [System.Windows.Forms.SystemInformation]::VirtualScreen
+    $bitmap = New-Object System.Drawing.Bitmap $area.Width, $area.Height
     try {
-        $area = [System.Windows.Forms.SystemInformation]::VirtualScreen
-        $bitmap = New-Object System.Drawing.Bitmap $area.Width, $area.Height
         $graphics = [System.Drawing.Graphics]::FromImage($bitmap)
-        $graphics.CopyFromScreen($area.Location, [System.Drawing.Point]::Empty, $area.Size)
+        try { $graphics.CopyFromScreen($area.Location, [System.Drawing.Point]::Empty, $area.Size) }
+        finally { $graphics.Dispose() }
         $bitmap.Save("$Evidence\$name.png", [System.Drawing.Imaging.ImageFormat]::Png)
-        $graphics.Dispose(); $bitmap.Dispose()
-    } catch { Log "No screenshot $name : $($_.Exception.Message)" }
+    } finally { $bitmap.Dispose() }
 }
 
 function App-Processes { @(Get-Process FaifoCode -ErrorAction SilentlyContinue) }
@@ -257,7 +258,7 @@ try {
 } catch {
     $failure = $_.Exception.Message
     Log "FAIL: $failure"
-    Shot '99-failure'
+    try { Shot '99-failure' } catch { Log "No failure screenshot: $($_.Exception.Message)" }
     try { App-Texts | Set-Content "$Evidence\99-failure.txt" -Encoding UTF8 } catch {}
     Get-WinEvent -FilterHashtable @{ LogName = 'Application'; Id = 1000, 1001, 1026 } -MaxEvents 40 -ErrorAction SilentlyContinue |
         Where-Object { $_.Message -match 'faifo' } |
