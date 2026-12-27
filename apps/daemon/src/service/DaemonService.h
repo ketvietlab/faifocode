@@ -60,11 +60,13 @@ class DaemonService final : public QObject {
 
     // Replaced task snapshots go in small passes that also run during turns: close together
     // while a sweep is under way, far apart once it has ended. Copying what a pass wrote back
-    // into the file is left to checkpoint_, and no pass runs until that has ended. A pass that
-    // was slow for another reason is followed by the longer rest too.
+    // into the file is left to checkpoint_, and no pass runs until that has ended. After a slow
+    // pass or a slow copy comes the longer rest. An internal disk copies a pass in 33 ms at most;
+    // over 250 ms, copying would keep a disk busy for more than a twentieth of a sweep.
     static constexpr int taskSnapshotSweepMs = 5'000;
     static constexpr int taskSnapshotRestMs = 60'000;
     static constexpr qint64 taskSnapshotSlowPassMs = 50;
+    static constexpr qint64 taskSnapshotSlowCopyMs = 250;
     [[nodiscard]] static constexpr int taskSnapshotDelayMs(bool more, qint64 elapsedMs) {
         return more && elapsedMs <= taskSnapshotSlowPassMs ? taskSnapshotSweepMs
                                                            : taskSnapshotRestMs;

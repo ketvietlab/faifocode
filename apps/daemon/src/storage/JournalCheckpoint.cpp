@@ -1,5 +1,6 @@
 #include "storage/JournalCheckpoint.h"
 
+#include <QElapsedTimer>
 #include <QSqlDatabase>
 #include <QSqlError>
 #include <QSqlQuery>
@@ -46,9 +47,17 @@ void JournalCheckpoint::after(const std::function<bool()>& write) {
 
 void JournalCheckpoint::start() {
     error_.clear();
-    thread_.reset(QThread::create([this, copy = copy_, path = path_] { error_ = copy(path); }));
+    thread_.reset(QThread::create([this, copy = copy_, path = path_] {
+        QElapsedTimer timer;
+        timer.start();
+        error_ = copy(path);
+        elapsedMs_ = timer.elapsed();
+    }));
     thread_->setObjectName(QStringLiteral("journal-checkpoint"));
-    connect(thread_.get(), &QThread::finished, this, &JournalCheckpoint::finish);
+    connect(thread_.get(), &QThread::finished, this, [this] {
+        finish();
+        emit copied(elapsedMs_);
+    });
     thread_->start(QThread::LowPriority);
     if (!thread_->isRunning() && !thread_->isFinished()) {
         thread_.reset();

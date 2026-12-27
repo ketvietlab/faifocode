@@ -39,6 +39,10 @@ class JournalCheckpoint final : public QObject {
     [[nodiscard]] static QString copyLog(const QString& path);
     void setCopyForTest(Copy copy, int limit = limitMs);
 
+  signals:
+    // The copy has ended, well or not, after this time on its thread.
+    void copied(qint64 elapsedMs);
+
   private:
     void start();
     void finish();
@@ -51,6 +55,7 @@ class JournalCheckpoint final : public QObject {
     std::unique_ptr<QThread> thread_;
     // Written by the thread, read once it has ended.
     QString error_;
+    qint64 elapsedMs_{0};
 };
 
 } // namespace faifocode::daemon

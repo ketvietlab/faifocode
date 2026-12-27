@@ -355,9 +355,15 @@ bool DaemonService::start() {
     connect(spaceTimer_, &QTimer::timeout, this, &DaemonService::reclaimJournalSpace);
     spaceTimer_->start();
     taskSnapshotTimer_ = new QTimer(this);
+    taskSnapshotTimer_->setObjectName(QStringLiteral("task-snapshots"));
     taskSnapshotTimer_->setInterval(taskSnapshotSweepMs);
     connect(taskSnapshotTimer_, &QTimer::timeout, this, &DaemonService::pruneTaskSnapshots);
     taskSnapshotTimer_->start();
+    // The rest counts from the end of the copy, whatever the pass before it asked for.
+    connect(checkpoint_.get(), &JournalCheckpoint::copied, this, [this](const qint64 elapsedMs) {
+        if (elapsedMs > taskSnapshotSlowCopyMs)
+            taskSnapshotTimer_->start(taskSnapshotRestMs);
+    });
     return true;
 }
 

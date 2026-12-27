@@ -1,9 +1,11 @@
 #include "storage/JournalCheckpoint.h"
 #include "DaemonWireClient.h"
+#include "SyntheticJournal.h"
 #include "service/DaemonService.h"
 #include "storage/JournalSpace.h"
 #include "storage/LocalJournal.h"
 
+#include <QElapsedTimer>
 #include <QFile>
 #include <QFileInfo>
 #include <QSemaphore>
@@ -12,13 +14,19 @@
 #include <QTemporaryDir>
 #include <QThread>
 #include <QtTest>
+#include <algorithm>
 #include <atomic>
+#include <functional>
 #include <memory>
+#include <utility>
 
 using namespace faifocode::daemon;
+using namespace synthetic_journal;
 
 namespace {
 constexpr int automaticPages = 1000; // SQLite's default
+constexpr int normalSync = 1;
+constexpr int fullSync = 2;
 
 QStringList connections(const QString& prefix) {
     return QSqlDatabase::connectionNames().filter(QRegularExpression("^" + prefix));
@@ -32,19 +40,20 @@ QVariant journalValue(const QString& statement) {
     QSqlQuery query(QSqlDatabase::database(names.first(), false));
     return query.exec(statement) && query.next() ? query.value(0) : QVariant();
 }
-int checkpointPages() {
-    const auto value = journalValue("PRAGMA wal_autocheckpoint");
+int journalSetting(const QString& name) {
+    const auto value = journalValue("PRAGMA " + name);
     return value.isValid() ? value.toInt() : -1;
+}
+int checkpointPages() { return journalSetting("wal_autocheckpoint"); }
+int commitSync() { return journalSetting("synchronous"); }
+bool journalExec(const QString& statement) {
+    const auto names = connections("faifoengine-(?!checkpoint)");
+    return names.size() == 1 &&
+           QSqlQuery(QSqlDatabase::database(names.first(), false)).exec(statement);
 }
 
 bool addLists(LocalJournal& journal, const QString& id, int lists) {
-    StoredSession session;
-    session.id = id;
-    session.generation = 1;
-    session.worktreePath = "synthetic";
-    session.adapter = "codex";
-    session.state = "ready";
-    if (!journal.upsertSession(session))
+    if (!addSession(journal, id))
         return false;
     for (int n = 1; n <= lists; ++n)
         if (journal.appendEvent(id, 1, "tasks.changed",
@@ -79,6 +88,34 @@ struct HeldCopy {
             return released ? error : QStringLiteral("not released");
         };
     }
+};
+
+// From the moment a client sent a request until it read the answer, on one clock.
+struct Span {
+    qint64 from;
+    qint64 to;
+    [[nodiscard]] double ms() const { return (to - from) / 1e6; }
+    [[nodiscard]] bool meets(const Span& other) const {
+        return from <= other.to && to >= other.from;
+    }
+};
+bool meetsAny(const Span& span, const QList<Span>& others) {
+    return std::any_of(others.cbegin(), others.cend(),
+                       [&](const Span& other) { return span.meets(other); });
+}
+
+// Notes when a timer is about to call its slots.
+class BeforeTimeout final : public QObject {
+  public:
+    explicit BeforeTimeout(std::function<void()> note) : note_(std::move(note)) {}
+    bool eventFilter(QObject*, QEvent* event) override {
+        if (event->type() == QEvent::Timer)
+            note_();
+        return false;
+    }
+
+  private:
+    std::function<void()> note_;
 };
 
 DaemonConfiguration configuration(const QTemporaryDir& dir) {
@@ -171,6 +208,69 @@ class JournalCheckpointTest : public QObject {
         QCOMPARE(checkpointPages(), automaticPages);
     }
 
+    void onlyThePassCommitsWithoutWaitingForTheDisk() {
+        QTemporaryDir dir;
+        const auto path = dir.filePath("journal.sqlite");
+        LocalJournal journal(path);
+        QVERIFY(addLists(journal, "a", 3));
+        QCOMPARE(commitSync(), fullSync);
+        QVERIFY(journalExec("CREATE TEMP TABLE seen(sync)"));
+        QVERIFY(journalExec("CREATE TEMP TRIGGER look AFTER DELETE ON main.replay_events BEGIN "
+                            "INSERT INTO seen SELECT synchronous FROM pragma_synchronous; END"));
+        auto pass = journal.pruneSupersededTaskSnapshots();
+        QVERIFY2(pass, qPrintable(journal.errorString()));
+        QCOMPARE(pass->rows, 2);
+        QCOMPARE(journalValue("SELECT count(*) FROM seen").toInt(), 2);
+        QCOMPARE(journalValue("SELECT max(sync) FROM seen").toInt(), normalSync);
+        QCOMPARE(commitSync(), fullSync);
+        // Nothing left to remove.
+        pass = journal.pruneSupersededTaskSnapshots();
+        QVERIFY(pass);
+        QCOMPARE(pass->rows, 0);
+        QCOMPARE(commitSync(), fullSync);
+    }
+
+    void commitsWaitAgainAfterAPassThatRemovedNothing() {
+        QTemporaryDir dir;
+        const auto path = dir.filePath("journal.sqlite");
+        LocalJournal journal(path);
+        QVERIFY(addLists(journal, "a", 3));
+        QVERIFY(journalExec("CREATE TEMP TRIGGER refuse BEFORE DELETE ON main.replay_events BEGIN "
+                            "SELECT RAISE(ABORT,'refused'); END"));
+        QVERIFY(!journal.pruneSupersededTaskSnapshots());
+        QVERIFY(journal.errorString().contains("refused"));
+        QCOMPARE(commitSync(), fullSync);
+        QVERIFY(journalExec("DROP TRIGGER refuse"));
+
+        Database other(path);
+        QVERIFY(other.exec("BEGIN IMMEDIATE"));
+        const auto pass = journal.pruneSupersededTaskSnapshots();
+        QVERIFY(pass && pass->more);
+        QCOMPARE(pass->rows, 0);
+        QCOMPARE(commitSync(), fullSync);
+        QVERIFY(other.exec("COMMIT"));
+    }
+
+    void aSettingThatDidNotComeBackIsRestoredByTheNextPass() {
+        QTemporaryDir dir;
+        const auto path = dir.filePath("journal.sqlite");
+        LocalJournal journal(path);
+        QVERIFY(addLists(journal, "a", 3));
+        QVERIFY(journal.relaxCommits());
+        // SQLite refuses the change inside a transaction.
+        QVERIFY(journalExec("BEGIN"));
+        QVERIFY(!journal.restoreCommits());
+        QVERIFY(!journal.errorString().isEmpty());
+        QVERIFY(!journal.pruneSupersededTaskSnapshots());
+        QCOMPARE(commitSync(), normalSync);
+        QCOMPARE(journalValue("SELECT count(*) FROM replay_events").toInt(), 3);
+        QVERIFY(journalExec("COMMIT"));
+        const auto pass = journal.pruneSupersededTaskSnapshots();
+        QVERIFY2(pass, qPrintable(journal.errorString()));
+        QCOMPARE(pass->rows, 2);
+        QCOMPARE(commitSync(), fullSync);
+    }
+
     void theEngineAnswersWhileTheLogIsCopied() {
         HeldCopy held;
         QTemporaryDir dir(QDir::tempPath() + "/kp-cp-XXXXXX"); // a socket path is short
@@ -203,12 +303,42 @@ class JournalCheckpointTest : public QObject {
         QCOMPARE(held.ended.load(), 0);
         QCOMPARE(journalValue(cursor).toInt(), 96);
 
-        // The next pass waits for the copy, then the sweep goes on.
+        // The next pass waits for the copy.
         QTest::qWait(DaemonService::taskSnapshotSweepMs + 1000);
         QCOMPARE(journalValue(lists).toInt(), left);
         QCOMPARE(held.started.load(), 1);
+
+        // A copy this slow keeps the disk busy, so the longer rest follows, from its end on.
+        const auto* timer = service.findChild<QTimer*>("task-snapshots");
+        QVERIFY(timer);
+        QCOMPARE(timer->interval(), DaemonService::taskSnapshotSweepMs);
         held.gate.release(1000);
-        QTRY_VERIFY_WITH_TIMEOUT(journalValue(lists).toInt() < left, 20'000);
+        QTRY_COMPARE_WITH_TIMEOUT(timer->interval(), DaemonService::taskSnapshotRestMs, 20'000);
+        QVERIFY(!service.checkpointForTest()->running());
+        QVERIFY(timer->remainingTime() > DaemonService::taskSnapshotRestMs - 5'000);
+        QCOMPARE(journalValue(lists).toInt(), left);
+    }
+
+    void theSweepGoesOnAfterAFastCopy() {
+        QTemporaryDir dir(QDir::tempPath() + "/kp-cp-XXXXXX");
+        const auto options = configuration(dir);
+        {
+            LocalJournal journal(options.statePath);
+            QVERIFY(addLists(journal, "a", 3 * LocalJournal::taskSnapshotPassRows));
+        }
+        DaemonService service(options);
+        QVERIFY2(service.start(), qPrintable(service.errorString()));
+        std::atomic<int> copies{0};
+        service.checkpointForTest()->setCopyForTest([&](const QString&) {
+            ++copies;
+            return QString();
+        });
+        const auto* timer = service.findChild<QTimer*>("task-snapshots");
+        QVERIFY(timer);
+        QTRY_COMPARE_WITH_TIMEOUT(copies.load(), 1, 20'000);
+        QTRY_VERIFY(!service.checkpointForTest()->running());
+        QCOMPARE(timer->interval(), DaemonService::taskSnapshotSweepMs);
+        QTRY_COMPARE_WITH_TIMEOUT(copies.load(), 2, 20'000);
     }
 
     void theEngineStopsWhileTheLogIsCopied() {
@@ -239,6 +369,142 @@ class JournalCheckpointTest : public QObject {
         QVERIFY2(next.start(), qPrintable(next.errorString()));
         QCOMPARE(journalValue("PRAGMA integrity_check").toString(), QString("ok"));
         QCOMPARE(journalValue("SELECT count(*) FROM replay_events WHERE cursor<10").toInt(), 0);
+    }
+
+    // How long a client waits for a started engine that sweeps a journal shaped like a real one.
+    // The client is on a thread of its own and sends the next request as soon as it has the
+    // answer to the last, so requests also arrive while a pass has the engine's main thread.
+    // Passes come 50 ms after the last copy instead of 5 or 60 seconds.
+    void measuresRequestsDuringASweep() {
+        if (measuredRounds() == 0)
+            QSKIP("Set FAIFOCODE_MEASURE_TASK_SNAPSHOTS=<lists per conversation> to measure.");
+        constexpr int conversations = 120;
+        constexpr int quietMs = 10'000;
+        const int lists = conversations * (measuredRounds() - 1);
+        const int expected =
+            (lists + LocalJournal::taskSnapshotPassRows - 1) / LocalJournal::taskSnapshotPassRows;
+        QTemporaryDir dir;                           // TMPDIR chooses the disk
+        QTemporaryDir endpoint("/tmp/kp-cp-XXXXXX"); // a socket path is short
+        QVERIFY(dir.isValid() && endpoint.isValid());
+        auto options = configuration(endpoint);
+        options.statePath = dir.filePath("journal.sqlite3");
+        QVERIFY(createLikeARealOne(options.statePath, conversations, measuredRounds()));
+        {
+            // The client acknowledges in a conversation of its own, which holds no list back.
+            LocalJournal journal(options.statePath);
+            QVERIFY(addSession(journal, "ipc"));
+            QVERIFY(Database(options.statePath)
+                        .exec("UPDATE sessions SET last_cursor=100000000 WHERE id='ipc'"));
+        }
+        DaemonService service(options);
+        QVERIFY2(service.start(), qPrintable(service.errorString()));
+        auto* timer = service.findChild<QTimer*>("task-snapshots");
+        QVERIFY(timer);
+        timer->stop();
+        QFile token(options.tokenPath);
+        QVERIFY(token.open(QIODevice::ReadOnly));
+        const auto secret = QString::fromUtf8(token.readAll().trimmed());
+
+        QElapsedTimer clock;
+        clock.start();
+        QList<Span> passes, copies;
+        qint64 passStart = 0;
+        BeforeTimeout before([&] { passStart = clock.nsecsElapsed(); });
+        timer->installEventFilter(&before);
+        // Connected after the engine's own slot, so it runs when the pass is over.
+        const auto counted = connect(timer, &QTimer::timeout, this,
+                                     [&] { passes.append({passStart, clock.nsecsElapsed()}); });
+        connect(service.checkpointForTest(), &JournalCheckpoint::copied, this,
+                [&] { copies.append({passes.last().to, clock.nsecsElapsed()}); });
+
+        // Half of the requests read the journal, half write to it.
+        QList<Span> reads, writes;
+        QString problem;
+        std::atomic<bool> stop{false};
+        const std::unique_ptr<QThread> client(QThread::create([&] {
+            daemon_wire::WireClient wire;
+            const auto ask = [&](const QJsonObject& request, const QString& id) {
+                const qint64 sent = clock.nsecsElapsed();
+                wire.send(request);
+                while (!wire.hasResponse(id))
+                    if (!wire.socket_.waitForReadyRead(120'000)) {
+                        problem = "no answer: " + wire.socket_.errorString();
+                        return Span{-1, -1};
+                    }
+                const Span span{sent, clock.nsecsElapsed()};
+                const auto answer = wire.takeResponse(id).value("payload").toObject();
+                if (answer.contains("error_code"))
+                    problem = id + ": " + answer.value("error_code").toString();
+                return span;
+            };
+            wire.connectTo(options.socketName);
+            if (!wire.socket_.waitForConnected(5000)) {
+                problem = "not connected";
+                return;
+            }
+            ask(daemon_wire::request("daemon.hello", "hello",
+                                     {{"token", secret}, {"client_id", "wire-test"}}),
+                "hello");
+            for (int n = 1; !stop && problem.isEmpty(); ++n) {
+                const QString id = QString::number(n);
+                reads.append(ask(daemon_wire::request("session.list", "r" + id), "r" + id));
+                auto write = daemon_wire::request("client.ack_cursor", "w" + id, {{"cursor", n}});
+                write.insert("session_id", "ipc");
+                write.insert("session_generation", 1);
+                writes.append(ask(write, "w" + id));
+            }
+        }));
+        client->start();
+        QTest::qWait(quietMs);
+        const qint64 from = clock.nsecsElapsed();
+        for (int pass = 1; pass <= expected && client->isRunning(); ++pass) {
+            timer->start(0);
+            QTRY_COMPARE_WITH_TIMEOUT(passes.size(), pass, 120'000);
+            timer->stop();
+            QTRY_VERIFY_WITH_TIMEOUT(!service.checkpointForTest()->running(), 120'000);
+            timer->stop(); // a slow copy asked for a rest
+            QTest::qWait(50);
+        }
+        const qint64 to = clock.nsecsElapsed();
+        QTest::qWait(quietMs);
+        stop = true;
+        QTRY_VERIFY_WITH_TIMEOUT(client->isFinished(), 120'000);
+        disconnect(counted);
+        QVERIFY2(problem.isEmpty(), qPrintable(problem));
+        QCOMPARE(copies.size(), passes.size());
+        QCOMPARE(journalValue("SELECT count(*) FROM replay_events WHERE "
+                              "event_type='tasks.changed'")
+                     .toInt(),
+                 conversations);
+        QCOMPARE(commitSync(), fullSync);
+
+        QList<double> passTimes, copyTimes;
+        for (const Span& pass : std::as_const(passes))
+            passTimes.append(pass.ms());
+        for (const Span& copy : std::as_const(copies))
+            copyTimes.append(copy.ms());
+        qInfo("requests: %lld passes: %s", qint64(passes.size()), qPrintable(times(passTimes)));
+        qInfo("requests: copies of the log: %s", qPrintable(times(copyTimes)));
+        const std::pair<const char*, const QList<Span>*> kinds[]{{"reads", &reads},
+                                                                 {"writes", &writes}};
+        for (const auto& [name, spans] : kinds) {
+            QList<double> quiet, duringPass, duringCopy, between;
+            for (const Span& span : *spans) {
+                if (span.to < from || span.from > to)
+                    quiet.append(span.ms());
+                else if (meetsAny(span, passes))
+                    duringPass.append(span.ms());
+                else if (meetsAny(span, copies))
+                    duringCopy.append(span.ms());
+                else
+                    between.append(span.ms());
+            }
+            QVERIFY(!duringPass.isEmpty());
+            qInfo("requests: %s without a sweep: %s", name, qPrintable(times(quiet)));
+            qInfo("requests: %s that met a pass: %s", name, qPrintable(times(duringPass)));
+            qInfo("requests: %s during a copy: %s", name, qPrintable(times(duringCopy)));
+            qInfo("requests: %s between passes: %s", name, qPrintable(times(between)));
+        }
     }
 };
 

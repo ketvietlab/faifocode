@@ -97,6 +97,34 @@ bool LocalJournal::resumeCheckpoints() {
     return true;
 }
 
+bool LocalJournal::relaxCommits() {
+    if (!restoreCommits())
+        return false;
+    QSqlQuery query(database_);
+    commitsRelaxed_ = query.exec(QStringLiteral("PRAGMA synchronous=NORMAL"));
+    if (!commitsRelaxed_)
+        setError(query.lastError().text());
+    return commitsRelaxed_;
+}
+
+bool LocalJournal::restoreCommits() {
+    if (!commitsRelaxed_)
+        return true;
+    constexpr int full = 2;
+    QSqlQuery query(database_);
+    if (!query.exec(QStringLiteral("PRAGMA synchronous=FULL")) ||
+        !query.exec(QStringLiteral("PRAGMA synchronous")) || !query.next()) {
+        setError(query.lastError().text());
+        return false;
+    }
+    if (query.value(0).toInt() != full) {
+        setError(QStringLiteral("The journal did not accept synchronous=FULL."));
+        return false;
+    }
+    commitsRelaxed_ = false;
+    return true;
+}
+
 bool LocalJournal::checkpointReclaimedPages() {
     // The smaller size is committed to the write-ahead log; the file shrinks when a checkpoint
     // copies all of it back. A passive checkpoint never waits: when a reader holds frames back it

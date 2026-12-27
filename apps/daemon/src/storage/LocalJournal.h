@@ -470,6 +470,12 @@ class LocalJournal final {
     // turns that off on this connection for one copy of its own. Resuming twice is harmless.
     bool suspendCheckpoints();
     bool resumeCheckpoints();
+    // Every commit waits until the disk has it (synchronous=FULL). Between these two calls, both
+    // made outside a transaction, one does not: a power loss may undo it, and the journal stays
+    // consistent. Restoring reads the setting back; where that fails, the next relaxing call
+    // restores it first or does nothing.
+    bool relaxCommits();
+    bool restoreCommits();
     // Stores a bounded preview of an image the detail pass compacts and returns its media
     // reference, or an empty object to keep the caption only (#128). Unset means caption only.
     using ImagePreviewWriter =
@@ -791,6 +797,7 @@ class LocalJournal final {
     // A reclaim whose checkpoint a reader held back: the file has not shrunk yet.
     bool reclaimCheckpointPending_{false};
     std::optional<int> suspendedCheckpointPages_;
+    bool commitsRelaxed_{false};
     qint64 detailRetentionScanRow_{0};
     // Where the current task snapshot sweep has come to; empty between sweeps.
     struct TaskSnapshotPosition final {
