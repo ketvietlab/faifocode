@@ -340,18 +340,21 @@ void MainWindowSettingsTest::providersPageSummarizesWhatIsInstalled() {
     const auto directory = qEnvironmentVariable("FAIFOCODE_SETTINGS_CAPTURE_DIR");
     if (directory.isEmpty() || qstrcmp(QTest::currentDataTag(), "nothing installed") != 0)
         return;
+    // The application stylesheet colours the page, so the capture loads it as the app does.
+    faifocode::ThemeManager theme(*qApp);
+    page.setAttribute(Qt::WA_StyledBackground);
     page.resize(760, 900);
     page.show();
     QVERIFY(QTest::qWaitForWindowExposed(&page));
-    for (const auto mode : {faifo::Appearance::Mode::Light, faifo::Appearance::Mode::Dark}) {
-        faifo::Appearance::instance().setMode(mode);
+    using Mode = faifocode::ThemeManager::Mode;
+    for (const auto mode : {Mode::Light, Mode::Dark}) {
+        theme.setMode(mode);
         QCoreApplication::processEvents();
         QVERIFY(page.grab().save(QDir(directory).filePath(
             QStringLiteral("providers-none-%1.png")
-                .arg(mode == faifo::Appearance::Mode::Dark ? QStringLiteral("dark")
-                                                           : QStringLiteral("light")))));
+                .arg(mode == Mode::Dark ? QStringLiteral("dark") : QStringLiteral("light")))));
     }
-    faifo::Appearance::instance().setMode(faifo::Appearance::Mode::Light);
+    theme.setMode(Mode::Light);
 }
 
 void MainWindowSettingsTest::providersPageGuidesAProviderThatCannotWork() {
