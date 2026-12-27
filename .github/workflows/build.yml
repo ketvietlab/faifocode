@@ -60,7 +60,7 @@ jobs:
           node-version: "24"
       - uses: jurplel/install-qt-action@b344308e4483fc892e0d27b3cd1b173ebdd95f06 # v4
         with:
-          version: "6.11.1"
+          version: "6.11.3"
           modules: qtwebsockets
           cache: true
       - name: Guard public repository boundaries
@@ -151,7 +151,7 @@ jobs:
       suite: lite
       build-runner: ubuntu-22.04
       test-runners: '["ubuntu-22.04", "ubuntu-24.04"]'
-      qt-version: "6.10.*"
+      qt-version: "6.11.3"
       qt-modules: qt5compat
       configure-args: -DCMAKE_BUILD_TYPE=Release -DFAIFOCODE_EDITION=lite
       ctest-args: --verbose
@@ -162,7 +162,7 @@ jobs:
       suite: lite
       build-runner: macos-15
       test-runners: '["macos-15", "macos-26"]'
-      qt-version: "6.10.*"
+      qt-version: "6.11.3"
       qt-modules: qt5compat
       configure-args: -DCMAKE_BUILD_TYPE=Release -DFAIFOCODE_EDITION=lite
       ctest-args: --verbose
@@ -173,8 +173,10 @@ jobs:
       suite: lite
       build-runner: windows-2022
       test-runners: '["windows-2022", "windows-2025"]'
-      qt-version: "6.10.*"
+      qt-version: "6.11.3"
       qt-modules: qt5compat
+      # As in pro-windows: no aqtinstall release installs Qt 6.11 for Windows yet.
+      qt-aqt-source: git+https://github.com/miurahr/aqtinstall.git@4c759852b1108cc801d8e24979136b895b5155d4
       configure-args: -DCMAKE_BUILD_TYPE=Release -DFAIFOCODE_EDITION=lite
       ctest-args: --verbose
 
@@ -184,7 +186,7 @@ jobs:
       suite: pro
       build-runner: macos-15
       test-runners: '["macos-15", "macos-26"]'
-      qt-version: "6.11.1"
+      qt-version: "6.11.3"
       qt-modules: qt5compat qtwebsockets qtwebview
       configure-args: -DCMAKE_BUILD_TYPE=Release -DFAIFOCODE_PRODUCTION_RELEASE=ON -DFAIFOCODE_EDITION=pro
       node: true
@@ -204,11 +206,11 @@ jobs:
       suite: pro
       build-runner: windows-2022
       test-runners: '["windows-2022", "windows-2025"]'
-      qt-version: "6.11.1"
+      qt-version: "6.11.3"
       qt-modules: qt5compat qtwebsockets qtwebview
       qt-tools: tools_opensslv3_x64,qt.tools.opensslv3.win_x64
       # Qt 6.11 keeps each Windows architecture in its own directory, which no aqtinstall
-      # release reads yet (3.3.0 fails to locate 6.11.1). Drop this once a release does.
+      # release reads yet (3.3.0 fails to locate them). Drop this once a release does.
       qt-aqt-source: git+https://github.com/miurahr/aqtinstall.git@4c759852b1108cc801d8e24979136b895b5155d4
       configure-args: -DCMAKE_BUILD_TYPE=Release -DFAIFOCODE_PRODUCTION_RELEASE=ON -DFAIFOCODE_EDITION=pro
       node: true

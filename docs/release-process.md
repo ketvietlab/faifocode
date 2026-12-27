@@ -211,7 +211,7 @@ python3 packaging/component_sbom.py check --stage <prefix or FaifoCode.app>
 ```
 
 Before publishing, scan the SBOM of every package for vulnerabilities. This is the only
-check that sees the libraries of the build machine, such as OpenSSL and Qt from Homebrew:
+check that sees the libraries of the build machine, such as OpenSSL from Homebrew:
 
 ```sh
 python3 tools/ci/scan_dependencies.py sbom <SBOM.spdx.json> --require-all
@@ -315,7 +315,22 @@ Restricted capability justifications (adjust the wording, keep the facts):
 
 Use the opt-in `release-macos-updates` preset for a release that checks an R2
 appcast. The `dev` and `release` presets leave updates disabled by default.
-The release owner supplies `QT_ROOT` for the target architecture,
+The release owner supplies `QT_ROOT` for the target architecture: the official
+Qt 6.11.3 SDK for macOS in its own folder, not the Homebrew formulae, which move to new
+versions on their own (development builds may still use them). One way to get it:
+
+```sh
+python3 -m venv "$QT_TOOLS/venv"
+"$QT_TOOLS/venv/bin/pip" install aqtinstall==3.3.0
+"$QT_TOOLS/venv/bin/aqt" install-qt mac desktop 6.11.3 clang_64 -O "$QT_TOOLS/qt" \
+  -m qt5compat qtwebsockets qtwebview
+export QT_ROOT="$QT_TOOLS/qt/6.11.3/macos"
+```
+
+The bundle's SBOM names the Qt it carries: `versionInfo` of the `SPDXRef-Component-qt`
+package in `Contents/Resources/licenses/SBOM.spdx.json`. OpenSSL still comes from the build
+machine's Homebrew, so scan that SBOM before publishing (see [Component SBOM](#component-sbom)).
+The release owner also supplies
 the approved `FAIFOCODE_UPDATE_BASE_URL` (the public HTTPS base before channel
 and architecture), and `FAIFOCODE_UPDATE_PUBLIC_ED_KEY` (the Sparkle public key
 for that feed). Keep operator configuration outside this repository.

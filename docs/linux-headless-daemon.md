@@ -46,7 +46,7 @@ build/daemon-stage/bin/faifoengine --build-info
 cpack --config build/daemon/CPackConfig.cmake -B build/packages
 ```
 
-`packaging/linux/Dockerfile.build` provides an Ubuntu 24.04 Qt 6.11.1
+`packaging/linux/Dockerfile.build` provides an Ubuntu 24.04 Qt 6.11.3
 builder for x86_64 or ARM64 (`--platform` selects the architecture). Use a native
 Linux runner for releases; emulated builds are slower and
 do not establish native performance. The package contains both executables,

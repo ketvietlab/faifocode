@@ -46,7 +46,7 @@ application.
 
 | Component | Pinned version | Integration | License | Distribution requirement |
 | --- | --- | --- | --- | --- |
-| Qt | 6.11 required; 6.11.1 audited locally | Dynamic frameworks/libraries | LGPL 3.0, GPL alternatives, or commercial | Follow the selected Qt license and include Qt and third-party notices |
+| Qt | 6.11 required; release packages for macOS, Linux and Windows use 6.11.3 | Dynamic frameworks/libraries | LGPL 3.0, GPL alternatives, or commercial | Follow the selected Qt license and include Qt and third-party notices |
 | Scintilla | `rel-5-5-2`, commit `a1c86144eed9e3d2187e3a8b391d11ca909f00d2` | Compiled statically | Scintilla permissive license | Preserve its copyright and permission notice in copies and supporting documentation |
 | Lexilla | `rel-5-5-2`, commit `3e6f317eed854bc312b4c4453206189d381c7ae7` | Compiled statically | Scintilla permissive license | Preserve its copyright and permission notice in copies and supporting documentation |
 | libvterm | `v0.3.3`, commit `9d6d2112335080312ef8c36667fa717ded4f7daf` | Compiled statically | MIT | Include its copyright and license text |
@@ -93,7 +93,7 @@ the product install. This adds no code to `core/`.
 
 ### Qt modules
 
-Linux Pro engineering packages dynamically deploy the Qt 6.11.1 SDK, including
+Linux Pro engineering packages dynamically deploy the Qt 6.11.3 SDK, including
 WebView/WebEngine and the Wayland platform plugin (part of qtbase, under the same terms
 as the Qt libraries beside it), and add the pinned AppImage type2 runtime. The runtime's full
 upstream license inventory is in `AppImage-runtime.txt`; its MIT license does not

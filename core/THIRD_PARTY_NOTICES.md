@@ -8,7 +8,7 @@ not covered by any licence listed here; see `TRADEMARKS.md` at the repository ro
 
 | Component | Version | License file |
 | --- | --- | --- |
-| Qt | 6.8 or later | Generated from the exact deployed Qt build before release |
+| Qt | 6.8 or later; release packages use 6.11.3 | Generated from the exact deployed Qt build before release |
 | Scintilla | `rel-5-5-2` | `third_party/licenses/Scintilla.txt` |
 | Lexilla | `rel-5-5-2` | `third_party/licenses/Lexilla.txt` |
 | KetPlus Syntax | `d2aaafeb812600d0dc7742d520749f9e263c09f7` — https://github.com/ketvietlab/ketplus-syntax | `third_party/licenses/KetPlus-Syntax-MPL-2.0.txt` |
