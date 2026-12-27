@@ -10,10 +10,10 @@
   locations as parameters.
 
 .EXAMPLE
-  powershell -NoProfile -ExecutionPolicy Bypass -File install-toolchain.ps1 -Root C:\faifocode-tools
+  powershell -NoProfile -ExecutionPolicy Bypass -File install-toolchain.ps1 -Root C:\dev\faifocode-runtime
 #>
 param(
-    [string]$Root = 'C:\faifocode-tools',
+    [string]$Root = 'C:\dev\faifocode-runtime',
     [string]$QtVersion = '6.11.3',
     [string]$QtArch = 'win64_msvc2022_64',
     [string[]]$QtModules = @('qtwebsockets', 'qtwebview', 'qt5compat', 'qtshadertools', 'qtimageformats'),
