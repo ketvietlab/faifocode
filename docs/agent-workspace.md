@@ -1707,8 +1707,8 @@ three **reviewers** (Claude conversations; with none, the leader reviews). A con
   its leader and members, or the decision mark when what waits is a decision
   ([ADR](decisions/2026-12-27-team-members-line.md)).
   A team with tasks also says `<done>/<total> done` before that mark, folded or open; a
-  sidebar narrower than 200 design pixels, or without room for it on some line, drops the
-  word on every line at once. The word never widens the sidebar.
+  sidebar where some line cannot keep room for its name beside the word drops it on every
+  line at once. The name gives way first; the numbers and the mark are never cut.
 - **Commands from the page.** Every control that sends a team command (a decision's
   choices, Pause and Resume, the menu's merge policy and Delete, Remove…, and the Save,
   Create, Add and Hand over of the team dialogs) goes through `TeamCommands`. In the same

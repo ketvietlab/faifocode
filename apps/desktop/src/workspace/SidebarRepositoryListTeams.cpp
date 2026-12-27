@@ -38,9 +38,12 @@ void applyAddRefusal(faifo::SidebarTeamBranch* branch, const QString& refusal) {
                         : refusal);
 }
 
-// Below this list width, in design pixels, or wherever a line has no room for it, every team's
-// count drops "done": one choice for the whole list, so the lines never differ.
-constexpr int kTaskCountWordWidth = 200;
+// In design pixels. "done" shows while every team line keeps this much for its name beside it:
+// one choice for the whole list, so the lines never differ.
+constexpr int kNameRoomBesideWord = 96;
+// On a narrower sidebar a line with a count lets its name shrink to this, never cutting the
+// number or the mark.
+constexpr int kNameFloorBesideCount = 72;
 
 const auto kCollapsedTeamsSetting = QStringLiteral("sidebar/collapsedTeams");
 
@@ -193,6 +196,8 @@ QWidget* SidebarRepositoryList::createTeamFolder(QWidget* group,
     auto* header = new QHBoxLayout;
     header->setContentsMargins(0, 0, 0, 0);
     header->setSpacing(0);
+    // Its width is what the count and the mark leave: the name is what gives way.
+    branch->setSizePolicy(QSizePolicy::Ignored, branch->sizePolicy().verticalPolicy());
     header->addWidget(branch, 1);
     auto* tasks = new SidebarTaskCount(folder);
     tasks->setObjectName(QStringLiteral("productTeamTasks"));
@@ -285,12 +290,20 @@ void SidebarRepositoryList::presentTaskCounts() {
         return static_cast<SidebarTaskCount*>(folder->findChild<QWidget*>(
             QStringLiteral("productTeamTasks"), Qt::FindDirectChildrenOnly));
     };
-    int needed = qRound(faifo::Appearance::instance().scaled(kTaskCountWordWidth));
+    const auto& appearance = faifo::Appearance::instance();
+    int needed = 0;
     for (QWidget* folder : folders) {
         const auto* mark = folder->findChild<QWidget*>(QStringLiteral("productTeamStatus"),
                                                        Qt::FindDirectChildrenOnly);
-        if (const int word = countOf(folder)->wordWidth(); word > 0)
-            needed = std::max(needed, branchOf(folder)->minimumSizeHint().width() + word +
+        auto* branch = branchOf(folder);
+        const int word = countOf(folder)->wordWidth();
+        const int natural = branch->minimumSizeHint().width();
+        branch->setMinimumWidth(
+            word > 0 ? std::min(natural, qRound(appearance.scaled(kNameFloorBesideCount)))
+                     : natural);
+        if (word > 0)
+            needed = std::max(needed, folder->mapTo(this, QPoint()).x() +
+                                          qRound(appearance.scaled(kNameRoomBesideWord)) + word +
                                           (mark->isHidden() ? 0 : mark->minimumWidth()));
     }
     for (QWidget* folder : folders)

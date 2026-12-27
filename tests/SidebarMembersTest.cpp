@@ -364,6 +364,7 @@ class SidebarMembersTest final : public QObject {
 
         // A narrow sidebar drops the word; the number stays whole, beside the name and mark.
         // A new name rebuilds the group, so the widgets are looked up again.
+        // The default sidebar's list keeps the whole line in view, folded too.
         const auto lineFits = [&list] {
             auto* count = list.findChild<QWidget*>("productTeamTasks");
             auto* mark = teamMark(&list);
@@ -391,7 +392,7 @@ class SidebarMembersTest final : public QObject {
         // The word never holds the sidebar wide: it goes as the list narrows again.
         list.resize(180, 800);
         QCoreApplication::processEvents();
-        QVERIFY(list.width() < 200);
+        QCOMPARE(list.width(), 180);
         QCOMPARE(count()->text(), QStringLiteral("5/8"));
         QVERIFY(lineFits());
     }
