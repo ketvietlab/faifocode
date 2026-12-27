@@ -60,7 +60,7 @@ class ProviderReadinessTest final : public QObject {
         QCOMPARE(state(readiness.compose(runtime("cursor", compat::SupportStatus::Missing),
                                          signedIn, 100)),
                  QStringLiteral("missing"));
-        // Claude ships inside FaifoCode: a missing sidecar is a damaged install.
+        // The Claude sidecar ships inside FaifoCode: when it is missing the install is damaged.
         const QJsonObject claude =
             readiness.compose(runtime("claude", compat::SupportStatus::Missing,
                                       QStringLiteral("Claude Agent SDK sidecar was not found.")),

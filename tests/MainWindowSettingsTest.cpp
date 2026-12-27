@@ -186,6 +186,8 @@ class MainWindowSettingsTest final : public QObject {
     void browserPageDefaultsOnAndPersistsChoices();
     void providersPageShowsRuntimeStatus();
     void providersPageGuidesAProviderThatCannotWork();
+    void providersPageSummarizesWhatIsInstalled_data();
+    void providersPageSummarizesWhatIsInstalled();
     void conversationWidthFollowsOnlyTheAgentWorkspace();
     void returningAFieldToItsOpeningValueSavesIt();
     void updatesPageAndReminderDriveTheUpdater();
@@ -301,6 +303,58 @@ void MainWindowSettingsTest::providersPageShowsRuntimeStatus() {
     QTRY_VERIFY(failing.findChild<QLabel*>(QStringLiteral("providersStatus"))
                     ->text()
                     .contains(QStringLiteral("FaifoEngine offline")));
+}
+
+void MainWindowSettingsTest::providersPageSummarizesWhatIsInstalled_data() {
+    QTest::addColumn<QJsonArray>("providers");
+    QTest::addColumn<QString>("summary");
+    const auto entry = [](const char* id, const char* name, const char* status) {
+        return QJsonObject{{"provider", id}, {"name", name}, {"status", status}};
+    };
+    const QJsonObject codex = entry("codex", "Codex CLI", "missing");
+    const QJsonObject copilot = entry("copilot", "Copilot CLI", "missing");
+    const QJsonObject ready = entry("copilot", "Copilot CLI", "supported");
+    QTest::newRow("nothing installed")
+        << QJsonArray{codex, copilot} << "No agents are installed yet.";
+    QTest::newRow("no agent reported") << QJsonArray{} << "No agents are installed yet.";
+    QTest::newRow("installed and ready")
+        << QJsonArray{codex, ready} << "All installed providers are ready.";
+    QTest::newRow("all installed") << QJsonArray{ready} << "All providers are ready.";
+    QTest::newRow("needs attention")
+        << QJsonArray{codex, entry("copilot", "Copilot CLI", "outdated")}
+        << "1 provider needs attention.";
+}
+
+void MainWindowSettingsTest::providersPageSummarizesWhatIsInstalled() {
+    QFETCH(QJsonArray, providers);
+    QFETCH(QString, summary);
+    faifocode::SettingsProvidersPage page([&providers](bool, auto reply) { reply(providers, {}); });
+    QSignalSpy refreshed(&page, &faifocode::SettingsProvidersPage::refreshed);
+    QTRY_COMPARE(refreshed.count(), 1);
+    QCOMPARE(page.findChild<QLabel*>(QStringLiteral("providersStatus"))->text(), summary);
+    // Packages carry no Claude, and a development build updates agents: neither is claimed.
+    const QString intro = page.findChild<QLabel*>(QStringLiteral("settingsWorkspaceIntro"))->text();
+    QCOMPARE(intro, QStringLiteral("The agents FaifoCode can run on this computer and the "
+                                   "versions it finds. Set up only the ones you use."));
+
+    const auto directory = qEnvironmentVariable("FAIFOCODE_SETTINGS_CAPTURE_DIR");
+    if (directory.isEmpty() || qstrcmp(QTest::currentDataTag(), "nothing installed") != 0)
+        return;
+    // The application stylesheet colours the page, so the capture loads it as the app does.
+    faifocode::ThemeManager theme(*qApp);
+    page.setAttribute(Qt::WA_StyledBackground);
+    page.resize(760, 1500);
+    page.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&page));
+    using Mode = faifocode::ThemeManager::Mode;
+    for (const auto mode : {Mode::Light, Mode::Dark}) {
+        theme.setMode(mode);
+        QCoreApplication::processEvents();
+        QVERIFY(page.grab().save(QDir(directory).filePath(
+            QStringLiteral("providers-none-%1.png")
+                .arg(mode == Mode::Dark ? QStringLiteral("dark") : QStringLiteral("light")))));
+    }
+    theme.setMode(Mode::Light);
 }
 
 void MainWindowSettingsTest::providersPageGuidesAProviderThatCannotWork() {

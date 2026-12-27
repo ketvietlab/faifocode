@@ -301,7 +301,8 @@ faifo::Dialog* TeamAgentChooser::present(QWidget* anchor, const QString& role,
                                          std::function<void(const TeamAgent&)> chosen) {
     auto* dialog = new faifo::Dialog(tr("Model & context · %1").arg(role), anchor);
     dialog->setObjectName(QStringLiteral("teamAgentDialog"));
-    dialog->setAttribute(Qt::WA_DeleteOnClose);
+    // The kit's dialog hides when it finishes; kept, it holds the window's buffers.
+    QObject::connect(dialog, &faifo::Dialog::finished, dialog, &QObject::deleteLater);
     auto* chooser = new TeamAgentChooser(models, current, choice);
     dialog->setBody(chooser);
     dialog->setCardWidth(420);

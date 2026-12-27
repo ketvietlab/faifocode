@@ -329,6 +329,10 @@ class CloudPrivacyTestAccess {
                                              "salt", {}, &sealed, agentMetadata, tagColors);
         return sealed.value(session.id);
     }
+    // Worktrees whose files a device read since the last heartbeat.
+    static QSet<QString> worktreesRead(const CloudControlClient& client) {
+        return client.worktreesRead_;
+    }
     static QJsonArray snapshots(const QList<StoredSession>& sessions) {
         return CloudControlClient::sessionSnapshots(sessions, "workspace-synthetic",
                                                     "machine-synthetic", "salt", {}, nullptr);

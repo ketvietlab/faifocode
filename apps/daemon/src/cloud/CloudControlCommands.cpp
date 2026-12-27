@@ -663,6 +663,8 @@ void CloudControlClient::executeCommand(const QJsonObject& command) {
                                                    source.value("repositoryId").toString(),
                                                    source.value("worktreeId").toString(),
                                                    root};
+                    // The device reads with this revision once a heartbeat has listed it.
+                    worktreesRead_.insert(root);
                     ReadOnlyWorkspaceFiles::revisionAsync(
                         scope, this,
                         [this, command, result, sessionId,
