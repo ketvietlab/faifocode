@@ -70,6 +70,19 @@ void verifySession(const TerminalSession& session, const QString& folder) {
                  QFileInfo(folder).canonicalFilePath());
 }
 
+// fish 4 names the machine in its own directory report, which a terminal on another machine
+// refuses. The script replaces that report, so no report after the first prompt names a host.
+void verifyReportsNameNoHost(const QByteArray& output) {
+    const QByteArray report = "\x1b]7;file://";
+    const qsizetype prompt = output.indexOf("\x1b]133;A");
+    QVERIFY(prompt >= 0);
+    qsizetype at = output.indexOf(report, prompt);
+    QVERIFY(at >= 0);
+    for (; at >= 0; at = output.indexOf(report, at + 1))
+        QVERIFY2(output.mid(at + report.size(), 1) == "/",
+                 output.mid(at, 80).toPercentEncoding("/:;").constData());
+}
+
 } // namespace
 
 class ShellIntegrationTest final : public QObject {
@@ -164,6 +177,8 @@ void ShellIntegrationTest::replaysRecordedSessions() {
     QFile file(path);
     QVERIFY(file.open(QIODevice::ReadOnly));
     const QByteArray recorded = file.readAll();
+    if (QFileInfo(path).fileName().startsWith(QLatin1String("fish-")))
+        verifyReportsNameNoHost(recorded);
     // At once, and in pieces that cut through sequences and characters.
     for (const qsizetype size : {recorded.size(), qsizetype(1), qsizetype(7)}) {
         TerminalSession session;
@@ -230,6 +245,8 @@ void ShellIntegrationTest::marksRealShells() {
     }
     QTest::qWait(300);
     verifySession(session, home_->path() + QStringLiteral("/dự án"));
+    if (QFileInfo(shell).fileName() == QLatin1String("fish"))
+        verifyReportsNameNoHost(recorded);
 
     // Records a session for tests/fixtures/shell-sessions; see the README there.
     if (const QString folder = qEnvironmentVariable("FAIFOCODE_RECORD_SHELL_SESSIONS");

@@ -162,7 +162,8 @@ faifo::Dialog* bulkActionConfirmation(QWidget* anchor, const BulkAction action,
             : countText("Delete 1 conversation?", "Delete %1 conversations?", total);
     auto* dialog = new faifo::Dialog(title, anchor);
     dialog->setObjectName(QStringLiteral("sidebarBulkActionDialog"));
-    dialog->setAttribute(Qt::WA_DeleteOnClose);
+    // The kit's dialog hides when it finishes; kept, it holds the window's buffers.
+    QObject::connect(dialog, &faifo::Dialog::finished, dialog, &QObject::deleteLater);
     auto* body = new QWidget;
     auto* layout = new QVBoxLayout(body);
     layout->setContentsMargins(0, 0, 0, 0);

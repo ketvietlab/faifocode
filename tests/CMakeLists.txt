@@ -118,6 +118,9 @@ target_link_libraries(faifocode_atlas_workspace_tests PRIVATE
     faifocode_desktop_shell
 )
 
+faifocode_add_gui_test(faifocode_window_surfaces_tests WindowSurfacesTest.cpp)
+target_link_libraries(faifocode_window_surfaces_tests PRIVATE Qt6::Test faifocode_desktop_shell)
+
 faifocode_add_gui_test(faifocode_git_listings_tests GitListingsTest.cpp)
 target_link_libraries(faifocode_git_listings_tests PRIVATE Qt6::Test faifocode_ai faifocode_atlas)
 target_include_directories(faifocode_git_listings_tests
@@ -306,6 +309,8 @@ faifocode_add_gui_test(faifocode_team_dialogs_tests TeamDialogsTest.cpp)
 target_link_libraries(faifocode_team_dialogs_tests PRIVATE Qt6::Test faifocode_desktop_shell)
 faifocode_add_gui_test(faifocode_team_provider_dialog_tests TeamProviderDialogTest.cpp)
 target_link_libraries(faifocode_team_provider_dialog_tests PRIVATE Qt6::Test faifocode_desktop_shell)
+faifocode_add_gui_test(faifocode_sidebar_agent_change_tests SidebarAgentChangeTest.cpp)
+target_link_libraries(faifocode_sidebar_agent_change_tests PRIVATE Qt6::Test faifocode_desktop_shell)
 faifocode_add_gui_test(faifocode_team_sidebar_window_tests TeamSidebarWindowTest.cpp)
 target_link_libraries(faifocode_team_sidebar_window_tests PRIVATE Qt6::Test faifocode_desktop_shell)
 faifocode_add_gui_test(faifocode_copilot_presentation_tests CopilotPresentationTest.cpp)

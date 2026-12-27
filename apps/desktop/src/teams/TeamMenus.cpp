@@ -43,7 +43,8 @@ faifo::Dialog* confirmation(QWidget* anchor, const QString& title, const QString
                             QWidget* option = nullptr) {
     auto* dialog = new faifo::Dialog(title, anchor);
     dialog->setObjectName(QLatin1String(objectName));
-    dialog->setAttribute(Qt::WA_DeleteOnClose);
+    // The kit's dialog hides when it finishes; kept, it holds the window's buffers.
+    QObject::connect(dialog, &faifo::Dialog::finished, dialog, &QObject::deleteLater);
     auto* body = new QWidget;
     auto* layout = new QVBoxLayout(body);
     layout->setContentsMargins(0, 0, 0, 0);
@@ -316,7 +317,8 @@ faifo::Dialog* teamKeptWorktrees(QWidget* anchor, const QJsonObject& answer) {
         lines.append(note.toString());
     auto* dialog = new faifo::Dialog(tr("Some worktrees stay"), anchor);
     dialog->setObjectName(QStringLiteral("teamKeptWorktreesDialog"));
-    dialog->setAttribute(Qt::WA_DeleteOnClose);
+    // The kit's dialog hides when it finishes; kept, it holds the window's buffers.
+    QObject::connect(dialog, &faifo::Dialog::finished, dialog, &QObject::deleteLater);
     auto* text = new QLabel(lines.join(QStringLiteral("\n\n")));
     text->setObjectName(QStringLiteral("teamKeptWorktreesText"));
     text->setWordWrap(true);
