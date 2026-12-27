@@ -901,6 +901,12 @@ target_include_directories(faifocode_peer_link_tests SYSTEM
     PRIVATE $<TARGET_PROPERTY:plog,INTERFACE_INCLUDE_DIRECTORIES>)
 add_test(NAME faifocode_peer_link_tests COMMAND faifocode_peer_link_tests)
 set_tests_properties(faifocode_peer_link_tests PROPERTIES TIMEOUT 90)
+qt_add_executable(faifocode_peer_link_ice_failure_tests PeerLinkIceFailureTest.cpp)
+faifocode_enable_warnings(faifocode_peer_link_ice_failure_tests)
+target_link_libraries(faifocode_peer_link_ice_failure_tests
+    PRIVATE Qt6::Test Qt6::Network faifocode_peer_link)
+add_test(NAME faifocode_peer_link_ice_failure_tests COMMAND faifocode_peer_link_ice_failure_tests)
+set_tests_properties(faifocode_peer_link_ice_failure_tests PROPERTIES TIMEOUT 120)
 # usrsctp, which carries those data channels, alone: its timers are fired by hand, so it gets a
 # process where nothing else has started it.
 qt_add_executable(faifocode_sctp_retransmission_tests SctpRetransmissionTest.cpp)
