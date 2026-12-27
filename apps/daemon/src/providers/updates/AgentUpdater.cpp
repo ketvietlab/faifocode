@@ -3,6 +3,7 @@
 #include "core/PathLinks.h"
 #include "providers/updates/AgentUpdatePlan.h"
 
+#include <QCoreApplication>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -10,6 +11,7 @@
 #include <QPointer>
 #include <QProcess>
 #include <QSaveFile>
+#include <QThreadPool>
 #include <QTimer>
 
 namespace faifocode::daemon::agent_updates {
@@ -46,7 +48,7 @@ AgentUpdater::AgentUpdater(Options options, QObject* parent)
     connect(timer_, &QTimer::timeout, this, &AgentUpdater::runPass);
 }
 
-AgentUpdater::~AgentUpdater() = default;
+AgentUpdater::~AgentUpdater() { *stopPruning_ = true; }
 
 void AgentUpdater::start() { timer_->start(options_.firstDelayMs); }
 
@@ -60,6 +62,9 @@ void AgentUpdater::runPass() {
     for (const Cli& cli : options_.clis)
         steps_.append([this, cli](const Next& next) { updateCli(cli, next); });
     steps_.append([this](const Next& next) { updateSidecar(next); });
+    // Every pass, not only after an install: a copy the sidecar still ran from then may be free
+    // now.
+    steps_.append([this](const Next& next) { pruneSidecars(next); });
     runNextStep();
 }
 
@@ -319,7 +324,7 @@ void AgentUpdater::installSidecar(const QString& npm, const QProcessEnvironment&
                                   const QString& bundledDirectory, const QString& source,
                                   const QString& version, const Next& next) {
     const QDir root(options_.sidecarRoot);
-    const QString staging = root.filePath(version + QStringLiteral(".partial"));
+    const QString staging = root.filePath(version + sidecarStagingSuffix);
     // A staging folder left behind may be a link, and filling it would replace files where the
     // link leads: nothing is written unless the old one is gone.
     if (!path_links::removeRecursively(staging) || !QDir().mkpath(staging)) {
@@ -375,10 +380,6 @@ void AgentUpdater::installSidecar(const QString& npm, const QProcessEnvironment&
                 fail(QStringLiteral("the folder could not be moved into place"));
                 return;
             }
-            QString previous;
-            if (QFile currentFile(root.filePath(QStringLiteral("current")));
-                currentFile.open(QIODevice::ReadOnly))
-                previous = QString::fromUtf8(currentFile.readLine(64)).trimmed();
             QSaveFile current(root.filePath(QStringLiteral("current")));
             if (!current.open(QIODevice::WriteOnly) || current.write(version.toUtf8() + '\n') < 0 ||
                 !current.commit()) {
@@ -389,28 +390,48 @@ void AgentUpdater::installSidecar(const QString& npm, const QProcessEnvironment&
             if (self->options_.sidecarUpdated)
                 self->options_.sidecarUpdated();
             self->moveSidecarToCurrent(self->options_.bundledSidecar());
-            self->pruneSidecars(version, previous);
             next();
         });
 }
 
-void AgentUpdater::pruneSidecars(const QString& keep, const QString& previous) {
-    if (options_.busy && options_.busy())
+void AgentUpdater::pruneSidecars(const Next& next) {
+    const QString bundled = options_.bundledSidecar ? options_.bundledSidecar() : QString();
+    if (bundled.isEmpty() || options_.sidecarRoot.isEmpty()) {
+        next();
         return;
-    QDir root(options_.sidecarRoot);
-    // The running sidecar loads its SDK's files, the Claude executable among them, long after it
-    // started: the copy it runs from stays, however many updates came since.
-    QString running;
-    if (const QString script = options_.runningSidecar ? options_.runningSidecar() : QString();
-        !script.isEmpty()) {
-        const QString relative = root.relativeFilePath(QFileInfo(script).absolutePath());
-        if (!relative.startsWith(QStringLiteral("..")) && !QDir::isAbsolutePath(relative))
-            running = relative.section(QLatin1Char('/'), 0, 0);
     }
-    for (const QString& name : root.entryList(QDir::Dirs | QDir::NoDotAndDotDot)) {
-        if (name != keep && name != previous && name != running)
-            path_links::removeRecursively(root.filePath(name));
+    // A turn may run: what it uses is the running sidecar's copy, which stays, and a sidecar that
+    // starts meanwhile starts from the current copy or the bundle.
+    const QStringList copies = unneededSidecarCopies(
+        options_.sidecarRoot, options_.runningSidecar ? options_.runningSidecar() : QString());
+    if (copies.isEmpty()) {
+        next();
+        return;
     }
+    // A copy is thousands of files, so they go on another thread. The pass waits for it: nothing
+    // is installed into the root meanwhile.
+    QThreadPool::globalInstance()->start([self = QPointer<AgentUpdater>(this), stop = stopPruning_,
+                                          root = options_.sidecarRoot, copies, next] {
+        for (const QString& name : copies) {
+            if (*stop)
+                return;
+            if (path_links::removeRecursively(QDir(root).filePath(name)))
+                qInfo("agent updates: claude: removed the old copy %s", qUtf8Printable(name));
+            else
+                qWarning("agent updates: claude: the old copy %s could not be removed; the next "
+                         "pass tries again",
+                         qUtf8Printable(name));
+        }
+        // The application outlives the updater, which may go while this runs.
+        if (QCoreApplication* application = QCoreApplication::instance())
+            QMetaObject::invokeMethod(
+                application,
+                [self, next] {
+                    if (self)
+                        next();
+                },
+                Qt::QueuedConnection);
+    });
 }
 
 void AgentUpdater::moveSidecarToCurrent(const QString& bundled) {

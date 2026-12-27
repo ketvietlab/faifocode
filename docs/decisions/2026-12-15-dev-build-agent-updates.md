@@ -46,16 +46,27 @@ user's installed CLIs, nor run an SDK the release was not built with.
    `agent-updates/claude-sidecar/current` names it once npm installed exactly that
    version. The daemon runs the copy only while the bundled sidecar's files are the ones
    it was copied from (a digest in its `runtime.json`) and its SDK is newer than the
-   bundled one, so a newer app never runs an older app's sidecar scripts. The current and
-   the previous copy are kept, and so is the copy the running sidecar started from,
-   however many updates came since: the SDK loads its files, its native Claude executable
-   among them, long after the sidecar started.
+   bundled one, so a newer app never runs an older app's sidecar scripts.
+
+   Every pass ends by removing old copies, also when it installed nothing and while turns
+   run. The current copy stays, and so do the previous one (the newest copy older than the
+   current), any copy newer than the current one, and the copy the running sidecar started
+   from, however many updates came since: the SDK loads its files, its native Claude
+   executable among them, long after the sidecar started. Turns need no other copy, and a
+   sidecar that starts meanwhile starts from the current copy or the bundle, so removal does
+   not wait for an idle daemon; on a machine that always has a turn running it would never
+   happen. Staging folders (`<version>.partial`) of interrupted installs go too. Links,
+   anything not named as a copy and `current` itself are left alone, and nothing is removed
+   when `current` cannot be read or names no copy, or when the running sidecar's file cannot
+   be found.
 4. **An idle sidecar moves to the current copy.** After an install, and at the start of
    each pass, a sidecar still running from another copy is stopped as a planned reload
    (`reloaded("sidecar_updated")`, not a crash) when no turn runs anywhere, no call is
    outstanding in it and no Claude conversation has a background task it runs. Its idle
    conversations resume in the new sidecar on their next turn. Otherwise the restart
-   waits for the next pass, ten minutes later, and the copy stays meanwhile.
+   waits for the next pass, ten minutes later, and the copy stays meanwhile. Once the
+   sidecar has moved, the end of that pass removes its old copy unless it is the previous
+   one.
 
 ## Consequences
 

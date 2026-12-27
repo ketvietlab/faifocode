@@ -1,6 +1,7 @@
 #include "providers/updates/AgentUpdatePlan.h"
 
 #include "FaifoCodeProductVersion.h"
+#include "core/PathLinks.h"
 
 #include <QCryptographicHash>
 #include <QDir>
@@ -33,6 +34,20 @@ QString& rootStorage() {
 
 const QString sdkPackage =
     QStringLiteral("node_modules/@anthropic-ai/claude-agent-sdk/package.json");
+
+bool isCopyName(const QString& name) {
+    static const QRegularExpression safe(QStringLiteral("^\\d+(?:\\.\\d+)+(?:-[0-9A-Za-z.-]+)?$"));
+    return safe.match(name).hasMatch();
+}
+
+// The version `root/current` names, empty when it cannot be read or names none.
+QString currentCopy(const QString& root) {
+    QFile current(QDir(root).filePath(QStringLiteral("current")));
+    if (!current.open(QIODevice::ReadOnly))
+        return {};
+    const QString version = QString::fromUtf8(current.readLine(64)).trimmed();
+    return isCopyName(version) ? version : QString();
+}
 
 } // namespace
 
@@ -132,12 +147,8 @@ QString updatedSidecarEntry(const QString& bundledEntry) {
     const QString root = updatedSidecarRoot();
     if (root.isEmpty() || bundledEntry.isEmpty())
         return {};
-    QFile current(QDir(root).filePath(QStringLiteral("current")));
-    if (!current.open(QIODevice::ReadOnly))
-        return {};
-    const QString version = QString::fromUtf8(current.readLine(64)).trimmed();
-    static const QRegularExpression safe(QStringLiteral("^\\d+(?:\\.\\d+)+(?:-[0-9A-Za-z.-]+)?$"));
-    if (!safe.match(version).hasMatch())
+    const QString version = currentCopy(root);
+    if (version.isEmpty())
         return {};
     const QDir updated(QDir(root).filePath(version));
     const QString entry = updated.filePath(QStringLiteral("index.mjs"));
@@ -154,6 +165,45 @@ QString updatedSidecarEntry(const QString& bundledEntry) {
                         sidecarSdkVersion(bundledDirectory)) <= 0)
         return {};
     return QFileInfo(entry).canonicalFilePath();
+}
+
+QStringList unneededSidecarCopies(const QString& root, const QString& runningEntry) {
+    const QString current = currentCopy(root);
+    if (current.isEmpty() ||
+        (!runningEntry.isEmpty() && path_links::resolvedPath(runningEntry).isEmpty()))
+        return {};
+    const QDir folder(root);
+    QStringList copies;
+    QStringList unneeded;
+    for (const QString& name :
+         folder.entryList(QDir::Dirs | QDir::Hidden | QDir::NoDotAndDotDot, QDir::Name)) {
+        if (path_links::isLink(folder.filePath(name)))
+            continue;
+        // Asked first: a pre-release's staging folder reads as a version too.
+        if (name.endsWith(sidecarStagingSuffix)) {
+            if (isCopyName(name.chopped(sidecarStagingSuffix.size())))
+                unneeded.append(name);
+        } else if (isCopyName(name)) {
+            copies.append(name);
+        }
+    }
+    if (!copies.contains(current))
+        return {};
+    QString previous;
+    for (const QString& name : std::as_const(copies)) {
+        if (compareVersions(name, current) < 0 &&
+            (previous.isEmpty() || compareVersions(name, previous) > 0))
+            previous = name;
+    }
+    for (const QString& name : std::as_const(copies)) {
+        if (!previous.isEmpty() && compareVersions(name, previous) < 0)
+            unneeded.append(name);
+    }
+    unneeded.removeIf([&](const QString& name) {
+        return !runningEntry.isEmpty() &&
+               path_links::resolvesInside(runningEntry, folder.filePath(name));
+    });
+    return unneeded;
 }
 
 QStringList sidecarSourceFiles(const QString& bundledDirectory) {
