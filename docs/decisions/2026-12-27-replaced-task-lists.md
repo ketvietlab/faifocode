@@ -41,6 +41,9 @@ A maintenance pass removes task lists that a newer one replaced from the replay 
   restored, it closes the connection, which also undoes a transaction left open, opens a new one and checks
   that one. If that fails too, the journal stays closed: every write fails and is reported as failed, instead
   of being reported as stored and then lost with the power. The next pass tries to open it again.
+  Neither this nor the copy of the log ever makes a journal: both open the file with `mode=rw`, which fails
+  where there is none. An empty file is not even opened, since SQLite would delete the log beside it, and a
+  database of another format is not taken for the journal.
 - **Copying the log back is left to another thread.** Now and then a commit fills SQLite's write-ahead log,
   and SQLite then copies it into the file before that commit returns. In a pass that would hold up the
   daemon's main thread, and with it the requests of clients, for as long as the disk needs. So automatic

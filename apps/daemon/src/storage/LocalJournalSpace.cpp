@@ -6,6 +6,9 @@
 #include <QStorageInfo>
 #include <QVariant>
 
+#include "storage/ExistingJournal.h"
+#include "storage/JournalFormat.h"
+
 namespace faifocode::daemon {
 
 std::optional<journal_space::Usage> LocalJournal::space() const {
@@ -136,15 +139,17 @@ bool LocalJournal::restoreCommits() {
         qWarning("journal: replacing the connection, its commits do not wait for the disk: %s",
                  qPrintable(error));
     database_.close();
-    if (!QFileInfo::exists(database_.databaseName())) {
-        error = QStringLiteral("The journal's file is gone."); // opening would make an empty one
-    } else if (!database_.open()) {
-        error = database_.lastError().text();
-    } else {
+    suspendedCheckpointPages_.reset(); // off on that connection only; a new one has them on
+    error = openExistingJournal(database_, database_.databaseName());
+    if (error.isEmpty()) {
         QSqlQuery query(database_);
-        if (!query.exec(QStringLiteral("PRAGMA foreign_keys=ON"))) {
+        if (!query.exec(QStringLiteral("PRAGMA foreign_keys=ON")) ||
+            !query.exec(QStringLiteral("PRAGMA user_version")) || !query.next()) {
             error = query.lastError().text();
-        } else if (commitsWait()) {
+        } else if (query.value(0).toInt() != journal_format::current) {
+            // An empty database, or another file, has taken the journal's place.
+            error = QStringLiteral("The file is not the journal that was open.");
+        } else if (query.finish(); commitsWait()) {
             commitsRelaxed_ = false;
             return true;
         }

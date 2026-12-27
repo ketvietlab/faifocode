@@ -9,6 +9,7 @@
 
 #include <utility>
 
+#include "storage/ExistingJournal.h"
 #include "storage/LocalJournal.h"
 
 namespace faifocode::daemon {
@@ -92,10 +93,8 @@ QString JournalCheckpoint::copyLog(const QString& path) {
     QString error;
     {
         auto database = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), name);
-        database.setDatabaseName(path);
-        if (!database.open()) {
-            error = database.lastError().text();
-        } else {
+        error = openExistingJournal(database, path);
+        if (error.isEmpty()) {
             QSqlQuery query(database);
             // As the journal's own connection: the file is safely on disk before the log is reused.
             if (!query.exec(QStringLiteral("PRAGMA synchronous=FULL")) ||

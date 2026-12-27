@@ -314,6 +314,82 @@ class JournalCheckpointTest : public QObject {
         QCOMPARE(journalValue("SELECT count(*) FROM replay_events").toInt(), 2);
     }
 
+    void aJournalThatIsGoneIsNotMadeAnewByTheCopy() {
+#if defined(Q_OS_WIN)
+        QSKIP("An open journal cannot be renamed here.");
+#endif
+        QTemporaryDir dir;
+        const auto path = dir.filePath("journal.sqlite");
+        LocalJournal journal(path);
+        QVERIFY(addLists(journal, "a", 3));
+        JournalCheckpoint checkpoint(journal, path);
+        QTest::ignoreMessage(QtWarningMsg, replaced);
+        QTest::ignoreMessage(QtWarningMsg, QRegularExpression("journal: checkpoint failed: .+"));
+        // The pass removes its rows, then neither the setting nor the journal comes back, and the
+        // real copy still runs.
+        checkpoint.after([&] {
+            const auto pass = unhurriedPass(journal);
+            return pass && pass->rows == 2 && journal.relaxCommits() && journalExec("BEGIN") &&
+                   QFile::rename(path, path + ".away") && !journal.restoreCommits();
+        });
+        QVERIFY(checkpoint.running());
+        QTRY_VERIFY(!checkpoint.running());
+        QVERIFY(!QFile::exists(path));
+        QVERIFY(!journal.restoreCommits());
+        QVERIFY(!QFile::exists(path));
+
+        // The log holds what the journal's file does not have yet. An empty file in its place
+        // would have SQLite delete it.
+        const auto log = path + "-wal";
+        const auto logged = QFileInfo(log).size();
+        QVERIFY(logged > 0);
+        {
+            QFile empty(path);
+            QVERIFY(empty.open(QIODevice::WriteOnly));
+        }
+        QVERIFY(!journal.restoreCommits());
+        QVERIFY(!JournalCheckpoint::copyLog(path).isEmpty());
+        QCOMPARE(QFileInfo(log).size(), logged);
+        QVERIFY(QFile::remove(path));
+
+        // Nor is a database that someone else made the journal.
+        QVERIFY(QFile::rename(log, path + ".away-wal"));
+        QFile::remove(path + "-shm");
+        {
+            Database other(path);
+            QVERIFY(other.exec("CREATE TABLE something(id)"));
+        }
+        QVERIFY(!journal.restoreCommits());
+        QVERIFY(!journal.isOpen());
+        QVERIFY(journal.appendEvent("a", 1, "item.completed", {{"text", "lost"}}) < 1);
+
+        QVERIFY(QFile::remove(path));
+        QVERIFY(QFile::rename(path + ".away", path));
+        QVERIFY(QFile::rename(path + ".away-wal", log));
+        QVERIFY2(journal.restoreCommits(), qPrintable(journal.errorString()));
+        QCOMPARE(commitSync(), fullSync);
+        QCOMPARE(checkpointPages(), automaticPages);
+        QCOMPARE(journal.databasePath(), path);
+        QVERIFY(journal.appendEvent("a", 1, "item.completed", {{"text", "kept"}}) > 0);
+        QCOMPARE(journalValue("SELECT count(*) FROM replay_events").toInt(), 2);
+        QCOMPARE(journalValue("PRAGMA integrity_check").toString(), QString("ok"));
+    }
+
+    void theCopyOpensOnlyAJournalThatExists() {
+        QTemporaryDir dir;
+        // Characters with a meaning in the URI that names the file.
+        const auto path = dir.filePath(QStringLiteral("a#b %41 \u00e9&c.sqlite"));
+        QVERIFY(!JournalCheckpoint::copyLog(path).isEmpty());
+        QCOMPARE(QDir(dir.path()).entryList(QDir::Files), QStringList());
+        LocalJournal journal(path);
+        QVERIFY2(journal.isOpen(), qPrintable(journal.errorString()));
+        const auto before = QFileInfo(path).size();
+        QVERIFY(addLists(journal, "a", 200));
+        QCOMPARE(JournalCheckpoint::copyLog(path), QString());
+        QVERIFY(QFileInfo(path).size() > before);
+        QCOMPARE(QDir(dir.path()).entryList({"*.sqlite"}, QDir::Files).size(), 1);
+    }
+
     void theEngineAnswersWhileTheLogIsCopied() {
         HeldCopy held;
         QTemporaryDir dir(QDir::tempPath() + "/kp-cp-XXXXXX"); // a socket path is short

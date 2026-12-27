@@ -35,7 +35,8 @@ class JournalCheckpoint final : public QObject {
     // is nothing to copy or no thread to do it. Not to be called while a copy runs.
     void after(const std::function<bool()>& write);
 
-    // Checkpoints the journal at `path` over a connection opened and closed by this call.
+    // Checkpoints the journal at `path` over a connection opened and closed by this call. Fails
+    // where there is no journal, and does not make one.
     [[nodiscard]] static QString copyLog(const QString& path);
     void setCopyForTest(Copy copy, int limit = limitMs);
 
