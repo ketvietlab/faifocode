@@ -46,10 +46,17 @@ void SidebarRepositoryList::loadExpandedMembers() {
     expandedMembers_ = QSet<QString>(stored.cbegin(), stored.cend());
 }
 
-void SidebarRepositoryList::storeExpandedMembers() const {
-    QStringList values(expandedMembers_.cbegin(), expandedMembers_.cend());
+// Every window stores its own choices, so only `keys` change in what is stored now.
+void SidebarRepositoryList::storeExpandedMembers(const QStringList& keys) const {
+    QSettings settings;
+    QStringList values = settings.value(kExpandedMembersSetting).toStringList();
+    for (const QString& key : keys) {
+        values.removeAll(key);
+        if (expandedMembers_.contains(key))
+            values.append(key);
+    }
     values.sort();
-    QSettings().setValue(kExpandedMembersSetting, values);
+    settings.setValue(kExpandedMembersSetting, values);
 }
 
 bool SidebarRepositoryList::teamFolded(const QString& key) const {
@@ -70,7 +77,7 @@ void SidebarRepositoryList::toggleMembers(const QString& key) {
         expandedMembers_.remove(key);
     else
         expandedMembers_.insert(key);
-    storeExpandedMembers();
+    storeExpandedMembers({key});
     applyPresentation();
 }
 

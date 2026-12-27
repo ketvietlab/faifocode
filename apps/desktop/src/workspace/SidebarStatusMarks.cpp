@@ -183,7 +183,8 @@ void SidebarStatusMarks::resizeToMarks() {
     update();
 }
 
-// The clock runs only for a shown widget that has something turning.
+// The clock runs only for a shown widget that has something turning. It skips a hidden one but
+// not one scrolled out of the sidebar: that one leaves, and the paint bringing it back rejoins.
 void SidebarStatusMarks::updateSpinner() {
     const faifo::Theme theme = faifo::Appearance::instance().theme();
     const bool spin = isVisible() && std::ranges::any_of(marks_, [theme](const Mark& mark) {
@@ -193,7 +194,14 @@ void SidebarStatusMarks::updateSpinner() {
         return;
     spinning_ = spin;
     if (spin)
-        faifo::AnimationClock::instance().subscribe(this, [this] { update(); });
+        faifo::AnimationClock::instance().subscribe(this, [this] {
+            if (!visibleRegion().isEmpty()) {
+                update();
+                return;
+            }
+            spinning_ = false;
+            faifo::AnimationClock::instance().unsubscribe(this);
+        });
     else
         faifo::AnimationClock::instance().unsubscribe(this);
 }
@@ -209,6 +217,7 @@ void SidebarStatusMarks::hideEvent(QHideEvent* event) {
 }
 
 void SidebarStatusMarks::paintEvent(QPaintEvent*) {
+    updateSpinner();
     const faifo::Theme theme = faifo::Appearance::instance().theme();
     const qreal side = qRound(scaled(rowRecipe().markSize));
     const qreal top = (height() - side) / 2.0;

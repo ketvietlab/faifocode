@@ -133,8 +133,14 @@ void SidebarRepositoryList::forgetMissingTeams(const QVector<SidebarRepository>&
     };
     if (collapsedTeams_.removeIf(gone) > 0)
         storeCollapsedTeams(collapsedTeams_);
-    if (expandedMembers_.removeIf(gone) > 0)
-        storeExpandedMembers();
+    QStringList dropped;
+    for (const QString& key : std::as_const(expandedMembers_))
+        if (gone(key))
+            dropped.append(key);
+    if (dropped.isEmpty())
+        return;
+    expandedMembers_.removeIf(gone);
+    storeExpandedMembers(dropped);
 }
 
 QWidget* SidebarRepositoryList::createTeamFolder(QWidget* group,

@@ -226,7 +226,7 @@ class SidebarRepositoryList final : public QWidget {
     void filterMembers(QWidget* folder);
     void toggleMembers(const QString& key);
     void loadExpandedMembers();
-    void storeExpandedMembers() const;
+    void storeExpandedMembers(const QStringList& keys) const;
     [[nodiscard]] bool teamFolded(const QString& key) const;
     [[nodiscard]] bool membersExpanded(const QString& key) const;
     // Opens, for this session, what hides `member` of the team at `key`.

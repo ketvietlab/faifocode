@@ -1018,6 +1018,31 @@ class TeamSidebarWindowTest final : public QObject {
     // Selecting a team member whose task runs in a checkout of another repository highlights
     // the member under its team. That repository gets no group of its own: it appeared on
     // every selection of the member and vanished on the next, shifting the whole sidebar.
+    // An @agent link taken before any conversation was selected still opens Members.
+    void aMentionOpensTheMembersLineOfAWindowWithNothingSelected() {
+        withSidebarWindow(
+            [](faifocode::MainWindow& window, ScriptedDaemon&, const QString&) {
+                auto* list = window.findChild<faifocode::SidebarRepositoryList*>();
+                QVERIFY(list);
+                const auto row = [&]() -> QAbstractButton* {
+                    for (auto* button : list->findChildren<QAbstractButton*>(
+                             QStringLiteral("productConversationButton")))
+                        if (button->property("conversationId").toString() == "s-dev1")
+                            return button;
+                    return nullptr;
+                };
+                QTRY_VERIFY_WITH_TIMEOUT(row() != nullptr, 10000);
+                QVERIFY(!row()->isVisibleTo(list));
+                auto* name = list->findChild<QAbstractButton*>("productTeamFolderName");
+                QVERIFY(name);
+                name->click();
+                QTRY_VERIFY(window.findChild<faifocode::TeamPage*>());
+                emit window.findChild<faifocode::TeamPage*>()->mentionRequested("1234");
+                QTRY_VERIFY_WITH_TIMEOUT(row() && row()->isVisibleTo(list), 10000);
+            },
+            true);
+    }
+
     void aMemberTaskCheckoutAddsNoRepositoryGroup() {
         withSidebarWindow(
             [](faifocode::MainWindow& window, ScriptedDaemon& daemon, const QString&) {

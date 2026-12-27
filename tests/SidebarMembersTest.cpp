@@ -14,6 +14,8 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QMimeData>
+#include <QScrollArea>
+#include <QScrollBar>
 #include <QSettings>
 #include <QSignalSpy>
 #include <QStandardPaths>
@@ -162,6 +164,34 @@ class SidebarMembersTest final : public QObject {
         QVERIFY(!row(&list, "dev")->isVisibleTo(&list));
     }
 
+    // Two windows are up before either unfolds: neither choice writes over the other.
+    void twoWindowsKeepEachOthersChoice() {
+        auto shown = two();
+        shown.teams.append(
+            {.id = "8",
+             .name = "Docs",
+             .members = {conversation("lead8", "leader"), conversation("dev8", "developer")}});
+        const auto fold = [](QWidget& list, const qsizetype team) {
+            return list.findChildren<SidebarFoldRow*>("productTeamMembersFold").at(team);
+        };
+        SidebarRepositoryList first;
+        SidebarRepositoryList second;
+        show(first, shown);
+        show(second, shown);
+        fold(first, 0)->click();
+        fold(second, 1)->click();
+        SidebarRepositoryList later;
+        show(later, shown);
+        QVERIFY(row(&later, "dev")->isVisibleTo(&later));
+        QVERIFY(row(&later, "dev8")->isVisibleTo(&later));
+        // Folding one in a window leaves the other team's choice alone.
+        fold(first, 0)->click();
+        SidebarRepositoryList last;
+        show(last, shown);
+        QVERIFY(!row(&last, "dev")->isVisibleTo(&last));
+        QVERIFY(row(&last, "dev8")->isVisibleTo(&last));
+    }
+
     void goingToAMemberOpensForTheSessionOnly() {
         SidebarRepositoryList list;
         auto shown = two();
@@ -222,6 +252,30 @@ class SidebarMembersTest final : public QObject {
                 clock.stepForTest();
             QCOMPARE(mark->grab().toImage() != first, working);
         }
+    }
+
+    // Scrolled out of the sidebar, a turning mark takes no more steps; back in view it turns.
+    void aMarkScrolledOutOfViewLeavesTheClock() {
+        auto& clock = faifo::AnimationClock::instance();
+        QScrollArea area;
+        auto* body = new QWidget;
+        body->resize(60, 400);
+        auto* mark = new SidebarStatusMarks(body);
+        area.setWidget(body);
+        area.resize(80, 100);
+        area.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&area));
+        const qsizetype before = clock.subscriberCount();
+        mark->setMarks({{Status::Working, 1}}, {});
+        QCoreApplication::processEvents();
+        clock.stepForTest();
+        QCOMPARE(clock.subscriberCount(), before + 1);
+        area.verticalScrollBar()->setValue(area.verticalScrollBar()->maximum());
+        QCoreApplication::processEvents();
+        clock.stepForTest();
+        QCOMPARE(clock.subscriberCount(), before);
+        area.verticalScrollBar()->setValue(0);
+        QTRY_COMPARE(clock.subscriberCount(), before + 1);
     }
 
     // At the narrowest sidebar the label stays whole: the lightest marks go first.
