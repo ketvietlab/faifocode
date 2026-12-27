@@ -92,6 +92,22 @@ bool anyLacksFacts(const QJsonArray& rows) {
                        [](const auto& row) { return lacksFacts(row.toObject()); });
 }
 
+// GitHub was asked for `row` before it was for `known`, so `known` stands.
+bool isOutdated(const QJsonObject& row, const QJsonObject& known) {
+    return known.value("read_at").toInteger() > row.value("read_at").toInteger();
+}
+
+// Whether `known` has a later reading of any of `rows`.
+bool anyOutdated(const QJsonArray& rows, const QJsonArray& known) {
+    return std::any_of(rows.cbegin(), rows.cend(), [&known](const auto& value) {
+        const auto row = value.toObject();
+        return std::any_of(known.cbegin(), known.cend(), [&row](const auto& other) {
+            const auto before = other.toObject();
+            return rowKey(before) == rowKey(row) && isOutdated(row, before);
+        });
+    });
+}
+
 QString linkKey(const Link& link) {
     const QString route = TeamPullRequestStreams::route(link.url);
     return route.isEmpty() ? link.url : route;
@@ -426,7 +442,7 @@ QJsonArray keepKnown(const QJsonArray& previous, QJsonArray rows) {
         const auto before = known.constFind(rowKey(row));
         if (before == known.cend())
             continue;
-        if (before->value("read_at").toInteger() > row.value("read_at").toInteger()) {
+        if (isOutdated(row, *before)) {
             value = *before;
             continue;
         }
@@ -508,12 +524,14 @@ QJsonObject mergeTeamMonitor(const QJsonObject& snapshot, const QList<Link>& lin
 
     // A pull request the monitor read by itself has its checks alone. The review, the conflict and
     // the comments are verified only when a read got them, and the first two only for the commit
-    // it read. An answer without a row of the pull request got none of them.
+    // it read. An answer without a row of the pull request got none of them, and neither did one
+    // whose row gives way to a later reading: that reading may hold facts of an earlier one.
     const auto before = snapshot.value("rows").toArray();
     const auto merged = mergeRows(before, rows);
     const bool unread = !snapshot.contains("rows");
-    const bool partial = anyLacksFacts(merged) ||
-                         ((unread || snapshot.value(partialFacts).toBool()) && anyLacksFacts(rows));
+    const bool unverified = unread || snapshot.value(partialFacts).toBool();
+    const bool partial =
+        anyLacksFacts(merged) || (unverified && (anyLacksFacts(rows) || anyOutdated(rows, before)));
     const bool answered = rows.size() == requested.size();
     if (answered && requested == expected && !partial)
         return {{"rows", keepKnown(before, rows)}, {"freshness", "current"}};

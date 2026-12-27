@@ -201,7 +201,32 @@ class AttentionPullRequestReadsTest final : public QObject {
         QCOMPARE(followed.row().commentTimes, times);
     }
 
-    // After a start the team monitor, which reads the checks alone, may answer before a full read.
+    // After a start the team monitor may answer before a full read. Its batch has the review, the
+    // conflict and the comments as well, so what the desktop kept is replaced and nothing is stale.
+    void theMonitorVerifiesWhatItsBatchRead() {
+        Checkout checkout;
+        Followed followed({"team:7", "team", "7", {}});
+        checkout.list({4});
+        checkout.review(checkout.head, "CONFLICTING");
+        followed.take(checkout.readTeam({4}));
+        QCOMPARE(followed.row().conflict, std::optional<bool>(true));
+        QCOMPARE(followed.row().changesRequested, std::optional<bool>(true));
+
+        followed.restartEngine();
+        checkout.review(checkout.head, "MERGEABLE", {});
+        followed.hold(checkout.monitorTeam(followed.snapshot(), {4}));
+        QCOMPARE(followed.row().conflict, std::optional<bool>(false));
+        QCOMPARE(followed.row().changesRequested, std::optional<bool>(false));
+        QCOMPARE(followed.row().commentTimes, QStringList{"2026-12-20T10:00:00Z"});
+        // The Engine had no comments left: these are the ones the monitor read.
+        const auto rows = followed.snapshot().value("rows").toArray();
+        QCOMPARE(rows.size(), 1);
+        QCOMPARE(rows.first().toObject().value("comment_times").toArray().size(), 1);
+        QVERIFY(!followed.stale());
+    }
+
+    // The same while its batch fails: a pull request read by itself has its checks alone. What the
+    // desktop kept stays, and stays stale.
     void theMonitorAloneTakesNothingAway() {
         Checkout checkout;
         Followed followed({"team:7", "team", "7", {}});
@@ -211,6 +236,7 @@ class AttentionPullRequestReadsTest final : public QObject {
         QCOMPARE(followed.row().conflict, std::optional<bool>(true));
 
         followed.restartEngine();
+        checkout.unreview();
         followed.hold(checkout.monitorTeam(followed.snapshot(), {4}));
         QCOMPARE(followed.row().conflict, std::optional<bool>(true));
         QCOMPARE(followed.row().changesRequested, std::optional<bool>(true));
@@ -218,8 +244,8 @@ class AttentionPullRequestReadsTest final : public QObject {
         QVERIFY(followed.stale());
     }
 
-    // A full read got nothing and the monitor then got the checks. The review, the conflict and the
-    // comments are still the ones of an earlier read, however often the monitor answers.
+    // A full read got nothing and the monitor then got the checks alone. The review, the conflict
+    // and the comments are still the ones of an earlier read, however often the monitor answers.
     void theMonitorDoesNotMakeUpForAFailedRead_data() { restarted_data(); }
     void theMonitorDoesNotMakeUpForAFailedRead() {
         QFETCH(const bool, restarted);
@@ -263,7 +289,8 @@ class AttentionPullRequestReadsTest final : public QObject {
         QVERIFY(!followed.stale());
     }
 
-    // The monitor is the first to see a new commit. Nobody read its review or its conflict yet.
+    // The monitor is the first to see a new commit: its batch still told of the old one, the checks
+    // are of the new one. Nobody read its review or its conflict yet.
     void theMonitorDoesNotVerifyANewCommit() {
         using Known = std::optional<bool>;
         Checkout checkout;
