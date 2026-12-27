@@ -26,7 +26,7 @@ A maintenance pass removes task lists that a newer one replaced from the replay 
 - **When.** Every 5 seconds while a sweep over the conversations is under way, then once a minute. It also
   runs while conversations are active. After a pass that took more than 50 ms the next one waits a minute,
   and so it does after a copy of the log that took more than 250 ms, counted from the end of the copy.
-  The longest copy measured on an internal disk took 33 ms; a slow disk is given time for other work.
+  The longest copy measured on an internal disk took 53 ms; a slow disk is given time for other work.
 - **How much.** At most 32 rows or 1 MiB in one transaction, and at most 128 conversations looked at. A pass
   takes up no further row or conversation once it has run for 10 ms, and removes what it has chosen by then.
   Every pass gets on by at least one row or conversation, so that a slow machine does not stop the sweep.
@@ -61,38 +61,57 @@ A maintenance pass removes task lists that a newer one replaced from the replay 
 
 ## Measurements
 
-A synthetic journal of 120 conversations with 6,000 task lists and 138,000 other rows, swept twice on each
-disk of a Mac that was also building (load average 15 to 48), without the pauses between passes. Events were
-recorded without pause while the log was copied, and for comparison 1,000 of them before the sweep, 10 ms
-apart. Both rounds of a disk are given.
+A synthetic journal of 120 conversations with 6,000 task lists and 138,000 other rows, on a Mac that was also
+building (load average 14 to 33). The sweep makes the file 391 MB instead of 560. A started engine swept the
+journal while a client sent it requests without pause: `session.list`, which reads, and `client.ack_cursor`,
+which writes, in turn. There were three rounds on the internal disk and one on an external disk shared with
+builds. The sweep did not wait its 5 seconds: about 0.1 seconds lay between two passes, so that far more
+requests met one than in use.
 
-| | Internal disk | External disk shared with builds |
+The time a pass itself takes on the main thread is the most that it can add to a request that meets it:
+
+| | Internal disk | External disk |
 |---|---|---|
-| File | 560 to 391 MB | 560 to 391 MB |
-| Passes | 184 | 184 |
-| Longest pass | 3.9, 9.7 ms | 2,082, 109 ms |
-| Passes over 50 ms | 0, 0 | 63, 1 |
-| Longest copy of the log, on its thread | 33, 27 ms | 19,000, 791 ms |
-| Longest event write during a copy | 7.6, 7.9 ms | 1,602, 688 ms |
-| Event writes over 50 ms during a copy | 0 of 755, 0 of 1,014 | 512 of 11,072, 20 of 971 |
-| Longest event write without a clean-up | 2.9, 2.6 ms | 15, 11 ms |
+| Passes | 185, 184, 184 | 201 |
+| Median pass | 3.2, 3.4, 3.0 ms | 3.0 ms |
+| Longest pass | 24.2, 11.4, 11.5 ms | 84.3 ms |
+| Passes over 50 ms | 0, 0, 0 | 3 |
+| Longest copy of the log, on its thread | 39, 53, 20 ms | 406 ms |
 
-The aim was 50 ms for the longest pass. The internal disk meets it, the external one does not, and there an
-event recorded during a copy also takes clearly longer than one without a clean-up. In an earlier round on
-that disk, one without a clean-up took 1,537 ms, so other work on the disk plays a part as well.
+The aim was 50 ms for the longest pass, and the internal disk meets it. On the external disk 3 passes of 84, 71
+and 68 ms miss it. The thread computed for 0.7 to 1.4 ms in each of them, their commits took 0.1 ms, and the
+engine rested for a minute after each. So these passes waited for the machine and did not have too much to do.
+11 to 26 ms of them passed in the search for rows; the measurement does not tell where the rest did.
 
-An earlier version, without the thread, was measured on a journal twice as large, in three rounds of 372
-passes. On the internal disk 0, 1 and 0 passes took more than 50 ms, the one 278 ms for a reason that was not
-looked into; on the external disk 91, 100 and 38, up to 1,992 ms. The rounds differ too much to say that the
-thread makes passes faster. What it does is keep the copy off the main thread. A smaller pass did not help
-either: with 16 rows instead of 64 about as many were slow.
+How long the requests took, as number / median / longest / over 50 ms:
+
+| | Without a sweep | During a sweep, those that met a pass | During a sweep, all others |
+|---|---|---|---|
+| `session.list`, internal 1 | 406 / 33.1 / 81.7 ms / 8 | 122 / 32.3 / 189.7 ms / 21 | 333 / - / 82.5 ms / 10 |
+| `session.list`, internal 2 | 411 / 32.8 / 62.9 ms / 8 | 133 / 34.2 / 89.3 ms / 18 | 322 / - / 120.5 ms / 9 |
+| `session.list`, internal 3 | 434 / 31.4 / 57.3 ms / 3 | 132 / 30.4 / 63.4 ms / 9 | 350 / - / 62.8 ms / 7 |
+| `session.list`, external | 387 / 32.9 / 67.7 ms / 4 | 147 / 32.9 / 137.4 ms / 25 | 458 / - / 85.2 ms / 22 |
+| `client.ack_cursor`, internal 1 | 406 / 14.5 / 55.1 ms / 1 | 70 / 11.9 / 26.5 ms / 0 | 385 / - / 23.2 ms / 0 |
+| `client.ack_cursor`, internal 2 | 411 / 14.6 / 18.1 ms / 0 | 56 / 13.2 / 30.1 ms / 0 | 399 / - / 33.1 ms / 0 |
+| `client.ack_cursor`, internal 3 | 433 / 13.8 / 20.0 ms / 0 | 57 / 12.7 / 19.9 ms / 0 | 426 / - / 22.4 ms / 0 |
+| `client.ack_cursor`, external | 388 / 15.6 / 697.6 ms / 3 | 73 / 18.4 / 321.4 ms / 11 | 531 / - / 328.7 ms / 16 |
+
+A long request is more likely to meet a pass, so the middle column leans towards slow ones. All requests of a
+sweep together lean to neither side: on the internal disk 74 of 1,392 `session.list` took more than 50 ms, 5%,
+against 19 of 1,251 without a sweep, 1.5%. So a sweep does slow some requests down, though the median stays the
+same. The longest one that met a pass took 189.7 ms, in a round whose longest pass was 24.2 ms; what else held
+it up is not known.
+
+Earlier versions explain the choices above. While a commit of a pass still waited for the disk, passes on the
+external disk took up to 2,082 ms, and 63 of 184 more than 50 ms in one round. Before the time limit, one round
+on the internal disk with requests had 10 of 184 passes over 50 ms, up to 90 ms, and another round of the same
+code none. A smaller number of rows did not help: with 16 instead of 64 about as many passes were slow.
 
 ## Consequences
 
-- With the data directory on a slow external disk, a pass, or an event recorded while the log is copied, can
-  still hold up the daemon: for up to about 2 seconds in these measurements. The copy no longer runs on the
-  main thread, but both use the same disk. By default the data directory is in the user's home, which is
-  usually on an internal disk.
+- With the data directory on a slow external disk, a pass can still hold up the daemon, for up to 84 ms in these
+  measurements, and a request that writes while the disk is busy for longer: up to 329 ms during a sweep, and
+  698 ms without one. By default the data directory is in the user's home, which is usually on an internal disk.
 - Every other write to the journal checkpoints as before, on the main thread.
 - At 5 seconds a pass, 12,000 old lists take about half an hour, and longer on a disk where passes are slow.
 - Removed lists cannot be brought back. The export of a conversation (`faifocode.conversation-export/1`)
