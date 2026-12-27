@@ -202,6 +202,57 @@ class RelayReachabilityTest final : public QObject {
         QTRY_VERIFY(f.count(devices) >= 1);
     }
 
+    // Files a device reads keep their worktree's revision fresh. A heartbeat that is given up while
+    // git is slow must not forget them.
+    void readsByADeviceOutliveAHeartbeatThatIsGivenUp() {
+        Fixture f;
+        const QStringList ids{"session-one", "session-two"};
+        for (const QString& id : ids) {
+            QVERIFY(f.remember(id));
+            QVERIFY(QDir(f.directory.path()).mkdir(id));
+        }
+        const QString before = f.directory.filePath(ids.first());
+        const QString meanwhile = f.directory.filePath(ids.last());
+        QSemaphore gate;
+        Access::holdWorktreeReads(f.client, gate);
+        const auto open = qScopeGuard([&gate] { gate.release(); });
+        Access::noteWorktreeRead(f.client, before);
+        Access::heartbeatDeadline(f.client, 200);
+        Access::publishHeartbeat(f.client);
+        QTRY_VERIFY_WITH_TIMEOUT(f.count(route) == 1 && Access::heartbeatIdle(f.client), 3'000);
+        Access::noteWorktreeRead(f.client, meanwhile);
+        QVERIFY(f.publish());
+        QCOMPARE(Access::worktreesRead(f.client), QSet<QString>{meanwhile});
+
+        Access::heartbeatDeadline(f.client, 0);
+        gate.release();
+        QTRY_VERIFY_WITH_TIMEOUT(
+            sessionIds(f.lastHeartbeat()) == ids && Access::heartbeatIdle(f.client), 5'000);
+        QVERIFY(f.publish());
+        QVERIFY(Access::worktreesRead(f.client).isEmpty());
+
+        // A revision that stayed the same is next computed after twice as long, unless it was read.
+        WorktreeRevisionCache cache = Access::revisionCache(f.client);
+        const QList<StoredSession> stored = f.journal.sessions();
+        for (const QString& worktree : {before, meanwhile}) {
+            QList<StoredSession> sessions;
+            std::copy_if(
+                stored.cbegin(), stored.cend(), std::back_inserter(sessions),
+                [&](const StoredSession& session) { return session.worktreePath == worktree; });
+            QCOMPARE(sessions.size(), 1);
+            int computed = 0;
+            const auto compute = [&computed](const QString&) {
+                ++computed;
+                return QString();
+            };
+            const qint64 now = QDateTime::currentMSecsSinceEpoch();
+            for (int age = 1; age <= 2; ++age)
+                cache.revision(worktree, sessions, now + age * WorktreeRevisionCache::maximumAgeMs,
+                               compute);
+            QCOMPARE(computed, 2);
+        }
+    }
+
     void aDeletedConversationIsNotReportedAgain() {
         Fixture f;
         QVERIFY(f.remember("session-one"));
@@ -267,8 +318,7 @@ class RelayReachabilityTest final : public QObject {
     void aSecretThatLooksLikeAFailureCodeIsNotLogged_data() {
         QTest::addColumn<QString>("code");
         QTest::addColumn<QString>("named");
-        QTest::newRow("token") << "sk_live_9f8e7d6c5b4a39281706"
-                               << "unnamed_failure";
+        QTest::newRow("token") << "token_" + QString(24, u'7') << "unnamed_failure";
         QTest::newRow("hexadecimal token") << "a3f1" + QString(60, u'0') << "unnamed_failure";
         QTest::newRow("device") << "device_7f3a9c21b4" << "unnamed_failure";
         QTest::newRow("known") << "invalid_heartbeat" << "invalid_heartbeat";

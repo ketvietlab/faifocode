@@ -355,6 +355,13 @@ class CloudPrivacyTestAccess {
     static QSet<QString> worktreesRead(const CloudControlClient& client) {
         return client.worktreesRead_;
     }
+    static void noteWorktreeRead(CloudControlClient& client, const QString& worktree) {
+        client.worktreesRead_.insert(worktree);
+    }
+    // A copy of what the last snapshot left behind; empty while one is being read.
+    static WorktreeRevisionCache revisionCache(const CloudControlClient& client) {
+        return client.revisionCache_;
+    }
     static QJsonArray snapshots(const QList<StoredSession>& sessions) {
         return CloudControlClient::sessionSnapshots(sessions, "workspace-synthetic",
                                                     "machine-synthetic", "salt", {}, nullptr);
