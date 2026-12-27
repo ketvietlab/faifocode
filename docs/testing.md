@@ -981,6 +981,9 @@ For the Pro daemon SDD reader, run `faifocode_team_sdd_artifacts_tests` and
 the directly affected Team Planning PR, task steps and lane fixtures. Changes
 to build wiring use the full Pro build and unfiltered default CTest suite.
 The same focused fixture is available with `daemon-dev` for the headless build.
+For the Spec Kit V2 reader, also run `faifocode_team_spec_kit_tests`. It reads
+the pilot artifacts as data and checks stable IDs, dependency ordering, coverage,
+fenced examples, invalid references, unsafe snapshot entries and Team limits.
 For SDD PR Planning, also run `faifocode_team_protocol_tests`,
 `faifocode_team_planning_pull_request_tests` and
 `faifocode_team_acceptance_record_tests`. The local Git fixture compares checked
