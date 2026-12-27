@@ -708,10 +708,12 @@ class TeamCoordinator : public QObject {
     TeamResult createTask(qint64 teamId, const TaskDraft& draft, const QString& actor,
                           QString* taskId = nullptr);
     TeamResult handoffSdd(const Team& snapshot, const QString& actor,
-                          const sdd::Validation& validation);
+                          const sdd::Validation& validation, const QString& verifiedBase = {});
+    void noteSddHandoffDrift(const Team& snapshot, const QString& reason);
     TeamResult createSddArchiveTask(qint64 teamId, qint64 number, qint64 revision,
                                     const QString& approvedMerge, const QString& actor,
                                     QString* taskId);
+    [[nodiscard]] static QString sddTaskCheckoutBase(const Team& team, const Task& task);
     [[nodiscard]] static QString sddTaskRevision(const Team& team, const Task& task);
     [[nodiscard]] static QJsonObject sddArchiveRound(const Team& team, const QString& taskId);
     [[nodiscard]] static QSet<QString> sddArchiveItems(const Team& team, const QJsonObject& round);
@@ -719,7 +721,8 @@ class TeamCoordinator : public QObject {
                                                               const QJsonObject& round);
     TeamResult prepareSddArchive(qint64 teamId, const QString& taskId, const QString& actor,
                                  const QJsonObject& round, const QString& base);
-    [[nodiscard]] static QString sddTaskContext(const Team& team, const Task& task);
+    [[nodiscard]] static QString sddTaskContext(const Team& team, const Task& task,
+                                                QString* excerpts = nullptr);
     [[nodiscard]] static bool sddAssignmentMatches(const Team& team, const Task& task);
     // title, description, lane, depends_on (leader, user); pull_request and note (owner,
     // leader, user); met: [{index, met}] (owner, user).

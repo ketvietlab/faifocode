@@ -75,4 +75,6 @@ struct Feature {
 [[nodiscard]] Feature readFeature(const QList<Entry>& snapshot, const QString& featureId,
                                   const QSet<QString>& lanes);
 
+[[nodiscard]] Validation describeHandoff(const Feature& feature);
+
 } // namespace faifocode::daemon::teams::sdd::spec_kit
