@@ -119,8 +119,8 @@ class PullRequestFactsTest final : public QObject {
         QCOMPARE(mergeTeamMonitor(snapshot, links, {url}, {row(head)}), snapshot);
     }
 
-    // The team monitor reads the checks alone. It neither verifies a review that a full read
-    // could not get, nor brings back a commit that a later read replaced.
+    // A pull request the team monitor read by itself has its checks alone. It neither verifies a
+    // review that a full read could not get, nor brings back a commit that a later read replaced.
     void theMonitorVerifiesOnlyWhatItRead() {
         using namespace workspace_pull_requests;
         const QString head(40, u'a');
@@ -168,8 +168,8 @@ class PullRequestFactsTest final : public QObject {
         QVERIFY(!sameFacts(partial, full));
     }
 
-    // A conversation's checks and its review are two questions to GitHub. While the second one
-    // fails, the first one's answer is not the whole state.
+    // Only the batch has the review. While it fails, the checks read one by one are not the whole
+    // state.
     void aFailedReviewReadIsStale() {
 #ifdef Q_OS_WIN
         QSKIP("The GitHub fixture is a POSIX shell script.");

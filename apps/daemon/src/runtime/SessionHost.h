@@ -43,6 +43,9 @@ namespace faifocode::daemon {
 
 class TeamPullRequestStreams;
 class TeamRepositoryOrigins;
+namespace team_pull_requests {
+class WorkflowRunMemory;
+}
 
 class ApprovalBroker;
 class ClaudeAdapter;
@@ -1229,6 +1232,7 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     TeamPullRequestStreams* pullRequestStreams_{};
     // Shared with the workers that read them, and the teams whose origins are being read.
     std::shared_ptr<TeamRepositoryOrigins> pullRequestOrigins_;
+    std::shared_ptr<team_pull_requests::WorkflowRunMemory> workflowRuns_;
     QSet<qint64> pullRequestOriginReads_;
     struct WorkspacePullRequestSnapshot final {
         QStringList source;

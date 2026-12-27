@@ -154,6 +154,9 @@ struct PullRequestFact final {
     std::optional<bool> fromFork;
     QJsonObject checkRollup;
     QJsonArray workflowRuns;
+    // What a batched read saw of the head's workflow runs, without their attempts: it tells
+    // whether runs read before still hold. Nothing when not read whole.
+    std::optional<QJsonArray> runStates;
     // Attention: "approved" or "changes_requested"; empty when nobody decided or not read.
     QString review;
     // Whether it conflicts with its base; nothing while GitHub is still working it out.

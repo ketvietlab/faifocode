@@ -3,16 +3,22 @@
 #include "runtime/TeamGit.h"
 #include "runtime/TeamGitHubChecks.h"
 #include "runtime/TeamPlanningPullRequest.h"
+#include "runtime/TeamPullRequestBatch.h"
 #include "runtime/TeamPullRequests.h"
 #include "teams/TeamCompletionPolicy.h"
 
 #include <QElapsedTimer>
 #include <QFileInfo>
+#include <QJsonArray>
 #include <QJsonDocument>
+#include <QJsonObject>
+#include <QMap>
 #include <QRegularExpression>
 #include <QUrl>
 
 #include <algorithm>
+#include <optional>
+#include <utility>
 
 namespace faifocode::daemon::team_pull_requests {
 namespace {
@@ -153,25 +159,160 @@ teams::PullRequestLink pickLink(const Lookup& lookup, const QString& repositoryI
     return link;
 }
 
+namespace {
+
+struct Place final {
+    QString host;
+    QString slug;
+};
+
+// Fits GitHub's limits on one query with room to spare.
+constexpr int branchesPerRequest = 25;
+constexpr int pullRequestsPerBranch = 20;
+
+// `b<index>` is the open pull requests from the branch in the variable `h<index>`.
+QString branchQuery(const qsizetype branches) {
+    QString variables;
+    QString fields;
+    for (qsizetype index = 0; index < branches; ++index) {
+        variables += QStringLiteral(",$h%1:String!").arg(index);
+        fields += QStringLiteral("b%1:pullRequests(headRefName:$h%1,states:OPEN,first:%2){...f}")
+                      .arg(index)
+                      .arg(pullRequestsPerBranch);
+    }
+    return QStringLiteral("query($owner:String!,$name:String!%1){"
+                          "repository(owner:$owner,name:$name){%2}}"
+                          "fragment f on PullRequestConnection{pageInfo{hasNextPage} nodes{"
+                          "url state headRefName headRefOid baseRefName headRepository{"
+                          "nameWithOwner} headRepositoryOwner{login} baseRepository{"
+                          "nameWithOwner}}}")
+        .arg(variables, fields);
+}
+
+// The answer for one branch in the shape of `repos/<slug>/pulls?head=<owner>:<branch>`, so one
+// parser reads both. That request matches the owner of the branch too: a fork's is not in it.
+// Nothing when GitHub left some out.
+std::optional<QList<PullRequest>> openOnes(const QString& host, const QString& owner,
+                                           const QJsonObject& connection) {
+    const auto entries = connection.value("nodes");
+    if (!entries.isArray() ||
+        connection.value("pageInfo").toObject().value("hasNextPage").toBool(true))
+        return std::nullopt;
+    QList<PullRequest> found;
+    for (const auto& entry : entries.toArray()) {
+        const auto node = entry.toObject();
+        if (node.isEmpty())
+            return std::nullopt;
+        if (node.value("headRepositoryOwner")
+                .toObject()
+                .value("login")
+                .toString()
+                .compare(owner, Qt::CaseInsensitive) != 0)
+            continue;
+        const auto side = [&node](const char* repository, const char* ref) {
+            return QJsonObject{
+                {"ref", node.value(QLatin1String(ref))},
+                {"repo",
+                 QJsonObject{
+                     {"full_name",
+                      node.value(QLatin1String(repository)).toObject().value("nameWithOwner")}}}};
+        };
+        auto head = side("headRepository", "headRefName");
+        head.insert("sha", node.value("headRefOid"));
+        found.append(
+            team_git::pullRequestFromApi(host, {{"html_url", node.value("url")},
+                                                {"state", node.value("state").toString().toLower()},
+                                                {"head", head},
+                                                {"base", side("baseRepository", "baseRefName")}}));
+    }
+    return found;
+}
+
+// The open pull requests of the lookups, by task, of every repository that has more than one to
+// look up. What an answer left out, or reported an error in, is asked by itself.
+QHash<QString, QList<PullRequest>> batchedLinks(const QList<Lookup>& lookups,
+                                                const QHash<QString, Place>& places,
+                                                const QString& tool, const int timeoutMs,
+                                                const std::atomic_bool* cancelled) {
+    QMap<QString, QList<Lookup>> byRepository;
+    for (const Lookup& lookup : lookups) {
+        const Place place = places.value(lookup.directory);
+        if (!lookup.branch.isEmpty() && !place.slug.isEmpty())
+            byRepository[place.host + u'/' + place.slug].append(lookup);
+    }
+    QHash<QString, QList<PullRequest>> found;
+    QElapsedTimer clock;
+    clock.start();
+    for (const auto& group : std::as_const(byRepository)) {
+        const Place place = places.value(group.first().directory);
+        const QString owner = place.slug.section(u'/', 0, 0);
+        for (qsizetype start = 0; start < group.size(); start += branchesPerRequest) {
+            const auto chunk = group.mid(start, branchesPerRequest);
+            if (chunk.size() < 2)
+                continue;
+            QStringList fields{QStringLiteral("query=") + branchQuery(chunk.size()),
+                               QStringLiteral("owner=") + owner,
+                               QStringLiteral("name=") + place.slug.section(u'/', 1, 1)};
+            for (qsizetype index = 0; index < chunk.size(); ++index)
+                fields.append(QStringLiteral("h%1=%2").arg(index).arg(chunk.at(index).branch));
+            const auto answer =
+                QJsonDocument::fromJson(graphQl(tool, place.host, fields,
+                                                timeoutMs - static_cast<int>(clock.elapsed()),
+                                                cancelled))
+                    .object();
+            if (!answer.value("errors").toArray().isEmpty())
+                continue;
+            const auto repository = answer.value("data").toObject().value("repository").toObject();
+            for (qsizetype index = 0; index < chunk.size(); ++index)
+                if (const auto open =
+                        openOnes(place.host, owner,
+                                 repository.value(QStringLiteral("b%1").arg(index)).toObject()))
+                    found.insert(chunk.at(index).taskId, *open);
+        }
+    }
+    return found;
+}
+
+} // namespace
+
 QHash<QString, teams::PullRequestLink> findLinks(const QList<Lookup>& lookups,
                                                  const QString& program, const Limits limits,
                                                  const std::atomic_bool* cancelled) {
     QHash<QString, teams::PullRequestLink> links;
     const QString tool = program.isEmpty() ? findGh() : program;
-    QHash<QString, QJsonObject> origins;
+    QHash<QString, Place> places;
     QElapsedTimer clock;
     clock.start();
     for (const Lookup& lookup : lookups) {
-        const qint64 left = limits.batchMs - clock.elapsed();
-        if (left <= 0 || (cancelled && cancelled->load()))
+        if (clock.elapsed() >= limits.batchMs || (cancelled && cancelled->load()))
+            return links;
+        if (lookup.branch.isEmpty() || places.contains(lookup.directory))
+            continue;
+        const auto origin = pinnedRepository(lookup.directory);
+        places.insert(lookup.directory, {.host = origin.value("host").toString(),
+                                         .slug = origin.value("repository").toString()});
+    }
+    // At most half of the time, so what the batch does not answer can still be asked.
+    const auto batched =
+        QFileInfo(tool).isExecutable()
+            ? batchedLinks(lookups, places, tool, std::min(limits.requestMs, limits.batchMs / 2),
+                           cancelled)
+            : QHash<QString, QList<PullRequest>>{};
+    // Once the requests stop, only what the batch answered is still told.
+    bool stopped = false;
+    for (const Lookup& lookup : lookups) {
+        if (cancelled && cancelled->load())
             break;
         if (lookup.branch.isEmpty())
             continue;
-        if (!origins.contains(lookup.directory))
-            origins.insert(lookup.directory, pinnedRepository(lookup.directory));
-        const QJsonObject origin = origins.value(lookup.directory);
-        const QString host = origin.value("host").toString();
-        const QString slug = origin.value("repository").toString();
+        const qint64 left = limits.batchMs - clock.elapsed();
+        const auto known = batched.constFind(lookup.taskId);
+        stopped = stopped || left <= 0;
+        if (stopped && known == batched.cend())
+            continue;
+        const Place place = places.value(lookup.directory);
+        const QString& host = place.host;
+        const QString& slug = place.slug;
         if (slug.isEmpty()) {
             links.insert(lookup.taskId, withoutOrigin(lookup));
             continue;
@@ -181,6 +322,18 @@ QHash<QString, teams::PullRequestLink> findLinks(const QList<Lookup>& lookups,
             link.problem = QStringLiteral("The GitHub command line tool (gh) is not installed, so "
                                           "pull requests are not found. Install it and sign in.");
             links.insert(lookup.taskId, link);
+            continue;
+        }
+        const auto pick = [&](const QList<PullRequest>& found) {
+            const auto link = pickLink(
+                lookup,
+                teams::completion::repositoryId(QStringLiteral("https://%1/%2").arg(host, slug)),
+                found, [&lookup](const QString& commit) { return headPlace(lookup, commit); });
+            if (!link.url.isEmpty() || !link.problem.isEmpty())
+                links.insert(lookup.taskId, link);
+        };
+        if (known != batched.cend()) {
+            pick(*known);
             continue;
         }
         // The host matches the owner of the branch too, so a fork's pull requests do not fill
@@ -200,19 +353,14 @@ QHash<QString, teams::PullRequestLink> findLinks(const QList<Lookup>& lookups,
             auto link = linkFor(lookup);
             link.unanswered = true;
             links.insert(lookup.taskId, link);
-            if (request.elapsed() >= limit)
-                break; // the network is likely gone: the rest waits for the next check
+            // The network is likely gone: the rest waits for the next check.
+            stopped = request.elapsed() >= limit;
             continue;
         }
         QList<PullRequest> found;
         for (const auto& entry : answer.array())
             found.append(team_git::pullRequestFromApi(host, entry.toObject()));
-        const auto link = pickLink(
-            lookup,
-            teams::completion::repositoryId(QStringLiteral("https://%1/%2").arg(host, slug)), found,
-            [&lookup](const QString& commit) { return headPlace(lookup, commit); });
-        if (!link.url.isEmpty() || !link.problem.isEmpty())
-            links.insert(lookup.taskId, link);
+        pick(found);
     }
     return links;
 }

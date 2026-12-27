@@ -12,11 +12,20 @@
 
 namespace faifocode::daemon::team_pull_requests {
 
+// The bytes `gh api graphql` answers on `host` to the `fields`, which are its `-f` values. Also
+// when GitHub reported errors for a part of the query: the rest of the data is in the answer.
+// Nothing without an answer in time.
+[[nodiscard]] QByteArray graphQl(const QString& program, const QString& host,
+                                 const QStringList& fields, int timeoutMs,
+                                 const std::atomic_bool* cancelled);
+
 // The GraphQL query that reads every numbered pull request of one repository at once, with
 // the fields `gh pr view` reads for a monitored pull request. Aliases are `p<index>`.
 [[nodiscard]] QString batchQuery(const QList<qint64>& numbers);
 // The facts in a GraphQL answer to `batchQuery`, keyed by the URL asked at each index. A
-// pull request the answer does not name, or names with an unreadable state, is left out.
+// pull request the answer does not name, or names with an unreadable state, is left out, and so
+// is one with an error in a field that identifies it. One whose checks were not read whole has
+// no check rollup at all, unlike one without checks, whose counts are zero.
 [[nodiscard]] QHash<QString, teams::PullRequestFact> parseBatch(const QByteArray& json,
                                                                 const QStringList& urls);
 // Reads GitHub pull requests with one `gh api graphql` request per repository (up to 50
