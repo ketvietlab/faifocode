@@ -816,13 +816,23 @@ for that session in the last 10 minutes is served from the worktree as it is
 now and answers with the requested revision, without running git again. Any
 other revision is recomputed with git before and after the read and fails as
 `stale_revision` when it differs. Heartbeats compute revisions on their own
-thread, so they never queue a phone's read. A heartbeat runs git for a worktree
-again only when a conversation on it recorded an event or changed state, git's
-`HEAD`, `logs/HEAD` or `index` file changed (found by walking up from the
-workspace, as for subfolders of a repository), or its revision is older than two minutes
-(edits made outside any conversation); otherwise it publishes the cached
-revision (`WorktreeRevisionCache`). A failed git run is not kept, so the next
-heartbeat tries again.
+thread, so they never queue a phone's read. Otherwise a heartbeat publishes the
+cached revision (`WorktreeRevisionCache`) and runs git for a worktree again only
+when its revision is due:
+
+| What happened | Next computation |
+| --- | --- |
+| `HEAD`, its ref or `logs/HEAD` changed, or a conversation changed state (the end of a turn does) | Next heartbeat |
+| A conversation recorded an event, or `index` changed | Next heartbeat, then at most once a minute for each of the two |
+| Nothing; only an edit made outside any conversation could have changed it | After 2 minutes, doubled each time the revision comes out the same, up to 10 minutes, or 60 when every conversation on the worktree is archived |
+| A device read files of the worktree in the last 10 minutes | At most 2 minutes after the last one |
+| git failed or timed out | Next heartbeat, then after 30 seconds, doubled up to 10 minutes; no revision is published meanwhile |
+| The worktree is gone | Never; no revision is published |
+
+The git files are found by walking up from the workspace, as for subfolders of a
+repository. The cache is in memory, so the first heartbeat after a restart
+computes every worktree. An older revision never changes what a read returns; a
+device only learns later that something changed.
 
 The daemon process
 runs with umask 077; its state and token directories are owner-only, and the
