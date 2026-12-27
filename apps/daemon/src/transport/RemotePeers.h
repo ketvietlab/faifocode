@@ -46,7 +46,8 @@ class RemotePeers final : public QObject {
     bool renew(const QString& id, const QJsonObject& grant);
     void revoke(const QString& device);
     void closeAll();
-    void close(const QString& id, const QString& reason);
+    // `detail` is a more specific reason for the log; the other end is told `reason` only.
+    void close(const QString& id, const QString& reason, const QString& detail = {});
     bool authorized(const QString& id, const QJsonObject& command) const;
     bool send(const QString& id, QJsonObject frame, Channel channel = Channel::Control);
     void completed(const QString& id, const QString& commandId);

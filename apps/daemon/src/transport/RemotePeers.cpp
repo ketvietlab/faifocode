@@ -104,7 +104,8 @@ void RemotePeers::attach(const QString& id, const std::shared_ptr<Peer>& peer, P
             [this, id](Channel ch, const QByteArray& bytes, bool binary) {
                 receive(id, ch, bytes, binary);
             });
-    connect(link, &PeerLink::closed, this, [this, id] { close(id, "link_closed"); });
+    connect(link, &PeerLink::closed, this,
+            [this, id, link] { close(id, "link_closed", link->closeReason()); });
     connect(link, &PeerLink::writable, this, &RemotePeers::tick);
     timer_.start();
 }
@@ -395,12 +396,17 @@ void RemotePeers::eventsChanged(const QString& sessionId) {
     }
 }
 
-void RemotePeers::close(const QString& id, const QString& reason) {
+void RemotePeers::close(const QString& id, const QString& reason, const QString& detail) {
     const auto peer = peers_.take(id);
     if (!peer)
         return;
-    // The connection id is random per attempt; no device, address or key is logged.
-    qInfo("peer %s closed: %s", qUtf8Printable(id), qUtf8Printable(reason));
+    // The connection id is random per attempt; no device, address or key is logged. A link over
+    // the relay socket has the device's id in its own, so it goes without one.
+    // The other end is told `reason`; the log also gets what is known only here.
+    qInfo("peer %s closed: %s, %s, %lld ms after it was admitted",
+          peer->relay ? "on the relay socket" : qUtf8Printable(id),
+          qUtf8Printable(detail.isEmpty() ? reason : detail),
+          peer->hello ? "in use" : "before its hello", now() - peer->created);
     if (peer->link) {
         peer->link->disconnect(this);
         peer->link->close();

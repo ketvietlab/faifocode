@@ -36,6 +36,7 @@ class WebRtcPeerLink final : public PeerLink {
     void localCandidate(const QString& candidate, const QString& mid);
 
   private:
+    void closeFor(const char* reason);
     struct Impl;
     std::unique_ptr<Impl> impl_;
 };

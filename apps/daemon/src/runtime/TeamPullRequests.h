@@ -27,14 +27,25 @@ struct BranchScope final {
 };
 using MonitoredBranches = QMultiHash<QString, BranchScope>;
 
+class WorkflowRunMemory;
+
 // Asks about each pull request once; `program` is the tool to run, found on the path when
-// empty. A request that does not answer in time ends the batch (the network is likely gone),
-// and so does `cancelled`; the pull requests not asked are left out of the answer. Never
+// empty. One request per repository answers for all of its pull requests (askBatch), and those
+// it left out are asked one by one in the time that is left. Such a request that does not
+// answer in time ends them (the network is likely gone); the pull requests not asked are left
+// out of the answer. `cancelled` ends everything. Only a pull request that matches a scope in
+// `branches` has its checks and workflow runs; `runs` keeps the latter between calls. Never
 // touches a checkout.
 [[nodiscard]] QHash<QString, teams::PullRequestFact>
 ask(const QString& directory, const QStringList& urls, const QString& program = {},
     Limits limits = {}, const std::atomic_bool* cancelled = nullptr,
-    const MonitoredBranches& branches = {});
+    const MonitoredBranches& branches = {}, WorkflowRunMemory* runs = nullptr);
+// The second half of `ask`: completes what `batched` has and reads the rest one by one.
+[[nodiscard]] QHash<QString, teams::PullRequestFact>
+askEach(const QString& directory, const QStringList& urls,
+        const QHash<QString, teams::PullRequestFact>& batched, const QString& program,
+        Limits limits, const std::atomic_bool* cancelled, const MonitoredBranches& branches,
+        WorkflowRunMemory* runs = nullptr);
 
 // Typed managed jobs resolve origin from the owner's authorized Git directory.
 [[nodiscard]] QJsonObject pinnedRepository(const QString& directory);
@@ -62,7 +73,8 @@ enum class HeadPlace { OnBranch, Elsewhere, Unknown };
 pickLink(const Lookup& lookup, const QString& repositoryId,
          const QList<teams::planning::PullRequest>& found,
          const std::function<HeadPlace(const QString& head)>& place);
-// Asks the origin's host for the open pull requests of each task's branch, bounded as `ask` is.
+// Asks the origin's host for the open pull requests of each task's branch, bounded as `ask` is:
+// one request for the branches of a repository, and one each for those it left out.
 // A task that was not asked is left out; one whose request failed is `unanswered`. Without gh, or
 // an origin on a host, the reason is a `problem`; a repository without any origin is meant to be
 // so, and its problem is `quiet`. Reads Git but never touches a checkout.

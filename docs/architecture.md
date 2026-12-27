@@ -603,8 +603,11 @@ Its source model retains stable IDs, byte ranges, deliverable dependencies and
 coverage from each requirement/scenario pair to every covering task. It orders
 deliverables by prerequisites and then by ID, and keeps task order within each
 deliverable. An invalid snapshot yields stage status and diagnostics with no
-deliverables or coverage for dispatch. Git acquisition and approval belong to
-the Planning integration.
+deliverables or coverage for dispatch. Planning binds an explicit format and
+feature to the round, reads the exact checked Git objects and journals per-revision
+validation. Approval compares the checked manifest with the host merge commit
+and records the result atomically. The detailed Planning response exposes check
+history by revision. The V2 capability is reserved for the completed workflow.
 
 Worktree selection is provider-specific. Codex can select the next turn's cwd during
 an active turn. Claude supports selection between turns, with startup, shutdown,
@@ -805,13 +808,19 @@ Windows keeps for itself. The toggle's tooltip names the keys it is bound to, in
 and under the system's title bar; the macOS band's names none.
 
 The sidebar's band ends with an icon-only Agent Workspace | Connections switch
-(`sidebarDestinationSwitch`, a kit SegmentedControl), as in the mock; it selects neither while
-files, changes or Settings show. Its one destination row, Attention, opens the page of what waits
-for the user ([2026-12-22](decisions/2026-12-22-desktop-attention.md)); files and changes
-open from View > Explorer, Focus Explorer and Git > Source Control. The persisted width
+(`sidebarDestinationSwitch`, a kit SegmentedControl) and the Attention bell beside it
+(`sidebarAttention`). The switch selects neither while files, changes, Settings or the Attention
+page show, so at most one of the three is lit. The bell opens the page of what waits for the user
+([2026-12-22](decisions/2026-12-22-desktop-attention.md)) and counts it beside its icon, in a chip
+filled with the accent: no number at zero, "99+" from 100; its tooltip and accessible description
+keep the real number.
+Files and changes open from View > Explorer, Focus Explorer and Git > Source Control. The persisted width
 (`sidebar/width`, 180 by default) shows 15% narrower (153) while the window is under
-1600 points wide, and never so narrow that the switch runs under the toggle, the FaifoCode
-logo is squeezed, or the machine picker cuts a listed machine's state (`ActivityBar`).
+1600 points wide, and never so narrow that the switch and the bell at its widest run under the
+toggle, the FaifoCode logo is squeezed, or the machine picker cuts a listed machine's state
+(`ActivityBar`). A saved width narrower than that shows at what is needed, and a drag starts from
+the shown width and stops there. With the bell the band needs more than the default, above all
+beside the macOS window buttons.
 
 Each conversation opens as Chat, Editor or Git, as in the mock's `WorkspaceScreen`
 (`MainWindowConversationViews.cpp`). A Git | Editor | Chat switch (the kit's
@@ -852,10 +861,12 @@ GitHub once per repository through `gh api graphql` (up to 50 PRs per request,
 state, head, branches and check rollup) and reads only what that answer leaves
 out one PR at a time, starting with the PRs the current snapshot lacks so a read
 cut short by its time budget does not starve the same ones. Team rows read this
-way take CI from the check rollup only. For a
+way take CI from the check rollup only. The team monitor reads the same way, with the
+workflow runs of the PRs that match a task
+([ADR 0118](decisions/0118-team-tasks-done-by-pull-request.md)). For a
 conversation the Engine performs a bounded lookup of its checkout's
-GitHub origin, branch and exact head. When the host's GitHub CLI is why nothing could be
-read, the snapshot's `reason` is `gh_missing` or `gh_signed_out` (sign-in is told
+GitHub origin, branch and exact head, then reads those PRs in one request too.
+When the host's GitHub CLI is why nothing could be read, the snapshot's `reason` is `gh_missing` or `gh_signed_out` (sign-in is told
 apart for a conversation only); the CLI's own output is not sent. The snapshot identifies a PR by its
 repository, number and head and carries independent pull request and CI
 states. Active workflow runs verified for that repository, pull request number
@@ -869,8 +880,9 @@ GitHub's answer had them; a missing field means it is not known, and a reader ke
 the same commit. `read_at` is when GitHub was asked,
 in ms. A snapshot whose last read lacks those facts for any row is `stale`; an open pull request
 whose conflict GitHub has not worked out yet is one. `checks_verified` then says that every state
-and check was read, and the list shows no pause. The team monitor reads the checks alone, so it
-makes a snapshot `current` only when the last full read got those facts of the same commit.
+and check was read, and the list shows no pause. A PR the team monitor had to read by
+itself comes with its checks alone, so it makes a snapshot `current` only when an earlier read got
+those facts of the same commit.
 A pull request that one read could not get keeps its row while it is still linked. `unanswered` names the linked ones (`repository`,
 `number`) that a `stale` snapshot has no row of, and `head_commit` is the commit a conversation's
 checkout is at; a row that is neither shown nor named, or is of another commit, is gone.

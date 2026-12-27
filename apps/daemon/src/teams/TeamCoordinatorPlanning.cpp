@@ -98,7 +98,7 @@ TeamResult TeamCoordinator::startPlanning(const qint64 teamId, const QJsonObject
     if (team->planningDocument)
         return {.error =
                     TeamError{"planning_retired", "Open the team's Markdown plan on the board."}};
-    if (input.contains(planning::workflowKey))
+    if (input.contains(planning::workflowKey) || input.contains(planning::sddVersionKey))
         return {.error = TeamError{"planning_mode_unsupported",
                                    "Choose the workflow when opening PR Planning."}};
     const auto expected = input.value(QStringLiteral("expected_team_revision")).toInteger(-1);
@@ -225,7 +225,8 @@ std::optional<TeamError> TeamCoordinator::changePlanning(Team& team, const QJson
                                                          QList<Update>& updates) const {
     const auto workflow = changes.value(planning::workflowKey);
     const auto cancel = changes.value("planning_cancel");
-    if (!planning::validWorkflow(workflow) ||
+    const auto sddVersion = changes.value(planning::sddVersionKey);
+    if (!planning::validWorkflow(workflow) || !planning::validSddVersion(workflow, sddVersion) ||
         (!workflow.isUndefined() &&
          (changes.value("planning") != true || team.planning || !team.planningDocument)) ||
         (!cancel.isUndefined() && (cancel != true || changes.value("planning") != false ||
@@ -240,6 +241,8 @@ std::optional<TeamError> TeamCoordinator::changePlanning(Team& team, const QJson
     if (actorRole(team, actor) != QStringLiteral("user"))
         return TeamError{QStringLiteral("forbidden"),
                          QStringLiteral("Only the user starts or ends planning.")};
+    if (!planning::canStartSddVersion(sddVersion))
+        return TeamError{"sdd_version_unavailable", "This daemon cannot open a V2 Planning round."};
     const bool planning = value.toBool();
     if (planning == team.planning)
         return std::nullopt;
@@ -250,7 +253,7 @@ std::optional<TeamError> TeamCoordinator::changePlanning(Team& team, const QJson
             if (!workflow.isUndefined())
                 team.planningWorkflowPreference = workflow.toString();
             if (workflow == teams::planning::specDrivenWorkflow)
-                team.planSdd = teams::planning::newSpecDrivenRound();
+                team.planSdd = teams::planning::newSpecDrivenRound(sddVersion);
         } else if (!team.planSdd.isEmpty()) {
             team.planSdd.insert("state", cancel.toBool() ? "cancelled" : "ended_manually");
         }

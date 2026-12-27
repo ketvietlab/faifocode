@@ -502,8 +502,7 @@ void MainWindow::createActions() {
 
     auto* attentionAction = viewMenu->addAction(tr("Attention"));
     attentionAction->setObjectName(QStringLiteral("attentionAction"));
-    connect(attentionAction, &QAction::triggered, this,
-            [this] { showAttention({}, {}, std::nullopt); });
+    connect(attentionAction, &QAction::triggered, this, [this] { showAttention({}, {}); });
 
     remoteControlAction_ = viewMenu->addAction(QStringLiteral("Connections"));
     remoteControlAction_->setObjectName(QStringLiteral("connectionsAction"));

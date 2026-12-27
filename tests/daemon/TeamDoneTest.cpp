@@ -431,12 +431,20 @@ class TeamDoneTest final : public QObject {
     // starts after it, and every other task is done within one check per page.
     void aPullRequestThatNeverAnswersStarvesNoOther_data() {
         QTest::addColumn<int>("count");
-        QTest::newRow("2") << 2;
-        QTest::newRow("a page") << TeamCoordinator::maxPullRequestsPerCheck;
-        QTest::newRow("two pages") << 2 * TeamCoordinator::maxPullRequestsPerCheck;
+        QTest::addColumn<bool>("batched");
+        const int page = TeamCoordinator::maxPullRequestsPerCheck;
+        QTest::newRow("2") << 2 << false;
+        QTest::newRow("a page") << page << false;
+        QTest::newRow("two pages") << 2 * page << false;
+        // The others are told in part, and still come first at the next check.
+        QTest::newRow("2, cut short") << 2 << true;
+        QTest::newRow("a page, cut short") << page << true;
+        QTest::newRow("two pages, cut short") << 2 * page << true;
     }
     void aPullRequestThatNeverAnswersStarvesNoOther() {
         QFETCH(int, count);
+        QFETCH(bool, batched);
+        host_.batchedPullRequests = batched;
         const auto url = [](int i) {
             return QStringLiteral("https://example.invalid/shop/pull/%1").arg(i, 3, 10, QChar('0'));
         };
@@ -1069,7 +1077,7 @@ esac
         QCOMPARE(facts.value(one).state, QStringLiteral("merged"));
         QCOMPARE(facts.value(one).mergeCommit, QStringLiteral("abc1234"));
         QVERIFY(facts.value(two).state.isEmpty());
-        QCOMPARE(facts.value(two).error, QStringLiteral("gh could not read the pull request."));
+        QVERIFY(facts.value(two).error.contains("no such pull request"));
         QFile calls(bin.filePath("calls"));
         QVERIFY(calls.open(QIODevice::ReadOnly));
         QCOMPARE(calls.readAll().count('\n'), 2);

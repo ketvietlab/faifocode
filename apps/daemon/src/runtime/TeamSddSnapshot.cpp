@@ -239,6 +239,41 @@ SddSnapshot readSddSnapshot(const teams::Team& team, const QString& commit, cons
     return result;
 }
 
+SddSnapshot readSpecKitSnapshot(const teams::Team& team, const QString& commit,
+                                const QString& featureId) {
+    if (!oid(commit) || !spec_kit::validFeatureId(featureId))
+        return {.error = "invalid_snapshot_identity"};
+    SnapshotReader reader(team.repository);
+    const auto type = reader.git({"cat-file", "-t", commit}, 32);
+    if (!type || type->trimmed() != "commit")
+        return {.error = "missing_commit"};
+    SddSnapshot result;
+    if (!reader.read(commit, ".specify/memory/constitution.md", result.baselines) ||
+        !reader.read(commit, "AGENTS.md", result.baselines) ||
+        !reader.read(commit, "specs/" + featureId, result.artifacts, true))
+        return {.error = "unreadable_artifacts"};
+    QSet<QString> lanes;
+    for (const auto& member : team.members)
+        if (member.role == teams::role::developer)
+            lanes.insert(member.lane);
+    result.feature = spec_kit::readFeature(reader.entries, featureId, lanes);
+    const auto& feature = *result.feature;
+    QJsonArray diagnostics;
+    for (const auto& issue : feature.issues)
+        diagnostics.append(QJsonObject{{"path", issue.source.path},
+                                       {"line", issue.source.line},
+                                       {"id", issue.id},
+                                       {"remedy", issue.remedy}});
+    result.status = {
+        {"constitution", status(feature.constitution)}, {"agents", status(feature.agents)},
+        {"specify", status(feature.specify)},           {"plan", status(feature.plan)},
+        {"checklist", status(feature.checklist)},       {"tasks", status(feature.tasks)},
+        {"analyze", status(feature.analyze)},           {"diagnostics", diagnostics}};
+    result.valid = feature.valid();
+    result.entries = std::move(reader.entries);
+    return result;
+}
+
 QString checkSddCheckout(const teams::Team& team, const QString& worktree, const QString& head) {
     if (worktree.isEmpty() ||
         QFileInfo(worktree).canonicalFilePath() == QFileInfo(team.repository).canonicalFilePath() ||
@@ -264,25 +299,35 @@ void attachSddMerge(const teams::Team& team, teams::PullRequestFact& fact) {
         fact.headBranch != team.planBranch() || fact.baseBranch != team.integrationBranch ||
         sdd.value("head") != fact.headCommit || sdd.value("state") != "checked")
         return;
-    const auto change = sdd.value("change_id").toString();
-    auto merged = readSddSnapshot(team, fact.mergeCommit, change);
+    const auto version = teams::planning::sddVersion(sdd);
+    if (version == 0) {
+        fact.sddError = "sdd_version_mismatch";
+        return;
+    }
+    const bool v2 = version == 2;
+    const auto identityKey = v2 ? "feature_id" : "change_id";
+    const auto change = sdd.value(identityKey).toString();
+    const auto readSnapshot = v2 ? readSpecKitSnapshot : readSddSnapshot;
+    auto merged = readSnapshot(team, fact.mergeCommit, change);
     // Fetch only after the live origin has matched the recorded identity. The snapshot always
     // names the exact host commit, even if the fetched ref has already moved past it.
     if (merged.error == "missing_commit" && completionOrigin(team.repository) == fact.originId &&
         fetchIntegration(team) == IntegrationFetch::fetched &&
         completionOrigin(team.repository) == fact.originId)
-        merged = readSddSnapshot(team, fact.mergeCommit, change);
+        merged = readSnapshot(team, fact.mergeCommit, change);
     if (!merged.error.isEmpty()) {
         fact.sddError = merged.error;
         return;
     }
-    const auto reviewed = readSddSnapshot(team, fact.headCommit, change);
+    const auto reviewed = readSnapshot(team, fact.headCommit, change);
     if (!reviewed.error.isEmpty()) {
         fact.sddError = reviewed.error;
         return;
     }
     if (!reviewed.valid || !merged.valid || reviewed.artifacts != merged.artifacts ||
-        reviewed.baselines != merged.baselines) {
+        reviewed.baselines != merged.baselines ||
+        (v2 && (reviewed.artifacts != sdd.value("checked_artifacts").toObject() ||
+                reviewed.baselines != sdd.value("checked_baselines").toObject()))) {
         fact.sddError = "snapshot_changed";
         return;
     }
@@ -292,9 +337,11 @@ void attachSddMerge(const teams::Team& team, teams::PullRequestFact& fact) {
                      {"repository_id", fact.repositoryId},
                      {"branch", fact.headBranch},
                      {"integration_branch", fact.baseBranch},
-                     {"change_id", change},
+                     {identityKey, change},
                      {"artifacts", merged.artifacts},
                      {"baselines", merged.baselines}};
+    if (v2)
+        fact.sddMerge.insert(teams::planning::sddVersionKey, version);
 }
 
 SddArchivePlan planSddArchive(const teams::Team& team, const QJsonObject& round,

@@ -3,6 +3,7 @@
 #include "schedule/WakeWatch.h"
 #include "storage/LocalJournal.h"
 
+#include <QAbstractEventDispatcher>
 #include <QDateTime>
 #include <QTemporaryDir>
 #include <QThread>
@@ -11,8 +12,14 @@
 #include <memory>
 #include <thread>
 
-#ifdef Q_OS_WIN
+#if defined(Q_OS_WIN)
 #include <windows.h>
+#elif defined(Q_OS_MACOS)
+#include <IOKit/IOMessage.h>
+#include <IOKit/OSMessageNotification.h>
+#include <mach/mach.h>
+
+#include <cstring>
 #endif
 
 using namespace faifocode::daemon;
@@ -138,6 +145,47 @@ class ScheduleWakeTest final : public QObject {
         QVERIFY(!watch.subscribed());
 #endif
     }
+
+#ifdef Q_OS_MACOS
+    // Before, notifications waited on the main run loop, which the engine's event loop never
+    // runs. Only the kernel announces a wake, so the message it sends is put on the watch's port.
+    void aNotificationOfMacOSArrivesWithoutTheMainRunLoop() {
+        QVERIFY(!QAbstractEventDispatcher::instance()->inherits("QEventDispatcherCoreFoundation"));
+        QObject receiver;
+        int woken = 0;
+        const WakeWatch watch(&receiver, [&woken] { ++woken; });
+        QVERIFY(watch.subscribed());
+        const auto deliver = [&watch](natural_t type) {
+            OSNotificationHeader64 notification{};
+            notification.size = sizeof(IOServiceInterestContent64);
+            notification.type = kIOServiceMessageNotificationType;
+            notification.reference[kIOInterestCalloutFuncIndex] =
+                reinterpret_cast<io_user_reference_t>(&WakeWatch::powerEvent);
+            notification.reference[kIOInterestCalloutRefconIndex] =
+                reinterpret_cast<io_user_reference_t>(watch.context());
+            IOServiceInterestContent64 content{};
+            content.messageType = type;
+            struct {
+                mach_msg_header_t header;
+                alignas(8) char body[sizeof notification + sizeof content];
+            } message{};
+            std::memcpy(message.body, &notification, sizeof notification);
+            std::memcpy(message.body + sizeof notification, &content, sizeof content);
+            message.header.msgh_bits = MACH_MSGH_BITS(MACH_MSG_TYPE_MAKE_SEND, 0);
+            message.header.msgh_size = sizeof message;
+            message.header.msgh_remote_port = watch.notificationPort();
+            message.header.msgh_id = kOSNotificationMessageID;
+            return mach_msg(&message.header, MACH_SEND_MSG | MACH_SEND_TIMEOUT, sizeof message, 0,
+                            MACH_PORT_NULL, 1'000, MACH_PORT_NULL);
+        };
+        // Sent on the way up, before the machine is awake. The queue keeps the order.
+        QCOMPARE(deliver(kIOMessageSystemWillPowerOn), KERN_SUCCESS);
+        QCOMPARE(deliver(kIOMessageSystemHasPoweredOn), KERN_SUCCESS);
+        QTRY_COMPARE(woken, 1);
+        QCOMPARE(deliver(kIOMessageSystemHasPoweredOn), KERN_SUCCESS);
+        QTRY_COMPARE(woken, 2);
+    }
+#endif
 
 #ifdef Q_OS_WIN
     void onlyResumeEventsOfWindowsWake() {

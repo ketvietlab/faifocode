@@ -47,6 +47,7 @@ struct WebRtcPeerLink::Impl {
     bool open{false};
     bool stopped{false};
     bool iceConnected{false};
+    bool iceFailed{false};
     SelectedPathDecision pathDecision;
     Role role{Role::None};
     QString localFingerprint;
@@ -67,7 +68,7 @@ struct WebRtcPeerLink::Impl {
         } catch (const std::exception&) {
         }
         if (actual.isEmpty() || actual != expectedFingerprint) {
-            owner->close();
+            owner->closeFor("untrusted_fingerprint");
             return false;
         }
         verified = true;
@@ -127,9 +128,14 @@ struct WebRtcPeerLink::Impl {
                 post(state, [](auto* target) { emit target->localCandidate({}, {}); });
         });
         peer->onStateChange([state](rtc::PeerConnection::State value) {
-            if (value == rtc::PeerConnection::State::Failed ||
-                value == rtc::PeerConnection::State::Closed)
-                post(state, [](auto* target) { target->close(); });
+            if (value == rtc::PeerConnection::State::Failed) {
+                // Reported after the ICE failure that caused it; without one, DTLS or SCTP failed.
+                post(state, [](auto* target) {
+                    target->closeFor(target->impl_->iceFailed ? "ice_failed" : "connection_failed");
+                });
+            } else if (value == rtc::PeerConnection::State::Closed) {
+                post(state, [](auto* target) { target->closeFor("connection_closed"); });
+            }
         });
         peer->onIceStateChange([state](rtc::PeerConnection::IceState value) {
             post(state, [value](auto* target) {
@@ -140,6 +146,7 @@ struct WebRtcPeerLink::Impl {
                     impl.reportPath(target, !impl.iceConnected,
                                     value == rtc::PeerConnection::IceState::Completed);
                 impl.iceConnected = connected;
+                impl.iceFailed = value == rtc::PeerConnection::IceState::Failed;
             });
         });
     }
@@ -204,7 +211,8 @@ struct WebRtcPeerLink::Impl {
             return -1;
         }
         channel.onOpen([state] { postReady(state); });
-        channel.onClosed([state] { post(state, [](auto* target) { target->close(); }); });
+        channel.onClosed(
+            [state] { post(state, [](auto* target) { target->closeFor("channel_closed"); }); });
         channel.setBufferedAmountLowThreshold(64 * 1024);
         channel.onBufferedAmountLow(
             [state] { post(state, [](auto* target) { emit target->writable(); }); });
@@ -214,7 +222,7 @@ struct WebRtcPeerLink::Impl {
             if (size > size_t(FrameCodec::messageLimit)) {
                 // Only one close notification for this can be pending at a time.
                 if (!state->oversized.exchange(true))
-                    post(state, [](auto* target) { target->close(); });
+                    post(state, [](auto* target) { target->closeFor("message_too_large"); });
                 return;
             }
             if (state->closing)
@@ -240,7 +248,7 @@ struct WebRtcPeerLink::Impl {
     void keep(WebRtcPeerLink* owner, int index, const std::shared_ptr<rtc::DataChannel>& channel) {
         if (index < 0 || channels[size_t(index)]) {
             channel->close();
-            owner->close();
+            owner->closeFor("unexpected_channel");
             return;
         }
         channels[size_t(index)] = channel;
@@ -276,7 +284,7 @@ bool WebRtcPeerLink::answer(const QString& offer, const QJsonArray& iceServers) 
             if (state->channels.fetch_add(1) >= 3) {
                 channel->close();
                 if (state->channels.load() == 4)
-                    Impl::post(state, [](auto* target) { target->close(); });
+                    Impl::post(state, [](auto* target) { target->closeFor("unexpected_channel"); });
                 return;
             }
             const int index = Impl::bind(state, *channel);
@@ -288,7 +296,7 @@ bool WebRtcPeerLink::answer(const QString& offer, const QJsonArray& iceServers) 
         return true;
     } catch (const std::exception&) {
         // Native exception messages can contain IPs, SDP or credentials. Never log them.
-        close();
+        closeFor("invalid_description");
         return false;
     }
 }
@@ -309,7 +317,7 @@ bool WebRtcPeerLink::offer(const QJsonArray& iceServers) {
         // The answering side never opens channels of its own.
         impl_->peer->onDataChannel([state](std::shared_ptr<rtc::DataChannel> channel) {
             channel->close();
-            Impl::post(state, [](auto* target) { target->close(); });
+            Impl::post(state, [](auto* target) { target->closeFor("unexpected_channel"); });
         });
         for (const char* label : {"control", "events", "bulk"}) {
             const auto channel = impl_->peer->createDataChannel(label);
@@ -320,7 +328,7 @@ bool WebRtcPeerLink::offer(const QJsonArray& iceServers) {
         impl_->peer->setLocalDescription(rtc::Description::Type::Offer);
         return true;
     } catch (const std::exception&) {
-        close();
+        closeFor("offer_failed");
         return false;
     }
 }
@@ -330,7 +338,7 @@ bool WebRtcPeerLink::acceptAnswer(const QString& answer, const QString& expected
         return false;
     const auto expected = normalizedFingerprint(expectedRemoteFingerprint);
     const auto refuse = [this] {
-        close();
+        closeFor("answer_refused");
         return false;
     };
     if (expected.isEmpty() || answer.toUtf8().size() > 16 * 1024)
@@ -390,7 +398,7 @@ bool WebRtcPeerLink::send(const Packet& packet) {
         // libdatachannel false means accepted into its send buffer, not rejected.
         return true;
     } catch (const std::exception&) {
-        close();
+        closeFor("send_failed");
         return false;
     }
 }
@@ -416,9 +424,12 @@ quint64 WebRtcPeerLink::buffered(Channel channel) const {
     return ch ? ch->bufferedAmount() : 0;
 }
 
-void WebRtcPeerLink::close() {
+void WebRtcPeerLink::close() { closeFor("closed_here"); }
+
+void WebRtcPeerLink::closeFor(const char* reason) {
     if (std::exchange(impl_->stopped, true))
         return;
+    noteCloseReason(QString::fromLatin1(reason));
     // The library's own close finishes only while it reads from SCTP, so a full link reads on
     // and drops what arrives.
     impl_->delivery->closing = true;

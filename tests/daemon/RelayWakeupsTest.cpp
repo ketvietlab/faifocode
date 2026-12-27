@@ -3,7 +3,10 @@
 #include <QHostAddress>
 #include <QJsonDocument>
 #include <QPointer>
+#include <QScopeGuard>
 #include <QSignalSpy>
+#include <QTcpServer>
+#include <QTcpSocket>
 #include <QWebSocket>
 #include <QWebSocketServer>
 #include <QtTest>
@@ -57,8 +60,69 @@ std::unique_ptr<RelayWakeups> wakeups(const QUrl& base, QStringList* tokens) {
         std::make_unique<RelayWakeups>(base, [tokens](std::function<void(const QString&)> answer) {
             answer(tokens->isEmpty() ? QString() : tokens->takeFirst());
         });
-    result->setTimings(20, 100, 25'000);
+    result->setWaits({.initialRetry = 20, .maximumRetry = 100, .maximumShortOpenRetry = 100});
     return result;
+}
+
+// Between the client and a relay. Frozen, it keeps every TCP connection and passes nothing on,
+// as a path that died without a word does.
+class Path final : public QTcpServer {
+  public:
+    explicit Path(const QUrl& relay) : relay_(relay) {
+        if (!listen(QHostAddress::LocalHost))
+            qFatal("path did not listen");
+    }
+    [[nodiscard]] QUrl baseUrl() const {
+        return QUrl(QStringLiteral("http://127.0.0.1:%1").arg(serverPort()));
+    }
+    bool frozen{false};
+    int connections{0};
+
+  protected:
+    void incomingConnection(qintptr descriptor) override {
+        ++connections;
+        auto* client = new QTcpSocket(this);
+        client->setSocketDescriptor(descriptor);
+        if (frozen)
+            return;
+        auto* relay = new QTcpSocket(this);
+        relay->connectToHost(relay_.host(), quint16(relay_.port()));
+        const auto pass = [this](QTcpSocket* from, QTcpSocket* to) {
+            connect(from, &QTcpSocket::readyRead, to, [this, from, to] {
+                const QByteArray bytes = from->readAll();
+                if (!frozen)
+                    to->write(bytes);
+            });
+            connect(from, &QTcpSocket::disconnected, to, [this, to] {
+                if (!frozen)
+                    to->disconnectFromHost();
+            });
+        };
+        pass(client, relay);
+        pass(relay, client);
+    }
+
+  private:
+    QUrl relay_;
+};
+
+RelayWakeups::CredentialSource always(const QString& token) {
+    return [token](const std::function<void(const QString&)>& answer) { answer(token); };
+}
+
+QStringList& logged() {
+    static QStringList lines;
+    return lines;
+}
+
+// Collects the log lines of a test instead of printing them.
+auto captureLog() {
+    logged().clear();
+    const auto previous =
+        qInstallMessageHandler([](QtMsgType, const QMessageLogContext&, const QString& message) {
+            logged().append(message);
+        });
+    return qScopeGuard([previous] { qInstallMessageHandler(previous); });
 }
 
 } // namespace
@@ -202,7 +266,7 @@ class RelayWakeupsTest final : public QObject {
         RelayWakeups client(relay.baseUrl(), [&asked](std::function<void(const QString&)> answer) {
             answer(++asked < 3 ? QString() : QStringLiteral("late"));
         });
-        client.setTimings(10, 40, 25'000);
+        client.setWaits({.initialRetry = 10, .maximumRetry = 40});
         client.start();
         QTRY_VERIFY(client.isOpen());
         QCOMPARE(asked, 3);
@@ -218,6 +282,218 @@ class RelayWakeupsTest final : public QObject {
         QTRY_VERIFY(relay.sockets.size() >= 2);
         QCOMPARE(open.size(), 0);
         client->stop();
+    }
+
+    // A dead path is found within 35 s with the waits the engine uses.
+    void theDefaultWaitsKeepTheirPromises() {
+        const RelayWakeups::Waits waits;
+        // Qt may fire timers this long 5% late.
+        QVERIFY((waits.ping + waits.pong) * 105 / 100 <= 35'000);
+        QVERIFY(waits.handshake * 105 / 100 <= 15'000);
+        QVERIFY(waits.maximumShortOpenRetry * 3 / 2 < waits.maximumRetry / 2);
+    }
+
+    void aDeadPathThatKeepsTcpOpenIsReplaced() {
+        FakeRelay relay;
+        Path path(relay.baseUrl());
+        RelayWakeups client(path.baseUrl(), always(QStringLiteral("token")));
+        client.setWaits(
+            {.initialRetry = 20, .maximumRetry = 100, .handshake = 200, .ping = 100, .pong = 200});
+        const auto restore = captureLog();
+        client.start();
+        QTRY_VERIFY(client.isOpen());
+        QTest::qWait(500); // answered pings keep it
+        QVERIFY(client.isOpen());
+        QCOMPARE(relay.sockets.size(), 1);
+
+        path.frozen = true;
+        QTRY_VERIFY_WITH_TIMEOUT(!client.isOpen(), 2'000);
+        path.frozen = false;
+        QTRY_VERIFY_WITH_TIMEOUT(client.isOpen(), 2'000);
+        const QStringList ends = logged().filter(QStringLiteral("relay socket closed: "));
+        QVERIFY(!ends.isEmpty());
+        QVERIFY2(ends.first().startsWith(QStringLiteral("relay socket closed: ping unanswered, ")),
+                 qUtf8Printable(ends.first()));
+    }
+
+    // Before, a handshake that was never answered stayed the only attempt for good.
+    void aHandshakeThatIsNeverAnsweredIsDropped() {
+        FakeRelay relay;
+        Path path(relay.baseUrl());
+        path.frozen = true;
+        RelayWakeups client(path.baseUrl(), always(QStringLiteral("token")));
+        client.setWaits({.initialRetry = 20, .maximumRetry = 100, .handshake = 200});
+        const auto restore = captureLog();
+        client.start();
+        QTRY_VERIFY_WITH_TIMEOUT(path.connections >= 2, 3'000);
+        QVERIFY(!client.isOpen());
+        path.frozen = false;
+        QTRY_VERIFY_WITH_TIMEOUT(client.isOpen(), 3'000);
+        QVERIFY2(logged().first().startsWith(
+                     QStringLiteral("relay socket not opened: handshake timed out after ")),
+                 qUtf8Printable(logged().first()));
+    }
+
+    // checkNow() is what a wake or another network calls.
+    void checkNowDropsTheRemainingWait() {
+        FakeRelay relay;
+        int asked = 0;
+        RelayWakeups client(relay.baseUrl(), [&](std::function<void(const QString&)> answer) {
+            answer(++asked == 1 ? QString() : QStringLiteral("token"));
+        });
+        client.setWaits({.initialRetry = 600'000, .maximumRetry = 600'000});
+        client.checkNow(); // not running: nothing to check
+        QCOMPARE(asked, 0);
+        client.start();
+        QCOMPARE(asked, 1);
+        QTest::qWait(100);
+        QCOMPARE(asked, 1);
+        client.checkNow();
+        QTRY_VERIFY(client.isOpen());
+    }
+
+    void checkNowReplacesAHandshakeOnTheOldPath() {
+        FakeRelay relay;
+        Path path(relay.baseUrl());
+        path.frozen = true;
+        RelayWakeups client(path.baseUrl(), always(QStringLiteral("token")));
+        client.start();
+        QTRY_COMPARE(path.connections, 1);
+        path.frozen = false;
+        client.checkNow();
+        QTRY_VERIFY_WITH_TIMEOUT(client.isOpen(), 2'000);
+        QCOMPARE(path.connections, 2);
+    }
+
+    void checkNowMakesAnOpenSocketProveItself() {
+        FakeRelay relay;
+        Path path(relay.baseUrl());
+        RelayWakeups client(path.baseUrl(), always(QStringLiteral("token")));
+        client.setWaits({.initialRetry = 20, .maximumRetry = 100, .handshake = 200, .probe = 200});
+        client.start();
+        QTRY_VERIFY(client.isOpen());
+        client.checkNow();
+        QTest::qWait(500);
+        QCOMPARE(path.connections, 1); // it answered: nothing to replace
+        QVERIFY(client.isOpen());
+
+        path.frozen = true;
+        client.checkNow();
+        QTRY_VERIFY_WITH_TIMEOUT(!client.isOpen(), 2'000);
+        path.frozen = false;
+        QTRY_VERIFY_WITH_TIMEOUT(client.isOpen(), 2'000);
+    }
+
+    // A relay that takes every socket and ends it early is reachable. The waits stay short, and
+    // still differ from one another.
+    void shortSocketsDoNotGrowTheWaitToTheMaximum() {
+        FakeRelay relay;
+        QList<qint64> gaps;
+        QElapsedTimer sinceClose;
+        connect(&relay, &FakeRelay::accepted, this, [&](QWebSocket* socket) {
+            if (sinceClose.isValid())
+                gaps.append(sinceClose.elapsed());
+            QTimer::singleShot(5, socket, [&sinceClose, socket] {
+                sinceClose.start();
+                socket->close(QWebSocketProtocol::CloseCodeGoingAway);
+            });
+        });
+        RelayWakeups client(relay.baseUrl(), always(QStringLiteral("token")));
+        client.setWaits({.initialRetry = 10, .maximumRetry = 60'000, .maximumShortOpenRetry = 40});
+        client.start();
+        // Doubling from 10 ms would wait 40 s before the thirteenth.
+        QTRY_VERIFY_WITH_TIMEOUT(gaps.size() >= 14, 10'000);
+        client.stop();
+        QVERIFY(QSet<qint64>(gaps.cbegin(), gaps.cend()).size() > 1);
+    }
+
+    // A revoked machine is not taken, although its handshake succeeds.
+    void aRevokedMachineBacksOffAllTheWay() {
+        FakeRelay relay;
+        connect(&relay, &FakeRelay::accepted, this, [](QWebSocket* socket) {
+            socket->close(QWebSocketProtocol::CloseCode(RelayWakeups::closeAuthorizationRevoked));
+        });
+        RelayWakeups client(relay.baseUrl(), always(QStringLiteral("token")));
+        client.setWaits({.initialRetry = 10, .maximumRetry = 60'000, .maximumShortOpenRetry = 10});
+        client.start();
+        QTest::qWait(1'500);
+        client.stop();
+        QVERIFY2(relay.sockets.size() <= 9, qUtf8Printable(QString::number(relay.sockets.size())));
+    }
+
+    void logsOpeningClosingAndTheNextAttempt() {
+        FakeRelay relay;
+        RelayWakeups client(relay.baseUrl(), always(QStringLiteral("secret-token")));
+        client.setWaits({.initialRetry = 20, .maximumRetry = 100});
+        const auto restore = captureLog();
+        client.start();
+        QTRY_VERIFY(client.isOpen());
+        relay.last()->sendTextMessage(
+            QStringLiteral(R"({"type":"signal.offer","deviceId":"device-1","sdp":"v=0 secret"})"));
+        relay.last()->close(QWebSocketProtocol::CloseCodeGoingAway,
+                            QStringLiteral("text of the relay"));
+        QTRY_COMPARE(relay.sockets.size(), 2);
+        QTRY_VERIFY(client.isOpen());
+        client.stop();
+
+        const QStringList patterns{
+            QStringLiteral("^relay socket open: handshake \\d+ ms, attempt 1$"),
+            QStringLiteral("^relay socket closed: close code 1001, open \\d+ ms; "
+                           "next attempt in \\d+ ms$"),
+            QStringLiteral("^relay socket open: handshake \\d+ ms, attempt 2$"),
+            QStringLiteral("^relay socket closed: stopped by the engine, open \\d+ ms$")};
+        QCOMPARE(logged().size(), patterns.size());
+        for (int i = 0; i < patterns.size(); ++i)
+            QVERIFY2(QRegularExpression(patterns.at(i)).match(logged().at(i)).hasMatch(),
+                     qUtf8Printable(logged().at(i)));
+        // No credential, address, device, SDP or text from the other end.
+        const QString all = logged().join('\n');
+        for (const char* absent : {"token", "127.0.0.1", "ws://", "device", "v=0", "text of"})
+            QVERIFY2(!all.contains(QLatin1String(absent)), absent);
+    }
+
+    void aLostConnectionIsNamedWithoutItsAddress() {
+        quint16 port = 0;
+        {
+            QTcpServer closed;
+            QVERIFY(closed.listen(QHostAddress::LocalHost));
+            port = closed.serverPort();
+        }
+        RelayWakeups client(QUrl(QStringLiteral("http://127.0.0.1:%1").arg(port)),
+                            always(QStringLiteral("token")));
+        client.setWaits({.initialRetry = 600'000, .maximumRetry = 600'000});
+        const auto restore = captureLog();
+        client.start();
+        QTRY_COMPARE_WITH_TIMEOUT(logged().size(), 1, 10'000);
+        static const QRegularExpression line(
+            QStringLiteral("^relay socket not opened: ConnectionRefusedError after \\d+ ms; "
+                           "next attempt in \\d+ ms$"));
+        QVERIFY2(line.match(logged().first()).hasMatch(), qUtf8Printable(logged().first()));
+    }
+
+    // A relay that stays away is worth a few lines, not one for every attempt.
+    void repeatedFailuresDoNotFloodTheLog() {
+        FakeRelay relay;
+        int asked = 0;
+        bool ready = false;
+        RelayWakeups client(relay.baseUrl(), [&](std::function<void(const QString&)> answer) {
+            ++asked;
+            answer(ready ? QStringLiteral("token") : QString());
+        });
+        client.setWaits({.initialRetry = 1, .maximumRetry = 2, .healthy = 100});
+        const auto restore = captureLog();
+        client.start();
+        QTRY_VERIFY_WITH_TIMEOUT(asked >= 40, 10'000);
+        QCOMPARE(logged().size(), 3);
+        ready = true;
+        QTRY_VERIFY(client.isOpen());
+        // It opened unseen; once it lasts, the log says so and what it left out.
+        QTRY_COMPARE(logged().size(), 4);
+        QVERIFY2(QRegularExpression(
+                     QStringLiteral("^relay socket stays open \\(\\d+ attempts not logged\\)$"))
+                     .match(logged().last())
+                     .hasMatch(),
+                 qUtf8Printable(logged().last()));
     }
 };
 

@@ -50,6 +50,7 @@ void RelayPeerLink::fail() {
     if (closed_)
         return;
     closed_ = true;
+    noteCloseReason(QStringLiteral("unsendable_frame"));
     // Queued: the caller is inside its own send loop.
     QMetaObject::invokeMethod(this, [this] { emit closed(); }, Qt::QueuedConnection);
 }

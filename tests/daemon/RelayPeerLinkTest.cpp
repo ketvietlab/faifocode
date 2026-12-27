@@ -253,6 +253,30 @@ class RelayPeerLinkTest final : public QObject {
         QVERIFY(sent.isEmpty());
     }
 
+    // The log names why a link ended; the phone is told what it always was, and a link whose id
+    // holds the device's is logged without it.
+    void theLogNamesTheReasonAndNoDevice() {
+        static QStringList lines;
+        lines.clear();
+        const auto previous = qInstallMessageHandler(
+            [](QtMsgType, const QMessageLogContext&, const QString& line) { lines.append(line); });
+        const auto restore = qScopeGuard([previous] { qInstallMessageHandler(previous); });
+        Relay relay;
+        relay.frame(subscribe());
+        QSignalSpy ended(&relay.peers, &RemotePeers::ended);
+        auto* link = relay.peers.link(RemotePeers::relayId("device"));
+        QVERIFY(link);
+        QVERIFY(!link->send(text({{"type", "hint"}}))); // a frame this path never carries
+        QTRY_COMPARE(ended.size(), 1);
+        QCOMPARE(ended.first().at(1).toString(), QStringLiteral("link_closed"));
+        const QStringList closed = lines.filter(QStringLiteral("closed: "));
+        QCOMPARE(closed.size(), 1);
+        QVERIFY2(closed.first().startsWith(
+                     QStringLiteral("peer on the relay socket closed: unsendable_frame, ")),
+                 qUtf8Printable(closed.first()));
+        QVERIFY(!closed.first().contains(QStringLiteral("device")));
+    }
+
     void authorizationExpiresTenMinutesAfterTheLastSubscribe() {
         Relay relay;
         relay.frame(subscribe());

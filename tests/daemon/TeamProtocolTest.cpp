@@ -348,7 +348,54 @@ class TeamProtocolTest final : public QObject {
         QVERIFY(!reopened.contains("plan_markdown"));
     }
 
+    void unavailableSpecKitVersionCannotOpenPlanning_data() {
+        QTest::addColumn<bool>("update");
+        QTest::newRow("create") << false;
+        QTest::newRow("update") << true;
+    }
+
+    void unavailableSpecKitVersionCannotOpenPlanning() {
+        QFETCH(bool, update);
+        Fixture fixture;
+        QVERIFY(fixture.open());
+        const QJsonObject draft{{"repository", fixture.directory.path()},
+                                {"integration_branch", "integration"},
+                                {"name", "Spec Workflow"},
+                                {"goal", "Add a filter"},
+                                {"plan", plan()},
+                                {"planning_mode", "pull_request"}};
+        QJsonObject input{
+            {"planning", true}, {"planning_workflow", "spec_driven"}, {"planning_sdd_version", 2}};
+        if (update) {
+            const auto created = command(fixture, "team.create", draft);
+            QVERIFY2(created.value("ok").toBool(), qPrintable(text(created)));
+            input.insert("team_id", created.value("team").toObject().value("id"));
+        } else {
+            for (auto it = draft.begin(); it != draft.end(); ++it)
+                input.insert(it.key(), it.value());
+        }
+        const auto before = fixture.journal->teamDocuments();
+        const auto result = command(fixture, update ? "team.update" : "team.create", input);
+        QCOMPARE(result.value("error_code"), QJsonValue("sdd_version_unavailable"));
+        QCOMPARE(fixture.journal->teamDocuments(), before);
+    }
+
+    void specDrivenWorkflowIsExplicitAndUsesTheLeaderCheckout_data() {
+        QTest::addColumn<bool>("specKit");
+        QTest::newRow("V1") << false;
+        QTest::newRow("V2") << true;
+    }
+
     void specDrivenWorkflowIsExplicitAndUsesTheLeaderCheckout() {
+        QFETCH(bool, specKit);
+        const auto versioned = [specKit](QJsonObject input) {
+            if (specKit)
+                input.insert("planning_sdd_version", 2);
+            return input;
+        };
+        const QString identityKey = specKit ? "feature_id" : "change_id";
+        const QString identity = specKit ? "001-task-filter" : "task-filter";
+        const QString stage = specKit ? "specify" : "proposal";
         Fixture fixture;
         QVERIFY(fixture.open());
         const auto repository = fixture.directory.filePath("repo");
@@ -381,12 +428,29 @@ class TeamProtocolTest final : public QObject {
         QCOMPARE(command(fixture, "team.create", args).value("error_code"),
                  QJsonValue("invalid_payload"));
         args.insert("planning_mode", "pull_request");
+        auto invalid = args;
+        invalid.insert("planning_sdd_version", 3);
+        QCOMPARE(command(fixture, "team.create", invalid).value("error_code"),
+                 QJsonValue("invalid_payload"));
+        invalid.insert("planning_sdd_version", 2);
+        invalid.insert("planning_workflow", "standard");
+        QCOMPARE(command(fixture, "team.create", invalid).value("error_code"),
+                 QJsonValue("invalid_payload"));
         const auto created = command(fixture, "team.create", args);
         QVERIFY2(created.value("ok").toBool(), qPrintable(text(created)));
         const auto team = created.value("team").toObject();
         const auto id = team.value("id");
         QCOMPARE(team.value("planning_workflow"), QJsonValue("spec_driven"));
         QVERIFY(protocol::features(1).contains("teams.planning_sdd/1"));
+        QVERIFY(!protocol::features(1).contains("teams.planning_sdd/2"));
+        if (specKit) {
+            // Seed an existing V2 round in the journal while V2 creation is disabled.
+            auto stored = teams::teamFromJson(fixture.journal->teamDocuments().first());
+            stored.planSdd = versioned(stored.planSdd);
+            QVERIFY(fixture.journal->saveTeam(stored.id, stored.revision, teams::toJson(stored),
+                                              stored.memberSessions()));
+            fixture.restart();
+        }
         QString leader;
         QString developer;
         for (const auto& item : team.value("members").toArray()) {
@@ -406,10 +470,18 @@ class TeamProtocolTest final : public QObject {
             return *reply;
         };
         const auto declare = QStringLiteral("agents.team_planning_sdd_declare");
-        QJsonObject input{{"number", 1},
-                          {"expected_revision", 0},
-                          {"head_commit", head},
-                          {"change_id", "task-filter"}};
+        auto input = versioned({{"number", 1},
+                                {"expected_revision", 0},
+                                {"head_commit", head},
+                                {identityKey, identity}});
+        if (specKit) {
+            const QJsonObject legacy{{"number", 1},
+                                     {"expected_revision", 0},
+                                     {"head_commit", head},
+                                     {"change_id", "task-filter"}};
+            QCOMPARE(agent(leader, declare, legacy).value("error_code"),
+                     QJsonValue("sdd_version_mismatch"));
+        }
         QCOMPARE(agent(developer, declare, input).value("error_code"), QJsonValue("forbidden"));
         // Wait for the daemon's own linked checkout. A caller-supplied path is never accepted.
         input.insert("worktree", fixture.directory.path());
@@ -423,41 +495,56 @@ class TeamProtocolTest final : public QObject {
             },
             10000);
         QVERIFY2(ready, qPrintable(text(declared)));
-        QCOMPARE(declared.value("sdd").toObject().value("change_id"), QJsonValue("task-filter"));
+        QCOMPARE(declared.value("sdd").toObject().value(identityKey), QJsonValue(identity));
         const auto status = QStringLiteral("agents.team_planning_sdd_status");
-        const QJsonObject currentRound{{"number", 1}, {"expected_revision", 1}};
+        const auto currentRound = versioned({{"number", 1}, {"expected_revision", 1}});
         QCOMPARE(agent(developer, status, currentRound).value("error_code"),
                  QJsonValue("forbidden"));
-        QCOMPARE(
-            agent(leader, status, {{"number", 1}, {"expected_revision", 0}}).value("error_code"),
-            QJsonValue("stale_revision"));
-        QCOMPARE(
-            agent(leader, status, {{"number", 2}, {"expected_revision", 1}}).value("error_code"),
-            QJsonValue("stale_revision"));
+        const auto initial =
+            agent(leader, status, versioned({{"number", 1}, {"expected_revision", 0}}));
+        if (specKit)
+            QCOMPARE(initial.value("sdd").toObject().value("state"), QJsonValue("undeclared"));
+        else
+            QCOMPARE(initial.value("error_code"), QJsonValue("stale_revision"));
+        QCOMPARE(agent(leader, status, versioned({{"number", 2}, {"expected_revision", 1}}))
+                     .value("error_code"),
+                 QJsonValue("stale_revision"));
         const auto recorded = agent(leader, status, currentRound);
         QVERIFY(recorded.value("ok").toBool());
         QCOMPARE(recorded.value("sdd"), declared.value("sdd"));
-        input.remove("change_id");
+        input.remove(identityKey);
         QCOMPARE(agent(leader, "agents.team_planning_sdd_check", input).value("error_code"),
                  QJsonValue("stale_revision"));
         input.insert("expected_revision", 1);
         const auto checked = agent(leader, "agents.team_planning_sdd_check", input);
         QVERIFY2(checked.value("ok").toBool(), qPrintable(text(checked)));
-        QCOMPARE(
-            checked.value("validation").toObject().value("proposal").toObject().value("presence"),
-            QJsonValue("missing"));
+        QCOMPARE(checked.value("validation").toObject().value(stage).toObject().value("presence"),
+                 QJsonValue("missing"));
         const auto read = [&](int revision) {
-            return command(fixture, "team.planning.sdd.get",
-                           {{"team_id", id}, {"number", 1}, {"expected_revision", revision}});
+            return command(
+                fixture, "team.planning.sdd.get",
+                versioned({{"team_id", id}, {"number", 1}, {"expected_revision", revision}}));
         };
         QCOMPARE(read(-1).value("error_code"), QJsonValue("invalid_payload"));
-        QCOMPARE(read(1).value("error_code"), QJsonValue("stale_revision"));
+        if (specKit)
+            QCOMPARE(read(1).value("sdd").toObject().value("state"), QJsonValue("declared"));
+        else
+            QCOMPARE(read(1).value("error_code"), QJsonValue("stale_revision"));
         const auto proposal = read(2).value("sdd").toObject();
         QCOMPARE(proposal.value("number"), QJsonValue(1));
         QCOMPARE(proposal.value("revision"), QJsonValue(2));
         QCOMPARE(proposal.value("head"), input.value("head_commit"));
-        QCOMPARE(proposal.value("validation").toObject().value("proposal"),
-                 checked.value("validation").toObject().value("proposal"));
+        QCOMPARE(proposal.value("validation").toObject().value(stage),
+                 checked.value("validation").toObject().value(stage));
+        if (specKit) {
+            QCOMPARE(proposal.value("convergence").toObject().value("state"),
+                     QJsonValue("pending"));
+            QVERIFY(
+                !proposal.value("validation").toObject().value("diagnostics").toArray().isEmpty());
+            QCOMPARE(command(fixture, "team.planning.sdd.get", {{"team_id", id}, {"number", 1}})
+                         .value("error_code"),
+                     QJsonValue("sdd_version_mismatch"));
+        }
         const auto projected = command(fixture, "team.get", {{"team_id", id}})
                                    .value("team")
                                    .toObject()
@@ -465,6 +552,8 @@ class TeamProtocolTest final : public QObject {
                                    .toObject();
         QVERIFY(!projected.isEmpty());
         QVERIFY(!projected.contains("validation"));
+        QVERIFY(!projected.contains("check_history"));
+        QVERIFY(!projected.contains("convergence"));
         const QJsonObject ownerRequest{{"team_id", id}, {"number", 1}};
         QCOMPARE(agent(leader, "team.planning.sdd.get", ownerRequest).value("error_code"),
                  QJsonValue("unsupported_operation"));
@@ -474,9 +563,10 @@ class TeamProtocolTest final : public QObject {
         const auto listed = command(fixture, "team.list", {}).value("teams").toArray();
         QCOMPARE(listed.size(), 1);
         QVERIFY(!listed.first().toObject().value("plan_sdd").toObject().contains("validation"));
-        const auto leaderStatus = agent(leader, status, {{"number", 1}, {"expected_revision", 2}});
+        const auto leaderStatus =
+            agent(leader, status, versioned({{"number", 1}, {"expected_revision", 2}}));
         QVERIFY(leaderStatus.value("ok").toBool());
-        QVERIFY(!leaderStatus.value("sdd").toObject().contains("validation"));
+        QCOMPARE(leaderStatus.value("sdd").toObject().contains("validation"), specKit);
 
         QString checkout;
         const auto sessions = fixture.journal->readSessions();
@@ -486,13 +576,15 @@ class TeamProtocolTest final : public QObject {
                 checkout = session.worktreePath;
         QVERIFY(!checkout.isEmpty());
         QVERIFY(checkout != repository);
-        const QString proposalDir = "openspec/changes/task-filter";
+        const QString proposalDir =
+            specKit ? "specs/001-task-filter" : "openspec/changes/task-filter";
+        const QString proposalPath = proposalDir + (specKit ? "/spec.md" : "/proposal.md");
         QVERIFY(QDir(checkout).mkpath(proposalDir));
-        QFile draft(QDir(checkout).filePath(proposalDir + "/proposal.md"));
+        QFile draft(QDir(checkout).filePath(proposalPath));
         QVERIFY(draft.open(QIODevice::WriteOnly));
         QVERIFY(draft.write("# Incomplete proposal\n") > 0);
         draft.close();
-        git({"add", proposalDir + "/proposal.md"}, checkout);
+        git({"add", proposalPath}, checkout);
         git({"commit", "-m", "Draft proposal"}, checkout);
         const auto nextHead = git({"rev-parse", "HEAD"}, checkout);
         QVERIFY(!nextHead.isEmpty());
@@ -501,12 +593,15 @@ class TeamProtocolTest final : public QObject {
         input.insert("head_commit", nextHead);
         const auto rechecked = agent(leader, "agents.team_planning_sdd_check", input);
         QVERIFY2(rechecked.value("ok").toBool(), qPrintable(text(rechecked)));
-        QCOMPARE(read(2).value("error_code"), QJsonValue("stale_revision"));
+        if (specKit)
+            QCOMPARE(read(2).value("sdd"), QJsonValue(proposal));
+        else
+            QCOMPARE(read(2).value("error_code"), QJsonValue("stale_revision"));
         const auto revised = read(3).value("sdd").toObject();
         QCOMPARE(revised.value("revision"), QJsonValue(3));
         QCOMPARE(revised.value("head"), QJsonValue(nextHead));
         const auto validation = revised.value("validation").toObject();
-        QCOMPARE(validation.value("proposal").toObject().value("presence"), QJsonValue("present"));
+        QCOMPARE(validation.value(stage).toObject().value("presence"), QJsonValue("present"));
         QVERIFY(revised.value("validation") != proposal.value("validation"));
         QVERIFY(command(fixture, "team.update", {{"team_id", id}, {"planning", false}})
                     .value("ok")
@@ -521,10 +616,12 @@ class TeamProtocolTest final : public QObject {
         QCOMPARE(standard.value("planning_workflow_preference"), QJsonValue("spec_driven"));
         QVERIFY(!standard.contains("plan_sdd"));
         const auto previous =
-            command(fixture, "team.planning.sdd.get", {{"team_id", id}, {"number", 1}});
+            command(fixture, "team.planning.sdd.get", versioned({{"team_id", id}, {"number", 1}}));
         QCOMPARE(previous.value("sdd").toObject().value("state"), QJsonValue("ended_manually"));
         QCOMPARE(previous.value("sdd").toObject().value("validation"), revised.value("validation"));
         QCOMPARE(previous.value("sdd").toObject().value("head"), QJsonValue(nextHead));
+        if (specKit)
+            QCOMPARE(read(2).value("sdd"), QJsonValue(proposal));
     }
 
     void approvedSddHandoffSurvivesStaleIntegrationAndRejectsDrift_data() {
@@ -655,6 +752,15 @@ class TeamProtocolTest final : public QObject {
         const auto wait = [](const auto& reply) {
             return QTest::qWaitFor([&] { return !reply->isEmpty(); }, 12000);
         };
+        const auto before = fixture.journal->teamDocuments();
+        for (const auto version : {2, 3}) {
+            auto versioned = input;
+            versioned.insert("planning_sdd_version", version);
+            const auto denied = owner(versioned);
+            QVERIFY(wait(denied));
+            QCOMPARE(denied->value("error_code"), QJsonValue("sdd_version_mismatch"));
+        }
+        QCOMPARE(fixture.journal->teamDocuments(), before);
         const auto agent = [&](const QString& id) {
             const auto reply = std::make_shared<QJsonObject>();
             fixture.host->handleAgentCommandDeferred(
@@ -701,6 +807,7 @@ class TeamProtocolTest final : public QObject {
             command(fixture, "team.update", {{"team_id", id}, {"leader_writes_requirements", true}})
                 .value("ok")
                 .toBool());
+        agentInput.insert("planning_sdd_version", 1);
         const auto replay = agent(leader);
         QVERIFY(wait(replay));
         QVERIFY2(replay->value("ok").toBool(), qPrintable(text(*replay)));

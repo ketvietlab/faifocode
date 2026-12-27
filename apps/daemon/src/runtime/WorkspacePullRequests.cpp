@@ -74,6 +74,7 @@ const teams::PullRequestFact* answerFor(const QHash<QString, teams::PullRequestF
         });
     if (found == facts.cend() || route.isEmpty() || !found->error.isEmpty() ||
         found->state.isEmpty() || !validHead(found->headCommit) ||
+        (found->cutShort && found->checkRollup.isEmpty()) ||
         TeamPullRequestStreams::route(found->url) != route)
         return nullptr;
     return &*found;
@@ -280,7 +281,7 @@ QList<Link> pinLinks(const QList<Link>& links) {
 }
 
 QJsonObject read(const QString& checkout, QList<Link> links, const std::atomic_bool* cancelled,
-                 const QString& program) {
+                 const QString& program, team_pull_requests::WorkflowRunMemory* runs) {
     if (!checkout.isEmpty()) {
         QString reason;
         const auto discovered = discover(checkout, cancelled, program, &reason);
@@ -305,31 +306,26 @@ QJsonObject read(const QString& checkout, QList<Link> links, const std::atomic_b
 
     // A team can have dozens of pull requests: read them in one request per repository, and
     // only what that left out one by one. A conversation has one or two, read with their runs.
+    // The review, the conflict and the comments come from the batch alone.
     QHash<QString, teams::PullRequestFact> facts;
-    QElapsedTimer clock;
-    clock.start();
-    if (checkout.isEmpty())
+    if (checkout.isEmpty()) {
+        QElapsedTimer clock;
+        clock.start();
         facts = team_pull_requests::askBatch(urls, program, readMs, cancelled);
-    urls.removeIf([&facts](const QString& url) { return facts.contains(url); });
-    if (!urls.isEmpty())
-        facts.insert(team_pull_requests::ask(
-            checkout, urls, program,
-            {.requestMs = lookupMs,
-             .batchMs =
-                 checkout.isEmpty() ? int(std::max<qint64>(0, readMs - clock.elapsed())) : readMs},
-            cancelled, expectations));
-    // The review, the conflict and the comments come from the batch alone. A commit pushed
-    // between the two reads is another head: its facts wait for the next read.
-    if (!checkout.isEmpty() && !facts.isEmpty()) {
-        const auto extra = team_pull_requests::askBatch(facts.keys(), program, lookupMs, cancelled);
-        for (auto it = facts.begin(); it != facts.end(); ++it) {
-            const auto known = extra.constFind(it.key());
-            if (known == extra.cend() || known->headCommit != it->headCommit)
-                continue;
-            it->review = known->review;
-            it->conflict = known->conflict;
-            it->commentTimes = known->commentTimes;
-        }
+        urls.removeIf([&facts](const QString& url) {
+            const auto fact = facts.constFind(url);
+            return fact != facts.cend() && !fact->checkRollup.isEmpty();
+        });
+        if (!urls.isEmpty())
+            facts.insert(team_pull_requests::askEach(
+                checkout, urls, facts, program,
+                {.requestMs = lookupMs,
+                 .batchMs = int(std::max<qint64>(0, readMs - clock.elapsed()))},
+                cancelled, expectations, runs));
+    } else if (!urls.isEmpty()) {
+        facts = team_pull_requests::ask(checkout, urls, program,
+                                        {.requestMs = lookupMs, .batchMs = readMs}, cancelled,
+                                        expectations, runs);
     }
     const QString head = checkout.isEmpty() ? QString{} : headOf(checkout);
     if (!checkout.isEmpty() && !links.isEmpty()) {
@@ -510,9 +506,9 @@ QJsonObject mergeTeamMonitor(const QJsonObject& snapshot, const QList<Link>& lin
     if (requested.isEmpty())
         return snapshot;
 
-    // The monitor reads the checks alone. The review, the conflict and the comments are verified
-    // only when the last full read got them, and the first two only for the commit it read. An
-    // answer without a row of the pull request got none of them.
+    // A pull request the monitor read by itself has its checks alone. The review, the conflict and
+    // the comments are verified only when a read got them, and the first two only for the commit
+    // it read. An answer without a row of the pull request got none of them.
     const auto before = snapshot.value("rows").toArray();
     const auto merged = mergeRows(before, rows);
     const bool unread = !snapshot.contains("rows");

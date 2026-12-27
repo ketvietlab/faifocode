@@ -154,6 +154,12 @@ struct PullRequestFact final {
     std::optional<bool> fromFork;
     QJsonObject checkRollup;
     QJsonArray workflowRuns;
+    // What a batched read saw of the head's workflow runs, without their attempts: it tells
+    // whether runs read before still hold. Nothing when not read whole.
+    std::optional<QJsonArray> runStates;
+    // The reads ended before its checks or workflow runs were asked for: what is here holds, and
+    // the next check starts with it as with one that was not asked.
+    bool cutShort{false};
     // Attention: "approved" or "changes_requested"; empty when nobody decided or not read.
     QString review;
     // Whether it conflicts with its base; nothing while GitHub is still working it out.
@@ -629,7 +635,8 @@ class TeamCoordinator : public QObject {
     TeamResult update(qint64 teamId, const QJsonObject& changes, const QString& actor);
     TeamResult recordSddCheck(const Team& snapshot, const QString& actor, const QString& change,
                               const QString& repositoryId, const QString& head, bool checked,
-                              bool valid, const QJsonObject& validation = {});
+                              bool valid, const QJsonObject& validation = {},
+                              const QJsonObject& artifacts = {}, const QJsonObject& baselines = {});
     TeamResult startPlanning(qint64 teamId, const QJsonObject& input, const QString& actor);
     // What the leader is told while planning by pull request is open.
     [[nodiscard]] static QString planningInstructions(const Team& team);

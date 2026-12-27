@@ -5,7 +5,9 @@
 #include "ProcessEnvironment.h"
 #include "runtime/TeamGit.h"
 #include "runtime/TeamGitHubChecks.h"
+#include "runtime/TeamPullRequestBatch.h"
 #include "runtime/TeamPullRequestStreams.h"
+#include "runtime/TeamWorkflowRuns.h"
 #include "teams/TeamCompletionPolicy.h"
 
 #include <QDateTime>
@@ -83,8 +85,18 @@ teams::PullRequestFact askOne(const QString& directory, const QString& program, 
         *timedOut = true;
         return failure(QStringLiteral("gh did not answer in time."));
     }
-    if (process.exitStatus() != QProcess::NormalExit || process.exitCode() != 0)
-        return failure(QStringLiteral("gh could not read the pull request."));
+    if (process.exitStatus() != QProcess::NormalExit || process.exitCode() != 0) {
+        // GitHub answered that it is not there. Anything else, such as no network, says nothing
+        // of the pull request.
+        const auto said = QString::fromUtf8(process.readAllStandardError());
+        const bool gone =
+            said.contains(QStringLiteral("Could not resolve to a PullRequest"),
+                          Qt::CaseInsensitive) ||
+            said.contains(QStringLiteral("Could not resolve to a Repository"), Qt::CaseInsensitive);
+        return failure(gone ? QStringLiteral("GitHub has no such pull request, or the signed-in "
+                                             "account cannot see it.")
+                            : QStringLiteral("gh could not read the pull request."));
+    }
     const auto body = process.readAllStandardOutput();
     if (checks)
         *checks = QJsonDocument::fromJson(body).object().value("statusCheckRollup").toArray();
@@ -184,15 +196,20 @@ teams::PullRequestFact parse(const QByteArray& json) {
             .checkRollup = summarizeChecks(object.value("statusCheckRollup"))};
 }
 
-QHash<QString, teams::PullRequestFact> ask(const QString& directory, const QStringList& urls,
-                                           const QString& program, const Limits limits,
-                                           const std::atomic_bool* cancelled,
-                                           const MonitoredBranches& branches) {
+QHash<QString, teams::PullRequestFact>
+askEach(const QString& directory, const QStringList& urls,
+        const QHash<QString, teams::PullRequestFact>& batched, const QString& program,
+        const Limits limits, const std::atomic_bool* cancelled, const MonitoredBranches& branches,
+        WorkflowRunMemory* runs) {
     QHash<QString, teams::PullRequestFact> facts;
     const QString tool = program.isEmpty() ? findGh() : program;
     QElapsedTimer clock;
     clock.start();
-    // Once the batch stops, the rest is left out: unknown, not an error, asked next time.
+    const auto left = [&] { return limits.batchMs - clock.elapsed(); };
+    const auto requestTime = [&](const int most) {
+        return static_cast<int>(std::min<qint64>(most, left()));
+    };
+    // Once the requests stop, the rest is left out: unknown, not an error, asked next time.
     bool stopped = false;
     for (const QString& url : urls) {
         if (facts.contains(url))
@@ -202,16 +219,22 @@ QHash<QString, teams::PullRequestFact> ask(const QString& directory, const QStri
                                                      "installed.")));
             continue;
         }
-        const qint64 left = limits.batchMs - clock.elapsed();
-        stopped = stopped || left <= 0 || (cancelled && cancelled->load());
-        if (stopped)
+        if (cancelled && cancelled->load())
             break;
+        stopped = stopped || left() <= 0;
+        const auto known = batched.constFind(url);
+        if (known == batched.cend() && stopped)
+            continue;
         bool timedOut = false;
+        auto fact = known != batched.cend()
+                        ? *known
+                        : askOne(directory, tool, url, requestTime(limits.requestMs), cancelled,
+                                 &timedOut, false);
+        // That read asks for no checks; only an answer to a question about them counts.
+        if (known == batched.cend())
+            fact.checkRollup = {};
         const QString route = TeamPullRequestStreams::route(url);
         const auto scopes = branches.values(route);
-        auto fact =
-            askOne(directory, tool, url, static_cast<int>(std::min<qint64>(limits.requestMs, left)),
-                   cancelled, &timedOut, false);
         const auto matchesScope = [&](const teams::PullRequestFact& candidate) {
             return !route.isEmpty() && TeamPullRequestStreams::route(candidate.url) == route &&
                    std::any_of(scopes.cbegin(), scopes.cend(), [&](const auto& scope) {
@@ -219,30 +242,60 @@ QHash<QString, teams::PullRequestFact> ask(const QString& directory, const QStri
                               candidate.baseBranch == scope.integration;
                    });
         };
-        if (matchesScope(fact)) {
-            const qint64 checkBudget = limits.batchMs - clock.elapsed();
-            if (checkBudget > 0 && !(cancelled && cancelled->load())) {
-                bool checksTimedOut = false;
-                auto checked =
-                    askOne(directory, tool, route,
-                           static_cast<int>(std::min<qint64>(limits.requestMs, checkBudget)),
-                           cancelled, &checksTimedOut, true);
-                if (TeamPullRequestStreams::route(checked.url) == route &&
-                    validHead(checked.headCommit))
-                    fact = std::move(checked);
+        const auto mayAsk = [&] {
+            return !stopped && left() > 0 && !(cancelled && cancelled->load());
+        };
+        // Its checks: not read by itself above, or more of them than a batch gives.
+        if (matchesScope(fact) && fact.checkRollup.isEmpty() && !mayAsk()) {
+            fact.cutShort = true;
+        } else if (matchesScope(fact) && fact.checkRollup.isEmpty()) {
+            bool checksTimedOut = false;
+            auto checked = askOne(directory, tool, route, requestTime(limits.requestMs), cancelled,
+                                  &checksTimedOut, true);
+            if (TeamPullRequestStreams::route(checked.url) == route &&
+                validHead(checked.headCommit)) {
+                if (checked.headCommit == fact.headCommit) {
+                    checked.review = fact.review;
+                    checked.conflict = fact.conflict;
+                    checked.commentTimes = fact.commentTimes;
+                    checked.runStates = fact.runStates;
+                }
+                fact = std::move(checked);
             }
-            if (matchesScope(fact))
-                fact.workflowRuns = readWorkflowRuns(
-                    tool, route, fact.headCommit,
-                    static_cast<int>(std::min<qint64>(5000, limits.batchMs - clock.elapsed())),
-                    cancelled);
         }
-        if (!matchesScope(fact))
+        if (matchesScope(fact)) {
+            const auto kept = runs ? runs->find(route, fact) : std::nullopt;
+            if (kept) {
+                fact.workflowRuns = *kept;
+            } else if (mayAsk()) {
+                fact.workflowRuns =
+                    readWorkflowRuns(tool, route, fact.headCommit, requestTime(5000), cancelled);
+                if (runs)
+                    runs->keep(route, fact);
+            } else {
+                fact.cutShort = true;
+            }
+        } else {
             fact.checkRollup = {};
+        }
         facts.insert(url, std::move(fact));
-        stopped = timedOut;
+        stopped = stopped || timedOut;
     }
     return facts;
+}
+
+QHash<QString, teams::PullRequestFact>
+ask(const QString& directory, const QStringList& urls, const QString& program, Limits limits,
+    const std::atomic_bool* cancelled, const MonitoredBranches& branches, WorkflowRunMemory* runs) {
+    QStringList distinct = urls;
+    distinct.removeDuplicates();
+    QElapsedTimer clock;
+    clock.start();
+    // At most half of the time, so what the batch does not answer can still be asked.
+    const auto batched =
+        askBatch(distinct, program, std::min(limits.requestMs, limits.batchMs / 2), cancelled);
+    limits.batchMs -= static_cast<int>(clock.elapsed());
+    return askEach(directory, distinct, batched, program, limits, cancelled, branches, runs);
 }
 
 QJsonObject pinnedRepository(const QString& directory) {

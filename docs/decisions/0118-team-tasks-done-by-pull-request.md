@@ -33,12 +33,25 @@ The leader had no way to close a task either.
    pull request and the merge commit (`data: {pull_request, merge_commit}`). The task's open
    merge decisions are withdrawn, it leaves the review queue, and a review of it in flight is
    forgotten, so the reviewer's late answer changes nothing.
-2. **The probe.** The daemon asks with the GitHub command line tool, `gh pr view <url> --json
-   state,mergeCommit`, the tool the app's agents already sign in with. It runs on a worker of
+2. **The probe.** The daemon asks with the GitHub command line tool, the tool the app's agents
+   already sign in with. One `gh api graphql` request reads the pull requests of a repository
+   on github.com, with every field `gh pr view` gives. What it does not answer for (another
+   host, a pull request GitHub does not have, an error in the answer, more than 100 checks) is
+   read by itself with `gh pr view <url> --json state,mergeCommit,...`, and only that read says
+   that a pull request cannot be read, in other words when GitHub has no such pull request than
+   when nothing is known of it. A review or comments GitHub failed to give are not read as
+   "none". Both answers go through one parser and the same
+   comparisons. A pull request has its checks and workflow runs only when its repository, head
+   branch and base are a task's. The runs come from `actions/runs`, the only answer with a
+   run's attempt, and are kept for up to 10 minutes while the batched answer names the same
+   runs with the same states, conclusions and times of change. It runs on a worker of
    its own, apart from git's, so a slow network holds no merge check, review diff or
-   worktree. Each request has 15 s and a batch 45 s; the first request that does not answer
-   ends the batch, and the pull requests not asked wait for the next check (they are not
-   errors). A daemon that stops ends the batch at once. The origin each pull request is compared
+   worktree. Each request has 15 s and a check 45 s, of which the batched requests take at most
+   15 s; the first single request that does not answer ends the requests, and the pull requests
+   not asked wait for the next check (they are not errors). What a batched request said of
+   those is still used, and marked as cut short while their checks or runs were not asked for.
+   A daemon that stops ends the
+   check at once. The origin each pull request is compared
    with is read on a worker as well, never on the event loop, and is kept for 30 s, so the
    checks of every team that fall together read a repository once. Prompts are disabled, it
    runs in the team repository's directory and never touches a checkout. It sits behind `TeamHostPort::askPullRequests`, which the tests
@@ -46,10 +59,10 @@ The leader had no way to close a task either.
    unknown: no task moves, the task's history and Updates say why once, and say it again only
    when the reason changes. The leader then closes the task by hand (point 5). A closed,
    unmerged pull request is said once as well, actionable for the leader; the task stays.
-3. **Bounds.** A check asks at most 20 distinct pull requests, one request each however many
-   tasks share it. The pull requests are taken in sorted order, wrapping around, and a check
+3. **Bounds.** A check asks at most 20 distinct pull requests, each once however many tasks
+   share it. The pull requests are taken in sorted order, wrapping around, and a check
    starts where the last one stopped asking: after its page, or at the first pull request
-   its batch left out. A pull request that never answers ends its batch, so it is asked
+   its requests left out or cut short. A pull request that never answers ends them, so it is asked
    again only after every other one was; each check asks at least one, so every pull request
    is asked within as many checks as there are. A team is asked at most once a minute.
    Checks run when the team is checked for merges (a member's turn ends, a client reads the
@@ -91,7 +104,9 @@ The leader had no way to close a task either.
    no recorded pull request is looked up at each pull request check. GitHub is asked for the
    open pull requests of that branch in the task's `origin` repository
    (`gh api repos/<owner>/<name>/pulls?state=open&head=<owner>:<branch>`), on the same worker
-   and bounds as the probe. A pull request is recorded on the task when it is the only one that
+   and bounds as the probe. When a repository has several such branches, one GraphQL request
+   asks for all of them, without the pull requests of a fork's branch, and a branch it does not
+   answer for whole is asked by itself. A pull request is recorded on the task when it is the only one that
    - is open (a closed or merged one may come from an earlier use of the branch name),
    - is in the task's repository and comes from the task's branch in that same repository,
    - goes into the task's integration branch, and

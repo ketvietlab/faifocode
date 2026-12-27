@@ -29,6 +29,7 @@ class Banner;
 
 namespace faifocode {
 
+class AttentionBell;
 class SidebarFilterField;
 
 class ActivityBar final : public QWidget {
@@ -57,16 +58,20 @@ class ActivityBar final : public QWidget {
     void setSidebarWidth(int width);
     // Unscaled (Medium) width, persisted as `sidebar/width`.
     [[nodiscard]] int sidebarWidth() const noexcept { return sidebarWidth_; }
+    // The least saved width the sidebar can show as it is now: the top band, the lockup and the
+    // machine picker need that much, so a narrower one is shown at this and not dragged to.
+    [[nodiscard]] int narrowestSidebarWidth() const;
     // The share of the persisted width shown at this window width: 1, or kNarrowFactor below
     // kWideWindow.
     [[nodiscard]] qreal widthFactor() const noexcept { return narrow_ ? kNarrowFactor : 1.0; }
     void setRepositories(const QVector<SidebarRepository>& repositories);
-    // Everything that waits for the user, on every machine; the entry shows no number at zero.
-    void setAttention(int total, const QHash<QString, attention::Counts>& byRepository);
-    // The Attention page is open.
+    // Everything that waits for the user, on every machine; the bell shows no number at zero.
+    void setAttention(int total);
+    // The Attention page is open: the bell is lit in place of the switch.
     void setAttentionShown(bool shown);
     [[nodiscard]] SidebarRepositoryList* repositoryList() const { return repositoryList_; }
-    // The top band, which holds the sidebar toggle and the Agent Workspace | Connections switch.
+    // The top band, which holds the sidebar toggle, the Agent Workspace | Connections switch
+    // and the Attention bell.
     [[nodiscard]] TitleBand* titleBand() const { return titleBand_; }
     [[nodiscard]] faifo::SegmentedControl* destinationSwitch() const { return destinationSwitch_; }
     void setMachines(const QStringList& machineIds, const QStringList& names,
@@ -127,6 +132,8 @@ class ActivityBar final : public QWidget {
     // Shows the persisted width at the zoom and window width, never so narrow that the switch
     // runs under the sidebar toggle.
     void refreshWidth();
+    // Lights the one of the bell and the switch's segments that shows what is on screen.
+    void refreshDestination();
     void refreshIdentityText();
     // Fonts, text colours and icons from faifo::Tokens at the current theme and zoom.
     void refreshAppearance();
@@ -134,7 +141,7 @@ class ActivityBar final : public QWidget {
 
     SidebarFilterField* repositoryFilter_{nullptr};
     QScrollArea* contextScroll_{nullptr};
-    faifo::NavItem* attentionItem_{nullptr};
+    AttentionBell* attentionBell_{nullptr};
     BrandLockup* brandLockup_{nullptr};
     TitleBand* titleBand_{nullptr};
     faifo::SegmentedControl* destinationSwitch_{nullptr};
@@ -156,10 +163,13 @@ class ActivityBar final : public QWidget {
     QMenu* userMenu_{nullptr};
     QWidget* resizeHandle_{nullptr};
     int sidebarWidth_{kWidth};
+    // The shown width, in pixels, below which the content would be cut.
+    int floorWidth_{0};
     int shownWidth_{0};
     bool narrow_{false};
     int zoomPercent_{100};
     Mode mode_{Mode::Explorer};
+    bool attentionShown_{false};
 };
 
 } // namespace faifocode

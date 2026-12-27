@@ -23,6 +23,7 @@
 #include "runtime/ManagedTaskSpec.h"
 #include "runtime/ProviderHandoff.h"
 #include "runtime/TeamRepositoryOrigins.h"
+#include "runtime/TeamWorkflowRuns.h"
 
 #include "CodexBrowserTools.h"
 #include "CodexServerRequests.h"
@@ -321,6 +322,7 @@ SessionHost::SessionHost(LocalJournal* journal, CodexAdapter* adapter,
     ownerAtlasBundles_.setMaxThreadCount(2);
     teamRemote_.setMaxThreadCount(1);
     pullRequestOrigins_ = std::make_shared<TeamRepositoryOrigins>();
+    workflowRuns_ = std::make_shared<team_pull_requests::WorkflowRunMemory>();
     workspacePullRequestPool_.setMaxThreadCount(2);
     connect(&ownerWorkspaceGit_, &OwnerWorkspaceGitQueue::changed, this,
             [this](const QString& path) {
