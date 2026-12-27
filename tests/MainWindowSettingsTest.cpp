@@ -343,7 +343,7 @@ void MainWindowSettingsTest::providersPageSummarizesWhatIsInstalled() {
     // The application stylesheet colours the page, so the capture loads it as the app does.
     faifocode::ThemeManager theme(*qApp);
     page.setAttribute(Qt::WA_StyledBackground);
-    page.resize(760, 900);
+    page.resize(760, 1500);
     page.show();
     QVERIFY(QTest::qWaitForWindowExposed(&page));
     using Mode = faifocode::ThemeManager::Mode;
