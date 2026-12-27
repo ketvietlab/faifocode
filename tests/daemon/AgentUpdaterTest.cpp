@@ -6,8 +6,11 @@
 #include <QFile>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QScopeGuard>
+#include <QSemaphore>
 #include <QSignalSpy>
 #include <QTemporaryDir>
+#include <QThreadPool>
 #include <QTimer>
 #include <QtTest>
 
@@ -758,6 +761,56 @@ class AgentUpdaterTest final : public QObject {
         QCOMPARE(entries(), after);
         QCOMPARE(readText(base + "/outside/keep.txt"), QString("keep"));
         QCOMPARE(readText(root + "/current"), QString("1.2.0"));
+    }
+
+    // The removal runs later than the listing, on another thread.
+    void aFolderReplacedAfterItWasListedStays() {
+        QTemporaryDir directory(QDir::tempPath() + "/kp-au-XXXXXX");
+        QVERIFY(directory.isValid());
+        const QString base = QFileInfo(directory.path()).canonicalFilePath();
+        const QString root = base + "/updates";
+        QVERIFY(writeFile(base + "/claude-sidecar/index.mjs", "export {};\n"));
+        const QString module = "/node_modules/package/index.js";
+        for (const QString& version : {"0.8.0", "0.9.0", "1.0.0", "1.1.0", "1.2.0"}) {
+            QVERIFY(writeCopy(root + "/" + version, version));
+            QVERIFY(writeFile(root + "/" + version + module, "export {};\n"));
+        }
+        QVERIFY(writeFile(root + "/current", "1.2.0\n"));
+        AgentUpdater::Options options;
+        options.bundledSidecar = [&] { return QString(base + "/claude-sidecar/index.mjs"); };
+        options.sidecarRoot = root;
+        AgentUpdater updater(options);
+        QSignalSpy finished(&updater, &AgentUpdater::passFinished);
+
+        // The pool's only thread is taken, so the removal waits.
+        auto* pool = QThreadPool::globalInstance();
+        const int threads = pool->maxThreadCount();
+        QVERIFY(pool->waitForDone(5000));
+        pool->setMaxThreadCount(1);
+        QSemaphore gate;
+        const auto restore = qScopeGuard([&] {
+            gate.release();
+            pool->waitForDone();
+            pool->setMaxThreadCount(threads);
+        });
+        pool->start([&] { gate.acquire(); });
+        updater.runPass();
+        QCOMPARE(finished.count(), 0);
+
+        // A copy moved elsewhere with a link in its place, and a person's folder in place of
+        // another.
+        QVERIFY(QDir().rename(root + "/1.0.0", base + "/moved"));
+        QCOMPARE(faifocode::test::createFolderLink(base + "/moved", root + "/1.0.0"), QString());
+        QVERIFY(QDir(root + "/0.9.0").removeRecursively());
+        QVERIFY(writeFile(root + "/0.9.0" + module, "mine"));
+        gate.release();
+        QVERIFY(finished.wait(5000));
+
+        QVERIFY(!QFileInfo::exists(root + "/0.8.0"));
+        QVERIFY(QFileInfo(base + "/moved" + module).isFile());
+        QVERIFY(QFileInfo(base + "/moved/runtime.json").isFile());
+        QVERIFY(QFileInfo(root + "/1.0.0" + module).isFile());
+        QCOMPARE(readText(root + "/0.9.0" + module), QString("mine"));
     }
 
     // An install cut short, by the engine quitting for example, leaves a folder a later pass knows.

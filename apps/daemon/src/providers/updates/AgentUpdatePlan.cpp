@@ -40,6 +40,11 @@ bool isCopyName(const QString& name) {
     return safe.match(name).hasMatch();
 }
 
+// The version a folder of the root is named after, a staging folder's included.
+QString copyVersion(const QString& name) {
+    return name.endsWith(sidecarStagingSuffix) ? name.chopped(sidecarStagingSuffix.size()) : name;
+}
+
 const QString sidecarName = QStringLiteral("faifocode-claude-sidecar");
 
 // Whether the updater made this folder of the root. The name alone does not say: a person may keep
@@ -189,10 +194,8 @@ QStringList unneededSidecarCopies(const QString& root, const QString& runningEnt
     QStringList unneeded;
     for (const QString& name :
          folder.entryList(QDir::Dirs | QDir::Hidden | QDir::NoDotAndDotDot, QDir::Name)) {
-        const bool staging = name.endsWith(sidecarStagingSuffix);
-        if (isUpdatersFolder(folder.filePath(name),
-                             staging ? name.chopped(sidecarStagingSuffix.size()) : name))
-            (staging ? unneeded : copies).append(name);
+        if (isUpdatersFolder(folder.filePath(name), copyVersion(name)))
+            (name.endsWith(sidecarStagingSuffix) ? unneeded : copies).append(name);
     }
     if (!copies.contains(current))
         return {};
@@ -213,9 +216,14 @@ QStringList unneededSidecarCopies(const QString& root, const QString& runningEnt
     return unneeded;
 }
 
-bool removeSidecarCopy(const QString& path) {
-    return path_links::removeRecursively(QDir(path).filePath(QStringLiteral("node_modules"))) &&
-           path_links::removeRecursively(path);
+bool removeSidecarCopy(const QString& root, const QString& name) {
+    const QString path = QDir(root).filePath(name);
+    const QString version = copyVersion(name);
+    // The first step reaches through `path`, so a link there would lead it out of the root. It also
+    // takes seconds, so the folder is looked at again before the second.
+    return isUpdatersFolder(path, version) &&
+           path_links::removeRecursively(QDir(path).filePath(QStringLiteral("node_modules"))) &&
+           isUpdatersFolder(path, version) && path_links::removeRecursively(path);
 }
 
 QJsonObject stagingSidecarRuntime(const QString& version) {

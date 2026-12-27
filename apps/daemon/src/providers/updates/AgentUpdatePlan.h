@@ -63,9 +63,10 @@ void setUpdatedSidecarRoot(const QString& root);
 // runtime.json names the sidecar and the version the folder is named after. The list is empty when
 // `current` cannot be read or names no copy, or `runningEntry` cannot be found.
 [[nodiscard]] QStringList unneededSidecarCopies(const QString& root, const QString& runningEntry);
-// Removes a copy, its runtime.json after node_modules, so that a removal cut short is recognised
-// and finished later.
-bool removeSidecarCopy(const QString& path);
+// Removes the copy `name` of `root`, its runtime.json after node_modules, so that a removal cut
+// short is recognised and finished later. The folder may have been replaced since it was listed:
+// a link, or a folder the updater did not make, is left alone and the answer is false.
+bool removeSidecarCopy(const QString& root, const QString& name);
 
 // The sidecar files copied from the bundle, without node_modules and runtime.json.
 [[nodiscard]] QStringList sidecarSourceFiles(const QString& bundledDirectory);

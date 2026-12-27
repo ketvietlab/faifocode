@@ -60,7 +60,9 @@ user's installed CLIs, nor run an SDK the release was not built with.
    sidecar and the version the folder is named after; the installer writes that file first
    and a removal takes it away last. Links, any other folder (`1.2.0-backup`, say) and
    `current` itself are left alone, and nothing is removed when `current` cannot be read or
-   names no copy, or when the running sidecar's file cannot be found.
+   names no copy, or when the running sidecar's file cannot be found. The removal runs on
+   another thread, so it checks each folder again before it deletes anything: one replaced
+   by a link or another folder since the pass listed it stays.
 4. **An idle sidecar moves to the current copy.** After an install, and at the start of
    each pass, a sidecar still running from another copy is stopped as a planned reload
    (`reloaded("sidecar_updated")`, not a crash) when no turn runs anywhere, no call is

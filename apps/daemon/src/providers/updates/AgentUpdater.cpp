@@ -420,7 +420,7 @@ void AgentUpdater::pruneSidecars(const Next& next) {
         for (const QString& name : copies) {
             if (*stop)
                 return;
-            if (removeSidecarCopy(QDir(root).filePath(name)))
+            if (removeSidecarCopy(root, name))
                 qInfo("agent updates: claude: removed the old copy %s", qUtf8Printable(name));
             else
                 qWarning("agent updates: claude: the old copy %s could not be removed; the next "
