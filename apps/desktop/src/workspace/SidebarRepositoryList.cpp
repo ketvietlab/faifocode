@@ -259,6 +259,7 @@ void SidebarRepositoryList::applyPresentation() {
         }
         presentTeamFolders(held);
     }
+    presentTaskCounts();
     presentAgentChildren();
     applyFilter();
     const auto refreshLayout = [](QWidget* widget) {

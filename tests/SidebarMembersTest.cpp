@@ -381,11 +381,18 @@ class SidebarMembersTest final : public QObject {
         QCOMPARE(count()->accessibleName(), QStringLiteral("128 of 254 tasks done"));
         QVERIFY(lineFits());
 
-        // From the word's width up it comes back, the line still in one piece.
-        list.resize(200, 800);
+        // Given room it comes back, the line still in one piece.
+        list.resize(320, 800);
         list.setRepositories({counted(5, 8, "A team with a very long name indeed")});
         QCoreApplication::processEvents();
         QCOMPARE(count()->text(), QStringLiteral("5/8 done"));
+        QVERIFY(lineFits());
+
+        // The word never holds the sidebar wide: it goes as the list narrows again.
+        list.resize(180, 800);
+        QCoreApplication::processEvents();
+        QVERIFY(list.width() < 200);
+        QCOMPARE(count()->text(), QStringLiteral("5/8"));
         QVERIFY(lineFits());
     }
 };

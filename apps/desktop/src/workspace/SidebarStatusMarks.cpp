@@ -233,20 +233,15 @@ void SidebarStatusMarks::paintEvent(QPaintEvent*) {
 }
 
 SidebarTaskCount::SidebarTaskCount(QWidget* parent) : QWidget(parent) {
+    setSizePolicy(QSizePolicy::Maximum, QSizePolicy::Fixed);
     auto& appearance = faifo::Appearance::instance();
-    connect(&appearance, &faifo::Appearance::zoomChanged, this, &SidebarTaskCount::resizeToText);
+    connect(&appearance, &faifo::Appearance::zoomChanged, this, &SidebarTaskCount::present);
     connect(&appearance, &faifo::Appearance::themeChanged, this, qOverload<>(&QWidget::update));
     hide();
 }
 
-void SidebarTaskCount::setCount(const int done, const int total, const bool compact,
-                                const bool last) {
-    const QString number = QStringLiteral("%1/%2").arg(done).arg(total);
-    const QString text =
-        total <= 0 ? QString()
-        : compact
-            ? number
-            : QCoreApplication::translate("faifocode::SidebarTaskCount", "%1 done").arg(number);
+void SidebarTaskCount::setCount(const int done, const int total, const bool last) {
+    number_ = total <= 0 ? QString() : QStringLiteral("%1/%2").arg(done).arg(total);
     const QString words = total <= 0 ? QString()
                                      : QCoreApplication::translate("faifocode::SidebarTaskCount",
                                                                    "%1 of %2 tasks done")
@@ -254,12 +249,33 @@ void SidebarTaskCount::setCount(const int done, const int total, const bool comp
                                            .arg(total);
     setToolTip(words);
     setAccessibleName(words);
-    if (text != text_ || last != last_) {
-        text_ = text;
-        last_ = last;
-        resizeToText();
-    }
-    setVisible(!text_.isEmpty());
+    last_ = last;
+    present();
+}
+
+void SidebarTaskCount::setCompact(const bool compact) {
+    if (compact_ == compact)
+        return;
+    compact_ = compact;
+    present();
+}
+
+QString SidebarTaskCount::withWord() const {
+    return QCoreApplication::translate("faifocode::SidebarTaskCount", "%1 done").arg(number_);
+}
+
+int SidebarTaskCount::widthOf(const QString& text) const {
+    const qreal after =
+        last_ ? faifo::sidebarTeamRecipe(false, false, {}, faifo::Appearance::instance().theme())
+                    .trailingEnd
+              : kMarkGap;
+    return qCeil(QFontMetricsF(textFont()).horizontalAdvance(text) + scaled(after));
+}
+
+int SidebarTaskCount::wordWidth() const { return number_.isEmpty() ? 0 : widthOf(withWord()); }
+
+QSize SidebarTaskCount::sizeHint() const {
+    return {widthOf(text_), qRound(scaled(rowRecipe().height))};
 }
 
 QFont SidebarTaskCount::textFont() const {
@@ -270,14 +286,13 @@ QFont SidebarTaskCount::textFont() const {
     return font;
 }
 
-void SidebarTaskCount::resizeToText() {
-    const qreal after =
-        last_ ? faifo::sidebarTeamRecipe(false, false, {}, faifo::Appearance::instance().theme())
-                    .trailingEnd
-              : kMarkGap;
-    setFixedSize(qCeil(QFontMetricsF(textFont()).horizontalAdvance(text_) + scaled(after)),
-                 qRound(scaled(rowRecipe().height)));
+void SidebarTaskCount::present() {
+    text_ = number_.isEmpty() || compact_ ? number_ : withWord();
+    setMinimumWidth(number_.isEmpty() ? 0 : widthOf(number_));
+    setFixedHeight(sizeHint().height());
+    updateGeometry();
     update();
+    setVisible(!number_.isEmpty());
 }
 
 void SidebarTaskCount::paintEvent(QPaintEvent*) {

@@ -216,6 +216,7 @@ class SidebarRepositoryList final : public QWidget {
                               const SidebarTeam& team);
     void updateTeamFolders(const QVector<SidebarRepository>& repositories);
     void presentTeamHeader(QWidget* folder, const SidebarTeam& team, bool folded);
+    void presentTaskCounts();
     [[nodiscard]] const SidebarTeam* teamOfFolder(const QWidget* folder) const;
     // The leader's row, then "Members (n)" with everyone else (SidebarRepositoryListMembers.cpp).
     void addTeamMembers(faifo::SidebarTreeGuide* guide, const SidebarRepository& repository,
