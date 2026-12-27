@@ -354,6 +354,50 @@ class SidebarAgentChangeTest final : public QObject {
         cancel->click();
     }
 
+    void theDialogAndItsResultsInBothThemes_data() {
+        QTest::addColumn<bool>("dark");
+        QTest::newRow("light") << false;
+        QTest::newRow("dark") << true;
+    }
+
+    // Rows that cannot move are said before and after sending, and the card fits its window.
+    // FAIFOCODE_SIDEBAR_AGENT_SHOTS saves both states as PNGs.
+    void theDialogAndItsResultsInBothThemes() {
+        QFETCH(bool, dark);
+        ThemeManager theme(*qApp);
+        theme.setMode(dark ? ThemeManager::Mode::Dark : ThemeManager::Mode::Light);
+        QWidget window;
+        window.resize(1024, 800);
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        faifo::Dialog* dialog = SidebarAgentChangeForm::present(
+            &window, services(), choose({"7"}, {selected("solo"), selected("c3", "maker")}),
+            models);
+        auto* form = dialog->findChild<SidebarAgentChangeForm*>();
+        pick(*form, "codex");
+        const QString shots = qEnvironmentVariable("FAIFOCODE_SIDEBAR_AGENT_SHOTS");
+        const auto shoot = [&](const char* name) {
+            QTest::qWait(300);
+            if (!shots.isEmpty())
+                QVERIFY(window.grab().save(QStringLiteral("%1/%2-%3.png")
+                                               .arg(shots, QLatin1String(name),
+                                                    QLatin1String(dark ? "dark" : "light"))));
+        };
+        QTRY_VERIFY(dialog->card()->geometry().bottom() < window.height());
+        shoot("dialog");
+        form->submit();
+        daemon_.replies.at(0)(
+            {{"ok", true},
+             {"results", QJsonArray{result("lead", "pending", "next_turn")}}},
+            {});
+        applies_.value("solo")({});
+        QVERIFY(form->showsResults());
+        QTRY_VERIFY(dialog->card()->geometry().bottom() < window.height());
+        QVERIFY(line(form, "rev").contains("Full access"));
+        shoot("results");
+        dialog->reject();
+    }
+
     // The choice of a conversation off a team is still there after a restart, unless another
     // client moved the conversation while the app was closed.
     void aChoiceSurvivesARestartUnlessMovedElsewhere() {

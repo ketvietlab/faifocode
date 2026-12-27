@@ -10,6 +10,7 @@
 #include "FaifoSelect.h"
 #include "teams/TeamCommands.h"
 #include "teams/TeamDialogBody.h"
+#include "teams/TeamDialogs.h"
 #include "teams/TeamDirectory.h"
 #include "teams/TeamMenus.h"
 #include "teams/TeamPageParts.h"

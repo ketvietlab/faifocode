@@ -1871,13 +1871,31 @@ class TeamSidebarWindowTest final : public QObject {
                     if (!shots.isEmpty())
                         widget->grab().save(QDir(shots).filePath(name));
                 };
+                // The menu in both themes, closed again, then chosen from.
+                for (const bool dark : {true, false}) {
+                    if (shots.isEmpty())
+                        break;
+                    faifocode::ThemeManager theme(*qApp);
+                    theme.setMode(dark ? faifocode::ThemeManager::Mode::Dark
+                                       : faifocode::ThemeManager::Mode::Light);
+                    QTimer::singleShot(0, &window, [&] {
+                        auto* menu = qobject_cast<QMenu*>(QApplication::activePopupWidget());
+                        QVERIFY(menu);
+                        shoot(menu, dark ? "menu-dark.png" : "menu-light.png");
+                        menu->close();
+                    });
+                    emit window.findChild<faifocode::SidebarRepositoryList*>()
+                        ->selectionContextMenuRequested(
+                            {QVariantMap{
+                                {"path", path}, {"id", solo}, {"sessionId", "s-solo"}}},
+                            {"7"});
+                }
                 QStringList actions;
                 QTimer::singleShot(0, &window, [&] {
                     auto* menu = qobject_cast<QMenu*>(QApplication::activePopupWidget());
                     QVERIFY(menu);
                     for (const auto* action : menu->actions())
                         actions.append(action->isSeparator() ? "-" : action->text());
-                    shoot(menu, "menu.png");
                     auto* change = menu->findChild<QAction*>("sidebarSelectionChangeAgent");
                     QVERIFY(change);
                     menu->setActiveAction(change);

@@ -1631,6 +1631,33 @@ keeps the current buffer and opens a visible error dialog. Refresh happens on an
 explicit reopen; this is not a background filesystem watcher.
 
 
+### Changing the agent of several conversations
+
+With two or more conversations or teams selected in the sidebar on This Mac, the context menu
+offers **Change Agent for N Conversations…** above Archive and Delete. N counts
+conversations: a selected team row counts every member, and nobody is counted twice. The
+dialog picks agent, model and effort once; a provider that cannot start a turn (signed out,
+missing and so on) is not offered. Each conversation has a line with its team or
+"Conversation", its current agent and when it would switch, and can be unchecked.
+
+- **A conversation off a team** keeps the choice in the desktop, as its composer does: it
+  switches with the user's **next message**, with a fresh context that reads the transcript.
+  A turn that a schedule, a background job, another agent or another device starts before
+  that message still runs on the current agent. The choice survives an app restart; if
+  another client moved the conversation while the app was closed, the engine's agent wins.
+- **Team members** move through `team.provider.set`, one request per team, at their **next
+  turn** (after the running one, which is not interrupted). A member with a switch already
+  waiting is asked again even when the chosen agent is the one it runs on, which takes the
+  waiting switch back.
+- **The team's default agent** moves only when the team row was selected and every member is
+  still checked, including when every member already runs on that agent. Members selected
+  one by one never change it. The dialog says which teams' defaults change or stay.
+- **Reviewers** that could not review on the chosen agent are left out. The dialog never
+  gives a team Full access; use Change provider… on the team for that.
+
+A refused team or conversation does not stop the others. The dialog stays and writes each
+line's result and reason. Composer drafts are not touched.
+
 ### Conversation repository picker
 
 The desktop picker follows the mock (ADR 0105). The current repository is listed
