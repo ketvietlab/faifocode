@@ -18,6 +18,7 @@
 #include "app/MainWindow.h"
 #include "atlas/AtlasTab.h"
 #include "daemon/TestSettings.h"
+#include "teams/SidebarAgentChangeDialog.h"
 #include "teams/SidebarBulkActions.h"
 #include "teams/TeamAgentDialog.h"
 #include "teams/TeamDialogs.h"
@@ -198,6 +199,9 @@ class WindowSurfacesTest final : public QObject {
         row("model", [](QWidget* window, TeamDirectory*) {
             return TeamAgentChooser::present(window, "Leader", models, {}, {},
                                              [](const TeamAgent&) {});
+        });
+        row("change agent", [](QWidget* window, TeamDirectory* teams) {
+            return SidebarAgentChangeForm::present(window, {.teams = teams}, {}, models);
         });
         row("delete team", [](QWidget* window, TeamDirectory*) {
             return teamDeleteConfirmation(window, team(), {});

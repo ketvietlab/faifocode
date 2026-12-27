@@ -26,6 +26,7 @@
 #include "ui/OneBandHeader.h"
 #include "ui/Theme.h"
 #include "workspace/ActivityBar.h"
+#include "workspace/SidebarFoldRow.h"
 #include "workspace/SidebarRepositoryList.h"
 
 #include <QAbstractButton>
@@ -1922,10 +1923,13 @@ class TeamSidebarWindowTest final : public QObject {
                     });
                     emit window.findChild<faifocode::SidebarRepositoryList*>()
                         ->selectionContextMenuRequested(
-                            {QVariantMap{
-                                {"path", path}, {"id", solo}, {"sessionId", "s-solo"}}},
+                            {QVariantMap{{"path", path}, {"id", solo}, {"sessionId", "s-solo"}}},
                             {"7"});
                 }
+                // A folded team and its folded Members line count every conversation all the same.
+                auto* fold = window.findChild<QAbstractButton*>("productTeamMembersFold");
+                QVERIFY(fold && !static_cast<faifocode::SidebarFoldRow*>(fold)->isExpanded());
+                window.findChild<QAbstractButton*>("productTeamFolderFold")->click();
                 QStringList actions;
                 QTimer::singleShot(0, &window, [&] {
                     auto* menu = qobject_cast<QMenu*>(QApplication::activePopupWidget());

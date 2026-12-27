@@ -455,7 +455,7 @@ faifo::Dialog* SidebarAgentChangeForm::present(QWidget* anchor, Services service
         countText("Change agent for 1 conversation", "Change agent for %1 conversations", count),
         anchor);
     dialog->setObjectName(QStringLiteral("sidebarAgentChangeDialog"));
-    dialog->setAttribute(Qt::WA_DeleteOnClose);
+    QObject::connect(dialog, &faifo::Dialog::finished, dialog, &QObject::deleteLater);
     auto* form = new SidebarAgentChangeForm(std::move(services), std::move(selection), models);
     QScrollArea* scroll = team_dialogs::scrolling(form, anchor);
     dialog->setBody(scroll);
