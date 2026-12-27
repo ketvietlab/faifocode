@@ -567,7 +567,14 @@ class DesktopDaemonClientTest final : public QObject {
     // A provider saved from an earlier launch (or before another client moved the conversation)
     // must not be paired with the model of the agent the daemon now runs it on: Claude rejects
     // a Codex model, and every turn of that conversation fails.
+    void adoptsTheDaemonAgentOverAStaleSavedProvider_data() {
+        QTest::addColumn<QString>("savedAdapter");
+        QTest::newRow("saved by an earlier release") << QString();
+        QTest::newRow("moved by another client") << QStringLiteral("claude");
+    }
+
     void adoptsTheDaemonAgentOverAStaleSavedProvider() {
+        QFETCH(QString, savedAdapter);
         QTemporaryDir directory;
         QVERIFY(directory.isValid());
         const QString worktree = directory.filePath(QStringLiteral("worktree"));
@@ -616,6 +623,10 @@ class DesktopDaemonClientTest final : public QObject {
         for (QVariant& conversation : conversations) {
             QVariantMap value = conversation.toMap();
             value.insert(QStringLiteral("provider"), QStringLiteral("claude"));
+            if (savedAdapter.isEmpty())
+                value.remove(QStringLiteral("daemonAdapter"));
+            else
+                value.insert(QStringLiteral("daemonAdapter"), savedAdapter);
             conversation = value;
         }
         saved.insert(QStringLiteral("conversations"), conversations);
