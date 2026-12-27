@@ -10,6 +10,7 @@
 #if defined(Q_OS_MACOS)
 #include <IOKit/IOMessage.h>
 #include <IOKit/pwr_mgt/IOPMLib.h>
+#include <dispatch/dispatch.h>
 #elif defined(Q_OS_WIN)
 #ifndef WIN32_LEAN_AND_MEAN
 #define WIN32_LEAN_AND_MEAN
@@ -74,19 +75,27 @@ void notify(std::uintptr_t key) {
 
 #if defined(Q_OS_MACOS)
 
-// IOKit delivers on the main run loop.
+// IOKit delivers on a queue of its own. The main run loop would not do: the engine's event loop is
+// Qt's Unix one, which never runs it, so no wake was reported and every sleep waited for the
+// system to give up on this process's answer.
 struct WakeWatch::System {
     explicit System(std::uintptr_t watchKey) : key(watchKey) {
         connection = IORegisterForSystemPower(this, &port, &System::powerEvent, &notifier);
         if (connection != 0 && port != nullptr) {
-            CFRunLoopAddSource(CFRunLoopGetMain(), IONotificationPortGetRunLoopSource(port),
-                               kCFRunLoopCommonModes);
+            queue = dispatch_queue_create("com.ketsuite.faifoengine.wake", DISPATCH_QUEUE_SERIAL);
+            IONotificationPortSetDispatchQueue(port, queue);
         }
     }
 
     ~System() {
         if (notifier != 0)
             IODeregisterForSystemPower(&notifier);
+        if (queue != nullptr) {
+            // A callback that is running ends before what it uses does.
+            IONotificationPortSetDispatchQueue(port, nullptr);
+            dispatch_sync_f(queue, nullptr, [](void*) {});
+            dispatch_release(queue);
+        }
         if (connection != 0)
             IOServiceClose(connection);
         if (port != nullptr)
@@ -114,6 +123,7 @@ struct WakeWatch::System {
     io_connect_t connection{0};
     IONotificationPortRef port{nullptr};
     io_object_t notifier{0};
+    dispatch_queue_t queue{nullptr};
 };
 
 #elif defined(Q_OS_WIN)
