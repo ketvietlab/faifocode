@@ -369,6 +369,22 @@ std::optional<QSet<QString>> branchNames(const QString& repository) {
     return names;
 }
 
+QString taskIntegrationTip(const teams::Team& team, QString* ref) {
+    const auto resolve = [&](const QString& candidate) {
+        const auto commit = inspect(team.repository, {"rev-parse", "--verify", "--end-of-options",
+                                                      candidate + "^{commit}"})
+                                .value_or(QString{})
+                                .trimmed();
+        if (ref && !commit.isEmpty())
+            *ref = candidate;
+        return commit;
+    };
+    if (team.integrationBranch.isEmpty())
+        return resolve("HEAD");
+    const auto remote = resolve(remoteIntegration(team));
+    return remote.isEmpty() ? resolve(team.integrationBranch) : remote;
+}
+
 // ADR 0114, open point 1: a worktree beside the repository, as the worktrees of ADR 0111 are,
 // from the integration branch. T-93 (ADR 0123 §9): `<repository>-<type>-<slug>-t<n>` on
 // `<type>/<slug>-t<n>`; a task from before keeps `<repository>-team-<id>-t-<n>` on
@@ -381,29 +397,27 @@ teams::WorktreeAnswer createWorktree(const teams::Team& whole, const teams::Task
     if (!source.isAbsolute() || !source.isDir() || root.isEmpty() || repositoryOf(root) != root)
         return {.worktree = std::nullopt,
                 .error = QStringLiteral("An existing main repository checkout is required.")};
-    // The fetched origin branch is the team's integration line: the local branch may lag
-    // behind it while its checkout holds the user's own work.
-    QString base = team.integrationBranch.isEmpty() ? QStringLiteral("HEAD")
-                   : output(root, {QStringLiteral("rev-parse"), QStringLiteral("--verify"),
-                                   QStringLiteral("--quiet"), remoteIntegration(team)})
-                       ? remoteIntegration(team)
-                       : team.integrationBranch;
+    QString baseRef;
+    QString base = teams::TeamCoordinator::sddTaskCheckoutBase(whole, task);
     const auto approved = teams::TeamCoordinator::sddTaskRevision(whole, task);
-    if (!approved.isEmpty()) {
-        if (isAncestor(root, base, approved) == std::optional(true))
-            base = approved;
-        else if (isAncestor(root, approved, base) != std::optional(true))
-            return {.error = QStringLiteral(
-                        "The task base does not contain the approved spec snapshot.")};
+    if (base.isEmpty()) {
+        base = taskIntegrationTip(team, &baseRef);
+        if (base.isEmpty())
+            return {.error = QStringLiteral("The integration branch %1 does not exist in %2.")
+                                 .arg(team.integrationBranch.isEmpty() ? QStringLiteral("HEAD")
+                                                                       : team.integrationBranch,
+                                      team.repository)};
+        if (!approved.isEmpty()) {
+            if (isAncestor(root, base, approved) == std::optional(true)) {
+                base = approved;
+                baseRef = approved;
+            } else if (isAncestor(root, approved, base) != std::optional(true))
+                return {.error = QStringLiteral(
+                            "The task base does not contain the approved spec snapshot.")};
+        }
+    } else if (isAncestor(root, approved, base) != std::optional(true)) {
+        return {.error = QStringLiteral("The verified task checkout commit is unavailable.")};
     }
-    const auto commit =
-        output(root, {QStringLiteral("rev-parse"), QStringLiteral("--verify"),
-                      QStringLiteral("--end-of-options"), base + QStringLiteral("^{commit}")});
-    if (!commit)
-        return {.worktree = std::nullopt,
-                .error = QStringLiteral("The integration branch %1 does not exist in %2.")
-                             .arg(team.integrationBranch.isEmpty() ? base : team.integrationBranch,
-                                  team.repository)};
     const QString branch = teams::branch_names::plannedBranch(team.id, task);
     const QFileInfo repository(root);
     const QString name =
@@ -427,7 +441,7 @@ teams::WorktreeAnswer createWorktree(const teams::Team& whole, const teams::Task
                                         "branch with team_task_update (branch_slug).")
                              .arg(branch, team.repository)};
     if (!output(root, {QStringLiteral("worktree"), QStringLiteral("add"), QStringLiteral("-b"),
-                       branch, QStringLiteral("--"), path, commit->trimmed()}))
+                       branch, QStringLiteral("--"), path, base}))
         return {
             .worktree = std::nullopt,
             .error =
@@ -435,7 +449,7 @@ teams::WorktreeAnswer createWorktree(const teams::Team& whole, const teams::Task
     // The branch the worktree starts from, which its setup is read from (setup::baseRefs). One
     // that starts from a detached HEAD has none.
     const QString ref =
-        output(root, {QStringLiteral("rev-parse"), QStringLiteral("--symbolic-full-name"), base})
+        output(root, {QStringLiteral("rev-parse"), QStringLiteral("--symbolic-full-name"), baseRef})
             .value_or(QString{})
             .trimmed();
     if (ref.startsWith(QStringLiteral("refs/heads/")) ||
@@ -444,7 +458,7 @@ teams::WorktreeAnswer createWorktree(const teams::Team& whole, const teams::Task
                             QStringLiteral("branch.%1.faifocode-base").arg(branch), ref});
     return {.worktree = teams::TaskWorktree{.branch = branch,
                                             .worktree = QFileInfo(path).canonicalFilePath(),
-                                            .baseCommit = commit->trimmed(),
+                                            .baseCommit = base,
                                             .repository = root,
                                             .integrationBranch = team.integrationBranch},
             .error = {}};
