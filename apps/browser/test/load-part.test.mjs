@@ -42,7 +42,12 @@ async function connect(t, { entry, temp }) {
   await client.connect(new StdioClientTransport({
     command: process.execPath,
     args: [entry],
-    env: { ...process.env, TMPDIR: temp, TEMP: temp, TMP: temp, FAIFOCODE_BROWSER_ARTIFACTS: path.join(temp, "artifacts") },
+    env: {
+      ...process.env, TMPDIR: temp, TEMP: temp, TMP: temp,
+      FAIFOCODE_BROWSER_ARTIFACTS: path.join(temp, "artifacts"),
+      // The test expects a denied site, whatever the machine running it allows.
+      FAIFOCODE_BROWSER_ALLOWED_ORIGINS: "loopback",
+    },
     stderr: "pipe",
   }));
   return client;
