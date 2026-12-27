@@ -871,6 +871,12 @@ if(APPLE)
     )
     include("${PROJECT_SOURCE_DIR}/cmake/ComponentSbom.cmake")
     faifocode_component_sbom_script(faifocode_sbom_script PRODUCT desktop)
+    # What the bundle's Qt libraries are cut down to; a build that names no architecture
+    # compiles for the machine it runs on.
+    set(faifocode_bundle_architectures "${CMAKE_OSX_ARCHITECTURES}")
+    if(NOT faifocode_bundle_architectures)
+        set(faifocode_bundle_architectures "${CMAKE_HOST_SYSTEM_PROCESSOR}")
+    endif()
     # Use an explicit deploy script so Homebrew's symlinked QML plugins can be
     # materialized before macdeployqt inspects and rewrites their dependencies.
     # Copying those symlinks verbatim would leave a package tied to /opt/homebrew.
@@ -895,6 +901,8 @@ qt6_deploy_runtime_dependencies(
         \"-executable=FaifoCode.app/Contents/Helpers/faifocode_job_executor\"
 )
 set(FAIFOCODE_APP_BUNDLE \"\${QT_DEPLOY_PREFIX}/FaifoCode.app\")
+set(FAIFOCODE_BUNDLE_ARCHITECTURES \"${faifocode_bundle_architectures}\")
+include(\"${PROJECT_SOURCE_DIR}/packaging/macos/ThinQtBundle.cmake\")
 set(SBOM_STAGE \"\${FAIFOCODE_APP_BUNDLE}\")
 include(\"${faifocode_sbom_script}\")
 set(FAIFOCODE_BUNDLE_CHANGED TRUE)

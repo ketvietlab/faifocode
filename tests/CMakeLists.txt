@@ -28,6 +28,11 @@ if(APPLE)
     set_tests_properties(faifocode_macos_install_destination_tests PROPERTIES
         ENVIRONMENT "FAIFOCODE_TEST_CMAKE=${CMAKE_COMMAND}"
         LABELS packaging)
+    add_test(NAME faifocode_macos_thin_qt_bundle_tests
+        COMMAND "${Python3_EXECUTABLE}" -I "${PROJECT_SOURCE_DIR}/tests/packaging/test_thin_qt_bundle.py")
+    set_tests_properties(faifocode_macos_thin_qt_bundle_tests PROPERTIES
+        ENVIRONMENT "FAIFOCODE_TEST_CMAKE=${CMAKE_COMMAND}"
+        LABELS packaging)
     add_test(NAME faifocode_macos_signing_cli_tests
         COMMAND "${Python3_EXECUTABLE}" "${PROJECT_SOURCE_DIR}/tests/packaging/test_signing_cli.py")
     add_test(NAME faifocode_macos_update_build_policy_tests

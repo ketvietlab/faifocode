@@ -330,7 +330,9 @@ python3 -m venv "$QT_TOOLS/venv"
 export QT_ROOT="$QT_TOOLS/qt/6.11.3/macos"
 ```
 
-The bundle's SBOM names the Qt it carries: `versionInfo` of the `SPDXRef-Component-qt`
+The SDK is universal. Installing cuts its frameworks and plugins down to the one architecture in
+`CMAKE_OSX_ARCHITECTURES`, or the build machine's when that is empty; with both listed the
+bundle stays universal. The bundle's SBOM names the Qt it carries: `versionInfo` of the `SPDXRef-Component-qt`
 package in `Contents/Resources/licenses/SBOM.spdx.json`. OpenSSL still comes from the build
 machine's Homebrew, so scan that SBOM before publishing (see [Component SBOM](#component-sbom)).
 The release owner also supplies
