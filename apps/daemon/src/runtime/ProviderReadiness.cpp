@@ -108,8 +108,8 @@ QJsonObject ProviderReadiness::compose(const compat::Runtime& runtime, const Pro
         state.state = install;
         state.message = runtime.message;
     } else if (runtime.status == compat::SupportStatus::Missing) {
-        // Claude ships inside FaifoCode, so a missing sidecar is a damaged install, not a CLI to
-        // install.
+        // The Claude sidecar ships inside FaifoCode, so when it is missing the install is
+        // damaged; there is no CLI to install.
         state.state = provider == QLatin1String(claude) ? QStringLiteral("runtime_missing")
                                                         : QStringLiteral("missing");
         state.message = runtime.message;

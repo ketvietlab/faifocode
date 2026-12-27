@@ -490,8 +490,8 @@ It runs `--version`, caches the result by executable fingerprint, and classifies
 it as `supported`, `newer`, `outdated` or `unknown`. An outdated CLI is not
 started; the turn fails with the update command. Newer or unreadable versions
 run and journal one `provider.runtime` notice per session. The
-`provider.runtime_status` query also reports Claude's bundled SDK and Claude
-Code versions, and Settings > Providers shows the result. The supported window is
+`provider.runtime_status` query also reports the versions of the Claude SDK and Claude
+Code that run, and Settings > Providers shows the result. The supported window is
 releases from the last three months, reviewed monthly.
 Each provider entry also carries `readiness` (ADR 0110). It says whether the
 provider can start a turn (`ready`, `missing`, `outdated`, `signed_out`, `expired`,
