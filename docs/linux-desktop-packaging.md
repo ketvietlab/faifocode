@@ -21,8 +21,12 @@ and retain a matching Git checkout on the destination for build identity. Sync
 the committed source before the final build. Never run from a dirty source tree
 when recording release provenance.
 
+The image takes its Ubuntu packages, such as the OpenSSL the AppImage carries, when
+its layers are built. `--pull --no-cache` keeps a rebuild from reusing older ones
+from the local layer cache.
+
 ```sh
-docker build --build-arg FAIFOCODE_DESKTOP=1 \
+docker build --pull --no-cache --build-arg FAIFOCODE_DESKTOP=1 \
   --build-arg 'QT_MODULES=qt5compat qtwebengine qtwebview qtwebsockets qtwebchannel qtpositioning qtshadertools' \
   -f packaging/linux/Dockerfile.build -t faifocode-pro-builder .
 mkdir -p "$BUILD_ROOT/home"
