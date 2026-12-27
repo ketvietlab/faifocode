@@ -14,6 +14,9 @@ qreal scaled(const qreal pixels) { return faifo::Appearance::instance().scaled(p
 
 faifo::Theme theme() { return faifo::Appearance::instance().theme(); }
 
+// What is left between the label and the marks of a line with no room to spare.
+constexpr int kTightGap = 2;
+
 } // namespace
 
 SidebarFoldRow::SidebarFoldRow(QWidget* parent)
@@ -47,14 +50,13 @@ void SidebarFoldRow::present(const QString& text, const int count, const bool ex
     expanded_ = expanded;
     action_ = action;
     updateAccessibility();
+    placeMarks();
     update();
 }
 
 void SidebarFoldRow::setSummary(const SidebarStatusSummary& summary) {
     words_ = expanded_ ? QString() : summary.words();
-    marks_->setMarks(expanded_ ? QVector<SidebarStatusMarks::Mark>{}
-                               : SidebarStatusMarks::counted(summary),
-                     words_);
+    all_ = expanded_ ? QVector<SidebarStatusMarks::Mark>{} : SidebarStatusMarks::counted(summary);
     updateAccessibility();
     placeMarks();
     update();
@@ -75,21 +77,28 @@ QFont SidebarFoldRow::textFont() const {
     return font;
 }
 
+int SidebarFoldRow::textWidth() const {
+    return qCeil(QFontMetricsF(textFont()).horizontalAdvance(displayText()));
+}
+
 QRect SidebarFoldRow::textRect() const {
     const auto row = faifo::sidebarRowRecipe(false, false, {}, theme());
     const int left =
         qRound(faifo::sidebarTreeColumns(level_, faifo::Appearance::instance().zoom()).text);
-    const int right = marks_->isHidden() ? width() - qRound(scaled(row.numberEnd))
-                                         : marks_->x() - qRound(scaled(row.titleGap));
+    int right = width() - qRound(scaled(row.numberEnd));
+    if (!marks_->isHidden()) {
+        // The gap closes up before the label is cut.
+        const int gap = qBound(qRound(scaled(kTightGap)), marks_->x() - left - textWidth(),
+                               qRound(scaled(row.titleGap)));
+        right = marks_->x() - gap;
+    }
     return {left, 0, qMax(0, right - left), height()};
 }
 
 QSize SidebarFoldRow::sizeHint() const {
     const int left =
         qRound(faifo::sidebarTreeColumns(level_, faifo::Appearance::instance().zoom()).text);
-    return {left + qCeil(QFontMetricsF(textFont()).horizontalAdvance(displayText())) +
-                (marks_->isHidden() ? 0 : marks_->width()),
-            height()};
+    return {left + textWidth() + (all_.isEmpty() ? 0 : marks_->widthFor(all_)), height()};
 }
 
 QSize SidebarFoldRow::minimumSizeHint() const {
@@ -107,6 +116,14 @@ void SidebarFoldRow::applyRecipe() {
 
 void SidebarFoldRow::placeMarks() {
     const auto row = faifo::sidebarRowRecipe(false, false, {}, theme());
+    const int left =
+        qRound(faifo::sidebarTreeColumns(level_, faifo::Appearance::instance().zoom()).text);
+    const int room =
+        width() - left - textWidth() - qRound(scaled(kTightGap)) - qRound(scaled(row.numberEnd));
+    QVector<SidebarStatusMarks::Mark> shown = all_;
+    while (shown.size() > 1 && marks_->widthFor(shown) > room)
+        shown.removeLast();
+    marks_->setMarks(shown, words_);
     marks_->move(width() - qRound(scaled(row.numberEnd)) - marks_->width(),
                  (height() - marks_->height()) / 2);
 }

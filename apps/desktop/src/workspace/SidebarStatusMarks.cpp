@@ -40,6 +40,11 @@ faifo::SidebarRowRecipe rowRecipe() {
     return faifo::sidebarRowRecipe(false, false, {}, faifo::Appearance::instance().theme());
 }
 
+// The kit gives every state a spin period; its `spinning` flag says which mark turns.
+bool turns(const faifo::ConversationStatusRecipe& recipe) {
+    return recipe.spinning && recipe.spinMs > 0;
+}
+
 QString translated(const char* text) {
     return QCoreApplication::translate("SidebarStatusSummary", text);
 }
@@ -157,11 +162,10 @@ QFont SidebarStatusMarks::countFont(const Status status) const {
     return font;
 }
 
-void SidebarStatusMarks::resizeToMarks() {
-    const auto row = rowRecipe();
-    const int side = qRound(scaled(row.markSize));
+int SidebarStatusMarks::widthFor(const QVector<Mark>& marks) const {
+    const int side = qRound(scaled(rowRecipe().markSize));
     qreal width = 0;
-    for (const Mark& mark : std::as_const(marks_)) {
+    for (const Mark& mark : marks) {
         width += (width > 0 ? scaled(kMarkGap) : 0) + side;
         if (mark.count > 0)
             width += scaled(kCountGap) + QFontMetricsF(countFont(mark.status))
@@ -171,14 +175,19 @@ void SidebarStatusMarks::resizeToMarks() {
         width +=
             scaled(faifo::sidebarTeamRecipe(false, false, {}, faifo::Appearance::instance().theme())
                        .trailingEnd);
-    setFixedSize(qCeil(width), qRound(scaled(row.height)));
+    return qCeil(width);
+}
+
+void SidebarStatusMarks::resizeToMarks() {
+    setFixedSize(widthFor(marks_), qRound(scaled(rowRecipe().height)));
     update();
 }
 
 // The clock runs only for a shown widget that has something turning.
 void SidebarStatusMarks::updateSpinner() {
-    const bool spin = isVisible() && std::ranges::any_of(marks_, [](const Mark& mark) {
-                          return mark.status == Status::Working;
+    const faifo::Theme theme = faifo::Appearance::instance().theme();
+    const bool spin = isVisible() && std::ranges::any_of(marks_, [theme](const Mark& mark) {
+                          return turns(faifo::conversationStatusRecipe(mark.status, theme));
                       });
     if (spin == spinning_)
         return;
@@ -210,7 +219,7 @@ void SidebarStatusMarks::paintEvent(QPaintEvent*) {
         x += x > 0 ? scaled(kMarkGap) : 0;
         const QPointF at(x, top);
         // Blits the kit's cached frame for this clock step, as the rows do.
-        if (recipe.spinMs > 0)
+        if (turns(recipe))
             faifo::SpinnerFrames::paint(painter, at, recipe.icon, side, devicePixelRatioF(),
                                         recipe.iconColor, recipe.spinMs,
                                         faifo::AnimationClock::instance().steppedMs());

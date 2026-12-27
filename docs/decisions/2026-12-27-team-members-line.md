@@ -22,7 +22,13 @@ spinner: a failed reply or a member waiting for the user stayed invisible.
   From heaviest: error; waiting for the user (a question or a reply); working; waiting on
   a job; completed, stopped, not started.
 - Members and Agents lines show the first three with their counts, else one mark of the
-  state at rest. A team shows exactly one mark. An open decision counts as waiting for the
+  state at rest. A line too narrow for its whole label and all three drops the lightest
+  first (running, then waiting for the user); the heaviest and its number always stay, and
+  the hint and the accessible description still say all three. The gap between label and
+  marks closes to 2 pixels before the label is cut; a line nested too deep for its label
+  and one mark keeps the mark.
+- Only the working mark turns.
+- A team shows exactly one mark. An open decision counts as waiting for the
   user and uses the kit's decision mark; under an error the decision mark is withheld and
   the hint still says that decisions are open.
 - A member's agents report on their own Agents line, not on the Members or team line.

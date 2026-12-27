@@ -1703,7 +1703,9 @@ three **reviewers** (Claude conversations; with none, the leader reviews). A con
   team list no longer has the team. Going to a member opens what hides them for this
   session only, and a filter shows every match, neither changing the stored choice. A
   folded Members or Agents line shows failed, waiting for you and working, each with its
-  count, else one mark of the state at rest. A folded team shows one mark, the heaviest of
+  count, else one mark of the state at rest. A line too narrow for its whole label and all
+  three drops running, then waiting, and keeps the heaviest; its words still say all. Only
+  the working mark turns. A folded team shows one mark, the heaviest of
   its leader and members, or the decision mark when what waits is a decision
   ([ADR](decisions/2026-12-27-team-members-line.md)).
   A team with tasks also says `<done>/<total> done` before that mark, folded or open; a

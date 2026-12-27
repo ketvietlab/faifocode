@@ -1,6 +1,8 @@
 // A team's "Members (n)" line: where the leader and the others stand, what folds and unfolds
 // it, and the marks a folded line, team or "Agents (n)" carries. Run with
 // QT_QPA_PLATFORM=offscreen.
+#include "FaifoAnimationClock.h"
+#include "FaifoAppearance.h"
 #include "FaifoSidebarTree.h"
 #include "FaifoStyle.h"
 #include "daemon/TestSettings.h"
@@ -198,6 +200,88 @@ class SidebarMembersTest final : public QObject {
         QVERIFY(fold->toolTip().contains(words));
         fold->click();
         QCOMPARE(foldMarks(fold), QStringList{});
+    }
+
+    // Drawn, not only listed: the kit gives every state a spin period, and only Working turns.
+    void onlyAWorkingMarkTurns() {
+        auto& clock = faifo::AnimationClock::instance();
+        for (const Status status :
+             {Status::Error, Status::NeedsInput, Status::AwaitingReply, Status::WaitingOnTask,
+              Status::Completed, Status::Stopped, Status::NotStarted, Status::Working}) {
+            QWidget host;
+            host.resize(60, 40);
+            auto* mark = new SidebarStatusMarks(&host);
+            host.show();
+            QVERIFY(QTest::qWaitForWindowExposed(&host));
+            const qsizetype before = clock.subscriberCount();
+            mark->setMarks({{status, 0}}, {});
+            const bool working = status == Status::Working;
+            QCOMPARE(clock.subscriberCount(), before + (working ? 1 : 0));
+            const QImage first = mark->grab().toImage();
+            for (int step = 0; step < 7; ++step)
+                clock.stepForTest();
+            QCOMPARE(mark->grab().toImage() != first, working);
+        }
+    }
+
+    // At the narrowest sidebar the label stays whole: the lightest marks go first.
+    void aNarrowLineKeepsItsLabelAndItsHeaviestMark() {
+        auto& appearance = faifo::Appearance::instance();
+        const qreal zoom = appearance.zoom();
+        const auto restore = qScopeGuard([&] { appearance.setZoom(zoom); });
+        const auto child = [](const QString& id, QVariantMap state) {
+            state.insert("spawnedBy", QVariantMap{{"session_id", "s-dev"}});
+            return conversation(id, {}, state);
+        };
+        for (const qreal step : {0.9, 1.25}) {
+            appearance.setZoom(step);
+            QVector<SidebarRepository> shown{repository({conversation("dev", "developer", failed),
+                                                         conversation("b", "developer", asks),
+                                                         conversation("c", "developer", runs)})};
+            shown.first().conversations << child("x", failed) << child("y", asks)
+                                        << child("z", runs);
+            nestSidebarAgentChildren(shown);
+            SidebarRepositoryList list;
+            show(list, shown.first());
+            const QStringList all{icon(Status::Error, 1), icon(Status::NeedsInput, 1),
+                                  icon(Status::Working, 1)};
+            const QString words = QStringLiteral("1 reply failed, 1 waiting for you, 1 working");
+            // A nested line may be too short for its label and even one mark: then the mark
+            // stays and the label is cut. Members is never that short.
+            const auto check = [&](SidebarFoldRow* fold, bool alwaysFits) {
+                QSet<qsizetype> counts;
+                for (int width = 420; width >= qRound(180 * step); --width) {
+                    list.resize(width, 800);
+                    QCoreApplication::processEvents();
+                    const QStringList drawn = foldMarks(fold);
+                    QVERIFY(!drawn.isEmpty());
+                    QCOMPARE(drawn, all.mid(0, drawn.size()));
+                    QVERIFY2((!alwaysFits && drawn.size() == 1) ||
+                                 fold->textRect().width() >= fold->textWidth(),
+                             qPrintable(QStringLiteral("zoom %1 width %2").arg(step).arg(width)));
+                    QVERIFY(fold->accessibleDescription().endsWith(words));
+                    QVERIFY(fold->toolTip().endsWith(words));
+                    counts.insert(drawn.size());
+                }
+                QVERIFY(counts.contains(3));
+                QVERIFY(counts.size() > 1);
+            };
+            check(members(&list), true);
+            if (QTest::currentTestFailed())
+                return;
+            list.resize(280, 800);
+            members(&list)->click();
+            // A running agent holds the line open until it is folded by hand.
+            auto* agents = list.findChild<SidebarFoldRow*>("productAgentChildrenFold");
+            QVERIFY(agents != nullptr);
+            if (agents->isExpanded())
+                agents->click();
+            check(agents, false);
+            if (QTest::currentTestFailed())
+                return;
+            agents->click();
+            members(&list)->click();
+        }
     }
 
     void aLineAtRestCarriesOneMarkOfTheHeaviestState() {

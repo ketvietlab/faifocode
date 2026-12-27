@@ -19,7 +19,8 @@ class SidebarFoldRow final : public QAbstractButton {
     [[nodiscard]] int level() const { return level_; }
     // The label, its count and whether it is unfolded. `action` says what a press does.
     void present(const QString& text, int count, bool expanded, const QString& action);
-    // Marks of a folded line; none when it is unfolded.
+    // Marks of a folded line; none when it is unfolded. A line too narrow for all of them and
+    // its whole label drops the lightest first; the words still say all.
     void setSummary(const SidebarStatusSummary& summary);
     [[nodiscard]] QString label() const { return action_; }
     [[nodiscard]] QString text() const { return text_; }
@@ -27,6 +28,8 @@ class SidebarFoldRow final : public QAbstractButton {
     [[nodiscard]] QString displayText() const;
     [[nodiscard]] bool isExpanded() const { return expanded_; }
     [[nodiscard]] QRect textRect() const;
+    // The room the whole label takes.
+    [[nodiscard]] int textWidth() const;
     [[nodiscard]] QSize sizeHint() const override;
     [[nodiscard]] QSize minimumSizeHint() const override;
 
@@ -43,6 +46,8 @@ class SidebarFoldRow final : public QAbstractButton {
     [[nodiscard]] QFont textFont() const;
 
     SidebarStatusMarks* marks_;
+    // Every mark of the folded line, heaviest first, drawn or not.
+    QVector<SidebarStatusMarks::Mark> all_;
     QString text_;
     QString action_;
     QString words_;

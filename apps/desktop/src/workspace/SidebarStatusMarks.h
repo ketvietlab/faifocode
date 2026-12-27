@@ -51,6 +51,8 @@ class SidebarStatusMarks final : public QWidget {
 
     // Hidden without marks. `words` is the tooltip and the accessible name.
     void setMarks(const QVector<Mark>& marks, const QString& words);
+    // The width these marks would take, for a parent that has to choose which fit.
+    [[nodiscard]] int widthFor(const QVector<Mark>& marks) const;
 
   protected:
     void showEvent(QShowEvent* event) override;
