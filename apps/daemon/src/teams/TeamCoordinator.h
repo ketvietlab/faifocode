@@ -709,6 +709,7 @@ class TeamCoordinator : public QObject {
                           QString* taskId = nullptr);
     TeamResult handoffSdd(const Team& snapshot, const QString& actor,
                           const sdd::Validation& validation);
+    void noteSddHandoffDrift(const Team& snapshot, const QString& reason);
     TeamResult createSddArchiveTask(qint64 teamId, qint64 number, qint64 revision,
                                     const QString& approvedMerge, const QString& actor,
                                     QString* taskId);

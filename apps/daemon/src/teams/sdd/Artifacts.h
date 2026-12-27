@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QByteArray>
+#include <QJsonObject>
 #include <QList>
 #include <QMap>
 #include <QSet>
@@ -109,6 +110,7 @@ struct DeliverableDescription {
     QString lane;
     QStringList dependencies;
     QList<StepDescription> steps;
+    QJsonObject specKitSources;
 };
 
 struct Validation {
