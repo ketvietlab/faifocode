@@ -363,6 +363,7 @@ add_library(faifocode_desktop_shell STATIC
     src/app/MainWindowPanels.cpp
     src/app/MainWindowTerminalSend.cpp
     src/app/MainWindowDetailActions.cpp
+    src/app/TabScrollButtons.cpp
     src/app/MainWindowWorkReport.cpp
     src/app/MainWindowPullRequests.cpp
     src/app/MachineWindows.cpp
