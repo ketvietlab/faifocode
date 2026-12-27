@@ -1,6 +1,7 @@
 #include "storage/JournalCheckpoint.h"
 #include "DaemonWireClient.h"
 #include "SyntheticJournal.h"
+#include "cloud/OpenSslProvider.h"
 #include "service/DaemonService.h"
 #include "storage/JournalSpace.h"
 #include "storage/LocalJournal.h"
@@ -378,6 +379,9 @@ class JournalCheckpointTest : public QObject {
     void measuresRequestsDuringASweep() {
         if (measuredRounds() == 0)
             QSKIP("Set FAIFOCODE_MEASURE_TASK_SNAPSHOTS=<lists per conversation> to measure.");
+        // As the engine does when it starts: without it every hash is slower than the last, and
+        // session.list makes one for each conversation.
+        QVERIFY(faifocode::control_crypto::keepDefaultProviderLoaded());
         constexpr int conversations = 120;
         constexpr int quietMs = 10'000;
         const int lists = conversations * (measuredRounds() - 1);
@@ -401,6 +405,11 @@ class JournalCheckpointTest : public QObject {
         auto* timer = service.findChild<QTimer*>("task-snapshots");
         QVERIFY(timer);
         timer->stop();
+        // The started engine first indexes the activity of a journal it has not seen.
+        QTRY_COMPARE_WITH_TIMEOUT(journalValue("SELECT (SELECT count(*) FROM activity_backfill)+"
+                                               "(SELECT count(*) FROM activity_files_backfill)")
+                                      .toInt(),
+                                  0, 300'000);
         QFile token(options.tokenPath);
         QVERIFY(token.open(QIODevice::ReadOnly));
         const auto secret = QString::fromUtf8(token.readAll().trimmed());
