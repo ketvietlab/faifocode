@@ -1156,7 +1156,10 @@ models and modes depends on the installed daemon's Copilot adapter.
 - `model/list` is requested as soon as the daemon or Codex transport is ready,
   so Codex, Claude, and Cursor catalogs are already merged before the picker
   opens. Opening the picker does not start a new catalog load when models are
-  present. Pagination is handled by the manager. Codex uses the app-server catalog.
+  present. The list is read again when a provider's blocking setup guide changes or
+  goes, and when a team dialog opens; the last list stays until the new one is
+  complete, also when reading it fails. A machine with no Claude to run lists no
+  Claude models. Pagination is handled by the manager. Codex uses the app-server catalog.
   Claude uses the sidecar's live SDK list (with alias fallback). Cursor uses
   `agent models`, groups effort-suffixed ids into families, and advertises those
   efforts for the picker slider.
