@@ -21,6 +21,8 @@
 #include "workspace/ActivityBar.h"
 #include "workspace/ExplorerPanel.h"
 
+#include <QLineEdit>
+#include <QPointer>
 #include <QSplitter>
 #include <QStatusBar>
 
@@ -34,8 +36,14 @@ using attention::Board;
 void MainWindow::setupAttention() {
     auto& board = Board::instance();
     connect(&board, &Board::changed, this, &MainWindow::presentAttention);
-    connect(activityBar_, &ActivityBar::attentionRequested, this,
-            [this] { showAttention({}, {}); });
+    // A click on the bell leaves a sidebar field being typed in alone; the page takes the
+    // keyboard from everywhere else.
+    connect(activityBar_, &ActivityBar::attentionRequested, this, [this] {
+        const QPointer<QLineEdit> typing = qobject_cast<QLineEdit*>(focusWidget());
+        showAttention({}, {});
+        if (typing && activityBar_->isAncestorOf(typing) && typing->isVisible())
+            typing->setFocus();
+    });
     connect(activityBar_->repositoryList(), &SidebarRepositoryList::attentionRequested, this,
             [this](const QString& repository) { showAttention(sidebarMachineId(), repository); });
     presentAttention();
