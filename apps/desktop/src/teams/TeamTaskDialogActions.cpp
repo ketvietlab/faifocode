@@ -197,7 +197,8 @@ faifo::Dialog* TeamTaskDialog::present(QWidget* anchor, TeamDirectory* teams, co
                 title = value.toObject().value(QStringLiteral("title")).toString();
     auto* dialog = new faifo::Dialog(QStringLiteral("%1 · %2").arg(taskId, title), anchor);
     dialog->setObjectName(QStringLiteral("teamTaskDialog"));
-    dialog->setAttribute(Qt::WA_DeleteOnClose);
+    // The kit's dialog hides when it finishes; kept, it holds the window's buffers.
+    QObject::connect(dialog, &faifo::Dialog::finished, dialog, &QObject::deleteLater);
     auto* body = new TeamTaskDialog(teams, teamId, taskId);
     dialog->setBody(body);
     dialog->setCardWidth(kCardWidth);

@@ -460,7 +460,8 @@ faifo::Dialog* TeamProviderForm::present(QWidget* anchor, TeamDirectory* teams,
     auto* dialog = new faifo::Dialog(
         tr("Change provider for %1").arg(team.value(QStringLiteral("name")).toString()), anchor);
     dialog->setObjectName(QStringLiteral("teamProviderDialog"));
-    dialog->setAttribute(Qt::WA_DeleteOnClose);
+    // The kit's dialog hides when it finishes; kept, it holds the window's buffers.
+    QObject::connect(dialog, &faifo::Dialog::finished, dialog, &QObject::deleteLater);
     auto* form = new TeamProviderForm(teams, team, models);
     QScrollArea* scroll = team_dialogs::scrolling(form, anchor);
     dialog->setBody(scroll);

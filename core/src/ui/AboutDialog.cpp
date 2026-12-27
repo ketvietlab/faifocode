@@ -77,7 +77,8 @@ void showAboutDialog(QWidget* parent, const BrandLockup::Edition edition,
     lockup->setWordSize(26);
     auto* dialog = new faifo::Dialog(QObject::tr("About %1").arg(lockup->productName()), parent);
     dialog->setObjectName(QStringLiteral("aboutDialog"));
-    dialog->setAttribute(Qt::WA_DeleteOnClose);
+    // The kit's dialog hides when it finishes; kept, it holds the window's buffers.
+    QObject::connect(dialog, &faifo::Dialog::finished, dialog, &QObject::deleteLater);
 
     auto* body = new QWidget(dialog);
     auto* layout = new QVBoxLayout(body);
