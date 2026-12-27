@@ -367,7 +367,8 @@ faifo::Dialog* AddMemberForm::present(QWidget* anchor, TeamDirectory* teams,
     auto* dialog = new faifo::Dialog(
         tr("Add a member to %1").arg(team.value(QStringLiteral("name")).toString()), anchor);
     dialog->setObjectName(QStringLiteral("addMemberDialog"));
-    dialog->setAttribute(Qt::WA_DeleteOnClose);
+    // The kit's dialog hides when it finishes; kept, it holds the window's buffers.
+    QObject::connect(dialog, &faifo::Dialog::finished, dialog, &QObject::deleteLater);
     auto* form = new AddMemberForm(teams, team, models, role);
     QScrollArea* scroll = team_dialogs::scrolling(form, anchor);
     dialog->setBody(scroll);
