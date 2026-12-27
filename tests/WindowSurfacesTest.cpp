@@ -3,6 +3,8 @@
 // is destroyed: at 2056x1198 points and 2x that is 113 MB for one dialog that only hides, or for
 // one page that turned native. So a dialog must be gone once it finishes, and the pages that hold
 // a window container must stay without a native window. Run with QT_QPA_PLATFORM=offscreen.
+//
+// Started as `<this test> serve ... --port <port>`, it stands in for the KetAtlas CLI.
 #include "FaifoButton.h"
 #include "FaifoDialog.h"
 #include "FaifoStyle.h"
@@ -12,6 +14,7 @@
 #include "agent/WorkReportPane.h"
 #include "app/ApplicationAttributes.h"
 #include "app/AtlasBuilderTab.h"
+#include "app/AtlasConversationPanel.h"
 #include "app/MainWindow.h"
 #include "atlas/AtlasTab.h"
 #include "daemon/TestSettings.h"
@@ -28,15 +31,28 @@
 #include "workspace/ActivityBar.h"
 #include "workspace/AtlasIndex.h"
 
+#include <QAbstractButton>
 #include <QApplication>
+#include <QDir>
+#include <QFile>
+#include <QGuiApplication>
+#include <QImage>
 #include <QJsonArray>
 #include <QPointer>
 #include <QQuickView>
+#include <QScopeGuard>
+#include <QSet>
+#include <QSignalSpy>
 #include <QStandardPaths>
+#include <QTcpServer>
+#include <QTcpSocket>
 #include <QTemporaryDir>
 #include <QVBoxLayout>
+#include <QWebView>
 #include <QtTest>
+#include <QtWebView>
 
+#include <cstdio>
 #include <functional>
 #include <memory>
 
@@ -81,6 +97,56 @@ QStringList largeNativeWidgets(const QWidget& window) {
             found.append(QStringLiteral("%1#%2").arg(
                 QLatin1String(widget->metaObject()->className()), widget->objectName()));
     return found;
+}
+
+// The windows shown over `view` in the same top-level window; any of them would hide it.
+QStringList windowsOver(const QQuickView& view) {
+    QStringList found;
+    const auto siblings = view.parent()->findChildren<QWindow*>(Qt::FindDirectChildrenOnly);
+    for (const QWindow* sibling : siblings)
+        if (sibling != &view && sibling->isVisible() &&
+            sibling->geometry().intersects(view.geometry()))
+            found.append(QStringLiteral("%1#%2").arg(
+                QLatin1String(sibling->metaObject()->className()), sibling->objectName()));
+    return found;
+}
+
+// How many colours the view draws; a blank page has one or two.
+qsizetype drawnColours(QQuickView& view) {
+    const QImage image = view.grabWindow();
+    QSet<QRgb> colours;
+    for (int y = 0; y < image.height(); y += 3)
+        for (int x = 0; x < image.width(); x += 3)
+            colours.insert(image.pixel(x, y));
+    return colours.size();
+}
+
+// What the Atlas page needs of `ketatlas serve`: the address on the asked port, and a page there
+// that has the viewer's object.
+int serveAtlas(int argc, char** argv) {
+    QCoreApplication app(argc, argv);
+    const auto arguments = QCoreApplication::arguments();
+    const auto port = arguments.value(arguments.indexOf(QStringLiteral("--port")) + 1).toUShort();
+    QTcpServer server;
+    QObject::connect(&server, &QTcpServer::newConnection, &server, [&server] {
+        auto* socket = server.nextPendingConnection();
+        QObject::connect(socket, &QTcpSocket::disconnected, socket, &QObject::deleteLater);
+        QObject::connect(socket, &QTcpSocket::readyRead, socket, [socket] {
+            if (!socket->readAll().contains("\r\n\r\n"))
+                return;
+            const QByteArray page = "<h1>Sample</h1><script>window.atlas={getState:()=>({})}"
+                                    "</script>";
+            socket->write("HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nConnection: close\r\n"
+                          "Content-Length: " +
+                          QByteArray::number(page.size()) + "\r\n\r\n" + page);
+            socket->disconnectFromHost();
+        });
+    });
+    if (!server.listen(QHostAddress::LocalHost, port))
+        return 1;
+    std::printf("KetAtlas: http://127.0.0.1:%d\n", port);
+    std::fflush(stdout);
+    return QCoreApplication::exec();
 }
 
 using Present = std::function<faifo::Dialog*(QWidget*, TeamDirectory*)>;
@@ -219,9 +285,81 @@ class WindowSurfacesTest final : public QObject {
         QCoreApplication::processEvents();
         QCOMPARE(largeNativeWidgets(window), QStringList{});
     }
+
+    // The Atlas page makes its window container only once the viewer answers, beside a chat that
+    // is native on purpose. Neither may turn the pages around them native, and the conversation
+    // must come back after them. Without QT_QPA_PLATFORM=offscreen the page must also load.
+    void aLoadedAtlasLeavesNoLargeNativeWidget() {
+#ifndef Q_OS_MACOS
+        QSKIP("The buffers are those of macOS; elsewhere the web view may need a display.");
+#endif
+        const auto cli = qgetenv("FAIFOCODE_KETATLAS_CLI");
+        qputenv("FAIFOCODE_KETATLAS_CLI", QCoreApplication::applicationFilePath().toUtf8());
+        const auto restore = qScopeGuard([&cli] {
+            cli.isNull() ? qunsetenv("FAIFOCODE_KETATLAS_CLI")
+                         : qputenv("FAIFOCODE_KETATLAS_CLI", cli);
+        });
+        QTemporaryDir workspace;
+        QVERIFY(QDir(workspace.path()).mkdir("sample.ketatlas"));
+        QFile atlas(workspace.filePath("sample.ketatlas/atlas.json"));
+        QVERIFY(atlas.open(QIODevice::WriteOnly));
+        atlas.write(R"({"version":1,"title":"Sample","screens":[],)"
+                    R"("flows":[{"id":"primary","title":"Primary flow"}]})");
+        atlas.close();
+        ThemeManager theme(*qApp);
+        MainWindow window(theme);
+        window.openFolder(workspace.path());
+        window.resize(1440, 900);
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        auto* bar = window.findChild<ActivityBar*>();
+        QVERIFY(bar && sidebar_destinations::openAgentWorkspace(*bar));
+        auto* conversation = window.findChild<AgentWorkspaceView*>();
+        QTRY_VERIFY(conversation && conversation->isVisible());
+        QTRY_VERIFY(drawnColours(*conversation->quickView()) > 10);
+        const auto before = drawnColours(*conversation->quickView());
+
+        conversation->requestProductNavigation(QStringLiteral("atlas"));
+        auto* panel = window.findChild<AtlasConversationPanel*>("conversationAtlasPanel");
+        QVERIFY(panel);
+        QTRY_VERIFY(panel->findChild<QAbstractButton*>("conversationAtlasEdit"));
+        panel->findChild<QAbstractButton*>("conversationAtlasEdit")->click();
+        auto* preview = window.findChild<AtlasTab*>("atlasBuilderPreview");
+        QVERIFY(preview && !conversation->isVisible());
+        QSignalSpy loaded(preview, &AtlasTab::loaded);
+        const auto webView = [] {
+            QWebView* found = nullptr;
+            for (auto* candidate : QGuiApplication::allWindows())
+                if (auto* view = qobject_cast<QWebView*>(candidate))
+                    found = view;
+            return found;
+        };
+        QTRY_VERIFY_WITH_TIMEOUT(webView(), 30000);
+        auto* web = webView();
+        // Offscreen has the container and its window, but no system view that could load a page.
+        if (QGuiApplication::platformName() != QStringLiteral("offscreen"))
+            QTRY_VERIFY_WITH_TIMEOUT(!loaded.isEmpty(), 30000);
+        QTRY_VERIFY(web->isVisible());
+        QCOMPARE(web->parent(), window.windowHandle()); // No native widget in between.
+        QCOMPARE(largeNativeWidgets(window), QStringList{});
+        window.resize(1200, 800);
+        QCoreApplication::processEvents();
+        QCOMPARE(largeNativeWidgets(window), QStringList{});
+
+        QVERIFY(sidebar_destinations::openAgentWorkspace(*bar));
+        QTRY_VERIFY(conversation->isVisible() && !preview->isVisible());
+        QTRY_VERIFY(conversation->quickView()->isVisible() && !web->isVisible());
+        QCOMPARE(conversation->quickView()->parent(), window.windowHandle());
+        QCOMPARE(largeNativeWidgets(window), QStringList{});
+        QCOMPARE(windowsOver(*conversation->quickView()), QStringList{});
+        QTRY_VERIFY(drawnColours(*conversation->quickView()) > before / 4);
+    }
 };
 
 int main(int argc, char** argv) {
+    if (argc > 1 && qstrcmp(argv[1], "serve") == 0)
+        return serveAtlas(argc, argv);
+    QtWebView::initialize();
     faifocode::applyApplicationAttributes();
     QApplication app(argc, argv);
     WindowSurfacesTest test;
