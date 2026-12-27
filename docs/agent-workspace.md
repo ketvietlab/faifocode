@@ -434,10 +434,10 @@ current-window value.
   `grok login --device-auth` on a remote machine, or `XAI_API_KEY`. Model rows
   offer **Ask for permission** and **Full access**; there is no read-only
   profile, so a reviewer runs on Grok only with the team's Full access. Steering
-  a running turn, native fork, plan and ask modes and account usage are not
-  available. Coverage uses a fake server, and the pinned npm program has been run
-  against a loopback model server on macOS, Linux and Windows. No real account
-  has been used.
+  a running turn, forking a conversation, plan and ask modes and account usage
+  are not available. Coverage uses a fake server, and the pinned npm program has
+  been run against a loopback model server on macOS, Linux and Windows. No real
+  account has been used.
 
 - Cursor is retired in the first release: it is not offered and its CLI is not
   looked for or run. Stored conversations and teams still open and read, and a
@@ -844,9 +844,9 @@ current-window value.
   conversation while history is fetched, like the footer button) and Fork this
   conversation for the active conversation; rows with their own menu (changed
   files) keep theirs. Forking is enabled only for a started, daemon-backed
-  conversation whose provider reports `threadFork` (Codex and Claude, not
-  Cursor). The fork is titled "<title> (fork)", keeps the worktree without
-  owning it, and opens selected (ADR 0016). Running conversations may be forked;
+  conversation whose provider reports `threadFork` (only Codex and Claude). The
+  fork is titled "<title> (fork)", keeps the worktree without owning it, and
+  opens selected (ADR 0016). Running conversations may be forked;
   the source keeps running while the copied transcript is settled in the ready fork.
   A fork contains the provider history available when its native fork call executes,
   not future output from the source.
