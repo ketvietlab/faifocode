@@ -342,11 +342,9 @@ QVariantMap guide(const QJsonObject& provider, const QJsonObject& turnError, con
         value.insert(
             QStringLiteral("reason"),
             storesApiKey
-                ? tr("Claude runs from the Agent SDK bundled with FaifoCode. It can use your "
-                     "Claude subscription, signed in through Claude Code, or your own "
-                     "Anthropic API key.")
-                : tr("Claude runs from the Agent SDK bundled with FaifoCode. It can use your "
-                     "Claude subscription, signed in through Claude Code."));
+                ? tr("Claude can use your Claude subscription, signed in through Claude Code, "
+                     "or your own Anthropic API key.")
+                : tr("Claude can use your Claude subscription, signed in through Claude Code."));
         steps << step(storesApiKey ? tr("Subscription: install Claude Code if you don't have it.")
                                    : tr("Install Claude Code if you don't have it."),
                       install)
@@ -367,8 +365,8 @@ QVariantMap guide(const QJsonObject& provider, const QJsonObject& turnError, con
         value.insert(QStringLiteral("badge"), tr("Damaged install"));
         value.insert(
             QStringLiteral("reason"),
-            tr("The Claude Agent SDK that ships inside FaifoCode is missing, often after an "
-               "interrupted update. Your conversations are safe."));
+            tr("The part of FaifoCode that runs Claude is missing, often after an interrupted "
+               "update. Your conversations are safe."));
         value.insert(QStringLiteral("error"), firstLine(message));
         value.insert(QStringLiteral("source"), QStringLiteral("FaifoCode"));
         steps << step(tr("Install the latest FaifoCode over this copy from Settings › Updates, or "

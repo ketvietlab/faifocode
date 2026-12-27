@@ -1248,8 +1248,10 @@ models and modes depends on the installed daemon's Copilot adapter.
   a model id (Cursor effort families such as `gpt-5.6-luna`). The composer and `/model` open the same picker. Voice input is not included.
 
 Authenticated Claude turns need the Agent SDK sidecar. Packaged FaifoCode stages
-it into `Contents/Resources/claude-sidecar` (`index.mjs`, `transcript.mjs`, `input.mjs`, `node_modules`,
-`runtime.json`) and runs it with the bundled `faifocode-browser` Node. Override
+it into `Contents/Resources/claude-sidecar` (`index.mjs`, `transcript.mjs`, `input.mjs`,
+`runtime.json`; no Claude Agent SDK or Claude Code, which the user installs, see
+[the decision](decisions/2026-12-25-claude-user-installed-pair.md)) and runs it with the bundled
+`faifocode-browser` Node. Override
 with `--claude` / `FAIFOCODE_CLAUDE_SIDECAR`, or `FAIFOCODE_CLAUDE_NODE` to pick a
 different Node. A source checkout can `npm install` in
 `apps/daemon/providers/claude-sidecar` and point the env vars at that tree.
