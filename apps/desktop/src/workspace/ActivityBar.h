@@ -58,6 +58,9 @@ class ActivityBar final : public QWidget {
     void setSidebarWidth(int width);
     // Unscaled (Medium) width, persisted as `sidebar/width`.
     [[nodiscard]] int sidebarWidth() const noexcept { return sidebarWidth_; }
+    // The least saved width the sidebar can show as it is now: the top band, the lockup and the
+    // machine picker need that much, so a narrower one is shown at this and not dragged to.
+    [[nodiscard]] int narrowestSidebarWidth() const;
     // The share of the persisted width shown at this window width: 1, or kNarrowFactor below
     // kWideWindow.
     [[nodiscard]] qreal widthFactor() const noexcept { return narrow_ ? kNarrowFactor : 1.0; }
@@ -160,6 +163,8 @@ class ActivityBar final : public QWidget {
     QMenu* userMenu_{nullptr};
     QWidget* resizeHandle_{nullptr};
     int sidebarWidth_{kWidth};
+    // The shown width, in pixels, below which the content would be cut.
+    int floorWidth_{0};
     int shownWidth_{0};
     bool narrow_{false};
     int zoomPercent_{100};

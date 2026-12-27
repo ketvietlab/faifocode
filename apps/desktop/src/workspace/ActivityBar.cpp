@@ -43,6 +43,7 @@
 #include <QTimer>
 #include <QToolButton>
 #include <QVBoxLayout>
+#include <QtMath>
 
 namespace faifocode {
 namespace {
@@ -128,8 +129,14 @@ QString journalSize(qint64 bytes) {
 
 constexpr int kResizeHandleWidth = 5;
 const auto kWidthSetting = QStringLiteral("sidebar/width");
-// Points at 100% zoom between the destination switch and the Attention bell.
-constexpr int kBellSpacing = 4;
+// Points at 100% zoom: between the toggle and the destination switch at the narrowest, between
+// the switch and the Attention bell, and between the bell and the sidebar's edge. Tight, so the
+// band adds as little as it can to the sidebar's minimum width.
+constexpr int kToggleGap = 4;
+constexpr int kBellSpacing = 2;
+constexpr int kBellMargin = 6;
+// The sidebar layout's right margin, which the band does not reach into.
+constexpr int kLayoutRight = 4;
 
 // Drag target on the sidebar's right edge. The width is persisted when the drag ends.
 class SidebarResizeHandle final : public QWidget {
@@ -143,21 +150,25 @@ class SidebarResizeHandle final : public QWidget {
   protected:
     void mousePressEvent(QMouseEvent* event) override {
         startX_ = event->globalPosition().x();
-        startWidth_ = bar_->sidebarWidth();
+        // From what is on screen: a saved width narrower than the band needs would otherwise
+        // leave the first part of the drag doing nothing.
+        startWidth_ = qMax(bar_->sidebarWidth(), bar_->narrowestSidebarWidth());
     }
     void mouseMoveEvent(QMouseEvent* event) override {
         // The edge follows the pointer below the wide-window breakpoint too.
         if (event->buttons().testFlag(Qt::LeftButton))
-            bar_->setSidebarWidth(startWidth_ + qRound((event->globalPosition().x() - startX_) /
-                                                       (InterfaceZoomMetrics::factor(
-                                                            chrome_geometry::zoomPercent(bar_)) *
-                                                        bar_->widthFactor())));
+            bar_->setSidebarWidth(
+                qMax(bar_->narrowestSidebarWidth(),
+                     startWidth_ +
+                         qRound((event->globalPosition().x() - startX_) /
+                                (InterfaceZoomMetrics::factor(chrome_geometry::zoomPercent(bar_)) *
+                                 bar_->widthFactor()))));
     }
     void mouseReleaseEvent(QMouseEvent*) override {
         QSettings().setValue(kWidthSetting, bar_->sidebarWidth());
     }
     void mouseDoubleClickEvent(QMouseEvent*) override {
-        bar_->setSidebarWidth(ActivityBar::kWidth);
+        bar_->setSidebarWidth(qMax(ActivityBar::kWidth, bar_->narrowestSidebarWidth()));
         QSettings().setValue(kWidthSetting, bar_->sidebarWidth());
     }
 
@@ -173,7 +184,7 @@ ActivityBar::ActivityBar(QWidget* parent) : QWidget(parent) {
     setObjectName(QStringLiteral("activityBar"));
     sidebarWidth_ = qBound(kMinWidth, QSettings().value(kWidthSetting, kWidth).toInt(), kMaxWidth);
     auto* layout = new QVBoxLayout(this);
-    chrome_geometry::margins(layout, 6, 0, 4, 0);
+    chrome_geometry::margins(layout, 6, 0, kLayoutRight, 0);
     chrome_geometry::spacing(layout, 0);
 
     // The mock's top band: the window buttons (when the window has no title bar) and the
@@ -190,8 +201,8 @@ ActivityBar::ActivityBar(QWidget* parent) : QWidget(parent) {
     destinationSwitch_->setIconOnly(true);
     attentionBell_ = new AttentionBell(destinationSwitch_, titleBand_);
     attentionBell_->setObjectName(QStringLiteral("sidebarAttention"));
-    // 10 from the sidebar's edge, past the layout's right margin of 4.
-    titleBand_->setTrailing({destinationSwitch_, attentionBell_}, 6, kBellSpacing);
+    titleBand_->setTrailing({destinationSwitch_, attentionBell_}, kBellMargin - kLayoutRight,
+                            kBellSpacing);
     // The page's own state lights the bell, not the click.
     connect(attentionBell_, &QAbstractButton::clicked, this, [this] {
         refreshDestination();
@@ -571,14 +582,21 @@ void ActivityBar::setSidebarWidth(const int unscaledWidth) {
     refreshWidth();
 }
 
+int ActivityBar::narrowestSidebarWidth() const {
+    const qreal factor =
+        InterfaceZoomMetrics::factor(chrome_geometry::zoomPercent(this)) * widthFactor();
+    return qBound(kMinWidth, qCeil(floorWidth_ / factor), kMaxWidth);
+}
+
 void ActivityBar::refreshWidth() {
     const int preferred = InterfaceZoomMetrics::geometry(qRound(sidebarWidth_ * widthFactor()),
                                                          chrome_geometry::zoomPercent(this));
-    // The switch keeps a gap of 8 after the toggle and the bell 10 before the sidebar's edge. The
-    // sidebar starts at the window's left edge, where the toggle is measured from.
+    // The switch keeps its gap after the toggle and the bell its margin before the sidebar's edge.
+    // The sidebar starts at the window's left edge, where the toggle is measured from.
     const qreal zoom = faifo::Appearance::instance().zoom();
     // The bell counts at its widest, so a count that appears does not move the sidebar.
-    const int band = qRound(titleBand_->toggleRight() + faifo::Appearance::scale(8 + 10, zoom)) +
+    const int band = qRound(titleBand_->toggleRight() +
+                            faifo::Appearance::scale(kToggleGap + kBellMargin, zoom)) +
                      destinationSwitch_->sizeHint().width() +
                      qRound(faifo::Appearance::scale(kBellSpacing, zoom)) +
                      attentionBell_->widestWidth();
@@ -591,7 +609,8 @@ void ActivityBar::refreshWidth() {
     const int state = static_cast<const MachineSelect*>(machineSelect_)->stateWidth();
     const int picker =
         machineSelect_->isVisible() && state > 0 ? width() - machineSelect_->width() + state : 0;
-    setFixedWidth(qMax(qMax(preferred, band), qMax(content, picker)));
+    floorWidth_ = qMax(band, qMax(content, picker));
+    setFixedWidth(qMax(preferred, floorWidth_));
     syncShownWidth();
 }
 

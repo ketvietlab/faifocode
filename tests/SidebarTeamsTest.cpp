@@ -4,6 +4,7 @@
 #include "FaifoAppearance.h"
 #include "FaifoButton.h"
 #include "FaifoProfile.h"
+#include "FaifoSegmentedControl.h"
 #include "FaifoSidebarTree.h"
 #include "FaifoStyle.h"
 #include "daemon/TestSettings.h"
@@ -12,7 +13,9 @@
 #include "teams/TeamSettingsMenu.h"
 #include "ui/InterfaceZoom.h"
 #include "ui/Theme.h"
+#include "ui/TitleBand.h"
 #include "workspace/ActivityBar.h"
+#include "workspace/AttentionBell.h"
 #include "workspace/SidebarRepositoryList.h"
 
 #include <QAction>
@@ -528,11 +531,24 @@ class SidebarTeamsTest final : public QObject {
                 QVERIFY(QTest::qWaitForWindowExposed(&bar));
                 auto* inBar = bar.findChild<SidebarRepositoryList*>();
                 QVERIFY(inBar);
-                // The list inside is no wider than the sidebar at this zoom: the narrow case runs.
-#if !defined(Q_OS_WIN) // with Windows fonts the list is 203 px wide at 180 px; visual check
-                QVERIFY2(inBar->width() <= InterfaceZoomMetrics::geometry(width, percent),
-                         qPrintable(where("width", {QString::number(inBar->width())})));
+                // The sidebar is as wide as asked, or as its top band needs with the bell at
+                // "99+" where that is more, and the list inside fits it.
+                bar.setAttention(100);
+                QCoreApplication::processEvents();
+                const auto* bell = bar.findChild<AttentionBell*>();
+                QVERIFY(bell);
+                const qreal zoom = faifo::Appearance::instance().zoom();
+                const int band =
+                    qRound(bar.titleBand()->toggleRight() + faifo::Appearance::scale(10, zoom)) +
+                    bar.destinationSwitch()->sizeHint().width() +
+                    qRound(faifo::Appearance::scale(2, zoom)) + bell->widestWidth();
+                const int asked = InterfaceZoomMetrics::geometry(width, percent);
+#if !defined(Q_OS_WIN) // with Windows fonts the lockup row is wider; visual check
+                QCOMPARE(bar.width(), qMax(asked, band));
 #endif
+                QVERIFY2(inBar->width() <= bar.width(),
+                         qPrintable(where("width", {QString::number(inBar->width())})));
+                QVERIFY(bell->mapTo(&bar, QPoint(bell->width(), 0)).x() <= bar.width());
                 QVERIFY2(inBar->layoutProblems().isEmpty(),
                          qPrintable(where("sidebar", inBar->layoutProblems())));
             }

@@ -45,7 +45,7 @@ faifo::ButtonRecipe AttentionBell::recipe() const {
     // An icon button's colours, as the sidebar toggle has them, with room for a number.
     auto recipe = faifo::iconButtonRecipe(faifo::ControlSize::Medium, interactionState(), theme);
     recipe.iconSize = selected.iconSize;
-    recipe.paddingInline = faifo::Tokens::px(u"space-2");
+    recipe.paddingInline = faifo::Tokens::px(u"space-1");
     recipe.spacing = faifo::Tokens::px(u"space-1");
     recipe.fontWeight = qRound(faifo::Tokens::number(u"weight-semibold"));
     if (isChecked()) {

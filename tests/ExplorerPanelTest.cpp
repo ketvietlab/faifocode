@@ -372,12 +372,12 @@ void ExplorerPanelTest::switchesActivityModes() {
     auto* hostedSwitch = hosted->destinationSwitch();
     QTRY_COMPARE(hostedSwitch->size(), hostedSwitch->sizeHint());
     QVERIFY(hostedSwitch->mapTo(hosted, QPoint()).x() >=
-            toggle->mapTo(hosted, QPoint(toggle->width(), 0)).x() + 8);
+            toggle->mapTo(hosted, QPoint(toggle->width(), 0)).x() + 4);
     auto* bell = hosted->findChild<faifocode::AttentionBell*>();
     QVERIFY(bell);
     QCOMPARE(hosted->width(), qMax(qRound(faifocode::ActivityBar::kMinWidth * 0.85),
-                                   qRound(hosted->titleBand()->toggleRight()) + 18 +
-                                       hostedSwitch->sizeHint().width() + 4 + bell->widestWidth()));
+                                   qRound(hosted->titleBand()->toggleRight()) + 10 +
+                                       hostedSwitch->sizeHint().width() + 2 + bell->widestWidth()));
 }
 
 void ExplorerPanelTest::countsWaitingBesideTheBell() {
@@ -478,6 +478,31 @@ void ExplorerPanelTest::bellFitsTheNarrowestSidebar() {
         auto* bell = bar->findChild<faifocode::AttentionBell*>();
         auto* toggle = bar->titleBand()->sidebarToggle();
         auto* destinations = bar->destinationSwitch();
+        // A saved width the band does not fit is shown wider, and a drag starts from what is
+        // shown: no part of it does nothing, and it stops where the band needs.
+        const int narrowest = bar->narrowestSidebarWidth();
+        QVERIFY(narrowest >= faifocode::ActivityBar::kMinWidth);
+        QCOMPARE(bar->width(), qMax(narrowest, faifocode::ActivityBar::kMinWidth));
+        auto* handle = bar->findChild<QWidget*>(QStringLiteral("productSidebarResizeHandle"));
+        QVERIFY(handle);
+        const auto pointer = [handle](QEvent::Type type, int x, Qt::MouseButtons held) {
+            QMouseEvent event(type, QPointF(1, 1), QPointF(x, 1),
+                              type == QEvent::MouseMove ? Qt::NoButton : Qt::LeftButton, held,
+                              Qt::NoModifier);
+            QCoreApplication::sendEvent(handle, &event);
+        };
+        const int before = bar->width();
+        pointer(QEvent::MouseButtonPress, 500, Qt::LeftButton);
+        pointer(QEvent::MouseMove, 520, Qt::LeftButton);
+        QCOMPARE(bar->width(), before + 20);
+        pointer(QEvent::MouseMove, 200, Qt::LeftButton);
+        QCOMPARE(bar->width(), before);
+        pointer(QEvent::MouseButtonRelease, 200, Qt::NoButton);
+        QVERIFY(bar->sidebarWidth() >= narrowest);
+        // What the band costs, for the record; without window buttons it stays near the default.
+        qInfo() << "narrowest sidebar at 100%, window buttons end" << buttons << "->" << narrowest;
+        if (buttons == 0.0)
+            QVERIFY(narrowest <= 200);
         for (const int zoom : {80, 90, 100, 125, 150, 200}) {
             faifo::Appearance::instance().setZoom(faifocode::InterfaceZoomMetrics::factor(zoom));
             bar->applyZoom(zoom);

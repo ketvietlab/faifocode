@@ -278,9 +278,9 @@ class AtlasWorkspaceTest final : public QObject {
         QVERIFY(bar);
         // The mock's places, 35 px lower since the 44 px top band (window buttons, the sidebar
         // toggle, the Agent Workspace | Connections switch and the Attention bell) sits above the
-        // brand. The machine follows the filter.
+        // brand, and 31 px higher since the Attention row left. The machine follows the filter.
         const QList<QPair<QString, int>> landmarks = {
-            {QStringLiteral("productMachineSelect"), 178},
+            {QStringLiteral("productMachineSelect"), 147},
         };
         auto* destinations =
             bar->findChild<faifo::SegmentedControl*>(QStringLiteral("sidebarDestinationSwitch"));
@@ -288,15 +288,15 @@ class AtlasWorkspaceTest final : public QObject {
         QVERIFY(destinations && band);
         auto* bell = bar->findChild<QWidget*>(QStringLiteral("sidebarAttention"));
         QVERIFY(bell);
-        // In the band's middle, the bell 10 from the sidebar's edge and the switch beside it.
+        // In the band's middle, the bell 6 from the sidebar's edge and the switch beside it.
         QCOMPARE(destinations->mapTo(bar, destinations->rect().center()).y(),
                  band->mapTo(bar, band->rect().center()).y());
         QCOMPARE(bell->mapTo(bar, bell->rect().center()).y(),
                  band->mapTo(bar, band->rect().center()).y());
-        QCOMPARE(bar->width() - bell->mapTo(bar, QPoint(bell->width(), 0)).x(), 10);
+        QCOMPARE(bar->width() - bell->mapTo(bar, QPoint(bell->width(), 0)).x(), 6);
         QCOMPARE(bell->mapTo(bar, QPoint()).x() -
                      destinations->mapTo(bar, QPoint(destinations->width(), 0)).x(),
-                 4);
+                 2);
         for (const auto& [name, mockY] : landmarks) {
             auto* control = bar->findChild<QWidget*>(name);
             QVERIFY2(control, qPrintable(name));
