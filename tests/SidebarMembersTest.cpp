@@ -390,9 +390,9 @@ class SidebarMembersTest final : public QObject {
         QVERIFY(lineFits());
 
         // The word never holds the sidebar wide: it goes as the list narrows again.
-        list.resize(180, 800);
+        list.resize(160, 800);
         QCoreApplication::processEvents();
-        QCOMPARE(list.width(), 180);
+        QCOMPARE(list.width(), 160);
         QCOMPARE(count()->text(), QStringLiteral("5/8"));
         QVERIFY(lineFits());
     }

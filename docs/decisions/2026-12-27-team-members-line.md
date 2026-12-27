@@ -27,7 +27,7 @@ spinner: a failed reply or a member waiting for the user stayed invisible.
   the hint still says that decisions are open.
 - A member's agents report on their own Agents line, not on the Members or team line.
 - A team line with tasks shows how many are done, both numbers from one copy of the team.
-  The word `done` shows while every line keeps 96 design pixels for its name beside it,
+  The word `done` shows while every line keeps 104 design pixels for its name beside it,
   and otherwise goes on every line together. On a narrower sidebar the name shrinks
   further; the numbers and the mark are never cut, and the word never widens the sidebar.
 

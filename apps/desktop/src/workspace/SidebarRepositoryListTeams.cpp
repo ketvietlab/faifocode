@@ -40,7 +40,7 @@ void applyAddRefusal(faifo::SidebarTeamBranch* branch, const QString& refusal) {
 
 // In design pixels. "done" shows while every team line keeps this much for its name beside it:
 // one choice for the whole list, so the lines never differ.
-constexpr int kNameRoomBesideWord = 96;
+constexpr int kNameRoomBesideWord = 104;
 // On a narrower sidebar a line with a count lets its name shrink to this, never cutting the
 // number or the mark.
 constexpr int kNameFloorBesideCount = 72;
