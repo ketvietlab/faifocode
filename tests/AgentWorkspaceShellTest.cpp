@@ -29,6 +29,9 @@
 
 #include "app/SpotlightDialog.h"
 #include "workspace/ActivityBar.h"
+#include "workspace/AttentionBell.h"
+#include "ui/TitleBand.h"
+#include "FaifoSegmentedControl.h"
 #include <QAbstractButton>
 #include <QAction>
 #include <QCheckBox>
@@ -1122,8 +1125,14 @@ class AgentWorkspaceShellTest final : public QObject {
         // A 1440 pt window is below the 1600 pt breakpoint: the default width less 15%.
         // Never narrower than the sidebar's own content: its top band, with the switch and the
         // Attention bell.
-        const int narrowWidth = qMax(qRound(faifocode::ActivityBar::kWidth * 0.85),
-                                     sidebar->narrowestSidebarWidth());
+        auto* bell = window.findChild<faifocode::AttentionBell*>();
+        QVERIFY(bell);
+        const qreal zoom = faifo::Appearance::instance().zoom();
+        const int band =
+            qRound(sidebar->titleBand()->toggleRight() + faifo::Appearance::scale(10, zoom)) +
+            sidebar->destinationSwitch()->sizeHint().width() +
+            qRound(faifo::Appearance::scale(2, zoom)) + bell->widestWidth();
+        const int narrowWidth = qMax(qRound(faifocode::ActivityBar::kWidth * 0.85), band);
         QCOMPARE(sidebar->width(), narrowWidth);
         QCOMPARE(sidebar->minimumWidth(), narrowWidth);
         QCOMPARE(sidebar->maximumWidth(), narrowWidth);

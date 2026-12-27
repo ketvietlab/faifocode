@@ -40,13 +40,20 @@ void styleTabScrollButton(QToolButton& button) {
 
 void installKitTabScrollButtons(QTabBar& tabBar, ThemeManager& theme) {
     const auto install = [&tabBar, &theme](const QString& name, const QString& label) {
-        if (auto* button = tabBar.findChild<QToolButton*>(name, Qt::FindDirectChildrenOnly)) {
-            button->setToolTip(label);
-            button->setAccessibleName(label);
+        auto* button = tabBar.findChild<QToolButton*>(name, Qt::FindDirectChildrenOnly);
+        if (button == nullptr)
+            return;
+        button->setToolTip(label);
+        button->setAccessibleName(label);
+        const auto apply = [&tabBar, button] {
             styleTabScrollButton(*button);
-            QObject::connect(&theme, &ThemeManager::themeChanged, button,
-                             [button] { styleTabScrollButton(*button); });
-        }
+            // QTabBar splits its scroller width between the two buttons. The style's own
+            // width gives each less than it draws, so they would overlap.
+            tabBar.setStyleSheet(QStringLiteral("QTabBar::scroller { width: %1px; }")
+                                     .arg(2 * button->sizeHint().width()));
+        };
+        apply();
+        QObject::connect(&theme, &ThemeManager::themeChanged, button, apply);
     };
     install(QStringLiteral("ScrollLeftButton"), MainWindow::tr("Scroll to earlier tabs"));
     install(QStringLiteral("ScrollRightButton"), MainWindow::tr("Scroll to later tabs"));
