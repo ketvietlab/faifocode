@@ -25,6 +25,14 @@
 
 #include "BundledBrowserRuntime.h"
 
+#if defined(Q_OS_WIN)
+#include <QUuid>
+
+#include <cstring>
+
+#include <windows.h>
+#endif
+
 namespace faifocode::browser_tools {
 namespace {
 
@@ -120,16 +128,51 @@ QFileDevice::FileError commitFile(QSaveFile& file) {
     return file.error() == QFileDevice::NoError ? QFileDevice::UnspecifiedError : file.error();
 }
 
+#if defined(Q_OS_WIN)
+// Writes `content` beside `path` and renames it over with POSIX semantics, which take the name
+// over while others still have the old file open, as long as they share deletion. A stat, the
+// settings watcher's included, holds such a handle. Fails where the file system has no such
+// rename, and for a reader that does not share deletion.
+bool renameOverOpenFile(const QString& path, const QByteArray& content) {
+    const QString temporary =
+        path + QLatin1Char('.') + QUuid::createUuid().toString(QUuid::WithoutBraces);
+    const std::wstring from = QDir::toNativeSeparators(temporary).toStdWString();
+    const std::wstring to = QDir::toNativeSeparators(path).toStdWString();
+    const HANDLE file = CreateFileW(from.c_str(), GENERIC_WRITE | DELETE, 0, nullptr, CREATE_NEW,
+                                    FILE_ATTRIBUTE_NORMAL, nullptr);
+    if (file == INVALID_HANDLE_VALUE)
+        return false;
+    const size_t nameBytes = to.size() * sizeof(wchar_t);
+    // The structure ends in the first character of the name; the rest, zeroed, follows it.
+    QByteArray buffer(static_cast<qsizetype>(sizeof(FILE_RENAME_INFO) + nameBytes), '\0');
+    auto* rename = reinterpret_cast<FILE_RENAME_INFO*>(buffer.data());
+    rename->Flags = FILE_RENAME_FLAG_REPLACE_IF_EXISTS | FILE_RENAME_FLAG_POSIX_SEMANTICS;
+    rename->FileNameLength = static_cast<DWORD>(nameBytes);
+    std::memcpy(rename->FileName, to.data(), nameBytes);
+    DWORD written = 0;
+    const bool renamed = WriteFile(file, content.constData(), static_cast<DWORD>(content.size()),
+                                   &written, nullptr) &&
+                         written == static_cast<DWORD>(content.size()) && FlushFileBuffers(file) &&
+                         SetFileInformationByHandle(file, FileRenameInfoEx, rename,
+                                                    static_cast<DWORD>(buffer.size()));
+    CloseHandle(file);
+    if (!renamed)
+        DeleteFileW(from.c_str());
+    return renamed;
+}
+#endif
+
 // Replaces the file with what `next` makes of it; nullopt from `next` leaves it alone.
 bool writeObject(const QString& path, const std::function<std::optional<QJsonObject>()>& next,
                  const SettingsCommit& commit) {
     if (!QDir().mkpath(QFileInfo(path).absolutePath()))
         return false;
-    // Windows refuses to replace a file that anything has open, even only to read its
-    // attributes: the settings watcher woken by the temporary file, another process reading
-    // the settings, a virus scanner. Such handles close within milliseconds, so a refused
-    // replacement is tried again, each time from the file as it is by then so that what another
-    // process saved meanwhile stays. Any other failure would only repeat.
+    // Windows refuses QSaveFile's replacement of a file that anything has open, even only to
+    // read its attributes. A refused one is renamed over with POSIX semantics instead. Another
+    // process reading the settings or a virus scanner can still refuse that; such handles close
+    // within milliseconds, so the replacement is tried again, each time from the file as it is by
+    // then so that what another process saved meanwhile stays. Any other failure would only
+    // repeat.
     for (int delay = 5, attempt = 1;; delay *= 2, ++attempt) {
         const std::optional<QJsonObject> object = next();
         if (!object)
@@ -138,12 +181,15 @@ bool writeObject(const QString& path, const std::function<std::optional<QJsonObj
         if (!file.open(QIODevice::WriteOnly))
             return false;
         file.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner);
-        file.write(QJsonDocument(*object).toJson(QJsonDocument::Indented));
+        const QByteArray content = QJsonDocument(*object).toJson(QJsonDocument::Indented);
+        file.write(content);
         const QFileDevice::FileError error = commit ? commit(file) : commitFile(file);
         if (error == QFileDevice::NoError)
             return true;
 #if defined(Q_OS_WIN)
         const bool refused = error == QFileDevice::RenameError;
+        if (refused && !commit && renameOverOpenFile(path, content))
+            return true;
 #else
         const bool refused = false;
 #endif
