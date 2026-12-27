@@ -142,8 +142,9 @@ to `1`. For a recorded Spec Kit V2 round, supply `planning_sdd_version: 2`.
 The daemon refuses a version that does not match the approved round. The owner must take this action when the team's
 `leader_writes_requirements` setting is off. The daemon authenticates the
 caller and rechecks the current round, origin, blob identities and developer
-lanes before it creates or assigns work. The SDD capability remains
-unadvertised during staged implementation.
+lanes before it creates or assigns work. Daemon hello advertises
+`teams.planning_sdd/2` to clients that negotiate features. Clients that
+only support V1 continue to send the V1 form.
 
 The validator produces a stable dependency order and enforces the Team
 limits of 12 steps and 20 criteria per task. The journal stores each task and
@@ -165,7 +166,14 @@ provider changes and daemon restarts. V2 briefings include the feature path,
 source task and story IDs, and coverage for each step. Longer coverage lists
 reference the exact checklist line. Repository text supplies
 context only.
-Implementation tasks leave the checklist for the closure task.
+V1 implementation tasks leave the checklist for the archive task. V2 Converge
+checks the approved group mapping, all recorded criteria, sealed acceptance and
+the daemon's verified merge receipt for each delivered task. Multiple groups
+that cover the same scenario must all supply evidence. Dispatch and convergence
+are projected only in owner Planning detail, with the approval revision and
+merge commit. Delivery gaps identify the source IDs and the remediation the
+owner should consider. A new Planning round keeps earlier approvals and evidence
+available in history. Reconciliation adds no tasks, commits or archive PRs.
 
 ## Shared Markdown plan (read-only)
 

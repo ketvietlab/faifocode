@@ -76,6 +76,7 @@ QJsonObject sddDetails(QJsonObject record, qint64 number) {
         record.remove("artifacts");
         record.remove("baselines");
         record.remove("task_links");
+        record.remove("convergence_manifest");
         record.remove("repository");
         record.remove("repository_id");
         record.remove("checked_artifacts");

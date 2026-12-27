@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 #include "teams/TeamCoordinator.h"
+#include "teams/TeamSddConvergence.h"
 
 #include "agents/UntrustedText.h"
 #include "storage/LocalJournal.h"
@@ -174,20 +175,6 @@ bool TeamCoordinator::applySddPlanFact(Team& team, const PullRequestFact& fact,
 
 namespace {
 
-QJsonObject taskShape(const Task& task) {
-    QJsonArray steps;
-    QJsonArray criteria;
-    for (const auto& step : task.steps)
-        steps.append(QJsonObject{{"title", step.title}, {"kind", step.kind}});
-    for (const auto& criterion : task.criteria)
-        criteria.append(QJsonObject{{"text", criterion.text}, {"step", criterion.step}});
-    return {{"title", task.title},
-            {"lane", task.lane},
-            {"steps", steps},
-            {"criteria", criteria},
-            {"depends_on", QJsonArray::fromStringList(task.dependsOn)}};
-}
-
 TaskDraft draftFor(const sdd::DeliverableDescription& deliverable) {
     TaskDraft draft{.title = deliverable.title, .lane = deliverable.lane};
     for (const auto& step : deliverable.steps)
@@ -207,7 +194,7 @@ QJsonObject draftShape(const TaskDraft& draft) {
             criteria.append({.text = text.trimmed()});
         steps::append(task, {.title = step.title.trimmed(), .kind = step.kind}, criteria);
     }
-    return taskShape(task);
+    return sddTaskShape(task);
 }
 
 QJsonObject linkFor(const sdd::Validation& validation, const sdd::DeliverableDescription& draft) {
@@ -293,7 +280,8 @@ bool matches(const Team& team, const Task& task, const TaskRecord& record) {
     return team.repository == record.round.value("repository").toString() &&
            scope.repository == record.round.value("repository").toString() &&
            scope.integrationBranch == record.round.value("integration_branch").toString() &&
-           task.description.isEmpty() && taskShape(task) == record.link.value("shape").toObject() &&
+           task.description.isEmpty() &&
+           sddTaskShape(task) == record.link.value("shape").toObject() &&
            (task.owner.isEmpty() ||
             (owner && owner->role == role::developer && owner->lane == task.lane));
 }
@@ -365,7 +353,7 @@ TeamResult TeamCoordinator::handoffSdd(const Team& snapshot, const QString& acto
         else {
             if (mapped.contains(task->id))
                 differences.append("duplicate task link");
-            const auto shape = taskShape(*task);
+            const auto shape = sddTaskShape(*task);
             const auto saved = link.value("shape").toObject();
             const auto approved = draftShape(draft);
             for (const auto& field : shape.keys())
@@ -399,9 +387,19 @@ TeamResult TeamCoordinator::handoffSdd(const Team& snapshot, const QString& acto
     const auto manifest = live->planSdd.value("expected_deliverables");
     if (!manifest.isUndefined() && manifest != expected)
         return conflict("The approved deliverable manifest changed.");
-    if (manifest.isUndefined()) {
+    const bool v2 = planning::sddVersion(live->planSdd) == 2;
+    QJsonObject sources;
+    if (v2)
+        for (const auto& deliverable : validation.deliverables)
+            sources.insert(deliverable.id, sddSourceManifest(linkFor(validation, deliverable)));
+    const auto savedSources = live->planSdd.value("convergence_manifest");
+    if (v2 && !savedSources.isUndefined() && savedSources != sources)
+        return conflict("The approved convergence sources changed.");
+    if (manifest.isUndefined() || (v2 && savedSources.isUndefined())) {
         const Team before = *live;
         live->planSdd.insert("expected_deliverables", expected);
+        if (v2)
+            live->planSdd.insert("convergence_manifest", sources);
         if (const auto failure = commit(*live, before, actor, {}, true))
             return {.error = failure};
     }

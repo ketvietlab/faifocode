@@ -825,7 +825,14 @@ class TeamPageTest final : public QObject {
         }
     }
 
-    void specKitApprovalAloneDoesNotVerifyDelivery() {
+    void specKitDeliveryEvidence_data() {
+        QTest::addColumn<QString>("scenario");
+        for (const auto* scenario : {"approval-only", "verified", "stale", "gap", "incomplete"})
+            QTest::newRow(scenario) << QString::fromLatin1(scenario);
+    }
+
+    void specKitDeliveryEvidence() {
+        QFETCH(QString, scenario);
         auto data = fixture();
         data.insert("planning_document_mode", true);
         data.insert("plan_pull_request", QJsonObject{{"number", 3}});
@@ -834,21 +841,56 @@ class TeamPageTest final : public QObject {
         teams_->setPlanPullRequestSupported(true);
         teams_->setPlanningSddSupported(true);
         const QString merge(40, 'a');
-        const QJsonObject record{{"planning_sdd_version", 2},
-                                 {"number", 3},
-                                 {"revision", 4},
-                                 {"state", "approved"},
-                                 {"pull_request", "https://github.com/acme/shop/pull/42"},
-                                 {"merge_commit", merge},
-                                 {"convergence", QJsonObject{{"state", "verified"}}}};
+        QJsonObject record{{"planning_sdd_version", 2},
+                           {"number", 3},
+                           {"revision", 4},
+                           {"state", "approved"},
+                           {"pull_request", "https://github.com/acme/shop/pull/42"},
+                           {"merge_commit", merge},
+                           {"convergence", QJsonObject{{"state", "verified"}}}};
+        if (scenario != "approval-only") {
+            auto binding =
+                QJsonObject{{"planning_merge", merge}, {"revision", scenario == "stale" ? 3 : 4}};
+            auto handoff = binding;
+            handoff.insert("state", "dispatched");
+            handoff.insert("tasks", QJsonObject{{"ui", "T-2"}});
+            record.insert("handoff", handoff);
+            binding.insert("state", scenario == "gap" ? "gaps" : "verified");
+            if (scenario == "gap")
+                binding.insert("gaps", QJsonArray{QJsonObject{
+                                           {"deliverable", "ui"},
+                                           {"source_ids", QJsonArray{"T005", "FR-002/AS-002"}},
+                                           {"reason", "criteria_unmet"}}});
+            else if (scenario != "incomplete")
+                binding.insert(
+                    "evidence",
+                    QJsonArray{QJsonObject{{"deliverable", "ui"},
+                                           {"task_id", "T-2"},
+                                           {"pull_request", "https://github.com/acme/shop/pull/43"},
+                                           {"accepted_head", QString(40, 'b')},
+                                           {"merge_commit", QString(40, 'c')},
+                                           {"source_ids", QJsonArray{"FR-002/AS-002"}}}});
+            record.insert("convergence", binding);
+        }
         daemon_.answers.insert("team.planning.sdd.get", {{"ok", true}, {"sdd", record}});
         TeamPage page(teams_.get(), "7", "/work/shop");
         page.show();
         QCOMPARE(labels(&page, "teamSddApproval"),
                  QStringList{"Planning approval: Verified merge " + merge});
+        const bool dispatched = scenario != "approval-only" && scenario != "stale";
         QCOMPARE(labels(&page, "teamSddDispatch"),
-                 QStringList{"Dispatch: Awaiting handoff evidence"});
-        QCOMPARE(labels(&page, "teamSddConvergence"), QStringList{"Convergence: Pending"});
+                 QStringList{dispatched ? "Dispatch: Dispatched"
+                                        : "Dispatch: Awaiting handoff evidence"});
+        QCOMPARE(labels(&page, "teamSddConvergence"),
+                 QStringList{scenario == "verified" ? "Convergence: Verified"
+                             : scenario == "gap"    ? "Convergence: Gaps"
+                                                    : "Convergence: Pending"});
+        const auto gaps = labels(&page, "teamSddConvergenceGap");
+        QCOMPARE(gaps.size(), scenario == "gap" ? 1 : 0);
+        if (!gaps.isEmpty())
+            QVERIFY(gaps.first().contains("FR-002/AS-002"));
+        QCOMPARE(labels(&page, "teamSddConvergenceEvidence").size(),
+                 scenario == "verified" ? 1 : 0);
     }
 
     void specDrivenReadKeepsArchiveEvidenceAndRevisionSeparate() {

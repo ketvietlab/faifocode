@@ -7,6 +7,7 @@
 #include "teams/Team.h"
 #include "teams/TeamCompletionPolicy.h"
 #include "teams/TeamContextReset.h"
+#include "teams/TeamSddConvergence.h"
 
 #include <QCoreApplication>
 #include <QDateTime>
@@ -352,38 +353,6 @@ class TeamProtocolTest final : public QObject {
         QVERIFY(!reopened.contains("plan_markdown"));
     }
 
-    void unavailableSpecKitVersionCannotOpenPlanning_data() {
-        QTest::addColumn<bool>("update");
-        QTest::newRow("create") << false;
-        QTest::newRow("update") << true;
-    }
-
-    void unavailableSpecKitVersionCannotOpenPlanning() {
-        QFETCH(bool, update);
-        Fixture fixture;
-        QVERIFY(fixture.open());
-        const QJsonObject draft{{"repository", fixture.directory.path()},
-                                {"integration_branch", "integration"},
-                                {"name", "Spec Workflow"},
-                                {"goal", "Add a filter"},
-                                {"plan", plan()},
-                                {"planning_mode", "pull_request"}};
-        QJsonObject input{
-            {"planning", true}, {"planning_workflow", "spec_driven"}, {"planning_sdd_version", 2}};
-        if (update) {
-            const auto created = command(fixture, "team.create", draft);
-            QVERIFY2(created.value("ok").toBool(), qPrintable(text(created)));
-            input.insert("team_id", created.value("team").toObject().value("id"));
-        } else {
-            for (auto it = draft.begin(); it != draft.end(); ++it)
-                input.insert(it.key(), it.value());
-        }
-        const auto before = fixture.journal->teamDocuments();
-        const auto result = command(fixture, update ? "team.update" : "team.create", input);
-        QCOMPARE(result.value("error_code"), QJsonValue("sdd_version_unavailable"));
-        QCOMPARE(fixture.journal->teamDocuments(), before);
-    }
-
     void specDrivenWorkflowIsExplicitAndUsesTheLeaderCheckout_data() {
         QTest::addColumn<bool>("specKit");
         QTest::newRow("V1") << false;
@@ -440,21 +409,16 @@ class TeamProtocolTest final : public QObject {
         invalid.insert("planning_workflow", "standard");
         QCOMPARE(command(fixture, "team.create", invalid).value("error_code"),
                  QJsonValue("invalid_payload"));
-        const auto created = command(fixture, "team.create", args);
+        const auto created = command(fixture, "team.create", versioned(args));
         QVERIFY2(created.value("ok").toBool(), qPrintable(text(created)));
         const auto team = created.value("team").toObject();
         const auto id = team.value("id");
         QCOMPARE(team.value("planning_workflow"), QJsonValue("spec_driven"));
+        QCOMPARE(team.value("plan_sdd").toObject().value("planning_sdd_version"),
+                 specKit ? QJsonValue(2) : QJsonValue(QJsonValue::Undefined));
         QVERIFY(protocol::features(1).contains("teams.planning_sdd/1"));
-        QVERIFY(!protocol::features(1).contains("teams.planning_sdd/2"));
-        if (specKit) {
-            // Seed an existing V2 round in the journal while V2 creation is disabled.
-            auto stored = teams::teamFromJson(fixture.journal->teamDocuments().first());
-            stored.planSdd = versioned(stored.planSdd);
-            QVERIFY(fixture.journal->saveTeam(stored.id, stored.revision, teams::toJson(stored),
-                                              stored.memberSessions()));
-            fixture.restart();
-        }
+        QVERIFY(protocol::features(1).contains("teams.planning_sdd/2"));
+        QVERIFY(!protocol::features(0).contains("teams.planning_sdd/2"));
         QString leader;
         QString developer;
         for (const auto& item : team.value("members").toArray()) {
@@ -626,6 +590,18 @@ class TeamProtocolTest final : public QObject {
         QCOMPARE(previous.value("sdd").toObject().value("head"), QJsonValue(nextHead));
         if (specKit)
             QCOMPARE(read(2).value("sdd"), QJsonValue(proposal));
+        QVERIFY(command(fixture, "team.update", {{"team_id", id}, {"planning", false}})
+                    .value("ok")
+                    .toBool());
+        const auto opened = command(fixture, "team.update",
+                                    {{"team_id", id},
+                                     {"planning", true},
+                                     {"planning_workflow", "spec_driven"},
+                                     {"planning_sdd_version", 2}});
+        QVERIFY2(opened.value("ok").toBool(), qPrintable(text(opened)));
+        const auto next = command(fixture, "team.planning.sdd.get",
+                                  {{"team_id", id}, {"number", 3}, {"planning_sdd_version", 2}});
+        QCOMPARE(next.value("sdd").toObject().value("planning_sdd_version"), QJsonValue(2));
     }
 
     void approvedSddHandoffSurvivesStaleIntegrationAndRejectsDrift_data() {
@@ -1030,6 +1006,99 @@ class TeamProtocolTest final : public QObject {
     }
 
   private:
+    void verifyConvergence(Fixture& fixture, teams::Team team, qint64 revision,
+                           const QString& merge) {
+        const auto convergence = [&] { return team.planSdd.value("convergence").toObject(); };
+        QCOMPARE(team.planSdd.value("handoff").toObject().value("state"), QJsonValue("dispatched"));
+        QCOMPARE(convergence().value("state"), QJsonValue("pending"));
+
+        const auto identity = team.planSdd.value("repository_id").toString();
+        for (const auto& id : {"T-1", "T-2"}) {
+            auto* task = team.task(id);
+            task->state = teams::state::ready;
+            task->headCommit = merge;
+            task->pullRequest = QStringLiteral("https://github.com/example/sdd-fixture/pull/") +
+                                QString::number(id[2] - '0');
+            for (auto& criterion : task->criteria)
+                criterion.met = true;
+            QVERIFY(teams::completion::seal(team, *task, "owner_acceptance", "user", identity));
+            task->state = teams::state::done;
+            task->history.append({.actor = "daemon",
+                                  .kind = "merged",
+                                  .data = {{"merge_commit", merge},
+                                           {"accepted_head", task->headCommit},
+                                           {"accepted_branch", task->branch},
+                                           {"acceptance_source", "owner_acceptance"},
+                                           {"repository_id", identity},
+                                           {"integration_branch", "integration"},
+                                           {"pull_request", task->pullRequest}}});
+        }
+        auto* last = team.task("T-2");
+        const auto receipt = last->history.takeLast();
+        last->state = teams::state::ready;
+        QVERIFY(teams::refreshSddConvergence(team));
+        QCOMPARE(convergence().value("state"), QJsonValue("pending"));
+        QCOMPARE(convergence().value("evidence").toArray().size(), 1);
+
+        last->state = teams::state::done;
+        QVERIFY(teams::refreshSddConvergence(team));
+        QCOMPARE(convergence().value("state"), QJsonValue("gaps"));
+        QCOMPARE(convergence().value("evidence").toArray().size(), 1);
+
+        last->history.append(receipt);
+        QVERIFY(teams::refreshSddConvergence(team));
+        QCOMPARE(convergence().value("state"), QJsonValue("verified"));
+        QCOMPARE(convergence().value("evidence").toArray().size(), 2);
+        QVERIFY(!teams::refreshSddConvergence(team));
+        const auto verified = convergence();
+        const QJsonObject detail{{"team_id", team.id},
+                                 {"number", team.planNumber},
+                                 {"expected_revision", team.planSdd.value("revision")},
+                                 {"planning_sdd_version", 2}};
+        const auto read = [&] {
+            return command(fixture, "team.planning.sdd.get", detail).value("sdd").toObject();
+        };
+        // Seed the same sealed records the monitor stores and replay from a real journal.
+        // The earlier handoff ran through the owner protocol, not through this fixture setup.
+        const auto persist = [&](qint64 expected) {
+            team.revision = expected + 1;
+            QVERIFY(fixture.journal->saveTeam(team.id, expected, teams::toJson(team),
+                                              team.memberSessions()));
+            fixture.restart();
+        };
+        persist(revision);
+        QCOMPARE(read().value("convergence"), QJsonValue(verified));
+        QVERIFY(!read().contains("convergence_manifest"));
+        QVERIFY(!read().contains("task_links"));
+        const auto summary = command(fixture, "team.get", {{"team_id", team.id}})
+                                 .value("team")
+                                 .toObject()
+                                 .value("plan_sdd")
+                                 .toObject();
+        QVERIFY(!summary.contains("convergence"));
+        QVERIFY(!summary.contains("handoff"));
+        const auto recovered = teams::teamFromJson(fixture.journal->teamDocuments().first());
+        QCOMPARE(recovered.tasks.size(), 2);
+        QCOMPARE(recovered.nextTask, team.nextTask);
+
+        last->history.last().data.insert("accepted_head", QString(40, u'f'));
+        QVERIFY(teams::refreshSddConvergence(team));
+        QCOMPARE(convergence().value("state"), QJsonValue("gaps"));
+
+        last->history.last() = receipt;
+        last->history.last().data.insert("pull_request", "https://github.com/example/other/pull/2");
+        QVERIFY(!teams::refreshSddConvergence(team));
+        QCOMPARE(convergence().value("state"), QJsonValue("gaps"));
+
+        last->history.last() = receipt;
+        last->criteria.first().met = false;
+        QVERIFY(teams::refreshSddConvergence(team));
+        QCOMPARE(convergence().value("state"), QJsonValue("gaps"));
+        const auto gap = convergence().value("gaps").toArray().first().toObject();
+        QCOMPARE(gap.value("reason"), QJsonValue("criteria_unmet"));
+        QVERIFY(!gap.value("source_ids").toArray().isEmpty());
+    }
+
     static void writeSpecKitFilter(const QString& repo, const QString& root, bool overLimit,
                                    bool largeBriefing) {
         const auto write = [](const QString& path, const QByteArray& bytes) {
