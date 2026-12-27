@@ -580,20 +580,25 @@ class JournalTaskSnapshotTest : public QObject {
     void theEngineCleansAnOldJournal() {
         QTemporaryDir dir(QDir::tempPath() + "/kp-ts-XXXXXX"); // a socket path is short
         const auto path = dir.filePath("journal.sqlite3");
+        Replay before;
         {
             LocalJournal journal(path);
             Database db(path);
             QVERIFY(addSession(journal, "a"));
             QVERIFY(addTurns(journal, "a", 4));
             QVERIFY(acknowledge(journal, db, "a", lastCursor(db, "a")));
+            before = replay(journal, "a");
         }
         DaemonService service(
             {path, dir.filePath("test.token"), dir.filePath("test.sock"), {}, {}, {}});
         QVERIFY2(service.start(), qPrintable(service.errorString()));
         Database db(path);
-        // The restart may add a list of its own; only the newest one is left either way.
-        QTRY_COMPARE_WITH_TIMEOUT(db.scalar(snapshotRows + " AND cursor<=26"), 1, 20000);
-        QCOMPARE(replay(LocalJournal(path), "a").events.size(), 16);
+        // The restart ends the running task with a list of its own, which replaces all of these.
+        QCOMPARE(db.scalar(snapshotRows + " AND cursor<=28"), 12);
+        QTRY_COMPARE_WITH_TIMEOUT(db.scalar(snapshotRows + " AND cursor<=28"), 0, 20000);
+        QVERIFY(db.scalar(snapshotRows) > 0);
+        QCOMPARE(replay(LocalJournal(path), "a").events.mid(0, before.events.size()),
+                 before.events);
     }
 
     // Size and pass times on a journal shaped like a real one (2026-12-27): by bytes 52%
