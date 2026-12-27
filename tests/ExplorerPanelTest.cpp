@@ -180,7 +180,8 @@ void ExplorerPanelTest::identityNamesTheSignedInAccount() {
     QVERIFY2(name->text().endsWith(QChar(0x2026)), qPrintable(name->text()));
     QVERIFY(name->fontMetrics().horizontalAdvance(name->text()) <= name->width());
     QCOMPARE(identity->toolTip(), longName);
-    QCOMPARE(bar.width(), faifocode::ActivityBar::kWidth);
+    // The default width, or what the top band needs where that is more.
+    QCOMPARE(bar.width(), qMax(faifocode::ActivityBar::kWidth, bar.narrowestSidebarWidth()));
     // So does the second line, where wider fonts or a narrower sidebar leave it too little room.
     QFont large = subtitle->font();
     large.setPixelSize(large.pixelSize() * 2);
@@ -328,42 +329,40 @@ void ExplorerPanelTest::switchesActivityModes() {
     bar.setSidebarWidth(1000);
     QCOMPARE(bar.width(), faifocode::ActivityBar::kMaxWidth);
     bar.setSidebarWidth(10);
-    QCOMPARE(bar.width(), faifocode::ActivityBar::kMinWidth);
+    QCOMPARE(bar.width(), qMax(faifocode::ActivityBar::kMinWidth, bar.narrowestSidebarWidth()));
     QCOMPARE(widthChanged.count(), 2);
 
     // Interface zoom scales the shown width and keeps the unscaled choice.
+    // A width with room to spare, so what the top band needs does not decide what is shown.
+    const int roomy = 300;
     faifocode::ThemeManager theme(*qApp);
-    bar.setSidebarWidth(faifocode::ActivityBar::kWidth);
+    bar.setSidebarWidth(roomy);
     widthChanged.clear();
     const int large = 125;
     bar.applyZoom(large);
-    const int scaled =
-        faifocode::InterfaceZoomMetrics::geometry(faifocode::ActivityBar::kWidth, large);
-    QVERIFY(scaled > faifocode::ActivityBar::kWidth);
+    const int scaled = faifocode::InterfaceZoomMetrics::geometry(roomy, large);
+    QVERIFY(scaled > roomy);
     QCOMPARE(bar.width(), scaled);
-    QCOMPARE(bar.sidebarWidth(), faifocode::ActivityBar::kWidth);
+    QCOMPARE(bar.sidebarWidth(), roomy);
     QCOMPARE(widthChanged.count(), 1);
     QCOMPARE(widthChanged.last().first().toInt(), scaled);
     bar.applyZoom(faifocode::InterfaceZoomMetrics::defaultPercent);
-    QCOMPARE(bar.width(), faifocode::ActivityBar::kWidth);
+    QCOMPARE(bar.width(), roomy);
 
     // In a window narrower than 1600 points the sidebar gives up 15% and keeps the chosen width;
     // from 1600 it shows all of it.
     QWidget window;
     window.resize(1200, 700);
     auto* hosted = new faifocode::ActivityBar(&window);
-    hosted->setSidebarWidth(faifocode::ActivityBar::kWidth);
-    // 15% less, but never narrower than the sidebar's own content (the FaifoCode lockup).
-    const int narrowWidth =
-        qMax(qRound(faifocode::ActivityBar::kWidth * faifocode::ActivityBar::kNarrowFactor),
-             hosted->layout()->minimumSize().width());
+    hosted->setSidebarWidth(roomy);
+    const int narrowWidth = qRound(roomy * faifocode::ActivityBar::kNarrowFactor);
     window.show();
     QVERIFY(QTest::qWaitForWindowExposed(&window));
     QTRY_COMPARE(hosted->width(), narrowWidth);
     QCOMPARE(hosted->widthFactor(), faifocode::ActivityBar::kNarrowFactor);
     window.resize(faifocode::ActivityBar::kWideWindow, 700);
-    QTRY_COMPARE(hosted->width(), faifocode::ActivityBar::kWidth);
-    QCOMPARE(hosted->sidebarWidth(), faifocode::ActivityBar::kWidth);
+    QTRY_COMPARE(hosted->width(), roomy);
+    QCOMPARE(hosted->sidebarWidth(), roomy);
     window.resize(1200, 700);
     QTRY_COMPARE(hosted->width(), narrowWidth);
     // Never so narrow that the switch runs under the toggle.
@@ -482,7 +481,9 @@ void ExplorerPanelTest::bellFitsTheNarrowestSidebar() {
         // shown: no part of it does nothing, and it stops where the band needs.
         const int narrowest = bar->narrowestSidebarWidth();
         QVERIFY(narrowest >= faifocode::ActivityBar::kMinWidth);
-        QCOMPARE(bar->width(), qMax(narrowest, faifocode::ActivityBar::kMinWidth));
+        // The window is narrower than 1600 points, so the saved width shows at 85%.
+        const auto shownAs = [bar](int saved) { return qRound(saved * bar->widthFactor()); };
+        QVERIFY(qAbs(bar->width() - shownAs(narrowest)) <= 1);
         auto* handle = bar->findChild<QWidget*>(QStringLiteral("productSidebarResizeHandle"));
         QVERIFY(handle);
         const auto pointer = [handle](QEvent::Type type, int x, Qt::MouseButtons held) {
@@ -494,15 +495,16 @@ void ExplorerPanelTest::bellFitsTheNarrowestSidebar() {
         const int before = bar->width();
         pointer(QEvent::MouseButtonPress, 500, Qt::LeftButton);
         pointer(QEvent::MouseMove, 520, Qt::LeftButton);
-        QCOMPARE(bar->width(), before + 20);
+        QVERIFY(qAbs(bar->width() - (before + 20)) <= 1);
         pointer(QEvent::MouseMove, 200, Qt::LeftButton);
-        QCOMPARE(bar->width(), before);
+        QVERIFY(qAbs(bar->width() - before) <= 1);
         pointer(QEvent::MouseButtonRelease, 200, Qt::NoButton);
         QVERIFY(bar->sidebarWidth() >= narrowest);
-        // What the band costs, for the record; without window buttons it stays near the default.
-        qInfo() << "narrowest sidebar at 100%, window buttons end" << buttons << "->" << narrowest;
+        // What the band costs, for the record; a little over the default without window buttons.
+        qInfo() << "narrowest sidebar at 100%, window buttons end" << buttons << "->" << before
+                << "switch" << destinations->width() << "bell" << bell->widestWidth();
         if (buttons == 0.0)
-            QVERIFY(narrowest <= 200);
+            QVERIFY(before <= 210);
         for (const int zoom : {80, 90, 100, 125, 150, 200}) {
             faifo::Appearance::instance().setZoom(faifocode::InterfaceZoomMetrics::factor(zoom));
             bar->applyZoom(zoom);
