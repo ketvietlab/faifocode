@@ -215,6 +215,17 @@ class MicrosoftRuntimeTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Two versions of d3dcompiler are installed"):
             self.collect()
 
+    def test_every_library_with_two_versions_is_reported_at_once(self):
+        ComponentSbomTest.write(self.stage / "bin/concrt140.dll", pe("14.29.30133"))
+        ComponentSbomTest.write(self.stage / "bin/other/ucrtbase.dll", pe("10.0.19041.1"))
+        with self.assertRaises(ValueError) as refused:
+            self.collect()
+        message = str(refused.exception)
+        for expected in ("Two versions of msvc-runtime", "bin/concrt140.dll 14.29.30133",
+                         "Two versions of universal-crt", "bin/other/ucrtbase.dll 10.0.19041.1",
+                         "bin/ucrtbase.dll 10.0.26100.9457"):
+            self.assertIn(expected, message)
+
     def test_two_versions_of_the_c_runtime_are_refused(self):
         ComponentSbomTest.write(self.stage / "bin/concrt140.dll", pe("14.29.30133"))
         with self.assertRaisesRegex(ValueError, "Two versions of msvc-runtime are installed"):

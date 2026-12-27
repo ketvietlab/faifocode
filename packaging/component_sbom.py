@@ -212,6 +212,11 @@ def expected_static(manifest, platform, product):
             and product in component.get("products", [product])]
 
 
+def upstream(version):
+    """A version without the revision Homebrew appends."""
+    return re.sub(r"_\d+$", "", version)
+
+
 # --- Collect -------------------------------------------------------------------------------------
 
 def collect(stage, product, version, origins=(), extra=(), manifest=None, epoch=0):
@@ -230,8 +235,9 @@ def collect(stage, product, version, origins=(), extra=(), manifest=None, epoch=
     found, own, unknown = {}, [], []
 
     def use(component, component_version, name=None, keg=None):
-        entry = found.setdefault(component, {"versions": set(), "files": [], "kegs": set()})
+        entry = found.setdefault(component, {"versions": set(), "files": [], "kegs": set(), "sources": []})
         entry["versions"].add(component_version or "NOASSERTION")
+        entry["sources"].append((name or "(built into the programs)", component_version or "NOASSERTION"))
         entry["files"] += [name] if name else []
         entry["kegs"] |= {keg} if keg else set()
 
@@ -268,16 +274,22 @@ def collect(stage, product, version, origins=(), extra=(), manifest=None, epoch=
                 for text in texts:
                     shutil.copyfile(text, licenses / component / text.name)
 
+    mixed = []
+    for component, entry in sorted(found.items()):
+        versions = {upstream(value) for value in entry["versions"]}
+        if len(versions) != 1:
+            mixed.append(f"Two versions of {component} are installed: {', '.join(sorted(versions))}" + "".join(
+                f"\n  {name} {upstream(value)}" for name, value in sorted(entry["sources"])))
+    if mixed:
+        raise ValueError("\n".join(mixed))
+
     packages = [spdx_package("SPDXRef-Product", PRODUCTS[product], version, "MPL-2.0",
                              "https://github.com/ketvietlab/faifocode", stage, own,
                              [(licenses / "LICENSE").relative_to(stage).as_posix()])]
     contains = []
     for component, entry in sorted(found.items()):
-        versions = {re.sub(r"_\d+$", "", value) for value in entry["versions"]}
-        if len(versions) != 1:
-            raise ValueError(f"Two versions of {component} are installed: {', '.join(sorted(versions))}")
         details = known[component]
-        component_version = versions.pop()
+        component_version = upstream(next(iter(entry["versions"])))
         url, purl = details["url"], None
         if component == "openssl" and "ubuntu" in component_version:
             # A distribution fixes vulnerabilities without changing the upstream version.
