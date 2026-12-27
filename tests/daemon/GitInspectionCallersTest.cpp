@@ -6,6 +6,7 @@
 #include "LinkedWorktreeRemoval.h"
 #include "PlantedGit.h"
 #include "TestPaths.h"
+#include "agents/AgentBroker.h"
 #include "agents/ReviewIntegrity.h"
 #include "cloud/WorktreeBranches.h"
 #include "runtime/ManagedTaskWorktree.h"
@@ -289,7 +290,9 @@ class GitInspectionCallersTest final : public QObject {
             request("session.reviewer.set", {{"reviewer_session_id", reviewer}}, working, 1),
             "desktop-test");
         QVERIFY2(set.value("ok").toBool(), qPrintable(text(set)));
-        QTest::qWait(1000); // The baseline snapshot after assignment.
+        const auto* broker = fixture.host->findChild<AgentBroker*>();
+        QVERIFY(broker);
+        QTRY_VERIFY_WITH_TIMEOUT(!broker->reviewBaselineForTest(working).isEmpty(), 20000);
 
         QVERIFY(PlantedGit::write(racy, "two\n"));
         QVERIFY(setMoment(racy));
@@ -338,7 +341,9 @@ class GitInspectionCallersTest final : public QObject {
             request("session.reviewer.set", {{"reviewer_session_id", reviewer}}, working, 1),
             "desktop-test");
         QVERIFY2(set.value("ok").toBool(), qPrintable(text(set)));
-        QTest::qWait(500); // The baseline snapshot after assignment.
+        const auto* broker = fixture.host->findChild<AgentBroker*>();
+        QVERIFY(broker);
+        QTRY_VERIFY_WITH_TIMEOUT(!broker->reviewBaselineForTest(working).isEmpty(), 20000);
         QVERIFY(PlantedGit::write(worktree + "/edited.txt", "two\n"));
         QVERIFY(PlantedGit::write(worktree + "/added.txt", "fresh\n"));
         QVERIFY(PlantedGit::touch(worktree, 3));
