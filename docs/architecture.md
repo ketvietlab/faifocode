@@ -882,7 +882,8 @@ in ms. A snapshot whose last read lacks those facts for any row is `stale`; an o
 whose conflict GitHub has not worked out yet is one. `checks_verified` then says that every state
 and check was read, and the list shows no pause. A PR the team monitor had to read by
 itself comes with its checks alone, so it makes a snapshot `current` only when an earlier read got
-those facts of the same commit.
+those facts of the same commit. A monitor answer older than the row a snapshot has is not used, so
+it does not make a `stale` one `current`.
 A pull request that one read could not get keeps its row while it is still linked. `unanswered` names the linked ones (`repository`,
 `number`) that a `stale` snapshot has no row of, and `head_commit` is the commit a conversation's
 checkout is at; a row that is neither shown nor named, or is of another commit, is gone.

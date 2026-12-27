@@ -80,8 +80,8 @@ heads, the later reading decides; at one head a verified reading comes before a 
 between two checkouts, and the entry stands with the conversation whose checkout has the head that
 was chosen. A read that fails keeps the last verified rows and marks them as last known. So does a
 read that got the checks but not the review, the conflict or the comments: its snapshot is `stale`,
-and the team monitor, which reads checks alone, does not turn it `current`. GitHub works a conflict
-out in the background, so an open pull request with an unknown one is such a read. `checks_verified`
+and the team monitor turns it `current` only once it read those itself. GitHub works a conflict out
+in the background, so an open pull request with an unknown one is such a read. `checks_verified`
 says that the state and checks were read all the same, which is all the pull request list shows.
 A pull request that a read could not get keeps its last row, as stale, while it is still linked: a
 checkout's while GitHub lists it for the checkout's commit, a team's while a task records it. A
@@ -95,10 +95,13 @@ conflict and the comments it once read, so the page fills in the ones a row came
 own last row, or from another scope that read the pull request. A review and a conflict count for
 their commit alone. An answer that has the fact replaces it, also when it says there is none.
 
-The team monitor's checks make a snapshot `current` only when the last full read got the review, the
-conflict and the comments of every row, at the commit the monitor saw. It stays `stale` before the
-first full read, after one that failed or got no row of a pull request, and when the monitor is the
-first to see a new commit.
+The team monitor asks for the review, the conflict and the comments in one batch with the checks, and
+an answer that has them for every row makes the snapshot `current`, also before the first full read. A
+pull request the batch left out is read by itself, with its checks alone. Those make a snapshot
+`current` only when an earlier read got the other facts of every row, at the commit the monitor saw.
+It stays `stale` before the first such read, after one that failed or got no row of a pull request,
+and when the monitor is the first to see a new commit. While a snapshot is `stale` for missing facts,
+a monitor answer that was asked for before the row it would replace is not used and verifies nothing.
 
 ### A failed job is answered by its replacement only
 
