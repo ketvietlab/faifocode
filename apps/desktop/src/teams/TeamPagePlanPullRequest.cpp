@@ -11,6 +11,7 @@
 #include "FaifoSelect.h"
 #include "FaifoTextField.h"
 #include "teams/TeamCommands.h"
+#include "teams/TeamDialogs.h"
 #include "teams/TeamDirectory.h"
 #include "teams/TeamFieldGrid.h"
 #include "teams/TeamPageParts.h"
@@ -20,6 +21,7 @@
 #include <QJsonArray>
 #include <QPointer>
 #include <QRegularExpression>
+#include <QScrollArea>
 #include <QUrl>
 #include <QVBoxLayout>
 
@@ -171,14 +173,11 @@ void renderSdd(QVBoxLayout* layout, QWidget* panel, const QJsonObject& record, b
     add(Tr::tr("Planning approval: %1").arg(approvalStatus(record, v2)), "teamSddApproval");
     if (v2) {
         const auto state = record.value("convergence").toObject().value("state").toString();
-        const bool verified = state == "verified" && hasV2Approval(record);
-        add(verified                ? Tr::tr("Dispatch: Confirmed by delivery evidence")
-            : hasV2Approval(record) ? Tr::tr("Dispatch: Awaiting handoff evidence")
-                                    : Tr::tr("Dispatch: Awaiting approval"),
+        // The current detail contract does not expose the handoff or delivery receipts.
+        add(hasV2Approval(record) ? Tr::tr("Dispatch: Awaiting handoff evidence")
+                                  : Tr::tr("Dispatch: Awaiting approval"),
             "teamSddDispatch");
-        add(verified          ? Tr::tr("Convergence: Verified")
-            : state == "gaps" ? Tr::tr("Convergence: Gaps")
-                              : Tr::tr("Convergence: Pending"),
+        add(state == "gaps" ? Tr::tr("Convergence: Gaps") : Tr::tr("Convergence: Pending"),
             "teamSddConvergence");
         return;
     }
@@ -254,6 +253,7 @@ void openSddHistory(QWidget* anchor, TeamDirectory* teams, const QString& teamId
     auto* fields = new QVBoxLayout(body);
     fields->setContentsMargins(0, 0, 0, 0);
     fields->setSpacing(px(8));
+    fields->setAlignment(Qt::AlignTop);
     auto* round = new faifo::TextField;
     round->setObjectName("teamSddHistoryRound");
     if (currentRound > 0)
@@ -297,7 +297,9 @@ void openSddHistory(QWidget* anchor, TeamDirectory* teams, const QString& teamId
                                                     latest ? -1 : expected, true);
                          fields->addWidget(progress);
                      });
-    dialog->setBody(body);
+    auto* scroll = team_dialogs::scrolling(body, anchor);
+    dialog->setBody(scroll);
+    dialog->setCardHeight(520);
     dialog->open();
     round->setFocus();
 }

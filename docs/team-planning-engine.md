@@ -66,7 +66,11 @@ stored V2 round before the daemon advertises creation of new V2 rounds.
 revision blank for the latest result of that round or enter a revision for
 the exact historical check. Results include the specified feature, stages,
 diagnostic locations and remedies, and separate approval, dispatch and
-convergence statuses. V1 progress continues to display the archive record.
+convergence statuses. The history body scrolls to keep long diagnostics and
+their remedies accessible. While the detail response lacks handoff and
+delivery evidence references, approval leaves dispatch awaiting evidence
+and convergence pending unless the daemon reports gaps. V1 progress
+continues to display the archive record.
 The desktop uses the detail response from the daemon and does not open or
 parse specification files. See the
 [V2 request and response fixtures](../specs/001-team-spec-kit/contracts/profile.md#v2-request-and-read-fixtures).
