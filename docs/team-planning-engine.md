@@ -133,6 +133,8 @@ existing assignment outbox. For V2, each annotated group maps to one task,
 its source items become ordered steps with their Accept criteria, and a final
 Verify adds a verification step. The links retain each source task ID, story,
 FR/AS pair and source location under the approved feature and round.
+The daemon stores the verified checkout commit with each V2 task link. A
+delayed worktree creation uses that commit even if the integration ref moves.
 A conflict with the saved mapping requires owner reconciliation. Once corrected, retry the same handoff. Incomplete or
 cancelled plans are ineligible.
 
@@ -140,7 +142,8 @@ Both developer and reviewer briefings include the exact merge commit,
 checklist path, dependencies and bounded scenario excerpts with Git commands
 for the full files. The journal keeps the same source links across reset,
 provider changes and daemon restarts. V2 briefings include the feature path,
-source task and story IDs, and coverage for each step. Repository text supplies
+source task and story IDs, and coverage for each step. Longer coverage lists
+reference the exact checklist line. Repository text supplies
 context only.
 Implementation tasks leave the checklist for the closure task.
 

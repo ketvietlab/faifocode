@@ -1063,7 +1063,9 @@ For SDD handoff, the Planning PR fixture also exercises owner-only dispatch,
 stable lanes and dependencies, rollback on task or assignment journal
 failure, restart, replay and a manually changed task. The protocol fixture also
 checks source drift on the local integration fallback, a renamed lane on
-leader replay, and step IDs and criteria at the briefing size limit. Run the Team flow,
+leader replay, and the verified checkout base after integration moves. Separate
+rows exercise the SC-002 fixture and step IDs, coverage and criteria at the
+briefing size limit. Run the Team flow,
 agent tools, context reset, provider switch, and review fixtures with the
 Planning PR and protocol suites. The handoff request is a shared daemon
 contract and requires the full Pro build and unfiltered suite.

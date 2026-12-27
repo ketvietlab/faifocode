@@ -305,7 +305,8 @@ TeamResult conflict(const QString& message) {
 } // namespace
 
 TeamResult TeamCoordinator::handoffSdd(const Team& snapshot, const QString& actor,
-                                       const sdd::Validation& validation) {
+                                       const sdd::Validation& validation,
+                                       const QString& verifiedBase) {
     auto* live = mutableTeam(snapshot.id);
     if (!live || (actor != "user" && actorRole(*live, actor) != role::leader))
         return {.error = TeamError{"forbidden", "Only the owner or leader may hand off a plan."}};
@@ -357,6 +358,7 @@ TeamResult TeamCoordinator::handoffSdd(const Team& snapshot, const QString& acto
         auto actual = link;
         actual.remove("shape");
         actual.remove("task");
+        actual.remove("checkout_base");
         QStringList differences;
         if (!task)
             differences.append("missing task");
@@ -415,6 +417,8 @@ TeamResult TeamCoordinator::handoffSdd(const Team& snapshot, const QString& acto
                 draft.dependsOn.append(taskIds.value(dependency));
             auto link = linkFor(validation, deliverable);
             link.insert("shape", draftShape(draft));
+            if (!verifiedBase.isEmpty())
+                link.insert("checkout_base", verifiedBase);
             const auto result =
                 createTaskWithSddLink(snapshot.id, draft, actor, &id, deliverable.id, link);
             if (!result.ok())
@@ -464,6 +468,14 @@ bool TeamCoordinator::sddAssignmentMatches(const Team& team, const Task& task) {
     return record.link.isEmpty() || matches(team, task, record);
 }
 
+QString TeamCoordinator::sddTaskCheckoutBase(const Team& team, const Task& task) {
+    const auto record = recordFor(team, task);
+    if (planning::sddVersion(record.round) != 2)
+        return {};
+    return record.link.value("checkout_base")
+        .toString(record.round.value("merge_commit").toString());
+}
+
 QString TeamCoordinator::sddTaskRevision(const Team& team, const Task& task) {
     return recordFor(team, task).round.value("merge_commit").toString();
 }
@@ -492,16 +504,27 @@ QString TeamCoordinator::sddTaskContext(const Team& team, const Task& task, QStr
         lines.insert(1, QStringLiteral("Spec Kit feature %1.").arg(feature));
         const auto sources = record.link.value("spec_kit_sources").toObject();
         const auto tasks = sources.value("tasks").toObject();
+        const auto items = record.link.value("items").toObject();
         const auto steps = record.link.value("steps").toArray();
         for (qsizetype index = 0; index < steps.size(); ++index) {
             const auto ids = steps.at(index).toObject().value("items").toArray();
             for (const auto& value : ids) {
                 const auto id = value.toString();
                 const auto item = tasks.value(id).toObject();
-                lines << QStringLiteral("Step %1: %2 [%3], checklist line %4.")
+                const auto pairs = items.value(id).toArray();
+                const auto coverage = pairs.isEmpty() ? QString{} : pairs.first().toString();
+                const auto more = pairs.size() > 1 ? QStringLiteral(" (+%1 at line %2)")
+                                                         .arg(pairs.size() - 1)
+                                                         .arg(item.value("coverage_source")
+                                                                  .toObject()
+                                                                  .value("line")
+                                                                  .toInteger())
+                                                   : QString{};
+                lines << QStringLiteral("Step %1: %2 [%3], line %4. Covers %5%6.")
                              .arg(index + 1)
                              .arg(id, item.value("story").toString())
-                             .arg(item.value("line").toInteger());
+                             .arg(item.value("line").toInteger())
+                             .arg(coverage, more);
             }
         }
     }

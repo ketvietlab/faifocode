@@ -14,6 +14,7 @@
 #include <QFile>
 #include <QJsonDocument>
 #include <QProcess>
+#include <QRegularExpression>
 #include <QScopeGuard>
 #include <QSet>
 #include <QSignalSpy>
@@ -631,10 +632,12 @@ class TeamProtocolTest final : public QObject {
         QTest::addColumn<bool>("archive");
         QTest::addColumn<bool>("specKit");
         QTest::addColumn<bool>("overLimit");
-        QTest::newRow("handoff") << false << false << false;
-        QTest::newRow("archive") << true << false << false;
-        QTest::newRow("spec-kit") << false << true << false;
-        QTest::newRow("spec-kit-over-limit") << false << true << true;
+        QTest::addColumn<bool>("largeBriefing");
+        QTest::newRow("handoff") << false << false << false << false;
+        QTest::newRow("archive") << true << false << false << false;
+        QTest::newRow("spec-kit") << false << true << false << false;
+        QTest::newRow("spec-kit-large-briefing") << false << true << false << true;
+        QTest::newRow("spec-kit-over-limit") << false << true << true << false;
     }
 
     void approvedSddHandoffSurvivesStaleIntegrationAndRejectsDrift() {
@@ -642,6 +645,7 @@ class TeamProtocolTest final : public QObject {
         QFETCH(bool, archive);
         QFETCH(bool, specKit);
         QFETCH(bool, overLimit);
+        QFETCH(bool, largeBriefing);
         Fixture fixture;
         QVERIFY(fixture.open());
         const auto repo = fixture.directory.filePath("repo");
@@ -673,7 +677,7 @@ class TeamProtocolTest final : public QObject {
             repo + (specKit ? "/specs/001-task-filter/" : "/openspec/changes/task-filter/");
         const auto specPath = specKit ? "spec.md" : "specs/task-filter/spec.md";
         if (specKit) {
-            writeSpecKitFilter(repo, root, overLimit);
+            writeSpecKitFilter(repo, root, overLimit, largeBriefing);
         } else {
             QFile contract(QFINDTESTDATA("../../tasks/team-sdd/artifacts.md"));
             QVERIFY(contract.open(QIODevice::ReadOnly));
@@ -847,7 +851,12 @@ class TeamProtocolTest final : public QObject {
             }
             git({"reset", "--hard", merge});
         }
-        git({"update-ref", ref, base});
+        auto checkoutBase = merge;
+        if (largeBriefing) {
+            git({"commit", "--allow-empty", "-m", "Safe integration advance"});
+            checkoutBase = git({"rev-parse", "HEAD"});
+        }
+        git({"update-ref", ref, largeBriefing ? checkoutBase : base});
         if (specKit) {
             const auto connection = QStringLiteral("v2-dispatch-interruption");
             {
@@ -865,6 +874,25 @@ class TeamProtocolTest final : public QObject {
                 QCOMPARE(partial.tasks.size(), 1);
                 QCOMPARE(partial.planSdd.value("task_links").toObject().size(), 1);
                 QVERIFY(partial.task("T-1")->owner.isEmpty());
+                if (largeBriefing) {
+                    QFile changed(root + "tasks.md");
+                    QVERIFY(changed.open(QIODevice::Append));
+                    QVERIFY(changed.write("\nDrift before checkout.\n") > 0);
+                    changed.close();
+                    git({"add", "."});
+                    git({"commit", "-m", "Unverified integration advance"});
+                    git({"update-ref", ref, "HEAD"});
+
+                    const auto checkout = team_git::createWorktree(partial, *partial.task("T-1"));
+                    QVERIFY2(checkout.worktree, qPrintable(checkout.error));
+                    QCOMPARE(checkout.worktree->baseCommit, checkoutBase);
+                    QCOMPARE(git({"-C", checkout.worktree->worktree, "rev-parse", "HEAD"}),
+                             checkoutBase);
+                    git({"worktree", "remove", checkout.worktree->worktree});
+                    git({"branch", "-D", checkout.worktree->branch});
+                    git({"reset", "--hard", checkoutBase});
+                    git({"update-ref", ref, checkoutBase});
+                }
                 QVERIFY(sql.exec("DROP TRIGGER reject_second_task"));
             }
             QSqlDatabase::removeDatabase(connection);
@@ -877,7 +905,8 @@ class TeamProtocolTest final : public QObject {
         auto result = teams::teamFromJson(fixture.journal->teamDocuments().first());
         QCOMPARE(result.tasks.size(), 2);
         QCOMPARE(result.task("T-2")->dependsOn, QStringList{"T-1"});
-        QCOMPARE(result.task("T-1")->baseCommit, merge);
+        QCOMPARE(result.task("T-1")->baseCommit, checkoutBase);
+        QCOMPARE(result.task("T-2")->baseCommit, checkoutBase);
 
         QVERIFY(
             command(fixture, "team.update", {{"team_id", id}, {"leader_writes_requirements", true}})
@@ -889,7 +918,7 @@ class TeamProtocolTest final : public QObject {
         QVERIFY2(replay->value("ok").toBool(), qPrintable(text(*replay)));
         QCOMPARE(teams::teamFromJson(fixture.journal->teamDocuments().first()).tasks.size(), 2);
         if (specKit) {
-            QCOMPARE(result.task("T-1")->steps.size(), teams::maximumSteps);
+            QCOMPARE(result.task("T-1")->steps.size(), largeBriefing ? teams::maximumSteps : 3);
             QCOMPARE(result.task("T-2")->steps.size(), 2);
             QCOMPARE(result.task("T-1")->steps.last().kind, QString("verify"));
             const auto links = result.planSdd.value("task_links");
@@ -902,16 +931,35 @@ class TeamProtocolTest final : public QObject {
             }
             result = teams::teamFromJson(fixture.journal->teamDocuments().first());
             QCOMPARE(result.tasks.size(), 2);
+            QCOMPARE(result.task("T-2")->dependsOn, QStringList{"T-1"});
+            if (!largeBriefing) {
+                int implementationSteps = 0;
+                int verificationSteps = 0;
+                for (const auto& task : result.tasks) {
+                    for (const auto& step : task.steps) {
+                        if (step.kind == teams::step_kind::verify)
+                            ++verificationSteps;
+                        else
+                            ++implementationSteps;
+                    }
+                }
+                QCOMPARE(implementationSteps, 3);
+                QCOMPARE(verificationSteps, 2);
+            }
             const auto reviewer = result.memberWithRole(teams::role::reviewer);
             QVERIFY(reviewer);
             const auto verifyLargeBriefing = [&](const QString& briefing) {
                 QVERIFY(briefing.toUtf8().size() <= teams::context_reset::maximumBriefingBytes);
-                QVERIFY2(briefing.contains("Step 12: T012 [US1]"), qPrintable(briefing));
+                QVERIFY2(briefing.contains(QRegularExpression(
+                             "Step 12: T012 \\[US1\\], line [0-9]+\\. Covers FR-017/AS-017")),
+                         qPrintable(briefing));
                 QVERIFY2(briefing.contains("Keep the input order."), qPrintable(briefing));
                 QVERIFY2(briefing.contains("Run logic tests."), qPrintable(briefing));
             };
-            verifyLargeBriefing(teams::context_reset::briefing(result, *reviewer, "T-1"));
-            verifyLargeBriefing(teams::context_reset::resumeNote(result, *reviewer, "T-1"));
+            if (largeBriefing) {
+                verifyLargeBriefing(teams::context_reset::briefing(result, *reviewer, "T-1"));
+                verifyLargeBriefing(teams::context_reset::resumeNote(result, *reviewer, "T-1"));
+            }
             const auto briefing = teams::context_reset::briefing(result, *reviewer, "T-1");
             for (const auto& marker :
                  {merge, QString("T001"), QString("US1"), QString("FR-001/AS-001"),
@@ -944,7 +992,8 @@ class TeamProtocolTest final : public QObject {
             QVERIFY(log.contains("specs/001-task-filter/tasks.md"));
             QVERIFY(log.contains("FR-001/AS-001"));
             QVERIFY(log.contains("Keep the input order."));
-            QVERIFY(log.contains("Step 12: T012 [US1]"));
+            if (largeBriefing)
+                QVERIFY(log.contains("Step 12: T012 [US1]"));
             QVERIFY(log.contains("Run logic tests."));
             const auto apiOwner = result.task("T-2")->owner;
             const auto renameLane = [&](const QString& lane) {
@@ -981,7 +1030,8 @@ class TeamProtocolTest final : public QObject {
     }
 
   private:
-    static void writeSpecKitFilter(const QString& repo, const QString& root, bool overLimit) {
+    static void writeSpecKitFilter(const QString& repo, const QString& root, bool overLimit,
+                                   bool largeBriefing) {
         const auto write = [](const QString& path, const QByteArray& bytes) {
             QFile file(path);
             QVERIFY(QDir().mkpath(QFileInfo(file).absolutePath()));
@@ -1033,29 +1083,37 @@ Test independently with a board containing mixed states.
             tasks.replace("  Verify: Clear",
                           QByteArray("  Accept: Extra criterion.\n").repeated(20) +
                               "  Verify: Clear");
-        QByteArray scenarios, requirements, outcomes, coverage = "FR-001/AS-001";
-        for (int index = 3; index < 18; ++index) {
-            const auto number = QByteArray::number(index).rightJustified(3, '0');
-            scenarios += "- AS-" + number + " Additional filter case.\n";
-            requirements +=
-                "- FR-" + number + " [US1] Cover another case. Covers AS-" + number + ".\n";
-            outcomes += "- SC-" + number + " The added case passes. FR-" + number + ".\n";
-            coverage += ", FR-" + number + "/AS-" + number;
+        if (largeBriefing) {
+            QByteArray scenarios, requirements, outcomes;
+            QByteArray coverage = "FR-001/AS-001";
+            for (int index = 3; index < 18; ++index) {
+                const auto number = QByteArray::number(index).rightJustified(3, '0');
+                scenarios += "- AS-" + number + " Additional filter case.\n";
+                requirements +=
+                    "- FR-" + number + " [US1] Cover another case. Covers AS-" + number + ".\n";
+                outcomes += "- SC-" + number + " The added case passes. FR-" + number + ".\n";
+                coverage += ", FR-" + number + "/AS-" + number;
+            }
+            spec.replace("## Requirements", scenarios + "## Requirements");
+            spec.replace("## Success Criteria", requirements + "## Success Criteria");
+            QByteArray additionalTasks;
+            for (int index = 4; index <= 12; ++index) {
+                const auto number = QByteArray::number(index).rightJustified(3, '0');
+                additionalTasks += "- [ ] T" + number +
+                                   " [US1] Check the filter.\n"
+                                   "  Covers: FR-001/AS-001\n"
+                                   "  Accept: Check the expected rows.\n";
+            }
+            tasks.replace("  Verify: Run logic tests.\n",
+                          additionalTasks + "  Verify: Run logic tests.\n");
+            tasks.replace("Covers: FR-001/AS-001", "Covers: " + coverage);
+            const auto lastCoverage = tasks.indexOf("Covers: ", tasks.indexOf("T012"));
+            tasks.replace(lastCoverage + QByteArrayView("Covers: ").size(), coverage.size(),
+                          QByteArray("FR-017/AS-017, ") +
+                              coverage.left(coverage.lastIndexOf(", ")));
+            spec += outcomes;
         }
-        spec.replace("## Requirements", scenarios + "## Requirements");
-        spec.replace("## Success Criteria", requirements + "## Success Criteria");
-        QByteArray additionalTasks;
-        for (int index = 4; index <= 12; ++index) {
-            const auto number = QByteArray::number(index).rightJustified(3, '0');
-            additionalTasks += "- [ ] T" + number +
-                               " [US1] Check the filter.\n"
-                               "  Covers: FR-001/AS-001\n"
-                               "  Accept: Check the expected rows.\n";
-        }
-        tasks.replace("  Verify: Run logic tests.\n",
-                      additionalTasks + "  Verify: Run logic tests.\n");
-        tasks.replace("Covers: FR-001/AS-001", "Covers: " + coverage);
-        write(root + "spec.md", spec + outcomes);
+        write(root + "spec.md", spec);
         write(root + "tasks.md", tasks);
     }
 

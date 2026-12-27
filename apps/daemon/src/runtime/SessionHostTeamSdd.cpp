@@ -234,6 +234,7 @@ void SessionHost::sddHandoff(qint64 teamId, const QString& actor, qint64 generat
         const auto inspection =
             bound ? readSnapshot(snapshot, merge, identity) : team_git::SddSnapshot{};
         const auto observedHead = bound ? team_git::taskIntegrationTip(snapshot) : QString{};
+        auto verifiedBase = merge;
         QString snapshotProblem;
         if (bound && observedHead.isEmpty())
             snapshotProblem = QStringLiteral("Cannot resolve the task checkout integration tip.");
@@ -257,6 +258,8 @@ void SessionHost::sddHandoff(qint64 teamId, const QString& actor, qint64 generat
                         if (!changed.isEmpty())
                             snapshotProblem = QStringLiteral("Integration snapshot %1 changes %2.")
                                                   .arg(observedHead, changed.join(", "));
+                        else
+                            verifiedBase = observedHead;
                     }
                 }
             }
@@ -266,7 +269,8 @@ void SessionHost::sddHandoff(qint64 teamId, const QString& actor, qint64 generat
             return;
         QMetaObject::invokeMethod(
             guard,
-            [guard, snapshot, actor, generation, done, inspection, sameOrigin, snapshotProblem] {
+            [guard, snapshot, actor, generation, done, inspection, sameOrigin, snapshotProblem,
+             verifiedBase, version] {
                 if (!guard)
                     return;
                 guard->planningOperations_.remove(snapshot.id);
@@ -318,7 +322,8 @@ void SessionHost::sddHandoff(qint64 teamId, const QString& actor, qint64 generat
                 const auto validation =
                     inspection.feature ? teams::sdd::spec_kit::describeHandoff(*inspection.feature)
                                        : inspection.validation;
-                const auto result = guard->teams_->handoffSdd(snapshot, actor, validation);
+                const auto result = guard->teams_->handoffSdd(
+                    snapshot, actor, validation, version == 2 ? verifiedBase : QString{});
                 if (!result.ok()) {
                     if (result.error->code == "sdd_handoff_conflict")
                         return drift(result.error->code, result.error->message);
