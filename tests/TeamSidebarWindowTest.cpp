@@ -548,7 +548,9 @@ class TeamSidebarWindowTest final : public QObject {
             using faifocode::attention::Board;
             auto& board = Board::instance();
             QTRY_COMPARE_WITH_TIMEOUT(board.total().needsReply, 1, 10000);
-            QCOMPARE(board.repositoryCounts("local").value(repository).total(), 1);
+            QCOMPARE(std::ranges::count(board.entries(), repository,
+                                        &faifocode::attention::Entry::repository),
+                     1);
             auto* item = window.findChild<QAbstractButton*>("sidebarAttention");
             QVERIFY(item);
             const auto facts = [&window] {
@@ -638,7 +640,7 @@ class TeamSidebarWindowTest final : public QObject {
             QCOMPARE(lit(), workspaceAlone);
 
             // "Show in Attention" of a repository's menu.
-            emit bar->repositoryList()->attentionRequested(repository, std::nullopt);
+            emit bar->repositoryList()->attentionRequested(repository);
             QVERIFY(page() && page()->isVisible());
             QCOMPARE(lit(), bellAlone);
             QVERIFY(sidebar_destinations::openAgentWorkspace(window));

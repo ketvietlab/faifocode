@@ -697,12 +697,10 @@ void ActivityBar::refreshMachineNotice() {
 
 void ActivityBar::focusRepositoryFilter() { repositoryFilter_->focusFilter(); }
 
-void ActivityBar::setAttention(const int total,
-                               const QHash<QString, attention::Counts>& byRepository) {
+void ActivityBar::setAttention(const int total) {
     attentionBell_->setCount(total);
     // The bell's width follows its number.
     titleBand_->refresh();
-    repositoryList_->setAttention(byRepository);
 }
 
 void ActivityBar::setAttentionShown(const bool shown) {

@@ -752,8 +752,7 @@ class MainWindow final : public QMainWindow {
     void presentAttention();
     void publishAttention(const QVector<SidebarRepository>& repositories);
     void publishPickedMachine(const QVector<SidebarRepository>& repositories);
-    void showAttention(const QString& machineId, const QString& repository,
-                       std::optional<attention::Group> group);
+    void showAttention(const QString& machineId, const QString& repository);
     void hideAttention();
     void openAttention(const attention::Board::Destination& destination);
     void openAttentionSurface(const attention::Board::Destination& destination);

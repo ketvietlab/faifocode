@@ -5,9 +5,9 @@
 namespace faifocode {
 
 // The bell beside the sidebar's Agent Workspace | Connections switch, with what waits for the
-// user counted next to it. It is checked while the Attention page is open and then looks like the
-// switch's selected segment. A click leaves the keyboard where it was; Tab, Space and Enter
-// reach it.
+// user counted next to it in a chip filled with the accent. It is checked while the Attention page
+// is open and then looks like the switch's selected segment. A click leaves the keyboard where it
+// was; Tab, Space and Enter reach it.
 class AttentionBell final : public faifo::Button {
     Q_OBJECT
 
@@ -27,9 +27,12 @@ class AttentionBell final : public faifo::Button {
 
   protected:
     void keyPressEvent(QKeyEvent* event) override;
+    void paintEvent(QPaintEvent* event) override;
 
   private:
     [[nodiscard]] int widthFor(const QString& count) const;
+    [[nodiscard]] QFont countFont() const;
+    [[nodiscard]] QSizeF chipSize(const QString& count) const;
 
     const QWidget* mate_;
 };

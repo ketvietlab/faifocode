@@ -161,15 +161,6 @@ Counts Board::total() const {
     return counts;
 }
 
-QHash<QString, Counts> Board::repositoryCounts(const QString& machineId) const {
-    QHash<QString, Counts> counts;
-    for (const Reported& reported : reported_)
-        if (reported.machine.id == machineId)
-            for (const Entry& entry : reported.entries)
-                counts[entry.repository].add(entry.group());
-    return counts;
-}
-
 const Entry* Board::entry(const QString& key) const {
     for (const Reported& reported : reported_)
         for (const Entry& entry : reported.entries)

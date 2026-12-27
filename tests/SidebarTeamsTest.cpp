@@ -6,7 +6,6 @@
 #include "FaifoProfile.h"
 #include "FaifoSidebarTree.h"
 #include "FaifoStyle.h"
-#include "attention/AttentionBadge.h"
 #include "daemon/TestSettings.h"
 #include "teams/TeamDirectory.h"
 #include "teams/TeamMenus.h"
@@ -321,18 +320,16 @@ class SidebarTeamsTest final : public QObject {
         QVERIFY(!header->isExpanded());
         QVERIFY(!list.findChild<QWidget*>("productRepositoryHeld")->isVisibleTo(&list));
         QCOMPARE(header->conversationCount(), 4);
-        // What waits is counted by Attention, beside the name, folded or not.
-        auto* badge = list.findChild<attention::RepositoryBadge*>();
-        QVERIFY(!badge->isVisible());
-        list.setAttention({{"/repo", {.needsReply = 1, .results = 4}}});
-        QVERIFY(badge->isVisible());
-        QCOMPARE(badge->counts().total(), 5);
+        // What waits is counted beside the Attention bell only: the name's line has no number
+        // and no dot, and the header takes its whole width.
+        QVERIFY(!header->isWaitingDotShown());
+        QCOMPARE(header->width(), header->parentWidget()->width());
         header->click();
         QVERIFY(header->isExpanded());
         auto* branch = list.findChild<faifo::SidebarTeamBranch*>("productTeamFolderHeader");
         QVERIFY(!branch->isExpanded());
         QVERIFY(!rowsIn(list.findChild<QWidget*>("productTeamFolder")).first()->isVisibleTo(&list));
-        QVERIFY(badge->isVisible());
+        QVERIFY(!header->isWaitingDotShown());
     }
 
     // What another page opened is shown where it is listed: its repository and its team unfold,
@@ -476,34 +473,20 @@ class SidebarTeamsTest final : public QObject {
         QVERIFY(!unread->isUnread());
     }
 
-    // The badge follows its repository through a rebuilt list and opens Attention at a group.
-    void theRepositoryBadgeOpensAttentionAtAGroup() {
+    // The repository's menu opens Attention at that repository.
+    void theRepositoryMenuOpensAttention() {
         SidebarRepositoryList list;
-        list.setAttention({{"/repo", {.needsReply = 2, .needsReview = 1}}});
-        list.setRepositories({repository("/repo"), repository("/other")});
-        list.show();
-        QList<QPair<QString, std::optional<attention::Group>>> asked;
-        connect(&list, &SidebarRepositoryList::attentionRequested, &list,
-                [&asked](const QString& path, const std::optional<attention::Group> group) {
-                    asked.append({path, group});
-                });
-        const auto badges = list.findChildren<attention::RepositoryBadge*>();
-        QCOMPARE(badges.size(), 2);
-        auto* badge = badges.first()->isVisible() ? badges.first() : badges.last();
-        QVERIFY(badge->isVisible());
-        QCOMPARE(badges.first()->isVisible(), !badges.last()->isVisible());
-        QCOMPARE(badge->counts().total(), 3);
-        QVERIFY(badge->accessibleName().contains("3 waiting"));
-        const std::unique_ptr<QMenu> menu(badge->createMenu(nullptr));
-        QVERIFY(!menu->findChild<QAction*>("attentionResults")->isEnabled());
-        menu->findChild<QAction*>("attentionReview")->trigger();
-        menu->findChild<QAction*>("attentionAll")->trigger();
-        QCOMPARE(asked.size(), 2);
-        QCOMPARE(asked.at(0).first, QStringLiteral("/repo"));
-        QVERIFY(asked.at(0).second == attention::Group::NeedsReview);
-        QVERIFY(!asked.at(1).second.has_value());
-        list.setAttention({});
-        QVERIFY(!badge->isVisible());
+        auto other = repository("/other");
+        other.pinnable = true;
+        list.setRepositories({repository("/repo"), other});
+        QSignalSpy asked(&list, &SidebarRepositoryList::attentionRequested);
+        const std::unique_ptr<QMenu> menu(list.createRepositoryMenu("/other", nullptr));
+        QVERIFY(menu != nullptr);
+        auto* show = menu->findChild<QAction*>("productRepositoryAttentionAction");
+        QVERIFY(show);
+        show->trigger();
+        QCOMPARE(asked.size(), 1);
+        QCOMPARE(asked.at(0).at(0).toString(), QStringLiteral("/other"));
     }
 
     // The text edges and one-line rows hold at every zoom step and at the narrowest sidebar.

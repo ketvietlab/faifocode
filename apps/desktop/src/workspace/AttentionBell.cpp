@@ -7,6 +7,7 @@
 
 #include <QFontMetricsF>
 #include <QKeyEvent>
+#include <QPainter>
 #include <QtMath>
 
 namespace faifocode {
@@ -54,21 +55,69 @@ faifo::ButtonRecipe AttentionBell::recipe() const {
     return recipe;
 }
 
+QFont AttentionBell::countFont() const {
+    const auto r = recipe();
+    QFont text = font();
+    text.setPixelSize(qRound(faifo::Appearance::instance().scaled(r.fontPixels)));
+    text.setWeight(QFont::Weight(r.fontWeight));
+    return text;
+}
+
+// A pill, round for one digit.
+QSizeF AttentionBell::chipSize(const QString& count) const {
+    const auto& appearance = faifo::Appearance::instance();
+    const qreal height = qRound(appearance.scaled(18));
+    const qreal text = qCeil(QFontMetricsF(countFont()).horizontalAdvance(count));
+    return {qMax(height, text + 2 * appearance.scaled(faifo::Tokens::px(u"space-1"))), height};
+}
+
 int AttentionBell::widthFor(const QString& count) const {
     const auto r = recipe();
     const auto& appearance = faifo::Appearance::instance();
-    QFont text = font();
-    text.setPixelSize(qRound(appearance.scaled(r.fontPixels)));
-    text.setWeight(QFont::Weight(r.fontWeight));
     qreal width = 2 * appearance.scaled(r.paddingInline) + appearance.scaled(r.iconSize);
     if (!count.isEmpty())
-        width += appearance.scaled(r.spacing) + qCeil(QFontMetricsF(text).horizontalAdvance(count));
+        width += appearance.scaled(r.spacing) + chipSize(count).width();
     return qMax(qCeil(width), mate_->sizeHint().height());
 }
 
 int AttentionBell::widestWidth() const { return widthFor(countText(100)); }
 
 QSize AttentionBell::sizeHint() const { return {widthFor(text()), mate_->sizeHint().height()}; }
+
+// The kit's button draws its text in the icon's colour, so the chip is painted here.
+void AttentionBell::paintEvent(QPaintEvent*) {
+    const auto r = recipe();
+    const auto& appearance = faifo::Appearance::instance();
+    QPainter painter(this);
+    painter.setRenderHint(QPainter::Antialiasing);
+    painter.setOpacity(r.opacity);
+    const qreal radius = appearance.scaled(r.radius);
+    painter.setPen(r.border.alpha() ? QPen(r.border, 1) : Qt::NoPen);
+    painter.setBrush(r.background);
+    painter.drawRoundedRect(QRectF(rect()).adjusted(0.5, 0.5, -0.5, -0.5), radius, radius);
+    if (r.focusRing.alpha()) {
+        painter.setPen(QPen(r.focusRing, 2));
+        painter.setBrush(Qt::NoBrush);
+        painter.drawRoundedRect(QRectF(rect()).adjusted(1, 1, -1, -1), radius, radius);
+    }
+
+    const int side = qRound(appearance.scaled(r.iconSize));
+    const QSizeF chip = text().isEmpty() ? QSizeF() : chipSize(text());
+    const qreal gap = text().isEmpty() ? 0 : appearance.scaled(r.spacing);
+    qreal x = (width() - side - gap - (text().isEmpty() ? 0 : chip.width())) / 2.0;
+    painter.drawPixmap(QRect(qRound(x), qRound((height() - side) / 2.0), side, side),
+                       faifo::Icons::pixmap(u"bell", side, devicePixelRatioF(), r.text));
+    if (text().isEmpty())
+        return;
+    x += side + gap;
+    const QRectF box(x, qRound((height() - chip.height()) / 2.0), chip.width(), chip.height());
+    painter.setPen(Qt::NoPen);
+    painter.setBrush(faifo::Tokens::color(u"accent", appearance.theme()));
+    painter.drawRoundedRect(box, box.height() / 2, box.height() / 2);
+    painter.setFont(countFont());
+    painter.setPen(faifo::Tokens::color(u"on-accent", appearance.theme()));
+    painter.drawText(box, Qt::AlignCenter, text());
+}
 
 // A button answers Space by itself; Enter only inside a dialog.
 void AttentionBell::keyPressEvent(QKeyEvent* event) {

@@ -63,7 +63,7 @@ class ActivityBar final : public QWidget {
     [[nodiscard]] qreal widthFactor() const noexcept { return narrow_ ? kNarrowFactor : 1.0; }
     void setRepositories(const QVector<SidebarRepository>& repositories);
     // Everything that waits for the user, on every machine; the bell shows no number at zero.
-    void setAttention(int total, const QHash<QString, attention::Counts>& byRepository);
+    void setAttention(int total);
     // The Attention page is open: the bell is lit in place of the switch.
     void setAttentionShown(bool shown);
     [[nodiscard]] SidebarRepositoryList* repositoryList() const { return repositoryList_; }

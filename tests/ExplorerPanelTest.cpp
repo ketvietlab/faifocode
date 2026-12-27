@@ -389,7 +389,7 @@ void ExplorerPanelTest::countsWaitingBesideTheBell() {
                                                {99, "99"},     {100, "99+"}, {1234, "99+"},
                                                {0, QString()}};
     for (const auto& [total, shown] : counts) {
-        bar.setAttention(total, {});
+        bar.setAttention(total);
         QCOMPARE(bell->text(), shown);
         const QString said = total == 0   ? QStringLiteral("Nothing waits for you")
                              : total == 1 ? QStringLiteral("1 waiting for you")
@@ -399,6 +399,31 @@ void ExplorerPanelTest::countsWaitingBesideTheBell() {
         QCOMPARE(bell->accessibleName(), QStringLiteral("Attention"));
         QCOMPARE(bell->size(), bell->sizeHint());
         QVERIFY(bell->width() <= bell->widestWidth());
+    }
+
+    // The number stands in a chip filled with the accent, lit bell or not; zero has none.
+    const auto reset =
+        qScopeGuard([] { faifo::Appearance::instance().setMode(faifo::Appearance::Mode::System); });
+    for (const auto mode : {faifo::Appearance::Mode::Light, faifo::Appearance::Mode::Dark}) {
+        faifo::Appearance::instance().setMode(mode);
+        const QColor accent =
+            faifo::Tokens::color(u"accent", faifo::Appearance::instance().theme());
+        const auto filled = [bell, accent] {
+            const QImage image = bell->grab().toImage();
+            int pixels = 0;
+            for (int y = 0; y < image.height(); ++y)
+                for (int x = 0; x < image.width(); ++x)
+                    pixels += image.pixelColor(x, y) == accent ? 1 : 0;
+            return pixels;
+        };
+        for (const bool lit : {false, true}) {
+            bar.setAttentionShown(lit);
+            bar.setAttention(0);
+            QCOMPARE(filled(), 0);
+            bar.setAttention(87);
+            QVERIFY(filled() > 100);
+        }
+        bar.setAttentionShown(false);
     }
 }
 
@@ -458,10 +483,10 @@ void ExplorerPanelTest::bellFitsTheNarrowestSidebar() {
             bar->applyZoom(zoom);
             for (const bool shown : {true, false}) {
                 bar->titleBand()->setWindowButtonsShown(shown);
-                bar->setAttention(0, {});
+                bar->setAttention(0);
                 QCoreApplication::processEvents();
                 const int width = bar->width();
-                bar->setAttention(100, {});
+                bar->setAttention(100);
                 QCoreApplication::processEvents();
                 QCOMPARE(bar->width(), width);
                 QCOMPARE(bell->size(), bell->sizeHint());

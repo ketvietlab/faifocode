@@ -89,8 +89,6 @@ add_library(faifocode_desktop_support STATIC
     src/app/WaitingBadge.cpp
     src/app/WaitingBadge.h
     src/app/MainWindowAttention.cpp
-    src/attention/AttentionBadge.cpp
-    src/attention/AttentionBadge.h
     src/attention/AttentionBoard.cpp
     src/attention/AttentionBoard.h
     src/attention/AttentionCounts.h

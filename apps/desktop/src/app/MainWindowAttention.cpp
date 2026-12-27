@@ -35,11 +35,9 @@ void MainWindow::setupAttention() {
     auto& board = Board::instance();
     connect(&board, &Board::changed, this, &MainWindow::presentAttention);
     connect(activityBar_, &ActivityBar::attentionRequested, this,
-            [this] { showAttention({}, {}, std::nullopt); });
+            [this] { showAttention({}, {}); });
     connect(activityBar_->repositoryList(), &SidebarRepositoryList::attentionRequested, this,
-            [this](const QString& repository, const std::optional<attention::Group> group) {
-                showAttention(sidebarMachineId(), repository, group);
-            });
+            [this](const QString& repository) { showAttention(sidebarMachineId(), repository); });
     presentAttention();
 }
 
@@ -64,7 +62,7 @@ QString MainWindow::sidebarMachineId() const {
 
 void MainWindow::presentAttention() {
     auto& board = Board::instance();
-    activityBar_->setAttention(board.total().total(), board.repositoryCounts(sidebarMachineId()));
+    activityBar_->setAttention(board.total().total());
 }
 
 // The rows of the window's own daemon: This Mac, or the Linux machine the window belongs to.
@@ -118,8 +116,7 @@ void MainWindow::publishPickedMachine(const QVector<SidebarRepository>& reposito
                   [this](const Board::Destination& destination) { openAttention(destination); });
 }
 
-void MainWindow::showAttention(const QString& machineId, const QString& repository,
-                               const std::optional<attention::Group> group) {
+void MainWindow::showAttention(const QString& machineId, const QString& repository) {
     if (attentionPage_ == nullptr) {
         hideUtilityWorkspaces();
         setRemoteWorkspaceVisible(false);
@@ -150,7 +147,7 @@ void MainWindow::showAttention(const QString& machineId, const QString& reposito
         workspaceSplit_->setSizes(sizes);
         activityBar_->setAttentionShown(true);
     }
-    attentionPage_->setFilter({.machineId = machineId, .repository = repository, .group = group});
+    attentionPage_->setFilter({.machineId = machineId, .repository = repository});
     attentionPage_->setFocus();
 }
 
