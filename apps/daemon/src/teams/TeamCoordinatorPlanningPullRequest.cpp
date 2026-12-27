@@ -242,14 +242,17 @@ void TeamCoordinator::planMerged(const qint64 teamId) {
     // the plan.
     emit leaderIntegrationChanged(leader->sessionId);
     if (team->leaderStarted && planning::sddVersion(team->planSdd) == 2) {
-        wake(*team, {.teamId = teamId,
-                     .teamName = team->name,
-                     .toSession = leader->sessionId,
-                     .kind = QStringLiteral("team"),
-                     .body = QStringLiteral("Spec Kit Planning merged. The verified snapshot "
-                                            "for %1 is recorded at %2.")
-                                 .arg(team->planSdd.value("feature_id").toString(),
-                                      team->planMergeCommit)});
+        wake(*team,
+             {.teamId = teamId,
+              .teamName = team->name,
+              .toSession = leader->sessionId,
+              .kind = QStringLiteral("team"),
+              .body =
+                  QStringLiteral("Spec Kit Planning merged. The verified snapshot "
+                                 "for %1 is recorded at %2. Use team_planning_sdd_handoff "
+                                 "with planning_sdd_version=2 when empowered to write "
+                                 "requirements; otherwise wait for owner confirmation.")
+                      .arg(team->planSdd.value("feature_id").toString(), team->planMergeCommit)});
     } else if (team->leaderStarted && !team->planSdd.isEmpty()) {
         wake(*team, {.teamId = teamId,
                      .teamName = team->name,

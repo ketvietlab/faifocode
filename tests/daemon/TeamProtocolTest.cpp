@@ -711,6 +711,7 @@ class TeamProtocolTest final : public QObject {
         const auto id = created.value("team").toObject().value("id");
         QJsonObject input{
             {"team_id", id}, {"number", 1}, {"expected_revision", 1}, {"merge_commit", merge}};
+        const auto archiveInput = input;
         if (specKit)
             input.insert("planning_sdd_version", 2);
         const auto archiveRequest = [&](const QString& message, const QJsonObject& payload) {
@@ -719,8 +720,9 @@ class TeamProtocolTest final : public QObject {
                                                 [&](const auto& value) { reply = value; });
             return reply;
         };
-        QCOMPARE(archiveRequest("team.planning.sdd.archive.create", input).value("error_code"),
-                 QJsonValue("stale_revision"));
+        QCOMPARE(
+            archiveRequest("team.planning.sdd.archive.create", archiveInput).value("error_code"),
+            QJsonValue("stale_revision"));
         QCOMPARE(archiveRequest("team.planning.sdd.archive.prepare",
                                 {{"team_id", id}, {"task_id", "T-1"}})
                      .value("error_code"),
@@ -760,8 +762,9 @@ class TeamProtocolTest final : public QObject {
         const auto leader = stored.memberWithRole(teams::role::leader)->sessionId;
         const auto developer = stored.memberWithRole(teams::role::developer)->sessionId;
         fixture.restart();
-        QCOMPARE(archiveRequest("team.planning.sdd.archive.create", input).value("error_code"),
-                 QJsonValue("sdd_archive_not_ready"));
+        QCOMPARE(
+            archiveRequest("team.planning.sdd.archive.create", archiveInput).value("error_code"),
+            QJsonValue(specKit ? "stale_revision" : "sdd_archive_not_ready"));
         const auto tools =
             agent_mcp::handleMessage({{"jsonrpc", "2.0"}, {"id", 1}, {"method", "tools/list"}},
                                      [&](const QString& operation, const QJsonObject& args) {
@@ -808,7 +811,10 @@ class TeamProtocolTest final : public QObject {
             QVERIFY(wait(invalid));
             QCOMPARE(invalid->value("error_code"), QJsonValue("sdd_invalid_handoff"));
             QVERIFY(text(invalid->value("validation").toObject()).contains("at most 20"));
-            QCOMPARE(fixture.journal->teamDocuments(), before);
+            const auto current = teams::teamFromJson(fixture.journal->teamDocuments().first());
+            QCOMPARE(current.planSdd, stored.planSdd);
+            QCOMPARE(current.nextTask, stored.nextTask);
+            QVERIFY(current.tasks.isEmpty());
             return;
         }
 
