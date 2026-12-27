@@ -363,25 +363,30 @@ class SidebarMembersTest final : public QObject {
         QVERIFY(tasks->isVisible());
 
         // A narrow sidebar drops the word; the number stays whole, beside the name and mark.
+        // A new name rebuilds the group, so the widgets are looked up again.
+        const auto lineFits = [&list] {
+            auto* count = list.findChild<QWidget*>("productTeamTasks");
+            auto* mark = teamMark(&list);
+            return mark->isVisible() && !count->geometry().intersects(branch(&list)->geometry()) &&
+                   !count->geometry().intersects(mark->geometry()) &&
+                   mark->geometry().right() < count->parentWidget()->width();
+        };
+        const auto count = [&list] {
+            return static_cast<SidebarTaskCount*>(list.findChild<QWidget*>("productTeamTasks"));
+        };
         list.setRepositories({counted(128, 254, "A team with a very long name indeed")});
         list.resize(180, 800);
         QCoreApplication::processEvents();
-        QCOMPARE(tasks->text(), QStringLiteral("128/254"));
-        QCOMPARE(tasks->accessibleName(), QStringLiteral("128 of 254 tasks done"));
-        QWidget* mark = teamMark(&list);
-        QVERIFY(mark->isVisible());
-        QVERIFY(!tasks->geometry().intersects(branch(&list)->geometry()));
-        QVERIFY(!tasks->geometry().intersects(mark->geometry()));
-        QVERIFY(mark->geometry().right() < folder->width());
+        QCOMPARE(count()->text(), QStringLiteral("128/254"));
+        QCOMPARE(count()->accessibleName(), QStringLiteral("128 of 254 tasks done"));
+        QVERIFY(lineFits());
 
         // From the word's width up it comes back, the line still in one piece.
         list.resize(200, 800);
         list.setRepositories({counted(5, 8, "A team with a very long name indeed")});
         QCoreApplication::processEvents();
-        QCOMPARE(tasks->text(), QStringLiteral("5/8 done"));
-        QVERIFY(!tasks->geometry().intersects(branch(&list)->geometry()));
-        QVERIFY(!tasks->geometry().intersects(mark->geometry()));
-        QVERIFY(mark->geometry().right() < folder->width());
+        QCOMPARE(count()->text(), QStringLiteral("5/8 done"));
+        QVERIFY(lineFits());
     }
 };
 
