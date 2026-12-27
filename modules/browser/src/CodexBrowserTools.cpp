@@ -130,7 +130,7 @@ bool writeObject(const QString& path, const std::function<std::optional<QJsonObj
     // the settings, a virus scanner. Such handles close within milliseconds, so a refused
     // replacement is tried again, each time from the file as it is by then so that what another
     // process saved meanwhile stays. Any other failure would only repeat.
-    for (int delay = 5;; delay *= 2) {
+    for (int delay = 5, attempt = 1;; delay *= 2, ++attempt) {
         const std::optional<QJsonObject> object = next();
         if (!object)
             return false;
@@ -148,7 +148,9 @@ bool writeObject(const QString& path, const std::function<std::optional<QJsonObj
         const bool refused = false;
 #endif
         if (!refused || delay > 320) {
-            qWarning("Browser tool settings were not saved: %s", qPrintable(file.errorString()));
+            // The count tells a replacement refused to the end from a failure not retried.
+            qWarning("Browser tool settings were not saved after %d attempts: %s", attempt,
+                     qPrintable(file.errorString()));
             return false;
         }
         QThread::msleep(delay);

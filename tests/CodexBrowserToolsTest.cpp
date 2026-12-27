@@ -316,7 +316,12 @@ void CodexBrowserToolsTest::retriesOnlyARefusedReplacement() {
     QCOMPARE(attempts, 1);
 
     attempts = 0;
-    QTest::ignoreMessage(QtWarningMsg, notSaved);
+#if defined(Q_OS_WIN)
+    const QRegularExpression afterRetries(QStringLiteral("not saved after 8 attempts"));
+#else
+    const QRegularExpression afterRetries(QStringLiteral("not saved after 1 attempts"));
+#endif
+    QTest::ignoreMessage(QtWarningMsg, afterRetries);
     QVERIFY(!saveSettings(Settings{}, path, failWith(QFileDevice::RenameError)));
 #if defined(Q_OS_WIN)
     QCOMPARE(attempts, 8);
