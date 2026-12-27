@@ -37,6 +37,7 @@ class TeamSpecKitTest : public QObject {
     void rejectsInvalidInputs_data();
     void rejectsInvalidInputs();
     void rejectsMissingAndUnsafeEntries();
+    void rejectsFeatureRootEntries();
     void ignoresFencedExamples();
 
   private:
@@ -131,6 +132,12 @@ void TeamSpecKitTest::rejectsInvalidInputs_data() {
     test("missing-story-heading", "spec.md", "User Story 1 -", "User Story -",
          "numbered User Story");
     test("wrong-story", "spec.md", "FR-001 [US1]", "FR-001 [US2]", "own story");
+    test("requirement-under-edge-cases", "spec.md", "### Edge Cases\n",
+         "### Edge Cases\n- FR-099 [US1] Misplaced requirement. Covers AS-001.\n",
+         "required spec section");
+    test("outcome-before-first-story", "spec.md", "## User Scenarios & Testing\n",
+         "## User Scenarios & Testing\n- SC-099 Misplaced outcome. FR-001.\n",
+         "required spec section");
     test("missing-story", "tasks.md", "T001 [US1]", "T001 [US9]", "existing user story");
     test("duplicate-scenario", "spec.md", "- AS-003", "- AS-002", "unique ID");
     test("duplicate-task", "tasks.md", "T002 [US1]", "T001 [US1]", "unique T ID");
@@ -145,6 +152,7 @@ void TeamSpecKitTest::rejectsInvalidInputs_data() {
          "distinct existing prerequisite");
     test("unknown-dependency", "tasks.md", "depends_on=-", "depends_on=Z", "existing prerequisite");
     test("unknown-lane", "tasks.md", "lane=\"Developer 1\"", "lane=\"developer 1\"", "exact name");
+    test("empty-group-title", "tasks.md", "## A. Reader and Analyze", "##   ", "deliverable title");
     test("displaced-marker", "tasks.md", "\n<!-- team id=A", "\n\n<!-- team id=A",
          "immediately below");
     test("unchecked-quality", "checklists/requirements.md", "- [x] Every", "- [ ] Every",
@@ -225,6 +233,24 @@ void TeamSpecKitTest::rejectsMissingAndUnsafeEntries() {
     result = kit::readFeature(entries, feature, lanes);
     QVERIFY2(result.valid(), qPrintable(issues(result)));
     QCOMPARE(result.agents.presence, Presence::Missing);
+}
+
+void TeamSpecKitTest::rejectsFeatureRootEntries() {
+    const auto root = QStringLiteral("specs/") + feature;
+    for (const auto kind : {EntryKind::Link, EntryKind::Regular}) {
+        auto entries = fixture_;
+        entries.append({root, {}, kind});
+        const auto result = kit::readFeature(entries, feature, lanes);
+        QVERIFY(!result.valid());
+        QVERIFY(result.groups.isEmpty());
+        QVERIFY2(std::any_of(result.issues.cbegin(), result.issues.cend(),
+                             [&](const auto& issue) {
+                                 return issue.source.path == root &&
+                                        issue.remedy.contains(
+                                            QStringLiteral("tree ancestors without links"));
+                             }),
+                 qPrintable(issues(result)));
+    }
 }
 
 void TeamSpecKitTest::ignoresFencedExamples() {

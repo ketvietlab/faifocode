@@ -131,6 +131,15 @@ void parseSpec(const Lines& lines, Feature& result) {
         }
         if (!bullet(text))
             continue;
+        static const QRegularExpression declaration(QStringLiteral(R"(^- (AS|FR|SC)-[0-9])"));
+        const auto type = declaration.match(text).captured(1);
+        if ((type == "AS" && section != "User Scenarios & Testing") ||
+            (type == "FR" && section != "Requirements") ||
+            (type == "SC" && section != "Success Criteria")) {
+            issue(result, line.source,
+                  QStringLiteral("Move the declaration into its required spec section."));
+            continue;
+        }
         if (section == "User Scenarios & Testing") {
             if (story.isEmpty() && !text.startsWith(QStringLiteral("- AS-")))
                 continue;
@@ -145,9 +154,6 @@ void parseSpec(const Lines& lines, Feature& result) {
             addRequirement({text, line.source}, result);
         } else if (section == "Success Criteria") {
             addOutcome({text, line.source}, result);
-        } else if (text.contains(QRegularExpression(QStringLiteral(R"(^- (?:AS|FR|SC)-[0-9])")))) {
-            issue(result, line.source,
-                  QStringLiteral("Move the declaration into its required spec section."));
         }
     }
     finishStory();

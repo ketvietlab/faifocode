@@ -29,7 +29,9 @@ void finishGroup(const Group& group, Feature& result) {
         drafts.append({.title = QStringLiteral("Verify"),
                        .kind = QStringLiteral("verify"),
                        .criteria = {verification}});
-    if (group.title.toUtf8().size() > 300)
+    if (group.title.isEmpty())
+        issue(result, group.source, QStringLiteral("Supply a deliverable title."), group.id);
+    else if (group.title.toUtf8().size() > 300)
         issue(result, group.source, QStringLiteral("Limit the deliverable title to 300 bytes."),
               group.id);
     if (const auto error = steps::check(drafts, 0, 0))

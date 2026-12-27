@@ -142,7 +142,8 @@ class Snapshot {
 
   private:
     bool isAncestor(const QString& key) const {
-        return prefix_.startsWith(key + u'/') || constitution.startsWith(key + u'/');
+        return key == prefix_ || prefix_.startsWith(key + u'/') ||
+               constitution.startsWith(key + u'/');
     }
 
     bool inScope(const QString& key) const {
