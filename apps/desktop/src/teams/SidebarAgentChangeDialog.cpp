@@ -234,8 +234,11 @@ void SidebarAgentChangeForm::describe() {
         if (when == AgentChangeWhen::NeedsFullAccess || when == AgentChangeWhen::CannotReview)
             held = when;
     }
-    blocked_->setVisible(held != AgentChangeWhen::Unchanged);
-    if (held != AgentChangeWhen::Unchanged) {
+    blocked_->setVisible(held != AgentChangeWhen::Unchanged || !lostProvider_.isEmpty());
+    if (!lostProvider_.isEmpty()) {
+        blocked_->setTitle(tr("%1 is no longer ready").arg(lostProvider_));
+        blocked_->setMessage(tr("Nothing was changed. Check the agent, then press Change agent."));
+    } else if (held != AgentChangeWhen::Unchanged) {
         blocked_->setTitle(tr("A reviewer stays on its agent"));
         blocked_->setMessage(heldReason(held, provider));
     }
@@ -267,6 +270,15 @@ void SidebarAgentChangeForm::describe() {
 void SidebarAgentChangeForm::submit() {
     if (!canSubmit())
         return;
+    // A provider may have signed out since the list was last read.
+    lostProvider_.clear();
+    if (const QString chosenProvider = chooser_->agent().provider;
+        services_.unusable && services_.unusable().contains(chosenProvider)) {
+        lostProvider_ = provider_display::name(chosenProvider);
+        const QVariantList listed = models_;
+        setModels(listed);
+        return;
+    }
     sent_ = chooser_->agent();
     const AgentChangePlan current = plan();
     const QString provider = provider_display::name(sent_.provider);
@@ -348,8 +360,11 @@ void SidebarAgentChangeForm::submit() {
                                                                       : faifo::BadgeTone::Danger),
                           .moved = moved});
             }
-            if (error.isEmpty() && movesDefault)
+            if (movesDefault && error.isEmpty())
                 alive->movedDefaults_.append(name);
+            else if (movesDefault)
+                alive->failedDefaults_.append(tr("The default agent of %1 was not changed: %2")
+                                                  .arg(name, refusal.isEmpty() ? error : refusal));
             alive->answered();
         };
         const QString key = TeamCommands::key(request.teamId, QStringLiteral("provider"));
@@ -381,8 +396,10 @@ void SidebarAgentChangeForm::showResults() {
                            "%1 conversations were not switched; their lines say why.", refused);
     for (const QString& team : std::as_const(movedDefaults_))
         lines << tr("The default agent of %1 is now %2.").arg(team, provider);
+    lines << failedDefaults_;
     auto* banner =
-        new faifo::Banner(refused > 0 ? faifo::BannerTone::Warning : faifo::BannerTone::Info,
+        new faifo::Banner(refused > 0 || !failedDefaults_.isEmpty() ? faifo::BannerTone::Warning
+                                                                    : faifo::BannerTone::Info,
                           moved == 0   ? tr("No conversation moves")
                           : moved == 1 ? tr("1 conversation moves to %1").arg(provider)
                                        : tr("%1 conversations move to %2").arg(moved).arg(provider),

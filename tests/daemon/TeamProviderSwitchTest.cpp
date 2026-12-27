@@ -286,6 +286,35 @@ class TeamProviderSwitchTest final : public QObject {
         QCOMPARE(stored(full, fullReviewer).executionPolicy, QStringLiteral("full"));
     }
 
+    // T-53: a member that already runs the given agent and model is left alone when the whole
+    // team is moved, so the team's default can change without restarting its context.
+    void aMemberAlreadyOnTheGivenModelIsUnchanged() {
+        Fixture fixture;
+        QVERIFY(fixture.open());
+        const QJsonObject created = create(fixture).value("team").toObject();
+        const QString teamId = created.value("id").toString();
+        const QString developer = memberWith(created, "Developer 1");
+        const QString other = memberWith(created, "Developer 2");
+        QVERIFY(command(fixture, "team.provider.set",
+                        {{"team_id", teamId},
+                         {"provider", "codex"},
+                         {"model", "gpt-5"},
+                         {"members", QJsonArray{developer}}})
+                    .value("ok")
+                    .toBool());
+        QVERIFY(turn(fixture, developer, "Take the model"));
+        QCOMPARE(stored(fixture, developer).model, QStringLiteral("gpt-5"));
+
+        const QJsonObject switched =
+            command(fixture, "team.provider.set",
+                    {{"team_id", teamId}, {"provider", "codex"}, {"model", "gpt-5"}});
+        QVERIFY2(switched.value("ok").toBool(), qPrintable(text(switched)));
+        QCOMPARE(resultFor(switched, developer).value("status").toString(),
+                 QStringLiteral("unchanged"));
+        QVERIFY(!memberOf(switched.value("team").toObject(), developer).contains("pending_switch"));
+        QCOMPARE(resultFor(switched, other).value("status").toString(), QStringLiteral("pending"));
+    }
+
     // T-3: Full access comes with the switch only when the user acknowledged it, as for
     // team.create, and never when the switch is refused. Every member but a Claude reviewer
     // takes it at its next turn, also one whose agent does not change.

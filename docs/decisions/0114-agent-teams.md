@@ -1219,7 +1219,8 @@ Codex or Cursor reviewer, and a Claude reviewer keeps its read-only reviews). No
 the request is refused or when every chosen member is skipped. Each
 chosen member then gets a result `{session_id, name, role, status}`: `pending` with
 `applies` (`next_turn`, or `after_current_turn` while a turn runs or waits for an
-approval), `unchanged` (already on that provider, no model or effort given), or `skipped`
+approval), `unchanged` (already on that provider, and every model or effort given is the one
+it has; a waiting switch is withdrawn), or `skipped`
 with `error_code` and `reason` (`session_not_found` for a member whose conversation no
 longer exists). A member whose conversation moved to another worktree moves like any other:
 the handoff starts a fresh native context in the worktree the conversation is in now, on

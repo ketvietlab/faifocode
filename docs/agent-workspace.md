@@ -1656,7 +1656,9 @@ missing and so on) is not offered. Each conversation has a line with its team or
   gives a team Full access; use Change provider… on the team for that.
 
 A refused team or conversation does not stop the others. The dialog stays and writes each
-line's result and reason. Composer drafts are not touched.
+line's result and reason, and says why a team's default agent did not change. An agent that
+stopped being ready while the dialog was open is not sent: the dialog says so and keeps the
+choice open. Composer drafts are not touched.
 
 ### Conversation repository picker
 

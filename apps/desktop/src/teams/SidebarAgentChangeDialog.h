@@ -87,6 +87,8 @@ class SidebarAgentChangeForm final : public QWidget {
     QWidget* results_;
     QHash<QString, Result> outcomes_;
     QStringList movedDefaults_;
+    QStringList failedDefaults_; // a line per team whose default could not change
+    QString lostProvider_;       // the choice that stopped being ready as it was sent
     TeamAgent sent_;
     int waiting_ = 0;
     bool showsResults_ = false;

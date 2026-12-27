@@ -357,6 +357,42 @@ class SidebarAgentChangeTest final : public QObject {
         cancel->click();
     }
 
+    // The chosen provider signs out while the dialog is open: nothing is sent or saved.
+    void aProviderThatSignedOutIsNotSent() {
+        QStringList signedOut;
+        SidebarAgentChangeForm::Services changing = services();
+        changing.unusable = [&signedOut] { return signedOut; };
+        SidebarAgentChangeForm form(std::move(changing), choose({"7"}, {selected("solo")}), models);
+        pick(form, "claude");
+        signedOut = {"claude"};
+        form.submit();
+        QVERIFY(daemon_.sent.isEmpty());
+        QVERIFY(applies_.isEmpty());
+        QVERIFY(!form.isSending());
+        QVERIFY(!form.showsResults());
+        QVERIFY(form.chooser()->agent().provider != "claude");
+        auto* blocked = form.findChild<faifo::Banner*>("agentChangeBlocked");
+        QVERIFY(blocked->title().contains("Claude is no longer ready"));
+    }
+
+    // Only the team's default moves and the engine refuses: the reason is still said.
+    void aRefusedDefaultChangeIsSaid() {
+        QJsonObject team = site();
+        team.insert("provider", "claude");
+        team.insert("execution_policy", "full");
+        SidebarAgentChangeForm form(services(),
+                                    agentChangeSelection({}, {"8"}, {team}, conversations), models);
+        pick(form, "codex");
+        form.submit();
+        QCOMPARE(daemon_.sent.size(), 1);
+        daemon_.replies.at(0)({{"ok", false}, {"error_message", "Sign in to Codex first."}},
+                              "Sign in to Codex first.");
+        QVERIFY(form.showsResults());
+        QVERIFY(form.findChild<faifo::Banner*>("agentChangeDone")
+                    ->message()
+                    .contains("default agent of Site was not changed: Sign in to Codex first."));
+    }
+
     void theDialogAndItsResultsInBothThemes_data() {
         QTest::addColumn<bool>("dark");
         QTest::newRow("light") << false;
