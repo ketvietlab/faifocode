@@ -230,6 +230,260 @@ class WorktreeRevisionCacheTest final : public QObject {
         QVERIFY(!after.local.contains(QStringLiteral("review-topic")));
     }
 
+    // An hour of heartbeats over the mix a long-lived journal holds, against the rule this
+    // replaced: compute when anything in the fingerprint moved or after two minutes.
+    void idleArchivedAndMissingWorktreesAreRarelyComputed() {
+        QTemporaryDir dir;
+        struct Tracked {
+            QString path;
+            QList<StoredSession> sessions;
+            QByteArray formerFingerprint;
+            qint64 formerAt{0};
+        };
+        QList<Tracked> worktrees;
+        const auto add = [&](const QString& name, const bool present, const bool archived) {
+            const QString path = dir.filePath(name);
+            if (present) {
+                QVERIFY(QDir().mkpath(path + QStringLiteral("/.git")));
+                write(path + QStringLiteral("/.git/HEAD"), "ref: refs/heads/main\n");
+            }
+            StoredSession stored = session(name, path, 1);
+            if (archived)
+                stored.archivedAt = QStringLiteral("2026-12-01T00:00:00.000Z");
+            worktrees.append({path, {stored}, {}, 0});
+        };
+        for (int index = 0; index < 20; ++index) {
+            add(QStringLiteral("idle-%1").arg(index), true, false);
+            add(QStringLiteral("archived-%1").arg(index), true, true);
+            add(QStringLiteral("missing-%1").arg(index), false, true);
+        }
+
+        WorktreeRevisionCache cache;
+        QHash<QString, int> computed;
+        QHash<QString, int> former;
+        const auto compute = [&computed](const QString& path) {
+            ++computed[QFileInfo(path).fileName().section(u'-', 0, 0)];
+            return QStringLiteral("same");
+        };
+        constexpr qint64 formerMaximumAgeMs = 2 * 60 * 1'000;
+        for (qint64 now = 0; now < 60 * 60 * 1'000; now += 15'000) {
+            for (Tracked& tracked : worktrees) {
+                cache.revision(tracked.path, tracked.sessions, now, compute);
+                const QByteArray current =
+                    WorktreeRevisionCache::fingerprint(tracked.path, tracked.sessions);
+                if (tracked.formerFingerprint != current ||
+                    now - tracked.formerAt >= formerMaximumAgeMs) {
+                    ++former[QFileInfo(tracked.path).fileName().section(u'-', 0, 0)];
+                    tracked.formerFingerprint = current;
+                    tracked.formerAt = now;
+                }
+            }
+        }
+        for (const char* kind : {"idle", "archived", "missing"})
+            qInfo("%s: %d computations, %d before", kind, computed.value(kind), former.value(kind));
+        QCOMPARE(computed.value("missing"), 0);
+        QVERIFY(computed.value("idle") > 0);
+        QVERIFY(computed.value("archived") > 0);
+        // Counted without the missing ones, whose computation never reached git.
+        const int now = computed.value("idle") + computed.value("archived");
+        const int before = former.value("idle") + former.value("archived");
+        QVERIFY2(now * 10 <= before * 3,
+                 qPrintable(QStringLiteral("%1 of %2").arg(now).arg(before)));
+    }
+
+    void streamingConversationIsComputedOncePerBusyInterval() {
+        QTemporaryDir dir;
+        const QString worktree = dir.path();
+        QVERIFY(QDir(worktree).mkpath(QStringLiteral(".git")));
+        write(dir.filePath(QStringLiteral(".git/HEAD")), "ref: refs/heads/main\n");
+        write(dir.filePath(QStringLiteral(".git/index")), "index");
+        WorktreeRevisionCache cache;
+        int computed = 0;
+        const auto compute = [&computed](const QString&) {
+            return QStringLiteral("revision-%1").arg(++computed);
+        };
+        QList<StoredSession> sessions{session(QStringLiteral("a"), worktree, 1)};
+        sessions[0].state = QStringLiteral("running");
+        cache.revision(worktree, sessions, 0, compute);
+        qint64 now = 0;
+        // Ten minutes in which every heartbeat finds a new event: the first is noticed at
+        // once, then one computation a minute.
+        for (int beat = 1; beat <= 40; ++beat) {
+            now += 15'000;
+            ++sessions[0].lastCursor;
+            cache.revision(worktree, sessions, now, compute);
+        }
+        QCOMPARE(computed, 11);
+        // The events since the last computation are not forgotten when the stream pauses.
+        now += WorktreeRevisionCache::busyIntervalMs;
+        cache.revision(worktree, sessions, now, compute);
+        QCOMPARE(computed, 12);
+        // The turn ends inside the interval: its result is published at once.
+        ++sessions[0].lastCursor;
+        cache.revision(worktree, sessions, now + 15'000, compute);
+        QCOMPARE(computed, 12);
+        sessions[0].state = QStringLiteral("ready");
+        cache.revision(worktree, sessions, now + 30'000, compute);
+        QCOMPARE(computed, 13);
+    }
+
+    // The limits written in WorktreeRevisionCache.h, with a heartbeat every 15 seconds.
+    void changesAreNoticedWithinTheirLimits() {
+        QTemporaryDir dir;
+        const QString worktree = dir.path();
+        QVERIFY(QDir(worktree).mkpath(QStringLiteral(".git/refs/heads")));
+        write(dir.filePath(QStringLiteral(".git/HEAD")), "ref: refs/heads/main\n");
+        write(dir.filePath(QStringLiteral(".git/refs/heads/main")), "one\n");
+        write(dir.filePath(QStringLiteral(".git/index")), "index");
+        WorktreeRevisionCache cache;
+        QString content = QStringLiteral("content-0");
+        const auto compute = [&content](const QString&) { return content; };
+        QList<StoredSession> sessions{session(QStringLiteral("a"), worktree, 1)};
+        qint64 now = 0;
+        int version = 0;
+        const auto beat = [&] {
+            now += 15'000;
+            return cache.revision(worktree, sessions, now, compute);
+        };
+        // How long after an edit no conversation made a heartbeat publishes it.
+        const auto noticedAfter = [&] {
+            content = QStringLiteral("content-%1").arg(++version);
+            const qint64 edited = now;
+            while (beat() != content && now - edited < 3 * 60 * 60 * 1'000) {
+            }
+            return now - edited;
+        };
+        const auto idleFor = [&](const qint64 duration) {
+            for (const qint64 end = now + duration; now < end;)
+                beat();
+        };
+        cache.revision(worktree, sessions, now, compute);
+
+        idleFor(60 * 60 * 1'000);
+        content = QStringLiteral("content-%1").arg(++version);
+        write(dir.filePath(QStringLiteral(".git/HEAD")), "ref: refs/heads/other\n");
+        QCOMPARE(beat(), content);
+
+        idleFor(60 * 60 * 1'000);
+        content = QStringLiteral("content-%1").arg(++version);
+        write(dir.filePath(QStringLiteral(".git/index")), "index-one");
+        QCOMPARE(beat(), content);
+        // Written again at once: published when the busy interval is over.
+        content = QStringLiteral("content-%1").arg(++version);
+        write(dir.filePath(QStringLiteral(".git/index")), "index-one-two");
+        QVERIFY(beat() != content);
+        idleFor(WorktreeRevisionCache::busyIntervalMs - 15'000);
+        QCOMPARE(cache.revision(worktree, sessions, now, compute), content);
+
+        constexpr qint64 heartbeat = 15'000;
+        idleFor(60 * 60 * 1'000);
+        qint64 delay = noticedAfter();
+        QVERIFY2(delay <= WorktreeRevisionCache::idleMaximumAgeMs + heartbeat,
+                 qPrintable(QString::number(delay)));
+        // A worktree that did change is looked at more often again.
+        delay = noticedAfter();
+        QVERIFY2(delay <= WorktreeRevisionCache::maximumAgeMs + heartbeat,
+                 qPrintable(QString::number(delay)));
+
+        // A device reading the files brings back the short limit, at once for an old revision.
+        idleFor(60 * 60 * 1'000);
+        while (cache.revision(worktree, sessions, now, compute) != content)
+            beat();
+        idleFor(WorktreeRevisionCache::maximumAgeMs);
+        cache.noteReads({worktree}, now);
+        idleFor(WorktreeRevisionCache::maximumAgeMs);
+        delay = noticedAfter();
+        QVERIFY2(delay <= WorktreeRevisionCache::maximumAgeMs + heartbeat,
+                 qPrintable(QString::number(delay)));
+
+        sessions[0].archivedAt = QStringLiteral("2026-12-01T00:00:00.000Z");
+        idleFor(3 * 60 * 60 * 1'000);
+        delay = noticedAfter();
+        QVERIFY2(delay <= WorktreeRevisionCache::archivedMaximumAgeMs + heartbeat,
+                 qPrintable(QString::number(delay)));
+        // Restored from the archive: the ordinary limit applies to the revision already held.
+        idleFor(3 * 60 * 60 * 1'000);
+        sessions[0].archivedAt.clear();
+        delay = noticedAfter();
+        QVERIFY2(delay <= WorktreeRevisionCache::idleMaximumAgeMs + heartbeat,
+                 qPrintable(QString::number(delay)));
+    }
+
+    void readOfAnOldRevisionIsFollowedByAComputation() {
+        QTemporaryDir dir;
+        QVERIFY(QDir(dir.path()).mkpath(QStringLiteral(".git")));
+        WorktreeRevisionCache cache;
+        int computed = 0;
+        const auto compute = [&computed](const QString&) {
+            ++computed;
+            return QStringLiteral("same");
+        };
+        const QList<StoredSession> sessions{session(QStringLiteral("a"), dir.path(), 1)};
+        qint64 now = 0;
+        cache.revision(dir.path(), sessions, now, compute);
+        now += WorktreeRevisionCache::maximumAgeMs;
+        cache.revision(dir.path(), sessions, now, compute);
+        QCOMPARE(computed, 2);
+        now += WorktreeRevisionCache::maximumAgeMs;
+        cache.revision(dir.path(), sessions, now, compute);
+        QCOMPARE(computed, 2);
+        cache.noteReads({dir.path()}, now);
+        cache.revision(dir.path(), sessions, now, compute);
+        QCOMPARE(computed, 3);
+    }
+
+    void failingGitIsRetriedLessAndLessOften() {
+        QTemporaryDir dir;
+        QVERIFY(QDir(dir.path()).mkpath(QStringLiteral(".git")));
+        write(dir.filePath(QStringLiteral(".git/HEAD")), "ref: refs/heads/main\n");
+        WorktreeRevisionCache cache;
+        int computed = 0;
+        QString answer;
+        const auto compute = [&](const QString&) {
+            ++computed;
+            return answer;
+        };
+        const QList<StoredSession> sessions{session(QStringLiteral("a"), dir.path(), 1)};
+        qint64 now = 0;
+        for (; now < 60 * 60 * 1'000; now += 15'000)
+            QVERIFY(cache.revision(dir.path(), sessions, now, compute).isEmpty());
+        QVERIFY2(computed <= 12, qPrintable(QString::number(computed)));
+        // git works again: published within the longest delay, or at once when HEAD moves.
+        answer = QStringLiteral("works");
+        const qint64 fixed = now;
+        while (cache.revision(dir.path(), sessions, now, compute).isEmpty()) {
+            now += 15'000;
+            QVERIFY(now - fixed <= WorktreeRevisionCache::idleMaximumAgeMs);
+        }
+        answer.clear();
+        write(dir.filePath(QStringLiteral(".git/HEAD")), "ref: refs/heads/other\n");
+        QVERIFY(cache.revision(dir.path(), sessions, now, compute).isEmpty());
+        for (int beat = 0; beat < 20; ++beat)
+            cache.revision(dir.path(), sessions, now += 15'000, compute);
+        answer = QStringLiteral("again");
+        write(dir.filePath(QStringLiteral(".git/HEAD")), "ref: refs/heads/third\n");
+        QCOMPARE(cache.revision(dir.path(), sessions, now + 15'000, compute), answer);
+    }
+
+    void removedWorktreeIsNotComputedAndIsNoticedWhenItReturns() {
+        QTemporaryDir dir;
+        const QString worktree = dir.filePath(QStringLiteral("wt"));
+        QVERIFY(QDir().mkpath(worktree + QStringLiteral("/.git")));
+        WorktreeRevisionCache cache;
+        int computed = 0;
+        const auto compute = [&computed](const QString&) {
+            return QStringLiteral("revision-%1").arg(++computed);
+        };
+        QCOMPARE(cache.revision(worktree, {}, 0, compute), QString("revision-1"));
+        QVERIFY(QDir(worktree).removeRecursively());
+        QVERIFY(cache.revision(worktree, {}, 15'000, compute).isEmpty());
+        QVERIFY(cache.revision(worktree, {}, 90 * 60 * 1'000, compute).isEmpty());
+        QCOMPARE(computed, 1);
+        QVERIFY(QDir().mkpath(worktree + QStringLiteral("/.git")));
+        QCOMPARE(cache.revision(worktree, {}, 90 * 60 * 1'000 + 15'000, compute),
+                 QString("revision-2"));
+    }
+
     void sessionOrderDoesNotMatterAndUnusedWorktreesAreForgotten() {
         QTemporaryDir dir;
         const QString worktree = dir.path();
