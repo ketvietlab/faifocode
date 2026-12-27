@@ -68,8 +68,6 @@ class Board final : public QObject {
     [[nodiscard]] QList<Machine> machines() const;
     [[nodiscard]] bool isOnline(const QString& machineId) const;
     [[nodiscard]] Counts total() const;
-    // By repository path, for one machine's sidebar.
-    [[nodiscard]] QHash<QString, Counts> repositoryCounts(const QString& machineId) const;
 
     // Opens a fact where it happened, in `preferred` when that window shows the machine. It keeps
     // waiting until its source moves on.

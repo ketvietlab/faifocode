@@ -1,6 +1,7 @@
 // T-89: in the real window, the + on a team folder in the sidebar opens Add a member. Against a
 // scripted daemon on a private socket that offers teams/1, from the editor as well. Run with
 // QT_QPA_PLATFORM=offscreen.
+#include "SidebarDestinations.h"
 #include "TitleBandTestSupport.h"
 
 #include "DaemonClient.h"
@@ -563,7 +564,9 @@ class TeamSidebarWindowTest final : public QObject {
             using faifocode::attention::Board;
             auto& board = Board::instance();
             QTRY_COMPARE_WITH_TIMEOUT(board.total().needsReply, 1, 10000);
-            QCOMPARE(board.repositoryCounts("local").value(repository).total(), 1);
+            QCOMPARE(std::ranges::count(board.entries(), repository,
+                                        &faifocode::attention::Entry::repository),
+                     1);
             auto* item = window.findChild<QAbstractButton*>("sidebarAttention");
             QVERIFY(item);
             const auto facts = [&window] {
@@ -614,6 +617,80 @@ class TeamSidebarWindowTest final : public QObject {
         });
         // The window that reported them is gone.
         QCOMPARE(faifocode::attention::Board::instance().total().total(), 0);
+    }
+
+    // Only one of the sidebar band's three buttons is lit, whichever way the Attention page is
+    // opened or left.
+    void theBellAndTheSwitchNeverBothLight() {
+        withSidebarWindow(
+            [](faifocode::MainWindow& window, ScriptedDaemon&, const QString& repository) {
+                auto& board = faifocode::attention::Board::instance();
+                QTRY_COMPARE_WITH_TIMEOUT(board.total().needsReply, 1, 10000);
+                auto* bar = window.findChild<faifocode::ActivityBar*>();
+                auto* bell = window.findChild<QAbstractButton*>("sidebarAttention");
+                auto* destinations = sidebar_destinations::destinationSwitch(window);
+                QVERIFY(bar && bell && destinations);
+                // The switch's segment, or -1, and whether the bell is lit.
+                const auto lit = [destinations, bell] {
+                    return std::pair{destinations->currentIndex(), bell->isChecked()};
+                };
+                const std::pair bellAlone{-1, true};
+                const std::pair workspaceAlone{0, false};
+                const std::pair connectionsAlone{1, false};
+                const auto page = [&window] {
+                    return window.findChild<faifocode::attention::Page*>();
+                };
+
+                bell->click();
+                QVERIFY(page() && page()->isVisible());
+                QCOMPARE(lit(), bellAlone);
+                QVERIFY(sidebar_destinations::openConnections(window));
+                QTRY_VERIFY(!page());
+                QCOMPARE(lit(), connectionsAlone);
+
+                // From Connections, through the View menu and then an entry's team page.
+                window.findChild<QAction*>("attentionAction")->trigger();
+                QCOMPARE(lit(), bellAlone);
+                QTRY_VERIFY(window.findChild<QAbstractButton*>("attentionFact"));
+                window.findChild<QAbstractButton*>("attentionFact")->click();
+                QTRY_VERIFY(!page());
+                QVERIFY(window.findChild<faifocode::TeamPage*>());
+                QCOMPARE(lit(), workspaceAlone);
+
+                // "Show in Attention" of a repository's menu.
+                emit bar->repositoryList()->attentionRequested(repository);
+                QVERIFY(page() && page()->isVisible());
+                QCOMPARE(lit(), bellAlone);
+                QVERIFY(sidebar_destinations::openAgentWorkspace(window));
+                QTRY_VERIFY(!page());
+                QCOMPARE(lit(), workspaceAlone);
+
+                bell->click();
+                QAbstractButton* row = nullptr;
+                QTRY_VERIFY(
+                    (row = window.findChild<QAbstractButton*>("productConversationButton")));
+                row->click();
+                QTRY_VERIFY(!page());
+                QCOMPARE(lit(), workspaceAlone);
+
+                // Settings opens over the page, which stays.
+                bell->click();
+                bar->findChild<QAction*>("productSettingsAction")->trigger();
+                QTest::qWait(200);
+                QVERIFY(page());
+                QCOMPARE(lit(), bellAlone);
+            },
+            true,
+            [](ScriptedDaemon& daemon, const QString& repository) {
+                // A conversation outside the team, for the sidebar row to click.
+                auto solo = daemon.sessions.first().toObject();
+                solo.insert("session_id", "s-solo");
+                solo.insert("title", "Refund endpoint");
+                solo.insert("number", "1235");
+                solo.insert("conversation_path", repository);
+                solo.insert("worktree_path", repository);
+                daemon.sessions = {solo};
+            });
     }
 
     // The team page has no row of its own: in the one-band layout it starts below the band,
@@ -1330,14 +1407,17 @@ class TeamSidebarWindowTest final : public QObject {
             [](faifocode::MainWindow& window, ScriptedDaemon& daemon, const QString& repository) {
                 auto* list = window.findChild<faifocode::SidebarRepositoryList*>();
                 QVERIFY(list);
-                const auto remove = [&] {
+                // Waiting and clicking are separate: QTRY_VERIFY evaluates its expression again
+                // after it is true, and each click asks for another preview.
+                const auto remove = [&](const bool click = true) {
                     const std::unique_ptr<QMenu> menu(
                         list->createRepositoryMenu(repository, &window));
                     auto* action =
                         menu ? menu->findChild<QAction*>("productRepositoryRemoveAction") : nullptr;
                     if (action == nullptr || !action->isEnabled())
                         return false;
-                    action->trigger();
+                    if (click)
+                        action->trigger();
                     return true;
                 };
                 const auto teamGroup = [&window] {
@@ -1347,8 +1427,17 @@ class TeamSidebarWindowTest final : public QObject {
                     return QString{};
                 };
                 QTRY_COMPARE_WITH_TIMEOUT(teamGroup(), QString("/srv/earlier"), 10000);
-                QTRY_VERIFY(remove());
-                QTRY_COMPARE(daemon.commands.count("workspace.repository.preview"), 1);
+                QTRY_VERIFY(remove(false));
+                // Clicked twice before the first click has taken effect: one preview is asked.
+                daemon.holds = {"workspace.repository.preview"};
+                QVERIFY(remove());
+                QVERIFY(remove());
+                QTRY_COMPARE(daemon.heldCount(), 1);
+                QTest::qWait(500);
+                QCOMPARE(daemon.commands.count("workspace.repository.preview"), 1);
+                QVERIFY(!remove(false));
+                daemon.holds.clear();
+                daemon.answerHeld();
                 QTRY_VERIFY(window.statusBar()->currentMessage().contains(
                     "does not say which teams that would delete. Update FaifoEngine on this "
                     "machine"));

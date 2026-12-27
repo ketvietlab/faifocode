@@ -40,9 +40,11 @@ absolute path of a checkout's root on the machine and sends `workspace.register`
 to its daemon, which checks it; the window then lists and opens it, and lists
 again whenever it becomes active, since a registration sends no notice. Skills
 come only from the machine, never from This Mac's skill folders. The title, the
-picker, the provider setup guides and the empty state name the machine. The
-header shows the Git | Editor | Chat switch; Git and Editor refuse there and the
-switch stays on Chat. Files list and change the machine's checkout through its
+picker, the provider setup guides and the empty state name the machine. A window
+opened before a saved machine first named itself keeps showing that machine in
+its picker. The header's Git | Editor | Chat switch works there: Git View needs
+`git/1` and Editor View the daemon's file operations, and an older daemon asks to
+update FaifoEngine. Files list and change the machine's checkout through its
 daemon's `fs.*` operations and open files in editor tabs that save back there
 (ADR 0144 phase 3; up to 16 MiB). Images open there and in the transcript, and file and
 diff links open the machine's files, never this computer's. Search, Replace All and Quick

@@ -488,6 +488,17 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
   offers it. Closing its tab ends it. Shell
   integration is loaded there for bash, zsh and fish. "Type in Terminal" in
   Settings stays off, because its commands set up This Mac.
+  The Mac app's machine window has been accepted against a real Linux host over
+  SSH with a fake provider and temporary repositories: files and editing, auto
+  refresh, Git diff, stage and commit, Discard, images and links, Search and
+  Quick Open, new worktree conversations, Teams, Schedules, Pull requests,
+  attachments, a command sent from Terminal to a conversation, and recovery from a
+  dropped tunnel, a paused or restarted daemon. Not covered: the Mac sleeping, real
+  provider turns and control of the Linux machine from an iPhone. A shell started
+  with fish 4 reports its directory without a host name, so an attached command
+  says where it ran; a fish started inside the shell loads no integration and may
+  still say "Directory: not reported". A Linux machine needs a daemon with the
+  updated script.
 
 - The unreviewed Pro overlays layer uses kit Quick search and conversation menus.
   Compact conversation window preserves the mounted session/draft and restores
@@ -536,7 +547,7 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
   `workspace` and `workspace/storage-warning` at zoom 1 and 1.25 (#158).
 - Attention ([2026-12-22](decisions/2026-12-22-desktop-attention.md)): one page of the
   conversations that wait for the user, in Needs reply, Needs review and Unread results, from the
-  sidebar's Attention row, a repository's badge or View > Attention. It filters by group,
+  sidebar's Attention bell, a repository's menu or View > Attention. It filters by group,
   repository and machine, keeps the last verified entries of an offline machine and opens the
   question, decision, pull request, job log or result where it is handled. It covers This Mac,
   machines with a window and the machine picked in a sidebar; pull requests and teams are This
@@ -1203,8 +1214,8 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
 
 - Linux machine follow-ups to #419: the hosted service entitlement issued by
   the private auth service (Desktop fails closed until a session names it, D-4), and
-  installing or updating the daemon on a remote host over SSH (today Connections
-  shows such a host as "Daemon not installed"; see `linux-headless-daemon.md`).
+  configuring the pinned release public key that enables installing or updating the
+  daemon over SSH in production builds (ADR 0124; see `linux-headless-daemon.md`).
 - Deployment and production operation of the versioned cloud Control API.
 - Entitlements and organization-aware session policy beyond personal workspaces.
 - KétRouter client integration and cloud services.

@@ -805,13 +805,19 @@ Windows keeps for itself. The toggle's tooltip names the keys it is bound to, in
 and under the system's title bar; the macOS band's names none.
 
 The sidebar's band ends with an icon-only Agent Workspace | Connections switch
-(`sidebarDestinationSwitch`, a kit SegmentedControl), as in the mock; it selects neither while
-files, changes or Settings show. Its one destination row, Attention, opens the page of what waits
-for the user ([2026-12-22](decisions/2026-12-22-desktop-attention.md)); files and changes
-open from View > Explorer, Focus Explorer and Git > Source Control. The persisted width
+(`sidebarDestinationSwitch`, a kit SegmentedControl) and the Attention bell beside it
+(`sidebarAttention`). The switch selects neither while files, changes, Settings or the Attention
+page show, so at most one of the three is lit. The bell opens the page of what waits for the user
+([2026-12-22](decisions/2026-12-22-desktop-attention.md)) and counts it beside its icon, in a chip
+filled with the accent: no number at zero, "99+" from 100; its tooltip and accessible description
+keep the real number.
+Files and changes open from View > Explorer, Focus Explorer and Git > Source Control. The persisted width
 (`sidebar/width`, 180 by default) shows 15% narrower (153) while the window is under
-1600 points wide, and never so narrow that the switch runs under the toggle, the FaifoCode
-logo is squeezed, or the machine picker cuts a listed machine's state (`ActivityBar`).
+1600 points wide, and never so narrow that the switch and the bell at its widest run under the
+toggle, the FaifoCode logo is squeezed, or the machine picker cuts a listed machine's state
+(`ActivityBar`). A saved width narrower than that shows at what is needed, and a drag starts from
+the shown width and stops there. With the bell the band needs more than the default, above all
+beside the macOS window buttons.
 
 Each conversation opens as Chat, Editor or Git, as in the mock's `WorkspaceScreen`
 (`MainWindowConversationViews.cpp`). A Git | Editor | Chat switch (the kit's

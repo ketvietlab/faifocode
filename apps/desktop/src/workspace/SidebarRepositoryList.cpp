@@ -6,7 +6,6 @@
 #include "FaifoSidebarTree.h"
 #include "FaifoStyle.h"
 #include "SidebarRepository.h"
-#include "attention/AttentionBadge.h"
 #include "ui/ChromeGeometry.h"
 #include "ui/InterfaceZoom.h"
 #include "workspace/SidebarChrome.h"
@@ -186,20 +185,6 @@ void SidebarRepositoryList::updateRows(const QVector<SidebarRepository>& reposit
         update(repository.conversations);
     }
     updateTeamFolders(repositories);
-    presentAttention();
-}
-
-void SidebarRepositoryList::setAttention(const QHash<QString, attention::Counts>& counts) {
-    if (attention_ == counts)
-        return;
-    attention_ = counts;
-    presentAttention();
-}
-
-void SidebarRepositoryList::presentAttention() {
-    for (QWidget* group : std::as_const(groups_))
-        if (auto* badge = group->findChild<attention::RepositoryBadge*>(Qt::FindDirectChildrenOnly))
-            badge->setCounts(attention_.value(group->property("repositoryPath").toString()));
 }
 
 void SidebarRepositoryList::markConversationSeen(const QString& conversationId) {
@@ -368,7 +353,7 @@ QMenu* SidebarRepositoryList::createRepositoryMenu(const QString& path, QWidget*
             menu->addAction(faifo::Icons::icon(u"view-list"), tr("Show in Attention"));
         waiting->setObjectName(QStringLiteral("productRepositoryAttentionAction"));
         connect(waiting, &QAction::triggered, this,
-                [this, path] { emit attentionRequested(path, std::nullopt); });
+                [this, path] { emit attentionRequested(path); });
     }
     if (repositoryRemovalAvailable_) {
         menu->addSeparator();

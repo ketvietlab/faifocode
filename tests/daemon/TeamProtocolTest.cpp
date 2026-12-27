@@ -554,6 +554,8 @@ class TeamProtocolTest final : public QObject {
             return QString::fromLatin1(p.readAllStandardOutput().trimmed());
         };
         git({"init", "-b", "integration"});
+        // The archive compares checkout bytes with the blobs; Git for Windows converts by default.
+        git({"config", "core.autocrlf", "false"});
         git({"commit", "--allow-empty", "-m", "Base"});
         const auto base = git({"rev-parse", "HEAD"});
         const auto origin = QStringLiteral("https://github.com/example/sdd-fixture.git");
@@ -780,6 +782,12 @@ class TeamProtocolTest final : public QObject {
             qunsetenv("SDD_FIXTURE_GIT");
             qunsetenv("SDD_FIXTURE_PR");
         });
+        const auto realGit = QStandardPaths::findExecutable("git");
+        QVERIFY(!realGit.isEmpty());
+#ifdef Q_OS_WIN
+        for (const auto* name : {"/git.exe", "/gh.exe"})
+            QVERIFY(QFile::copy(QStringLiteral(FAIFOCODE_SDD_TOOL_FIXTURE), bin + name));
+#else
         const auto script = [&](const QString& name, const QByteArray& contents) {
             QFile program(bin + u'/' + name);
             QVERIFY(program.open(QIODevice::WriteOnly));
@@ -788,17 +796,17 @@ class TeamProtocolTest final : public QObject {
             QVERIFY(program.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner |
                                            QFileDevice::ExeOwner));
         };
-        const auto realGit = QStandardPaths::findExecutable("git");
-        QVERIFY(!realGit.isEmpty());
         script("git", "#!/bin/sh\nif [ \"$1\" = fetch ]; then\n"
                       "  for ref do :; done\n"
                       "  exec \"$SDD_FIXTURE_GIT\" fetch --quiet --no-write-fetch-head . \"$ref\"\n"
                       "fi\nexec \"$SDD_FIXTURE_GIT\" \"$@\"\n");
         script("gh", "#!/bin/sh\nif [ \"$1 $2\" = 'pr view' ]; then exec /bin/cat "
                      "\"$SDD_FIXTURE_PR\"; fi\nexit 1\n");
+#endif
         qputenv("SDD_FIXTURE_GIT", realGit.toUtf8());
         qputenv("SDD_FIXTURE_PR", file.toUtf8());
-        qputenv("PATH", bin.toUtf8() + ':' + oldPath);
+        qputenv("PATH", QFile::encodeName(QDir::toNativeSeparators(bin)) +
+                            QDir::listSeparator().toLatin1() + oldPath);
         save(delivered);
         QCOMPARE(requestArchive("team.planning.sdd.archive.create", input)->value("error_code"),
                  QJsonValue("sdd_archive_not_ready"));
@@ -849,10 +857,12 @@ class TeamProtocolTest final : public QObject {
         const auto wrongBaseline = requestArchive("team.planning.sdd.archive.prepare", prepare);
         QTRY_VERIFY_WITH_TIMEOUT(!wrongBaseline->isEmpty(), 12000);
         QCOMPARE(wrongBaseline->value("error_code"), QJsonValue("snapshot_changed"));
-        git({"update-ref", integration, base});
-        git({"reset", "--hard", base});
-        QCOMPARE(git({"rev-parse", "refs/heads/integration"}), base);
-        const auto restored = team_git::readSddSnapshot(current(), base, "task-filter");
+        // Integration only moves forward here: a fetch of the daemon that is still running can
+        // undo a rewind, and the leader's checkout then fast-forwards again.
+        git({"revert", "--no-edit", "HEAD"});
+        const auto reverted = git({"rev-parse", "HEAD"});
+        git({"-C", checkout, "merge", "--ff-only", reverted});
+        const auto restored = team_git::readSddSnapshot(current(), reverted, "task-filter");
         QVERIFY2(restored.valid, qPrintable(text(restored.status)));
         QCOMPARE(restored.artifacts, current().planSdd.value("artifacts").toObject());
         QCOMPARE(restored.baselines, current().planSdd.value("baselines").toObject());
@@ -902,10 +912,11 @@ class TeamProtocolTest final : public QObject {
         QTRY_VERIFY_WITH_TIMEOUT(!refresh().task(taskId)->mergeOffered, 12000);
         QCOMPARE(current().planSdd.value("archive").toObject().value("state"),
                  QJsonValue("conflict"));
-        git({"update-ref", integration, base});
-        git({"reset", "--hard", base});
-        git({"merge", "--no-ff", reviewed->branch, "-m", "Merge reviewed archive"});
-        const auto merged = git({"rev-parse", "HEAD"});
+        // The host accepts a merge made on the archive's base. Integration takes it in without
+        // moving back, for the same reason as above.
+        const auto merged = git({"commit-tree", head + "^{tree}", "-p", reverted, "-p", head, "-m",
+                                 "Merge reviewed archive"});
+        git({"merge", "--no-ff", merged, "-m", "Integration takes the archive"});
         answer("MERGED", merged);
         fixture.restart();
         QTRY_COMPARE_WITH_TIMEOUT(refresh().planSdd.value("state"), QJsonValue("archived"), 12000);

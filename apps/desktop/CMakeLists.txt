@@ -89,8 +89,6 @@ add_library(faifocode_desktop_support STATIC
     src/app/WaitingBadge.cpp
     src/app/WaitingBadge.h
     src/app/MainWindowAttention.cpp
-    src/attention/AttentionBadge.cpp
-    src/attention/AttentionBadge.h
     src/attention/AttentionBoard.cpp
     src/attention/AttentionBoard.h
     src/attention/AttentionCounts.h
@@ -105,6 +103,7 @@ add_library(faifocode_desktop_support STATIC
     src/attention/AttentionRow.cpp
     src/attention/AttentionRow.h
     src/workspace/ActivityBar.cpp
+    src/workspace/AttentionBell.cpp
     src/workspace/ActivityBarAppearance.cpp
     src/workspace/ActivityBarReveal.cpp
     src/workspace/SidebarChrome.cpp
@@ -112,6 +111,7 @@ add_library(faifocode_desktop_support STATIC
     src/workspace/SidebarControls.cpp
     src/workspace/SidebarControls.h
     src/workspace/ActivityBar.h
+    src/workspace/AttentionBell.h
     src/workspace/SymbolIcons.h
     src/workspace/SidebarRepositoryListFilter.cpp
     src/workspace/SidebarFilterText.h
@@ -372,6 +372,7 @@ add_library(faifocode_desktop_shell STATIC
     src/app/MainWindowPanels.cpp
     src/app/MainWindowTerminalSend.cpp
     src/app/MainWindowDetailActions.cpp
+    src/app/TabScrollButtons.cpp
     src/app/MainWindowWorkReport.cpp
     src/app/MainWindowPullRequests.cpp
     src/app/MachineWindows.cpp

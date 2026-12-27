@@ -25,6 +25,7 @@
 #include "workspace/ActivityBar.h"
 
 #include <QAction>
+#include <QComboBox>
 #include <QFrame>
 #include <QJsonArray>
 #include <QLabel>
@@ -708,6 +709,55 @@ class MachineWindowTest final : public QObject {
     }
 
     // What a second launch does with a folder, wired as main() wires it.
+    // A saved target that was never verified opens its window under the "ssh:" id; the daemon
+    // names itself later. The picker still shows that machine, and This Mac can still be picked.
+    void aWindowOpenedBeforeItsMachineNamedItselfStillShowsIt() {
+        QTemporaryDir store;
+        const QString socket =
+            QStringLiteral("faifocode-machine-early-%1").arg(QCoreApplication::applicationPid());
+        remote::ssh::testing::FakeDaemon daemon(socket);
+        remote::ssh::testing::FakeLink* link = nullptr;
+        QVERIFY(remote::ssh::SshMachineStore(store.filePath("machines.json"))
+                    .add({QStringLiteral("build-node-01"), {}, 0}));
+        LinuxMachines machines;
+        machines.attachSshBackend(
+            store.filePath("machines.json"),
+            [socket,
+             &link](const remote::ssh::SshTarget&) -> std::unique_ptr<remote::ssh::SshLink> {
+                auto held = std::make_unique<remote::ssh::testing::FakeLink>(socket);
+                held->autoConnect = false;
+                link = held.get();
+                return held;
+            });
+
+        ThemeManager theme(*qApp);
+        std::vector<std::unique_ptr<MainWindow>> opened;
+        MachineWindows windows(machines, [&](const WindowMachine& machine) {
+            opened.push_back(std::make_unique<MainWindow>(theme, machine));
+            opened.back()->useLinuxMachines(&machines);
+            return opened.back().get();
+        });
+        machines.start();
+        QTRY_VERIFY(!machines.model()->machines().isEmpty());
+        const QString early = machines.model()->machines().first().id;
+        QVERIFY(early.startsWith(QStringLiteral("ssh:")));
+        machines.model()->requestConnect(early);
+        QTRY_VERIFY(windows.openMachine(early));
+
+        QVERIFY(link != nullptr);
+        link->autoConnect = true;
+        link->open();
+        QTRY_COMPARE(machines.model()->machines().first().id, daemon.fingerprint);
+        auto* picker = opened.front()->findChild<QComboBox*>("productMachineSelect");
+        QVERIFY(picker != nullptr);
+        QTRY_COMPARE(picker->currentData().toString(), early);
+        QCOMPARE(picker->count(), 2);
+        QSignalSpy thisMac(opened.front().get(), &MainWindow::thisMacWindowRequested);
+        picker->setCurrentIndex(picker->findData(QStringLiteral("local")));
+        QCOMPARE(thisMac.size(), 1);
+        QCOMPARE(picker->currentData().toString(), early);
+    }
+
     void aLaunchedFolderOpensAsItself() {
         const QString root = RepositoryRouter::canonicalPath(workspace_.path()) + "/launched";
         const QString source = root + "/src";

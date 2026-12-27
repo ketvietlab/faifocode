@@ -9,6 +9,8 @@ function smokeEnvironment(home) {
   return { USERPROFILE: home, TEMP: home, TMP: home, SystemRoot: process.env.SystemRoot, PATH: `${process.env.SystemRoot}\\System32` };
 }
 
+// The server loads the origin proxy and Playwright only for its first session, so both are
+// imported here by name.
 // Numeric container UIDs need not exist in /etc/passwd. Give the import probe its
 // own private home, without inheriting build-host preloads, settings or credentials.
 export function smokeRuntime(node, stage, work) {
@@ -16,7 +18,7 @@ export function smokeRuntime(node, stage, work) {
   fs.mkdirSync(home, { mode: 0o700 });
   return execFileSync(
     node,
-    ["--input-type=module", "-e", 'await import("./src/browser-service.mjs"); const { createRequire } = await import("node:module"); createRequire(process.cwd() + "/").resolve("playwright-core/lib/coreBundle"); console.log(process.version)'],
+    ["--input-type=module", "-e", 'await import("./src/browser-service.mjs"); await import("./src/origin-proxy.mjs"); await import("playwright-core"); const { createRequire } = await import("node:module"); createRequire(process.cwd() + "/").resolve("playwright-core/lib/coreBundle"); console.log(process.version)'],
     { cwd: stage, env: smokeEnvironment(home), encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] },
   ).trim();
 }

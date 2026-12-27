@@ -77,6 +77,13 @@ void MainWindow::ensureRemoteControl() {
                 auto* section = remoteControl_->linuxMachines();
                 machineComposition()->selection()->syncBackends(
                     ids, [section](const QString& id) { return section->machineBackend(id); });
+                // A window opened before its machine named itself keeps the "ssh:" id it
+                // was opened with: the machine's own entry carries it, under its new name.
+                if (machine_.isRemote() && !choices.contains(machine_.id))
+                    if (auto* own = section->machineBackend(machine_.id))
+                        for (qsizetype i = 1; i < choices.size(); ++i)
+                            if (section->machineBackend(choices.at(i)) == own)
+                                choices[i] = machine_.id;
                 // ADR 0144: a machine window's picker always shows its own machine.
                 const QString shown = machine_.isRemote() ? machine_.id : selectedMachineId_;
                 activityBar_->setMachines(choices, labels, shown);
