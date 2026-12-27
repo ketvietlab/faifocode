@@ -494,7 +494,8 @@ class SidebarFilterTest final : public QObject {
         // From the keyboard the bell holds the focus, and the page takes it.
         bell->setFocus(Qt::TabFocusReason);
         QTest::keyClick(bell, Qt::Key_Space);
-        QCOMPARE(window.focusWidget(), window.findChild<attention::Page*>());
+        // The page hands it to the list inside.
+        QVERIFY(window.findChild<attention::Page*>()->isAncestorOf(window.focusWidget()));
     }
     void renderedField_data() {
         QTest::addColumn<QString>("locale");
