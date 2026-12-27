@@ -40,6 +40,13 @@ QByteArray packageJson(const QString& name, const QString& version,
     return QJsonDocument(package).toJson();
 }
 
+// A folder as the updater leaves it: runtime.json names the version it was made for.
+bool writeCopy(const QString& path, const QString& version) {
+    return writeFile(path + "/index.mjs", "export {};\n") &&
+           writeFile(path + "/runtime.json",
+                     QJsonDocument(stagingSidecarRuntime(version)).toJson());
+}
+
 QString readText(const QString& path) {
     QFile file(path);
     return file.open(QIODevice::ReadOnly) ? QString::fromUtf8(file.readAll()).trimmed() : QString();
@@ -646,7 +653,7 @@ class AgentUpdaterTest final : public QObject {
         // What earlier builds left behind goes on a pass that finds nothing newer, except the copy
         // the sidecar still runs from.
         for (const QString& version : {"1.5.0", "1.6.0", "1.7.0"})
-            QVERIFY(writeFile(root + "/" + version + "/index.mjs", "export {};\n"));
+            QVERIFY(writeCopy(root + "/" + version, version));
         running = root + "/1.6.0/index.mjs";
         updater.runPass();
         QVERIFY(finished.wait(5000));
@@ -665,9 +672,18 @@ class AgentUpdaterTest final : public QObject {
         QVERIFY(directory.isValid());
         const QString base = QFileInfo(directory.path()).canonicalFilePath();
         const QString root = base + "/updates";
-        for (const QString& name : {"1.0.0", "1.1.0", "1.2.0", "1.3.0", "1.4.0", "1.1.0.partial",
-                                    "1.5.0-beta.1.partial", "notes", "old.partial", "1"})
+        for (const QString& version : {"1.0.0", "1.1.0", "1.2.0", "1.3.0", "1.4.0"})
+            QVERIFY(writeCopy(root + "/" + version, version));
+        for (const QString& version : {"1.1.0", "1.5.0-beta.1"})
+            QVERIFY(writeCopy(root + "/" + version + ".partial", version));
+        // A person's folders: without runtime.json, copied from a copy, or of something else.
+        for (const QString& name : {"1.0.5", "1.0.0-notes", "1.2.5-mine.partial", "notes", "1"})
             QVERIFY(writeFile(root + "/" + name + "/index.mjs", "export {};\n"));
+        QVERIFY(writeCopy(root + "/1.0.0-backup", "1.0.0"));
+        QVERIFY(writeCopy(root + "/1.3.0-backup", "1.3.0"));
+        QVERIFY(writeCopy(root + "/1.0.0-backup.partial", "1.0.0"));
+        QVERIFY(
+            writeFile(root + "/1.0.7/runtime.json", R"({"name":"other","sdkVersion":"1.0.7"})"));
         QVERIFY(writeFile(root + "/0.9.0", "a file"));
         QVERIFY(writeFile(base + "/outside/index.mjs", "keep"));
         QCOMPARE(faifocode::test::createFolderLink(base + "/outside", root + "/0.8.0"), QString());
@@ -684,7 +700,8 @@ class AgentUpdaterTest final : public QObject {
         QVERIFY(QDir().mkpath(root + "/current"));
         QCOMPARE(listed(), QStringList());
         QVERIFY(QDir().rmdir(root + "/current"));
-        for (const QByteArray& content : {"", "../1.3.0\n", "9.9.9\n", "0.8.0\n", "0.9.0\n"}) {
+        for (const QByteArray& content :
+             {"", "../1.3.0\n", "9.9.9\n", "0.8.0\n", "0.9.0\n", "1.0.5\n", "1.3.0-backup\n"}) {
             QVERIFY(writeFile(root + "/current", content));
             QCOMPARE(listed(), QStringList());
         }
@@ -709,7 +726,12 @@ class AgentUpdaterTest final : public QObject {
         const QString root = base + "/updates";
         QVERIFY(writeFile(base + "/claude-sidecar/index.mjs", "export {};\n"));
         QVERIFY(writeFile(base + "/outside/keep.txt", "keep"));
-        for (const QString& name : {"1.0.0", "1.1.0", "1.2.0", "notes"})
+        for (const QString& version : {"1.0.0", "1.1.0", "1.2.0"})
+            QVERIFY(writeCopy(root + "/" + version, version));
+        QVERIFY(writeFile(root + "/1.0.0/node_modules/package/index.js", "export {};\n"));
+        // 1.2.0-backup sorts between the previous copy and the current one, 1.0.0-backup before
+        // both.
+        for (const QString& name : {"notes", "1.0.0-backup", "1.2.0-backup"})
             QVERIFY(writeFile(root + "/" + name + "/index.mjs", "export {};\n"));
         QCOMPARE(faifocode::test::createFolderLink(base + "/outside", root + "/0.9.0"), QString());
         QVERIFY(writeFile(root + "/current", "unreadable\n"));
@@ -736,6 +758,45 @@ class AgentUpdaterTest final : public QObject {
         QCOMPARE(entries(), after);
         QCOMPARE(readText(base + "/outside/keep.txt"), QString("keep"));
         QCOMPARE(readText(root + "/current"), QString("1.2.0"));
+    }
+
+    // An install cut short, by the engine quitting for example, leaves a folder a later pass knows.
+    void theStagingFolderOfAnInterruptedInstallIsRemoved() {
+        QTemporaryDir directory(QDir::tempPath() + "/kp-au-XXXXXX");
+        QVERIFY(directory.isValid());
+        const QString base = QFileInfo(directory.path()).canonicalFilePath();
+        const QString bundled = base + "/claude-sidecar";
+        QVERIFY(writeFile(bundled + "/index.mjs", "export {};\n"));
+        QVERIFY(writeFile(bundled + "/runtime.json", R"({"sdkVersion":"1.0.0"})"));
+        const QString npm = base + "/npm";
+        QVERIFY(writeFile(npm, "#!/bin/sh\n", true));
+        const QString root = base + "/updates";
+        AgentUpdater::Options options;
+        options.bundledSidecar = [&] { return QString(bundled + "/index.mjs"); };
+        options.sidecarRoot = root;
+        options.findTool = [&](const QString&) { return npm; };
+        bool installing = false;
+        options.runner = [&](const AgentUpdater::Command& command, AgentUpdater::Done done) {
+            if (command.arguments.value(0) == "view")
+                QTimer::singleShot(0, [done = std::move(done)] { done(output("1.1.0")); });
+            else
+                installing = true; // npm never comes back.
+        };
+        {
+            AgentUpdater updater(options);
+            updater.runPass();
+            QTRY_VERIFY(installing);
+        }
+        QVERIFY(QFileInfo(root + "/1.1.0.partial/index.mjs").isFile());
+
+        QVERIFY(writeCopy(root + "/1.2.0", "1.2.0"));
+        QVERIFY(writeFile(root + "/current", "1.2.0\n"));
+        options.findTool = nullptr;
+        AgentUpdater updater(options);
+        QSignalSpy finished(&updater, &AgentUpdater::passFinished);
+        updater.runPass();
+        QVERIFY(finished.count() == 1 || finished.wait(5000));
+        QCOMPARE(QDir(root).entryList(QDir::Dirs | QDir::NoDotAndDotDot), QStringList({"1.2.0"}));
     }
 };
 

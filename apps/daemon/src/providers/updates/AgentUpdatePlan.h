@@ -59,9 +59,13 @@ void setUpdatedSidecarRoot(const QString& root);
 // stays too, since npm can take a release back and leave the previous copy the newer one.
 //
 // The copy that `runningEntry` (the running sidecar's index.mjs, or empty) is in stays whatever
-// its version. Only folders named as a copy are listed, never a link or anything else. The list
-// is empty when `current` cannot be read or names no copy, or `runningEntry` cannot be found.
+// its version. Only folders the updater made count, as a copy to keep or to remove: their
+// runtime.json names the sidecar and the version the folder is named after. The list is empty when
+// `current` cannot be read or names no copy, or `runningEntry` cannot be found.
 [[nodiscard]] QStringList unneededSidecarCopies(const QString& root, const QString& runningEntry);
+// Removes a copy, its runtime.json after node_modules, so that a removal cut short is recognised
+// and finished later.
+bool removeSidecarCopy(const QString& path);
 
 // The sidecar files copied from the bundle, without node_modules and runtime.json.
 [[nodiscard]] QStringList sidecarSourceFiles(const QString& bundledDirectory);
@@ -69,6 +73,8 @@ void setUpdatedSidecarRoot(const QString& root);
 [[nodiscard]] QString sidecarSource(const QString& bundledDirectory);
 // The SDK version a sidecar directory runs: runtime.json, else node_modules.
 [[nodiscard]] QString sidecarSdkVersion(const QString& directory);
+// runtime.json for a staging folder, so that one an interrupted install leaves is recognised.
+[[nodiscard]] QJsonObject stagingSidecarRuntime(const QString& version);
 // runtime.json for an updated copy, from the SDK npm installed into it.
 [[nodiscard]] QJsonObject updatedSidecarRuntime(const QString& directory, const QString& source);
 

@@ -35,6 +35,12 @@ QProcessEnvironment environmentFor(const QString& program) {
     return environment;
 }
 
+bool writeRuntime(const QString& directory, const QJsonObject& runtime) {
+    QSaveFile file(QDir(directory).filePath(QStringLiteral("runtime.json")));
+    return file.open(QIODevice::WriteOnly) && file.write(QJsonDocument(runtime).toJson()) >= 0 &&
+           file.commit();
+}
+
 bool copyFile(const QString& from, const QString& to) {
     QFile::remove(to);
     return QFile::copy(from, to);
@@ -327,7 +333,8 @@ void AgentUpdater::installSidecar(const QString& npm, const QProcessEnvironment&
     const QString staging = root.filePath(version + sidecarStagingSuffix);
     // A staging folder left behind may be a link, and filling it would replace files where the
     // link leads: nothing is written unless the old one is gone.
-    if (!path_links::removeRecursively(staging) || !QDir().mkpath(staging)) {
+    if (!path_links::removeRecursively(staging) || !QDir().mkpath(staging) ||
+        !writeRuntime(staging, stagingSidecarRuntime(version))) {
         qWarning("agent updates: cannot create the Claude sidecar's update folder");
         next();
         return;
@@ -367,9 +374,7 @@ void AgentUpdater::installSidecar(const QString& npm, const QProcessEnvironment&
                 fail(QStringLiteral("npm installed another version"));
                 return;
             }
-            QSaveFile runtimeFile(QDir(staging).filePath(QStringLiteral("runtime.json")));
-            if (!runtimeFile.open(QIODevice::WriteOnly) ||
-                runtimeFile.write(QJsonDocument(runtime).toJson()) < 0 || !runtimeFile.commit()) {
+            if (!writeRuntime(staging, runtime)) {
                 fail(QStringLiteral("runtime.json could not be written"));
                 return;
             }
@@ -415,7 +420,7 @@ void AgentUpdater::pruneSidecars(const Next& next) {
         for (const QString& name : copies) {
             if (*stop)
                 return;
-            if (path_links::removeRecursively(QDir(root).filePath(name)))
+            if (removeSidecarCopy(QDir(root).filePath(name)))
                 qInfo("agent updates: claude: removed the old copy %s", qUtf8Printable(name));
             else
                 qWarning("agent updates: claude: the old copy %s could not be removed; the next "

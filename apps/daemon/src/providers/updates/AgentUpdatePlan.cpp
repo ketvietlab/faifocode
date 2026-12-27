@@ -40,6 +40,18 @@ bool isCopyName(const QString& name) {
     return safe.match(name).hasMatch();
 }
 
+const QString sidecarName = QStringLiteral("faifocode-claude-sidecar");
+
+// Whether the updater made this folder of the root. The name alone does not say: a person may keep
+// `1.2.0-backup` there, and a copy they made of one has the version it was copied from inside.
+bool isUpdatersFolder(const QString& path, const QString& version) {
+    if (!isCopyName(version) || path_links::isLink(path))
+        return false;
+    const QJsonObject runtime = readJson(QDir(path).filePath(QStringLiteral("runtime.json")));
+    return runtime.value(QStringLiteral("name")).toString() == sidecarName &&
+           runtime.value(QStringLiteral("sdkVersion")).toString() == version;
+}
+
 // The version `root/current` names, empty when it cannot be read or names none.
 QString currentCopy(const QString& root) {
     QFile current(QDir(root).filePath(QStringLiteral("current")));
@@ -177,15 +189,10 @@ QStringList unneededSidecarCopies(const QString& root, const QString& runningEnt
     QStringList unneeded;
     for (const QString& name :
          folder.entryList(QDir::Dirs | QDir::Hidden | QDir::NoDotAndDotDot, QDir::Name)) {
-        if (path_links::isLink(folder.filePath(name)))
-            continue;
-        // Asked first: a pre-release's staging folder reads as a version too.
-        if (name.endsWith(sidecarStagingSuffix)) {
-            if (isCopyName(name.chopped(sidecarStagingSuffix.size())))
-                unneeded.append(name);
-        } else if (isCopyName(name)) {
-            copies.append(name);
-        }
+        const bool staging = name.endsWith(sidecarStagingSuffix);
+        if (isUpdatersFolder(folder.filePath(name),
+                             staging ? name.chopped(sidecarStagingSuffix.size()) : name))
+            (staging ? unneeded : copies).append(name);
     }
     if (!copies.contains(current))
         return {};
@@ -204,6 +211,15 @@ QStringList unneededSidecarCopies(const QString& root, const QString& runningEnt
                path_links::resolvesInside(runningEntry, folder.filePath(name));
     });
     return unneeded;
+}
+
+bool removeSidecarCopy(const QString& path) {
+    return path_links::removeRecursively(QDir(path).filePath(QStringLiteral("node_modules"))) &&
+           path_links::removeRecursively(path);
+}
+
+QJsonObject stagingSidecarRuntime(const QString& version) {
+    return {{QStringLiteral("name"), sidecarName}, {QStringLiteral("sdkVersion"), version}};
 }
 
 QStringList sidecarSourceFiles(const QString& bundledDirectory) {
@@ -246,7 +262,7 @@ QJsonObject updatedSidecarRuntime(const QString& directory, const QString& sourc
     const QDir dir(directory);
     const QJsonObject package = readJson(dir.filePath(QStringLiteral("package.json")));
     const QJsonObject sdk = readJson(dir.filePath(sdkPackage));
-    return {{QStringLiteral("name"), QStringLiteral("faifocode-claude-sidecar")},
+    return {{QStringLiteral("name"), sidecarName},
             {QStringLiteral("version"),
              package.value(QStringLiteral("version")).toString(QStringLiteral("0.1.0"))},
             {QStringLiteral("sdk"), sdk.value(QStringLiteral("name"))},

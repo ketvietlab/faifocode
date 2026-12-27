@@ -55,10 +55,12 @@ user's installed CLIs, nor run an SDK the release was not built with.
    executable among them, long after the sidecar started. Turns need no other copy, and a
    sidecar that starts meanwhile starts from the current copy or the bundle, so removal does
    not wait for an idle daemon; on a machine that always has a turn running it would never
-   happen. Staging folders (`<version>.partial`) of interrupted installs go too. Links,
-   anything not named as a copy and `current` itself are left alone, and nothing is removed
-   when `current` cannot be read or names no copy, or when the running sidecar's file cannot
-   be found.
+   happen. Staging folders (`<version>.partial`) of interrupted installs go too. A
+   folder counts as a copy, to keep or to remove, only when its `runtime.json` names the
+   sidecar and the version the folder is named after; the installer writes that file first
+   and a removal takes it away last. Links, any other folder (`1.2.0-backup`, say) and
+   `current` itself are left alone, and nothing is removed when `current` cannot be read or
+   names no copy, or when the running sidecar's file cannot be found.
 4. **An idle sidecar moves to the current copy.** After an install, and at the start of
    each pass, a sidecar still running from another copy is stopped as a planned reload
    (`reloaded("sidecar_updated")`, not a crash) when no turn runs anywhere, no call is
