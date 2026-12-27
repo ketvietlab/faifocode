@@ -6,6 +6,7 @@
 #include "storage/LocalJournal.h"
 #include "teams/TeamCompletionPolicy.h"
 #include "teams/TeamContextReset.h"
+#include "teams/TeamPlanning.h"
 #include "teams/sdd/Artifacts.h"
 
 #include <QJsonObject>
@@ -236,9 +237,7 @@ class TeamPlanningPullRequestTest final : public QObject {
     void specDrivenRequiresACheckedMergeAndReplaysAtomically() {
         QFETCH(bool, archive);
         QFETCH(bool, specKit);
-        QJsonObject opening{{"planning", true}, {"planning_workflow", "spec_driven"}};
-        if (specKit)
-            opening.insert("planning_sdd_version", 2);
+        const QJsonObject opening{{"planning", true}, {"planning_workflow", "spec_driven"}};
         const QString feature = specKit ? "001-task-filter" : "task-filter";
         const QString artifact =
             specKit ? "specs/001-task-filter/spec.md" : "openspec/changes/task-filter/proposal.md";
@@ -248,6 +247,15 @@ class TeamPlanningPullRequestTest final : public QObject {
         QVERIFY(!teams_->update(team_, opening, "lead").ok());
         QVERIFY(teams_->update(team_, opening, "user").ok());
         QVERIFY(!teams_->update(team_, opening, "user").ok());
+        if (specKit) {
+            // Exercise approval of a stored V2 round while V2 creation is disabled.
+            Team stored = team();
+            stored.planSdd = teams::planning::newSpecDrivenRound(2);
+            QVERIFY(journal_->saveTeam(team_, stored.revision, toJson(stored),
+                                       stored.memberSessions()));
+            teams_.reset();
+            open();
+        }
         const auto identity = completion::repositoryId(planUrl);
         QVERIFY(!identity.isEmpty());
         host_.movedOrigin = identity;
