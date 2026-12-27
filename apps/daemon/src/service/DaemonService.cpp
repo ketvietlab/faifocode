@@ -349,6 +349,10 @@ bool DaemonService::start() {
     spaceTimer_->setInterval(reclaimIntervalMs);
     connect(spaceTimer_, &QTimer::timeout, this, &DaemonService::reclaimJournalSpace);
     spaceTimer_->start();
+    taskSnapshotTimer_ = new QTimer(this);
+    taskSnapshotTimer_->setInterval(taskSnapshotSweepMs);
+    connect(taskSnapshotTimer_, &QTimer::timeout, this, &DaemonService::pruneTaskSnapshots);
+    taskSnapshotTimer_->start();
     return true;
 }
 
@@ -388,6 +392,16 @@ void DaemonService::reclaimJournalSpace() {
     const bool expired = host_ && host_->expireArchivedSessions(QDateTime::currentDateTimeUtc());
     if ((changed && *changed > 0) || expired)
         journal_->reclaimFreePages(reclaimBatchPages);
+}
+
+void DaemonService::pruneTaskSnapshots() {
+    if (!journal_)
+        return;
+    const auto pass = journal_->pruneSupersededTaskSnapshots();
+    if (!pass)
+        qWarning("journal: task snapshot maintenance failed: %s",
+                 qPrintable(journal_->errorString()));
+    taskSnapshotTimer_->setInterval(pass && pass->more ? taskSnapshotSweepMs : taskSnapshotRestMs);
 }
 
 QString DaemonService::errorString() const { return error_; }

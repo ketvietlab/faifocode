@@ -61,10 +61,15 @@ class DaemonService final : public QObject {
     // Free pages go back to the disk in batches while no turn runs (#128).
     static constexpr int reclaimIntervalMs = 60'000;
     static constexpr qint64 reclaimBatchPages = 4'096;
+    // Replaced task snapshots go in small passes that also run during turns: close together
+    // while a sweep is under way, far apart once it has ended.
+    static constexpr int taskSnapshotSweepMs = 5'000;
+    static constexpr int taskSnapshotRestMs = 60'000;
 
     [[nodiscard]] QByteArray loadOrCreateToken();
     void compactJournal();
     void reclaimJournalSpace();
+    void pruneTaskSnapshots();
 
     DaemonConfiguration configuration_;
     QString error_;
@@ -89,6 +94,7 @@ class DaemonService final : public QObject {
     // Dev builds only; reads the adapters and host_, so destroyed before them.
     std::unique_ptr<agent_updates::AgentUpdater> agentUpdates_;
     QTimer* spaceTimer_{nullptr};
+    QTimer* taskSnapshotTimer_{nullptr};
 };
 
 } // namespace faifocode::daemon

@@ -764,6 +764,7 @@ if(WIN32) # Passes in about 6 minutes there (SQLite commits are slow on NTFS).
     set_tests_properties(faifocode_daemon_usage_retention_tests PROPERTIES TIMEOUT 900)
 endif()
 faifocode_add_daemon_test(faifocode_daemon_garbage_collection_tests JournalGarbageCollectionTest.cpp)
+faifocode_add_daemon_test(faifocode_daemon_task_snapshot_tests JournalTaskSnapshotTest.cpp)
 faifocode_add_daemon_test(faifocode_daemon_metadata_retention_tests JournalMetadataRetentionTest.cpp)
 faifocode_add_daemon_test(faifocode_daemon_cloud_cache_retention_tests JournalCloudCacheRetentionTest.cpp)
 faifocode_add_daemon_test(faifocode_daemon_attachment_retention_tests StagedAttachmentRetentionTest.cpp)

@@ -451,6 +451,21 @@ class LocalJournal final {
     // Also trim eligible completed command output to UTF-8 head/tail with an explicit marker.
     // Returns changed rows, or nullopt on error. The scan resumes in the next call.
     std::optional<qint64> pruneReplayDetails(const QDateTime& olderThan, int maximumRows = 128);
+    // Each tasks.changed replaces the one before it. Removes from the replay projection those a
+    // newer one replaced and every client acknowledged; the newest of a conversation always
+    // stays (ADR 2026-12-27). Returns nullopt on an error; a pass another writer held up
+    // removes nothing and is repeated by the next one.
+    struct TaskSnapshotPass final {
+        int rows{0};
+        qint64 bytes{0};
+        // The sweep over the conversations has not reached its end: call again soon.
+        bool more{false};
+    };
+    static constexpr int taskSnapshotPassRows = 64;
+    static constexpr qint64 taskSnapshotPassBytes = 2 * 1024 * 1024;
+    std::optional<TaskSnapshotPass>
+    pruneSupersededTaskSnapshots(int maximumRows = taskSnapshotPassRows,
+                                 qint64 maximumBytes = taskSnapshotPassBytes);
     // Stores a bounded preview of an image the detail pass compacts and returns its media
     // reference, or an empty object to keep the caption only (#128). Unset means caption only.
     using ImagePreviewWriter =
@@ -772,6 +787,8 @@ class LocalJournal final {
     // A reclaim whose checkpoint a reader held back: the file has not shrunk yet.
     bool reclaimCheckpointPending_{false};
     qint64 detailRetentionScanRow_{0};
+    // The last conversation the current task snapshot sweep finished; empty between sweeps.
+    QString taskSnapshotSession_;
     ImagePreviewWriter imagePreview_;
     bool sizePressureRecent_{false};
     bool sizePressureActive_{false};
