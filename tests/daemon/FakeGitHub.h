@@ -66,6 +66,11 @@ case "$1 $2" in
   hold view
   key=$(file "$(printf '%s' "$3" | sed 's|https://[^/]*/||;s|/pull/|-|')")
   hold "view-$key"
+  if test -f view-offline; then echo 'error connecting to api.github.com' >&2; exit 1; fi
+  if ! test -f "view-$key.json"; then
+    echo "GraphQL: Could not resolve to a PullRequest with the number of ${3##*/}. (repository.pullRequest)" >&2
+    exit 1
+  fi
   case "$5" in
   *statusCheckRollup*) exec cat "checked-$key.json" ;;
   *) exec cat "view-$key.json" ;;
@@ -200,8 +205,8 @@ exit 1
             QJsonObject{{"pageInfo", QJsonObject{{"hasNextPage", true}}}, {"nodes", QJsonArray{}}});
     }
 
-    // "graphql-offline" refuses the batched queries; "hold-graphql", "hold-view", "hold-runs" and
-    // "hold-view-<owner>-<name>-<number>" never answer.
+    // "graphql-offline" and "view-offline" refuse the batched and the single reads; "hold-graphql",
+    // "hold-view", "hold-runs" and "hold-view-<owner>-<name>-<number>" never answer.
     void mark(const QString& name, const bool on = true) const {
         if (on) {
             QFile marker(directory_.filePath(name));

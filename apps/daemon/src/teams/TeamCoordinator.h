@@ -157,6 +157,9 @@ struct PullRequestFact final {
     // What a batched read saw of the head's workflow runs, without their attempts: it tells
     // whether runs read before still hold. Nothing when not read whole.
     std::optional<QJsonArray> runStates;
+    // The reads ended before its checks or workflow runs were asked for: what is here holds, and
+    // the next check starts with it as with one that was not asked.
+    bool cutShort{false};
     // Attention: "approved" or "changes_requested"; empty when nobody decided or not read.
     QString review;
     // Whether it conflicts with its base; nothing while GitHub is still working it out.

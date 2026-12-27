@@ -49,7 +49,13 @@ QString reviewState(const QJsonObject& node) {
 }
 
 std::optional<QStringList> commentTimes(const QJsonObject& node) {
-    if (!node.contains(QStringLiteral("comments")))
+    const auto unread = [&node](const char* field) {
+        return !node.value(QLatin1String(field))
+                    .toObject()
+                    .value(QStringLiteral("nodes"))
+                    .isArray();
+    };
+    if (unread("comments") || (node.contains(QStringLiteral("reviews")) && unread("reviews")))
         return std::nullopt;
     QStringList times;
     for (const auto* field : {"comments", "reviews"}) {
@@ -94,12 +100,13 @@ struct Failures final {
     bool all{false};
     QSet<QString> pullRequests;
     QSet<QString> checks;
+    QSet<QString> notes;
 };
 
 Failures failures(const QJsonArray& errors) {
     // Shown beside a pull request; the reader keeps what it knew of these.
     static const QSet<QString> notes{"reviewDecision", "latestOpinionatedReviews", "comments",
-                                     "reviews", "mergeable"};
+                                     "reviews"};
     Failures failed;
     for (const auto& error : errors) {
         const auto path = error.toObject().value(QStringLiteral("path")).toArray();
@@ -109,7 +116,9 @@ Failures failures(const QJsonArray& errors) {
             failed.all = true;
         else if (field == QStringLiteral("commits"))
             failed.checks.insert(alias);
-        else if (!notes.contains(field))
+        else if (notes.contains(field))
+            failed.notes.insert(alias);
+        else if (field != QStringLiteral("mergeable")) // then null: a conflict that is not known
             failed.pullRequests.insert(alias);
     }
     return failed;
@@ -200,11 +209,14 @@ QHash<QString, teams::PullRequestFact> parseBatch(const QByteArray& json, const 
             node.insert(QStringLiteral("statusCheckRollup"),
                         contexts.value(QStringLiteral("nodes")).toArray());
         auto fact = parse(QJsonDocument(node).toJson(QJsonDocument::Compact));
-        fact.review = reviewState(node);
         if (const QString mergeable = node.value(QStringLiteral("mergeable")).toString();
             mergeable == QStringLiteral("CONFLICTING") || mergeable == QStringLiteral("MERGEABLE"))
             fact.conflict = mergeable == QStringLiteral("CONFLICTING");
-        fact.commentTimes = commentTimes(node);
+        // Without the times a reader takes neither them nor the review as read.
+        if (!failed.notes.contains(alias)) {
+            fact.commentTimes = commentTimes(node);
+            fact.review = reviewState(node);
+        }
         if (wholeChecks)
             fact.runStates = runStates(commit);
         if (fact.error.isEmpty() && TeamPullRequestStreams::route(fact.url) ==

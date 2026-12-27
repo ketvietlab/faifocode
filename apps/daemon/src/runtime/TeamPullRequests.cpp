@@ -85,8 +85,18 @@ teams::PullRequestFact askOne(const QString& directory, const QString& program, 
         *timedOut = true;
         return failure(QStringLiteral("gh did not answer in time."));
     }
-    if (process.exitStatus() != QProcess::NormalExit || process.exitCode() != 0)
-        return failure(QStringLiteral("gh could not read the pull request."));
+    if (process.exitStatus() != QProcess::NormalExit || process.exitCode() != 0) {
+        // GitHub answered that it is not there. Anything else, such as no network, says nothing
+        // of the pull request.
+        const auto said = QString::fromUtf8(process.readAllStandardError());
+        const bool gone =
+            said.contains(QStringLiteral("Could not resolve to a PullRequest"),
+                          Qt::CaseInsensitive) ||
+            said.contains(QStringLiteral("Could not resolve to a Repository"), Qt::CaseInsensitive);
+        return failure(gone ? QStringLiteral("GitHub has no such pull request, or the signed-in "
+                                             "account cannot see it.")
+                            : QStringLiteral("gh could not read the pull request."));
+    }
     const auto body = process.readAllStandardOutput();
     if (checks)
         *checks = QJsonDocument::fromJson(body).object().value("statusCheckRollup").toArray();
@@ -236,7 +246,9 @@ askEach(const QString& directory, const QStringList& urls,
             return !stopped && left() > 0 && !(cancelled && cancelled->load());
         };
         // Its checks: not read by itself above, or more of them than a batch gives.
-        if (matchesScope(fact) && fact.checkRollup.isEmpty() && mayAsk()) {
+        if (matchesScope(fact) && fact.checkRollup.isEmpty() && !mayAsk()) {
+            fact.cutShort = true;
+        } else if (matchesScope(fact) && fact.checkRollup.isEmpty()) {
             bool checksTimedOut = false;
             auto checked = askOne(directory, tool, route, requestTime(limits.requestMs), cancelled,
                                   &checksTimedOut, true);
@@ -260,6 +272,8 @@ askEach(const QString& directory, const QStringList& urls,
                     readWorkflowRuns(tool, route, fact.headCommit, requestTime(5000), cancelled);
                 if (runs)
                     runs->keep(route, fact);
+            } else {
+                fact.cutShort = true;
             }
         } else {
             fact.checkRollup = {};

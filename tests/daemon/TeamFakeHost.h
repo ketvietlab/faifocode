@@ -255,17 +255,26 @@ class FakeHost : public TeamHostPort {
                          PullRequestsDone done) override {
         pullRequestAsks.append(urls);
         QHash<QString, PullRequestFact> facts;
+        bool stopped = false;
         for (const QString& url : urls) {
-            // As the probe does: one that does not answer is an error and ends the batch.
+            // As the probe does: one that does not answer is an error and ends the batch. What a
+            // batched request said of the ones after it is told, without their workflow runs.
             if (hangingPullRequests.contains(url)) {
+                if (stopped)
+                    continue;
                 facts.insert(url, {.state = {}, .mergeCommit = {}, .error = "timed out"});
-                break;
+                if (!batchedPullRequests)
+                    break;
+                stopped = true;
+                continue;
             }
             PullRequestFact fact{.state = QStringLiteral("open")};
             for (const Task& task : team.tasks)
                 if (task.pullRequest.trimmed() == url)
                     fact = openPullRequest(team, task);
-            facts.insert(url, pullRequests.value(url, fact));
+            fact = pullRequests.value(url, fact);
+            fact.cutShort = stopped;
+            facts.insert(url, fact);
         }
         // As the worker does for the plan's answer; not a read on the event loop.
         if (const auto plan = facts.find(team.planPullRequest);
@@ -412,6 +421,8 @@ class FakeHost : public TeamHostPort {
     QStringList linkAsks;
     QSet<QString> dirty;
     QSet<QString> unreadable;
+    // Whether the pull requests after a hanging one still have what a batched request said.
+    bool batchedPullRequests{false};
     QSet<QString> hangingPullRequests;
     // T-40: the comments posted, as {pull request, body}.
     QList<std::pair<QString, QString>> comments;

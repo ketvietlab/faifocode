@@ -38,7 +38,9 @@ The leader had no way to close a task either.
    on github.com, with every field `gh pr view` gives. What it does not answer for (another
    host, a pull request GitHub does not have, an error in the answer, more than 100 checks) is
    read by itself with `gh pr view <url> --json state,mergeCommit,...`, and only that read says
-   that a pull request cannot be read. Both answers go through one parser and the same
+   that a pull request cannot be read, in other words when GitHub has no such pull request than
+   when nothing is known of it. A review or comments GitHub failed to give are not read as
+   "none". Both answers go through one parser and the same
    comparisons. A pull request has its checks and workflow runs only when its repository, head
    branch and base are a task's. The runs come from `actions/runs`, the only answer with a
    run's attempt, and are kept for up to 10 minutes while the batched answer names the same
@@ -46,7 +48,9 @@ The leader had no way to close a task either.
    its own, apart from git's, so a slow network holds no merge check, review diff or
    worktree. Each request has 15 s and a check 45 s, of which the batched requests take at most
    15 s; the first single request that does not answer ends the requests, and the pull requests
-   not asked wait for the next check (they are not errors). A daemon that stops ends the
+   not asked wait for the next check (they are not errors). What a batched request said of
+   those is still used, and marked as cut short while their checks or runs were not asked for.
+   A daemon that stops ends the
    check at once. The origin each pull request is compared
    with is read on a worker as well, never on the event loop, and is kept for 30 s, so the
    checks of every team that fall together read a repository once. Prompts are disabled, it
@@ -58,7 +62,7 @@ The leader had no way to close a task either.
 3. **Bounds.** A check asks at most 20 distinct pull requests, each once however many tasks
    share it. The pull requests are taken in sorted order, wrapping around, and a check
    starts where the last one stopped asking: after its page, or at the first pull request
-   its requests left out. A pull request that never answers ends them, so it is asked
+   its requests left out or cut short. A pull request that never answers ends them, so it is asked
    again only after every other one was; each check asks at least one, so every pull request
    is asked within as many checks as there are. A team is asked at most once a minute.
    Checks run when the team is checked for merges (a member's turn ends, a client reads the

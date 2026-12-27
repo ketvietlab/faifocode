@@ -164,11 +164,12 @@ void TeamCoordinator::checkPullRequests(const qint64 teamId) {
                                if (!self)
                                    return;
                                self->pullRequestChecks_.remove(teamId);
-                               // A batch that stopped early leaves the rest out: the next check
-                               // starts at the first one it did not ask.
+                               // A batch that stopped early leaves the rest out or cut short: the
+                               // next check starts at the first one it did not ask all of.
                                QString next = afterPage;
                                for (const QString& url : page)
-                                   if (!facts.contains(url)) {
+                                   if (const auto fact = facts.constFind(url);
+                                       fact == facts.cend() || fact->cutShort) {
                                        next = url;
                                        break;
                                    }

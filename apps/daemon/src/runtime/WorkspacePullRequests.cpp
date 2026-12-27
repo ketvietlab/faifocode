@@ -74,6 +74,7 @@ const teams::PullRequestFact* answerFor(const QHash<QString, teams::PullRequestF
         });
     if (found == facts.cend() || route.isEmpty() || !found->error.isEmpty() ||
         found->state.isEmpty() || !validHead(found->headCommit) ||
+        (found->cutShort && found->checkRollup.isEmpty()) ||
         TeamPullRequestStreams::route(found->url) != route)
         return nullptr;
     return &*found;

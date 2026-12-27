@@ -292,12 +292,12 @@ QHash<QString, teams::PullRequestLink> findLinks(const QList<Lookup>& lookups,
         places.insert(lookup.directory, {.host = origin.value("host").toString(),
                                          .slug = origin.value("repository").toString()});
     }
-    // At most half of the time, so what the batch does not answer can still be asked.
-    const auto batched =
-        QFileInfo(tool).isExecutable()
-            ? batchedLinks(lookups, places, tool, std::min(limits.requestMs, limits.batchMs / 2),
-                           cancelled)
-            : QHash<QString, QList<PullRequest>>{};
+    // At most half of the time that git left, so what the batch does not answer can still be asked.
+    const int batchTime = static_cast<int>(
+        std::min<qint64>(limits.requestMs, (limits.batchMs - clock.elapsed()) / 2));
+    const auto batched = QFileInfo(tool).isExecutable()
+                             ? batchedLinks(lookups, places, tool, batchTime, cancelled)
+                             : QHash<QString, QList<PullRequest>>{};
     // Once the requests stop, only what the batch answered is still told.
     bool stopped = false;
     for (const Lookup& lookup : lookups) {
