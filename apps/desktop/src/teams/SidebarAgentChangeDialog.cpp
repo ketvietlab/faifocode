@@ -111,6 +111,8 @@ SidebarAgentChangeForm::SidebarAgentChangeForm(Services services, AgentChangeSel
     fields->setContentsMargins(0, 0, 0, 0);
     fields->setSpacing(team_page::px(12));
     fields->addWidget(chooser_);
+    blocked_->setObjectName(QStringLiteral("agentChangeBlocked"));
+    fields->addWidget(blocked_);
 
     auto* panel = new team_page::Panel(fields_);
     panel->setObjectName(QStringLiteral("agentChangeList"));
@@ -138,8 +140,6 @@ SidebarAgentChangeForm::SidebarAgentChangeForm(Services services, AgentChangeSel
     }
     fields->addWidget(panel);
 
-    blocked_->setObjectName(QStringLiteral("agentChangeBlocked"));
-    fields->addWidget(blocked_);
     summary_->setObjectName(QStringLiteral("agentChangeSummary"));
     fields->addWidget(summary_);
     layout->addWidget(fields_);

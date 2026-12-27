@@ -20,6 +20,8 @@
 #include <QCryptographicHash>
 #include <QDir>
 #include <QJsonArray>
+#include <QScrollArea>
+#include <QScrollBar>
 #include <QSettings>
 #include <QStandardItemModel>
 #include <QStandardPaths>
@@ -386,6 +388,9 @@ class SidebarAgentChangeTest final : public QObject {
         };
         QTRY_VERIFY(dialog->card()->geometry().bottom() < window.height());
         shoot("dialog");
+        auto* scroll = dialog->findChild<QScrollArea*>("teamDialogScroll");
+        scroll->verticalScrollBar()->setValue(scroll->verticalScrollBar()->maximum());
+        shoot("dialog-end");
         form->submit();
         daemon_.replies.at(0)(
             {{"ok", true}, {"results", QJsonArray{result("lead", "pending", "next_turn")}}}, {});
