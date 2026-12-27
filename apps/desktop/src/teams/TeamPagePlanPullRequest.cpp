@@ -22,6 +22,7 @@
 #include <QPointer>
 #include <QRegularExpression>
 #include <QScrollArea>
+#include <QSet>
 #include <QUrl>
 #include <QVBoxLayout>
 
@@ -93,6 +94,22 @@ QString approvalStatus(const QJsonObject& record, bool v2) {
     const auto problem = record.value("merge_problem").toString();
     return problem.isEmpty() ? Tr::tr("Awaiting a verified Planning merge")
                              : Tr::tr("Merge verification blocked (%1)").arg(problem);
+}
+
+bool boundToApproval(const QJsonObject& record, const QJsonObject& projection) {
+    return hasV2Approval(record) && projection.value("revision") == record.value("revision") &&
+           projection.value("planning_merge") == record.value("merge_commit");
+}
+
+QString convergenceReason(const QJsonValue& reason) {
+    if (reason == "criteria_unmet")
+        return Tr::tr("Some acceptance criteria are still unmet.");
+    if (reason == "merge_unverified" || reason == "merge_evidence_missing")
+        return Tr::tr("Check the task's accepted head and merge evidence.");
+    if (reason == "mapping_changed" || reason == "unexpected_mapping" ||
+        reason == "manifest_incomplete")
+        return Tr::tr("Reconcile the task with the approved Planning documents.");
+    return Tr::tr("Review this delivery evidence with the Team owner.");
 }
 
 bool hasVerifiedArchive(const QJsonObject& record, const QJsonObject& archive, const QUrl& pr) {
@@ -172,13 +189,58 @@ void renderSdd(QVBoxLayout* layout, QWidget* panel, const QJsonObject& record, b
         add(next, "teamSddNextAction");
     add(Tr::tr("Planning approval: %1").arg(approvalStatus(record, v2)), "teamSddApproval");
     if (v2) {
-        const auto state = record.value("convergence").toObject().value("state").toString();
-        // The current detail contract does not expose the handoff or delivery receipts.
-        add(hasV2Approval(record) ? Tr::tr("Dispatch: Awaiting handoff evidence")
-                                  : Tr::tr("Dispatch: Awaiting approval"),
+        const auto handoff = record.value("handoff").toObject();
+        const auto convergence = record.value("convergence").toObject();
+        const auto tasks = handoff.value("tasks").toObject();
+        const bool dispatched = boundToApproval(record, handoff) && !tasks.isEmpty() &&
+                                handoff.value("state") == "dispatched";
+        const bool current = boundToApproval(record, convergence);
+        const auto evidence = convergence.value("evidence").toArray();
+        const auto gaps = convergence.value("gaps").toArray();
+        QSet<QString> verifiedGroups;
+        for (const auto& value : evidence) {
+            const auto proof = value.toObject();
+            const auto group = proof.value("deliverable").toString();
+            const auto task = proof.value("task_id").toString();
+            if (!task.isEmpty() && tasks.value(group) == task &&
+                hasCommitId(proof.value("accepted_head").toString()) &&
+                hasCommitId(proof.value("merge_commit").toString()) &&
+                !pullRequestUrl(proof.value("pull_request").toString()).isEmpty() &&
+                !proof.value("source_ids").toArray().isEmpty())
+                verifiedGroups.insert(group);
+        }
+        const bool verified = dispatched && current && convergence.value("state") == "verified" &&
+                              gaps.isEmpty() && convergence.value("waiting").toArray().isEmpty() &&
+                              evidence.size() == tasks.size() &&
+                              verifiedGroups.size() == tasks.size();
+        add(dispatched              ? Tr::tr("Dispatch: Dispatched")
+            : hasV2Approval(record) ? Tr::tr("Dispatch: Awaiting handoff evidence")
+                                    : Tr::tr("Dispatch: Awaiting approval"),
             "teamSddDispatch");
-        add(state == "gaps" ? Tr::tr("Convergence: Gaps") : Tr::tr("Convergence: Pending"),
+        add(verified                                          ? Tr::tr("Convergence: Verified")
+            : current && convergence.value("state") == "gaps" ? Tr::tr("Convergence: Gaps")
+                                                              : Tr::tr("Convergence: Pending"),
             "teamSddConvergence");
+        if (current) {
+            for (const auto& value : gaps) {
+                const auto gap = value.toObject();
+                QStringList sources;
+                for (const auto& source : gap.value("source_ids").toArray())
+                    sources.append(source.toString());
+                const auto group = gap.value("deliverable").toString();
+                const auto label =
+                    sources.isEmpty() ? group : Tr::tr("%1 (%2)").arg(group, sources.join(", "));
+                add(Tr::tr("%1 · %2").arg(label, convergenceReason(gap.value("reason"))),
+                    "teamSddConvergenceGap");
+            }
+            for (const auto& value : evidence) {
+                const auto proof = value.toObject();
+                if (verifiedGroups.contains(proof.value("deliverable").toString()))
+                    add(Tr::tr("%1 · %2").arg(proof.value("task_id").toString(),
+                                              proof.value("pull_request").toString()),
+                        "teamSddConvergenceEvidence");
+            }
+        }
         return;
     }
     const auto archive = record.value("archive").toObject();

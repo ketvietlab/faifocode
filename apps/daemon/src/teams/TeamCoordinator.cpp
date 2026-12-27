@@ -5,6 +5,7 @@
 #include "teams/TeamBranchNames.h"
 #include "teams/TeamCompletionPolicy.h"
 #include "teams/TeamContextReset.h"
+#include "teams/TeamSddConvergence.h"
 #include "teams/TeamStart.h"
 
 #include <QDir>
@@ -205,9 +206,12 @@ void TeamCoordinator::load() {
             std::any_of(team->tasks.cbegin(), team->tasks.cend(), [team](const Task& task) {
                 return task.state == state::ready && !completion::valid(*team, task);
             });
-        if (!stale && upgraded.value(id, -1) != team->revision)
-            continue;
         const Team before = *team;
+        if (!stale && upgraded.value(id, -1) != team->revision) {
+            Team recovery = before;
+            if (!refreshSddConvergence(recovery))
+                continue;
+        }
         if (const auto error = commit(*team, before, QStringLiteral("daemon"), {}))
             qWarning("Unable to store the checked acceptances of team %lld: %s",
                      static_cast<long long>(id), qUtf8Printable(error->message));
@@ -284,6 +288,8 @@ QJsonObject TeamCoordinator::teamJson(const Team& team) const {
             projection.remove("checked_artifacts");
             projection.remove("checked_baselines");
             projection.remove("convergence");
+            projection.remove("convergence_manifest");
+            projection.remove("handoff");
             json.insert("plan_sdd", projection);
         }
     }
@@ -513,6 +519,7 @@ std::optional<TeamError> TeamCoordinator::commit(Team& team, const Team& before,
     const bool resumesQueued = enqueueDependencyResumes(team, before, committedUpdates);
     const bool atomicJournal = atomicUpdates || resumesQueued;
     refreshAcceptances(team, committedUpdates);
+    refreshSddConvergence(team);
     rebalanceReviewQueues(team);
     stampChanges(team, before);
     bool actionable = false;

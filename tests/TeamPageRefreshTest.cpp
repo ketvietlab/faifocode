@@ -310,6 +310,44 @@ class TeamPageRefreshTest final : public QObject {
         dialog->reject();
     }
 
+    void planningRereadsConvergenceWhenMappingChangesWithoutAStateChange() {
+        start();
+        teams_->setPlanPullRequestSupported(true);
+        teams_->setPlanningSddSupported(true);
+        const QString merge(40, u'a');
+        QJsonObject summary{
+            {"planning_sdd_version", 2}, {"revision", 4}, {"convergence_revision", 1}};
+        auto team = fixture();
+        team.insert("planning_document_mode", true);
+        team.insert("plan_pull_request", QJsonObject{{"number", 3}});
+        team.insert("plan_sdd", summary);
+        send(team);
+        QJsonObject detail{{"planning_sdd_version", 2},
+                           {"number", 3},
+                           {"revision", 4},
+                           {"state", "approved"},
+                           {"merge_commit", merge},
+                           {"pull_request", "https://github.com/acme/shop/pull/42"}};
+        daemon_.answers.insert("team.planning.sdd.get", {{"ok", true}, {"sdd", detail}});
+        TeamPage page(teams_.get(), "7", "/work/shop");
+        page.show();
+        const auto status = [&] {
+            const auto* label = page.findChild<QLabel*>("teamSddConvergence");
+            return label ? label->text() : QString{};
+        };
+        QTRY_COMPARE(status(), QStringLiteral("Convergence: Pending"));
+        const auto reads = daemon_.count("team.planning.sdd.get");
+
+        detail.insert("convergence",
+                      QJsonObject{{"revision", 4}, {"planning_merge", merge}, {"state", "gaps"}});
+        daemon_.answers.insert("team.planning.sdd.get", {{"ok", true}, {"sdd", detail}});
+        summary.insert("convergence_revision", 2);
+        team.insert("plan_sdd", summary);
+        send(withTask(team, "T-1", [](QJsonObject& task) { task.insert("title", "Drifted"); }));
+        QTRY_COMPARE(status(), QStringLiteral("Convergence: Gaps"));
+        QCOMPARE(daemon_.count("team.planning.sdd.get"), reads + 1);
+    }
+
     // Criterion 3: a burst of changes in one turn of the event loop builds once, and reads the
     // Updates once; another team's change reads nothing.
     void aBurstOfChangesBuildsOnce() {

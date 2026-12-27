@@ -607,7 +607,10 @@ deliverables or coverage for dispatch. Planning binds an explicit format and
 feature to the round, reads the exact checked Git objects and journals per-revision
 validation. Approval compares the checked manifest with the host merge commit
 and records the result atomically. The detailed Planning response exposes check
-history by revision. The V2 capability is reserved for the completed workflow.
+history by revision. V2 Converge uses the source mapping from handoff, sealed Team
+acceptance and the merge receipt. The Team journal commits the projection
+with the task changes and recomputes it during recovery. The desktop reads
+the approval-bound projection through owner Planning detail.
 
 Worktree selection is provider-specific. Codex can select the next turn's cwd during
 an active turn. Claude supports selection between turns, with startup, shutdown,
