@@ -85,6 +85,14 @@ TeamAgent team_agents::defaultFor(const QVariantList& models, const QString& pro
             chosen.value(QStringLiteral("defaultReasoningEffort")).toString()};
 }
 
+TeamAgent team_agents::carried(const QVariantList& models, const TeamAgent& agent,
+                               const TeamAgent& fallback) {
+    if (!entry(models, agent).isEmpty())
+        return agent;
+    const TeamAgent own = defaultFor(models, agent.provider);
+    return own.isEmpty() ? fallback : own;
+}
+
 QString team_agents::label(const QVariantList& models, const TeamAgent& agent) {
     if (agent.isEmpty())
         return tr("Choose an agent");
@@ -119,19 +127,65 @@ team_agents::Defaults team_agents::defaults(const QVariantList& models) {
     return result;
 }
 
+void team_agents::follow(QHash<QString, TeamAgent>& agents, const QVariantList& before,
+                         const QVariantList& after) {
+    const Defaults old = defaults(before);
+    const Defaults now = defaults(after);
+    const std::tuple<QString, TeamAgent, TeamAgent> roles[] = {
+        {QStringLiteral("leader"), old.leader, now.leader},
+        {QStringLiteral("developer"), old.developer, now.developer},
+        {QStringLiteral("reviewer"), old.reviewer, now.reviewer}};
+    for (const auto& [role, was, is] : roles)
+        if (const auto agent = agents.find(role); agent != agents.end())
+            *agent = *agent == was ? is : carried(after, *agent, is);
+}
+
 TeamAgentChooser::TeamAgentChooser(const QVariantList& models, const TeamAgent& current,
                                    const AgentChoice choice, QWidget* parent)
-    : QWidget(parent), entries_(models), providers_(new faifo::Select(this)),
+    : QWidget(parent), entries_(models), choice_(choice), providers_(new faifo::Select(this)),
       models_(new faifo::Select(this)), efforts_(new faifo::Select(this)) {
     auto* layout = new QVBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
     providers_->setObjectName(QStringLiteral("teamAgentProvider"));
     models_->setObjectName(QStringLiteral("teamAgentModel"));
     efforts_->setObjectName(QStringLiteral("teamAgentEffort"));
+    // As Model & context: each select has its label above. A member's dialog keeps model and
+    // effort one below the other, so a long model name still fits a narrow card; a whole
+    // team's dialog is wide and sets them side by side.
+    auto* details = new QHBoxLayout;
+    details->setContentsMargins(0, 0, 0, 0);
+    for (auto [label, control, hint] : {std::tuple{tr("Provider"), providers_, QString{}},
+                                        std::tuple{tr("Model"), models_, QString{}},
+                                        std::tuple{tr("Effort"), efforts_, QString{}}}) {
+        auto* row = new faifo::FieldRow(label, control, hint, this);
+        row->setStacked(true);
+        if (control == providers_)
+            providerRow_ = row;
+        if (choice == AgentChoice::team && control != providers_)
+            details->addWidget(row, control == models_ ? 3 : 2);
+        else
+            layout->addWidget(row);
+    }
+    if (details->isEmpty())
+        delete details;
+    else
+        layout->addLayout(details);
+    fillProviders();
+    select(current);
+    connect(providers_, &QComboBox::currentIndexChanged, this, [this] {
+        fillModels(team_agents::defaultFor(entries_, providers_->currentData().toString()).model);
+        fillEfforts({});
+    });
+    connect(models_, &QComboBox::currentIndexChanged, this, [this] { fillEfforts({}); });
+}
+
+void TeamAgentChooser::fillProviders() {
+    const QSignalBlocker block(providers_);
+    providers_->clear();
     const QLatin1String claude(team_agents::reviewerProvider);
-    const QStringList ready = team_agents::readyProviders(models);
+    const QStringList ready = team_agents::readyProviders(entries_);
     // T-3: a whole team's change lists every provider; one not set up says how to set it up.
-    if (choice == AgentChoice::team) {
+    if (choice_ == AgentChoice::team) {
         for (const provider_display::Provider& known : provider_display::offered()) {
             const QString provider = QString::fromLatin1(known.id);
             if (provider == QStringLiteral("ketrouter"))
@@ -147,63 +201,55 @@ TeamAgentChooser::TeamAgentChooser(const QVariantList& models, const TeamAgent& 
             }
         }
     }
-    for (const QString& provider : choice == AgentChoice::team ? QStringList{} : ready) {
+    for (const QString& provider : choice_ == AgentChoice::team ? QStringList{} : ready) {
         const bool fullAccessOnly = team_agents::reviewsWithFullAccess(provider);
-        if (choice != AgentChoice::member && provider != claude && !fullAccessOnly)
+        if (choice_ != AgentChoice::member && provider != claude && !fullAccessOnly)
             continue;
         // The company first, from the one provider table ("Anthropic – Claude").
         providers_->addItem(provider_display::choice(provider), provider);
         // faifocode#295: listed, so the reviewer sees why it cannot be chosen.
-        if (choice == AgentChoice::reviewer && fullAccessOnly)
+        if (choice_ == AgentChoice::reviewer && fullAccessOnly)
             if (auto* items = qobject_cast<QStandardItemModel*>(providers_->model()))
                 items->item(providers_->count() - 1)->setEnabled(false);
     }
     QString help;
-    if (choice == AgentChoice::team) {
+    if (choice_ == AgentChoice::team) {
         help = tr("Only providers set up on this computer can be chosen.");
-    } else if (choice != AgentChoice::member) {
-        providers_->setEnabled(choice == AgentChoice::fullAccessReviewer &&
+    } else if (choice_ != AgentChoice::member) {
+        providers_->setEnabled(choice_ == AgentChoice::fullAccessReviewer &&
                                providers_->count() > 1);
-        help = choice == AgentChoice::fullAccessReviewer
+        help = choice_ == AgentChoice::fullAccessReviewer
                    ? tr("Reviews with Full access; FaifoCode checks the branch after each review.")
                    : tr("The reviewer runs on Claude, which keeps a review read-only. Codex, "
                         "Antigravity and Grok Build can review only with Full access.");
         if (!hasChoice())
             help = tr("The reviewer needs Claude. Set up Claude in Settings → Agents.");
     }
-    // As Model & context: each select has its label above. A member's dialog keeps model and
-    // effort one below the other, so a long model name still fits a narrow card; a whole
-    // team's dialog is wide and sets them side by side.
-    auto* details = new QHBoxLayout;
-    details->setContentsMargins(0, 0, 0, 0);
-    for (auto [label, control, hint] :
-         {std::tuple{tr("Provider"), providers_, help}, std::tuple{tr("Model"), models_, QString{}},
-          std::tuple{tr("Effort"), efforts_, QString{}}}) {
-        auto* row = new faifo::FieldRow(label, control, hint, this);
-        row->setStacked(true);
-        if (choice == AgentChoice::team && control != providers_)
-            details->addWidget(row, control == models_ ? 3 : 2);
-        else
-            layout->addWidget(row);
-    }
-    if (details->isEmpty())
-        delete details;
-    else
-        layout->addLayout(details);
+    providerRow_->setHelp(help);
+}
+
+void TeamAgentChooser::select(const TeamAgent& current) {
+    const QSignalBlocker block(providers_);
     int index = providers_->findData(current.provider);
     if (index < 0 || !providerEnabled(providers_, index))
-        index = providers_->findData(claude);
+        index = providers_->findData(QLatin1String(team_agents::reviewerProvider));
     if (index < 0 || !providerEnabled(providers_, index))
         for (index = 0; index < providers_->count() && !providerEnabled(providers_, index);)
             ++index;
     providers_->setCurrentIndex(index < providers_->count() ? index : 0);
     fillModels(current.model);
     fillEfforts(current.effort);
-    connect(providers_, &QComboBox::currentIndexChanged, this, [this] {
-        fillModels(team_agents::defaultFor(entries_, providers_->currentData().toString()).model);
-        fillEfforts({});
-    });
-    connect(models_, &QComboBox::currentIndexChanged, this, [this] { fillEfforts({}); });
+}
+
+void TeamAgentChooser::setModels(const QVariantList& models) {
+    setModels(models, team_agents::carried(models, agent(), agent()));
+}
+
+void TeamAgentChooser::setModels(const QVariantList& models, const TeamAgent& current) {
+    entries_ = models;
+    fillProviders();
+    select(current);
+    emit modelsChanged();
 }
 
 void TeamAgentChooser::fillModels(const QString& model) {
@@ -264,6 +310,8 @@ faifo::Dialog* TeamAgentChooser::present(QWidget* anchor, const QString& role,
     auto* use = dialog->addButton(tr("Use"), faifo::ButtonVariant::Primary);
     use->setObjectName(QStringLiteral("teamAgentUse"));
     use->setEnabled(chooser->hasChoice());
+    QObject::connect(chooser, &TeamAgentChooser::modelsChanged, use,
+                     [use, chooser] { use->setEnabled(chooser->hasChoice()); });
     QObject::connect(use, &QAbstractButton::clicked, dialog,
                      [dialog, chooser, chosen = std::move(chosen)] {
                          chosen(chooser->agent());

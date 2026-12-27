@@ -630,6 +630,47 @@ class ClaudePairTest final : public QObject {
                  QStringList{claude::programPath(folder, platformName)});
     }
 
+    // The built-in names are not models of a Claude that is not there.
+    void nothingInstalledListsNoModels() {
+        Sidecar sidecar;
+        ClaudeAdapter adapter(sidecar.executable);
+        sidecar.use(adapter);
+        const auto listed = [&adapter](QString* error) {
+            QJsonArray models;
+            bool done = false;
+            adapter.call(QStringLiteral("model/list"), {},
+                         [&](const QJsonObject& result, const QString& message) {
+                             models = result.value(QStringLiteral("data")).toArray();
+                             *error = message;
+                             done = true;
+                         });
+            [&] { QTRY_VERIFY_WITH_TIMEOUT(done, 15'000); }();
+            return models;
+        };
+        const auto catalog = [&adapter](QString* error) {
+            QJsonArray models;
+            bool done = false;
+            adapter.configurationCatalog([&](const QJsonObject& result, const QString& message) {
+                models = result.value(QStringLiteral("catalog")).toArray();
+                *error = message;
+                done = true;
+            });
+            [&] { QTRY_VERIFY_WITH_TIMEOUT(done, 15'000); }();
+            return models;
+        };
+        QString error;
+        QVERIFY(listed(&error).isEmpty());
+        QCOMPARE(error, QStringLiteral("Claude is not installed."));
+        QVERIFY(catalog(&error).isEmpty());
+        QCOMPARE(error, QStringLiteral("Claude is not installed."));
+
+        sidecar.home.install(current);
+        QVERIFY(!listed(&error).isEmpty());
+        QCOMPARE(error, QString());
+        QVERIFY(!catalog(&error).isEmpty());
+        QCOMPARE(error, QString());
+    }
+
     void aChangedFolderStartsNoTurn() {
         Sidecar sidecar;
         const QString folder = sidecar.home.install(current);

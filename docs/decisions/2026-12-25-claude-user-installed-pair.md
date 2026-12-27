@@ -231,6 +231,12 @@ installed package.
 | Command run as another user or in WSL | `missing`: that install is in another home | Run it in a terminal of the account and system running FaifoEngine |
 | Old folders piling up (about 340 MB each) | Settings names the folders no listed pair uses | Delete them |
 
+Without a pair that can run, FaifoEngine lists no Claude models. The names built into it are only
+for a sidecar that runs and cannot list; shown for a missing install, they passed for the models
+of the account. FaifoCode reads the list again when Claude's setup guide changes or goes, and when
+a team dialog opens, so installing Claude needs no restart. A conversation on Claude gets the
+reason in place of its model catalog until then.
+
 ### What covers each row
 
 `ClaudePair` is `tests/daemon/ClaudePairTest.cpp` (stand-in pairs, in the default suite),

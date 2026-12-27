@@ -40,6 +40,8 @@ class TeamProviderForm final : public QWidget {
     TeamProviderForm(TeamDirectory* teams, const QJsonObject& team, const QVariantList& models,
                      QWidget* parent = nullptr);
 
+    // A newer model list: a provider set up meanwhile can be chosen, and the user's choice stays.
+    void setModels(const QVariantList& models);
     [[nodiscard]] TeamAgentChooser* chooser() const { return chooser_; }
     [[nodiscard]] faifo::Checkbox* allMembers() const { return all_; }
     [[nodiscard]] faifo::Choice* member(const QString& sessionId) const {

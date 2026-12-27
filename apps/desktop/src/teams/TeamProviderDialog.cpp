@@ -134,14 +134,18 @@ QString team_provider::resultBadge(const QJsonObject& result) {
     return status == QStringLiteral("unchanged") ? tr("Unchanged") : tr("Not switched");
 }
 
+namespace {
+TeamAgent suggestedAgent(const QJsonObject& team, const QVariantList& models) {
+    return team_agents::defaultFor(
+        models, team_provider::suggested(team, team_agents::readyProviders(models)));
+}
+} // namespace
+
 TeamProviderForm::TeamProviderForm(TeamDirectory* teams, const QJsonObject& team,
                                    const QVariantList& models, QWidget* parent)
     : QWidget(parent), teams_(teams), team_(team), models_(models), fields_(new QWidget(this)),
-      chooser_(new TeamAgentChooser(
-          models,
-          team_agents::defaultFor(
-              models, team_provider::suggested(team, team_agents::readyProviders(models))),
-          AgentChoice::team, fields_)),
+      chooser_(
+          new TeamAgentChooser(models, suggestedAgent(team, models), AgentChoice::team, fields_)),
       all_(new faifo::Checkbox(tr("All members"), fields_)),
       access_(new faifo::Banner(faifo::BannerTone::Warning, {}, {}, fields_)),
       grant_(new faifo::Choice({},
@@ -215,6 +219,20 @@ TeamProviderForm::TeamProviderForm(TeamDirectory* teams, const QJsonObject& team
 
     connect(chooser_->providers(), &QComboBox::currentIndexChanged, this,
             &TeamProviderForm::describe);
+    describe();
+}
+
+void TeamProviderForm::setModels(const QVariantList& models) {
+    // Sent already: the results are about what was chosen then.
+    if (models == models_ || showsResults_)
+        return;
+    const TeamAgent current = chooser_->agent();
+    const TeamAgent suggested = suggestedAgent(team_, models);
+    // The dialog's own suggestion follows the list; what the user chose does not.
+    const bool untouched = current == suggestedAgent(team_, models_);
+    models_ = models;
+    chooser_->setModels(models,
+                        untouched ? suggested : team_agents::carried(models, current, suggested));
     describe();
 }
 
