@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QList>
 #include <QWidget>
 
 namespace faifo {
@@ -60,9 +61,10 @@ class TitleBand final : public QWidget {
     // Where the toggle ends, in pixels from the window's left edge.
     [[nodiscard]] qreal toggleRight() const;
 
-    // Places `widget` at the band's right, `margin` points (at 100% zoom) from its edge, centred
-    // in its height at its size hint.
-    void setTrailing(QWidget* widget, int margin);
+    // Places `widgets`, left to right with `spacing` points between them, at the band's right,
+    // `margin` points (both at 100% zoom) from its edge, each centred in its height at its size
+    // hint. A widget whose size hint changes is placed again by refresh().
+    void setTrailing(const QList<QWidget*>& widgets, int margin, int spacing = 0);
 
   signals:
     void sidebarToggleClicked();
@@ -94,8 +96,9 @@ class TitleBand final : public QWidget {
     bool toggleShown_{true};
     faifo::IconButton* toggle_{nullptr};
     QString sidebarKeys_;
-    QWidget* trailing_{nullptr};
+    QList<QWidget*> trailing_;
     int trailingMargin_{0};
+    int trailingSpacing_{0};
     bool buttonsShown_{true};
     QPoint pressed_;
     bool pressing_{false};

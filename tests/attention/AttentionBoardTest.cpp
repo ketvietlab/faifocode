@@ -36,6 +36,14 @@ QJsonObject reply(const QString& freshness, const QJsonArray& rows) {
     return {{"ok", true}, {"freshness", freshness}, {"rows", rows}};
 }
 
+// What waits in the fixture's repository on one machine.
+qsizetype waitingOn(const Board& board, const QString& machineId) {
+    const auto entries = board.entries();
+    return std::count_if(entries.cbegin(), entries.cend(), [&machineId](const Entry& entry) {
+        return entry.machineId == machineId && entry.repository == "/work/shop";
+    });
+}
+
 } // namespace
 
 class AttentionBoardTest final : public QObject {
@@ -59,7 +67,7 @@ class AttentionBoardTest final : public QObject {
         board.publish(&first, machine("local", "Asks"), {});
         QCOMPARE(changed.size(), 1);
         QCOMPARE(board.total().total(), 1);
-        QCOMPARE(board.repositoryCounts("local").value("/work/shop").needsReply, 1);
+        QCOMPARE(waitingOn(board, "local"), 1);
         board.forget(&first);
         QCOMPARE(board.total().total(), 1);
         board.forget(&second);
@@ -67,7 +75,7 @@ class AttentionBoardTest final : public QObject {
         QVERIFY(board.machines().isEmpty());
     }
 
-    // The same path and session on two machines: two entries, and each sidebar its own count.
+    // The same path and session on two machines: two entries, and each its own entry.
     void machinesKeepTheirOwnCounts() {
         Board board;
         QObject window;
@@ -75,11 +83,11 @@ class AttentionBoardTest final : public QObject {
         board.publish(&window, machine("local", "Here"), {});
         board.publish(&linux, machine("kv", "There"), {});
         QCOMPARE(board.total().needsReply, 2);
-        QCOMPARE(board.repositoryCounts("local").value("/work/shop").total(), 1);
-        QCOMPARE(board.repositoryCounts("kv").value("/work/shop").total(), 1);
+        QCOMPARE(waitingOn(board, "local"), 1);
+        QCOMPARE(waitingOn(board, "kv"), 1);
         board.publish(&linux, machine("kv", "There", false), {});
-        QCOMPARE(board.repositoryCounts("kv").value("/work/shop").total(), 0);
-        QCOMPARE(board.repositoryCounts("local").value("/work/shop").total(), 1);
+        QCOMPARE(waitingOn(board, "kv"), 0);
+        QCOMPARE(waitingOn(board, "local"), 1);
     }
 
     // Offline keeps the last verified entries and says when; the connection replaces them.
