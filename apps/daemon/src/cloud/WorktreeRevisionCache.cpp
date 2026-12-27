@@ -172,7 +172,9 @@ QString WorktreeRevisionCache::revision(const QString& worktreePath,
     bool aged = false;
     if (next.failures > 0) {
         aged = age >= std::min(retryDelay(next.failures), limit);
-    } else {
+    } else if (known) {
+        // Only for a known worktree: its first computation answers no event or index write, so it
+        // must not hold back the first real one.
         const auto due = [nowMs](const std::optional<qint64>& last) {
             return !last || nowMs - *last >= busyIntervalMs;
         };
