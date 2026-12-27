@@ -73,9 +73,15 @@ on:
         required: false
         type: boolean
         default: false
+      compile-only:
+        description: "Store the compiler objects and stop: no build tree, no MSIX, no tests"
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: read
+  actions: read
 
 env:
   # Exact, so every runner of the set resolves the same toolcache path that the
@@ -91,8 +97,6 @@ jobs:
       shards: ${{ steps.shards.outputs.list }}
       tree-ready: ${{ steps.tree.outputs.ready }}
       msix-ready: ${{ steps.msix.outputs.ready }}
-    env:
-      SCCACHE_GHA_ENABLED: "true"
     steps:
       - name: List the test shards
         id: shards
@@ -176,8 +180,13 @@ jobs:
           restore-keys: |
             fetchcontent-${{ inputs.suite }}-${{ runner.os }}-${{ runner.arch }}-${{ steps.compiler.outputs.id }}-qt-${{ inputs.qt-version }}-
 
-      - name: Restore compiler objects
+      - name: Install sccache
         uses: mozilla-actions/sccache-action@fc920bf0ec8de6ee65d409111f7ec508035751ba # v0.0.11
+      - name: Restore compiler objects
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: tools/ci/compiler_cache.sh restore "compiler-cache-${{ inputs.suite }}-${{ runner.os }}"
 
       # Pin the Node that CTest runs the sidecar tests with to setup-node's
       # toolcache copy, which the test runners install at the same path.
@@ -220,9 +229,23 @@ jobs:
       - name: Build
         run: cmake --build build
 
+      - name: Pack compiler objects
+        id: compiler-cache
+        shell: bash
+        run: tools/ci/compiler_cache.sh pack
+      - name: Store compiler objects for every branch
+        if: steps.compiler-cache.outputs.save == 'true'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: compiler-cache-${{ inputs.suite }}-${{ runner.os }}
+          path: .cache/sccache.tar
+          include-hidden-files: true
+          retention-days: 14
+
       # The test runners check this before running anything: CTest files hold
       # absolute paths to the checkout, Qt and Node.
       - name: Record the paths the build tree depends on
+        if: ${{ !inputs.compile-only }}
         shell: bash
         env:
           QT_PATH: ${{ env.QT_ROOT_DIR }}
@@ -236,6 +259,7 @@ jobs:
 
       # Object files and static/import libraries are only needed to link.
       - name: Pack the build tree
+        if: ${{ !inputs.compile-only }}
         shell: bash
         run: >-
           tar -cf build-tree.tar
@@ -243,26 +267,29 @@ jobs:
           build
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: ${{ !inputs.compile-only }}
         with:
           name: build-${{ inputs.suite }}-${{ runner.os }}
           path: build-tree.tar
-          retention-days: 3
+          # build.yml deletes it sooner, once every suite has passed.
+          retention-days: 1
 
       # The test jobs run once the tree is up, whatever happens to the package below.
       - name: Note that the build tree is uploaded
         id: tree
+        if: ${{ !inputs.compile-only }}
         shell: bash
         run: echo "ready=true" >> "$GITHUB_OUTPUT"
 
       # The msix target stages the install tree again and runs VerifyStagedTree.cmake and the
       # component SBOM check on it. It runs here because the uploaded tree cannot relink.
       - name: Pack the MSIX
-        if: inputs.msix
+        if: ${{ inputs.msix && !inputs.compile-only }}
         run: cmake --build build --target msix
 
       # Unsigned and kept one day: input for msix-smoke, not something to install or ship.
       - name: Upload the test package
-        if: inputs.msix
+        if: ${{ inputs.msix && !inputs.compile-only }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: msix-ci-test-not-a-release-${{ inputs.suite }}
@@ -273,7 +300,7 @@ jobs:
 
       - name: Note that the package is uploaded
         id: msix
-        if: inputs.msix
+        if: ${{ inputs.msix && !inputs.compile-only }}
         shell: bash
         run: echo "ready=true" >> "$GITHUB_OUTPUT"
 
@@ -316,7 +343,8 @@ jobs:
   test:
     needs: build
     # A failed MSIX step leaves the build job red but the tree usable, so the tests still report.
-    # A build that fails before the upload skips them, and tests-passed then fails.
+    # A build that fails before the upload skips them, and tests-passed then fails. A
+    # compile-only run uploads no tree and skips both.
     if: ${{ !cancelled() && needs.build.outputs.tree-ready == 'true' }}
     strategy:
       fail-fast: false
@@ -456,7 +484,7 @@ jobs:
   # One result for the whole matrix, whatever the shard count.
   tests-passed:
     needs: test
-    if: always()
+    if: ${{ always() && !inputs.compile-only }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

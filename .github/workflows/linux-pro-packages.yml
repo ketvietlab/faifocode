@@ -6,8 +6,13 @@ on:
         description: Native architecture
         type: string
         required: true
+      compile-only:
+        description: Store the compiler objects and stop
+        type: boolean
+        default: false
 permissions:
   contents: read
+  actions: read
 jobs:
   package:
     runs-on: ${{ inputs.architecture == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
@@ -23,41 +28,63 @@ jobs:
           --build-arg FAIFOCODE_DESKTOP=1
           --build-arg 'QT_MODULES=qt5compat qtwebengine qtwebview qtwebsockets qtwebchannel qtpositioning qtshadertools'
           -f packaging/linux/Dockerfile.build -t faifocode-pro-builder .
-      # The statically linked sccache of the host, inside the build container, on the
-      # repository's Actions cache: the action exports the cache service URL and token.
-      - name: Restore compiler objects
+      # The statically linked sccache of the host runs inside the build container.
+      - name: Install sccache
         uses: mozilla-actions/sccache-action@fc920bf0ec8de6ee65d409111f7ec508035751ba # v0.0.11
-      - name: Build and package
+      - name: Restore compiler objects
+        shell: bash
         env:
-          SCCACHE_GHA_ENABLED: "true"
+          GH_TOKEN: ${{ github.token }}
+        run: tools/ci/compiler_cache.sh restore "compiler-cache-linux-pro-${{ inputs.architecture }}"
+      - name: Build and package
         run: |
           mkdir -p "$RUNNER_TEMP/faifocode-pro-build/home"
           docker run --rm --user "$(id -u):$(id -g)" \
             -e HOME=/build/home -v "$PWD:/src:ro" \
             -v "$RUNNER_TEMP/faifocode-pro-build:/build" \
             -v "$SCCACHE_PATH:/usr/local/bin/sccache:ro" \
-            -e SCCACHE_GHA_ENABLED -e ACTIONS_RESULTS_URL -e ACTIONS_RUNTIME_TOKEN \
-            -e ACTIONS_CACHE_SERVICE_V2 \
+            -v "$SCCACHE_DIR:/sccache" -e SCCACHE_DIR=/sccache -e SCCACHE_IDLE_TIMEOUT \
             faifocode-pro-builder bash -c \
-            'status=0; bash /src/packaging/linux/build-desktop.sh /src /build/desktop || status=$?; sccache --show-stats || true; exit $status'
+            'status=0; bash /src/packaging/linux/build-desktop.sh /src /build/desktop || status=$?; sccache --show-stats || true; sccache --stop-server >/dev/null || true; exit $status'
+      - name: Pack compiler objects
+        id: compiler-cache
+        shell: bash
+        run: tools/ci/compiler_cache.sh pack
+      - name: Store compiler objects for every branch
+        if: steps.compiler-cache.outputs.save == 'true'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: compiler-cache-linux-pro-${{ inputs.architecture }}
+          path: .cache/sccache.tar
+          include-hidden-files: true
+          retention-days: 14
       - name: Verify engineering artifact checksums
+        if: ${{ !inputs.compile-only }}
         run: |
           cd "$RUNNER_TEMP/faifocode-pro-build/desktop/linux-packages"
           sha256sum -c SHA256SUMS
           cat SHA256SUMS
-      - name: Retain unsigned engineering artifacts
+      # Only the records of the packages: the packages themselves stay on this runner.
+      - name: Retain SBOMs, metadata and checksums
+        if: ${{ !inputs.compile-only }}
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: linux-pro-engineering-${{ inputs.architecture }}
-          path: ${{ runner.temp }}/faifocode-pro-build/desktop/linux-packages/*
+          name: linux-pro-records-${{ inputs.architecture }}
+          path: |
+            ${{ runner.temp }}/faifocode-pro-build/desktop/linux-packages/BUILD-METADATA.json
+            ${{ runner.temp }}/faifocode-pro-build/desktop/linux-packages/SHA256SUMS
+            ${{ runner.temp }}/faifocode-pro-build/desktop/linux-packages/SBOM-*.spdx.json
+            ${{ runner.temp }}/faifocode-pro-build/desktop/linux-packages/*-evidence/*.json
           if-no-files-found: error
           retention-days: 7
       # No release upload, feed mutation or signing; publication remains separately gated.
-      # Retain the successful assembly for diagnosis even when the later smoke fails.
+      # The records of a successful assembly stay even when the later smoke fails.
       # Only a green job proves runtime acceptance.
       - name: Clean runtime image
+        if: ${{ !inputs.compile-only }}
         run: docker build -f packaging/linux/Dockerfile.desktop-smoke -t faifocode-pro-smoke .
       - name: Smoke both formats without network or SDK
+        if: ${{ !inputs.compile-only }}
         run: |
           for artifact in "$RUNNER_TEMP/faifocode-pro-build/desktop/linux-packages/"*.{AppImage,deb}; do
             docker run --rm --network=none -v "$(dirname "$artifact"):/artifacts:ro" \
@@ -65,10 +92,11 @@ jobs:
           done
 
   # Libraries of the build image and of Qt appear only in a package, so the scan of the source tree
-  # (dependency-scan.yml) cannot see them. A job of its own: the packages and their smoke test stay
-  # available when a library has a new vulnerability, and it can be run again alone.
+  # (dependency-scan.yml) cannot see them. A job of its own: the result of the package job and its
+  # smoke test stands when a library has a new vulnerability, and it can be run again alone.
   scan-sbom:
     needs: package
+    if: ${{ !inputs.compile-only }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -77,7 +105,7 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
-          name: linux-pro-engineering-${{ inputs.architecture }}
+          name: linux-pro-records-${{ inputs.architecture }}
           path: packages
       - name: Install the pinned osv-scanner
         run: tools/ci/install_osv_scanner.sh
