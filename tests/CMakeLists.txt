@@ -335,6 +335,12 @@ target_link_libraries(faifocode_team_goal_form_tests PRIVATE Qt6::Test faifocode
 faifocode_add_gui_test(faifocode_team_commands_tests TeamCommandsTest.cpp)
 target_link_libraries(faifocode_team_page_tests PRIVATE Qt6::Test faifocode_desktop_shell)
 target_link_libraries(faifocode_team_commands_tests PRIVATE Qt6::Test faifocode_desktop_shell)
+# T-63: the planning card, the board's round filter and Planning history, from the engine's
+# shared fixture.
+faifocode_add_gui_test(faifocode_team_planning_view_tests TeamPagePlanningViewTest.cpp)
+target_link_libraries(faifocode_team_planning_view_tests PRIVATE Qt6::Test faifocode_desktop_shell)
+target_compile_definitions(faifocode_team_planning_view_tests
+    PRIVATE FAIFOCODE_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 # T-6: the team page and the task dialog build only what a team change touched.
 faifocode_add_gui_test(faifocode_team_page_refresh_tests TeamPageRefreshTest.cpp)
 target_link_libraries(faifocode_team_page_refresh_tests PRIVATE Qt6::Test faifocode_desktop_shell)

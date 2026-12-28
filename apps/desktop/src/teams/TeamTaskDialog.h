@@ -72,6 +72,8 @@ class TeamTaskDialog final : public QWidget {
     void follow();
     // What the dialog shows of the team: its task, and the members it names.
     [[nodiscard]] QJsonObject shownInput() const;
+    // The team's task, or the archived one team.task.get still answers with.
+    [[nodiscard]] QJsonObject shownTask(const QJsonObject& team) const;
     void fitHeight();
     // The newest page of history, or with `earlier` the page before the first entry shown.
     void readHistory(bool earlier = false);

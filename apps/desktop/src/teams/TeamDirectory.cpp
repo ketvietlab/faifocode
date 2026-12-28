@@ -137,6 +137,13 @@ void TeamDirectory::setPlanningSddV2Supported(bool supported) {
     emit planningSupportChanged();
 }
 
+void TeamDirectory::setPlanningViewSupported(bool supported) {
+    if (planningViewSupported_ == supported)
+        return;
+    planningViewSupported_ = supported;
+    emit planningSupportChanged();
+}
+
 void TeamDirectory::addPlanningWorkflow(QJsonObject& payload, const QString& workflow) const {
     if (!planningSddSupported())
         return;

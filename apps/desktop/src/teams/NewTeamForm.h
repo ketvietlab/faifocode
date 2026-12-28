@@ -24,6 +24,9 @@ class TextField;
 } // namespace faifo
 
 namespace faifocode {
+namespace team_planning {
+class WorkflowCards;
+} // namespace team_planning
 
 class TeamCheck;
 class TeamDirectory;
@@ -108,8 +111,8 @@ class NewTeamForm final : public QWidget {
     // The leader plans with the user and creates no task until the user ends planning.
     faifo::Checkbox* planning_{nullptr};
     TeamCheck* planningCheck_{nullptr};
-    faifo::Select* planningWorkflow_{nullptr};
-    TeamField* planningWorkflowField_{nullptr};
+    team_planning::WorkflowCards* planningWorkflow_{nullptr};
+    QWidget* planningWorkflowField_{nullptr};
     faifo::Checkbox* requirements_{nullptr};
     TeamMembersFields* members_{nullptr};
     QLabel* hint_;

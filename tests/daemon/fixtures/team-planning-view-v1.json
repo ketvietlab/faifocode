@@ -1,0 +1,1884 @@
+{
+  "cases": [
+    {
+      "name": "never-planned",
+      "command": "team.planning.overview",
+      "request": {
+        "team_id": "3"
+      },
+      "response": {
+        "ok": true,
+        "planning": null
+      }
+    },
+    {
+      "name": "writing-v2",
+      "command": "team.planning.overview",
+      "request": {
+        "team_id": "3"
+      },
+      "response": {
+        "ok": true,
+        "planning": {
+          "round": 3,
+          "workflow": "spec_driven",
+          "stage": "writing",
+          "format": 2,
+          "revision": 0,
+          "steps": [
+            {
+              "id": "documents",
+              "state": "now"
+            },
+            {
+              "id": "approval",
+              "state": "waiting"
+            },
+            {
+              "id": "tasks",
+              "state": "waiting"
+            },
+            {
+              "id": "delivery",
+              "state": "waiting"
+            }
+          ],
+          "next": {
+            "code": "write_plan",
+            "who": "leader"
+          },
+          "tasks": {
+            "total": 0,
+            "done": 0,
+            "ready": 0,
+            "in_review": 0,
+            "in_progress": 0,
+            "todo": 0,
+            "blocked": 0,
+            "archived": 0
+          },
+          "documents": [
+            {
+              "id": "constitution",
+              "state": "not_checked",
+              "path": ".specify/memory/constitution.md"
+            },
+            {
+              "id": "specify",
+              "state": "not_checked"
+            },
+            {
+              "id": "plan",
+              "state": "not_checked"
+            },
+            {
+              "id": "checklist",
+              "state": "not_checked"
+            },
+            {
+              "id": "tasks",
+              "state": "not_checked"
+            },
+            {
+              "id": "analyze",
+              "state": "not_checked"
+            },
+            {
+              "id": "agents",
+              "state": "not_checked",
+              "path": "AGENTS.md"
+            }
+          ],
+          "document_issues": []
+        }
+      }
+    },
+    {
+      "name": "invalid-v2",
+      "command": "team.planning.overview",
+      "request": {
+        "team_id": "3"
+      },
+      "response": {
+        "ok": true,
+        "planning": {
+          "round": 3,
+          "workflow": "spec_driven",
+          "stage": "needs_changes",
+          "format": 2,
+          "revision": 2,
+          "feature": "003-order-refunds",
+          "steps": [
+            {
+              "id": "documents",
+              "state": "problem",
+              "done": 1,
+              "total": 6,
+              "issues": 2
+            },
+            {
+              "id": "approval",
+              "state": "waiting"
+            },
+            {
+              "id": "tasks",
+              "state": "waiting"
+            },
+            {
+              "id": "delivery",
+              "state": "waiting"
+            }
+          ],
+          "next": {
+            "code": "fix_documents",
+            "who": "leader"
+          },
+          "tasks": {
+            "total": 0,
+            "done": 0,
+            "ready": 0,
+            "in_review": 0,
+            "in_progress": 0,
+            "todo": 0,
+            "blocked": 0,
+            "archived": 0
+          },
+          "documents": [
+            {
+              "id": "constitution",
+              "state": "ready",
+              "path": ".specify/memory/constitution.md"
+            },
+            {
+              "id": "specify",
+              "state": "issues",
+              "path": "specs/003-order-refunds/spec.md"
+            },
+            {
+              "id": "plan",
+              "state": "waiting",
+              "path": "specs/003-order-refunds/plan.md"
+            },
+            {
+              "id": "checklist",
+              "state": "waiting",
+              "path": "specs/003-order-refunds/checklists/requirements.md"
+            },
+            {
+              "id": "tasks",
+              "state": "waiting",
+              "path": "specs/003-order-refunds/tasks.md"
+            },
+            {
+              "id": "analyze",
+              "state": "waiting"
+            },
+            {
+              "id": "agents",
+              "state": "not_used",
+              "path": "AGENTS.md"
+            }
+          ],
+          "document_issues": [
+            {
+              "message": "Describe how to test this story independently.",
+              "places": [
+                {
+                  "id": "US1",
+                  "line": 43,
+                  "path": "specs/003-order-refunds/spec.md"
+                },
+                {
+                  "id": "US2",
+                  "line": 53,
+                  "path": "specs/003-order-refunds/spec.md"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "owner-turn",
+      "command": "team.planning.round.get",
+      "request": {
+        "team_id": "3",
+        "round": 3
+      },
+      "response": {
+        "ok": true,
+        "planning": {
+          "round": 3,
+          "workflow": "spec_driven",
+          "stage": "waiting_owner",
+          "format": 2,
+          "revision": 9,
+          "feature": "003-order-refunds",
+          "steps": [
+            {
+              "id": "documents",
+              "state": "done",
+              "done": 6,
+              "total": 6
+            },
+            {
+              "id": "approval",
+              "state": "now"
+            },
+            {
+              "id": "tasks",
+              "state": "waiting"
+            },
+            {
+              "id": "delivery",
+              "state": "waiting"
+            }
+          ],
+          "next": {
+            "code": "review_plan",
+            "who": "owner"
+          },
+          "pull_request": {
+            "url": "https://github.com/example/sample/pull/146",
+            "number": 146
+          },
+          "tasks": {
+            "total": 0,
+            "done": 0,
+            "ready": 0,
+            "in_review": 0,
+            "in_progress": 0,
+            "todo": 0,
+            "blocked": 0,
+            "archived": 0
+          },
+          "documents": [
+            {
+              "id": "constitution",
+              "state": "ready",
+              "path": ".specify/memory/constitution.md"
+            },
+            {
+              "id": "specify",
+              "state": "ready",
+              "path": "specs/003-order-refunds/spec.md"
+            },
+            {
+              "id": "plan",
+              "state": "ready",
+              "path": "specs/003-order-refunds/plan.md"
+            },
+            {
+              "id": "checklist",
+              "state": "ready",
+              "path": "specs/003-order-refunds/checklists/requirements.md"
+            },
+            {
+              "id": "tasks",
+              "state": "ready",
+              "path": "specs/003-order-refunds/tasks.md"
+            },
+            {
+              "id": "analyze",
+              "state": "ready"
+            },
+            {
+              "id": "agents",
+              "state": "not_used",
+              "path": "AGENTS.md"
+            }
+          ],
+          "document_issues": []
+        }
+      }
+    },
+    {
+      "name": "standard-owner-turn",
+      "command": "team.planning.overview",
+      "request": {
+        "team_id": "3"
+      },
+      "response": {
+        "ok": true,
+        "planning": {
+          "round": 3,
+          "workflow": "standard",
+          "stage": "waiting_owner",
+          "steps": [
+            {
+              "id": "approval",
+              "state": "now"
+            },
+            {
+              "id": "tasks",
+              "state": "waiting"
+            },
+            {
+              "id": "delivery",
+              "state": "waiting"
+            }
+          ],
+          "next": {
+            "code": "review_plan",
+            "who": "owner"
+          },
+          "pull_request": {
+            "url": "https://github.com/example/sample/pull/146",
+            "number": 146
+          },
+          "tasks": {
+            "total": 0,
+            "done": 0,
+            "ready": 0,
+            "in_review": 0,
+            "in_progress": 0,
+            "todo": 0,
+            "blocked": 0,
+            "archived": 0
+          }
+        }
+      }
+    },
+    {
+      "name": "open-pr-moved-head",
+      "command": "team.planning.overview",
+      "request": {
+        "team_id": "3"
+      },
+      "response": {
+        "ok": true,
+        "planning": {
+          "round": 3,
+          "workflow": "spec_driven",
+          "stage": "needs_check",
+          "format": 2,
+          "revision": 9,
+          "feature": "003-order-refunds",
+          "steps": [
+            {
+              "id": "documents",
+              "state": "problem",
+              "done": 6,
+              "total": 6
+            },
+            {
+              "id": "approval",
+              "state": "waiting"
+            },
+            {
+              "id": "tasks",
+              "state": "waiting"
+            },
+            {
+              "id": "delivery",
+              "state": "waiting"
+            }
+          ],
+          "next": {
+            "code": "check_pr_head",
+            "who": "leader"
+          },
+          "pull_request": {
+            "url": "https://github.com/example/sample/pull/146",
+            "number": 146
+          },
+          "tasks": {
+            "total": 0,
+            "done": 0,
+            "ready": 0,
+            "in_review": 0,
+            "in_progress": 0,
+            "todo": 0,
+            "blocked": 0,
+            "archived": 0
+          },
+          "documents": [
+            {
+              "id": "constitution",
+              "state": "ready",
+              "path": ".specify/memory/constitution.md"
+            },
+            {
+              "id": "specify",
+              "state": "ready",
+              "path": "specs/003-order-refunds/spec.md"
+            },
+            {
+              "id": "plan",
+              "state": "ready",
+              "path": "specs/003-order-refunds/plan.md"
+            },
+            {
+              "id": "checklist",
+              "state": "ready",
+              "path": "specs/003-order-refunds/checklists/requirements.md"
+            },
+            {
+              "id": "tasks",
+              "state": "ready",
+              "path": "specs/003-order-refunds/tasks.md"
+            },
+            {
+              "id": "analyze",
+              "state": "ready"
+            },
+            {
+              "id": "agents",
+              "state": "not_used",
+              "path": "AGENTS.md"
+            }
+          ],
+          "document_issues": []
+        }
+      }
+    },
+    {
+      "name": "approved-before-handoff",
+      "command": "team.planning.overview",
+      "request": {
+        "team_id": "3"
+      },
+      "response": {
+        "ok": true,
+        "planning": {
+          "round": 3,
+          "workflow": "spec_driven",
+          "stage": "in_progress",
+          "format": 2,
+          "revision": 9,
+          "feature": "003-order-refunds",
+          "steps": [
+            {
+              "id": "documents",
+              "state": "done",
+              "done": 6,
+              "total": 6
+            },
+            {
+              "id": "approval",
+              "state": "done"
+            },
+            {
+              "id": "tasks",
+              "state": "now"
+            },
+            {
+              "id": "delivery",
+              "state": "waiting"
+            }
+          ],
+          "next": {
+            "code": "create_tasks",
+            "who": "leader"
+          },
+          "pull_request": {
+            "url": "https://github.com/example/sample/pull/146",
+            "number": 146
+          },
+          "tasks": {
+            "total": 0,
+            "done": 0,
+            "ready": 0,
+            "in_review": 0,
+            "in_progress": 0,
+            "todo": 0,
+            "blocked": 0,
+            "archived": 0
+          },
+          "documents": [
+            {
+              "id": "constitution",
+              "state": "ready",
+              "path": ".specify/memory/constitution.md"
+            },
+            {
+              "id": "specify",
+              "state": "ready",
+              "path": "specs/003-order-refunds/spec.md"
+            },
+            {
+              "id": "plan",
+              "state": "ready",
+              "path": "specs/003-order-refunds/plan.md"
+            },
+            {
+              "id": "checklist",
+              "state": "ready",
+              "path": "specs/003-order-refunds/checklists/requirements.md"
+            },
+            {
+              "id": "tasks",
+              "state": "ready",
+              "path": "specs/003-order-refunds/tasks.md"
+            },
+            {
+              "id": "analyze",
+              "state": "ready"
+            },
+            {
+              "id": "agents",
+              "state": "not_used",
+              "path": "AGENTS.md"
+            }
+          ],
+          "document_issues": []
+        }
+      }
+    },
+    {
+      "name": "tasks-include-ready",
+      "command": "team.planning.overview",
+      "request": {
+        "team_id": "3"
+      },
+      "response": {
+        "ok": true,
+        "planning": {
+          "round": 3,
+          "workflow": "spec_driven",
+          "stage": "in_progress",
+          "format": 2,
+          "revision": 9,
+          "feature": "003-order-refunds",
+          "steps": [
+            {
+              "id": "documents",
+              "state": "done",
+              "done": 6,
+              "total": 6
+            },
+            {
+              "id": "approval",
+              "state": "done"
+            },
+            {
+              "id": "tasks",
+              "state": "done",
+              "total": 4
+            },
+            {
+              "id": "delivery",
+              "state": "now",
+              "done": 2,
+              "total": 4
+            }
+          ],
+          "next": {
+            "code": "complete_tasks",
+            "who": "team"
+          },
+          "pull_request": {
+            "url": "https://github.com/example/sample/pull/146",
+            "number": 146
+          },
+          "tasks": {
+            "total": 4,
+            "done": 2,
+            "ready": 1,
+            "in_review": 0,
+            "in_progress": 0,
+            "todo": 1,
+            "blocked": 0,
+            "archived": 0
+          },
+          "documents": [
+            {
+              "id": "constitution",
+              "state": "ready",
+              "path": ".specify/memory/constitution.md"
+            },
+            {
+              "id": "specify",
+              "state": "ready",
+              "path": "specs/003-order-refunds/spec.md"
+            },
+            {
+              "id": "plan",
+              "state": "ready",
+              "path": "specs/003-order-refunds/plan.md"
+            },
+            {
+              "id": "checklist",
+              "state": "ready",
+              "path": "specs/003-order-refunds/checklists/requirements.md"
+            },
+            {
+              "id": "tasks",
+              "state": "ready",
+              "path": "specs/003-order-refunds/tasks.md"
+            },
+            {
+              "id": "analyze",
+              "state": "ready"
+            },
+            {
+              "id": "agents",
+              "state": "not_used",
+              "path": "AGENTS.md"
+            }
+          ],
+          "document_issues": []
+        }
+      }
+    },
+    {
+      "name": "delivery-gap-after-refresh",
+      "command": "team.planning.round.get",
+      "request": {
+        "team_id": "3",
+        "round": 3
+      },
+      "response": {
+        "ok": true,
+        "planning": {
+          "round": 3,
+          "workflow": "spec_driven",
+          "stage": "gaps",
+          "format": 2,
+          "revision": 9,
+          "feature": "003-order-refunds",
+          "steps": [
+            {
+              "id": "documents",
+              "state": "done",
+              "done": 6,
+              "total": 6
+            },
+            {
+              "id": "approval",
+              "state": "done"
+            },
+            {
+              "id": "tasks",
+              "state": "done"
+            },
+            {
+              "id": "delivery",
+              "state": "problem",
+              "issues": 1
+            }
+          ],
+          "next": {
+            "code": "close_gaps",
+            "who": "team"
+          },
+          "pull_request": {
+            "url": "https://github.com/example/sample/pull/146",
+            "number": 146
+          },
+          "tasks": {
+            "total": 4,
+            "done": 4,
+            "ready": 0,
+            "in_review": 0,
+            "in_progress": 0,
+            "todo": 0,
+            "blocked": 0,
+            "archived": 4
+          },
+          "documents": [
+            {
+              "id": "constitution",
+              "state": "ready",
+              "path": ".specify/memory/constitution.md"
+            },
+            {
+              "id": "specify",
+              "state": "ready",
+              "path": "specs/003-order-refunds/spec.md"
+            },
+            {
+              "id": "plan",
+              "state": "ready",
+              "path": "specs/003-order-refunds/plan.md"
+            },
+            {
+              "id": "checklist",
+              "state": "ready",
+              "path": "specs/003-order-refunds/checklists/requirements.md"
+            },
+            {
+              "id": "tasks",
+              "state": "ready",
+              "path": "specs/003-order-refunds/tasks.md"
+            },
+            {
+              "id": "analyze",
+              "state": "ready"
+            },
+            {
+              "id": "agents",
+              "state": "not_used",
+              "path": "AGENTS.md"
+            }
+          ],
+          "document_issues": [],
+          "gaps": [
+            {
+              "id": "FR-007",
+              "reason": "Missing delivery evidence.",
+              "task_id": "T-23",
+              "archived": true
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "verified-delivery",
+      "command": "team.planning.round.get",
+      "request": {
+        "team_id": "3",
+        "round": 2
+      },
+      "response": {
+        "ok": true,
+        "planning": {
+          "round": 2,
+          "workflow": "spec_driven",
+          "stage": "delivered",
+          "format": 2,
+          "revision": 9,
+          "feature": "003-order-refunds",
+          "steps": [
+            {
+              "id": "documents",
+              "state": "done",
+              "done": 6,
+              "total": 6
+            },
+            {
+              "id": "approval",
+              "state": "done"
+            },
+            {
+              "id": "tasks",
+              "state": "done"
+            },
+            {
+              "id": "delivery",
+              "state": "done"
+            }
+          ],
+          "next": {
+            "code": "none",
+            "who": "none"
+          },
+          "pull_request": {
+            "url": "https://github.com/example/sample/pull/146",
+            "number": 146
+          },
+          "tasks": {
+            "total": 3,
+            "done": 3,
+            "ready": 0,
+            "in_review": 0,
+            "in_progress": 0,
+            "todo": 0,
+            "blocked": 0,
+            "archived": 0
+          },
+          "documents": [
+            {
+              "id": "constitution",
+              "state": "ready",
+              "path": ".specify/memory/constitution.md"
+            },
+            {
+              "id": "specify",
+              "state": "ready",
+              "path": "specs/003-order-refunds/spec.md"
+            },
+            {
+              "id": "plan",
+              "state": "ready",
+              "path": "specs/003-order-refunds/plan.md"
+            },
+            {
+              "id": "checklist",
+              "state": "ready",
+              "path": "specs/003-order-refunds/checklists/requirements.md"
+            },
+            {
+              "id": "tasks",
+              "state": "ready",
+              "path": "specs/003-order-refunds/tasks.md"
+            },
+            {
+              "id": "analyze",
+              "state": "ready"
+            },
+            {
+              "id": "agents",
+              "state": "not_used",
+              "path": "AGENTS.md"
+            }
+          ],
+          "document_issues": []
+        }
+      }
+    },
+    {
+      "name": "ended",
+      "command": "team.planning.overview",
+      "request": {
+        "team_id": "3"
+      },
+      "response": {
+        "ok": true,
+        "planning": {
+          "round": 3,
+          "workflow": "spec_driven",
+          "stage": "ended",
+          "format": 2,
+          "revision": 0,
+          "steps": [
+            {
+              "id": "documents",
+              "state": "waiting"
+            },
+            {
+              "id": "approval",
+              "state": "waiting"
+            },
+            {
+              "id": "tasks",
+              "state": "waiting"
+            },
+            {
+              "id": "delivery",
+              "state": "waiting"
+            }
+          ],
+          "next": {
+            "code": "none",
+            "who": "none"
+          },
+          "tasks": {
+            "total": 0,
+            "done": 0,
+            "ready": 0,
+            "in_review": 0,
+            "in_progress": 0,
+            "todo": 0,
+            "blocked": 0,
+            "archived": 0
+          },
+          "documents": [
+            {
+              "id": "constitution",
+              "state": "not_checked",
+              "path": ".specify/memory/constitution.md"
+            },
+            {
+              "id": "specify",
+              "state": "not_checked"
+            },
+            {
+              "id": "plan",
+              "state": "not_checked"
+            },
+            {
+              "id": "checklist",
+              "state": "not_checked"
+            },
+            {
+              "id": "tasks",
+              "state": "not_checked"
+            },
+            {
+              "id": "analyze",
+              "state": "not_checked"
+            },
+            {
+              "id": "agents",
+              "state": "not_checked",
+              "path": "AGENTS.md"
+            }
+          ],
+          "document_issues": []
+        }
+      }
+    },
+    {
+      "name": "archived-v1",
+      "command": "team.planning.round.get",
+      "request": {
+        "team_id": "3",
+        "round": 1
+      },
+      "response": {
+        "ok": true,
+        "planning": {
+          "round": 1,
+          "workflow": "spec_driven",
+          "stage": "archived",
+          "format": 1,
+          "revision": 4,
+          "feature": "add-guest-checkout",
+          "steps": [
+            {
+              "id": "documents",
+              "state": "done"
+            },
+            {
+              "id": "approval",
+              "state": "done"
+            },
+            {
+              "id": "tasks",
+              "state": "done"
+            },
+            {
+              "id": "delivery",
+              "state": "done"
+            }
+          ],
+          "next": {
+            "code": "none",
+            "who": "none"
+          },
+          "pull_request": {
+            "url": "https://github.com/example/sample/pull/146",
+            "number": 146
+          },
+          "tasks": {
+            "total": 2,
+            "done": 2,
+            "ready": 0,
+            "in_review": 0,
+            "in_progress": 0,
+            "todo": 0,
+            "blocked": 0,
+            "archived": 0
+          },
+          "documents": [
+            {
+              "id": "proposal",
+              "state": "ready"
+            },
+            {
+              "id": "specs",
+              "state": "ready"
+            },
+            {
+              "id": "design",
+              "state": "ready"
+            },
+            {
+              "id": "tasks",
+              "state": "ready"
+            }
+          ],
+          "document_issues": []
+        }
+      }
+    },
+    {
+      "name": "older-check-documents-only",
+      "command": "team.planning.round.get",
+      "request": {
+        "team_id": "3",
+        "round": 3,
+        "revision": 2
+      },
+      "response": {
+        "ok": true,
+        "planning": {
+          "round": 3,
+          "workflow": "spec_driven",
+          "format": 2,
+          "feature": "003-order-refunds",
+          "revision": 2,
+          "documents": [
+            {
+              "id": "constitution",
+              "state": "ready",
+              "path": ".specify/memory/constitution.md"
+            },
+            {
+              "id": "specify",
+              "state": "issues",
+              "path": "specs/003-order-refunds/spec.md"
+            },
+            {
+              "id": "plan",
+              "state": "waiting",
+              "path": "specs/003-order-refunds/plan.md"
+            },
+            {
+              "id": "checklist",
+              "state": "waiting",
+              "path": "specs/003-order-refunds/checklists/requirements.md"
+            },
+            {
+              "id": "tasks",
+              "state": "waiting",
+              "path": "specs/003-order-refunds/tasks.md"
+            },
+            {
+              "id": "analyze",
+              "state": "waiting"
+            },
+            {
+              "id": "agents",
+              "state": "not_used",
+              "path": "AGENTS.md"
+            }
+          ],
+          "document_issues": [
+            {
+              "message": "Describe how to test this story independently.",
+              "places": [
+                {
+                  "id": "US1",
+                  "line": 43,
+                  "path": "specs/003-order-refunds/spec.md"
+                },
+                {
+                  "id": "US2",
+                  "line": 53,
+                  "path": "specs/003-order-refunds/spec.md"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "history-first-page",
+      "command": "team.planning.history",
+      "request": {
+        "team_id": "3",
+        "limit": 2
+      },
+      "response": {
+        "ok": true,
+        "rounds": [
+          {
+            "round": 3,
+            "workflow": "spec_driven",
+            "format": 2,
+            "feature": "003-order-refunds",
+            "stage": "waiting_owner",
+            "pull_request": {
+              "url": "https://github.com/example/sample/pull/146",
+              "number": 146
+            },
+            "tasks_total": 0,
+            "revisions": [
+              {
+                "revision": 9,
+                "document_state": "ready",
+                "issues": 0
+              },
+              {
+                "revision": 2,
+                "document_state": "issues",
+                "issues": 2
+              }
+            ]
+          },
+          {
+            "round": 2,
+            "workflow": "spec_driven",
+            "format": 2,
+            "feature": "003-order-refunds",
+            "stage": "delivered",
+            "pull_request": {
+              "url": "https://github.com/example/sample/pull/146",
+              "number": 146
+            },
+            "tasks_total": 3,
+            "revisions": [
+              {
+                "revision": 9,
+                "document_state": "ready",
+                "issues": 0
+              }
+            ]
+          }
+        ],
+        "has_more": true,
+        "next_before": 2
+      }
+    },
+    {
+      "name": "history-last-page",
+      "command": "team.planning.history",
+      "request": {
+        "team_id": "3",
+        "before": 2,
+        "limit": 2
+      },
+      "response": {
+        "ok": true,
+        "rounds": [
+          {
+            "round": 1,
+            "workflow": "spec_driven",
+            "format": 1,
+            "feature": "add-guest-checkout",
+            "stage": "archived",
+            "pull_request": {
+              "url": "https://github.com/example/sample/pull/146",
+              "number": 146
+            },
+            "tasks_total": 2,
+            "revisions": [
+              {
+                "revision": 4,
+                "document_state": "ready",
+                "issues": 0
+              }
+            ]
+          }
+        ],
+        "has_more": false
+      }
+    },
+    {
+      "name": "history-empty",
+      "command": "team.planning.history",
+      "request": {
+        "team_id": "3"
+      },
+      "response": {
+        "ok": true,
+        "rounds": [],
+        "has_more": false
+      }
+    },
+    {
+      "name": "bad-limit",
+      "command": "team.planning.history",
+      "request": {
+        "team_id": "3",
+        "limit": 51
+      },
+      "response": {
+        "ok": false,
+        "error_code": "invalid_payload",
+        "error_message": "The Planning request is invalid."
+      }
+    },
+    {
+      "name": "missing-round",
+      "command": "team.planning.round.get",
+      "request": {
+        "team_id": "3",
+        "round": 99
+      },
+      "response": {
+        "ok": false,
+        "error_code": "planning_round_not_found",
+        "error_message": "This Planning round is unavailable."
+      }
+    },
+    {
+      "name": "missing-revision",
+      "command": "team.planning.round.get",
+      "request": {
+        "team_id": "3",
+        "round": 3,
+        "revision": 99
+      },
+      "response": {
+        "ok": false,
+        "error_code": "planning_revision_not_found",
+        "error_message": "This Planning revision is unavailable."
+      }
+    },
+    {
+      "name": "older-standard-unknown-counts-and-pr",
+      "command": "team.planning.round.get",
+      "request": {
+        "team_id": "3",
+        "round": 1
+      },
+      "response": {
+        "ok": true,
+        "planning": {
+          "round": 1,
+          "workflow": "standard",
+          "stage": "ended",
+          "steps": [
+            {
+              "id": "approval",
+              "state": "waiting"
+            },
+            {
+              "id": "tasks",
+              "state": "waiting"
+            },
+            {
+              "id": "delivery",
+              "state": "waiting"
+            }
+          ],
+          "next": {
+            "code": "none",
+            "who": "none"
+          }
+        }
+      }
+    }
+  ],
+  "capability": "teams.planning_view/1",
+  "paired_examples": [
+    {
+      "command": "team.list",
+      "request": {},
+      "response": {
+        "ok": true,
+        "teams": [
+          {
+            "id": "3",
+            "revision": 11,
+            "repository_id": "repository-1",
+            "sidebar_repository_id": "repository-1",
+            "name": "Mobile Refactor",
+            "paused": false,
+            "paused_reason": "",
+            "open_decisions": 1,
+            "tasks_total": 3,
+            "tasks_done": 0,
+            "members": [
+              {
+                "session_id": "session-leader",
+                "number": "9692",
+                "role": "leader",
+                "state": "idle",
+                "task": ""
+              },
+              {
+                "session_id": "session-dev-1",
+                "number": "3651",
+                "role": "developer",
+                "state": "working",
+                "task": "T-3"
+              },
+              {
+                "session_id": "session-dev-2",
+                "number": "4120",
+                "role": "developer",
+                "state": "waiting_for_review",
+                "task": ""
+              },
+              {
+                "session_id": "session-reviewer",
+                "number": "6913",
+                "role": "reviewer",
+                "state": "working",
+                "task": ""
+              }
+            ],
+            "working": 2,
+            "planning": {
+              "round": 3,
+              "stage": "waiting_owner"
+            }
+          }
+        ],
+        "teams_total": 1,
+        "settings": {
+          "turn_budget": 40,
+          "turn_budget_minimum": 5,
+          "turn_budget_maximum": 200,
+          "turn_budget_default": 40
+        }
+      }
+    },
+    {
+      "command": "team.list",
+      "request": {},
+      "response": {
+        "ok": true,
+        "teams": [
+          {
+            "id": "3",
+            "revision": 11,
+            "repository_id": "repository-1",
+            "sidebar_repository_id": "repository-1",
+            "name": "Mobile Refactor",
+            "paused": false,
+            "paused_reason": "",
+            "open_decisions": 1,
+            "tasks_total": 3,
+            "tasks_done": 0,
+            "members": [
+              {
+                "session_id": "session-leader",
+                "number": "9692",
+                "role": "leader",
+                "state": "idle",
+                "task": ""
+              },
+              {
+                "session_id": "session-dev-1",
+                "number": "3651",
+                "role": "developer",
+                "state": "working",
+                "task": "T-3"
+              },
+              {
+                "session_id": "session-dev-2",
+                "number": "4120",
+                "role": "developer",
+                "state": "waiting_for_review",
+                "task": ""
+              },
+              {
+                "session_id": "session-reviewer",
+                "number": "6913",
+                "role": "reviewer",
+                "state": "working",
+                "task": ""
+              }
+            ],
+            "working": 2,
+            "planning": null
+          }
+        ],
+        "teams_total": 1,
+        "settings": {
+          "turn_budget": 40,
+          "turn_budget_minimum": 5,
+          "turn_budget_maximum": 200,
+          "turn_budget_default": 40
+        }
+      }
+    },
+    {
+      "command": "team.get",
+      "request": {
+        "team_id": "3"
+      },
+      "response": {
+        "ok": true,
+        "team": {
+          "id": "3",
+          "revision": 11,
+          "repository_id": "repository-1",
+          "sidebar_repository_id": "repository-1",
+          "name": "Mobile Refactor",
+          "goal": "Update desktop sidebar and bring the team feature to mobile",
+          "integration_branch": "integration",
+          "merge_policy": "leader",
+          "leader_writes_requirements": true,
+          "execution_policy": "ask",
+          "provider": "",
+          "language": "en",
+          "paused": false,
+          "paused_reason": "",
+          "plan_approved": false,
+          "held_count": 3,
+          "turn_budget": 40,
+          "automatic_turns": 12,
+          "turns_left": 28,
+          "max_rounds": 2,
+          "review": {
+            "reviewing": "T-4",
+            "queued": [],
+            "reviewers": [
+              {
+                "session_id": "session-reviewer",
+                "reviewing": "T-4",
+                "queued": []
+              }
+            ]
+          },
+          "tasks_total": 3,
+          "tasks_done": 0,
+          "open_decisions": 1,
+          "decisions_total": 1,
+          "created_at": "2026-11-11T07:58:00.000Z",
+          "changed_at": "2026-11-11T08:05:00.000Z",
+          "members": [
+            {
+              "session_id": "session-leader",
+              "session_generation": 1,
+              "number": "9692",
+              "title": "Lead Mobile Refactor",
+              "role": "leader",
+              "state": "idle",
+              "now": null,
+              "agent": {
+                "provider": "claude",
+                "model": "claude-opus-5-5",
+                "effort": "high"
+              },
+              "changed_revision": 3
+            },
+            {
+              "session_id": "session-dev-1",
+              "session_generation": 1,
+              "number": "3651",
+              "title": "Remote protocol",
+              "role": "developer",
+              "lane": "Remote protocol",
+              "state": "working",
+              "now": {
+                "task_id": "T-3",
+                "title": "ADR and contract: how a paired phone reads and changes teams"
+              },
+              "agent": {
+                "provider": "claude",
+                "model": "claude-opus-5-5",
+                "effort": "high"
+              },
+              "changed_revision": 3
+            },
+            {
+              "session_id": "session-dev-2",
+              "session_generation": 1,
+              "number": "4120",
+              "title": "Mobile UI",
+              "role": "developer",
+              "lane": "Mobile UI",
+              "state": "waiting_for_review",
+              "now": {
+                "task_id": "T-4",
+                "title": "iOS: adopt the KetUI kit in the app"
+              },
+              "agent": {
+                "provider": "codex",
+                "model": "gpt-5.6-luna",
+                "effort": "medium"
+              },
+              "changed_revision": 3
+            },
+            {
+              "session_id": "session-reviewer",
+              "session_generation": 1,
+              "number": "6913",
+              "title": "Reviewer",
+              "role": "reviewer",
+              "state": "working",
+              "now": {
+                "task_id": "T-4",
+                "title": "iOS: adopt the KetUI kit in the app"
+              },
+              "agent": {
+                "provider": "claude",
+                "model": "claude-opus-5-5",
+                "effort": "high"
+              },
+              "changed_revision": 3
+            }
+          ],
+          "tasks": [
+            {
+              "id": "T-3",
+              "title": "ADR and contract: how a paired phone reads and changes teams",
+              "state": "in_progress",
+              "owner": "session-dev-1",
+              "lane": "Remote protocol",
+              "depends_on": [],
+              "criteria_total": 7,
+              "criteria_met": 2,
+              "round": 0,
+              "pull_request": "",
+              "branch": "team/3/t-3",
+              "worktree_id": "worktree-t-3",
+              "assignment_held": false,
+              "outside_lane_total": 0,
+              "decision_id": "",
+              "changed_revision": 11,
+              "planning_round": 3
+            },
+            {
+              "id": "T-4",
+              "title": "iOS: adopt the KetUI kit in the app",
+              "state": "in_review",
+              "owner": "session-dev-2",
+              "lane": "Mobile UI",
+              "depends_on": [],
+              "criteria_total": 5,
+              "criteria_met": 5,
+              "round": 1,
+              "pull_request": "https://example.invalid/pull/71",
+              "branch": "team/3/t-4",
+              "worktree_id": "worktree-t-4",
+              "assignment_held": false,
+              "outside_lane_total": 0,
+              "decision_id": "",
+              "changed_revision": 9
+            },
+            {
+              "id": "T-6",
+              "title": "Daemon: serve teams to paired devices as the ADR of T-3 says",
+              "state": "todo",
+              "owner": "",
+              "lane": "Remote protocol",
+              "depends_on": [
+                "T-3"
+              ],
+              "criteria_total": 6,
+              "criteria_met": 0,
+              "round": 0,
+              "pull_request": "",
+              "branch": "",
+              "worktree_id": "",
+              "assignment_held": false,
+              "outside_lane_total": 0,
+              "decision_id": "",
+              "changed_revision": 9
+            }
+          ],
+          "decisions": [
+            {
+              "id": "D-1",
+              "kind": "first_plan",
+              "question": "Start these 3 tasks?",
+              "context": "T-3 to Remote protocol, T-4 to Mobile UI, T-6 to Remote protocol after T-3.",
+              "choices": [
+                "Start",
+                "Change the plan"
+              ],
+              "recommended": "Start",
+              "task_id": "",
+              "raised_by": {
+                "role": "daemon"
+              },
+              "raised_at": "2026-11-11T08:00:00.000Z",
+              "state": "open",
+              "answer": "",
+              "answered_at": "",
+              "delivers_to": [
+                {
+                  "role": "leader",
+                  "session_id": "session-leader",
+                  "number": "9692"
+                }
+              ],
+              "changed_revision": 7
+            }
+          ],
+          "planning": {
+            "round": 3,
+            "stage": "waiting_owner"
+          }
+        },
+        "updates": [
+          {
+            "id": 42,
+            "kind": "task_state",
+            "at": "2026-11-11T08:04:00.000Z",
+            "actor": {
+              "role": "developer",
+              "number": "4120",
+              "session_id": "session-dev-2"
+            },
+            "task_id": "T-4",
+            "pull_request_number": 71,
+            "text": "T-4 moved to In review",
+            "actionable": false,
+            "warning": false
+          },
+          {
+            "id": 41,
+            "kind": "decision_raised",
+            "at": "2026-11-11T08:00:00.000Z",
+            "actor": {
+              "role": "daemon"
+            },
+            "task_id": "",
+            "pull_request_number": null,
+            "text": "D-1 waits for you: Start these 3 tasks?",
+            "actionable": false,
+            "warning": false
+          }
+        ],
+        "updates_has_more": false
+      }
+    },
+    {
+      "command": "team.get",
+      "request": {
+        "team_id": "3"
+      },
+      "response": {
+        "ok": true,
+        "team": {
+          "id": "3",
+          "revision": 11,
+          "repository_id": "repository-1",
+          "sidebar_repository_id": "repository-1",
+          "name": "Mobile Refactor",
+          "goal": "Update desktop sidebar and bring the team feature to mobile",
+          "integration_branch": "integration",
+          "merge_policy": "leader",
+          "leader_writes_requirements": true,
+          "execution_policy": "ask",
+          "provider": "",
+          "language": "en",
+          "paused": false,
+          "paused_reason": "",
+          "plan_approved": false,
+          "held_count": 3,
+          "turn_budget": 40,
+          "automatic_turns": 12,
+          "turns_left": 28,
+          "max_rounds": 2,
+          "review": {
+            "reviewing": "T-4",
+            "queued": [],
+            "reviewers": [
+              {
+                "session_id": "session-reviewer",
+                "reviewing": "T-4",
+                "queued": []
+              }
+            ]
+          },
+          "tasks_total": 3,
+          "tasks_done": 0,
+          "open_decisions": 1,
+          "decisions_total": 1,
+          "created_at": "2026-11-11T07:58:00.000Z",
+          "changed_at": "2026-11-11T08:05:00.000Z",
+          "members": [
+            {
+              "session_id": "session-leader",
+              "session_generation": 1,
+              "number": "9692",
+              "title": "Lead Mobile Refactor",
+              "role": "leader",
+              "state": "idle",
+              "now": null,
+              "agent": {
+                "provider": "claude",
+                "model": "claude-opus-5-5",
+                "effort": "high"
+              },
+              "changed_revision": 3
+            },
+            {
+              "session_id": "session-dev-1",
+              "session_generation": 1,
+              "number": "3651",
+              "title": "Remote protocol",
+              "role": "developer",
+              "lane": "Remote protocol",
+              "state": "working",
+              "now": {
+                "task_id": "T-3",
+                "title": "ADR and contract: how a paired phone reads and changes teams"
+              },
+              "agent": {
+                "provider": "claude",
+                "model": "claude-opus-5-5",
+                "effort": "high"
+              },
+              "changed_revision": 3
+            },
+            {
+              "session_id": "session-dev-2",
+              "session_generation": 1,
+              "number": "4120",
+              "title": "Mobile UI",
+              "role": "developer",
+              "lane": "Mobile UI",
+              "state": "waiting_for_review",
+              "now": {
+                "task_id": "T-4",
+                "title": "iOS: adopt the KetUI kit in the app"
+              },
+              "agent": {
+                "provider": "codex",
+                "model": "gpt-5.6-luna",
+                "effort": "medium"
+              },
+              "changed_revision": 3
+            },
+            {
+              "session_id": "session-reviewer",
+              "session_generation": 1,
+              "number": "6913",
+              "title": "Reviewer",
+              "role": "reviewer",
+              "state": "working",
+              "now": {
+                "task_id": "T-4",
+                "title": "iOS: adopt the KetUI kit in the app"
+              },
+              "agent": {
+                "provider": "claude",
+                "model": "claude-opus-5-5",
+                "effort": "high"
+              },
+              "changed_revision": 3
+            }
+          ],
+          "tasks": [
+            {
+              "id": "T-3",
+              "title": "ADR and contract: how a paired phone reads and changes teams",
+              "state": "in_progress",
+              "owner": "session-dev-1",
+              "lane": "Remote protocol",
+              "depends_on": [],
+              "criteria_total": 7,
+              "criteria_met": 2,
+              "round": 0,
+              "pull_request": "",
+              "branch": "team/3/t-3",
+              "worktree_id": "worktree-t-3",
+              "assignment_held": false,
+              "outside_lane_total": 0,
+              "decision_id": "",
+              "changed_revision": 11
+            },
+            {
+              "id": "T-4",
+              "title": "iOS: adopt the KetUI kit in the app",
+              "state": "in_review",
+              "owner": "session-dev-2",
+              "lane": "Mobile UI",
+              "depends_on": [],
+              "criteria_total": 5,
+              "criteria_met": 5,
+              "round": 1,
+              "pull_request": "https://example.invalid/pull/71",
+              "branch": "team/3/t-4",
+              "worktree_id": "worktree-t-4",
+              "assignment_held": false,
+              "outside_lane_total": 0,
+              "decision_id": "",
+              "changed_revision": 9
+            },
+            {
+              "id": "T-6",
+              "title": "Daemon: serve teams to paired devices as the ADR of T-3 says",
+              "state": "todo",
+              "owner": "",
+              "lane": "Remote protocol",
+              "depends_on": [
+                "T-3"
+              ],
+              "criteria_total": 6,
+              "criteria_met": 0,
+              "round": 0,
+              "pull_request": "",
+              "branch": "",
+              "worktree_id": "",
+              "assignment_held": false,
+              "outside_lane_total": 0,
+              "decision_id": "",
+              "changed_revision": 9
+            }
+          ],
+          "decisions": [
+            {
+              "id": "D-1",
+              "kind": "first_plan",
+              "question": "Start these 3 tasks?",
+              "context": "T-3 to Remote protocol, T-4 to Mobile UI, T-6 to Remote protocol after T-3.",
+              "choices": [
+                "Start",
+                "Change the plan"
+              ],
+              "recommended": "Start",
+              "task_id": "",
+              "raised_by": {
+                "role": "daemon"
+              },
+              "raised_at": "2026-11-11T08:00:00.000Z",
+              "state": "open",
+              "answer": "",
+              "answered_at": "",
+              "delivers_to": [
+                {
+                  "role": "leader",
+                  "session_id": "session-leader",
+                  "number": "9692"
+                }
+              ],
+              "changed_revision": 7
+            }
+          ],
+          "planning": null
+        },
+        "updates": [
+          {
+            "id": 42,
+            "kind": "task_state",
+            "at": "2026-11-11T08:04:00.000Z",
+            "actor": {
+              "role": "developer",
+              "number": "4120",
+              "session_id": "session-dev-2"
+            },
+            "task_id": "T-4",
+            "pull_request_number": 71,
+            "text": "T-4 moved to In review",
+            "actionable": false,
+            "warning": false
+          },
+          {
+            "id": 41,
+            "kind": "decision_raised",
+            "at": "2026-11-11T08:00:00.000Z",
+            "actor": {
+              "role": "daemon"
+            },
+            "task_id": "",
+            "pull_request_number": null,
+            "text": "D-1 waits for you: Start these 3 tasks?",
+            "actionable": false,
+            "warning": false
+          }
+        ],
+        "updates_has_more": false
+      }
+    },
+    {
+      "command": "team.update",
+      "request": {
+        "team_id": "3",
+        "expected_revision": 11,
+        "planning": true,
+        "planning_workflow": "spec_driven",
+        "planning_sdd_version": 2
+      }
+    },
+    {
+      "command": "team.create",
+      "catalog": {
+        "repositoryId": "repository-1",
+        "expectedCatalogRevision": 7
+      },
+      "request": {
+        "name": "Example",
+        "goal": "Review the sample plan.",
+        "integration_branch": "integration",
+        "merge_policy": "leader",
+        "leader_writes_requirements": true,
+        "execution_policy": "full",
+        "risk_acknowledged": true,
+        "plan": {
+          "leader": {
+            "provider": "codex"
+          },
+          "developers": {
+            "count": 1,
+            "members": [
+              {
+                "provider": "codex"
+              }
+            ]
+          },
+          "reviewer": {
+            "provider": "codex"
+          }
+        },
+        "planning": true,
+        "planning_workflow": "spec_driven",
+        "planning_sdd_version": 2
+      }
+    }
+  ]
+}
