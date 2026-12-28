@@ -112,10 +112,9 @@ QString TeamCoordinator::planningInstructions(const Team& team) {
 QString TeamCoordinator::planningTurnNote(const Team& team) {
     return team.planningPullRequestOpen()
                ? QStringLiteral(
-                     "Team planning: open. The plan goes on branch %1 (no product code), "
-                     "in a pull request into %2. Run team_planning_pr_preflight before opening "
-                     "it. team_task_create is refused until it "
-                     "merges.")
+                     "Team planning: open. Plan on %1 (no product code). Run "
+                     "team_planning_pr_preflight before PR to %2. team_task_create is refused "
+                     "until merge.")
                      .arg(team.planBranch(), team.integrationBranch)
                : QStringLiteral("Team planning: closed. Plans are merged pull requests in %1; "
                                 "tasks can be created.")
