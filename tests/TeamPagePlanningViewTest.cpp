@@ -15,6 +15,7 @@
 #include "teams/TeamDirectory.h"
 #include "teams/TeamPage.h"
 
+#include <QBoxLayout>
 #include <QDesktopServices>
 #include <QFile>
 #include <QJsonArray>
