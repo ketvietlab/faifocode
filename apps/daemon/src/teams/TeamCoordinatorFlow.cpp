@@ -252,8 +252,7 @@ bool TeamCoordinator::assignmentWakeWaits(const Team& team, const TeamMessage& m
     if (waitsForLaneTask(team, message))
         return true;
     const auto conversation = host_->teamConversation(message.toSession);
-    return conversation && (!conversation->idle || conversation->backgroundJobs) &&
-           !host_->teamMessagePosted(message.id);
+    return conversation && (!conversation->idle || conversation->backgroundJobs);
 }
 
 // One entry per pass, oldest first, so the events of running conversations and the next
@@ -272,8 +271,7 @@ void TeamCoordinator::sendFromOutbox() {
             std::any_of(teams_.cbegin(), teams_.cend(), [&](const Team& candidate) {
                 return std::any_of(candidate.outbox.cbegin(), candidate.outbox.cend(),
                                    [&](const QJsonValue& value) {
-                                       return heldMessage(candidate, value.toObject()).toSession ==
-                                              session;
+                                       return waitsInQuietBurst(candidate, value, session);
                                    });
             });
         if (!waiting && outboxQuiet_.remove(session))
@@ -357,20 +355,33 @@ void TeamCoordinator::sendFromOutbox() {
         }
         // A failed switch may fall back to settling a previous move for legacy messages.
         // A Planning assignment instead stays queued for the exact task checkout.
-        whenConversationFree(message.toSession, [self, id, entry, message, finish] {
+        const auto canSwitch = [self, id, message] {
+            if (!self || !self->stillDelivers(id, message))
+                return false;
+            const auto* current = self->team(id);
+            const auto* task = current->task(message.taskId);
+            return !(message.kind == "assignment" && task &&
+                     !sddAssignmentMatches(*current, *task)) &&
+                   !self->assignmentWakeWaits(*current, message);
+        };
+        whenConversationFree(message.toSession, [self, id, entry, message, finish, canSwitch] {
             if (!self)
                 return;
-            const auto* current = self->team(id);
-            if (!self->stillDelivers(id, message) || self->assignmentWakeWaits(*current, message)) {
+            if (!canSwitch()) {
                 finish({});
                 self->conversationFree(message.toSession);
                 return;
             }
             self->host_->askPointConversationAt(
                 message.toSession, message.pointAt,
-                [self, id, entry, message, finish](const QString& error) {
+                [self, id, entry, message, finish, canSwitch](const QString& error) {
                     if (!self)
                         return;
+                    if (!error.isEmpty() && !canSwitch()) {
+                        finish(error);
+                        self->conversationFree(message.toSession);
+                        return;
+                    }
                     // A Planning assignment waits for its exact checkout, but one that is gone
                     // does not come back by waiting: retried, it would also hold every later
                     // message to this member.
@@ -400,7 +411,8 @@ void TeamCoordinator::sendFromOutbox() {
                                          if (self)
                                              self->conversationFree(message.toSession);
                                      });
-                });
+                },
+                laneWake(message) ? std::function<bool()>(canSwitch) : std::function<bool()>{});
         });
         return;
     }
@@ -489,6 +501,13 @@ bool TeamCoordinator::stillDelivers(const qint64 teamId, const TeamMessage& mess
     return true;
 }
 
+bool TeamCoordinator::waitsInQuietBurst(const Team& team, const QJsonValue& value,
+                                        const QString& session) const {
+    const TeamMessage message = heldMessage(team, value.toObject());
+    return message.toSession == session && !message.planningAssignment &&
+           stillDelivers(team.id, message) && !assignmentWakeWaits(team, message);
+}
+
 // ADR 0114 §2: a member that is not the leader, idle, with more than one message waiting in the
 // outbox, receives them as one turn: the first waits one quiet period for the rest to arrive,
 // then the whole burst is posted with the member's delivery held, so a single turn serves it.
@@ -512,7 +531,7 @@ bool TeamCoordinator::holdForQuiet(const Team& team, const QJsonObject& entry) {
     }
     qsizetype count = 0;
     for (const QJsonValue& value : team.outbox)
-        if (heldMessage(team, value.toObject()).toSession == session)
+        if (waitsInQuietBurst(team, value, session))
             ++count;
     const auto conversation = host_->teamConversation(session);
     if (count < 2 || !conversation || !conversation->idle)
@@ -614,9 +633,8 @@ void TeamCoordinator::finishOutboxEntry(const qint64 teamId, const QJsonObject& 
         // The member's burst is over with its last entry: its delivery is released (see
         // holdForQuiet), so one turn serves what was posted.
         const bool more = std::any_of(
-            current->outbox.cbegin(), current->outbox.cend(), [&](const QJsonValue& value) {
-                return heldMessage(*current, value.toObject()).toSession == session;
-            });
+            current->outbox.cbegin(), current->outbox.cend(),
+            [&](const QJsonValue& value) { return waitsInQuietBurst(*current, value, session); });
         if (!more && outboxQuiet_.remove(session))
             host_->holdTeamDelivery(session, false);
         // A journal that refuses keeps the entry; the next start sends what is left.

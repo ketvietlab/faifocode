@@ -37,7 +37,8 @@ bool TeamCoordinator::enqueueDependencyResumes(Team& team, const Team& before,
 
         const auto pending = [&task](const QJsonValue& value) {
             const auto message = value.toObject();
-            return message.value("kind") == "dependency_resume" &&
+            return (message.value("kind") == "dependency_resume" ||
+                    message.value("kind") == "assignment") &&
                    message.value("task_id") == task.id && message.value("to") == task.owner &&
                    message.value("point_at") == task.worktree;
         };

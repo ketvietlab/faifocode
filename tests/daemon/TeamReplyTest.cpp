@@ -367,6 +367,119 @@ class TeamReplyTest final : public QObject {
         QCOMPARE(count("assignment"), 2);
     }
 
+    void aPostedAssignmentLetsItsPrerequisiteAndAnswerThrough() {
+        QVERIFY(!startedInItsWorktree().isEmpty());
+        const QString developer = developers_.first();
+        const QString prerequisite = "T-3";
+        const QString followUp = "T-4";
+        for (const QString& title : {"Lane prerequisite", "Lane follow-up"})
+            QVERIFY(command("team.task.create", {{"team_id", teamId_}, {"title", title}})
+                        .value("ok")
+                        .toBool());
+        const auto task = [&](const QString& id) {
+            for (const auto& value : team().value("tasks").toArray())
+                if (value.toObject().value("id") == id)
+                    return value.toObject();
+            return QJsonObject{};
+        };
+        const auto messages = [&](const QString& text, const QString& state) {
+            int total = 0;
+            for (const auto& message : fixture_->journal->agentMessagesOf(developer, 1, 50))
+                total += message.body.contains(text) && message.state == state;
+            return total;
+        };
+        const auto turns = [&] { return fixture_->count(developer, "turn.completed"); };
+        const int initialTurns = turns();
+        bool dependencyAdded = false;
+        bool observedPosted = false;
+        // The switch emits before the outbox posts. The queued callback runs after the
+        // post, before the broker's delivery timer, so the dependency changes in that gap.
+        const auto connection = connect(
+            fixture_->host.get(), &SessionHost::eventReady, this, [&](const QJsonObject& event) {
+                if (event.value("session_id") != developer ||
+                    event.value("event_type") != "conversation.context_changed")
+                    return;
+                QTimer::singleShot(0, fixture_->host.get(), [&] {
+                    observedPosted = messages("Lane follow-up", "queued") == 1;
+                    dependencyAdded =
+                        command("team.task.update", {{"team_id", teamId_},
+                                                     {"task_id", followUp},
+                                                     {"depends_on", QJsonArray{prerequisite}}})
+                            .value("ok")
+                            .toBool();
+                });
+            });
+        assignByTheLeader(followUp, developer);
+        QTRY_VERIFY_WITH_TIMEOUT(dependencyAdded, 15000);
+        disconnect(connection);
+        QVERIFY(observedPosted);
+        QCOMPARE(turns(), initialTurns);
+        assignByTheLeader(prerequisite, developer);
+        QTRY_COMPARE_WITH_TIMEOUT(turns(), initialTurns + 1, 15000);
+        QCOMPARE(messages("Lane prerequisite", "delivered"), 1);
+        QCOMPARE(messages("Lane follow-up", "queued"), 1);
+        const auto prerequisiteCheckout = standing(developer);
+        QCOMPARE(prerequisiteCheckout.first,
+                 QFileInfo(task(prerequisite).value("worktree").toString()).canonicalFilePath());
+        QVERIFY(fixture_
+                    ->agents(developer, "agents.team_task_update",
+                             {{"task_id", prerequisite}, {"state", "in_progress"}})
+                    .value("ok")
+                    .toBool());
+        fixture_->restart(true);
+        QVERIFY(fixture_
+                    ->agents(leader_, "agents.team_decision_raise",
+                             {{"task_id", prerequisite},
+                              {"question", "Continue the lane?"},
+                              {"choices", QJsonArray{"Continue", "Wait"}}})
+                    .value("ok")
+                    .toBool());
+        QVERIFY(command("team.decision.answer", {{"team_id", teamId_},
+                                                 {"decision_id", openDecision("question")},
+                                                 {"choice", "Continue"}})
+                    .value("ok")
+                    .toBool());
+        QTRY_COMPARE_WITH_TIMEOUT(turns(), initialTurns + 2, 15000);
+        QCOMPARE(messages("Continue the lane?", "delivered"), 1);
+        QCOMPARE(standing(developer), prerequisiteCheckout);
+        QVERIFY(command("team.task.move", {{"team_id", teamId_},
+                                           {"task_id", followUp},
+                                           {"state", "blocked"},
+                                           {"note", "Awaiting the prerequisite"}})
+                    .value("ok")
+                    .toBool());
+
+        const auto busy = fixture_->host->handleCommand(
+            agent_test::request("session.start_turn",
+                                {{"prompt", "needs-approval"},
+                                 {"expected_context_revision", prerequisiteCheckout.second}},
+                                developer, 1),
+            "desktop-test");
+        QVERIFY2(busy.value("ok").toBool(), qPrintable(agent_test::text(busy)));
+        QVERIFY(command("team.task.move", {{"team_id", teamId_},
+                                           {"task_id", prerequisite},
+                                           {"state", "done"},
+                                           {"user_override", true},
+                                           {"note", "Prerequisite verified"}})
+                    .value("ok")
+                    .toBool());
+        QTest::qWait(5500);
+        QCOMPARE(standing(developer), prerequisiteCheckout);
+        QCOMPARE(messages("Lane follow-up", "queued"), 1);
+        QCOMPARE(messages("Lane follow-up", "delivered"), 0);
+
+        fixture_->restart(true);
+        QTRY_COMPARE_WITH_TIMEOUT(messages("Lane follow-up", "delivered"), 1, 15000);
+        QTRY_COMPARE_WITH_TIMEOUT(turns(), initialTurns + 3, 15000);
+        QCOMPARE(standing(developer).first,
+                 QFileInfo(task(followUp).value("worktree").toString()).canonicalFilePath());
+        fixture_->restart(true);
+        QTest::qWait(500);
+        QCOMPARE(turns(), initialTurns + 3);
+        QCOMPARE(messages("Lane follow-up", "delivered"), 1);
+        QCOMPARE(messages("Lane follow-up", "queued"), 0);
+    }
+
     // Criterion 5: a pause sent while the assignments are still out is answered at once; what
     // Start released before it is still sent, and refusals are decided before the reply.
     void aSecondCommandIsAnsweredWithoutWaiting() {

@@ -411,7 +411,12 @@ open or the developer is busy. Each lane can progress independently. The
 outbox checks eligibility again before moving the conversation and before
 delivery, and retains the checkout binding until the broker acknowledges the
 message. Spec Kit Planning lists pending deliveries and their reasons separately
-from convergence evidence. A verified
+from convergence evidence. An assignment waiting for its lane also yields in
+the broker, so a prerequisite assignment or a reply about work already in
+progress can reach the developer. The outbox checks the lane again after
+asynchronous Git inspection, before saving a checkout switch. A queued
+assignment supplies the wake when its task's dependencies clear.
+A verified
 Planning merge replaces the legacy first-plan gate without releasing tasks held by that
 round. The owner can assign a held task directly once the round is merged. A task created
 after that merge is linked to the merged revision and is immediately assignable by the

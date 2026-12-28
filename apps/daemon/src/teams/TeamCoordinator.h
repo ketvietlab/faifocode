@@ -349,8 +349,13 @@ class TeamHostPort : public places::Host {
     }
     // The same, with git off the caller's thread: `done` runs on it once the switch is
     // stored, so a slow git holds up no command and no conversation's events (T-28).
+    // A caller may fence the switch on state that can change while Git is running.
     virtual void askPointConversationAt(const QString& sessionId, const QString& worktree,
-                                        PointDone done) {
+                                        PointDone done, std::function<bool()> canSwitch = {}) {
+        if (canSwitch && !canSwitch()) {
+            done(QStringLiteral("The team assignment can no longer move its checkout."));
+            return;
+        }
         done(pointConversationAt(sessionId, worktree));
     }
     // Whether a worktree a conversation is to stand in is still a folder. Asked after a move
@@ -1170,6 +1175,8 @@ class TeamCoordinator : public QObject {
     void retryOutboxEntry(const QString& id);
     // ADR 0114 §2: holds the entry of an idle member that has more waiting for one quiet period.
     [[nodiscard]] bool holdForQuiet(const Team& team, const QJsonObject& entry);
+    [[nodiscard]] bool waitsInQuietBurst(const Team& team, const QJsonValue& value,
+                                         const QString& session) const;
     [[nodiscard]] bool waitsForPreparation(const Team& team, const QJsonObject& entry);
     // Whether an outbox entry is still for a member that has not received it.
     [[nodiscard]] bool stillDelivers(qint64 teamId, const TeamMessage& message) const;

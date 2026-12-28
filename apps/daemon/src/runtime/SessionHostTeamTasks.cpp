@@ -178,7 +178,7 @@ QString SessionHost::pointConversationAt(const QString& sessionId, const QString
 // T-28: the checks that need no git run here, git runs on the team's git thread, and the
 // switch is checked again and stored here once git answers: the session may have changed.
 void SessionHost::askPointConversationAt(const QString& sessionId, const QString& worktree,
-                                         teams::PointDone done) {
+                                         teams::PointDone done, std::function<bool()> canSwitch) {
     const auto it = sessions_.constFind(sessionId);
     if (it == sessions_.cend()) {
         done(QStringLiteral("The conversation no longer exists."));
@@ -197,11 +197,16 @@ void SessionHost::askPointConversationAt(const QString& sessionId, const QString
         return;
     }
     teamGit_.start([guard = QPointer<SessionHost>(this), sessionId, worktree, target,
-                    done = std::move(done)]() mutable {
+                    done = std::move(done), canSwitch = std::move(canSwitch)]() mutable {
         WorktreeFacts facts = worktreeFacts(target);
         QMetaObject::invokeMethod(
             guard,
-            [guard, sessionId, worktree, target, facts = std::move(facts), done = std::move(done)] {
+            [guard, sessionId, worktree, target, facts = std::move(facts), done = std::move(done),
+             canSwitch = std::move(canSwitch)] {
+                if (canSwitch && !canSwitch()) {
+                    done(QStringLiteral("The team assignment can no longer move its checkout."));
+                    return;
+                }
                 if (!guard->sessions_.contains(sessionId)) {
                     done(QStringLiteral("The conversation no longer exists."));
                     return;
@@ -578,12 +583,17 @@ const teams::Task* SessionHost::planningDeliveryTask(const AgentMessageRecord& m
 bool SessionHost::teamAssignmentWaitsForCheckout(const AgentMessageRecord& message) const {
     if (!managedPlanningAssignment(message))
         return false;
-    if (teams_ && teams_->assignmentWaitsForLaneTask(message.toSession, message.id))
+    if (teamAssignmentWaitsForLane(message))
         return true;
     const auto* task = planningDeliveryTask(message);
     const auto session = sessions_.constFind(message.toSession);
     return task && session != sessions_.cend() && !task->worktree.isEmpty() &&
            QDir::cleanPath(task->worktree) != QDir::cleanPath(session->stored.worktreePath);
+}
+
+bool SessionHost::teamAssignmentWaitsForLane(const AgentMessageRecord& message) const {
+    return managedPlanningAssignment(message) && teams_ &&
+           teams_->assignmentWaitsForLaneTask(message.toSession, message.id);
 }
 
 void SessionHost::checkTeamAssignmentBranch(const AgentMessageRecord& message,

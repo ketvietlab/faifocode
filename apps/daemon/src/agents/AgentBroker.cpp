@@ -649,6 +649,9 @@ void AgentBroker::deliverTo(const QString& sessionId, const QString& checkedAssi
             continue;
         }
         if (!host_->teamDeliveryAllowed(message)) {
+            // The prerequisite (or a reply it needs) may sit behind this assignment.
+            if (host_->teamAssignmentWaitsForLane(message))
+                continue;
             if (host_->teamAssignmentWaitsForCheckout(message)) {
                 retryCheckoutDelivery(sessionId);
                 break;
