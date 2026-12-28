@@ -280,6 +280,7 @@ void TeamDeleteWorktrees::refresh() {
     for (const Entry& entry : std::as_const(entries_)) {
         const bool on = ticked(entry.row);
         entry.state->setText(on ? tr("Delete") : tr("Keep"));
+        entry.state->setTone(on ? QStringLiteral("danger") : QStringLiteral("text-muted"));
         if (group(entry.row) == Group::Safe) {
             ++safe;
             safeTicked += on;

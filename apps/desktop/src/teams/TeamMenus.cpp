@@ -325,7 +325,8 @@ faifo::Dialog* teamDeleteConfirmation(QWidget* anchor, const QJsonObject& team,
     if (locked)
         text += QLatin1Char(' ') + tr("Its conversations and their history stay, back among the "
                                       "repository's conversations.");
-    else if (!members.conversations.isEmpty())
+    else if (!members.conversations.isEmpty() && !choosesWorktrees)
+        // With the worktrees listed the ticked box says it, and the dialog stays short.
         text += QLatin1Char(' ') + tr("Its conversations and their history are deleted too; untick "
                                       "the box to keep them among the repository's conversations.");
     text +=
