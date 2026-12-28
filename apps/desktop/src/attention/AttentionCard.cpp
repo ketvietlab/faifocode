@@ -121,10 +121,10 @@ Card::Card(const Entry& entry, const Fact& fact, const CardView& view, QWidget* 
     bool old = false;
     const QString age = ageText(fact.at, QDateTime::currentMSecsSinceEpoch(), &old);
     if (!age.isEmpty()) {
-        auto* waited = new Text(age, this);
+        auto* waited = new Text(age, this, Text::Fit::Elide);
         waited->setObjectName(QStringLiteral("attentionAge"));
-        // One line in any width: the title and the place give way, by eliding.
-        waited->setWordWrap(false);
+        // Whole and on one line in any width: the title and the place give way, by eliding.
+        waited->setSizePolicy(QSizePolicy::Minimum, QSizePolicy::Fixed);
         waited->setType(13, old ? QFont::Medium : QFont::Normal);
         waited->setTone(old ? QStringLiteral("warning") : QStringLiteral("text-secondary"));
         waited->setToolTip(whenText(fact.at));
