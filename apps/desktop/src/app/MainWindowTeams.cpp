@@ -74,6 +74,7 @@ void MainWindow::setupTeams() {
             teams_->setPlanPullRequestSupported(daemon->hasFeature("teams.planning_pr/1"));
             teams_->setPlanningSddSupported(daemon->hasFeature("teams.planning_sdd/1"));
             teams_->setPlanningSddV2Supported(daemon->hasFeature("teams.planning_sdd/2"));
+            teams_->setRefreshSupported(daemon->hasFeature(QStringLiteral("teams.refresh/1")));
             teams_->setCleanupAvailable(daemon->hasFeature(QStringLiteral("teams.cleanup/1")));
             teams_->setContextLimitsSupported(
                 daemon->hasFeature(QStringLiteral("teams.context_limits/1")));
