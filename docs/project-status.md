@@ -1331,6 +1331,10 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
   the turn reports stopped (see [daemon architecture](daemon-architecture.md)). A stopped Claude
   turn is now stored as interrupted rather than ready, so a client opened later shows it as
   Stopped instead of an unread finished result (all platforms).
+  Still not tried with real Claude on Windows: the Stop button after that change, and running a
+  turn with a Claude the user installed. The build above still carried the Claude Agent SDK;
+  packages have since stopped carrying Claude, and the app runs the SDK and Claude Code pair the
+  user installs under `~/.faifocode/claude/`.
   Not tried with a live provider: closing and reopening the app in the middle of a turn, Check again
   after a sign-in failure, the in-app terminal, the editor's code font, the MSIX package, a signed-in
   Faifo account and providers other than Claude.
