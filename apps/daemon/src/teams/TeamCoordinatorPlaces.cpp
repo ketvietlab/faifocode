@@ -3,6 +3,7 @@
 // and unused before it goes (TaskPlaceRemoval.cpp); a member's word is not enough. A place on
 // another machine is only listed.
 #include "teams/TeamCoordinator.h"
+#include "teams/TeamRounds.h"
 #include "teams/TeamWorkplaces.h"
 
 #include "storage/LocalJournal.h"
@@ -33,6 +34,7 @@ QString taskName(const QString& label, const qint64 teamId, const QString& taskI
 namespace {
 
 const QString errorKey = QStringLiteral("error");
+constexpr qint64 logRetentionMs = qint64{places::logRetentionDays} * 24 * 60 * 60 * 1000;
 
 QString text(const QJsonObject& object, const char* key) {
     return object.value(QLatin1String(key)).toString();
@@ -272,7 +274,11 @@ void TeamCoordinator::pumpPlaces() {
     // Snapshot before taking a mutable task pointer so QList detaches on lookup.
     const Team before = team ? *team : Team{};
     Task* task = team ? team->task(cleanup.taskId) : nullptr;
-    if (!task || task->state != state::done || task->mergedWorktreeCleanup.isEmpty()) {
+    auto archived = team && !task ? archivedTask(team->id, cleanup.taskId) : std::nullopt;
+    if (archived)
+        task = &archived->first;
+    if (!task || task->state != state::done ||
+        (!archived && task->mergedWorktreeCleanup.isEmpty())) {
         placesCleaned({}, {});
         return;
     }
@@ -282,7 +288,7 @@ void TeamCoordinator::pumpPlaces() {
     request.name = places::taskName(journal_->daemonLabel(), team->id, task->id);
     request.mergedHead = task->headCommit;
     const qint64 logsUntil =
-        mergedAtMs(*task) + qint64{places::logRetentionDays} * 24 * 60 * 60 * 1000;
+        logsSinceMs(team->id, *task, archived ? archived->second : 0) + logRetentionMs;
     for (const QJsonValue& value : std::as_const(task->workplaces)) {
         const QJsonObject place = value.toObject();
         const QString id = text(place, "id");
@@ -330,7 +336,8 @@ void TeamCoordinator::pumpPlaces() {
         return;
     }
     protectPlaces(team->id, task->id, request);
-    if (commit(*team, before, QStringLiteral("daemon"), {})) {
+    if (archived ? !saveArchivedTask(team->id, *task)
+                 : commit(*team, before, QStringLiteral("daemon"), {}).has_value()) {
         for (const places::Place& place : std::as_const(request.places))
             told.append(kept(place.id, QStringLiteral("The cleanup could not be recorded.")));
         placesCleaned(told, {});
@@ -347,31 +354,34 @@ void TeamCoordinator::pumpPlaces() {
 // reported as shared. A folder that holds such a place stays with it.
 void TeamCoordinator::protectPlaces(const qint64 teamId, const QString& taskId,
                                     places::Request& request) const {
-    for (const Team& board : std::as_const(teams_))
-        for (const Task& other : board.tasks) {
-            const bool open =
-                other.state != state::done && (board.id != teamId || other.id != taskId);
-            if (open && !other.worktree.isEmpty())
-                request.inUse.insert(other.worktree, other.id);
-            for (const QJsonValue& value : other.workplaces) {
-                const QJsonObject place = value.toObject();
-                const bool shared = place.value(QStringLiteral("shared")).toBool();
-                if ((!open && !shared) || !workplaces::isLeft(place))
-                    continue;
-                const QString path = text(place, "path");
-                const QString name = QStringLiteral("%1 of %2").arg(text(place, "id"), other.id);
-                if (text(place, "kind") == QStringLiteral("simulator"))
-                    request.keptSimulators.insert(
-                        path.toUpper(),
-                        open ? QStringLiteral("%1 also uses it and is not done.").arg(other.id)
-                             : QStringLiteral("It is %1, reported as shared with other work.")
-                                   .arg(name));
-                else if (shared)
-                    request.shared.insert(path, name);
-                else
-                    request.inUse.insert(path, other.id);
-            }
+    const auto protect = [&request](const Task& other, const bool open) {
+        if (open && !other.worktree.isEmpty())
+            request.inUse.insert(other.worktree, other.id);
+        for (const QJsonValue& value : other.workplaces) {
+            const QJsonObject place = value.toObject();
+            const bool shared = place.value(QStringLiteral("shared")).toBool();
+            if ((!open && !shared) || !workplaces::isLeft(place))
+                continue;
+            const QString path = text(place, "path");
+            const QString name = QStringLiteral("%1 of %2").arg(text(place, "id"), other.id);
+            if (text(place, "kind") == QStringLiteral("simulator"))
+                request.keptSimulators.insert(
+                    path.toUpper(),
+                    open ? QStringLiteral("%1 also uses it and is not done.").arg(other.id)
+                         : QStringLiteral("It is %1, reported as shared with other work.")
+                               .arg(name));
+            else if (shared)
+                request.shared.insert(path, name);
+            else
+                request.inUse.insert(path, other.id);
         }
+    };
+    for (const Team& board : std::as_const(teams_))
+        for (const Task& other : board.tasks)
+            protect(other,
+                    other.state != state::done && (board.id != teamId || other.id != taskId));
+    for (const TeamRoundItem& item : journal_->teamRoundItemsWithPlaces())
+        protect(archivedTaskFromJson(item.document), false);
 }
 
 // Why a place on another machine stays for the sake of others, as protectPlaces has it here; empty
@@ -380,28 +390,76 @@ QString TeamCoordinator::usedElsewhere(const qint64 teamId, const QString& taskI
                                        const QJsonObject& place) const {
     const QString machine = text(place, "machine");
     const QString path = text(place, "path");
+    const auto against = [&](const Task& other, const bool open) {
+        for (const QJsonValue& value : other.workplaces) {
+            const QJsonObject theirs = value.toObject();
+            if (!isLeftElsewhere(theirs) ||
+                text(theirs, "machine").compare(machine, Qt::CaseInsensitive) != 0)
+                continue;
+            const QString there = text(theirs, "path");
+            const bool holds = isNamedWithin(there, path);
+            if (theirs.value(QStringLiteral("shared")).toBool()) {
+                if (holds)
+                    return QStringLiteral("%1 of %2 is there, which is reported as shared with "
+                                          "other work.")
+                        .arg(text(theirs, "id"), other.id);
+            } else if (open && (holds || isNamedWithin(path, there))) {
+                return QStringLiteral("%1 also works there and is not done.").arg(other.id);
+            }
+        }
+        return QString{};
+    };
     for (const Team& board : std::as_const(teams_))
         for (const Task& other : board.tasks) {
             const bool open =
                 other.state != state::done && (board.id != teamId || other.id != taskId);
-            for (const QJsonValue& value : other.workplaces) {
-                const QJsonObject theirs = value.toObject();
-                if (!isLeftElsewhere(theirs) ||
-                    text(theirs, "machine").compare(machine, Qt::CaseInsensitive) != 0)
-                    continue;
-                const QString there = text(theirs, "path");
-                const bool holds = isNamedWithin(there, path);
-                if (theirs.value(QStringLiteral("shared")).toBool()) {
-                    if (holds)
-                        return QStringLiteral("%1 of %2 is there, which is reported as shared with "
-                                              "other work.")
-                            .arg(text(theirs, "id"), other.id);
-                } else if (open && (holds || isNamedWithin(path, there))) {
-                    return QStringLiteral("%1 also works there and is not done.").arg(other.id);
-                }
-            }
+            if (const QString reason = against(other, open); !reason.isEmpty())
+                return reason;
         }
+    for (const TeamRoundItem& item : journal_->teamRoundItemsWithPlaces())
+        if (const QString reason = against(archivedTaskFromJson(item.document), false);
+            !reason.isEmpty())
+            return reason;
     return {};
+}
+
+// A log stays its days from the merge; without one, from when its task left the board.
+qint64 TeamCoordinator::logsSinceMs(const qint64 teamId, const Task& task,
+                                    const qint64 round) const {
+    qint64 closed = 0;
+    if (const auto record = round > 0 ? journal_->teamRound(teamId, round) : std::nullopt)
+        closed = QDateTime::fromString(record->closedAt, Qt::ISODateWithMs).toMSecsSinceEpoch();
+    return mergedAtMs(task, closed);
+}
+
+// The archived tasks whose log folder here has had its days: nothing else brings them back to a
+// cleanup of everything.
+QStringList TeamCoordinator::archivedExpiredLogs(const qint64 teamId) const {
+    QStringList ids;
+    const qint64 now = QDateTime::currentMSecsSinceEpoch();
+    for (const TeamRoundItem& item : journal_->teamRoundItemsWithPlaces()) {
+        if (item.teamId != teamId)
+            continue;
+        const Task task = archivedTaskFromJson(item.document);
+        const bool log = std::ranges::any_of(task.workplaces, [](const QJsonValue& value) {
+            const QJsonObject place = value.toObject();
+            return workplaces::isLeft(place) && text(place, "kind") == QStringLiteral("log") &&
+                   !place.value(QStringLiteral("shared")).toBool();
+        });
+        if (log && logsSinceMs(teamId, task, item.round) + logRetentionMs <= now)
+            ids.append(task.id);
+    }
+    return ids;
+}
+
+bool TeamCoordinator::saveArchivedTask(const qint64 teamId, const Task& task) {
+    auto item = journal_->teamRoundItem(teamId, QStringLiteral("task"), task.id);
+    if (!item)
+        return false;
+    item->document = toJson(task);
+    item->placesLeft = rounds::placesLeft(task);
+    QString error;
+    return journal_->saveTeamRoundItem(*item, &error);
 }
 
 // The first cleanup that waits has its outcome: `told` of what the host was not asked about.
@@ -412,6 +470,9 @@ void TeamCoordinator::placesCleaned(const QJsonArray& told,
     Team* team = mutableTeam(cleanup.teamId);
     const Team before = team ? *team : Team{};
     Task* task = team ? team->task(cleanup.taskId) : nullptr;
+    auto archived = team && !task ? archivedTask(team->id, cleanup.taskId) : std::nullopt;
+    if (archived)
+        task = &archived->first;
     QStringList removed;
     for (const places::Outcome& outcome : outcomes) {
         if (outcome.removed) {
@@ -440,7 +501,10 @@ void TeamCoordinator::placesCleaned(const QJsonArray& told,
                                                      "this computer: %1."))
                            .arg(removed.join(QStringLiteral(", "))));
         // Unsaved, the next call finds the places gone and records that.
-        (void)commit(*team, before, QStringLiteral("daemon"), {});
+        if (archived)
+            (void)saveArchivedTask(team->id, *task);
+        else
+            (void)commit(*team, before, QStringLiteral("daemon"), {});
     }
     if (!answer.isEmpty())
         cleanup.outcome.insert(QStringLiteral("places"), answer);

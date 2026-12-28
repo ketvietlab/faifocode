@@ -1,3 +1,4 @@
+#include "storage/HistoryFloor.h"
 #include "storage/LocalJournal.h"
 
 #include "TranscriptVisibility.h"
@@ -764,7 +765,8 @@ QJsonObject LocalJournal::activityGroupPage(const QString& session, qint64 gener
                  "a.item_id=r.item_id WHERE r.session_id=? AND r.generation=? AND a.group_cursor=? "
                  "AND a.family<>'evicted' AND r.event_type IN "
                  "('item.started','item.completed','command.output_delta') AND "
-                 "r.cursor>? AND r.cursor<=? ORDER BY r.cursor LIMIT ?");
+                 "r.cursor>? AND r.cursor<=? " FAIFOCODE_ABOVE_HISTORY_FLOOR(
+                     "r") "ORDER BY r.cursor LIMIT ?");
     for (const QVariant& value : QVariantList{session, generation, group, lower, upper, limit + 1})
         rows.addBindValue(value);
     if (!rows.exec())
