@@ -2489,6 +2489,11 @@ class TeamLeaderCheckoutTest final : public QObject {
         // It worked, so the next failure is a new one, after another restart too.
         fixture.restart();
         steered.set("fail-fetch");
+        const auto failingAgain = steered.runs("fetch") + 2;
+        QTRY_VERIFY_WITH_TIMEOUT((syncIntegration(fixture), steered.runs("fetch") >= failingAgain),
+                                 20000);
+        QTest::qWait(500);
+        QCOMPARE(fixture.count(leader, "conversation.checkout_blocked"), 1);
         const auto told = turn(fixture, leader, initial.contextRevision);
         QVERIFY2(told.value("ok").toBool(), qPrintable(text(told)));
         QTRY_COMPARE_WITH_TIMEOUT(fixture.count(leader, "turn.completed"), 5, 20000);
