@@ -52,7 +52,10 @@ The usage popover of a team leader's or reviewer's Codex or Claude conversation 
 compaction with the team's limit ("Compacts after a turn that ends above 150K tokens", for a
 reviewer "after a review turn") instead of leaving it to the provider. With Native it does not.
 A developer's names the limit at which the team's next message starts a new context, on any
-provider that reports its context size. For a daemon without the settings the desktop names the
+provider that reports its context size. Where a limit applies, the popover's figure, percentage and bar and
+the composer's ring are measured against the smaller of the limit and the provider's window, with
+the window named below when it differs. Above the limit the figure passes 100% while the bar and
+ring stay full. For a daemon without the settings the desktop names the
 150,000 it compacts leaders and reviewers at.
 
 Known limit: under `context_reset: never` a developer's limit takes no effect, and a reviewer's

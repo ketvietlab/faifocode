@@ -195,10 +195,22 @@ Item {
                      available: weeklyQuota.available}]
         return []
     }
+    // What the context figure, percentage, bar and ring are measured against: the provider's
+    // window, or the team's limit for this member where that is smaller.
+    readonly property real usageContextScale: {
+        const window = usageContext.available ? Number(usageContext.limitTokens) || 0 : 0
+        return window > 0 && teamContextLimit ? Math.min(teamContextLimit.tokens, window) : Math.max(0, window)
+    }
+    // A turn can end above the team's limit, so a member's percentage may pass 100.
+    readonly property real usageContextPercent: {
+        if (!(usageContextScale > 0))
+            return 0
+        const percent = Math.max(0, Number(usageContext.usedTokens) * 100 / usageContextScale)
+        return teamContextLimit ? percent : Math.min(100, percent)
+    }
     readonly property real usageRingProgress: {
-        if (usageContext.available && Number(usageContext.limitTokens) > 0)
-            return Math.max(0, Math.min(1,
-                Number(usageContext.usedTokens) / Number(usageContext.limitTokens)))
+        if (usageContextScale > 0)
+            return Math.min(1, usageContextPercent / 100)
         // Providers name their windows differently, so the ring shows the tightest one.
         let tightest = -1
         for (let row of usageLimitRows)
@@ -789,6 +801,9 @@ Item {
         onAccountRefreshRequested: agentHost.requestClaudeAccountUsage()
         compactEnabled: root.usageCompactEnabled
         teamLimit: root.teamContextLimit
+        scaleTokens: root.usageContextScale
+        contextPercent: root.usageContextPercent
+        turnRunning: agentHost.sessionRunning
         function positionPopover() {
             const overlay = Overlay.overlay
             const pos = usageRingButton.mapToItem(overlay, 0, 0)

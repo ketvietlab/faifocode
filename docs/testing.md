@@ -975,7 +975,8 @@ reviewer's while its context belongs to an unfinished task. The daemon's side of
 rows of `aReviewerOnlyCompactsItsCurrentUnfinishedTask` in `faifocode_idle_compaction_tests`.
 `usageNamesTheTeamMembersLimit` and `usageFollowsTheTeamsLimit` in `faifocode_agent_tests` cover
 the card's text by role, limit and provider, a change while the card is open, another conversation,
-and uncut text in light, dark and at 150% zoom. `theUsageCardFollowsTheTeamsContextLimits` in
+and uncut text in light, dark and at 150% zoom. `usageScalesToTheTeamsLimit` covers the figure, bar, ring, model window
+line and auto-compaction mark measured against the team's limit, below and above it. `theUsageCardFollowsTheTeamsContextLimits` in
 `faifocode_team_sidebar_window_tests` saves Context… in the real window and reads the card, also with
 an engine without the fields. Set `FAIFOCODE_USAGE_LIMIT_CAPTURE` to a local directory for PNGs.
 

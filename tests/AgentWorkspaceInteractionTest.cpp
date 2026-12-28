@@ -1015,6 +1015,136 @@ void AgentWorkspaceViewTest::usageLimitsPopover() {
     QCOMPARE(prompt->property("text").toString(), QStringLiteral("An unsent draft"));
 }
 
+void AgentWorkspaceViewTest::usageScalesToTheTeamsLimit_data() {
+    QTest::addColumn<bool>("dark");
+    QTest::newRow("light") << false;
+    QTest::newRow("dark") << true;
+}
+
+// A team member's card and ring are measured against the team's limit, not the model's window.
+void AgentWorkspaceViewTest::usageScalesToTheTeamsLimit() {
+    QFETCH(bool, dark);
+    faifocode::ThemeManager theme(*qobject_cast<QApplication*>(QCoreApplication::instance()));
+    const auto mode = theme.mode();
+    const auto restoreMode = qScopeGuard([&theme, mode] { theme.setMode(mode); });
+    theme.setMode(dark ? faifocode::ThemeManager::Mode::Dark
+                       : faifocode::ThemeManager::Mode::Light);
+    faifocode::AgentWorkspaceView view;
+    view.applyTheme(theme.palette());
+    view.setAgentAvailable(true);
+    const auto provider = [&view](const QString& name) {
+        view.setConversations({QVariantMap{{"id", "s-member"},
+                                           {"sessionId", "s-member"},
+                                           {"title", "Member"},
+                                           {"provider", name},
+                                           {"active", true},
+                                           {"running", false},
+                                           {"status", "Ready"}}});
+        view.setConversationConfiguration({{"provider", name}});
+    };
+    const auto member = [&view](const QString& role, const int limit) {
+        view.setTeamRoles(
+            {{"s-member",
+              QVariantMap{{"team_id", "7"}, {"role", role}, {"context_limit", limit}}}});
+    };
+    QString reported = QStringLiteral("codex");
+    const auto use = [&view, &reported](const int used) {
+        view.setUsageSnapshot({{"provider", reported},
+                               {"context", QVariantMap{{"available", true},
+                                                       {"usedTokens", used},
+                                                       {"limitTokens", 272000},
+                                                       {"autoCompactPercent", 40}}}});
+    };
+    provider(reported);
+    member("leader", 150000);
+    use(68000);
+    view.resize(900, 680);
+    view.show();
+    QVERIFY(QTest::qWaitForWindowExposed(view.quickView()));
+    auto* root = view.quickView()->rootObject();
+    auto* popup = root->findChild<QObject*>("usageLimitsPopover");
+    auto* ring = root->findChild<QQuickItem*>("usageLimitsButton");
+    QVERIFY(popup);
+    QVERIFY(ring);
+    QVERIFY(QMetaObject::invokeMethod(popup, "toggleFromAnchor"));
+    QTRY_VERIFY(popup->property("opened").toBool());
+    auto* content = qvariant_cast<QQuickItem*>(popup->property("contentItem"));
+    QQuickItem* value = nullptr;
+    QTRY_VERIFY((value = findVisualItem(content, "contextUsageValue")));
+    auto* bar = findVisualItem(content, "contextUsageProgress");
+    auto* mark = findVisualItem(content, "contextAutoCompactMark");
+    auto* window = findVisualItem(content, "contextModelWindow");
+    auto* line = findVisualItem(content, "contextCompactionText");
+    QVERIFY(bar && mark && window && line);
+    const auto filled = [bar] { return bar->width() / bar->parentItem()->width(); };
+    const auto shows = [&](const QString& figure, const double share) {
+        return QTest::qWaitFor([&] {
+            return value->property("text").toString() == figure &&
+                   qAbs(filled() - share) < 0.001 &&
+                   qAbs(ring->property("progress").toReal() - share) < 0.001;
+        });
+    };
+    const QString capture = qEnvironmentVariable("FAIFOCODE_USAGE_LIMIT_CAPTURE");
+    const auto save = [&](const QString& name) {
+        if (capture.isEmpty())
+            return true;
+        QTest::qWait(300);
+        return view.quickView()->grabWindow().save(
+            QStringLiteral("%1/%2-%3.png").arg(capture, name, dark ? "dark" : "light"));
+    };
+
+    QVERIFY(shows("68k / 150k (45%)", 68.0 / 150));
+    QVERIFY(window->isVisible());
+    QCOMPARE(window->property("text").toString(), "Model window: 272K tokens");
+    // 40% of the model's window is 72.5% of the team's limit.
+    QVERIFY(mark->isVisible());
+    QVERIFY(qAbs(mark->x() / mark->parentItem()->width() - 0.4 * 272 / 150) < 0.001);
+    QVERIFY(save("under-limit"));
+
+    view.setSessionRunning(true);
+    use(180000);
+    QVERIFY(shows("180k / 150k (120%)", 1));
+    QCOMPARE(line->property("text").toString(),
+             "Compacts automatically at 40%. Over 150K tokens: compacts when this turn ends");
+    QVERIFY(save("over-limit"));
+    member("reviewer", 100000);
+    QVERIFY(shows("180k / 100k (180%)", 1));
+    QCOMPARE(line->property("text").toString(),
+             "Compacts automatically at 40%. Over 100K tokens: compacts when this turn ends");
+    // 40% of 272K is past a 100K limit, so the mark has no place on the bar.
+    QVERIFY(!mark->isVisible());
+    member("developer", 100000);
+    QTRY_COMPARE(line->property("text").toString(),
+                 "Compacts automatically at 40%. 100K tokens reached: the team's next message "
+                 "starts a new context");
+    // Nothing is about to compact an idle conversation.
+    view.setSessionRunning(false);
+    member("leader", 150000);
+    QTRY_COMPARE(line->property("text").toString(),
+                 "Compacts automatically at 40% and after a turn above 150K tokens");
+
+    // A limit above the provider's window leaves the window.
+    member("leader", 500000);
+    QVERIFY(shows("180k / 272k (66%)", 180.0 / 272));
+    QVERIFY(!window->isVisible());
+    QVERIFY(qAbs(mark->x() / mark->parentItem()->width() - 0.4) < 0.001);
+
+    // Native, a conversation outside a team, and a provider the limit does not reach.
+    use(300000);
+    member("leader", 0);
+    QVERIFY(shows("300k / 272k (100%)", 1));
+    QVERIFY(!window->isVisible());
+    view.setTeamRoles({});
+    use(68000);
+    QVERIFY(shows("68k / 272k (25%)", 68.0 / 272));
+    reported = QStringLiteral("copilot");
+    provider(reported);
+    member("leader", 150000);
+    use(68000);
+    QVERIFY(shows("68k / 272k (25%)", 68.0 / 272));
+    QVERIFY(!window->isVisible());
+}
+
 void AgentWorkspaceViewTest::heldMessageNoticeRendersInTranscript() {
     faifocode::AgentWorkspaceView view;
     view.applyTheme(testPalette());
