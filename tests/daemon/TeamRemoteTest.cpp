@@ -360,6 +360,34 @@ class TeamRemoteTest final : public QObject {
         check("history-first-page");
         check("history-last-page");
 
+        team.planning = false;
+        team.planMergeCommit = QString(40, u'1');
+        team.planSdd.insert("state", "approved");
+        team.planSdd.insert("task_links", QJsonObject{{"one", QJsonObject{{"task", "T-23"}}},
+                                                      {"two", QJsonObject{{"task", "T-24"}}},
+                                                      {"three", QJsonObject{{"task", "T-25"}}},
+                                                      {"four", QJsonObject{{"task", "T-26"}}}});
+        team.planSdd.insert(
+            "convergence",
+            QJsonObject{{"state", "gaps"},
+                        {"revision", 9},
+                        {"planning_merge", team.planMergeCommit},
+                        {"gaps", QJsonArray{QJsonObject{{"deliverable", "one"},
+                                                        {"reason", "merge_evidence_missing"},
+                                                        {"source_ids", QJsonArray{"FR-007"}}}}}});
+        const auto archived = examples.value("delivery-gap-after-refresh");
+        const auto archivedResponse = model::planning_view::read(
+            &team, archived.value("command").toString(), archived.value("request").toObject(),
+            [](const QString& task) {
+                return QStringList{"T-23", "T-24", "T-25", "T-26"}.contains(task)
+                           ? model::state::done
+                           : QString{};
+            });
+        const auto want = archived.value("response").toObject().value("planning").toObject();
+        const auto actual = archivedResponse.value("planning").toObject();
+        for (const auto& key : {"stage", "tasks", "gaps"})
+            QCOMPARE(actual.value(key), want.value(key));
+
         validation.insert("diagnostics",
                           QJsonArray{QJsonObject{{"id", "/Users/example/secret"},
                                                  {"path", "specs/../../private/file.md"},

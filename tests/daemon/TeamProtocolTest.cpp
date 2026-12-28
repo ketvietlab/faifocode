@@ -417,6 +417,8 @@ class TeamProtocolTest final : public QObject {
         QCOMPARE(team.value("plan_sdd").toObject().value("planning_sdd_version"),
                  specKit ? QJsonValue(2) : QJsonValue(QJsonValue::Undefined));
         QVERIFY(protocol::features(1).contains("teams.planning_sdd/1"));
+        QVERIFY(protocol::features(1).contains("teams.planning_view/1"));
+        QVERIFY(!protocol::features(0).contains("teams.planning_view/1"));
         QVERIFY(protocol::features(1).contains("teams.planning_sdd/2"));
         QVERIFY(!protocol::features(0).contains("teams.planning_sdd/2"));
         QString leader;
