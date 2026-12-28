@@ -274,7 +274,8 @@ class TeamDeletionTest final : public QObject {
         // What the assignments started is over before one of them is made to hang.
         const QString stuck = team.developers.first();
         QTRY_VERIFY(!fixture.host->hasActiveSessions());
-        QVERIFY(turn(fixture, stuck, "hang"));
+        QCOMPARE(fixture.start("claude", "hang", stuck, worktrees.first()), stuck);
+        QTRY_VERIFY(fixture.host->hasActiveSessions());
         refuseInterrupts(fixture);
 
         QJsonObject reply;
