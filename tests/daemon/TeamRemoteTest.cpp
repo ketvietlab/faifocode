@@ -342,6 +342,19 @@ class TeamRemoteTest final : public QObject {
                                                 example.value("request").toObject()),
                      example.value("response").toObject());
         };
+        const auto invalid = team.planSdd;
+        team.planPullRequest = "https://github.com/example/sample/pull/146";
+        team.planSdd = {};
+        check("standard-owner-turn");
+        team.planPullRequest.clear();
+        team.planning = false;
+        team.planSdd = {{"planning_sdd_version", 2}, {"revision", 0}, {"state", "ended_manually"}};
+        check("ended");
+        team.standardPlanHistory = {QJsonObject{{"number", 1}, {"standard", true}}};
+        check("older-standard-unknown-counts-and-pr");
+        team.standardPlanHistory = {};
+        team.planning = true;
+        team.planSdd = invalid;
         check("invalid-v2");
 
         const auto older = team.planSdd;
@@ -399,6 +412,20 @@ class TeamRemoteTest final : public QObject {
                  {"proposal", ready}, {"specs", ready}, {"design", ready}, {"tasks", ready}}},
             {"task_links", QJsonObject{{"one", QJsonObject{{"task", "T-1"}}},
                                        {"two", QJsonObject{{"task", "T-2"}}}}}});
+        check("verified-delivery");
+        check("archived-v1");
+        const auto savedTasks = team.tasks;
+        team.tasks.last().state = model::state::ready;
+        team.tasks.append(model::Task{.id = "T-4", .state = model::state::todo});
+        links.insert("four", QJsonObject{{"task", "T-4"}});
+        team.planSdd.insert("task_links", links);
+        team.planSdd.insert("handoff", historical.value("handoff"));
+        team.planSdd.insert("convergence",
+                            QJsonObject{{"evidence", QJsonArray{evidence.at(0), evidence.at(1)}}});
+        check("tasks-include-ready");
+        team.tasks = savedTasks;
+        for (const auto* field : {"task_links", "handoff", "convergence"})
+            team.planSdd.remove(field);
         team.planning = true;
         team.planSdd.insert("state", "checked");
         team.planMergeCommit.clear();
@@ -408,6 +435,7 @@ class TeamRemoteTest final : public QObject {
         team.planning = false;
         team.planMergeCommit = QString(40, u'1');
         team.planSdd.insert("state", "approved");
+        team.planSdd.insert("handoff", historical.value("handoff"));
         team.planSdd.insert("task_links", QJsonObject{{"one", QJsonObject{{"task", "T-23"}}},
                                                       {"two", QJsonObject{{"task", "T-24"}}},
                                                       {"three", QJsonObject{{"task", "T-25"}}},
@@ -428,10 +456,7 @@ class TeamRemoteTest final : public QObject {
                            ? model::state::done
                            : QString{};
             });
-        const auto want = archived.value("response").toObject().value("planning").toObject();
-        const auto actual = archivedResponse.value("planning").toObject();
-        for (const auto& key : {"stage", "tasks", "gaps"})
-            QCOMPARE(actual.value(key), want.value(key));
+        QCOMPARE(archivedResponse, archived.value("response").toObject());
 
         validation.insert("diagnostics",
                           QJsonArray{QJsonObject{{"id", "/Users/example/secret"},

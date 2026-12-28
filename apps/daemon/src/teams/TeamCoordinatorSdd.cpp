@@ -162,7 +162,9 @@ bool TeamCoordinator::applySddPlanFact(Team& team, const PullRequestFact& fact,
             problem = "missing_snapshot";
     }
     if (problem.isEmpty()) {
-        if (fact.state == "open" && sdd.contains("merge_problem")) {
+        if (fact.state == "open" && sdd.contains("merge_problem") &&
+            fact.fromFork == std::optional(false) && sdd.value("state") == "checked" &&
+            commit.match(fact.headCommit).hasMatch() && sdd.value("head") == fact.headCommit) {
             sdd.remove("merge_problem");
             updates.append({.kind = "sdd_merge_observed", .text = "The Planning PR is open."});
         }

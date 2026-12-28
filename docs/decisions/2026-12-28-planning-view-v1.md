@@ -57,6 +57,8 @@ rounds retain their PR and task links. For older rounds omit an unknown
 200 task rows. It marks a filtered board incomplete when fewer than
 `total - archived` linked rows are available. This version uses the existing
 board rows for filtering.
+V2 keeps Tasks in progress until the recorded handoff for the approved revision
+is dispatched. Creating a task during a partial handoff does not complete the step.
 `done` is a board count. Delivery requires affirmative evidence for the
 linked deliverables and a completed handoff when required.
 
@@ -72,15 +74,18 @@ are `proposal`, `specs`, `design`, and `tasks`. An absent optional
 `AGENTS.md` is `not_used` after the check, and is excluded from document
 progress counts. V2 reports `gaps` as items with `id`, `reason` and optional
 `task_id` and `archived: true` on verified archived task links.
+Gap IDs can include a requirement/scenario pair such as `FR-001/AS-001`.
 
 The daemon detects a moved PR head through the trusted host identity, including
 while the PR is open, using the existing PR reads. A stale check holds approval. A verified approval with work
 remaining shows progress or evidenced gaps. Ended, delivered and archived rounds
 have `next.who: "none"` and terminal presentation. A cancelled round never
 inherits approval. A V1 archive requires its verified receipt. The view omits the archive PR
-number. Refresh preserves Planning history and its verifiable task links. The daemon reads
+number. An open response clears a head warning once it confirms the checked head
+on the same repository's PR. Refresh preserves Planning history and its verifiable task links. The daemon reads
 archived task state from the team's Refresh journal. A task detail can report both its
-Planning round and the Refresh round that put it away. Verified Converge evidence survives
+Planning round and the Refresh round that put it away. Archived task lists also
+carry the Planning round when its link is known. Verified Converge evidence survives
 Refresh when each missing link has an archived task in that team's journal.
 
 ## Presentation

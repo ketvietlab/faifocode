@@ -107,6 +107,26 @@ class TeamPlanningPullRequestTest final : public QObject {
 
     // The owner opens planning: work already started goes on, new work waits, and the leader
     // creates no task until the plan merges.
+    void openingPlanningKeepsKnownFieldsOfALegacyStandardRound() {
+        Team stored = team();
+        stored.planNumber = 3;
+        stored.planning = false;
+        stored.planningByPullRequest = true;
+        stored.tracksStandardPlan = false;
+        stored.planPullRequest = planUrl;
+        QVERIFY(
+            journal_->saveTeam(team_, stored.revision, toJson(stored), stored.memberSessions()));
+        teams_.reset();
+        open();
+        setPlanning(true);
+        const auto result =
+            teams::planning_view::read(&team(), "team.planning.round.get", {{"round", 3}});
+        const auto prior = result.value("planning").toObject();
+        QCOMPARE(prior.value("workflow"), QJsonValue("standard"));
+        QCOMPARE(prior.value("pull_request").toObject().value("url"), QJsonValue(planUrl));
+        QVERIFY(!prior.contains("tasks"));
+    }
+
     void openingPlanningHoldsOnlyUnstartedWork() {
         const QString running = task("Cart");
         const QString waiting = task("Checkout");
@@ -327,6 +347,14 @@ class TeamPlanningPullRequestTest final : public QObject {
                  QJsonValue("needs_check"));
         teams_->checkPullRequests(team_);
         QCOMPARE(team().revision, seen + 1);
+        answer.headCommit.clear();
+        teams_->checkPullRequests(team_);
+        QCOMPARE(team().planSdd.value("merge_problem"), QJsonValue("wrong_head"));
+        answer.fromFork = std::nullopt;
+        answer.headCommit = planHead;
+        teams_->checkPullRequests(team_);
+        QCOMPARE(team().planSdd.value("merge_problem"), QJsonValue("wrong_head"));
+        answer.fromFork = false;
         answer.headCommit = planHead;
         teams_->checkPullRequests(team_);
         QVERIFY(!team().planSdd.contains("merge_problem"));

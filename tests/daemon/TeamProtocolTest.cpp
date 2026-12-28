@@ -7,6 +7,7 @@
 #include "teams/Team.h"
 #include "teams/TeamCompletionPolicy.h"
 #include "teams/TeamContextReset.h"
+#include "teams/TeamPlanningView.h"
 #include "teams/TeamSddConvergence.h"
 
 #include <QCoreApplication>
@@ -25,6 +26,7 @@
 #include <QTemporaryDir>
 #include <QTest>
 
+#include <algorithm>
 #include <memory>
 
 using namespace agent_test;
@@ -869,6 +871,14 @@ class TeamProtocolTest final : public QObject {
                 QCOMPARE(partial.tasks.size(), 1);
                 QCOMPARE(partial.planSdd.value("task_links").toObject().size(), 1);
                 QVERIFY(partial.task("T-1")->owner.isEmpty());
+                const auto planningView =
+                    command(fixture, "team.planning.overview", {{"team_id", id}})
+                        .value("planning")
+                        .toObject();
+                QCOMPARE(planningView.value("next").toObject().value("code"),
+                         QJsonValue("create_tasks"));
+                QCOMPARE(planningView.value("steps").toArray().at(2).toObject().value("state"),
+                         QJsonValue("now"));
                 if (largeBriefing) {
                     QFile changed(root + "tasks.md");
                     QVERIFY(changed.open(QIODevice::Append));
@@ -1129,6 +1139,14 @@ class TeamProtocolTest final : public QObject {
         QCOMPARE(logic->toObject().value("reason"), QJsonValue("criteria_unmet"));
         QCOMPARE(logic->toObject().value("source_ids"),
                  QJsonValue(QJsonArray{"FR-001/AS-001", "T001"}));
+        const auto projectedGaps = teams::planning_view::read(&team, "team.planning.overview", {})
+                                       .value("planning")
+                                       .toObject()
+                                       .value("gaps")
+                                       .toArray();
+        QVERIFY(std::ranges::any_of(projectedGaps, [](const QJsonValue& gap) {
+            return gap.toObject().value("id") == "FR-001/AS-001";
+        }));
 
         team = recovered;
         auto manifest = team.planSdd.value("convergence_manifest").toObject();
@@ -1202,6 +1220,15 @@ class TeamProtocolTest final : public QObject {
                 .toObject();
         QCOMPARE(archived.value("planning_round"), QJsonValue(team.planNumber));
         QCOMPARE(archived.value("archived_round"), refreshed.value("round"));
+        const auto rows =
+            command(
+                fixture, "team.round.get",
+                {{"team_id", teamId}, {"round", refreshed.value("round")}, {"section", "tasks"}})
+                .value("tasks")
+                .toArray();
+        QCOMPARE(rows.size(), 2);
+        for (const auto& row : rows)
+            QCOMPARE(row.toObject().value("planning_round"), QJsonValue(team.planNumber));
     }
 
     static void writeSpecKitFilter(const QString& repo, const QString& root, bool overLimit,

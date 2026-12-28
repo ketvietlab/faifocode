@@ -1,6 +1,7 @@
 // ADR 2026-12-28: a team refresh closes a round. Done work moves off the board, developers
 // and reviewers start new contexts, and the leader keeps its own.
 #include "teams/TeamCoordinator.h"
+#include "teams/TeamPlanningView.h"
 #include "teams/TeamRounds.h"
 #include "teams/TeamRules.h"
 
@@ -317,12 +318,19 @@ std::optional<QJsonObject> TeamCoordinator::roundJson(const qint64 teamId, const
             }
     } else {
         const bool tasks = section == QStringLiteral("tasks");
+        const auto* current = tasks ? team(teamId) : nullptr;
         for (const TeamRoundItem& item : journal_->teamRoundItems(
                  teamId, number, tasks ? QStringLiteral("task") : QStringLiteral("decision"),
-                 before, page.limit() + 1))
-            if (!page.add(tasks ? summaryJson(archivedTaskFromJson(item.document)) : item.document,
-                          item.number))
+                 before, page.limit() + 1)) {
+            auto row = tasks ? summaryJson(archivedTaskFromJson(item.document)) : item.document;
+            if (current) {
+                const auto planningRound = planning_view::taskRound(*current, item.itemId);
+                if (planningRound > 0)
+                    row.insert("planning_round", planningRound);
+            }
+            if (!page.add(row, item.number))
                 break;
+        }
     }
     page.write(answer, section);
     return answer;

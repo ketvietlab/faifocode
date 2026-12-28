@@ -152,9 +152,10 @@ Documents documents(const QJsonObject& record, int format) {
     Documents result;
     const auto validation = record.value("validation").toObject();
     const auto feature = record.value(format == 2 ? "feature_id" : "change_id").toString();
-    const QString prefix = !identifier(feature) ? QString{}
-                           : format == 2        ? "specs/" + feature + u'/'
-                                                : "openspec/changes/" + feature + u'/';
+    const QString prefix =
+        !identifier(feature) || (format == 1 && record.value("state") == "archived")
+            ? QString{}
+            : (format == 2 ? "specs/" : "openspec/changes/") + feature + u'/';
     const auto append = [&](const QString& id, const QString& path) {
         const auto state = documentState(validation.value(id).toObject(), id == "agents");
         QJsonObject row{{"id", id}, {"state", state}};

@@ -130,6 +130,7 @@ QString gapMessage(const QJsonValue& reason) {
 }
 
 QJsonArray gapsOf(const Team& team, const QJsonObject& record, const ArchivedState& archivedState) {
+    static const QRegularExpression pair(QStringLiteral(R"(\AFR-[0-9]{3}/AS-[0-9]{3}\z)"));
     const auto links = record.value("task_links").toObject();
     const auto convergence = record.value("convergence").toObject();
     QJsonArray gaps;
@@ -142,7 +143,7 @@ QJsonArray gapsOf(const Team& team, const QJsonObject& record, const ArchivedSta
             sources.append(deliverable.isEmpty() ? QStringLiteral("delivery") : deliverable);
         for (const auto& source : sources) {
             const auto id = source.toString();
-            if (!identifier(id))
+            if (!identifier(id) && !pair.match(id).hasMatch())
                 continue;
             QJsonObject gap{{"id", id}, {"reason", gapMessage(entry.value("reason"))}};
             if (identifier(taskId)) {
@@ -179,21 +180,23 @@ Progress progress(const QJsonObject& record, bool spec, bool hasPr, int total) {
     const bool approved =
         commitId(merge) && (!spec || status == "approved" || status == "archived");
     if (approved) {
+        const bool dispatched = handoff.value("state") == "dispatched" &&
+                                handoff.value("planning_merge") == merge &&
+                                handoff.value("revision") == record.value("revision");
+        const bool tasksReady = formatOf(record) == 2 ? dispatched : total > 0;
         if (status == "archived" && archive.value("state") == "archived" &&
             commitId(archive.value("merge_commit")))
             return {"archived", "none", "none", "done", "done", "done", "done"};
         if (convergence.value("planning_merge") == merge &&
             convergence.value("revision") == record.value("revision")) {
             if (convergence.value("state") == "gaps")
-                return {"gaps", "close_gaps", "team", "done", "done", "done", "problem"};
-            if (convergence.value("state") == "verified" &&
-                handoff.value("state") == "dispatched" &&
-                handoff.value("planning_merge") == merge &&
-                handoff.value("revision") == record.value("revision") &&
+                return {"gaps",   "close_gaps", "team", "done", "done", tasksReady ? "done" : "now",
+                        "problem"};
+            if (convergence.value("state") == "verified" && dispatched &&
                 !convergence.value("evidence").toArray().isEmpty())
                 return {"delivered", "none", "none", "done", "done", "done", "done"};
         }
-        if (total == 0)
+        if (!tasksReady)
             return {"in_progress", "create_tasks", "leader", "done", "done", "now"};
         return {"in_progress", "complete_tasks", "team", "done", "done", "done", "now"};
     }
@@ -233,7 +236,7 @@ QJsonObject view(const Team& team, qint64 round, const QJsonObject& record, bool
     QJsonArray steps;
     if (format) {
         QJsonObject step{{"id", "documents"}, {"state", state.documents}};
-        if (docs.state != "not_checked") {
+        if (docs.state != "not_checked" && !(format == 1 && state.stage == "archived")) {
             step.insert("done", docs.ready);
             step.insert("total", docs.total);
             if (docs.issues)
@@ -244,7 +247,7 @@ QJsonObject view(const Team& team, qint64 round, const QJsonObject& record, bool
     steps.append(QJsonObject{{"id", "approval"}, {"state", state.approval}});
     QJsonObject tasks{{"id", "tasks"}, {"state", state.tasks}};
     QJsonObject delivery{{"id", "delivery"}, {"state", state.delivery}};
-    if (total && state.stage != "ended") {
+    if (total && state.stage == "in_progress") {
         tasks.insert("total", total);
         delivery.insert("total", total);
         delivery.insert("done",
