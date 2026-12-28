@@ -283,13 +283,17 @@ bool LocalJournal::insertAgentMessage(const AgentMessageRecord& message, QString
 
 bool LocalJournal::updateAgentMessage(const AgentMessageRecord& message, QString* error) {
     QSqlQuery query(database_);
+    const bool deliveredDigest = message.digestFirst > 0 && message.state == "delivered";
     query.prepare(QStringLiteral("UPDATE agent_messages SET state = ?, delivery = ?, "
-                                 "delivered_turn = ?, error = ?, delivered_at = ? WHERE id = ?"));
+                                 "delivered_turn = ?, error = ?, delivered_at = ?%1 WHERE id = ?")
+                      .arg(deliveredDigest ? QStringLiteral(", body = ?") : QString{}));
     query.addBindValue(textValue(message.state));
     query.addBindValue(textValue(message.delivery));
     query.addBindValue(message.deliveredTurn);
     query.addBindValue(textValue(message.error));
     query.addBindValue(textValue(message.deliveredAt));
+    if (deliveredDigest)
+        query.addBindValue(textValue(message.body));
     query.addBindValue(message.id);
     if (!query.exec() || query.numRowsAffected() != 1) {
         if (error)

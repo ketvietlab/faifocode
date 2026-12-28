@@ -667,7 +667,10 @@ the Team's cursor in the same journal transaction. Before a model receives the
 digest, including after a restart or while attaching it to a user turn, the
 broker renders that range against the current board. A range with no actionable
 updates expires without starting a turn. An older journal message without a
-range retains its original text. A completed task's merge and close
+range retains its original text. The inbox stores the refreshed body when the
+digest is delivered. Worktree reminders are selected from the current board,
+including work merged before the digest's range, and counted after delivery.
+A completed task's merge and close
 instructions are filtered out. Merge observations name the automatic close and
 keep their actionability when there is newly available work, a final review of the
 team's result, or worktree cleanup to do. Identical actionable items use the newest

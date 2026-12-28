@@ -98,17 +98,19 @@ bool TeamCoordinator::postQueuedDigest(const qint64 teamId, TeamMessage message)
         return true;
     message.digestFirst = updates.first().id;
     message.body = digest::text(*current, updates, leader->sessionId);
-    addWorktreeReminder(message);
+    const auto reminders =
+        host_->deliversDigestThroughBroker() ? QStringList{} : addWorktreeReminder(message);
     if (const auto error = host_->postTeamMessage(message); !error.isEmpty()) {
         qWarning("Unable to send the team's digest: %s", qUtf8Printable(error));
         return false;
     }
     noteDelivered(teamId, message);
+    noteDigestReminders(message.toSession, reminders);
     return journal_->markTeamUpdatesDigested(teamId, message.digestThrough);
 }
 
 QString TeamCoordinator::refreshDigest(const QString& sessionId, const qint64 first,
-                                       const qint64 through) const {
+                                       const qint64 through, QStringList* reminders) const {
     const Team* current = teamOf(sessionId);
     const Member* leader = current ? current->memberWithRole(role::leader) : nullptr;
     if (!leader || leader->sessionId != sessionId || first <= 0 || through < first)
@@ -117,9 +119,11 @@ QString TeamCoordinator::refreshDigest(const QString& sessionId, const qint64 fi
     if (updates.isEmpty() || updates.first().id != through)
         return {};
     std::reverse(updates.begin(), updates.end());
-    return digestActionable(*current, updates, sessionId)
-               ? digest::text(*current, updates, sessionId)
-               : QString{};
+    if (!digestActionable(*current, updates, sessionId))
+        return {};
+    TeamMessage rendered{.teamId = current->id, .body = digest::text(*current, updates, sessionId)};
+    *reminders = addWorktreeReminder(rendered);
+    return rendered.body;
 }
 
 void TeamCoordinator::digestRead(const qint64 teamId, const qint64 lastUpdate) {
@@ -140,7 +144,8 @@ QString TeamCoordinator::postDigestForTurn(const QString& sessionId) {
     // Posted, not queued in the outbox: the turn that is starting takes it now. It starts no
     // turn of its own, so it is no leader wake a developer's wait would count (noteDelivered).
     digest->id = QUuid::createUuid().toString(QUuid::WithoutBraces);
-    addWorktreeReminder(*digest);
+    const auto reminders =
+        host_->deliversDigestThroughBroker() ? QStringList{} : addWorktreeReminder(*digest);
     if (const QString error = host_->postTeamMessage(*digest); !error.isEmpty()) {
         // Nothing is marked read: the timer or the end of this turn sends the digest instead.
         qWarning("Unable to add the team's digest to its leader's turn: %s", qUtf8Printable(error));
@@ -149,6 +154,7 @@ QString TeamCoordinator::postDigestForTurn(const QString& sessionId) {
     // Only a stored digest reads its updates. A daemon that stops between the two sends them
     // once more, which a leader can ignore; the other order could lose a question for good.
     digestRead(teamId, digest->digestThrough);
+    noteDigestReminders(sessionId, reminders);
     return digest->id;
 }
 

@@ -410,6 +410,7 @@ class TeamHostPort : public places::Host {
     }
     // Whether a message with this id was queued already: the outbox sends each entry once,
     // also when the daemon stopped between sending it and forgetting it (T-28).
+    [[nodiscard]] virtual bool deliversDigestThroughBroker() const { return false; }
     [[nodiscard]] virtual bool teamMessagePosted(const QString& id) const {
         (void)id;
         return false;
@@ -640,8 +641,9 @@ class TeamCoordinator : public QObject {
     // reason (T-90); other keys are ignored.
     TeamResult update(qint64 teamId, const QJsonObject& changes, const QString& actor);
     TeamResult updateSharedRules(qint64 teamId, const QJsonObject& changes, const QString& actor);
-    [[nodiscard]] QString refreshDigest(const QString& sessionId, qint64 first,
-                                        qint64 through) const;
+    [[nodiscard]] QString refreshDigest(const QString& sessionId, qint64 first, qint64 through,
+                                        QStringList* reminders) const;
+    void noteDigestReminders(const QString& sessionId, const QStringList& reminders);
     TeamResult recordSddCheck(const Team& snapshot, const QString& actor, const QString& change,
                               const QString& repositoryId, const QString& head, bool checked,
                               bool valid, const QJsonObject& validation = {},
@@ -1411,7 +1413,7 @@ class TeamCoordinator : public QObject {
     void protectPlaces(qint64 teamId, const QString& taskId, places::Request& request) const;
     QString usedElsewhere(qint64 teamId, const QString& taskId, const QJsonObject& place) const;
     void placesCleaned(const QJsonArray& told, const QList<places::Outcome>& outcomes);
-    void addWorktreeReminder(TeamMessage& digest);
+    QStringList addWorktreeReminder(TeamMessage& digest) const;
     struct DeleteRun;
     void continueDelete(qint64 teamId, const std::shared_ptr<DeleteRun>& run);
     void worktreeRemoved(qint64 teamId, const QString& taskId, const QString& path,

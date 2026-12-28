@@ -64,8 +64,8 @@ QString AgentBroker::takeTeamTurn(const QString& sessionId,
         return wait;
     // What the team would start the receiver's next turn for is read in this one.
     for (const QString& id : host_->teamMessagesForTurn(sessionId))
-        if (const auto extra = journal_->agentMessage(id);
-            extra && extra->state == QStringLiteral("queued"))
+        if (auto extra = journal_->agentMessage(id);
+            extra && extra->state == QStringLiteral("queued") && host_->refreshTeamDigest(*extra))
             deliverable.append(*extra);
     return {};
 }

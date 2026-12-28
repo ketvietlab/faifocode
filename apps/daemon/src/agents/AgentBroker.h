@@ -143,6 +143,7 @@ class AgentHostPort {
     // same team.
     [[nodiscard]] virtual bool teamDeliveryAllowed(const AgentMessageRecord&) const { return true; }
     virtual bool refreshTeamDigest(AgentMessageRecord&) const { return true; }
+    virtual void teamDigestDelivered(const AgentMessageRecord&) {}
     [[nodiscard]] virtual bool managedPlanningAssignment(const AgentMessageRecord&) const {
         return false;
     }

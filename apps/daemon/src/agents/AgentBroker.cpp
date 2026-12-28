@@ -859,6 +859,8 @@ void AgentBroker::deliverTo(const QString& sessionId, const QString& checkedAssi
         message.deliveredTurn = turn;
         message.deliveredAt = nowIso();
         (void)journal_->updateAgentMessage(message);
+        if (message.digestFirst > 0)
+            host_->teamDigestDelivered(message);
         if (!authorizedBatch.isEmpty())
             notice(message, message.state, {});
     }
@@ -897,6 +899,8 @@ QString AgentBroker::takeForUserTurn(const QString& sessionId, const qint64 gene
         message.deliveredAt = nowIso();
         message.error.clear();
         (void)journal_->updateAgentMessage(message);
+        if (message.digestFirst > 0)
+            host_->teamDigestDelivered(message);
     }
     return agent_messaging::deliveryText(pending);
 }

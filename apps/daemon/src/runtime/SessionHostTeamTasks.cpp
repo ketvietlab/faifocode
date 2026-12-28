@@ -543,9 +543,14 @@ bool SessionHost::refreshTeamDigest(AgentMessageRecord& message) const {
         return true;
     if (!teams_)
         return false;
-    message.body =
-        teams_->refreshDigest(message.toSession, message.digestFirst, message.digestThrough);
+    message.body = teams_->refreshDigest(message.toSession, message.digestFirst,
+                                         message.digestThrough, &message.digestReminders);
     return !message.body.isEmpty();
+}
+
+void SessionHost::teamDigestDelivered(const AgentMessageRecord& message) {
+    if (teams_)
+        teams_->noteDigestReminders(message.toSession, message.digestReminders);
 }
 
 bool SessionHost::managedPlanningAssignment(const AgentMessageRecord& message) const {

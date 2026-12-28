@@ -1721,6 +1721,13 @@ Test independently with a board containing mixed states.
         team.tasks.append({.id = "T-1", .title = "Already merged", .state = teams::state::done});
         team.tasks.append(
             {.id = "T-2", .title = "Has another blocker", .state = teams::state::blocked});
+        // This older merge is outside the queued digest's range. Its final reminder should
+        // be included only in the digest that actually starts a turn.
+        team.tasks.append({.id = "T-3",
+                           .title = "Older merged task",
+                           .state = teams::state::done,
+                           .worktree = fixture.directory.filePath("older-worktree"),
+                           .mergedWorktreeCleanup = {{"state", "ready"}, {"reminded", 2}}});
         const auto prior = team.revision++;
         QVERIFY(
             fixture.journal->saveTeam(team.id, prior, teams::toJson(team), team.memberSessions()));
@@ -1766,7 +1773,19 @@ Test independently with a board containing mixed states.
                  QStringLiteral("delivered"));
         const auto log = logText(fixture.claudeLog);
         QVERIFY(log.contains("Which rollout day?"));
+        QVERIFY(log.contains("Merged work with its worktree still on disk: T-3"));
         QVERIFY(!log.contains("Run the obsolete merge now."));
+        fixture.restart();
+        const auto inbox =
+            fixture.agents(leader, "agents.inbox", {{"message_id", "partly-current-digest"}});
+        const auto delivered = inbox.value("message").toObject();
+        QCOMPARE(delivered.value("state").toString(), QStringLiteral("delivered"));
+        const QString body = delivered.value("body").toString();
+        QVERIFY(body.contains("Which rollout day?"));
+        QVERIFY(body.contains("Merged work with its worktree still on disk: T-3"));
+        QVERIFY(!body.contains("Run the obsolete merge now."));
+        const auto reopened = teams::teamFromJson(fixture.journal->teamDocuments().first());
+        QCOMPARE(reopened.task("T-3")->mergedWorktreeCleanup.value("reminded").toInt(), 3);
     }
 
     // The team's permissions are the execution policy of the leader and the developers it
