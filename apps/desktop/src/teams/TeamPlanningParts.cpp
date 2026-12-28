@@ -175,6 +175,11 @@ int Steps::heightForWidth(const int width) const {
     return stacked(width) ? rows * px(36) - px(12) : px(72);
 }
 
+void Steps::resizeEvent(QResizeEvent* event) {
+    QWidget::resizeEvent(event);
+    setFixedHeight(heightForWidth(width()));
+}
+
 void Steps::paintEvent(QPaintEvent*) {
     QPainter painter(this);
     painter.setRenderHint(QPainter::Antialiasing);

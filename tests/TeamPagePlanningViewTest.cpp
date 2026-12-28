@@ -448,6 +448,10 @@ class TeamPagePlanningViewTest final : public QObject {
             auto* panel = card(*page);
             QVERIFY(panel);
             QVERIFY(panel->width() <= width);
+            // Stacked or in a row, the stepper has the height of what it draws.
+            auto* steps = panel->findChild<QWidget*>("teamPlanningSteps");
+            QVERIFY(steps);
+            QCOMPARE(steps->height(), steps->heightForWidth(steps->width()));
             for (auto* button : panel->findChildren<QAbstractButton*>())
                 if (button->isVisible())
                     QVERIFY2(button->mapTo(panel, button->rect().bottomRight()).x() <=

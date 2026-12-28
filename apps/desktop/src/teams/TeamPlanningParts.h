@@ -26,6 +26,8 @@ class Steps final : public QWidget {
 
   protected:
     void paintEvent(QPaintEvent* event) override;
+    // Outer layouts do not all ask for height-for-width: the height follows the width here.
+    void resizeEvent(QResizeEvent* event) override;
 
   private:
     [[nodiscard]] static bool stacked(int width);

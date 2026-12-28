@@ -246,7 +246,7 @@ QWidget* NewTeamForm::settings() {
     planningWorkflow_->setObjectName("teamPlanningWorkflow");
     planningWorkflow_->setAccessibleName(tr("Planning workflow"));
     indent->addWidget(planningWorkflow_);
-    grid->add(planningWorkflowField_, 2);
+    grid->add(planningWorkflowField_, 4);
     connect(planning_, &QAbstractButton::toggled, this, &NewTeamForm::describePlanning);
     describePlanning();
 

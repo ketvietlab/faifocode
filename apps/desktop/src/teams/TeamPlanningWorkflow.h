@@ -26,8 +26,17 @@ class WorkflowCards final : public QWidget {
     [[nodiscard]] QString workflow() const;
     void setWorkflow(const QString& workflow);
 
+    // Side by side with equal heights when there is room, stacked otherwise.
+    [[nodiscard]] QSize sizeHint() const override;
+    [[nodiscard]] QSize minimumSizeHint() const override;
+    [[nodiscard]] bool hasHeightForWidth() const override { return true; }
+    [[nodiscard]] int heightForWidth(int width) const override;
+
   signals:
     void workflowChanged(const QString& workflow);
+
+  protected:
+    void resizeEvent(QResizeEvent* event) override;
 
   private:
     faifo::Choice* standard_;

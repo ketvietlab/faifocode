@@ -14,6 +14,7 @@
 #include <QJsonObject>
 #include <QPointer>
 #include <QScrollArea>
+#include <QTimer>
 #include <QVBoxLayout>
 
 namespace faifocode::team_planning {
@@ -68,9 +69,6 @@ QWidget* flowList(const bool specDriven, QWidget* parent) {
 
 WorkflowCards::WorkflowCards(QWidget* parent) : QWidget(parent) {
     setAccessibleName(Tr::tr("How should the leader plan?"));
-    auto* cards = new QVBoxLayout(this);
-    cards->setContentsMargins(0, 0, 0, 0);
-    cards->setSpacing(px(10));
     standard_ = new faifo::Choice(
         Tr::tr("Standard"),
         Tr::tr("The leader writes the plan its own way. Good for small or familiar work."),
@@ -86,13 +84,48 @@ WorkflowCards::WorkflowCards(QWidget* parent) : QWidget(parent) {
         card->setCheckable(true);
         card->setAutoExclusive(true);
         card->setAccessibleDescription(card->description());
-        cards->addWidget(card);
         connect(card, &QAbstractButton::toggled, this, [this](const bool on) {
             if (on)
                 emit workflowChanged(workflow());
         });
     }
     standard_->setChecked(true);
+    QSizePolicy policy(QSizePolicy::Preferred, QSizePolicy::Fixed);
+    policy.setHeightForWidth(true);
+    setSizePolicy(policy);
+}
+
+QSize WorkflowCards::sizeHint() const { return {px(540), heightForWidth(px(540))}; }
+
+QSize WorkflowCards::minimumSizeHint() const { return {px(200), heightForWidth(px(540))}; }
+
+int WorkflowCards::heightForWidth(const int width) const {
+    if (width < px(500))
+        return standard_->heightForWidth(width) + px(10) + specDriven_->heightForWidth(width);
+    const int each = (width - px(10)) / 2;
+    return qMax(standard_->heightForWidth(each), specDriven_->heightForWidth(each));
+}
+
+void WorkflowCards::resizeEvent(QResizeEvent* event) {
+    QWidget::resizeEvent(event);
+    const int height = heightForWidth(width());
+    if (width() < px(500)) {
+        for (faifo::Choice* card : {standard_, specDriven_}) {
+            card->setMinimumSize(0, 0);
+            card->setMaximumSize(QWIDGETSIZE_MAX, QWIDGETSIZE_MAX);
+        }
+        const int first = standard_->heightForWidth(width());
+        standard_->setGeometry(0, 0, width(), first);
+        specDriven_->setGeometry(0, first + px(10), width(), height - first - px(10));
+    } else {
+        const int each = (width() - px(10)) / 2;
+        // Choice asks for its own height: both take the taller one.
+        standard_->setFixedSize(each, height);
+        specDriven_->setFixedSize(each, height);
+        standard_->move(0, 0);
+        specDriven_->move(width() - each, 0);
+    }
+    setFixedHeight(height);
 }
 
 QString WorkflowCards::workflow() const {
@@ -148,9 +181,21 @@ void openNewPlanning(QWidget* anchor, TeamDirectory* teams, const QString& teamI
     start->setObjectName(QStringLiteral("teamPlanningWorkflowSubmit"));
     teams->commands()->bind(start, commandKey);
     teams->commands()->bindStatus(status, commandKey);
-    dialog->setBody(team_dialogs::scrolling(body, anchor));
+    // Spare height goes below the content, never between the question and the cards.
+    fields->addStretch(1);
+    auto* scroll = team_dialogs::scrolling(body, anchor);
+    dialog->setBody(scroll);
     dialog->setCardWidth(600);
-    dialog->setCardHeight(560);
+    // Wrapped lines make the body taller than its size hint says; it grows to them once it has
+    // its width, up to the window's limit.
+    const auto fit = [scroll, body] {
+        QTimer::singleShot(0, scroll, [scroll, body] {
+            const int wanted = body->layout()->totalHeightForWidth(scroll->viewport()->width());
+            scroll->setMinimumHeight(qMin(wanted, scroll->maximumHeight()));
+        });
+    };
+    QObject::connect(cards, &WorkflowCards::workflowChanged, scroll, fit);
+    fit();
     QObject::connect(start, &QAbstractButton::clicked, dialog,
                      [teams, teamId, commandKey, dialog, cards] {
                          if (!teams->isAvailable() || !teams->planningSddSupported()) {
