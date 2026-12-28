@@ -1000,95 +1000,85 @@ class TeamDialogsTest final : public QObject {
 
         // What the engine could not delete is named with its reason; nothing left, no dialog.
         QVERIFY(teamKeptConversations(&window, {{"ok", true}}) == nullptr);
-        auto* report = teamKeptConversations(
-            &window,
-            {
-            {"ok", true}, {
-                "conversations", QJsonObject {
-                    {"deleted", QJsonArray{"lead"}}, {
-                        "kept", QJsonArray {
-                            QJsonObject {
-                                {"session_id", "dev"}, {"title", "Developer 1"},
-                                    {"reason", "Its turn did not stop in time."}
-                            }
-                        }
-                    }
-                }
-            }}
-    });
-    QVERIFY(report != nullptr);
-    QCOMPARE(report->findChild<QLabel*>("teamKeptConversationsText")->text(),
-             QStringLiteral("Developer 1 — Its turn did not stop in time."));
-    report->reject();
+        const QJsonObject stuck{{"session_id", "dev"},
+                                {"title", "Developer 1"},
+                                {"reason", "Its turn did not stop in time."}};
+        const QJsonObject outcome{{"deleted", QJsonArray{"lead"}}, {"kept", QJsonArray{stuck}}};
+        auto* report = teamKeptConversations(&window, {{"ok", true}, {"conversations", outcome}});
+        QVERIFY(report != nullptr);
+        QCOMPARE(report->findChild<QLabel*>("teamKeptConversationsText")->text(),
+                 QStringLiteral("Developer 1 — Its turn did not stop in time."));
+        report->reject();
 
-    // No listed conversation: no box.
-    dialog = teamDeleteConfirmation(&window, team, {});
-    QVERIFY(dialog->findChild<faifo::Checkbox*>("teamDeleteConversations") == nullptr);
-    // T-10: and no done task with a worktree, so nothing offers to remove one.
-    QVERIFY(dialog->findChild<faifo::Checkbox*>("teamDeleteWorktrees") == nullptr);
-    QVERIFY(!removesTeamWorktrees(dialog));
-    dialog->reject();
-}
+        // No listed conversation: no box.
+        dialog = teamDeleteConfirmation(&window, team, {});
+        QVERIFY(dialog->findChild<faifo::Checkbox*>("teamDeleteConversations") == nullptr);
+        // T-10: and no done task with a worktree, so nothing offers to remove one.
+        QVERIFY(dialog->findChild<faifo::Checkbox*>("teamDeleteWorktrees") == nullptr);
+        QVERIFY(!removesTeamWorktrees(dialog));
+        dialog->reject();
+    }
 
-// T-10: a done task's worktree is offered for removal, ticked; an open task's is not, and
-// the answer is told in a line, with a dialog only for what was kept.
-void deletingATeamCanRemoveItsDoneWorktrees() {
-    QJsonObject team{
-        {"id", "7"},
-        {"name", "Ads"},
-        {"tasks", QJsonArray{QJsonObject{
-                      {"id", "T-1"}, {"state", "in_progress"}, {"worktree", "/wt/T-1"}}}}};
-    QWidget window;
-    window.resize(1024, 640);
-    window.show();
-    auto* dialog = teamDeleteConfirmation(&window, team, {});
-    QVERIFY(dialog->findChild<faifo::Checkbox*>("teamDeleteWorktrees") == nullptr);
-    dialog->reject();
+    // T-10: a done task's worktree is offered for removal, ticked; an open task's is not, and
+    // the answer is told in a line, with a dialog only for what was kept.
+    void deletingATeamCanRemoveItsDoneWorktrees() {
+        QJsonObject team{
+            {"id", "7"},
+            {"name", "Ads"},
+            {"tasks", QJsonArray{QJsonObject{
+                          {"id", "T-1"}, {"state", "in_progress"}, {"worktree", "/wt/T-1"}}}}};
+        QWidget window;
+        window.resize(1024, 640);
+        window.show();
+        auto* dialog = teamDeleteConfirmation(&window, team, {});
+        QVERIFY(dialog->findChild<faifo::Checkbox*>("teamDeleteWorktrees") == nullptr);
+        dialog->reject();
 
-    team.insert(
-        "tasks",
-        QJsonArray{QJsonObject{{"id", "T-1"}, {"state", "in_progress"}, {"worktree", "/wt/T-1"}},
-                   QJsonObject{{"id", "T-2"}, {"state", "done"}, {"worktree", "/wt/T-2"}}});
-    dialog = teamDeleteConfirmation(&window, team, {});
-    auto* option = dialog->findChild<faifo::Checkbox*>("teamDeleteWorktrees");
-    QVERIFY(option != nullptr);
-    QVERIFY(option->isChecked());
-    QVERIFY(option->text().contains("merged tasks"));
-    QVERIFY(removesTeamWorktrees(dialog));
-    option->setChecked(false);
-    QVERIFY(!removesTeamWorktrees(dialog));
-    QVERIFY(!deletesTeamConversations(dialog));
-    dialog->reject();
+        team.insert(
+            "tasks",
+            QJsonArray{
+                QJsonObject{{"id", "T-1"}, {"state", "in_progress"}, {"worktree", "/wt/T-1"}},
+                QJsonObject{{"id", "T-2"}, {"state", "done"}, {"worktree", "/wt/T-2"}}});
+        dialog = teamDeleteConfirmation(&window, team, {});
+        auto* option = dialog->findChild<faifo::Checkbox*>("teamDeleteWorktrees");
+        QVERIFY(option != nullptr);
+        QVERIFY(option->isChecked());
+        QVERIFY(option->text().contains("merged tasks"));
+        QVERIFY(removesTeamWorktrees(dialog));
+        option->setChecked(false);
+        QVERIFY(!removesTeamWorktrees(dialog));
+        QVERIFY(!deletesTeamConversations(dialog));
+        dialog->reject();
 
-    const QJsonObject removed{
-        {"ok", true},
-        {"worktrees", QJsonObject{{"removed", QJsonArray{"/wt/T-2", "/wt/T-3"}},
-                                  {"kept", QJsonArray{}},
-                                  {"notes", QJsonArray{}}}}};
-    QCOMPARE(teamWorktreesSummary(removed), QStringLiteral("Removed 2 worktrees."));
-    QVERIFY(teamKeptWorktrees(&window, removed) == nullptr);
-    const QJsonObject kept{
-        {"ok", true},
-        {"worktrees",
-         QJsonObject{
-             {"removed", QJsonArray{"/wt/T-2"}},
-             {"kept", QJsonArray{QJsonObject{{"path", "/wt/T-4"},
-                                             {"reason", "The worktree has uncommitted changes."}}}},
-             {"notes", QJsonArray{}}}}};
-    QCOMPARE(teamWorktreesSummary(kept), QStringLiteral("Removed 1 worktree. Kept 1 worktree."));
-    auto* report = teamKeptWorktrees(&window, kept);
-    QVERIFY(report != nullptr);
-    auto* text = report->findChild<QLabel*>("teamKeptWorktreesText");
-    QVERIFY(text != nullptr);
-    QVERIFY(text->text().contains("/wt/T-4"));
-    QVERIFY(text->text().contains("uncommitted changes"));
-    report->reject();
-    // An older daemon answers without the worktrees: they stay, and the line says so.
-    QVERIFY(teamWorktreesSummary({{"ok", true}}).contains("stay"));
-    QVERIFY(teamKeptWorktrees(&window, {{"ok", true}}) == nullptr);
-}
-}
-;
+        const QJsonObject removed{
+            {"ok", true},
+            {"worktrees", QJsonObject{{"removed", QJsonArray{"/wt/T-2", "/wt/T-3"}},
+                                      {"kept", QJsonArray{}},
+                                      {"notes", QJsonArray{}}}}};
+        QCOMPARE(teamWorktreesSummary(removed), QStringLiteral("Removed 2 worktrees."));
+        QVERIFY(teamKeptWorktrees(&window, removed) == nullptr);
+        const QJsonObject kept{
+            {"ok", true},
+            {"worktrees",
+             QJsonObject{{"removed", QJsonArray{"/wt/T-2"}},
+                         {"kept", QJsonArray{QJsonObject{
+                                      {"path", "/wt/T-4"},
+                                      {"reason", "The worktree has uncommitted changes."}}}},
+                         {"notes", QJsonArray{}}}}};
+        QCOMPARE(teamWorktreesSummary(kept),
+                 QStringLiteral("Removed 1 worktree. Kept 1 worktree."));
+        auto* report = teamKeptWorktrees(&window, kept);
+        QVERIFY(report != nullptr);
+        auto* text = report->findChild<QLabel*>("teamKeptWorktreesText");
+        QVERIFY(text != nullptr);
+        QVERIFY(text->text().contains("/wt/T-4"));
+        QVERIFY(text->text().contains("uncommitted changes"));
+        report->reject();
+        // An older daemon answers without the worktrees: they stay, and the line says so.
+        QVERIFY(teamWorktreesSummary({{"ok", true}}).contains("stay"));
+        QVERIFY(teamKeptWorktrees(&window, {{"ok", true}}) == nullptr);
+    }
+};
 
 QTEST_MAIN(TeamDialogsTest)
 #include "TeamDialogsTest.moc"
