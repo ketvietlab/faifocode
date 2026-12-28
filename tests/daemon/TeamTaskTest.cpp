@@ -217,7 +217,7 @@ class TeamTaskTest final : public QObject {
         QCOMPARE(teams_->team(team_)->planSddHistory.size(), 1);
         const auto after = teams_->team(team_)->planSddHistory.first().toObject();
         const auto approval = stored.planSddHistory.first().toObject();
-        for (auto it = approval.cbegin(); it != approval.cend(); ++it)
+        for (auto it = approval.constBegin(); it != approval.constEnd(); ++it)
             QCOMPARE(after.value(it.key()), it.value());
     }
 
