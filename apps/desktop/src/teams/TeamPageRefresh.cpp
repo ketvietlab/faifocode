@@ -112,6 +112,8 @@ QJsonValue TeamPage::sectionInput(const Section section, const QJsonObject& team
             {L("plan_sdd_v2_supported"), teams_->planningSddV2Supported()},
             {L("planning_workflow_preference"), team.value(L("planning_workflow_preference"))},
             {L("plan_pr_supported"), teams_->planPullRequestSupported()},
+            {L("plan_view_supported"), teams_->planningViewSupported()},
+            {L("planning_view"), team.value(L("planning_view"))},
             {L("online"), teams_->isAvailable()},
             {L("paused"), team.value(L("paused"))},
             {L("planning_handoff"), team.value(L("planning_handoff"))},
@@ -120,8 +122,8 @@ QJsonValue TeamPage::sectionInput(const Section section, const QJsonObject& team
             {L("merge_policy"), team.value(L("merge_policy"))},
             {L("repository"), team.value(L("repository"))},
             {L("integration_branch"), team.value(L("integration_branch"))},
-            {L("tasks"),
-             tasks(team, {L("id"), L("state"), L("planning_round_id"), L("planning_revision")})},
+            {L("tasks"), tasks(team, {L("id"), L("state"), L("planning_round_id"),
+                                      L("planning_revision"), L("planning_round")})},
             {L("members"), members(team, {L("role"), L("session_id"), L("name")})}};
     case Section::Decisions: {
         QJsonArray open;
@@ -144,7 +146,8 @@ QJsonValue TeamPage::sectionInput(const Section section, const QJsonObject& team
         return QJsonObject{
             {L("tasks"),
              tasks(team, {L("id"), L("title"), L("criteria"), L("criteria_met"), L("owner"),
-                          L("lane"), L("state"), L("outside_lane"), L("pull_request")})},
+                          L("lane"), L("state"), L("outside_lane"), L("pull_request"),
+                          L("planning_round"), L("planning_round_id"), L("planning_revision")})},
             {L("members"), names(team)}};
     case Section::DoneWorktrees:
         return QJsonObject{{L("tasks"), tasks(team, {L("id"), L("title")})}};
@@ -214,6 +217,8 @@ void TeamPage::buildSection(const Section section, const QJsonObject& team, cons
 void TeamPage::followTeam() {
     const auto team = teams_->team(teamId_);
     const QJsonObject now = team.value_or(QJsonObject{});
+    // The planning view is read again when the team's revision moved, even if the card did not.
+    readPlanningView();
     // A machine that is back may have changed its worktrees meanwhile: they are read again too.
     const bool back = shownReadOnly_ && !teams_->isReadOnly();
     if (back)

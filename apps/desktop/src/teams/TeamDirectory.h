@@ -57,6 +57,11 @@ class TeamDirectory final : public QObject {
     void setPlanPullRequestSupported(bool supported);
     void setPlanningSddSupported(bool supported);
     void setPlanningSddV2Supported(bool supported);
+    // The engine computes the planning view (teams.planning_view/1).
+    void setPlanningViewSupported(bool supported);
+    [[nodiscard]] bool planningViewSupported() const noexcept {
+        return planPullRequestSupported_ && planningViewSupported_;
+    }
     void addPlanningWorkflow(QJsonObject& payload, const QString& workflow) const;
     [[nodiscard]] bool planningSddSupported() const noexcept {
         return planPullRequestSupported_ && planningSddSupported_;
@@ -167,6 +172,7 @@ class TeamDirectory final : public QObject {
     bool planDocumentSupported_{false};
     bool planPullRequestSupported_{false};
     bool planningSddSupported_{false};
+    bool planningViewSupported_{false};
     bool planningSddV2Supported_{false};
     bool contextLimitsSupported_{false};
     QHash<QString, qint64> dismissedCleanups_;

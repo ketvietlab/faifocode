@@ -218,7 +218,7 @@ class TeamDialogsTest final : public QObject {
         QCOMPARE(form.payload().value("planning_mode").toString(), "document");
         teams_->setPlanPullRequestSupported(true);
         QCOMPARE(form.payload().value("planning_mode").toString(), "pull_request");
-        QVERIFY(planning->accessibleDescription().contains("pull request"));
+        QVERIFY(planning->accessibleDescription().contains("merge the plan"));
     }
 
     // ADR 0114, open point 2: the form starts from Settings → Teams, sends the team's own
