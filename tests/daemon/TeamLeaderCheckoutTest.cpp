@@ -2219,28 +2219,6 @@ class TeamLeaderCheckoutTest final : public QObject {
         QVERIFY(told() > 0);
         QCOMPARE(fixture.count(leader, "conversation.checkout_blocked"), 1);
 
-        // Something for the user to sort out in between does not make the failure a new one.
-        const QString marker =
-            output(initial.worktreePath, {"rev-parse", "--git-path", "MERGE_HEAD"})
-                .value_or(QString{})
-                .trimmed();
-        QVERIFY(!marker.isEmpty());
-        const QString mergeHead = QDir(initial.worktreePath).absoluteFilePath(marker);
-        QFile merging(mergeHead);
-        QVERIFY(merging.open(QIODevice::WriteOnly));
-        merging.write(before.toUtf8() + '\n');
-        merging.close();
-        const auto underWay = turn(fixture, leader, initial.contextRevision);
-        QVERIFY2(underWay.value("ok").toBool(), qPrintable(text(underWay)));
-        QTRY_COMPARE_WITH_TIMEOUT(fixture.count(leader, "turn.completed"), 5, 20000);
-        QTRY_COMPARE(fixture.count(leader, "conversation.checkout_blocked"), 2);
-        QVERIFY(QFile::remove(mergeHead));
-        fixture.restart();
-        const auto sorted = turn(fixture, leader, initial.contextRevision);
-        QVERIFY2(sorted.value("ok").toBool(), qPrintable(text(sorted)));
-        QTRY_COMPARE_WITH_TIMEOUT(fixture.count(leader, "turn.completed"), 6, 20000);
-        QCOMPARE(fixture.count(leader, "conversation.checkout_blocked"), 2);
-
         QVERIFY(QFile::remove(steered.directory.filePath("fail-fetch")));
         // A sync does nothing while the fetch behind the turn runs.
         QTRY_VERIFY(
@@ -2501,6 +2479,28 @@ class TeamLeaderCheckoutTest final : public QObject {
         QVERIFY2(restarted.value("ok").toBool(), qPrintable(text(restarted)));
         QTRY_COMPARE_WITH_TIMEOUT(fixture.count(leader, "turn.completed"), 4, 20000);
         QCOMPARE(fixture.count(leader, "conversation.checkout_blocked"), 1);
+
+        // Something for the user to sort out in between does not make the failure a new one.
+        const QString marker =
+            output(initial.worktreePath, {"rev-parse", "--git-path", "MERGE_HEAD"})
+                .value_or(QString{})
+                .trimmed();
+        QVERIFY(!marker.isEmpty());
+        const QString mergeHead = QDir(initial.worktreePath).absoluteFilePath(marker);
+        QFile merging(mergeHead);
+        QVERIFY(merging.open(QIODevice::WriteOnly));
+        merging.write(before.toUtf8() + '\n');
+        merging.close();
+        const auto underWay = turn(fixture, leader, initial.contextRevision);
+        QVERIFY2(underWay.value("ok").toBool(), qPrintable(text(underWay)));
+        QTRY_COMPARE_WITH_TIMEOUT(fixture.count(leader, "turn.completed"), 5, 20000);
+        QTRY_COMPARE(fixture.count(leader, "conversation.checkout_blocked"), 2);
+        QVERIFY(QFile::remove(mergeHead));
+        fixture.restart();
+        const auto sorted = turn(fixture, leader, initial.contextRevision);
+        QVERIFY2(sorted.value("ok").toBool(), qPrintable(text(sorted)));
+        QTRY_COMPARE_WITH_TIMEOUT(fixture.count(leader, "turn.completed"), 6, 20000);
+        QCOMPARE(fixture.count(leader, "conversation.checkout_blocked"), 2);
 
         QVERIFY(QFile::remove(steered.directory.filePath("fail-fetch")));
         // A sync does nothing while the fetch behind the turn runs.
