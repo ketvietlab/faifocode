@@ -2036,6 +2036,69 @@ class TeamPageTest final : public QObject {
         QTRY_VERIFY(!create);
     }
 
+    void followUpFormRequiresDaemonCapabilityAndValidSource() {
+        auto team = fixture();
+        team.insert(
+            "plan_sdd",
+            QJsonObject{{"state", "approved"}, {"planning_sdd_version", 2}, {"revision", 5}});
+        team.insert("plan_pull_request", QJsonObject{{"number", 3}});
+        start(team);
+        teams_->setPlanningSddSupported(true);
+        teams_->setPlanningSddV2Supported(true);
+        QWidget window;
+        window.resize(700, 600);
+        TeamPage page(teams_.get(), "7", "/work/shop", &window);
+        window.show();
+        auto* create = window.findChild<faifo::Button*>("teamTaskCreateOpen");
+        QVERIFY(create);
+        create->click();
+        QPointer<faifo::Dialog> form = window.findChild<faifo::Dialog*>("teamTaskCreateDialog");
+        QVERIFY(form && !form->findChild<faifo::Checkbox*>("teamTaskFormFollowUp"));
+        form->reject();
+        QTRY_VERIFY(!form);
+
+        teams_->setSddFollowUpSupported(true);
+        create->click();
+        form = window.findChild<faifo::Dialog*>("teamTaskCreateDialog");
+        QVERIFY(form);
+        const auto field = [&](const QString& name) {
+            return form->findChild<faifo::TextField*>(name);
+        };
+        auto* followUp = form->findChild<faifo::Checkbox*>("teamTaskFormFollowUp");
+        auto* kind = form->findChild<faifo::Select*>("teamTaskFormFollowUpKind");
+        auto* save = form->findChild<faifo::Button*>("teamTaskFormSave");
+        QVERIFY(followUp && kind && save);
+        field("teamTaskFormTitle")->setText("Document a new case");
+        followUp->setFocus();
+        QTest::keyClick(followUp, Qt::Key_Space);
+        QVERIFY(followUp->isChecked());
+        save->setFocus();
+        QTest::keyClick(save, Qt::Key_Space);
+        QCOMPARE(daemon_.count("team.task.create"), 0);
+        auto* error = form->findChild<QLabel*>("teamTaskFormError");
+        QVERIFY(error && error->isVisible() && !error->text().isEmpty());
+        kind->setCurrentIndex(1);
+        field("teamTaskFormFollowUp_id")->setText("audit-1");
+        field("teamTaskFormFollowUp_reason")->setText("Observed after approval");
+        QCOMPARE(field("teamTaskFormFollowUp_round")->text(), QString("3"));
+        QCOMPARE(field("teamTaskFormFollowUp_revision")->text(), QString("5"));
+        QTest::keyClick(save, Qt::Key_Space);
+        QCOMPARE(daemon_.count("team.task.create"), 0);
+        field("teamTaskFormFollowUp_repository")->setText("/work/audit");
+        teams_->setSddFollowUpSupported(false); // A different daemon connected while open.
+        QTest::keyClick(save, Qt::Key_Space);
+        QCOMPARE(daemon_.count("team.task.create"), 0);
+        teams_->setSddFollowUpSupported(true);
+        QTest::keyClick(save, Qt::Key_Space);
+        const auto created = daemon_.last("team.task.create");
+        QCOMPARE(created.value("repository"), QJsonValue("/work/audit"));
+        const auto source = created.value("sdd_follow_up").toObject();
+        QCOMPARE(source.value("kind"), QJsonValue("cross_repository"));
+        QCOMPARE(source.value("id"), QJsonValue("audit-1"));
+        QCOMPARE(source.value("round"), QJsonValue(3));
+        QTRY_VERIFY(!form);
+    }
+
     // An answer that arrives after its handover dialog was cancelled belongs to that dialog:
     // it neither closes the one opened since nor clears what the user wrote there.
     // ADR 0115: the task's history comes from team.task.get a page at a time.

@@ -88,6 +88,14 @@ TeamResult TeamCoordinator::recordSddCheck(
              (identity != saved || (valid && amendment.value("preview").toObject().isEmpty()))))
             return {.error = TeamError{"invalid_amendment_base",
                                        "Use the approved revision and a new feature ID."}};
+        if (!completedSddHandoff(*live, base))
+            return {.error =
+                        TeamError{"incomplete_amendment_base",
+                                  "Complete the earlier approved handoff before amending it."}};
+        if ((!checked || valid) && !validSddAmendmentBindings(amendment))
+            return {.error =
+                        TeamError{"invalid_amendment_bindings",
+                                  "Bind each added or changed deliverable to a distinct task."}};
     }
     const Team before = *live;
     auto& record = live->planSdd;
@@ -181,6 +189,10 @@ bool TeamCoordinator::applySddPlanFact(Team& team, const PullRequestFact& fact,
                   base.value("merge_commit") != amendment.value("merge_commit") ||
                   amendment.value("preview").toObject().isEmpty()))
             problem = "invalid_amendment_base";
+        else if (!amendment.isEmpty() && !completedSddHandoff(team, base))
+            problem = "incomplete_amendment_base";
+        else if (!amendment.isEmpty() && !validSddAmendmentBindings(amendment))
+            problem = "invalid_amendment_bindings";
         else if (!fact.sddError.isEmpty())
             problem = fact.sddError;
         else if (fact.sddMerge.value("repository_id") != pinned ||

@@ -23,6 +23,38 @@ QJsonObject TeamCoordinator::sddApprovedRound(const Team& team, qint64 number, q
     return {};
 }
 
+bool TeamCoordinator::completedSddHandoff(const Team& team, const QJsonObject& record) const {
+    const auto expected = record.value("expected_deliverables").toArray();
+    const auto links = record.value("task_links").toObject();
+    return !expected.isEmpty() && expected.size() == links.size() &&
+           std::all_of(expected.cbegin(), expected.cend(), [&](const QJsonValue& group) {
+               const auto id = links.value(group.toString())["task"].toString();
+               if (id.isEmpty())
+                   return false;
+               if (const auto* task = team.task(id))
+                   return !task->owner.isEmpty() || task->state == state::done;
+               return archivedTaskState(team.id, id) == state::done;
+           });
+}
+
+bool TeamCoordinator::validSddAmendmentBindings(const QJsonObject& amendment) {
+    QSet<QString> eligible;
+    for (const auto& value : amendment.value("preview")["groups"].toArray()) {
+        const auto group = value.toObject();
+        if (group.value("change") == "added" || group.value("change") == "changed")
+            eligible.insert(group.value("id").toString());
+    }
+    QSet<QString> tasks;
+    const auto bindings = amendment.value("bindings").toObject();
+    for (auto entry = bindings.constBegin(); entry != bindings.constEnd(); ++entry) {
+        const auto id = entry.value().toString();
+        if (id.isEmpty() || !eligible.contains(entry.key()) || tasks.contains(id))
+            return false;
+        tasks.insert(id);
+    }
+    return true;
+}
+
 std::optional<TeamError> TeamCoordinator::setSddFollowUp(const Team& team, const QJsonValue& source,
                                                          Task& task) const {
     if (source.isUndefined())
@@ -54,19 +86,30 @@ std::optional<TeamError> TeamCoordinator::setSddFollowUp(const Team& team, const
         !record.value("convergence_manifest").toObject().contains(group))
         return TeamError{"invalid_follow_up", "The approved round has no such deliverable."};
     const auto repository = record.value("repository").toString();
-    const auto checkout = taskScope(team, task).repository;
-    if (repository.isEmpty() || (checkout == repository) != (kind == "independent"))
+    const auto scope = taskScope(team, task);
+    if (repository.isEmpty() || (scope.repository == repository) != (kind == "independent"))
         return TeamError{"wrong_follow_up_repository",
                          "The selected repository does not match the work type."};
     const auto sameId = [&](const QJsonObject& existing) { return existing.value("id") == id; };
+    const auto matches = [&](const QJsonObject& direct, const QJsonArray& folded) {
+        return sameId(direct) ||
+               std::any_of(folded.cbegin(), folded.cend(),
+                           [&](const auto& value) { return sameId(value.toObject()); });
+    };
     const auto archived = journal_->teamRoundItemsOfKind(team.id, QStringLiteral("task"));
     if (std::any_of(team.tasks.cbegin(), team.tasks.cend(),
-                    [&](const Task& existing) { return sameId(existing.sddFollowUp); }) ||
+                    [&](const Task& existing) {
+                        return matches(existing.sddFollowUp, existing.foldedSddFollowUps);
+                    }) ||
         std::any_of(archived.cbegin(), archived.cend(), [&](const TeamRoundItem& item) {
-            return sameId(item.document.value("sdd_follow_up").toObject());
+            return matches(item.document.value("sdd_follow_up").toObject(),
+                           item.document.value("folded_sdd_follow_ups").toArray());
         }))
         return TeamError{"duplicate_follow_up", "The source ID already belongs to a task."};
 
+    // Follow-ups retain their creation scope even before their first checkout.
+    task.repository = scope.repository;
+    task.integrationBranch = scope.integrationBranch;
     task.sddFollowUp = {{"id", id},
                         {"kind", kind},
                         {"reason", reason},

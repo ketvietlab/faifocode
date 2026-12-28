@@ -85,6 +85,7 @@ Task taskFromJson(const QJsonObject& json) {
     task.planningRevision = json.value(QStringLiteral("planning_revision")).toInteger();
     task.planningRelease = json.value(QStringLiteral("planning_release")).toString();
     task.sddFollowUp = json.value(QStringLiteral("sdd_follow_up")).toObject();
+    task.foldedSddFollowUps = json.value(QStringLiteral("folded_sdd_follow_ups")).toArray();
     task.externalWaitQuestion = json.value(QStringLiteral("external_wait_question")).toString();
     task.resumeState = json.value(QStringLiteral("resume_state")).toString();
     task.question = json.value(QStringLiteral("question")).toString();
@@ -524,6 +525,8 @@ QJsonObject toJson(const Task& task, const bool withHistory) {
         json.insert(QStringLiteral("planning_release"), task.planningRelease);
     if (!task.sddFollowUp.isEmpty())
         json.insert(QStringLiteral("sdd_follow_up"), task.sddFollowUp);
+    if (!task.foldedSddFollowUps.isEmpty())
+        json.insert(QStringLiteral("folded_sdd_follow_ups"), task.foldedSddFollowUps);
     return json;
 }
 

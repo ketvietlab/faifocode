@@ -858,7 +858,7 @@ class TeamPlanningPullRequestTest final : public QObject {
         const auto assignmentCount = updates("task_assigned");
 
         auto added = makeGroup("added", "Api", "Implement new scope.");
-        added.dependencies.append("keep");
+        added.dependencies = {"keep", "group-4"};
         const auto adopted = makeGroup("adopted", "Api", "Supply follow-up evidence.");
         QString adoption;
         QStringList outside;
@@ -910,7 +910,24 @@ class TeamPlanningPullRequestTest final : public QObject {
         preview.append(QJsonObject{{"id", "adopted"}, {"change", "added"}});
         stored = team();
         const auto finished = before.value("group-4")["task"].toString();
-        stored.task(finished)->state = state::done; // A legacy Done without a sealed merge receipt.
+        auto archived = *stored.task(finished);
+        archived.state = state::done; // A legacy Done without a sealed merge receipt.
+        QString archiveError;
+        QVERIFY2(journal_->writeTeamRound({.teamId = team_,
+                                           .round = 1,
+                                           .startedAt = "2026-12-01T00:00:00Z",
+                                           .closedAt = "2026-12-02T00:00:00Z",
+                                           .actor = "user",
+                                           .tasks = 1},
+                                          {{.teamId = team_,
+                                            .round = 1,
+                                            .kind = "task",
+                                            .number = finished.mid(2).toInt(),
+                                            .itemId = finished,
+                                            .document = toJson(archived)}},
+                                          &archiveError),
+                 qPrintable(archiveError));
+        stored.tasks.removeIf([&](const Task& task) { return task.id == finished; });
         auto historical = stored.planSdd;
         historical.insert("number", 1);
         stored.planSddHistory.append(historical);
@@ -936,7 +953,7 @@ class TeamPlanningPullRequestTest final : public QObject {
         stored.planning = true;
         QVERIFY(replaceJournal(stored));
         QVERIFY(!teams_->handoffSdd(team(), "user", proposed, planHead).ok());
-        QCOMPARE(team().tasks.size(), 42);
+        QCOMPARE(team().tasks.size(), 41);
         host_.movedOrigin = identity;
         answerPlan("open", checkedHead);
         auto& fact = host_.pullRequests[planUrl];
@@ -971,12 +988,12 @@ class TeamPlanningPullRequestTest final : public QObject {
         stored.task(adoption)->repository = absoluteTestPath("wrong-adoption-repo");
         QVERIFY(replaceJournal(stored));
         QVERIFY(!teams_->handoffSdd(team(), "user", proposed, planHead).ok());
-        QCOMPARE(team().tasks.size(), 42);
+        QCOMPARE(team().tasks.size(), 41);
         stored = approvedCandidate;
         stored.revision = team().revision;
         QVERIFY(replaceJournal(stored));
         QVERIFY(!teams_->handoffSdd(team(), "lead", proposed, planHead).ok());
-        QCOMPARE(team().tasks.size(), 42);
+        QCOMPARE(team().tasks.size(), 41);
         const auto connection = QStringLiteral("amendment-partial-handoff");
         {
             auto db = QSqlDatabase::addDatabase("QSQLITE", connection);
@@ -987,7 +1004,7 @@ class TeamPlanningPullRequestTest final : public QObject {
                              "WHEN NEW.kind = 'task_created' AND NEW.task_id = 'T-44' "
                              "BEGIN SELECT RAISE(ABORT, 'retry'); END"));
             QVERIFY(!teams_->handoffSdd(team(), "user", proposed, planHead).ok());
-            QCOMPARE(team().tasks.size(), 43);
+            QCOMPARE(team().tasks.size(), 42);
             QVERIFY(sql.exec("DROP TRIGGER reject_amendment_task"));
         }
         QSqlDatabase::removeDatabase(connection);
@@ -995,7 +1012,7 @@ class TeamPlanningPullRequestTest final : public QObject {
         open();
         const auto result = teams_->handoffSdd(team(), "user", proposed, planHead);
         QVERIFY2(result.ok(), qPrintable(result.error.value_or(TeamError{}).message));
-        QCOMPARE(team().tasks.size(), 44);
+        QCOMPARE(team().tasks.size(), 43);
         const auto links = team().planSdd.value("task_links").toObject();
         QCOMPARE(links.value("keep")["task"].toString(), kept);
         QCOMPARE(links.value("replace")["replaces_task"].toString(), replaced);
@@ -1007,7 +1024,7 @@ class TeamPlanningPullRequestTest final : public QObject {
             QVERIFY(team().task(id)->owner.isEmpty());
         QVERIFY(team().planSdd.value("convergence")["evidence"].toArray().isEmpty());
         QCOMPARE(team().task(links.value("added")["task"].toString())->dependsOn,
-                 QStringList{kept});
+                 (QStringList{kept, finished}));
         QCOMPARE(sddTaskShape(*team().task(replaced)), priorCriteria);
         QCOMPARE(team().task(kept)->state, state::inProgress);
         QCOMPARE(TeamCoordinator::sddTaskRevision(team(), *team().task(kept)), mergeCommit);
@@ -1016,8 +1033,43 @@ class TeamPlanningPullRequestTest final : public QObject {
         teams_.reset();
         open();
         QVERIFY(teams_->handoffSdd(team(), "user", proposed, planHead).ok());
-        QCOMPARE(team().tasks.size(), 44);
+        QCOMPARE(team().tasks.size(), 43);
         QCOMPARE(updates("task_assigned"), assignmentCount + 3);
+
+        const QString oldRepository = team().repository;
+        const TaskDraft sourceDraft{.title = "Keep traceability",
+                                    .sddFollowUp = QJsonObject{{"id", "fold-source"},
+                                                               {"reason", "Found after approval"},
+                                                               {"kind", "independent"},
+                                                               {"round", 1},
+                                                               {"revision", 2}}};
+        QString sourceId;
+        QString targetId;
+        QVERIFY(teams_->createTask(team_, sourceDraft, "user", &sourceId).ok());
+        QVERIFY(teams_->createTask(team_, {.title = "Collect notes"}, "user", &targetId).ok());
+        QVERIFY(team().task(sourceId)->branch.isEmpty());
+        QCOMPARE(team().task(sourceId)->repository, oldRepository);
+        QVERIFY(teams_->foldTask(team_, sourceId, targetId, "user").ok());
+        teams_.reset();
+        open();
+        const auto folded = team().task(targetId)->foldedSddFollowUps;
+        QCOMPARE(folded.size(), 1);
+        QCOMPARE(folded.first()["id"], QJsonValue("fold-source"));
+        QCOMPARE(folded.first()["folded_task"], QJsonValue(sourceId));
+        QCOMPARE(teams_->createTask(team_, sourceDraft, "user").error.value_or(TeamError{}).code,
+                 QString("duplicate_follow_up"));
+
+        auto pending = sourceDraft;
+        auto provenance = pending.sddFollowUp.toObject();
+        provenance.insert("id", "after-switch");
+        pending.sddFollowUp = provenance;
+        QVERIFY(teams_->createTask(team_, pending, "user", &sourceId).ok());
+        QVERIFY(teams_->update(team_, {{"repository", absoluteTestPath("new-team-repo")}}, "user")
+                    .ok());
+        QCOMPARE(taskScope(team(), *team().task(sourceId)).repository, oldRepository);
+        QCOMPARE(taskScope(team(), *team().task(targetId)).repository, oldRepository);
+        QCOMPARE(teams_->createTask(team_, pending, "user").error.value_or(TeamError{}).code,
+                 QString("wrong_follow_up_repository"));
     }
 
     void manualRecoveryKeepsTheEndAndDoesNotCreateTasks() {

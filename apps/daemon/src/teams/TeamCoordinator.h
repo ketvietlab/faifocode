@@ -665,6 +665,7 @@ class TeamCoordinator : public QObject {
                               bool valid, const QJsonObject& validation = {},
                               const QJsonObject& artifacts = {}, const QJsonObject& baselines = {},
                               const QJsonObject& amendment = {});
+    [[nodiscard]] static bool validSddAmendmentBindings(const QJsonObject& amendment);
     [[nodiscard]] static QJsonObject sddApprovedRound(const Team& team, qint64 number,
                                                       qint64 revision);
     TeamResult startPlanning(qint64 teamId, const QJsonObject& input, const QString& actor);
@@ -1138,6 +1139,7 @@ class TeamCoordinator : public QObject {
                                               const QString& actor, QList<Update>& updates,
                                               const PlanningRepositoryCheckout* prepared);
     // The repository a new task names, checked; empty values for the team's own.
+    [[nodiscard]] bool completedSddHandoff(const Team& team, const QJsonObject& record) const;
     TeamResult createTaskWithSddLink(qint64 teamId, const TaskDraft& draft, const QString& actor,
                                      QString* taskId, const QString& deliverable, QJsonObject link,
                                      std::optional<qsizetype> archiveRound = std::nullopt,

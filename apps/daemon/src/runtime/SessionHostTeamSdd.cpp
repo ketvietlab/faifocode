@@ -186,7 +186,7 @@ void SessionHost::sddPlanningTool(const QString& sessionId, qint64 generation,
                     amendment.insert("bindings", bindings);
             }
         }
-        if (error.isEmpty() && !declare) {
+        if (error.isEmpty() && (!declare || !bindings.isEmpty())) {
             inspection = v2 ? team_git::readSpecKitSnapshot(snapshot, head, change)
                             : team_git::readSddSnapshot(snapshot, head, change);
             error = inspection.error;

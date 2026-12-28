@@ -19,7 +19,8 @@ std::optional<Team> TeamCoordinator::sddHandoffRound(const Team& team, qint64 nu
         if (index < 0)
             return std::nullopt;
         scope.planSdd = team.planSddHistory.at(index).toObject();
-        if (scope.planSdd.value("recovered_from") != "ended_manually")
+        if (planning::sddVersion(scope.planSdd) != 2 &&
+            scope.planSdd.value("recovered_from") != "ended_manually")
             return std::nullopt;
         scope.planNumber = number;
         scope.repository = scope.planSdd.value("repository").toString();

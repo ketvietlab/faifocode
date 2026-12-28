@@ -103,6 +103,7 @@ struct Form final {
 void addFollowUpFields(Form& form, QVBoxLayout& fields, QWidget* body, const QJsonObject& team) {
     form.followUp =
         new faifo::Checkbox(TeamTaskForms::tr("Relate to approved Spec Kit work"), body);
+    form.followUp->setObjectName(QStringLiteral("teamTaskFormFollowUp"));
     fields.addWidget(form.followUp);
     auto* panel = new QWidget(body);
     auto* layout = new QVBoxLayout(panel);
@@ -115,11 +116,13 @@ void addFollowUpFields(Form& form, QVBoxLayout& fields, QWidget* body, const QJs
         return row;
     };
     form.followUpKind = new faifo::Select(panel);
+    form.followUpKind->setObjectName(QStringLiteral("teamTaskFormFollowUpKind"));
     form.followUpKind->addItem(TeamTaskForms::tr("Independent work"), "independent");
     form.followUpKind->addItem(TeamTaskForms::tr("Work in another repository"), "cross_repository");
     addRow(TeamTaskForms::tr("Work type"), form.followUpKind);
     const auto addText = [&](const QString& key, const QString& title, int limit) {
         auto* field = new faifo::TextField(panel);
+        field->setObjectName(QStringLiteral("teamTaskFormFollowUp_%1").arg(key));
         field->setMaxLength(limit);
         form.followUpFields.insert(key, field);
         return addRow(title, field);
@@ -190,7 +193,7 @@ void addCriterionRow(const std::shared_ptr<Form>& form, const QString& text, con
 
 // The form inside a scroll area that leaves the window room for the dialog's frame.
 QWidget* buildForm(const std::shared_ptr<Form>& form, const QJsonObject& team,
-                   const QJsonObject& task, const QString& taskId) {
+                   const QJsonObject& task, const QString& taskId, bool followUpSupported) {
     auto* scroll = new QScrollArea;
     scroll->setObjectName(QStringLiteral("teamTaskFormScroll"));
     scroll->setWidgetResizable(true);
@@ -221,11 +224,15 @@ QWidget* buildForm(const std::shared_ptr<Form>& form, const QJsonObject& team,
     descriptionRow->setStacked(true);
     fields->addWidget(descriptionRow);
 
-    if (!form->marks && (team.value("planning_workflow_preference") == "spec_driven" ||
-                         team.value("plan_sdd").toObject().value("planning_sdd_version") == 2))
+    if (!form->marks && followUpSupported &&
+        (team.value("planning_workflow_preference") == "spec_driven" ||
+         team.value("plan_sdd").toObject().value("planning_sdd_version") == 2))
         addFollowUpFields(*form, *fields, body, team);
-    const auto source = task.value("sdd_follow_up").toObject();
-    if (!source.isEmpty()) {
+    auto sources = task.value("folded_sdd_follow_ups").toArray();
+    if (const auto direct = task.value("sdd_follow_up").toObject(); !direct.isEmpty())
+        sources.prepend(direct);
+    for (const auto& value : sources) {
+        const auto source = value.toObject();
         auto* origin = new Text(TeamTaskForms::tr("Source %1 · Planning round %2, revision %3\n%4")
                                     .arg(source.value("id").toString(),
                                          QString::number(source.value("round").toInteger()),
@@ -328,6 +335,16 @@ QString check(const Form& form) {
             r.text->setInvalid(true);
             return TeamTaskForms::tr("Write each criterion, or remove the empty one.");
         }
+    if (form.followUp && form.followUp->isChecked()) {
+        const auto value = [&form](const QString& key) {
+            return form.followUpFields.value(key)->text().trimmed();
+        };
+        if (value("id").isEmpty() || value("reason").isEmpty() ||
+            value("round").toLongLong() <= 0 || value("revision").toLongLong() <= 0)
+            return TeamTaskForms::tr("Enter the source ID, reason, approved round and revision.");
+        if (form.followUpKind->currentData() == "cross_repository" && value("repository").isEmpty())
+            return TeamTaskForms::tr("Enter the path to the main checkout.");
+    }
     return {};
 }
 
@@ -350,7 +367,7 @@ faifo::Dialog* openForm(QWidget* anchor, TeamDirectory* teams, const QString& te
     dialog->setCardWidth(640);
     auto form = std::make_shared<Form>();
     form->marks = editing;
-    dialog->setBody(buildForm(form, *team, task, taskId));
+    dialog->setBody(buildForm(form, *team, task, taskId, teams->sddFollowUpSupported()));
     auto* cancel = dialog->addButton(TeamTaskForms::tr("Cancel"), faifo::ButtonVariant::Ghost);
     QObject::connect(cancel, &QAbstractButton::clicked, dialog, &faifo::Dialog::reject);
     auto* save =
@@ -382,6 +399,9 @@ faifo::Dialog* openForm(QWidget* anchor, TeamDirectory* teams, const QString& te
                 {QStringLiteral("description"), form->description->text()},
                 {QStringLiteral("criteria"), QJsonArray::fromStringList(form->texts())},
                 {QStringLiteral("depends_on"), form->dependsOn()}};
+            if (form->followUp && form->followUp->isChecked() && !teams->sddFollowUpSupported())
+                return form->fail(
+                    TeamTaskForms::tr("This daemon cannot save Spec Kit follow-ups."));
             form->addFollowUpPayload(payload);
             teams->commands()->send(key, {}, QStringLiteral("team.task.create"), payload, done);
             return;

@@ -200,8 +200,10 @@ TeamResult TeamCoordinator::foldTask(const qint64 teamId, const QString& taskId,
         }))
         return {.error = refusal(QStringLiteral("invalid_transition"),
                                  QStringLiteral("A decision about %1 is still open.").arg(taskId))};
-    if (target->repository != source->repository ||
-        target->integrationBranch != source->integrationBranch)
+    const auto targetScope = taskScope(*team, *target);
+    const auto sourceScope = taskScope(*team, *source);
+    if (targetScope.repository != sourceScope.repository ||
+        targetScope.integrationBranch != sourceScope.integrationBranch)
         return {
             .error = refusal(
                 QStringLiteral("invalid_payload"),
@@ -240,6 +242,17 @@ TeamResult TeamCoordinator::foldTask(const qint64 teamId, const QString& taskId,
         }
     Task* into = team->task(intoId);
     into->dependsOn = dependencies;
+    if (!folded.sddFollowUp.isEmpty() || !folded.foldedSddFollowUps.isEmpty()) {
+        into->repository = targetScope.repository;
+        into->integrationBranch = targetScope.integrationBranch;
+    }
+    if (!folded.sddFollowUp.isEmpty()) {
+        auto provenance = folded.sddFollowUp;
+        provenance.insert("folded_task", folded.id);
+        into->foldedSddFollowUps.append(provenance);
+    }
+    for (const auto& provenance : folded.foldedSddFollowUps)
+        into->foldedSddFollowUps.append(provenance);
     steps::ensure(*into);
     QList<Criterion> criteria = folded.criteria;
     steps::append(*into, {.title = folded.title, .origin = folded.id}, criteria);

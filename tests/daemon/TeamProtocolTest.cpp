@@ -448,6 +448,8 @@ class TeamProtocolTest final : public QObject {
         QVERIFY(!protocol::features(0).contains("teams.planning_view/1"));
         QVERIFY(protocol::features(1).contains("teams.planning_sdd/2"));
         QVERIFY(!protocol::features(0).contains("teams.planning_sdd/2"));
+        QVERIFY(protocol::features(1).contains("teams.sdd_follow_up/1"));
+        QVERIFY(!protocol::features(0).contains("teams.sdd_follow_up/1"));
         QString leader;
         QString developer;
         for (const auto& item : team.value("members").toArray()) {
@@ -648,6 +650,112 @@ class TeamProtocolTest final : public QObject {
         const auto next = command(fixture, "team.planning.sdd.get",
                                   {{"team_id", id}, {"number", 3}, {"planning_sdd_version", 2}});
         QCOMPARE(next.value("sdd").toObject().value("planning_sdd_version"), QJsonValue(2));
+        if (!specKit)
+            return;
+
+        using namespace faifocode::daemon;
+        // Seed only the verified base. The amendment must pass through the leader tools.
+        const auto readBoard = [&] {
+            return teams::teamFromJson(fixture.journal->teamDocuments().first());
+        };
+        auto board = readBoard();
+        const auto branch = board.planBranch();
+        QString amendmentCheckout;
+        QVERIFY(QTest::qWaitFor(
+            [&] {
+                const auto all = fixture.journal->readSessions();
+                if (!all)
+                    return false;
+                for (const auto& session : *all)
+                    if (session.id == leader && !session.worktreePath.isEmpty() &&
+                        QDir(session.worktreePath).exists() &&
+                        git({"branch", "--show-current"}, session.worktreePath) == branch) {
+                        amendmentCheckout = session.worktreePath;
+                        return true;
+                    }
+                return false;
+            },
+            10000));
+        const auto originalSnapshot = team_git::readSpecKitSnapshot(board, nextHead, identity);
+        QVERIFY(originalSnapshot.valid);
+        const QString newFeature = "002-amendment";
+        const QString newFolder = "specs/" + newFeature;
+        writeSpecKitFilter(amendmentCheckout, amendmentCheckout + '/' + newFolder + '/', false,
+                           false, 2);
+        git({"add", ".specify/memory/constitution.md", newFolder}, amendmentCheckout);
+        git({"commit", "-m", "Proposed amendment"}, amendmentCheckout);
+        const auto amendmentHead = git({"rev-parse", "HEAD"}, amendmentCheckout);
+        board = readBoard();
+        auto base = previous.value("sdd").toObject();
+        base.insert("state", "approved");
+        base.insert("number", 1);
+        base.insert("revision", 3);
+        base.insert("repository", board.repository);
+        base.insert("repository_id", *team_git::completionOrigin(repository));
+        base.insert("integration_branch", "integration");
+        base.insert("merge_commit", nextHead);
+        base.insert("artifacts", originalSnapshot.artifacts);
+        base.insert("baselines", originalSnapshot.baselines);
+        board.planSddHistory.replace(0, base);
+        QString saveError;
+        const auto save = [&] {
+            const bool saved = fixture.journal->saveTeam(
+                board.id, board.revision, teams::toJson(board), board.memberSessions(), &saveError);
+            if (saved)
+                fixture.restart();
+            return saved;
+        };
+        QVERIFY2(save(), qPrintable(saveError));
+        const auto proposed = versioned({{"number", 3},
+                                         {"expected_revision", 0},
+                                         {"feature_id", newFeature},
+                                         {"head_commit", amendmentHead},
+                                         {"amends_round", 1},
+                                         {"amends_revision", 3}});
+        const auto incomplete = agent(leader, declare, proposed);
+        QCOMPARE(incomplete.value("error_code"), QJsonValue("incomplete_amendment_base"));
+
+        board = readBoard();
+        base.insert("expected_deliverables", QJsonArray{"board", "logic"});
+        base.insert("task_links", QJsonObject{{"logic", QJsonObject{{"task", "T-90"}}},
+                                              {"board", QJsonObject{{"task", "T-91"}}}});
+        board.planSddHistory.replace(0, base);
+        board.tasks.append({.id = "T-90", .state = teams::state::done});
+        board.tasks.append({.id = "T-91", .state = teams::state::done});
+        board.tasks.append({.id = "T-92", .title = "Unused follow-up"});
+        QVERIFY2(save(), qPrintable(saveError));
+        for (const QJsonObject& invalidBindings :
+             {QJsonObject{{"absent", "T-92"}}, QJsonObject{{"logic", "T-92"}},
+              QJsonObject{{"extra-1", "T-92"}, {"extra-2", "T-92"}}}) {
+            auto invalidDeclaration = proposed;
+            invalidDeclaration.insert("amends_bindings", invalidBindings);
+            QCOMPARE(agent(leader, declare, invalidDeclaration).value("error_code"),
+                     QJsonValue("invalid_amendment_bindings"));
+        }
+        auto validDeclaration = proposed;
+        validDeclaration.insert("amends_bindings", QJsonObject{{"extra-1", "T-92"}});
+        const auto declaredAmendment = agent(leader, declare, validDeclaration);
+        QVERIFY2(declaredAmendment.value("ok").toBool(), qPrintable(text(declaredAmendment)));
+        const auto checkedAmendment = agent(
+            leader, "agents.team_planning_sdd_check",
+            versioned({{"number", 3}, {"expected_revision", 1}, {"head_commit", amendmentHead}}));
+        QVERIFY2(checkedAmendment.value("ok").toBool(), qPrintable(text(checkedAmendment)));
+        const auto ownerPreview =
+            command(fixture, "team.planning.sdd.get",
+                    versioned({{"team_id", id}, {"number", 3}, {"expected_revision", 2}}))
+                .value("sdd")
+                .toObject();
+        QCOMPARE(ownerPreview.value("state"), QJsonValue("checked"));
+        const auto groups = ownerPreview.value("amendment")["preview"]["groups"].toArray();
+        QCOMPARE(groups.size(), 4);
+        QVERIFY(std::ranges::any_of(groups, [](const QJsonValue& row) {
+            return row["id"] == "extra-1" && row["change"] == "added" &&
+                   row["adopt_task"] == "T-92";
+        }));
+        QVERIFY(std::ranges::any_of(groups, [](const QJsonValue& row) {
+            return row["id"] == "logic" && row["change"] == "unchanged" &&
+                   row["previous_task"] == "T-90";
+        }));
     }
 
     void approvedSddHandoffSurvivesStaleIntegrationAndRejectsDrift_data() {
