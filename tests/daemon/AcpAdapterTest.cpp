@@ -81,6 +81,14 @@ for line in sys.stdin:
         text = params['prompt'][-1].get('text', '')
         if text == 'hold':
             continue
+        if text == 'thought':
+            update('agent_thought_chunk', content={'type':'text','text':'SECRET one'})
+            update('agent_thought_chunk', content={'type':'text','text':'SECRET two'})
+            update('agent_message_chunk', content={'type':'text','text':'answer'})
+            update('agent_thought_chunk', content={'type':'text','text':'SECRET three'})
+            reply(pending, {'stopReason':'end_turn'})
+            pending = None
+            continue
         if text == 'tool-last':
             update('agent_message_chunk', content={'type':'text','text':'done'})
             update('tool_call', toolCallId='last', kind='read', status='completed', rawInput={})
@@ -235,6 +243,29 @@ class AcpAdapterTest final : public QObject {
         }
         QCOMPARE(finals.size(), 1);
         QVERIFY(finals.first().endsWith("=done"));
+    }
+    // Thought chunks say only that the agent is thinking: one start and end per block, no text.
+    void reportsThinkingAsAStateWithoutItsText() {
+        QTemporaryDir dir;
+        QVERIFY(writeFixture(dir.filePath("acp")));
+        FixtureAdapter adapter(dir.filePath("acp"));
+        QSignalSpy events(&adapter, &ProviderAdapter::canonicalEvent);
+        call(adapter, "turn/start", turnParams("thought"));
+        QTRY_VERIFY(containsEvent(events, "turn.completed"));
+        QStringList order;
+        for (const auto& event : events) {
+            const auto payload = event[2].toJsonObject();
+            QVERIFY(!QJsonDocument(payload).toJson().contains("SECRET"));
+            const auto item = payload["item"].toObject();
+            if (item["type"] == "reasoning") {
+                QVERIFY(item["statusOnly"].toBool());
+                order.append(event[1].toString() + ":" + item["status"].toString());
+            } else if (event[1] == "assistant.delta") {
+                order.append("text");
+            }
+        }
+        const QStringList block{"item.started:inProgress", "item.completed:completed"};
+        QCOMPARE(order, block + QStringList{"text"} + block);
     }
     void turnIdsDifferAcrossProcesses() {
         // A transcript joins items by id: a restarted provider must not reuse an earlier turn's.

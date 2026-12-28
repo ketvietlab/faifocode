@@ -44,6 +44,22 @@ The daemon lists the event-forwarding capability in each heartbeat and follows i
 - An upload refused with 429 `append_rate_limited` (the relay's per-machine upload allowance is spent) is retried after a wait that doubles up to 60 s, like an unavailable relay; its events stay journaled for that retry.
 - Without uploads there is nothing to wait for, so the journal does not grow without bound while the capability stays listed. The daemon treats each session's events older than the last 2,000 as delivered, in steps of 64 events, because a client further behind than that receives `session.reset` and loads the newest window, so none needs them. A journaled event settles only its own session, from the cursor it carries and without reading the journal; each heartbeat answer settles every session once. They then go through ordinary acknowledged-event retention, which removes them in bounded passes. A client that has not acknowledged an event keeps it: retention still stops at the slowest client, however far behind. Listing the capability, withdrawing it and listing it again does not make the journal larger than that window plus what the clients have not acknowledged.
 
+## What a turn is doing
+
+A client labels a running conversation from the events it already receives. `tests/fixtures/turn-activity.json` holds the shared cases; a client replays each event list and compares the label.
+
+| Activity | Starts | Ends |
+| --- | --- | --- |
+| Compacting | `item.started` with a `contextCompaction` item | `item.completed` with the same item id. Its `status` is `failed` or `interrupted` when nothing was compacted; without a status, or `completed`, it was. |
+| Thinking | `item.started` with a `reasoning` item | `item.completed` with the same item id |
+
+- A thought that only reports a state has `statusOnly: true` on the item, no text, summary or content, and the cloud payload carries `transcript: "hidden"`: it is never a row. Claude and ACP providers report thoughts this way. Codex's `reasoning` items are ordinary items.
+- A lost end does not hold the label. A later message item, tool item or `assistant.delta` ends a thought, and `turn.completed` or `runtime.stopped` ends both activities.
+- Stopping comes first, then compacting, thinking and working.
+- A compaction reported only when it ended (`item.completed` with no start) stays valid.
+- A subagent's thoughts are not reported.
+- ACP providers report thinking only when the provider sends the `agent_thought_chunk` session update; its content is dropped at the daemon. A provider that sends none shows working. A static check found that update in the Cursor and Antigravity CLIs; it was not confirmed in a live session, and Copilot and Grok were not checked.
+
 ## Notifications
 
 While events reach clients as frames instead of being stored for them, the daemon sends a small content-free notice for each event that warrants a phone notification. Notices are best effort: a small bounded number wait for the socket and the oldest is dropped first.

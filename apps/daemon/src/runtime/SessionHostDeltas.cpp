@@ -147,6 +147,19 @@ bool SessionHost::appendEvent(Session& session, const QString& type,
     // Revoke even when terminal delivery is held in a journal retry queue.
     if (type == "turn.completed" || type == "runtime.stopped" || type == "user.message")
         session.mutationOrigin.revoke();
+    // A turn or provider that ends mid-compaction must not leave its item running.
+    if ((type == "turn.completed" || type == "runtime.stopped") &&
+        !session.openCompaction.isEmpty()) {
+        QJsonObject closing = std::exchange(session.openCompaction, {});
+        QJsonObject item = closing.value("item").toObject();
+        item.insert("status",
+                    providerPayload.value("status") == "interrupted" ? "interrupted" : "failed");
+        closing.insert("item", item);
+        appendEvent(session, QStringLiteral("item.completed"), closing);
+    }
+    if ((type == "item.started" || type == "item.completed") &&
+        providerPayload.value("item").toObject().value("type") == "contextCompaction")
+        session.openCompaction = type == "item.started" ? providerPayload : QJsonObject{};
     // A provider exit can bypass turnCompletion(). Its jobs keep their wake policy,
     // but the dead turn can no longer receive an inline result.
     if (type == "runtime.stopped" && managedTasks_)

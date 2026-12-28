@@ -212,6 +212,27 @@ for line in sys.stdin:
     emit appServer.notificationReceived(
         "turn/started",
         {{"threadId", "compact-thread"}, {"turn", QJsonObject{{"id", "automatic"}}}});
+    // A state-only thought changes the status and adds no row; compacting outranks it.
+    const auto rowsBefore = manager.messages(path).size();
+    const auto thought = [&](const QString& method) {
+        emit appServer.notificationReceived(
+            method,
+            {{"threadId", "compact-thread"},
+             {"turnId", "automatic"},
+             {"item", QJsonObject{{"id", "t1"}, {"type", "reasoning"}, {"statusOnly", true}}}});
+    };
+    thought("item/started");
+    QCOMPARE(manager.status(path), QStringLiteral("Thinking…"));
+    thought("item/completed");
+    QCOMPARE(manager.status(path), QStringLiteral("Working…"));
+    thought("item/started");
+    // The agent writing ends a thought whose end never arrived.
+    emit appServer.notificationReceived(
+        "item/agentMessage/delta",
+        {{"threadId", "compact-thread"}, {"turnId", "automatic"}, {"itemId", "a1"}, {"delta", ""}});
+    QCOMPARE(manager.status(path), QStringLiteral("Working…"));
+    QCOMPARE(manager.messages(path).size(), rowsBefore);
+    thought("item/started");
     itemEvent("item/started", "automatic", "c1", "contextCompaction");
     QCOMPARE(manager.status(path), QStringLiteral("Compacting context…"));
     emit appServer.notificationReceived(

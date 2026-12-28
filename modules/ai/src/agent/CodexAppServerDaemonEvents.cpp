@@ -317,6 +317,17 @@ void CodexAppServer::dispatchDaemonEvent(const QJsonObject& envelope) {
     // Another client put the question away; inactive conversations hear it too.
     if (type == "decision.dismissed" && sequence == found->turnSequence)
         emit notificationReceived("daemon/questionDismissed", {{"threadId", sessionId}});
+    // A state-only thought changes what the conversation is doing and adds no row, so it
+    // is delivered without loading a transcript.
+    if (type.startsWith(QStringLiteral("item.")) &&
+        remote::transcript_visibility::statusOnly(data.value(QStringLiteral("item")).toObject())) {
+        emit notificationReceived(type == QStringLiteral("item.started")
+                                      ? QStringLiteral("item/started")
+                                      : QStringLiteral("item/completed"),
+                                  {{QStringLiteral("threadId"), sessionId},
+                                   {QStringLiteral("item"), data.value(QStringLiteral("item"))}});
+        return;
+    }
     // Inactive conversations retain metadata, not a continuously growing copy of
     // their transcript. The next selection catches up the retained journal window.
     if (daemonHasTranscriptWindow_ &&

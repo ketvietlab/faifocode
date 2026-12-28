@@ -913,14 +913,13 @@ void AgentSessionManager::applyDaemonHistoryBatch(const SessionPtr& session,
             const auto display = daemonDisplayState(firstPage.value("state").toString());
             session->running = display.running;
             session->status = display.status;
+            // A thought that began before this window opened is still running.
+            if (initial)
+                session->activeThoughts = openThoughts(firstPage);
         }
-        // Keep newer live state, but derive its compaction overlay from the reconciled rows.
-        if (session->running && !session->cancelRequested) {
-            if (!session->activeCompactions.isEmpty())
-                session->status = QStringLiteral("Compacting context…");
-            else if (session->status == QStringLiteral("Compacting context…"))
-                session->status = QStringLiteral("Working…");
-        }
+        // Keep newer live state, but derive what it is doing from the reconciled rows.
+        if (session->running)
+            applyActivity(session);
         if (isActiveSession(session)) {
             if (initial)
                 emit messagesReset(session->path, projected);

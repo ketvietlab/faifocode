@@ -285,6 +285,9 @@ void AcpAdapter::finishTurn(const QString& faifocodeSessionId, const QString& st
     cancelPermissions(faifocodeSessionId);
     const TurnState turn = it.value();
     turns_.erase(it);
+    TurnState ended = turn;
+    endThought(ended,
+               turn.interrupted ? QStringLiteral("interrupted") : QStringLiteral("completed"));
     if (const QString signal = browserSessions_.value(faifocodeSessionId);
         !signal.isEmpty() && !browser_tools::signalTurnEnd(signal))
         qWarning("Unable to signal the browser server that a turn of %s ended",
@@ -320,6 +323,32 @@ void AcpAdapter::finishTurn(const QString& faifocodeSessionId, const QString& st
         faifocodeSessionId, QStringLiteral("turn.completed"),
         {{QStringLiteral("status"), turn.interrupted ? QStringLiteral("interrupted") : status},
          {QStringLiteral("thread_id"), turn.acpSessionId}});
+}
+
+void AcpAdapter::startThought(TurnState& turn) {
+    if (!turn.thoughtId.isEmpty())
+        return;
+    turn.thoughtId =
+        QStringLiteral("%1-thought-%2-%3").arg(name(), turn.turnId).arg(++turn.thoughts);
+    emitThought(turn, turn.thoughtId, QStringLiteral("item.started"), QStringLiteral("inProgress"));
+}
+
+void AcpAdapter::endThought(TurnState& turn, const QString& status) {
+    if (turn.thoughtId.isEmpty())
+        return;
+    emitThought(turn, std::exchange(turn.thoughtId, {}), QStringLiteral("item.completed"), status);
+}
+
+void AcpAdapter::emitThought(const TurnState& turn, const QString& itemId, const QString& type,
+                             const QString& status) {
+    emit canonicalEvent(
+        turn.faifocodeSessionId, type,
+        {{QStringLiteral("item_id"), itemId},
+         {QStringLiteral("item_type"), QStringLiteral("reasoning")},
+         {QStringLiteral("item"), QJsonObject{{QStringLiteral("id"), itemId},
+                                              {QStringLiteral("type"), QStringLiteral("reasoning")},
+                                              {QStringLiteral("statusOnly"), true},
+                                              {QStringLiteral("status"), status}}}});
 }
 
 void AcpAdapter::endTextSegment(TurnState& turn) {
@@ -371,6 +400,14 @@ void AcpAdapter::handleSessionUpdate(const QJsonObject& params) {
     auto it = turns_.find(sessionId);
     if (it == turns_.end())
         return;
+    // ACP's thought stream says only that the agent is thinking; its content is dropped.
+    if (kind == QStringLiteral("agent_thought_chunk")) {
+        startThought(*it);
+        return;
+    }
+    if (kind == QStringLiteral("agent_message_chunk") || kind == QStringLiteral("tool_call") ||
+        kind == QStringLiteral("tool_call_update") || kind == QStringLiteral("plan"))
+        endThought(*it, QStringLiteral("completed"));
     if (kind == QStringLiteral("agent_message_chunk")) {
         const QString delta = update.value(QStringLiteral("content"))
                                   .toObject()

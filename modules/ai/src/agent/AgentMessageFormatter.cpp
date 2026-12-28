@@ -958,13 +958,19 @@ QVariantMap activityMessage(const QJsonObject& item, const bool completed,
     }
     if (type == QStringLiteral("contextCompaction")) {
         // As the mock's event line: the divider's text, then what it means under it.
-        const QString title =
-            completed ? QStringLiteral("Context compacted") : QStringLiteral("Compacting context");
-        auto entry = message(
-            QStringLiteral("tool"),
-            completed ? QStringLiteral("Older steps are summarised; the conversation continues.")
-                      : QStringLiteral("Compacting context…"),
-            QStringLiteral("Codex"), {}, id);
+        const QString status = item.value(QStringLiteral("status")).toString();
+        const bool unconfirmed = completed && (status == QStringLiteral("failed") ||
+                                               status == QStringLiteral("interrupted"));
+        const QString title = !completed    ? QStringLiteral("Compacting context")
+                              : unconfirmed ? QStringLiteral("Context not compacted")
+                                            : QStringLiteral("Context compacted");
+        auto entry =
+            message(QStringLiteral("tool"),
+                    !completed ? QStringLiteral("Compacting context…")
+                    : unconfirmed
+                        ? QStringLiteral("Compaction ended without completion confirmation")
+                        : QStringLiteral("Older steps are summarised; the conversation continues."),
+                    QStringLiteral("Codex"), {}, id);
         entry.insert(QStringLiteral("subtype"), QStringLiteral("compaction"));
         entry.insert(QStringLiteral("running"), !completed);
         entry.insert(QStringLiteral("sanitizedPayload"),

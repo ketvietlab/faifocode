@@ -209,6 +209,13 @@ QString requestedAdapter(const QJsonObject& options, const QString& fallback) {
 // Commands relayed from the phone arrive under this client id; every other client runs on the Mac.
 bool localClient(const QString& clientId) { return clientId != QStringLiteral("cloud-control-v2"); }
 
+// A compaction item that ended having compacted; one that failed or was stopped did not.
+bool compacted(const QJsonObject& item) {
+    const QString status = item.value(QStringLiteral("status")).toString();
+    return item.value(QStringLiteral("type")) == QStringLiteral("contextCompaction") &&
+           status != QStringLiteral("failed") && status != QStringLiteral("interrupted");
+}
+
 QJsonObject requestWithPreparationOwner(const QJsonObject& incoming, const QString& clientId) {
     auto request = incoming;
     // The cloud dispatcher supplies this only after verifying the device's signature.
@@ -2446,10 +2453,9 @@ void SessionHost::handleCommandDeferred(const QJsonObject& incoming, const QStri
         }
         // T-10: a team deleted with its done tasks' worktrees answers once they are removed.
         const QJsonObject asked = request.value(QStringLiteral("payload")).toObject();
-        const bool withWorktrees =
-            type == QStringLiteral("team.delete") &&
-            (asked.value(QStringLiteral("remove_worktrees")).toBool() ||
-             asked.contains(QStringLiteral("worktrees")));
+        const bool withWorktrees = type == QStringLiteral("team.delete") &&
+                                   (asked.value(QStringLiteral("remove_worktrees")).toBool() ||
+                                    asked.contains(QStringLiteral("worktrees")));
         const bool withConversations = type == QStringLiteral("team.delete") &&
                                        request.value(QStringLiteral("payload"))
                                            .toObject()
@@ -2857,7 +2863,7 @@ void SessionHost::handleProviderNotification(const QString& method, const QJsonO
             mediaStore_.externalizeItem(params.value(QStringLiteral("item")).toObject(),
                                         session->stored.id, session->stored.worktreePath),
             session->stored.worktreePath));
-        if (method == "item/completed" && item.value("type") == "contextCompaction")
+        if (method == "item/completed" && compacted(item))
             noteNativeCompaction(*session, eventTurnId);
         QJsonObject payload{
             {QStringLiteral("item_id"), item.value(QStringLiteral("id")).toString()},
@@ -3653,7 +3659,7 @@ void SessionHost::handleCanonicalEvent(const QString& provider, const QString& s
         return;
     }
     if (type == "item.completed" && provider == "claude" &&
-        payload.value("item").toObject().value("type") == "contextCompaction")
+        compacted(payload.value("item").toObject()))
         noteNativeCompaction(*it, payload.value("turn_id").toString());
     if ((type == "item.started" || type == "item.completed") && !it->stored.turnId.isEmpty()) {
         const auto explicitTurn = payload.value("turn_id").toString();

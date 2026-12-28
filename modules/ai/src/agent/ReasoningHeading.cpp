@@ -30,7 +30,7 @@ QString reasoningHeading(const QJsonObject& item) {
 
 QString workingLine(const QString& status, const QString& detail) {
     if (detail.isEmpty() ||
-        (status != QStringLiteral("Working…") && status != QStringLiteral("Reasoning…")))
+        (status != QStringLiteral("Working…") && status != QStringLiteral("Thinking…")))
         return status;
     return QStringLiteral("Working · %1").arg(detail);
 }

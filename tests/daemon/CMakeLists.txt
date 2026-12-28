@@ -884,6 +884,7 @@ if(FAIFOCODE_SIDECAR_TEST_NODE)
         "${FAIFOCODE_SIDECAR_DAEMON_TESTS}/process-barrier.test.mjs"
         "${FAIFOCODE_SIDECAR_DAEMON_TESTS}/session-delete.test.mjs"
         "${FAIFOCODE_SIDECAR_TESTS}/session-usage.test.mjs"
+        "${FAIFOCODE_SIDECAR_TESTS}/activity.test.mjs"
         "${FAIFOCODE_SIDECAR_TESTS}/managed-transport.test.mjs"
         "${FAIFOCODE_SIDECAR_TESTS}/stop-process-tree.test.mjs"
         "${FAIFOCODE_SIDECAR_TESTS}/user-pair.test.mjs"

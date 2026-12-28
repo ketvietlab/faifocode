@@ -1106,6 +1106,63 @@ class TurnAcceptanceTest final : public QObject {
                      .value("ok")
                      .toBool());
     }
+    // A turn or a helper that ends mid-compaction must not leave its item running.
+    void aCompactionLeftOpenIsClosedWithItsTurn_data() {
+        QTest::addColumn<QString>("end");
+        QTest::addColumn<QString>("status");
+        QTest::addColumn<QString>("closed");
+        QTest::newRow("failed turn") << "turn.completed" << "failed" << "failed";
+        QTest::newRow("stopped turn") << "turn.completed" << "interrupted" << "interrupted";
+        QTest::newRow("helper gone") << "runtime.stopped" << "" << "failed";
+    }
+    void aCompactionLeftOpenIsClosedWithItsTurn() {
+        QFETCH(QString, end);
+        QFETCH(QString, status);
+        QFETCH(QString, closed);
+        QTemporaryDir dir;
+        const auto codexPath = dir.filePath(fixtureName("fake-codex"));
+        const auto claudePath = dir.filePath(fixtureName("fake-claude"));
+        QVERIFY(writeFakeCodex(codexPath, dir.filePath("codex.log")));
+        QVERIFY(writeFakeClaude(claudePath, dir.filePath("claude.log")));
+        LocalJournal journal(dir.filePath("journal.sqlite3"));
+        StoredSession seed;
+        seed.id = "claude-open-compaction";
+        seed.generation = 1;
+        seed.worktreePath = dir.path();
+        seed.adapter = "claude";
+        seed.state = "idle";
+        QVERIFY(journal.upsertSession(seed));
+        CodexAdapter codex(codexPath);
+        ClaudeAdapter claude(claudePath);
+        SessionHost host(&journal, &codex, &claude);
+        const auto stop = qScopeGuard([&] {
+            codex.stop();
+            claude.stop();
+        });
+        auto submitted = request("turn", seed.id);
+        submitted.insert("message_type", "session.start_turn");
+        submitted.insert("payload", QJsonObject{{"prompt", "hang"},
+                                                {"client_message_id", "turn"},
+                                                {"options", QJsonObject{{"provider", "claude"}}}});
+        QVERIFY(host.handleCommand(submitted, "desktop-test").value("ok").toBool());
+        QStringList seen;
+        connect(&host, &SessionHost::eventReady, &host, [&](const QJsonObject& event) {
+            const auto type = event.value("event_type").toString();
+            const auto item = event.value("payload").toObject().value("item").toObject();
+            if (item.value("type") == "contextCompaction")
+                seen.append(type + ":" + item.value("status").toString());
+            else if (type == end)
+                seen.append(type);
+        });
+        const QJsonObject item{
+            {"id", "c1"}, {"type", "contextCompaction"}, {"status", "inProgress"}};
+        QTRY_VERIFY(journal.sessions().first().state == "running");
+        emit claude.canonicalEvent(seed.id, "item.started", {{"item_id", "c1"}, {"item", item}});
+        emit claude.canonicalEvent(
+            seed.id, end, status.isEmpty() ? QJsonObject{} : QJsonObject{{"status", status}});
+        QTRY_COMPARE(seen,
+                     (QStringList{"item.started:inProgress", "item.completed:" + closed, end}));
+    }
     void claudeBackgroundTaskKeepsItsApprovals() {
         QTemporaryDir dir;
         const auto codexPath = dir.filePath(fixtureName("fake-codex"));

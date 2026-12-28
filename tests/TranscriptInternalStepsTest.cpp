@@ -2,7 +2,9 @@
 #include "agent/AgentWorkspaceView.h"
 #include "agent/DaemonTranscriptProjection.h"
 
+#include <QFile>
 #include <QJsonArray>
+#include <QJsonDocument>
 #include <QQuickView>
 #include <QtTest>
 
@@ -34,7 +36,48 @@ QJsonObject toolCall(const QString& id, const QString& tool, const QString& serv
         item.insert("server", server);
     return {{"item", item}};
 }
+QJsonObject thought(const QString& status) {
+    return {{"item",
+             QJsonObject{
+                 {"id", "t1"}, {"type", "reasoning"}, {"statusOnly", true}, {"status", status}}}};
+}
 } // namespace
+
+// The shared contract the phones follow too: what a turn is doing after each event list.
+void AgentWorkspaceViewTest::turnActivityFollowsTheSharedFixture() {
+    QFile file(QFINDTESTDATA("fixtures/turn-activity.json"));
+    QVERIFY(file.open(QIODevice::ReadOnly));
+    const auto cases = QJsonDocument::fromJson(file.readAll()).object().value("cases").toArray();
+    QVERIFY(!cases.isEmpty());
+    for (const auto& value : cases) {
+        const auto scenario = value.toObject();
+        QJsonArray events;
+        qint64 cursor = 0;
+        for (const auto& event : scenario.value("events").toArray()) {
+            const auto object = event.toObject();
+            events.append(journaled(++cursor, 1, object.value("event_type").toString(),
+                                    object.value("payload").toObject()));
+        }
+        const QJsonObject page{{"events", events}};
+        bool compacting = false;
+        bool statusRow = false;
+        for (const auto& row : faifocode::agent_message::daemonWindowMessages(page)) {
+            const auto entry = row.toMap();
+            compacting = compacting || (entry.value("subtype") == QStringLiteral("compaction") &&
+                                        entry.value("running").toBool());
+            statusRow = statusRow || entry.value("itemId") == QStringLiteral("t1");
+        }
+        const bool ended = events.last().toObject().value("event_type") == "turn.completed";
+        const QString activity = ended        ? QStringLiteral("idle")
+                                 : compacting ? QStringLiteral("compacting")
+                                 : !faifocode::agent_message::openThoughts(page).isEmpty()
+                                     ? QStringLiteral("thinking")
+                                     : QStringLiteral("working");
+        const auto name = scenario.value("name").toString().toUtf8();
+        QVERIFY2(activity == scenario.value("activity").toString(), name);
+        QVERIFY2(!statusRow, name);
+    }
+}
 
 // T-78: a transcript of team plumbing around real work draws only the work: no "Tasks Changed"
 // row, no raw mcp__faifocode_agents__* step, no blank activity group, and the browser step, the
@@ -76,7 +119,10 @@ void AgentWorkspaceViewTest::internalStepsAreNotDrawn() {
                                         {"type", "agentMessage"},
                                         {"phase", "final_answer"},
                                         {"text", "The reviewer agreed."}}}}),
-        journaled(13, 2, "turn.completed", {{"status", "completed"}})};
+        journaled(13, 2, "turn.completed", {{"status", "completed"}}),
+        // A state-only thought is a status, never a row or a "Thought" step.
+        journaled(14, 3, "item.started", thought("inProgress")),
+        journaled(15, 3, "item.completed", thought("completed"))};
     const auto rows = faifocode::agent_message::daemonWindowMessages({{"events", events}});
     faifocode::AgentWorkspaceView view;
     view.applyTheme(testPalette());
