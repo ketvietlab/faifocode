@@ -123,6 +123,10 @@ QJsonArray TeamCoordinator::refreshBlockers(const qint64 teamId) const {
         });
     if (cleaning)
         blockers.append(blocker(QStringLiteral("worktree_cleanup")));
+    // Only local rows: a provider thread that cannot be deleted yet must not block for ever.
+    if (std::ranges::any_of(journal_->historyCutStatus(teamId),
+                            [](const HistoryCutStatus& cut) { return !cut.providerOnly; }))
+        blockers.append(blocker(QStringLiteral("history_deletion_running")));
     return blockers;
 }
 
@@ -139,24 +143,40 @@ QJsonObject TeamCoordinator::refreshState(const qint64 teamId) const {
             break;
         staying.append(QJsonObject{{QStringLiteral("id"), id}, {QStringLiteral("reason"), reason}});
     }
-    return {{QStringLiteral("round"), closed.isEmpty() ? 0 : closed.first().round},
-            {QStringLiteral("available"), blockers.isEmpty()},
-            {QStringLiteral("blockers"), blockers},
-            {QStringLiteral("archive"),
-             QJsonObject{{QStringLiteral("tasks"), split.tasks.size()},
-                         {QStringLiteral("decisions"), split.decisions.size()}}},
-            {QStringLiteral("stay"),
-             QJsonObject{{QStringLiteral("tasks"), staying},
-                         {QStringLiteral("tasks_total"), split.stayingTasks.size()},
-                         {QStringLiteral("decisions"), split.next.decisions.size()}}},
-            {QStringLiteral("fresh_members"),
-             QJsonObject{{QStringLiteral("developers"), team->count(role::developer)},
-                         {QStringLiteral("reviewers"), team->count(role::reviewer)}}}};
+    QJsonObject state{{QStringLiteral("round"), closed.isEmpty() ? 0 : closed.first().round},
+                      {QStringLiteral("available"), blockers.isEmpty()},
+                      {QStringLiteral("blockers"), blockers},
+                      {QStringLiteral("archive"),
+                       QJsonObject{{QStringLiteral("tasks"), split.tasks.size()},
+                                   {QStringLiteral("decisions"), split.decisions.size()}}},
+                      {QStringLiteral("stay"),
+                       QJsonObject{{QStringLiteral("tasks"), staying},
+                                   {QStringLiteral("tasks_total"), split.stayingTasks.size()},
+                                   {QStringLiteral("decisions"), split.next.decisions.size()}}},
+                      {QStringLiteral("fresh_members"),
+                       QJsonObject{{QStringLiteral("developers"), team->count(role::developer)},
+                                   {QStringLiteral("reviewers"), team->count(role::reviewer)}}}};
+    // Present only while something is left of an earlier delete.
+    if (const auto cuts = journal_->historyCutStatus(teamId); !cuts.isEmpty()) {
+        QJsonArray sessions;
+        for (const HistoryCutStatus& cut : cuts) {
+            if (sessions.size() >= maximumStayingListed)
+                break;
+            sessions.append(QJsonObject{
+                {QStringLiteral("session_id"), cut.sessionId},
+                {QStringLiteral("reason"),
+                 cut.providerOnly ? QStringLiteral("provider") : QStringLiteral("draining")}});
+        }
+        state.insert(QStringLiteral("history_deletion"),
+                     QJsonObject{{QStringLiteral("sessions_total"), cuts.size()},
+                                 {QStringLiteral("sessions"), sessions}});
+    }
+    return state;
 }
 
 TeamCoordinator::Refreshed TeamCoordinator::refresh(const qint64 teamId,
                                                     const qint64 expectedRevision,
-                                                    const QString& actor,
+                                                    const QString& actor, const bool deleteHistory,
                                                     const RefreshWrites& writes) {
     Team* team = mutableTeam(teamId);
     if (!team)
@@ -183,7 +203,8 @@ TeamCoordinator::Refreshed TeamCoordinator::refresh(const qint64 teamId,
                                 .teamRevision = before.revision,
                                 .updatesThrough = journal_->newestTeamUpdate(teamId),
                                 .tasks = static_cast<int>(split.tasks.size()),
-                                .decisions = static_cast<int>(split.decisions.size())};
+                                .decisions = static_cast<int>(split.decisions.size()),
+                                .historyDeleted = deleteHistory};
     QList<TeamRoundItem> items;
     for (const Task& task : std::as_const(split.tasks))
         items.append({.teamId = teamId,

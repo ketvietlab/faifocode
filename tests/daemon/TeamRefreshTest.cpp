@@ -83,7 +83,7 @@ class TeamRefreshTest final : public QObject {
         return id;
     }
     TeamCoordinator::Refreshed refresh(const TeamCoordinator::RefreshWrites& writes = {}) {
-        return teams_->refresh(team_, team().revision, "user", writes);
+        return teams_->refresh(team_, team().revision, "user", false, writes);
     }
     QStringList board() {
         QStringList found;
@@ -202,7 +202,7 @@ class TeamRefreshTest final : public QObject {
 
     void anOutdatedRevisionIsRefused() {
         QVERIFY(close(added("Done")));
-        const auto refused = teams_->refresh(team_, team().revision - 1, "user", {});
+        const auto refused = teams_->refresh(team_, team().revision - 1, "user", false, {});
         QCOMPARE(refused.result.error.value().code, QStringLiteral("stale_team"));
         QVERIFY(journal_->teamRounds(team_, 0, 1).isEmpty());
     }
@@ -325,6 +325,92 @@ class TeamRefreshTest final : public QObject {
         QVERIFY(given().contains("The team's board moved to round 2"));
         QVERIFY(!QFileInfo::exists(
             QDir(fixture.directory.filePath("handoff/" + leader)).filePath("transcript.md")));
+    }
+
+    // delete_history cuts the developer's and reviewer's history at the refresh, keeps the
+    // conversations and everything of the leader, and finishes after a restart.
+    void deleteHistoryCutsOnlyTheOtherMembers() {
+        agent_test::Fixture fixture;
+        QVERIFY(fixture.open());
+        const auto command = [&](const QJsonObject& request) {
+            return fixture.host->handleCommand(request, "desktop-test");
+        };
+        const QJsonObject created = command(agent_test::request(
+            "team.create",
+            {{"repository", fixture.directory.path()},
+             {"name", "Refresh"},
+             {"goal", "Ship it"},
+             {"integration_branch", "integration"},
+             {"plan", QJsonObject{{"leader", QJsonObject{{"provider", "claude"}}},
+                                  {"developers", QJsonObject{{"count", 1}, {"provider", "claude"}}},
+                                  {"reviewer", QJsonObject{{"provider", "claude"}}}}}}));
+        QVERIFY2(created.value("ok").toBool(), qPrintable(agent_test::text(created)));
+        const QString teamId = created["team"]["id"].toString();
+        const QString leader = created["team"]["members"][0]["session_id"].toString();
+        const QString developer = created["team"]["members"][1]["session_id"].toString();
+        const auto ready = [&](const QString& id) {
+            const auto session = storedSession(*fixture.journal, id);
+            return session && session->state == QStringLiteral("ready");
+        };
+        QTRY_VERIFY_WITH_TIMEOUT(fixture.count(leader, "turn.completed") >= 1, 8000);
+        QTRY_VERIFY_WITH_TIMEOUT(ready(leader), 8000);
+        const QJsonObject sent = fixture.agents(
+            leader, "agents.send", {{"to", fixture.number(developer)}, {"text", "Secret work"}});
+        QVERIFY2(sent.value("ok").toBool(), qPrintable(agent_test::text(sent)));
+        QTRY_VERIFY_WITH_TIMEOUT(fixture.count(developer, "turn.completed") > 0, 8000);
+        QTRY_VERIFY_WITH_TIMEOUT(ready(leader) && ready(developer), 8000);
+        const StoredSession before = *storedSession(*fixture.journal, developer);
+        const QString number = fixture.number(developer);
+        const int leaderTurns = fixture.count(leader, "turn.completed");
+        const qint64 leaderEarliest = fixture.journal->earliestCursor(
+            leader, storedSession(*fixture.journal, leader)->generation);
+
+        const QJsonObject got = command(agent_test::request("team.get", {{"team_id", teamId}}));
+        const QJsonObject refreshed = command(agent_test::request(
+            "team.refresh", {{"team_id", teamId},
+                             {"expected_revision", got["team"]["revision"].toInteger()},
+                             {"delete_history", true}}));
+        QVERIFY2(refreshed["ok"].toBool(), qPrintable(agent_test::text(refreshed)));
+
+        // Gone for readers at once, before any row is deleted.
+        const qint64 floor = fixture.journal->historyFloor(developer, before.generation);
+        QCOMPARE(floor, before.lastCursor);
+        QCOMPARE(fixture.journal->earliestCursor(developer, before.generation), floor + 1);
+        for (const auto& value : fixture.journal->eventsAfter(developer, before.generation, 0, 500))
+            QVERIFY(value.toObject()["cursor"].toInteger() > floor);
+        const QJsonObject behind = command(agent_test::request(
+            "session.events_after", {{"after_cursor", 0}}, developer, before.generation));
+        QCOMPARE(behind["error_code"].toString(), "cursor_expired");
+        QCOMPARE(fixture.journal->historyFloor(leader,
+                                               storedSession(*fixture.journal, leader)->generation),
+                 0);
+        QVERIFY(command(agent_test::request("team.rounds.list",
+                                            {{"team_id", teamId}}))["rounds"][0]["history_deleted"]
+                    .toBool());
+
+        // An engine that stops here finishes the work after it starts again.
+        fixture.restart();
+        QTRY_VERIFY_WITH_TIMEOUT(!fixture.journal->hasPendingHistoryCut(), 8000);
+        QCOMPARE(fixture.count(developer, "turn.completed"), 0);
+        QCOMPARE(fixture.count(developer, "user.message"), 0);
+        QVERIFY(fixture.count(leader, "turn.completed") >= leaderTurns);
+        QCOMPARE(fixture.journal->earliestCursor(
+                     leader, storedSession(*fixture.journal, leader)->generation),
+                 leaderEarliest);
+        const StoredSession after = *storedSession(*fixture.journal, developer);
+        QCOMPARE(after.generation, before.generation);
+        QCOMPARE(after.title, before.title);
+        QCOMPARE(fixture.number(developer), number);
+        QCOMPARE(after.providerThreads, QStringLiteral("{}"));
+
+        const QJsonObject list = command(agent_test::request("session.list", {}));
+        for (const auto& value : list["sessions"].toArray()) {
+            const QJsonObject session = value.toObject();
+            const QString id = session["session_id"].toString();
+            QCOMPARE(session.contains("history_floor"), id != leader);
+            if (id == developer)
+                QCOMPARE(session["history_floor"]["cursor"].toInteger(), floor);
+        }
     }
 };
 

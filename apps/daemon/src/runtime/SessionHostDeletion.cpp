@@ -111,8 +111,36 @@ void SessionHost::purgeDeletedHistory() {
                  qUtf8Printable(journal_->errorString()));
         return;
     case LocalJournal::HistoryPurge::Idle:
+        if (journal_->hasPendingHistoryCut()) {
+            purgeCutHistory();
+            return;
+        }
         if (std::exchange(retentionAfterPurge_, false) && !journal_->pruneRetention())
             qWarning("Journal retention pass failed: %s", qUtf8Printable(journal_->errorString()));
+        return;
+    }
+}
+
+void SessionHost::purgeCutHistory() {
+    std::optional<HistoryCut> drained;
+    switch (journal_->purgeHistoryCut(&drained)) {
+    case LocalJournal::HistoryPurge::Progress:
+        retentionAfterPurge_ = true;
+        if (drained) {
+            dropCutFiles(*drained);
+            journal_->finishHistoryCut(*drained);
+        }
+        scheduleHistoryPurge(purgePauseMs);
+        return;
+    case LocalJournal::HistoryPurge::Deferred:
+        scheduleHistoryPurge(250);
+        return;
+    case LocalJournal::HistoryPurge::Failed:
+        // The row stays; the periodic deletion work retries.
+        qWarning("Cut session history cleanup deferred: %s",
+                 qUtf8Printable(journal_->errorString()));
+        return;
+    case LocalJournal::HistoryPurge::Idle:
         return;
     }
 }
@@ -154,7 +182,7 @@ void SessionHost::backfillActivity() {
 }
 
 void SessionHost::processDeletionWork() {
-    if (journal_->hasPendingHistoryPurge())
+    if (journal_->hasPendingHistoryPurge() || journal_->hasPendingHistoryCut())
         scheduleHistoryPurge(0);
     if (journal_->hasPendingActivityBackfill())
         scheduleActivityBackfill(0);
@@ -171,8 +199,7 @@ void SessionHost::processDeletionWork() {
             const auto target = value.toObject();
             const auto provider = target.value("provider").toString();
             const auto thread = target.value("thread_id").toString();
-            const auto key = provider + ':' + thread;
-            if (providerCleanupInFlight_.contains(key))
+            if (providerCleanupInFlight_.contains(provider + ':' + thread))
                 continue;
             // A retained conversation wins over a queued cleanup, including after restart.
             if (!retained)
@@ -186,33 +213,59 @@ void SessionHost::processDeletionWork() {
                 journal_->completeProviderCleanup(id, generation, provider, thread);
                 continue;
             }
-            // Only Codex and Claude delete provider threads.
-            ProviderAdapter* const adapter =
-                provider == "codex" || provider == "claude" ? availableProvider(provider) : nullptr;
-            if (adapter == nullptr)
-                continue; // Keep unsupported/unavailable cleanup durable.
-            providerCleanupInFlight_.insert(key);
-            const QPointer<SessionHost> guard(this);
-            auto completed = [guard, id, generation, provider, thread, key](const QJsonObject&,
-                                                                            const QString& error) {
-                if (!guard)
-                    return;
-                guard->providerCleanupInFlight_.remove(key);
-                // Codex says "no rollout found for thread id" for a thread it no longer has.
-                const bool missing = error.contains(thread) &&
-                                     (error.contains("not found", Qt::CaseInsensitive) ||
-                                      error.contains("no rollout found", Qt::CaseInsensitive));
-                if (error.isEmpty() || missing) {
-                    guard->journal_->completeProviderCleanup(id, generation, provider, thread);
-                    guard->scheduleDeletionWork();
-                } else {
-                    qWarning("Provider thread cleanup deferred (%s): %s", qUtf8Printable(provider),
-                             qUtf8Printable(error));
-                }
-            };
-            const QJsonObject args{{"threadId", thread}};
-            adapter->call("thread/delete", args, std::move(completed));
+            cleanUpThread(provider, thread, [this, id, generation, provider, thread] {
+                journal_->completeProviderCleanup(id, generation, provider, thread);
+            });
         }
     }
+    // The threads of conversations a team refresh cut off from their history.
+    for (const HistoryCutThread& target : journal_->historyCutThreads(64)) {
+        if (providerCleanupInFlight_.size() >= 4)
+            return;
+        if (providerCleanupInFlight_.contains(target.provider + ':' + target.threadId))
+            continue;
+        if (!retained)
+            retained = readThreadOwnership();
+        if (!retained)
+            return;
+        if (referenced(*retained, {}, target.provider, target.threadId)) {
+            journal_->completeHistoryCutThread(target.provider, target.threadId);
+            continue;
+        }
+        cleanUpThread(target.provider, target.threadId, [this, target] {
+            journal_->completeHistoryCutThread(target.provider, target.threadId);
+        });
+    }
+}
+
+void SessionHost::cleanUpThread(const QString& provider, const QString& threadId,
+                                std::function<void()> done) {
+    // Only Codex and Claude delete provider threads.
+    ProviderAdapter* const adapter =
+        provider == "codex" || provider == "claude" ? availableProvider(provider) : nullptr;
+    if (adapter == nullptr)
+        return; // Keep unsupported/unavailable cleanup durable.
+    const QString key = provider + ':' + threadId;
+    providerCleanupInFlight_.insert(key);
+    const QPointer<SessionHost> guard(this);
+    auto completed = [guard, provider, threadId, key,
+                      done = std::move(done)](const QJsonObject&, const QString& error) {
+        if (!guard)
+            return;
+        guard->providerCleanupInFlight_.remove(key);
+        // Codex says "no rollout found for thread id" for a thread it no longer has.
+        const bool missing =
+            error.contains(threadId) && (error.contains("not found", Qt::CaseInsensitive) ||
+                                         error.contains("no rollout found", Qt::CaseInsensitive));
+        if (error.isEmpty() || missing) {
+            done();
+            guard->scheduleDeletionWork();
+        } else {
+            qWarning("Provider thread cleanup deferred (%s): %s", qUtf8Printable(provider),
+                     qUtf8Printable(error));
+        }
+    };
+    const QJsonObject args{{"threadId", threadId}};
+    adapter->call("thread/delete", args, std::move(completed));
 }
 } // namespace faifocode::daemon

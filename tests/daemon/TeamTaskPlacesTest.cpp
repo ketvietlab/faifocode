@@ -627,7 +627,7 @@ class TeamTaskPlacesTest final : public QObject {
         if (const QString worktree = get(id).worktree; !worktree.isEmpty())
             QVERIFY(QDir(worktree).removeRecursively());
         QTRY_VERIFY(!teams_->removalsOpen());
-        const auto refreshed = teams_->refresh(team_, team().revision, "user", {});
+        const auto refreshed = teams_->refresh(team_, team().revision, "user", false, {});
         QVERIFY2(refreshed.result.ok(),
                  refreshed.result.ok() ? "" : qPrintable(refreshed.result.error->message));
         QVERIFY(!team().task(id));

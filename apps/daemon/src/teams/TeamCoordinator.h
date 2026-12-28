@@ -972,7 +972,7 @@ class TeamCoordinator : public QObject {
     using RefreshWrites = std::function<bool(const Team& next, qint64 round, int tasks,
                                              const QStringList& members, QString* error)>;
     Refreshed refresh(qint64 teamId, qint64 expectedRevision, const QString& actor,
-                      const RefreshWrites& writes);
+                      bool deleteHistory, const RefreshWrites& writes);
     [[nodiscard]] QJsonObject roundsJson(qint64 teamId, qint64 before, int limit) const;
     // Nothing when the team has no such round.
     [[nodiscard]] std::optional<QJsonObject>

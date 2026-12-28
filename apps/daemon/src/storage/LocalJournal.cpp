@@ -1,4 +1,5 @@
 #include "storage/LocalJournal.h"
+#include "storage/HistoryFloor.h"
 #include "storage/JournalFormat.h"
 #include "storage/TranscriptItemSnapshot.h"
 
@@ -79,8 +80,8 @@ LocalJournal::LocalJournal(const QString& path)
     // Operations reset their own errors. Keep failed startup unusable even if a later
     // operation clears that diagnostic; recovery requires a freshly initialized journal.
     if (!acceptsFormat() || !initialize() || !initializeActivityGroups() || !initializeAgents() ||
-        !initializeTeams() || !initializeTeamRounds() || !initializeSchedules() ||
-        !initializeManagedTasks() || !markFormat())
+        !initializeTeams() || !initializeTeamRounds() || !initializeHistoryCuts() ||
+        !initializeSchedules() || !initializeManagedTasks() || !markFormat())
         database_.close();
 }
 
@@ -924,7 +925,8 @@ bool LocalJournal::deleteSession(const QString& sessionId, const qint64 generati
           QStringLiteral("activity_backfill"), QStringLiteral("activity_files_backfill"),
           QStringLiteral("replay_projection_state"), QStringLiteral("client_cursors"),
           QStringLiteral("staged_attachments"), QStringLiteral("session_contexts"),
-          QStringLiteral("work_reports")}) {
+          QStringLiteral("work_reports"), QStringLiteral("session_history_cut"),
+          QStringLiteral("session_history_floor")}) {
         QSqlQuery query(database_);
         query.prepare(
             QStringLiteral("DELETE FROM %1 WHERE session_id = ? AND generation = ?").arg(table));
@@ -1347,10 +1349,10 @@ QJsonArray LocalJournal::eventsAfter(const QString& sessionId, const qint64 gene
                                      const qint64 cursor, const int limit) const {
     QJsonArray result;
     QSqlQuery query(database_);
-    query.prepare(
-        QStringLiteral("SELECT cursor, turn_sequence, event_type, payload, sent_at FROM events "
-                       "WHERE session_id = ? AND generation = ? AND cursor > ? "
-                       "ORDER BY cursor LIMIT ?"));
+    query.prepare(QStringLiteral(
+        "SELECT cursor, turn_sequence, event_type, payload, sent_at FROM events "
+        "WHERE session_id = ? AND generation = ? AND cursor > ? " FAIFOCODE_ABOVE_HISTORY_FLOOR(
+            "events") "ORDER BY cursor LIMIT ?"));
     query.addBindValue(sessionId);
     query.addBindValue(generation);
     query.addBindValue(cursor);
@@ -1381,7 +1383,8 @@ EventReplayPage LocalJournal::compactedEventsAfter(const QString& sessionId,
     QSqlQuery query(database_);
     query.prepare(QStringLiteral("SELECT cursor, turn_sequence, event_type, payload, sent_at FROM "
                                  "replay_events WHERE session_id = ? "
-                                 "AND generation = ? AND cursor > ? ORDER BY cursor LIMIT ?"));
+                                 "AND generation = ? AND cursor > ? " FAIFOCODE_ABOVE_HISTORY_FLOOR(
+                                     "replay_events") "ORDER BY cursor LIMIT ?"));
     query.addBindValue(sessionId);
     query.addBindValue(generation);
     query.addBindValue(cursor);
@@ -1439,7 +1442,7 @@ TranscriptPage LocalJournal::transcriptPage(const QString& sessionId, const qint
     QSqlQuery turns(database_);
     QString statement = QStringLiteral(
         "SELECT DISTINCT turn_sequence FROM replay_events WHERE session_id = ? AND generation = ? "
-        "AND turn_sequence > 0 ");
+        "AND turn_sequence > 0 " FAIFOCODE_ABOVE_HISTORY_FLOOR("replay_events"));
     if (beforeTurnSequence > 0) {
         statement += QStringLiteral("AND turn_sequence < ? ");
     }
@@ -1474,7 +1477,8 @@ TranscriptPage LocalJournal::transcriptPage(const QString& sessionId, const qint
     QSqlQuery more(database_);
     more.prepare(
         QStringLiteral("SELECT 1 FROM replay_events WHERE session_id = ? AND generation = ? "
-                       "AND turn_sequence > 0 AND turn_sequence < ? LIMIT 1"));
+                       "AND turn_sequence > 0 AND turn_sequence < ? " FAIFOCODE_ABOVE_HISTORY_FLOOR(
+                           "replay_events") "LIMIT 1"));
     more.addBindValue(sessionId);
     more.addBindValue(generation);
     more.addBindValue(page.earliestTurnSequence);
@@ -1493,8 +1497,8 @@ TranscriptPage LocalJournal::transcriptPage(const QString& sessionId, const qint
     events.prepare(
         QStringLiteral(
             "SELECT cursor, turn_sequence, event_type, payload, sent_at FROM replay_events "
-            "WHERE session_id = ? AND generation = ? AND turn_sequence IN (%1) %2"
-            "ORDER BY cursor DESC")
+            "WHERE session_id = ? AND generation = ? AND turn_sequence IN (%1) "
+            "%2" FAIFOCODE_ABOVE_HISTORY_FLOOR("replay_events") "ORDER BY cursor DESC")
             .arg(placeholders.join(QLatin1Char(',')),
                  beforeCursor > 0 ? QStringLiteral("AND cursor < ? ") : QString()));
     events.addBindValue(sessionId);
@@ -1550,7 +1554,8 @@ qint64 LocalJournal::earliestCompactedCursor(const QString& sessionId,
         return -1;
     }
     // A session with no projected events yet has no projection row; nothing is compacted away.
-    return query.next() ? query.value(0).toLongLong() : earliestCursor(sessionId, generation);
+    return query.next() ? qMax(query.value(0).toLongLong(), historyFloor(sessionId, generation) + 1)
+                        : earliestCursor(sessionId, generation);
 }
 
 qint64 LocalJournal::earliestCursor(const QString& sessionId, const qint64 generation) const {
@@ -1565,7 +1570,10 @@ qint64 LocalJournal::earliestCursor(const QString& sessionId, const qint64 gener
         setError(query.lastError().text());
         return -1;
     }
-    return query.value(0).isNull() ? query.value(1).toLongLong() + 1 : query.value(0).toLongLong();
+    const qint64 earliest =
+        query.value(0).isNull() ? query.value(1).toLongLong() + 1 : query.value(0).toLongLong();
+    query.finish();
+    return qMax(earliest, historyFloor(sessionId, generation) + 1);
 }
 
 QJsonObject LocalJournal::commandResult(const QString& messageId) const {

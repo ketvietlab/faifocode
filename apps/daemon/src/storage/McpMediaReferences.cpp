@@ -232,6 +232,36 @@ void McpMediaStore::releaseSession(const QString& sessionId) {
     }
 }
 
+void McpMediaStore::retainReferences(const QString& sessionId, const QSet<QString>& kept) {
+    const QFileInfo root(directory_);
+    if (!root.isDir() || root.isSymLink())
+        return;
+    const QString refs = refsPath(sessionId);
+    const auto catalog = readReferenceCatalog(QFileInfo(refs).absolutePath());
+    const auto name = QFileInfo(refs).fileName();
+    if (!catalog || !catalog->contains(name))
+        return;
+    QSet<QString> remaining;
+    for (const QString& reference : kept)
+        remaining.insert(reference.mid(reference.indexOf(u':') + 1));
+    const QSet<QString> owned = catalog->value(name);
+    const QSet<QString> released = QSet<QString>(owned).subtract(remaining);
+    if (released.isEmpty())
+        return;
+    if (!writeReferenceFile(refs, QSet<QString>(owned).intersect(remaining)))
+        return;
+    QSet<QString> retained = remaining;
+    for (auto entry = catalog->cbegin(); entry != catalog->cend(); ++entry)
+        if (entry.key() != name)
+            retained.unite(entry.value());
+    for (const QString& hash : released) {
+        if (retained.contains(hash))
+            continue;
+        QFile::remove(QDir(directory_).filePath(hash + QStringLiteral(".png")));
+        QFile::remove(QDir(directory_).filePath(hash + QStringLiteral(".jpg")));
+    }
+}
+
 void McpMediaStore::retainSessions(const QSet<QString>& sessionIds) {
     // Checked before any reference or media file changes: the sweep below deletes whatever
     // the root holds, so it must not follow a link to another directory.

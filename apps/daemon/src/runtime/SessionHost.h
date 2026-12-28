@@ -463,6 +463,11 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     // Drives bounded passes over deleted sessions' remaining history (ADR 0093).
     void scheduleHistoryPurge(int delayMs);
     void purgeDeletedHistory();
+    void purgeCutHistory();
+    void dropCutFiles(const HistoryCut& cut);
+    // Deletes one provider thread nothing uses any more; `done` removes its work.
+    void cleanUpThread(const QString& provider, const QString& threadId,
+                       std::function<void()> done);
     bool historyPurgeScheduled_{false};
     // Retention runs once after a drain, not after every deletion.
     bool retentionAfterPurge_{false};
@@ -803,7 +808,7 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     // ADR 2026-12-28 (SessionHostTeamRefresh.cpp).
     [[nodiscard]] QJsonObject refreshTeam(const QString& messageId, const QJsonObject& payload);
     [[nodiscard]] QJsonObject teamRoundsCommand(const QString& type, const QJsonObject& payload);
-    void closeMemberContext(const QString& sessionId);
+    void closeMemberContext(const QString& sessionId, bool historyDeleted);
     // ADR 0126, in SessionHostSchedules.cpp. Parses with the shared schedule contract,
     // then reads and writes LocalJournal. schedule.runNow calls the runner.
     [[nodiscard]] QJsonObject scheduleCommand(const QString& type, const QJsonObject& request);

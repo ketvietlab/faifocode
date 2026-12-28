@@ -4,6 +4,10 @@
 #include "runtime/SessionHost.h"
 #include "storage/LocalJournal.h"
 
+#include <QDateTime>
+#include <QDir>
+#include <QFileInfo>
+
 #include <QJsonArray>
 #include <QJsonDocument>
 
@@ -42,6 +46,21 @@ StoredSession withoutThread(StoredSession stored) {
     return stored;
 }
 
+// Takes every provider thread the conversation holds, so that it can be deleted: after this
+// nothing of the conversation refers to one.
+QList<HistoryCutThread> takeThreads(StoredSession& stored) {
+    stored = withoutThread(stored);
+    const QJsonObject threads = QJsonDocument::fromJson(stored.providerThreads.toUtf8()).object();
+    QList<HistoryCutThread> taken;
+    for (const auto& value : provider_handoff::threadReferences(stored.adapter, {}, threads)) {
+        const QJsonObject target = value.toObject();
+        taken.append({.provider = target.value(QStringLiteral("provider")).toString(),
+                      .threadId = target.value(QStringLiteral("thread_id")).toString()});
+    }
+    stored.providerThreads = QStringLiteral("{}");
+    return taken;
+}
+
 } // namespace
 
 bool SessionHost::planMergeRunning(const qint64 teamId) const {
@@ -53,12 +72,27 @@ QJsonObject SessionHost::refreshTeam(const QString& messageId, const QJsonObject
     const qint64 expected = payload.value(QStringLiteral("expected_revision")).toInteger(-1);
     if (expected < 0)
         return invalid(QStringLiteral("team.refresh needs the team's expected_revision."));
+    const bool deleteHistory = payload.value(QStringLiteral("delete_history")).toBool();
+    if (const QJsonValue value = payload.value(QStringLiteral("delete_history"));
+        !value.isUndefined() && !value.isBool())
+        return invalid(QStringLiteral("delete_history is true or false."));
+    const QString cutAt = QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs);
     QJsonObject answer;
     const auto writes = [&](const teams::Team& next, const qint64 round, const int tasks,
                             const QStringList& members, QString* error) {
         for (const QString& member : members) {
             const auto it = sessions_.constFind(member);
-            if (it != sessions_.cend() && !journal_->upsertSession(withoutThread(it->stored))) {
+            if (it == sessions_.cend())
+                continue;
+            StoredSession stored = withoutThread(it->stored);
+            if (deleteHistory && !journal_->writeHistoryCut({.sessionId = member,
+                                                             .generation = stored.generation,
+                                                             .teamId = teamId,
+                                                             .cursor = stored.lastCursor,
+                                                             .cutAt = cutAt},
+                                                            takeThreads(stored), error))
+                return false;
+            if (!journal_->upsertSession(stored)) {
                 *error = journal_->errorString();
                 return false;
             }
@@ -75,7 +109,8 @@ QJsonObject SessionHost::refreshTeam(const QString& messageId, const QJsonObject
         }
         return true;
     };
-    const auto refreshed = teams_->refresh(teamId, expected, QStringLiteral("user"), writes);
+    const auto refreshed =
+        teams_->refresh(teamId, expected, QStringLiteral("user"), deleteHistory, writes);
     if (!refreshed.result.ok()) {
         QJsonObject failure =
             refused(refreshed.result.error->code, refreshed.result.error->message);
@@ -86,12 +121,16 @@ QJsonObject SessionHost::refreshTeam(const QString& messageId, const QJsonObject
         return failure;
     }
     for (const QString& member : refreshed.members)
-        closeMemberContext(member);
+        closeMemberContext(member, deleteHistory);
+    if (deleteHistory) {
+        scheduleHistoryPurge(0);
+        scheduleDeletionWork();
+    }
     return answer;
 }
 
 // The next turn of this member starts a new native thread with nothing from before.
-void SessionHost::closeMemberContext(const QString& sessionId) {
+void SessionHost::closeMemberContext(const QString& sessionId, const bool historyDeleted) {
     const auto it = sessions_.find(sessionId);
     if (it == sessions_.end())
         return;
@@ -99,6 +138,8 @@ void SessionHost::closeMemberContext(const QString& sessionId) {
     if (!session.stored.threadId.isEmpty())
         sessionsByThread_.remove(session.stored.threadId);
     session.stored = withoutThread(session.stored);
+    if (historyDeleted)
+        session.stored.providerThreads = QStringLiteral("{}");
     session.attachedToProvider = false;
     session.handoffFrom.clear();
     session.contextResetNote.clear();
@@ -148,6 +189,21 @@ QJsonObject SessionHost::teamRoundsCommand(const QString& type, const QJsonObjec
     }
     answer.insert(QStringLiteral("ok"), true);
     return answer;
+}
+
+// What a cut leaves outside the journal: stored media no remaining message names, and the
+// handoff transcripts written before it.
+void SessionHost::dropCutFiles(const HistoryCut& cut) {
+    mediaStore_.retainReferences(cut.sessionId, journal_->mediaReferences(cut.sessionId));
+    const QString directory = handoffDirectory(cut.sessionId);
+    // QDir("") is the current folder: nothing may be removed through an empty path.
+    if (directory.isEmpty() || !QDir::isAbsolutePath(directory))
+        return;
+    const QDateTime cutAt = QDateTime::fromString(cut.cutAt, Qt::ISODateWithMs);
+    for (const QFileInfo& file :
+         QDir(directory).entryInfoList(QDir::Files | QDir::Hidden | QDir::NoDotAndDotDot))
+        if (file.lastModified() <= cutAt)
+            QFile::remove(file.absoluteFilePath());
 }
 
 } // namespace faifocode::daemon

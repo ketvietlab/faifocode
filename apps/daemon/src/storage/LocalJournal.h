@@ -9,6 +9,7 @@
 #include "storage/ScheduleRecord.h"
 #include "storage/SessionPreparation.h"
 
+#include "storage/HistoryCut.h"
 #include "storage/TeamRounds.h"
 
 #include <QDateTime>
@@ -255,6 +256,22 @@ class LocalJournal final {
     ActivityBackfill backfillActivityGroups();
     [[nodiscard]] bool hasPendingActivityBackfill() const;
     enum class HistoryPurge { Idle, Progress, Deferred, Failed };
+    // ADR 2026-12-28: cutting the history of a conversation that lives on. writeHistoryCut runs
+    // in the refresh's transaction; one pass of purgeHistoryCut deletes a bounded slice and
+    // hands back a cut whose rows are gone, for finishHistoryCut after what lies outside the
+    // journal is gone too.
+    bool writeHistoryCut(const HistoryCut& cut, const QList<HistoryCutThread>& threads,
+                         QString* error);
+    [[nodiscard]] qint64 historyFloor(const QString& sessionId, qint64 generation) const;
+    // Every live conversation's floor, by session id, for the catalog.
+    [[nodiscard]] QHash<QString, qint64> historyFloors() const;
+    HistoryPurge purgeHistoryCut(std::optional<HistoryCut>* drained);
+    bool finishHistoryCut(const HistoryCut& cut);
+    [[nodiscard]] bool hasPendingHistoryCut() const;
+    [[nodiscard]] QSet<QString> mediaReferences(const QString& sessionId) const;
+    [[nodiscard]] QList<HistoryCutThread> historyCutThreads(int limit) const;
+    void completeHistoryCutThread(const QString& provider, const QString& threadId);
+    [[nodiscard]] QList<HistoryCutStatus> historyCutStatus(qint64 teamId) const;
     HistoryPurge purgeDeletedSessionHistory();
     [[nodiscard]] bool hasPendingHistoryPurge() const;
     [[nodiscard]] QJsonArray deletionWork(int limit = 64, bool pendingCloudOnly = false,
@@ -716,6 +733,7 @@ class LocalJournal final {
     bool initializeAgents();
     bool initializeTeams();
     bool initializeTeamRounds();
+    bool initializeHistoryCuts();
     bool writeTeamMembers(qint64 teamId, const QStringList& sessions, QString* error);
     bool initializeRemoteAudit();
     // The audit's eventual 90-day, 10,000-row cap. Run from pruneRetention and every 256 audit

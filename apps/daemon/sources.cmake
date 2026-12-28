@@ -510,6 +510,7 @@ set(FAIFOCODE_DAEMON_CORE_SOURCES
     src/storage/SessionPreparation.h
     src/storage/LocalJournalAcknowledgements.cpp
     src/storage/LocalJournalGarbageCollection.cpp
+    src/storage/LocalJournalHistoryCut.cpp
     src/storage/LocalJournalHistoryPurge.cpp
     src/storage/LocalJournalMetadataRetention.cpp
     src/storage/LocalJournalTaskSnapshots.cpp
