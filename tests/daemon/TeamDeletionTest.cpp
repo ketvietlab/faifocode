@@ -463,9 +463,12 @@ class TeamDeletionTest final : public QObject {
         item.itemId = "T-9";
         item.document = {{"id", "T-9"}, {"state", "done"}, {"worktree", shared}};
         QString error;
-        QVERIFY2(
-            fixture.journal->writeTeamRound({.teamId = item.teamId, .round = 1}, {item}, &error),
-            qPrintable(error));
+        const faifocode::daemon::TeamRoundRecord round{.teamId = item.teamId,
+                                                       .round = 1,
+                                                       .startedAt = "2026-01-01T00:00:00Z",
+                                                       .closedAt = "2026-01-02T00:00:00Z",
+                                                       .actor = "user"};
+        QVERIFY2(fixture.journal->writeTeamRound(round, {item}, &error), qPrintable(error));
 
         QVERIFY(worktreesOf(fixture, team)
                     .value(shared)
