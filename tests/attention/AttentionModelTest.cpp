@@ -3,6 +3,7 @@
 // one entry a conversation, its most urgent fact first, and nothing guessed about ownership.
 #include "AttentionFixtures.h"
 #include "attention/AttentionMemory.h"
+#include "attention/AttentionQuestions.h"
 
 #include <QSettings>
 #include <QTemporaryDir>
@@ -48,6 +49,15 @@ class AttentionModelTest final : public QObject {
         QSettings::setDefaultFormat(QSettings::IniFormat);
         QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, directory_->path());
         QSettings().setValue("attention/since", 500);
+    }
+
+    // A source's code is said as a sentence; its own words stay as they are.
+    void aReasonIsWrittenAsASentence() {
+        QCOMPARE(reasonSentence("pr_closed"), QString("The pull request was closed"));
+        QCOMPARE(reasonSentence("disk_full"),
+                 QString("It ended for a reason this version cannot name"));
+        QCOMPARE(reasonSentence("The model is not available"),
+                 QString("The model is not available"));
     }
 
     void eachStateHasItsGroup() {
