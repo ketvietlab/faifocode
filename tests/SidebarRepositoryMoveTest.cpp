@@ -14,6 +14,7 @@
 #include <QDragEnterEvent>
 #include <QDropEvent>
 #include <QFileInfo>
+#include <QLayout>
 #include <QMenu>
 #include <QMimeData>
 #include <QScrollArea>
@@ -29,6 +30,13 @@ using faifocode::SidebarRepository;
 using faifocode::SidebarRepositoryList;
 
 namespace {
+
+// Qt 6.12 deprecates the QPoint constructors of the drag events; 6.11 has no other.
+#if QT_VERSION >= QT_VERSION_CHECK(6, 12, 0)
+using DragPoint = QPointF;
+#else
+using DragPoint = QPoint;
+#endif
 
 const auto kOrder = QStringLiteral("sidebar/repositoryOrder");
 const auto kPinned = QStringLiteral("sidebar/pinnedRepositories");
@@ -88,9 +96,11 @@ std::unique_ptr<QMimeData> dragOf(const QString& path) {
 // Drags `path` over `target` at `position`; whether the drop would be taken there.
 bool dragOver(QWidget* target, const QString& path, const QPoint& position) {
     const auto data = dragOf(path);
-    QDragEnterEvent enter(position, Qt::MoveAction, data.get(), Qt::LeftButton, Qt::NoModifier);
+    QDragEnterEvent enter(DragPoint(position), Qt::MoveAction, data.get(), Qt::LeftButton,
+                          Qt::NoModifier);
     QCoreApplication::sendEvent(target, &enter);
-    QDragMoveEvent move(position, Qt::MoveAction, data.get(), Qt::LeftButton, Qt::NoModifier);
+    QDragMoveEvent move(DragPoint(position), Qt::MoveAction, data.get(), Qt::LeftButton,
+                        Qt::NoModifier);
     QCoreApplication::sendEvent(target, &move);
     return move.isAccepted();
 }
