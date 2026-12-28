@@ -65,23 +65,19 @@
             },
             {
               "id": "specify",
-              "state": "not_checked",
-              "path": "specs/003-order-refunds/spec.md"
+              "state": "not_checked"
             },
             {
               "id": "plan",
-              "state": "not_checked",
-              "path": "specs/003-order-refunds/plan.md"
+              "state": "not_checked"
             },
             {
               "id": "checklist",
-              "state": "not_checked",
-              "path": "specs/003-order-refunds/checklists/requirements.md"
+              "state": "not_checked"
             },
             {
               "id": "tasks",
-              "state": "not_checked",
-              "path": "specs/003-order-refunds/tasks.md"
+              "state": "not_checked"
             },
             {
               "id": "analyze",
@@ -877,23 +873,19 @@
             },
             {
               "id": "specify",
-              "state": "not_checked",
-              "path": "specs/003-order-refunds/spec.md"
+              "state": "not_checked"
             },
             {
               "id": "plan",
-              "state": "not_checked",
-              "path": "specs/003-order-refunds/plan.md"
+              "state": "not_checked"
             },
             {
               "id": "checklist",
-              "state": "not_checked",
-              "path": "specs/003-order-refunds/checklists/requirements.md"
+              "state": "not_checked"
             },
             {
               "id": "tasks",
-              "state": "not_checked",
-              "path": "specs/003-order-refunds/tasks.md"
+              "state": "not_checked"
             },
             {
               "id": "analyze",

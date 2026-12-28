@@ -61,6 +61,7 @@ board rows for filtering.
 linked deliverables and a completed handoff when required.
 
 Document rows have `id`, `state`, and optional repository-relative `path`.
+Feature-specific paths are absent until the leader declares the feature.
 `document_issues` groups identical English diagnostic sentences across
 documents. Each group has `message` and `places`. A place has `id` (a
 source item ID or the empty string), `line` (one-based or zero at file

@@ -314,8 +314,9 @@ std::optional<QJsonObject> payloadRefusal(const QString& type, const QJsonObject
         (!payload.value(QStringLiteral("expected_revision")).isDouble() ||
          payload.value(QStringLiteral("expected_revision")).toInteger() < 1))
         return invalid(QStringLiteral("A change names the team revision it was drawn from."));
-    if (!pageLimit(payload, QStringLiteral("limit")) ||
-        !pageLimit(payload, QStringLiteral("history_limit")))
+    if (!teams::planning_view::isRead(type) &&
+        (!pageLimit(payload, QStringLiteral("limit")) ||
+         !pageLimit(payload, QStringLiteral("history_limit"))))
         return invalid(QStringLiteral("A page holds 1 to 50 entries."));
     if (type == QStringLiteral("team.member.add") && payload.contains(QStringLiteral("role"))) {
         const QJsonValue role = payload.value(QStringLiteral("role"));
