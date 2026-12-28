@@ -147,7 +147,7 @@ class PushSignalsTest final : public QObject {
     }
 
     void signalingIgnoresTheAnswer() {
-        RemotePeers peers([](const QString&, qint64, qint64) { return EventPage{}; });
+        RemotePeers peers([](const QString&, qint64, qint64, qsizetype) { return EventPage{}; });
         Signaling signaling(
             &peers, [](const QString&, int, auto callback) { callback({}); },
             [](const QByteArray&) { return QByteArray(); });

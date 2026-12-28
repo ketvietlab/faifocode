@@ -1,0 +1,419 @@
+// How one link is shared between its subscriptions: new events first, catching up in turns, a
+// bounded tick, order per conversation, transfers on bulk beside live events, and the pacing of
+// a link over the message socket (with a clock the test moves).
+#include "PeerDeliveryFixture.h"
+#include "transport/RelayPeerLink.h"
+#include "transport/Signaling.h"
+#include <QtTest>
+
+using namespace faifocode::daemon::transport;
+using namespace faifocode::daemon::transport::test;
+
+namespace {
+constexpr qsizetype rate = SendPacing::bytesPerSecond;
+constexpr qsizetype burst = SendPacing::burstBytes;
+
+// A device on the message socket, admitted directly.
+struct Socket {
+    struct Sent {
+        qint64 at;
+        qsizetype bytes;
+        QJsonObject frame;
+    };
+    Journal journal;
+    RemotePeers peers{journal.reader()};
+    QList<Sent> sent;
+    Received received;
+    bool refusing{false};
+    qint64 time{1'000'000'000};
+    RelayPeerLink* link{nullptr};
+    Socket() {
+        peers.setClock([this] { return time; });
+        open();
+    }
+    void open() {
+        link = new RelayPeerLink("device", [this](const QJsonObject& message) {
+            if (refusing)
+                return false;
+            const auto frame = message.value("frame").toObject();
+            sent.append(
+                {time, QJsonDocument(message).toJson(QJsonDocument::Compact).size(), frame});
+            received.take(frame);
+            return true;
+        });
+        peers.acceptRelay("device", 1, link, 1);
+    }
+    void follow(const QStringList& names) {
+        for (const auto& name : names)
+            link->deliver(subscribe(name));
+    }
+    void run(int ticks) {
+        for (int i = 0; i < ticks; ++i) {
+            time += 50;
+            peers.tick();
+        }
+    }
+    qsizetype bytes() const {
+        qsizetype total = 0;
+        for (const auto& message : sent)
+            total += message.bytes;
+        return total;
+    }
+};
+} // namespace
+
+class PeerDeliveryTest final : public QObject {
+    Q_OBJECT
+  private slots:
+    void newEventsOfSixteenConversationsGoWithinTwoTicks() {
+        Journal journal;
+        RemotePeers peers(journal.reader());
+        auto* link = accept(peers);
+        QVERIFY(link);
+        const auto names = sessions(16);
+        for (const auto& name : names) {
+            journal.add(name, 3);
+            link->frame(subscribe(name));
+        }
+        peers.tick();
+        for (const auto& name : names) {
+            QVERIFY(link->received.complete(name, 3));
+            journal.add(name, 1, 4 * 1024);
+            peers.eventsChanged(name);
+        }
+        peers.tick();
+        peers.tick();
+        for (const auto& name : names)
+            QVERIFY(link->received.complete(name, 4));
+    }
+
+    void aConversationWithNothingNewIsNotRead() {
+        Journal journal;
+        RemotePeers peers(journal.reader());
+        auto* link = accept(peers);
+        QVERIFY(link);
+        for (const auto& name : sessions(16)) {
+            journal.add(name, 1);
+            link->frame(subscribe(name));
+        }
+        peers.tick();
+        journal.reads.clear();
+        for (int i = 0; i < 20; ++i)
+            peers.tick();
+        QCOMPARE(journal.totalReads(), 0);
+        journal.add("s7", 1);
+        peers.eventsChanged("s7");
+        peers.tick();
+        QCOMPARE(journal.totalReads(), 1);
+        QCOMPARE(journal.reads.value("s7"), 1);
+    }
+
+    void catchingUpTakesTurnsAndNewEventsStayAhead() {
+        Journal journal;
+        RemotePeers peers(journal.reader());
+        auto* link = accept(peers);
+        QVERIFY(link);
+        const auto live = sessions(8, "live");
+        const auto behind = sessions(8, "behind");
+        for (const auto& name : live) {
+            journal.add(name, 1);
+            link->frame(subscribe(name));
+        }
+        peers.tick();
+        for (const auto& name : behind) {
+            journal.add(name, 1500, 2 * 1024);
+            link->frame(subscribe(name));
+        }
+        for (int round = 0; round < 10; ++round) {
+            for (const auto& name : live) {
+                journal.add(name, 1);
+                peers.eventsChanged(name);
+            }
+            const auto before = link->bytes;
+            journal.reads.clear();
+            peers.tick();
+            // One tick reads and sends a bounded amount.
+            QVERIFY(link->bytes - before <= 256 * 1024 + FrameCodec::messageLimit);
+            QVERIFY(journal.totalReads() <= 33);
+            peers.tick();
+            for (const auto& name : live)
+                QVERIFY(link->received.complete(name, round + 2));
+            int least = INT_MAX, most = 0;
+            for (const auto& name : behind) {
+                least = std::min(least, link->received.pages.value(name));
+                most = std::max(most, link->received.pages.value(name));
+            }
+            QVERIFY(least > 0);
+            QVERIFY2(most - least <= 1, qPrintable(QString("%1..%2").arg(least).arg(most)));
+        }
+        for (int i = 0; i < 2000; ++i)
+            peers.tick();
+        for (const auto& name : behind)
+            QVERIFY(link->received.complete(name, 1500));
+    }
+
+    void aSlowLinkKeepsTheJournalOnDisk() {
+        Journal journal;
+        RemotePeers peers(journal.reader());
+        auto* link = accept(peers);
+        QVERIFY(link);
+        for (const auto& name : sessions(16)) {
+            journal.add(name, 500, 2 * 1024);
+            link->frame(subscribe(name));
+        }
+        link->blocked = true;
+        for (int i = 0; i < 50; ++i)
+            peers.tick();
+        QCOMPARE(journal.totalReads(), 1); // the one page the queue holds
+        QCOMPARE(peers.size(), 1);
+        link->blocked = false;
+        for (int i = 0; i < 1000; ++i)
+            peers.tick();
+        for (const auto& name : sessions(16))
+            QVERIFY(link->received.complete(name, 500));
+    }
+
+    void aResetOfOneConversationLeavesTheOthers() {
+        Journal journal;
+        RemotePeers peers(journal.reader());
+        auto* link = accept(peers);
+        QVERIFY(link);
+        for (const auto& name : sessions(4)) {
+            journal.add(name, 300, 1024);
+            link->frame(subscribe(name));
+        }
+        peers.tick();
+        journal.reset.insert("s1");
+        for (int i = 0; i < 100; ++i)
+            peers.tick();
+        int resets = 0;
+        for (const auto& packet : std::as_const(link->sent)) {
+            const auto frame = QJsonDocument::fromJson(packet.bytes).object();
+            if (frame.value("type") == "session.reset") {
+                ++resets;
+                QCOMPARE(frame.value("sessionId").toString(), QStringLiteral("s1"));
+            }
+        }
+        QCOMPARE(resets, 1);
+        for (const auto* name : {"s0", "s2", "s3"})
+            QVERIFY(link->received.complete(name, 300));
+    }
+
+    void newEventsPassAHistoryPageStillOnBulk() {
+        Journal journal;
+        RemotePeers peers(journal.reader());
+        auto* link = accept(peers);
+        QVERIFY(link);
+        journal.add("s", 1);
+        link->frame(subscribe("s"));
+        peers.tick();
+        link->bulkBlocked = true;
+        const QJsonObject history{{"type", "command.result"},
+                                  {"result", QString(3 * 1024 * 1024, QLatin1Char('h'))}};
+        QVERIFY(peers.send("one", history));
+        for (int i = 2; i <= 4; ++i) {
+            journal.add("s", 1);
+            peers.eventsChanged("s");
+            peers.tick();
+            QVERIFY(link->received.complete("s", i));
+        }
+        link->bulkBlocked = false;
+        peers.tick();
+        FrameCodec codec;
+        QString error;
+        QJsonObject page;
+        for (const auto& packet : std::as_const(link->sent))
+            if (packet.binary) {
+                page = codec.receive(packet, 1, &error);
+                QVERIFY2(error.isEmpty(), qPrintable(error));
+            }
+        QCOMPARE(page.value("result"), history.value("result"));
+        QCOMPARE(peers.size(), 1);
+    }
+
+    // An event above one message goes as a transfer, and nothing of its conversation passes it.
+    void anEventAboveOneMessageIsNotOvertaken() {
+        Journal journal;
+        RemotePeers peers(journal.reader());
+        auto* link = accept(peers);
+        QVERIFY(link);
+        journal.add("big", 1, 400 * 1024);
+        journal.add("big", 1);
+        journal.add("other", 1);
+        link->bulkBlocked = true;
+        link->frame(subscribe("big"));
+        link->frame(subscribe("other"));
+        for (int i = 0; i < 5; ++i)
+            peers.tick();
+        QVERIFY(link->received.complete("other", 1));
+        QVERIFY(link->received.cursors.value("big").isEmpty());
+        QCOMPARE(journal.reads.value("big"), 1);
+        link->bulkBlocked = false;
+        FrameCodec codec;
+        QString error;
+        Received all;
+        for (int i = 0; i < 5; ++i)
+            peers.tick();
+        for (const auto& packet : std::as_const(link->sent)) {
+            const auto frame = codec.receive(packet, 1, &error);
+            QVERIFY2(error.isEmpty(), qPrintable(error));
+            all.take(frame);
+        }
+        QVERIFY(all.complete("big", 2));
+    }
+
+    void sixteenSubscriptionsSentBeforeTheKeysAreKnownAllCount() {
+        Journal journal;
+        RemotePeers peers(journal.reader());
+        std::function<void(const QJsonObject&)> answer;
+        Signaling signaling(
+            &peers, [&](const QString&, int, auto callback) { answer = callback; },
+            [](const QByteArray&) { return QByteArray(64, 's'); });
+        signaling.configure("workspace", "machine", 1, true);
+        signaling.setForwardOnly(true);
+        Received received;
+        signaling.setRelaySender([&](const QJsonObject& message) {
+            received.take(message.value("frame").toObject());
+            return true;
+        });
+        const auto frame = [&](const QJsonObject& value) {
+            signaling.receive({{"type", "frame"}, {"deviceId", "device"}, {"frame", value}});
+        };
+        const auto names = sessions(16);
+        for (const auto& name : names) {
+            journal.add(name, 1);
+            frame(subscribe(name));
+        }
+        // The number held is still bounded: past 32 frames nothing more is kept.
+        for (int i = 0; i < 16; ++i)
+            frame({{"type", "unsubscribe"}, {"sessionId", "none"}});
+        frame({{"type", "unsubscribe"}, {"sessionId", "s0"}});
+        QVERIFY(answer);
+        answer({{"id", "device"}, {"keyVersion", 1}, {"status", "active"}});
+        peers.tick();
+        peers.tick();
+        for (const auto& name : names)
+            QVERIFY2(received.complete(name, 1), qPrintable(name));
+    }
+
+    void theSocketStaysUnderItsBudgetWhileSixteenCatchUp() {
+        Socket socket;
+        const auto names = sessions(16);
+        for (const auto& name : names)
+            socket.journal.add(name, 400, 2 * 1024);
+        const auto start = socket.time;
+        socket.follow(names);
+        socket.run(1000); // 50 s
+        for (const auto& name : names)
+            QVERIFY(socket.received.complete(name, 400));
+        QCOMPARE(socket.peers.size(), 1);
+        QVERIFY(socket.bytes() > 12 * 1024 * 1024);
+
+        qsizetype total = 0;
+        for (const auto& message : std::as_const(socket.sent)) {
+            total += message.bytes;
+            QVERIFY(total <= burst + (message.at - start) * rate / 1000);
+        }
+        // Every window of one second; after the first burst is spent, little above the rate.
+        for (qsizetype first = 0; first < socket.sent.size(); ++first) {
+            const auto from = socket.sent.at(first).at;
+            qsizetype window = 0;
+            for (auto i = first; i < socket.sent.size() && socket.sent.at(i).at < from + 1000; ++i)
+                window += socket.sent.at(i).bytes;
+            QVERIFY(window <= burst + rate);
+            if (from >= start + 3000)
+                QVERIFY2(window <= rate + FrameCodec::messageLimit,
+                         qPrintable(QString::number(window)));
+        }
+        // The rate is used, not only respected.
+        QVERIFY(socket.time - start >= 50'000);
+        const auto took = socket.sent.last().at - start;
+        QVERIFY2(took < (socket.bytes() - burst) * 1000 / rate + 5000,
+                 qPrintable(QString::number(took)));
+    }
+
+    void newEventsGoAheadOfCatchingUpOnTheSocket() {
+        Socket socket;
+        socket.journal.add("live", 1);
+        socket.follow({"live"});
+        socket.run(1);
+        const auto behind = sessions(15, "behind");
+        for (const auto& name : behind)
+            socket.journal.add(name, 1000, 2 * 1024);
+        socket.follow(behind);
+        socket.run(100);
+        for (int i = 2; i <= 20; ++i) {
+            socket.journal.add("live", 1, 4 * 1024);
+            socket.peers.eventsChanged("live");
+            socket.run(1);
+            QVERIFY(socket.received.complete("live", i));
+        }
+        // A new event too large for what is left waits for the budget and nothing passes it in.
+        socket.journal.add("live", 1, 60 * 1024);
+        socket.peers.eventsChanged("live");
+        socket.run(5);
+        QVERIFY(socket.received.complete("live", 21));
+    }
+
+    void arefusedPageIsReadAgainFromItsCursorAndAnExpiryNamesWhatWasSent() {
+        Socket socket;
+        socket.journal.add("s", 1);
+        socket.follow({"s"});
+        socket.run(1);
+        socket.refusing = true;
+        socket.journal.add("s", 1);
+        socket.peers.eventsChanged("s");
+        socket.run(20);
+        QCOMPARE(socket.peers.size(), 1);
+        QCOMPARE(socket.received.last("s"), 1);
+        socket.refusing = false;
+        socket.run(1);
+        QVERIFY(socket.received.complete("s", 2));
+
+        socket.refusing = true;
+        socket.journal.add("s", 1);
+        socket.peers.eventsChanged("s");
+        socket.run(1);
+        socket.refusing = false;
+        socket.time += RemotePeers::relayAuthorizationMs;
+        socket.peers.tick();
+        QCOMPARE(socket.peers.size(), 0);
+        const auto gap = socket.sent.last().frame;
+        QCOMPARE(gap.value("type").toString(), QStringLiteral("gap"));
+        QCOMPARE(gap.value("afterCursor").toInteger(), 2);
+    }
+
+    // The budget is the device's: a link that opens again does not start with a new burst.
+    void aLinkOpenedAgainDoesNotGetANewBurst() {
+        Socket socket;
+        const auto names = sessions(16);
+        for (const auto& name : names)
+            socket.journal.add(name, 400, 2 * 1024);
+        socket.follow(names);
+        socket.run(40);
+        socket.peers.close(RemotePeers::relayId("device"), "relay_dropped");
+        const auto before = socket.bytes();
+        socket.open();
+        socket.follow(names);
+        socket.run(20); // 1 s
+        QVERIFY(socket.bytes() - before <= rate + FrameCodec::messageLimit);
+    }
+
+    void aDirectLinkIsNotPaced() {
+        Journal journal;
+        RemotePeers peers(journal.reader());
+        peers.setClock([at = QDateTime::currentMSecsSinceEpoch()] { return at; });
+        auto* link = accept(peers);
+        QVERIFY(link);
+        for (const auto& name : sessions(16)) {
+            journal.add(name, 400, 2 * 1024);
+            link->frame(subscribe(name));
+        }
+        for (int i = 0; i < 100; ++i)
+            peers.tick();
+        QVERIFY(link->bytes > 4 * burst);
+    }
+};
+
+QTEST_GUILESS_MAIN(PeerDeliveryTest)
+#include "PeerDeliveryTest.moc"

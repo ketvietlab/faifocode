@@ -36,12 +36,24 @@ bool RelayPeerLink::send(const Packet& packet) {
         return false;
     }
     const QJsonObject message{{"type", "frame"}, {"deviceId", device_}, {"frame", frame}};
-    if (QJsonDocument(message).toJson(QJsonDocument::Compact).size() > FrameCodec::messageLimit) {
+    const auto size = QJsonDocument(message).toJson(QJsonDocument::Compact).size();
+    if (size > FrameCodec::messageLimit) {
         // The socket refuses it every time; the limit counts the envelope too.
         fail();
         return false;
     }
-    return sender_ && sender_(message);
+    const auto type = frame.value("type").toString();
+    if (pacing_ && (type == "events" || type == "event") && size > pacing_->available())
+        return false;
+    if (!sender_ || !sender_(message))
+        return false;
+    if (pacing_)
+        pacing_->charge(size);
+    return true;
+}
+
+qsizetype RelayPeerLink::allowance() {
+    return pacing_ ? pacing_->available() : PeerLink::allowance();
 }
 
 void RelayPeerLink::close() { closed_ = true; }

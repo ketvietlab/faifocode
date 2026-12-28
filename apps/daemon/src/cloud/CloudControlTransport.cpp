@@ -9,8 +9,8 @@
 namespace faifocode::daemon {
 void CloudControlClient::initializePeerTransport() {
     peers_ = new transport::RemotePeers(
-        [this](const QString& session, qint64 generation, qint64 cursor) {
-            return peerEvents(session, generation, cursor);
+        [this](const QString& session, qint64 generation, qint64 cursor, qsizetype maxBytes) {
+            return peerEvents(session, generation, cursor, maxBytes);
         },
         this);
     signaling_ = new transport::Signaling(
@@ -167,7 +167,8 @@ QJsonObject CloudControlClient::sealEvent(const QJsonObject& event, const QStrin
 }
 
 transport::EventPage CloudControlClient::peerEvents(const QString& sessionId, qint64 generation,
-                                                    qint64 cursor) {
+                                                    qint64 cursor, qsizetype maxBytes) {
+    const auto byteLimit = std::min(maxBytes, maximumEventUploadBytes);
     transport::EventPage page;
     page.nextCursor = cursor;
     page.generation = generation;
@@ -191,7 +192,7 @@ transport::EventPage CloudControlClient::peerEvents(const QString& sessionId, qi
             return false;
         }
         const auto size = QJsonDocument(event).toJson(QJsonDocument::Compact).size();
-        if (!page.events.isEmpty() && bytes + size > maximumEventUploadBytes) {
+        if (!page.events.isEmpty() && bytes + size > byteLimit) {
             full = true;
             return false;
         }

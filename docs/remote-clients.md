@@ -12,9 +12,21 @@ A paired phone or desktop reaches the daemon over an encrypted peer connection, 
 
 - Frames are UTF-8 JSON messages of at most 64 KiB. A larger body is a transfer of up to 8 MiB on the bulk channel, in ordered parts of at most 65,524 bytes with a 12-byte header; at most four transfers are in flight, and a transfer older than 30 seconds is dropped.
 - Three ordered, reliable channels carry control, events and bulk traffic. The daemon sends control before events, and keeps at most 1 MiB buffered on bulk.
-- Subscriptions: a client may hold at most 16, and sends `subscribe` with a session, its generation and the cursor it last applied. The daemon pages events from that cursor, at most 100 events or 768 KiB per page, then sends live events. A client more than 2,000 events behind gets `session.reset` and loads the newest window.
+- Subscriptions: a client may hold at most 16, and sends `subscribe` with a session, its generation and the cursor it last applied. The daemon pages events from that cursor, at most 100 events per page and each page within one message (see "Sharing a link between subscriptions"), then sends live events. A client more than 2,000 events behind gets `session.reset` and loads the newest window.
 - Each subscriber's live events pass a bounded queue of 4 MiB. When it fills, the daemon drops that subscriber's live events and sends `gap` with its last cursor; the client subscribes again after its cursor.
 - Over the message socket a device may only subscribe and unsubscribe (at most 4 KiB per frame), and the daemon sends only `events`, `event`, `gap` and `session.reset`, at most 64 KiB each including the envelope. That read authorization lasts 10 minutes after the latest `subscribe`; before closing, the daemon sends `gap` for each subscription.
+
+## Sharing a link between subscriptions
+
+A client may follow the conversation it shows and every other running one. None of this changes the protocol: the frames and their fields are the same, and a client needs nothing new.
+
+- Every 50 ms the daemon first serves the subscriptions that are up to date and have new events, then those still catching up; within each group the one served longest ago goes first. A subscription with nothing new is not read from the journal. Catching up gets at least one page a tick.
+- One link reads and sends about 256 KiB and at most 33 pages in a tick, and reads nothing while a page it read before is still queued.
+- A page fits one 64 KiB message on either path, so a large transfer on the bulk channel (a history page) does not hold live events back. A single event above one message goes as a transfer on a peer connection, and its conversation waits until the bulk channel is empty; over the message socket the client gets `gap` with that event's cursor.
+
+### Pacing over the message socket
+
+The message service limits what a device may receive and drops frames above it, which ends the link. The daemon stays below that: `events` and `event` frames are paced to 384 KiB/s with a burst of at most 768 KiB, counted on the whole message with its envelope, per device (a link that opens again does not get a new burst). `gap` and `session.reset` are never held back. Catching up leaves 32 KiB of the budget for new events. A page the budget or the socket cannot take is not queued: the cursor stays, and the daemon reads the page again from it on a later tick. Peer connections are not paced.
 
 ## Commands and retries
 

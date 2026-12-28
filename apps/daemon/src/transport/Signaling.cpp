@@ -12,6 +12,8 @@ QString hash(const QString& value) {
         QCryptographicHash::hash(value.toUtf8(), QCryptographicHash::Sha256).toHex());
 }
 qint64 now() { return QDateTime::currentMSecsSinceEpoch(); }
+// Kept per device while its record is checked: a client subscribes all it follows at once.
+constexpr int pendingRelayFrames = 32;
 } // namespace
 Signaling::Signaling(RemotePeers* peers, Keys keys, Sign sign, QObject* parent)
     : QObject(parent), peers_(peers), keys_(std::move(keys)), sign_(std::move(sign)),
@@ -285,7 +287,7 @@ void Signaling::relayFrame(const QJsonObject& message) {
     }
     auto pending = pendingRelay_.find(device);
     if (pending != pendingRelay_.end()) {
-        if (pending->size() < 8)
+        if (pending->size() < pendingRelayFrames)
             pending->append(frame);
         return;
     }

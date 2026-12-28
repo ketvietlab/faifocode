@@ -6,6 +6,7 @@ set(FAIFOCODE_DAEMON_CORE_SOURCES
     src/transport/PushSignals.cpp
     src/transport/RelayPeerLink.cpp
     src/transport/RemotePeers.cpp
+    src/transport/RemotePeersDelivery.cpp
     src/transport/Signaling.cpp
     src/atlas/AtlasLiveRuntime.cpp
     src/atlas/AtlasLiveTunnel.cpp
