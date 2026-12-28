@@ -199,6 +199,7 @@ void MainWindow::ensureAgentWorkspace() {
     } else {
         agentManager_ = new AgentSessionManager(this);
     }
+    agentManager_->setTeamAgentSender(teamAgentSender());
     agentManager_->setShownWorktreeSource([window = QPointer(this)] {
         return window ? window->shownConversationWorktree() : QString{};
     });
