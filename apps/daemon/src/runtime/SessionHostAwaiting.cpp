@@ -314,15 +314,18 @@ QJsonObject SessionHost::activeUserDecision(const Session& session) const {
     const auto decision = event.value("payload").toObject().value("decision_request").toObject();
     if (decision.isEmpty() || decision.value("session_id") != stored.id ||
         decision.value("session_generation") != stored.generation ||
-        decision.value("context_revision") != stored.contextRevision ||
         decision.value("turn_sequence") != stored.currentTurnSequence ||
         !journal_
              ->decisionTurnEvent(stored.id, stored.generation, stored.currentTurnSequence,
                                  "decision.dismissed")
              .isEmpty())
         return {};
-    // Answered or withdrawn on the board: nothing waits here any more.
-    if (decision.contains("team_decision_id")) {
+    // A team decision does not run in a checkout, so a later one leaves its card as it was;
+    // a chat reply would run there. Answered or withdrawn on the board: nothing waits any more.
+    if (!decision.contains("team_decision_id")) {
+        if (decision.value("context_revision") != stored.contextRevision)
+            return {};
+    } else {
         const auto* linked =
             leaderTeamDecision(stored.id, decision.value("team_decision_id").toString(), nullptr);
         if (!linked || linked->state != QStringLiteral("open"))
@@ -375,7 +378,7 @@ QJsonObject SessionHost::answerUserDecision(const QJsonObject& request, const bo
         return failure("stale_decision", "This request is no longer active.");
     };
     const auto& stored = session->stored;
-    if (context != stored.contextRevision || turn > stored.currentTurnSequence)
+    if (turn > stored.currentTurnSequence)
         return stale();
     const auto event = [this, &stored](qint64 sequence, const QString& type) {
         return journal_->decisionTurnEvent(stored.id, stored.generation, sequence, type);
@@ -388,6 +391,10 @@ QJsonObject SessionHost::answerUserDecision(const QJsonObject& request, const bo
                               .toObject();
     // A team decision stays open across the leader's turns until someone answers it.
     const bool teamDecision = recorded.contains("team_decision_id");
+    // Only a chat reply is bound to the checkout it was asked in. A team decision still has to
+    // name the request exactly as recorded, with the revision it had then.
+    if (!teamDecision && context != stored.contextRevision)
+        return stale();
     const auto decision = currentTurn && !teamDecision ? activeUserDecision(*session) : recorded;
     if (decision.value("request_id") != requestId || decision.value("revision") != revision ||
         decision.value("context_revision") != context || decision.value("turn_sequence") != turn ||

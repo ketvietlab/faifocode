@@ -245,7 +245,11 @@ as specified in [ADR 0112](0112-waiting-for-you-state.md). After the cloud layer
 verifies the paired sender's signature and scope, the host admits the reply using
 its verified sender attribution. An unverified relay or agent cannot invoke it.
 The stored request supplies the actual answer; session/generation, request and
-context fences still apply. Exact retries reuse the durable reply receipt instead
+context fences still apply. The context fence covers plain cards only: a card with
+`team_decision_id` stays answerable after the conversation's context revision moves. A
+device sends the card's recorded `context_revision` as `expected_context_revision` in both
+cases, and locks a card's choices on a newer context only when it has no
+`team_decision_id` (otherwise on the receipt, or when `decision_open` is gone). Exact retries reuse the durable reply receipt instead
 of starting another turn; a competing choice cannot replace an accepted reply.
 This grants no local-owner transport privilege, provider permission or execution
 policy change. A successful reply records `user.message.decision_reply` metadata

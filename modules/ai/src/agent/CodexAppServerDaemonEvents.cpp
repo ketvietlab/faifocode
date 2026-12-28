@@ -524,7 +524,9 @@ void CodexAppServer::dispatchDaemonEvent(const QJsonObject& envelope) {
     }
     if (type == QStringLiteral("turn.completed")) {
         const auto request = data.value("decision_request").toObject();
-        const bool active = request.value("context_revision") == found->contextRevision &&
+        // A team decision is answered as on the board, whatever checkout its card was made in.
+        const bool active = (request.contains("team_decision_id") ||
+                             request.value("context_revision") == found->contextRevision) &&
                             request.value("session_generation") == generation &&
                             request.value("turn_sequence") == sequence &&
                             sequence >= found->turnSequence;

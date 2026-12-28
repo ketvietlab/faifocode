@@ -397,7 +397,11 @@ same path as `team.decision.answer` (actor `user`), even while the leader's turn
 sends no chat reply: the leader learns the answer once, from the team's `decision`
 message. The answer comes back as a receipt `{source: "team", request_id, choice_id,
 label, sent_at}`; a second answer gets `decision_already_answered` with the first one's
-receipt, and a withdrawn decision `stale_decision`. The transcript window marks a linked
+receipt, and a withdrawn decision `stale_decision`. A linked card is not bound to the
+leader's checkout: after a worktree switch raises the context revision it stays answerable
+and listed as the open question. The answer still has to name the request as recorded
+(request id, revision, turn sequence, the context revision it was made with, conversation
+and generation), and whether it is open comes from the team's decision. The transcript window marks a linked
 card `decision_open` while its decision is open and adds the receipt once it is answered,
 on the card or on the board. A card open in the window when the board answers it shows
 the answer when the window is read again.
