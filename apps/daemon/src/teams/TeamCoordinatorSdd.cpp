@@ -8,6 +8,8 @@
 #include "teams/sdd/ArtifactReader.h"
 #include "teams/sdd/SpecKit.h"
 
+#include <QRegularExpression>
+
 namespace faifocode::daemon::teams {
 
 bool TeamCoordinator::sddChangeInUse(const Team& team, const QString& change,
@@ -112,6 +114,7 @@ bool TeamCoordinator::applySddPlanFact(Team& team, const PullRequestFact& fact,
     const auto version = planning::sddVersion(sdd);
     const bool v2 = version == 2;
     const auto identityKey = v2 ? "feature_id" : "change_id";
+    static const QRegularExpression commit(QStringLiteral("\\A[0-9a-fA-F]{40}\\z"));
     QString problem;
     const auto pinned = sdd.value("repository_id").toString();
     if (version == 0)
@@ -129,6 +132,10 @@ bool TeamCoordinator::applySddPlanFact(Team& team, const PullRequestFact& fact,
         problem = "wrong_branch";
     else if (fact.state == "closed")
         problem = "closed";
+    else if (fact.state == "open" && fact.fromFork == std::optional(false) &&
+             sdd.value("state") == "checked" && commit.match(fact.headCommit).hasMatch() &&
+             sdd.value("head") != fact.headCommit)
+        problem = "wrong_head";
     else if (fact.state == "merged") {
         const auto change = sdd.value(identityKey).toString();
         if (fact.draft)

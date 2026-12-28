@@ -1,6 +1,7 @@
 // ADR 0114 §6: the task side of teams in the session runtime — the task's worktree, the
 // owner's conversation, team messages, and the teams.tasks/1 requests.
 #include "runtime/SessionHost.h"
+#include "teams/TeamPlanningView.h"
 
 #include "runtime/TeamSddSnapshot.h"
 #include "runtime/WorkspacePullRequests.h"
@@ -703,12 +704,13 @@ QJsonObject SessionHost::teamTaskCommand(const QString& type, const QJsonObject&
                            QStringLiteral("There is no task %1.").arg(taskId));
         // ADR 0115: one page of history, newest last; history_before reads the page before.
         const QJsonValue before = payload.value(QStringLiteral("history_before"));
-        return {
-            {QStringLiteral("ok"), true},
-            {QStringLiteral("task"),
-             teams::taskPageJson(
-                 *task, payload.value(QStringLiteral("history_limit")).toInt(teams::defaultPage),
-                 before.isDouble() ? before.toInteger() : -1)}};
+        auto detail = teams::taskPageJson(
+            *task, payload.value(QStringLiteral("history_limit")).toInt(teams::defaultPage),
+            before.isDouble() ? before.toInteger() : -1);
+        const auto round = teams::planning_view::taskRounds(*team).value(task->id);
+        if (round > 0)
+            detail.insert("planning_round", round);
+        return {{"ok", true}, {"task", detail}};
     }
     if (type == QStringLiteral("team.task.create")) {
         QString created;

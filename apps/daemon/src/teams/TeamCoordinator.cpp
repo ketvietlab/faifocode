@@ -1,5 +1,6 @@
 // ADR 0114: the team store and the membership rules.
 #include "teams/TeamCoordinator.h"
+#include "teams/TeamPlanningView.h"
 
 #include "SidebarRepository.h"
 #include "teams/TeamBranchNames.h"
@@ -61,7 +62,11 @@ void stampChanges(Team& team, const Team& before) {
                           one.contextResetTokens,
                           one.leaderCompactTokens,
                           one.reviewerCompactTokens,
-                          one.executionPolicy};
+                          one.executionPolicy,
+                          one.planning,
+                          one.planningByPullRequest,
+                          one.planNumber,
+                          one.planningWorkflowPreference};
     };
     team.settingsRevision =
         settings(team) == settings(before) ? before.settingsRevision : team.revision;
@@ -273,6 +278,20 @@ QJsonObject TeamCoordinator::teamJson(const Team& team) const {
     json.remove(QStringLiteral("planning_rounds"));
     json.remove(QStringLiteral("plan_sdd_history"));
     json.remove(QStringLiteral("plan_sdd"));
+    json.remove("standard_plan_history");
+    json.remove("tracks_standard_plan");
+    json.remove("standard_plan_tasks");
+    json.insert("planning_view", planning_view::summary(team));
+    const auto planningTasks = planning_view::taskRounds(team);
+    auto tasks = json.value("tasks").toArray();
+    for (qsizetype i = 0; i < tasks.size(); ++i) {
+        auto task = tasks.at(i).toObject();
+        const auto number = planningTasks.value(task.value("id").toString());
+        if (number > 0)
+            task.insert("planning_round", number);
+        tasks.replace(i, task);
+    }
+    json.insert("tasks", tasks);
     if (team.planningByPullRequest && team.planNumber > 0) {
         json.insert(planning::workflowKey, team.planSdd.isEmpty() ? planning::standardWorkflow
                                                                   : planning::specDrivenWorkflow);

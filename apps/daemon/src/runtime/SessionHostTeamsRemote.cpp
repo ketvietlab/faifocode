@@ -2,6 +2,7 @@
 // each one is held to the fields the phone may send, then runs through teamCommand, the
 // path a local client's request takes, and its answer is projected for the phone.
 #include "runtime/SessionHost.h"
+#include "teams/TeamPlanningView.h"
 
 #include "teams/TeamRemoteView.h"
 #include "teams/TeamRules.h"
@@ -28,6 +29,9 @@ QJsonObject invalid(const QString& message) {
 const QHash<QString, QSet<QString>>& allowedFields() {
     static const QHash<QString, QSet<QString>> fields{
         {QStringLiteral("team.list"), {}},
+        {"team.planning.overview", {"team_id"}},
+        {"team.planning.history", {"team_id", "before", "limit"}},
+        {"team.planning.round.get", {"team_id", "round", "revision"}},
         {QStringLiteral("team.get"), {QStringLiteral("team_id"), QStringLiteral("known_revision")}},
         {QStringLiteral("team.task.get"),
          {QStringLiteral("team_id"), QStringLiteral("task_id"), QStringLiteral("history_limit"),
@@ -43,7 +47,8 @@ const QHash<QString, QSet<QString>>& allowedFields() {
         {QStringLiteral("team.update"),
          {QStringLiteral("team_id"), QStringLiteral("paused"), QStringLiteral("merge_policy"),
           QStringLiteral("turn_budget"), QStringLiteral("language"),
-          QStringLiteral("expected_revision")}},
+          QStringLiteral("expected_revision"), "planning", "planning_workflow",
+          "planning_sdd_version"}},
         {QStringLiteral("team.delete"),
          {QStringLiteral("team_id"), QStringLiteral("confirmation"),
           QStringLiteral("expected_revision")}},
@@ -53,7 +58,8 @@ const QHash<QString, QSet<QString>>& allowedFields() {
           QStringLiteral("integration_branch"), QStringLiteral("merge_policy"),
           QStringLiteral("leader_writes_requirements"), QStringLiteral("execution_policy"),
           QStringLiteral("risk_acknowledged"), QStringLiteral("plan"),
-          QStringLiteral("turn_budget"), QStringLiteral("language")}},
+          QStringLiteral("turn_budget"), QStringLiteral("language"), "planning",
+          "planning_workflow", "planning_sdd_version"}},
         // T-10: an older phone may still send a lane's `paths`; it is accepted and ignored.
         // T-18: `developers` adds several at once, as a local client does (T-4).
         {QStringLiteral("team.member.add"),
@@ -332,13 +338,24 @@ std::optional<QJsonObject> payloadRefusal(const QString& type, const QJsonObject
                 teams::rules::validLanguage(payload.value(QStringLiteral("language")).toString()))
             return refusal(refused->code, refused->message);
     }
+    if (type == "team.create" || type == "team.update") {
+        const auto planning = payload.value("planning");
+        const auto workflow = payload.value("planning_workflow");
+        const auto format = payload.value("planning_sdd_version");
+        if ((!planning.isUndefined() && !planning.isBool()) ||
+            (planning == true && workflow.isUndefined()) ||
+            (!workflow.isUndefined() && planning != true) ||
+            !teams::planning::validWorkflow(workflow) ||
+            !teams::planning::validSddVersion(workflow, format))
+            return invalid("Choose the workflow when opening PR Planning.");
+    }
     if (type == QStringLiteral("team.update")) {
         const QJsonValue paused = payload.value(QStringLiteral("paused"));
         const QJsonValue policy = payload.value(QStringLiteral("merge_policy"));
         const QJsonValue budget = payload.value(QStringLiteral("turn_budget"));
         const QJsonValue language = payload.value(QStringLiteral("language"));
         if ((paused.isUndefined() && policy.isUndefined() && budget.isUndefined() &&
-             language.isUndefined()) ||
+             language.isUndefined() && !payload.contains("planning")) ||
             (!paused.isUndefined() && !paused.isBool()) ||
             (!policy.isUndefined() && policy != QStringLiteral("leader") &&
              policy != QStringLiteral("user")))
@@ -409,7 +426,7 @@ bool SessionHost::isRemoteTeamCommand(const QString& type) {
 bool SessionHost::isRemoteTeamRead(const QString& type) {
     return type == QStringLiteral("team.list") || type == QStringLiteral("team.get") ||
            type == QStringLiteral("team.task.get") || type == QStringLiteral("team.updates.list") ||
-           type == QStringLiteral("team.decision.list");
+           type == QStringLiteral("team.decision.list") || teams::planning_view::isRead(type);
 }
 
 QHash<QString, QJsonObject> SessionHost::teamMetadata() const {
@@ -511,6 +528,11 @@ QJsonObject SessionHost::remoteTeamAnswer(const QString& type, const QJsonObject
          type == QStringLiteral("team.decision.list")) &&
         !payload.contains(QStringLiteral("limit")))
         payload.insert(QStringLiteral("limit"), remote::summaryUpdates);
+    if (type == "team.update" && before && payload.contains("planning") &&
+        !before->planningDocument)
+        return invalid("This team does not use PR Planning.");
+    if ((type == "team.create" || type == "team.update") && payload.value("planning") == true)
+        payload.insert("planning_mode", "pull_request");
     QJsonObject local = request;
     local.insert(QStringLiteral("payload"), payload);
     const QJsonObject answer = teamCommand(type, local);
@@ -524,6 +546,8 @@ QJsonObject SessionHost::remoteTeamAnswer(const QString& type, const QJsonObject
         if (answer.contains(QStringLiteral("team")))
             result.insert(QStringLiteral("team"),
                           remote::summary(answer.value(QStringLiteral("team")).toObject(), ids));
+    } else if (teams::planning_view::isRead(type)) {
+        result = answer;
     } else if (type == QStringLiteral("team.list")) {
         const QJsonArray teams = answer.value(QStringLiteral("teams")).toArray();
         QJsonArray entries;

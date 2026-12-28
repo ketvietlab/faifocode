@@ -1,5 +1,6 @@
 // ADR 0114: the team.* requests of the teams/1 feature, for trusted local clients.
 #include "runtime/SessionHost.h"
+#include "teams/TeamPlanningView.h"
 #include "teams/TeamRules.h"
 #include "teams/TeamStart.h"
 
@@ -164,6 +165,8 @@ QJsonObject SessionHost::teamCommand(const QString& type, const QJsonObject& req
     if (!teams_->isLoaded())
         return failure(QStringLiteral("teams_unavailable"),
                        QStringLiteral("The teams could not be read. Try again."));
+    if (teams::planning_view::isRead(type))
+        return teams::planning_view::read(teams_->team(teamId), type, payload);
     if (type == QStringLiteral("team.planning.sdd.get")) {
         const auto* team = teams_->team(teamId);
         const auto round = payload.value("number").toInteger(-1);
@@ -526,6 +529,7 @@ QJsonObject SessionHost::createTeam(const QJsonObject& payload) {
             draft.planning = false;
         } else {
             draft.planNumber = 1;
+            draft.tracksStandardPlan = draft.planSdd.isEmpty();
         }
     }
     if (draft.planning && planningMode.toString() == QStringLiteral("rounds")) {

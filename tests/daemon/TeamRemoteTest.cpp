@@ -2,6 +2,8 @@
 // local client meets, are held to the fields of §4 and answer with the read model of §6,
 // checked against the contract's fixture. No real provider is started.
 #include "AgentTestFixture.h"
+#include "teams/Team.h"
+#include "teams/TeamPlanningView.h"
 #include "teams/TeamRemoteView.h"
 
 #include <QFile>
@@ -50,7 +52,11 @@ void sameShape(const QJsonValue& actual, const QJsonValue& expected, const QStri
                         QString::number(expected.type())));
     if (expected.isObject()) {
         const QJsonObject want = expected.toObject();
-        const QJsonObject have = actual.toObject();
+        auto have = actual.toObject();
+        if (!want.contains("planning"))
+            have.remove("planning");
+        if (!want.contains("planning_round"))
+            have.remove("planning_round");
         const QStringList wantList = want.keys();
         const QStringList haveList = have.keys();
         const QSet<QString> wantKeys(wantList.cbegin(), wantList.cend());
@@ -160,6 +166,213 @@ class TeamRemoteTest final : public QObject {
 
   private slots:
     void initTestCase() { QStandardPaths::setTestModeEnabled(true); }
+
+    void planningViewWireFixtures() {
+        QFile wire(QStringLiteral(FAIFOCODE_TEST_FIXTURES "/team-planning-view-v1.json"));
+        QVERIFY(wire.open(QIODevice::ReadOnly));
+        const auto cases =
+            QJsonDocument::fromJson(wire.readAll()).object().value("cases").toArray();
+        QVERIFY(!cases.isEmpty());
+        QHash<QString, QJsonObject> examples;
+        for (const auto& value : cases)
+            examples.insert(value.toObject().value("name").toString(), value.toObject());
+
+        Fixture fixture;
+        QVERIFY(fixture.open());
+        const auto created = phone(fixture, "team.create", createPayload(fixture));
+        QVERIFY2(
+            created.value("ok").toBool(),
+            qPrintable(QString::fromUtf8(QJsonDocument(created).toJson(QJsonDocument::Compact))));
+        const auto id = created.value("team").toObject().value("id").toString();
+        QVERIFY(!id.isEmpty());
+
+        const auto check = [&](const QString& name) {
+            const auto example = examples.value(name);
+            QVERIFY2(!example.isEmpty(), qPrintable(name));
+            auto payload = example.value("request").toObject();
+            payload.insert("team_id", id);
+            const auto command = example.value("command").toString();
+            const auto expected = example.value("response").toObject();
+            QCOMPARE(local(fixture, command, payload), expected);
+            QCOMPARE(phone(fixture, command, payload), expected);
+        };
+
+        check("never-planned");
+        check("history-empty");
+        check("bad-limit");
+        check("missing-round");
+        const auto emptySummary = phone(fixture, "team.get", {{"team_id", id}});
+        QVERIFY(emptySummary.value("team").toObject().value("planning").isNull());
+
+        const auto before = revision(fixture, id);
+        const QJsonObject open{{"team_id", id},
+                               {"expected_revision", before},
+                               {"planning", true},
+                               {"planning_workflow", "spec_driven"},
+                               {"planning_sdd_version", 2}};
+        const auto openingLegacy = phone(fixture, "team.update", open, "planning-open-legacy");
+        QVERIFY(!openingLegacy.value("ok").toBool());
+
+        const auto createdPlanning = [&] {
+            auto payload = createPayload(fixture);
+            payload.insert("planning", true);
+            payload.insert("planning_workflow", "spec_driven");
+            payload.insert("planning_sdd_version", 2);
+            return phone(fixture, "team.create", payload, "create-spec-driven-plan");
+        };
+        const auto planned = createdPlanning();
+        QVERIFY(planned.value("ok").toBool());
+        QCOMPARE(createdPlanning(), planned);
+        const auto team = planned.value("team").toObject();
+        const auto plannedId = team.value("id").toString();
+        QCOMPARE(team.value("planning"),
+                 QJsonValue(QJsonObject{{"round", 1}, {"stage", "writing"}}));
+        fixture.restart();
+
+        auto expectedWriting = examples.value("writing-v2").value("response").toObject();
+        auto writing = expectedWriting.value("planning").toObject();
+        writing.insert("round", 1);
+        expectedWriting.insert("planning", writing);
+        QCOMPARE(phone(fixture, "team.planning.overview", {{"team_id", plannedId}}),
+                 expectedWriting);
+        QCOMPARE(local(fixture, "team.planning.overview", {{"team_id", plannedId}}),
+                 expectedWriting);
+        QCOMPARE(phone(fixture, "team.planning.round.get",
+                       {{"team_id", plannedId}, {"round", 1}, {"revision", 99}}),
+                 examples.value("missing-revision").value("response").toObject());
+
+        const auto legacyGet =
+            local(fixture, "team.get", {{"team_id", plannedId}}).value("team").toObject();
+        QCOMPARE(legacyGet.value("planning"), QJsonValue(true));
+        QCOMPARE(legacyGet.value("planning_view"), team.value("planning"));
+        const auto forbidden = fixture.host->handleCommand(
+            request("team.planning.overview", {{"team_id", plannedId}}), "cloud-control-v2");
+        QCOMPARE(forbidden.value("error_code"), QJsonValue("forbidden"));
+        const auto unknown = phone(fixture, "team.planning.overview",
+                                   {{"team_id", plannedId}, {"repository", "/private/worktree"}});
+        QCOMPARE(unknown.value("error_code"), QJsonValue("invalid_payload"));
+    }
+
+    void planningViewHistoricalFixtures() {
+        QFile wire(QStringLiteral(FAIFOCODE_TEST_FIXTURES "/team-planning-view-v1.json"));
+        QVERIFY(wire.open(QIODevice::ReadOnly));
+        QHash<QString, QJsonObject> examples;
+        for (const auto& value :
+             QJsonDocument::fromJson(wire.readAll()).object().value("cases").toArray())
+            examples.insert(value.toObject().value("name").toString(), value.toObject());
+
+        namespace model = faifocode::daemon::teams;
+        model::Team team;
+        team.id = 3;
+        team.planning = true;
+        team.planningByPullRequest = true;
+        team.planNumber = 3;
+        const QJsonObject ready{{"presence", "present"}, {"valid", true}};
+        const QJsonObject waiting{{"presence", "present"}, {"blocked", true}};
+        QJsonObject validation{{"constitution", ready},
+                               {"specify", QJsonObject{{"presence", "present"}, {"valid", false}}},
+                               {"plan", waiting},
+                               {"checklist", waiting},
+                               {"tasks", waiting},
+                               {"analyze", waiting},
+                               {"agents", QJsonObject{{"presence", "missing"}}}};
+        const QString spec = "specs/003-order-refunds/spec.md";
+        const auto issue = [&](const QString& id, int line) {
+            return QJsonObject{{"id", id},
+                               {"line", line},
+                               {"path", spec},
+                               {"remedy", "Describe how to test this story independently."}};
+        };
+        validation.insert("diagnostics",
+                          QJsonArray{issue("US1", 43), issue("US2", 53), issue("US2", 53)});
+        team.planSdd = {{"planning_sdd_version", 2},
+                        {"revision", 2},
+                        {"feature_id", "003-order-refunds"},
+                        {"state", "invalid"},
+                        {"validation", validation}};
+        const auto check = [&](const QString& name) {
+            const auto example = examples.value(name);
+            QVERIFY2(!example.isEmpty(), qPrintable(name));
+            QCOMPARE(model::planning_view::read(&team, example.value("command").toString(),
+                                                example.value("request").toObject()),
+                     example.value("response").toObject());
+        };
+        check("invalid-v2");
+
+        const auto older = team.planSdd;
+        for (const auto& key : {"specify", "plan", "checklist", "tasks", "analyze"})
+            validation.insert(key, ready);
+        validation.remove("diagnostics");
+        team.planSdd.insert("check_history", QJsonObject{{"2", older}});
+        team.planSdd.insert("validation", validation);
+        team.planSdd.insert("revision", 9);
+        team.planSdd.insert("state", "checked");
+        team.planPullRequest = "https://github.com/example/sample/pull/146";
+        check("owner-turn");
+        check("older-check-documents-only");
+
+        team.planSdd.insert("merge_problem", "wrong_head");
+        check("open-pr-moved-head");
+        team.planSdd.remove("merge_problem");
+        team.planning = false;
+        team.planSdd.insert("state", "approved");
+        team.planMergeCommit = QString(40, u'1');
+        check("approved-before-handoff");
+
+        auto historical = team.planSdd;
+        historical.insert("number", 2);
+        historical.insert("pull_request", team.planPullRequest);
+        historical.insert("merge_commit", team.planMergeCommit);
+        historical.remove("check_history");
+        historical.insert("handoff", QJsonObject{{"state", "dispatched"},
+                                                 {"planning_merge", team.planMergeCommit},
+                                                 {"revision", 9}});
+        QJsonObject links;
+        QJsonArray evidence;
+        for (int n = 1; n <= 3; ++n) {
+            const QString id = QStringLiteral("T-%1").arg(n);
+            team.tasks.append(model::Task{.id = id, .state = model::state::done});
+            links.insert(id, QJsonObject{{"task", id}});
+            evidence.append(QJsonObject{{"task_id", id}});
+        }
+        historical.insert("task_links", links);
+        historical.insert("convergence", QJsonObject{{"state", "verified"},
+                                                     {"revision", 9},
+                                                     {"planning_merge", team.planMergeCommit},
+                                                     {"evidence", evidence}});
+        team.planSddHistory.append(historical);
+        team.planSddHistory.append(QJsonObject{
+            {"number", 1},
+            {"revision", 4},
+            {"change_id", "add-guest-checkout"},
+            {"state", "archived"},
+            {"merge_commit", team.planMergeCommit},
+            {"archive", QJsonObject{{"state", "archived"}, {"merge_commit", QString(40, u'2')}}},
+            {"pull_request", team.planPullRequest},
+            {"validation",
+             QJsonObject{
+                 {"proposal", ready}, {"specs", ready}, {"design", ready}, {"tasks", ready}}},
+            {"task_links", QJsonObject{{"one", QJsonObject{{"task", "T-1"}}},
+                                       {"two", QJsonObject{{"task", "T-2"}}}}}});
+        team.planning = true;
+        team.planSdd.insert("state", "checked");
+        team.planMergeCommit.clear();
+        check("history-first-page");
+        check("history-last-page");
+
+        validation.insert("diagnostics",
+                          QJsonArray{QJsonObject{{"id", "/Users/example/secret"},
+                                                 {"path", "specs/../../private/file.md"},
+                                                 {"remedy", "Read /Users/example/secret."},
+                                                 {"line", 2}}});
+        team.planSdd.insert("validation", validation);
+        const auto sanitized =
+            model::planning_view::read(&team, "team.planning.overview", {{"team_id", "3"}});
+        const auto json = QJsonDocument(sanitized).toJson(QJsonDocument::Compact);
+        QVERIFY(!json.contains("/Users/example"));
+        QVERIFY(!json.contains("../../"));
+        QVERIFY(json.contains("Review this part of the Planning document."));
+    }
 
     void pairedMemberRoles_data() {
         QTest::addColumn<QString>("wireRole");

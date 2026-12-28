@@ -399,6 +399,9 @@ Paired-device screens do not show this capability.
 daemon projection for local and paired clients alongside the detailed local
 SDD read. It uses saved checks, trusted PR observations and verified task
 associations. Revision history exposes the documents from the selected check.
+When splitting a verified Standard plan, the leader cites the full plan PR URL
+as a separate token in the task description. The daemon records the association
+for newly created tasks in that plan's repository and integration branch.
 
 ## Persistence and recovery
 

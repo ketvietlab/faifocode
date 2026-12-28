@@ -40,9 +40,24 @@ std::optional<TeamError> TeamCoordinator::changePullRequestPlanning(Team& team, 
                                         "branch.")};
     team.planningByPullRequest = true;
     team.planning = true;
+    if (team.planNumber > 0 && team.planSdd.isEmpty() && team.tracksStandardPlan) {
+        QJsonObject prior{{"number", team.planNumber},
+                          {"standard", true},
+                          {"tracked", true},
+                          {"standard_tasks", QJsonArray::fromStringList(team.standardPlanTasks)}};
+        if (!team.planPullRequest.isEmpty())
+            prior.insert("pull_request", team.planPullRequest);
+        if (!team.planMergeCommit.isEmpty())
+            prior.insert("merge_commit", team.planMergeCommit);
+        team.standardPlanHistory.append(prior);
+    }
+    team.tracksStandardPlan = true;
+    team.standardPlanTasks.clear();
     if (!team.planSdd.isEmpty()) {
         auto prior = team.planSdd;
         prior.insert("number", team.planNumber);
+        if (!team.planPullRequest.isEmpty())
+            prior.insert("pull_request", team.planPullRequest);
         team.planSddHistory.append(prior);
         team.planSdd = {};
     }

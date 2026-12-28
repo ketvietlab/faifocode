@@ -212,8 +212,10 @@ void RemotePeers::receive(const QString& id, Channel channel, const QByteArray& 
         const auto granted = peer->grant.value("capabilities").toArray();
         QJsonArray offered{"transport.webrtc/1"};
         if (granted.contains(QStringLiteral("teams.read")) ||
-            granted.contains(QStringLiteral("teams.write")))
+            granted.contains(QStringLiteral("teams.write"))) {
             offered.append(QStringLiteral("teams.remote/1"));
+            offered.append(QStringLiteral("teams.planning_view/1"));
+        }
         send(id, {{"type", "welcome"},
                   {"connectionId", id},
                   {"capabilities", offered},

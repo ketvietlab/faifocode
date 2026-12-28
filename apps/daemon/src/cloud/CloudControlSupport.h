@@ -51,9 +51,9 @@ inline QString relayAdapter(const QString& adapter, const bool everyAdapter) {
 // frames and the daemon uploads none. `worktrees.sealed/1`: the daemon seals the names of its
 // worktree catalogue once the answer lists it too. `sessions.adapters/1`: see relayAdapter().
 inline QJsonArray daemonCapabilities() {
-    return QJsonArray{"transport.webrtc/1",     "teams.remote/1",        "session.prepare/1",
-                      "runner.relay/1",         "events.forward_only/1", "worktrees.sealed/1",
-                      sessionAdaptersCapability};
+    return QJsonArray{"transport.webrtc/1",      "teams.remote/1",        "session.prepare/1",
+                      "runner.relay/1",          "events.forward_only/1", "worktrees.sealed/1",
+                      sessionAdaptersCapability, "teams.planning_view/1"};
 }
 
 // Keyed with a per-installation random salt so the relay cannot confirm guessed paths.

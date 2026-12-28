@@ -127,7 +127,7 @@ QJsonArray features(const int minor) {
             QStringLiteral("teams.cleanup/1"), QStringLiteral("schedules/1"),
             QStringLiteral("teams.planning/1"), QStringLiteral("teams.plan_document/1"),
             QStringLiteral("teams.planning_pr/1"), QStringLiteral("teams.planning_sdd/1"),
-            QStringLiteral("teams.planning_sdd/2"),
+            QStringLiteral("teams.planning_sdd/2"), QStringLiteral("teams.planning_view/1"),
             // team.create and team.update take the context limits by role (ADR 0114 §11).
             QStringLiteral("teams.context_limits/1"),
             QStringLiteral("workspace.repository_remove/1"),
