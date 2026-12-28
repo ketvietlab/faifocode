@@ -1,0 +1,1212 @@
+{
+  "version": 1,
+  "capability": "teams.refresh/1",
+  "description": "ADR 2026-12-28 conformance. Payloads and results are the plaintext inside the sealed team commands of team-remote-v1.json. All ids and times are examples.",
+  "clientRules": [
+    "refresh.round counts the closed rounds (0: no past round), also in the unchanged answer.",
+    "history_deletion absent: nothing left to delete. Any 'draining' row: still deleting. Only 'provider' rows: local history is gone, a provider thread is not deleted yet; the engine retries by itself.",
+    "An unknown blockers[].kind still blocks; an unknown stay reason still means the task stays.",
+    "stay.tasks holds at most 50; tasks_total may be larger.",
+    "history_floor: delete and later drop every event of that conversation with cursor <= floor. It only rises within a generation; a later read without it keeps the old floor. Over a relay, trust only the floor inside the authenticated sealed metadata.",
+    "`team` is the team of team-remote-v1.json; its task and decision rows are left out here."
+  ],
+  "teamGetIdle": {
+    "payload": {
+      "team_id": "3"
+    },
+    "result": {
+      "ok": true,
+      "team": {
+        "id": "3",
+        "revision": 11,
+        "repository_id": "repository-1",
+        "sidebar_repository_id": "repository-1",
+        "name": "Mobile Refactor",
+        "goal": "Update desktop sidebar and bring the team feature to mobile",
+        "integration_branch": "integration",
+        "merge_policy": "leader",
+        "leader_writes_requirements": true,
+        "execution_policy": "ask",
+        "provider": "",
+        "language": "en",
+        "paused": false,
+        "paused_reason": "",
+        "plan_approved": false,
+        "held_count": 3,
+        "turn_budget": 40,
+        "automatic_turns": 12,
+        "turns_left": 28,
+        "max_rounds": 2,
+        "review": {
+          "reviewing": "T-4",
+          "queued": [],
+          "reviewers": [
+            {
+              "session_id": "session-reviewer",
+              "reviewing": "T-4",
+              "queued": []
+            }
+          ]
+        },
+        "tasks_total": 3,
+        "tasks_done": 0,
+        "open_decisions": 1,
+        "decisions_total": 1,
+        "created_at": "2026-11-11T07:58:00.000Z",
+        "changed_at": "2026-11-11T08:05:00.000Z",
+        "members": [
+          {
+            "session_id": "session-leader",
+            "session_generation": 1,
+            "number": "9692",
+            "title": "Lead Mobile Refactor",
+            "role": "leader",
+            "state": "idle",
+            "now": null,
+            "agent": {
+              "provider": "claude",
+              "model": "claude-opus-5-5",
+              "effort": "high"
+            },
+            "changed_revision": 3
+          },
+          {
+            "session_id": "session-dev-1",
+            "session_generation": 1,
+            "number": "3651",
+            "title": "Remote protocol",
+            "role": "developer",
+            "lane": "Remote protocol",
+            "state": "working",
+            "now": {
+              "task_id": "T-3",
+              "title": "ADR and contract: how a paired phone reads and changes teams"
+            },
+            "agent": {
+              "provider": "claude",
+              "model": "claude-opus-5-5",
+              "effort": "high"
+            },
+            "changed_revision": 3
+          },
+          {
+            "session_id": "session-dev-2",
+            "session_generation": 1,
+            "number": "4120",
+            "title": "Mobile UI",
+            "role": "developer",
+            "lane": "Mobile UI",
+            "state": "waiting_for_review",
+            "now": {
+              "task_id": "T-4",
+              "title": "iOS: adopt the KetUI kit in the app"
+            },
+            "agent": {
+              "provider": "codex",
+              "model": "gpt-5.6-luna",
+              "effort": "medium"
+            },
+            "changed_revision": 3
+          },
+          {
+            "session_id": "session-reviewer",
+            "session_generation": 1,
+            "number": "6913",
+            "title": "Reviewer",
+            "role": "reviewer",
+            "state": "working",
+            "now": {
+              "task_id": "T-4",
+              "title": "iOS: adopt the KetUI kit in the app"
+            },
+            "agent": {
+              "provider": "claude",
+              "model": "claude-opus-5-5",
+              "effort": "high"
+            },
+            "changed_revision": 3
+          }
+        ],
+        "tasks": [],
+        "decisions": []
+      },
+      "refresh": {
+        "round": 0,
+        "available": true,
+        "blockers": [],
+        "archive": {
+          "tasks": 12,
+          "decisions": 4
+        },
+        "stay": {
+          "tasks": [
+            {
+              "id": "T-13",
+              "reason": "open"
+            },
+            {
+              "id": "T-9",
+              "reason": "dependency"
+            }
+          ],
+          "tasks_total": 2,
+          "decisions": 0
+        },
+        "fresh_members": {
+          "developers": 2,
+          "reviewers": 1
+        }
+      },
+      "updates": [],
+      "updates_has_more": false
+    }
+  },
+  "teamGetBusy": {
+    "payload": {
+      "team_id": "3"
+    },
+    "result": {
+      "ok": true,
+      "team": {
+        "id": "3",
+        "revision": 11,
+        "repository_id": "repository-1",
+        "sidebar_repository_id": "repository-1",
+        "name": "Mobile Refactor",
+        "goal": "Update desktop sidebar and bring the team feature to mobile",
+        "integration_branch": "integration",
+        "merge_policy": "leader",
+        "leader_writes_requirements": true,
+        "execution_policy": "ask",
+        "provider": "",
+        "language": "en",
+        "paused": false,
+        "paused_reason": "",
+        "plan_approved": false,
+        "held_count": 3,
+        "turn_budget": 40,
+        "automatic_turns": 12,
+        "turns_left": 28,
+        "max_rounds": 2,
+        "review": {
+          "reviewing": "T-4",
+          "queued": [],
+          "reviewers": [
+            {
+              "session_id": "session-reviewer",
+              "reviewing": "T-4",
+              "queued": []
+            }
+          ]
+        },
+        "tasks_total": 3,
+        "tasks_done": 0,
+        "open_decisions": 1,
+        "decisions_total": 1,
+        "created_at": "2026-11-11T07:58:00.000Z",
+        "changed_at": "2026-11-11T08:05:00.000Z",
+        "members": [
+          {
+            "session_id": "session-leader",
+            "session_generation": 1,
+            "number": "9692",
+            "title": "Lead Mobile Refactor",
+            "role": "leader",
+            "state": "idle",
+            "now": null,
+            "agent": {
+              "provider": "claude",
+              "model": "claude-opus-5-5",
+              "effort": "high"
+            },
+            "changed_revision": 3
+          },
+          {
+            "session_id": "session-dev-1",
+            "session_generation": 1,
+            "number": "3651",
+            "title": "Remote protocol",
+            "role": "developer",
+            "lane": "Remote protocol",
+            "state": "working",
+            "now": {
+              "task_id": "T-3",
+              "title": "ADR and contract: how a paired phone reads and changes teams"
+            },
+            "agent": {
+              "provider": "claude",
+              "model": "claude-opus-5-5",
+              "effort": "high"
+            },
+            "changed_revision": 3
+          },
+          {
+            "session_id": "session-dev-2",
+            "session_generation": 1,
+            "number": "4120",
+            "title": "Mobile UI",
+            "role": "developer",
+            "lane": "Mobile UI",
+            "state": "waiting_for_review",
+            "now": {
+              "task_id": "T-4",
+              "title": "iOS: adopt the KetUI kit in the app"
+            },
+            "agent": {
+              "provider": "codex",
+              "model": "gpt-5.6-luna",
+              "effort": "medium"
+            },
+            "changed_revision": 3
+          },
+          {
+            "session_id": "session-reviewer",
+            "session_generation": 1,
+            "number": "6913",
+            "title": "Reviewer",
+            "role": "reviewer",
+            "state": "working",
+            "now": {
+              "task_id": "T-4",
+              "title": "iOS: adopt the KetUI kit in the app"
+            },
+            "agent": {
+              "provider": "claude",
+              "model": "claude-opus-5-5",
+              "effort": "high"
+            },
+            "changed_revision": 3
+          }
+        ],
+        "tasks": [],
+        "decisions": []
+      },
+      "refresh": {
+        "round": 1,
+        "available": false,
+        "blockers": [
+          {
+            "kind": "task_in_progress",
+            "task_id": "T-13"
+          },
+          {
+            "kind": "member_running",
+            "session_id": "session-dev-1"
+          },
+          {
+            "kind": "messages_pending"
+          },
+          {
+            "kind": "some_future_kind"
+          }
+        ],
+        "archive": {
+          "tasks": 12,
+          "decisions": 4
+        },
+        "stay": {
+          "tasks": [
+            {
+              "id": "T-13",
+              "reason": "open"
+            },
+            {
+              "id": "T-9",
+              "reason": "dependency"
+            },
+            {
+              "id": "T-14",
+              "reason": "some_future_reason"
+            }
+          ],
+          "tasks_total": 73,
+          "decisions": 0
+        },
+        "fresh_members": {
+          "developers": 2,
+          "reviewers": 1
+        }
+      },
+      "updates": [],
+      "updates_has_more": false
+    }
+  },
+  "teamGetUnchanged": {
+    "payload": {
+      "team_id": "3",
+      "known_revision": 11
+    },
+    "result": {
+      "ok": true,
+      "unchanged": true,
+      "revision": 11,
+      "refresh": {
+        "round": 2,
+        "available": true,
+        "blockers": [],
+        "archive": {
+          "tasks": 0,
+          "decisions": 0
+        },
+        "stay": {
+          "tasks": [],
+          "tasks_total": 0,
+          "decisions": 0
+        },
+        "fresh_members": {
+          "developers": 2,
+          "reviewers": 1
+        }
+      }
+    }
+  },
+  "teamGetHistoryDraining": {
+    "payload": {
+      "team_id": "3"
+    },
+    "result": {
+      "ok": true,
+      "team": {
+        "id": "3",
+        "revision": 11,
+        "repository_id": "repository-1",
+        "sidebar_repository_id": "repository-1",
+        "name": "Mobile Refactor",
+        "goal": "Update desktop sidebar and bring the team feature to mobile",
+        "integration_branch": "integration",
+        "merge_policy": "leader",
+        "leader_writes_requirements": true,
+        "execution_policy": "ask",
+        "provider": "",
+        "language": "en",
+        "paused": false,
+        "paused_reason": "",
+        "plan_approved": false,
+        "held_count": 3,
+        "turn_budget": 40,
+        "automatic_turns": 12,
+        "turns_left": 28,
+        "max_rounds": 2,
+        "review": {
+          "reviewing": "T-4",
+          "queued": [],
+          "reviewers": [
+            {
+              "session_id": "session-reviewer",
+              "reviewing": "T-4",
+              "queued": []
+            }
+          ]
+        },
+        "tasks_total": 3,
+        "tasks_done": 0,
+        "open_decisions": 1,
+        "decisions_total": 1,
+        "created_at": "2026-11-11T07:58:00.000Z",
+        "changed_at": "2026-11-11T08:05:00.000Z",
+        "members": [
+          {
+            "session_id": "session-leader",
+            "session_generation": 1,
+            "number": "9692",
+            "title": "Lead Mobile Refactor",
+            "role": "leader",
+            "state": "idle",
+            "now": null,
+            "agent": {
+              "provider": "claude",
+              "model": "claude-opus-5-5",
+              "effort": "high"
+            },
+            "changed_revision": 3
+          },
+          {
+            "session_id": "session-dev-1",
+            "session_generation": 1,
+            "number": "3651",
+            "title": "Remote protocol",
+            "role": "developer",
+            "lane": "Remote protocol",
+            "state": "working",
+            "now": {
+              "task_id": "T-3",
+              "title": "ADR and contract: how a paired phone reads and changes teams"
+            },
+            "agent": {
+              "provider": "claude",
+              "model": "claude-opus-5-5",
+              "effort": "high"
+            },
+            "changed_revision": 3
+          },
+          {
+            "session_id": "session-dev-2",
+            "session_generation": 1,
+            "number": "4120",
+            "title": "Mobile UI",
+            "role": "developer",
+            "lane": "Mobile UI",
+            "state": "waiting_for_review",
+            "now": {
+              "task_id": "T-4",
+              "title": "iOS: adopt the KetUI kit in the app"
+            },
+            "agent": {
+              "provider": "codex",
+              "model": "gpt-5.6-luna",
+              "effort": "medium"
+            },
+            "changed_revision": 3
+          },
+          {
+            "session_id": "session-reviewer",
+            "session_generation": 1,
+            "number": "6913",
+            "title": "Reviewer",
+            "role": "reviewer",
+            "state": "working",
+            "now": {
+              "task_id": "T-4",
+              "title": "iOS: adopt the KetUI kit in the app"
+            },
+            "agent": {
+              "provider": "claude",
+              "model": "claude-opus-5-5",
+              "effort": "high"
+            },
+            "changed_revision": 3
+          }
+        ],
+        "tasks": [],
+        "decisions": []
+      },
+      "refresh": {
+        "round": 2,
+        "available": true,
+        "blockers": [],
+        "archive": {
+          "tasks": 0,
+          "decisions": 0
+        },
+        "stay": {
+          "tasks": [],
+          "tasks_total": 0,
+          "decisions": 0
+        },
+        "fresh_members": {
+          "developers": 2,
+          "reviewers": 1
+        },
+        "history_deletion": {
+          "sessions_total": 2,
+          "sessions": [
+            {
+              "session_id": "session-dev-1",
+              "reason": "draining"
+            },
+            {
+              "session_id": "session-dev-2",
+              "reason": "provider"
+            }
+          ]
+        }
+      },
+      "updates": [],
+      "updates_has_more": false
+    }
+  },
+  "teamGetHistoryProviderOnly": {
+    "payload": {
+      "team_id": "3"
+    },
+    "result": {
+      "ok": true,
+      "team": {
+        "id": "3",
+        "revision": 11,
+        "repository_id": "repository-1",
+        "sidebar_repository_id": "repository-1",
+        "name": "Mobile Refactor",
+        "goal": "Update desktop sidebar and bring the team feature to mobile",
+        "integration_branch": "integration",
+        "merge_policy": "leader",
+        "leader_writes_requirements": true,
+        "execution_policy": "ask",
+        "provider": "",
+        "language": "en",
+        "paused": false,
+        "paused_reason": "",
+        "plan_approved": false,
+        "held_count": 3,
+        "turn_budget": 40,
+        "automatic_turns": 12,
+        "turns_left": 28,
+        "max_rounds": 2,
+        "review": {
+          "reviewing": "T-4",
+          "queued": [],
+          "reviewers": [
+            {
+              "session_id": "session-reviewer",
+              "reviewing": "T-4",
+              "queued": []
+            }
+          ]
+        },
+        "tasks_total": 3,
+        "tasks_done": 0,
+        "open_decisions": 1,
+        "decisions_total": 1,
+        "created_at": "2026-11-11T07:58:00.000Z",
+        "changed_at": "2026-11-11T08:05:00.000Z",
+        "members": [
+          {
+            "session_id": "session-leader",
+            "session_generation": 1,
+            "number": "9692",
+            "title": "Lead Mobile Refactor",
+            "role": "leader",
+            "state": "idle",
+            "now": null,
+            "agent": {
+              "provider": "claude",
+              "model": "claude-opus-5-5",
+              "effort": "high"
+            },
+            "changed_revision": 3
+          },
+          {
+            "session_id": "session-dev-1",
+            "session_generation": 1,
+            "number": "3651",
+            "title": "Remote protocol",
+            "role": "developer",
+            "lane": "Remote protocol",
+            "state": "working",
+            "now": {
+              "task_id": "T-3",
+              "title": "ADR and contract: how a paired phone reads and changes teams"
+            },
+            "agent": {
+              "provider": "claude",
+              "model": "claude-opus-5-5",
+              "effort": "high"
+            },
+            "changed_revision": 3
+          },
+          {
+            "session_id": "session-dev-2",
+            "session_generation": 1,
+            "number": "4120",
+            "title": "Mobile UI",
+            "role": "developer",
+            "lane": "Mobile UI",
+            "state": "waiting_for_review",
+            "now": {
+              "task_id": "T-4",
+              "title": "iOS: adopt the KetUI kit in the app"
+            },
+            "agent": {
+              "provider": "codex",
+              "model": "gpt-5.6-luna",
+              "effort": "medium"
+            },
+            "changed_revision": 3
+          },
+          {
+            "session_id": "session-reviewer",
+            "session_generation": 1,
+            "number": "6913",
+            "title": "Reviewer",
+            "role": "reviewer",
+            "state": "working",
+            "now": {
+              "task_id": "T-4",
+              "title": "iOS: adopt the KetUI kit in the app"
+            },
+            "agent": {
+              "provider": "claude",
+              "model": "claude-opus-5-5",
+              "effort": "high"
+            },
+            "changed_revision": 3
+          }
+        ],
+        "tasks": [],
+        "decisions": []
+      },
+      "refresh": {
+        "round": 2,
+        "available": true,
+        "blockers": [],
+        "archive": {
+          "tasks": 0,
+          "decisions": 0
+        },
+        "stay": {
+          "tasks": [],
+          "tasks_total": 0,
+          "decisions": 0
+        },
+        "fresh_members": {
+          "developers": 2,
+          "reviewers": 1
+        },
+        "history_deletion": {
+          "sessions_total": 1,
+          "sessions": [
+            {
+              "session_id": "session-dev-2",
+              "reason": "provider"
+            }
+          ]
+        }
+      },
+      "updates": [],
+      "updates_has_more": false
+    }
+  },
+  "refresh": {
+    "payload": {
+      "team_id": "3",
+      "expected_revision": 11,
+      "expires_at": "2026-12-28T03:08:00.000Z",
+      "delete_history": false
+    },
+    "result": {
+      "ok": true,
+      "team": {
+        "id": "3",
+        "revision": 12,
+        "repository_id": "repository-1",
+        "sidebar_repository_id": "repository-1",
+        "name": "Mobile Refactor",
+        "goal": "Update desktop sidebar and bring the team feature to mobile",
+        "integration_branch": "integration",
+        "merge_policy": "leader",
+        "leader_writes_requirements": true,
+        "execution_policy": "ask",
+        "provider": "",
+        "language": "en",
+        "paused": false,
+        "paused_reason": "",
+        "plan_approved": false,
+        "held_count": 3,
+        "turn_budget": 40,
+        "automatic_turns": 12,
+        "turns_left": 28,
+        "max_rounds": 2,
+        "review": {
+          "reviewing": "T-4",
+          "queued": [],
+          "reviewers": [
+            {
+              "session_id": "session-reviewer",
+              "reviewing": "T-4",
+              "queued": []
+            }
+          ]
+        },
+        "tasks_total": 3,
+        "tasks_done": 0,
+        "open_decisions": 1,
+        "decisions_total": 1,
+        "created_at": "2026-11-11T07:58:00.000Z",
+        "changed_at": "2026-11-11T08:05:00.000Z",
+        "members": [
+          {
+            "session_id": "session-leader",
+            "session_generation": 1,
+            "number": "9692",
+            "title": "Lead Mobile Refactor",
+            "role": "leader",
+            "state": "idle",
+            "now": null,
+            "agent": {
+              "provider": "claude",
+              "model": "claude-opus-5-5",
+              "effort": "high"
+            },
+            "changed_revision": 3
+          },
+          {
+            "session_id": "session-dev-1",
+            "session_generation": 1,
+            "number": "3651",
+            "title": "Remote protocol",
+            "role": "developer",
+            "lane": "Remote protocol",
+            "state": "working",
+            "now": {
+              "task_id": "T-3",
+              "title": "ADR and contract: how a paired phone reads and changes teams"
+            },
+            "agent": {
+              "provider": "claude",
+              "model": "claude-opus-5-5",
+              "effort": "high"
+            },
+            "changed_revision": 3
+          },
+          {
+            "session_id": "session-dev-2",
+            "session_generation": 1,
+            "number": "4120",
+            "title": "Mobile UI",
+            "role": "developer",
+            "lane": "Mobile UI",
+            "state": "waiting_for_review",
+            "now": {
+              "task_id": "T-4",
+              "title": "iOS: adopt the KetUI kit in the app"
+            },
+            "agent": {
+              "provider": "codex",
+              "model": "gpt-5.6-luna",
+              "effort": "medium"
+            },
+            "changed_revision": 3
+          },
+          {
+            "session_id": "session-reviewer",
+            "session_generation": 1,
+            "number": "6913",
+            "title": "Reviewer",
+            "role": "reviewer",
+            "state": "working",
+            "now": {
+              "task_id": "T-4",
+              "title": "iOS: adopt the KetUI kit in the app"
+            },
+            "agent": {
+              "provider": "claude",
+              "model": "claude-opus-5-5",
+              "effort": "high"
+            },
+            "changed_revision": 3
+          }
+        ],
+        "tasks": [],
+        "decisions": []
+      },
+      "round": 2,
+      "archived_tasks": 12,
+      "refreshed_members": [
+        "session-dev-1",
+        "session-reviewer"
+      ]
+    }
+  },
+  "refreshDeletingHistory": {
+    "payload": {
+      "team_id": "3",
+      "expected_revision": 11,
+      "expires_at": "2026-12-28T03:08:00.000Z",
+      "delete_history": true,
+      "confirmation": "DELETE"
+    }
+  },
+  "teamBusy": {
+    "payload": {
+      "team_id": "3",
+      "expected_revision": 11,
+      "expires_at": "2026-12-28T03:08:00.000Z"
+    },
+    "result": {
+      "ok": false,
+      "error_code": "team_busy",
+      "error_message": "The team is still working.",
+      "team": {
+        "id": "3",
+        "revision": 11,
+        "repository_id": "repository-1",
+        "sidebar_repository_id": "repository-1",
+        "name": "Mobile Refactor",
+        "goal": "Update desktop sidebar and bring the team feature to mobile",
+        "integration_branch": "integration",
+        "merge_policy": "leader",
+        "leader_writes_requirements": true,
+        "execution_policy": "ask",
+        "provider": "",
+        "language": "en",
+        "paused": false,
+        "paused_reason": "",
+        "plan_approved": false,
+        "held_count": 3,
+        "turn_budget": 40,
+        "automatic_turns": 12,
+        "turns_left": 28,
+        "max_rounds": 2,
+        "review": {
+          "reviewing": "T-4",
+          "queued": [],
+          "reviewers": [
+            {
+              "session_id": "session-reviewer",
+              "reviewing": "T-4",
+              "queued": []
+            }
+          ]
+        },
+        "tasks_total": 3,
+        "tasks_done": 0,
+        "open_decisions": 1,
+        "decisions_total": 1,
+        "created_at": "2026-11-11T07:58:00.000Z",
+        "changed_at": "2026-11-11T08:05:00.000Z",
+        "members": [
+          {
+            "session_id": "session-leader",
+            "session_generation": 1,
+            "number": "9692",
+            "title": "Lead Mobile Refactor",
+            "role": "leader",
+            "state": "idle",
+            "now": null,
+            "agent": {
+              "provider": "claude",
+              "model": "claude-opus-5-5",
+              "effort": "high"
+            },
+            "changed_revision": 3
+          },
+          {
+            "session_id": "session-dev-1",
+            "session_generation": 1,
+            "number": "3651",
+            "title": "Remote protocol",
+            "role": "developer",
+            "lane": "Remote protocol",
+            "state": "working",
+            "now": {
+              "task_id": "T-3",
+              "title": "ADR and contract: how a paired phone reads and changes teams"
+            },
+            "agent": {
+              "provider": "claude",
+              "model": "claude-opus-5-5",
+              "effort": "high"
+            },
+            "changed_revision": 3
+          },
+          {
+            "session_id": "session-dev-2",
+            "session_generation": 1,
+            "number": "4120",
+            "title": "Mobile UI",
+            "role": "developer",
+            "lane": "Mobile UI",
+            "state": "waiting_for_review",
+            "now": {
+              "task_id": "T-4",
+              "title": "iOS: adopt the KetUI kit in the app"
+            },
+            "agent": {
+              "provider": "codex",
+              "model": "gpt-5.6-luna",
+              "effort": "medium"
+            },
+            "changed_revision": 3
+          },
+          {
+            "session_id": "session-reviewer",
+            "session_generation": 1,
+            "number": "6913",
+            "title": "Reviewer",
+            "role": "reviewer",
+            "state": "working",
+            "now": {
+              "task_id": "T-4",
+              "title": "iOS: adopt the KetUI kit in the app"
+            },
+            "agent": {
+              "provider": "claude",
+              "model": "claude-opus-5-5",
+              "effort": "high"
+            },
+            "changed_revision": 3
+          }
+        ],
+        "tasks": [],
+        "decisions": []
+      },
+      "blockers": [
+        {
+          "kind": "task_in_review",
+          "task_id": "T-4"
+        },
+        {
+          "kind": "member_waiting_approval",
+          "session_id": "session-dev-1"
+        },
+        {
+          "kind": "background_job",
+          "session_id": "session-dev-2"
+        },
+        {
+          "kind": "plan_merging"
+        },
+        {
+          "kind": "worktree_cleanup"
+        }
+      ]
+    }
+  },
+  "staleTeam": {
+    "payload": {
+      "team_id": "3",
+      "expected_revision": 10,
+      "expires_at": "2026-12-28T03:08:00.000Z"
+    },
+    "result": {
+      "ok": false,
+      "error_code": "stale_team",
+      "error_message": "The team changed meanwhile. Look at it again.",
+      "team": {
+        "id": "3",
+        "revision": 11,
+        "repository_id": "repository-1",
+        "sidebar_repository_id": "repository-1",
+        "name": "Mobile Refactor",
+        "goal": "Update desktop sidebar and bring the team feature to mobile",
+        "integration_branch": "integration",
+        "merge_policy": "leader",
+        "leader_writes_requirements": true,
+        "execution_policy": "ask",
+        "provider": "",
+        "language": "en",
+        "paused": false,
+        "paused_reason": "",
+        "plan_approved": false,
+        "held_count": 3,
+        "turn_budget": 40,
+        "automatic_turns": 12,
+        "turns_left": 28,
+        "max_rounds": 2,
+        "review": {
+          "reviewing": "T-4",
+          "queued": [],
+          "reviewers": [
+            {
+              "session_id": "session-reviewer",
+              "reviewing": "T-4",
+              "queued": []
+            }
+          ]
+        },
+        "tasks_total": 3,
+        "tasks_done": 0,
+        "open_decisions": 1,
+        "decisions_total": 1,
+        "created_at": "2026-11-11T07:58:00.000Z",
+        "changed_at": "2026-11-11T08:05:00.000Z",
+        "members": [
+          {
+            "session_id": "session-leader",
+            "session_generation": 1,
+            "number": "9692",
+            "title": "Lead Mobile Refactor",
+            "role": "leader",
+            "state": "idle",
+            "now": null,
+            "agent": {
+              "provider": "claude",
+              "model": "claude-opus-5-5",
+              "effort": "high"
+            },
+            "changed_revision": 3
+          },
+          {
+            "session_id": "session-dev-1",
+            "session_generation": 1,
+            "number": "3651",
+            "title": "Remote protocol",
+            "role": "developer",
+            "lane": "Remote protocol",
+            "state": "working",
+            "now": {
+              "task_id": "T-3",
+              "title": "ADR and contract: how a paired phone reads and changes teams"
+            },
+            "agent": {
+              "provider": "claude",
+              "model": "claude-opus-5-5",
+              "effort": "high"
+            },
+            "changed_revision": 3
+          },
+          {
+            "session_id": "session-dev-2",
+            "session_generation": 1,
+            "number": "4120",
+            "title": "Mobile UI",
+            "role": "developer",
+            "lane": "Mobile UI",
+            "state": "waiting_for_review",
+            "now": {
+              "task_id": "T-4",
+              "title": "iOS: adopt the KetUI kit in the app"
+            },
+            "agent": {
+              "provider": "codex",
+              "model": "gpt-5.6-luna",
+              "effort": "medium"
+            },
+            "changed_revision": 3
+          },
+          {
+            "session_id": "session-reviewer",
+            "session_generation": 1,
+            "number": "6913",
+            "title": "Reviewer",
+            "role": "reviewer",
+            "state": "working",
+            "now": {
+              "task_id": "T-4",
+              "title": "iOS: adopt the KetUI kit in the app"
+            },
+            "agent": {
+              "provider": "claude",
+              "model": "claude-opus-5-5",
+              "effort": "high"
+            },
+            "changed_revision": 3
+          }
+        ],
+        "tasks": [],
+        "decisions": []
+      }
+    }
+  },
+  "requestExpired": {
+    "payload": {
+      "team_id": "3",
+      "expected_revision": 11,
+      "expires_at": "2026-12-28T03:08:00.000Z"
+    },
+    "result": {
+      "ok": false,
+      "error_code": "request_expired",
+      "error_message": "This request is too old to run."
+    }
+  },
+  "confirmationRequired": {
+    "payload": {
+      "team_id": "3",
+      "expected_revision": 11,
+      "expires_at": "2026-12-28T03:08:00.000Z",
+      "delete_history": true
+    },
+    "result": {
+      "ok": false,
+      "error_code": "confirmation_required",
+      "error_message": "Deleting history needs the confirmation DELETE."
+    }
+  },
+  "roundsList": {
+    "payload": {
+      "team_id": "3",
+      "limit": 20
+    },
+    "result": {
+      "ok": true,
+      "rounds": [
+        {
+          "round": 2,
+          "started_at": "2026-12-24T09:00:00.000Z",
+          "refreshed_at": "2026-12-28T03:00:00.000Z",
+          "tasks": 8,
+          "decisions": 1,
+          "history_deleted": true
+        },
+        {
+          "round": 1,
+          "started_at": "2026-12-20T02:00:00.000Z",
+          "refreshed_at": "2026-12-24T09:00:00.000Z",
+          "tasks": 12,
+          "decisions": 4,
+          "history_deleted": false
+        }
+      ],
+      "has_more": false
+    }
+  },
+  "roundGetTasks": {
+    "payload": {
+      "team_id": "3",
+      "round": 2,
+      "section": "tasks"
+    },
+    "result": {
+      "ok": true,
+      "round": {
+        "round": 2,
+        "started_at": "2026-12-24T09:00:00.000Z",
+        "refreshed_at": "2026-12-28T03:00:00.000Z",
+        "tasks": 8,
+        "decisions": 1,
+        "history_deleted": true
+      },
+      "section": "tasks",
+      "tasks": [
+        {
+          "id": "T-12",
+          "title": "Archived work",
+          "state": "done",
+          "owner": "session-dev-1",
+          "lane": "Remote protocol",
+          "depends_on": [],
+          "criteria_total": 7,
+          "criteria_met": 7,
+          "round": 0,
+          "pull_request": "",
+          "branch": "team/3/t-3",
+          "worktree_id": "",
+          "assignment_held": false,
+          "outside_lane_total": 0,
+          "decision_id": "",
+          "changed_revision": 11
+        }
+      ],
+      "has_more": true,
+      "next_before": 12
+    }
+  },
+  "roundNotFound": {
+    "payload": {
+      "team_id": "3",
+      "round": 9
+    },
+    "result": {
+      "ok": false,
+      "error_code": "round_not_found",
+      "error_message": "The team has no such round."
+    }
+  },
+  "taskArchived": {
+    "result": {
+      "ok": false,
+      "error_code": "task_archived",
+      "error_message": "T-12 was archived in round 2; it is read only."
+    }
+  },
+  "directSessionListEntry": {
+    "session_id": "session-dev-1",
+    "generation": 1,
+    "history_floor": {
+      "cursor": 1842
+    }
+  },
+  "sessionMetadataPlaintext": {
+    "title": "Developer 1",
+    "team": {
+      "id": "3",
+      "revision": 12,
+      "role": "developer",
+      "activity": 43
+    },
+    "history_floor": {
+      "cursor": 1842
+    }
+  }
+}

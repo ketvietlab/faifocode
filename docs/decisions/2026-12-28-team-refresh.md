@@ -1,6 +1,6 @@
 # ADR: Refresh a team — archive finished work and give members new contexts
 
-Status: proposed (2026-12-28). Extends ADR 0114, 0115, 0116 and 0142.
+Status: accepted (2026-12-28). Extends ADR 0114, 0115, 0116 and 0142.
 
 ## Context
 
@@ -19,7 +19,7 @@ planning rounds, and the `T-n` / `D-n` counters, which are never reused.
 | Item | Stays on the board when | Otherwise |
 | --- | --- | --- |
 | Task not done | always | |
-| Done task | its worktree folder still exists (never the main checkout); or a workplace of it is still to be cleaned (below); or an open decision names it; or a Spec Kit round that links it is not yet `verified` | moves to the round |
+| Done task | its worktree folder still exists (never the main checkout); or a workplace of it is still to be cleaned (below); or an open decision names it; or an approved Spec Kit round that links it is not yet `verified` (an OpenSpec change also until it is archived); or a task that is not done depends on it | moves to the round |
 | Decision, open | always | |
 | Decision, answered or withdrawn | it names a task that stays (merge offers, review passes and "asked once" rules read it) | moves to the round |
 | Team Updates | | all up to the refresh belong to the round |
@@ -35,17 +35,18 @@ has a workplace that is neither removed nor recorded cleaned, except:
 A `log` on another machine holds the task like any other place there, because only the
 leader can record it cleaned. Archived tasks keep protecting what they reported as shared
 from another task's cleanup, and `team_task_cleanup` still removes an archived task's logs
-once their 14 days have passed, writing the outcome back into the round.
+once their 14 days have passed, writing the outcome back into the round. The days count from
+the verified merge, or for a task closed without one, from the refresh.
 
 **Archived tasks stay readable.** The leader keeps its context and will ask about them:
 `team_tasks task_id=<id>` answers from the round, with `archived_round` and marked read
 only. Every command or tool that would change such a task, apart from that cleanup, refuses
 with `task_archived` and names the round, never `task_not_found`.
 
-A moved task id still **counts as done** for `depends_on`, both when a task is resumed and
-when it is offered for merging. A Spec Kit round that links a moved task keeps its last
-`verified` result and is no longer recomputed. After a refresh an empty board is not a
-stall: the watchdog does not wake the leader for it.
+A done task that an unfinished task depends on stays (reason `dependency`), so the daemon's
+dependency rules never look outside the board. A later `depends_on` that names a moved id is
+refused with `task_archived`. After a refresh an empty board is not a stall: the watchdog does
+not wake the leader for it.
 
 ### 2. Storage
 
@@ -122,6 +123,10 @@ refreshed_members: [session_id]}`; `round` is the round just closed.
 - A command id that already ran returns its first result, also after a restart and after
   `expires_at`: the result is stored in the refresh's own transaction and kept for the
   journal's command-result retention (7 days).
+- `expires_at` is checked when the command **executes**, in or just before the refresh
+  transaction, not only when it arrives: nothing runs after `expires_at` plus the 2
+  minutes. A hosted service may deliver the same command id again: a command that ran
+  answers with its first result, one that did not answers `request_expired`.
 - From a paired device, `delete_history` needs `confirmation` exactly `"DELETE"` (a
   constant, never translated), else `confirmation_required`. It needs the team write
   capability, as `team.delete` does.
@@ -142,11 +147,14 @@ refreshed_members: [session_id]}`; `round` is the round just closed.
                       "sessions": [{"session_id": "...", "reason": "provider"}]}}
 ```
 
-`round` counts the closed rounds. `available` is false exactly when `blockers` is not
-empty. `reason` of a task that stays is `open`, `worktree`, `decision` or
-`spec_convergence`; a client treats an unknown one as staying. `stay.tasks` holds at most
-50. `history_deletion` is present only while something is left; `reason` is `draining` or
-`provider`.
+`round` counts the closed rounds (0: there is no past round), also in the `unchanged`
+answer; a client shows past rounds from it. `available` is false exactly when `blockers` is not
+empty. `reason` of a task that stays is `open`, `worktree`, `decision`,
+`spec_convergence` or `dependency`; a client treats an unknown one as staying. `stay.tasks` holds at most
+50. `history_deletion` is present only while something is left. A `draining` row means the
+history is still being deleted; when only `provider` rows are left, the local history is
+gone and a provider thread is not deleted yet: the engine retries by itself and the user
+has nothing to do.
 
 **`team.rounds.list`** `{team_id, before?, limit?}` → `{rounds: [{round, started_at,
 refreshed_at, tasks, decisions, history_deleted}], has_more}`, newest first; `limit` is 20
@@ -166,8 +174,7 @@ Refusals: `team_busy`, `stale_team`, `request_expired`, `confirmation_required`,
 `round_not_found`, `team_not_found`, `invalid_payload`, and `task_archived` from a command
 that would change an archived task.
 
-JSON fixtures for the three commands (idle team, `team_busy`, `stale_team`, a past round)
-ship with the paired-device step, beside the existing team fixtures.
+`tests/daemon/fixtures/team-refresh-v1.json` holds the JSON that every client shares.
 
 ### 6. Deleting old history (`delete_history`, off by default)
 
@@ -200,6 +207,17 @@ hosted service may still hold and replay it. It is part of the conversation's st
 event, so a device that was offline reads it at its next connection. A later refresh raises
 it. A client that does not know the field keeps its copy.
 
+Every path that reads a conversation carries the floor: the sealed metadata over a relay
+and the session list over a direct connection. Over a relay a client trusts only the floor
+inside the authenticated sealed metadata, never a readable field beside it, and the engine
+sends no readable floor to a relay. A floor belongs to its `generation` and only rises; a
+later read without the field keeps the old floor.
+
+A refresh that deletes history seals and uploads the metadata of **each** developer and
+reviewer again right after the transaction, without waiting for an event or a turn of that
+member. What could not be sent, offline or because the engine stopped, is sent after it
+connects or starts again.
+
 The engine never sends such an event again: the refresh removes them from the pending
 upload queue at once, and history pages, searches and subscriber replay answer only above
 the floor, also while the rows are still being deleted.
@@ -228,7 +246,7 @@ and the copies of devices that support it.
 | Engine stops while history drains | purge rows remain; drained again after start-up; every step can repeat |
 | Two devices press at once | one round; the other gets `stale_team` |
 | A command waited for an offline machine past `expires_at` | `request_expired`, nothing changes |
-| A message or prompt arrives | before: it blocks (`pending_message`, `member_running`); after: it runs on the new thread |
+| A message or prompt arrives | before: it blocks (`messages_pending`, `member_running`); after: it runs on the new thread |
 | A purge pass meets a busy writer | deferred and retried |
 | Provider missing or `thread/delete` fails | the target stays and is retried; the refresh is not undone |
 | Member removed, conversation or team deleted later | nothing to repair; see §2 and §6 |
@@ -237,6 +255,6 @@ and the copies of devices that support it.
 | A hosted service replays old events after the delete | the client drops them by `history_floor` |
 | An upload was pending, or history is read while rows drain | nothing at or before the floor is sent |
 | Old journal | the tables are created empty; round 0 |
-| Older daemon opens the journal afterwards | it ignores the tables: the archived tasks are not listed, a dependency on one holds a merge offer, old Updates show again; a newer daemon restores all. Deleted history is simply pruned to it |
+| Older daemon opens the journal afterwards | it ignores the tables: the archived tasks are not listed, old Updates show again; a newer daemon restores all. Deleted history is simply pruned to it |
 | Older app, newer daemon | ignores `refresh` and sees the shorter board |
 | Newer app, older daemon | no `teams.refresh/1`: the action and past rounds are hidden |
