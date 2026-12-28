@@ -30,6 +30,17 @@ std::optional<QString> TeamCoordinator::relocationHome(const Team& team,
             continue;
         if (QDir::cleanPath(task.worktree) == from)
             return std::nullopt;
+        const auto queued = [&](const QJsonValue& value) {
+            const auto entry = value.toObject();
+            return entry.value("to") == move.session && entry.value("task_id") == task.id &&
+                   (entry.value("kind") == "assignment" ||
+                    entry.value("kind") == "dependency_resume");
+        };
+        // The outbox owns the destination of any pending assignment or dependency resume.
+        if (!team.dependenciesDone(task) ||
+            std::any_of(team.outbox.cbegin(), team.outbox.cend(), queued) ||
+            std::any_of(team.held.cbegin(), team.held.cend(), queued))
+            continue;
         if (!working && (task.state == state::inProgress || home == team.repository)) {
             home = task.worktree;
             working = task.state == state::inProgress;

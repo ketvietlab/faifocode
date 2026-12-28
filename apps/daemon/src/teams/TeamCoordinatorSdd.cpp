@@ -461,6 +461,47 @@ void TeamCoordinator::noteSddHandoffDrift(const Team& snapshot, const QString& r
         {{.kind = "sdd_handoff_drift", .text = message, .actionable = true, .data = source}}, true);
 }
 
+QJsonObject TeamCoordinator::approvedSddHandoffRequest(const Team& team) {
+    const auto& round = team.planSdd;
+    const auto request = round.value("handoff_request").toObject();
+    if (team.planning || planning::sddVersion(round) != 2 || request.isEmpty() ||
+        round.value("state") != "approved" || round.value("repository") != team.repository ||
+        request.value("number").toInteger(-1) != team.planNumber ||
+        request.value("expected_revision") != round.value("revision") ||
+        request.value("merge_commit") != round.value("merge_commit") ||
+        request.value("merge_commit") != team.planMergeCommit ||
+        request.value("repository_id") != round.value("repository_id") ||
+        request.value("integration_branch") != team.integrationBranch)
+        return {};
+    return request;
+}
+
+void TeamCoordinator::recordApprovedSddHandoffResult(qint64 teamId, const QJsonObject& request,
+                                                     const QJsonObject& result) {
+    auto* live = mutableTeam(teamId);
+    if (!live || request.isEmpty() || approvedSddHandoffRequest(*live) != request ||
+        request.value("state") == "complete")
+        return;
+    auto next = request;
+    const auto code = result.value("error_code").toString();
+    if (result.value("ok").toBool()) {
+        next.insert("state", "complete");
+        next.remove("error_code");
+        next.remove("error_message");
+    } else {
+        next.insert("state", code == "owner_required" ? "owner_required" : "retry");
+        next.insert("error_code", code);
+        next.insert("error_message",
+                    untrusted::oneLine(result.value("error_message").toString()).left(600));
+    }
+    if (next == request)
+        return;
+    const Team before = *live;
+    live->planSdd.insert("handoff_request", next);
+    if (const auto error = commit(*live, before, "daemon", {}, true))
+        qWarning("Unable to store Spec Kit handoff result: %s", qUtf8Printable(error->message));
+}
+
 bool TeamCoordinator::sddAssignmentMatches(const Team& team, const Task& task) {
     const auto record = recordFor(team, task);
     return record.link.isEmpty() || matches(team, task, record);

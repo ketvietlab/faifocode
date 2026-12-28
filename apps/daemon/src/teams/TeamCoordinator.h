@@ -680,8 +680,8 @@ class TeamCoordinator : public QObject {
     void endPlanningMergeSubmission(qint64 teamId);
     [[nodiscard]] QString planningAssignmentTask(const QString& sessionId,
                                                  const QString& messageId) const;
-    [[nodiscard]] bool dependencyResumeWaitsForTask(const QString& sessionId,
-                                                    const QString& messageId) const;
+    [[nodiscard]] bool assignmentWaitsForLaneTask(const QString& sessionId,
+                                                  const QString& messageId) const;
     TeamResult releasePlanningTask(qint64 teamId, const QJsonObject& payload, const QString& actor);
     TeamResult savePlanDocument(qint64 teamId, qint64 expectedRevision, const QString& markdown,
                                 const QString& actor);
@@ -733,6 +733,10 @@ class TeamCoordinator : public QObject {
     TeamResult handoffSdd(const Team& snapshot, const QString& actor,
                           const sdd::Validation& validation, const QString& verifiedBase = {});
     void noteSddHandoffDrift(const Team& snapshot, const QString& reason);
+    [[nodiscard]] static QJsonObject approvedSddHandoffRequest(const Team& team);
+    [[nodiscard]] static QJsonArray sddDispatchQueue(const Team& team);
+    void recordApprovedSddHandoffResult(qint64 teamId, const QJsonObject& request,
+                                        const QJsonObject& result);
     TeamResult createSddArchiveTask(qint64 teamId, qint64 number, qint64 revision,
                                     const QString& approvedMerge, const QString& actor,
                                     QString* taskId);
@@ -1022,6 +1026,7 @@ class TeamCoordinator : public QObject {
   signals:
     void teamChanged(const QJsonObject& team);
     void leaderIntegrationChanged(const QString& sessionId);
+    void approvedSddHandoffReady(qint64 teamId);
     // T-23: the team's cleanup of worktrees moved on; storage is read again.
     void storageChanged(qint64 teamId);
     void teamRemoved(const QString& teamId, const QString& repository);
@@ -1157,6 +1162,7 @@ class TeamCoordinator : public QObject {
     // points it at its worktree and queues the message.
     void send(qint64 teamId, const TeamMessage& message);
     void scheduleOutbox();
+    [[nodiscard]] bool assignmentWakeWaits(const Team& team, const TeamMessage& message) const;
     void sendFromOutbox();
     // The rest of one outbox entry once its conversation stands where it should: posts it
     // when `deliver`, then forgets it.

@@ -117,6 +117,16 @@ QString convergenceReason(const QJsonValue& reason) {
     return Tr::tr("Review this delivery evidence with the Team owner.");
 }
 
+QString dispatchQueueReason(const QJsonValue& reason) {
+    if (reason == "dependencies")
+        return Tr::tr("Waiting for dependencies");
+    if (reason == "lane_busy")
+        return Tr::tr("Developer is working on another task");
+    if (reason == "team_paused")
+        return Tr::tr("Team is paused");
+    return Tr::tr("Waiting for delivery");
+}
+
 bool hasVerifiedArchive(const QJsonObject& record, const QJsonObject& archive, const QUrl& pr) {
     const auto path = archive.value("path").toString();
     const auto merge = archive.value("merge_commit").toString();
@@ -220,10 +230,33 @@ void renderSdd(QVBoxLayout* layout, QWidget* panel, const QJsonObject& record, b
                               gaps.isEmpty() && convergence.value("waiting").toArray().isEmpty() &&
                               evidence.size() == tasks.size() &&
                               verifiedGroups.size() == tasks.size();
-        add(dispatched              ? Tr::tr("Dispatch: Dispatched")
-            : hasV2Approval(record) ? Tr::tr("Dispatch: Awaiting handoff evidence")
-                                    : Tr::tr("Dispatch: Awaiting approval"),
-            "teamSddDispatch");
+        const auto request = record.value("handoff_request").toObject();
+        const auto requestState = request.value("state").toString();
+        const auto queue = record.value("dispatch_queue").toArray();
+        QString dispatch;
+        if (requestState == "retry")
+            dispatch = Tr::tr("Dispatch: Needs attention");
+        else if (requestState == "owner_required")
+            dispatch = Tr::tr("Dispatch: Awaiting owner confirmation");
+        else if (requestState == "pending")
+            dispatch = Tr::tr("Dispatch: Preparing handoff");
+        else if (!queue.isEmpty())
+            dispatch = Tr::tr("Dispatch: %1 awaiting delivery").arg(queue.size());
+        else if (dispatched)
+            dispatch = Tr::tr("Dispatch: Dispatched");
+        else
+            dispatch = hasV2Approval(record) ? Tr::tr("Dispatch: Awaiting handoff evidence")
+                                             : Tr::tr("Dispatch: Awaiting approval");
+        add(dispatch, "teamSddDispatch");
+        if (const auto error = request.value("error_message").toString(); !error.isEmpty())
+            add(error, "teamSddHandoffError");
+        for (const auto& value : queue) {
+            const auto entry = value.toObject();
+            add(Tr::tr("%1 · %2 · %3")
+                    .arg(entry.value("task_id").toString(), entry.value("lane").toString(),
+                         dispatchQueueReason(entry.value("reason"))),
+                "teamSddDispatchQueueTask");
+        }
         add(verified                                          ? Tr::tr("Convergence: Verified")
             : current && convergence.value("state") == "gaps" ? Tr::tr("Convergence: Gaps")
                                                               : Tr::tr("Convergence: Pending"),
@@ -266,8 +299,57 @@ void renderSdd(QVBoxLayout* layout, QWidget* panel, const QJsonObject& record, b
     layout->addWidget(open, 0, Qt::AlignLeft);
 }
 
+void addSddHandoffAction(QVBoxLayout* layout, QWidget* panel, TeamDirectory* teams,
+                         const QString& teamId, const QJsonObject& record) {
+    const auto request = record.value("handoff_request").toObject();
+    const auto state = request.value("state").toString();
+    if (!hasV2Approval(record) || (state != "retry" && state != "owner_required") ||
+        request.value("number") != record.value("number") ||
+        request.value("expected_revision") != record.value("revision") ||
+        request.value("merge_commit") != record.value("merge_commit"))
+        return;
+    if (teams->onMachine()) {
+        layout->addWidget(new Text(Tr::tr("Open Planning on the team host to continue."), panel));
+        return;
+    }
+    auto* action =
+        new faifo::Button(state == "retry" ? Tr::tr("Retry handoff") : Tr::tr("Confirm handoff"),
+                          faifo::ButtonVariant::Secondary, panel);
+    action->setObjectName("teamSddHandoffAction");
+    layout->addWidget(action, 0, Qt::AlignLeft);
+    auto* feedback = new Text({}, panel);
+    feedback->setObjectName("teamSddHandoffFeedback");
+    feedback->hide();
+    layout->addWidget(feedback);
+    const QJsonObject payload{{"team_id", teamId},
+                              {"number", record.value("number")},
+                              {"expected_revision", record.value("revision")},
+                              {"merge_commit", record.value("merge_commit")},
+                              {"planning_sdd_version", 2}};
+    QObject::connect(action, &QAbstractButton::clicked, panel,
+                     [action, feedback, teams, payload, live = QPointer<QWidget>(panel)] {
+                         action->setEnabled(false);
+                         feedback->setText(Tr::tr("Preparing handoff…"));
+                         feedback->show();
+                         teams->request("team.planning.sdd.handoff", payload,
+                                        [action, feedback, live](const QJsonObject& result,
+                                                                 const QString& error) {
+                                            if (!live)
+                                                return;
+                                            if (error.isEmpty() && result.value("ok").toBool()) {
+                                                feedback->setText(Tr::tr("Handoff recorded."));
+                                                return;
+                                            }
+                                            const auto message =
+                                                result.value("error_message").toString();
+                                            feedback->setText(!message.isEmpty() ? message : error);
+                                            action->setEnabled(true);
+                                        });
+                     });
+}
+
 QWidget* readSddProgress(QWidget* parent, TeamDirectory* teams, const QString& teamId,
-                         qint64 number, qint64 revision, bool v2) {
+                         qint64 number, qint64 revision, bool v2, bool allowHandoff = false) {
     auto* panel = new QWidget(parent);
     panel->setObjectName("teamSddProgress");
     auto* details = new QVBoxLayout(panel);
@@ -291,8 +373,8 @@ QWidget* readSddProgress(QWidget* parent, TeamDirectory* teams, const QString& t
         request.insert("planning_sdd_version", 2);
     teams->request(
         "team.planning.sdd.get", request,
-        [live = QPointer<QWidget>(panel), details, status, number, revision,
-         v2](const QJsonObject& result, const QString& error) {
+        [live = QPointer<QWidget>(panel), details, status, number, revision, v2, allowHandoff,
+         teams, teamId](const QJsonObject& result, const QString& error) {
             if (!live)
                 return;
             const auto record = result.value("sdd").toObject();
@@ -310,6 +392,8 @@ QWidget* readSddProgress(QWidget* parent, TeamDirectory* teams, const QString& t
             }
             status->hide();
             renderSdd(details, live, record, v2);
+            if (v2 && allowHandoff)
+                addSddHandoffAction(details, live, teams, teamId, record);
         });
     return panel;
 }
@@ -489,7 +573,8 @@ void TeamPage::buildPullRequestPlanning(const QJsonObject& team) {
         if (number > 0 && !sdd.isEmpty()) {
             const auto revision = sdd.value("revision").toInteger(-1);
             if ((v2 || version.isUndefined() || version == 1) && revision >= 0) {
-                layout_->addWidget(readSddProgress(column_, teams_, teamId_, number, revision, v2));
+                layout_->addWidget(
+                    readSddProgress(column_, teams_, teamId_, number, revision, v2, true));
             } else {
                 auto* status = new Text(tr("Spec-driven progress is unavailable."), column_);
                 status->setObjectName("teamSddReadStatus");
@@ -543,6 +628,18 @@ void TeamPage::buildPullRequestPlanning(const QJsonObject& team) {
         layout_->addWidget(actions);
     else
         delete actions;
+}
+
+void TeamPage::addActiveSddHandoffProgress(QVBoxLayout* layout, const QJsonObject& team) {
+    const auto sdd = team.value("plan_sdd").toObject();
+    if (!teams_->planningSddSupported() || sdd.value("planning_sdd_version") != 2 ||
+        sdd.value("state") != "approved" || !sdd.contains("handoff_request"))
+        return;
+    const auto number = team.value("plan_pull_request").toObject().value("number").toInteger();
+    const auto revision = sdd.value("revision").toInteger(-1);
+    if (number > 0 && revision >= 0)
+        layout->addWidget(
+            readSddProgress(layout->parentWidget(), teams_, teamId_, number, revision, true, true));
 }
 
 } // namespace faifocode

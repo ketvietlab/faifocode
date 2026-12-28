@@ -227,6 +227,18 @@ bool TeamCoordinator::applyPlanFact(Team& team, const PullRequestFact& fact,
             team.planSdd.insert(field.key(), field.value());
         team.planSdd.insert("state", "approved");
         team.planSdd.remove("merge_problem");
+        if (planning::sddVersion(team.planSdd) == 2) {
+            team.planSdd.insert(
+                "handoff_request",
+                QJsonObject{
+                    {"number", team.planNumber},
+                    {"expected_revision", team.planSdd.value("revision")},
+                    {"merge_commit", team.planMergeCommit},
+                    {"repository_id", team.planSdd.value("repository_id")},
+                    {"integration_branch", team.integrationBranch},
+                    {planning::sddVersionKey, 2},
+                    {"state", team.leaderWritesRequirements ? "pending" : "owner_required"}});
+        }
     }
     updates.append(
         {.kind = QStringLiteral("planning_ended"),
@@ -241,24 +253,18 @@ bool TeamCoordinator::applyPlanFact(Team& team, const PullRequestFact& fact,
 
 void TeamCoordinator::planMerged(const qint64 teamId) {
     const Team* team = this->team(teamId);
+    if (!team)
+        return;
+    if (team->planSdd.value("handoff_request").toObject().value("state") == "pending")
+        emit approvedSddHandoffReady(teamId);
     const Member* leader = team ? team->memberWithRole(role::leader) : nullptr;
     if (!leader)
         return;
     // The leader's next turn runs in its copy of the integration branch again, which now has
     // the plan.
     emit leaderIntegrationChanged(leader->sessionId);
-    if (team->leaderStarted && planning::sddVersion(team->planSdd) == 2) {
-        wake(*team,
-             {.teamId = teamId,
-              .teamName = team->name,
-              .toSession = leader->sessionId,
-              .kind = QStringLiteral("team"),
-              .body =
-                  QStringLiteral("Spec Kit Planning merged. The verified snapshot "
-                                 "for %1 is recorded at %2. Use team_planning_sdd_handoff "
-                                 "with planning_sdd_version=2 when empowered to write "
-                                 "requirements; otherwise wait for owner confirmation.")
-                      .arg(team->planSdd.value("feature_id").toString(), team->planMergeCommit)});
+    if (planning::sddVersion(team->planSdd) == 2) {
+        return;
     } else if (team->leaderStarted && !team->planSdd.isEmpty()) {
         wake(*team, {.teamId = teamId,
                      .teamName = team->name,

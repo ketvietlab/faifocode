@@ -190,15 +190,24 @@ leaves the draft without a leader handoff.
 
 ### Implementation handoff
 
-The Planning leader runs `team_planning_sdd_handoff` with the current round
-`number`, `expected_revision`, and verified `merge_commit`. A trusted local
-owner can send the same fields and `team_id` to
-`team.planning.sdd.handoff`. For V1, omit `planning_sdd_version` or set it
-to `1`. For a recorded Spec Kit V2 round, supply `planning_sdd_version: 2`.
-The daemon refuses a version that does not match the approved round. The owner must take this action when the team's
-`leader_writes_requirements` setting is off. The daemon authenticates the
-caller and rechecks the current round, origin, blob identities and developer
-lanes before it creates or assigns work. Daemon hello advertises
+For Spec Kit V2, recording a verified merge also records the handoff request
+for that repository, round, revision and merge commit. The daemon begins the
+handoff using the Planning leader's existing authority when
+`leader_writes_requirements` permits it. If the setting is off, the local
+owner selects **Confirm handoff** in Planning on the team host. A stopped
+daemon resumes a request that is still pending. Older approvals, historical
+rounds and approvals recorded through recovery do not acquire an automatic
+request. A current approved recovery can use the explicit command after the
+owner has reconciled the source and task mapping.
+
+Use **Retry handoff** in Planning after resolving the displayed error.
+The equivalent local owner command is `team.planning.sdd.handoff` with
+`team_id`, the current round `number`, `expected_revision`, the verified
+`merge_commit` and `planning_sdd_version: 2`. An authorized Planning leader
+can still use `team_planning_sdd_handoff` with the round fields. V1 uses
+explicit handoff with `planning_sdd_version` omitted or set to `1`. The
+daemon authenticates the caller and rechecks the approval, origin, source
+blobs and developer lanes before it creates or assigns work. Daemon hello advertises
 `teams.planning_sdd/2` to clients that negotiate features. Clients that
 only support V1 continue to send the V1 form.
 
@@ -212,7 +221,8 @@ Verify adds a verification step. The links retain each source task ID, story,
 FR/AS pair and source location under the approved feature and round.
 The daemon stores the verified checkout commit with each V2 task link. A
 delayed worktree creation uses that commit even if the integration ref moves.
-A conflict with the saved mapping requires owner reconciliation. Once corrected, retry the same handoff. Incomplete or
+A conflict with the saved mapping requires owner reconciliation. Once corrected,
+retry the same handoff. Already linked tasks retain their IDs. Incomplete or
 cancelled plans are ineligible.
 
 Both developer and reviewer briefings include the exact merge commit,
@@ -396,7 +406,12 @@ own resolution flow.
 owner start instruction, not an agent decision or a new assignment. When the task already
 has an owner, the release and its assignment delivery intent are saved together. Direct
 assignment saves ownership, release and delivery in the same transaction. The durable
-assignment stays queued if the broker cannot record it. A verified
+assignment stays queued if the broker cannot record it, its prerequisites are
+open or the developer is busy. Each lane can progress independently. The
+outbox checks eligibility again before moving the conversation and before
+delivery, and retains the checkout binding until the broker acknowledges the
+message. Spec Kit Planning lists pending deliveries and their reasons separately
+from convergence evidence. A verified
 Planning merge replaces the legacy first-plan gate without releasing tasks held by that
 round. The owner can assign a held task directly once the round is merged. A task created
 after that merge is linked to the merged revision and is immediately assignable by the

@@ -300,6 +300,14 @@ QJsonObject TeamCoordinator::teamJson(const Team& team) const {
             projection.remove("convergence");
             projection.remove("convergence_manifest");
             projection.remove("handoff");
+            if (const auto request = approvedSddHandoffRequest(team); !request.isEmpty()) {
+                projection.insert("handoff_request",
+                                  QJsonObject{{"state", request.value("state")}});
+            } else {
+                projection.remove("handoff_request");
+            }
+            if (const auto queued = sddDispatchQueue(team); !queued.isEmpty())
+                projection.insert("dispatch_queue", queued);
             json.insert("plan_sdd", projection);
         }
     }
@@ -612,9 +620,11 @@ std::optional<TeamError> TeamCoordinator::commit(Team& team, const Team& before,
                 cancelWait(session);
         }
     }
-    if (resumesQueued || (!team.outbox.isEmpty() &&
-                          std::any_of(committedUpdates.cbegin(), committedUpdates.cend(),
-                                      [](const Update& update) { return update.kind == "state"; })))
+    if (resumesQueued ||
+        (!team.outbox.isEmpty() &&
+         std::any_of(committedUpdates.cbegin(), committedUpdates.cend(), [](const Update& update) {
+             return update.kind == "state" || update.kind == "dependencies_changed";
+         })))
         scheduleOutbox();
     if (team.reviewsWaiting())
         pumpReviews(team.id);
