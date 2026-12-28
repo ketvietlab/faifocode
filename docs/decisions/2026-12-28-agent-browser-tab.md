@@ -3,9 +3,11 @@
 Status: proposed
 Date: 2026-12-28
 
-Changes [ADR 0011](0011-browser-tools-for-all-providers.md) in one point: from step 2, the daemon
-and not the provider owns the browser. Its origin policy, settings and approval rules stay. The
-limits below are design choices, not measurements, unless a line says "measured".
+Changes [ADR 0011](0011-browser-tools-for-all-providers.md) in two points. From step 1, the browser
+worker talks to the daemon over a new local protocol, which that record excluded. From step 2, the
+daemon and not the provider owns the browser. Its origin policy, settings and approval rules stay.
+Step 3 also adds a signal to [ADR 0112](0112-waiting-for-you-state.md). The limits below are design
+choices, not measurements, unless a line says "measured".
 
 ## Context
 
@@ -69,7 +71,11 @@ the phone. Embedding is compared under "Alternatives considered".
 
 Step 3 depends on step 2 for two reasons. A sign-in is worthless on a page that ends with the turn.
 And what the user types must go only to a process the daemon started, never to one that a provider
-started. Step 1 takes no input, so it can be accepted and built while step 3 is still discussed.
+started.
+
+**Each step is accepted on its own.** Step 1 takes no input, so it can be accepted and built while the
+later ones are still discussed. The status line then names the steps, for example "accepted for step
+1; steps 2 to 4 proposed".
 
 Each step has its own feature in `daemon.hello`: `browser_tab.view/1`, `browser_tab.keep/1` and
 `browser_tab.input/1`. A client that lacks one, or a daemon that does, shows the tab without it. The
@@ -133,15 +139,15 @@ still an external process, never linked.
 | The agent handed it over with `browser_hand_over` | Kept |
 | The user pressed Keep, stopped the turn from the tab or, from step 3, acted in it | Kept |
 
-`browser_hand_over` takes the session, a reason (`sign_in`, `captcha`, `result` or `other`) and one
-line for the user. For the first two the agent also ends its turn as "Waiting for you"
-([ADR 0112](0112-waiting-for-you-state.md)).
+`browser_hand_over` takes the session, a reason and one line for the user. In step 2 the reason is
+`result` or `other`: the page is kept for the user to look at. Step 3 adds `sign_in` and `captcha`,
+because only then can the user do something there (section 5).
 
 **What ends a kept session:** the user closes it; the conversation is archived or deleted; nobody
 watched or used it for 2 hours; the browser settings change; the daemon stops; or a limit in section
 8 needs its place. The tab then offers to open the address again, without the sign-in.
 
-- A session that is paused (section 5) or watched never loses its place to another one. When such
+- A session that is watched or, from step 3, paused never loses its place to another one. When such
   sessions hold every place, the next one is not kept: `browser_hand_over` fails with
   `LIMIT_REACHED`, and the tab says that the page will close with the turn.
 - The 2 hours apply to a paused session too, so a sign-in that nobody watches any more cannot block
@@ -157,7 +163,7 @@ watched or used it for 2 hours; the browser settings change; the daemon stops; o
   members and child agents have their own conversations, so they get none of it.
 - The agent's captures are still deleted when the turn ends (ADR 0023).
 - A kept session does not block a daemon update. A paused one does, with `daemon_busy`, as an open
-  terminal does.
+  terminal does. The message says which conversation it belongs to and how to end it.
 - The rule that agents close every session they create stays, with one exception: a session handed
   to the user. `AGENTS.md`, the browser skill and the host instructions change in the same step.
 - An agent's close call does not end a session that the user kept or acted in. It answers that the
@@ -246,22 +252,63 @@ queue too: waits, requests, logs and network entries.
 - Continuing does not lower the revision, so a call from before the pause cannot come back later.
 - What was answered before the pause cannot be taken back.
 
-**While paused,** every call of the agent on that session fails at once with `USER_IN_CONTROL`. What
-the page logs or requests during that time is dropped, and older snapshots are stale.
+**While paused,** every call of the agent on that session fails at once with `USER_IN_CONTROL`, except
+one kind of close call (below). What the page logs or requests during that time is dropped, and older
+snapshots are stale.
 
-**"Let the agent continue"** is the only end of a pause, and only the user can press it.
+**What the agent does meanwhile.** It does not try again and does not wait in a call:
+
+- `USER_IN_CONTROL` gives the reason (`sign_in`, `captcha` or `user_paused`) and says: do not call
+  this session again, a message will come when the user has finished. Go on with work that does not
+  need the session, or end the turn and say what is left. The host instructions and the browser skill
+  say the same.
+- **A conversation with a paused session and no running turn always says "Waiting for you",** whoever
+  started the pause and however the turn ended, also by Stop or a failure. This is a third signal for
+  ADR 0112, beside `request_user_decision` and the question in the last answer.
+
+**"Let the agent continue"** is the only way to give the agent its access back, and only the user can
+press it.
 
 - After a sign-in, the tab first says what it allows: the agent can read what is still on the page
   and act on that site as the signed-in user, until the session closes. That includes
   `browser_session_request`, which sends the session's cookies. If a secret field still has a value,
   the tab asks for confirmation.
-- **A turn is still running:** the agent gets its access back, and nothing else happens.
-- **The turn has ended,** as after a hand-over: the button reads "Continue with the agent". One daemon
-  operation ends the pause and sends the user's message "I am done in the browser. Continue.", which
-  is shown in the conversation. That starts a turn and clears "Waiting for you" by the usual rule. If
-  the turn cannot start, the session stays paused.
+- **The turn has ended:** the button reads "Continue with the agent". One daemon operation ends the
+  pause and sends the user's message "I am done in the browser. Continue.", which is shown in the
+  conversation. That starts a turn and clears "Waiting for you" by the usual rule. If the turn cannot
+  start, the session stays paused.
+- **A turn is still running:** the agent gets its access back. If the pause refused one of its calls,
+  the daemon sends the same message into the running turn, as one the user types during a turn. Not
+  every provider can take that. For the others the daemon starts a turn with it when this one ends.
+  If no call was refused, the agent noticed nothing and no message is sent.
 - A user who writes their own message instead starts a turn, but the session stays paused and the
   agent is told so.
+
+**Asking for a sign-in.** `browser_hand_over` with `sign_in` or `captcha` pauses the session. That
+helps only if the user has a place to act:
+
+- A desktop that shows the tab with input says so in its `daemon.hello`, because the token does not
+  show it. A machine's window does not say so before step 4. This is not an access check.
+- The daemon remembers, also after a restart, that such a client has connected. It need not be
+  connected at that moment, because the user may open the desktop later.
+- If the daemon has never seen one, or has no step 3, the call fails with `HAND_OVER_UNAVAILABLE` and
+  the session is neither paused nor kept. The error tells the agent to say in its answer which site
+  needs a sign-in, and to go on without it.
+- The agent's line becomes the open question of the conversation (`question_summary`), and the daemon
+  adds where to act: "Open this conversation in FaifoCode on build-host." A phone or a machine's
+  window can show it without the tab. The tool also asks the agent to end its answer with that
+  sentence, for clients that do not show the field.
+
+**Ending a pause without the tab.** Nothing here needs a picture of the page:
+
+- "Close Browser" on the transcript's browser row, in every window on the owner's local socket. That
+  includes a machine's window over SSH.
+- "Mark as done" also closes the paused sessions of that conversation, because nothing waits for them
+  any more. It asks first if the user has acted in one.
+- A phone or a window over the relay can do neither, but it can answer with a message. The agent may
+  then close a session that it handed over and that the user has not touched. This is the one call
+  that a pause allows, and it shows the agent nothing.
+- Otherwise the session ends after the 2 hours in section 8.
 
 **Not in this step:** choosing files to upload, downloads, passkeys of this computer, and keeping a
 sign-in beyond its session.
@@ -303,9 +350,11 @@ sign-in beyond its session.
 - **What is on the page is not hidden from the agent.** The promise above covers the channel, not the
   page. When the agent has access, it can read an ordinary field that the user filled in
   (`browser_inspect`), and a capture shows whatever the page shows. Only the values of password,
-  one-time-code and card fields are redacted from text, as today. A field that was one of these stays
-  redacted until its document closes, so a "Show password" button does not change that. A capture is
-  not redacted.
+  one-time-code and card fields are redacted, and only from text.
+- **Redaction that stays is new in step 3.** Today a field counts as secret only while the page marks
+  it so. After "Show password" has turned it into a text field, its value can be returned. From step 3
+  such a field stays redacted until its document closes. `inspection.mjs` and `observation.mjs` keep
+  separate lists today, so both change.
 - **Page text is untrusted.** Titles are plain text of at most 256 characters, without control
   characters or bidirectional overrides. The tab shows the origin apart from the title.
 - **The browser is no weaker.** Its sandbox stays on, its profile stays temporary, and no debugging
@@ -336,8 +385,7 @@ No test needs provider quota: they use fake providers and local pages.
   button. Control v2, peer and agent connections get `forbidden`.
 - **Step 2.** Each row of the table in section 4 and each way a kept session ends. No browser process
   or temporary profile is left after the daemon stops or is killed. Another conversation cannot use
-  the session. A paused session keeps its place when all places are taken, and "Waiting for you"
-  stays when its session expires.
+  the session. `browser_hand_over` refuses `sign_in` and `captcha`, and nothing is paused.
 - **Step 3, the agent's side.** An agent batch and user input at the same time, and an observation
   that began before the user's act.
 - **Step 3, the user's side.** A press from a client that paints late, after a navigation, a scroll,
@@ -346,7 +394,17 @@ No test needs provider quota: they use fake providers and local pages.
   tab gets a new picture. Focus moved by the agent while the user types.
 - **Step 3, the pause.** A pause on one page while a capture is pending on another, and the user
   continues before that capture ends: its answer is `USER_IN_CONTROL` and no file is left. The same
-  for a wait, a request and a queued action.
+  for a wait, a request and a queued action. A paused session keeps its place when all places are
+  taken, and "Waiting for you" stays when it expires.
+- **Step 3, a running agent.** With a fake provider: the text of the refused call; "Waiting for you"
+  after the turn ends normally, by Stop and by a failure; one message, and only one, when the user
+  continues during the turn, also with a provider that takes none during a turn; no message when no
+  call was refused.
+- **Step 3, nowhere to act.** A daemon that only a machine's window has used refuses the hand-over.
+  After a desktop with input has connected once, it accepts one, also after a restart. Then a
+  machine's window shows the question and can close the session, and a client like the phone gets the
+  question's text, can answer it, and the agent can close the untouched session but not one that the
+  user has acted in.
 - **Step 3, privacy.** Two separate tests. The first types a marker and looks for it in every message
   to the agent, the journal and the log, while the agent does not observe. The second lets the agent
   observe after the pause. It expects the marker from an ordinary field and in a capture, expects it
@@ -407,6 +465,9 @@ input event in Qt, through the daemon, to the frame that shows it painted in Qt.
   takes two extra clicks and the agent stands still. It is safer than the checks in section 5, which
   cannot rule out a change in the last moment. It remains for sign-ins, and is the way back if the
   element check does not hold.
+- **Let a refused call wait until the user has finished.** The agent would go on by itself. But a
+  sign-in can take many minutes, the turn can do nothing else meanwhile, and each provider decides
+  how long a tool call may run.
 - **Keep pages by keeping the provider's worker alive.** Claude ends its workers with each query, and
   each provider would need its own rule.
 - **Take a screenshot every second.** Less code, but it costs the same at rest as in motion and is

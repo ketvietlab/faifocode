@@ -3,8 +3,10 @@
 Status: accepted
 Date: 2026-09-19
 
-A later proposal moves the browser from the provider to the daemon:
-[the agent's browser tab](2026-12-28-agent-browser-tab.md). Until it is accepted, this record holds.
+A later proposal, [the agent's browser tab](2026-12-28-agent-browser-tab.md), changes two points in
+steps: a local protocol between the browser worker and the daemon (step 1), and the daemon instead of
+the provider as owner of the browser (step 2). This record holds for each step until that step is
+accepted.
 
 ## Context
 
