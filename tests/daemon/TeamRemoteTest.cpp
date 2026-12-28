@@ -700,7 +700,7 @@ class TeamRemoteTest final : public QObject {
                 .value("ok")
                 .toBool());
         known = revision(fixture, team.id);
-        QCOMPARE(members(read(known)), QHash<QString, int>{});
+        QVERIFY(read(known).value("unchanged").toBool());
         QCOMPARE(listed().value("reviewer"), 0);
         QVERIFY(fixture
                     .agents(team.developer, "agents.team_task_update",
