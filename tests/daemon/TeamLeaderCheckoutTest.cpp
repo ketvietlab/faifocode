@@ -1878,7 +1878,11 @@ class TeamLeaderCheckoutTest final : public QObject {
         QTRY_COMPARE_WITH_TIMEOUT(job.state(), QStringLiteral("running"), 20000);
 
         steered.release("fetch");
-        QTRY_COMPARE(ref(repo, "refs/remotes/origin/release/team"), ref(publisher, "HEAD"));
+        // The sync behind that fetch is over: the turn finds the job, not a busy repository.
+        QTRY_COMPARE(ref(repo, "refs/heads/release/team"), ref(publisher, "HEAD"));
+        {
+            const faifocode::daemon::RepositoryWrite synced(repo);
+        }
         QCOMPARE(ref(checkout, "HEAD"), before);
 
         const auto ran = turn(fixture, leader, initial.contextRevision);
