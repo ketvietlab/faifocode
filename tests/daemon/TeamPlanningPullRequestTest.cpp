@@ -9,6 +9,7 @@
 #include "teams/TeamContextReset.h"
 #include "teams/TeamPlanning.h"
 #include "teams/TeamPlanningView.h"
+#include "teams/TeamSddConvergence.h"
 #include "teams/sdd/Artifacts.h"
 
 #include <QJsonObject>
@@ -798,6 +799,111 @@ class TeamPlanningPullRequestTest final : public QObject {
         QCoreApplication::processEvents();
         for (const auto& message : host_.messages)
             QVERIFY(message.toSession != "lead");
+    }
+
+    void amendmentHandoffReusesTasksAndOnlyDispatchesTheDelta() {
+        const auto identity = completion::repositoryId(planUrl);
+        const auto makeGroup = [](QString id, QString lane, QString criterion) {
+            return sdd::DeliverableDescription{
+                .id = id,
+                .title = "Work " + id,
+                .lane = lane,
+                .steps = {{{id + "-item"}, "Implement", {criterion}, false, {id + "-item"}}}};
+        };
+        const auto validationFor = [](const QList<sdd::DeliverableDescription>& groups) {
+            sdd::Validation model;
+            model.deliverables = groups;
+            for (const auto& group : groups)
+                model.artifacts.checklist.append(
+                    {.id = group.id,
+                     .items = {{.id = group.id + "-item", .covers = {"FR-001/AS-001"}}}});
+            return model;
+        };
+        const auto approved = [&](const QString& feature, const QString& merge) {
+            return QJsonObject{{"state", "approved"},       {"planning_sdd_version", 2},
+                               {"feature_id", feature},     {"revision", 2},
+                               {"merge_commit", merge},     {"repository", team().repository},
+                               {"repository_id", identity}, {"integration_branch", "integration"}};
+        };
+        const auto replaceJournal = [&](const Team& stored) {
+            const auto saved =
+                journal_->saveTeam(team_, stored.revision, toJson(stored), stored.memberSessions());
+            if (saved) {
+                teams_.reset();
+                open();
+            }
+            return saved;
+        };
+        const auto base = validationFor({makeGroup("keep", "Web", "Keep original work."),
+                                         makeGroup("replace", "Api", "Meet old requirement."),
+                                         makeGroup("removed", "Api", "Old scope.")});
+        Team stored = team();
+        stored.planning = false;
+        stored.planNumber = 1;
+        stored.planMergeCommit = mergeCommit;
+        stored.planSdd = approved("001-base", mergeCommit);
+        QVERIFY(replaceJournal(stored));
+        QVERIFY(teams_->handoffSdd(team(), "user", base, mergeCommit).ok());
+        const auto before = team().planSdd.value("task_links").toObject();
+        const auto kept = before.value("keep")["task"].toString();
+        const auto replaced = before.value("replace")["task"].toString();
+        const auto retired = before.value("removed")["task"].toString();
+        QVERIFY(teams_->moveTask(team_, kept, state::inProgress, "dev1").ok());
+        const auto priorCriteria = sddTaskShape(*team().task(replaced));
+        const auto assignmentCount = updates("task_assigned");
+
+        auto added = makeGroup("added", "Api", "Implement new scope.");
+        added.dependencies.append("keep");
+        const auto proposed =
+            validationFor({base.deliverables.first(),
+                           makeGroup("replace", "Api", "Meet new requirement."), added});
+        stored = team();
+        auto historical = stored.planSdd;
+        historical.insert("number", 1);
+        stored.planSddHistory.append(historical);
+        stored.planNumber = 2;
+        stored.planMergeCommit = planHead;
+        stored.leaderWritesRequirements = false;
+        stored.planSdd = approved("002-amendment", planHead);
+        stored.planSdd.insert(
+            "amendment",
+            QJsonObject{{"round", 1},
+                        {"revision", 2},
+                        {"merge_commit", mergeCommit},
+                        {"preview",
+                         QJsonObject{{"groups", QJsonArray{QJsonObject{{"id", "keep"},
+                                                                       {"change", "unchanged"},
+                                                                       {"previous_task", kept}},
+                                                           QJsonObject{{"id", "replace"},
+                                                                       {"change", "changed"},
+                                                                       {"previous_task", replaced}},
+                                                           QJsonObject{{"id", "removed"},
+                                                                       {"change", "removed"},
+                                                                       {"previous_task", retired}},
+                                                           QJsonObject{{"id", "added"},
+                                                                       {"change", "added"}}}}}}});
+        QVERIFY(replaceJournal(stored));
+        QVERIFY(!teams_->handoffSdd(team(), "lead", proposed, planHead).ok());
+        QCOMPARE(team().tasks.size(), 3);
+        const auto result = teams_->handoffSdd(team(), "user", proposed, planHead);
+        QVERIFY2(result.ok(), qPrintable(result.error.value_or(TeamError{}).message));
+        QCOMPARE(team().tasks.size(), 5);
+        const auto links = team().planSdd.value("task_links").toObject();
+        QCOMPARE(links.value("keep")["task"].toString(), kept);
+        QCOMPARE(links.value("replace")["replaces_task"].toString(), replaced);
+        QCOMPARE(links.value("removed"), QJsonValue(QJsonValue::Undefined));
+        QCOMPARE(team().task(links.value("added")["task"].toString())->dependsOn,
+                 QStringList{kept});
+        QCOMPARE(sddTaskShape(*team().task(replaced)), priorCriteria);
+        QCOMPARE(team().task(kept)->state, state::inProgress);
+        QCOMPARE(TeamCoordinator::sddTaskRevision(team(), *team().task(kept)), mergeCommit);
+        QCOMPARE(team().planSddHistory.first().toObject().value("task_links"), QJsonValue(before));
+        QCOMPARE(updates("task_assigned"), assignmentCount + 2);
+        teams_.reset();
+        open();
+        QVERIFY(teams_->handoffSdd(team(), "user", proposed, planHead).ok());
+        QCOMPARE(team().tasks.size(), 5);
+        QCOMPARE(updates("task_assigned"), assignmentCount + 2);
     }
 
     void manualRecoveryKeepsTheEndAndDoesNotCreateTasks() {

@@ -226,6 +226,8 @@ void renderSdd(QVBoxLayout* layout, QWidget* panel, const QJsonObject& record, b
                                                   : Tr::tr("Changed %1").arg(id);
                 if (const auto task = row.value("previous_task").toString(); !task.isEmpty())
                     line += Tr::tr(" · Previous task %1").arg(task);
+                if (const auto task = row.value("adopt_task").toString(); !task.isEmpty())
+                    line += Tr::tr(" · Link existing task %1").arg(task);
                 if (row.contains("before_dependencies") || row.contains("after_dependencies"))
                     line += Tr::tr(" · Dependencies: %1 → %2")
                                 .arg(dependencies(row.value("before_dependencies").toArray()),

@@ -78,15 +78,18 @@ void SessionHost::sddPlanningTool(const QString& sessionId, qint64 generation,
     const bool read = action == "status";
     const auto requestVersion = payload.value(planning::sddVersionKey);
     const bool amended = payload.contains("amends_round") || payload.contains("amends_revision");
+    const bool hasBindings = payload.contains("amends_bindings");
     if ((!declare && !read && action != "check") ||
         !planning::validSddVersion(planning::specDrivenWorkflow, requestVersion) ||
+        (hasBindings && (!amended || !payload.value("amends_bindings").isObject())) ||
         (amended &&
          (!declare || requestVersion != 2 || payload.value("amends_round").toInteger() <= 0 ||
           payload.value("amends_revision").toInteger() <= 0)) ||
         payload.size() != (declare ? 4
                            : read  ? 2
                                    : 3) +
-                              payload.contains(planning::sddVersionKey) + (amended ? 2 : 0)) {
+                              payload.contains(planning::sddVersionKey) + (amended ? 2 : 0) +
+                              hasBindings) {
         done(refused("invalid_payload", "Supply the round number, revision and exact head."));
         return;
     }
@@ -143,6 +146,8 @@ void SessionHost::sddPlanningTool(const QString& sessionId, qint64 generation,
     }
     const auto checkout = caller->stored.worktreePath;
     const auto savedAmendment = record.value("amendment").toObject();
+    const auto bindings =
+        (declare ? payload.value("amends_bindings") : savedAmendment.value("bindings")).toObject();
     const auto baseRound =
         (declare ? payload.value("amends_round") : savedAmendment.value("round")).toInteger();
     const auto baseRevision =
@@ -162,7 +167,8 @@ void SessionHost::sddPlanningTool(const QString& sessionId, qint64 generation,
     }
     planningOperations_.insert(team->id);
     teamGit_.start([guard = QPointer<SessionHost>(this), snapshot = *team, sessionId, generation,
-                    checkout, change, head, declare, v2, base, baseRound, done = std::move(done)] {
+                    checkout, change, head, declare, v2, base, baseRound, bindings,
+                    done = std::move(done)] {
         auto error = team_git::checkSddCheckout(snapshot, checkout, head);
         auto identity =
             error.isEmpty() ? team_git::completionOrigin(snapshot.repository) : std::nullopt;
@@ -176,6 +182,8 @@ void SessionHost::sddPlanningTool(const QString& sessionId, qint64 generation,
                              {"revision", base.value("revision")},
                              {"feature_id", base.value("feature_id")},
                              {"merge_commit", base.value("merge_commit")}};
+                if (!bindings.isEmpty())
+                    amendment.insert("bindings", bindings);
             }
         }
         if (error.isEmpty() && !declare) {
@@ -205,6 +213,9 @@ void SessionHost::sddPlanningTool(const QString& sessionId, qint64 generation,
                             if (const auto* current = snapshot.task(task.toString()))
                                 group.insert("previous_state", current->state);
                         }
+                        if (const auto proposed = bindings.value(group.value("id").toString());
+                            proposed.isString())
+                            group.insert("adopt_task", proposed);
                         groups.replace(index, group);
                     }
                     preview.insert("groups", groups);

@@ -79,12 +79,35 @@ QJsonObject describeAmendment(const Feature& approved, const Feature& proposed,
                               bool projectRulesChanged) {
     const auto beforeOutcomes = statements(approved.outcomes);
     const auto afterOutcomes = statements(proposed.outcomes);
+    auto groupChanges = changes(groups(approved), groups(proposed),
+                                projectRulesChanged || beforeOutcomes != afterOutcomes);
+    QMap<QString, qsizetype> rows;
+    for (qsizetype index = 0; index < groupChanges.size(); ++index)
+        rows.insert(groupChanges.at(index)["id"].toString(), index);
+    // The reader orders groups by dependency. A replacement changes the prerequisite
+    // task identity, so a dependent must receive a new mapping as well.
+    for (const auto& group : proposed.groups) {
+        const auto index = rows.value(group.id);
+        auto row = groupChanges.at(index).toObject();
+        if (row.value("change") != "unchanged")
+            continue;
+        for (const auto& dependency : group.dependencies) {
+            if (groupChanges.at(rows.value(dependency))["change"] == "unchanged")
+                continue;
+            const auto dependencies = QJsonArray::fromStringList(group.dependencies);
+            row.insert("change", "changed");
+            row.insert("before_dependencies", dependencies);
+            row.insert("after_dependencies", dependencies);
+            row.insert("replacement_dependency", dependency);
+            groupChanges.replace(index, row);
+            break;
+        }
+    }
     return {{"requirements",
              changes(statements(approved.requirements), statements(proposed.requirements))},
             {"scenarios", changes(statements(approved.scenarios), statements(proposed.scenarios))},
             {"outcomes", changes(beforeOutcomes, afterOutcomes)},
-            {"groups", changes(groups(approved), groups(proposed),
-                               projectRulesChanged || beforeOutcomes != afterOutcomes)},
+            {"groups", groupChanges},
             {"project_rules_changed", projectRulesChanged}};
 }
 

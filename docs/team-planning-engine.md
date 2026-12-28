@@ -253,6 +253,16 @@ including dependency changes and links to earlier board tasks. A verified
 merge of the checked PR authorizes the amendment. The earlier approval
 continues to be available in Planning History.
 
+Handoff retains the existing task IDs for unchanged groups. Replacements get
+fresh criteria and their own delivery evidence. If a prerequisite is replaced,
+its dependents use the new mapping. A removed group leaves the current
+convergence scope and its earlier task remains on the board or in history.
+The preview identifies the affected task. It does not retire an active task.
+The leader may propose `amends_bindings` when declaring an amendment to link a
+new or changed group to an explicit board task. The preview shows each
+proposed link. Handoff accepts it only when the task is unused and its
+repository, lane, criteria, steps and prerequisites match the approved work.
+
 For Spec Kit V2, recording a verified merge also records the handoff request
 for that repository, round, revision and merge commit. The daemon begins the
 handoff using the Planning leader's existing authority when

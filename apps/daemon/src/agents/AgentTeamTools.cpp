@@ -239,6 +239,11 @@ QJsonArray teamTools() {
               {"feature_id", text("V2: the explicit feature ID under specs.")},
               {"amends_round", number("V2: the earlier approved round this proposal revises.", 1)},
               {"amends_revision", number("V2: the exact approved revision of amends_round.", 1)},
+              {"amends_bindings",
+               QJsonObject{{"type", "object"},
+                           {"additionalProperties", QJsonObject{{"type", "string"}}},
+                           {"description", "V2 amendment: explicit unstarted board task "
+                                           "IDs keyed by added or changed group ID."}}},
               {"planning_sdd_version", number("Supply 2 for a Spec Kit round.", 1)}},
              {"number", "expected_revision", "head_commit"}),
         tool("team_planning_sdd_status", "Read a Spec-driven Planning revision.",

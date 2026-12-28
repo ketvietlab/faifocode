@@ -32,6 +32,9 @@ QString sourceDigest(QJsonObject link) {
     link.remove("shape");
     link.remove("task");
     link.remove("checkout_base");
+    link.remove("inherited_from");
+    link.remove("replaces_task");
+    link.remove("adopted");
     return QString::fromLatin1(
         QCryptographicHash::hash(QJsonDocument(link).toJson(QJsonDocument::Compact),
                                  QCryptographicHash::Sha256)
@@ -122,6 +125,35 @@ bool mappedTask(const Team& team, const QJsonObject& round, const Task& task,
            task.description.isEmpty() && sddTaskShape(task) == link.value("shape").toObject();
 }
 
+QJsonObject inheritedArchivedEvidence(const Team& team, const QJsonObject& link) {
+    const auto source = link.value("inherited_from").toObject();
+    if (source.isEmpty())
+        return {};
+    const auto id = link.value("task");
+    const auto group = link.value("deliverable").toString();
+    for (const auto& value : team.planSddHistory) {
+        const auto prior = value.toObject();
+        if (prior.value("number") != source.value("round") ||
+            prior.value("revision") != source.value("revision") ||
+            prior.value("merge_commit") != source.value("merge_commit") ||
+            prior.value("repository_id").toString().isEmpty() ||
+            prior.value("task_links")[group]["task"] != id)
+            continue;
+        const auto convergence = prior.value("convergence").toObject();
+        if (convergence.value("revision") != prior.value("revision") ||
+            convergence.value("planning_merge") != prior.value("merge_commit"))
+            return {};
+        for (const auto& item : convergence.value("evidence").toArray()) {
+            const auto proof = item.toObject();
+            if (proof.value("task_id") == id && proof.value("deliverable") == group &&
+                fullCommit(proof.value("merge_commit")))
+                return proof;
+        }
+        return {};
+    }
+    return {};
+}
+
 bool refreshRound(const Team& team, QJsonObject& round,
                   const std::function<bool(const QString&)>& archived) {
     if (planning::sddVersion(round) != 2 || round.value("state") != "approved")
@@ -187,7 +219,20 @@ bool refreshRound(const Team& team, QJsonObject& round,
                                        {"source_ids", source.value("source_ids")}});
             continue;
         }
-        const auto* task = team.task(link.value("task").toString());
+        const auto taskId = link.value("task").toString();
+        const auto* task = team.task(taskId);
+        if (!task && !seen.contains(taskId) && archived && archived(taskId) &&
+            link.value("deliverable") == id && source == sddSourceManifest(link)) {
+            auto proof = inheritedArchivedEvidence(team, link);
+            if (!proof.isEmpty()) {
+                proof.insert("source_ids", source.value("source_ids"));
+                proof.insert("inherited_from", link.value("inherited_from"));
+                evidence.append(proof);
+                seen.insert(taskId);
+                dispatched.insert(id, taskId);
+                continue;
+            }
+        }
         if (!task || seen.contains(task->id) || link.value("deliverable") != id ||
             source != sddSourceManifest(link) || !mappedTask(team, round, *task, link)) {
             gap(id, QStringLiteral("mapping_changed"), source);
@@ -207,6 +252,8 @@ bool refreshRound(const Team& team, QJsonObject& round,
             auto reference = proof;
             reference.insert("deliverable", id);
             reference.insert("source_ids", source.value("source_ids"));
+            if (link.contains("inherited_from"))
+                reference.insert("inherited_from", link.value("inherited_from"));
             evidence.append(reference);
         } else {
             waiting.append(QJsonObject{
