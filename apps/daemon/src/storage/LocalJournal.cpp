@@ -1346,6 +1346,11 @@ std::optional<bool> LocalJournal::hasBackgroundWakeHoldNotice(const QString& ses
 }
 
 QJsonArray LocalJournal::eventsAfter(const QString& sessionId, const qint64 generation,
+                                     const qint64 cursor, const int limit) const {
+    return eventsAfter(sessionId, generation, cursor, limit, protocol::maximumReplayPayloadBytes);
+}
+
+QJsonArray LocalJournal::eventsAfter(const QString& sessionId, const qint64 generation,
                                      const qint64 cursor, const int limit,
                                      const qsizetype maxBytes) const {
     QJsonArray result;
@@ -1374,6 +1379,13 @@ QJsonArray LocalJournal::eventsAfter(const QString& sessionId, const qint64 gene
         result.append(replayEvent(sessionId, generation, query));
     }
     return result;
+}
+
+EventReplayPage LocalJournal::compactedEventsAfter(const QString& sessionId,
+                                                   const qint64 generation, const qint64 cursor,
+                                                   const int limit) const {
+    return compactedEventsAfter(sessionId, generation, cursor, limit,
+                                protocol::maximumReplayPayloadBytes);
 }
 
 EventReplayPage LocalJournal::compactedEventsAfter(const QString& sessionId,

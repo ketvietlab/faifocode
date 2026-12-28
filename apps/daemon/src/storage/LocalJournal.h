@@ -1,6 +1,5 @@
 #pragma once
 
-#include "protocol/DaemonProtocol.h"
 #include "storage/AgentMessageRecord.h"
 #include "storage/ConversationReviewer.h"
 #include "storage/JournalRetentionPolicy.h"
@@ -382,9 +381,12 @@ class LocalJournal final {
     [[nodiscard]] std::optional<bool> hasBackgroundWakeHoldNotice(const QString& sessionId,
                                                                   qint64 generation,
                                                                   const QString& eventId) const;
-    [[nodiscard]] QJsonArray
-    eventsAfter(const QString& sessionId, qint64 generation, qint64 cursor, int limit = 500,
-                qsizetype maxBytes = protocol::maximumReplayPayloadBytes) const;
+    // The overloads without maxBytes cap a page at protocol::maximumReplayPayloadBytes. They are
+    // overloads so that this header does not need the daemon protocol.
+    [[nodiscard]] QJsonArray eventsAfter(const QString& sessionId, qint64 generation, qint64 cursor,
+                                         int limit = 500) const;
+    [[nodiscard]] QJsonArray eventsAfter(const QString& sessionId, qint64 generation, qint64 cursor,
+                                         int limit, qsizetype maxBytes) const;
     [[nodiscard]] bool recordsCompletedFileAccess(const QString& sessionId, qint64 generation,
                                                   const QString& absolutePath) const;
     // False for an event a fork copied from its source: it grants no file access here.
@@ -392,9 +394,11 @@ class LocalJournal final {
                                          qint64 cursor) const;
     // True when the newest turn.started has no turn.completed after it.
     [[nodiscard]] bool hasOpenTurn(const QString& sessionId, qint64 generation) const;
-    [[nodiscard]] EventReplayPage
-    compactedEventsAfter(const QString& sessionId, qint64 generation, qint64 cursor, int limit,
-                         qsizetype maxBytes = protocol::maximumReplayPayloadBytes) const;
+    [[nodiscard]] EventReplayPage compactedEventsAfter(const QString& sessionId, qint64 generation,
+                                                       qint64 cursor, int limit) const;
+    [[nodiscard]] EventReplayPage compactedEventsAfter(const QString& sessionId, qint64 generation,
+                                                       qint64 cursor, int limit,
+                                                       qsizetype maxBytes) const;
     [[nodiscard]] TranscriptPage transcriptPage(const QString& sessionId, qint64 generation,
                                                 qint64 beforeTurnSequence, int turnLimit,
                                                 qint64 beforeCursor = 0) const;
