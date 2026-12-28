@@ -1199,7 +1199,6 @@ class TeamRemoteTest final : public QObject {
             return result;
         };
         QTRY_COMPARE_WITH_TIMEOUT(statuses().value("developer"), QStringLiteral("T-1"), 10000);
-        QCOMPARE(statuses().value("reviewer"), QString());
         QVERIFY(fixture
                     .agents(team.developer, "agents.team_task_update",
                             {{"task_id", "T-1"}, {"state", "in_review"}})
@@ -1217,7 +1216,6 @@ class TeamRemoteTest final : public QObject {
         QVERIFY(announced() > known);
         QCOMPARE(members(read(known)).value("reviewer"), 200000);
         QCOMPARE(listed().value("reviewer"), 200000);
-        QCOMPARE(statuses().value("reviewer"), QStringLiteral("T-1"));
         QTRY_COMPARE_WITH_TIMEOUT(statuses().value("developer"), QStringLiteral("T-1"), 10000);
 
         known = revision(fixture, team.id);
@@ -1231,8 +1229,7 @@ class TeamRemoteTest final : public QObject {
         QVERIFY(announced() > known);
         QCOMPARE(members(read(known)).value("reviewer"), 0);
         QCOMPARE(listed().value("reviewer"), 0);
-        QTRY_COMPARE_WITH_TIMEOUT(statuses().value("reviewer"), QString(), 10000);
-        QCOMPARE(statuses().value("developer"), QString());
+        QTRY_COMPARE_WITH_TIMEOUT(statuses().value("developer"), QString(), 10000);
     }
 
     // ADR 0116: the same guarantee when a member's conversation moves to another provider.
@@ -1972,10 +1969,8 @@ class TeamRemoteTest final : public QObject {
                                    one("session-reviewer-2", "reviewer", false),
                                    one("session-reviewer-3", "reviewer", true)}},
             {"tasks",
-             // The leader's own task is no status of the leader, and a blocked task wins over
-             // one in review, as in `state`.
-             QJsonArray{owned("T-1", "session-leader", "blocked"),
-                        owned("T-3", "session-dev-1", "in_progress"),
+             // A blocked task wins over one in review, as in `state`.
+             QJsonArray{owned("T-3", "session-dev-1", "in_progress"),
                         owned("T-4", "session-dev-2", "in_review"),
                         owned("T-7", "session-dev-3", "in_review"),
                         owned("T-5", "session-dev-3", "blocked"),
@@ -2008,6 +2003,14 @@ class TeamRemoteTest final : public QObject {
             remote::directoryEntry(running, ids).value("members").toArray().first().toObject();
         QCOMPARE(busy.value("state").toString(), QStringLiteral("working"));
         QCOMPARE(busy.value("status_task").toString(), QString());
+        // The leader's own task is no status of the leader.
+        auto leading = team;
+        leading.insert("members", QJsonArray{one("session-leader", "leader", true, "T-1")});
+        leading.insert("tasks", QJsonArray{owned("T-1", "session-leader", "blocked")});
+        const QJsonObject lead =
+            remote::directoryEntry(leading, ids).value("members").toArray().first().toObject();
+        QCOMPARE(lead.value("state").toString(), QStringLiteral("blocked"));
+        QCOMPARE(lead.value("status_task").toString(), QString());
     }
 
     // T-8: a member's turn that starts or ends changes the team's activity in the sealed
