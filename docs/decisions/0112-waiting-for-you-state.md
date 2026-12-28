@@ -61,7 +61,10 @@ A structured request is published in the successful turn's
 `request_id`, its revision, the conversation and generation, the local turn
 sequence, and the execution context revision pinned at turn submission. A request
 from a still-running turn cannot offer actionable choices in a different checkout
-selected for the next turn. An identical registration retry
+selected for the next turn. A card that carries
+`team_decision_id` is the exception: it answers the team's decision, which runs in no
+checkout, so a later context revision does not expire it (see
+[ADR 0114](0114-agent-teams.md)). An identical registration retry
 in the same turn returns the same receipt. A different structured registration
 supersedes it. A later summary-only registration also supersedes it, without
 offering actions. An interrupted or unsuccessful turn does not offer actions.
@@ -83,11 +86,17 @@ Unverified relay connections and agents cannot invoke this operation. See
 [ADR 0116](0116-teams-on-paired-devices.md#single-conversation-decision-replies).
 The host resolves the reply from the stored request, never from
 input supplied by the caller. No provider permission or execution option changes.
+`expected_context_revision` is always the card's recorded `context_revision` (the
+`open_question.expected_context_revision` of the session list), not the conversation's
+current one. A client disables a plain card's choices once the conversation's context
+revision is newer, and keeps those of a `team_decision_id` card enabled while the
+transcript marks it `decision_open`.
 A reply waits for deferred leader checkout preparation when needed, but cannot
 follow a move or fall back to a different directory if its checkout is missing
 or points at a different repository.
 
-The existing turn-acceptance transaction stores the reply as a single
+For a card without `team_decision_id` (a team card starts no turn, see ADR 0114), the
+existing turn-acceptance transaction stores the reply as a single
 `user.message`, including host-attributed `decision_reply` metadata. It then
 records a private launch intent in the same transaction. An exact retry returns
 the existing receipt without scheduling a second turn. A competing choice

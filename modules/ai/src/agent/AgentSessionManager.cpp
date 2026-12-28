@@ -161,9 +161,11 @@ AgentSessionManager::AgentSessionManager(CodexAppServer* server, QObject* parent
                 const auto session = sessionForThread(id);
                 if (!session)
                     return;
-                // A question asked in the earlier checkout can no longer be answered.
+                // A question asked in the earlier checkout can no longer be answered; a team
+                // decision still can.
                 if (const auto asked =
                         session->openQuestion.value(QStringLiteral("expected_context_revision"));
+                    !session->openQuestion.contains(QStringLiteral("team_decision_id")) &&
                     asked.isValid() && asked.toLongLong() < revision)
                     withdrawQuestionChoices(session);
                 if (remoteHost_)

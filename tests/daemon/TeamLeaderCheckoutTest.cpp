@@ -259,6 +259,23 @@ QJsonObject switchTo(Fixture& fixture, const QString& sessionId, const QString& 
         "desktop-test");
 }
 
+// What a switch of checkout leaves behind for the conversation: a later context revision.
+bool moveContext(Fixture& fixture, const QString& sessionId) {
+    const QString name = QStringLiteral("leader-context-mutation");
+    bool success = false;
+    {
+        auto database = QSqlDatabase::addDatabase(QStringLiteral("QSQLITE"), name);
+        database.setDatabaseName(fixture.directory.filePath("journal.sqlite3"));
+        success = database.open() &&
+                  QSqlQuery(database).exec(
+                      QStringLiteral("UPDATE sessions SET context_revision = context_revision + 1 "
+                                     "WHERE id = '%1'")
+                          .arg(sessionId));
+    }
+    QSqlDatabase::removeDatabase(name);
+    return success;
+}
+
 // Changes the leader's checkout right after Git ended a preparation a turn waits for, and before
 // that turn goes on: the next `times` such preparations are out of date.
 class CheckoutMover final {
@@ -1518,7 +1535,20 @@ class TeamLeaderCheckoutTest final : public QObject {
 
     // A leader that asks about its team decision shows the board's decision: its question,
     // context and choices. The owner's choice there answers the decision on the board, once.
+    // The decision outlives the checkout its card was made in: a later context revision
+    // leaves the card answerable, and the board still says whether it is open.
+    void aTeamDecisionCardAnswersTheBoardDecision_data() {
+        QTest::addColumn<bool>("moved");
+        QTest::addColumn<QString>("closedFirst");
+        QTest::newRow("same-checkout") << false << QString{};
+        QTest::newRow("checkout-moved") << true << QString{};
+        QTest::newRow("answered-on-board-then-moved") << true << QStringLiteral("answer");
+        QTest::newRow("withdrawn-then-moved") << true << QStringLiteral("withdraw");
+    }
+
     void aTeamDecisionCardAnswersTheBoardDecision() {
+        QFETCH(bool, moved);
+        QFETCH(QString, closedFirst);
         Fixture fixture;
         QVERIFY(fixture.open());
         const auto repo = fixture.directory.filePath("project");
@@ -1601,15 +1631,77 @@ class TeamLeaderCheckoutTest final : public QObject {
                                  {"turn_sequence", 1},
                                  {"expected_context_revision", 2},
                                  {"choice_id", "choice-1"}};
-        const auto accepted = send("session.decision.answer", choice);
-        QVERIFY2(accepted.value("ok").toBool(), qPrintable(text(accepted)));
-        QCOMPARE(accepted.value("receipt").toObject().value("label").toString(),
-                 QStringLiteral("Standard release flow"));
+        const auto teamId = teamIdOf(created);
+        if (closedFirst == QStringLiteral("answer")) {
+            const auto board = fixture.host->handleCommand(
+                request("team.decision.answer", {{"team_id", teamId},
+                                                 {"decision_id", "D-1"},
+                                                 {"choice", "Hotfix from staging"}}),
+                "desktop-test");
+            QVERIFY2(board.value("ok").toBool(), qPrintable(text(board)));
+        } else if (closedFirst == QStringLiteral("withdraw")) {
+            const auto withdrawn = fixture.agents(id, "agents.team_decision_withdraw",
+                                                  {{"decision_id", "D-1"}, {"reason", "moot"}});
+            QVERIFY2(withdrawn.value("ok").toBool(), qPrintable(text(withdrawn)));
+        }
+        const auto window = [&] {
+            return fixture.host->handleCommand(request("session.transcript_window", {}, id, 1),
+                                               "desktop-test");
+        };
+        const auto cardRow = [&] {
+            for (const auto& value : window().value("events").toArray()) {
+                const auto payload = value.toObject().value("payload").toObject();
+                if (payload.contains("decision_request"))
+                    return payload;
+            }
+            return QJsonObject{};
+        };
+        if (moved) {
+            QTRY_COMPARE(executionOf(fixture, id).state, "ready");
+            QVERIFY(moveContext(fixture, id));
+            fixture.restart();
+            QVERIFY(executionOf(fixture, id).contextRevision > 2);
+        }
+        if (closedFirst == QStringLiteral("withdraw")) {
+            QVERIFY(!openQuestion().contains("request_id"));
+            QVERIFY(!cardRow().contains("decision_open"));
+            const auto refused = send("session.decision.answer", choice);
+            QCOMPARE(refused.value("error_code").toString(), QStringLiteral("stale_decision"));
+            return;
+        }
+        if (closedFirst.isEmpty()) {
+            // Both lists still offer the card, with the identity it was recorded with.
+            QCOMPARE(openQuestion().value("team_decision_id").toString(), QStringLiteral("D-1"));
+            QCOMPARE(openQuestion().value("expected_context_revision").toInteger(), 2);
+            QVERIFY(cardRow().value("decision_open").toBool());
+            QCOMPARE(window().value("active_decision_request_id"), recorded.value("request_id"));
+
+            const auto current = executionOf(fixture, id).contextRevision;
+            const QList<std::pair<QString, QJsonValue>> mismatches{
+                {"request_id", "00000000-0000-4000-8000-000000000000"},
+                {"revision", 7},
+                {"turn_sequence", 2},
+                {"expected_context_revision", moved ? current : current + 1}};
+            for (const auto& [key, value] : mismatches) {
+                auto wrong = choice;
+                wrong.insert(key, value);
+                QCOMPARE(send("session.decision.answer", wrong).value("error_code").toString(),
+                         QStringLiteral("stale_decision"));
+            }
+            for (const auto& wrong : {request("session.decision.answer", choice, id, 2),
+                                      request("session.decision.answer", choice, "nobody", 1)})
+                QVERIFY(!localOwnerRequest(fixture.host.get(), wrong).value("ok").toBool());
+            QCOMPARE(openQuestion().value("team_decision_id").toString(), QStringLiteral("D-1"));
+
+            const auto accepted = send("session.decision.answer", choice);
+            QVERIFY2(accepted.value("ok").toBool(), qPrintable(text(accepted)));
+            QCOMPARE(accepted.value("receipt").toObject().value("label").toString(),
+                     QStringLiteral("Standard release flow"));
+        }
         // Answered for the team and the conversation at once.
         QVERIFY(!openQuestion().contains("request_id"));
         QVERIFY(!openQuestion().contains("summary"));
         // The board's decision is closed; the card says how it was answered from now on.
-        const auto teamId = teamIdOf(created);
         QCOMPARE(fixture.host
                      ->handleCommand(
                          request("team.decision.list", {{"team_id", teamId}, {"state", "open"}}),
@@ -1620,18 +1712,12 @@ class TeamLeaderCheckoutTest final : public QObject {
                  0);
         const auto again = send("session.decision.answer", choice);
         QCOMPARE(again.value("error_code").toString(), QStringLiteral("decision_already_answered"));
-        QCOMPARE(again.value("receipt").toObject().value("choice_id").toString(),
-                 QStringLiteral("choice-1"));
-        const auto window = fixture.host->handleCommand(
-            request("session.transcript_window", {}, id, 1), "desktop-test");
-        bool resolved = false;
-        for (const auto& value : window.value("events").toArray()) {
-            const auto payload = value.toObject().value("payload").toObject();
-            if (payload.contains("decision_request"))
-                resolved = payload.value("decision_resolution").toObject().value("source") ==
-                           QStringLiteral("team");
-        }
-        QVERIFY(resolved);
+        // The first answer stands; a second one writes nothing.
+        QCOMPARE(again.value("receipt").toObject().value("label").toString(),
+                 closedFirst.isEmpty() ? QStringLiteral("Standard release flow")
+                                       : QStringLiteral("Hotfix from staging"));
+        QCOMPARE(cardRow().value("decision_resolution").toObject().value("source").toString(),
+                 QStringLiteral("team"));
         // No chat reply besides: the team tells the leader.
         for (const auto& message : fixture.payloads(id, "user.message"))
             QVERIFY(!message.contains("decision_reply"));

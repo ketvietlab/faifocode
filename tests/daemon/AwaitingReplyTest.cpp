@@ -456,6 +456,19 @@ class AwaitingReplyTest final : public QObject {
         fixture.restart();
         QVERIFY(!openQuestion(fixture, id).contains("summary"));
         QVERIFY(!openQuestion(fixture, id).contains("request_id"));
+        // An ordinary card's reply would run in that other checkout: it is not taken.
+        QCOMPARE(localOwnerRequest(
+                     fixture.host.get(),
+                     request("session.decision.answer",
+                             {{"request_id", decision.value("request_id")},
+                              {"revision", decision.value("revision")},
+                              {"turn_sequence", 1},
+                              {"expected_context_revision", decision.value("context_revision")},
+                              {"choice_id", "allow"}},
+                             id, 1))
+                     .value("error_code")
+                     .toString(),
+                 QStringLiteral("stale_decision"));
         QVERIFY(context("- 1"));
         fixture.restart();
         const QString operation = "session.decision.answer";

@@ -30,12 +30,17 @@ class DesktopTranscriptWindowTest final : public QObject {
         QTest::newRow("checkout-changed-after") << QStringLiteral("after") << true;
         QTest::newRow("answer-refused") << QStringLiteral("refused") << true;
         QTest::newRow("engine-without-open-question") << QString() << false;
+        // A team decision is answered as on the board: a later checkout takes nothing away.
+        QTest::newRow("team-decision-checkout-changed") << QStringLiteral("team-before") << true;
+        QTest::newRow("team-decision-changed-after") << QStringLiteral("team-after") << true;
     }
 
     void liveDecisionUsesCurrentCheckout() {
         QFETCH(QString, moved);
         QFETCH(bool, listsQuestions);
-        const bool switched = moved == "before";
+        const bool team = moved.startsWith("team-");
+        const bool switched = moved == "before" || moved == "team-before";
+        const bool lost = switched && !team;
         Environment env;
         QVERIFY(env.directory.isValid());
         QVERIFY(writeToken(env.directory));
@@ -84,7 +89,7 @@ class DesktopTranscriptWindowTest final : public QObject {
         if (switched)
             daemon.push(
                 liveEvent(id, "conversation.context_changed", {{"context_revision", 2}}, 2, 1));
-        const QJsonObject request{
+        QJsonObject request{
             {"request_id", "approve-a"},
             {"session_id", id},
             {"session_generation", 1},
@@ -95,6 +100,8 @@ class DesktopTranscriptWindowTest final : public QObject {
             {"choices",
              QJsonArray{QJsonObject{{"id", "yes"}, {"label", "Proceed"}, {"reply", "Yes"}},
                         QJsonObject{{"id", "no"}, {"label", "Decline"}, {"reply", "No"}}}}};
+        if (team)
+            request.insert("team_decision_id", "D-1");
         daemon.push(liveEvent(
             id, "turn.completed",
             {{"status", "completed"}, {"awaiting_reply", true}, {"decision_request", request}}, 3,
@@ -107,18 +114,26 @@ class DesktopTranscriptWindowTest final : public QObject {
             }
             return QString{};
         };
-        QTRY_COMPARE(cardStatus(), switched ? QStringLiteral("expired") : QStringLiteral("open"));
+        QTRY_COMPARE(cardStatus(), lost ? QStringLiteral("expired") : QStringLiteral("open"));
         // What Attention offers for the same turn.
         const auto row = [&] { return desktop.conversations(path).first().toMap(); };
         const auto question = [&] { return row().value("openQuestion").toMap(); };
         QVERIFY(row().value("awaitingReply").toBool());
-        QCOMPARE(question().contains("choices"), listsQuestions && !switched);
-        QCOMPARE(question().contains("request_id"), listsQuestions && !switched);
+        QCOMPARE(question().contains("choices"), listsQuestions && !lost);
+        QCOMPARE(question().contains("request_id"), listsQuestions && !lost);
         if (!listsQuestions)
             QVERIFY(question().isEmpty());
         if (moved == "after") {
             daemon.push(
                 liveEvent(id, "conversation.context_changed", {{"context_revision", 2}}, 4, 1));
+        } else if (moved == "team-after") {
+            daemon.push(
+                liveEvent(id, "conversation.context_changed", {{"context_revision", 2}}, 4, 1));
+            QTest::qWait(300); // Nothing should happen, so there is nothing to wait for.
+            QVERIFY(question().contains("choices"));
+            QCOMPARE(question().value("expected_context_revision").toInt(), 1);
+            QCOMPARE(cardStatus(), QStringLiteral("open"));
+            return;
         } else if (moved == "refused") {
             QString code;
             desktop.answerOpenQuestion(id, question(), "yes",
