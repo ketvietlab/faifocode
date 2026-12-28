@@ -148,6 +148,8 @@ class AgentBackgroundToolsTest final : public QObject {
         // CI is waited on by a job that ends with it, not by a timed look.
         QVERIFY(instructions.contains("background_task_start with kind github"));
         QVERIFY(instructions.contains("never schedule a later look at CI", Qt::CaseInsensitive));
+        // A failed wait already names the job whose log to read.
+        QVERIFY(instructions.contains("lists failed_jobs"));
         QVERIFY(instructions.contains("Do not schedule a check of work a command can wait on"));
     }
 

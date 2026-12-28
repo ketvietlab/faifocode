@@ -77,3 +77,16 @@ References
 - [GitHub required status check troubleshooting](https://docs.github.com/en/pull-requests/how-tos/merge-and-close-pull-requests/troubleshooting-required-status-checks)
 - [GitHub REST commit status ordering](https://docs.github.com/en/rest/commits/statuses#list-commit-statuses-for-a-reference)
 - [GitHub REST commit status context matching](https://docs.github.com/en/rest/commits/statuses#create-a-commit-status)
+
+A wait that ends with failures names them in `failed_jobs`, at most 10, with
+`failed_jobs_omitted` counting the rest. Each has the job's name and conclusion.
+A GitHub Actions job of the pinned repository also has its `run_id` and `job_id`,
+and the first failed step when GitHub gives one, so the agent can open that job's
+log without looking the run up again. A commit status or another app's check has
+only its name and conclusion. Names come from GitHub: each is put on one line,
+stripped of invisible characters and cut to 200 characters. The jobs are read
+only once the outcome is known, within 5 seconds, and a read that fails leaves
+the outcome as it is. They come from the GraphQL API, which returns only the
+failed ones: the REST list of a 79-job run took about 11 seconds and often
+answered 502 (measured 2026-12-28). GraphQL knows only a run's latest attempt, so
+a wait on an older attempt gets no `failed_jobs`.
