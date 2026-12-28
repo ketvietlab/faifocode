@@ -93,11 +93,14 @@ teamMemberConversations(const QJsonObject& team,
 
 // Delete team… and Remove from team… ask first and say what stays. The caller connects
 // accepted() and opens it. Delete team… offers to delete the members' conversations too
-// (the "teamDeleteConversations" check box, off by default); it is unavailable while any of
-// them runs. When a done task records a worktree it also offers to remove the done tasks'
-// worktrees (T-10: "teamDeleteWorktrees", on by default).
+// (the "teamDeleteConversations" check box, on by default). `engineDeletes` says the engine
+// stops and deletes them itself (teams.delete_conversations/1), and a note says what happens to
+// the running ones; without it the box is off and unavailable while any of them runs. When a done
+// task records a worktree it also offers to remove the done tasks' worktrees (T-10:
+// "teamDeleteWorktrees", on by default).
 faifo::Dialog* teamDeleteConfirmation(QWidget* anchor, const QJsonObject& team,
-                                      const TeamMemberConversations& members = {});
+                                      const TeamMemberConversations& members = {},
+                                      bool engineDeletes = false);
 // Whether the user ticked "Also delete its conversations" in a Delete team… dialog.
 [[nodiscard]] bool deletesTeamConversations(const faifo::Dialog* dialog);
 // Whether "Also remove the worktrees of its merged tasks" is ticked in a Delete team… dialog.
@@ -106,6 +109,9 @@ faifo::Dialog* teamDeleteConfirmation(QWidget* anchor, const QJsonObject& team,
 // that names each worktree kept with its reason (null when none was kept).
 [[nodiscard]] QString teamWorktreesSummary(const QJsonObject& answer);
 faifo::Dialog* teamKeptWorktrees(QWidget* anchor, const QJsonObject& answer);
+// The members' conversations team.delete could not delete, each with the engine's reason (null
+// when none stayed).
+faifo::Dialog* teamKeptConversations(QWidget* anchor, const QJsonObject& answer);
 faifo::Dialog* teamLeaveConfirmation(QWidget* anchor, const QJsonObject& team,
                                      const QString& memberName);
 

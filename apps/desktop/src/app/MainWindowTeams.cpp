@@ -76,6 +76,8 @@ void MainWindow::setupTeams() {
             teams_->setPlanningSddV2Supported(daemon->hasFeature("teams.planning_sdd/2"));
             teams_->setPlanningViewSupported(daemon->hasFeature("teams.planning_view/1"));
             teams_->setRefreshSupported(daemon->hasFeature(QStringLiteral("teams.refresh/1")));
+            teams_->setConversationDeletionSupported(
+                daemon->hasFeature(QStringLiteral("teams.delete_conversations/1")));
             teams_->setCleanupAvailable(daemon->hasFeature(QStringLiteral("teams.cleanup/1")));
             teams_->setContextLimitsSupported(
                 daemon->hasFeature(QStringLiteral("teams.context_limits/1")));
@@ -491,8 +493,9 @@ void MainWindow::deleteTeam(const QString& teamId) {
         for (const QString& path : agentManager_->conversationPaths().values())
             listed.insert(path, agentManager_->conversations(path));
     const TeamMemberConversations members = teamMemberConversations(*team, listed);
-    auto* dialog = teamDeleteConfirmation(this, *team, members);
-    connect(dialog, &faifo::Dialog::accepted, this, [this, teamId, dialog, members] {
+    const bool engineDeletes = teams_->conversationDeletionSupported();
+    auto* dialog = teamDeleteConfirmation(this, *team, members, engineDeletes);
+    connect(dialog, &faifo::Dialog::accepted, this, [this, teamId, dialog, members, engineDeletes] {
         const QString key = TeamCommands::key(teamId, QStringLiteral("delete"));
         if (refuseTeamChange() || teams_->commands()->isPending(key))
             return;
@@ -501,13 +504,15 @@ void MainWindow::deleteTeam(const QString& teamId) {
         QJsonObject payload{{QStringLiteral("team_id"), teamId}};
         if (withWorktrees)
             payload.insert(QStringLiteral("remove_worktrees"), true);
+        if (engineDeletes && withConversations)
+            payload.insert(QStringLiteral("delete_conversations"), true);
         const auto deleted =
             withConversations ? members.conversations : decltype(members.conversations){};
         setTeamRemovalHidden({teamId}, deleted, true);
         teams_->commands()->send(
             key, {}, QStringLiteral("team.delete"), payload,
-            [this, window = QPointer<MainWindow>(this), teamId, withWorktrees,
-             deleted](const QJsonObject& result, const QString& error) {
+            [this, window = QPointer<MainWindow>(this), teamId, withWorktrees, deleted,
+             engineDeletes](const QJsonObject& result, const QString& error) {
                 if (!window)
                     return;
                 setTeamRemovalHidden({teamId}, deleted, false);
@@ -525,8 +530,15 @@ void MainWindow::deleteTeam(const QString& teamId) {
                         statusBar()->showMessage(error, 7000);
                     return;
                 }
-                // After the team is gone, so a deleted leader or reviewer does not pause it
-                // first. Each deletion reports its own failure (a turn started meanwhile).
+                // An engine that was asked to delete them has, and reports each as session.deleted.
+                if (engineDeletes) {
+                    if (auto* kept = teamKeptConversations(this, result))
+                        kept->open();
+                    return;
+                }
+                // Otherwise the app deletes them, after the team is gone, so a deleted leader or
+                // reviewer does not pause it first. Each deletion reports its own failure (a turn
+                // started meanwhile).
                 if (agentManager_ == nullptr)
                     return;
                 for (const auto& [path, id] : deleted)

@@ -956,94 +956,139 @@ class TeamDialogsTest final : public QObject {
         auto* option = dialog->findChild<faifo::Checkbox*>("teamDeleteConversations");
         QVERIFY(option != nullptr);
         QVERIFY(option->isEnabled());
-        QVERIFY(!option->isChecked());
+        QVERIFY(option->isChecked());
         QVERIFY(option->text().contains("2 conversations"));
-        QVERIFY(!deletesTeamConversations(dialog));
-        option->setChecked(true);
         QVERIFY(deletesTeamConversations(dialog));
+        option->setChecked(false);
+        QVERIFY(!deletesTeamConversations(dialog));
         dialog->reject();
 
-        // A running member keeps every conversation: the box is unavailable.
+        // An engine that cannot delete a running member's conversation locks the box.
         listed["/repo-wt"] = {
             QVariantMap{{"id", "c-dev"}, {"sessionId", "dev"}, {"running", true}}};
         members = teamMemberConversations(team, listed);
         QCOMPARE(members.running, 1);
         dialog = teamDeleteConfirmation(&window, team, members);
         option = dialog->findChild<faifo::Checkbox*>("teamDeleteConversations");
-        option->setChecked(true);
         QVERIFY(!option->isEnabled());
+        QVERIFY(!option->isChecked());
         QVERIFY(!deletesTeamConversations(dialog));
+        QVERIFY(dialog->findChild<QLabel*>("teamDeleteRunningNote") == nullptr);
+        QVERIFY(dialog->findChild<QLabel*>("teamConfirmationText")->text().contains("stay, back"));
         dialog->reject();
 
-        // No listed conversation: no box.
-        dialog = teamDeleteConfirmation(&window, team, {});
-        QVERIFY(dialog->findChild<faifo::Checkbox*>("teamDeleteConversations") == nullptr);
-        // T-10: and no done task with a worktree, so nothing offers to remove one.
-        QVERIFY(dialog->findChild<faifo::Checkbox*>("teamDeleteWorktrees") == nullptr);
-        QVERIFY(!removesTeamWorktrees(dialog));
-        dialog->reject();
-    }
-
-    // T-10: a done task's worktree is offered for removal, ticked; an open task's is not, and
-    // the answer is told in a line, with a dialog only for what was kept.
-    void deletingATeamCanRemoveItsDoneWorktrees() {
-        QJsonObject team{
-            {"id", "7"},
-            {"name", "Ads"},
-            {"tasks", QJsonArray{QJsonObject{
-                          {"id", "T-1"}, {"state", "in_progress"}, {"worktree", "/wt/T-1"}}}}};
-        QWidget window;
-        window.resize(1024, 640);
-        window.show();
-        auto* dialog = teamDeleteConfirmation(&window, team, {});
-        QVERIFY(dialog->findChild<faifo::Checkbox*>("teamDeleteWorktrees") == nullptr);
-        dialog->reject();
-
-        team.insert(
-            "tasks",
-            QJsonArray{
-                QJsonObject{{"id", "T-1"}, {"state", "in_progress"}, {"worktree", "/wt/T-1"}},
-                QJsonObject{{"id", "T-2"}, {"state", "done"}, {"worktree", "/wt/T-2"}}});
-        dialog = teamDeleteConfirmation(&window, team, {});
-        auto* option = dialog->findChild<faifo::Checkbox*>("teamDeleteWorktrees");
-        QVERIFY(option != nullptr);
+        // One that stops them itself does not, and says what happens to the running ones.
+        dialog = teamDeleteConfirmation(&window, team, members, true);
+        option = dialog->findChild<faifo::Checkbox*>("teamDeleteConversations");
+        QVERIFY(option->isEnabled());
         QVERIFY(option->isChecked());
-        QVERIFY(option->text().contains("merged tasks"));
-        QVERIFY(removesTeamWorktrees(dialog));
+        QVERIFY(deletesTeamConversations(dialog));
+        const auto* note = dialog->findChild<QLabel*>("teamDeleteRunningNote");
+        QVERIFY(note != nullptr);
+        QCOMPARE(note->text(), QStringLiteral("1 is running and will be stopped first."));
         option->setChecked(false);
-        QVERIFY(!removesTeamWorktrees(dialog));
         QVERIFY(!deletesTeamConversations(dialog));
+        QCOMPARE(note->text(), QStringLiteral("1 is running and keeps running."));
+        QVERIFY(dialog->findChild<QLabel*>("teamConfirmationText")->text().contains("untick"));
         dialog->reject();
 
-        const QJsonObject removed{
-            {"ok", true},
-            {"worktrees", QJsonObject{{"removed", QJsonArray{"/wt/T-2", "/wt/T-3"}},
-                                      {"kept", QJsonArray{}},
-                                      {"notes", QJsonArray{}}}}};
-        QCOMPARE(teamWorktreesSummary(removed), QStringLiteral("Removed 2 worktrees."));
-        QVERIFY(teamKeptWorktrees(&window, removed) == nullptr);
-        const QJsonObject kept{
-            {"ok", true},
-            {"worktrees",
-             QJsonObject{{"removed", QJsonArray{"/wt/T-2"}},
-                         {"kept", QJsonArray{QJsonObject{
-                                      {"path", "/wt/T-4"},
-                                      {"reason", "The worktree has uncommitted changes."}}}},
-                         {"notes", QJsonArray{}}}}};
-        QCOMPARE(teamWorktreesSummary(kept),
-                 QStringLiteral("Removed 1 worktree. Kept 1 worktree."));
-        auto* report = teamKeptWorktrees(&window, kept);
-        QVERIFY(report != nullptr);
-        auto* text = report->findChild<QLabel*>("teamKeptWorktreesText");
-        QVERIFY(text != nullptr);
-        QVERIFY(text->text().contains("/wt/T-4"));
-        QVERIFY(text->text().contains("uncommitted changes"));
-        report->reject();
-        // An older daemon answers without the worktrees: they stay, and the line says so.
-        QVERIFY(teamWorktreesSummary({{"ok", true}}).contains("stay"));
-        QVERIFY(teamKeptWorktrees(&window, {{"ok", true}}) == nullptr);
-    }
-};
+        members.running = 2;
+        dialog = teamDeleteConfirmation(&window, team, members, true);
+        QCOMPARE(dialog->findChild<QLabel*>("teamDeleteRunningNote")->text(),
+                 QStringLiteral("2 are running and will be stopped first."));
+        dialog->reject();
+
+        // What the engine could not delete is named with its reason; nothing left, no dialog.
+        QVERIFY(teamKeptConversations(&window, {{"ok", true}}) == nullptr);
+        auto* report = teamKeptConversations(
+            &window,
+            {
+            {"ok", true}, {
+                "conversations", QJsonObject {
+                    {"deleted", QJsonArray{"lead"}}, {
+                        "kept", QJsonArray {
+                            QJsonObject {
+                                {"session_id", "dev"}, {"title", "Developer 1"},
+                                    {"reason", "Its turn did not stop in time."}
+                            }
+                        }
+                    }
+                }
+            }}
+    });
+    QVERIFY(report != nullptr);
+    QCOMPARE(report->findChild<QLabel*>("teamKeptConversationsText")->text(),
+             QStringLiteral("Developer 1 — Its turn did not stop in time."));
+    report->reject();
+
+    // No listed conversation: no box.
+    dialog = teamDeleteConfirmation(&window, team, {});
+    QVERIFY(dialog->findChild<faifo::Checkbox*>("teamDeleteConversations") == nullptr);
+    // T-10: and no done task with a worktree, so nothing offers to remove one.
+    QVERIFY(dialog->findChild<faifo::Checkbox*>("teamDeleteWorktrees") == nullptr);
+    QVERIFY(!removesTeamWorktrees(dialog));
+    dialog->reject();
+}
+
+// T-10: a done task's worktree is offered for removal, ticked; an open task's is not, and
+// the answer is told in a line, with a dialog only for what was kept.
+void deletingATeamCanRemoveItsDoneWorktrees() {
+    QJsonObject team{
+        {"id", "7"},
+        {"name", "Ads"},
+        {"tasks", QJsonArray{QJsonObject{
+                      {"id", "T-1"}, {"state", "in_progress"}, {"worktree", "/wt/T-1"}}}}};
+    QWidget window;
+    window.resize(1024, 640);
+    window.show();
+    auto* dialog = teamDeleteConfirmation(&window, team, {});
+    QVERIFY(dialog->findChild<faifo::Checkbox*>("teamDeleteWorktrees") == nullptr);
+    dialog->reject();
+
+    team.insert(
+        "tasks",
+        QJsonArray{QJsonObject{{"id", "T-1"}, {"state", "in_progress"}, {"worktree", "/wt/T-1"}},
+                   QJsonObject{{"id", "T-2"}, {"state", "done"}, {"worktree", "/wt/T-2"}}});
+    dialog = teamDeleteConfirmation(&window, team, {});
+    auto* option = dialog->findChild<faifo::Checkbox*>("teamDeleteWorktrees");
+    QVERIFY(option != nullptr);
+    QVERIFY(option->isChecked());
+    QVERIFY(option->text().contains("merged tasks"));
+    QVERIFY(removesTeamWorktrees(dialog));
+    option->setChecked(false);
+    QVERIFY(!removesTeamWorktrees(dialog));
+    QVERIFY(!deletesTeamConversations(dialog));
+    dialog->reject();
+
+    const QJsonObject removed{
+        {"ok", true},
+        {"worktrees", QJsonObject{{"removed", QJsonArray{"/wt/T-2", "/wt/T-3"}},
+                                  {"kept", QJsonArray{}},
+                                  {"notes", QJsonArray{}}}}};
+    QCOMPARE(teamWorktreesSummary(removed), QStringLiteral("Removed 2 worktrees."));
+    QVERIFY(teamKeptWorktrees(&window, removed) == nullptr);
+    const QJsonObject kept{
+        {"ok", true},
+        {"worktrees",
+         QJsonObject{
+             {"removed", QJsonArray{"/wt/T-2"}},
+             {"kept", QJsonArray{QJsonObject{{"path", "/wt/T-4"},
+                                             {"reason", "The worktree has uncommitted changes."}}}},
+             {"notes", QJsonArray{}}}}};
+    QCOMPARE(teamWorktreesSummary(kept), QStringLiteral("Removed 1 worktree. Kept 1 worktree."));
+    auto* report = teamKeptWorktrees(&window, kept);
+    QVERIFY(report != nullptr);
+    auto* text = report->findChild<QLabel*>("teamKeptWorktreesText");
+    QVERIFY(text != nullptr);
+    QVERIFY(text->text().contains("/wt/T-4"));
+    QVERIFY(text->text().contains("uncommitted changes"));
+    report->reject();
+    // An older daemon answers without the worktrees: they stay, and the line says so.
+    QVERIFY(teamWorktreesSummary({{"ok", true}}).contains("stay"));
+    QVERIFY(teamKeptWorktrees(&window, {{"ok", true}}) == nullptr);
+}
+}
+;
 
 QTEST_MAIN(TeamDialogsTest)
 #include "TeamDialogsTest.moc"
