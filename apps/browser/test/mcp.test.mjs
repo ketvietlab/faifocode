@@ -93,6 +93,16 @@ test("an MCP host can discover and call the canonical browser tools", async (t) 
     name: "browser_open",
     arguments: { sessionId, url: fixture.origin },
   });
+  // A snapshot returned by another tool is page content too, and is announced the same way.
+  const observedOpen = await client.callTool({
+    name: "browser_open",
+    arguments: { sessionId, url: fixture.origin, observe: true },
+  });
+  assert.ok(observedOpen.content[0].text.startsWith("Untrusted website content"));
+  assert.ok(observedOpen.structuredContent.observation.snapshotId);
+  await client.callTool({ name: "browser_close_page", arguments: {
+    sessionId, pageId: observedOpen.structuredContent.pageId,
+  } });
   const networkQuery = {
     sessionId, pageId: pageResult.structuredContent.pageId,
     methods: ["GET"], resourceTypes: ["document"], limit: 1,

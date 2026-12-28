@@ -1205,6 +1205,12 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
 - Connections workspace for Ketsuite sign-in through the system browser, machine enrollment,
   QR-confirmed mobile pairing, device revocation, and reconnect visibility.
 
+- Bundled browser, fewer calls: `browser.open` and `browser.act` can return the next snapshot
+  (`observe`), and `browser.act` can run up to 10 node actions of one snapshot (`actions`) with
+  a wait condition (`then`). Claude's browser calls read in the transcript like the other
+  providers' instead of each showing as "Opened website". Fewer model round trips with a live
+  provider have not been measured.
+
 ## Planned
 
 - Provider-neutral, daemon-owned background jobs: accepted contract in
