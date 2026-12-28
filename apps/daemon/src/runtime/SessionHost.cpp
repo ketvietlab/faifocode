@@ -313,6 +313,7 @@ SessionHost::SessionHost(LocalJournal* journal, CodexAdapter* adapter,
     mediaReads_.setMaxThreadCount(mediaReadThreads);
     teamGit_.setMaxThreadCount(1);
     leaderCheckouts_.setMaxThreadCount(4);
+    leaderSyncs_.setMaxThreadCount(4);
     integrationFetches_.setMaxThreadCount(2);
     teamWorktreeRemovals_.setMaxThreadCount(1);
     teamBranchNames_.setMaxThreadCount(1);
@@ -1169,6 +1170,9 @@ QJsonObject SessionHost::applyConfiguration(const QJsonObject& request, bool loc
     ++session->stored.configurationRevision;
     if (!journal_->upsertSession(session->stored))
         return error(QStringLiteral("journal_error"), journal_->errorString());
+    // T-59: a model or effort chosen here is newer than a switch still waiting for the member.
+    if (teams_ && teams_->isLoaded() && (model != before.model || effort != before.effort))
+        teams_->withdrawProviderSwitch(session->stored.id);
     appendEvent(*session, QStringLiteral("session.configuration_changed"),
                 {{"revision", session->stored.configurationRevision},
                  {"effective", configurationOf(session->stored, {}).value("effective")},
@@ -1501,7 +1505,11 @@ QJsonObject SessionHost::startTurn(const QJsonObject& request, bool localClient,
                 it->stored.state != QStringLiteral("running")
             ? takeTeamProviderSwitch(*it, options)
             : TeamProviderSwitch{};
-    if (desktopRetry && (teamSwitch.applies || !teamSwitch.policy.isEmpty()))
+    if (!teamSwitch.refused.isEmpty())
+        return error(teamSwitch.refused.value(QStringLiteral("error_code")).toString(),
+                     teamSwitch.refused.value(QStringLiteral("reason")).toString());
+    if (desktopRetry &&
+        ((teamSwitch.applies && !teamSwitch.chosen) || !teamSwitch.policy.isEmpty()))
         return error("retry_scope_changed",
                      "A provider or permission change is pending. Discard the unsent message "
                      "and submit it again to apply the new settings.");
@@ -1675,6 +1683,8 @@ QJsonObject SessionHost::startTurn(const QJsonObject& request, bool localClient,
             return failHandoff(changeError);
         }
         it->handoffFrom = undo->adapter;
+        if (teams_)
+            teams_->noteProviderChange(sessionId);
         // The handoff note carries the context forward; a pending reset note would repeat it.
         it->contextResetNote.clear();
     }

@@ -372,8 +372,8 @@ void AgentWorkspaceViewTest::usageFollowsTheTeamsLimit() {
 
     // The longest text, at the largest zoom as well.
     show("s-dev");
-    const QString developer = "Compacts automatically at 90%. From 123,456 tokens, the team's next "
-                              "message starts a new context";
+    const QString developer = "Compacts automatically at 90%. 123,456 tokens reached: the team's "
+                              "next message starts a new context";
     QTRY_COMPARE(text(), developer);
     QTRY_VERIFY(whole());
     QVERIFY(save("developer"));

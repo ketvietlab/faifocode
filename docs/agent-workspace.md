@@ -1652,7 +1652,8 @@ missing and so on) is not offered. Each conversation has a line with its team or
 - **Team members** move through `team.provider.set`, one request per team, at their **next
   turn** (after the running one, which is not interrupted). A member with a switch already
   waiting is asked again even when the chosen agent is the one it runs on, which takes the
-  waiting switch back.
+  waiting switch back. The composer of a member's conversation sends the same request for
+  that one member as soon as an agent is picked (ADR 0114).
 - **The team's default agent** moves only when the team row was selected and every member is
   still checked, including when every member already runs on that agent. Members selected
   one by one never change it. The dialog says which teams' defaults change or stay.

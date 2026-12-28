@@ -53,7 +53,10 @@ void AgentSessionManager::setConversationConfiguration(const QString& worktreePa
     if (!session) {
         return;
     }
-    applyConfiguration(session, model, effort, permission, provider, changes, true,
+    // The picker says whether the user picked an agent; other changes are settings alone.
+    const AgentChoice choice =
+        changes.value("agent_picked").toBool() ? AgentChoice::Picked : AgentChoice::Unchanged;
+    applyConfiguration(session, model, effort, permission, provider, changes, choice, true,
                        [this, session](const QString& error) {
                            emit conversationConfigurationApplyFinished(session->path, session->id,
                                                                        error);
@@ -69,7 +72,8 @@ void AgentSessionManager::setConversationAgent(const QString& worktreePath,
         for (const SessionPtr& session : conversationsByPath_.value(normalizedPath(worktreePath))) {
             if (session->id != conversationId || session->deleting)
                 continue;
-            applyConfiguration(session, model, effort, {}, provider, {}, false, std::move(done));
+            applyConfiguration(session, model, effort, {}, provider, {}, AgentChoice::Picked, false,
+                               std::move(done));
             return;
         }
     }
@@ -79,11 +83,21 @@ void AgentSessionManager::setConversationAgent(const QString& worktreePath,
 void AgentSessionManager::applyConfiguration(const SessionPtr& session, const QString& model,
                                              const QString& effort, const QString& permission,
                                              const QString& provider, const QVariantMap& changes,
-                                             const bool remember,
+                                             const AgentChoice choice, const bool remember,
                                              std::function<void(const QString&)> finish) {
     const bool hasCompactWindow = changes.contains("compactWindow");
     const QJsonValue compactWindow = QJsonObject::fromVariantMap(changes).value("compactWindow");
-    const QString targetProvider = provider.trimmed().isEmpty()
+    // T-59: a team member's agent changes only when the user picked one. Anything else is a
+    // setting of the conversation on what it runs, and what waits for it stays waiting.
+    const QVariantMap member = teamMembers_.value(session->threadId).toMap();
+    const bool teamMember = teamAgentSender_ && !member.isEmpty() && !session->threadId.isEmpty() &&
+                            server_->usesDaemon();
+    const bool keepsAgent = teamMember && choice == AgentChoice::Unchanged;
+    const QString running = !session->daemonAdapter.isEmpty()
+                                ? session->daemonAdapter
+                                : session->options.value("provider", "codex").toString();
+    const QString targetProvider = keepsAgent ? running
+                                   : provider.trimmed().isEmpty()
                                        ? session->options.value("provider", "codex").toString()
                                        : provider.trimmed().toLower();
     if (hasCompactWindow) {
@@ -110,9 +124,25 @@ void AgentSessionManager::applyConfiguration(const SessionPtr& session, const QS
         session->providerChosen = true;
     const QString normalizedPermission =
         permission.trimmed().isEmpty() ? session->permission : permission.trimmed();
-    const QString normalizedModel = model.trimmed();
-    const QString normalizedEffort = effort.trimmed();
-    const QString normalizedProvider = provider.trimmed().toLower();
+    const QString normalizedModel = keepsAgent ? session->model : model.trimmed();
+    const QString normalizedEffort = keepsAgent ? session->effort : effort.trimmed();
+    const QString normalizedProvider = keepsAgent ? QString{} : provider.trimmed().toLower();
+    if (teamMember && choice == AgentChoice::Picked) {
+        const bool compactChanged =
+            hasCompactWindow &&
+            compactWindow != QJsonObject::fromVariantMap(session->options).value("compactWindow") &&
+            !(compactWindow.isNull() && !session->options.contains("compactWindow"));
+        // The running agent takes the compact window now, and keeps it across the switch.
+        if (compactChanged && !compactWindow.isNull() && running != "codex" &&
+            running != "claude") {
+            finish(tr("Set the compact window after the conversation moves to the new agent."));
+            return;
+        }
+        sendTeamAgent(session, member.value("team_id").toString(), targetProvider, normalizedModel,
+                      normalizedEffort, normalizedPermission,
+                      compactChanged ? changes : QVariantMap{}, remember, std::move(finish));
+        return;
+    }
     if (session->model == normalizedModel && session->effort == normalizedEffort &&
         session->permission == normalizedPermission &&
         (normalizedProvider.isEmpty() ||
@@ -197,6 +227,39 @@ void AgentSessionManager::applyConfiguration(const SessionPtr& session, const QS
     emitConfiguration(session);
     emitUsageSnapshot(session);
     finish({});
+}
+
+void AgentSessionManager::sendTeamAgent(const SessionPtr& session, const QString& teamId,
+                                        const QString& provider, const QString& model,
+                                        const QString& effort, const QString& permission,
+                                        const QVariantMap& changes, const bool remember,
+                                        std::function<void(const QString&)> finish) {
+    session->configurationApplying = true;
+    teamAgentSender_(teamId, session->threadId, provider, model, effort,
+                     [this, session, provider, model, effort, permission, changes, remember,
+                      finish = std::move(finish)](const QString& error) {
+                         session->configurationApplying = false;
+                         if (!error.isEmpty()) {
+                             emit errorOccurred(error);
+                             // The composer goes back to what the conversation runs on.
+                             emitConfiguration(session);
+                             finish(error);
+                             return;
+                         }
+                         // The team keeps the choice until the member's next turn takes it; a copy
+                         // kept here would outlive a later change of the whole team.
+                         if (!session->daemonAdapter.isEmpty())
+                             session->options.insert("provider", session->daemonAdapter);
+                         if (remember)
+                             rememberLastConversationConfiguration(model, effort, permission,
+                                                                   provider);
+                         if (permission == session->permission && changes.isEmpty()) {
+                             finish({});
+                             return;
+                         }
+                         applyConfiguration(session, session->model, session->effort, permission,
+                                            {}, changes, AgentChoice::Unchanged, false, finish);
+                     });
 }
 
 } // namespace faifocode

@@ -587,6 +587,10 @@ class TeamCoordinator : public QObject {
     // turn would take the new provider's thread for the unnamed thread of the last reset and
     // compare its task against the one that reset was for.
     void noteHandoffContext(const QString& sessionId, qint64 turnSequence);
+    // A member's conversation now runs another provider. That changes what a client reads about
+    // the member (its agent and its context limit) without changing the team, so this raises the
+    // team's revision: a phone that sends `known_revision` reads it again.
+    void noteProviderChange(const QString& sessionId);
     // Whether the team's context rules (T-1, ADR 0142) govern this conversation's context: a
     // developer or reviewer of a team. The leader is never reset.
     [[nodiscard]] bool managesContext(const QString& sessionId) const;
@@ -702,6 +706,8 @@ class TeamCoordinator : public QObject {
     // The member's pending switch took effect (`reason` empty) or was dropped because of
     // `reason`; either way it is cleared, with an Update.
     void finishProviderSwitch(const QString& sessionId, const QString& reason);
+    // T-59: the user chose something else in the member's conversation since the switch.
+    void withdrawProviderSwitch(const QString& sessionId);
 
     // Tasks (ADR 0114 §6), in TeamCoordinatorTasks.cpp. `actor` is "user", "daemon" or the
     // session id of the member that acts; the daemon refuses what its role may not do.

@@ -350,8 +350,12 @@ LeaderCheckout preparePlanningCheckout(const teams::Team& team, const teams::pla
                 return checkoutFailure(reason, checkout);
         }
     }
-    if (busyCheckouts.contains(path))
-        return blocked(QStringLiteral("The Planning checkout is in use by another turn or job."));
+    if (busyCheckouts.contains(path)) {
+        auto held =
+            blocked(QStringLiteral("The Planning checkout is in use by another turn or job."));
+        held.delay = CheckoutDelay::inUse;
+        return held;
+    }
     if (auto fields = planningRegistration(team, round, path); !fields.isEmpty()) {
         auto repositoryId = fields.value("repository_id").toString();
         const auto base = fields.value("base").toString();
@@ -380,8 +384,12 @@ LeaderCheckout preparePlanningCheckout(const teams::Team& team, const teams::pla
                                       "registration. Local work was kept."));
 
     const auto fetched = fetchIntegration(team);
-    if (fetched == IntegrationFetch::failed)
-        return blocked(QStringLiteral("Could not fetch the Integration branch. Try again online."));
+    if (fetched == IntegrationFetch::failed) {
+        auto offline =
+            blocked(QStringLiteral("Could not fetch the Integration branch. Try again online."));
+        offline.delay = CheckoutDelay::fetchFailed;
+        return offline;
+    }
     const auto base =
         output(team.repository,
                {"rev-parse", "--verify", "--end-of-options",
@@ -428,7 +436,7 @@ LeaderCheckout prepareLeaderCheckout(const teams::Team& team, const QString& cur
     const auto fetched = fetchIntegration(team);
     if (fetched == IntegrationFetch::failed) {
         const QString reason = fetchFailure(integration);
-        return {.error = reason, .notice = reason};
+        return {.error = reason, .notice = reason, .delay = CheckoutDelay::fetchFailed};
     }
     // Reading the refs and moving the checkout to them is one step to other team Git.
     const RepositoryWrite write(repository);
@@ -531,7 +539,8 @@ LeaderCheckout prepareLeaderCheckout(const teams::Team& team, const QString& cur
         // and is told why, rather than failing until someone cleans the checkout.
         ready.notice = refused;
         ready.unsynced = true;
-        ready.updateWaits = refused == inUse(branch);
+        if (refused == inUse(branch))
+            ready.delay = CheckoutDelay::inUse;
     }
     return ready;
 }
@@ -584,18 +593,19 @@ std::optional<LeaderCheckout> updateLeaderCheckout(const teams::Team& team, cons
         if (const RepositoryWrite write(repository, repositoryWaitMs); write.held()) {
             ready.notice = fastForward(ready.worktree, branch, commit, upstream, busyCheckouts,
                                        /*follow=*/true, /*keepLocalChanges=*/true);
-            ready.updateWaits = ready.notice == inUse(branch);
+            if (ready.notice == inUse(branch))
+                ready.delay = CheckoutDelay::inUse;
         } else {
             ready.notice = QStringLiteral("Another Git command is writing to the repository, so "
                                           "%1 did not wait to move to %2.")
                                .arg(branch, upstream);
-            ready.updateWaits = true;
+            ready.delay = CheckoutDelay::repositoryBusy;
         }
     }
     if (ready.notice.isEmpty() && ready.followsOrigin &&
         integrationFreshness(repository, team.integrationBranch).failed) {
         ready.notice = fetchFailure(team.integrationBranch);
-        ready.updateWaits = true;
+        ready.delay = CheckoutDelay::fetchFailed;
     }
     ready.unsynced = !ready.notice.isEmpty();
     return ready;

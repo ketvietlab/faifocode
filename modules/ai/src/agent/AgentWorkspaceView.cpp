@@ -1,7 +1,7 @@
 #include "agent/AgentWorkspaceView.h"
-#include "agent/AgentInstallGuide.h"
 #include "FaifoAppearance.h"
 #include "FaifoTokens.h"
+#include "agent/AgentInstallGuide.h"
 #include "agent/AgentMessageFormatter.h"
 #include "agent/ConversationListModel.h"
 #include "agent/MachineImages.h"
@@ -1022,7 +1022,8 @@ void AgentWorkspaceView::updateConversationConfiguration(const QString& model,
                                                          const QString& permission,
                                                          const QString& provider) {
     emit conversationConfigurationRequested(model.trimmed(), effort.trimmed(), permission.trimmed(),
-                                            provider.trimmed().toLower(), {});
+                                            provider.trimmed().toLower(),
+                                            {{QStringLiteral("agent_picked"), false}});
 }
 
 void AgentWorkspaceView::applyModelConfiguration(const QString& model, const QString& effort,

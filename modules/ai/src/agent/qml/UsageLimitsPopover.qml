@@ -9,15 +9,21 @@ Popup {
     id: root
     objectName: "usageLimitsPopover"
     readonly property var look: Kit.FaifoTheme.menuRecipe(Kit.FaifoTheme.dark, Kit.FaifoTheme.zoom)
-    readonly property var contextLook: Kit.FaifoTheme.meterRecipe(Kit.FaifoTheme.dark, Kit.FaifoTheme.zoom, false, contextPercent / 100)
+    readonly property var contextLook: Kit.FaifoTheme.meterRecipe(Kit.FaifoTheme.dark, Kit.FaifoTheme.zoom, false, barPercent / 100)
     property var workspace
     // Context is supplied only when a provider reports an exact active-window value.
     property var contextUsage: ({})
     // Account-scoped rows: [{ id, label, usedPercent, resetsAt, available }].
     property var limitRows: []
     property bool claude: false
-    // The limit FaifoCode holds this team member to, as {role, tokens}; null without one.
+    // The limit FaifoCode holds this team member to, as {role, tokens, reviewing}; null without one.
     property var teamLimit: null
+    // The workspace measures the context, so the card and the composer's ring cannot differ.
+    property real scaleTokens: 0
+    property real contextPercent: 0
+    property bool turnRunning: false
+    readonly property real barPercent: clamp(contextPercent)
+    readonly property real windowTokens: contextAvailable ? Number(contextUsage.limitTokens) : 0
     readonly property string compactionText: {
         const percent = Math.round(Number(contextUsage.autoCompactPercent) || 0)
         const native = percent > 0 ? "Compacts automatically at " + percent + "%"
@@ -25,8 +31,19 @@ Popup {
         if (!teamLimit)
             return native
         const limit = tokenLimit(teamLimit.tokens)
+        const used = contextAvailable ? Number(contextUsage.usedTokens) : 0
+        if (teamLimit.role === "developer" && used >= teamLimit.tokens)
+            return native + ". " + limit + " reached: the team's next message starts a new context"
         if (teamLimit.role === "developer")
             return native + ". From " + limit + ", the team's next message starts a new context"
+        // Idle above the limit (lowered since the turn ended), nothing is about to compact.
+        if (turnRunning && used > teamLimit.tokens) {
+            // The engine leaves a reviewer alone without an unfinished review task.
+            const over = teamLimit.role === "reviewer" && !teamLimit.reviewing
+                       ? "Over " + limit + ": no unfinished review task, so this turn ends without compacting"
+                       : "Over " + limit + ": compacts when this turn ends"
+            return percent > 0 ? native + ". " + over : over
+        }
         // A reviewer compacts only while the task it reviews is unfinished.
         const turn = teamLimit.role === "reviewer" ? "a review turn" : "a turn"
         return percent > 0 ? native + " and after " + turn + " above " + limit
@@ -62,10 +79,6 @@ Popup {
 
     readonly property bool contextAvailable: contextUsage && contextUsage.available === true
                                          && Number(contextUsage.limitTokens) > 0
-    readonly property real contextPercent: contextAvailable
-                                           ? Math.max(0, Math.min(100,
-                                               Number(contextUsage.usedTokens) * 100
-                                               / Number(contextUsage.limitTokens))) : 0
     readonly property color panelColor: look.background
     readonly property color trackColor: contextLook.track
     readonly property color primaryColor: FaifoTheme.t.accent
@@ -161,7 +174,7 @@ Popup {
                             objectName: "contextUsageValue"
                             text: root.contextAvailable
                                   ? root.compactNumber(root.contextUsage.usedTokens) + " / "
-                                    + root.compactNumber(root.contextUsage.limitTokens) + " ("
+                                    + root.compactNumber(root.scaleTokens) + " ("
                                     + Math.round(root.contextPercent) + "%)"
                                   : "Not reported"
                             color: root.contextAvailable ? root.mutedColor : FaifoTheme.t.textDisabled
@@ -178,20 +191,35 @@ Popup {
                         color: root.trackColor
                         Rectangle {
                             objectName: "contextUsageProgress"
-                            width: parent.width * root.contextPercent / 100
+                            width: parent.width * root.barPercent / 100
                             height: parent.height
                             radius: height / 2
-                            color: root.progressColor(root.contextPercent)
+                            color: root.progressColor(root.barPercent)
                         }
                         Rectangle {
-                            visible: Number(root.contextUsage.autoCompactPercent) > 0
-                            x: Math.max(0, Math.min(parent.width - width,
-                                parent.width * Number(root.contextUsage.autoCompactPercent) / 100))
+                            objectName: "contextAutoCompactMark"
+                            // The provider states it against its own window; past a smaller
+                            // team limit it has no place on the bar.
+                            readonly property real percent: root.scaleTokens > 0
+                                ? (Number(root.contextUsage.autoCompactPercent) || 0) * root.windowTokens / root.scaleTokens : 0
+                            visible: percent > 0 && percent <= 100
+                            x: Math.max(0, Math.min(parent.width - width, parent.width * percent / 100))
                             width: FaifoTheme.px(2, FaifoTheme.zoom)
                             height: parent.height + FaifoTheme.px(4, FaifoTheme.zoom)
                             anchors.verticalCenter: parent.verticalCenter
                             color: root.panelColor
                         }
+                    }
+
+                    Text {
+                        objectName: "contextModelWindow"
+                        visible: root.contextAvailable && root.scaleTokens < root.windowTokens
+                        Layout.fillWidth: true
+                        text: "Model window: " + root.tokenLimit(root.windowTokens)
+                        wrapMode: Text.WordWrap
+                        color: root.mutedColor
+                        font.family: FaifoTheme.fontFamily
+                        font.pixelSize: FaifoTheme.buttonRecipe(FaifoTheme.dark, FaifoTheme.zoom, FaifoTheme.ButtonVariant.Secondary, FaifoTheme.ControlSize.Medium, false, false, true, false).fontPixels
                     }
 
                     RowLayout {

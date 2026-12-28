@@ -30,6 +30,8 @@ Basic.Popup {
     property string blockedReason: ""
     property string draftModel: ""
     property string draftEffort: ""
+    // T-59: whether the user picked a provider, model or effort since the picker opened.
+    property bool agentPicked: false
     readonly property bool canCustomizeCompact: compactSupported && ["codex", "claude"].indexOf(selectedProviderTab) >= 0
     readonly property int selectedCapacity: {
         for (let model of providerModels) {
@@ -180,6 +182,8 @@ Basic.Popup {
         draftRevision = configurationRevision
         draftModel = selectedModel
         draftEffort = selectedEffort
+        // A retired agent has no tab, so applying moves the conversation to the one shown.
+        agentPicked = !!(agentHost.retiredProviders || {})[selectedProvider]
         compactControl.reset(compactWindow)
         let tab = selectedProvider || "codex"
         let matchedPreferred = false
@@ -225,6 +229,7 @@ Basic.Popup {
 
     function chooseDraft(model) {
         if (applying || blockedReason) return
+        agentPicked = true
         draftModel = model.model || model.id || ""
         draftEffort = model.defaultReasoningEffort || ""
         syncCurrentModel()
@@ -335,6 +340,7 @@ Basic.Popup {
             grokInstallHint: picker.grokInstallHint
             engineLacksGrok: picker.engineLacksGrok
             setupProviders: Object.keys(picker.setups)
+            onProviderPicked: picker.agentPicked = true
             onProviderChosen: (provider) => {
                 picker.selectedProviderTab = provider
                 if (picker.providerModels.length > 0) picker.chooseDraft(picker.providerModels[0])
@@ -642,7 +648,9 @@ Basic.Popup {
                 snapMode: Slider.SnapAlways
                 value: Math.max(0, picker.effortIndex)
                 enabled: picker.available && !picker.loading && !picker.applying && !picker.blockedReason && picker.displayedEfforts.length > 1
+                onPressedChanged: if (pressed) picker.agentPicked = true
                 onMoved: {
+                    picker.agentPicked = true
                     const index = Math.round(value)
                     if (index >= 0 && index < picker.displayedEfforts.length)
                         picker.draftEffort = picker.displayedEfforts[index].reasoningEffort
@@ -863,7 +871,7 @@ Basic.Popup {
                            : applyButton.hovered ? FaifoTheme.t.actionPrimaryHover : FaifoTheme.t.actionPrimaryBg
                 }
                 onClicked: picker.applyRequested(picker.draftModel, picker.draftEffort, picker.selectedProviderTab,
-                    picker.compactSupported ? {compactWindow: compactControl.requested, expected_revision: picker.draftRevision} : {expected_revision: picker.draftRevision})
+                    picker.compactSupported ? {agent_picked: picker.agentPicked, compactWindow: compactControl.requested, expected_revision: picker.draftRevision} : {agent_picked: picker.agentPicked, expected_revision: picker.draftRevision})
             }
         }
     }

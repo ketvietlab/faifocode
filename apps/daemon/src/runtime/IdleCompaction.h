@@ -36,6 +36,9 @@ struct Thread final {
 
 [[nodiscard]] bool eligibleRole(const QString& role, bool unfinishedReviewTask);
 
+// The providers whose native context the daemon can compact after a turn.
+[[nodiscard]] bool compactsAfterTurn(const QString& provider);
+
 // Uses occupancy of the successful turn itself. Idle cache settings do not enter this rule.
 // `limit` is the team's for the role (Team::compactTokens); 0 is Native, which never compacts.
 [[nodiscard]] bool shouldCompactAfterTurn(const QString& provider, const QString& role,
