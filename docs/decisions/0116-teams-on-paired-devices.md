@@ -337,8 +337,18 @@ objects carries a local path or a tag.
 | `paused`, `paused_reason` | the reason is `user`, `budget`, `empty_role` or empty |
 | `open_decisions` | drives the warning mark |
 | `tasks_total`, `tasks_done` | |
-| `members` | every member, at most 14 entries `{session_id, number, role, state?, task?}`: the leader, ten developers and three reviewers ([2026-12-16](2026-12-16-larger-teams.md)). `state` is the member's state as in the summary (`working`, `waiting_for_review`, `blocked` or `idle`) and `task` the id of the task it works on (`in_progress`), or empty (T-8) |
+| `members` | every member, at most 14 entries `{session_id, number, role, state?, task?, context_limit_tokens?}` (see Member context limit below): the leader, ten developers and three reviewers ([2026-12-16](2026-12-16-larger-teams.md)). `state` is the member's state as in the summary (`working`, `waiting_for_review`, `blocked` or `idle`) and `task` the id of the task it works on (`in_progress`), or empty (T-8) |
 | `working` | optional: how many members are `working` now (T-8) |
+
+**Member context limit.** Each member row of `team.list`, `team.get` and of every answer that
+carries either shape has `context_limit_tokens`, an integer: the context limit that applies to
+that member now, and 0 for none. A newer engine always sends it; a row without it comes from an
+older engine, which names no limit. It is decided by the member's role, the provider of its
+conversation and the team's settings: a leader and a reviewer on Codex or Claude take
+`leader_compact_tokens` and `reviewer_compact_tokens`; a developer on any provider takes
+`context_reset_tokens`; under `context_reset: never` a developer has none and a reviewer has one
+only while its context is that of an unfinished task. A phone measures the member's context
+against the smaller of this limit and the window its provider reports.
 
 `sidebar_repository_id` is additive display metadata in the existing encrypted answer,
 not command authority or task scope. New clients group by it when present; an absent
