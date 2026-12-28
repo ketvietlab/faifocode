@@ -16,6 +16,9 @@ class SendPacing final {
     // most one message and one tick's refill.
     static constexpr qsizetype bytesPerSecond = 288 * 1024;
     static constexpr qsizetype burstBytes = 768 * 1024;
+    // Only the first burst is that large. A refill gathers this much at most, so a link that
+    // was idle or refused for a while still keeps under the ceiling.
+    static constexpr qsizetype refillBytes = ceilingPerSecond - bytesPerSecond;
     // Event pages leave this much, so that the small frames about a conversation can still go.
     static constexpr qsizetype controlReserve = 4 * 1024;
     // Milliseconds since the epoch.
@@ -26,7 +29,9 @@ class SendPacing final {
         // A clock set back adds nothing and takes nothing.
         const auto elapsed = std::max<qint64>(0, now - refilled_);
         refilled_ = now;
-        tokens_ = std::min(double(burstBytes), tokens_ + elapsed * (bytesPerSecond / 1000.0));
+        // What is left of the first burst stays, and grows no more while it is above that.
+        const auto refilled = tokens_ + elapsed * (bytesPerSecond / 1000.0);
+        tokens_ = std::max(tokens_, std::min(double(refillBytes), refilled));
         return qsizetype(tokens_);
     }
     void charge(qsizetype bytes) { tokens_ -= double(bytes); }

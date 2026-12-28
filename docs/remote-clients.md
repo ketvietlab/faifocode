@@ -26,7 +26,7 @@ A client may follow the conversation it shows and every other running one. The p
 
 ### Pacing over the message socket
 
-The message service limits what a device may receive and drops frames above it, which ends the link. The daemon stays below that: `events` and `event` frames are paced with a budget of at most 768 KiB that refills at 288 KiB/s, so no second after a burst carries more than 384 KiB. Every message counts with its envelope, per device (a link that opens again does not get a new burst). `gap` and `session.reset` count too; event pages leave 4 KiB of the budget for them. A page that waits for the budget keeps its turn. Catching up leaves 32 KiB of the budget for new events. A page the budget or the socket cannot take is not queued: the cursor stays, and the daemon reads the page again from it on a later tick. Peer connections are not paced.
+The message service limits what a device may receive and drops frames above it, which ends the link. The daemon stays below that: `events` and `event` frames are paced with a budget that starts at 768 KiB and refills at 288 KiB/s. Only that first burst is so large: a refill gathers at most 96 KiB, also after the link was idle or the socket took nothing, so no second after the first burst carries more than 384 KiB. Every message counts with its envelope, per device (a link that opens again does not get a new burst). `gap` and `session.reset` count too; event pages leave 4 KiB of the budget for them. A page that waits for the budget keeps its turn. Catching up leaves 32 KiB of the budget for new events. A page the budget or the socket cannot take is not queued: the cursor stays, and the daemon reads the page again from it on a later tick. Peer connections are not paced.
 
 ## Commands and retries
 

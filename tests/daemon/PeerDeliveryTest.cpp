@@ -66,6 +66,20 @@ struct Socket {
         }
         return true;
     }
+    // Every window of one second that starts at `from` or later stays under the ceiling.
+    bool underCeiling(qint64 from) const {
+        for (qsizetype first = 0; first < sent.size(); ++first) {
+            const auto start = sent.at(first).at;
+            qsizetype window = 0;
+            for (auto i = first; i < sent.size() && sent.at(i).at < start + 1000; ++i)
+                window += sent.at(i).bytes;
+            if (window > (start >= from ? ceiling : burst + ceiling)) {
+                qWarning() << window << "bytes in the second from" << start;
+                return false;
+            }
+        }
+        return true;
+    }
     qsizetype bytes() const {
         qsizetype total = 0;
         for (const auto& message : sent)
@@ -383,21 +397,33 @@ class PeerDeliveryTest final : public QObject {
         QVERIFY(socket.bytes() > 12 * 1024 * 1024);
 
         QVERIFY(socket.withinBudget());
-        // Every window of one second; after the first burst is spent, never above the ceiling.
-        for (qsizetype first = 0; first < socket.sent.size(); ++first) {
-            const auto from = socket.sent.at(first).at;
-            qsizetype window = 0;
-            for (auto i = first; i < socket.sent.size() && socket.sent.at(i).at < from + 1000; ++i)
-                window += socket.sent.at(i).bytes;
-            QVERIFY(window <= burst + ceiling);
-            if (from >= start + 3000)
-                QVERIFY2(window <= ceiling, qPrintable(QString::number(window)));
-        }
+        // After the first burst is spent, never above the ceiling.
+        QVERIFY(socket.underCeiling(start + 3000));
         // The rate is used, not only respected.
         QVERIFY(socket.time - start >= 50'000);
         const auto took = socket.sent.last().at - start;
         QVERIFY2(took < (socket.bytes() - burst) * 1000 / rate + 5000,
                  qPrintable(QString::number(took)));
+    }
+
+    // What was not sent while the socket refused is not a new burst once it takes again.
+    void aSocketThatRefusedForAWhileGetsNoNewBurst() {
+        Socket socket;
+        const auto names = sessions(16);
+        for (const auto& name : names)
+            socket.journal.add(name, 1000, 2 * 1024);
+        const auto start = socket.time;
+        socket.follow(names);
+        socket.run(100);
+        socket.refusing = true;
+        socket.run(60); // 3 s
+        socket.refusing = false;
+        const auto before = socket.bytes();
+        socket.run(100);
+        QVERIFY(socket.bytes() - before > rate * 4);
+        for (const auto& name : names)
+            QVERIFY(socket.received.last(name) < 1000);
+        QVERIFY(socket.underCeiling(start + 3000));
     }
 
     void newEventsGoAheadOfCatchingUpOnTheSocket() {
