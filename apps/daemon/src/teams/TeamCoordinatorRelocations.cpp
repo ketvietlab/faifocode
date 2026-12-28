@@ -30,6 +30,17 @@ std::optional<QString> TeamCoordinator::relocationHome(const Team& team,
             continue;
         if (QDir::cleanPath(task.worktree) == from)
             return std::nullopt;
+        const auto queued = [&](const QJsonValue& value) {
+            const auto entry = value.toObject();
+            return entry.value("to") == move.session && entry.value("task_id") == task.id &&
+                   (entry.value("kind") == "assignment" ||
+                    entry.value("kind") == "dependency_resume");
+        };
+        // The outbox owns the destination of any pending assignment or dependency resume.
+        if (!team.dependenciesDone(task) ||
+            std::any_of(team.outbox.cbegin(), team.outbox.cend(), queued) ||
+            std::any_of(team.held.cbegin(), team.held.cend(), queued))
+            continue;
         if (!working && (task.state == state::inProgress || home == team.repository)) {
             home = task.worktree;
             working = task.state == state::inProgress;
@@ -83,6 +94,10 @@ void TeamCoordinator::settleRelocations(const qint64 teamId, const QString& sess
 // A switch that worked is forgotten and the rest is looked at again; one that failed stays
 // stored, with the moves after it, and is tried again when the member's turn ends.
 void TeamCoordinator::settleStep(const qint64 teamId, const QString& sessionId, PointDone done) {
+    if (isDeleting(teamId)) {
+        done({});
+        return;
+    }
     Team* team = mutableTeam(teamId);
     std::optional<Relocation> next;
     QString home;
@@ -131,6 +146,9 @@ void TeamCoordinator::settleStep(const qint64 teamId, const QString& sessionId, 
                     qWarning("Unable to forget a settled move out of a handed-over worktree.");
             }
             self->settleStep(teamId, sessionId, done);
+        },
+        [self = QPointer<TeamCoordinator>(this), teamId] {
+            return self && self->team(teamId) && !self->isDeleting(teamId);
         });
 }
 

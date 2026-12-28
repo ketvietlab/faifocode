@@ -1158,6 +1158,12 @@ agent tools, context reset, provider switch, and review fixtures with the
 Planning PR and protocol suites. The handoff request is a shared daemon
 contract and requires the full Pro build.
 
+The Team reply fixture exercises the durable outbox and broker with a fake
+provider when dependencies change after an assignment is posted. It checks
+that the same lane receives the prerequisite and a decision answer in the
+prerequisite's checkout, that a busy owner keeps that checkout, and that the
+follow-up runs once across daemon restarts.
+
 For desktop Spec-driven Planning, include the New Team form, Team page and
 Team protocol fixtures. Verify the workflow gate with both
 capabilities, the saved selection and Cancel, owner validation on current

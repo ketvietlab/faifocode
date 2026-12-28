@@ -56,6 +56,11 @@ struct SessionHost::TeamDeletion final {
     CommandCallback done;
 };
 
+bool SessionHost::conversationClosing(const QString& sessionId) const {
+    const auto* team = teams_ ? teams_->teamOf(sessionId) : nullptr;
+    return closingSessions_.contains(sessionId) || (team && teams_->isDeleting(team->id));
+}
+
 std::optional<QJsonObject> SessionHost::teamClosingRefusal(const QString& type,
                                                            const QJsonObject& payload) const {
     const qint64 teamId = payload.value(QStringLiteral("team_id")).toString().toLongLong();

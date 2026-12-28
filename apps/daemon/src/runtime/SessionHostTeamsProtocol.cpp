@@ -212,7 +212,16 @@ QJsonObject SessionHost::teamCommand(const QString& type, const QJsonObject& req
         record = teams::planning::sddRecordAt(record, expected);
         if (record.isEmpty())
             return failure("stale_revision", "That Spec-driven revision is unavailable.");
-        return {{"ok", true}, {"sdd", teams::planning::sddDetails(record, round)}};
+        auto detail = teams::planning::sddDetails(record, round);
+        if (team && round == team->planNumber &&
+            record.value("revision") == team->planSdd.value("revision")) {
+            if (teams::TeamCoordinator::approvedSddHandoffRequest(*team).isEmpty())
+                detail.remove("handoff_request");
+            if (const auto queued = teams::TeamCoordinator::sddDispatchQueue(*team);
+                !queued.isEmpty())
+                detail.insert("dispatch_queue", queued);
+        }
+        return {{"ok", true}, {"sdd", detail}};
     }
 
     // ADR 0116 §4: a change drawn from an older revision of the part it acts on is refused,

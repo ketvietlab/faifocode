@@ -82,6 +82,11 @@ QJsonObject sddDetails(QJsonObject record, qint64 number) {
         record.remove("repository_id");
         record.remove("checked_artifacts");
         record.remove("checked_baselines");
+        if (auto request = record.value("handoff_request").toObject(); !request.isEmpty()) {
+            request.remove("repository_id");
+            request.remove("integration_branch");
+            record.insert("handoff_request", request);
+        }
         if (!record.contains("convergence"))
             record.insert("convergence", QJsonObject{{"state", "pending"}});
     }

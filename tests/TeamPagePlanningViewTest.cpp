@@ -589,6 +589,68 @@ class TeamPagePlanningViewTest final : public QObject {
         faifo::Appearance::instance().setZoom(1.0);
     }
 
+    void approvedHandoffShowsLaneBlockersAndRetriesTheExactRound() {
+        const auto view = viewOf("owner-turn");
+        auto team = teamFor(view);
+        const auto merge = QString(40, u'b');
+        const auto number = view.value("round");
+        const QJsonObject request{{"state", "retry"},
+                                  {"number", number},
+                                  {"expected_revision", 3},
+                                  {"merge_commit", merge},
+                                  {"error_message", "Lane Web has no developer."}};
+        const QJsonObject record{
+            {"planning_sdd_version", 2},
+            {"revision", 3},
+            {"number", number},
+            {"state", "approved"},
+            {"merge_commit", merge},
+            {"pull_request", "https://example.invalid/team/plan/pull/1"},
+            {"handoff_request", request},
+            {"dispatch_queue",
+             QJsonArray{
+                 QJsonObject{{"task_id", "T-2"}, {"lane", "Api"}, {"reason", "dependencies"}}}}};
+        team.insert("plan_sdd", record);
+        team.insert("plan_pull_request", QJsonObject{{"number", number}});
+        team.insert("planning", false);
+        auto page = show(team, answerOf("owner-turn"), true, {{"ok", true}, {"sdd", record}});
+        auto find = [&] { return page->findChild<QWidget*>("teamSddProgress"); };
+        QTRY_VERIFY(page->findChild<QAbstractButton*>("teamSddHandoffAction"));
+        QVERIFY(said(find()).contains("Waiting for dependencies"));
+        QVERIFY(said(find()).contains("Lane Web has no developer."));
+        for (const auto& [width, zoom] : {std::pair{420, 1.0}, std::pair{1024, 1.25}}) {
+            faifo::Appearance::instance().setZoom(zoom);
+            page->resize(width, 1100);
+            settle();
+            QTRY_VERIFY(find());
+            QVERIFY(find()->width() <= width);
+            grab(find, zoom > 1 ? "handoff-retry-zoom-125" : "handoff-retry-narrow");
+        }
+        faifo::Appearance::instance().setZoom(1.0);
+        QTRY_VERIFY(page->findChild<QAbstractButton*>("teamSddHandoffAction"));
+        auto* retry = page->findChild<QAbstractButton*>("teamSddHandoffAction");
+        daemon_.answers.insert("team.planning.sdd.handoff",
+                               {{"ok", false}, {"error_message", "Connection lost."}});
+        retry->setFocus();
+        QTest::keyClick(retry, Qt::Key_Space);
+        QCOMPARE(daemon_.last("team.planning.sdd.handoff").value("number"), number);
+        QCOMPARE(daemon_.last("team.planning.sdd.handoff").value("merge_commit"),
+                 QJsonValue(merge));
+        QCOMPARE(daemon_.last("team.planning.sdd.handoff").value("expected_revision"),
+                 QJsonValue(3));
+        QVERIFY(retry->isEnabled());
+        QVERIFY(said(find()).contains("Connection lost."));
+
+        page.reset();
+        auto wrong = record;
+        auto wrongRequest = request;
+        wrongRequest.insert("expected_revision", 2);
+        wrong.insert("handoff_request", wrongRequest);
+        page = show(team, answerOf("owner-turn"), true, {{"ok", true}, {"sdd", wrong}});
+        QTRY_VERIFY(page->findChild<QWidget*>("teamSddDispatch"));
+        QVERIFY(!page->findChild<QAbstractButton*>("teamSddHandoffAction"));
+    }
+
     void dependencyAdviceUsesTheCheckedRevisionAndFitsAtZoom() {
         const auto answer = answerOf("owner-turn");
         const auto view = viewOf("owner-turn");

@@ -259,9 +259,7 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     [[nodiscard]] QJsonObject managedTaskSnapshot(const QString& sessionId,
                                                   qint64 generation) const;
     [[nodiscard]] bool workHeld() const override { return updateHeld_; }
-    [[nodiscard]] bool conversationClosing(const QString& sessionId) const override {
-        return closingSessions_.contains(sessionId);
-    }
+    [[nodiscard]] bool conversationClosing(const QString& sessionId) const override;
     // Refuses a remote request while held, and notes that one arrived.
     [[nodiscard]] std::optional<QJsonObject> remoteRequestRefusal();
     bool updateHeld_{false};
@@ -732,6 +730,7 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     [[nodiscard]] bool managedPlanningAssignment(const AgentMessageRecord& message) const override;
     [[nodiscard]] bool
     teamAssignmentWaitsForCheckout(const AgentMessageRecord& message) const override;
+    [[nodiscard]] bool teamAssignmentWaitsForLane(const AgentMessageRecord& message) const override;
     void checkTeamAssignmentBranch(const AgentMessageRecord& message,
                                    std::function<void(bool)> done) override;
     [[nodiscard]] const teams::Task* planningDeliveryTask(const AgentMessageRecord& message) const;
@@ -747,7 +746,8 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
                                                   const QString& branch) const override;
     QString pointConversationAt(const QString& sessionId, const QString& worktree) override;
     void askPointConversationAt(const QString& sessionId, const QString& worktree,
-                                teams::PointDone done) override;
+                                teams::PointDone done,
+                                std::function<bool()> canSwitch = {}) override;
     [[nodiscard]] bool worktreeExists(const QString& worktree) const override;
     [[nodiscard]] std::optional<bool> hasUncommittedWork(const QString& worktree) const override;
     void askTasks(const teams::Team& team, const QList<teams::Task>& tasks,
@@ -921,6 +921,7 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
                               const QJsonObject& payload, std::function<void()> then);
     void writePlanningArtifact(const QString& sessionId, qint64 generation,
                                const QJsonObject& payload, CommandCallback done);
+    void dispatchApprovedSdd(qint64 teamId);
     void sddHandoff(qint64 teamId, const QString& actor, qint64 generation,
                     const QJsonObject& payload, CommandCallback done);
     void recoverSddPlanning(const QJsonObject& payload, bool confirming, CommandCallback done);
