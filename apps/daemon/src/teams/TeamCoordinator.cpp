@@ -239,8 +239,13 @@ void TeamCoordinator::load() {
     }
     // T-28: what was decided before the daemon stopped and not sent yet is sent now.
     for (const qint64 id : ids)
-        if (const Team* team = this->team(id); team && !team->outbox.isEmpty())
-            scheduleOutbox();
+        if (const Team* team = this->team(id)) {
+            if (!team->outbox.isEmpty())
+                scheduleOutbox();
+            if (const Member* leader = team->memberWithRole(role::leader);
+                leader && journal_->teamDigestIsDue(id, leader->sessionId))
+                scheduleDigest(id);
+        }
     // T-32: a handover answered before the daemon stopped moves its previous owner now.
     settleStoredRelocations();
 }
@@ -277,8 +282,11 @@ Team* TeamCoordinator::mutableTeamOf(const QString& sessionId) {
 
 QJsonObject TeamCoordinator::teamJson(const Team& team) const {
     QJsonObject json = toJson(team);
+    json.insert(QStringLiteral("shared_rules_max_bytes"), maximumSharedRulesBytes);
     json.remove(QStringLiteral("planning_rounds"));
     json.remove(QStringLiteral("plan_sdd_history"));
+    json.remove(QStringLiteral("plan_switch_worktree"));
+    json.remove(QStringLiteral("plan_switch_source"));
     json.remove(QStringLiteral("plan_sdd"));
     json.remove("standard_plan_history");
     json.remove("tracks_standard_plan");
@@ -288,6 +296,8 @@ QJsonObject TeamCoordinator::teamJson(const Team& team) const {
                     return archivedTaskState(id, task);
                 }));
     if (team.planningByPullRequest && team.planNumber > 0) {
+        if (team.planningPullRequestOpen())
+            json.insert("planning_repository_switch", true);
         json.insert(planning::workflowKey, team.planSdd.isEmpty() ? planning::standardWorkflow
                                                                   : planning::specDrivenWorkflow);
         if (!team.planSdd.isEmpty()) {
@@ -458,10 +468,11 @@ QJsonObject TeamCoordinator::directoryJson(const Team& team) const {
 
 QList<TeamUpdateRecord> TeamCoordinator::updateRecords(const qint64 teamId,
                                                        const bool undigestedOnly, const int limit,
-                                                       const qint64 beforeId) const {
+                                                       const qint64 beforeId,
+                                                       const qint64 fromId) const {
     // Updates written before the bounds can hold thousands of paths.
     QList<TeamUpdateRecord> updates =
-        journal_->teamUpdates(teamId, undigestedOnly, limit, beforeId);
+        journal_->teamUpdates(teamId, undigestedOnly, limit, beforeId, {}, fromId);
     for (TeamUpdateRecord& update : updates) {
         update.text = boundedText(std::move(update.text));
         update.data = boundedData(std::move(update.data));
@@ -507,15 +518,22 @@ QString TeamCoordinator::quiescenceReason(const Team& team) {
     if (team.tasks.isEmpty() || team.openDecisions() != 0)
         return {};
     bool waiting = false;
+    bool waitingOnDependencies = false;
     for (const Task& task : team.tasks) {
         if (task.state == state::done)
             continue;
+        if (task.state == state::todo && !team.dependenciesDone(task)) {
+            waitingOnDependencies = true;
+            continue;
+        }
         if (task.state != state::blocked || task.externalWaitQuestion.isEmpty() ||
             task.externalWaitQuestion != task.question)
             return {};
         waiting = true;
     }
-    return waiting ? QStringLiteral("waiting_for_external_event") : QStringLiteral("tasks_done");
+    if (waiting)
+        return QStringLiteral("waiting_for_external_event");
+    return waitingOnDependencies ? QString{} : QStringLiteral("tasks_done");
 }
 
 std::optional<TeamError> TeamCoordinator::commit(Team& team, const Team& before,
@@ -549,7 +567,11 @@ std::optional<TeamError> TeamCoordinator::commit(Team& team, const Team& before,
     // A commit that changes what a Ready task was accepted for withdraws that acceptance.
     QList<Update> committedUpdates = updates;
     const bool resumesQueued = enqueueDependencyResumes(team, before, committedUpdates);
-    const bool atomicJournal = atomicUpdates || resumesQueued;
+    const bool atomicJournal =
+        atomicUpdates || resumesQueued ||
+        std::any_of(committedUpdates.cbegin(), committedUpdates.cend(), [](const Update& update) {
+            return update.kind == QStringLiteral("assignment_ready");
+        });
     refreshAcceptances(team, committedUpdates);
     QSet<QString> archiving;
     for (const auto& task : newlyArchived)
@@ -562,8 +584,8 @@ std::optional<TeamError> TeamCoordinator::commit(Team& team, const Team& before,
     bool actionable = false;
     QList<TeamUpdateRecord> records;
     for (const Update& update : committedUpdates) {
-        const bool wakesLeader = !atomicUpdates && update.actionable &&
-                                 (team.quiescedReason.isEmpty() || !routine(update));
+        const bool wakesLeader =
+            update.actionable && (team.quiescedReason.isEmpty() || !routine(update));
         actionable = actionable || wakesLeader;
         records.append({.teamId = team.id,
                         .at = team.changedAt,
@@ -784,14 +806,36 @@ TeamResult TeamCoordinator::create(Team draft, const QString& actor, const QJson
 }
 
 TeamResult TeamCoordinator::update(const qint64 teamId, const QJsonObject& changes,
-                                   const QString& actor) {
+                                   const QString& actor,
+                                   const PlanningRepositoryCheckout* prepared) {
     Team* team = mutableTeam(teamId);
     if (!team)
         return {.error = notFound()};
     // Before any pointer into the team: the copy shares its lists until they detach.
     const Team before = *team;
     QList<Update> updates;
-    if (team->planning && (team->hasManagedPlanning() || !team->planSdd.isEmpty()) &&
+    if (changes.value("planning") == false && changes.contains("expected_revision") &&
+        changes.value("expected_revision").toInteger(-1) != team->revision)
+        return {.error = TeamError{"stale_revision",
+                                   "Planning changed. Review the current round before ending it."}};
+    const bool switchPlanning = changes.value("planning_switch") == true;
+    if (switchPlanning) {
+        if (!prepared)
+            return {.error = TeamError{"planning_conflict",
+                                       "Use the Planning repository switch command."}};
+        static const QSet<QString> fields{"team_id",   "repository",      "integration_branch",
+                                          "reason",    "planning_switch", "expected_revision",
+                                          "documents", "preview_id"};
+        for (auto it = changes.constBegin(); it != changes.constEnd(); ++it)
+            if (!fields.contains(it.key()))
+                return {.error =
+                            TeamError{"invalid_payload", "Send the Planning destination alone."}};
+        if (!team->planningPullRequestOpen() || !changes.contains("repository"))
+            return {.error = TeamError{"planning_conflict",
+                                       "There is no open PR Planning round to switch."}};
+    }
+    if (team->planning &&
+        (team->hasManagedPlanning() || (team->planningPullRequestOpen() && !switchPlanning)) &&
         (changes.contains(QStringLiteral("repository")) ||
          changes.contains(QStringLiteral("integration_branch"))))
         return {.error = TeamError{QStringLiteral("planning_conflict"),
@@ -813,10 +857,12 @@ TeamResult TeamCoordinator::update(const qint64 teamId, const QJsonObject& chang
     }
     // T-90: a new repository is checked with its integration branch, so both change together.
     if (changes.contains(QStringLiteral("repository"))) {
-        if (auto invalid = changeRepository(*team, changes, actor, updates)) {
+        if (auto invalid = changeRepository(*team, changes, actor, updates, prepared)) {
             *team = before;
             return {.error = invalid};
         }
+        if (switchPlanning && updates.isEmpty())
+            return {.teamId = teamId};
     } else if (changes.contains(QStringLiteral("integration_branch"))) {
         const QString branch =
             changes.value(QStringLiteral("integration_branch")).toString().trimmed();
@@ -984,7 +1030,7 @@ TeamResult TeamCoordinator::update(const qint64 teamId, const QJsonObject& chang
     const bool resumed = before.paused && !team->paused;
     const bool planned = before.planning && !team->planning;
     const bool opened = !before.planning && team->planning;
-    if (auto failed = commit(*team, before, actor, updates))
+    if (auto failed = commit(*team, before, actor, updates, switchPlanning))
         return {.error = failed};
     if (before.repository != team->repository ||
         before.integrationBranch != team->integrationBranch ||
@@ -993,7 +1039,9 @@ TeamResult TeamCoordinator::update(const qint64 teamId, const QJsonObject& chang
             emit leaderIntegrationChanged(leader->sessionId);
     if (planned)
         planningEnded(teamId);
-    if (opened)
+    if (switchPlanning)
+        planNotes_.remove(teamId);
+    if (opened || switchPlanning)
         planningOpened(teamId);
     if (resumed) {
         const Team* current = this->team(teamId);

@@ -45,6 +45,7 @@ class TeamSettingsMenu final {
     QAction* budget_{nullptr};
     QAction* review_{nullptr};
     QAction* context_{nullptr};
+    QAction* rules_{nullptr};
     QAction* repository_{nullptr};
     QAction* provider_{nullptr};
     QAction* reviewer_{nullptr};

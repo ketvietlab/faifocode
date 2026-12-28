@@ -12,7 +12,8 @@ namespace faifocode::daemon::teams::digest {
 // T-9: what the leader's own session did needs nothing from it. The user's, a developer's, a
 // reviewer's and the daemon's updates stay actionable, as does a former leader's after a
 // handover: only the leader at the time of sending is skipped.
-[[nodiscard]] bool needsLeader(const TeamUpdateRecord& update, const QString& leaderSession);
+[[nodiscard]] bool needsLeader(const Team& team, const TeamUpdateRecord& update,
+                               const QString& leaderSession);
 
 // Every update since the last digest, grouped by task. What needs the leader, a verdict, a
 // decision, a block and what concerns the whole team keep their own line; a task's routine

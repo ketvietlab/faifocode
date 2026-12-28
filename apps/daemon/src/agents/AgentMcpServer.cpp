@@ -531,6 +531,8 @@ QJsonObject handleMessage(const QJsonObject& message, const DaemonCall& call,
                                           ? team.value("spec_driven_handoff").toBool()
                                       : name.startsWith("team_planning_sdd_")
                                           ? team.value("spec_driven_planning").toBool()
+                                      : name == "team_planning_pr_preflight"
+                                          ? team.value("planning_by_pull_request").toBool()
                                           : !name.startsWith("team_planning_") || legacyPlanning;
                 const bool leader =
                     role == "leader" && planning && (name != "team_plan_read" || planDocument);

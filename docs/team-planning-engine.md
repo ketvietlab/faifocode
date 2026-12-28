@@ -14,7 +14,12 @@ Planning is a pull request from the leader
   a checkout of the plan branch, made from the integration tip beside the
   repository (`<repo>-team-<id>-plan-<n>`). The engine never updates that
   branch. The leader writes the plan there (documents, ADRs, mocks, no product
-  code), commits, pushes and opens a pull request into the integration branch.
+  code) and commits it. The leader calls `team_planning_pr_preflight` with
+  the round `number`, HTTPS `repository` URL, `head` and `base` before pushing
+  to `origin` and opening the pull request with those explicit arguments. The
+  daemon checks the actual checkout, Git branch, both origin URLs and the history
+  shared with the configured integration branch. Merge verification still checks
+  the independently observed provider facts.
   `team_task_create` is refused with `team_planning`.
 - **The board.** Tasks already started carry on. Tasks not yet started wait:
   they are neither assigned nor started, and assignments already queued are
@@ -30,9 +35,29 @@ Planning is a pull request from the leader
   integration branch (leaving the plan checkout is allowed because its head is
   the merged head) and wakes the leader to split the plan into tasks that cite
   the pull request.
-- **Ending by hand.** `team.update {"planning": false}` ends planning without a
-  merged plan; the leader is told to create the tasks agreed in the
-  conversation.
+- **Changing the destination.** While PR Planning is open, the owner can use
+  **Change repository**. Local `team.update` requires `planning_switch: true`,
+  `expected_revision` from the team, the `repository` path and an optional
+  `integration_branch`. The authenticated leader can use the same fields with
+  `team_repository_set` and a reason for a clean switch. The new checkout is cut
+  from the destination's existing `origin` integration ref before the team
+  changes. The round number advances, the workflow format is retained, and its
+  draft checks and approvals start fresh. The old branch, commits and worktree are
+  retained. An open source PR must be closed before switching. Repeating the
+  same destination records no change. Started tasks keep their scope, and tasks
+  waiting to start use the new one. Paired-device permissions stay the same.
+- **Carrying selected documents.** The owner may enter up to six relative paths
+  to UTF-8 Markdown documents under `docs/`, `specs/` or `openspec/`. Each is
+  limited to 24 KiB. Local `team.planning.repository.preview` takes the same
+  destination and revision and the selected `documents` array. It returns the
+  actual text and a `preview_id` bound to the source, destination, revision and
+  bytes and the destination origin. Confirming sends those paths and that ID
+  with the switch. A changed file or origin requires a fresh preview. Symlinks and existing destination files are
+  refused. The copies are uncommitted and the daemon never pushes them.
+- **Ending by hand.** The Team page warns that ending manually leaves the draft
+  unapproved and forfeits automatic handoff. The owner can cancel, change the
+  destination, or confirm `team.update {"planning": false}` against the displayed
+  revision. A later merge of an ended round does not trigger handoff.
 
 The shared Markdown plan of earlier engines is read-only. `team.plan.get` and
 `team_plan_read` still return it; `team.plan.save` and `team_plan_write` answer

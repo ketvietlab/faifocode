@@ -714,6 +714,9 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     [[nodiscard]] bool onTeam(const QString& sessionId) const override;
     [[nodiscard]] bool teamLimitsMessage(const AgentMessageRecord& message) const override;
     [[nodiscard]] bool teamDeliveryAllowed(const AgentMessageRecord& message) const override;
+    bool refreshTeamDigest(AgentMessageRecord& message) const override;
+    void teamDigestDelivered(const AgentMessageRecord& message) override;
+    bool deliversDigestThroughBroker() const override { return true; }
     [[nodiscard]] bool managedPlanningAssignment(const AgentMessageRecord& message) const override;
     [[nodiscard]] bool
     teamAssignmentWaitsForCheckout(const AgentMessageRecord& message) const override;
@@ -726,6 +729,8 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     createTaskWorktree(const teams::Team& team, const teams::Task& task, QString* error) override;
     [[nodiscard]] teams::RepositoryCheck
     checkRepository(const QString& path, const QString& integrationBranch) const override;
+    void switchPlanningRepository(qint64 teamId, const QString& actor, QJsonObject payload,
+                                  CommandCallback done, bool preview = false);
     [[nodiscard]] std::optional<bool> branchTaken(const QString& repository,
                                                   const QString& branch) const override;
     QString pointConversationAt(const QString& sessionId, const QString& worktree) override;
@@ -893,6 +898,7 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     void teamPlanDocument(qint64 teamId, const QString& actor, bool write,
                           const QJsonObject& payload, CommandCallback done);
     QSet<qint64> planningOperations_;
+    QSet<qint64> planningRepositorySwitches_;
     std::shared_ptr<std::atomic_int> worktreesBeingAdded_ = std::make_shared<std::atomic_int>(0);
     // The member a leader names by its conversation number; empty when it is not on the team.
     [[nodiscard]] QString teamMemberByNumber(const teams::Team& team, const QString& number) const;

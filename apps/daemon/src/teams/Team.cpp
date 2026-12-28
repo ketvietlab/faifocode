@@ -600,6 +600,8 @@ QJsonObject toJson(const Team& team) {
         {QStringLiteral("repository"), team.repository},
         {QStringLiteral("name"), team.name},
         {QStringLiteral("goal"), team.goal},
+        {QStringLiteral("shared_rules"), team.sharedRules},
+        {QStringLiteral("shared_rules_revision"), team.sharedRulesRevision},
         {QStringLiteral("integration_branch"), team.integrationBranch},
         {QStringLiteral("merge_policy"), team.mergePolicy},
         {QStringLiteral("execution_policy"), team.executionPolicy},
@@ -681,6 +683,10 @@ QJsonObject toJson(const Team& team) {
         json.insert("tracks_standard_plan", true);
         json.insert("standard_plan_tasks", QJsonArray::fromStringList(team.standardPlanTasks));
     }
+    if (!team.planSwitchWorktree.isEmpty())
+        json.insert("plan_switch_worktree", team.planSwitchWorktree);
+    if (!team.planSwitchSource.isEmpty())
+        json.insert("plan_switch_source", team.planSwitchSource);
     if (team.planningByPullRequest)
         json.insert("plan_pull_request", QJsonObject{{"number", team.planNumber},
                                                      {"branch", team.planBranch()},
@@ -711,6 +717,10 @@ Team teamFromJson(const QJsonObject& json) {
         team.sidebarRepository = json.value(QStringLiteral("sidebar_repository")).toString();
     team.name = json.value(QStringLiteral("name")).toString();
     team.goal = json.value(QStringLiteral("goal")).toString();
+    team.sharedRules = json.value(QStringLiteral("shared_rules")).toString();
+    team.sharedRulesRevision = json.value(QStringLiteral("shared_rules_revision")).toInteger();
+    if (team.sharedRules.toUtf8().size() > maximumSharedRulesBytes)
+        team.sharedRules.clear();
     team.integrationBranch = json.value(QStringLiteral("integration_branch")).toString();
     team.mergePolicy = json.value(QStringLiteral("merge_policy")).toString(role::leader);
     team.executionPolicy =
@@ -763,6 +773,8 @@ Team teamFromJson(const QJsonObject& json) {
     for (const auto& item : json.value("standard_plan_tasks").toArray())
         if (item.isString())
             team.standardPlanTasks.append(item.toString());
+    team.planSwitchWorktree = json.value("plan_switch_worktree").toString();
+    team.planSwitchSource = json.value("plan_switch_source").toString();
     // Only planning by pull request keeps the flag beside the document.
     if (team.planningDocument && !team.planningPullRequestOpen())
         team.planning = false;

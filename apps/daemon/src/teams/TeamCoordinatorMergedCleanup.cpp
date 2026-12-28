@@ -588,33 +588,53 @@ void TeamCoordinator::settleMovesOut(const qint64 teamId, const QString& path, P
 
 // One line for a digest that is sent anyway, at most three times for a task: which merged work
 // still has its worktree on disk.
-void TeamCoordinator::addWorktreeReminder(TeamMessage& digest) {
+QStringList TeamCoordinator::addWorktreeReminder(TeamMessage& digest) const {
     constexpr int maximumReminders = 3;
     constexpr qsizetype maximumNamed = 12;
-    Team* team = mutableTeam(digest.teamId);
+    const Team* team = this->team(digest.teamId);
     if (!team)
-        return;
-    const Team before = *team;
+        return {};
     QStringList left;
-    for (Task& task : team->tasks) {
+    int remaining = 0;
+    for (const Task& task : team->tasks) {
         const QString state = task.mergedWorktreeCleanup.value("state").toString();
         const int reminded = task.mergedWorktreeCleanup.value("reminded").toInt();
         if (task.state != state::done || task.worktree.isEmpty() || reminded >= maximumReminders ||
             (state != QStringLiteral("ready") && state != QStringLiteral("kept")))
             continue;
-        task.mergedWorktreeCleanup.insert("reminded", reminded + 1);
-        left.append(task.id);
+        if (left.size() < maximumNamed)
+            left.append(task.id);
+        else
+            ++remaining;
     }
-    // Not counted, it is not said: the count is what bounds it.
-    if (left.isEmpty() || commit(*team, before, QStringLiteral("daemon"), {}))
-        return;
-    QString named = left.mid(0, maximumNamed).join(QStringLiteral(", "));
-    if (left.size() > maximumNamed)
-        named += QStringLiteral(" and %1 more").arg(left.size() - maximumNamed);
+    if (left.isEmpty())
+        return {};
+    QString named = left.join(QStringLiteral(", "));
+    if (remaining > 0)
+        named += QStringLiteral(" and %1 more").arg(remaining);
     digest.body += QLatin1Char('\n') +
                    QStringLiteral("Merged work with its worktree still on disk: %1. Remove it with "
                                   "team_task_cleanup.")
                        .arg(named);
+    return left;
+}
+
+void TeamCoordinator::noteDigestReminders(const QString& sessionId, const QStringList& reminders) {
+    Team* team = reminders.isEmpty() ? nullptr : mutableTeamOf(sessionId);
+    if (!team)
+        return;
+    const Team before = *team;
+    bool changed = false;
+    for (const auto& id : reminders)
+        if (Task* task = team->task(id); task && task->state == state::done) {
+            const int count = task->mergedWorktreeCleanup.value("reminded").toInt();
+            if (count < 3) {
+                task->mergedWorktreeCleanup.insert("reminded", count + 1);
+                changed = true;
+            }
+        }
+    if (changed)
+        (void)commit(*team, before, QStringLiteral("daemon"), {});
 }
 
 } // namespace faifocode::daemon::teams

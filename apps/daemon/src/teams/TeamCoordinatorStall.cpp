@@ -150,7 +150,8 @@ void TeamCoordinator::checkStall(const qint64 teamId) {
     QStringList lines;
     int left = 0;
     for (const Task& task : team->tasks) {
-        if (task.state == state::done)
+        if (task.state == state::done ||
+            (task.state == state::todo && !team->dependenciesDone(task)))
             continue;
         ++left;
         const Member* owner = task.owner.isEmpty() ? nullptr : team->member(task.owner);
@@ -161,6 +162,8 @@ void TeamCoordinator::checkStall(const qint64 teamId) {
                                   ? QStringLiteral("%1, stopped by the user").arg(owner->name)
                                   : QStringLiteral("%1, idle").arg(owner->name)));
     }
+    if (!team->tasks.isEmpty() && lines.isEmpty())
+        return; // No task the leader can move forward while those dependencies are pending.
     const QString summary =
         team->tasks.isEmpty()
             ? QStringLiteral("Nobody on the team is working and no task is planned yet.")

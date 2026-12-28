@@ -53,6 +53,19 @@ QJsonObject SessionHost::handleAgentCommand(const QString& token, const QString&
 
 void SessionHost::handleAgentCommandDeferred(const QString& token, const QString& type,
                                              const QJsonObject& payload, CommandCallback done) {
+    if (type == "agents.team_repository_set" && payload.value("planning_switch") == true) {
+        const auto owner = agents_->sessionForToken(token);
+        const auto caller = owner ? agentConversation(owner->first) : std::nullopt;
+        const auto* team = caller && teams_ ? teams_->teamOf(caller->sessionId) : nullptr;
+        if (!team || caller->generation != owner->second) {
+            done({{"ok", false},
+                  {"error_code", "forbidden"},
+                  {"error_message", "An authenticated Planning leader is required."}});
+            return;
+        }
+        switchPlanningRepository(team->id, caller->sessionId, payload, std::move(done));
+        return;
+    }
     if (type == "agents.team_plan_read" || type == "agents.team_plan_write") {
         const auto owner = agents_->sessionForToken(token);
         const auto conversation = owner ? sessions_.constFind(owner->first) : sessions_.cend();

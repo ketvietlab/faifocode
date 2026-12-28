@@ -70,6 +70,12 @@ QString routineKind(const TeamUpdateRecord& update) {
 }
 
 QString updateText(const Team& team, const TeamUpdateRecord& update) {
+    if (update.kind == "merge_observed") {
+        const auto* task = team.task(update.taskId);
+        if (task && task->state == state::done && !task->mergedWorktreeCleanup.isEmpty() &&
+            task->mergedWorktreeCleanup.value("state") != "removed")
+            return update.text + QStringLiteral(". Check its worktree with team_task_cleanup.");
+    }
     if (update.kind == QStringLiteral("risk_route"))
         if (const auto decision = risk::fromJson(update.data)) {
             const Task* task = update.taskId.isEmpty() ? nullptr : team.task(update.taskId);
@@ -142,34 +148,125 @@ bool repeatsOffer(const Team& team, const TeamUpdateRecord& update,
            offeredTasks.contains(task->id);
 }
 
+bool superseded(const Team& team, const TeamUpdateRecord& update) {
+    const auto* task = team.task(update.taskId);
+    if (update.kind == "assignment_ready")
+        return !task || !team.assignableTodo(*task);
+    if (update.kind == "merge_ready")
+        return !task || task->state != state::ready || !task->mergeOffered ||
+               (team.mergePolicy != role::leader && !task->leaderMayMerge) ||
+               (update.data.contains("head_commit") &&
+                update.data.value("head_commit").toString() != task->headCommit);
+    if (update.kind == "decision_raised" || update.kind == "merge_waiting") {
+        const auto* decision = team.decision(update.data.value("decision_id").toString());
+        if (decision &&
+            (decision->kind == "merge" || decision->kind == decision_kind::mergedUnverified) &&
+            decision->state != "open")
+            return true;
+    }
+    return task && task->state == state::done &&
+           (update.kind == "merge_waiting" || update.kind == "pull_request_unchecked" ||
+            update.kind == "pull_request_changed" ||
+            (update.kind == "verdict" && update.data.value("verdict") == "no_findings") ||
+            (update.kind == "state" && update.data.value("to") == state::ready));
+}
+
+bool automaticallyClosed(const Task& task) {
+    if (task.state != state::done)
+        return false;
+    // The completion reason follows its state update in history. A previous completion
+    // must not be reported as the reason if the task was reopened and closed again.
+    for (auto entry = task.history.crbegin(); entry != task.history.crend(); ++entry) {
+        if (entry->kind == "merged")
+            return true;
+        if (entry->kind == "state" && entry->data.value("to") == state::done)
+            return false;
+    }
+    return false;
+}
+
 } // namespace
 
-bool needsLeader(const TeamUpdateRecord& update, const QString& leaderSession) {
-    return update.actionable && (leaderSession.isEmpty() || update.actor != leaderSession);
+bool needsLeader(const Team& team, const TeamUpdateRecord& update, const QString& leaderSession) {
+    if (!update.actionable || update.kind == "wait" ||
+        (!leaderSession.isEmpty() && update.actor == leaderSession) || superseded(team, update))
+        return false;
+    if (update.kind == "merge_observed" || update.kind == "goal_reached") {
+        const auto* task = team.task(update.taskId);
+        const bool cleanup = update.kind == "merge_observed" && task &&
+                             task->state == state::done && !task->mergedWorktreeCleanup.isEmpty() &&
+                             task->mergedWorktreeCleanup.value("state") != "removed";
+        return cleanup || (!team.tasks.isEmpty() &&
+                           std::all_of(team.tasks.cbegin(), team.tasks.cend(),
+                                       [](const Task& item) { return item.state == state::done; }));
+    }
+    if (update.kind == "idle_developer") {
+        const auto session = update.data.value("session_id").toString();
+        return team.member(session) && !team.developerHasWork(session) &&
+               std::any_of(team.tasks.cbegin(), team.tasks.cend(),
+                           [&team](const Task& task) { return team.assignableTodo(task); });
+    }
+    return true;
 }
+
+namespace {
+
+QByteArray updateIdentity(const TeamUpdateRecord& update) {
+    if (update.kind == "merge_ready")
+        return QJsonDocument(QJsonArray{update.taskId, update.kind}).toJson(QJsonDocument::Compact);
+    return QJsonDocument(QJsonArray{update.taskId, update.kind, update.actor,
+                                    update.text.simplified(), update.data})
+        .toJson(QJsonDocument::Compact);
+}
+
+} // namespace
 
 QString text(const Team& team, const QList<TeamUpdateRecord>& updates,
              const QString& leaderSession) {
     // T-39: a member's wait replaces its earlier one, so only the latest wait of each member is
     // listed; the earlier ones would only repeat it.
     QHash<QString, qint64> latestWait;
+    QHash<QString, qint64> latestIdle;
+    QHash<QByteArray, qint64> latestActions;
     QSet<QString> offeredTasks;
+    QSet<QString> observedMerges;
     for (const TeamUpdateRecord& update : updates) {
         if (update.kind == QStringLiteral("wait"))
             latestWait.insert(update.actor, update.id);
-        if (needsLeader(update, leaderSession) && (update.kind == QStringLiteral("verdict") ||
-                                                   update.kind == QStringLiteral("merge_ready")))
-            offeredTasks.insert(update.taskId);
+        if (update.kind == "idle_developer")
+            latestIdle.insert(update.data.value("session_id").toString(), update.id);
+        if (update.kind == "merge_observed")
+            observedMerges.insert(update.taskId);
+        if (needsLeader(team, update, leaderSession)) {
+            latestActions.insert(updateIdentity(update), update.id);
+            if (update.kind == "verdict" || update.kind == "merge_ready")
+                offeredTasks.insert(update.taskId);
+        }
     }
     QList<Line> all;
     QHash<QString, QList<const TeamUpdateRecord*>> routine;
     QStringList routineOrder;
-    QHash<QString, qsizetype> actionableLines;
     for (const TeamUpdateRecord& update : updates) {
         if (update.kind == QStringLiteral("wait") && latestWait.value(update.actor) != update.id)
             continue;
+        if (superseded(team, update)) {
+            const auto* task = team.task(update.taskId);
+            if (task && !observedMerges.contains(task->id) && automaticallyClosed(*task)) {
+                all.append({.key = task->id,
+                            .text = QStringLiteral("- %1 was automatically closed after the merge.")
+                                        .arg(task->id)});
+                observedMerges.insert(task->id);
+            }
+            continue;
+        }
+        if (update.kind == "idle_developer" &&
+            latestIdle.value(update.data.value("session_id").toString()) != update.id)
+            continue;
         const bool needs =
-            needsLeader(update, leaderSession) && !repeatsOffer(team, update, offeredTasks);
+            needsLeader(team, update, leaderSession) && !repeatsOffer(team, update, offeredTasks);
+        // Compare the whole update and keep the latest occurrence and its history link.
+        if (needs && latestActions.value(updateIdentity(update)) != update.id)
+            continue;
         if (!needs && !routineKind(update).isEmpty()) {
             if (!routine.contains(update.taskId))
                 routineOrder << update.taskId;
@@ -182,19 +279,6 @@ QString text(const Team& team, const QList<TeamUpdateRecord>& updates,
         if (needs && whole.size() > actionableCharacters)
             line +=
                 QStringLiteral(" (more: team_status updates_before=%1 limit=1)").arg(update.id + 1);
-        // The same thing said again about the same task is one thing to act on. It is compared
-        // whole, with its data: two questions may differ only after the cut.
-        const QString identity =
-            QStringList{
-                update.taskId, update.kind, whole,
-                QString::fromUtf8(QJsonDocument(update.data).toJson(QJsonDocument::Compact))}
-                .join(QLatin1Char('\n'));
-        if (needs && actionableLines.contains(identity)) {
-            ++all[actionableLines.value(identity)].updates;
-            continue;
-        }
-        if (needs)
-            actionableLines.insert(identity, all.size());
         all.append({.key = update.taskId, .text = line, .needsLeader = needs});
     }
     for (const QString& key : std::as_const(routineOrder))

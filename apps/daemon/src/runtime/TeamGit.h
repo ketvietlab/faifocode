@@ -7,6 +7,7 @@
 #include "teams/TeamCoordinator.h"
 
 #include <QDateTime>
+#include <QMap>
 
 #include <optional>
 
@@ -46,6 +47,22 @@ struct LeaderCheckout {
 // The caller owns turn admission.
 [[nodiscard]] LeaderCheckout prepareLeaderCheckout(const teams::Team& team, const QString& current,
                                                    const CheckoutUse& busyCheckouts = {});
+struct PlanningDocuments final {
+    QMap<QString, QByteArray> files;
+    QString error;
+};
+[[nodiscard]] PlanningDocuments readPlanningDocuments(const QString& checkout,
+                                                      const QJsonArray& paths);
+[[nodiscard]] QString carryPlanningDocuments(const QString& checkout,
+                                             const PlanningDocuments& documents);
+[[nodiscard]] QString planningDestinationIdentity(const QString& checkout);
+[[nodiscard]] LeaderCheckout preparePlanningDestination(const teams::Team& team,
+                                                        const CheckoutUse& busyCheckouts,
+                                                        const PlanningDocuments& documents = {},
+                                                        const QString& expectedIdentity = {});
+[[nodiscard]] QString checkPlanningPullRequestTarget(const teams::Team& team,
+                                                     const QString& checkout,
+                                                     const QJsonObject& target);
 // The same checkout once it is on the leader's branch and follows the integration branch: brings
 // it to what was last fetched and never asks the remote, so a turn does not wait for it. A
 // repository another Git command writes to, a turn or job in `busyCheckouts`, or a failed last

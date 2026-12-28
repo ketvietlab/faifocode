@@ -36,7 +36,7 @@ void TeamCoordinator::offerMerges(Team& team, QList<Update>& updates, const Pull
         // offers the tasks again (ADR 0114 §5).
         if (team.mergePolicy == QStringLiteral("user") && !permitted) {
             const QString leaderMerges = say(team.language, leaderMergesSource);
-            raiseDecision(
+            const Decision& decision = raiseDecision(
                 team, QStringLiteral("merge"),
                 say(team.language, QT_TRANSLATE_NOOP("Team", "Merge %1 \"%2\"?"))
                     .arg(task.id, task.title),
@@ -61,7 +61,8 @@ void TeamCoordinator::offerMerges(Team& team, QList<Update>& updates, const Pull
                  .text = say(team.language,
                              QT_TRANSLATE_NOOP("Team", "%1 waits for the user's merge decision."))
                              .arg(task.id),
-                 .taskId = task.id});
+                 .taskId = task.id,
+                 .data = {{QStringLiteral("decision_id"), decision.id}}});
         } else {
             addHistory(task, QStringLiteral("daemon"), QStringLiteral("merge"),
                        say(team.language,
@@ -77,6 +78,7 @@ void TeamCoordinator::offerMerges(Team& team, QList<Update>& updates, const Pull
                  .text = text,
                  .taskId = task.id,
                  .actionable = true,
+                 .data = {{QStringLiteral("head_commit"), task.headCommit}},
                  // Their answer is what the leader waited for.
                  .actor = permitted ? QStringLiteral("user") : QStringLiteral("daemon")});
         }
