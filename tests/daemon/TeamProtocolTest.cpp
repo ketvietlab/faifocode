@@ -797,7 +797,10 @@ class TeamProtocolTest final : public QObject {
             ended.planSdd.insert("checked_artifacts", inspection.artifacts);
             ended.planSdd.insert("checked_baselines", inspection.baselines);
             ended.planSdd.remove("merge_commit");
-            const auto& group = inspection.validation.deliverables.first();
+            QVERIFY(inspection.feature);
+            const auto validation = teams::sdd::spec_kit::describeHandoff(*inspection.feature);
+            QCOMPARE(validation.deliverables.size(), 2);
+            const auto& group = validation.deliverables.first();
             QCOMPARE(group.id, QString("logic"));
             const auto developer = ended.memberWithRole(teams::role::developer);
             QVERIFY(developer && developer->lane == group.lane);
@@ -1162,7 +1165,9 @@ class TeamProtocolTest final : public QObject {
         QCOMPARE(team.value("planning_recovery_available"), QJsonValue(true));
         const auto history = command(fixture, "team.planning.history", teamInput);
         QVERIFY2(history.value("ok").toBool(), qPrintable(text(history)));
-        const auto item = history.value("rounds").toArray().first().toObject();
+        const auto rounds = history.value("rounds").toArray();
+        QVERIFY(!rounds.isEmpty());
+        const auto item = rounds.first().toObject();
         QCOMPARE(item.value("round").toInt(), 1);
         QCOMPARE(item.value("feature"), QJsonValue("001-task-filter"));
         const auto round = command(fixture, "team.planning.round.get",
@@ -1188,7 +1193,9 @@ class TeamProtocolTest final : public QObject {
             const auto group = value.toObject();
             const auto deliverable = group.value("deliverable").toString();
             if (deliverable == "logic") {
-                const auto candidate = group.value("candidates").toArray().first().toObject();
+                const auto candidates = group.value("candidates").toArray();
+                QCOMPARE(candidates.size(), 1);
+                const auto candidate = candidates.first().toObject();
                 QCOMPARE(candidate.value("available"), QJsonValue(true));
                 choices.insert(deliverable, candidate.value("task"));
             } else {
