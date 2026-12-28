@@ -10,13 +10,16 @@
 #include "FaifoStyle.h"
 #include "attention/AttentionBoard.h"
 #include "attention/AttentionPullRequests.h"
+#include "ui/BundledFonts.h"
 
 #include <QAbstractButton>
 #include <QAction>
+#include <QApplication>
 #include <QComboBox>
 #include <QDir>
 #include <QLabel>
 #include <QMenu>
+#include <QScopeGuard>
 #include <QScrollArea>
 #include <QScrollBar>
 #include <QSettings>
@@ -445,7 +448,138 @@ class AttentionPageTest final : public QObject {
         capture(page, QString::fromUtf8(QTest::currentDataTag()));
     }
 
+    void longQuestionKeepsOneWeight_data() {
+        QTest::addColumn<int>("width");
+        QTest::addColumn<bool>("dark");
+        QTest::addColumn<qreal>("zoom");
+        for (const bool dark : {false, true})
+            for (const int width : {400, 1000})
+                for (const qreal zoom : {0.9, 1.0, 1.25})
+                    QTest::addRow("long-%s-%d-%d", dark ? "dark" : "light", width,
+                                  qRound(zoom * 100))
+                        << width << dark << zoom;
+    }
+
+    // A real question runs to a few lines: it reads as plain text, and only the name stands out.
+    void longQuestionKeepsOneWeight() {
+        QFETCH(int, width);
+        QFETCH(bool, dark);
+        QFETCH(qreal, zoom);
+        const QFont before = QApplication::font();
+        const auto restore = qScopeGuard([before] { QApplication::setFont(before); });
+        QVERIFY(registerBundledFonts().contains(QStringLiteral("Porto Faifo Sans")));
+        QFont font(QStringLiteral("Porto Faifo Sans"));
+        font.setPixelSize(13);
+        QApplication::setFont(font);
+        auto& appearance = faifo::Appearance::instance();
+        appearance.setMode(dark ? faifo::Appearance::Mode::Dark : faifo::Appearance::Mode::Light);
+        appearance.setZoom(zoom);
+        // With a pull request, so the page has all three of its groups.
+        reviews({{"/work/shop", {conflicting(7, "a")}}});
+        board_->publish(window_.get(), longQuestions(), {}, actions());
+        board_->pullRequests()->step();
+        Page page(*board_);
+        page.resize(width, 1100);
+        page.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&page));
+        QTest::qWait(50);
+        capture(page, QString::fromUtf8(QTest::currentDataTag()));
+        QCOMPARE(cards(page), 2);
+
+        const auto typed = [&appearance](const QWidget* widget, const int size, const int weight) {
+            return widget != nullptr &&
+                   widget->font().pixelSize() == qRound(appearance.scaled(size)) &&
+                   widget->font().weight() == weight;
+        };
+        QVERIFY(typed(page.findChild<QLabel*>("attentionTitle"), 18, QFont::DemiBold));
+        const auto groups = page.findChildren<QLabel*>("attentionGroupTitle");
+        QCOMPARE(groups.size(), 3);
+        QVERIFY(!page.findChildren<QLabel*>("attentionFactTitle").isEmpty());
+        QVERIFY(!page.findChildren<QLabel*>("attentionFactDetail").isEmpty());
+        for (const auto* group : groups)
+            QVERIFY(typed(group, 13, QFont::DemiBold));
+        for (const auto* heading : page.findChildren<QLabel*>("attentionFactTitle"))
+            QVERIFY(typed(heading, 13, QFont::Normal));
+        for (const auto* detail : page.findChildren<QLabel*>("attentionFactDetail"))
+            QVERIFY(typed(detail, 12, QFont::Normal));
+
+        for (auto* holds : page.findChildren<QWidget*>("attentionCard")) {
+            const auto* name = holds->findChild<QLabel*>("attentionEntryTitle");
+            const auto* where = holds->findChild<QLabel*>("attentionEntryMeta");
+            const auto* age = holds->findChild<QLabel*>("attentionAge");
+            const auto* ask = holds->findChild<QLabel*>("attentionQuestion");
+            const auto* more = holds->findChild<QLabel*>("attentionContext");
+            QVERIFY(typed(name, 13, QFont::Medium));
+            QVERIFY(typed(where, 12, QFont::Normal));
+            QVERIFY(typed(age, 12, QFont::Normal));
+            QVERIFY(typed(ask, 14, QFont::Normal));
+            QVERIFY(typed(more, 13, QFont::Normal));
+            const auto baseline = [](const QLabel* label) {
+                const QFontMetrics metrics(label->font());
+                const QRect area = label->contentsRect();
+                return label->y() + area.y() + (area.height() - metrics.height()) / 2 +
+                       metrics.ascent();
+            };
+            QCOMPARE(baseline(where), baseline(name));
+            QCOMPARE(baseline(age), baseline(name));
+            const int first = std::max({name->geometry().bottom(), where->geometry().bottom(),
+                                        age->geometry().bottom()}) +
+                              1;
+            const int gap = ask->y() - first;
+            QVERIFY2(gap >= 3 && gap <= 6, qPrintable(QString::number(gap)));
+            for (const auto* text : {ask, more}) {
+                QVERIFY(text->height() >= text->heightForWidth(text->width()));
+                QVERIFY(holds->rect().contains(text->geometry()));
+            }
+            QVERIFY(more->y() > ask->geometry().bottom());
+            for (auto* choice : holds->findChildren<QAbstractButton*>("attentionReply")) {
+                const auto* label = choice->findChild<QLabel*>();
+                if (label == nullptr)
+                    continue; // Side by side they are kit buttons.
+                const bool recommended = !choice->accessibleDescription().isEmpty();
+                QVERIFY(typed(label, 13, recommended ? QFont::Medium : QFont::Normal));
+                QVERIFY(choice->height() >= choice->heightForWidth(choice->width()));
+            }
+        }
+    }
+
   private:
+    // Made-up conversations whose questions are as long as real ones.
+    static Source longQuestions() {
+        const auto asked = [](const QString& summary, const QStringList& labels) {
+            auto question = openQuestion(1, summary, QStringLiteral("2026-12-20T09:00:00Z"));
+            question.insert("context", "Bản nháp đã chạy thử trên dữ liệu mẫu, chưa đụng dữ liệu "
+                                       "của khách. Nếu chọn để sau thì đợt này vẫn phát hành "
+                                       "đúng hẹn.");
+            QVariantList choices;
+            for (qsizetype i = 0; i < labels.size(); ++i)
+                choices.append(QVariantMap{{"id", QString::number(i)},
+                                           {"label", labels.at(i)},
+                                           {"reply", labels.at(i)},
+                                           {"recommended", i == 0}});
+            question.insert("choices", choices);
+            return QVariantMap{{"awaitingReply", true}, {"openQuestion", question}};
+        };
+        return {.machineId = "local",
+                .machineName = "This Mac",
+                .repositories = {repository(
+                    "/work/shop",
+                    {conversation(
+                         "s1", "Gộp điểm thưởng khi khách đổi số điện thoại",
+                         asked("Khi hai hồ sơ khách trùng nhau, mình nên cộng dồn điểm thưởng rồi "
+                               "khóa hồ sơ cũ, hay giữ cả hai hồ sơ và để nhân viên cửa hàng tự "
+                               "quyết định từng trường hợp tại quầy?",
+                               {"Cộng dồn điểm rồi khóa hồ sơ cũ, ghi lại lịch sử",
+                                "Giữ cả hai hồ sơ, nhân viên tự quyết tại quầy",
+                                "Để sau, chỉ cảnh báo khi phát hiện trùng"})),
+                     conversation(
+                         "s2", "Đổi mẫu hóa đơn in nhiệt",
+                         asked("Mẫu hóa đơn mới dài hơn khổ giấy cũ khoảng ba dòng. Bạn muốn bỏ "
+                               "phần lời cảm ơn, thu nhỏ bảng hàng hóa, hay chấp nhận in dài hơn "
+                               "một chút cho đến khi cửa hàng thay giấy?",
+                               {"In dài hơn", "Bỏ lời cảm ơn", "Thu nhỏ bảng", "Để sau"})),
+                     conversation("s3", "Viết tài liệu hoàn tiền", {{"seen", false}})})}};
+    }
     static QJsonObject conflicting(const int number, const QString& head) {
         return {{"repository", "Acme/Shop"},
                 {"number", number},

@@ -768,12 +768,13 @@ sending `urgent` is refused with `urgent_leader_only`; the leader steers first a
 which only moves it to the front of the member's queue. The receipt says `queued`; `steering`
 and `urgent_waiting` no longer exist. Everything queued for a member is delivered in one turn
 when it goes idle, and the team's turn budget counts the turns that start, not the messages
-queued: a batch is one automatic turn. For a member other than the leader, the coordinator's
-messages wait one quiet period when the member is idle and another message for it is already
-in the outbox, then are posted together with the member's delivery held, so one turn serves
-the burst. The quiet period's timer is itself the release: it does not compare the clock with
-a stored time, because a coarse timer may fire a little before it and nothing would send the
-burst afterwards.
+queued: a batch is one automatic turn. For an idle member other than the leader, the
+coordinator waits one quiet period when more than one ordinary message for the member is
+eligible in the outbox. It posts those messages in order with delivery held, then releases
+them together. The timer itself releases the burst, including when a coarse timer fires
+slightly early. An assignment bound to a task checkout takes a separate turn after the host
+verifies that checkout. It does not count toward the quiet burst. An assignment waiting for
+its lane, dependencies, or a background job lets runnable messages pass.
 
 **A message outside the team that failed.** When a member's message to a conversation
 that is not on its team fails, expires or gets no answer, the broker's note in the

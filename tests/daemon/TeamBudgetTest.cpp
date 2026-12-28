@@ -37,19 +37,35 @@ const QString rangeMessage = QStringLiteral("Automatic turns are a whole number 
 
 } // namespace
 
+class BudgetHost final : public FakeHost {
+  public:
+    void holdTeamDelivery(const QString& sessionId, const bool hold) override {
+        FakeHost::holdTeamDelivery(sessionId, hold);
+        if (!hold) {
+            qsizetype posted = 0;
+            for (const auto& message : of("message_failed"))
+                posted += message.toSession == sessionId;
+            ordinaryMessagesAtRelease.insert(sessionId, posted);
+        }
+    }
+
+    QHash<QString, qsizetype> ordinaryMessagesAtRelease;
+};
+
 class TeamBudgetTest final : public QObject {
     Q_OBJECT
 
   private:
     QTemporaryDir directory_;
-    FakeHost host_;
+    BudgetHost host_;
     std::unique_ptr<LocalJournal> journal_;
     std::unique_ptr<TeamCoordinator> teams_;
     qint64 team_{0};
 
-    void start(const int budget) {
+    void start(const int budget, const bool planningDocument = false) {
         Team draft = standardTeam();
         draft.turnBudget = budget;
+        draft.planningDocument = planningDocument;
         team_ = teams_->create(draft, "user").teamId;
         QVERIFY(team_ > 0);
     }
@@ -192,24 +208,27 @@ class TeamBudgetTest final : public QObject {
         teams_->setQuietPeriod(300);
         teams_->setDeferSending(true);
         start(10);
-        QStringList ids;
-        for (int index = 0; index < 3; ++index)
-            ids << task(QStringLiteral("Task %1").arg(index));
-        QVERIFY(teams_->assignTask(team_, ids.at(0), "dev1", "lead").ok());
-        QVERIFY(teams_->assignTask(team_, ids.at(1), "dev1", "lead").ok());
-        QVERIFY(teams_->assignTask(team_, ids.at(2), "dev2", "lead").ok());
+        teams_->outsideMessageFailed("dev1", "first-peer", "no_reply");
+        teams_->outsideMessageFailed("dev1", "second-peer", "no_reply");
+        teams_->outsideMessageFailed("dev2", "other-peer", "no_reply");
+        QCOMPARE(team().outbox.size(), 3);
+        const auto messages = [&] { return host_.of("message_failed"); };
         // The member with one message is served at once; the one with two waits.
-        QTRY_COMPARE_WITH_TIMEOUT(host_.of("assignment").size(), 1, 2000);
-        QCOMPARE(host_.of("assignment").first().toSession, QStringLiteral("dev2"));
+        QTRY_COMPARE_WITH_TIMEOUT(messages().size(), 1, 2000);
+        QCOMPARE(messages().first().toSession, QStringLiteral("dev2"));
         QTest::qWait(100);
-        QCOMPARE(host_.of("assignment").size(), 1);
+        QCOMPARE(messages().size(), 1);
         QVERIFY(host_.holds.contains({"dev1", true}));
         QVERIFY(!host_.holds.contains({"dev1", false}));
-        QTRY_COMPARE_WITH_TIMEOUT(host_.of("assignment").size(), 3, 3000);
+        QTRY_COMPARE_WITH_TIMEOUT(messages().size(), 3, 3000);
         QTRY_VERIFY_WITH_TIMEOUT(host_.holds.contains({"dev1", false}), 2000);
-        // Both of dev1's went out in order, before its delivery was released.
-        QCOMPARE(host_.of("assignment").at(1).toSession, QStringLiteral("dev1"));
-        QCOMPARE(host_.of("assignment").at(2).toSession, QStringLiteral("dev1"));
+        QCOMPARE(messages().at(1).toSession, QStringLiteral("dev1"));
+        QVERIFY(messages().at(1).body.contains("first-peer"));
+        QCOMPARE(messages().at(2).toSession, QStringLiteral("dev1"));
+        QVERIFY(messages().at(2).body.contains("second-peer"));
+        const QList<std::pair<QString, bool>> holds{{"dev1", true}, {"dev1", false}};
+        QCOMPARE(host_.holds, holds);
+        QCOMPARE(host_.ordinaryMessagesAtRelease.value("dev1"), 2);
     }
 
     // A quiet period long enough for a coarse timer (Qt may fire it up to 5% early): the burst
@@ -220,19 +239,84 @@ class TeamBudgetTest final : public QObject {
         teams_->setQuietPeriod(2600);
         teams_->setDeferSending(true);
         start(20);
-        for (const QString& developer : {QStringLiteral("dev1"), QStringLiteral("dev2")})
-            for (int index = 0; index < 2; ++index)
-                QVERIFY(teams_
-                            ->assignTask(team_,
-                                         task(QStringLiteral("%1 %2").arg(developer).arg(index)),
-                                         developer, "lead")
-                            .ok());
+        for (const QString& developer : {QStringLiteral("dev1"), QStringLiteral("dev2")}) {
+            teams_->outsideMessageFailed(developer, "first-peer", "no_reply");
+            teams_->outsideMessageFailed(developer, "second-peer", "no_reply");
+        }
+        QCOMPARE(team().outbox.size(), 4);
+        const auto messages = [&] { return host_.of("message_failed"); };
         QTest::qWait(300);
-        QCOMPARE(host_.of("assignment").size(), 0);
-        QTRY_COMPARE_WITH_TIMEOUT(host_.of("assignment").size(), 4, 6000);
+        QCOMPARE(messages().size(), 0);
+        QTRY_COMPARE_WITH_TIMEOUT(messages().size(), 4, 6000);
         QTRY_VERIFY_WITH_TIMEOUT(host_.holds.contains({"dev1", false}), 2000);
         QTRY_VERIFY_WITH_TIMEOUT(host_.holds.contains({"dev2", false}), 2000);
         QVERIFY(team().outbox.isEmpty());
+        for (const QString& developer : {QStringLiteral("dev1"), QStringLiteral("dev2")}) {
+            QStringList bodies;
+            for (const auto& message : messages())
+                if (message.toSession == developer)
+                    bodies.append(message.body);
+            QCOMPARE(bodies.size(), 2);
+            QCOMPARE(host_.ordinaryMessagesAtRelease.value(developer), 2);
+            QVERIFY(bodies.at(0).contains("first-peer"));
+            QVERIFY(bodies.at(1).contains("second-peer"));
+        }
+        QCOMPARE(host_.holds.size(), 4);
+    }
+
+    void anOutboxBurstPassesABlockedAssignment_data() {
+        QTest::addColumn<QString>("blocker");
+        QTest::newRow("lane") << QStringLiteral("lane");
+        QTest::newRow("dependency") << QStringLiteral("dependency");
+        QTest::newRow("background-job") << QStringLiteral("background-job");
+        QTest::newRow("planning") << QStringLiteral("planning");
+    }
+
+    void anOutboxBurstPassesABlockedAssignment() {
+        QFETCH(QString, blocker);
+        const bool planning = blocker == "planning";
+        start(10, planning);
+        const QString prerequisite = task("Prerequisite");
+        if (blocker == "lane") {
+            QVERIFY(teams_->assignTask(team_, prerequisite, "dev1", "lead").ok());
+            QVERIFY(teams_->moveTask(team_, prerequisite, state::inProgress, "dev1").ok());
+        }
+        const auto checkout = host_.conversations.value("dev1").worktree;
+        host_.messages.clear();
+        teams_->setQuietPeriod(300);
+        teams_->setDeferSending(true);
+        host_.conversations["dev1"].backgroundJobs = blocker == "background-job";
+        QString followUp;
+        const QStringList dependencies =
+            blocker == "dependency" ? QStringList{prerequisite} : QStringList{};
+        QVERIFY(teams_
+                    ->createTask(team_,
+                                 {.title = "Follow-up", .lane = "Web", .dependsOn = dependencies},
+                                 "lead", &followUp)
+                    .ok());
+        teams_->outsideMessageFailed("dev1", "first-peer", "no_reply");
+        QVERIFY(teams_->assignTask(team_, followUp, "dev1", "lead").ok());
+        teams_->outsideMessageFailed("dev1", "second-peer", "no_reply");
+        QCOMPARE(team().outbox.size(), 3);
+        if (planning) {
+            QVERIFY(teams_->update(team_, {{"planning", true}}, "user").ok());
+            QVERIFY(team().planningHolds(*team().task(followUp)));
+        }
+        QTest::qWait(100);
+        QVERIFY(host_.messages.isEmpty());
+        QVERIFY(host_.holds.contains({"dev1", true}));
+        QTRY_COMPARE_WITH_TIMEOUT(host_.of("message_failed").size(), 2, 3000);
+        QCOMPARE(host_.conversations.value("dev1").worktree, checkout);
+        QVERIFY(host_.of("assignment").isEmpty());
+        const QList<std::pair<QString, bool>> holds{{"dev1", true}, {"dev1", false}};
+        QCOMPARE(host_.holds, holds);
+        QCOMPARE(host_.ordinaryMessagesAtRelease.value("dev1"), 2);
+        if (planning) {
+            QVERIFY(team().outbox.isEmpty());
+        } else {
+            QCOMPARE(team().outbox.size(), 1);
+            QCOMPARE(team().outbox.first().toObject().value("task_id"), QJsonValue(followUp));
+        }
     }
 
     // ADR 0114 §2: a turn a teammate's message starts counts against the budget like a turn

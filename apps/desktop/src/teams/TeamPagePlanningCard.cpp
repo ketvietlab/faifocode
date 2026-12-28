@@ -316,113 +316,118 @@ void TeamPage::addOpenRound(QVBoxLayout* body, const QJsonObject& team, const QJ
     body->addSpacing(px(4));
     body->addWidget(steps);
 
-    const auto next =
-        team_planning::nextLine(view, team.value(QStringLiteral("integration_branch")).toString());
-    auto* callout = new team_planning::Callout(next.warning ? QStringLiteral("warning")
-                                               : next.owner ? QStringLiteral("owner")
-                                                            : QStringLiteral("plain"),
-                                               panel);
-    callout->setObjectName(QStringLiteral("teamPlanningNext"));
-    auto* calloutBox = new QVBoxLayout(callout);
-    calloutBox->setContentsMargins(px(14), px(12), px(14), px(12));
-    calloutBox->setSpacing(px(10));
-    auto* sentence = new QWidget(callout);
-    auto* sentenceRow =
-        new QBoxLayout(compact() ? QBoxLayout::TopToBottom : QBoxLayout::LeftToRight, sentence);
-    sentenceRow->setContentsMargins(0, 0, 0, 0);
-    sentenceRow->setSpacing(px(12));
-    auto* words = new QVBoxLayout;
-    words->setSpacing(px(2));
-    auto* nextTitle = new Text(next.title, sentence);
-    nextTitle->setObjectName(QStringLiteral("teamPlanningNextTitle"));
-    nextTitle->setType(14, QFont::DemiBold);
-    words->addWidget(nextTitle);
-    if (!next.detail.isEmpty()) {
-        auto* detail = new Text(next.detail, sentence);
-        detail->setObjectName(QStringLiteral("teamPlanningNextDetail"));
-        detail->setType(13);
-        detail->setTone(QStringLiteral("text-secondary"));
-        words->addWidget(detail);
-    }
-    sentenceRow->addLayout(words, 1);
-
     const auto code =
         view.value(QStringLiteral("next")).toObject().value(QStringLiteral("code")).toString();
-    const auto leader = leaderSession(team);
-    auto* buttons = new QWidget(sentence);
-    auto* buttonRow = new QHBoxLayout(buttons);
-    buttonRow->setContentsMargins(0, 0, 0, 0);
-    buttonRow->setSpacing(px(8));
-    const auto conversation = [&] {
-        if (leader.isEmpty())
-            return;
-        auto* open =
-            cardButton(tr("Open conversation"), QStringLiteral("teamPlanningOpenConversation"),
-                       faifo::ButtonVariant::Secondary, buttons);
-        connect(open, &QAbstractButton::clicked, this,
-                [this, leader] { emit conversationRequested(leader); });
-        buttonRow->addWidget(open);
-    };
-    if (code == QStringLiteral("review_plan") && !url.isEmpty()) {
-        auto* open = cardButton(
-            tr("Open plan PR"), QStringLiteral("teamPlanningOpenPR"),
-            next.owner ? faifo::ButtonVariant::Primary : faifo::ButtonVariant::Secondary, buttons);
-        connect(open, &QAbstractButton::clicked, this, openUrl);
-        buttonRow->addWidget(open);
-    } else if (code == QStringLiteral("check_pr_head")) {
-        conversation();
-        if (!url.isEmpty()) {
+    const auto gaps = view.value(QStringLiteral("gaps")).toArray();
+    // "none" without gaps asks nothing of anyone: the badge and the steps already say where
+    // the round stands.
+    if (code != QStringLiteral("none") || !gaps.isEmpty()) {
+        const auto next = team_planning::nextLine(
+            view, team.value(QStringLiteral("integration_branch")).toString());
+        auto* callout = new team_planning::Callout(next.warning ? QStringLiteral("warning")
+                                                   : next.owner ? QStringLiteral("owner")
+                                                                : QStringLiteral("plain"),
+                                                   panel);
+        callout->setObjectName(QStringLiteral("teamPlanningNext"));
+        auto* calloutBox = new QVBoxLayout(callout);
+        calloutBox->setContentsMargins(px(14), px(12), px(14), px(12));
+        calloutBox->setSpacing(px(10));
+        auto* sentence = new QWidget(callout);
+        auto* sentenceRow =
+            new QBoxLayout(compact() ? QBoxLayout::TopToBottom : QBoxLayout::LeftToRight, sentence);
+        sentenceRow->setContentsMargins(0, 0, 0, 0);
+        sentenceRow->setSpacing(px(12));
+        auto* words = new QVBoxLayout;
+        words->setSpacing(px(2));
+        auto* nextTitle = new Text(next.title, sentence);
+        nextTitle->setObjectName(QStringLiteral("teamPlanningNextTitle"));
+        nextTitle->setType(14, QFont::DemiBold);
+        words->addWidget(nextTitle);
+        if (!next.detail.isEmpty()) {
+            auto* detail = new Text(next.detail, sentence);
+            detail->setObjectName(QStringLiteral("teamPlanningNextDetail"));
+            detail->setType(13);
+            detail->setTone(QStringLiteral("text-secondary"));
+            words->addWidget(detail);
+        }
+        sentenceRow->addLayout(words, 1);
+
+        const auto leader = leaderSession(team);
+        auto* buttons = new QWidget(sentence);
+        auto* buttonRow = new QHBoxLayout(buttons);
+        buttonRow->setContentsMargins(0, 0, 0, 0);
+        buttonRow->setSpacing(px(8));
+        const auto conversation = [&] {
+            if (leader.isEmpty())
+                return;
+            auto* open =
+                cardButton(tr("Open conversation"), QStringLiteral("teamPlanningOpenConversation"),
+                           faifo::ButtonVariant::Secondary, buttons);
+            connect(open, &QAbstractButton::clicked, this,
+                    [this, leader] { emit conversationRequested(leader); });
+            buttonRow->addWidget(open);
+        };
+        if (code == QStringLiteral("review_plan") && !url.isEmpty()) {
             auto* open = cardButton(tr("Open plan PR"), QStringLiteral("teamPlanningOpenPR"),
-                                    faifo::ButtonVariant::Secondary, buttons);
+                                    next.owner ? faifo::ButtonVariant::Primary
+                                               : faifo::ButtonVariant::Secondary,
+                                    buttons);
             connect(open, &QAbstractButton::clicked, this, openUrl);
             buttonRow->addWidget(open);
-        }
-    } else if (code == QStringLiteral("complete_tasks")) {
-        auto* show = cardButton(tr("Show on board"), QStringLiteral("teamPlanningShowBoard"),
-                                faifo::ButtonVariant::Secondary, buttons);
-        connect(
-            show, &QAbstractButton::clicked, this, [this, round] { showPlanRound(round, {}, -1); },
-            Qt::QueuedConnection);
-        buttonRow->addWidget(show);
-    } else {
-        conversation();
-    }
-    if (buttonRow->count() > 0)
-        sentenceRow->addWidget(buttons, 0,
-                               compact() ? Qt::AlignLeft : Qt::Alignment(Qt::AlignVCenter));
-    else
-        delete buttons;
-    calloutBox->addWidget(sentence);
-
-    const auto gaps = view.value(QStringLiteral("gaps")).toArray();
-    if (!gaps.isEmpty()) {
-        auto* chips = new QWidget(callout);
-        auto* chipFlow = new team_page::Flow(chips, px(6), px(6));
-        for (const auto& value : gaps) {
-            const auto gap = value.toObject();
-            const auto id = gap.value(QStringLiteral("id")).toString();
-            const auto task = gap.value(QStringLiteral("task_id")).toString();
-            const auto reason = gap.value(QStringLiteral("reason")).toString();
-            if (task.isEmpty()) {
-                auto* label = new Text(id, chips);
-                label->setObjectName(QStringLiteral("teamPlanningGapLabel"));
-                label->setType(12, QFont::Normal, true);
-                label->setToolTip(reason);
-                chipFlow->addWidget(label);
-                continue;
+        } else if (code == QStringLiteral("check_pr_head")) {
+            conversation();
+            if (!url.isEmpty()) {
+                auto* open = cardButton(tr("Open plan PR"), QStringLiteral("teamPlanningOpenPR"),
+                                        faifo::ButtonVariant::Secondary, buttons);
+                connect(open, &QAbstractButton::clicked, this, openUrl);
+                buttonRow->addWidget(open);
             }
-            const bool archived = gap.value(QStringLiteral("archived")).toBool();
-            auto* chip = cardButton(
-                archived ? tr("%1 · %2 · Archived").arg(id, task) : tr("%1 · %2").arg(id, task),
-                QStringLiteral("teamPlanningGap"), faifo::ButtonVariant::Secondary, chips);
-            chip->setToolTip(reason);
-            chip->setAccessibleName(tr("Open %1 for %2. %3").arg(task, id, reason));
-            connect(chip, &QAbstractButton::clicked, this, [this, task] { openTask(task); });
-            chipFlow->addWidget(chip);
+        } else if (code == QStringLiteral("complete_tasks")) {
+            auto* show = cardButton(tr("Show on board"), QStringLiteral("teamPlanningShowBoard"),
+                                    faifo::ButtonVariant::Secondary, buttons);
+            connect(
+                show, &QAbstractButton::clicked, this,
+                [this, round] { showPlanRound(round, {}, -1); }, Qt::QueuedConnection);
+            buttonRow->addWidget(show);
+        } else {
+            conversation();
         }
-        calloutBox->addWidget(chips);
+        if (buttonRow->count() > 0)
+            sentenceRow->addWidget(buttons, 0,
+                                   compact() ? Qt::AlignLeft : Qt::Alignment(Qt::AlignVCenter));
+        else
+            delete buttons;
+        calloutBox->addWidget(sentence);
+
+        if (!gaps.isEmpty()) {
+            auto* chips = new QWidget(callout);
+            auto* chipFlow = new team_page::Flow(chips, px(6), px(6));
+            for (const auto& value : gaps) {
+                const auto gap = value.toObject();
+                const auto id = gap.value(QStringLiteral("id")).toString();
+                const auto task = gap.value(QStringLiteral("task_id")).toString();
+                const auto reason = gap.value(QStringLiteral("reason")).toString();
+                if (task.isEmpty()) {
+                    auto* label = new Text(id, chips);
+                    label->setObjectName(QStringLiteral("teamPlanningGapLabel"));
+                    label->setType(12, QFont::Normal, true);
+                    label->setToolTip(reason);
+                    chipFlow->addWidget(label);
+                    continue;
+                }
+                const bool archived = gap.value(QStringLiteral("archived")).toBool();
+                auto* chip = cardButton(
+                    archived ? tr("%1 · %2 · Archived").arg(id, task) : tr("%1 · %2").arg(id, task),
+                    QStringLiteral("teamPlanningGap"), faifo::ButtonVariant::Secondary, chips);
+                chip->setToolTip(reason);
+                chip->setAccessibleName(tr("Open %1 for %2. %3").arg(task, id, reason));
+                connect(chip, &QAbstractButton::clicked, this, [this, task] { openTask(task); });
+                chipFlow->addWidget(chip);
+            }
+            calloutBox->addWidget(chips);
+        }
+        body->addWidget(callout);
     }
-    body->addWidget(callout);
     if (planning && stage != QStringLiteral("needs_check"))
         team_planning::readDependencyAdvice(body, teams_, teamId_, round,
                                             team.value("plan_sdd").toObject());

@@ -1192,6 +1192,85 @@
       }
     },
     {
+      "name": "older-standard-approved-unknown-counts",
+      "command": "team.planning.round.get",
+      "request": {
+        "team_id": "3",
+        "round": 1
+      },
+      "response": {
+        "ok": true,
+        "planning": {
+          "round": 1,
+          "workflow": "standard",
+          "stage": "in_progress",
+          "steps": [
+            {
+              "id": "approval",
+              "state": "done"
+            },
+            {
+              "id": "tasks",
+              "state": "waiting"
+            },
+            {
+              "id": "delivery",
+              "state": "waiting"
+            }
+          ],
+          "next": {
+            "code": "none",
+            "who": "none"
+          }
+        }
+      }
+    },
+    {
+      "name": "standard-all-linked-tasks-done",
+      "command": "team.planning.round.get",
+      "request": {
+        "team_id": "3",
+        "round": 1
+      },
+      "response": {
+        "ok": true,
+        "planning": {
+          "round": 1,
+          "workflow": "standard",
+          "stage": "in_progress",
+          "steps": [
+            {
+              "id": "approval",
+              "state": "done"
+            },
+            {
+              "id": "tasks",
+              "state": "done",
+              "total": 1
+            },
+            {
+              "id": "delivery",
+              "state": "waiting"
+            }
+          ],
+          "next": {
+            "code": "none",
+            "who": "none"
+          },
+          "tasks": {
+            "total": 1,
+            "done": 1,
+            "ready": 0,
+            "in_review": 0,
+            "in_progress": 0,
+            "todo": 0,
+            "blocked": 0,
+            "archived": 0
+          }
+        }
+      }
+    },
+    {
       "name": "older-standard-unknown-counts-and-pr",
       "command": "team.planning.round.get",
       "request": {
