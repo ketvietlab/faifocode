@@ -77,9 +77,10 @@ void reviewOnPullRequest(QWidget* root) {
 void choosePasses(QWidget* root, const int rounds) {
     auto* select = root->findChild<faifo::Select*>(QStringLiteral("teamReviewRounds"));
     QVERIFY(select);
-    QCOMPARE(select->count(), 5);
-    select->setCurrentIndex(rounds - 1);
-    emit select->activated(rounds - 1);
+    const int index = select->findData(rounds);
+    QVERIFY(index >= 0);
+    select->setCurrentIndex(index);
+    emit select->activated(index);
 }
 
 // What the row says: its label, its help and what its info button tells.
@@ -142,9 +143,11 @@ class TeamReviewSettingsTest final : public QObject {
         QCOMPARE(team_review::summary(team(1, "pull_request")),
                  QStringLiteral("1 review pass on the pull request"));
         QCOMPARE(team_review::rounds(QJsonObject{{"max_rounds", 5}}), 5);
-        // A value outside one to five reads as the standard two.
+        // Zero is Unlimited; another value outside one to five reads as the standard two.
         QCOMPARE(team_review::rounds(QJsonObject{{"max_rounds", 6}}), 2);
-        QCOMPARE(team_review::rounds(QJsonObject{{"max_rounds", 0}}), 2);
+        QCOMPARE(team_review::rounds(QJsonObject{{"max_rounds", 0}}), 0);
+        QCOMPARE(team_review::summary(team(0, "board")),
+                 QStringLiteral("Unlimited review passes on the board"));
     }
 
     void theHelpFollowsTheChoice() {
@@ -290,6 +293,88 @@ class TeamReviewSettingsTest final : public QObject {
         const QJsonObject payload = form->payload();
         QCOMPARE(payload.value("max_rounds").toInt(), rounds);
         QCOMPARE(payload.value("review_place").toString(), place);
+        dialog->reject();
+    }
+
+    // Offered only by an engine that takes it, in New team and in the settings alike.
+    void unlimitedIsOfferedOnlyByAnEngineThatTakesIt() {
+        QMainWindow window;
+        window.resize(1024, 900);
+        window.show();
+        const auto select = [](QWidget* root) {
+            return root->findChild<faifo::Select*>(QStringLiteral("teamReviewRounds"));
+        };
+        QPointer<faifo::Dialog> create =
+            NewTeamForm::present(&window, teams_.get(), "/repo", models);
+        QPointer<faifo::Dialog> settings = teamReviewSettings(&window, teams_.get(), team());
+        QCOMPARE(select(create)->count(), 5);
+        QCOMPARE(select(settings)->count(), 5);
+        teams_->setReviewUnlimitedSupported(true);
+        QCOMPARE(select(create)->count(), 6);
+        QCOMPARE(select(settings)->itemText(5), QStringLiteral("Unlimited"));
+        choosePasses(create, 0);
+        const QString row = help(create, "teamReviewRoundsRow");
+        QVERIFY(row.contains("Reviews until no finding blocks."));
+        QVERIFY(row.contains("The automatic turn limit still applies."));
+        QVERIFY(row.contains("limit of automatic turns still applies"));
+        // An engine that does not take it is not sent it.
+        teams_->setReviewUnlimitedSupported(false);
+        QCOMPARE(select(create)->count(), 5);
+        QCOMPARE(create->findChild<NewTeamForm*>()->payload().value("max_rounds").toInt(), 2);
+        create->reject();
+        settings->reject();
+    }
+
+    void unlimitedIsSavedAndShownAgain() {
+        teams_->setReviewUnlimitedSupported(true);
+        QMainWindow window;
+        window.resize(1024, 900);
+        window.show();
+        QPointer<faifo::Dialog> dialog = teamReviewSettings(&window, teams_.get(), team());
+        choosePasses(dialog, 0);
+        dialog->findChild<faifo::Button*>("teamReviewSave")->click();
+        const QJsonObject update = lastOf("team.update");
+        QCOMPARE(update.value("max_rounds"), QJsonValue(0));
+        QTRY_VERIFY(!dialog);
+        dialog = teamReviewSettings(&window, teams_.get(), team(0));
+        auto* select = dialog->findChild<faifo::Select*>("teamReviewRounds");
+        QCOMPARE(select->currentText(), QStringLiteral("Unlimited"));
+        dialog->reject();
+    }
+
+    // The select is as wide as its longest item, at every zoom.
+    void unlimitedIsNotCutAtAnyZoom() {
+        const auto restore = qScopeGuard([] { faifo::Appearance::instance().setZoom(1.0); });
+        teams_->setReviewUnlimitedSupported(true);
+        QMainWindow window;
+        window.resize(1280, 900);
+        window.show();
+        for (const qreal zoom : {0.8, 1.0, 1.25, 1.5, 2.0}) {
+            faifo::Appearance::instance().setZoom(zoom);
+            QPointer<faifo::Dialog> dialog = teamReviewSettings(&window, teams_.get(), team(0));
+            auto* select = dialog->findChild<faifo::Select*>("teamReviewRounds");
+            QTRY_VERIFY(select->isVisible());
+            QTRY_VERIFY2(select->width() >= select->sizeHint().width(),
+                         qPrintable(QStringLiteral("cut off at %1").arg(zoom)));
+            dialog->reject();
+        }
+    }
+
+    void theSettingsOpenOnThePassesNotOnTheInfoButton() {
+        QMainWindow window;
+        window.resize(1024, 900);
+        window.show();
+        window.activateWindow();
+        QVERIFY(QTest::qWaitForWindowActive(&window));
+        QPointer<faifo::Dialog> dialog = teamReviewSettings(&window, teams_.get(), team());
+        auto* select = dialog->findChild<faifo::Select*>("teamReviewRounds");
+        QTRY_VERIFY(select->hasFocus());
+        // Shift+Tab still reaches the info button.
+        QTest::keyClick(select, Qt::Key_Backtab, Qt::ShiftModifier);
+        auto* info = qobject_cast<QAbstractButton*>(QApplication::focusWidget());
+        QVERIFY(info);
+        QCOMPARE(info->accessibleName(), QStringLiteral("About review passes"));
+        QVERIFY(!info->toolTip().isEmpty());
         dialog->reject();
     }
 
