@@ -465,11 +465,14 @@ class TeamPagePlanningViewTest final : public QObject {
             {"deliverable", "checkout"},
             {"title", "Checkout"},
             {"candidates", QJsonArray{QJsonObject{{"task", "T-2"}, {"available", true}}}}};
+        const QJsonObject preview{
+            {"preview_id", "fixture"},    {"pull_request", url},
+            {"feature", "008-checkout"},  {"branch", "legacy/checkout"},
+            {"base", "integration"},      {"expected_branch", "spec/008-checkout"},
+            {"head", QString(40, 'a')},   {"merge_commit", QString(40, 'b')},
+            {"groups", QJsonArray{group}}};
         daemon_.answers.insert("team.planning.sdd.recover.preview",
-                               {{"ok", true},
-                                {"preview", QJsonObject{{"preview_id", "fixture"},
-                                                        {"pull_request", url},
-                                                        {"groups", QJsonArray{group}}}}});
+                               {{"ok", false}, {"error_message", "The checked head changed."}});
         daemon_.answers.insert("team.planning.sdd.recover", {{"ok", true}});
         QTRY_VERIFY(page->findChild<QAbstractButton*>("teamPlanningHistoryOpen"));
         page->findChild<QAbstractButton*>("teamPlanningHistoryOpen")->click();
@@ -491,6 +494,13 @@ class TeamPagePlanningViewTest final : public QObject {
         field->setText(url);
         auto* verify = dialog->findChild<QAbstractButton*>("teamPlanningRecoveryPreview");
         QVERIFY(verify && verify->isEnabled());
+        verify->click();
+        auto* status = dialog->findChild<QLabel*>("teamPlanningRecoveryStatus");
+        QVERIFY(status);
+        QCOMPARE(status->text(), QString("The checked head changed."));
+        QVERIFY(!confirm->isEnabled());
+        daemon_.answers.insert("team.planning.sdd.recover.preview",
+                               {{"ok", true}, {"preview", preview}});
         verify->click();
         QCOMPARE(daemon_.last("team.planning.sdd.recover.preview").value("round").toInt(), 8);
         QCOMPARE(daemon_.count("team.planning.sdd.recover"), 0);

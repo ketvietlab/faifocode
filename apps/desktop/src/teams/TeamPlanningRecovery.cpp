@@ -28,6 +28,7 @@ class Recovery final : public QObject {
         : QObject(dialog), teams_(teams), request_{{"team_id", id}, {"round", round}} {
         dialog->setObjectName(QStringLiteral("teamPlanningRecoveryDialog"));
         dialog->setCardWidth(620);
+        dialog->setCardHeight(600);
         auto* body = new QWidget;
         auto* layout = new QVBoxLayout(body);
         layout->setSpacing(team_page::px(8));
