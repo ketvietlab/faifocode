@@ -2365,6 +2365,19 @@ void SessionHost::handleCommandDeferred(const QJsonObject& incoming, const QStri
     // ADR 0114 §10: the disk warning and a done worktree's removal answer once measured or
     // removed. Only for the local client: handleCommand refuses team.* from any other.
     if (localClient(clientId)) {
+        if (type == "team.planning.repository.preview") {
+            const auto payload = request.value("payload").toObject();
+            switchPlanningRepository(payload.value("team_id").toString().toLongLong(), "user",
+                                     payload, std::move(done), true);
+            return;
+        }
+        if (type == "team.update" &&
+            request.value("payload").toObject().value("planning_switch") == true) {
+            const auto payload = request.value("payload").toObject();
+            switchPlanningRepository(payload.value("team_id").toString().toLongLong(), "user",
+                                     payload, std::move(done));
+            return;
+        }
         if (type == "team.plan.get" || type == "team.plan.save") {
             const auto payload = request.value("payload").toObject();
             teamPlanDocument(payload.value("team_id").toString().toLongLong(), "user",

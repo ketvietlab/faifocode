@@ -92,14 +92,15 @@ QString upstreamOf(const QString& path, const QString& branch) {
 }
 
 QJsonObject create(Fixture& fixture, const QString& path, const QString& goal = {},
-                   const bool planning = false, const QString& policy = "ask") {
+                   const bool planning = false, const QString& policy = "ask",
+                   const QString& planningMode = "rounds") {
     return fixture.host->handleCommand(
         request("team.create",
                 {{"repository", path},
                  {"name", "Cart"},
                  {"goal", goal},
                  {"planning", planning},
-                 {"planning_mode", "rounds"},
+                 {"planning_mode", planningMode},
                  {"integration_branch", "release/team"},
                  {"execution_policy", policy},
                  {"risk_acknowledged", policy == "full"},
@@ -1680,6 +1681,167 @@ class TeamLeaderCheckoutTest final : public QObject {
         QCOMPARE(branch(nextRepo), QStringLiteral("main"));
         QCOMPARE(branch(checkout), QStringLiteral("release/team"));
         QTRY_COMPARE(fixture.count(leader, "turn.completed"), 1);
+    }
+
+    void openPullRequestPlanningSwitchesRepositoriesAndKeepsTheDraft() {
+        Fixture fixture;
+        QVERIFY(fixture.open());
+        const QString source = fixture.directory.filePath("source");
+        const QString destination = fixture.directory.filePath("destination");
+        seedRepository(source);
+        seedRepository(destination);
+        const auto created = create(fixture, source, {}, true, "ask", "pull_request");
+        QVERIFY2(created.value("ok").toBool(), qPrintable(text(created)));
+        const auto teamId = teamIdOf(created);
+        const auto leader = leaderOf(created);
+        const auto round = created.value("team").toObject();
+        const auto plan = round.value("plan_pull_request").toObject().value("branch").toString();
+        QTRY_COMPARE(branch(executionOf(fixture, leader).worktreePath), plan);
+        const auto old = executionOf(fixture, leader).worktreePath;
+        commitFile(old, "draft.md", "This is the source draft\n");
+        QFile privateNotes(QDir(old).filePath("notes.md"));
+        QVERIFY(privateNotes.open(QIODevice::WriteOnly));
+        QCOMPARE(privateNotes.write("Working notes\n"), 14);
+        privateNotes.close();
+
+        const auto change = [&](const QString& repo, const QJsonValue& revision) {
+            return sendTurn(fixture, request("team.update", {{"team_id", teamId},
+                                                             {"repository", repo},
+                                                             {"integration_branch", "release/team"},
+                                                             {"planning_switch", true},
+                                                             {"expected_revision", revision}}));
+        };
+        const auto stale = change(destination, -1);
+        QTRY_VERIFY(stale->has_value());
+        QCOMPARE(stale->value().value("error_code").toString(), QStringLiteral("stale_revision"));
+        const auto badPath = change(old, round.value("revision"));
+        QTRY_VERIFY(badPath->has_value());
+        QCOMPARE(badPath->value().value("error_code").toString(),
+                 QStringLiteral("invalid_repository"));
+        const auto switched = change(destination, round.value("revision"));
+        QTRY_VERIFY(switched->has_value());
+        QVERIFY2(switched->value().value("ok").toBool(), qPrintable(text(switched->value())));
+        const auto moved = switched->value().value("team").toObject();
+        QVERIFY(moved.value("planning").toBool());
+        const auto nextPlan =
+            moved.value("plan_pull_request").toObject().value("branch").toString();
+        QVERIFY(nextPlan != plan);
+        QTRY_COMPARE(branch(executionOf(fixture, leader).worktreePath), nextPlan);
+        const auto next = executionOf(fixture, leader).worktreePath;
+        QCOMPARE(ref(next, "HEAD"), ref(destination, "origin/release/team"));
+        QVERIFY(!QFileInfo::exists(QDir(next).filePath("draft.md")));
+        QVERIFY(!QFileInfo::exists(QDir(next).filePath("notes.md")));
+        QVERIFY(QFileInfo::exists(QDir(old).filePath("draft.md")));
+        QVERIFY(QFileInfo::exists(QDir(old).filePath("notes.md")));
+
+        fixture.restart();
+        const auto replay = change(destination, round.value("revision"));
+        QTRY_VERIFY(replay->has_value());
+        QVERIFY2(replay->value().value("ok").toBool(), qPrintable(text(replay->value())));
+        QCOMPARE(replay->value().value("team").toObject().value("revision"),
+                 moved.value("revision"));
+        QCOMPARE(executionOf(fixture, leader).worktreePath, next);
+    }
+
+    void planningDocumentsRequireAnExactPreview() {
+        Fixture fixture;
+        QVERIFY(fixture.open());
+        const QString source = fixture.directory.filePath("source");
+        const QString destination = fixture.directory.filePath("destination");
+        seedRepository(source);
+        seedRepository(destination);
+        const auto created = create(fixture, source, {}, true, "ask", "pull_request");
+        QVERIFY2(created.value("ok").toBool(), qPrintable(text(created)));
+        const auto round = created.value("team").toObject();
+        const auto plan = round.value("plan_pull_request").toObject().value("branch").toString();
+        const auto leader = leaderOf(created);
+        QTRY_COMPARE(branch(executionOf(fixture, leader).worktreePath), plan);
+        const auto old = executionOf(fixture, leader).worktreePath;
+        QVERIFY(QDir(old).mkpath("docs"));
+        commitFile(old, "docs/draft.md", "First draft\n");
+        commitFile(old, "docs/other.md", "This document stays at the source\n");
+        QJsonObject payload{{"team_id", teamIdOf(created)},
+                            {"repository", destination},
+                            {"planning_switch", true},
+                            {"expected_revision", round.value("revision")},
+                            {"documents", QJsonArray{"docs/draft.md"}}};
+        auto read = sendTurn(fixture, request("team.planning.repository.preview", payload));
+        QTRY_VERIFY(read->has_value());
+        QVERIFY2(read->value().value("ok").toBool(), qPrintable(text(read->value())));
+        const auto documents = read->value().value("documents").toArray();
+        QCOMPARE(documents.size(), 1);
+        QCOMPARE(documents.first().toObject().value("text").toString(),
+                 QStringLiteral("First draft\n"));
+        payload.insert("preview_id", read->value().value("preview_id"));
+        commitFile(old, "docs/draft.md", "Second draft\n");
+        const auto stale = sendTurn(fixture, request("team.update", payload));
+        QTRY_VERIFY(stale->has_value());
+        QCOMPARE(stale->value().value("error_code").toString(),
+                 QStringLiteral("planning_documents_changed"));
+
+        read = sendTurn(fixture, request("team.planning.repository.preview", payload));
+        QTRY_VERIFY(read->has_value());
+        QVERIFY2(read->value().value("ok").toBool(), qPrintable(text(read->value())));
+        payload.insert("preview_id", read->value().value("preview_id"));
+        const auto confirmed = sendTurn(fixture, request("team.update", payload));
+        QTRY_VERIFY(confirmed->has_value());
+        QVERIFY2(confirmed->value().value("ok").toBool(), qPrintable(text(confirmed->value())));
+        QTRY_VERIFY(executionOf(fixture, leader).worktreePath != old);
+        const auto next = executionOf(fixture, leader).worktreePath;
+        QFile copied(QDir(next).filePath("docs/draft.md"));
+        QVERIFY(copied.open(QIODevice::ReadOnly));
+        QCOMPARE(copied.readAll(), QByteArray("Second draft\n"));
+        QVERIFY(!QFileInfo::exists(QDir(next).filePath("docs/other.md")));
+        QCOMPARE(ref(next, "HEAD"), ref(destination, "origin/release/team"));
+    }
+
+    void pullRequestPreflightChecksTheCheckoutAndTheActualOrigin() {
+        QTemporaryDir directory;
+        const auto repo = directory.filePath("planning");
+        const auto other = directory.filePath("other");
+        seedRepository(repo);
+        seedRepository(other);
+        const QString origin = "https://github.com/acme/planning";
+        git(repo, {"remote", "set-url", "origin", origin});
+        const teams::Team team{
+            .id = 5, .repository = repo, .integrationBranch = "release/team", .planNumber = 1};
+        git(repo, {"switch", "-c", team.planBranch()});
+        const QJsonObject target{
+            {"repository", origin}, {"head", team.planBranch()}, {"base", team.integrationBranch}};
+        QVERIFY(team_git::checkPlanningPullRequestTarget(team, repo, target).isEmpty());
+        QVERIFY(!team_git::checkPlanningPullRequestTarget(team, other, target).isEmpty());
+        auto wrong = target;
+        wrong.insert("base", "main");
+        QVERIFY(!team_git::checkPlanningPullRequestTarget(team, repo, wrong).isEmpty());
+        wrong = target;
+        wrong.insert("head", "main");
+        QVERIFY(!team_git::checkPlanningPullRequestTarget(team, repo, wrong).isEmpty());
+        git(repo, {"remote", "set-url", "--push", "origin", "https://github.com/acme/other"});
+        QVERIFY(!team_git::checkPlanningPullRequestTarget(team, repo, target).isEmpty());
+    }
+
+    void planningDestinationRetryRefusesUnrelatedOrDirtyWorktrees() {
+        QTemporaryDir directory;
+        const auto repo = directory.filePath("destination");
+        seedRepository(repo);
+        teams::Team target{
+            .id = 5, .repository = repo, .integrationBranch = "release/team", .planNumber = 2};
+        const auto path = repo + "-team-5-plan-2";
+        QVERIFY(QDir().mkdir(path));
+        QVERIFY(!team_git::preparePlanningDestination(target, {}).error.isEmpty());
+        QVERIFY(QDir().rmdir(path));
+        QVERIFY(!team_git::preparePlanningDestination(target, CheckoutUse(QSet<QString>{path}))
+                     .error.isEmpty());
+        const auto created = team_git::preparePlanningDestination(target, {});
+        QVERIFY2(created.error.isEmpty(), qPrintable(created.error));
+        QCOMPARE(created.worktree, path);
+        QCOMPARE(team_git::preparePlanningDestination(target, {}).worktree, path);
+        QFile draft(QDir(path).filePath("draft.md"));
+        QVERIFY(draft.open(QIODevice::WriteOnly));
+        QCOMPARE(draft.write("Local draft\n"), 12);
+        draft.close();
+        QVERIFY(!team_git::preparePlanningDestination(target, {}).error.isEmpty());
+        QVERIFY(draft.exists());
     }
 
     // The leader never shares the checkout that holds the integration branch: there the user's

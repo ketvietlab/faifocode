@@ -485,6 +485,9 @@ struct Team final {
     QString planPullRequest;
     QString planHead;
     QString planMergeCommit;
+    // A prepared replacement and the old checkout the leader can leave without cleaning it.
+    QString planSwitchWorktree;
+    QString planSwitchSource;
     [[nodiscard]] bool planningPullRequestOpen() const {
         return planningByPullRequest && planning && planNumber > 0;
     }

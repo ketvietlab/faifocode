@@ -181,6 +181,93 @@ class TeamPlanningPullRequestTest final : public QObject {
         QVERIFY(!task("Search").isEmpty());
     }
 
+    void switchingPlanningDiscardsLateSourcePullRequestAndKeepsStartedTasks() {
+        const auto running = task("Started work");
+        const auto waiting = task("Waiting work");
+        QVERIFY(teams_->assignTask(team_, running, "dev1", "lead").ok());
+        const auto source = team().repository;
+        setPlanning(true);
+        const auto oldBranch = team().planBranch();
+        host_.branchPullRequests.insert(oldBranch, planUrl);
+        host_.holdLinks = true;
+        teams_->checkPullRequests(team_);
+        QVERIFY(!host_.held.isEmpty());
+        const PlanningRepositoryCheckout destination{.repository = "/destination",
+                                                     .integrationBranch = "integration",
+                                                     .worktree = "/destination-plan"};
+        const QJsonObject changes{{"repository", destination.repository},
+                                  {"planning_switch", true},
+                                  {"expected_revision", team().revision}};
+        QVERIFY(teams_->update(team_, changes, "user", &destination).ok());
+        QVERIFY(team().planningPullRequestOpen());
+        QVERIFY(team().planBranch() != oldBranch);
+        QCOMPARE(team().task(running)->repository, source);
+        QCOMPARE(taskScope(team(), *team().task(waiting)).repository, destination.repository);
+        host_.holdLinks = false;
+        const auto late = host_.held.takeFirst();
+        late();
+        QVERIFY(team().planPullRequest.isEmpty());
+
+        host_.branchPullRequests.insert(team().planBranch(), planUrl);
+        teams_->checkPullRequests(team_);
+        QCOMPARE(team().planPullRequest, planUrl);
+        const PlanningRepositoryCheckout other{
+            .repository = "/other", .integrationBranch = "integration", .worktree = "/other-plan"};
+        const auto refused = teams_->update(team_,
+                                            {{"repository", other.repository},
+                                             {"planning_switch", true},
+                                             {"expected_revision", team().revision}},
+                                            "user", &other);
+        QVERIFY(!refused.ok());
+        QCOMPARE(refused.error->code, QStringLiteral("planning_conflict"));
+        answerPlan("merged");
+        teams_->checkPullRequests(team_);
+        QVERIFY(!team().planning);
+        QCOMPARE(team().planMergeCommit, mergeCommit);
+    }
+
+    void switchingSpecDrivenPlanningKeepsItsFormat_data() {
+        QTest::addColumn<int>("version");
+        QTest::newRow("legacy spec-driven") << 1;
+        QTest::newRow("spec kit") << 2;
+    }
+
+    void switchingSpecDrivenPlanningKeepsItsFormat() {
+        QFETCH(int, version);
+        if (!planning::canStartSddVersion(version))
+            QSKIP("This daemon does not advertise the requested Planning format.");
+        QVERIFY(teams_
+                    ->update(team_,
+                             {{"planning", true},
+                              {"planning_workflow", "spec_driven"},
+                              {"planning_sdd_version", version}},
+                             "user")
+                    .ok());
+        const auto revision = team().revision;
+        const auto round = team().planNumber;
+        const PlanningRepositoryCheckout prepared{.repository = "/destination",
+                                                  .integrationBranch = "integration",
+                                                  .worktree = "/destination-plan"};
+        QVERIFY(teams_
+                    ->update(team_,
+                             {{"repository", prepared.repository},
+                              {"planning_switch", true},
+                              {"expected_revision", revision}},
+                             "user", &prepared)
+                    .ok());
+        QCOMPARE(team().planNumber, round + 1);
+        QCOMPARE(planning::sddVersion(team().planSdd), version);
+        QCOMPARE(team().planSdd.value("state").toString(), QStringLiteral("undeclared"));
+        const auto prior = team().planSddHistory.last().toObject();
+        QCOMPARE(prior.value("number").toInteger(), round);
+        QCOMPARE(prior.value("state").toString(), QStringLiteral("repository_switched"));
+        const auto staleEnd =
+            teams_->update(team_, {{"planning", false}, {"expected_revision", revision}}, "user");
+        QVERIFY(!staleEnd.ok());
+        QCOMPARE(staleEnd.error->code, QStringLiteral("stale_revision"));
+        QVERIFY(team().planningPullRequestOpen());
+    }
+
     // A closed pull request, or one that is not from the plan branch into the integration
     // branch, is not the plan: planning stays open and the next one is looked for.
     void onlyTheMergedPlanBranchEndsPlanning() {

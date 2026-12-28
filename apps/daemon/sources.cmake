@@ -396,6 +396,8 @@ set(FAIFOCODE_DAEMON_CORE_SOURCES
     src/runtime/SessionHostLeaderFetch.cpp
     src/runtime/TeamGit.cpp
     src/runtime/TeamGitLeaderCheckout.cpp
+    src/runtime/TeamGitPlanningDestination.cpp
+    src/runtime/TeamGitPlanningDocuments.cpp
     src/runtime/WorktreeAddition.cpp
     src/runtime/TeamGitPlanning.cpp
     src/runtime/TeamSddSnapshot.cpp
@@ -435,6 +437,7 @@ set(FAIFOCODE_DAEMON_CORE_SOURCES
     src/runtime/WorkspacePullRequests.h
     src/runtime/SessionHostTeamAgents.cpp
     src/runtime/SessionHostTeamPlanning.cpp
+    src/runtime/SessionHostPlanningRepository.cpp
     src/runtime/SessionHostTeamInterrupt.cpp
     src/runtime/SessionHostContextReset.cpp
     src/runtime/SessionHostIdleCompaction.cpp

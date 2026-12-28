@@ -19,7 +19,7 @@ bool TeamCoordinator::sddChangeInUse(const Team& team, const QString& change,
                planning::sddVersion(record) == planning::sddVersion(team.planSdd) &&
                (!v2 || record.value("convergence").toObject().value("state") != "verified") &&
                lifecycle != "cancelled" && lifecycle != "ended_manually" &&
-               lifecycle != "archived" &&
+               lifecycle != "archived" && lifecycle != "repository_switched" &&
                ((!repositoryId.isEmpty() && record.value("repository_id") == repositoryId) ||
                 record.value("repository") == team.repository);
     };

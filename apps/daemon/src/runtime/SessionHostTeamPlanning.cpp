@@ -213,6 +213,52 @@ void SessionHost::planningTool(const QString& sessionId, const qint64 generation
         sddPlanningTool(sessionId, generation, action.sliced(4), payload, std::move(done));
         return;
     }
+    if (action == "pr_preflight") {
+        if (!team->planningPullRequestOpen() ||
+            team->member(sessionId)->role != teams::role::leader) {
+            done(refused("forbidden",
+                         "Only the active PR Planning leader can check its pull request target."));
+            return;
+        }
+        if (payload.value("number").toInteger(-1) != team->planNumber) {
+            done(refused("stale_revision", "Read the current Planning round with team_get."));
+            return;
+        }
+        const auto snapshot = *team;
+        const auto checkout = conversation->stored.worktreePath;
+        const auto contextRevision = conversation->stored.contextRevision;
+        teamGit_.start([guard = QPointer<SessionHost>(this), snapshot, checkout, contextRevision,
+                        sessionId, generation, payload, done = std::move(done)] {
+            const auto problem =
+                team_git::checkPlanningPullRequestTarget(snapshot, checkout, payload);
+            if (!guard)
+                return;
+            QMetaObject::invokeMethod(
+                guard,
+                [guard, snapshot, contextRevision, sessionId, generation, problem,
+                 done = std::move(done)] {
+                    if (!guard)
+                        return;
+                    const auto* live = guard->teams_->teamOf(sessionId);
+                    const auto session = guard->sessions_.constFind(sessionId);
+                    if (!live || live->id != snapshot.id || !live->planningPullRequestOpen() ||
+                        live->planNumber != snapshot.planNumber ||
+                        live->repository != snapshot.repository ||
+                        live->integrationBranch != snapshot.integrationBranch ||
+                        session == guard->sessions_.cend() ||
+                        session->stored.generation != generation ||
+                        session->stored.contextRevision != contextRevision ||
+                        live->member(sessionId)->role != teams::role::leader)
+                        return done(refused(
+                            "stale_context",
+                            "Planning changed. Check the current round and checkout again."));
+                    done(problem.isEmpty() ? QJsonObject{{"ok", true}}
+                                           : refused("wrong_planning_target", problem));
+                },
+                Qt::QueuedConnection);
+        });
+        return;
+    }
     if (team->planningDocument) {
         done(refused("planning_retired", "Plans are pull requests: the owner opens planning "
                                          "and you commit the plan on its branch. Task commands "

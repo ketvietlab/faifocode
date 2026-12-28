@@ -15,6 +15,7 @@
 #include "teams/TeamFieldGrid.h"
 #include "teams/TeamPageParts.h"
 #include "teams/TeamPlanningWorkflow.h"
+#include "teams/TeamRepositorySettings.h"
 
 #include <QDesktopServices>
 #include <QDir>
@@ -69,6 +70,8 @@ QString nextAction(const QJsonObject& record) {
         return Tr::tr("Review the checked revision in the Planning pull request.");
     if (state == "cancelled" || state == "ended_manually")
         return Tr::tr("Planning ended without approval.");
+    if (state == "repository_switched")
+        return Tr::tr("Planning continued in a different checkout.");
     return {};
 }
 
@@ -89,7 +92,8 @@ QString approvalStatus(const QJsonObject& record, bool v2) {
            : (record.value("state") == "approved" || record.value("state") == "archived") &&
                  !record.value("merge_commit").toString().isEmpty())
         return Tr::tr("Verified merge %1").arg(record.value("merge_commit").toString());
-    if (record.value("state") == "cancelled" || record.value("state") == "ended_manually")
+    if (record.value("state") == "cancelled" || record.value("state") == "ended_manually" ||
+        record.value("state") == "repository_switched")
         return Tr::tr("Closed without approval");
     const auto problem = record.value("merge_problem").toString();
     return problem.isEmpty() ? Tr::tr("Awaiting a verified Planning merge")
@@ -368,6 +372,41 @@ void openSddHistory(QWidget* anchor, TeamDirectory* teams, const QString& teamId
 
 } // namespace
 
+void TeamPage::confirmEndPullRequestPlanning(const QJsonObject& team, const QString& source) {
+    if (!teams_->isAvailable())
+        return;
+    auto* dialog = new faifo::Dialog(tr("End planning?"), this);
+    dialog->setObjectName("teamPlanningEndConfirmation");
+    connect(dialog, &faifo::Dialog::finished, dialog, &QObject::deleteLater);
+    dialog->setBody(new faifo::Banner(
+        faifo::BannerTone::Warning, tr("Automatic handoff will be lost"),
+        tr("Ending manually leaves the draft unapproved. The merge will no longer trigger "
+           "automatic handoff or create tasks from this draft.")));
+    auto* cancel = dialog->addButton(tr("Cancel"), faifo::ButtonVariant::Primary);
+    connect(cancel, &QAbstractButton::clicked, dialog, &faifo::Dialog::reject);
+    if (team.value("planning_repository_switch") == true) {
+        auto* change = dialog->addButton(tr("Change repository…"), faifo::ButtonVariant::Secondary);
+        change->setObjectName("teamPlanningEndChangeRepository");
+        connect(change, &QAbstractButton::clicked, this, [this, dialog] {
+            dialog->reject();
+            if (const auto current = teams_->team(teamId_);
+                current && current->value("planning_repository_switch") == true)
+                teamRepositorySettings(this, teams_, *current);
+        });
+    }
+    auto* end = dialog->addButton(tr("End planning"), faifo::ButtonVariant::Ghost);
+    end->setObjectName("teamPlanningEndConfirm");
+    connect(end, &QAbstractButton::clicked, this, [this, dialog, team, source] {
+        dialog->accept();
+        auto payload = QJsonObject{{"planning", false}};
+        if (team.value("planning_repository_switch") == true)
+            payload.insert("expected_revision", team.value("revision"));
+        send("planning", source, "team.update", payload);
+    });
+    dialog->open();
+    cancel->setFocus();
+}
+
 void TeamPage::buildPullRequestPlanning(const QJsonObject& team) {
     const bool online = teams_->isAvailable();
     const bool supported = teams_->planPullRequestSupported();
@@ -402,10 +441,8 @@ void TeamPage::buildPullRequestPlanning(const QJsonObject& team) {
             auto* end = banner->setAction(tr("End planning"));
             end->setObjectName("teamPlanningEnd");
             teams_->commands()->bind(end, commandKey("planning"), "banner");
-            connect(end, &QAbstractButton::clicked, this, [this] {
-                if (teams_->isAvailable())
-                    send("planning", "banner", "team.update", {{"planning", false}});
-            });
+            connect(end, &QAbstractButton::clicked, this,
+                    [this, team] { confirmEndPullRequestPlanning(team, "banner"); });
         }
     } else if (repository) {
         banner = new faifo::Banner(
@@ -473,6 +510,14 @@ void TeamPage::buildPullRequestPlanning(const QJsonObject& team) {
 
     auto* actions = new QWidget(column_);
     auto* flow = new team_page::Flow(actions, px(8), px(6));
+    if (online && team.value("planning_repository_switch") == true) {
+        auto* change =
+            new faifo::Button(tr("Change repository…"), faifo::ButtonVariant::Secondary, actions);
+        change->setObjectName("teamPlanningChangeRepository");
+        connect(change, &QAbstractButton::clicked, this,
+                [this, team] { teamRepositorySettings(this, teams_, team); });
+        flow->addWidget(change);
+    }
     if (!url.isEmpty()) {
         auto* open = new faifo::Button(planning ? tr("Open plan PR") : tr("Open last plan PR"),
                                        faifo::ButtonVariant::Secondary, actions);

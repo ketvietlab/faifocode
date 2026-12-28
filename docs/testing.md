@@ -1042,6 +1042,15 @@ full Pro matrix results, initial failures, one isolated retry and platform skips
 
 ## Team page live updates
 
+For a PR Planning destination switch, run `faifocode_team_leader_checkout_tests`,
+`faifocode_team_planning_pull_request_tests`, `faifocode_team_protocol_tests`,
+`faifocode_team_page_tests`, `faifocode_team_planning_view_tests` and
+`faifocode_team_repository_settings_tests`. Use temporary Git repositories and
+fake providers. Check that a dirty source draft survives, that the new round
+ignores observations from the old branch, and that only an explicit confirmation
+can carry previewed files. Verify cancellation and the repository shortcut from
+the End Planning confirmation in the rendered Qt page.
+
 `faifocode_team_page_refresh_tests` drives the team page and the task dialog with
 `team.changed` from a fake daemon. It counts how often each page section and the
 dialog's details are built and how many `team.get` and `team.task.get` requests

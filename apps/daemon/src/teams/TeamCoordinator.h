@@ -71,6 +71,13 @@ struct RepositoryCheck final {
     QString error;
 };
 
+struct PlanningRepositoryCheckout final {
+    QString repository;
+    QString integrationBranch;
+    QString worktree;
+    QString source;
+};
+
 // A message the team sends into a member's conversation through the broker (ADR 0027).
 struct TeamMessage final {
     qint64 teamId{0};
@@ -636,7 +643,8 @@ class TeamCoordinator : public QObject {
     // max_rounds (1 to 5), review_place ("board" or "pull_request"), developer_fixes_minor,
     // turn_budget, the context settings (changeContextReset), and repository with an optional
     // reason (T-90); other keys are ignored.
-    TeamResult update(qint64 teamId, const QJsonObject& changes, const QString& actor);
+    TeamResult update(qint64 teamId, const QJsonObject& changes, const QString& actor,
+                      const PlanningRepositoryCheckout* prepared = nullptr);
     TeamResult recordSddCheck(const Team& snapshot, const QString& actor, const QString& change,
                               const QString& repositoryId, const QString& head, bool checked,
                               bool valid, const QJsonObject& validation = {},
@@ -1049,7 +1057,8 @@ class TeamCoordinator : public QObject {
     // repository (and integration branch). Tasks that already have a branch keep the
     // repository they were started in; nothing on disk moves.
     std::optional<TeamError> changeRepository(Team& team, const QJsonObject& changes,
-                                              const QString& actor, QList<Update>& updates);
+                                              const QString& actor, QList<Update>& updates,
+                                              const PlanningRepositoryCheckout* prepared);
     // The repository a new task names, checked; empty values for the team's own.
     TeamResult createTaskWithSddLink(qint64 teamId, const TaskDraft& draft, const QString& actor,
                                      QString* taskId, const QString& deliverable, QJsonObject link,
