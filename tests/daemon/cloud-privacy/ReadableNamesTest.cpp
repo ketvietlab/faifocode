@@ -142,12 +142,13 @@ class ReadableNamesTest final : public QObject {
                     found.append(QJsonDocument::fromJson(relay.bodies.at(i)).object());
             return found;
         };
-        const auto acknowledged = [&relay](const QString& id) {
-            for (const auto& request : std::as_const(relay.requests))
-                if (request.url().path() == "/v2/commands/" + id + "/ack")
-                    return true;
-            return false;
+        const auto ack = [&relay](const QString& id) {
+            for (qsizetype i = 0; i < relay.requests.size(); ++i)
+                if (relay.requests.at(i).url().path() == "/v2/commands/" + id + "/ack")
+                    return QJsonDocument::fromJson(relay.bodies.at(i)).object();
+            return QJsonObject();
         };
+        const auto acknowledged = [&ack](const QString& id) { return !ack(id).isEmpty(); };
         const auto command = [&](const QString& id, const QString& kind, const QString& path) {
             const auto scope = cloud_control::sourceContext(path, pathSalt);
             return QJsonObject{{"id", id},
@@ -197,6 +198,7 @@ class ReadableNamesTest final : public QObject {
         QCOMPARE(heartbeats().last().value("sessions").toArray().first().toObject().value("state"),
                  QJsonValue("prepared"));
         // A conversation in a new worktree, then one whose branch is taken.
+        const auto known = journal.sessions().size();
         for (const auto& [id, branch] :
              {std::pair{"create", "new-qzname"}, std::pair{"create-again", "taken-qzname"}}) {
             Access::worktreeCommand(
@@ -206,6 +208,16 @@ class ReadableNamesTest final : public QObject {
                 phoneKey);
             QTRY_VERIFY_WITH_TIMEOUT(acknowledged(id), 15000);
         }
+        QCOMPARE(ack("create").value("status").toString(), QString("completed"));
+        QCOMPARE(ack("create-again").value("status").toString(), QString("rejected"));
+        QCOMPARE(ack("create-again").value("resultCode").toString(), QString("branch_exists"));
+        QString created;
+        for (const auto& stored : journal.sessions())
+            if (stored.id != session.id && !stored.worktreePath.isEmpty() &&
+                stored.worktreePath != worktree && stored.worktreePath != repository)
+                created = stored.id;
+        QVERIFY(!created.isEmpty());
+        QVERIFY(journal.sessions().size() > known);
         // Renamed, and a command that failed with names in what it says.
         session.title = "Renamed qzname";
         session.lastCursor = 2;
@@ -243,11 +255,13 @@ class ReadableNamesTest final : public QObject {
         bool conversationSeen = false;
         bool worktreesSeen = false;
         bool worktreesSealed = false;
+        bool createdSeen = false;
         for (const auto& heartbeat : heartbeats()) {
             for (const auto& value : heartbeat.value("sessions").toArray()) {
                 const auto row = value.toObject();
                 QVERIFY(!row.contains("workspaceLabel") && !row.contains("repositoryLabel") &&
                         !row.contains("worktreeLabel"));
+                createdSeen |= row.value("id") == QJsonValue(created);
                 if (row.value("id") != QJsonValue("conversation"))
                     continue;
                 conversationSeen = true;
@@ -261,7 +275,7 @@ class ReadableNamesTest final : public QObject {
                 QVERIFY(!row.contains("repositoryLabel") && !row.contains("worktreeLabel"));
             }
         }
-        QVERIFY(conversationSeen && worktreesSeen);
+        QVERIFY(conversationSeen && createdSeen && worktreesSeen);
         QCOMPARE(worktreesSealed, sealedRelay);
         const auto last = heartbeats().first().value("sessions").toArray();
         QVERIFY(last.first().toObject().contains("encryptedMetadata"));
