@@ -259,9 +259,7 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     [[nodiscard]] QJsonObject managedTaskSnapshot(const QString& sessionId,
                                                   qint64 generation) const;
     [[nodiscard]] bool workHeld() const override { return updateHeld_; }
-    [[nodiscard]] bool conversationClosing(const QString& sessionId) const override {
-        return closingSessions_.contains(sessionId);
-    }
+    [[nodiscard]] bool conversationClosing(const QString& sessionId) const override;
     // Refuses a remote request while held, and notes that one arrived.
     [[nodiscard]] std::optional<QJsonObject> remoteRequestRefusal();
     bool updateHeld_{false};

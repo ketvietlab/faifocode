@@ -479,8 +479,8 @@ QJsonObject TeamCoordinator::approvedSddHandoffRequest(const Team& team) {
 void TeamCoordinator::recordApprovedSddHandoffResult(qint64 teamId, const QJsonObject& request,
                                                      const QJsonObject& result) {
     auto* live = mutableTeam(teamId);
-    if (!live || request.isEmpty() || approvedSddHandoffRequest(*live) != request ||
-        request.value("state") == "complete")
+    if (!live || isDeleting(teamId) || request.isEmpty() ||
+        approvedSddHandoffRequest(*live) != request || request.value("state") == "complete")
         return;
     auto next = request;
     const auto code = result.value("error_code").toString();

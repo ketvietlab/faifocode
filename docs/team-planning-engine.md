@@ -416,6 +416,9 @@ the broker, so a prerequisite assignment or a reply about work already in
 progress can reach the developer. The outbox checks the lane again after
 asynchronous Git inspection, before saving a checkout switch. A queued
 assignment supplies the wake when its task's dependencies clear.
+While the team is being deleted, approved handoffs and queued assignments
+wait. If deletion fails, the engine resumes from the saved handoff and
+outbox entries.
 A verified
 Planning merge replaces the legacy first-plan gate without releasing tasks held by that
 round. The owner can assign a held task directly once the round is merged. A task created

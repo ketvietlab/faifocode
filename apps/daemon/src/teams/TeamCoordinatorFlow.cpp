@@ -286,7 +286,7 @@ void TeamCoordinator::sendFromOutbox() {
     }
     for (const qint64 id : std::as_const(ids)) {
         const Team* team = this->team(id);
-        if (!team || team->outbox.isEmpty())
+        if (!team || team->outbox.isEmpty() || isDeleting(id))
             continue;
         QJsonObject entry;
         QSet<QString> waiting;
@@ -333,6 +333,10 @@ void TeamCoordinator::sendFromOutbox() {
             if (!self)
                 return;
             self->outboxSending_ = false;
+            if (self->isDeleting(id)) {
+                self->scheduleOutbox();
+                return;
+            }
             const auto* current = self->team(id);
             const auto* task = current ? current->task(message.taskId) : nullptr;
             if (message.kind == "assignment" && task && !sddAssignmentMatches(*current, *task)) {
@@ -363,7 +367,7 @@ void TeamCoordinator::sendFromOutbox() {
         // A failed switch may fall back to settling a previous move for legacy messages.
         // A Planning assignment instead stays queued for the exact task checkout.
         const auto canSwitch = [self, id, message] {
-            if (!self || !self->stillDelivers(id, message))
+            if (!self || self->isDeleting(id) || !self->stillDelivers(id, message))
                 return false;
             const auto* current = self->team(id);
             const auto* task = current->task(message.taskId);
@@ -419,7 +423,7 @@ void TeamCoordinator::sendFromOutbox() {
                                              self->conversationFree(message.toSession);
                                      });
                 },
-                laneWake(message) ? std::function<bool()>(canSwitch) : std::function<bool()>{});
+                canSwitch);
         });
         return;
     }

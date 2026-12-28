@@ -94,6 +94,10 @@ void TeamCoordinator::settleRelocations(const qint64 teamId, const QString& sess
 // A switch that worked is forgotten and the rest is looked at again; one that failed stays
 // stored, with the moves after it, and is tried again when the member's turn ends.
 void TeamCoordinator::settleStep(const qint64 teamId, const QString& sessionId, PointDone done) {
+    if (isDeleting(teamId)) {
+        done({});
+        return;
+    }
     Team* team = mutableTeam(teamId);
     std::optional<Relocation> next;
     QString home;
@@ -142,6 +146,9 @@ void TeamCoordinator::settleStep(const qint64 teamId, const QString& sessionId, 
                     qWarning("Unable to forget a settled move out of a handed-over worktree.");
             }
             self->settleStep(teamId, sessionId, done);
+        },
+        [self = QPointer<TeamCoordinator>(this), teamId] {
+            return self && self->team(teamId) && !self->isDeleting(teamId);
         });
 }
 

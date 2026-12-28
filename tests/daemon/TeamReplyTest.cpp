@@ -124,12 +124,15 @@ class TeamReplyTest final : public QObject {
         return reply;
     }
 
-    // The team messages of `kind` the developers received.
-    int count(const QString& kind) const {
+    static bool isAssignment(const AgentMessageRecord& message) {
+        return message.kind == "assignment" || message.kind == "planning_assignment";
+    }
+
+    int assignments() const {
         int total = 0;
         for (const QString& developer : developers_)
             for (const auto& message : fixture_->journal->agentMessagesOf(developer, 1, 50))
-                total += message.kind == kind ? 1 : 0;
+                total += isAssignment(message) ? 1 : 0;
         return total;
     }
 
@@ -296,7 +299,7 @@ class TeamReplyTest final : public QObject {
                         .toBool());
         assignByTheLeader("T-1", developers_.at(0));
         assignByTheLeader("T-2", developers_.at(1));
-        QCOMPARE(count("assignment"), 0);
+        QCOMPARE(assignments(), 0);
         QVERIFY(!openDecision("first_plan").isEmpty());
         // Each worktree's setup is read after its assignment is answered. A slow git put on
         // PATH by a test would else be met by that read, before the command under test.
@@ -312,7 +315,7 @@ class TeamReplyTest final : public QObject {
             "the fixture is a POSIX shell script (fake git/gh) that Windows cannot run");
         const QString plan = openDecision("first_plan");
         const QString gitStarted = fixture_->directory.filePath("start-git-started");
-        const SlowGit slow(fixture_->directory.filePath("bin"), "2", gitStarted);
+        const SlowGit slow(fixture_->directory.filePath("bin"), "0.5", gitStarted);
         QVERIFY(slow.installed);
         QJsonObject reply;
         int assignmentsAtReply = -1;
@@ -321,7 +324,7 @@ class TeamReplyTest final : public QObject {
             agent_test::request("team.decision.answer",
                                 {{"team_id", teamId_}, {"decision_id", plan}, {"choice", "Start"}}),
             "desktop-test", [&](const QJsonObject& result) {
-                assignmentsAtReply = count("assignment");
+                assignmentsAtReply = assignments();
                 gitStartedAtReply = QFileInfo::exists(gitStarted);
                 reply = result;
             });
@@ -338,7 +341,7 @@ class TeamReplyTest final : public QObject {
                 QCOMPARE(value.toObject().value("state").toString(), QStringLiteral("answered"));
         QVERIFY(!team.contains("outbox"));
         QTRY_VERIFY_WITH_TIMEOUT(QFileInfo::exists(gitStarted), 30000);
-        QTRY_COMPARE_WITH_TIMEOUT(count("assignment"), 2, 30000);
+        QTRY_COMPARE_WITH_TIMEOUT(assignments(), 2, 30000);
         QCOMPARE(fixture_->journal->agentMessagesOf(developers_.at(0), 1, 50)
                      .first()
                      .body.contains("T-1"),
@@ -360,11 +363,11 @@ class TeamReplyTest final : public QObject {
         QVERIFY(reply.value("ok").toBool());
         // No event has run since the reply: the consequences are only stored.
         fixture_->restart(true);
-        QTRY_COMPARE_WITH_TIMEOUT(count("assignment"), 2, 30000);
+        QTRY_COMPARE_WITH_TIMEOUT(assignments(), 2, 30000);
         QTest::qWait(500);
         fixture_->restart(true);
         QTest::qWait(500);
-        QCOMPARE(count("assignment"), 2);
+        QCOMPARE(assignments(), 2);
     }
 
     void aPostedAssignmentLetsItsPrerequisiteAndAnswerThrough() {
@@ -480,6 +483,38 @@ class TeamReplyTest final : public QObject {
         QCOMPARE(messages("Lane follow-up", "queued"), 0);
     }
 
+    void aDeletingTeamKeepsItsAssignmentsQueuedUntilDeletionEnds() {
+        const auto developer = developers_.first();
+        const auto before = standing(developer);
+        const int turns = fixture_->count(developer, "turn.started");
+        qint64 elapsed = -1;
+        QVERIFY(timed("team.decision.answer",
+                      {{"team_id", teamId_},
+                       {"decision_id", openDecision("first_plan")},
+                       {"choice", "Start"}},
+                      &elapsed)
+                    .value("ok")
+                    .toBool());
+        auto* coordinator = fixture_->host->findChild<teams::TeamCoordinator*>();
+        QVERIFY(coordinator);
+        const qint64 id = teamId_.toLongLong();
+        coordinator->beginDeletion(id);
+        QTest::qWait(500);
+        QCOMPARE(standing(developer), before);
+        QCOMPARE(fixture_->count(developer, "turn.started"), turns);
+        QCOMPARE(assignments(), 0);
+        coordinator->endDeletion(id);
+        QTRY_COMPARE_WITH_TIMEOUT(fixture_->count(developer, "turn.completed"), 1, 30000);
+        QVERIFY(standing(developer).first != before.first);
+        fixture_->restart(true);
+        QTest::qWait(500);
+        QCOMPARE(fixture_->count(developer, "turn.completed"), 1);
+        int delivered = 0;
+        for (const auto& message : fixture_->journal->agentMessagesOf(developer, 1, 50))
+            delivered += message.state == "delivered" && isAssignment(message);
+        QCOMPARE(delivered, 1);
+    }
+
     // Criterion 5: a pause sent while the assignments are still out is answered at once; what
     // Start released before it is still sent, and refusals are decided before the reply.
     void aSecondCommandIsAnsweredWithoutWaiting() {
@@ -487,7 +522,7 @@ class TeamReplyTest final : public QObject {
             "the fixture is a POSIX shell script (fake git/gh) that Windows cannot run");
         const QString plan = openDecision("first_plan");
         const QString gitStarted = fixture_->directory.filePath("second-command-git-started");
-        const SlowGit slow(fixture_->directory.filePath("bin"), "2", gitStarted);
+        const SlowGit slow(fixture_->directory.filePath("bin"), "0.5", gitStarted);
         QVERIFY(slow.installed);
         QJsonObject started;
         QJsonObject paused;
@@ -505,8 +540,7 @@ class TeamReplyTest final : public QObject {
                     agent_test::request("team.update", {{"team_id", teamId_}, {"paused", true}}),
                     "desktop-test", [&](const QJsonObject& result) {
                         paused = result;
-                        pauseBeforeOutbox =
-                            count("assignment") == 0 && !QFileInfo::exists(gitStarted);
+                        pauseBeforeOutbox = assignments() == 0 && !QFileInfo::exists(gitStarted);
                         fixture_->host->handleCommandDeferred(
                             agent_test::request(
                                 "team.decision.answer",
@@ -514,7 +548,7 @@ class TeamReplyTest final : public QObject {
                             "desktop-test", [&](const QJsonObject& result) {
                                 again = result;
                                 refusalBeforeOutbox =
-                                    count("assignment") == 0 && !QFileInfo::exists(gitStarted);
+                                    assignments() == 0 && !QFileInfo::exists(gitStarted);
                             });
                     });
             });
@@ -526,7 +560,7 @@ class TeamReplyTest final : public QObject {
         QCOMPARE(again.value("error_code").toString(), QStringLiteral("decision_closed"));
         QVERIFY2(refusalBeforeOutbox, "The closed-decision reply waited for deferred work.");
         QTRY_VERIFY_WITH_TIMEOUT(QFileInfo::exists(gitStarted), 30000);
-        QTRY_COMPARE_WITH_TIMEOUT(count("assignment"), 2, 30000);
+        QTRY_COMPARE_WITH_TIMEOUT(assignments(), 2, 30000);
         // Resuming releases nothing that was sent already. Observe its reply before
         // the next event-loop checkpoint, not against the runner's wall clock.
         QJsonObject resumed;
@@ -538,7 +572,7 @@ class TeamReplyTest final : public QObject {
             agent_test::request("team.update", {{"team_id", teamId_}, {"paused", false}}),
             "desktop-test", [&](const QJsonObject& result) {
                 resumed = result;
-                assignmentsAtResume = count("assignment");
+                assignmentsAtResume = assignments();
                 resumeBeforeCheckpoint = !checkpoint;
             });
         QTRY_VERIFY_WITH_TIMEOUT(!resumed.isEmpty(), 30000);
@@ -548,7 +582,7 @@ class TeamReplyTest final : public QObject {
         QCOMPARE(assignmentsAtResume, 2);
         QTRY_VERIFY_WITH_TIMEOUT(checkpoint, 30000);
         QTest::qWait(500);
-        QCOMPARE(count("assignment"), 2);
+        QCOMPARE(assignments(), 2);
     }
 
     // Criteria 5 and 6: once the outbox has started a member's worktree switch, its git runs
@@ -570,7 +604,7 @@ class TeamReplyTest final : public QObject {
         QTest::qWait(50); // The outbox starts its first switch here.
         qInfo("event loop: 50 ms wait took %lld ms while the outbox's git runs", loop.elapsed());
         QVERIFY2(loop.elapsed() < 400, qPrintable(QString::number(loop.elapsed())));
-        QCOMPARE(count("assignment"), 0);
+        QCOMPARE(assignments(), 0);
         // Commands sent through the event loop while the switches' git runs (two entries of
         // two calls of half a second each), with the members' turns that Start set off.
         for (int index = 0; index < 5; ++index) {
@@ -583,20 +617,20 @@ class TeamReplyTest final : public QObject {
             QVERIFY2(created.value("ok").toBool(), qPrintable(agent_test::text(created)));
             qInfo("team.task.create %d during the outbox's git: waited %lld ms, replied after "
                   "%lld ms, %d assignments sent",
-                  index, waited, total, count("assignment"));
+                  index, waited, total, assignments());
             QVERIFY2(total < replyBudgetMs, qPrintable(QString::number(total)));
             QTest::qWait(100);
         }
-        QTRY_COMPARE_WITH_TIMEOUT(count("assignment"), 2, 60000);
+        QTRY_COMPARE_WITH_TIMEOUT(assignments(), 2, 60000);
         const auto first = fixture_->journal->agentMessagesOf(developers_.at(0), 1, 50);
         const auto second = fixture_->journal->agentMessagesOf(developers_.at(1), 1, 50);
         QString t1;
         QString t2;
         for (const auto& message : first)
-            if (message.kind == QStringLiteral("assignment"))
+            if (isAssignment(message))
                 t1 = message.createdAt;
         for (const auto& message : second)
-            if (message.kind == QStringLiteral("assignment"))
+            if (isAssignment(message))
                 t2 = message.createdAt;
         QVERIFY2(!t1.isEmpty() && t1 <= t2, qPrintable(t1 + " " + t2));
         // Each owner's conversation stands in its task's worktree.
@@ -616,7 +650,7 @@ class TeamReplyTest final : public QObject {
         }
         QVERIFY2(pointed == 2, failureMetadata("outbox-owner-worktrees").constData());
         QTest::qWait(500);
-        QCOMPARE(count("assignment"), 2);
+        QCOMPARE(assignments(), 2);
     }
 
     // T-32, criteria 1 to 3: the previous owner stands in the handed-over worktree. The reply
@@ -698,7 +732,7 @@ class TeamReplyTest final : public QObject {
                       &elapsed)
                     .value("ok")
                     .toBool());
-        QTRY_COMPARE_WITH_TIMEOUT(count("assignment"), 2, 30000);
+        QTRY_COMPARE_WITH_TIMEOUT(assignments(), 2, 30000);
         // Message delivery precedes the fake agent finishing its turn. A busy
         // conversation can refuse the later worktree switch before Git is called.
         for (const QString& developer : developers_)
@@ -710,10 +744,10 @@ class TeamReplyTest final : public QObject {
                     .value("ok")
                     .toBool());
         assignByTheLeader("T-3", developers_.at(0));
-        QCOMPARE(count("assignment"), 2);
+        QCOMPARE(assignments(), 2);
         QVERIFY(fixture_->host->waitForTeamGitForTest(30000));
         const QString gitStarted = fixture_->directory.filePath("resume-git-started");
-        const SlowGit slow(fixture_->directory.filePath("bin"), "2", gitStarted);
+        const SlowGit slow(fixture_->directory.filePath("bin"), "0.5", gitStarted);
         QVERIFY(slow.installed);
         QJsonObject resumed;
         int assignmentsAtReply = -1;
@@ -721,7 +755,7 @@ class TeamReplyTest final : public QObject {
         fixture_->host->handleCommandDeferred(
             agent_test::request("team.update", {{"team_id", teamId_}, {"paused", false}}),
             "desktop-test", [&](const QJsonObject& result) {
-                assignmentsAtReply = count("assignment");
+                assignmentsAtReply = assignments();
                 gitStartedAtReply = QFileInfo::exists(gitStarted);
                 resumed = result;
             });
@@ -734,7 +768,7 @@ class TeamReplyTest final : public QObject {
         QVERIFY(!resumed.value("team").toObject().value("paused").toBool());
         QTRY_VERIFY2_WITH_TIMEOUT(QFileInfo::exists(gitStarted),
                                   failureMetadata("resume-git-start").constData(), 30000);
-        QTRY_COMPARE_WITH_TIMEOUT(count("assignment"), 3, 30000);
+        QTRY_COMPARE_WITH_TIMEOUT(assignments(), 3, 30000);
     }
 
     void diagnosticsExcludeInputsAndBoundHistory() {
@@ -801,6 +835,33 @@ class TeamReplyTest final : public QObject {
                              {"note", QStringLiteral("Synthetic note %1").arg(index)}})
                         .value("ok")
                         .toBool());
+        const auto readTask = [&] {
+            return command("team.task.get",
+                           {{"team_id", teamId_}, {"task_id", "T-1"}, {"history_limit", 6}})
+                .value("task")
+                .toObject();
+        };
+        const auto checkout = readTask().value("worktree").toString();
+        QVERIFY(!checkout.isEmpty());
+        QVERIFY(QDir().rename(checkout, checkout + ".moved"));
+        QVERIFY(QDir().mkpath(checkout));
+        qint64 elapsed = -1;
+        QVERIFY(timed("team.decision.answer",
+                      {{"team_id", teamId_},
+                       {"decision_id", openDecision("first_plan")},
+                       {"choice", "Start"}},
+                      &elapsed)
+                    .value("ok")
+                    .toBool());
+        const auto worktreeError = [](const QJsonObject& page) {
+            for (const auto& entry : page.value("history").toArray())
+                if (entry.toObject().value("kind") == "worktree")
+                    return entry.toObject().value("text").toString();
+            return QString{};
+        };
+        QTRY_VERIFY_WITH_TIMEOUT(worktreeError(readTask()).contains("must be a Git worktree"),
+                                 30000);
+        QTRY_COMPARE_WITH_TIMEOUT(assignments(), 1, 30000);
         const auto owner = developers_.first();
         QCOMPARE(fixture_->start("claude", "needs-approval", owner,
                                  fixture_->directory.filePath("shop")),
@@ -813,25 +874,10 @@ class TeamReplyTest final : public QObject {
                 .toArray();
         };
         QTRY_VERIFY_WITH_TIMEOUT(!pending().isEmpty(), 10000);
-        qint64 elapsed = -1;
-        QVERIFY(timed("team.decision.answer",
-                      {{"team_id", teamId_},
-                       {"decision_id", openDecision("first_plan")},
-                       {"choice", "Start"}},
-                      &elapsed)
-                    .value("ok")
-                    .toBool());
-        QTRY_COMPARE_WITH_TIMEOUT(count("assignment"), 2, 30000);
-        const auto page = command("team.task.get",
-                                  {{"team_id", teamId_}, {"task_id", "T-1"}, {"history_limit", 6}})
-                              .value("task")
-                              .toObject();
+        const auto page = readTask();
         QVERIFY(page.value("history_total").toInteger() > 6);
-        QString expected;
-        for (const auto& entry : page.value("history").toArray())
-            if (entry.toObject().value("kind") == "worktree")
-                expected = entry.toObject().value("text").toString();
-        QVERIFY(expected.contains("pending request"));
+        QString expected = worktreeError(page);
+        QVERIFY(expected.contains("must be a Git worktree"));
         expected.replace(fixture_->directory.path(), "<fixture>");
         const auto captured =
             QJsonDocument::fromJson(failureMetadata("worktree-error-control")).object();

@@ -795,6 +795,29 @@ class TeamProtocolTest final : public QObject {
             const auto status = [](const teams::Team& team) {
                 return team.planSdd.value("handoff_request").toObject().value("state").toString();
             };
+            if (!largeDispatch) {
+                auto* coordinator = fixture.host->findChild<teams::TeamCoordinator*>();
+                QVERIFY(coordinator);
+                // Startup has asked Git. Queue another wake like the approval signal and
+                // begin deletion before either callback can apply the handoff.
+                emit coordinator->approvedSddHandoffReady(stored.id);
+                coordinator->beginDeletion(stored.id);
+                QTest::qWait(500);
+                QVERIFY(recorded().tasks.isEmpty());
+                QCOMPARE(status(recorded()), QStringLiteral("pending"));
+                {
+                    auto db = QSqlDatabase::addDatabase("QSQLITE", connection);
+                    db.setDatabaseName(fixture.directory.filePath("journal.sqlite3"));
+                    QVERIFY(db.open());
+                    QSqlQuery sql(db);
+                    QVERIFY(sql.exec("CREATE TRIGGER reject_team_delete BEFORE DELETE ON teams "
+                                     "BEGIN SELECT RAISE(ABORT, 'retry'); END"));
+                    QVERIFY(coordinator->remove(stored.id).has_value());
+                    QVERIFY(sql.exec("DROP TRIGGER reject_team_delete"));
+                }
+                QSqlDatabase::removeDatabase(connection);
+                coordinator->endDeletion(stored.id);
+            }
             QVERIFY(QTest::qWaitFor([&] { return status(recorded()) != "pending"; }, 15000));
             if (largeDispatch) {
                 const auto partial = recorded();
