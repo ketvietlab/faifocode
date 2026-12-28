@@ -86,12 +86,14 @@ std::function<void()> MainWindow::shownWorkspaceRestorer() {
         const QString team = teamPage_->teamId();
         const bool pullRequests = teamPage_->pullRequestsVisible();
         const auto planFilter = teamPage_->planFilter();
-        return [this, team, pullRequests, planFilter] {
+        const QString taskFilter = teamPage_->taskFilter();
+        return [this, team, pullRequests, planFilter, taskFilter] {
             openTeam(team);
             if (teamPage_ == nullptr)
                 return;
             if (planFilter.active())
                 teamPage_->setPlanFilter(planFilter);
+            teamPage_->setTaskFilter(taskFilter);
             if (pullRequests)
                 teamPage_->openPullRequests();
         };

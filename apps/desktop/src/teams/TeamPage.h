@@ -59,6 +59,8 @@ class TeamPage final : public QWidget {
     [[nodiscard]] QTableWidget* tasksTable() const { return tasks_; }
     [[nodiscard]] QJsonArray updates() const { return updates_; }
     void setTaskFilter(const QString& state);
+    // The state the board is narrowed to; empty for All.
+    [[nodiscard]] QString taskFilter() const { return filter_; }
     // The Tasks board shows one planning round; none while the round and the id are empty.
     struct PlanFilter {
         qint64 round{0};
