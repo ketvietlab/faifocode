@@ -253,6 +253,52 @@ class TeamRemoteTest final : public QObject {
         QCOMPARE(unknown.value("error_code"), QJsonValue("invalid_payload"));
     }
 
+    void planningCheckKeepsPairedWriteFences() {
+        namespace model = faifocode::daemon::teams;
+        Fixture fixture;
+        QVERIFY(fixture.open());
+        auto payload = createPayload(fixture);
+        payload.insert("planning", true);
+        payload.insert("planning_workflow", "spec_driven");
+        payload.insert("planning_sdd_version", 2);
+        const auto created = phone(fixture, "team.create", payload);
+        QVERIFY2(created.value("ok").toBool(), qPrintable(text(created)));
+        const auto id = created.value("team").toObject().value("id").toString();
+        auto* coordinator = fixture.host->findChild<model::TeamCoordinator*>();
+        QVERIFY(coordinator);
+        const auto current = [&] { return coordinator->team(id.toLongLong()); };
+        QVERIFY(current());
+        const auto leader = current()->memberWithRole(model::role::leader)->sessionId;
+        const auto decision = fixture.agents(
+            leader, "agents.team_decision_raise",
+            {{"question", "Ready for this plan?"}, {"choices", QJsonArray{"Yes", "No"}}});
+        QVERIFY2(decision.value("ok").toBool(), qPrintable(text(decision)));
+        const auto decisionId = current()->decisions.last().id;
+        const QString repositoryIdentity(64, u'a');
+        const QString head(40, u'b');
+        QVERIFY(coordinator
+                    ->recordSddCheck(*current(), leader, "001-example", repositoryIdentity, head,
+                                     false, false)
+                    .ok());
+        const auto before = current()->revision;
+        QVERIFY(coordinator
+                    ->recordSddCheck(*current(), leader, "001-example", repositoryIdentity, head,
+                                     true, false,
+                                     {{"specify", QJsonObject{{"presence", "missing"}}}})
+                    .ok());
+        QVERIFY(current()->revision > before);
+        for (const auto& [command, fields] : QList<std::pair<QString, QJsonObject>>{
+                 {"team.decision.answer", {{"decision_id", decisionId}, {"choice", "Yes"}}},
+                 {"team.member.add", {{"name", "API"}, {"provider", "codex"}}},
+                 {"team.update", {{"paused", true}}}}) {
+            auto request = fields;
+            request.insert("team_id", id);
+            request.insert("expected_revision", before);
+            const auto answer = phone(fixture, command, request);
+            QVERIFY2(answer.value("ok").toBool(), qPrintable(text(answer)));
+        }
+    }
+
     void planningViewHistoricalFixtures() {
         QFile wire(QStringLiteral(FAIFOCODE_TEST_FIXTURES "/team-planning-view-v1.json"));
         QVERIFY(wire.open(QIODevice::ReadOnly));
