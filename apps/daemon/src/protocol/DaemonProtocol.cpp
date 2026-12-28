@@ -131,6 +131,8 @@ QJsonArray features(const int minor) {
             QStringLiteral("teams.planning_view/1"),
             // team.create and team.update take the context limits by role (ADR 0114 §11).
             QStringLiteral("teams.context_limits/1"),
+            // team.create and team.update take max_rounds 0, Unlimited review passes.
+            QStringLiteral("teams.review_unlimited/1"),
             // team.refresh and the rounds it closes (ADR 2026-12-28).
             QStringLiteral("teams.refresh/1"), QStringLiteral("workspace.repository_remove/1"),
             // ADR 0144 phase 3: fs.list, fs.stat, fs.read, fs.write, fs.rename, fs.remove and

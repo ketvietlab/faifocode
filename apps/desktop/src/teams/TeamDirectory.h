@@ -79,6 +79,12 @@ class TeamDirectory final : public QObject {
     // drops the limits of team.create without a word, so New team does not offer them there.
     void setContextLimitsSupported(bool supported);
     [[nodiscard]] bool contextLimitsSupported() const noexcept { return contextLimitsSupported_; }
+    // The engine takes max_rounds 0, Unlimited review passes (teams.review_unlimited/1). An
+    // older one refuses it, so it is not offered there.
+    void setReviewUnlimitedSupported(bool supported);
+    [[nodiscard]] bool reviewUnlimitedSupported() const noexcept {
+        return reviewUnlimitedSupported_;
+    }
     // The cleanup run of a team whose summary the user closed; a later run shows its own.
     [[nodiscard]] qint64 dismissedCleanup(const QString& teamId) const {
         return dismissedCleanups_.value(teamId, 0);
@@ -143,6 +149,7 @@ class TeamDirectory final : public QObject {
     void changed();
     void planningSupportChanged();
     void contextLimitsSupportChanged();
+    void reviewUnlimitedSupportChanged();
     // T-23: the daemon says a team's cleanup of worktrees moved on; its storage is read again.
     void storageChanged(const QString& teamId);
 
@@ -179,6 +186,7 @@ class TeamDirectory final : public QObject {
     bool planningViewSupported_{false};
     bool planningSddV2Supported_{false};
     bool contextLimitsSupported_{false};
+    bool reviewUnlimitedSupported_{false};
     QHash<QString, qint64> dismissedCleanups_;
     // A list that failed is asked for again, later each time: the daemon may still be
     // starting, and without the list the sidebar would show a team's members as loose
