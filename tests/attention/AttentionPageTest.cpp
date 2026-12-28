@@ -10,6 +10,7 @@
 #include "FaifoStyle.h"
 #include "attention/AttentionBoard.h"
 
+#include <QAbstractButton>
 #include <QAction>
 #include <QComboBox>
 #include <QDir>
