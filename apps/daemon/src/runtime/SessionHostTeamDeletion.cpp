@@ -240,9 +240,8 @@ void SessionHost::removeSelectedWorktrees(const std::shared_ptr<TeamDeletion>& d
                 keep(QStringLiteral("It is not a worktree of this team."));
             continue;
         }
-        if (!entry->blocked.isEmpty() || mark.isEmpty()) {
-            keep(entry->blocked.isEmpty() ? QStringLiteral("It could not be checked.")
-                                          : entry->blocked);
+        if (!entry->blocked.isEmpty()) {
+            keep(entry->blocked);
             continue;
         }
         const auto writer = std::find_if(
@@ -261,7 +260,10 @@ void SessionHost::removeSelectedWorktrees(const std::shared_ptr<TeamDeletion>& d
                      .arg(sessions_.value(*staying).stored.title));
             continue;
         }
-        removeTeamWorktree(entry->repository, path, {{QStringLiteral("mark"), mark}},
+        // One that was never read carries no mark. It gets one that cannot match, so the read
+        // names why it stays; an empty mark would take the unmarked removal instead.
+        const QString seen = mark.isEmpty() ? QStringLiteral("unread") : mark;
+        removeTeamWorktree(entry->repository, path, {{QStringLiteral("mark"), seen}},
                            [this, deletion, note, path](const QString& error) {
                                if (error.isEmpty())
                                    note(QStringLiteral("removed"), path);

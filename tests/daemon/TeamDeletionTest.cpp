@@ -327,8 +327,14 @@ class TeamDeletionTest final : public QObject {
         QVERIFY(git(repository, {"worktree", "lock", locked}));
 
         const auto rows = worktreesOf(fixture, team);
-        QCOMPARE(rows.size(), 7);
+        // The seven tasks' and the lead's own checkout.
+        QCOMPARE(rows.size(), 8);
         QVERIFY(!rows.contains(repository));
+        QString leadCheckout;
+        for (auto row = rows.cbegin(); row != rows.cend(); ++row)
+            if (row->value("branch").toString().endsWith("/leader"))
+                leadCheckout = row.key();
+        QVERIFY(!leadCheckout.isEmpty());
         QCOMPARE(rows.value(clean).value("uncommitted").toInt(), 0);
         QCOMPARE(rows.value(clean).value("unpushed").toInt(), 0);
         QCOMPARE(rows.value(clean).value("blocked").toString(), QString{});
@@ -366,7 +372,7 @@ class TeamDeletionTest final : public QObject {
         QCOMPARE(reply.value("worktrees").toObject().value("kept").toArray().size(), 3);
         for (const QString& path : {clean, dirty, ahead, gone})
             QVERIFY2(!QDir(path).exists(), qPrintable(path));
-        for (const QString& path : {locked, changing, unticked, repository})
+        for (const QString& path : {locked, changing, unticked, leadCheckout, repository})
             QVERIFY2(QDir(path).exists(), qPrintable(path));
         // Branches and their commits stay.
         const QString branch = rows.value(ahead).value("branch").toString();
@@ -396,7 +402,8 @@ class TeamDeletionTest final : public QObject {
         QTRY_VERIFY(!fixture.host->hasActiveSessions());
 
         auto rows = worktreesOf(fixture, team);
-        QCOMPARE(rows.size(), 1);
+        // The member's and the lead's own checkout.
+        QCOMPARE(rows.size(), 2);
         QCOMPARE(rows.value(ownPath).value("task_id").toString(), QString{});
         QCOMPARE(rows.value(ownPath).value("session_ids").toArray(), QJsonArray{member});
 
@@ -447,10 +454,9 @@ class TeamDeletionTest final : public QObject {
         for (const auto& session : fixture.journal->sessions())
             if (session.id == outsider)
                 generation = session.generation;
-        QVERIFY(command(fixture, "session.delete",
-                        {{"session_id", outsider}, {"session_generation", generation}})
-                    .value("ok")
-                    .toBool());
+        const QJsonObject deleted = fixture.host->handleCommand(
+            request("session.delete", {}, outsider, generation), "desktop-test");
+        QVERIFY2(deleted.value("ok").toBool(), qPrintable(text(deleted)));
 
         rows = worktreesOf(fixture, team);
         QJsonObject reply;
