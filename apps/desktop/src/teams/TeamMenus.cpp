@@ -115,7 +115,7 @@ void addConversationsOption(QVBoxLayout* layout, const TeamMemberConversations& 
     }
     if (!engineDeletes || members.running == 0)
         return;
-    auto* note = new Text(runningNote(members.running, true), parent);
+    auto* note = new team_page::Text(runningNote(members.running, true), parent);
     note->setObjectName(QStringLiteral("teamDeleteRunningNote"));
     note->setTone(QStringLiteral("text-muted"));
     note->setType(12);
