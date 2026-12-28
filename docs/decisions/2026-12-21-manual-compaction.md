@@ -58,7 +58,7 @@ Nothing is sent to the provider, and the answer says why, when:
 A refused `/compact` never becomes a prompt. Desktop refuses the command with anything after it,
 whichever whitespace separates them, also while a turn runs, and keeps the draft.
 
-Manual and idle compaction defer to messages that can start a turn. An acknowledged
+Manual and Team post-turn compaction defer to messages that can start a turn. An acknowledged
 assignment can remain in the Team outbox until its next retry. An assignment can also
 wait there for a dependency or for the member's active task. Neither entry alone blocks
 compaction. A queued message ready for delivery or a message already releasing still

@@ -1468,6 +1468,12 @@ class TeamContextResetTest final : public QObject {
 
         // The wakes after it are about no task: the developer keeps its new context.
         wake("Status?");
+        const auto teams = fixture.journal->teamDocuments();
+        QCOMPARE(teams.size(), 1);
+        const auto context = teamFromJson(teams.front()).contexts.value(developer);
+        QVERIFY(!context.thread.isEmpty());
+        QCOMPARE(context.thread, storedSession(*fixture.journal, developer)->threadId);
+        QCOMPARE(context.task, QString{});
         wake("Status again?");
         QCOMPARE(fixture.count(developer, "session.context_reset"), 0);
     }
@@ -1590,6 +1596,9 @@ class TeamContextResetTest final : public QObject {
         QCOMPARE(storedSession(*fixture.journal, developer)->worktreePath, firstWorktree);
         QCOMPARE(thread(), first);
 
+        const auto providerLog =
+            provider == QStringLiteral("codex") ? fixture.codexLog : fixture.cursorLog;
+        const auto logBeforeReset = agent_test::logText(providerLog).size();
         turns = fixture.count(developer, "turn.completed");
         const auto blocked = fixture.agents(developer, "agents.team_task_update",
                                             {{"task_id", "T-1"},
@@ -1604,9 +1613,8 @@ class TeamContextResetTest final : public QObject {
         QCOMPARE(fixture.count(developer, "session.context_reset"), 1);
         const QString second = thread();
         QVERIFY(!second.isEmpty() && second != first);
-        const auto providerLog =
-            provider == QStringLiteral("codex") ? fixture.codexLog : fixture.cursorLog;
-        QVERIFY(agent_test::logText(providerLog).contains("Use the local fixture for all checks."));
+        const auto resetTurnLog = agent_test::logText(providerLog).mid(logBeforeReset);
+        QVERIFY(resetTurnLog.contains("Use the local fixture for all checks."));
 
         // Once its blocker clears, a wake for T-1 resumes the thread it parked.
         const auto resumed = fixture.agents(developer, "agents.team_task_update",
