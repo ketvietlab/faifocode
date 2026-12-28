@@ -19,10 +19,28 @@ planning rounds, and the `T-n` / `D-n` counters, which are never reused.
 | Item | Stays on the board when | Otherwise |
 | --- | --- | --- |
 | Task not done | always | |
-| Done task | its worktree folder still exists (never the main checkout); or an open decision names it; or a Spec Kit round that links it is not yet `verified` | moves to the round |
+| Done task | its worktree folder still exists (never the main checkout); or a workplace of it is still to be cleaned (below); or an open decision names it; or a Spec Kit round that links it is not yet `verified` | moves to the round |
 | Decision, open | always | |
 | Decision, answered or withdrawn | it names a task that stays (merge offers, review passes and "asked once" rules read it) | moves to the round |
 | Team Updates | | all up to the refresh belong to the round |
+
+**Workplaces.** A task's `workplaces` are the only record of which folders, also on other
+machines, are still to be cleaned. A done task therefore stays (reason `worktree`) while it
+has a workplace that is neither removed nor recorded cleaned, except:
+
+- a `log` on this computer: it is kept for 14 days and must not hold the task;
+- a place reported as `shared`: nobody is meant to remove it, so it would hold the task for
+  ever.
+
+A `log` on another machine holds the task like any other place there, because only the
+leader can record it cleaned. Archived tasks keep protecting what they reported as shared
+from another task's cleanup, and `team_task_cleanup` still removes an archived task's logs
+once their 14 days have passed, writing the outcome back into the round.
+
+**Archived tasks stay readable.** The leader keeps its context and will ask about them:
+`team_tasks task_id=<id>` answers from the round, with `archived_round` and marked read
+only. Every command or tool that would change such a task, apart from that cleanup, refuses
+with `task_archived` and names the round, never `task_not_found`.
 
 A moved task id still **counts as done** for `depends_on`, both when a task is resumed and
 when it is offered for merging. A Spec Kit round that links a moved task keeps its last
@@ -35,8 +53,9 @@ New tables, created with `IF NOT EXISTS`; the journal format number does not cha
 
 - `team_rounds(team_id, round, closed_at, actor, team_revision, updates_through,
   tasks, decisions, history_deleted)`
-- `team_round_items(team_id, round, kind, number, item_id, document)`, one row per task or
-  decision, the document being its JSON as it was.
+- `team_round_items(team_id, round, kind, number, item_id, document, places_left)`, one row
+  per task or decision, the document being its JSON as it was. `places_left` marks the few
+  tasks that still have a local log or a shared place, so cleanup reads only those.
 - `team_history_purge(session_id, generation, through_cursor, boundary_at,
   provider_targets)` and `session_history_floor` (§6), only for a refresh that deletes
   history. `started_at` of a round is the previous round's end, or the team's creation.
@@ -144,7 +163,8 @@ A page is cut by rows (at most 50) and by bytes: it ends early before 256 KiB, w
 the limit of an answer to a paired device (ADR 0115, 0116).
 
 Refusals: `team_busy`, `stale_team`, `request_expired`, `confirmation_required`,
-`round_not_found`, `team_not_found`, `invalid_payload`.
+`round_not_found`, `team_not_found`, `invalid_payload`, and `task_archived` from a command
+that would change an archived task.
 
 JSON fixtures for the three commands (idle team, `team_busy`, `stale_team`, a past round)
 ship with the paired-device step, beside the existing team fixtures.
@@ -173,10 +193,16 @@ work and keeps the provider cleanup.
 
 **Telling devices that keep a copy.** The refresh transaction also stores a lasting
 `session_history_floor(session_id, generation, cursor, cut_at)`. The conversation carries
-it as `history_floor: {cursor}` in the session list and in its sealed metadata. A client
-that holds events at or before that cursor deletes them. It is part of the conversation's
-state, not an event, so a device that was offline reads it at its next connection. A later
-refresh raises it. A client that does not know the field keeps its copy.
+it as `history_floor: {cursor}` in the session list and in its sealed metadata. It is a
+**lasting barrier, not a one-time delete**: a client deletes the events it holds with a
+cursor at or before the floor, **and drops any such event it receives later**, because a
+hosted service may still hold and replay it. It is part of the conversation's state, not an
+event, so a device that was offline reads it at its next connection. A later refresh raises
+it. A client that does not know the field keeps its copy.
+
+The engine never sends such an event again: the refresh removes them from the pending
+upload queue at once, and history pages, searches and subscriber replay answer only above
+the floor, also while the rows are still being deleted.
 
 Raising the conversation's `generation` was considered and rejected. Nothing changes the
 generation of a live conversation today, while its number, navigation record, queued agent
@@ -208,6 +234,8 @@ and the copies of devices that support it.
 | Member removed, conversation or team deleted later | nothing to repair; see §2 and §6 |
 | Write fails (full disk) | the refresh is refused and nothing changes |
 | A device is offline while history is deleted | it reads `history_floor` when it returns |
+| A hosted service replays old events after the delete | the client drops them by `history_floor` |
+| An upload was pending, or history is read while rows drain | nothing at or before the floor is sent |
 | Old journal | the tables are created empty; round 0 |
 | Older daemon opens the journal afterwards | it ignores the tables: the archived tasks are not listed, a dependency on one holds a merge offer, old Updates show again; a newer daemon restores all. Deleted history is simply pruned to it |
 | Older app, newer daemon | ignores `refresh` and sees the shorter board |
