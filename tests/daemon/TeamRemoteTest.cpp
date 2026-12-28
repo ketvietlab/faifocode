@@ -352,6 +352,16 @@ class TeamRemoteTest final : public QObject {
         check("ended");
         team.standardPlanHistory = {QJsonObject{{"number", 1}, {"standard", true}}};
         check("older-standard-unknown-counts-and-pr");
+        team.standardPlanHistory = {
+            QJsonObject{{"number", 1}, {"standard", true}, {"merge_commit", QString(40, u'1')}}};
+        team.tasks = {{.id = "T-1"}, {.id = "T-2", .state = model::state::done}};
+        check("older-standard-approved-unknown-counts");
+        auto standard = team.standardPlanHistory.first().toObject();
+        standard.insert("tracked", true);
+        standard.insert("standard_tasks", QJsonArray{"T-2"});
+        team.standardPlanHistory = {standard};
+        check("standard-all-linked-tasks-done");
+        team.tasks.clear();
         team.standardPlanHistory = {};
         team.planning = true;
         team.planSdd = invalid;
@@ -470,6 +480,132 @@ class TeamRemoteTest final : public QObject {
         QVERIFY(!json.contains("/Users/example"));
         QVERIFY(!json.contains("../../"));
         QVERIFY(json.contains("Review this part of the Planning document."));
+    }
+
+    void standardPlanningProgress_data() {
+        QTest::addColumn<bool>("tracked");
+        QTest::addColumn<QStringList>("links");
+        QTest::addColumn<QString>("linkedState");
+        QTest::addColumn<bool>("archived");
+        QTest::addColumn<int>("total");
+        QTest::addColumn<QString>("code");
+        QTest::addColumn<QString>("who");
+        QTest::addColumn<QString>("taskStep");
+        QTest::newRow("legacy") << false << QStringList{} << QString{} << false << -1 << "none"
+                                << "none" << "waiting";
+        QTest::newRow("tracked-zero") << true << QStringList{} << QString{} << false << 0
+                                      << "create_tasks" << "leader" << "now";
+        QTest::newRow("linked-work") << true << QStringList{"T-3"} << "in_progress" << false << 1
+                                     << "complete_tasks" << "team" << "done";
+        QTest::newRow("linked-done")
+            << true << QStringList{"T-3"} << "done" << false << 1 << "none" << "none" << "done";
+        QTest::newRow("missing") << true << QStringList{"T-4"} << QString{} << false << -1 << "none"
+                                 << "none" << "waiting";
+        QTest::newRow("done-and-missing") << true << QStringList{"T-3", "T-4"} << "done" << false
+                                          << -1 << "none" << "none" << "waiting";
+        QTest::newRow("unfinished-and-missing")
+            << true << QStringList{"T-3", "T-4"} << "in_progress" << false << -1 << "complete_tasks"
+            << "team" << "done";
+        QTest::newRow("archived-done")
+            << true << QStringList{"T-3"} << "done" << true << 1 << "none" << "none" << "done";
+    }
+
+    void standardPlanningProgress() {
+        QFETCH(bool, tracked);
+        QFETCH(QStringList, links);
+        QFETCH(QString, linkedState);
+        QFETCH(bool, archived);
+        QFETCH(int, total);
+        QFETCH(QString, code);
+        QFETCH(QString, who);
+        QFETCH(QString, taskStep);
+        namespace model = faifocode::daemon::teams;
+        Fixture fixture;
+        QVERIFY(fixture.open());
+        const QString id = create(fixture).id;
+        QVERIFY(!id.isEmpty());
+        auto* coordinator = fixture.host->findChild<model::TeamCoordinator*>();
+        QVERIFY(coordinator);
+        const model::Team* live = coordinator->team(id.toLongLong());
+        QVERIFY(live);
+        auto team = *live;
+        team.planNumber = 1;
+        team.planning = false;
+        team.planningByPullRequest = true;
+        team.planMergeCommit = QString(40, u'1');
+        team.tracksStandardPlan = tracked;
+        team.standardPlanTasks = links;
+        team.tasks = {{.id = "T-1"}, {.id = "T-2", .state = model::state::done}};
+        if (archived) {
+            const TeamRoundRecord round{.teamId = team.id,
+                                        .round = 1,
+                                        .startedAt = "2026-01-01T00:00:00Z",
+                                        .closedAt = "2026-01-02T00:00:00Z",
+                                        .actor = "user",
+                                        .teamRevision = team.revision,
+                                        .tasks = 1};
+            const TeamRoundItem item{.teamId = team.id,
+                                     .round = 1,
+                                     .kind = "task",
+                                     .number = 3,
+                                     .itemId = "T-3",
+                                     .document = {{"id", "T-3"}, {"state", linkedState}}};
+            QString error;
+            QVERIFY2(fixture.journal->writeTeamRound(round, {item}, &error), qPrintable(error));
+        } else if (!linkedState.isEmpty()) {
+            team.tasks.append(model::Task{.id = "T-3", .state = linkedState});
+        }
+        QVERIFY(
+            fixture.journal->saveTeam(team.id, team.revision, toJson(team), team.memberSessions()));
+        fixture.restart();
+
+        const QJsonObject payload{{"team_id", id}};
+        const QJsonObject selector{{"team_id", id}, {"round", 1}};
+        const auto overview = local(fixture, "team.planning.overview", payload);
+        QCOMPARE(phone(fixture, "team.planning.overview", payload), overview);
+        QCOMPARE(local(fixture, "team.planning.round.get", selector), overview);
+        QCOMPARE(phone(fixture, "team.planning.round.get", selector), overview);
+        QVERIFY(overview.value("ok").toBool());
+        const auto view = overview.value("planning").toObject();
+        QCOMPARE(view.value("stage"), QJsonValue("in_progress"));
+        const QJsonObject next{{"code", code}, {"who", who}};
+        QCOMPARE(view.value("next").toObject(), next);
+        const auto steps = view.value("steps").toArray();
+        QCOMPARE(steps.at(0).toObject().value("state"), QJsonValue("done"));
+        QCOMPARE(steps.at(1).toObject().value("state"), QJsonValue(taskStep));
+        QVERIFY(!steps.at(2).toObject().contains("done"));
+        if (code == "none") {
+            QCOMPARE(steps.at(2).toObject().value("state"), QJsonValue("waiting"));
+            QVERIFY(!steps.at(2).toObject().contains("total"));
+        }
+        if (total < 0) {
+            QVERIFY(!view.contains("tasks"));
+            QVERIFY(!steps.at(1).toObject().contains("total"));
+        } else {
+            const auto tasks = view.value("tasks").toObject();
+            QCOMPARE(tasks.value("total"), QJsonValue(total));
+            QCOMPARE(tasks.value("done"), QJsonValue(linkedState == "done" ? 1 : 0));
+            QCOMPARE(tasks.value("archived"), QJsonValue(archived ? 1 : 0));
+        }
+
+        const auto history = local(fixture, "team.planning.history", payload);
+        QCOMPARE(phone(fixture, "team.planning.history", payload), history);
+        const auto entry = history.value("rounds").toArray().first().toObject();
+        QCOMPARE(entry.value("stage"), QJsonValue("in_progress"));
+        if (total < 0)
+            QVERIFY(!entry.contains("tasks_total"));
+        else
+            QCOMPARE(entry.value("tasks_total"), QJsonValue(total));
+
+        const QJsonObject summary{{"round", 1}, {"stage", "in_progress"}};
+        const auto localSnapshot = local(fixture, "team.get", payload).value("team").toObject();
+        const auto pairedSnapshot = phone(fixture, "team.get", payload).value("team").toObject();
+        QCOMPARE(localSnapshot.value("planning_view").toObject(), summary);
+        QCOMPARE(pairedSnapshot.value("planning").toObject(), summary);
+        const auto localDirectory = local(fixture, "team.list", {}).value("teams").toArray();
+        const auto pairedDirectory = phone(fixture, "team.list", {}).value("teams").toArray();
+        QCOMPARE(localDirectory.first().toObject().value("planning_view").toObject(), summary);
+        QCOMPARE(pairedDirectory.first().toObject().value("planning").toObject(), summary);
     }
 
     void planningKeepsDistinctRequirementScenarioDiagnosticsOnTheSameLine() {
