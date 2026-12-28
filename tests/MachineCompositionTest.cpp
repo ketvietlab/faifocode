@@ -297,7 +297,7 @@ class MachineCompositionTest final : public QObject {
         auto* picker = view.findChild<QComboBox*>("machineWorktreePicker");
         auto* model = qobject_cast<QStandardItemModel*>(picker->model());
         QCOMPARE(picker->count(), 2);
-        QCOMPARE(picker->itemText(1), QStringLiteral("wt-new · verifying…"));
+        QCOMPARE(picker->itemText(1), QStringLiteral("Worktree wt-new · verifying…"));
         QVERIFY(!model->item(1)->isEnabled());
         QCOMPARE(picker->currentIndex(), 0);
 

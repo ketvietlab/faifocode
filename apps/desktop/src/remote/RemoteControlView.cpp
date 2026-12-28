@@ -1133,6 +1133,12 @@ void RemoteControlView::applyStatus(const QJsonObject& status) {
         setNotice(QStringLiteral("%1 is offline. Your local sessions keep running. Remote "
                                  "updates resume when connected.")
                       .arg(faifocode::remote::thisMachineName()));
+    else if (status.value(QStringLiteral("names_refused")).toBool())
+        setNotice(QStringLiteral("The relay did not accept the encrypted names from %1, so your "
+                                 "other devices may show conversations and worktrees without "
+                                 "names. Readable names are not sent.")
+                      .arg(faifocode::remote::thisMachineName()),
+                  true);
     else
         setNotice({});
     if (configured_ && (!wasConfigured || !devicesLoaded_))

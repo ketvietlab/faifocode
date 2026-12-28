@@ -72,7 +72,8 @@ void CloudControlClient::publishPreparedSession(const QJsonObject& command,
         {"preparedExpiresAt",
          QDateTime::fromMSecsSinceEpoch(draft->expiresAt, Qt::UTC).toString(Qt::ISODateWithMs)}};
     const auto scope = cloud_control::sourceContext(draft->worktreePath, salt);
-    for (const auto* key : {"repositoryId", "worktreeId", "repositoryLabel", "worktreeLabel"})
+    // Ids only: a device reads the names from the sealed worktree list.
+    for (const auto* key : {"repositoryId", "worktreeId"})
         snapshot.insert(QLatin1String(key), scope.value(QLatin1String(key)));
     // The relay takes the list for the machine's whole catalogue: a worktree left out counts as
     // gone.

@@ -522,6 +522,14 @@ void RemoteControlViewTest::linuxPairingStaysReachableWithoutThePhoneRelay() {
     QVERIFY(says(QStringLiteral("Your local sessions keep running")));
     view.applyStatus({{QStringLiteral("configured"), true}, {QStringLiteral("online"), true}});
     QVERIFY(!says(noTls));
+
+    // Refused names leave the machine online, with the reason.
+    const QString refused = QStringLiteral("Readable names are not sent");
+    view.applyStatus(
+        {{QStringLiteral("configured"), true}, {QStringLiteral("names_refused"), true}});
+    QVERIFY(says(refused));
+    view.applyStatus({{QStringLiteral("configured"), true}});
+    QVERIFY(!says(refused));
 }
 
 void RemoteControlViewTest::linuxMachineIconsFollowTheTheme() {

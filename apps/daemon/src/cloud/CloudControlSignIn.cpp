@@ -323,6 +323,7 @@ void CloudControlClient::enrollMachine(const quint64 signInEpoch, const QString&
             accountUsername_ = accountUsername;
             machineKeyVersion_ = machineKeyVersion;
             worktreeCatalogKey_.reset();
+            sessionMetadataRefused_ = false;
             finishCredentialWaiters(false, QStringLiteral("Enrollment changed."));
             if (signInEpoch != accountEpoch_) {
                 callback({}, canceled);

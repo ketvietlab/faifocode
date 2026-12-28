@@ -311,7 +311,8 @@ void CloudControlClient::sendHeartbeatBatches(const QList<QJsonArray>& batches,
             relayTakesEveryAdapter_ = false;
             unsupportedSessions_.clear();
             // A relay that cannot read the sealed metadata refuses the whole heartbeat;
-            // later heartbeats go without it rather than leave the Mac offline.
+            // later heartbeats go without it, and without any name, rather than leave the
+            // machine offline.
             if (lastError_ == QStringLiteral("invalid_session_metadata"))
                 sessionMetadataRefused_ = true;
             return;
