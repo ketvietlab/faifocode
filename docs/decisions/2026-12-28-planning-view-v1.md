@@ -20,8 +20,9 @@ Keep `team.planning.sdd.get` and existing local Team fields compatible.
 The [JSON examples](../../tests/daemon/fixtures/team-planning-view-v1.json)
 contain complete requests and results. Optional keys are omitted unless
 specified. Round and revision selectors are positive integers. The displayed
-SDD revision may be zero before declaration or a check. This is independent
-of the enclosing Team revision.
+SDD revision may be zero before the first V2 check. An earlier-format round
+only carries a revision when recorded. These revisions are independent of the
+enclosing Team revision.
 
 | Read | Request fields | Successful result |
 | --- | --- | --- |
@@ -43,13 +44,19 @@ approval, task counts, outcomes or next action.
 
 A full view includes `round`, `workflow` (`standard` or `spec_driven`),
 `stage`, `steps`, `next`, and `tasks`. Spec-driven rounds include `format`
-(1 or 2) and `revision`, with `feature` once declared. The optional
+(1 or 2), `revision` when recorded, and `feature` once declared. The optional
 `pull_request` carries `url` and `number`. The steps appear in order
 Documents, Approval, Tasks and Delivery. Standard starts at Approval.
 Each step has `id`, `state` and optional integer `done`, `total` and
 `issues` counts. Before the plan is approved, the task counts are zero.
 The task counts partition `total` into `done`, `ready`, `in_review`,
-`in_progress`, `todo`, and `blocked`. Tasks use verified round links.
+`in_progress`, `todo`, and `blocked`. `archived` counts tasks within that
+total put away by Refresh. Tasks use verified round links. New Standard
+rounds retain their PR and task links. For older rounds omit an unknown
+`pull_request`, `tasks` or `tasks_total`. A paired client receives at most
+200 task rows. It marks a filtered board incomplete when fewer than
+`total - archived` linked rows are available. This version uses the existing
+board rows for filtering.
 `done` is a board count. Delivery requires affirmative evidence for the
 linked deliverables and a completed handoff when required.
 
@@ -66,13 +73,13 @@ progress counts. V2 reports `gaps` as items with `id`, `reason` and optional
 `task_id` and `archived: true` on verified archived task links.
 
 The daemon detects a moved PR head through the trusted host identity, including
-while the PR is open. A stale check holds approval. A verified approval with work
+while the PR is open, using the existing PR reads. A stale check holds approval. A verified approval with work
 remaining shows progress or evidenced gaps. Ended, delivered and archived rounds
 have `next.who: "none"` and terminal presentation. A cancelled round never
-inherits approval. A V1 archive requires its verified receipt. Refresh preserves
+inherits approval. A V1 archive requires its verified receipt. The view omits the archive PR number. Refresh preserves
 Planning history and its verifiable task links.
 
-## English presentation
+## Presentation
 
 | Stage | Label | Next code | Who | Next sentence |
 | --- | --- | --- | --- | --- |
@@ -93,16 +100,42 @@ Planning history and its verifiable task links.
 | Step state | `done` Complete, `now` In progress, `problem` Needs attention, `waiting` On hold |
 | Document state | `ready` Ready, `issues` Needs changes, `waiting` Waiting for another document, `not_checked` Not checked, `not_used` Not used, `missing` Missing, `unreadable` Unreadable |
 
+| Stage or Next code | Vietnamese label or sentence |
+| --- | --- |
+| `writing` | Đang soạn |
+| `needs_changes` | Cần chỉnh sửa |
+| `waiting_owner` | Chờ bạn duyệt |
+| `needs_check` | Cần kiểm tra lại |
+| `in_progress` | Đang thực hiện |
+| `gaps` | Thiếu bằng chứng bàn giao |
+| `delivered` | Đã bàn giao |
+| `ended` | Đã kết thúc khi chưa duyệt |
+| `archived` | Đã lưu trữ |
+| `write_plan` | Leader đang soạn kế hoạch. |
+| `fix_documents` | Leader sửa các vấn đề trong tài liệu rồi kiểm tra lại. |
+| `review_plan` | Duyệt kế hoạch và merge pull request. |
+| `check_pr_head` | Kế hoạch đã thay đổi sau lần kiểm tra. Leader kiểm tra commit mới. |
+| `create_tasks` | Leader tạo task từ kế hoạch đã duyệt. |
+| `complete_tasks` | Team đang thực hiện kế hoạch này. |
+| `close_gaps` | Team bổ sung bằng chứng bàn giao còn thiếu. |
+| `none` | Use the terminal stage label. |
+
+| Code family | Vietnamese labels |
+| --- | --- |
+| Step ID | `documents` Tài liệu, `approval` Phê duyệt, `tasks` Công việc, `delivery` Bàn giao |
+| Step state | `done` Hoàn tất, `now` Đang thực hiện, `problem` Cần xử lý, `waiting` Đang chờ |
+| Document state | `ready` Sẵn sàng, `issues` Cần chỉnh sửa, `waiting` Chờ tài liệu khác, `not_checked` Chưa kiểm tra, `not_used` Không sử dụng, `missing` Còn thiếu, `unreadable` Không đọc được |
+
 Clients highlight the next line for `who: "owner"`. Closed rounds display the
 stage label and omit the action and progress indicators in the compact view.
 
-| Error | English sentence |
-| --- | --- |
-| `invalid_payload` | The Planning request is invalid. |
-| `team_not_found` | This team is unavailable. |
-| `planning_round_not_found` | This Planning round is unavailable. |
-| `planning_revision_not_found` | This Planning revision is unavailable. |
-| `response_too_large` | There are too many Planning details to show. |
+| Error | English sentence | Vietnamese sentence |
+| --- | --- | --- |
+| `invalid_payload` | The Planning request is invalid. | Yêu cầu Planning không hợp lệ. |
+| `team_not_found` | This team is unavailable. | Không tìm thấy team này. |
+| `planning_round_not_found` | This Planning round is unavailable. | Không tìm thấy vòng Planning này. |
+| `planning_revision_not_found` | This Planning revision is unavailable. | Không tìm thấy bản kiểm tra Planning này. |
+| `response_too_large` | There are too many Planning details to show. | Có quá nhiều chi tiết Planning để hiển thị. |
 
 Validation and delivery explanations use controlled English sentences with
 source locations in separate fields. Raw host errors and internal failure
@@ -110,18 +143,32 @@ codes are excluded from the view.
 
 ## Compatibility, authorization and bounds
 
-`team.list` and `team.get` add `planning: {round, stage}` for a team with
-a Planning view and `planning: null` on a supporting engine for a team without
-a round. Absence selects the older client behavior. Task rows add an optional
-`planning_round` integer for verified associations. The Team revision advances
-on view changes, including document checks, trusted PR changes and delivery
-evidence. Existing revision fences retain their target-part semantics.
+The capability is `teams.planning_view/1`. Local and direct clients use the
+capabilities declared by the engine. Over the relay clients use the machine's
+active capabilities. A supporting relay always offers this capability and an
+older relay drops it. Clients select the legacy view when the capability is
+absent. The existing `teams.planning/1` capability still refers to Markdown
+Planning.
 
-Paired reads require `teams.read`. The paired owner can pass existing
-`planning`, `planning_mode`, `planning_workflow` and `planning_sdd_version`
-on `team.create` and `team.update` under ADR 0116's `teams.write`, catalog
-and settings revision fences, and once-only command replay. The daemon checks
-the same valid combinations and preconditions as local PR Planning.
+On a supporting engine the team object in `team.list` and `team.get` always
+includes `planning`. It is `{round, stage}` for a team with a Planning view
+and null for a team without a round. Task rows add an optional `planning_round`
+integer for verified associations. The Team revision advances on view changes,
+including document checks, trusted PR changes and delivery evidence. A
+Planning-view-only change leaves the settings, members, decision and unrelated
+task revisions intact. The owner can still answer a decision, add a member or
+change settings against the older revision when that command's target has
+stayed the same.
+
+Paired reads require `teams.read`. The only additional paired request fields
+on `team.create` and `team.update` are `planning` (boolean),
+`planning_workflow` (`standard` or `spec_driven`) and
+`planning_sdd_version` (1 or 2, Spec-driven only). When opening Planning with
+an explicit workflow, the adapter sets the existing local
+`planning_mode: "pull_request"` internally. The paired schema omits
+`planning_mode`. The daemon applies the existing local Planning conditions
+and version validation. ADR 0116's `teams.write`, owner authorization,
+catalog and settings revision fences and durable command replay still apply.
 Approval and merge authority stay with the existing verified Git workflow.
 
 All detailed fields travel in the sealed result and use ADR 0116's limits.
