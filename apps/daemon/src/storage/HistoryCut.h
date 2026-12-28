@@ -14,6 +14,14 @@ struct HistoryCut {
     QString cutAt;
 };
 
+// Where the passes over the cuts stand, in memory: the one after row `afterRow` is next, and
+// `unfinished` goes on at table `table`. Rows are reused, so a cut is told apart by what it cuts.
+struct HistoryCutPosition {
+    qint64 afterRow{0};
+    HistoryCut unfinished;
+    int table{0};
+};
+
 // A provider thread of such a conversation that still has to be deleted.
 struct HistoryCutThread {
     qint64 row{0};

@@ -495,6 +495,86 @@ class TeamRefreshTest final : public QObject {
         QTRY_VERIFY_WITH_TIMEOUT(!fixture.journal->hasPendingHistoryCut(), 8000);
     }
 
+    // Passes that run out of time without deleting anything still reach the last table, and
+    // the cut behind.
+    void passesOutOfTimeStillFinishTheCuts() {
+        agent_test::Fixture fixture;
+        QVERIFY(fixture.open());
+        const QString path = fixture.directory.filePath("journal.sqlite3");
+        QString error;
+        for (const char* id : {"slow", "behind"})
+            QVERIFY2(
+                fixture.journal->writeHistoryCut(
+                    {.sessionId = id, .teamId = 7, .cursor = 1000, .cutAt = "now"}, {}, &error),
+                qPrintable(error));
+        // One full slice and a row more, in a table in the middle.
+        for (int cursor = 1; cursor <= 65; ++cursor)
+            sql(path, QStringLiteral("INSERT INTO replay_events (session_id, generation, cursor, "
+                                     "event_type, item_id, payload, sent_at) VALUES ('slow', 1, "
+                                     "%1, 'item.completed', '', '{}', '')")
+                          .arg(cursor));
+        HistoryCutPosition position;
+        QStringList finished;
+        for (int pass = 0; pass < 64 && finished.size() < 2; ++pass) {
+            std::optional<HistoryCut> drained;
+            QCOMPARE(fixture.journal->purgeHistoryCut(&position, &drained, 0),
+                     LocalJournal::HistoryPurge::Progress);
+            if (drained) {
+                finished.append(drained->sessionId);
+                QVERIFY(fixture.journal->finishHistoryCut(*drained));
+            }
+        }
+        QCOMPARE(finished, (QStringList{"slow", "behind"}));
+        QCOMPARE(sql(path, "SELECT COUNT(*) FROM replay_events WHERE session_id='slow'").toInt(),
+                 0);
+    }
+
+    // A cut that takes the row of an unfinished one, for another conversation or for the same
+    // one refreshed again, is cut from the first table.
+    void aCutInAReusedRowStartsFromTheFirstTable_data() {
+        QTest::addColumn<QString>("session");
+        QTest::newRow("another conversation") << "second";
+        QTest::newRow("the same one, refreshed again") << "first";
+    }
+    void aCutInAReusedRowStartsFromTheFirstTable() {
+        QFETCH(QString, session);
+        agent_test::Fixture fixture;
+        QVERIFY(fixture.open());
+        const QString path = fixture.directory.filePath("journal.sqlite3");
+        const QString row = "SELECT rowid FROM session_history_cut";
+        QString error;
+        const HistoryCut first{.sessionId = "first", .teamId = 7, .cursor = 10, .cutAt = "now"};
+        QVERIFY2(fixture.journal->writeHistoryCut(first, {}, &error), qPrintable(error));
+        const qint64 firstRow = sql(path, row).toLongLong();
+        HistoryCutPosition position;
+        std::optional<HistoryCut> drained;
+        for (int pass = 0; pass < 6; ++pass) {
+            QCOMPARE(fixture.journal->purgeHistoryCut(&position, &drained, 0),
+                     LocalJournal::HistoryPurge::Progress);
+            QVERIFY(!drained);
+        }
+        if (session != first.sessionId)
+            QVERIFY(fixture.journal->finishHistoryCut(first));
+        QVERIFY2(fixture.journal->writeHistoryCut(
+                     {.sessionId = session, .teamId = 7, .cursor = 20, .cutAt = "now"}, {}, &error),
+                 qPrintable(error));
+        // Another conversation takes the freed row. A replaced cut moves on: SQLite picks its
+        // row before the old one goes.
+        QCOMPARE(sql(path, row).toLongLong() == firstRow, session != first.sessionId);
+        // A row in a table the first cut had already passed.
+        sql(path, QStringLiteral("INSERT INTO events (cursor, session_id, generation, "
+                                 "event_type, payload, sent_at) VALUES (15, '%1', 1, 'x', "
+                                 "'{}', '')")
+                      .arg(session));
+        const QString left = "SELECT COUNT(*) FROM events WHERE cursor=15";
+        QCOMPARE(sql(path, left).toInt(), 1);
+        for (int pass = 0; pass < 32 && !drained; ++pass)
+            QCOMPARE(fixture.journal->purgeHistoryCut(&position, &drained, 0),
+                     LocalJournal::HistoryPurge::Progress);
+        QVERIFY(drained);
+        QCOMPARE(sql(path, left).toInt(), 0);
+    }
+
     // Cuts that cannot finish, whatever stops them, never hold back the ones behind them.
     void cutsThatCannotFinishDoNotBlockTheRest() {
         agent_test::Fixture fixture;

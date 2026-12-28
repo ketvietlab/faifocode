@@ -271,8 +271,10 @@ class LocalJournal final {
     [[nodiscard]] qint64 historyFloor(const QString& sessionId, qint64 generation) const;
     // Every live conversation's floor, by session id, for the catalog.
     [[nodiscard]] QHash<QString, qint64> historyFloors() const;
-    // One pass over the cut after `afterRow` (wrapping), which becomes `afterRow`.
-    HistoryPurge purgeHistoryCut(qint64* afterRow, std::optional<HistoryCut>* drained);
+    // One pass over the cut after `position` (wrapping). It ends on a full slice, or after
+    // `budgetMs` at the next table; the same cut then goes on from there.
+    HistoryPurge purgeHistoryCut(HistoryCutPosition* position, std::optional<HistoryCut>* drained,
+                                 qint64 budgetMs = 20);
     bool finishHistoryCut(const HistoryCut& cut);
     [[nodiscard]] bool hasPendingHistoryCut() const;
     [[nodiscard]] int pendingHistoryCutCount() const;

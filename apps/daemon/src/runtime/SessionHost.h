@@ -502,7 +502,7 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     QHash<QString, std::pair<QString, QJsonArray>> unjournalledImages_;
     qint64 deletionWorkCursor_{0};
     qint64 historyCutThreadCursor_{0};
-    qint64 historyCutCursor_{0};
+    HistoryCutPosition historyCutPosition_;
     // Failed passes since the last one that worked; bounds the immediate retries to one round.
     int historyCutFailures_{0};
     void continueAfterFailedCut();

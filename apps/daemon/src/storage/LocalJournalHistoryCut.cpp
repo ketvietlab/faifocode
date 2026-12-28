@@ -17,6 +17,8 @@ struct CutTable {
     // One placeholder: the last cursor cut, or when the cut was made.
     const char* condition;
     bool byTime;
+    // The next table tells the age of these rows: a pass never ends between the two.
+    bool child = false;
 };
 
 // Children come before the rows that tell their age.
@@ -27,7 +29,7 @@ constexpr CutTable cutTables[] = {
      "p.generation=large_event_payload_chunks.generation AND "
      "p.transfer_id=large_event_payload_chunks.transfer_id AND "
      "julianday(p.created_at)<=julianday(?))",
-     true},
+     true, true},
     {"large_event_payloads", "julianday(created_at)<=julianday(?)", true},
     {"staged_attachment_chunks",
      "EXISTS (SELECT 1 FROM staged_attachments a WHERE "
@@ -35,7 +37,7 @@ constexpr CutTable cutTables[] = {
      "a.generation=staged_attachment_chunks.generation AND "
      "a.attachment_id=staged_attachment_chunks.attachment_id AND "
      "julianday(a.created_at)<=julianday(?))",
-     true},
+     true, true},
     {"staged_attachments", "julianday(created_at)<=julianday(?)", true},
     {"events", "cursor<=?", false},
     {"replay_events", "cursor<=?", false},
@@ -54,7 +56,6 @@ constexpr CutTable cutTables[] = {
 };
 
 constexpr int sliceRows = 64;
-constexpr qint64 passBudgetMs = 20;
 
 bool isBusy(const QSqlError& error) {
     bool ok = false;
@@ -177,8 +178,9 @@ QHash<QString, qint64> LocalJournal::historyFloors() const {
     return floors;
 }
 
-LocalJournal::HistoryPurge LocalJournal::purgeHistoryCut(qint64* afterRow,
-                                                         std::optional<HistoryCut>* drained) {
+LocalJournal::HistoryPurge LocalJournal::purgeHistoryCut(HistoryCutPosition* position,
+                                                         std::optional<HistoryCut>* drained,
+                                                         const qint64 budgetMs) {
     drained->reset();
     QSqlQuery timeout(database_);
     if (!timeout.exec("PRAGMA busy_timeout") || !timeout.next()) {
@@ -217,10 +219,10 @@ LocalJournal::HistoryPurge LocalJournal::purgeHistoryCut(qint64* afterRow,
         next.addBindValue(after);
         return next.exec() && next.next();
     };
-    if (!pick(*afterRow) && (next.lastError().isValid() || !pick(0)))
+    if (!pick(position->afterRow) && (next.lastError().isValid() || !pick(0)))
         return next.lastError().isValid() ? fail(next.lastError()) : HistoryPurge::Idle;
     // Set before any deletion, so a cut that fails is not the next one tried.
-    *afterRow = next.value(5).toLongLong();
+    position->afterRow = next.value(5).toLongLong();
     const HistoryCut cut{.sessionId = next.value(0).toString(),
                          .generation = next.value(1).toLongLong(),
                          .teamId = next.value(2).toLongLong(),
@@ -229,8 +231,18 @@ LocalJournal::HistoryPurge LocalJournal::purgeHistoryCut(qint64* afterRow,
     next.finish();
     QElapsedTimer pass;
     pass.start();
-    bool remaining = false;
-    for (const CutTable& table : cutTables) {
+    // A cut goes on where its last pass ended: a slow look that deletes nothing still advances.
+    int resume = -1;
+    const HistoryCut& last = position->unfinished;
+    const bool same = last.sessionId == cut.sessionId && last.generation == cut.generation &&
+                      last.cursor == cut.cursor && last.cutAt == cut.cutAt;
+    const int first = same ? position->table : 0;
+    // Where the child and parent tables now worked on begin.
+    int group = first;
+    for (int index = first; index < static_cast<int>(std::size(cutTables)); ++index) {
+        const CutTable& table = cutTables[index];
+        if (index == 0 || !cutTables[index - 1].child)
+            group = index;
         QSqlQuery query(database_);
         query.prepare(
             QStringLiteral("DELETE FROM %1 WHERE rowid IN (SELECT rowid FROM %1 WHERE "
@@ -243,17 +255,23 @@ LocalJournal::HistoryPurge LocalJournal::purgeHistoryCut(qint64* afterRow,
         if (!query.exec())
             return fail(query.lastError());
         // A full slice may have left rows. A statement that removes less has no more to do.
-        remaining = query.numRowsAffected() >= sliceRows;
-        if (remaining || pass.elapsed() >= passBudgetMs) {
-            remaining = true;
+        if (query.numRowsAffected() >= sliceRows) {
+            resume = group;
+            break;
+        }
+        if (!table.child && index + 1 < static_cast<int>(std::size(cutTables)) &&
+            pass.elapsed() >= budgetMs) {
+            resume = index + 1;
             break;
         }
     }
     if (!database_.commit())
         return fail(database_.lastError());
     transaction = false;
-    if (remaining)
-        --*afterRow; // Still making progress: the same cut is next.
+    position->unfinished = cut;
+    position->table = qMax(resume, 0);
+    if (resume >= 0)
+        --position->afterRow; // Still making progress: the same cut is next.
     else
         *drained = cut;
     return HistoryPurge::Progress;

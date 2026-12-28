@@ -218,7 +218,9 @@ both follow the same rules:
 
 - a read is bounded: one cut, or 64 threads, after the row last tried, then from the start;
 - what fails keeps its row and is passed; the next pass takes the next one. A cut that is
-  still draining is taken again;
+  still draining is taken again, from the table its last pass ended at, so a pass that runs out
+  of time without deleting anything still advances. A table of chunks and the table that tells
+  their age stay in one pass;
 - after a full round without progress nothing is rescheduled until the periodic work
   (15 seconds). The position is kept in memory: after a restart it starts from the first.
 

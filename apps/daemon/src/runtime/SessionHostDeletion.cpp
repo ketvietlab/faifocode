@@ -126,7 +126,7 @@ void SessionHost::purgeDeletedHistory() {
 
 void SessionHost::purgeCutHistory() {
     std::optional<HistoryCut> drained;
-    switch (journal_->purgeHistoryCut(&historyCutCursor_, &drained)) {
+    switch (journal_->purgeHistoryCut(&historyCutPosition_, &drained)) {
     case LocalJournal::HistoryPurge::Progress:
         retentionAfterPurge_ = true;
         if (drained) {
