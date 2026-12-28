@@ -11,6 +11,7 @@ export const LIMITS = Object.freeze({
   // Each session holds a browser context and an origin proxy, and each page its own process;
   // an agent that never closes them would otherwise pile them up until its turn ends.
   maxSessions: 8,
+  maxBatchActions: 10,
   maxPagesPerSession: 20,
   maxViewportSize: 4096,
   maxDeviceScaleFactor: 3,
@@ -186,6 +187,8 @@ export const PARAMS = Object.freeze({
     url: httpUrl,
     waitUntil: waitUntil.optional(),
     timeoutMs: timeoutMs.optional(),
+    // Return a summary snapshot of the opened page, as browser.observe would.
+    observe: z.boolean().optional(),
   }).strict(),
   "browser.page.close": z.object(pageParams).strict(),
   "browser.observe": z.object({
@@ -203,8 +206,13 @@ export const PARAMS = Object.freeze({
   "browser.act": z.object({
     ...pageParams,
     expectedSnapshotId: id.optional(),
-    action: ACTION_SCHEMA,
+    // Exactly one of action or actions. Every node in actions comes from the one snapshot.
+    action: ACTION_SCHEMA.optional(),
+    actions: z.array(ACTION_SCHEMA).min(1).max(LIMITS.maxBatchActions).optional(),
+    // Waited for after the actions, as browser.wait would.
+    then: WAIT_CONDITION_SCHEMA.optional(),
     settle: z.boolean().optional(),
+    observe: z.boolean().optional(),
   }).strict(),
   "browser.wait": z.object({
     ...pageParams,

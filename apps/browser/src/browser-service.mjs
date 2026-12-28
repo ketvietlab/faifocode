@@ -475,7 +475,24 @@ export class BrowserService {
     }
   }
 
-  async open({ sessionId, url, waitUntil = "domcontentloaded", timeoutMs = 15_000 }) {
+  // The snapshot a caller asked for together with an operation. The operation has already
+  // happened, so a failed observation is reported, never thrown.
+  async observationAfter(sessionId, pageId) {
+    try {
+      return await this.observe({ sessionId, pageId });
+    } catch (error) {
+      const apiError = toApiError(error, "OBSERVATION_FAILED");
+      return { error: { code: apiError.code, message: apiError.message } };
+    }
+  }
+
+  async open({ observe = false, ...input }) {
+    const opened = await this.openPage(input);
+    if (!observe) return opened;
+    return { ...opened, observation: await this.observationAfter(input.sessionId, opened.pageId) };
+  }
+
+  async openPage({ sessionId, url, waitUntil = "domcontentloaded", timeoutMs = 15_000 }) {
     const session = this.getSession(sessionId);
     session.policy.require(url);
     const pageLimit = () =>
@@ -675,107 +692,210 @@ export class BrowserService {
     await withTimeout(run(), timeoutMs, "Page did not settle");
   }
 
-  async act({ sessionId, pageId, expectedSnapshotId, action, settle = true }) {
-    return this.withPage(sessionId, pageId, async (session, record) => {
-      const page = record.page;
-      const timeout = action.timeoutMs ?? 10_000;
-      if (action.type === "navigate") session.policy.require(action.url);
-      else this.assertPageAllowed(session, record);
-      if (action.type === "select") {
-        assertApi(action.value !== undefined || action.values !== undefined, "INVALID_ARGUMENT", "select requires value or values");
+  async act({ then, observe = false, action, actions, ...input }) {
+    assertApi(
+      (action === undefined) !== (actions === undefined),
+      "INVALID_ARGUMENT",
+      "Pass exactly one of action or actions",
+    );
+    const result = actions === undefined
+      ? await this.actOnce({ ...input, action })
+      : await this.actBatch({ ...input, actions });
+    const { sessionId, pageId } = input;
+    // A stopped batch did not reach the state the condition describes.
+    if (then !== undefined && result.outcome === "applied") {
+      try {
+        const waited = await this.wait({ sessionId, pageId, condition: then });
+        result.then = { outcome: waited.outcome };
+        result.url = waited.url;
+        result.documentRevision = waited.documentRevision;
+      } catch (error) {
+        const apiError = toApiError(error, "WAIT_FAILED");
+        result.then = { outcome: "failed", code: apiError.code, message: apiError.message };
       }
-      const nodeRef = action.target?.nodeRef;
-      const pageAction = ["navigate", "history", "reload"].includes(action.type);
-      const needsNode = !pageAction && (action.type !== "scroll" || nodeRef !== undefined);
-      const handle = needsNode ? this.requireFreshTarget(record, expectedSnapshotId, nodeRef) : null;
-      const fingerprint = needsNode ? record.fingerprints.get(nodeRef) : null;
+    }
+    if (observe) {
+      result.observation = await this.observationAfter(sessionId, pageId);
+      result.requiresObservation = result.observation.error !== undefined;
+    }
+    return result;
+  }
 
-      // Invalidate before acting: a failed or timed-out action may still have
-      // changed the page, so its snapshot must never be reused.
-      const handles = record.handles;
-      record.handles = new Map();
-      record.fingerprints = new Map();
-      record.lastSnapshotId = null;
-      record.actionSequence += 1;
+  // Everything that can be refused before touching the page.
+  prepareAction(session, record, expectedSnapshotId, action) {
+    if (action.type === "navigate") session.policy.require(action.url);
+    else this.assertPageAllowed(session, record);
+    if (action.type === "select") {
+      assertApi(action.value !== undefined || action.values !== undefined, "INVALID_ARGUMENT", "select requires value or values");
+    }
+    const nodeRef = action.target?.nodeRef;
+    const pageAction = ["navigate", "history", "reload"].includes(action.type);
+    const needsNode = !pageAction && (action.type !== "scroll" || nodeRef !== undefined);
+    return {
+      action,
+      nodeRef,
+      handle: needsNode ? this.requireFreshTarget(record, expectedSnapshotId, nodeRef) : null,
+      fingerprint: needsNode ? record.fingerprints.get(nodeRef) : null,
+    };
+  }
+
+  // Invalidate before acting: a failed or timed-out action may still have
+  // changed the page, so its snapshot must never be reused.
+  takeSnapshotHandles(record) {
+    const handles = record.handles;
+    record.handles = new Map();
+    record.fingerprints = new Map();
+    record.lastSnapshotId = null;
+    return handles;
+  }
+
+  async performAction(session, record, { action, nodeRef, handle, fingerprint }, settle) {
+    const page = record.page;
+    const timeout = action.timeoutMs ?? 10_000;
+    record.actionSequence += 1;
+    if (handle) await this.verifyFingerprint(handle, fingerprint, nodeRef);
+    switch (action.type) {
+      case "click":
+        await handle.click({ timeout });
+        break;
+      case "fill":
+        await handle.fill(action.value, { timeout });
+        break;
+      case "press":
+        await handle.press(action.key, { timeout });
+        break;
+      case "hover":
+        await handle.hover({ timeout });
+        break;
+      case "check":
+        await handle.setChecked(action.checked ?? true, { timeout });
+        break;
+      case "select":
+        await handle.selectOption(action.values ?? action.value, { timeout });
+        break;
+      case "scroll":
+        if (handle) {
+          await handle.hover({ timeout });
+        } else {
+          const { width, height } = session.environment.viewport;
+          await page.mouse.move(width / 2, height / 2);
+        }
+        await page.mouse.wheel(action.deltaX ?? 0, action.deltaY ?? 0);
+        break;
+      case "navigate":
+        await page.goto(action.url, { waitUntil: action.waitUntil ?? "domcontentloaded", timeout });
+        break;
+      case "history": {
+        const options = { waitUntil: action.waitUntil ?? "domcontentloaded", timeout };
+        // A same-document entry (pushState) resolves without a response and fires popstate.
+        if (action.direction === "back") await page.goBack(options);
+        else await page.goForward(options);
+        break;
+      }
+      case "reload":
+        if (action.ignoreCache) {
+          await record.diagnostics.reloadIgnoringCache({ waitUntil: action.waitUntil ?? "domcontentloaded", timeout });
+        } else {
+          await page.reload({ waitUntil: action.waitUntil ?? "domcontentloaded", timeout });
+        }
+        break;
+      default:
+        throw new BrowserApiError("UNSUPPORTED_ACTION", `Unsupported action: ${action.type}`);
+    }
+    if (!this.isPageAllowed(session, record)) {
+      throw new BrowserApiError("NAVIGATION_DENIED", "Navigation left the session origin policy", {
+        url: safeUrl(page.url()),
+      });
+    }
+    if (settle) await this.settlePage(page, timeout);
+    await record.diagnostics.flush();
+  }
+
+  // The node acted on, as the snapshot named it, so a transcript can say what was clicked.
+  actedTarget(fingerprint) {
+    return fingerprint ? { target: { role: fingerprint.role ?? null, name: clip(fingerprint.name ?? "", 120) } } : {};
+  }
+
+  actionResult(session, record, { sessionId, pageId, pagesBefore, before }) {
+    return {
+      outcome: "applied",
+      sessionId,
+      pageId,
+      url: safeUrl(record.page.url()),
+      documentRevision: record.documentRevision,
+      // What the action committed: a new document, a same-document change (pushState, history
+      // traversal within the document, which fires popstate), or nothing.
+      navigation: record.diagnostics.navigationSince(before),
+      openedPages: [...session.pages.keys()].filter((id) => !pagesBefore.has(id)),
+      dialogsDismissed: record.dialogsDismissed,
+      logs: record.diagnostics.logSummary(),
+      requiresObservation: true,
+    };
+  }
+
+  async actOnce({ sessionId, pageId, expectedSnapshotId, action, settle = true }) {
+    return this.withPage(sessionId, pageId, async (session, record) => {
+      const step = this.prepareAction(session, record, expectedSnapshotId, action);
+      const handles = this.takeSnapshotHandles(record);
       const pagesBefore = new Set(session.pages.keys());
       const before = record.diagnostics.marker();
       try {
-        if (handle) await this.verifyFingerprint(handle, fingerprint, nodeRef);
-        switch (action.type) {
-          case "click":
-            await handle.click({ timeout });
-            break;
-          case "fill":
-            await handle.fill(action.value, { timeout });
-            break;
-          case "press":
-            await handle.press(action.key, { timeout });
-            break;
-          case "hover":
-            await handle.hover({ timeout });
-            break;
-          case "check":
-            await handle.setChecked(action.checked ?? true, { timeout });
-            break;
-          case "select":
-            await handle.selectOption(action.values ?? action.value, { timeout });
-            break;
-          case "scroll":
-            if (handle) {
-              await handle.hover({ timeout });
-            } else {
-              const { width, height } = session.environment.viewport;
-              await page.mouse.move(width / 2, height / 2);
-            }
-            await page.mouse.wheel(action.deltaX ?? 0, action.deltaY ?? 0);
-            break;
-          case "navigate":
-            await page.goto(action.url, { waitUntil: action.waitUntil ?? "domcontentloaded", timeout });
-            break;
-          case "history": {
-            const options = { waitUntil: action.waitUntil ?? "domcontentloaded", timeout };
-            // A same-document entry (pushState) resolves without a response and fires popstate.
-            if (action.direction === "back") await page.goBack(options);
-            else await page.goForward(options);
-            break;
-          }
-          case "reload":
-            if (action.ignoreCache) {
-              await record.diagnostics.reloadIgnoringCache({ waitUntil: action.waitUntil ?? "domcontentloaded", timeout });
-            } else {
-              await page.reload({ waitUntil: action.waitUntil ?? "domcontentloaded", timeout });
-            }
-            break;
-          default:
-            throw new BrowserApiError("UNSUPPORTED_ACTION", `Unsupported action: ${action.type}`);
-        }
-        if (!this.isPageAllowed(session, record)) {
-          throw new BrowserApiError("NAVIGATION_DENIED", "Navigation left the session origin policy", {
-            url: safeUrl(page.url()),
-          });
-        }
-        if (settle) await this.settlePage(page, timeout);
-        await record.diagnostics.flush();
+        await this.performAction(session, record, step, settle);
       } catch (error) {
         throw toApiError(error, "ACTION_FAILED");
       } finally {
         await disposeHandles(handles);
       }
       return {
-        outcome: "applied",
-        sessionId,
-        pageId,
-        // The node acted on, as the snapshot named it, so a transcript can say what was clicked.
-        ...(fingerprint ? { target: { role: fingerprint.role ?? null, name: clip(fingerprint.name ?? "", 120) } } : {}),
-        url: safeUrl(page.url()),
-        documentRevision: record.documentRevision,
-        // What the action committed: a new document, a same-document change (pushState, history
-        // traversal within the document, which fires popstate), or nothing.
-        navigation: record.diagnostics.navigationSince(before),
-        openedPages: [...session.pages.keys()].filter((id) => !pagesBefore.has(id)),
-        dialogsDismissed: record.dialogsDismissed,
-        logs: record.diagnostics.logSummary(),
-        requiresObservation: true,
+        ...this.actionResult(session, record, { sessionId, pageId, pagesBefore, before }),
+        ...this.actedTarget(step.fingerprint),
+      };
+    });
+  }
+
+  // Node actions of one snapshot, in order. Refs are never re-resolved: each element is the
+  // observed one and is verified again before its step. The first failure, or a new document
+  // with steps left, stops the batch; nothing is retried.
+  async actBatch({ sessionId, pageId, expectedSnapshotId, actions, settle = true }) {
+    assertApi(
+      actions.every((action) => !["navigate", "history", "reload"].includes(action.type)),
+      "INVALID_ARGUMENT",
+      "navigate, history and reload cannot be part of actions; pass them as action",
+    );
+    return this.withPage(sessionId, pageId, async (session, record) => {
+      // All of them are checked before the first one runs.
+      const prepared = actions.map((action) => this.prepareAction(session, record, expectedSnapshotId, action));
+      const handles = this.takeSnapshotHandles(record);
+      const pagesBefore = new Set(session.pages.keys());
+      const before = record.diagnostics.marker();
+      const steps = prepared.map(({ action }) => ({ type: action.type, outcome: "skipped" }));
+      let stopped = null;
+      try {
+        for (const [index, step] of prepared.entries()) {
+          if (record.diagnostics.navigationSince(before) === "full-load") {
+            stopped = { code: "STALE_SNAPSHOT", message: "A new document loaded before the remaining actions" };
+            break;
+          }
+          Object.assign(steps[index], this.actedTarget(step.fingerprint));
+          try {
+            await this.performAction(session, record, step, settle);
+          } catch (error) {
+            const apiError = toApiError(error, "ACTION_FAILED");
+            // Leaving the origin policy is refused outright, as for a single action.
+            if (apiError.code === "NAVIGATION_DENIED") throw apiError;
+            Object.assign(steps[index], { outcome: "failed", code: apiError.code, message: apiError.message });
+            stopped = { code: apiError.code, message: apiError.message };
+            break;
+          }
+          steps[index].outcome = "applied";
+        }
+      } finally {
+        await disposeHandles(handles);
+      }
+      return {
+        ...this.actionResult(session, record, { sessionId, pageId, pagesBefore, before }),
+        ...(stopped ? { outcome: "stopped", stopped } : {}),
+        steps,
       };
     });
   }

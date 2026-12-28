@@ -67,10 +67,10 @@ const TOOLS = [
   ["browser_create_session", "browser.session.create", "Create an isolated ephemeral Chromium context. allowedOrigins may only narrow the host policy."],
   ["browser_session_request", "browser.session.request", "Make a same-session HTTP request to an allowed origin. Cookies stay in the browser context; response headers and bodies are never returned."],
   ["browser_pages", "browser.pages", "List pages in a session, including popups, and requests blocked by the origin policy."],
-  ["browser_open", "browser.open", "Open an HTTP(S) URL in a new page within an existing browser session."],
+  ["browser_open", "browser.open", "Open an HTTP(S) URL in a new page within an existing browser session. Pass observe: true to get its snapshot in the same call."],
   ["browser_close_page", "browser.page.close", "Close one page in a session."],
   ["browser_observe", "browser.observe", "Return a bounded snapshot of the page. The default summary lists interactive and text nodes with refs, roles, names and bounds under a size budget, without computed styles. Pass detail \"full\" only when you need computed styles or every node. Optionally include a screenshot.", (result) => result.captureId && { captureId: result.captureId }],
-  ["browser_act", "browser.act", "Perform one fenced browser action. Node actions require the snapshotId that supplied the nodeRef; observe again afterwards."],
+  ["browser_act", "browser.act", "Perform a fenced action, or up to 10 node actions of one snapshot in actions (fill a whole form and submit it in one call). Node actions require the snapshotId that supplied the nodeRef. A batch stops at the first failure or new document and reports each step; nothing is retried. then waits for a condition; observe: true returns the next snapshot."],
   ["browser_wait", "browser.wait", "Wait for a load state, visible text, URL, or two settled animation frames."],
   ["browser_logs", "browser.logs", "Read the page's console messages, uncaught errors (with stacks), unhandled rejections, failed requests and HTTP errors since the page opened, deduplicated. Pass the returned cursor as since to read only newer entries."],
   ["browser_network", "browser.network", "Read the page's finished requests. Filter by URL, method, resource type or failure. Reuse cursor as since with the same filters, and continue while hasMore is true. Pages target 16 KiB; use detail: full and limit: 1 to recover a truncated entry."],
@@ -91,7 +91,11 @@ function createServer() {
       name,
       { description, inputSchema: PARAMS[method] },
       async (args) =>
-        toolResult(() => service.dispatch(method, args ?? {}), artifactOf, PAGE_CONTENT_TOOLS.has(name)),
+        toolResult(
+          () => service.dispatch(method, args ?? {}),
+          artifactOf,
+          PAGE_CONTENT_TOOLS.has(name) || args?.observe === true,
+        ),
     );
   }
   // The host calls this when a turn ends (Codex: mcpServer/tool/call), so a session the agent
