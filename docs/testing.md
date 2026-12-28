@@ -302,6 +302,21 @@ branches, which run their own copy of the workflows:
 - Every `upload-artifact` step sets `retention-days`.
 - Delete a `ci/*` branch when its work is done.
 
+`tests/ci/test_upload_artifacts.py` holds these rules. The `public-tree` job runs
+it on every pull request into `integration`, `develop` and `main`. It reads every
+`.yml` and `.yaml` file under `.github`, workflows and composite actions alike,
+and fails when an `upload-artifact` step has a name or a path line that is not on
+its `ALLOWED` list, has no fixed `retention-days` within the limit of that name,
+or when a file cannot be parsed. It needs PyYAML, which the ubuntu runners have.
+
+To keep a new artifact, or a new path in an existing one, add it to `ALLOWED` in
+the same pull request as the workflow step, with the name pattern, each path line
+as written in the workflow and the longest retention. The entry must follow the
+rules above.
+
+The test cannot stop a `ci/*` branch that is run by hand without a pull request:
+that branch runs its own workflows and nothing checks them.
+
 ### Windows Store package in CI
 
 `pro-windows` also packs the MSIX (`--target msix`, which runs
