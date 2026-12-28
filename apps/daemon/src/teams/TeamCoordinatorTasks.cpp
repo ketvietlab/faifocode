@@ -78,7 +78,8 @@ TeamResult TeamCoordinator::createTask(const qint64 teamId, const TaskDraft& dra
 TeamResult TeamCoordinator::createTaskWithSddLink(const qint64 teamId, const TaskDraft& draft,
                                                   const QString& actor, QString* taskId,
                                                   const QString& deliverable, QJsonObject link,
-                                                  std::optional<qsizetype> archiveRound) {
+                                                  std::optional<qsizetype> archiveRound,
+                                                  qsizetype handoffHistoryIndex) {
     Team* team = mutableTeam(teamId);
     if (!team)
         return {.error = notFound()};
@@ -190,10 +191,17 @@ TeamResult TeamCoordinator::createTaskWithSddLink(const qint64 teamId, const Tas
             team->planSddHistory.replace(*archiveRound, round);
         }
     } else if (!deliverable.isEmpty()) {
-        auto links = team->planSdd.value("task_links").toObject();
+        auto round = handoffHistoryIndex < 0
+                         ? team->planSdd
+                         : team->planSddHistory.at(handoffHistoryIndex).toObject();
+        auto links = round.value("task_links").toObject();
         link.insert("task", task.id);
         links.insert(deliverable, link);
-        team->planSdd.insert("task_links", links);
+        round.insert("task_links", links);
+        if (handoffHistoryIndex < 0)
+            team->planSdd = round;
+        else
+            team->planSddHistory.replace(handoffHistoryIndex, round);
     }
     if (auto failed =
             commit(*team, before, actor,

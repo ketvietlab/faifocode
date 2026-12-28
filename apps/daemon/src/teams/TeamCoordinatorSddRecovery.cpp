@@ -3,21 +3,38 @@
 #include "teams/TeamCoordinator.h"
 
 namespace faifocode::daemon::teams {
-namespace {
-
-qsizetype historicalIndex(const Team& team, qint64 number) {
+qsizetype TeamCoordinator::sddHistoricalIndex(const Team& team, qint64 number) {
     for (qsizetype index = 0; index < team.planSddHistory.size(); ++index)
         if (team.planSddHistory.at(index).toObject().value("number").toInteger() == number)
             return index;
     return -1;
 }
 
-} // namespace
+std::optional<Team> TeamCoordinator::sddHandoffRound(const Team& team, qint64 number) {
+    if (team.planning || number <= 0)
+        return std::nullopt;
+    auto scope = team;
+    if (number != team.planNumber) {
+        const auto index = sddHistoricalIndex(team, number);
+        if (index < 0)
+            return std::nullopt;
+        scope.planSdd = team.planSddHistory.at(index).toObject();
+        if (scope.planSdd.value("recovered_from") != "ended_manually")
+            return std::nullopt;
+        scope.planNumber = number;
+        scope.repository = scope.planSdd.value("repository").toString();
+        scope.integrationBranch = scope.planSdd.value("integration_branch").toString();
+    }
+    if (scope.planSdd.value("state") != "approved" || scope.repository.isEmpty() ||
+        scope.integrationBranch.isEmpty())
+        return std::nullopt;
+    return scope;
+}
 
 std::optional<Team> TeamCoordinator::sddRecoveryRound(const Team& team, qint64 number) {
     if (number <= 0 || (number == team.planNumber && team.planning))
         return std::nullopt;
-    const auto index = historicalIndex(team, number);
+    const auto index = sddHistoricalIndex(team, number);
     if (number != team.planNumber && index < 0)
         return std::nullopt;
     auto record =
@@ -26,11 +43,7 @@ std::optional<Team> TeamCoordinator::sddRecoveryRound(const Team& team, qint64 n
         return std::nullopt;
     const auto source = record.value("manual_end_source").toObject();
     const auto repository = record.value("repository").toString();
-    auto base = source.value("integration_branch").toString();
-    // An older journal did not save the base on manual end. Only the current,
-    // still-addressable round in the same repository has a trustworthy fallback.
-    if (base.isEmpty() && number == team.planNumber && repository == team.repository)
-        base = team.integrationBranch;
+    const auto base = source.value("integration_branch").toString();
     if (repository.isEmpty() || base.isEmpty())
         return std::nullopt;
     auto scope = team;
@@ -94,7 +107,7 @@ TeamResult TeamCoordinator::recoverSddApproval(const Team& snapshot, qint64 numb
         live->planHead = fact.headCommit;
         live->planMergeCommit = fact.mergeCommit;
     } else {
-        live->planSddHistory.replace(historicalIndex(*live, number), record);
+        live->planSddHistory.replace(sddHistoricalIndex(*live, number), record);
     }
     if (const auto failure = commit(*live, before, "user",
                                     {{.kind = "planning_recovered",

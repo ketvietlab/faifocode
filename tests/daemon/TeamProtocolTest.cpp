@@ -793,6 +793,8 @@ class TeamProtocolTest final : public QObject {
             auto ended = stored;
             ended.planMergeCommit.clear();
             ended.planSdd.insert("state", "ended_manually");
+            ended.planSdd.insert("manual_end_source",
+                                 QJsonObject{{"integration_branch", "integration"}});
             ended.planSdd.insert("head", merge);
             ended.planSdd.insert("checked_artifacts", inspection.artifacts);
             ended.planSdd.insert("checked_baselines", inspection.baselines);
@@ -804,26 +806,59 @@ class TeamProtocolTest final : public QObject {
             QCOMPARE(group.id, QString("logic"));
             const auto developer = ended.memberWithRole(teams::role::developer);
             QVERIFY(developer && developer->lane == group.lane);
-            teams::Task existing{.id = "T-1", .title = group.title, .lane = group.lane};
+            const auto taskFromGroup = [](const auto& source, const QString& id, bool met) {
+                teams::Task task{.id = id, .title = source.title, .lane = source.lane};
+                for (const auto& step : source.steps) {
+                    QList<teams::Criterion> criteria;
+                    for (const auto& criterion : step.criteria)
+                        criteria.append({.text = criterion, .met = met});
+                    teams::steps::append(
+                        task,
+                        {.title = step.title,
+                         .kind = step.verify ? teams::step_kind::verify : teams::step_kind::plain},
+                        criteria);
+                }
+                return task;
+            };
+            auto existing = taskFromGroup(group, "T-1", true);
             existing.owner = developer->sessionId;
             existing.state = teams::state::done;
-            for (const auto& step : group.steps) {
-                QList<teams::Criterion> criteria;
-                for (const auto& criterion : step.criteria)
-                    criteria.append({.text = criterion, .met = true});
-                teams::steps::append(
-                    existing,
-                    {.title = step.title,
-                     .kind = step.verify ? teams::step_kind::verify : teams::step_kind::plain},
-                    criteria);
-            }
             ended.tasks.append(existing);
             ended.nextTask = 2;
+            ended.planSddHistory.append(ended.planSdd);
+            ended.planSdd = {};
+            ended.planNumber = 2;
             QVERIFY(fixture.journal->saveTeam(ended.id, ended.revision, teams::toJson(ended),
                                               ended.memberSessions()));
             fixture.restart();
             git({"update-ref", ref, merge});
             verifyRecoveryAgainstFakeHost(fixture, id, merge);
+            const auto readTeam = [&] {
+                return teams::teamFromJson(fixture.journal->teamDocuments().first());
+            };
+            const auto saveBoard = [&](const teams::Team& board) {
+                return fixture.journal->saveTeam(board.id, board.revision, teams::toJson(board),
+                                                 board.memberSessions());
+            };
+            auto board = readTeam();
+            auto duplicate = taskFromGroup(validation.deliverables.last(), "T-2", false);
+            duplicate.dependsOn = {"T-1"};
+            board.tasks.append(duplicate);
+            board.nextTask = 3;
+            QVERIFY(saveBoard(board));
+            fixture.restart();
+            const auto refused = owner(input);
+            QVERIFY(QTest::qWaitFor([&] { return !refused->isEmpty(); }, 12000));
+            QCOMPARE(refused->value("error_code"), QJsonValue("sdd_handoff_conflict"));
+            QVERIFY(refused->value("error_message").toString().contains("board"));
+            QVERIFY(refused->value("error_message").toString().contains("T-2"));
+            board = readTeam();
+            QCOMPARE(board.nextTask, 3);
+            QCOMPARE(board.tasks.size(), 2);
+            board.tasks.removeLast();
+            board.nextTask = 2;
+            QVERIFY(saveBoard(board));
+            fixture.restart();
             auto dispatched = owner(input);
             QVERIFY(QTest::qWaitFor([&] { return !dispatched->isEmpty(); }, 12000));
             QVERIFY2(dispatched->value("ok").toBool(), qPrintable(text(*dispatched)));
@@ -831,7 +866,9 @@ class TeamProtocolTest final : public QObject {
             QCOMPARE(result.tasks.size(), 2);
             QCOMPARE(result.task("T-1")->state, teams::state::done);
             QCOMPARE(result.task("T-2")->dependsOn, QStringList{"T-1"});
-            const auto convergence = result.planSdd.value("convergence").toObject();
+            QVERIFY(result.planSdd.isEmpty());
+            const auto savedRound = result.planSddHistory.first().toObject();
+            const auto convergence = savedRound.value("convergence").toObject();
             QCOMPARE(convergence.value("state"), QJsonValue("gaps"));
             const auto gaps = convergence.value("gaps").toArray();
             QCOMPARE(gaps.size(), 1);
@@ -843,7 +880,7 @@ class TeamProtocolTest final : public QObject {
             QVERIFY2(dispatched->value("ok").toBool(), qPrintable(text(*dispatched)));
             const auto replay = teams::teamFromJson(fixture.journal->teamDocuments().first());
             QCOMPARE(replay.nextTask, result.nextTask);
-            QCOMPARE(replay.planSdd.value("task_links"), result.planSdd.value("task_links"));
+            QCOMPARE(replay.planSddHistory.first()["task_links"], savedRound.value("task_links"));
             return;
         }
 #endif
@@ -1216,8 +1253,10 @@ class TeamProtocolTest final : public QObject {
         const auto recovered = teams::teamFromJson(after.first());
         QCOMPARE(recovered.tasks.size(), 1);
         QCOMPARE(recovered.task("T-1")->state, teams::state::done);
-        QCOMPARE(recovered.planSdd.value("recovered_from"), QJsonValue("ended_manually"));
-        QCOMPARE(recovered.planMergeCommit, merge);
+        QVERIFY(recovered.planSdd.isEmpty());
+        const auto savedRound = recovered.planSddHistory.first().toObject();
+        QCOMPARE(savedRound.value("recovered_from"), QJsonValue("ended_manually"));
+        QCOMPARE(savedRound.value("merge_commit"), QJsonValue(merge));
         fixture.restart();
         const auto replayed = ask("team.planning.sdd.recover", requestBody);
         QCOMPARE(*replayed, *accepted);

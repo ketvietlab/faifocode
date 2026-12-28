@@ -237,6 +237,10 @@ void TeamSddArtifactsTest::readsOnlyTheHostMergeAndApprovedHead() {
     ended.planSdd.insert("state", "ended_manually");
     auto recovered = fact;
     recovered.headBranch = "previous/planning-branch";
+    QCOMPARE(team_git::attachRecoveredSddMerge(ended, recovered), QString("missing_check"));
+    QVERIFY(recovered.sddMerge.isEmpty());
+    ended.planSdd.insert("manual_end_source",
+                         QJsonObject{{"integration_branch", team.integrationBranch}});
     QCOMPARE(team_git::attachRecoveredSddMerge(ended, recovered), QString{});
     QCOMPARE(recovered.sddMerge.value("branch"), QJsonValue(recovered.headBranch));
     auto rejected = recovered;

@@ -205,6 +205,15 @@ links. Where there is no existing task, choose **No existing task**. Resolve
 duplicate, unavailable or changed matches before retrying. Confirmation records
 the verified approval and task links together, preserving the manual-end history
 and the tasks' existing states. Neither preview nor confirmation creates tasks.
+Recovery requires the successful check saved when the round was manually
+ended. A declaration or a legacy end without this evidence requires a new check
+and approval.
+
+The local owner can explicitly hand off a recovered historical round by its
+number, revision and verified merge after active Planning ends. The original
+round retains the task links and convergence records. If a matching task
+appears after recovery confirmation, handoff reports its ID and deliverable
+before creating any work. Resolve the board conflict before retrying handoff.
 
 The local owner commands are `team.planning.sdd.recover.preview` with
 `team_id`, `round`, and `pull_request`, and `team.planning.sdd.recover` with

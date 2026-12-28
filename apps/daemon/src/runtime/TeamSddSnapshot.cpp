@@ -361,6 +361,8 @@ QString attachRecoveredSddMerge(const teams::Team& round, teams::PullRequestFact
     const auto& record = round.planSdd;
     if (record.value("state") != "ended_manually" || round.planning)
         return "round_not_recoverable";
+    if (record.value("manual_end_source").toObject().isEmpty())
+        return "missing_check";
     if (!fact.error.isEmpty() || fact.state != "merged" || fact.draft ||
         fact.url != round.planPullRequest || !oid(fact.mergeCommit) || fact.headBranch.isEmpty())
         return "unverified_pull_request";

@@ -228,7 +228,8 @@ QJsonObject view(const Team& team, qint64 round, const QJsonObject& record, bool
     const auto total = counts.value("total").toInt();
     const auto state = progress(record, format != 0, !pr.isEmpty(), total);
     result.insert("stage", state.stage);
-    if (format && record.value("state") == "ended_manually")
+    if (format && record.value("state") == "ended_manually" &&
+        !record.value("manual_end_source").toObject().isEmpty())
         result.insert("recovery_candidate", true);
     result.insert("next", QJsonObject{{"code", state.code}, {"who", state.who}});
     if (format || record.value("tracked").toBool() || record.value("open").toBool() || total ||

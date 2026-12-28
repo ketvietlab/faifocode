@@ -87,8 +87,8 @@ void SessionHost::recoverSddPlanning(const QJsonObject& payload, bool confirming
         team ? teams::TeamCoordinator::sddRecoveryRound(*team, number) : std::nullopt;
     if (!round)
         return done(failure("round_not_recoverable",
-                            "Choose a manually ended Spec-driven round with a known repository "
-                            "and integration branch, or check and approve a new round."));
+                            "Choose a manually ended Spec-driven round with a recorded successful "
+                            "check, or check and approve a new round."));
     if (teams::completion::repositoryId(url) != round->planSdd.value("repository_id").toString())
         return done(failure("wrong_repository", verificationMessage("wrong_repository")));
     if (planningOperations_.contains(teamId))

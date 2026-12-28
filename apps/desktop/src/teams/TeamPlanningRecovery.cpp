@@ -115,7 +115,13 @@ class Recovery final : public QObject {
         pending_ = false;
         if (!error.isEmpty() || reply.value("ok") != true) {
             url_->setReadOnly(false);
-            const auto message = reply.value("error_message").toString(error);
+            auto message = reply.value("error_message").toString(error);
+            QStringList deliverables;
+            for (const auto& value : reply.value("deliverables").toArray())
+                if (value.isString())
+                    deliverables.append(value.toString());
+            if (!deliverables.isEmpty())
+                message += Tr::tr("\nDeliverables to reconcile: %1").arg(deliverables.join(", "));
             status_->setText(message.isEmpty() ? Tr::tr("Recovery is unavailable.") : message);
             updateButtons();
             return;
@@ -176,6 +182,10 @@ class Recovery final : public QObject {
                 const auto task = candidate.value("task").toString();
                 if (candidate.value("available") == true)
                     select->addItem(task, task);
+                else
+                    results_->addWidget(
+                        new Text(Tr::tr("Task %1 is unavailable for linking.").arg(task),
+                                 results_->parentWidget()));
             }
             if (select->count() == 1)
                 results_->addWidget(new Text(Tr::tr("Resolve the existing task's source or scope, "

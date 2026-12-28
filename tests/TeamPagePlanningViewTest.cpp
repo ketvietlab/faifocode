@@ -464,7 +464,8 @@ class TeamPagePlanningViewTest final : public QObject {
         const QJsonObject group{
             {"deliverable", "checkout"},
             {"title", "Checkout"},
-            {"candidates", QJsonArray{QJsonObject{{"task", "T-2"}, {"available", true}}}}};
+            {"candidates", QJsonArray{QJsonObject{{"task", "T-2"}, {"available", true}},
+                                      QJsonObject{{"task", "T-3"}, {"available", false}}}}};
         const QJsonObject preview{
             {"preview_id", "fixture"},    {"pull_request", url},
             {"feature", "008-checkout"},  {"branch", "legacy/checkout"},
@@ -473,7 +474,11 @@ class TeamPagePlanningViewTest final : public QObject {
             {"groups", QJsonArray{group}}};
         daemon_.answers.insert("team.planning.sdd.recover.preview",
                                {{"ok", false}, {"error_message", "The checked head changed."}});
-        daemon_.answers.insert("team.planning.sdd.recover", {{"ok", true}});
+        daemon_.answers.insert(
+            "team.planning.sdd.recover",
+            {{"ok", false},
+             {"error_message", "Resolve the listed task mappings before recovery."},
+             {"deliverables", QJsonArray{"checkout"}}});
         QTRY_VERIFY(page->findChild<QAbstractButton*>("teamPlanningHistoryOpen"));
         page->findChild<QAbstractButton*>("teamPlanningHistoryOpen")->click();
         QTRY_COMPARE(daemon_.count("team.planning.round.get"), 1);
@@ -507,6 +512,11 @@ class TeamPagePlanningViewTest final : public QObject {
         QVERIFY(!confirm->isEnabled());
         auto* choice = dialog->findChild<faifo::Select*>();
         QVERIFY(choice);
+        QVERIFY(dialog->findChild<QLabel*>());
+        const auto labels = dialog->findChildren<QLabel*>();
+        QVERIFY(std::any_of(labels.cbegin(), labels.cend(), [](const QLabel* label) {
+            return label->text().contains("Task T-3 is unavailable");
+        }));
         grab([&]() -> QWidget* { return dialog; },
              QStringLiteral("recovery-%1").arg(QString::fromLatin1(QTest::currentDataTag())));
         choice->setCurrentIndex(1);
@@ -515,6 +525,9 @@ class TeamPagePlanningViewTest final : public QObject {
         const auto applied = daemon_.last("team.planning.sdd.recover");
         QCOMPARE(applied.value("preview_id"), QJsonValue("fixture"));
         QCOMPARE(applied.value("choices").toObject().value("checkout"), QJsonValue("T-2"));
+        QVERIFY(status->text().contains("Deliverables to reconcile: checkout"));
+        daemon_.answers.insert("team.planning.sdd.recover", {{"ok", true}});
+        confirm->click();
         QVERIFY(!confirm->isEnabled());
     }
 

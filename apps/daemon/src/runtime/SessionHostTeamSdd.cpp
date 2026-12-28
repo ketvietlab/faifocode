@@ -203,24 +203,25 @@ void SessionHost::sddPlanningTool(const QString& sessionId, qint64 generation,
 void SessionHost::sddHandoff(qint64 teamId, const QString& actor, qint64 generation,
                              const QJsonObject& payload, CommandCallback done) {
     const auto* team = teams_ ? teams_->team(teamId) : nullptr;
-    if (!team || team->planning || team->planSdd.value("state") != "approved" ||
-        team->planNumber != payload.value("number").toInteger(-1) ||
-        team->planSdd.value("revision").toInteger() !=
+    const auto number = payload.value("number").toInteger(-1);
+    const auto scope = team ? teams::TeamCoordinator::sddHandoffRound(*team, number) : std::nullopt;
+    if (!scope ||
+        scope->planSdd.value("revision").toInteger() !=
             payload.value("expected_revision").toInteger(-1) ||
-        team->planSdd.value("merge_commit") != payload.value("merge_commit"))
+        scope->planSdd.value("merge_commit") != payload.value("merge_commit"))
         return done(refused("stale_revision", "Use the exact approved Planning round."));
     const auto requestVersion = payload.value(planning::sddVersionKey);
-    const auto version = planning::sddVersion(team->planSdd);
+    const auto version = planning::sddVersion(scope->planSdd);
     if (version == 0 || (requestVersion.isUndefined() ? version != 1 : requestVersion != version))
         return done(refused("sdd_version_mismatch", "Use the approved round's format."));
-    if (actor != "user" && !team->leaderWritesRequirements)
+    if (actor != "user" && (!team->leaderWritesRequirements || number != team->planNumber))
         return done(refused("forbidden", "The owner must confirm the approved handoff."));
     if (updateHeld_)
         return done(heldForUpdateError());
     if (planningOperations_.contains(teamId))
         return done(refused("planning_conflict", "Wait for the pending Planning operation."));
     planningOperations_.insert(teamId);
-    const auto snapshot = *team;
+    const auto snapshot = *scope;
     const QPointer<SessionHost> guard(this);
     teamGit_.start([guard, snapshot, actor, generation, version, done] {
         const auto record = snapshot.planSdd;
@@ -329,9 +330,9 @@ void SessionHost::sddHandoff(qint64 teamId, const QString& actor, qint64 generat
                         return drift(result.error->code, result.error->message);
                     return done(refused(result.error->code, result.error->message));
                 }
-                done({{"ok", true},
-                      {"task_links",
-                       guard->teams_->team(snapshot.id)->planSdd.value("task_links")}});
+                const auto completed = teams::TeamCoordinator::sddHandoffRound(
+                    *guard->teams_->team(snapshot.id), snapshot.planNumber);
+                done({{"ok", true}, {"task_links", completed->planSdd.value("task_links")}});
             },
             Qt::QueuedConnection);
     });
