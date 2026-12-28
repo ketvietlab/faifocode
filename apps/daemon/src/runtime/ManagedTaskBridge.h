@@ -44,6 +44,10 @@ class ManagedTaskBridge final : public QObject {
     void endSetup(const QString& worktree, std::function<void()> then);
     bool permission(const QJsonValue& requestId, const QJsonObject& result);
     void hold(const BackgroundTaskOwner& owner, const QString& reason);
+    // Ends every job `owner` and its children run, and holds their wakes.
+    void cancelOwner(const BackgroundTaskOwner& owner, const QString& reason) {
+        runtime_->cancelOwner(owner, reason);
+    }
     void releaseStartReplies(const BackgroundTaskOwner& owner);
     void resume(const BackgroundTaskOwner& owner);
     QJsonObject prepareTurn(const BackgroundTaskOwner& owner);

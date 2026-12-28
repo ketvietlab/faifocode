@@ -474,6 +474,7 @@ SessionHost::SessionHost(LocalJournal* journal, CodexAdapter* adapter,
             qWarning("Unable to number conversation %s: %s", qUtf8Printable(session.stored.id),
                      qUtf8Printable(numberError));
     }
+    resumeTeamConversationDeletions();
     QTimer::singleShot(0, this, &SessionHost::recoverDecisionLaunches);
     QTimer::singleShot(0, agents_, &AgentBroker::resume);
 
@@ -1439,6 +1440,9 @@ QJsonObject SessionHost::startTurn(const QJsonObject& request, bool localClient,
     if (sessionId.isEmpty()) {
         sessionId = QUuid::createUuid().toString(QUuid::WithoutBraces);
     }
+    if (closingSessions_.contains(sessionId))
+        return error(QStringLiteral("session_deleting"),
+                     QStringLiteral("This conversation is being deleted with its team."));
 
     auto it = sessions_.find(sessionId);
     const bool desktopRetry = localClient && payload.value("desktop_retry").toBool();
@@ -2370,6 +2374,8 @@ void SessionHost::handleCommandDeferred(const QJsonObject& incoming, const QStri
     // ADR 0114 §10: the disk warning and a done worktree's removal answer once measured or
     // removed. Only for the local client: handleCommand refuses team.* from any other.
     if (localClient(clientId)) {
+        if (const auto closing = teamClosingRefusal(type, request.value("payload").toObject()))
+            return done(*closing);
         if (type == "team.planning.repository.preview") {
             const auto payload = request.value("payload").toObject();
             switchPlanningRepository(payload.value("team_id").toString().toLongLong(), "user",
@@ -2439,9 +2445,16 @@ void SessionHost::handleCommandDeferred(const QJsonObject& incoming, const QStri
                                                          .toObject()
                                                          .value(QStringLiteral("remove_worktrees"))
                                                          .toBool();
+        const bool withConversations =
+            type == QStringLiteral("team.delete") &&
+            request.value(QStringLiteral("payload"))
+                .toObject()
+                .value(QStringLiteral("delete_conversations"))
+                .toBool();
         if (type == QStringLiteral("team.storage.get") ||
             type == QStringLiteral("team.worktree.remove") ||
-            type == QStringLiteral("team.worktree.cleanup") || withWorktrees) {
+            type == QStringLiteral("team.worktree.cleanup") || withWorktrees ||
+            withConversations) {
             teamStorageCommand(request, std::move(done));
             return;
         }

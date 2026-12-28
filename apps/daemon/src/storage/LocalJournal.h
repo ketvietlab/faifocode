@@ -645,7 +645,13 @@ class LocalJournal final {
                             QString* error);
     [[nodiscard]] QString teamRoundNote(const QString& sessionId) const;
     void forgetTeamRoundNote(const QString& sessionId);
-    bool deleteTeam(qint64 teamId, QString* error = nullptr);
+    // `conversations`, the members' session ids and generations, are recorded in the same
+    // transaction as still to be deleted (T-69).
+    bool deleteTeam(qint64 teamId, QString* error = nullptr,
+                    const QList<QPair<QString, qint64>>& conversations = {});
+    // Conversations a deleted team's deletion has not removed yet.
+    [[nodiscard]] QList<QPair<QString, qint64>> pendingTeamConversationDeletions() const;
+    void forgetTeamConversationDeletion(const QString& sessionId);
     // T-36: the whole text of a task history entry cut in the team's document, by entry index.
     bool saveTeamHistoryText(qint64 teamId, const QString& taskId, qsizetype entry,
                              const QString& text, QString* error = nullptr);

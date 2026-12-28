@@ -292,6 +292,10 @@ void SessionHost::teamStorageCommand(const QJsonObject& request, CommandCallback
                 return;
             }
         }
+        if (payload.value(QStringLiteral("delete_conversations")).toBool()) {
+            deleteTeamWithConversations(request, std::move(done));
+            return;
+        }
         teams_->removeWithWorktrees(
             teamId, [teamId, done = std::move(done)](const std::optional<teams::TeamError>& error,
                                                      const QJsonObject& worktrees) {
