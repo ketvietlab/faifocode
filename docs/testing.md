@@ -348,6 +348,8 @@ gh run download <run id> --pattern 'walkthrough-evidence-*' --dir <empty folder>
 
 GitHub offers a manual workflow only once its file is on the default branch.
 Before that, run it from a temporary `ci/*` branch with a `push` trigger added.
+The jobs have passed that way; `gh workflow run` itself has not been tried. A run
+takes about 35 minutes, most of it the package build.
 
 It checks that the installed package carries no Claude, then: first launch,
 opening a folder, editing and saving, searching in the folder, a command in the

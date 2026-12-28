@@ -262,6 +262,9 @@ Before the upload:
    Get-FileHash build\release\FaifoCode-*-windows-x64.msix -Algorithm SHA256
    ```
 
+   CI builds the same targets with `cmake -S . -B build`; the preset form above has not been run
+   as written.
+
 3. Run the [walkthrough](testing.md#store-walkthrough) on the release commit. It builds a package
    of its own, so it checks the source, not the file you upload.
 4. Run the Windows App Certification Kit on the package. It installs it, so sign a copy with a
@@ -288,7 +291,11 @@ Before the upload:
    Remove-Item "$env:TEMP\msix-test.cer", "$env:TEMP\msix-test.msix"
    ```
 
-The kit reports an overall PASS for the 0.3.16 x64 package, with one optional item failing:
+   These commands ran on a hosted `windows-2025` runner for 0.3.53, with only the two paths
+   under `build\release` pointing at a downloaded package and its unpacked manifest. They have
+   not been run on a desktop computer.
+
+The kit reports an overall PASS for the 0.3.16 and 0.3.53 x64 packages, with one optional item failing:
 **Blocked executables**. Microsoft states that the optional Desktop Bridge tests are
 [informational and not used in Store onboarding](https://learn.microsoft.com/en-us/windows/uwp/debug-test-perf/windows-desktop-bridge-app-tests).
 The item looks for process-launch calls and for names such as `cmd`, `powershell`, `bash` and
