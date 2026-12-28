@@ -116,8 +116,9 @@ void TeamCoordinator::load() {
     teamBySession_.clear();
     // Teams whose version 1 acceptances were judged, with the revision they were read at.
     QHash<qint64, qint64> upgraded;
-    const auto fromDocument = [&upgraded](const QJsonObject& document) {
+    const auto fromDocument = [this, &upgraded](const QJsonObject& document) {
         Team team = teamFromJson(document);
+        loadArchivedDependencies(team);
         // Before anything else touches the team: they are judged against what was stored.
         if (completion::upgrade(team))
             upgraded.insert(team.id, team.revision);
@@ -315,6 +316,8 @@ QJsonObject TeamCoordinator::teamJson(const Team& team) const {
             projection.remove("convergence");
             projection.remove("convergence_manifest");
             projection.remove("handoff");
+            if (!projection.take("amendment").toObject().value("preview").toObject().isEmpty())
+                projection.insert("amendment_preview", true);
             if (const auto request = approvedSddHandoffRequest(team); !request.isEmpty()) {
                 projection.insert("handoff_request",
                                   QJsonObject{{"state", request.value("state")}});
@@ -584,10 +587,12 @@ std::optional<TeamError> TeamCoordinator::commit(Team& team, const Team& before,
         std::any_of(committedUpdates.cbegin(), committedUpdates.cend(), [](const Update& update) {
             return update.kind == QStringLiteral("assignment_ready");
         });
-    refreshAcceptances(team, committedUpdates);
     QSet<QString> archiving;
     for (const auto& task : newlyArchived)
-        archiving.insert(task.id);
+        if (task.state == state::done)
+            archiving.insert(task.id);
+    loadArchivedDependencies(team, archiving);
+    refreshAcceptances(team, committedUpdates);
     refreshSddConvergence(team, [&](const QString& task) {
         return archiving.contains(task) || archivedTaskState(team.id, task) == state::done;
     });

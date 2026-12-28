@@ -126,7 +126,8 @@ TeamResult TeamCoordinator::createTaskWithSddLink(const qint64 teamId, const Tas
         if (auto invalid = validText(criterion, QStringLiteral("A criterion"), 2000))
             return {.error = invalid};
     for (const QString& dependency : draft.dependsOn)
-        if (!team->task(dependency))
+        if (!team->task(dependency) &&
+            (deliverable.isEmpty() || archivedTaskState(teamId, dependency) != state::done))
             return {.error = taskNotFound(dependency)};
     Task task;
     if (const auto* plan = team->lastMergedPlan(); plan && !team->planningDocument) {
@@ -149,6 +150,10 @@ TeamResult TeamCoordinator::createTaskWithSddLink(const qint64 teamId, const Tas
         steps::append(task, {.title = step.title.trimmed(), .kind = step.kind}, criteria);
     }
     if (auto invalid = taskRepository(*team, draft, task)) {
+        --team->nextTask;
+        return {.error = invalid};
+    }
+    if (auto invalid = setSddFollowUp(*team, draft.sddFollowUp, task)) {
         --team->nextTask;
         return {.error = invalid};
     }

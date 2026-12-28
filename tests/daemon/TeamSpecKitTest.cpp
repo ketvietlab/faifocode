@@ -39,6 +39,7 @@ class TeamSpecKitTest : public QObject {
   private slots:
     void initTestCase();
     void readsPilot();
+    void comparesAmendmentWorkByStableIds();
     void pinsCheckedGitObjects();
     void reordersByDependenciesThenId();
     void advisesOnBottlenecksAndSharedLanes();
@@ -52,6 +53,39 @@ class TeamSpecKitTest : public QObject {
   private:
     QList<Entry> fixture_;
 };
+
+void TeamSpecKitTest::comparesAmendmentWorkByStableIds() {
+    const auto approved = kit::readFeature(fixture_, feature, lanes);
+    QVERIFY2(approved.valid(), qPrintable(issues(approved)));
+    auto revised = approved;
+    revised.groups[1].source.line += 10;
+    const auto moved = kit::describeAmendment(approved, revised, false);
+    for (const auto& group : moved.value("groups").toArray())
+        QCOMPARE(group.toObject().value("change"), QJsonValue("unchanged"));
+    auto removed = revised.groups.takeLast();
+    auto& changed = revised.groups.first();
+    changed.dependencies.append("amended-prerequisite");
+    const auto changedId = changed.id;
+    const auto dependentId = revised.groups.at(1).id;
+    QVERIFY(revised.groups.at(1).dependencies.contains(changedId));
+    const auto removedId = removed.id;
+    removed.id = "amended-prerequisite";
+    revised.groups.prepend(removed);
+
+    const auto delta = kit::describeAmendment(approved, revised, false);
+    QJsonObject changes;
+    for (const auto& value : delta.value("groups").toArray()) {
+        const auto row = value.toObject();
+        changes.insert(row.value("id").toString(), row);
+    }
+    QCOMPARE(changes.size(), approved.groups.size() + 1);
+    QCOMPARE(changes.value(changedId)["change"], QJsonValue("changed"));
+    QCOMPARE(changes.value(changedId)["after_dependencies"].toArray().last(),
+             QJsonValue("amended-prerequisite"));
+    QCOMPARE(changes.value(dependentId)["replacement_dependency"], QJsonValue(changedId));
+    QCOMPARE(changes.value(removedId)["change"], QJsonValue("removed"));
+    QCOMPARE(changes.value(removed.id)["change"], QJsonValue("added"));
+}
 
 void TeamSpecKitTest::advisesOnBottlenecksAndSharedLanes() {
     QList<kit::Group> groups{

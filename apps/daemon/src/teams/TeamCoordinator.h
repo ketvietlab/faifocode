@@ -532,6 +532,7 @@ struct TaskDraft final {
     // task's branch `<type>/<slug>-t<n>`; derived from the title when empty.
     QString branchType;
     QString branchSlug;
+    QJsonValue sddFollowUp{QJsonValue::Undefined};
 };
 
 struct TeamResult final {
@@ -662,7 +663,12 @@ class TeamCoordinator : public QObject {
     TeamResult recordSddCheck(const Team& snapshot, const QString& actor, const QString& change,
                               const QString& repositoryId, const QString& head, bool checked,
                               bool valid, const QJsonObject& validation = {},
-                              const QJsonObject& artifacts = {}, const QJsonObject& baselines = {});
+                              const QJsonObject& artifacts = {}, const QJsonObject& baselines = {},
+                              const QJsonObject& amendment = {});
+    [[nodiscard]] static bool validSddAmendmentBindings(const Team& team,
+                                                        const QJsonObject& amendment);
+    [[nodiscard]] static QJsonObject sddApprovedRound(const Team& team, qint64 number,
+                                                      qint64 revision);
     TeamResult startPlanning(qint64 teamId, const QJsonObject& input, const QString& actor);
     // What the leader is told while planning by pull request is open.
     [[nodiscard]] static QString planningInstructions(const Team& team);
@@ -1025,6 +1031,7 @@ class TeamCoordinator : public QObject {
     // An archived task and its round.
     [[nodiscard]] std::optional<std::pair<Task, qint64>> archivedTask(qint64 teamId,
                                                                       const QString& taskId) const;
+    void loadArchivedDependencies(Team& team, const QSet<QString>& archiving = {}) const;
     [[nodiscard]] QString archivedTaskState(qint64 teamId, const QString& taskId) const;
     // task_archived when one of the ids is off the board because a refresh moved it.
     [[nodiscard]] std::optional<TeamError> archivedRefusal(qint64 teamId,
@@ -1134,6 +1141,7 @@ class TeamCoordinator : public QObject {
                                               const QString& actor, QList<Update>& updates,
                                               const PlanningRepositoryCheckout* prepared);
     // The repository a new task names, checked; empty values for the team's own.
+    [[nodiscard]] bool completedSddHandoff(const Team& team, const QJsonObject& record) const;
     TeamResult createTaskWithSddLink(qint64 teamId, const TaskDraft& draft, const QString& actor,
                                      QString* taskId, const QString& deliverable, QJsonObject link,
                                      std::optional<qsizetype> archiveRound = std::nullopt,
@@ -1145,6 +1153,8 @@ class TeamCoordinator : public QObject {
     [[nodiscard]] static bool sddArchiveFactMatches(const Team& team, const Task& task,
                                                     const PullRequestFact& fact);
     std::optional<TeamError> taskRepository(const Team& team, const TaskDraft& draft,
+                                            Task& task) const;
+    std::optional<TeamError> setSddFollowUp(const Team& team, const QJsonValue& source,
                                             Task& task) const;
     // T-93 (ADR 0123 §9), in TeamCoordinatorBranchNames.cpp: names the branch of a task not
     // started yet, `type`/`slug` or the title's when empty, refused when another branch or a

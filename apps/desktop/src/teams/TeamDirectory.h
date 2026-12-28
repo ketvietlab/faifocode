@@ -68,6 +68,8 @@ class TeamDirectory final : public QObject {
     void setPlanPullRequestSupported(bool supported);
     void setPlanningSddSupported(bool supported);
     void setPlanningSddV2Supported(bool supported);
+    void setSddFollowUpSupported(bool supported) noexcept { sddFollowUpSupported_ = supported; }
+    [[nodiscard]] bool sddFollowUpSupported() const noexcept { return sddFollowUpSupported_; }
     // The engine computes the planning view (teams.planning_view/1).
     void setPlanningViewSupported(bool supported);
     [[nodiscard]] bool planningViewSupported() const noexcept {
@@ -195,6 +197,7 @@ class TeamDirectory final : public QObject {
     bool planningSddSupported_{false};
     bool planningViewSupported_{false};
     bool planningSddV2Supported_{false};
+    bool sddFollowUpSupported_{false};
     bool contextLimitsSupported_{false};
     bool reviewUnlimitedSupported_{false};
     QHash<QString, qint64> dismissedCleanups_;

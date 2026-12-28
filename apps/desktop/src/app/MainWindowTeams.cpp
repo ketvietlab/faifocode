@@ -73,6 +73,7 @@ void MainWindow::setupTeams() {
             teams_->setPlanDocumentSupported(daemon->hasFeature("teams.plan_document/1"));
             teams_->setPlanPullRequestSupported(daemon->hasFeature("teams.planning_pr/1"));
             teams_->setPlanningSddSupported(daemon->hasFeature("teams.planning_sdd/1"));
+            teams_->setSddFollowUpSupported(daemon->hasFeature("teams.sdd_follow_up/1"));
             teams_->setPlanningSddV2Supported(daemon->hasFeature("teams.planning_sdd/2"));
             teams_->setPlanningViewSupported(daemon->hasFeature("teams.planning_view/1"));
             teams_->setRefreshSupported(daemon->hasFeature(QStringLiteral("teams.refresh/1")));

@@ -51,6 +51,11 @@ class FakeHost final : public TeamHostPort {
     bool worktreeExists(const QString& worktree) const override {
         return !missingWorktrees.contains(worktree);
     }
+    RepositoryCheck checkRepository(const QString& path, const QString& branch) const override {
+        if (path == followUpRepository && !path.isEmpty() && branch == "integration")
+            return {.repository = path};
+        return TeamHostPort::checkRepository(path, branch);
+    }
     std::optional<bool> hasUncommittedWork(const QString& worktree) const override {
         return dirty.contains(worktree);
     }
@@ -80,6 +85,7 @@ class FakeHost final : public TeamHostPort {
     }
 
     QHash<QString, TeamConversation> conversations;
+    QString followUpRepository;
     QHash<QString, QString> pointed;
     QString pointError;
     bool pretendPointSuccess{false};
@@ -166,6 +172,53 @@ class TeamTaskTest final : public QObject {
         QVERIFY2(team_ > 0, created.error
                                 ? qPrintable(created.error->code + ": " + created.error->message)
                                 : "");
+    }
+
+    void specKitFollowUpsKeepExplicitProvenanceAcrossRestart() {
+        Team stored = *teams_->team(team_);
+        stored.planSddHistory.append(
+            QJsonObject{{"number", 1},
+                        {"revision", 2},
+                        {"planning_sdd_version", 2},
+                        {"state", "approved"},
+                        {"repository", stored.repository},
+                        {"feature_id", "001-pilot"},
+                        {"merge_commit", QString(40, 'a')},
+                        {"task_links", QJsonObject{{"GROUP-1", QJsonObject{}}}}});
+        QVERIFY(
+            journal_->saveTeam(team_, stored.revision, toJson(stored), stored.memberSessions()));
+        reopen();
+        QJsonObject source{{"id", "after-rollout"}, {"reason", "Update the deployment guide"},
+                           {"kind", "independent"}, {"round", 1},
+                           {"revision", 2},         {"deliverable", "GROUP-1"}};
+        const auto create = [&](const QJsonObject& origin, const QString& repository = {}) {
+            return teams_->createTask(
+                team_, {.title = "Follow-up", .repository = repository, .sddFollowUp = origin},
+                "lead");
+        };
+        QVERIFY(create(source).ok());
+        reopen();
+        QCOMPARE(get("T-1").sddFollowUp.value("merge_commit").toString(), QString(40, 'a'));
+        QCOMPARE(get("T-1").sddFollowUp.value("deliverable").toString(), QString("GROUP-1"));
+        QCOMPARE(create(source).error.value_or(TeamError{}).code, QString("duplicate_follow_up"));
+        source.insert("id", "update-build");
+        source.insert("kind", "scope_change");
+        QCOMPARE(create(source).error.value_or(TeamError{}).code, QString("planning_required"));
+        source.insert("kind", "cross_repository");
+        QCOMPARE(create(source).error.value_or(TeamError{}).code,
+                 QString("wrong_follow_up_repository"));
+        host_.followUpRepository = absoluteTestPath("other-repo");
+        source.insert("revision", 1);
+        QCOMPARE(create(source, host_.followUpRepository).error.value_or(TeamError{}).code,
+                 QString("stale_follow_up_source"));
+        source.insert("revision", 2);
+        QVERIFY(create(source, host_.followUpRepository).ok());
+        QCOMPARE(get("T-2").repository, host_.followUpRepository);
+        QCOMPARE(teams_->team(team_)->planSddHistory.size(), 1);
+        const auto after = teams_->team(team_)->planSddHistory.first().toObject();
+        const auto approval = stored.planSddHistory.first().toObject();
+        for (auto it = approval.constBegin(); it != approval.constEnd(); ++it)
+            QCOMPARE(after.value(it.key()), it.value());
     }
 
     void idsAreNeverReusedAndOnlyTheLeaderOrTheUserCreates() {

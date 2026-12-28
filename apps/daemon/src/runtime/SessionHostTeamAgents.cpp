@@ -380,7 +380,8 @@ QJsonObject SessionHost::teamOperation(const QString& sessionId, const QString& 
              .repository = payload.value(QStringLiteral("repository")).toString(),
              .integrationBranch = payload.value(QStringLiteral("integration_branch")).toString(),
              .branchType = payload.value(QStringLiteral("branch_type")).toString(),
-             .branchSlug = payload.value(QStringLiteral("branch_slug")).toString()},
+             .branchSlug = payload.value(QStringLiteral("branch_slug")).toString(),
+             .sddFollowUp = payload.value("sdd_follow_up")},
             sessionId, &created);
         return answer(result, created);
     }

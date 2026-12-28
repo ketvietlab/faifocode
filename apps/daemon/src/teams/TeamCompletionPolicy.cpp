@@ -34,12 +34,6 @@ bool criteriaMet(const Task& task) {
     return std::all_of(task.criteria.cbegin(), task.criteria.cend(),
                        [](const Criterion& criterion) { return criterion.met; });
 }
-bool dependenciesDone(const Team& team, const Task& task) {
-    return std::all_of(task.dependsOn.cbegin(), task.dependsOn.cend(), [&](const QString& id) {
-        const Task* dependency = team.task(id);
-        return dependency && dependency->state == state::done;
-    });
-}
 // A reviewer's findings were all p2/nit, and the task's developer fixed them on a later commit
 // while the team allows it (developer_fixes_minor). Nobody else checked the fix, so this one is
 // also withdrawn when the user turns the setting off (ADR 0114).
@@ -66,6 +60,14 @@ QJsonArray criteriaJson(const Task& task) {
     return result;
 }
 } // namespace
+
+bool dependenciesDone(const Team& team, const Task& task) {
+    return std::all_of(task.dependsOn.cbegin(), task.dependsOn.cend(), [&](const QString& id) {
+        if (const auto* dependency = team.task(id))
+            return dependency->state == state::done;
+        return team.archivedDoneDependencies.contains(id);
+    });
+}
 
 std::optional<TaskAcceptance> fromJson(const QJsonValue& value) {
     const auto object = value.toObject();

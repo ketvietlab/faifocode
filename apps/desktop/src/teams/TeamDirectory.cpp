@@ -196,6 +196,7 @@ void TeamDirectory::setAvailable(const bool available) {
 
 void TeamDirectory::setDisconnected() {
     unsupported_ = false;
+    sddFollowUpSupported_ = false;
     if (!available_)
         return;
     available_ = false;

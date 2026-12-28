@@ -704,6 +704,57 @@ class TeamPagePlanningViewTest final : public QObject {
         QVERIFY(!page->findChild<QAbstractButton*>("teamSddHandoffAction"));
     }
 
+    void amendmentPreviewShowsPriorTasksAndDependencyChanges() {
+        const auto view = viewOf("owner-turn");
+        auto team = teamFor(view);
+        const QJsonObject record{
+            {"planning_sdd_version", 2},
+            {"revision", 3},
+            {"number", view.value("round")},
+            {"state", "checked"},
+            {"head", QString(40, u'a')},
+            {"amendment",
+             QJsonObject{
+                 {"round", 1},
+                 {"revision", 2},
+                 {"preview",
+                  QJsonObject{
+                      {"requirements",
+                       QJsonArray{QJsonObject{{"id", "FR-001"}, {"change", "changed"}}}},
+                      {"groups",
+                       QJsonArray{QJsonObject{{"id", "Search"},
+                                              {"change", "changed"},
+                                              {"previous_task", "T-2"},
+                                              {"adopt_task", "T-42"},
+                                              {"before_dependencies", QJsonArray{"Data"}},
+                                              {"after_dependencies", QJsonArray{"Index"}}},
+                                  QJsonObject{{"id", "Legacy"}, {"change", "removed"}}}}}}}}};
+        auto projection = record;
+        projection.remove("amendment");
+        projection.insert("amendment_preview", true);
+        team.insert("plan_sdd", projection);
+        team.insert("plan_pull_request", QJsonObject{{"number", view.value("round")}});
+        auto page = show(team, answerOf("owner-turn"), true, {{"ok", true}, {"sdd", record}});
+        const auto find = [&] { return page->findChild<QWidget*>("teamSddProgress"); };
+        QTRY_VERIFY(find());
+        QTRY_VERIFY(said(find()).contains("Amends approved round 1, revision 2"));
+        const auto text = said(find());
+        QVERIFY(text.contains("Changed FR-001"));
+        QVERIFY(text.contains("Previous task T-2"));
+        QVERIFY(text.contains("Link existing task T-42"));
+        QVERIFY(text.contains("Dependencies: Data → Index"));
+        QVERIFY(text.contains("Removed Legacy"));
+        for (const auto& [width, zoom] : {std::pair{420, 1.0}, std::pair{1024, 1.25}}) {
+            faifo::Appearance::instance().setZoom(zoom);
+            page->resize(width, 1100);
+            settle();
+            QTRY_VERIFY(find());
+            QVERIFY(find()->width() <= width);
+            grab(find, zoom > 1 ? "amendment-preview-zoom-125" : "amendment-preview-narrow");
+        }
+        faifo::Appearance::instance().setZoom(1.0);
+    }
+
     void dependencyAdviceUsesTheCheckedRevisionAndFitsAtZoom() {
         const auto answer = answerOf("owner-turn");
         const auto view = viewOf("owner-turn");

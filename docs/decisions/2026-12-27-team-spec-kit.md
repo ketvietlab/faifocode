@@ -41,6 +41,22 @@ confirmation. Existing journal entries acquire no new authorization on load.
 The assignment outbox checks prerequisites and lane availability before
 switching worktrees and again before releasing a developer turn.
 
+Amendments require a completed base handoff so every unchanged group already
+has a task to inherit. The owner can retry an earlier approved V2 handoff using
+the original approval identity. Binding group eligibility and one-task-per-group
+assignment are checked before approval. Follow-up provenance belongs to its
+creation repository and moves with the task if it is folded.
+
+A later Spec Kit round can explicitly amend an approved round in the same
+repository and integration branch. It declares a new feature ID and pins the
+predecessor's approved revision and merge. Review compares the complete
+proposed scope to that immutable snapshot. The handoff links unchanged groups
+to their original task IDs, creates fresh work for replacements, and excludes
+removed groups from the new convergence scope. Existing approval records and
+task acceptance retain their original source. Unchanged groups can cite
+that evidence through an explicit inherited link. Owner-approved mappings
+can adopt an unused board task after verifying its exact task shape.
+
 ## Consequences and alternatives
 
 A parallel OpenSpec tree would duplicate authority and require reconciliation.

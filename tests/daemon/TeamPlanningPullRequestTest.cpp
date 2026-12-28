@@ -9,6 +9,7 @@
 #include "teams/TeamContextReset.h"
 #include "teams/TeamPlanning.h"
 #include "teams/TeamPlanningView.h"
+#include "teams/TeamSddConvergence.h"
 #include "teams/sdd/Artifacts.h"
 
 #include <QJsonObject>
@@ -798,6 +799,315 @@ class TeamPlanningPullRequestTest final : public QObject {
         QCoreApplication::processEvents();
         for (const auto& message : host_.messages)
             QVERIFY(message.toSession != "lead");
+    }
+
+    void amendmentHandoffReusesTasksAndOnlyDispatchesTheDelta() {
+        const auto identity = completion::repositoryId(planUrl);
+        const auto makeGroup = [](QString id, QString lane, QString criterion) {
+            return sdd::DeliverableDescription{
+                .id = id,
+                .title = "Work " + id,
+                .lane = lane,
+                .steps = {{{id + "-item"}, "Implement", {criterion}, false, {id + "-item"}}}};
+        };
+        const auto validationFor = [](const QList<sdd::DeliverableDescription>& groups) {
+            sdd::Validation model;
+            model.deliverables = groups;
+            for (const auto& group : groups)
+                model.artifacts.checklist.append(
+                    {.id = group.id,
+                     .items = {{.id = group.id + "-item", .covers = {"FR-001/AS-001"}}}});
+            return model;
+        };
+        const auto approved = [&](const QString& feature, const QString& merge) {
+            return QJsonObject{{"state", "approved"},       {"planning_sdd_version", 2},
+                               {"feature_id", feature},     {"revision", 2},
+                               {"merge_commit", merge},     {"repository", team().repository},
+                               {"repository_id", identity}, {"integration_branch", "integration"}};
+        };
+        const auto replaceJournal = [&](const Team& stored) {
+            const auto saved =
+                journal_->saveTeam(team_, stored.revision, toJson(stored), stored.memberSessions());
+            if (saved) {
+                teams_.reset();
+                open();
+            }
+            return saved;
+        };
+        QList<sdd::DeliverableDescription> original{
+            makeGroup("keep", "Web", "Keep original work."),
+            makeGroup("replace", "Api", "Meet old requirement."),
+            makeGroup("removed", "Api", "Old scope.")};
+        for (int index = 4; index <= 21; ++index)
+            original.append(
+                makeGroup(QStringLiteral("group-%1").arg(index), "Web", "Retain scope."));
+        const auto base = validationFor(original);
+        Team stored = team();
+        stored.planning = false;
+        stored.planNumber = 1;
+        stored.planMergeCommit = mergeCommit;
+        stored.planSdd = approved("001-base", mergeCommit);
+        QVERIFY(replaceJournal(stored));
+        QVERIFY(teams_->handoffSdd(team(), "user", base, mergeCommit).ok());
+        const auto before = team().planSdd.value("task_links").toObject();
+        const auto kept = before.value("keep")["task"].toString();
+        const auto replaced = before.value("replace")["task"].toString();
+        const auto retired = before.value("removed")["task"].toString();
+        QVERIFY(teams_->moveTask(team_, kept, state::inProgress, "dev1").ok());
+        const auto priorCriteria = sddTaskShape(*team().task(replaced));
+        const auto assignmentCount = updates("task_assigned");
+
+        auto added = makeGroup("added", "Api", "Implement new scope.");
+        added.dependencies = {"keep", "group-4"};
+        const auto adopted = makeGroup("adopted", "Api", "Supply follow-up evidence.");
+        QString adoption;
+        QStringList outside;
+        for (int index = 1; index <= 21; ++index) {
+            const bool crossRepository = index <= 7;
+            const QJsonObject source{{"id", QStringLiteral("follow-up-%1").arg(index)},
+                                     {"reason", "Observed after initial approval."},
+                                     {"kind", crossRepository ? "cross_repository" : "independent"},
+                                     {"round", 1},
+                                     {"revision", 2},
+                                     {"deliverable", "keep"}};
+            const bool willAdopt = index == 8;
+            const QString repository =
+                crossRepository ? absoluteTestPath(QStringLiteral("external-%1").arg(index))
+                                : QString{};
+            TaskDraft draft{.title = willAdopt ? adopted.title : source.value("id").toString(),
+                            .lane = "Api",
+                            .repository = repository,
+                            .sddFollowUp = source};
+            if (willAdopt)
+                draft.steps = {{"Implement", step_kind::plain, {"Supply follow-up evidence."}}};
+            QString id;
+            QVERIFY(teams_->createTask(team_, draft, "user", &id).ok());
+            if (willAdopt)
+                adoption = id;
+            if (crossRepository) {
+                outside.append(id);
+                QCOMPARE(team().task(id)->repository, repository);
+            }
+            QCOMPARE(teams_->createTask(team_, draft, "user").error.value_or(TeamError{}).code,
+                     QString("duplicate_follow_up"));
+        }
+        QCOMPARE(team().tasks.size(), 42);
+        auto candidate = original;
+        candidate[1] = makeGroup("replace", "Api", "Meet new requirement.");
+        candidate.removeAt(2);
+        candidate.append(added);
+        candidate.append(adopted);
+        const auto proposed = validationFor(candidate);
+        QJsonArray preview;
+        for (const auto& group : original) {
+            preview.append(QJsonObject{{"id", group.id},
+                                       {"change", group.id == "removed"   ? "removed"
+                                                  : group.id == "replace" ? "changed"
+                                                                          : "unchanged"},
+                                       {"previous_task", before.value(group.id)["task"]}});
+        }
+        preview.append(QJsonObject{{"id", "added"}, {"change", "added"}});
+        preview.append(QJsonObject{{"id", "adopted"}, {"change", "added"}});
+        stored = team();
+        const auto finished = before.value("group-4")["task"].toString();
+        auto archived = *stored.task(finished);
+        archived.state = state::done; // A legacy Done without a sealed merge receipt.
+        QString archiveError;
+        QVERIFY2(journal_->writeTeamRound({.teamId = team_,
+                                           .round = 1,
+                                           .startedAt = "2026-12-01T00:00:00Z",
+                                           .closedAt = "2026-12-02T00:00:00Z",
+                                           .actor = "user",
+                                           .tasks = 1},
+                                          {{.teamId = team_,
+                                            .round = 1,
+                                            .kind = "task",
+                                            .number = finished.mid(2).toInt(),
+                                            .itemId = finished,
+                                            .document = toJson(archived)}},
+                                          &archiveError),
+                 qPrintable(archiveError));
+        stored.tasks.removeIf([&](const Task& task) { return task.id == finished; });
+        auto historical = stored.planSdd;
+        historical.insert("number", 1);
+        stored.planSddHistory.append(historical);
+        stored.planNumber = 2;
+        stored.planPullRequest = planUrl;
+        stored.planMergeCommit.clear();
+        stored.leaderWritesRequirements = false;
+        stored.planSdd = approved("002-amendment", planHead);
+        stored.planSdd.insert("amendment",
+                              QJsonObject{{"round", 1},
+                                          {"revision", 2},
+                                          {"merge_commit", mergeCommit},
+                                          {"bindings", QJsonObject{{"adopted", adoption}}},
+                                          {"preview", QJsonObject{{"groups", preview}}}});
+        const QString checkedHead(40, 'b');
+        const QJsonObject artifacts{{"specs/002-amendment/spec.md", checkedHead}};
+        const QJsonObject baselines{{"AGENTS.md", QJsonValue::Null}};
+        stored.planSdd.insert("head", checkedHead);
+        stored.planSdd.remove("merge_commit");
+        stored.planSdd.insert("checked_artifacts", artifacts);
+        stored.planSdd.insert("checked_baselines", baselines);
+        stored.planSdd.insert("state", "checked");
+        stored.planning = true;
+        QVERIFY(replaceJournal(stored));
+        QVERIFY(!teams_->handoffSdd(team(), "user", proposed, planHead).ok());
+        QCOMPARE(team().tasks.size(), 41);
+        host_.movedOrigin = identity;
+        answerPlan("open", checkedHead);
+        auto& fact = host_.pullRequests[planUrl];
+        fact.sddRound = 2;
+        fact.sddRevision = 2;
+        teams_->checkPullRequests(team_);
+        QVERIFY(team().planning);
+        fact.state = "merged";
+        fact.mergeCommit = planHead;
+        fact.headCommit = mergeCommit;
+        teams_->checkPullRequests(team_);
+        QCOMPARE(team().planSdd.value("merge_problem"), QJsonValue("wrong_head"));
+        fact.headCommit = checkedHead;
+        fact.sddMerge = {{"repository_id", identity},
+                         {"feature_id", "002-amendment"},
+                         {"pull_request", planUrl},
+                         {"head", checkedHead},
+                         {"merge_commit", planHead},
+                         {"branch", team().planBranch()},
+                         {"integration_branch", "integration"},
+                         {"artifacts", artifacts},
+                         {"baselines", baselines},
+                         {"planning_sdd_version", 2}};
+        teams_->checkPullRequests(team_);
+        QVERIFY(!team().planning);
+        QCOMPARE(TeamCoordinator::approvedSddHandoffRequest(team()).value("state"),
+                 QJsonValue("owner_required"));
+        const Team approvedCandidate = team();
+        stored = approvedCandidate;
+        stored.revision = team().revision;
+        stored.tasks = team().tasks;
+        stored.task(adoption)->repository = absoluteTestPath("wrong-adoption-repo");
+        QVERIFY(replaceJournal(stored));
+        QVERIFY(!teams_->handoffSdd(team(), "user", proposed, planHead).ok());
+        QCOMPARE(team().tasks.size(), 41);
+        stored = approvedCandidate;
+        stored.revision = team().revision;
+        QVERIFY(replaceJournal(stored));
+        QVERIFY(!teams_->handoffSdd(team(), "lead", proposed, planHead).ok());
+        QCOMPARE(team().tasks.size(), 41);
+        const auto connection = QStringLiteral("amendment-partial-handoff");
+        {
+            auto db = QSqlDatabase::addDatabase("QSQLITE", connection);
+            db.setDatabaseName(directory_.filePath("journal.sqlite3"));
+            QVERIFY(db.open());
+            QSqlQuery sql(db);
+            QVERIFY(sql.exec("CREATE TRIGGER reject_amendment_task BEFORE INSERT ON team_updates "
+                             "WHEN NEW.kind = 'task_created' AND NEW.task_id = 'T-44' "
+                             "BEGIN SELECT RAISE(ABORT, 'retry'); END"));
+            QVERIFY(!teams_->handoffSdd(team(), "user", proposed, planHead).ok());
+            QCOMPARE(team().tasks.size(), 42);
+            QVERIFY(sql.exec("DROP TRIGGER reject_amendment_task"));
+        }
+        QSqlDatabase::removeDatabase(connection);
+        teams_.reset();
+        open();
+        const auto result = teams_->handoffSdd(team(), "user", proposed, planHead);
+        QVERIFY2(result.ok(), qPrintable(result.error.value_or(TeamError{}).message));
+        QCOMPARE(team().tasks.size(), 43);
+        const auto links = team().planSdd.value("task_links").toObject();
+        QCOMPARE(links.value("keep")["task"].toString(), kept);
+        QCOMPARE(links.value("replace")["replaces_task"].toString(), replaced);
+        QCOMPARE(links.value("removed"), QJsonValue(QJsonValue::Undefined));
+        QVERIFY(team().task(retired));
+        QCOMPARE(links.value("adopted")["task"].toString(), adoption);
+        QCOMPARE(links.value("group-4")["task"].toString(), finished);
+        for (const auto& id : outside)
+            QVERIFY(team().task(id)->owner.isEmpty());
+        QVERIFY(team().planSdd.value("convergence")["evidence"].toArray().isEmpty());
+        QCOMPARE(team().task(links.value("added")["task"].toString())->dependsOn,
+                 (QStringList{kept, finished}));
+        QCOMPARE(sddTaskShape(*team().task(replaced)), priorCriteria);
+        QCOMPARE(team().task(kept)->state, state::inProgress);
+        QCOMPARE(TeamCoordinator::sddTaskRevision(team(), *team().task(kept)), mergeCommit);
+        QCOMPARE(team().planSddHistory.first().toObject().value("task_links"), QJsonValue(before));
+        QCOMPARE(updates("task_assigned"), assignmentCount + 3);
+        teams_.reset();
+        open();
+        QVERIFY(teams_->handoffSdd(team(), "user", proposed, planHead).ok());
+        QCOMPARE(team().tasks.size(), 43);
+        QCOMPARE(updates("task_assigned"), assignmentCount + 3);
+
+        // The inherited archived task still counts at exact-head acceptance and merge.
+        const auto addedId = links.value("added")["task"].toString();
+        const QString delivery = "https://example.invalid/team/shop/pull/59";
+        stored = team();
+        stored.task(kept)->state = state::done;
+        auto* ready = stored.task(addedId);
+        ready->state = state::ready;
+        ready->headCommit = host_.taskCommit(stored, *ready);
+        ready->pullRequest = delivery;
+        for (auto& criterion : ready->criteria)
+            criterion.met = true;
+        QVERIFY(completion::seal(stored, *ready, "owner_acceptance", "user", identity));
+        auto unknownDependency = stored;
+        unknownDependency.archivedDoneDependencies.clear();
+        QVERIFY(!completion::canFinish(unknownDependency, *unknownDependency.task(addedId)));
+        QVERIFY(completion::canFinish(stored, *ready));
+        host_.pullRequests.insert(delivery, host_.openPullRequest(stored, *ready));
+        QVERIFY(replaceJournal(stored));
+        QVERIFY(completion::canFinish(team(), *team().task(addedId)));
+        auto& deliveryFact = host_.pullRequests[delivery];
+        deliveryFact.state = "merged";
+        deliveryFact.mergeCommit = QString(40, u'c');
+        teams_->checkPullRequests(team_);
+        QCOMPARE(team().task(addedId)->state, state::done);
+        const auto proof = team().planSdd.value("convergence")["evidence"].toArray();
+        QVERIFY(std::any_of(proof.cbegin(), proof.cend(), [&](const QJsonValue& item) {
+            return item["task_id"] == addedId && item["merge_commit"] == deliveryFact.mergeCommit;
+        }));
+
+        const QString oldRepository = team().repository;
+        const TaskDraft sourceDraft{.title = "Keep traceability",
+                                    .sddFollowUp = QJsonObject{{"id", "fold-source"},
+                                                               {"reason", "Found after approval"},
+                                                               {"kind", "independent"},
+                                                               {"round", 1},
+                                                               {"revision", 2}}};
+        QString sourceId;
+        QString targetId;
+        QVERIFY(teams_->createTask(team_, sourceDraft, "user", &sourceId).ok());
+        QVERIFY(teams_->createTask(team_, {.title = "Collect notes"}, "user", &targetId).ok());
+        QVERIFY(team().task(sourceId)->branch.isEmpty());
+        QCOMPARE(team().task(sourceId)->repository, oldRepository);
+        QVERIFY(teams_->foldTask(team_, sourceId, targetId, "user").ok());
+        teams_.reset();
+        open();
+        const auto folded = team().task(targetId)->foldedSddFollowUps;
+        QCOMPARE(folded.size(), 1);
+        QCOMPARE(folded.first()["id"], QJsonValue("fold-source"));
+        QCOMPARE(folded.first()["folded_task"], QJsonValue(sourceId));
+        QCOMPARE(teams_->createTask(team_, sourceDraft, "user").error.value_or(TeamError{}).code,
+                 QString("duplicate_follow_up"));
+
+        auto pending = sourceDraft;
+        auto provenance = pending.sddFollowUp.toObject();
+        provenance.insert("id", "after-switch");
+        pending.sddFollowUp = provenance;
+        QVERIFY(teams_->createTask(team_, pending, "user", &sourceId).ok());
+        const auto historicalScope = TeamCoordinator::sddHandoffRound(team(), 1);
+        QVERIFY(historicalScope);
+        QVERIFY(teams_->update(team_, {{"repository", absoluteTestPath("new-team-repo")}}, "user")
+                    .ok());
+        const auto beforeRetry = toJson(team());
+        QVERIFY(!TeamCoordinator::sddHandoffRound(team(), 1));
+        QCOMPARE(teams_->handoffSdd(*historicalScope, "user", base, mergeCommit)
+                     .error.value_or(TeamError{})
+                     .code,
+                 QString("sdd_handoff_conflict"));
+        QCOMPARE(toJson(team()), beforeRetry);
+        QCOMPARE(taskScope(team(), *team().task(sourceId)).repository, oldRepository);
+        QCOMPARE(taskScope(team(), *team().task(targetId)).repository, oldRepository);
+        QCOMPARE(teams_->createTask(team_, pending, "user").error.value_or(TeamError{}).code,
+                 QString("wrong_follow_up_repository"));
     }
 
     void manualRecoveryKeepsTheEndAndDoesNotCreateTasks() {

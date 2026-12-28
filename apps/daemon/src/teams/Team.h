@@ -313,6 +313,8 @@ struct Task final {
     QString planningRound;
     qint64 planningRevision{0};
     QString planningRelease;
+    QJsonObject sddFollowUp;
+    QJsonArray foldedSddFollowUps;
     [[nodiscard]] bool hasStarted() const {
         return beganWork || state == state::inProgress || state == state::inReview ||
                state == state::ready ||
@@ -567,6 +569,8 @@ struct Team final {
         return !planningDocument && merged && !task.hasStarted() &&
                task.planningRelease != merged->id;
     }
+    // Hydrated by the coordinator from immutable Done tasks in the round journal.
+    QSet<QString> archivedDoneDependencies;
     [[nodiscard]] bool dependenciesDone(const Task& task) const {
         for (const QString& id : task.dependsOn)
             if (const Task* dependency = this->task(id);

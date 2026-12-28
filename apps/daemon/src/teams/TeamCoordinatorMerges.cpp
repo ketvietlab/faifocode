@@ -5,24 +5,13 @@
 #include "teams/TeamCoordinator.h"
 
 namespace faifocode::daemon::teams {
-namespace {
-
-bool dependenciesDone(const Team& team, const Task& task) {
-    return std::all_of(task.dependsOn.cbegin(), task.dependsOn.cend(), [&](const QString& id) {
-        const Task* dependency = team.task(id);
-        return dependency && dependency->state == state::done;
-    });
-}
-
-} // namespace
-
 void TeamCoordinator::offerMerges(Team& team, QList<Update>& updates, const PullRequestFacts* fresh,
                                   const bool askMissing) {
     for (Task& task : team.tasks) {
         // The user's permission takes effect here too, once the pull request was read again.
         const bool permitted = permissionWaits(team, task);
         if (task.state != state::ready || (task.mergeOffered && !permitted) ||
-            !completion::valid(team, task) || !dependenciesDone(team, task) ||
+            !completion::valid(team, task) || !completion::dependenciesDone(team, task) ||
             (task.reviewFindings && review_policy::blocks(*task.reviewFindings)))
             continue;
         const bool byPullRequest = recordsPullRequest(task);

@@ -230,6 +230,55 @@ check its exact head and approve that PR. A cancelled round stays cancelled.
 
 ### Implementation handoff
 
+Independent work discovered after a Spec Kit V2 approval can reference that
+round without entering its implementation handoff. In New task, select
+**Relate to approved Spec Kit work**. Supply a stable source ID, a reason, the
+approved round and revision, and an optional deliverable ID. For work in
+another repository, provide its main checkout. The daemon checks its
+repository before creating the task. The agent tool `team_task_create` and
+the local `team.task.create` command accept the same fields under
+`sdd_follow_up`: `id`, `reason`, `kind`, `round`, `revision`, and optional
+`deliverable`. The kinds are `independent` and `cross_repository`.
+The source ID is unique within the team. The desktop offers follow-up creation
+when the daemon advertises `teams.sdd_follow_up/1`. A follow-up keeps its
+repository and integration branch from creation, including before it has a
+branch. Folding it into another task carries the source record and its original
+task ID to the destination, so the source ID stays reserved. Follow-up tasks
+use the ordinary task lifecycle. Their provenance grants no requirement or
+delivery credit.
+Propose changes to approved requirements through Planning.
+
+To propose an amendment, start another Spec Kit V2 Planning round on the
+same repository and integration branch after the earlier handoff completes.
+If an amendment draft was opened early, end the draft and retry the earlier
+approved handoff as the local owner using that round's approval identity.
+An ordinary historical retry requires the team still to use the approval's
+repository and integration branch.
+The leader declares a new feature ID with `amends_round` and `amends_revision`
+on `team_planning_sdd_declare`.
+The new feature describes the resulting scope. On check, the daemon reads the
+earlier approved merge and compares it with the exact proposed HEAD. Planning
+shows added, changed and removed requirements, scenarios, outcomes and groups,
+including dependency changes and links to earlier board tasks. A verified
+merge of the checked PR authorizes the amendment. The earlier approval
+continues to be available in Planning History.
+
+Handoff retains the existing task IDs for unchanged groups. Replacements get
+fresh criteria and their own delivery evidence. If a prerequisite is replaced,
+its dependents use the new mapping. A new group can depend on an inherited
+Done task that has moved to history. The daemon checks the archived Done
+record when it evaluates acceptance, merge and Converge. A removed group leaves the current
+convergence scope and its earlier task remains on the board or in history.
+The preview identifies the affected task. It does not retire an active task.
+The leader may propose `amends_bindings` when declaring an amendment to link a
+new or changed group to an explicit board task. A declaration that includes
+bindings needs a valid proposed snapshot at its declared HEAD. The daemon
+validates group names, distinct task IDs and the presence of each target on
+the active board again on check and on approval.
+The preview shows each proposed link. Handoff accepts it only when the task is
+unused and its
+repository, lane, criteria, steps and prerequisites match the approved work.
+
 For Spec Kit V2, recording a verified merge also records the handoff request
 for that repository, round, revision and merge commit. The daemon begins the
 handoff using the Planning leader's existing authority when

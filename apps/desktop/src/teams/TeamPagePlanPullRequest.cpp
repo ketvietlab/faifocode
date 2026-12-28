@@ -151,6 +151,51 @@ QString archiveStatus(const QJsonObject& archive, bool verified) {
     return Tr::tr("No archive record");
 }
 
+void renderSddAmendment(QVBoxLayout* layout, QWidget* panel, const QJsonObject& record) {
+    const auto add = [layout, panel](const QString& text, const QString& name) {
+        auto* value = new Text(text, panel);
+        value->setObjectName(name);
+        layout->addWidget(value);
+    };
+    const auto amendment = record.value("amendment").toObject();
+    if (!amendment.isEmpty()) {
+        add(Tr::tr("Amends approved round %1, revision %2")
+                .arg(amendment.value("round").toInteger())
+                .arg(amendment.value("revision").toInteger()),
+            "teamSddAmendmentBase");
+        const auto preview = amendment.value("preview").toObject();
+        if (preview.value("project_rules_changed").toBool())
+            add(Tr::tr("Project rules changed."), "teamSddAmendmentChange");
+        const auto dependencies = [](const QJsonArray& values) {
+            QStringList ids;
+            for (const auto& value : values)
+                ids.append(value.toString());
+            return ids.isEmpty() ? Tr::tr("None") : ids.join(", ");
+        };
+        for (const auto* section : {"requirements", "scenarios", "outcomes", "groups"}) {
+            for (const auto& value : preview.value(section).toArray()) {
+                const auto row = value.toObject();
+                const auto id = row.value("id").toString();
+                const auto change = row.value("change").toString();
+                if (change == "unchanged")
+                    continue;
+                auto line = change == "added"     ? Tr::tr("Added %1").arg(id)
+                            : change == "removed" ? Tr::tr("Removed %1").arg(id)
+                                                  : Tr::tr("Changed %1").arg(id);
+                if (const auto task = row.value("previous_task").toString(); !task.isEmpty())
+                    line += Tr::tr(" · Previous task %1").arg(task);
+                if (const auto task = row.value("adopt_task").toString(); !task.isEmpty())
+                    line += Tr::tr(" · Link existing task %1").arg(task);
+                if (row.contains("before_dependencies") || row.contains("after_dependencies"))
+                    line += Tr::tr(" · Dependencies: %1 → %2")
+                                .arg(dependencies(row.value("before_dependencies").toArray()),
+                                     dependencies(row.value("after_dependencies").toArray()));
+                add(line, "teamSddAmendmentChange");
+            }
+        }
+    }
+}
+
 void renderSdd(QVBoxLayout* layout, QWidget* panel, const QJsonObject& record, bool v2) {
     const auto add = [layout, panel](const QString& text, const QString& name) {
         auto* value = new Text(text, panel);
@@ -199,6 +244,8 @@ void renderSdd(QVBoxLayout* layout, QWidget* panel, const QJsonObject& record, b
     }
     if (v2 && (record.value("state") == "checked" || record.value("state") == "invalid"))
         team_planning::addDependencyAdvice(layout, validation);
+    if (v2)
+        renderSddAmendment(layout, panel, record);
     const auto next = v2 && record.value("state") == "undeclared"
                           ? Tr::tr("Ask the leader to declare the feature.")
                           : nextAction(record);
@@ -349,7 +396,8 @@ void addSddHandoffAction(QVBoxLayout* layout, QWidget* panel, TeamDirectory* tea
 }
 
 QWidget* readSddProgress(QWidget* parent, TeamDirectory* teams, const QString& teamId,
-                         qint64 number, qint64 revision, bool v2, bool allowHandoff = false) {
+                         qint64 number, qint64 revision, bool v2, bool allowHandoff = false,
+                         const QString& amendmentHead = {}) {
     auto* panel = new QWidget(parent);
     panel->setObjectName("teamSddProgress");
     auto* details = new QVBoxLayout(panel);
@@ -374,7 +422,7 @@ QWidget* readSddProgress(QWidget* parent, TeamDirectory* teams, const QString& t
     teams->request(
         "team.planning.sdd.get", request,
         [live = QPointer<QWidget>(panel), details, status, number, revision, v2, allowHandoff,
-         teams, teamId](const QJsonObject& result, const QString& error) {
+         teams, teamId, amendmentHead](const QJsonObject& result, const QString& error) {
             if (!live)
                 return;
             const auto record = result.value("sdd").toObject();
@@ -383,7 +431,8 @@ QWidget* readSddProgress(QWidget* parent, TeamDirectory* teams, const QString& t
             const auto actualRevision = record.value("revision").toInteger(-1);
             if (!error.isEmpty() || !result.value("ok").toBool() || !matchesVersion ||
                 record.value("number").toInteger(-1) != number || actualRevision < 0 ||
-                (revision >= 0 && actualRevision != revision)) {
+                (revision >= 0 && actualRevision != revision) ||
+                (!amendmentHead.isEmpty() && record.value("head") != amendmentHead)) {
                 status->setText(v2 ? Tr::tr("This Spec Kit round or revision is unavailable. "
                                             "Check the numbers and try again.")
                                    : Tr::tr("Spec-driven progress is unavailable. "
@@ -391,6 +440,10 @@ QWidget* readSddProgress(QWidget* parent, TeamDirectory* teams, const QString& t
                 return;
             }
             status->hide();
+            if (!amendmentHead.isEmpty()) {
+                renderSddAmendment(details, live, record);
+                return;
+            }
             renderSdd(details, live, record, v2);
             if (v2 && allowHandoff)
                 addSddHandoffAction(details, live, teams, teamId, record);
@@ -632,14 +685,21 @@ void TeamPage::buildPullRequestPlanning(const QJsonObject& team) {
 
 void TeamPage::addActiveSddHandoffProgress(QVBoxLayout* layout, const QJsonObject& team) {
     const auto sdd = team.value("plan_sdd").toObject();
-    if (!teams_->planningSddSupported() || sdd.value("planning_sdd_version") != 2 ||
-        sdd.value("state") != "approved" || !sdd.contains("handoff_request"))
+    if (!teams_->planningSddSupported() || sdd.value("planning_sdd_version") != 2)
+        return;
+    const bool handoff = sdd.value("state") == "approved" && sdd.contains("handoff_request");
+    const auto amendmentHead = sdd.value("state") == "checked" &&
+                                       sdd.value("amendment_preview").toBool() &&
+                                       !teams_->isReadOnly()
+                                   ? sdd.value("head").toString()
+                                   : QString{};
+    if (!handoff && amendmentHead.isEmpty())
         return;
     const auto number = team.value("plan_pull_request").toObject().value("number").toInteger();
     const auto revision = sdd.value("revision").toInteger(-1);
     if (number > 0 && revision >= 0)
-        layout->addWidget(
-            readSddProgress(layout->parentWidget(), teams_, teamId_, number, revision, true, true));
+        layout->addWidget(readSddProgress(layout->parentWidget(), teams_, teamId_, number, revision,
+                                          true, handoff, amendmentHead));
 }
 
 } // namespace faifocode

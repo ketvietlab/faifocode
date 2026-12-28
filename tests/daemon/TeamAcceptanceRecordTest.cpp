@@ -84,6 +84,8 @@ const QHash<QString, Bound>& taskKeys() {
         {"planning_round_id", Dropped},
         {"planning_revision", Dropped},
         {"planning_release", Dropped},
+        {"sdd_follow_up", Dropped},
+        {"folded_sdd_follow_ups", Dropped},
     };
     return keys;
 }
@@ -431,6 +433,9 @@ class TeamAcceptanceRecordTest final : public QObject {
         change("external_wait_question", {{"external_wait_question", "When?"}});
         change("planning_round_id", {{"planning_round_id", "P-1"}, {"planning_revision", 3}});
         change("planning_release", {{"planning_release", "P-1"}});
+        const QJsonObject followUp{{"id", "post-approval"}, {"reason", "Observed after approval"}};
+        change("sdd_follow_up", {{"sdd_follow_up", followUp}});
+        change("folded_sdd_follow_ups", {{"folded_sdd_follow_ups", QJsonArray{followUp}}});
         // Written with another key, derived, or with a test of its own below.
         const QStringList elsewhere{"arbitration_head", "branch_type", "planning_revision",
                                     "current_step", "routing_decision"};

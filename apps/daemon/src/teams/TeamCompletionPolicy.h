@@ -22,5 +22,6 @@ namespace faifocode::daemon::teams::completion {
 // team as read, before anything in it changes. True when a record changed.
 bool upgrade(Team& team);
 [[nodiscard]] bool valid(const Team& team, const Task& task);
+[[nodiscard]] bool dependenciesDone(const Team& team, const Task& task);
 [[nodiscard]] bool canFinish(const Team& team, const Task& task);
 } // namespace faifocode::daemon::teams::completion
