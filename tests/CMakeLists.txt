@@ -603,6 +603,10 @@ target_link_libraries(faifocode_machine_search_matcher_tests PRIVATE
     faifocode_desktop_shell
 )
 
+# The check of macOS file change reports that the end-to-end test makes first.
+faifocode_add_gui_test(faifocode_file_event_health_tests FileEventHealthTest.cpp FileEventHealth.h)
+target_link_libraries(faifocode_file_event_health_tests PRIVATE Qt6::Test)
+
 # #419 end to end: the window over a real daemon behind a loopback sshd, and over the
 # loopback relay (tests/daemon/SyntheticRelay.h). Needs sshd for the SSH case.
 faifocode_add_gui_test(faifocode_machine_end_to_end_tests MachineEndToEndTest.cpp)
