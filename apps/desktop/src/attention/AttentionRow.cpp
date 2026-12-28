@@ -116,12 +116,11 @@ FactButton::FactButton(const QString& title, const QString& detail, const QStrin
     lines->setSpacing(px(1));
     auto* heading = textLine(title, 13, "text-main", this);
     heading->setObjectName(QStringLiteral("attentionFactTitle"));
-    heading->setType(13, QFont::Medium);
     heading->setMaximumLines(3);
     heading->setAttribute(Qt::WA_TransparentForMouseEvents);
     lines->addWidget(heading);
     if (!detail.isEmpty()) {
-        auto* more = textLine(detail, 12.5, "text-secondary", this);
+        auto* more = textLine(detail, 12, "text-secondary", this);
         more->setObjectName(QStringLiteral("attentionFactDetail"));
         more->setMaximumLines(3);
         more->setAttribute(Qt::WA_TransparentForMouseEvents);

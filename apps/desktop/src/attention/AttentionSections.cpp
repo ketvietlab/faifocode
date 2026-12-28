@@ -38,7 +38,7 @@ QHBoxLayout* sectionHeading(QVBoxLayout* section, const QString& title, const in
     line->setSpacing(px(8));
     auto* text = new Text(title, parent, Text::Fit::Elide);
     text->setObjectName(QStringLiteral("attentionGroupTitle"));
-    text->setType(15, QFont::DemiBold);
+    text->setType(13, QFont::DemiBold);
     line->addWidget(text);
     if (count > 0)
         line->addWidget(new faifo::Badge(

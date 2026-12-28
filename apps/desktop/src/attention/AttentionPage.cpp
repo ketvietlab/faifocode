@@ -211,7 +211,7 @@ void Page::rebuild() {
     heading->setSpacing(px(4));
     auto* title = new Text(tr("Attention"), body);
     title->setObjectName(QStringLiteral("attentionTitle"));
-    title->setType(22, QFont::DemiBold);
+    title->setType(18, QFont::DemiBold);
     heading->addWidget(title);
     auto* about =
         new Text(waiting == 0   ? tr("No conversation waits for your reply.")
