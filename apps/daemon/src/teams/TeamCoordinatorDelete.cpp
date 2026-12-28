@@ -67,7 +67,8 @@ void TeamCoordinator::endDeletion(const qint64 teamId) {
 }
 
 void TeamCoordinator::removeWithWorktrees(const qint64 teamId, DeleteAnswer done,
-                                          const QList<QPair<QString, qint64>>& conversations) {
+                                          const QList<QPair<QString, qint64>>& conversations,
+                                          const QList<Unstopped>& unstopped) {
     const Team* team = this->team(teamId);
     if (!team) {
         done(TeamError{QStringLiteral("team_not_found"),
@@ -94,6 +95,22 @@ void TeamCoordinator::removeWithWorktrees(const qint64 teamId, DeleteAnswer done
             run->kept.append(kept(task->worktree, QStringLiteral("%1 also works in it and is not "
                                                                  "done.")
                                                       .arg(open->id)));
+            continue;
+        }
+        // Never a folder from under a process that may still be writing to it.
+        const auto writer = std::ranges::find_if(unstopped, [&](const Unstopped& member) {
+            if (!member.worktree.isEmpty() && canonical(member.worktree) == path)
+                return true;
+            return std::ranges::any_of(team->tasks, [&](const Task& other) {
+                return (other.owner == member.session || other.reviewer == member.session) &&
+                       !other.worktree.isEmpty() && canonical(other.worktree) == path;
+            });
+        });
+        if (writer != unstopped.cend()) {
+            run->kept.append(
+                kept(task->worktree, QStringLiteral("“%1” did not stop and may still be writing "
+                                                    "in it.")
+                                         .arg(writer->title)));
             continue;
         }
         run->waiting.append(task->id);

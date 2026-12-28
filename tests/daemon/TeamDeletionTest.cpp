@@ -4,7 +4,9 @@
 #include "AgentTestFixture.h"
 #include "teams/Team.h"
 
+#include <QDir>
 #include <QFile>
+#include <QProcess>
 #include <QSignalSpy>
 #include <QStandardPaths>
 #include <QTest>
@@ -22,6 +24,14 @@ struct Members {
         return QStringList{leader} + developers + QStringList{reviewer};
     }
 };
+
+bool git(const QString& directory, const QStringList& arguments) {
+    QProcess process;
+    process.setWorkingDirectory(directory);
+    process.start("git",
+                  QStringList{"-c", "user.email=t@example.com", "-c", "user.name=T"} + arguments);
+    return process.waitForFinished(15000) && process.exitCode() == 0;
+}
 
 } // namespace
 
@@ -44,7 +54,7 @@ class TeamDeletionTest final : public QObject {
             [&reply](const QJsonObject& result) { reply = result; });
     }
 
-    Members create(Fixture& fixture) {
+    Members create(Fixture& fixture, const QString& repository = {}) {
         const QJsonObject claude{{"provider", "claude"}, {"model", "sonnet"}};
         QJsonObject developers = claude;
         developers.insert("count", 2);
@@ -52,7 +62,7 @@ class TeamDeletionTest final : public QObject {
                           QJsonArray{QJsonObject{{"lane", "Web"}}, QJsonObject{{"lane", "Api"}}});
         const QJsonObject made = command(
             fixture, "team.create",
-            {{"repository", fixture.directory.path()},
+            {{"repository", repository.isEmpty() ? fixture.directory.path() : repository},
              {"name", "Checkout"},
              {"goal", "Ship the checkout"},
              {"integration_branch", "integration"},
@@ -206,6 +216,84 @@ class TeamDeletionTest final : public QObject {
         QVERIFY(kept.first().toObject().value("reason").toString().contains("did not stop"));
         QVERIFY(!teamExists(fixture, team));
         QCOMPARE(listed(fixture), QStringList{developer});
+    }
+
+    // Its task's worktree stays under a member that did not stop; the others' work goes.
+    void theWorktreeOfAConversationThatDoesNotStopIsKept() {
+        Fixture fixture;
+        QVERIFY(fixture.open());
+        fixture.host->setTeamDeletionTimeout(500);
+        // Task worktrees are made beside the repository, so it has a folder of its own here.
+        const QString repository = fixture.directory.filePath("repository");
+        const QString remote = fixture.directory.filePath("remote.git");
+        QVERIFY(QDir().mkpath(repository));
+        QVERIFY(git(repository, {"init", "-q", "-b", "integration"}));
+        QVERIFY(git(repository, {"commit", "--allow-empty", "-qm", "Initial"}));
+        QVERIFY(git(repository, {"init", "-q", "--bare", remote}));
+        QVERIFY(git(repository, {"remote", "add", "origin", remote}));
+        QVERIFY(git(repository, {"push", "-q", "origin", "integration"}));
+        const Members team = create(fixture, repository);
+        QVERIFY(settled(fixture, team));
+
+        QStringList worktrees;
+        const QList<QPair<QString, QString>> assigned{{"T-1", "Web"}, {"T-2", "Api"}};
+        for (qsizetype index = 0; index < assigned.size(); ++index) {
+            const auto& [task, lane] = assigned.at(index);
+            const QString developer = team.developers.at(index);
+            QVERIFY(fixture
+                        .agents(team.leader, "agents.team_task_create",
+                                {{"title", lane + " work"},
+                                 {"lane", lane},
+                                 {"description", "Work of this lane."},
+                                 {"criteria", QJsonArray{"It works"}}})
+                        .value("ok")
+                        .toBool());
+            const QJsonObject given =
+                fixture.agents(team.leader, "agents.team_task_assign",
+                               {{"task_id", task}, {"owner", "#" + fixture.number(developer)}});
+            QVERIFY2(given.value("ok").toBool(), qPrintable(text(given)));
+            const QJsonObject started =
+                fixture.agents(developer, "agents.team_task_update",
+                               {{"task_id", task}, {"state", "in_progress"}});
+            QVERIFY2(started.value("ok").toBool(), qPrintable(text(started)));
+            const QJsonObject done = command(fixture, "team.task.move",
+                                             {{"team_id", team.teamId},
+                                              {"task_id", task},
+                                              {"state", "done"},
+                                              {"user_override", true},
+                                              {"note", "Done by hand."}});
+            QVERIFY2(done.value("ok").toBool(), qPrintable(text(done)));
+            const QJsonObject read = command(fixture, "team.get", {{"team_id", team.teamId}});
+            for (const QJsonValue& row : read.value("team").toObject().value("tasks").toArray())
+                if (row.toObject().value("id").toString() == task)
+                    worktrees.append(row.toObject().value("worktree").toString());
+        }
+        QCOMPARE(worktrees.size(), 2);
+        QVERIFY(QDir(worktrees.first()).exists());
+        QVERIFY(QDir(worktrees.last()).exists());
+        // What the assignments started is over before one of them is made to hang.
+        const QString stuck = team.developers.first();
+        QTRY_VERIFY(!fixture.host->hasActiveSessions());
+        QVERIFY(turn(fixture, stuck, "hang"));
+        refuseInterrupts(fixture);
+
+        QJsonObject reply;
+        fixture.host->handleCommandDeferred(
+            request("team.delete", {{"team_id", team.teamId},
+                                    {"delete_conversations", true},
+                                    {"remove_worktrees", true}}),
+            "desktop-test", [&reply](const QJsonObject& result) { reply = result; });
+        QTRY_VERIFY_WITH_TIMEOUT(!reply.isEmpty(), 15000);
+
+        QVERIFY2(reply.value("ok").toBool(), qPrintable(text(reply)));
+        const QJsonObject removal = reply.value("worktrees").toObject();
+        const QJsonArray kept = removal.value("kept").toArray();
+        QVERIFY2(kept.size() == 1, qPrintable(text(reply)));
+        QVERIFY(kept.first().toObject().value("reason").toString().contains("did not stop"));
+        QCOMPARE(removal.value("removed").toArray().size(), 1);
+        QVERIFY(QDir(worktrees.first()).exists());
+        QVERIFY(!QDir(worktrees.last()).exists());
+        QCOMPARE(listed(fixture), QStringList{stuck});
     }
 
     void withoutTheOptionTheConversationsStayAndKeepRunning() {

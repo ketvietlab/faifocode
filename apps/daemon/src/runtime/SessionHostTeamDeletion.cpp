@@ -141,6 +141,7 @@ void SessionHost::awaitTeamStopped(const std::shared_ptr<TeamDeletion>& deletion
 void SessionHost::finishTeamDeletion(const std::shared_ptr<TeamDeletion>& deletion) {
     QList<QPair<QString, qint64>> conversations;
     QJsonArray kept;
+    QList<teams::TeamCoordinator::Unstopped> unstopped;
     for (const QString& sessionId : std::as_const(deletion->members)) {
         const auto it = sessions_.constFind(sessionId);
         if (it == sessions_.cend())
@@ -153,6 +154,7 @@ void SessionHost::finishTeamDeletion(const std::shared_ptr<TeamDeletion>& deleti
         if (const QString refusal = deletion->refusals.value(sessionId); !refusal.isEmpty())
             blocker += QLatin1Char(' ') + refusal;
         kept.append(keptConversation(sessionId, it->stored.title, blocker));
+        unstopped.append({sessionId, it->stored.title, it->stored.worktreePath});
     }
     const auto removed = [this, deletion, conversations,
                           kept](const std::optional<teams::TeamError>& refused,
@@ -182,7 +184,7 @@ void SessionHost::finishTeamDeletion(const std::shared_ptr<TeamDeletion>& deleti
         deletion->done(answer);
     };
     if (deletion->removeWorktrees) {
-        teams_->removeWithWorktrees(deletion->teamId, removed, conversations);
+        teams_->removeWithWorktrees(deletion->teamId, removed, conversations, unstopped);
         return;
     }
     removed(teams_->remove(deletion->teamId, conversations), {});

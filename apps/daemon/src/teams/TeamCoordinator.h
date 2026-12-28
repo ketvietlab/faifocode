@@ -1020,8 +1020,16 @@ class TeamCoordinator : public QObject {
     // also uses is kept.
     using DeleteAnswer =
         std::function<void(const std::optional<TeamError>&, const QJsonObject& worktrees)>;
+    // A member whose work did not stop: the worktree it is in, and those of the tasks it owns
+    // or reviews, are kept.
+    struct Unstopped {
+        QString session;
+        QString title;
+        QString worktree;
+    };
     void removeWithWorktrees(qint64 teamId, DeleteAnswer done,
-                             const QList<QPair<QString, qint64>>& conversations = {});
+                             const QList<QPair<QString, qint64>>& conversations = {},
+                             const QList<Unstopped>& unstopped = {});
 
     // A deleted conversation leaves its team (ADR 0114, open point 4).
     void conversationDeleted(const QString& sessionId);
