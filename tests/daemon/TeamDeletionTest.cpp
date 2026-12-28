@@ -443,9 +443,12 @@ class TeamDeletionTest final : public QObject {
                     .value("blocked")
                     .toString()
                     .contains("outside this team"));
+        qint64 generation = 0;
+        for (const auto& session : fixture.journal->sessions())
+            if (session.id == outsider)
+                generation = session.generation;
         QVERIFY(command(fixture, "session.delete",
-                        {{"session_id", outsider},
-                         {"session_generation", fixture.journal->session(outsider)->generation}})
+                        {{"session_id", outsider}, {"session_generation", generation}})
                     .value("ok")
                     .toBool());
 
