@@ -18,7 +18,7 @@ A paired phone or desktop reaches the daemon over an encrypted peer connection, 
 
 ## Sharing a link between subscriptions
 
-A client may follow the conversation it shows and every other running one. None of this changes the protocol: the frames and their fields are the same, and a client needs nothing new.
+A client may follow the conversation it shows and every other running one. The protocol only gains one capability name: no frame type and no field changes. The `welcome` of a peer connection always lists `events.many_live/1`, whatever the device may do with teams: it means every up-to-date subscription's new events are sent within a few ticks while the link has room, even with 16 subscriptions, so a client can follow all of them without slowing the one it shows. A client that does not know the name ignores it. Without it, a client should follow fewer.
 
 - Every 50 ms the daemon first serves the subscriptions that are up to date and have new events, then those still catching up; within each group the one served longest ago goes first. A subscription with nothing new is not read from the journal. Catching up gets at least one page a tick.
 - One link reads and sends about 256 KiB and at most 33 pages in a tick, and reads nothing while a page it read before is still queued.

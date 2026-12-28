@@ -109,7 +109,7 @@ inline QJsonObject subscribe(const QString& session, qint64 cursor = 0) {
             {"afterCursor", cursor}};
 }
 
-inline Link* accept(RemotePeers& peers) {
+inline Link* accept(RemotePeers& peers, const QJsonArray& capabilities = {"session.read"}) {
     const auto now = QDateTime::currentDateTimeUtc();
     const QJsonObject grant{{"connectionId", "one"},
                             {"deviceId", "device"},
@@ -119,7 +119,7 @@ inline Link* accept(RemotePeers& peers) {
                             {"credentialEpoch", 1},
                             {"issuedAt", now.toString(Qt::ISODateWithMs)},
                             {"expiresAt", now.addSecs(600).toString(Qt::ISODateWithMs)},
-                            {"capabilities", QJsonArray{"session.read"}}};
+                            {"capabilities", capabilities}};
     auto* link = new Link;
     if (!peers.accept("one", "device", 1, grant, link, 1))
         return nullptr;

@@ -65,6 +65,56 @@ struct Socket {
 class PeerDeliveryTest final : public QObject {
     Q_OBJECT
   private slots:
+    void welcomeSaysManyConversationsCanBeFollowed_data() {
+        QTest::addColumn<QJsonArray>("capabilities");
+        QTest::addRow("reads") << QJsonArray{"session.read"};
+        QTest::addRow("teams") << QJsonArray{"session.read", "teams.read", "teams.write"};
+    }
+    void welcomeSaysManyConversationsCanBeFollowed() {
+        QFETCH(QJsonArray, capabilities);
+        Journal journal;
+        RemotePeers peers(journal.reader());
+        auto* link = accept(peers, capabilities);
+        QVERIFY(link);
+        QCOMPARE(link->sent.size(), 1);
+        const auto welcome = QJsonDocument::fromJson(link->sent.first().bytes).object();
+        QCOMPARE(welcome.value("type").toString(), QStringLiteral("welcome"));
+        QVERIFY(welcome.value("capabilities").toArray().contains("events.many_live/1"));
+        QCOMPARE(welcome.value("capabilities").toArray().contains("teams.remote/1"),
+                 capabilities.contains("teams.read"));
+    }
+
+    // The limit of a socket message counts the envelope: a message above it ends the link.
+    void pagesAtTheMessageLimitStayWithinItWrapped() {
+        const QString device(128, QLatin1Char('d'));
+        const QString session(128, QLatin1Char('s'));
+        QList<qsizetype> wrapped;
+        QList<QString> types;
+        Journal journal;
+        RemotePeers peers(journal.reader());
+        auto* link = new RelayPeerLink(device, [&](const QJsonObject& message) {
+            wrapped << QJsonDocument(message).toJson(QJsonDocument::Compact).size();
+            types << message.value("frame").toObject().value("type").toString();
+            return true;
+        });
+        QVERIFY(peers.acceptRelay(device, 1, link, std::numeric_limits<qint32>::max()));
+        // An event's JSON is its content and about 25 bytes: these cross the page budget.
+        for (qsizetype content = FrameCodec::messageLimit - 1100;
+             content < FrameCodec::messageLimit - 1000; ++content)
+            journal.add(session, 1, content);
+        link->deliver(subscribe(session));
+        for (int i = 0; i < 200 && !types.contains("gap"); ++i)
+            peers.tick();
+        QVERIFY(types.size() > 1);
+        QCOMPARE(types.first(), QStringLiteral("events"));
+        QCOMPARE(types.last(), QStringLiteral("gap"));
+        for (const auto size : std::as_const(wrapped))
+            QVERIFY(size <= FrameCodec::messageLimit);
+        QVERIFY(*std::max_element(wrapped.cbegin(), wrapped.cend()) >
+                FrameCodec::messageLimit - 1024);
+        QCOMPARE(peers.size(), 1);
+    }
+
     void newEventsOfSixteenConversationsGoWithinTwoTicks() {
         Journal journal;
         RemotePeers peers(journal.reader());

@@ -214,7 +214,9 @@ void RemotePeers::receive(const QString& id, Channel channel, const QByteArray& 
         // ADR 0116 §2: the phone sends team commands on this link only when its grant holds
         // a team capability; otherwise one would close the link.
         const auto granted = peer->grant.value("capabilities").toArray();
-        QJsonArray offered{"transport.webrtc/1"};
+        // events.many_live/1 tells a client that following every running conversation does not
+        // hold back the one it shows. It is this link's own; the heartbeat does not list it.
+        QJsonArray offered{"transport.webrtc/1", "events.many_live/1"};
         if (granted.contains(QStringLiteral("teams.read")) ||
             granted.contains(QStringLiteral("teams.write"))) {
             offered.append(QStringLiteral("teams.remote/1"));
