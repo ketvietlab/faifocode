@@ -130,7 +130,9 @@ refreshed_members: [session_id]}`; `round` is the round just closed.
 - From a paired device, `delete_history` needs `confirmation` exactly `"DELETE"` (a
   constant, never translated), else `confirmation_required`. It needs the team write
   capability, as `team.delete` does.
-- A refusal to a paired device keeps `error_code`, `error_message`, `team` and `blockers`.
+- A refusal to a paired device keeps `error_code` and `error_message`. `team_busy` and
+  `stale_team` also carry `team`, in the summary form a paired device reads; other codes may
+  not. `blockers` comes with `team_busy` and no other code.
 - A refresh publishes the team change as any other, so boards, the home tree and the
   waiting count reload. Archived decisions are closed and count nowhere.
 
@@ -158,23 +160,30 @@ has nothing to do.
 
 **`team.rounds.list`** `{team_id, before?, limit?}` → `{rounds: [{round, started_at,
 refreshed_at, tasks, decisions, history_deleted}], has_more}`, newest first; `limit` is 20
-by default and at most 50; `before` is a round number.
+by default and at most 50; `before` is a round number. There is no `next_before`: the next
+page sends the last round's number as `before`.
 
 **`team.round.get`** `{team_id, round, section?, before?, limit?}` → the round's header,
 one page of `section` `tasks` (default), `decisions` or `updates`, newest first, with
-`has_more` and `next_before`, the value to send as `before` for that section.
+`has_more` and, only when it is true, `next_before`, the whole number to send as `before`
+for that section. The header `round` is an object. A page holds 50 rows by default and at
+most. To a paired device the rows of `tasks`, `decisions` and `updates` have the same form
+as the task summaries, decisions and updates it already reads, not the local form.
 
 **`team.task.get`** also takes an optional `round`, and reads an archived task with its
-history paged as on the board.
+history paged as on the board. Its `task` then has `archived_round`, a whole number that a
+task still on the board does not have, also to a paired device. A `round` that does not
+hold the task answers `task_not_found`.
 
 A page is cut by rows (at most 50) and by bytes: it ends early before 256 KiB, well under
 the limit of an answer to a paired device (ADR 0115, 0116).
 
 Refusals: `team_busy`, `stale_team`, `request_expired`, `confirmation_required`,
 `round_not_found`, `team_not_found`, `invalid_payload`, and `task_archived` from a command
-that would change an archived task.
+that would change an archived task, which names the round in `error_message` only.
 
-`tests/daemon/fixtures/team-refresh-v1.json` holds the JSON that every client shares.
+`tests/daemon/fixtures/team-refresh-v1.json` holds the JSON that every client shares. The engine's
+tests read it and compare it with real answers, so it cannot drift from the code.
 
 ### 6. Deleting old history (`delete_history`, off by default)
 
