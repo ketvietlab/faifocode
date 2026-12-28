@@ -630,6 +630,10 @@ class TeamRemoteTest final : public QObject {
                               .value("members")
                               .toArray());
         };
+        // The phone reads the team again only when its metadata changes.
+        const auto announced = [&] {
+            return fixture.host->teamMetadata().value(team.leader).value("revision").toInteger();
+        };
         const QHash<QString, int> created{{"leader", 150000}, {"developer", 0}, {"reviewer", 0}};
         QCOMPARE(listed(), created);
         // The leader's first turn, which the team starts with its goal.
@@ -644,23 +648,122 @@ class TeamRemoteTest final : public QObject {
         QVERIFY2(saved.value("ok").toBool(), qPrintable(text(saved)));
         const QHash<QString, int> changed{
             {"leader", 150000}, {"developer", 300000}, {"reviewer", 200000}};
+        QVERIFY(announced() > known);
         QCOMPARE(members(read(known)), changed);
         QCOMPARE(listed(), changed);
 
-        // A provider that cannot compact, chosen in the leader's composer.
-        QTRY_COMPARE_WITH_TIMEOUT(local(fixture, "session.list", {}).value("ok").toBool(), true,
-                                  10000);
+        // Under `never` a reviewer has a limit only while its context is that of a task.
+        const auto setReset = [&](const char* rule) {
+            const auto saved =
+                local(fixture, "team.update", {{"team_id", team.id}, {"context_reset", rule}});
+            QVERIFY2(saved.value("ok").toBool(), qPrintable(text(saved)));
+        };
+        setReset("never");
+        QCOMPARE(listed().value("reviewer"), 0);
+        // The review starts under a rule that records which task its context belongs to.
+        setReset("task_and_threshold");
+        QVERIFY(
+            fixture
+                .agents(
+                    team.leader, "agents.team_task_create",
+                    {{"title", "Checkout"}, {"lane", "Web"}, {"criteria", QJsonArray{"Verified"}}})
+                .value("ok")
+                .toBool());
+        QVERIFY(fixture
+                    .agents(team.leader, "agents.team_task_assign",
+                            {{"task_id", "T-1"}, {"owner", fixture.number(team.developer)}})
+                    .value("ok")
+                    .toBool());
+        const auto worktree = [&] {
+            return local(fixture, "team.task.get", {{"team_id", team.id}, {"task_id", "T-1"}})
+                .value("task")
+                .toObject()
+                .value("worktree")
+                .toString();
+        };
+        QTRY_VERIFY_WITH_TIMEOUT(!worktree().isEmpty(), 10000);
+        QFile file(QDir(worktree()).filePath(QStringLiteral("checkout.txt")));
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        QCOMPARE(file.write("checked\n"), 8);
+        file.close();
+        git(worktree(), {"add", "checkout.txt"});
+        git(worktree(), {"-c", "user.email=t@example.com", "-c", "user.name=T", "commit", "-qm",
+                         "Checkout fix"});
+        const QJsonObject met{{"index", 0}, {"met", true}};
+        QVERIFY(
+            fixture
+                .agents(team.developer, "agents.team_task_update",
+                        {{"task_id", "T-1"}, {"state", "in_progress"}, {"met", QJsonArray{met}}})
+                .value("ok")
+                .toBool());
+        QVERIFY(fixture
+                    .agents(team.developer, "agents.team_task_update",
+                            {{"task_id", "T-1"}, {"state", "in_review"}})
+                    .value("ok")
+                    .toBool());
+        const auto reviewing = [&] {
+            const auto full = local(fixture, "team.get", {{"team_id", team.id}});
+            for (const auto& value : full.value("team").toObject().value("members").toArray())
+                if (value.toObject().value("session_id") == team.reviewer)
+                    return value.toObject().value("unfinished_review_task").toString();
+            return QString{};
+        };
+        QTRY_COMPARE_WITH_TIMEOUT(reviewing(), QStringLiteral("T-1"), 15000);
+        setReset("never");
+        QCOMPARE(listed().value("reviewer"), 200000);
+
         known = revision(fixture, team.id);
-        const auto switched = fixture.host->handleCommand(
-            request("session.start_turn",
-                    {{"prompt", "Continue"}, {"options", QJsonObject{{"provider", "cursor"}}}},
-                    team.leader, 1),
-            "desktop-test");
+        const auto closed = local(fixture, "team.task.move",
+                                  {{"team_id", team.id},
+                                   {"task_id", "T-1"},
+                                   {"state", "done"},
+                                   {"user_override", true},
+                                   {"note", "User intentionally retires this task"}});
+        QVERIFY2(closed.value("ok").toBool(), qPrintable(text(closed)));
+        QVERIFY(announced() > known);
+        QCOMPARE(members(read(known)).value("reviewer"), 0);
+        QCOMPARE(listed().value("reviewer"), 0);
+    }
+
+    // ADR 0116: the same guarantee when a member's conversation moves to another provider.
+    void aProviderSwitchReachesThePhoneAsANewLimit() {
+        Fixture fixture;
+        QVERIFY(fixture.open());
+        const Team team = create(fixture);
+        const auto limit = [&](const QJsonObject& answer) {
+            for (const auto& value : answer.value("team").toObject().value("members").toArray())
+                if (value.toObject().value("role") == QStringLiteral("reviewer"))
+                    return value.toObject().value("context_limit_tokens").toInt(-1);
+            return -1;
+        };
+        const auto saved = local(fixture, "team.update",
+                                 {{"team_id", team.id}, {"reviewer_compact_tokens", 200000}});
+        QVERIFY2(saved.value("ok").toBool(), qPrintable(text(saved)));
+        QCOMPARE(limit(phone(fixture, "team.get", {{"team_id", team.id}})), 200000);
+
+        // A provider that cannot compact, chosen in the reviewer's composer.
+        qint64 context = 0;
+        for (const auto& value : local(fixture, "session.list", {}).value("sessions").toArray())
+            if (value.toObject().value("session_id") == team.reviewer)
+                context = value.toObject().value("context_revision").toInteger();
+        QVERIFY(context > 0);
+        const auto announced = [&] {
+            return fixture.host->teamMetadata().value(team.reviewer).value("revision").toInteger();
+        };
+        const qint64 known = revision(fixture, team.id);
+        const auto switched =
+            fixture.host->handleCommand(request("session.start_turn",
+                                                {{"prompt", "Continue"},
+                                                 {"expected_context_revision", context},
+                                                 {"options", QJsonObject{{"provider", "cursor"}}}},
+                                                team.reviewer, 1),
+                                        "desktop-test");
         QVERIFY2(switched.value("ok").toBool(), qPrintable(text(switched)));
-        const QJsonObject answer = read(known);
+        QVERIFY(announced() > known);
+        const QJsonObject answer =
+            phone(fixture, "team.get", {{"team_id", team.id}, {"known_revision", known}});
         QVERIFY(!answer.value("unchanged").toBool());
-        QCOMPARE(members(answer).value("leader"), 0);
-        QCOMPARE(listed().value("leader"), 0);
+        QCOMPARE(limit(answer), 0);
     }
 
     void aClosedTaskReachesThePhoneInItsHistory() {

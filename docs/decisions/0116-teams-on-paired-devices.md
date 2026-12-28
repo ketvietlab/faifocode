@@ -350,6 +350,12 @@ conversation and the team's settings: a leader and a reviewer on Codex or Claude
 only while its context is that of an unfinished task. A phone measures the member's context
 against the smaller of this limit and the window its provider reports.
 
+Whenever a member's `context_limit_tokens` changes, the team's `revision` rises, so the team's
+metadata changes and a `team.get` with the old `known_revision` answers with the team instead of
+`unchanged`. This covers a change of the team's settings, a member's conversation moving to
+another provider (also from its own composer), and, under `never`, a reviewer taking or finishing
+a task.
+
 `sidebar_repository_id` is additive display metadata in the existing encrypted answer,
 not command authority or task scope. New clients group by it when present; an absent
 field retains the legacy repository fallback. If resolving that fallback changes its
