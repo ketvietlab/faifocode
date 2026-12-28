@@ -28,6 +28,17 @@ std::optional<StoredSession> storedSession(const LocalJournal& journal, const QS
     return std::nullopt;
 }
 
+QString queuedAssignment(const LocalJournal& journal, const QString& session, const QString& task) {
+    for (const auto& team : journal.teamDocuments())
+        for (const auto& value : team.value("outbox").toArray()) {
+            const auto entry = value.toObject();
+            if (entry.value("to") == session && entry.value("task_id") == task &&
+                entry.value("kind") == "assignment")
+                return entry.value("id").toString();
+        }
+    return {};
+}
+
 void git(const QString& directory, const QStringList& arguments) {
     QProcess process;
     process.setWorkingDirectory(directory);
@@ -1426,19 +1437,43 @@ class TeamContextResetTest final : public QObject {
         wake("Keep going");
         QCOMPARE(fixture.count(developer, "session.context_reset"), 0);
 
-        // The developer moves to Claude; T-2's assignment is the turn that takes it there.
+        // A second assignment waits while T-1 owns the lane and its checkout.
+        const QString firstWorktree = storedSession(*fixture.journal, developer)->worktreePath;
+        QVERIFY(firstWorktree != repository);
+        assign("Second");
+        const QString assignment = queuedAssignment(*fixture.journal, developer, "T-2");
+        QVERIFY(!assignment.isEmpty());
+        wake("Continue the first task");
+        QCOMPARE(queuedAssignment(*fixture.journal, developer, "T-2"), assignment);
+        QVERIFY(!fixture.journal->agentMessage(assignment));
+        QCOMPARE(storedSession(*fixture.journal, developer)->worktreePath, firstWorktree);
+
+        // Once T-1 is blocked, T-2's assignment is the turn that takes the developer to Claude.
         const QJsonObject switched = command(
             "team.provider.set",
             {{"team_id", teamId}, {"provider", "claude"}, {"members", QJsonArray{developer}}});
         QVERIFY2(switched.value("ok").toBool(), qPrintable(agent_test::text(switched)));
         turns = fixture.count(developer, "turn.completed");
-        assign("Second");
+        const auto blocked = fixture.agents(developer, "agents.team_task_update",
+                                            {{"task_id", "T-1"},
+                                             {"state", "blocked"},
+                                             {"question", "Waiting for the first task's input."}});
+        QVERIFY2(blocked.value("ok").toBool(), qPrintable(agent_test::text(blocked)));
         finished(turns);
         settle();
+        QCOMPARE(fixture.count(developer, "turn.completed"), turns + 1);
+        const auto delivered = fixture.journal->agentMessage(assignment);
+        QVERIFY(delivered && delivered->state == "delivered");
         QCOMPARE(storedSession(*fixture.journal, developer)->adapter, QStringLiteral("claude"));
 
         // The wakes after it are about no task: the developer keeps its new context.
         wake("Status?");
+        const auto teams = fixture.journal->teamDocuments();
+        QCOMPARE(teams.size(), 1);
+        const auto context = teamFromJson(teams.front()).contexts.value(developer);
+        QVERIFY(!context.thread.isEmpty());
+        QCOMPARE(context.thread, storedSession(*fixture.journal, developer)->threadId);
+        QCOMPARE(context.task, QString{});
         wake("Status again?");
         QCOMPARE(fixture.count(developer, "session.context_reset"), 0);
     }
@@ -1550,18 +1585,41 @@ class TeamContextResetTest final : public QObject {
                          {"shared_rules", "Use the local fixture for all checks."}})
                     .value("ok")
                     .toBool());
-        turns = fixture.count(developer, "turn.completed");
+        const QString firstWorktree = storedSession(*fixture.journal, developer)->worktreePath;
+        QVERIFY(firstWorktree != repository);
         assign("Second");
+        const QString assignment = queuedAssignment(*fixture.journal, developer, "T-2");
+        QVERIFY(!assignment.isEmpty());
+        wake("Continue the first task");
+        QCOMPARE(queuedAssignment(*fixture.journal, developer, "T-2"), assignment);
+        QVERIFY(!fixture.journal->agentMessage(assignment));
+        QCOMPARE(storedSession(*fixture.journal, developer)->worktreePath, firstWorktree);
+        QCOMPARE(thread(), first);
+
+        const auto providerLog =
+            provider == QStringLiteral("codex") ? fixture.codexLog : fixture.cursorLog;
+        const auto logBeforeReset = agent_test::logText(providerLog).size();
+        turns = fixture.count(developer, "turn.completed");
+        const auto blocked = fixture.agents(developer, "agents.team_task_update",
+                                            {{"task_id", "T-1"},
+                                             {"state", "blocked"},
+                                             {"question", "Waiting for the first task's input."}});
+        QVERIFY2(blocked.value("ok").toBool(), qPrintable(agent_test::text(blocked)));
         finished(turns);
         settle();
+        QCOMPARE(fixture.count(developer, "turn.completed"), turns + 1);
+        const auto delivered = fixture.journal->agentMessage(assignment);
+        QVERIFY(delivered && delivered->state == "delivered");
         QCOMPARE(fixture.count(developer, "session.context_reset"), 1);
         const QString second = thread();
         QVERIFY(!second.isEmpty() && second != first);
-        const auto providerLog =
-            provider == QStringLiteral("codex") ? fixture.codexLog : fixture.cursorLog;
-        QVERIFY(agent_test::logText(providerLog).contains("Use the local fixture for all checks."));
+        const auto resetTurnLog = agent_test::logText(providerLog).mid(logBeforeReset);
+        QVERIFY(resetTurnLog.contains("Use the local fixture for all checks."));
 
-        // A wake about no task is about T-1, the task in progress: its thread comes back.
+        // Once its blocker clears, a wake for T-1 resumes the thread it parked.
+        const auto resumed = fixture.agents(developer, "agents.team_task_update",
+                                            {{"task_id", "T-1"}, {"state", "in_progress"}});
+        QVERIFY2(resumed.value("ok").toBool(), qPrintable(agent_test::text(resumed)));
         wake("Back to the first one");
         QCOMPARE(fixture.count(developer, "session.context_resumed"), 1);
         QCOMPARE(fixture.count(developer, "session.context_reset"), 1);

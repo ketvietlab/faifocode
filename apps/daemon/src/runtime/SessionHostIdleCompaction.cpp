@@ -141,12 +141,7 @@ void SessionHost::dispatchPostTurnCompaction(const StoredSession& completed, con
                                                  it->postTurnContextTokens,
                                                  team->compactTokens(role)))
         return skip("limit_changed");
-    const auto targetsSession = [&current](const QJsonValue& value) {
-        return value.toObject().value("to") == current.id;
-    };
-    if (std::any_of(team->outbox.cbegin(), team->outbox.cend(), targetsSession) ||
-        !journal_->agentMessagesTo(current.id, current.generation, {"queued", "releasing"})
-             .isEmpty())
+    if (compactionHasPendingMessage(current))
         return skip("agent_message_pending");
     if (managedTasks_ && managedTasks_->ownsJobsOrPendingWake({current.id, current.generation, {}}))
         return skip("managed_work_or_wake");

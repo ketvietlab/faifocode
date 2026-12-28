@@ -20,6 +20,27 @@ QJsonObject refused(const char* code, const QString& reason) {
 
 } // namespace
 
+bool SessionHost::compactionHasPendingMessage(const StoredSession& stored) const {
+    const auto* team = teams_ ? teams_->teamOf(stored.id) : nullptr;
+    if (team &&
+        std::any_of(team->outbox.cbegin(), team->outbox.cend(), [&](const QJsonValue& value) {
+            const auto entry = value.toObject();
+            const QString id = entry.value("id").toString();
+            // The outbox can retain an acknowledged assignment until its next retry.
+            // An assignment waiting for a dependency or another task also cannot start a turn.
+            return entry.value("to") == stored.id &&
+                   (!teamMessagePosted(id) || teamMessagePending(id)) &&
+                   !teams_->assignmentWaitsForLaneTask(stored.id, id);
+        }))
+        return true;
+
+    const auto pending =
+        journal_->agentMessagesTo(stored.id, stored.generation, {"queued", "releasing"});
+    return std::any_of(pending.cbegin(), pending.cend(), [this](const AgentMessageRecord& message) {
+        return message.state == "releasing" || !teamAssignmentWaitsForLane(message);
+    });
+}
+
 QJsonObject SessionHost::manualCompactionRefusal(const Session& session,
                                                  const QJsonObject& payload) const {
     const auto& stored = session.stored;
@@ -60,11 +81,7 @@ QJsonObject SessionHost::manualCompactionRefusal(const Session& session,
         return refused("team_change_pending",
                        QStringLiteral("A provider or permission change takes effect with the next "
                                       "message. Compact the context after it."));
-    const auto targetsSession = [&stored](const QJsonValue& value) {
-        return value.toObject().value("to") == stored.id;
-    };
-    if ((team && std::any_of(team->outbox.cbegin(), team->outbox.cend(), targetsSession)) ||
-        !journal_->agentMessagesTo(stored.id, stored.generation, {"queued", "releasing"}).isEmpty())
+    if (compactionHasPendingMessage(stored))
         return refused("agent_message_pending",
                        QStringLiteral("An agent message is waiting to start a turn here. Compact "
                                       "the context after it."));
