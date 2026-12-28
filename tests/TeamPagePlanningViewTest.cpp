@@ -10,7 +10,9 @@
 #include "FaifoNavItem.h"
 #include "FaifoSelect.h"
 #include "FaifoStyle.h"
+#include "FaifoToggle.h"
 #include "daemon/TestSettings.h"
+#include "teams/NewTeamForm.h"
 #include "teams/TeamDirectory.h"
 #include "teams/TeamPage.h"
 
@@ -137,7 +139,8 @@ QStringList rows(const TeamPage& page) {
     return ids;
 }
 
-void grab(QWidget* widget, const QString& name) {
+// A theme change rebuilds the card, so the widget is looked up again after each one.
+void grab(const std::function<QWidget*()>& find, const QString& name) {
     const QString folder = qEnvironmentVariable("FAIFOCODE_PLANNING_GRABS");
     if (folder.isEmpty())
         return;
@@ -145,6 +148,8 @@ void grab(QWidget* widget, const QString& name) {
     for (const bool dark : {false, true}) {
         appearance.setMode(dark ? faifo::Appearance::Mode::Dark : faifo::Appearance::Mode::Light);
         QTest::qWait(150);
+        QWidget* widget = find();
+        QVERIFY(widget);
         QVERIFY(widget->grab().save(folder + '/' + name + (dark ? "-dark.png" : "-light.png")));
     }
     appearance.setMode(faifo::Appearance::Mode::Light);
@@ -245,7 +250,7 @@ class TeamPagePlanningViewTest final : public QObject {
         QCOMPARE(next == nullptr, closed);
         if (next)
             QCOMPARE(next->property("kind").toString() == "owner", mine);
-        grab(panel, name);
+        grab([&]() -> QWidget* { return card(*page); }, name);
     }
 
     void aRowWithoutAPathShowsItsStateAndNoFile() {
@@ -277,7 +282,7 @@ class TeamPagePlanningViewTest final : public QObject {
         QVERIFY(card(*page));
         QVERIFY(card(*page)->findChild<QAbstractButton*>("teamPlanningStart"));
         QCOMPARE(daemon_.count("team.planning.overview"), 0);
-        grab(card(*page), "never-planned");
+        grab([&]() -> QWidget* { return card(*page); }, "never-planned");
     }
 
     void anOlderEngineKeepsItsOwnSection() {
@@ -294,13 +299,13 @@ class TeamPagePlanningViewTest final : public QObject {
         auto page = show(teamFor(view), {{"ok", false}, {"error_message", "boom"}});
         QTRY_VERIFY(page->findChild<QWidget*>("teamPlanningUnavailable"));
         QVERIFY(!said(card(*page)).contains("boom"));
-        grab(card(*page), "unavailable");
+        grab([&]() -> QWidget* { return card(*page); }, "unavailable");
         daemon_.held.insert("team.planning.overview");
         page->findChild<QAbstractButton*>("teamPlanningRetry")->click();
         QTRY_VERIFY(page->findChild<QWidget*>("teamPlanningLoading"));
         settle();
         QCOMPARE(daemon_.count("team.planning.overview"), 2);
-        grab(card(*page), "loading");
+        grab([&]() -> QWidget* { return card(*page); }, "loading");
         // A lost connection keeps the team listed, and the card says it cannot read.
         teams_->setDisconnected();
         QTRY_VERIFY(page->findChild<QWidget*>("teamPlanningUnavailable"));
@@ -362,7 +367,7 @@ class TeamPagePlanningViewTest final : public QObject {
         QTRY_COMPARE(rows(*page), (QStringList{"T-1", "T-2"}));
         page->setTaskFilter("ready");
         QCOMPARE(rows(*page), QStringList{"T-1"});
-        grab(page.get(), "board-filtered");
+        grab([&]() -> QWidget* { return page.get(); }, "board-filtered");
         page->findChild<QAbstractButton*>("teamTaskPlanFilterClear")->click();
         QTRY_COMPARE(rows(*page), (QStringList{"T-1", "T-9"}));
     }
@@ -379,7 +384,7 @@ class TeamPagePlanningViewTest final : public QObject {
         QCOMPARE(daemon_.last("team.planning.round.get").value("round").toInt(), 3);
         QVERIFY(!daemon_.last("team.planning.round.get").contains("revision"));
         QVERIFY(dialog->findChild<QWidget*>("teamPlanningDocuments"));
-        grab(dialog, "history");
+        grab([&]() -> QWidget* { return dialog; }, "history");
 
         daemon_.answers.insert("team.planning.history", answerOf("history-last-page"));
         daemon_.answers.insert("team.planning.round.get", answerOf("archived-v1"));
@@ -412,10 +417,25 @@ class TeamPagePlanningViewTest final : public QObject {
         auto* dialog = page->findChild<faifo::Dialog*>("teamPlanningWorkflowDialog");
         QVERIFY(dialog);
         QCOMPARE(dialog->findChildren<faifo::Choice*>().size(), 2);
-        grab(dialog, "new-planning");
+        grab([&]() -> QWidget* { return dialog; }, "new-planning");
     }
 
     // The card in a narrow window and at 125%.
+    void theTeamFormOffersTheSameTwoCards() {
+        auto page = show(teamFor({}), answerOf("never-planned"));
+        const QVariantList models{QVariantMap{{"provider", "claude"},
+                                              {"model", "claude-opus-5"},
+                                              {"displayName", "Claude Opus 5"},
+                                              {"isDefault", true}}};
+        NewTeamForm form(teams_.get(), "/work/shop", models);
+        form.findChild<faifo::Checkbox*>("teamPlanningFirst")->setChecked(true);
+        form.resize(960, form.sizeHint().height());
+        form.show();
+        settle();
+        QVERIFY(form.findChild<QWidget*>("teamPlanningWorkflow")->isVisible());
+        grab([&]() -> QWidget* { return &form; }, "team-form");
+    }
+
     void theCardFitsANarrowAndAZoomedWindow() {
         auto page = show(teamFor(viewOf("delivery-gap-after-refresh")),
                          answerOf("delivery-gap-after-refresh"));
@@ -433,7 +453,7 @@ class TeamPagePlanningViewTest final : public QObject {
                     QVERIFY2(button->mapTo(panel, button->rect().bottomRight()).x() <=
                                  panel->width(),
                              qPrintable(button->text()));
-            grab(panel, zoom > 1 ? "zoom-125" : "narrow");
+            grab([&]() -> QWidget* { return card(*page); }, zoom > 1 ? "zoom-125" : "narrow");
         }
         faifo::Appearance::instance().setZoom(1.0);
     }
