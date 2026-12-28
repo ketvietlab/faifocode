@@ -1131,8 +1131,8 @@ class AgentWorkspaceShellTest final : public QObject {
         const int band =
             qRound(sidebar->titleBand()->toggleRight() + faifo::Appearance::scale(10, zoom)) +
             bell->widestWidth();
-        const int narrowWidth = qMax({qRound(faifocode::ActivityBar::kWidth * 0.85), band,
-                                      sidebar->layout()->minimumSize().width()});
+        const int narrowWidth = std::max({qRound(faifocode::ActivityBar::kWidth * 0.85), band,
+                                          sidebar->layout()->minimumSize().width()});
         QCOMPARE(sidebar->width(), narrowWidth);
         QCOMPARE(sidebar->minimumWidth(), narrowWidth);
         QCOMPARE(sidebar->maximumWidth(), narrowWidth);
