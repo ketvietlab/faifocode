@@ -5,8 +5,10 @@
 #include "FaifoIcons.h"
 #include "FaifoStyle.h"
 #include "FaifoToggle.h"
+#include "teams/TeamDeleteWorktrees.h"
 #include "teams/TeamDirectory.h"
 #include "teams/TeamPageParts.h"
+#include "teams/TeamWorktreeDialog.h"
 
 #include <QAbstractButton>
 #include <QAction>
@@ -287,7 +289,7 @@ teamMemberConversations(const QJsonObject& team,
 
 faifo::Dialog* teamDeleteConfirmation(QWidget* anchor, const QJsonObject& team,
                                       const TeamMemberConversations& members,
-                                      const bool engineDeletes) {
+                                      const bool engineDeletes, const bool choosesWorktrees) {
     auto* options = new QWidget;
     auto* layout = new QVBoxLayout(options);
     layout->setContentsMargins(0, 0, 0, 0);
@@ -299,11 +301,15 @@ faifo::Dialog* teamDeleteConfirmation(QWidget* anchor, const QJsonObject& team,
     // T-10: on unless the user turns it off. The daemon removes only done tasks' worktrees
     // without changes or unpushed commits, and says which it kept.
     const QJsonArray tasks = team.value(QStringLiteral("tasks")).toArray();
-    if (std::ranges::any_of(tasks, [](const QJsonValue& task) {
-            return task.toObject().value(QStringLiteral("state")).toString() ==
-                       QStringLiteral("done") &&
-                   !task.toObject().value(QStringLiteral("worktree")).toString().isEmpty();
-        })) {
+    TeamDeleteWorktrees* worktrees = nullptr;
+    if (choosesWorktrees) {
+        worktrees = new TeamDeleteWorktrees(team, options);
+        layout->addWidget(worktrees);
+    } else if (std::ranges::any_of(tasks, [](const QJsonValue& task) {
+                   return task.toObject().value(QStringLiteral("state")).toString() ==
+                              QStringLiteral("done") &&
+                          !task.toObject().value(QStringLiteral("worktree")).toString().isEmpty();
+               })) {
         auto* option =
             new faifo::Checkbox(tr("Also remove the worktrees of its merged tasks"), options);
         option->setObjectName(QStringLiteral("teamDeleteWorktrees"));
@@ -322,10 +328,57 @@ faifo::Dialog* teamDeleteConfirmation(QWidget* anchor, const QJsonObject& team,
     else if (!members.conversations.isEmpty())
         text += QLatin1Char(' ') + tr("Its conversations and their history are deleted too; untick "
                                       "the box to keep them among the repository's conversations.");
-    text += QLatin1Char(' ') + tr("A worktree with uncommitted changes or unpushed commits always "
-                                  "stays.");
-    return confirmation(anchor, tr("Delete %1?").arg(name(team)), text, tr("Delete team"),
-                        "teamDeleteDialog", options);
+    text +=
+        QLatin1Char(' ') + (choosesWorktrees ? tr("This cannot be undone.")
+                                             : tr("A worktree with uncommitted changes or unpushed "
+                                                  "commits always stays."));
+    auto* dialog = confirmation(anchor, tr("Delete %1?").arg(name(team)), text, tr("Delete team"),
+                                "teamDeleteDialog", options);
+    if (worktrees == nullptr)
+        return dialog;
+    dialog->setCardWidth(560);
+    auto* accept = dialog->findChild<QAbstractButton*>(QStringLiteral("teamConfirmationAccept"));
+    accept->setEnabled(false);
+    QObject::connect(worktrees, &TeamDeleteWorktrees::changed, dialog, [dialog, accept, worktrees] {
+        const auto count = worktrees->chosen().size();
+        accept->setEnabled(!worktrees->loading());
+        accept->setText(count == 0   ? tr("Delete team")
+                        : count == 1 ? tr("Delete team and 1 worktree")
+                                     : tr("Delete team and %1 worktrees").arg(count));
+        // The card is as tall as what it holds now.
+        QTimer::singleShot(0, dialog, [dialog] { dialog->setCardWidth(dialog->cardWidth()); });
+    });
+    if (auto* keeps =
+            dialog->findChild<QAbstractButton*>(QStringLiteral("teamDeleteConversations"))) {
+        worktrees->setDeletesConversations(keeps->isChecked());
+        QObject::connect(keeps, &QAbstractButton::toggled, worktrees,
+                         &TeamDeleteWorktrees::setDeletesConversations);
+    }
+    // Enter right after opening keeps the team. After open(), which focuses the first control.
+    for (auto* button : dialog->findChildren<QAbstractButton*>())
+        if (button->text() == tr("Cancel"))
+            QTimer::singleShot(0, button, [button] { button->setFocus(Qt::PopupFocusReason); });
+    return dialog;
+}
+
+void showTeamWorktrees(faifo::Dialog* dialog, const QJsonArray& rows, const QString& error) {
+    auto* worktrees = dialog->findChild<TeamDeleteWorktrees*>();
+    if (worktrees == nullptr || !worktrees->loading())
+        return;
+    if (error.isEmpty())
+        worktrees->setRows(rows);
+    else
+        worktrees->setError(error);
+}
+
+std::optional<QJsonArray> chosenTeamWorktrees(const faifo::Dialog* dialog) {
+    const auto* worktrees = dialog->findChild<TeamDeleteWorktrees*>();
+    return worktrees ? std::optional(worktrees->chosen()) : std::nullopt;
+}
+
+QJsonArray chosenTeamWorktreeRows(const faifo::Dialog* dialog) {
+    const auto* worktrees = dialog->findChild<TeamDeleteWorktrees*>();
+    return worktrees ? worktrees->chosenRows() : QJsonArray{};
 }
 
 namespace {
@@ -362,16 +415,48 @@ QString teamWorktreesSummary(const QJsonObject& answer) {
     return parts.join(QLatin1Char(' '));
 }
 
-faifo::Dialog* teamKeptWorktrees(QWidget* anchor, const QJsonObject& answer) {
+faifo::Dialog* teamKeptWorktrees(QWidget* anchor, const QJsonObject& answer,
+                                 const QJsonArray& chosen, const QString& team) {
     const QJsonObject worktrees = answer.value(QStringLiteral("worktrees")).toObject();
     const QJsonArray kept = worktrees.value(QStringLiteral("kept")).toArray();
     const QJsonArray notes = worktrees.value(QStringLiteral("notes")).toArray();
     if (kept.isEmpty() && notes.isEmpty())
         return nullptr;
     QStringList lines;
-    for (const QJsonValue& row : kept)
-        lines.append(tr("%1 — %2").arg(row.toObject().value(QStringLiteral("path")).toString(),
-                                       row.toObject().value(QStringLiteral("reason")).toString()));
+    // What the dialog listed names each one by its branch too.
+    const auto listed = [&chosen](const QString& path) {
+        for (const QJsonValue& value : chosen)
+            if (value.toObject().value(QStringLiteral("path")).toString() == path)
+                return value.toObject();
+        return QJsonObject{};
+    };
+    if (!chosen.isEmpty() && !kept.isEmpty() && answer.value(QStringLiteral("ok")).toBool()) {
+        const QJsonArray removed = worktrees.value(QStringLiteral("removed")).toArray();
+        qint64 freed = 0;
+        for (const QJsonValue& path : removed)
+            freed += listed(path.toString()).value(QStringLiteral("size_bytes")).toInteger();
+        QString head = tr("%1 is deleted.").arg(team);
+        if (removed.size() > 0)
+            head += QLatin1Char(' ') +
+                    (removed.size() == 1
+                         ? tr("1 worktree was deleted, freeing %1.").arg(team_storage::size(freed))
+                         : tr("%1 worktrees were deleted, freeing %2.")
+                               .arg(removed.size())
+                               .arg(team_storage::size(freed)));
+        head += QLatin1Char(' ') +
+                (kept.size() == 1
+                     ? tr("1 that you chose to delete is still there:")
+                     : tr("%1 that you chose to delete are still there:").arg(kept.size()));
+        lines.append(head);
+    }
+    for (const QJsonValue& row : kept) {
+        const QString path = row.toObject().value(QStringLiteral("path")).toString();
+        const QString reason = row.toObject().value(QStringLiteral("reason")).toString();
+        const QString branch = listed(path).value(QStringLiteral("branch")).toString();
+        lines.append(branch.isEmpty()
+                         ? tr("%1 — %2").arg(path, reason)
+                         : branch + QLatin1Char('\n') + path + QLatin1Char('\n') + reason);
+    }
     for (const QJsonValue& note : notes)
         lines.append(note.toString());
     return keptDialog(anchor, tr("Some worktrees stay"), lines, "teamKeptWorktreesDialog",

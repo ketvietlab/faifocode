@@ -78,6 +78,8 @@ void MainWindow::setupTeams() {
             teams_->setRefreshSupported(daemon->hasFeature(QStringLiteral("teams.refresh/1")));
             teams_->setConversationDeletionSupported(
                 daemon->hasFeature(QStringLiteral("teams.delete_conversations/1")));
+            teams_->setWorktreeChoiceSupported(
+                daemon->hasFeature(QStringLiteral("teams.delete_worktrees/1")));
             teams_->setCleanupAvailable(daemon->hasFeature(QStringLiteral("teams.cleanup/1")));
             teams_->setContextLimitsSupported(
                 daemon->hasFeature(QStringLiteral("teams.context_limits/1")));
@@ -494,57 +496,76 @@ void MainWindow::deleteTeam(const QString& teamId) {
             listed.insert(path, agentManager_->conversations(path));
     const TeamMemberConversations members = teamMemberConversations(*team, listed);
     const bool engineDeletes = teams_->conversationDeletionSupported();
-    auto* dialog = teamDeleteConfirmation(this, *team, members, engineDeletes);
-    connect(dialog, &faifo::Dialog::accepted, this, [this, teamId, dialog, members, engineDeletes] {
-        const QString key = TeamCommands::key(teamId, QStringLiteral("delete"));
-        if (refuseTeamChange() || teams_->commands()->isPending(key))
-            return;
-        const bool withConversations = deletesTeamConversations(dialog);
-        const bool withWorktrees = removesTeamWorktrees(dialog);
-        QJsonObject payload{{QStringLiteral("team_id"), teamId}};
-        if (withWorktrees)
-            payload.insert(QStringLiteral("remove_worktrees"), true);
-        if (engineDeletes && withConversations)
-            payload.insert(QStringLiteral("delete_conversations"), true);
-        const auto deleted =
-            withConversations ? members.conversations : decltype(members.conversations){};
-        setTeamRemovalHidden({teamId}, deleted, true);
-        teams_->commands()->send(
-            key, {}, QStringLiteral("team.delete"), payload,
-            [this, window = QPointer<MainWindow>(this), teamId, withWorktrees, deleted,
-             engineDeletes](const QJsonObject& result, const QString& error) {
-                if (!window)
-                    return;
-                setTeamRemovalHidden({teamId}, deleted, false);
-                // T-10: the worktrees were removed or kept before the team was deleted, so
-                // they are reported also when the deletion failed.
-                if (withWorktrees) {
-                    const QString summary = teamWorktreesSummary(result);
-                    statusBar()->showMessage(
-                        error.isEmpty() ? summary : error + QLatin1Char(' ') + summary, 10000);
-                    if (auto* kept = teamKeptWorktrees(this, result))
-                        kept->open();
-                }
-                if (!error.isEmpty()) {
-                    if (!withWorktrees)
-                        statusBar()->showMessage(error, 7000);
-                    return;
-                }
-                // An engine that was asked to delete them has, and reports each as session.deleted.
-                if (engineDeletes) {
-                    if (auto* kept = teamKeptConversations(this, result))
-                        kept->open();
-                    return;
-                }
-                // Otherwise the app deletes them, after the team is gone, so a deleted leader or
-                // reviewer does not pause it first. Each deletion reports its own failure (a turn
-                // started meanwhile).
-                if (agentManager_ == nullptr)
-                    return;
-                for (const auto& [path, id] : deleted)
-                    agentManager_->deleteConversation(path, id);
+    const bool choosesWorktrees = teams_->worktreeChoiceSupported();
+    auto* dialog = teamDeleteConfirmation(this, *team, members, engineDeletes, choosesWorktrees);
+    if (choosesWorktrees)
+        teams_->request(
+            QStringLiteral("team.worktrees.list"), {{QStringLiteral("team_id"), teamId}},
+            [dialog = QPointer<faifo::Dialog>(dialog)](const QJsonObject& result,
+                                                       const QString& error) {
+                if (dialog)
+                    showTeamWorktrees(dialog, result.value(QStringLiteral("worktrees")).toArray(),
+                                      error);
             });
-    });
+    const QString teamName = team->value(QStringLiteral("name")).toString();
+    connect(
+        dialog, &faifo::Dialog::accepted, this,
+        [this, teamId, teamName, dialog, members, engineDeletes] {
+            const QString key = TeamCommands::key(teamId, QStringLiteral("delete"));
+            if (refuseTeamChange() || teams_->commands()->isPending(key))
+                return;
+            const bool withConversations = deletesTeamConversations(dialog);
+            const auto chosen = chosenTeamWorktrees(dialog);
+            const QJsonArray chosenRows = chosenTeamWorktreeRows(dialog);
+            const bool withWorktrees = chosen ? !chosen->isEmpty() : removesTeamWorktrees(dialog);
+            QJsonObject payload{{QStringLiteral("team_id"), teamId}};
+            if (chosen)
+                payload.insert(QStringLiteral("worktrees"), *chosen);
+            else if (withWorktrees)
+                payload.insert(QStringLiteral("remove_worktrees"), true);
+            if (engineDeletes && withConversations)
+                payload.insert(QStringLiteral("delete_conversations"), true);
+            const auto deleted =
+                withConversations ? members.conversations : decltype(members.conversations){};
+            setTeamRemovalHidden({teamId}, deleted, true);
+            teams_->commands()->send(
+                key, {}, QStringLiteral("team.delete"), payload,
+                [this, window = QPointer<MainWindow>(this), teamId, teamName, chosenRows,
+                 withWorktrees, deleted,
+                 engineDeletes](const QJsonObject& result, const QString& error) {
+                    if (!window)
+                        return;
+                    setTeamRemovalHidden({teamId}, deleted, false);
+                    // T-10: the worktrees were removed or kept before the team was deleted, so
+                    // they are reported also when the deletion failed.
+                    if (withWorktrees) {
+                        const QString summary = teamWorktreesSummary(result);
+                        statusBar()->showMessage(
+                            error.isEmpty() ? summary : error + QLatin1Char(' ') + summary, 10000);
+                        if (auto* kept = teamKeptWorktrees(this, result, chosenRows, teamName))
+                            kept->open();
+                    }
+                    if (!error.isEmpty()) {
+                        if (!withWorktrees)
+                            statusBar()->showMessage(error, 7000);
+                        return;
+                    }
+                    // An engine that was asked to delete them has, and reports each as
+                    // session.deleted.
+                    if (engineDeletes) {
+                        if (auto* kept = teamKeptConversations(this, result))
+                            kept->open();
+                        return;
+                    }
+                    // Otherwise the app deletes them, after the team is gone, so a deleted leader
+                    // or reviewer does not pause it first. Each deletion reports its own failure (a
+                    // turn started meanwhile).
+                    if (agentManager_ == nullptr)
+                        return;
+                    for (const auto& [path, id] : deleted)
+                        agentManager_->deleteConversation(path, id);
+                });
+        });
     dialog->open();
 }
 

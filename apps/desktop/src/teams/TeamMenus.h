@@ -2,11 +2,13 @@
 
 #include <QColor>
 #include <QHash>
+#include <QJsonArray>
 #include <QJsonObject>
 #include <QList>
 #include <QPair>
 #include <QString>
 #include <QVariant>
+#include <optional>
 
 #include <functional>
 
@@ -97,10 +99,16 @@ teamMemberConversations(const QJsonObject& team,
 // stops and deletes them itself (teams.delete_conversations/1), and a note says what happens to
 // the running ones; without it the box is off and unavailable while any of them runs. When a done
 // task records a worktree it also offers to remove the done tasks' worktrees (T-10:
-// "teamDeleteWorktrees", on by default).
+// "teamDeleteWorktrees", on by default). With `choosesWorktrees` (teams.delete_worktrees/1) it
+// lists each worktree instead (T-69, TeamDeleteWorktrees), and waits for showTeamWorktrees.
 faifo::Dialog* teamDeleteConfirmation(QWidget* anchor, const QJsonObject& team,
                                       const TeamMemberConversations& members = {},
-                                      bool engineDeletes = false);
+                                      bool engineDeletes = false, bool choosesWorktrees = false);
+// team.worktrees.list's answer, or why there is none.
+void showTeamWorktrees(faifo::Dialog* dialog, const QJsonArray& rows, const QString& error = {});
+// The ticked worktrees as team.delete takes them, and their whole rows. None without the list.
+[[nodiscard]] std::optional<QJsonArray> chosenTeamWorktrees(const faifo::Dialog* dialog);
+[[nodiscard]] QJsonArray chosenTeamWorktreeRows(const faifo::Dialog* dialog);
 // Whether the user ticked "Also delete its conversations" in a Delete team… dialog.
 [[nodiscard]] bool deletesTeamConversations(const faifo::Dialog* dialog);
 // Whether "Also remove the worktrees of its merged tasks" is ticked in a Delete team… dialog.
@@ -108,7 +116,9 @@ faifo::Dialog* teamDeleteConfirmation(QWidget* anchor, const QJsonObject& team,
 // T-10: team.delete's answer with remove_worktrees in a line for the status bar, and a dialog
 // that names each worktree kept with its reason (null when none was kept).
 [[nodiscard]] QString teamWorktreesSummary(const QJsonObject& answer);
-faifo::Dialog* teamKeptWorktrees(QWidget* anchor, const QJsonObject& answer);
+// `chosen` (chosenTeamWorktreeRows) and the team's name say it as the choice was made.
+faifo::Dialog* teamKeptWorktrees(QWidget* anchor, const QJsonObject& answer,
+                                 const QJsonArray& chosen = {}, const QString& team = {});
 // The members' conversations team.delete could not delete, each with the engine's reason (null
 // when none stayed).
 faifo::Dialog* teamKeptConversations(QWidget* anchor, const QJsonObject& answer);
