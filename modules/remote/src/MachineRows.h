@@ -44,6 +44,8 @@ struct MachineConversation final {
     QString repositoryId; // empty when the route names only the worktree
     QString state;
     bool awaitingReply{false};
+    // session.open_question/1, as the row carries it.
+    QJsonObject openQuestion;
     // Absent on older hosts; a known empty id means no repository, not the current worktree.
     bool sidebarPlacementKnown{false};
     bool sidebarPlacementProvided{false};

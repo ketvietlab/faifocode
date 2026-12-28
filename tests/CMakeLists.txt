@@ -287,8 +287,6 @@ faifocode_add_gui_test(faifocode_attention_pull_request_reads_tests
     attention/AttentionPullRequestReadsTest.cpp)
 target_link_libraries(faifocode_attention_pull_request_reads_tests PRIVATE
     Qt6::Test faifocode_desktop_shell faifocode_daemon_core)
-faifocode_add_gui_test(faifocode_failed_jobs_tests attention/FailedJobsTest.cpp)
-target_link_libraries(faifocode_failed_jobs_tests PRIVATE Qt6::Test faifocode_ai)
 
 faifocode_add_gui_test(faifocode_sidebar_teams_tests SidebarTeamsTest.cpp)
 target_link_libraries(faifocode_sidebar_teams_tests PRIVATE Qt6::Test faifocode_desktop_shell)

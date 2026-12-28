@@ -11,36 +11,78 @@
 #include <QString>
 #include <QStringList>
 
-// What waits for the user, projected from what the sidebar, the Team Engine, the job ledger and
-// the pull request reader already know. Nothing here is stored or sent: a fact leaves when its
-// source says so.
+// What waits for the user, projected from what the sidebar, the Team Engine and the pull request
+// reader already know. Failures are not listed: the sidebar and the conversation show them. Nothing
+// here is stored or sent: a fact leaves when its source says so.
 namespace faifocode::attention {
 
 class Memory;
 
 // Most urgent first: the first fact of an entry says what the entry is about.
-enum class Kind { Question, Reply, Decision, Error, PullRequest, Job, Result };
+enum class Kind { Question, Reply, Decision, PullRequest, Result };
 
 [[nodiscard]] Group groupOf(Kind kind);
 
+// One reply a question offers: the label on its button and the exact text that is sent.
+struct Reply final {
+    QString id;
+    QString label;
+    QString text;
+    bool recommended{false};
+
+    friend bool operator==(const Reply&, const Reply&) = default;
+};
+
+// What a question or team decision asks. Without replies it is answered in the conversation.
+struct Question final {
+    // The words and time of asking, so the next question of a conversation is not this one.
+    QString summary;
+    QString askedAt;
+    QString context;
+    QList<Reply> replies;
+    // What session.decision.answer takes with the picked reply; empty for a team decision,
+    // which its team answers.
+    QString requestId;
+    qint64 revision{0};
+    qint64 turnSequence{0};
+    qint64 contextRevision{0};
+    // The team task a decision blocks.
+    QString blocks;
+
+    // Another value: what was picked for the old one must not be sent.
+    [[nodiscard]] QString identity() const;
+
+    friend bool operator==(const Question&, const Question&) = default;
+};
+
+// A label beside a pull request's title.
+struct Tag final {
+    enum class Tone { Plain, Warning, Danger };
+
+    QString text;
+    Tone tone{Tone::Plain};
+
+    friend bool operator==(const Tag&, const Tag&) = default;
+};
+
 struct Fact final {
     Kind kind{Kind::Result};
-    // Names this fact within its entry, and what dismissing it remembers: a retried turn or
-    // another job is another fact.
+    // Names this fact within its entry.
     QString id;
-    // What to open: the decision ("D-2"), the job, or "owner/name#4".
+    // What to open: the decision ("D-2") or "owner/name#4".
     QString reference;
     // The team that recorded the pull request, and whose page lists it whatever its people have
     // checked out now; empty for a pull request found at a conversation's checkout.
     QString teamId;
-    // The source's own words: a decision's question, a job's or a pull request's title.
+    // The source's own words: a decision's question or a pull request's title.
     QString title;
     QString detail;
     qint64 at{0};
-    // Only a failure can be put away without handling it where it happened.
-    bool dismissible{false};
     // The source could not be read again; these are its last verified words.
     bool stale{false};
+    Question question;
+    // What `detail` says, part by part, where the page shows labels instead.
+    QList<Tag> tags;
 
     friend bool operator==(const Fact&, const Fact&) = default;
 };

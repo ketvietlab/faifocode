@@ -746,6 +746,7 @@ QJsonObject SessionHost::turnCompletion(Session& session, const QString& status)
         session.lastAnswerText.clear();
         session.decisionRequested = false;
         session.turnDecision = {};
+        session.turnQuestion.clear();
         return completed;
     }
     // Only the actual end row publishes pending data. A page containing this row is
@@ -765,9 +766,12 @@ QJsonObject SessionHost::turnCompletion(Session& session, const QString& status)
         session.turnDecision.value("turn_sequence").toInteger() ==
             session.stored.currentTurnSequence)
         completed.insert(QStringLiteral("decision_request"), session.turnDecision);
+    else if (awaiting && !session.turnQuestion.isEmpty())
+        completed.insert(QStringLiteral("question_summary"), session.turnQuestion);
     session.lastAnswerText.clear();
     session.decisionRequested = false;
     session.turnDecision = {};
+    session.turnQuestion.clear();
     return completed;
 }
 

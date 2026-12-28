@@ -60,6 +60,7 @@ QVector<SidebarRepository> machineSidebarRepositories(const MachineCatalog& cata
                         {QStringLiteral("number"), conversation.number},
                         {QStringLiteral("running"), conversation.running()},
                         {QStringLiteral("awaitingReply"), conversation.awaitingReply},
+                        {QStringLiteral("openQuestion"), conversation.openQuestion.toVariantMap()},
                         {QStringLiteral("started"), true},
                         {QStringLiteral("listed"), true},
                         {QStringLiteral("active"), selected},
