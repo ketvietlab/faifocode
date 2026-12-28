@@ -1302,17 +1302,37 @@ class TeamAgentToolsTest final : public QObject {
         };
         QCOMPARE(waitsFor(), QStringLiteral("CI"));
 
+        // A second assignment waits for the active task. A separate queued notice still
+        // takes priority over compaction while the assignment is deferred.
+        QVERIFY(accepted(
+            command(fixture, "team.task.create", {{"team_id", team.id}, {"title", "Second"}})));
+        QVERIFY(accepted(
+            command(fixture, "team.task.assign",
+                    {{"team_id", team.id}, {"task_id", "T-2"}, {"owner", team.developer}})));
+        auto notice = fixture.agents(team.leader, "agents.send",
+                                     {{"to", fixture.number(team.developer)}, {"text", "Note"}});
+        QVERIFY2(accepted(notice), qPrintable(text(notice)));
+        auto queued = fixture.journal->agentMessagesTo(team.developer, 1, {"queued"});
+        QCOMPARE(queued.size(), 1);
+
         const QString log = provider == "claude" ? fixture.claudeLog : fixture.codexLog;
-        QVERIFY(touch(log + ".held-start-compact"));
         // The task has its own worktree, so the conversation's context has moved on.
         qint64 revision = 0;
         for (const StoredSession& session : fixture.journal->sessions())
             if (session.id == team.developer)
                 revision = session.contextRevision;
-        QVERIFY(accepted(fixture.host->handleCommand(
-            request("session.compact", {{"expected_context_revision", revision}}, team.developer,
-                    1),
-            "desktop-test")));
+        const auto compact = [&] {
+            return fixture.host->handleCommand(request("session.compact",
+                                                       {{"expected_context_revision", revision}},
+                                                       team.developer, 1),
+                                               "desktop-test");
+        };
+        QCOMPARE(compact().value("error_code"), QJsonValue("agent_message_pending"));
+        // End the notice in the fixture without adding a provider turn to the stop sequence.
+        queued[0].state = "expired";
+        QVERIFY(fixture.journal->updateAgentMessage(queued[0]));
+        QVERIFY(touch(log + ".held-start-compact"));
+        QVERIFY(accepted(compact()));
         // The provider has the command and has not said that its turn started.
         QTRY_VERIFY_WITH_TIMEOUT(logText(log).contains("\ncompact:"), 5000);
         for (const QString& by : std::as_const(stops))

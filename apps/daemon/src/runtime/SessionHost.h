@@ -1247,6 +1247,7 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
                                                 const QString& messageId, const QString& text);
     // SessionHostManualCompaction.cpp: the compaction the user asks for (session.compact).
     [[nodiscard]] QJsonObject compactSession(const QJsonObject& request);
+    [[nodiscard]] bool compactionHasPendingMessage(const StoredSession& session) const;
     [[nodiscard]] QJsonObject manualCompactionRefusal(const Session& session,
                                                       const QJsonObject& payload) const;
     ProviderAdapter::DispatchGuard manualCompactionGuard(const Session& session);
