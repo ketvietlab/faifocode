@@ -141,6 +141,27 @@ class AttentionPageTest final : public QObject {
         QTRY_COMPARE(cards(page), 2);
     }
 
+    // Naming a repository also picks its machine, which alone must not bring up a chooser.
+    void oneMachineNeverShowsTheMachineChooser() {
+        fill();
+        Page page(*board_);
+        show(page);
+        page.setFilter({.machineId = "kv", .repository = "/work/shop"});
+        QVERIFY(page.findChild<QWidget*>("attentionMachines"));
+        board_->forget(linux_.get(), "kv");
+        QTRY_VERIFY(!page.findChild<QWidget*>("attentionMachines"));
+        QVERIFY(page.filter().machineId.isEmpty());
+        QVERIFY(page.filter().repository.isEmpty());
+
+        auto* repositories = page.findChild<QComboBox*>("attentionRepositories");
+        QVERIFY(repositories);
+        QVERIFY(repositories->count() > 1);
+        choose(repositories, 1);
+        QTRY_VERIFY(!page.filter().repository.isEmpty());
+        QCOMPARE(page.filter().machineId, QStringLiteral("local"));
+        QVERIFY(!page.findChild<QWidget*>("attentionMachines"));
+    }
+
     void nothingWaiting() {
         Page page(*board_);
         show(page);

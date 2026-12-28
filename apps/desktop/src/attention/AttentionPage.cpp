@@ -152,6 +152,15 @@ void Page::rebuild() {
     const Focus focus = focusNext_ ? *std::exchange(focusNext_, std::nullopt) : focused();
     const QList<Entry> all = board_.entries();
     reconcile(all);
+    // A machine that left takes its filters along: its chooser may be gone with it.
+    const QList<Board::Machine> machines = board_.machines();
+    if (!filter_.machineId.isEmpty() &&
+        std::none_of(machines.cbegin(), machines.cend(), [this](const Board::Machine& known) {
+            return known.id == filter_.machineId;
+        })) {
+        filter_.machineId.clear();
+        filter_.repository.clear();
+    }
 
     QList<Members> replies;
     QList<Members> reviews;
@@ -333,7 +342,7 @@ void Page::buildControls(QVBoxLayout* column, const QList<Entry>& entries, const
     flow->addWidget(repository);
 
     const QList<Board::Machine> machines = board_.machines();
-    if (machines.size() > 1 || !filter_.machineId.isEmpty()) {
+    if (machines.size() > 1) {
         auto* machine = new faifo::Select(row);
         machine->setObjectName(QStringLiteral("attentionMachines"));
         machine->setAccessibleName(tr("Machine"));
