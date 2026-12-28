@@ -5,5 +5,5 @@
 // Appended to the WHERE clause of a query over `table` (its name or alias). The unary plus
 // keeps the term out of the choice of index: a query must seek as it did without a floor.
 #define FAIFOCODE_ABOVE_HISTORY_FLOOR(table)                                                       \
-    " AND +" table ".cursor > COALESCE((SELECT f.cursor FROM session_history_floor f WHERE "        \
+    " AND +" table ".cursor > COALESCE((SELECT f.cursor FROM session_history_floor f WHERE "       \
     "f.session_id = " table ".session_id AND f.generation = " table ".generation), 0) "
