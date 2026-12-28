@@ -88,6 +88,8 @@ class RemoteControlProjectionTest final : public QObject {
                                                      {"sidebarPlacementKnown", true},
                                                      {"sidebarRepositoryId", "team-origin"},
                                                      {"sidebarRepositoryLabel", "Team origin"}});
+        // A field this desktop does not read (ADR 0143 §6) rejects nothing.
+        placementMetadata.insert("spawnedBy", QJsonObject{{"sessionId", "owner-session"}});
         verified.insert("sidebarRepositoryId", "forged-placement");
         verified.insert("sidebarExecutionRepositoryVisible", true);
         verified.insert("encryptedMetadata",

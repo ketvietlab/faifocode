@@ -9,6 +9,7 @@
 #include "protocol/DaemonProtocol.h"
 #include "providers/CodexAdapter.h"
 #include "runtime/SessionHost.h"
+#include "storage/BackgroundTaskLedger.h"
 #include "teams/TeamRemoteView.h"
 #include "workspace/ReadOnlyWorkspaceFiles.h"
 #include <QCryptographicHash>
@@ -2731,6 +2732,18 @@ class CloudPrivacyTest final : public QObject {
             if (!pending) {
                 request.state = "answered";
                 QVERIFY(c.journal.updateAgentMessage(request));
+                // ADR 0143 §6: an agent job started this conversation.
+                auto database = QSqlDatabase::addDatabase("QSQLITE", "spawn-origin");
+                database.setDatabaseName(directory.filePath("pending-heartbeat.sqlite"));
+                QVERIFY(database.open());
+                BackgroundTaskLedger ledger(database);
+                QVERIFY(ledger.recordAgentOrigin("session-synthetic", 1,
+                                                 {{"session_id", "owner-synthetic"},
+                                                  {"owner_generation", 1},
+                                                  {"task_id", "task-synthetic"},
+                                                  {"context", "fork"},
+                                                  {"depth", 1}}));
+                database.close();
             }
             const auto before = heartbeats().size();
             Access::publishHeartbeat(*c.client);
@@ -2760,7 +2773,17 @@ class CloudPrivacyTest final : public QObject {
             QVERIFY(metadata.value("liveJobs").isDouble());
             QCOMPARE(metadata.value("liveJobs").toInt(), 0);
             QVERIFY(!snapshot.contains("liveJobs"));
+            // A conversation a user opened has no spawnedBy; the owner's id stays sealed and
+            // comes without the task or the context.
+            QCOMPARE(metadata.contains("spawnedBy"), !pending);
+            if (!pending)
+                QCOMPARE(metadata.value("spawnedBy").toObject(),
+                         (QJsonObject{{"sessionId", "owner-synthetic"}}));
+            QVERIFY(!snapshot.contains("spawnedBy"));
+            QVERIFY(!QJsonDocument(snapshot).toJson().contains("owner-synthetic"));
+            QVERIFY(!plaintext.contains("task-synthetic"));
         }
+        QSqlDatabase::removeDatabase("spawn-origin");
     }
 
     void awaitingAgentReplyRemainsInsideSealedMetadata() {

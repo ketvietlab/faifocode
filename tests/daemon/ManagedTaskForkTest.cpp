@@ -309,6 +309,15 @@ class ManagedTaskForkTest final : public QObject {
                          grandchild)
                      .value("error_code"),
                  "agent_depth_exceeded");
+        // The heartbeat's owners (ADR 0143 §6): one entry per agent child, and an engine that
+        // starts on the same journal still has them.
+        const auto owners = host.agentSpawnOwners();
+        QCOMPARE(owners.value(child), QStringLiteral("owner"));
+        QCOMPARE(owners.value(grandchild), child);
+        QVERIFY(!owners.contains("owner"));
+        fixture.host.reset();
+        fixture.host = std::make_unique<SessionHost>(&fixture.journal, fixture.adapter.get());
+        QCOMPARE(fixture.host->agentSpawnOwners(), owners);
     }
 
     void aCleanWorktreeIsRemovedWhenItsJobEnds() {

@@ -63,6 +63,7 @@
             "role": "leader",
             "context_limit_tokens": 150000,
             "state": "idle",
+            "status_task": "",
             "now": null,
             "agent": {
               "provider": "claude",
@@ -80,6 +81,7 @@
             "context_limit_tokens": 0,
             "lane": "Remote protocol",
             "state": "working",
+            "status_task": "T-3",
             "now": {
               "task_id": "T-3",
               "title": "ADR and contract: how a paired phone reads and changes teams"
@@ -100,6 +102,7 @@
             "context_limit_tokens": 0,
             "lane": "Mobile UI",
             "state": "waiting_for_review",
+            "status_task": "T-4",
             "now": {
               "task_id": "T-4",
               "title": "iOS: adopt the KetUI kit in the app"
@@ -119,6 +122,7 @@
             "role": "reviewer",
             "context_limit_tokens": 0,
             "state": "working",
+            "status_task": "T-4",
             "now": {
               "task_id": "T-4",
               "title": "iOS: adopt the KetUI kit in the app"
@@ -218,6 +222,7 @@
             "role": "leader",
             "context_limit_tokens": 150000,
             "state": "idle",
+            "status_task": "",
             "now": null,
             "agent": {
               "provider": "claude",
@@ -235,6 +240,7 @@
             "context_limit_tokens": 0,
             "lane": "Remote protocol",
             "state": "working",
+            "status_task": "T-3",
             "now": {
               "task_id": "T-3",
               "title": "ADR and contract: how a paired phone reads and changes teams"
@@ -255,6 +261,7 @@
             "context_limit_tokens": 0,
             "lane": "Mobile UI",
             "state": "waiting_for_review",
+            "status_task": "T-4",
             "now": {
               "task_id": "T-4",
               "title": "iOS: adopt the KetUI kit in the app"
@@ -274,6 +281,7 @@
             "role": "reviewer",
             "context_limit_tokens": 0,
             "state": "working",
+            "status_task": "T-4",
             "now": {
               "task_id": "T-4",
               "title": "iOS: adopt the KetUI kit in the app"
@@ -421,6 +429,7 @@
             "role": "leader",
             "context_limit_tokens": 150000,
             "state": "idle",
+            "status_task": "",
             "now": null,
             "agent": {
               "provider": "claude",
@@ -438,6 +447,7 @@
             "context_limit_tokens": 0,
             "lane": "Remote protocol",
             "state": "working",
+            "status_task": "T-3",
             "now": {
               "task_id": "T-3",
               "title": "ADR and contract: how a paired phone reads and changes teams"
@@ -458,6 +468,7 @@
             "context_limit_tokens": 0,
             "lane": "Mobile UI",
             "state": "waiting_for_review",
+            "status_task": "T-4",
             "now": {
               "task_id": "T-4",
               "title": "iOS: adopt the KetUI kit in the app"
@@ -477,6 +488,7 @@
             "role": "reviewer",
             "context_limit_tokens": 0,
             "state": "working",
+            "status_task": "T-4",
             "now": {
               "task_id": "T-4",
               "title": "iOS: adopt the KetUI kit in the app"
@@ -580,6 +592,7 @@
             "role": "leader",
             "context_limit_tokens": 150000,
             "state": "idle",
+            "status_task": "",
             "now": null,
             "agent": {
               "provider": "claude",
@@ -597,6 +610,7 @@
             "context_limit_tokens": 0,
             "lane": "Remote protocol",
             "state": "working",
+            "status_task": "T-3",
             "now": {
               "task_id": "T-3",
               "title": "ADR and contract: how a paired phone reads and changes teams"
@@ -617,6 +631,7 @@
             "context_limit_tokens": 0,
             "lane": "Mobile UI",
             "state": "waiting_for_review",
+            "status_task": "T-4",
             "now": {
               "task_id": "T-4",
               "title": "iOS: adopt the KetUI kit in the app"
@@ -636,6 +651,7 @@
             "role": "reviewer",
             "context_limit_tokens": 0,
             "state": "working",
+            "status_task": "T-4",
             "now": {
               "task_id": "T-4",
               "title": "iOS: adopt the KetUI kit in the app"
@@ -738,6 +754,7 @@
             "role": "leader",
             "context_limit_tokens": 150000,
             "state": "idle",
+            "status_task": "",
             "now": null,
             "agent": {
               "provider": "claude",
@@ -755,6 +772,7 @@
             "context_limit_tokens": 0,
             "lane": "Remote protocol",
             "state": "working",
+            "status_task": "T-3",
             "now": {
               "task_id": "T-3",
               "title": "ADR and contract: how a paired phone reads and changes teams"
@@ -775,6 +793,7 @@
             "context_limit_tokens": 0,
             "lane": "Mobile UI",
             "state": "waiting_for_review",
+            "status_task": "T-4",
             "now": {
               "task_id": "T-4",
               "title": "iOS: adopt the KetUI kit in the app"
@@ -794,6 +813,7 @@
             "role": "reviewer",
             "context_limit_tokens": 0,
             "state": "working",
+            "status_task": "T-4",
             "now": {
               "task_id": "T-4",
               "title": "iOS: adopt the KetUI kit in the app"
@@ -883,6 +903,7 @@
             "role": "leader",
             "context_limit_tokens": 150000,
             "state": "idle",
+            "status_task": "",
             "now": null,
             "agent": {
               "provider": "claude",
@@ -900,6 +921,7 @@
             "context_limit_tokens": 0,
             "lane": "Remote protocol",
             "state": "working",
+            "status_task": "T-3",
             "now": {
               "task_id": "T-3",
               "title": "ADR and contract: how a paired phone reads and changes teams"
@@ -920,6 +942,7 @@
             "context_limit_tokens": 0,
             "lane": "Mobile UI",
             "state": "waiting_for_review",
+            "status_task": "T-4",
             "now": {
               "task_id": "T-4",
               "title": "iOS: adopt the KetUI kit in the app"
@@ -939,6 +962,7 @@
             "role": "reviewer",
             "context_limit_tokens": 0,
             "state": "working",
+            "status_task": "T-4",
             "now": {
               "task_id": "T-4",
               "title": "iOS: adopt the KetUI kit in the app"
@@ -1033,6 +1057,7 @@
             "role": "leader",
             "context_limit_tokens": 150000,
             "state": "idle",
+            "status_task": "",
             "now": null,
             "agent": {
               "provider": "claude",
@@ -1050,6 +1075,7 @@
             "context_limit_tokens": 0,
             "lane": "Remote protocol",
             "state": "working",
+            "status_task": "T-3",
             "now": {
               "task_id": "T-3",
               "title": "ADR and contract: how a paired phone reads and changes teams"
@@ -1070,6 +1096,7 @@
             "context_limit_tokens": 0,
             "lane": "Mobile UI",
             "state": "waiting_for_review",
+            "status_task": "T-4",
             "now": {
               "task_id": "T-4",
               "title": "iOS: adopt the KetUI kit in the app"
@@ -1089,6 +1116,7 @@
             "role": "reviewer",
             "context_limit_tokens": 0,
             "state": "working",
+            "status_task": "T-4",
             "now": {
               "task_id": "T-4",
               "title": "iOS: adopt the KetUI kit in the app"

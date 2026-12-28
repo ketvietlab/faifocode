@@ -10,6 +10,87 @@
     "role": "developer",
     "activity": 42
   },
+  "memberStatusTask": {
+    "description": "status_task of team.list and team.get member rows: the task the member's state speaks about. A developer: the task in progress, else the blocked one while blocked, else the one in review while waiting_for_review. A reviewer: the task it reviews now, never a queued one. The leader: empty. `task` keeps meaning the task in progress only.",
+    "members": [
+      {
+        "session_id": "session-leader",
+        "role": "leader",
+        "state": "idle",
+        "task": "",
+        "status_task": ""
+      },
+      {
+        "session_id": "session-dev-1",
+        "role": "developer",
+        "state": "working",
+        "task": "T-3",
+        "status_task": "T-3"
+      },
+      {
+        "session_id": "session-dev-2",
+        "role": "developer",
+        "state": "waiting_for_review",
+        "task": "",
+        "status_task": "T-4"
+      },
+      {
+        "session_id": "session-dev-3",
+        "role": "developer",
+        "state": "blocked",
+        "task": "",
+        "status_task": "T-5"
+      },
+      {
+        "session_id": "session-dev-4",
+        "role": "developer",
+        "state": "idle",
+        "task": "",
+        "status_task": ""
+      },
+      {
+        "session_id": "session-reviewer-1",
+        "role": "reviewer",
+        "state": "working",
+        "task": "",
+        "status_task": "T-4"
+      },
+      {
+        "session_id": "session-reviewer-2",
+        "role": "reviewer",
+        "state": "working",
+        "task": "",
+        "status_task": "T-7"
+      },
+      {
+        "session_id": "session-reviewer-3",
+        "role": "reviewer",
+        "state": "idle",
+        "task": "",
+        "status_task": ""
+      }
+    ]
+  },
+  "sessionMetadataSpawnedBy": {
+    "description": "ADR 0143: the fields of each conversation's sealed metadata that nest agent children. A conversation a user opened has no spawnedBy.",
+    "sessions": [
+      {
+        "sessionId": "session-owner"
+      },
+      {
+        "sessionId": "session-child-1",
+        "spawnedBy": {
+          "sessionId": "session-owner"
+        }
+      },
+      {
+        "sessionId": "session-child-2",
+        "spawnedBy": {
+          "sessionId": "session-owner"
+        }
+      }
+    ]
+  },
   "directory": {
     "request": {
       "id": "team-command-0005",
@@ -56,6 +137,7 @@
               "role": "leader",
               "context_limit_tokens": 150000,
               "state": "idle",
+              "status_task": "",
               "task": ""
             },
             {
@@ -64,6 +146,7 @@
               "role": "developer",
               "context_limit_tokens": 0,
               "state": "working",
+              "status_task": "T-3",
               "task": "T-3"
             },
             {
@@ -72,6 +155,7 @@
               "role": "developer",
               "context_limit_tokens": 0,
               "state": "waiting_for_review",
+              "status_task": "T-4",
               "task": ""
             },
             {
@@ -80,6 +164,7 @@
               "role": "reviewer",
               "context_limit_tokens": 150000,
               "state": "working",
+              "status_task": "T-4",
               "task": ""
             }
           ],
@@ -182,6 +267,7 @@
             "role": "leader",
             "context_limit_tokens": 150000,
             "state": "idle",
+            "status_task": "",
             "now": null,
             "agent": {
               "provider": "claude",
@@ -199,6 +285,7 @@
             "context_limit_tokens": 0,
             "lane": "Remote protocol",
             "state": "working",
+            "status_task": "T-3",
             "now": {
               "task_id": "T-3",
               "title": "ADR and contract: how a paired phone reads and changes teams"
@@ -219,6 +306,7 @@
             "context_limit_tokens": 0,
             "lane": "Mobile UI",
             "state": "waiting_for_review",
+            "status_task": "T-4",
             "now": {
               "task_id": "T-4",
               "title": "iOS: adopt the KetUI kit in the app"
@@ -238,6 +326,7 @@
             "role": "reviewer",
             "context_limit_tokens": 150000,
             "state": "working",
+            "status_task": "T-4",
             "now": {
               "task_id": "T-4",
               "title": "iOS: adopt the KetUI kit in the app"
@@ -539,6 +628,7 @@
             "role": "leader",
             "context_limit_tokens": 150000,
             "state": "idle",
+            "status_task": "",
             "now": null,
             "agent": {
               "provider": "claude",
@@ -556,6 +646,7 @@
             "context_limit_tokens": 0,
             "lane": "Remote protocol",
             "state": "working",
+            "status_task": "T-3",
             "now": {
               "task_id": "T-3",
               "title": "ADR and contract: how a paired phone reads and changes teams"
@@ -576,6 +667,7 @@
             "context_limit_tokens": 0,
             "lane": "Mobile UI",
             "state": "waiting_for_review",
+            "status_task": "T-4",
             "now": {
               "task_id": "T-4",
               "title": "iOS: adopt the KetUI kit in the app"
@@ -595,6 +687,7 @@
             "role": "reviewer",
             "context_limit_tokens": 150000,
             "state": "working",
+            "status_task": "T-4",
             "now": {
               "task_id": "T-4",
               "title": "iOS: adopt the KetUI kit in the app"
@@ -800,6 +893,7 @@
             "role": "leader",
             "context_limit_tokens": 150000,
             "state": "idle",
+            "status_task": "",
             "now": null,
             "agent": {
               "provider": "claude",
@@ -817,6 +911,7 @@
             "context_limit_tokens": 0,
             "lane": "Remote protocol",
             "state": "working",
+            "status_task": "T-3",
             "now": {
               "task_id": "T-3",
               "title": "ADR and contract: how a paired phone reads and changes teams"
@@ -837,6 +932,7 @@
             "context_limit_tokens": 0,
             "lane": "Mobile UI",
             "state": "waiting_for_review",
+            "status_task": "T-4",
             "now": {
               "task_id": "T-4",
               "title": "iOS: adopt the KetUI kit in the app"
@@ -856,6 +952,7 @@
             "role": "reviewer",
             "context_limit_tokens": 150000,
             "state": "working",
+            "status_task": "T-4",
             "now": {
               "task_id": "T-4",
               "title": "iOS: adopt the KetUI kit in the app"

@@ -218,6 +218,13 @@ the agent sees the size it hands on.
   `spawned_by: {session_id, task_id, context: "fresh" | "fork", depth}`. It is set when the
   child is created and never changes. Owner rows gain `live_children` beside
   `background_task_summary`. Clients that do not know these fields ignore them.
+- **Paired devices.** The sealed session metadata (ADR 0113) of a conversation an agent job
+  started gains `spawnedBy: {sessionId}`, the id the device's own list uses for the owner.
+  A conversation a user opened has no such field. It carries no task, context or path, and it
+  is inside the existing ciphertext, so the relay learns nothing new. It is read from the
+  journal at each heartbeat, so conversations started before this field have it too. A device
+  nests as the sidebar does: a child whose owner it does not list in the same repository is
+  listed at the top level.
 - **Sidebar.** A child is listed under its owner's row, along the same tree guide team folders
   use, up to two levels. Deeper descendants are listed at the second level.
   - An owner with live children shows their count.

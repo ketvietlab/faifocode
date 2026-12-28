@@ -1185,6 +1185,21 @@ class TeamRemoteTest final : public QObject {
         known = revision(fixture, team.id);
         QVERIFY(read(known).value("unchanged").toBool());
         QCOMPARE(listed().value("reviewer"), 0);
+        const auto statuses = [&] {
+            QHash<QString, QString> result;
+            for (const auto& value : phone(fixture, "team.list", {})
+                                         .value("teams")
+                                         .toArray()
+                                         .first()
+                                         .toObject()
+                                         .value("members")
+                                         .toArray())
+                result.insert(value.toObject().value("role").toString(),
+                              value.toObject().value("status_task").toString());
+            return result;
+        };
+        QTRY_COMPARE_WITH_TIMEOUT(statuses().value("developer"), QStringLiteral("T-1"), 10000);
+        QCOMPARE(statuses().value("reviewer"), QString());
         QVERIFY(fixture
                     .agents(team.developer, "agents.team_task_update",
                             {{"task_id", "T-1"}, {"state", "in_review"}})
@@ -1202,6 +1217,8 @@ class TeamRemoteTest final : public QObject {
         QVERIFY(announced() > known);
         QCOMPARE(members(read(known)).value("reviewer"), 200000);
         QCOMPARE(listed().value("reviewer"), 200000);
+        QCOMPARE(statuses().value("reviewer"), QStringLiteral("T-1"));
+        QTRY_COMPARE_WITH_TIMEOUT(statuses().value("developer"), QStringLiteral("T-1"), 10000);
 
         known = revision(fixture, team.id);
         const auto closed = local(fixture, "team.task.move",
@@ -1214,6 +1231,8 @@ class TeamRemoteTest final : public QObject {
         QVERIFY(announced() > known);
         QCOMPARE(members(read(known)).value("reviewer"), 0);
         QCOMPARE(listed().value("reviewer"), 0);
+        QTRY_COMPARE_WITH_TIMEOUT(statuses().value("reviewer"), QString(), 10000);
+        QCOMPARE(statuses().value("developer"), QString());
     }
 
     // ADR 0116: the same guarantee when a member's conversation moves to another provider.
@@ -1926,6 +1945,69 @@ class TeamRemoteTest final : public QObject {
         QCOMPARE(row.value("working").toInt(), 2);
         // The summary's members carry their own state; it has no count of its own.
         QVERIFY(!remote::summary(team, ids).contains("working"));
+    }
+
+    // status_task names the task each member's state speaks about; task, now and state keep
+    // their meaning.
+    void statusTaskSpeaksForTheMembersState() {
+        const auto one = [](const QString& session, const QString& role, const bool idle,
+                            const QString& current = {}) {
+            return QJsonObject{
+                {"session_id", session}, {"role", role}, {"idle", idle}, {"current_task", current}};
+        };
+        const auto owned = [](const QString& id, const QString& owner, const QString& state) {
+            return QJsonObject{{"id", id}, {"owner", owner}, {"state", state}, {"title", id}};
+        };
+        const auto slot = [](const QString& reviewer, const QString& reviewing,
+                             const QJsonArray& queue) {
+            return QJsonObject{{"reviewer", reviewer}, {"reviewing", reviewing}, {"queue", queue}};
+        };
+        const QJsonObject team{
+            {"members", QJsonArray{one("session-leader", "leader", true),
+                                   one("session-dev-1", "developer", false, "T-3"),
+                                   one("session-dev-2", "developer", true),
+                                   one("session-dev-3", "developer", true),
+                                   one("session-dev-4", "developer", true),
+                                   one("session-reviewer-1", "reviewer", false),
+                                   one("session-reviewer-2", "reviewer", false),
+                                   one("session-reviewer-3", "reviewer", true)}},
+            {"tasks",
+             // The leader's own task is no status of the leader, and a blocked task wins over
+             // one in review, as in `state`.
+             QJsonArray{owned("T-1", "session-leader", "blocked"),
+                        owned("T-3", "session-dev-1", "in_progress"),
+                        owned("T-4", "session-dev-2", "in_review"),
+                        owned("T-7", "session-dev-3", "in_review"),
+                        owned("T-5", "session-dev-3", "blocked"),
+                        owned("T-9", "session-dev-4", "done")}},
+            {"reviews", QJsonArray{slot("session-reviewer-1", "T-4", {"T-8"}),
+                                   slot("session-reviewer-2", "T-7", {}),
+                                   slot("session-reviewer-3", "", {"T-8"})}}};
+        const QJsonArray expected =
+            contract().value("memberStatusTask").toObject().value("members").toArray();
+        QCOMPARE(expected.size(), 8);
+        const QJsonArray listed = remote::directoryEntry(team, ids).value("members").toArray();
+        const QJsonArray read = remote::summary(team, ids).value("members").toArray();
+        QCOMPARE(listed.size(), expected.size());
+        QCOMPARE(read.size(), expected.size());
+        for (qsizetype index = 0; index < expected.size(); ++index) {
+            const QJsonObject want = expected.at(index).toObject();
+            const QJsonObject row = listed.at(index).toObject();
+            for (const auto* key : {"session_id", "role", "state", "task", "status_task"})
+                QCOMPARE(row.value(key), want.value(key));
+            const QJsonObject member = read.at(index).toObject();
+            for (const auto* key : {"session_id", "role", "state", "status_task"})
+                QCOMPARE(member.value(key), want.value(key));
+            QCOMPARE(member.value("now").toObject().value("task_id").toString(),
+                     want.value("task").toString());
+        }
+        // A turn that runs with no task in progress speaks about none, blocked or not.
+        auto running = team;
+        running.insert("members", QJsonArray{one("session-dev-3", "developer", false)});
+        const QJsonObject busy =
+            remote::directoryEntry(running, ids).value("members").toArray().first().toObject();
+        QCOMPARE(busy.value("state").toString(), QStringLiteral("working"));
+        QCOMPARE(busy.value("status_task").toString(), QString());
     }
 
     // T-8: a member's turn that starts or ends changes the team's activity in the sealed
