@@ -87,7 +87,9 @@ and a digest instead of status messages — and leaves messaging as it is.
   What passes by itself (a busy repository, a turn or job in the checkout, a failed fetch)
   is not the conversation's business: it is journaled only when it refuses a turn, and a
   failed fetch also once when a turn runs on the older commits, until a fetch works again,
-  which the journal records as `conversation.checkout_ready`. The notice shown is read back
+  which the journal records as `conversation.checkout_ready`, or as
+  `conversation.checkout_fetched` when another notice is shown and stays. Another notice in
+  between does not make the failure new. The notice shown is read back
   from the journal, so a daemon restart does not repeat it; a refused turn and one that runs
   are told apart even when the reason reads the same.
   Desktop leaves out the rows earlier versions journaled for those reasons while the turn

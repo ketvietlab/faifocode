@@ -86,9 +86,9 @@ SessionHost::LeaderCheckoutNotice& SessionHost::shownLeaderNotice(Session& sessi
     if (!session.leaderNotice) {
         const auto data =
             journal_->latestCheckoutNotice(session.stored.id, session.stored.generation);
-        session.leaderNotice =
-            LeaderCheckoutNotice{data.value("reason").toString(), data.value("turn_runs").toBool(),
-                                 data.value("fetch_failed").toBool()};
+        session.leaderNotice = LeaderCheckoutNotice{
+            data.value("reason").toString(), data.value("turn_runs").toBool(),
+            data.value("fetch_failed").toBool(), data.value("fetch_told").toBool()};
     }
     return *session.leaderNotice;
 }
@@ -103,13 +103,17 @@ void SessionHost::noteLeaderCheckoutResult(Session& session, const QString& noti
         // A passing reason leaves what was journaled before as it is.
         const bool fetchNotice = delay == CheckoutDelay::fetchFailed && turnWaits;
         // One failed fetch is told until one works, see finishLeaderFetch.
-        if (turnRuns ? !fetchNotice || shown.fetchFailed : !turnWaits)
+        if (turnRuns && fetchNotice && shown.fetchTold && !shown.fetchFailed)
+            // Only the remote is in the way now: what was shown is over, and is new if it returns.
+            shown = {{}, false, false, true};
+        if (turnRuns ? !fetchNotice || shown.fetchTold : !turnWaits)
             return;
     }
     // The same words for a refused turn and for one that runs are two notices.
     if (notice == shown.reason && turnRuns == shown.turnRuns)
         return;
-    shown = {notice, turnRuns, delay == CheckoutDelay::fetchFailed};
+    const bool fetchFailed = delay == CheckoutDelay::fetchFailed;
+    shown = {notice, turnRuns, fetchFailed, !notice.isEmpty() && (fetchFailed || shown.fetchTold)};
     if (notice.isEmpty()) {
         appendEvent(session, "conversation.checkout_ready", {});
         return;
@@ -117,6 +121,8 @@ void SessionHost::noteLeaderCheckoutResult(Session& session, const QString& noti
     QJsonObject data{{"reason", notice}, {"needs_attention", true}};
     if (shown.fetchFailed)
         data.insert("fetch_failed", true);
+    if (shown.fetchTold)
+        data.insert("fetch_told", true);
     if (turnRuns) {
         data.insert("turn_runs", true);
         if (const auto* team = leaderIntegrationTeam(session.stored.id)) {

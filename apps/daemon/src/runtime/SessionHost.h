@@ -261,8 +261,10 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     struct LeaderCheckoutNotice final {
         QString reason;
         bool turnRuns{false};
-        // About a failed fetch, which is told once until one works.
+        // The notice is about a failed fetch.
         bool fetchFailed{false};
+        // A failed fetch was told and none worked since, whatever is shown now.
+        bool fetchTold{false};
     };
     struct Session final {
         StoredSession stored;

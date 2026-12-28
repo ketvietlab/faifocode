@@ -7,6 +7,8 @@
 #include <QSqlError>
 #include <QSqlQuery>
 
+#include <algorithm>
+
 namespace faifocode::daemon {
 namespace {
 
@@ -479,23 +481,35 @@ LocalJournal::ThreadActivityRecord LocalJournal::threadActivity(const QString& s
 QJsonObject LocalJournal::latestCheckoutNotice(const QString& sessionId,
                                                const qint64 generation) const {
     qint64 latest = -1;
+    qint64 fetched = -1;
     QJsonObject result;
     for (const QString& table : {QStringLiteral("replay_events"), QStringLiteral("events")}) {
-        QSqlQuery query(database_);
-        query.prepare(QStringLiteral("SELECT cursor, event_type, payload FROM %1 WHERE "
-                                     "session_id = ? AND generation = ? AND event_type IN "
-                                     "('conversation.checkout_blocked',"
-                                     "'conversation.checkout_ready') ORDER BY cursor DESC LIMIT 1")
-                          .arg(table));
-        query.addBindValue(sessionId);
-        query.addBindValue(generation);
-        if (!query.exec() || !query.next() || query.value(0).toLongLong() <= latest)
-            continue;
-        latest = query.value(0).toLongLong();
-        result = query.value(1).toString() == QStringLiteral("conversation.checkout_blocked")
-                     ? QJsonDocument::fromJson(query.value(2).toByteArray()).object()
-                     : QJsonObject{};
+        const auto newest = [&](const QString& types) {
+            QSqlQuery query(database_);
+            query.prepare(QStringLiteral("SELECT cursor, event_type, payload FROM %1 WHERE "
+                                         "session_id = ? AND generation = ? AND event_type IN "
+                                         "(%2) ORDER BY cursor DESC LIMIT 1")
+                              .arg(table, types));
+            query.addBindValue(sessionId);
+            query.addBindValue(generation);
+            query.exec();
+            query.next();
+            return query;
+        };
+        const auto shown = newest(QStringLiteral("'conversation.checkout_blocked',"
+                                                 "'conversation.checkout_ready'"));
+        if (shown.isValid() && shown.value(0).toLongLong() > latest) {
+            latest = shown.value(0).toLongLong();
+            result = shown.value(1).toString() == QStringLiteral("conversation.checkout_blocked")
+                         ? QJsonDocument::fromJson(shown.value(2).toByteArray()).object()
+                         : QJsonObject{};
+        }
+        const auto worked = newest(QStringLiteral("'conversation.checkout_fetched'"));
+        if (worked.isValid())
+            fetched = std::max(fetched, worked.value(0).toLongLong());
     }
+    if (fetched > latest)
+        result.remove(QStringLiteral("fetch_told"));
     return result;
 }
 

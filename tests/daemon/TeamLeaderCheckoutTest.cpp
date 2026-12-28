@@ -2219,6 +2219,28 @@ class TeamLeaderCheckoutTest final : public QObject {
         QVERIFY(told() > 0);
         QCOMPARE(fixture.count(leader, "conversation.checkout_blocked"), 1);
 
+        // Something for the user to sort out in between does not make the failure a new one.
+        const QString marker =
+            output(initial.worktreePath, {"rev-parse", "--git-path", "MERGE_HEAD"})
+                .value_or(QString{})
+                .trimmed();
+        QVERIFY(!marker.isEmpty());
+        const QString mergeHead = QDir(initial.worktreePath).absoluteFilePath(marker);
+        QFile merging(mergeHead);
+        QVERIFY(merging.open(QIODevice::WriteOnly));
+        merging.write(before.toUtf8() + '\n');
+        merging.close();
+        const auto underWay = turn(fixture, leader, initial.contextRevision);
+        QVERIFY2(underWay.value("ok").toBool(), qPrintable(text(underWay)));
+        QTRY_COMPARE_WITH_TIMEOUT(fixture.count(leader, "turn.completed"), 5, 20000);
+        QTRY_COMPARE(fixture.count(leader, "conversation.checkout_blocked"), 2);
+        QVERIFY(QFile::remove(mergeHead));
+        fixture.restart();
+        const auto sorted = turn(fixture, leader, initial.contextRevision);
+        QVERIFY2(sorted.value("ok").toBool(), qPrintable(text(sorted)));
+        QTRY_COMPARE_WITH_TIMEOUT(fixture.count(leader, "turn.completed"), 6, 20000);
+        QCOMPARE(fixture.count(leader, "conversation.checkout_blocked"), 2);
+
         QVERIFY(QFile::remove(steered.directory.filePath("fail-fetch")));
         // A sync does nothing while the fetch behind the turn runs.
         QTRY_VERIFY(
@@ -2493,21 +2515,84 @@ class TeamLeaderCheckoutTest final : public QObject {
         QTRY_VERIFY_WITH_TIMEOUT((syncIntegration(fixture), steered.runs("fetch") >= failingAgain),
                                  20000);
         QTest::qWait(500);
-        QCOMPARE(fixture.count(leader, "conversation.checkout_blocked"), 1);
+        QCOMPARE(fixture.count(leader, "conversation.checkout_blocked"), 2);
         const auto told = turn(fixture, leader, initial.contextRevision);
         QVERIFY2(told.value("ok").toBool(), qPrintable(text(told)));
-        QTRY_COMPARE_WITH_TIMEOUT(fixture.count(leader, "turn.completed"), 5, 20000);
-        QTRY_COMPARE(fixture.count(leader, "conversation.checkout_blocked"), 2);
+        QTRY_COMPARE_WITH_TIMEOUT(fixture.count(leader, "turn.completed"), 7, 20000);
+        QTRY_COMPARE(fixture.count(leader, "conversation.checkout_blocked"), 3);
 
         // The same failure now refuses the turn: the conversation may not keep saying it runs.
         git(initial.worktreePath, {"checkout", "-q", "--detach"});
         const auto refused = turn(fixture, leader, initial.contextRevision);
         QCOMPARE(refused.value("error_code").toString(), QStringLiteral("team_checkout_blocked"));
-        QCOMPARE(fixture.count(leader, "conversation.checkout_blocked"), 3);
+        QCOMPARE(fixture.count(leader, "conversation.checkout_blocked"), 4);
         QVERIFY(!fixture.payloads(leader, "conversation.checkout_blocked")
                      .last()
                      .value("turn_runs")
                      .toBool());
+#endif
+    }
+
+    // A failure told before something else is shown is new again only once a fetch worked.
+    void aFetchThatWorksWhileAnotherNoticeStandsIsRemembered() {
+#ifdef Q_OS_WIN
+        QSKIP("The fixture wraps Git with a POSIX shell script.");
+#else
+        Fixture fixture;
+        QVERIFY(fixture.open());
+        const QString repo = fixture.directory.filePath("project");
+        const QString publisher = fixture.directory.filePath("publisher");
+        seedRepository(repo);
+        clonePublisher(repo, publisher);
+        const SteeredGit steered;
+        QVERIFY(steered.installed);
+        const auto created = create(fixture, repo, "Ship the cart");
+        QVERIFY2(created.value("ok").toBool(), qPrintable(text(created)));
+        const QString leader = leaderOf(created);
+        QTRY_COMPARE_WITH_TIMEOUT(fixture.count(leader, "turn.completed"), 1, 20000);
+        const auto initial = executionOf(fixture, leader);
+        const QString head = ref(initial.worktreePath, "HEAD");
+        const QString mergeHead =
+            QDir(initial.worktreePath)
+                .absoluteFilePath(
+                    output(initial.worktreePath, {"rev-parse", "--git-path", "MERGE_HEAD"})
+                        .value_or(QString{})
+                        .trimmed());
+        commitFile(publisher, "merged", "merged");
+        git(publisher, {"push", "-q", "origin", "release/team"});
+        const auto failRemote = [&] {
+            steered.set("fail-fetch");
+            const auto failing = steered.runs("fetch") + 2;
+            QTRY_VERIFY_WITH_TIMEOUT((syncIntegration(fixture), steered.runs("fetch") >= failing),
+                                     20000);
+            QTest::qWait(500);
+        };
+        const auto runTurn = [&](const int completed) {
+            const auto ran = turn(fixture, leader, initial.contextRevision);
+            QVERIFY2(ran.value("ok").toBool(), qPrintable(text(ran)));
+            QTRY_COMPARE_WITH_TIMEOUT(fixture.count(leader, "turn.completed"), completed, 20000);
+        };
+        failRemote();
+        runTurn(2);
+        QTRY_COMPARE(fixture.count(leader, "conversation.checkout_blocked"), 1);
+        QFile merging(mergeHead);
+        QVERIFY(merging.open(QIODevice::WriteOnly));
+        merging.write(head.toUtf8() + '\n');
+        merging.close();
+        runTurn(3);
+        QTRY_COMPARE(fixture.count(leader, "conversation.checkout_blocked"), 2);
+
+        QVERIFY(QFile::remove(steered.directory.filePath("fail-fetch")));
+        QTRY_COMPARE_WITH_TIMEOUT(
+            (syncIntegration(fixture), fixture.count(leader, "conversation.checkout_fetched")), 1,
+            20000);
+        QCOMPARE(fixture.count(leader, "conversation.checkout_ready"), 0);
+
+        fixture.restart();
+        failRemote();
+        QVERIFY(QFile::remove(mergeHead));
+        runTurn(4);
+        QTRY_COMPARE(fixture.count(leader, "conversation.checkout_blocked"), 3);
 #endif
     }
 
