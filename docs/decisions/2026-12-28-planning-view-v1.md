@@ -129,8 +129,8 @@ Refresh when each missing link has an archived task in that team's journal.
 | `review_plan` | Duyệt kế hoạch và merge pull request. |
 | `check_pr_head` | Kế hoạch đã thay đổi sau lần kiểm tra. Leader kiểm tra commit mới. |
 | `create_tasks` | Leader tạo task từ kế hoạch đã duyệt. |
-| `complete_tasks` | Team đang thực hiện kế hoạch này. |
-| `close_gaps` | Team bổ sung bằng chứng bàn giao còn thiếu. |
+| `complete_tasks` | Nhóm đang thực hiện kế hoạch này. |
+| `close_gaps` | Nhóm bổ sung bằng chứng bàn giao còn thiếu. |
 | `none` | Use the terminal stage label. |
 
 | Code family | Vietnamese labels |
@@ -149,7 +149,7 @@ stage label and omit the action and progress indicators in the compact view.
 | Error | English sentence | Vietnamese sentence |
 | --- | --- | --- |
 | `invalid_payload` | The Planning request is invalid. | Yêu cầu Planning không hợp lệ. |
-| `team_not_found` | This team is unavailable. | Không tìm thấy team này. |
+| `team_not_found` | This team is unavailable. | Không tìm thấy nhóm này. |
 | `planning_round_not_found` | This Planning round is unavailable. | Không tìm thấy vòng Planning này. |
 | `planning_revision_not_found` | This Planning revision is unavailable. | Không tìm thấy bản kiểm tra Planning này. |
 | `response_too_large` | There are too many Planning details to show. | Có quá nhiều chi tiết Planning để hiển thị. |

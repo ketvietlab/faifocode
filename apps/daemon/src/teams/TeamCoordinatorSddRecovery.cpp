@@ -44,7 +44,9 @@ std::optional<Team> TeamCoordinator::sddRecoveryRound(const Team& team, qint64 n
     const auto source = record.value("manual_end_source").toObject();
     const auto repository = record.value("repository").toString();
     const auto base = source.value("integration_branch").toString();
-    if (repository.isEmpty() || base.isEmpty())
+    if (repository.isEmpty() || base.isEmpty() ||
+        (number == team.planNumber &&
+         (repository != team.repository || base != team.integrationBranch)))
         return std::nullopt;
     auto scope = team;
     scope.planning = false;

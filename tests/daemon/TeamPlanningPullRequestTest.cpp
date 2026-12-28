@@ -809,7 +809,27 @@ class TeamPlanningPullRequestTest final : public QObject {
                          {"merge_commit", mergeCommit}};
         const auto taskCount = team().tasks.size();
         QCOMPARE(updates("planning_ended"), 1);
-        QVERIFY(teams_->recoverSddApproval(snapshot, number, fact, {}, {}).ok());
+        const auto setScope = [&](const QString& checkout, const QString& base) {
+            const PlanningRepositoryCheckout prepared{.repository = checkout,
+                                                      .integrationBranch = base};
+            return teams_->update(team_, {{"repository", checkout}, {"integration_branch", base}},
+                                  "user", &prepared);
+        };
+        const auto assertRefused = [&] {
+            const auto moved = team();
+            QVERIFY(!TeamCoordinator::sddRecoveryRound(moved, number));
+            const auto refused = teams_->recoverSddApproval(moved, number, fact, {}, {});
+            QVERIFY(!refused.ok());
+            QCOMPARE(refused.error->code, QString("round_not_recoverable"));
+            QCOMPARE(team().planSdd, moved.planSdd);
+            QCOMPARE(updates("planning_recovered"), 0);
+        };
+        QVERIFY(setScope("/other-recovery-repository", snapshot.integrationBranch).ok());
+        assertRefused();
+        QVERIFY(setScope(snapshot.repository, "other-integration").ok());
+        assertRefused();
+        QVERIFY(setScope(snapshot.repository, snapshot.integrationBranch).ok());
+        QVERIFY(teams_->recoverSddApproval(team(), number, fact, {}, {}).ok());
         QCOMPARE(updates("planning_ended"), 1);
         QCOMPARE(updates("planning_recovered"), 1);
         QCOMPARE(team().tasks.size(), taskCount);

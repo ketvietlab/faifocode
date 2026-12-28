@@ -208,6 +208,9 @@ and the tasks' existing states. Neither preview nor confirmation creates tasks.
 Recovery requires the successful check saved when the round was manually
 ended. A declaration or a legacy end without this evidence requires a new check
 and approval.
+If the current round's team repository or integration branch has changed,
+restore the recorded scope before recovering it, or check and approve a new
+round in the intended scope.
 
 The local owner can explicitly hand off a recovered historical round by its
 number, revision and verified merge after active Planning ends. The original

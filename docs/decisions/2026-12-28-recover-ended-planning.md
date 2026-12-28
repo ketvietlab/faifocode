@@ -22,8 +22,8 @@ claimed. A group with no matching task can be left for the existing handoff.
 Recovery neither creates a task nor grants review or merge credit to an
 existing task.
 
-For an older current-round record without a saved manual-end base, the engine
-requires the original repository to still be the current repository and
-verifies against its current integration branch. An older historical record
-without a saved base requires a new check and approval. The recorded evidence
-does not authorize writes in a different repository.
+Recovery requires the manual-end source saved after a successful check,
+including the original integration branch. Records without that evidence
+require a new check and approval. For the current round, the team repository
+and integration branch must still match the recorded scope. A historical round
+uses its recorded scope for both recovery and explicit owner handoff.
