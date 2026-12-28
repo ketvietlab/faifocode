@@ -170,7 +170,8 @@ std::optional<qint64> LocalJournal::insertTeam(const QString& repository, QJsonO
 
 bool LocalJournal::saveTeam(const qint64 teamId, const qint64 expectedRevision,
                             const QJsonObject& document, const QStringList& sessions,
-                            QString* error, const QList<TeamUpdateRecord>& updates) {
+                            QString* error, const QList<TeamUpdateRecord>& updates,
+                            const std::function<bool(QString*)>& within) {
     QString failure;
     if (!database_.transaction()) {
         if (error)
@@ -201,7 +202,7 @@ bool LocalJournal::saveTeam(const qint64 teamId, const qint64 expectedRevision,
                 break;
             }
         }
-        if (written) {
+        if (written && (!within || within(&failure))) {
             if (database_.commit())
                 return true;
             failure = database_.lastError().text();
@@ -222,6 +223,9 @@ bool LocalJournal::deleteTeam(const qint64 teamId, QString* error) {
     for (const QString& statement :
          {QStringLiteral("DELETE FROM team_updates WHERE team_id = ?"),
           QStringLiteral("DELETE FROM team_history_texts WHERE team_id = ?"),
+          QStringLiteral("DELETE FROM team_rounds WHERE team_id = ?"),
+          QStringLiteral("DELETE FROM team_round_items WHERE team_id = ?"),
+          QStringLiteral("DELETE FROM team_round_notes WHERE team_id = ?"),
           QStringLiteral("DELETE FROM team_members WHERE team_id = ?"),
           QStringLiteral("DELETE FROM teams WHERE id = ?")}) {
         QSqlQuery query(database_);

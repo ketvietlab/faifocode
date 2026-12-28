@@ -412,4 +412,15 @@ QHash<QString, qint64> taskRounds(const Team& team, const ArchivedState& archive
     return result;
 }
 
+qint64 taskRound(const Team& team, const QString& taskId) {
+    const auto rounds = roundsOf(team);
+    // Use the most recent verified link, just as taskRounds does.
+    for (auto it = rounds.constEnd(); it != rounds.constBegin();) {
+        --it;
+        if (linkedTasks(it.value()).contains(taskId))
+            return it.key();
+    }
+    return 0;
+}
+
 } // namespace faifocode::daemon::teams::planning_view

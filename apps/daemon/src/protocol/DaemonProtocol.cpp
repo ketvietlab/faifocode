@@ -121,16 +121,18 @@ QJsonArray features(const int minor) {
             QStringLiteral("agents.messaging/1"), QStringLiteral("session.archive/1"),
             QStringLiteral("session.tags/1"), QStringLiteral("tags.catalog/1"),
             QStringLiteral("session.work_report/1"), QStringLiteral("session.awaiting_reply/1"),
-            QStringLiteral("session.decision_reply/1"), QStringLiteral("teams/1"),
-            QStringLiteral("teams.tasks/1"), QStringLiteral("teams.summary/1"),
-            QStringLiteral("teams.settings/1"), QStringLiteral("teams.storage/1"),
-            QStringLiteral("teams.cleanup/1"), QStringLiteral("schedules/1"),
-            QStringLiteral("teams.planning/1"), QStringLiteral("teams.plan_document/1"),
-            QStringLiteral("teams.planning_pr/1"), QStringLiteral("teams.planning_sdd/1"),
-            QStringLiteral("teams.planning_sdd/2"), QStringLiteral("teams.planning_view/1"),
+            QStringLiteral("session.decision_reply/1"), QStringLiteral("session.open_question/1"),
+            QStringLiteral("teams/1"), QStringLiteral("teams.tasks/1"),
+            QStringLiteral("teams.summary/1"), QStringLiteral("teams.settings/1"),
+            QStringLiteral("teams.storage/1"), QStringLiteral("teams.cleanup/1"),
+            QStringLiteral("schedules/1"), QStringLiteral("teams.planning/1"),
+            QStringLiteral("teams.plan_document/1"), QStringLiteral("teams.planning_pr/1"),
+            QStringLiteral("teams.planning_sdd/1"), QStringLiteral("teams.planning_sdd/2"),
+            QStringLiteral("teams.planning_view/1"),
             // team.create and team.update take the context limits by role (ADR 0114 §11).
             QStringLiteral("teams.context_limits/1"),
-            QStringLiteral("workspace.repository_remove/1"),
+            // team.refresh and the rounds it closes (ADR 2026-12-28).
+            QStringLiteral("teams.refresh/1"), QStringLiteral("workspace.repository_remove/1"),
             // ADR 0144 phase 3: fs.list, fs.stat, fs.read, fs.write, fs.rename, fs.remove and
             // fs.mkdir for the owner's machine window.
             QStringLiteral("fs/1"), QStringLiteral("git/1"),

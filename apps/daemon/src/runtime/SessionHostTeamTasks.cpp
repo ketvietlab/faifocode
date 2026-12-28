@@ -699,6 +699,14 @@ QJsonObject SessionHost::teamTaskCommand(const QString& type, const QJsonObject&
     }
     if (type == QStringLiteral("team.task.get")) {
         const teams::Task* task = team->task(taskId);
+        // ADR 2026-12-28: an archived task reads as it was, with the round that closed it.
+        const auto archived = task ? std::nullopt : teams_->archivedTask(teamId, taskId);
+        if (archived)
+            task = &archived->first;
+        if (const QJsonValue round = payload.value(QStringLiteral("round"));
+            !round.isUndefined() && (!archived || round.toInteger(-1) != archived->second))
+            return refused(QStringLiteral("task_not_found"),
+                           QStringLiteral("That round has no task %1.").arg(taskId));
         if (!task)
             return refused(QStringLiteral("task_not_found"),
                            QStringLiteral("There is no task %1.").arg(taskId));
@@ -707,9 +715,11 @@ QJsonObject SessionHost::teamTaskCommand(const QString& type, const QJsonObject&
         auto detail = teams::taskPageJson(
             *task, payload.value(QStringLiteral("history_limit")).toInt(teams::defaultPage),
             before.isDouble() ? before.toInteger() : -1);
-        const auto round = teams::planning_view::taskRounds(*team).value(task->id);
+        const auto round = teams::planning_view::taskRound(*team, task->id);
         if (round > 0)
             detail.insert("planning_round", round);
+        if (archived)
+            detail.insert("archived_round", archived->second);
         return {{"ok", true}, {"task", detail}};
     }
     if (type == QStringLiteral("team.task.create")) {

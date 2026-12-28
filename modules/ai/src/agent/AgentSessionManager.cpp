@@ -158,7 +158,15 @@ AgentSessionManager::AgentSessionManager(CodexAppServer* server, QObject* parent
             });
     connect(server_, &CodexAppServer::executionContextMoved, this,
             [this](const QString& id, const qint64 revision) {
-                if (const auto session = sessionForThread(id); remoteHost_ && session)
+                const auto session = sessionForThread(id);
+                if (!session)
+                    return;
+                // A question asked in the earlier checkout can no longer be answered.
+                if (const auto asked =
+                        session->openQuestion.value(QStringLiteral("expected_context_revision"));
+                    asked.isValid() && asked.toLongLong() < revision)
+                    withdrawQuestionChoices(session);
+                if (remoteHost_)
                     emit executionContextMoved(session->path, session->id, revision);
             });
     connect(server_, &CodexAppServer::executionContextUnavailable, this,
@@ -438,8 +446,8 @@ QVariantList AgentSessionManager::conversations(const QString& worktreePath) con
             {QStringLiteral("forkable"), isForkable(session)},
             {QStringLiteral("active"), session == active}};
         conversation.insert(session->backgroundJobSummary);
-        if (!session->failedJobs.isEmpty())
-            conversation.insert(QStringLiteral("failedJobs"), session->failedJobs);
+        if (session->awaitingReply && !session->running && !session->openQuestion.isEmpty())
+            conversation.insert(QStringLiteral("openQuestion"), session->openQuestion);
         result.append(conversation);
     }
     return result;
@@ -1909,6 +1917,7 @@ void AgentSessionManager::handleDaemonSession(const QJsonObject& stored) {
     if (const QString number = stored.value(QStringLiteral("number")).toString(); !number.isEmpty())
         session->number = number;
     session->awaitingReply = stored.value(QStringLiteral("awaiting_reply")).toBool();
+    session->openQuestion = stored.value(QStringLiteral("open_question")).toObject().toVariantMap();
     noteCompactSupport(session, stored.value(QStringLiteral("adapter")).toString(),
                        stored.value(QStringLiteral("compact_supported")).toBool());
     session->spawnedBy = stored.value(QStringLiteral("spawned_by")).toObject().toVariantMap();

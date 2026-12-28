@@ -77,6 +77,8 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     SessionHost(LocalJournal* journal, CodexAdapter* adapter,
                 QList<ProviderAdapter*> additionalProviders, QObject* parent = nullptr);
     ~SessionHost() override;
+    // How long a provider may take to delete a thread before its slot is given back.
+    void setProviderCleanupTimeout(int milliseconds) { providerCleanupTimeoutMs_ = milliseconds; }
 
     void setClaudeAccountUsage(ClaudeAccountUsage* usage) { claudeAccountUsage_ = usage; }
     // T-10: replaces the wall clock that times how long a thread rested, for tests.
@@ -294,6 +296,8 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
         QString lastAnswerText;
         bool decisionRequested{false};
         QJsonObject turnDecision;
+        // The words of this turn's question, kept also when it has no choices to send.
+        QString turnQuestion;
         bool decisionLaunchPending{false};
         // The provider turn that last completed in the current provider process. A repeated
         // completion for it, or a late turn/started, must not end or restart the turn that runs
@@ -474,6 +478,11 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     // Drives bounded passes over deleted sessions' remaining history (ADR 0093).
     void scheduleHistoryPurge(int delayMs);
     void purgeDeletedHistory();
+    void purgeCutHistory();
+    bool dropCutFiles(const HistoryCut& cut);
+    // Deletes one provider thread nothing uses any more; `done` removes its work.
+    void cleanUpThread(const QString& provider, const QString& threadId, QSet<QString>* inFlight,
+                       std::function<void()> done);
     bool historyPurgeScheduled_{false};
     // Retention runs once after a drain, not after every deletion.
     bool retentionAfterPurge_{false};
@@ -487,7 +496,18 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     [[nodiscard]] static std::optional<QJsonArray>
     providerCleanupTargets(const StoredSession& session, const ThreadOwnership& retained);
     QSet<QString> providerCleanupInFlight_;
+    // Threads of cut conversations, with their own slots: deleted conversations waiting on a
+    // provider never take them.
+    QSet<QString> historyCutThreadsInFlight_;
+    int providerCleanupTimeoutMs_{60'000};
+    // Steer images stored but not yet named by a journalled event, by command.
+    QHash<QString, std::pair<QString, QJsonArray>> unjournalledImages_;
     qint64 deletionWorkCursor_{0};
+    qint64 historyCutThreadCursor_{0};
+    HistoryCutPosition historyCutPosition_;
+    // Failed passes since the last one that worked; bounds the immediate retries to one round.
+    int historyCutFailures_{0};
+    void continueAfterFailedCut();
     [[nodiscard]] QJsonObject resolveResource(const QJsonObject& request);
     [[nodiscard]] QString worktreeCatalogRoot(const Session& session) const;
     // What worktreeCatalogRoot stores for an existing checkout, without git on this thread: a
@@ -641,6 +661,8 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     [[nodiscard]] QJsonObject answerUserDecision(const QJsonObject& request,
                                                  bool localClient = true);
     [[nodiscard]] QJsonObject activeUserDecision(const Session& session) const;
+    // What session.list says a waiting conversation asks (session.open_question/1).
+    [[nodiscard]] QJsonObject openQuestion(const Session& session) const;
     void noteAwaitingReply(Session& session, const QString& type, const QJsonObject& payload);
     void setAwaitingReply(Session& session, bool awaiting);
     [[nodiscard]] static bool endsWaitingForUser(const Session& session);
@@ -683,6 +705,7 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
                                       QString* error);
     // ADR 0114, in SessionHostTeams.cpp.
     [[nodiscard]] bool canResumePlanningMerge(qint64 teamId) const override;
+    [[nodiscard]] bool planMergeRunning(qint64 teamId) const override;
     [[nodiscard]] std::optional<teams::TeamConversation>
     teamConversation(const QString& sessionId) const override;
     [[nodiscard]] std::optional<teams::TeamConversation>
@@ -822,6 +845,15 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     // Reads the teams and gives back the member name to members an agent message titled.
     void loadTeams();
     [[nodiscard]] QJsonObject teamCommand(const QString& type, const QJsonObject& request);
+    // ADR 2026-12-28 (SessionHostTeamRefresh.cpp).
+    // `present` turns the answer of a refresh that ran into the one the sender reads. It is
+    // stored with the refresh, so a command delivered again gets the same form.
+    using RefreshPresenter =
+        std::function<QJsonObject(const teams::Team& team, const QJsonObject& answer)>;
+    [[nodiscard]] QJsonObject refreshTeam(const QString& messageId, const QJsonObject& payload,
+                                          const RefreshPresenter& present = {});
+    [[nodiscard]] QJsonObject teamRoundsCommand(const QString& type, const QJsonObject& payload);
+    void closeMemberContext(const QString& sessionId, bool historyDeleted);
     // ADR 0126, in SessionHostSchedules.cpp. Parses with the shared schedule contract,
     // then reads and writes LocalJournal. schedule.runNow calls the runner.
     [[nodiscard]] QJsonObject scheduleCommand(const QString& type, const QJsonObject& request);
@@ -1128,6 +1160,9 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     // context reset alike: writes the transcript (its path in `transcript`), keeps the thread
     // in providerThreads for scoped deletion and leaves the session on `adapter` with no
     // thread. When the transcript cannot be written nothing changes: nullopt, `error` set.
+    // The transcript of what the conversation still carries: "" when a team refresh closed all
+    // of it, nothing with *error when it cannot be written.
+    std::optional<QString> writeContextTranscript(const Session& session, QString* error);
     std::optional<FreshContextUndo> startFreshContext(Session& session, const QString& adapter,
                                                       QString* transcript, QString* error);
     void undoFreshContext(Session& session, const FreshContextUndo& undo);

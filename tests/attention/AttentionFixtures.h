@@ -69,4 +69,24 @@ inline QVariantMap failedJob(const QString& id, const QString& title, const qint
             {"state", "failed"}, {"exitCode", 2},  {"endedAt", endedAt}};
 }
 
+// A conversation waiting on a question with two choices, as the daemon reports it.
+inline QVariantMap openQuestion(const int revision, const QString& summary,
+                                const QString& askedAt = QStringLiteral("2026-12-20T09:00:00Z")) {
+    const auto choice = [](const QString& id, const QString& label, const bool recommended) {
+        return QVariantMap{{"id", id},
+                           {"label", label},
+                           {"reply", "Please " + label.toLower()},
+                           {"recommended", recommended}};
+    };
+    return {{"turn_sequence", 3},
+            {"asked_at", askedAt},
+            {"summary", summary},
+            {"context", "The branch is ready."},
+            {"request_id", "request-1"},
+            {"revision", revision},
+            {"expected_context_revision", 5},
+            {"choices", QVariantList{choice("open", "Open the pull request", true),
+                                     choice("wait", "Wait", false)}}};
+}
+
 } // namespace faifocode::attention::fixtures

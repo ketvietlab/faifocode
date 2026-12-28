@@ -190,6 +190,11 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
   - `team.get` carries a summary without history, plus the newest 50 Updates.
   - History, older Updates and decisions come page by page.
   - The sidebar keeps a team's members together while the daemon reconnects.
+- Refresh team (ADR 2026-12-28, `teams.refresh/1`): implemented in the daemon and the
+  desktop, pending review. Done tasks, closed decisions and Updates move into readable past
+  rounds, developers and reviewers start with a new context, the leader keeps its own, and
+  deleting the others' old chat history is optional and off by default. Paired devices have
+  the commands and shared fixtures; their screens are built outside this repository.
 - Agent teams, store (ADR 0114, #455): the daemon keeps teams in the journal
   (`teams`, `team_members`, `team_updates`) and enforces the membership rules with
   their error codes; a member cannot be archived, its own Reviewer setting is refused
@@ -378,8 +383,12 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
   branch, who merges, the permissions of the leader and the developers (`execution_policy`:
   Read only, Workspace or Full access; Workspace unless chosen; the reviewer's review
   rounds run under the verify profile of ADR 0067: builds, tests and the browser, no
-  change to the work), one to ten developers, zero to three reviewers and each role's agent (Claude leads and
-  reviews, another ready provider develops; the reviewer's chooser offers Claude only).
+  change to the work), one to ten developers, zero to three reviewers and each role's agent:
+  Claude leads and reviews, another ready provider develops, the leader and the reviewer on a
+  middle model (leader `xhigh`, reviewer `high`) and developers one tier below at `medium`
+  (ADR 0114, "The agent each role starts on"); without Claude a reviewer is chosen only with
+  Full access. Add a developer or reviewer starts on the same agents; Change provider keeps
+  the provider's default model.
   A refusal keeps the dialog open with the error at the role it names. Add a developer
   sends `team.member.add` with a required name, an optional lane and the agent, hints at the
   reviewer queue from three developers and is disabled at five. Number of developers
@@ -552,11 +561,13 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
   `workspace` and `workspace/storage-warning` at zoom 1 and 1.25 (#158).
 - Attention ([2026-12-22](decisions/2026-12-22-desktop-attention.md)): one page of the
   conversations that wait for the user, in Needs reply, Needs review and Unread results, from the
-  sidebar's Attention bell, a repository's menu or View > Attention. It filters by group,
-  repository and machine, keeps the last verified entries of an offline machine and opens the
-  question, decision, pull request, job log or result where it is handled. It covers This Mac,
-  machines with a window and the machine picked in a sidebar; pull requests and teams are This
-  Mac's only.
+  sidebar's Attention bell, a repository's menu or View > Attention. Questions and team decisions
+  are cards with their own words; a picked reply is shown and sent by Send reply, or the question
+  is marked as done. Pull requests and unread results are compact rows per conversation, with Mark
+  as read and Mark all as read. Failed jobs and failed turns are not listed. It filters by group, repository and
+  machine and keeps the last verified entries of an offline machine. It covers This Mac, machines
+  with a window and the machine picked in a sidebar (read only); pull requests and teams are This
+  Mac's only. Phones do not show the question yet (`session.open_question/1` is ready for them).
 
 - Lite shell implementation now connects the Qt mock activity rail to Explorer,
   Search, Source Control and Settings. First use opens a folder welcome surface;

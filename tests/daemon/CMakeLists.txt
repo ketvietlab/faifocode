@@ -676,6 +676,7 @@ faifocode_add_daemon_test(faifocode_team_pull_request_origins_tests TeamPullRequ
 # How many gh processes a check of every team opens, and that a batched read says what a single one does.
 faifocode_add_daemon_test(faifocode_team_pull_request_round_tests TeamPullRequestRoundTest.cpp)
 faifocode_add_daemon_test(faifocode_team_pull_request_reads_tests TeamPullRequestReadsTest.cpp)
+faifocode_add_daemon_test(faifocode_team_github_failures_tests TeamGitHubFailuresTest.cpp)
 # Planning by the leader's pull request; its merge ends planning.
 faifocode_add_daemon_test(faifocode_team_planning_pull_request_tests TeamPlanningPullRequestTest.cpp)
 faifocode_add_daemon_test(faifocode_team_sdd_artifacts_tests TeamSddArtifactsTest.cpp)
@@ -684,6 +685,11 @@ target_compile_definitions(faifocode_team_sdd_artifacts_tests PRIVATE
 faifocode_add_daemon_test(faifocode_team_spec_kit_tests TeamSpecKitTest.cpp)
 target_compile_definitions(faifocode_team_spec_kit_tests PRIVATE
     FAIFOCODE_SPEC_KIT_SOURCE="${PROJECT_SOURCE_DIR}")
+# ADR 2026-12-28: a team refresh closes a round and renews developers' and reviewers' contexts.
+faifocode_add_daemon_test(faifocode_team_refresh_tests TeamRefreshTest.cpp)
+faifocode_add_daemon_test(faifocode_team_refresh_remote_tests TeamRefreshRemoteTest.cpp)
+target_compile_definitions(faifocode_team_refresh_remote_tests PRIVATE
+    FAIFOCODE_TEST_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/fixtures")
 # ADR 0114 §10: the disk warning and the removal of a done task's worktree.
 faifocode_add_daemon_test(faifocode_team_storage_tests TeamStorageTest.cpp)
 target_include_directories(faifocode_team_storage_tests PRIVATE "${PROJECT_SOURCE_DIR}/core/tests")
@@ -753,6 +759,16 @@ target_link_libraries(faifocode_worktree_catalog_fixture_tests PRIVATE
     Qt6::Test faifocode_control_crypto)
 add_test(NAME faifocode_worktree_catalog_fixture_tests
     COMMAND faifocode_worktree_catalog_fixture_tests)
+# The shared JSON of team refresh: its sealed metadata is checked against the code that seals.
+qt_add_executable(faifocode_team_refresh_fixture_tests TeamRefreshFixtureTest.cpp
+    RepeatableRandom.h cloud-privacy/MemoryCredentials.cpp)
+faifocode_enable_warnings(faifocode_team_refresh_fixture_tests)
+target_compile_definitions(faifocode_team_refresh_fixture_tests PRIVATE
+    FAIFOCODE_TEAM_REFRESH_FIXTURE="${CMAKE_CURRENT_SOURCE_DIR}/fixtures/team-refresh-v1.json")
+target_link_libraries(faifocode_team_refresh_fixture_tests PRIVATE
+    Qt6::Test faifocode_control_crypto)
+add_test(NAME faifocode_team_refresh_fixture_tests
+    COMMAND faifocode_team_refresh_fixture_tests)
 include(credential-store/NativeTests.cmake)
 faifocode_add_daemon_test(faifocode_daemon_path_id_cache_tests PathIdCacheTest.cpp)
 faifocode_add_daemon_test(faifocode_daemon_worktree_revision_cache_tests WorktreeRevisionCacheTest.cpp)

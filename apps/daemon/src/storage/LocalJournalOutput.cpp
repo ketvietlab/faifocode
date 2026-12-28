@@ -1,3 +1,4 @@
+#include "storage/HistoryFloor.h"
 #include "storage/LocalJournal.h"
 #include <QJsonDocument>
 #include <QSqlQuery>
@@ -16,7 +17,8 @@ bool LocalJournal::containsMediaReference(const QString& sessionId, qint64 gener
         "json_each(COALESCE(json_extract(replay_events.payload,'$.item.result.content'),"
         "json_extract(replay_events.payload,'$.images'))) AS media "
         "WHERE session_id=? AND generation=? AND json_extract(media.value,'$.media_ref')=? "
-        "AND json_extract(media.value,'$.type')='image' LIMIT 1");
+        "AND json_extract(media.value,'$.type')='image' " FAIFOCODE_ABOVE_HISTORY_FLOOR(
+            "replay_events") "LIMIT 1");
     query.addBindValue(sessionId);
     query.addBindValue(generation);
     query.addBindValue(reference);

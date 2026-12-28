@@ -1,6 +1,7 @@
 #include "teams/TeamAgentDialog.h"
 
 #include "agent/ProviderDisplay.h"
+#include "teams/TeamAgentRules.h"
 
 #include "FaifoButton.h"
 #include "FaifoDialog.h"
@@ -20,24 +21,13 @@ namespace {
 
 QString tr(const char* text) { return QCoreApplication::translate("TeamAgentDialog", text); }
 
-QVariantList modelsOf(const QVariantList& models, const QString& provider) {
-    QVariantList result;
-    for (const QVariant& value : models)
-        if (value.toMap().value(QStringLiteral("provider")).toString() == provider &&
-            !value.toMap().value(QStringLiteral("hidden")).toBool() &&
-            (!provider_display::advertisesPermissions(provider) ||
-             !value.toMap().value("permissions").toList().isEmpty()))
-            result.append(value);
-    return result;
-}
-
 bool providerEnabled(const QComboBox* providers, const int index) {
     const auto* items = qobject_cast<const QStandardItemModel*>(providers->model());
     return !items || !items->item(index) || items->item(index)->isEnabled();
 }
 
 QVariantMap entry(const QVariantList& models, const TeamAgent& agent) {
-    for (const QVariant& value : modelsOf(models, agent.provider))
+    for (const QVariant& value : team_agents::usableModels(models, agent.provider))
         if (value.toMap().value(QStringLiteral("model")).toString() == agent.model)
             return value.toMap();
     return {};
@@ -74,7 +64,7 @@ QString team_agents::providerLabel(const QString& provider) {
 }
 
 TeamAgent team_agents::defaultFor(const QVariantList& models, const QString& provider) {
-    const QVariantList own = modelsOf(models, provider);
+    const QVariantList own = team_agents::usableModels(models, provider);
     if (own.isEmpty())
         return {};
     QVariantMap chosen = own.first().toMap();
@@ -106,44 +96,12 @@ QString team_agents::label(const QVariantList& models, const TeamAgent& agent) {
     return parts.join(QStringLiteral(" · "));
 }
 
-team_agents::Defaults team_agents::defaults(const QVariantList& models) {
-    const QStringList ready = readyProviders(models);
-    Defaults result;
-    result.singleProvider = ready.size() <= 1;
-    const QString lead = ready.contains(QStringLiteral("claude"))
-                             ? QStringLiteral("claude")
-                             : (ready.isEmpty() ? QString{} : ready.first());
-    QString develop = lead;
-    for (const QString& provider :
-         {QStringLiteral("codex"), QStringLiteral("cursor"), QStringLiteral("copilot"),
-          QStringLiteral("antigravity"), QStringLiteral("grok")})
-        if (provider != lead && ready.contains(provider)) {
-            develop = provider;
-            break;
-        }
-    result.leader = defaultFor(models, lead);
-    result.developer = defaultFor(models, develop);
-    result.reviewer = defaultFor(models, QLatin1String(reviewerProvider));
-    return result;
-}
-
-void team_agents::follow(QHash<QString, TeamAgent>& agents, const QVariantList& before,
-                         const QVariantList& after) {
-    const Defaults old = defaults(before);
-    const Defaults now = defaults(after);
-    const std::tuple<QString, TeamAgent, TeamAgent> roles[] = {
-        {QStringLiteral("leader"), old.leader, now.leader},
-        {QStringLiteral("developer"), old.developer, now.developer},
-        {QStringLiteral("reviewer"), old.reviewer, now.reviewer}};
-    for (const auto& [role, was, is] : roles)
-        if (const auto agent = agents.find(role); agent != agents.end())
-            *agent = *agent == was ? is : carried(after, *agent, is);
-}
-
 TeamAgentChooser::TeamAgentChooser(const QVariantList& models, const TeamAgent& current,
-                                   const AgentChoice choice, QWidget* parent)
-    : QWidget(parent), entries_(models), choice_(choice), providers_(new faifo::Select(this)),
-      models_(new faifo::Select(this)), efforts_(new faifo::Select(this)) {
+                                   const AgentChoice choice, QWidget* parent,
+                                   const std::optional<TeamAgentRole> role)
+    : QWidget(parent), entries_(models), choice_(choice), role_(role),
+      providers_(new faifo::Select(this)), models_(new faifo::Select(this)),
+      efforts_(new faifo::Select(this)) {
     auto* layout = new QVBoxLayout(this);
     layout->setContentsMargins(0, 0, 0, 0);
     providers_->setObjectName(QStringLiteral("teamAgentProvider"));
@@ -173,10 +131,16 @@ TeamAgentChooser::TeamAgentChooser(const QVariantList& models, const TeamAgent& 
     fillProviders();
     select(current);
     connect(providers_, &QComboBox::currentIndexChanged, this, [this] {
-        fillModels(team_agents::defaultFor(entries_, providers_->currentData().toString()).model);
-        fillEfforts({});
+        const TeamAgent start = startingAgent(providers_->currentData().toString());
+        fillModels(start.model);
+        fillEfforts(role_ ? start.effort : QString{});
+        touched_ = true;
     });
-    connect(models_, &QComboBox::currentIndexChanged, this, [this] { fillEfforts({}); });
+    connect(models_, &QComboBox::currentIndexChanged, this, [this] {
+        fillEfforts({});
+        touched_ = true;
+    });
+    connect(efforts_, &QComboBox::currentIndexChanged, this, [this] { touched_ = true; });
 }
 
 void TeamAgentChooser::fillProviders() {
@@ -237,12 +201,34 @@ void TeamAgentChooser::select(const TeamAgent& current) {
         for (index = 0; index < providers_->count() && !providerEnabled(providers_, index);)
             ++index;
     providers_->setCurrentIndex(index < providers_->count() ? index : 0);
-    fillModels(current.model);
-    fillEfforts(current.effort);
+    // Another provider than asked for, or none asked: the role's agent of the one shown.
+    const QString shown = providers_->currentData().toString();
+    const TeamAgent start = role_ && shown != current.provider ? startingAgent(shown) : current;
+    fillModels(start.model);
+    fillEfforts(start.effort);
+}
+
+TeamAgent TeamAgentChooser::startingAgent(const QString& provider) const {
+    return role_ ? team_agents::forRole(entries_, provider, *role_)
+                 : team_agents::defaultFor(entries_, provider);
 }
 
 void TeamAgentChooser::setModels(const QVariantList& models) {
-    setModels(models, team_agents::carried(models, agent(), agent()));
+    const TeamAgent current = agent();
+    TeamAgent next = team_agents::carried(models, current, current);
+    // A member whose model left the list takes the role's model, not the provider's default.
+    if (role_ && next != current) {
+        const TeamAgent same = team_agents::forRole(models, current.provider, *role_);
+        next = same.isEmpty() ? next : same;
+    }
+    setModels(models, next);
+}
+
+void TeamAgentChooser::followModels(const QVariantList& models, const TeamAgent& formAgent) {
+    if (touched_)
+        setModels(models);
+    else
+        setModels(models, formAgent);
 }
 
 void TeamAgentChooser::setModels(const QVariantList& models, const TeamAgent& current) {
@@ -255,7 +241,8 @@ void TeamAgentChooser::setModels(const QVariantList& models, const TeamAgent& cu
 void TeamAgentChooser::fillModels(const QString& model) {
     const QSignalBlocker block(models_);
     models_->clear();
-    for (const QVariant& value : modelsOf(entries_, providers_->currentData().toString())) {
+    for (const QVariant& value :
+         team_agents::usableModels(entries_, providers_->currentData().toString())) {
         const QVariantMap entry = value.toMap();
         const QString id = entry.value(QStringLiteral("model")).toString();
         const QString name = entry.value(QStringLiteral("displayName")).toString();
@@ -266,6 +253,7 @@ void TeamAgentChooser::fillModels(const QString& model) {
 }
 
 void TeamAgentChooser::fillEfforts(const QString& effort) {
+    const QSignalBlocker block(efforts_);
     efforts_->clear();
     const QVariantMap model = entry(
         entries_, {providers_->currentData().toString(), models_->currentData().toString(), {}});
@@ -278,8 +266,20 @@ void TeamAgentChooser::fillEfforts(const QString& effort) {
     const QString wanted = effort.isEmpty()
                                ? model.value(QStringLiteral("defaultReasoningEffort")).toString()
                                : effort;
-    const int index = efforts_->findData(wanted);
-    efforts_->setCurrentIndex(index >= 0 ? index : 0);
+    int index = qMax(0, efforts_->findData(wanted));
+    // T-67: a role never starts on a "-fast" variant by itself; with no other, it names none.
+    const auto fast = [this](const int at) {
+        return efforts_->itemData(at).toString().endsWith(QLatin1String("-fast"));
+    };
+    if (role_ && effort.isEmpty() && fast(index)) {
+        for (index = 0; index < efforts_->count() && fast(index);)
+            ++index;
+        if (index == efforts_->count()) {
+            efforts_->insertItem(0, tr("Default"), QString{});
+            index = 0;
+        }
+    }
+    efforts_->setCurrentIndex(index);
     efforts_->setEnabled(efforts_->count() > 1);
 }
 
@@ -298,12 +298,13 @@ TeamAgent TeamAgentChooser::agent() const {
 faifo::Dialog* TeamAgentChooser::present(QWidget* anchor, const QString& role,
                                          const QVariantList& models, const TeamAgent& current,
                                          const AgentChoice choice,
-                                         std::function<void(const TeamAgent&)> chosen) {
+                                         std::function<void(const TeamAgent&)> chosen,
+                                         const std::optional<TeamAgentRole> memberRole) {
     auto* dialog = new faifo::Dialog(tr("Model & context · %1").arg(role), anchor);
     dialog->setObjectName(QStringLiteral("teamAgentDialog"));
     // The kit's dialog hides when it finishes; kept, it holds the window's buffers.
     QObject::connect(dialog, &faifo::Dialog::finished, dialog, &QObject::deleteLater);
-    auto* chooser = new TeamAgentChooser(models, current, choice);
+    auto* chooser = new TeamAgentChooser(models, current, choice, nullptr, memberRole);
     dialog->setBody(chooser);
     dialog->setCardWidth(420);
     auto* cancel = dialog->addButton(tr("Cancel"));

@@ -49,6 +49,9 @@ class TeamDirectory final : public QObject {
     // (team.worktree.cleanup); without it the page removes them one request at a time.
     void setCleanupAvailable(bool available) { cleanupAvailable_ = available; }
     [[nodiscard]] bool cleanupAvailable() const noexcept { return cleanupAvailable_; }
+    // teams.refresh/1: Refresh team… and Past rounds…; an older engine shows neither.
+    void setRefreshSupported(bool supported) { refreshSupported_ = supported; }
+    [[nodiscard]] bool refreshSupported() const noexcept { return refreshSupported_; }
     void setPlanningSupported(bool supported);
     [[nodiscard]] bool planningSupported() const noexcept { return planningSupported_; }
     void setPlanDocumentSupported(bool supported);
@@ -168,6 +171,7 @@ class TeamDirectory final : public QObject {
     // The daemon answered and does not have teams, unlike one that is away.
     bool unsupported_{false};
     bool cleanupAvailable_{false};
+    bool refreshSupported_{false};
     bool planningSupported_{false};
     bool planDocumentSupported_{false};
     bool planPullRequestSupported_{false};

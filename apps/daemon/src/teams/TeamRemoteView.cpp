@@ -541,6 +541,13 @@ QJsonArray decisions(const QJsonArray& local, const QJsonObject& team) {
     return result;
 }
 
+QJsonArray tasks(const QJsonArray& local, const QJsonObject& team, const Ids& ids) {
+    QJsonArray result;
+    for (const QJsonValue& value : local)
+        result.append(phoneTask(value.toObject(), team, ids));
+    return result;
+}
+
 QJsonObject taskDetail(const QJsonObject& local, const QJsonObject& team, const Ids& ids) {
     QJsonObject json = phoneTask(local, team, ids, true);
     json.insert(QStringLiteral("description"),
@@ -570,6 +577,10 @@ QJsonObject taskDetail(const QJsonObject& local, const QJsonObject& team, const 
         json.insert(QStringLiteral("current_step"),
                     local.value(QStringLiteral("current_step")).toInt(-1));
     }
+    // ADR 2026-12-28: only a task of a past round has this.
+    if (local.contains(QStringLiteral("archived_round")))
+        json.insert(QStringLiteral("archived_round"),
+                    local.value(QStringLiteral("archived_round")));
     // T-10: always empty; phones that shipped before read the field as required.
     json.insert(QStringLiteral("outside_lane"), QJsonArray{});
     // The newest change to the criteria, from the whole history the page was read from.

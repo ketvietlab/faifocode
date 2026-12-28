@@ -21,6 +21,8 @@
 #include "workspace/ActivityBar.h"
 #include "workspace/ExplorerPanel.h"
 
+#include <QJsonArray>
+#include <QJsonObject>
 #include <QLineEdit>
 #include <QPointer>
 #include <QSplitter>
@@ -93,11 +95,71 @@ void MainWindow::publishAttention(const QVector<SidebarRepository>& repositories
     if (teams_ != nullptr && teams_->isAvailable())
         for (const QJsonObject& team : teams_->teams())
             source.teams.insert(team.value(QStringLiteral("id")).toString(), team);
-    board.publish(this, source,
-                  [this](const Board::Destination& destination) { openAttention(destination); });
+    board.publish(
+        this, source, [this](const Board::Destination& destination) { openAttention(destination); },
+        attentionActions());
     // ADR 0144: pull requests are read by This Mac's daemon only.
     if (!machine_.isRemote())
         board.followPullRequests(accountDaemon());
+}
+
+// What the page can do on the window's own daemon. A conversation's question is answered as its
+// card in the conversation is, a team decision as its team's page does.
+Board::Actions MainWindow::attentionActions() {
+    const auto outcome = [](Board::Done done) {
+        return [done = std::move(done)](const QString& code, const QString& message) {
+            done({code, message});
+        };
+    };
+    Board::Actions actions;
+    actions.answer = [this, outcome](const Board::Destination& destination,
+                                     const attention::Reply& reply, Board::Done done) {
+        const attention::Fact& fact = destination.fact;
+        if (fact.kind == attention::Kind::Decision) {
+            answerAttentionDecision(fact.teamId, fact.reference, reply.text, std::move(done));
+            return;
+        }
+        const QVariantMap identity{
+            {QStringLiteral("request_id"), fact.question.requestId},
+            {QStringLiteral("revision"), fact.question.revision},
+            {QStringLiteral("turn_sequence"), fact.question.turnSequence},
+            {QStringLiteral("expected_context_revision"), fact.question.contextRevision}};
+        agentManager_->answerOpenQuestion(destination.sessionId, identity, reply.id,
+                                          outcome(std::move(done)));
+    };
+    actions.markDone = [this, outcome](const Board::Destination& destination, Board::Done done) {
+        agentManager_->markSessionDone(destination.sessionId, outcome(std::move(done)));
+    };
+    actions.markRead = [this](const attention::Entry& entry) {
+        agentManager_->markSessionSeen(entry.sessionId);
+    };
+    return actions;
+}
+
+void MainWindow::answerAttentionDecision(const QString& teamId, const QString& decisionId,
+                                         const QString& answer, Board::Done done) {
+    const bool listed = teams_ != nullptr && teams_->team(teamId).has_value();
+    // The directory answers nothing for these, so nothing would ever come back.
+    if (!listed || teams_->isAnswering(teamId, decisionId)) {
+        done({QStringLiteral("stale_decision"), {}});
+        return;
+    }
+    teams_->answerDecisions(
+        teamId,
+        {QJsonObject{{QStringLiteral("decision_id"), decisionId},
+                     {QStringLiteral("answer"), answer}}},
+        [decisionId, done = std::move(done)](const QJsonObject& result, const QString& error) {
+            if (error.isEmpty() &&
+                result.value(QStringLiteral("accepted")).toArray().contains(decisionId)) {
+                done({});
+                return;
+            }
+            const QJsonObject refused =
+                result.value(QStringLiteral("rejected")).toArray().first().toObject();
+            done({QStringLiteral("refused"),
+                  error.isEmpty() ? refused.value(QStringLiteral("error_message")).toString()
+                                  : error});
+        });
 }
 
 // The machine picked in this window's sidebar that has no window of its own.
@@ -248,8 +310,6 @@ void MainWindow::openAttentionSurface(const Board::Destination& destination) {
         return;
     }
     openTeamMember(session);
-    if (destination.fact.kind == attention::Kind::Job && agentWorkspace_ != nullptr)
-        agentWorkspace_->requestBackgroundTaskOutput(destination.fact.reference);
 }
 
 const WorkspacePullRequest* MainWindow::attentionPullRequestRow() const {

@@ -49,6 +49,8 @@ struct Ids final {
 [[nodiscard]] QJsonArray updates(const QJsonArray& local, const QJsonObject& team);
 // Decisions as team.decision.list returns them, for the phone.
 [[nodiscard]] QJsonArray decisions(const QJsonArray& local, const QJsonObject& team);
+// The task rows of team.round.get, in the form a paired device reads the board's tasks.
+[[nodiscard]] QJsonArray tasks(const QJsonArray& local, const QJsonObject& team, const Ids& ids);
 // The task of team.task.get: the summary fields, the description, the criteria, the outside
 // paths with the lane each belongs to, the criteria note and one page of history.
 [[nodiscard]] QJsonObject taskDetail(const QJsonObject& task, const QJsonObject& team,

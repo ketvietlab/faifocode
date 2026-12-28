@@ -7,6 +7,7 @@
 #include "teams/TeamRemoteView.h"
 #include "teams/TeamRules.h"
 
+#include <QDateTime>
 #include <QJsonArray>
 #include <QPointer>
 #include <QSet>
@@ -35,7 +36,17 @@ const QHash<QString, QSet<QString>>& allowedFields() {
         {QStringLiteral("team.get"), {QStringLiteral("team_id"), QStringLiteral("known_revision")}},
         {QStringLiteral("team.task.get"),
          {QStringLiteral("team_id"), QStringLiteral("task_id"), QStringLiteral("history_limit"),
-          QStringLiteral("history_before")}},
+          QStringLiteral("history_before"), QStringLiteral("round")}},
+        // ADR 2026-12-28.
+        {QStringLiteral("team.refresh"),
+         {QStringLiteral("team_id"), QStringLiteral("delete_history"),
+          QStringLiteral("confirmation"), QStringLiteral("expected_revision"),
+          QStringLiteral("expires_at")}},
+        {QStringLiteral("team.rounds.list"),
+         {QStringLiteral("team_id"), QStringLiteral("before"), QStringLiteral("limit")}},
+        {QStringLiteral("team.round.get"),
+         {QStringLiteral("team_id"), QStringLiteral("round"), QStringLiteral("section"),
+          QStringLiteral("before"), QStringLiteral("limit")}},
         {QStringLiteral("team.updates.list"),
          {QStringLiteral("team_id"), QStringLiteral("before_id"), QStringLiteral("limit")}},
         {QStringLiteral("team.decision.list"),
@@ -300,6 +311,39 @@ bool pageLimit(const QJsonObject& payload, const QString& key) {
                                    value.toInteger() <= teams::remote::maximumPage);
 }
 
+// ADR 2026-12-28: how long a paired device's refresh may wait to run, and the clock difference
+// tolerated either way.
+constexpr qint64 longestRefreshWaitSeconds = 10 * 60;
+constexpr qint64 clockDifferenceSeconds = 2 * 60;
+
+// `expires_at` of a refresh: RFC 3339 in UTC, or invalid.
+QDateTime expiryOf(const QJsonObject& payload) {
+    const QDateTime expires = QDateTime::fromString(
+        payload.value(QStringLiteral("expires_at")).toString(), Qt::ISODateWithMs);
+    if (!expires.isValid() || expires.timeSpec() == Qt::LocalTime || expires.offsetFromUtc() != 0)
+        return {};
+    return expires;
+}
+
+// What can be told when the command arrives. Whether it expired is asked when it runs, after
+// the answer to a command that already ran.
+std::optional<QJsonObject> refreshRefusal(const QJsonObject& payload) {
+    const QJsonValue deletes = payload.value(QStringLiteral("delete_history"));
+    if (!deletes.isUndefined() && !deletes.isBool())
+        return invalid(QStringLiteral("delete_history is true or false."));
+    const QDateTime expires = expiryOf(payload);
+    if (!expires.isValid() || QDateTime::currentDateTimeUtc().secsTo(expires) >
+                                  longestRefreshWaitSeconds + clockDifferenceSeconds)
+        return invalid(
+            QStringLiteral("Say in expires_at, in UTC, when the refresh stops counting: at most "
+                           "10 minutes ahead."));
+    if (deletes.toBool() &&
+        payload.value(QStringLiteral("confirmation")).toString() != QStringLiteral("DELETE"))
+        return refusal(QStringLiteral("confirmation_required"),
+                       QStringLiteral("Deleting history needs the confirmation DELETE."));
+    return std::nullopt;
+}
+
 // The fields of §4 and their bounds; nothing when the payload may run.
 std::optional<QJsonObject> payloadRefusal(const QString& type, const QJsonObject& payload) {
     const QSet<QString>& allowed = allowedFields().value(type);
@@ -368,6 +412,13 @@ std::optional<QJsonObject> payloadRefusal(const QString& type, const QJsonObject
         payload.value(QStringLiteral("confirmation")).toString() != QStringLiteral("DELETE"))
         return refusal(QStringLiteral("confirmation_required"),
                        QStringLiteral("Confirm the deletion with DELETE."));
+    if (type == QStringLiteral("team.refresh"))
+        return refreshRefusal(payload);
+    if ((type == QStringLiteral("team.round.get") ||
+         (type == QStringLiteral("team.task.get") && payload.contains(QStringLiteral("round")))) &&
+        (!wholeNumber(payload.value(QStringLiteral("round"))) ||
+         payload.value(QStringLiteral("round")).toInteger() < 1))
+        return invalid(QStringLiteral("Name the round, a whole number from 1."));
     if (type == QStringLiteral("team.member.add"))
         if (const auto refused = developersRefusal(payload))
             return refused;
@@ -427,7 +478,9 @@ bool SessionHost::isRemoteTeamCommand(const QString& type) {
 bool SessionHost::isRemoteTeamRead(const QString& type) {
     return type == QStringLiteral("team.list") || type == QStringLiteral("team.get") ||
            type == QStringLiteral("team.task.get") || type == QStringLiteral("team.updates.list") ||
-           type == QStringLiteral("team.decision.list") || teams::planning_view::isRead(type);
+           type == QStringLiteral("team.decision.list") ||
+           type == QStringLiteral("team.rounds.list") || type == QStringLiteral("team.round.get") ||
+           teams::planning_view::isRead(type);
 }
 
 QHash<QString, QJsonObject> SessionHost::teamMetadata() const {
@@ -512,7 +565,9 @@ QJsonObject SessionHost::remoteTeamAnswer(const QString& type, const QJsonObject
         payload.value(QStringLiteral("known_revision")).toInteger() == before->revision)
         return {{QStringLiteral("ok"), true},
                 {QStringLiteral("unchanged"), true},
-                {QStringLiteral("revision"), before->revision}};
+                {QStringLiteral("revision"), before->revision},
+                // A team becomes busy or idle without a new revision.
+                {QStringLiteral("refresh"), teams_->refreshState(before->id)}};
     if (type == QStringLiteral("team.decision.answer") && before &&
         payload.contains(QStringLiteral("choice"))) {
         const teams::Decision* decision =
@@ -536,7 +591,29 @@ QJsonObject SessionHost::remoteTeamAnswer(const QString& type, const QJsonObject
         payload.insert("planning_mode", "pull_request");
     QJsonObject local = request;
     local.insert(QStringLiteral("payload"), payload);
-    const QJsonObject answer = teamCommand(type, local);
+    QJsonObject answer;
+    if (type == QStringLiteral("team.refresh")) {
+        // Asked here, just before the refresh: a command can wait long before it runs.
+        if (expiryOf(payload).secsTo(QDateTime::currentDateTimeUtc()) > clockDifferenceSeconds)
+            return refusal(QStringLiteral("request_expired"),
+                           QStringLiteral("This request is too old to run."));
+        if (!teams_->isLoaded())
+            loadTeams();
+        if (teams_->isLoaded()) {
+            answer =
+                refreshTeam(request.value(QStringLiteral("message_id")).toString(), payload,
+                            [this, &ids](const teams::Team& next, const QJsonObject& refreshed) {
+                                QJsonObject presented = refreshed;
+                                presented.insert(QStringLiteral("team"),
+                                                 remote::summary(teams_->teamJson(next), ids));
+                                return remote::bounded(presented).value_or(presented);
+                            });
+            if (answer.value(QStringLiteral("ok")).toBool())
+                return answer;
+        }
+    }
+    if (answer.isEmpty())
+        answer = teamCommand(type, local);
 
     const teams::Team* team = teams_ ? teams_->team(teamId) : nullptr;
     const QJsonObject teamJson = team ? teams_->teamJson(*team) : QJsonObject{};
@@ -547,6 +624,18 @@ QJsonObject SessionHost::remoteTeamAnswer(const QString& type, const QJsonObject
         if (answer.contains(QStringLiteral("team")))
             result.insert(QStringLiteral("team"),
                           remote::summary(answer.value(QStringLiteral("team")).toObject(), ids));
+        if (answer.contains(QStringLiteral("blockers")))
+            result.insert(QStringLiteral("blockers"), answer.value(QStringLiteral("blockers")));
+    } else if (type == QStringLiteral("team.rounds.list")) {
+        result = answer;
+    } else if (type == QStringLiteral("team.round.get")) {
+        result = answer;
+        const QString section = answer.value(QStringLiteral("section")).toString();
+        const QJsonArray rows = answer.value(section).toArray();
+        result.insert(section,
+                      section == QStringLiteral("tasks")       ? remote::tasks(rows, teamJson, ids)
+                      : section == QStringLiteral("decisions") ? remote::decisions(rows, teamJson)
+                                                               : remote::updates(rows, teamJson));
     } else if (teams::planning_view::isRead(type)) {
         result = answer;
     } else if (type == QStringLiteral("team.list")) {
@@ -575,6 +664,7 @@ QJsonObject SessionHost::remoteTeamAnswer(const QString& type, const QJsonObject
         const QJsonArray updates = answer.value(QStringLiteral("updates")).toArray();
         result = {{QStringLiteral("ok"), true},
                   {QStringLiteral("team"), remote::summary(teamJson, ids)},
+                  {QStringLiteral("refresh"), answer.value(QStringLiteral("refresh"))},
                   {QStringLiteral("updates"),
                    remote::updates(firstOf(updates, remote::summaryUpdates), teamJson)},
                   {QStringLiteral("updates_has_more"),

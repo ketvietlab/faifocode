@@ -18,7 +18,9 @@ bool remoteCommandMayChange(const QString& kind) {
         QStringLiteral("atlas.list"),
         // ADR 0116 §4: the team reads (writes, including owner task controls, are audited).
         QStringLiteral("team.list"), QStringLiteral("team.get"), QStringLiteral("team.task.get"),
-        QStringLiteral("team.updates.list"), QStringLiteral("team.decision.list")};
+        QStringLiteral("team.updates.list"), QStringLiteral("team.decision.list"),
+        // ADR 2026-12-28: the past rounds.
+        QStringLiteral("team.rounds.list"), QStringLiteral("team.round.get")};
     // Uploading an attachment takes a command per chunk; the message that sends it is recorded.
     return !reads.contains(kind) && !kind.startsWith(QStringLiteral("attachment.stage."));
 }

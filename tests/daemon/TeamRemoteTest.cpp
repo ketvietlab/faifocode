@@ -8,7 +8,6 @@
 
 #include <QFile>
 #include <QProcess>
-#include <QSet>
 #include <QSignalSpy>
 #include <QStandardPaths>
 #include <QTest>
@@ -859,7 +858,11 @@ class TeamRemoteTest final : public QObject {
                  QJsonValue("repo:shop"));
 
         const QJsonObject snapshot = phone(fixture, "team.get", {{"team_id", team.id}});
-        sameShape(snapshot, fixtureJson.value("snapshot").toObject().value("result"), "snapshot");
+        // `refresh` came with teams.refresh/1; TeamRefreshRemoteTest holds its shape.
+        QJsonObject withoutRefresh = snapshot;
+        QVERIFY(!withoutRefresh.take("refresh").toObject().isEmpty());
+        sameShape(withoutRefresh, fixtureJson.value("snapshot").toObject().value("result"),
+                  "snapshot");
         const QJsonObject summary = snapshot.value("team").toObject();
         QCOMPARE(summary.value("turns_left").toInt(),
                  summary.value("turn_budget").toInt() - summary.value("automatic_turns").toInt());
@@ -872,9 +875,10 @@ class TeamRemoteTest final : public QObject {
             phone(fixture, "team.task.get", {{"team_id", team.id}, {"task_id", "T-1"}});
         sameShape(detail, fixtureJson.value("taskDetail").toObject().value("result"), "taskDetail");
 
-        const QJsonObject unchanged =
+        QJsonObject unchanged =
             phone(fixture, "team.get",
                   {{"team_id", team.id}, {"known_revision", summary.value("revision")}});
+        QVERIFY(!unchanged.take("refresh").toObject().isEmpty());
         sameShape(unchanged, fixtureJson.value("unchanged").toObject().value("result"),
                   "unchanged");
 
@@ -1023,7 +1027,8 @@ class TeamRemoteTest final : public QObject {
     void aProviderSwitchReachesThePhoneAsANewLimit() {
         Fixture fixture;
         QVERIFY(fixture.open());
-        const Team team = create(fixture);
+        // A Codex reviewer gives the team Full access, which Cursor needs to take over its reviews.
+        const Team team = create(fixture, QStringLiteral("codex"));
         const auto limit = [&](const QJsonObject& answer) {
             for (const auto& value : answer.value("team").toObject().value("members").toArray())
                 if (value.toObject().value("role") == QStringLiteral("reviewer"))

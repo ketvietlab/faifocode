@@ -372,6 +372,14 @@ void AgentSessionManager::handleNotification(const QString& method, const QJsonO
             session->messageIndexByItem.insert(item, appendMessage(session, row));
         return;
     }
+    if (method == "daemon/questionDismissed") {
+        if (session->awaitingReply) {
+            session->awaitingReply = false;
+            session->openQuestion.clear();
+            emit conversationsChanged(session->path, conversations(session->path));
+        }
+        return;
+    }
     if (method == "daemon/decisionSettled") {
         const auto requestId = params.value("requestId").toString();
         const auto receipt = params.value("receipt").toObject();
@@ -805,9 +813,12 @@ void AgentSessionManager::handleNotification(const QString& method, const QJsonO
         const bool compaction = !turn.value(QStringLiteral("compaction")).toString().isEmpty();
         const bool manualCompaction = turn.value(QStringLiteral("compaction")) == "manual";
         session->completed = turnStatus == QStringLiteral("completed");
-        if (!compaction)
+        if (!compaction) {
             session->awaitingReply =
                 session->completed && turn.value(QStringLiteral("awaitingReply")).toBool();
+            session->openQuestion =
+                turn.value(QStringLiteral("openQuestion")).toObject().toVariantMap();
+        }
         session->turnId.clear();
         session->cancelRequested = false;
         if (session->completed && !compaction &&

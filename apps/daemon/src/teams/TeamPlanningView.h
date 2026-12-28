@@ -22,6 +22,8 @@ using ArchivedState = std::function<QString(const QString&)>;
 [[nodiscard]] QJsonValue summary(const Team& team, const ArchivedState& archivedState = {});
 [[nodiscard]] QHash<QString, qint64> taskRounds(const Team& team,
                                                 const ArchivedState& archivedState = {});
+// The caller owns an existing live or archived task row.
+[[nodiscard]] qint64 taskRound(const Team& team, const QString& taskId);
 
 } // namespace planning_view
 } // namespace faifocode::daemon::teams

@@ -698,6 +698,8 @@ QJsonObject toJson(const Team& team) {
     return json;
 }
 
+Task archivedTaskFromJson(const QJsonObject& json) { return taskFromJson(json); }
+
 Team teamFromJson(const QJsonObject& json) {
     Team team;
     team.id = json.value(QStringLiteral("id")).toString().toLongLong();

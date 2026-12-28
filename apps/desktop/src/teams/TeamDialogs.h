@@ -5,6 +5,7 @@
 
 #include <QHash>
 #include <QJsonObject>
+#include <QSet>
 #include <QVariantList>
 #include <QWidget>
 
@@ -89,8 +90,9 @@ class AddMemberForm final : public QWidget {
     QJsonObject team_;
     QVariantList models_;
     QString role_;
-    // Each role keeps its own agent: a reviewer is on Claude.
+    // Each role keeps its own agent; a role the user chose does not follow the defaults.
     QHash<QString, TeamAgent> agents_;
+    QSet<QString> chosen_;
     faifo::Choice* developerChoice_;
     faifo::Choice* reviewerChoice_;
     faifo::TextField* name_;

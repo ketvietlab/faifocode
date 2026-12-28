@@ -75,10 +75,8 @@ void AgentSessionManager::emitBackgroundTasks(const SessionPtr& session) {
     // Any conversation's row says whether its turn waits on a job, not only the open one's.
     auto summary = session->daemonJobSummaryKnown ? session->daemonJobSummary
                                                   : backgroundJobSummary(session->backgroundTasks);
-    auto failed = unresolvedFailedJobs(session->backgroundTasks);
-    if (summary != session->backgroundJobSummary || failed != session->failedJobs) {
+    if (summary != session->backgroundJobSummary) {
         session->backgroundJobSummary = std::move(summary);
-        session->failedJobs = std::move(failed);
         emit conversationsChanged(session->path, conversations(session->path));
     }
 }

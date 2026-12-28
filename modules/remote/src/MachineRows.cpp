@@ -178,6 +178,7 @@ QVector<MachineConversation> conversationsFromListing(const QJsonObject& result)
         }
         conversation.state = text(row, {"state"});
         conversation.awaitingReply = row.value(QLatin1String("awaiting_reply")).toBool();
+        conversation.openQuestion = row.value(QLatin1String("open_question")).toObject();
         conversations.append(conversation);
     }
     return conversations;

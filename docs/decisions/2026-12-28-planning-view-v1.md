@@ -77,8 +77,11 @@ The daemon detects a moved PR head through the trusted host identity, including
 while the PR is open, using the existing PR reads. A stale check holds approval. A verified approval with work
 remaining shows progress or evidenced gaps. Ended, delivered and archived rounds
 have `next.who: "none"` and terminal presentation. A cancelled round never
-inherits approval. A V1 archive requires its verified receipt. The view omits the archive PR number. Refresh preserves
-Planning history and its verifiable task links.
+inherits approval. A V1 archive requires its verified receipt. The view omits the archive PR
+number. Refresh preserves Planning history and its verifiable task links. The daemon reads
+archived task state from the team's Refresh journal. A task detail can report both its
+Planning round and the Refresh round that put it away. Verified Converge evidence survives
+Refresh when each missing link has an archived task in that team's journal.
 
 ## Presentation
 

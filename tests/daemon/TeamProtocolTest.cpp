@@ -1134,6 +1134,37 @@ class TeamProtocolTest final : public QObject {
         const auto empty = read().value("convergence").toObject();
         QCOMPARE(empty.value("state"), QJsonValue("gaps"));
         QCOMPARE(empty.value("gaps").toArray().size(), 2);
+
+        // Exercise Refresh with verified evidence and real archive rows. The fake host's
+        // cleanup is modeled by clearing the already finished tasks' checkout records.
+        team = recovered;
+        const auto savedRevision =
+            teams::teamFromJson(fixture.journal->teamDocuments().first()).revision;
+        for (auto& task : team.tasks) {
+            task.worktree.clear();
+            task.workplaces = {};
+        }
+        persist(savedRevision);
+        const auto teamId = detail.value("team_id");
+        const auto snapshot = [&] { return command(fixture, "team.get", {{"team_id", teamId}}); };
+        QTRY_VERIFY2(snapshot()["refresh"]["available"].toBool(), qPrintable(text(snapshot())));
+        const auto boardRevision = snapshot()["team"]["revision"].toInteger();
+        const auto refreshed = command(fixture, "team.refresh",
+                                       {{"team_id", teamId}, {"expected_revision", boardRevision}});
+        QVERIFY2(refreshed["ok"].toBool(), qPrintable(text(refreshed)));
+        QCOMPARE(refreshed["archived_tasks"].toInt(), 2);
+        fixture.restart();
+        QCOMPARE(read().value("convergence"), QJsonValue(verified));
+        QVERIFY(snapshot()["team"]["revision"].toInteger() > boardRevision);
+        QCOMPARE(snapshot()["team"]["planning_view"]["stage"], QJsonValue("delivered"));
+        const auto overview = command(fixture, "team.planning.overview", {{"team_id", teamId}});
+        QCOMPARE(overview["planning"]["stage"], QJsonValue("delivered"));
+        QCOMPARE(overview["planning"]["tasks"]["archived"], QJsonValue(2));
+        QCOMPARE(overview["planning"]["tasks"]["done"], QJsonValue(2));
+        const auto archived =
+            command(fixture, "team.task.get", {{"team_id", teamId}, {"task_id", "T-2"}});
+        QCOMPARE(archived["task"]["planning_round"], QJsonValue(team.planNumber));
+        QCOMPARE(archived["task"]["archived_round"], refreshed["round"]);
     }
 
     static void writeSpecKitFilter(const QString& repo, const QString& root, bool overLimit,

@@ -122,12 +122,25 @@ bool mappedTask(const Team& team, const QJsonObject& round, const Task& task,
            task.description.isEmpty() && sddTaskShape(task) == link.value("shape").toObject();
 }
 
-bool refreshRound(const Team& team, QJsonObject& round) {
+bool refreshRound(const Team& team, QJsonObject& round,
+                  const std::function<bool(const QString&)>& archived) {
     if (planning::sddVersion(round) != 2 || round.value("state") != "approved")
         return false;
     const auto expected = round.value("expected_deliverables");
     const auto manifest = round.value("convergence_manifest").toObject();
     const auto links = round.value("task_links").toObject();
+    // Refresh keeps linked tasks of unresolved rounds on the board. A verified result
+    // survives removal only when every missing link points to a real Refresh archive.
+    if (round.value("convergence")["state"] == "verified") {
+        QStringList missing;
+        for (const auto& link : links) {
+            const auto id = link["task"].toString();
+            if (!team.task(id))
+                missing.append(id);
+        }
+        if (archived && !missing.isEmpty() && std::ranges::all_of(missing, archived))
+            return false;
+    }
     if (expected.isUndefined() && manifest.isEmpty() && links.isEmpty() &&
         !round.contains("handoff") && !round.contains("convergence"))
         return false; // Approved, but handoff has not started.
@@ -247,11 +260,11 @@ QJsonObject sddSourceManifest(const QJsonObject& link) {
     return {{"digest", sourceDigest(link)}, {"source_ids", QJsonArray::fromStringList(ids)}};
 }
 
-bool refreshSddConvergence(Team& team) {
-    bool changed = refreshRound(team, team.planSdd);
+bool refreshSddConvergence(Team& team, const std::function<bool(const QString&)>& archived) {
+    bool changed = refreshRound(team, team.planSdd, archived);
     for (qsizetype i = 0; i < team.planSddHistory.size(); ++i) {
         auto round = team.planSddHistory.at(i).toObject();
-        if (refreshRound(team, round)) {
+        if (refreshRound(team, round, archived)) {
             team.planSddHistory.replace(i, round);
             changed = true;
         }

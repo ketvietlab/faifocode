@@ -2,8 +2,10 @@
 // What Attention lists, from the rows, team documents, jobs and pull requests of one machine:
 // one entry a conversation, its most urgent fact first, and nothing guessed about ownership.
 #include "AttentionFixtures.h"
+#include "attention/AttentionBoard.h"
 #include "attention/AttentionMemory.h"
 
+#include <QDateTime>
 #include <QSettings>
 #include <QTemporaryDir>
 #include <QtTest>
@@ -47,7 +49,6 @@ class AttentionModelTest final : public QObject {
         directory_ = std::make_unique<QTemporaryDir>();
         QSettings::setDefaultFormat(QSettings::IniFormat);
         QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, directory_->path());
-        QSettings().setValue("attention/since", 500);
     }
 
     void eachStateHasItsGroup() {
@@ -60,12 +61,11 @@ class AttentionModelTest final : public QObject {
                          conversation("s4", "Done", {{"seen", false}}), conversation("s5", "Read"),
                          conversation("s6", "Works", {{"running", true}})})}),
                     {}, Memory());
-        QCOMPARE(entries.size(), 4);
+        QCOMPARE(entries.size(), 3);
         QCOMPARE(find(entries, "local/s1")->primary().kind, Kind::Question);
         QCOMPARE(find(entries, "local/s1")->group(), Group::NeedsReply);
         QCOMPARE(find(entries, "local/s2")->group(), Group::NeedsReply);
-        QCOMPARE(find(entries, "local/s3")->primary().kind, Kind::Error);
-        QCOMPARE(find(entries, "local/s3")->group(), Group::NeedsReview);
+        QVERIFY(!find(entries, "local/s3"));
         QCOMPARE(find(entries, "local/s4")->group(), Group::Results);
         QCOMPARE(entries.constLast().key, QStringLiteral("local/s4"));
     }
@@ -83,14 +83,40 @@ class AttentionModelTest final : public QObject {
                  0);
     }
 
-    void aDroppedConnectionIsNotAFailure() {
+    // Neither a failed turn nor a failed background job waits for anyone.
+    void failuresAreNotListed() {
+        const auto failed =
+            QVariantList{failedJob("job-1", "Run tests", QDateTime::currentMSecsSinceEpoch())};
         QCOMPARE(
             project(sourceOf({repository(
-                        "/work/shop",
-                        {conversation("s1", "Lost", {{"status", "Error: daemon disconnected"}})})}),
+                        "/work/shop", {conversation("s1", "Turn", {{"status", "Error: no access"}}),
+                                       conversation("s2", "Job", {{"failedJobs", failed}})})}),
                     {}, Memory())
                 .size(),
             0);
+        Board board;
+        QObject window;
+        Source source = sourceOf(
+            {repository("/work/shop",
+                        {conversation("s1", "Asks", {{"needsInput", true}, {"failedJobs", failed}}),
+                         conversation("s2", "Job", {{"failedJobs", failed}})})});
+        board.publish(&window, source, {});
+        QCOMPARE(board.total().total(), 1);
+        QCOMPARE(kinds(board.entries().constFirst()), QList<Kind>{Kind::Question});
+    }
+
+    // Failed checks alone are a failure; beside another reason their label stays.
+    void failedChecksAloneDoNotWait() {
+        auto request = pullRequest(4, "abc");
+        request.ci = WorkspacePullRequest::Ci::Failed;
+        const auto list = [&] {
+            return project(sourceOf({repository("/work/shop", {conversation("s1", "Idle")})}),
+                           {{.checkout = "/work/shop", .rows = {request}}}, Memory());
+        };
+        QCOMPARE(list().size(), 0);
+        request.changesRequested = true;
+        QCOMPARE(list().constFirst().primary().detail,
+                 QStringLiteral("CI failed · Changes requested"));
     }
 
     void aConversationListedTwiceIsOneEntry() {
@@ -112,12 +138,9 @@ class AttentionModelTest final : public QObject {
                 project(there, {}, Memory()).constFirst().key);
     }
 
-    // A question keeps the lead when a job fails and a pull request needs a look; nothing is lost.
+    // A question keeps the lead when a pull request needs a look; nothing is lost.
     void aQuestionStaysFirst() {
-        const auto row =
-            conversation("s1", "Busy",
-                         {{"needsInput", true},
-                          {"failedJobs", QVariantList{failedJob("job-1", "Run tests", 9000)}}});
+        const auto row = conversation("s1", "Busy", {{"needsInput", true}});
         auto request = pullRequest(4, "abc");
         request.ci = WorkspacePullRequest::Ci::Failed;
         request.conflict = true;
@@ -125,15 +148,13 @@ class AttentionModelTest final : public QObject {
                                      {{.checkout = "/work/shop", .rows = {request}}}, Memory());
         QCOMPARE(entries.size(), 1);
         QCOMPARE(entries.constFirst().group(), Group::NeedsReply);
-        QCOMPARE(kinds(entries.constFirst()),
-                 (QList<Kind>{Kind::Question, Kind::PullRequest, Kind::Job}));
+        QCOMPARE(kinds(entries.constFirst()), (QList<Kind>{Kind::Question, Kind::PullRequest}));
         QCOMPARE(entries.constFirst().facts.at(1).detail, QStringLiteral("CI failed · Conflicts"));
-        QCOMPARE(entries.constFirst().facts.at(2).reference, QStringLiteral("job-1"));
     }
 
     void severalPullRequestsStayOnTheirConversation() {
         auto first = pullRequest(4, "abc");
-        first.ci = WorkspacePullRequest::Ci::Failed;
+        first.conflict = true;
         auto second = pullRequest(5, "abc");
         second.changesRequested = true;
         auto merged = pullRequest(6, "abc");
@@ -181,7 +202,7 @@ class AttentionModelTest final : public QObject {
 
     void aSourceThatFailedKeepsItsFactsAsStale() {
         auto request = pullRequest(4, "abc");
-        request.ci = WorkspacePullRequest::Ci::Failed;
+        request.conflict = true;
         const auto entries =
             project(sourceOf({repository("/work/shop", {conversation("s1", "Idle")})}),
                     {{.checkout = "/work/shop", .rows = {request}, .stale = true}}, Memory());
@@ -192,7 +213,7 @@ class AttentionModelTest final : public QObject {
     // with no owner the user picks, and the entry is still one.
     void aSharedCheckoutIsNotGuessed() {
         auto request = pullRequest(4, "abc");
-        request.ci = WorkspacePullRequest::Ci::Failed;
+        request.conflict = true;
         const QList<PullRequestScope> scopes{{.checkout = "/work/shop", .rows = {request}}};
         auto entries = project(sourceOf({repository("/work/shop", {conversation("s1", "One"),
                                                                    conversation("s2", "Two")})}),
@@ -230,7 +251,7 @@ class AttentionModelTest final : public QObject {
             {decision("D-1", "Ship it?"), decision("D-2", "Which colour?"),
              decision("D-3", "Settled", "answered")});
         auto single = pullRequest(4, "abc", {"T-2"});
-        single.ci = WorkspacePullRequest::Ci::Failed;
+        single.conflict = true;
         auto shared = pullRequest(5, "def", {"T-3", "T-4"});
         shared.changesRequested = true;
         auto unknown = pullRequest(6, "fed", {"T-99"});
@@ -299,9 +320,11 @@ class AttentionModelTest final : public QObject {
         const auto list = [&](const Ci older, const Ci newer, const bool olderIsStale = false) {
             auto recorded = pullRequest(4, checkoutIsNewer ? "old" : "new", {"T-2"});
             recorded.ci = checkoutIsNewer ? older : newer;
+            recorded.conflict = recorded.ci == Ci::Failed;
             recorded.readAt = checkoutIsNewer ? 1000 : 2000;
             auto found = pullRequest(4, checkoutIsNewer ? "new" : "old");
             found.ci = checkoutIsNewer ? newer : older;
+            found.conflict = found.ci == Ci::Failed;
             found.readAt = checkoutIsNewer ? 2000 : 1000;
             QList<PullRequestScope> scopes{
                 {.teamId = "7", .rows = {recorded}, .stale = olderIsStale && checkoutIsNewer},
@@ -372,7 +395,7 @@ class AttentionModelTest final : public QObject {
         old.readAt = 1000;
         auto recent = pullRequest(4, "new");
         recent.readAt = 2000;
-        recent.ci = WorkspacePullRequest::Ci::Failed;
+        recent.conflict = true;
         const auto keysOf = [&] {
             QList<PullRequestScope> scopes{{.checkout = "/work/shop", .rows = {old}},
                                            {.checkout = "/work/new", .rows = {recent}}};
@@ -403,6 +426,7 @@ class AttentionModelTest final : public QObject {
             auto request = pullRequest(4, head);
             request.readAt = readAt;
             request.ci = ci;
+            request.conflict = ci == Ci::Failed;
             return PullRequestScope{.checkout = checkout, .rows = {request}, .stale = stale};
         };
         const QList<PullRequestScope> scopes{scope("/work/a", "one", 1000, Ci::Failed, false),
@@ -446,7 +470,7 @@ class AttentionModelTest final : public QObject {
         const SidebarTeam folder{
             .id = "7", .name = "Checkout", .members = {conversation("dev1", "Dev 1")}};
         auto recorded = pullRequest(4, "abc", {"T-2"});
-        recorded.ci = WorkspacePullRequest::Ci::Failed;
+        recorded.conflict = true;
         recorded.readAt = 1000;
         auto partial = recorded;
         partial.tasks.clear();
@@ -484,7 +508,7 @@ class AttentionModelTest final : public QObject {
         if (otherListed)
             tasks.append(task("T-4", otherOwner, "5"));
         auto request = pullRequest(5, "abc", {"T-3", "T-4"});
-        request.ci = WorkspacePullRequest::Ci::Failed;
+        request.conflict = true;
         const auto entries =
             project(sourceOf({repository("/work/shop", {}, {folder})}, {team("7", tasks)}),
                     {{.teamId = "7", .rows = {request}}}, Memory());
@@ -492,43 +516,6 @@ class AttentionModelTest final : public QObject {
         QCOMPARE(entries.constFirst().key, key);
         QCOMPARE(entries.constFirst().teamId, QStringLiteral("7"));
         QCOMPARE(entries.constFirst().primary().teamId, QStringLiteral("7"));
-    }
-
-    // Dismissing puts away that failure only: the next failed turn or job is another one.
-    void dismissingIsForOneFailure() {
-        const auto row = [](const qint64 at, const QString& job) {
-            return conversation("s1", "Fails",
-                                {{"status", "Error: no access"},
-                                 {"lastTurnStartedAt", at},
-                                 {"failedJobs", QVariantList{failedJob(job, "Run tests", 9000)}}});
-        };
-        Memory memory;
-        auto entries =
-            project(sourceOf({repository("/work/shop", {row(1000, "job-1")})}), {}, memory);
-        QCOMPARE(entries.constFirst().facts.size(), 2);
-        for (const Fact& fact : entries.constFirst().facts) {
-            QVERIFY(fact.dismissible);
-            QVERIFY(memory.dismiss(entries.constFirst().key + u'/' + fact.id));
-        }
-        QCOMPARE(
-            project(sourceOf({repository("/work/shop", {row(1000, "job-1")})}), {}, memory).size(),
-            0);
-        QCOMPARE(project(sourceOf({repository("/work/shop", {row(2000, "job-1")})}), {}, memory)
-                     .constFirst()
-                     .primary()
-                     .kind,
-                 Kind::Error);
-        QCOMPARE(project(sourceOf({repository("/work/shop", {row(1000, "job-2")})}), {}, Memory())
-                     .constFirst()
-                     .primary()
-                     .reference,
-                 QStringLiteral("job-2"));
-    }
-
-    void jobsFromBeforeAttentionAreHistory() {
-        const auto row = conversation(
-            "s1", "Idle", {{"failedJobs", QVariantList{failedJob("job-1", "Old", 400)}}});
-        QCOMPARE(project(sourceOf({repository("/work/shop", {row})}), {}, Memory()).size(), 0);
     }
 
     void onlyTeamsWithPullRequestsAndRecentCheckoutsAreFollowed() {
