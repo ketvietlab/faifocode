@@ -771,9 +771,12 @@ Team teamFromJson(const QJsonObject& json) {
     team.quiescedReason = json.value(QStringLiteral("quiesced_reason")).toString();
     team.pausedReason = json.value(QStringLiteral("paused_reason")).toString();
     // T-10: "shared_paths" and each member's "paths" of an older document are dropped.
-    // A saved value outside one to five is not a team's choice; it reads as the default.
+    // A saved value that is neither one to five nor Unlimited is not a team's choice; it reads
+    // as the default.
     const int rounds = json.value(QStringLiteral("max_rounds")).toInt(defaultReviewRounds);
-    team.maxRounds = rounds >= 1 && rounds <= maximumReviewRounds ? rounds : defaultReviewRounds;
+    team.maxRounds = rounds >= unlimitedReviewRounds && rounds <= maximumReviewRounds
+                         ? rounds
+                         : defaultReviewRounds;
     team.reviewPlace = json.value(QStringLiteral("review_place")).toString() == place::pullRequest
                            ? place::pullRequest
                            : place::board;
