@@ -165,11 +165,12 @@ class TeamPagePlanningViewTest final : public QObject {
     QList<QUrl> openedUrls_;
 
     std::unique_ptr<TeamPage> show(const QJsonObject& team, const QJsonObject& overview,
-                                   bool supported = true) {
+                                   bool supported = true, const QJsonObject& sdd = {}) {
         daemon_ = {};
         daemon_.answers.insert("team.list", {{"ok", true}, {"teams", QJsonArray{team}}});
         daemon_.answers.insert("team.get", {{"ok", true}, {"team", team}});
         daemon_.answers.insert("team.planning.overview", overview);
+        daemon_.answers.insert("team.planning.sdd.get", sdd);
         teams_ = std::make_unique<TeamDirectory>();
         teams_->setTransport(daemon_.transport());
         teams_->setAvailable(true);
@@ -486,6 +487,80 @@ class TeamPagePlanningViewTest final : public QObject {
             grab([&]() -> QWidget* { return card(*page); }, zoom > 1 ? "zoom-125" : "narrow");
         }
         faifo::Appearance::instance().setZoom(1.0);
+    }
+
+    void dependencyAdviceUsesTheCheckedRevisionAndFitsAtZoom() {
+        const auto answer = answerOf("owner-turn");
+        const auto view = viewOf("owner-turn");
+        auto team = teamFor(view);
+        const QJsonObject check{{"planning_sdd_version", 2},
+                                {"revision", 3},
+                                {"state", "checked"},
+                                {"head", QString(40, u'a')}};
+        team.insert("plan_sdd", check);
+        const QJsonObject blocker{
+            {"group", "Foundation"},
+            {"direct", 6},
+            {"indirect", 1},
+            {"dependents", QJsonArray{"Search", "Reports", "API", "Copy", "Sync", "UI"}}};
+        const QJsonObject advice{
+            {"state", "available"},
+            {"chain_length", 3},
+            {"chain", QJsonArray{"Foundation", "API", "Delivery"}},
+            {"ready", QJsonArray{"Foundation", "Feedback"}},
+            {"ready_count", 2},
+            {"ready_lane_count", 1},
+            {"shared_lanes",
+             QJsonArray{QJsonObject{{"lane", "Developer 1"},
+                                    {"count", 2},
+                                    {"groups", QJsonArray{"Foundation", "Feedback"}}}}},
+            {"shared_lane_count", 1},
+            {"blockers", QJsonArray{blocker}},
+            {"blocker_count", 1},
+            {"review_suggested", true}};
+        auto ownerRecord = check;
+        ownerRecord.insert("number", view.value("round"));
+        ownerRecord.insert("validation", QJsonObject{{"dependency_advice", advice}});
+        auto page = show(team, answer, true, {{"ok", true}, {"sdd", ownerRecord}});
+        auto find = [&] { return page->findChild<QWidget*>("teamPlanningDependencyAdvice"); };
+        QTRY_VERIFY(find());
+        QCOMPARE(daemon_.last("team.planning.sdd.get").value("expected_revision"), QJsonValue(3));
+        QVERIFY(said(find()).contains("Foundation blocks 6 directly and 1 indirectly"));
+        auto* toggle = find()->findChild<QAbstractButton*>("teamPlanningDependencyDetails");
+        QVERIFY(toggle);
+        toggle->setFocus();
+        QTest::keyClick(toggle, Qt::Key_Space);
+        QVERIFY(toggle->isChecked());
+        QVERIFY(toggle->text().contains("Hide"));
+        for (const auto& [width, zoom] : {std::pair{420, 1.0}, std::pair{1024, 1.25}}) {
+            faifo::Appearance::instance().setZoom(zoom);
+            page->resize(width, 1100);
+            settle();
+            QTRY_VERIFY(find());
+            QVERIFY(find()->width() <= width);
+            grab(find, zoom > 1 ? "dependency-advice-zoom-125" : "dependency-advice-narrow");
+        }
+        faifo::Appearance::instance().setZoom(1.0);
+
+        page.reset();
+        ownerRecord.insert("revision", 2);
+        page = show(team, answer, true, {{"ok", true}, {"sdd", ownerRecord}});
+        QTRY_VERIFY(daemon_.count("team.planning.sdd.get") > 0);
+        QVERIFY(!find());
+
+        page.reset();
+        auto invalid = check;
+        invalid.insert("state", "invalid");
+        team = teamFor(viewOf("invalid-v2"));
+        team.insert("plan_sdd", invalid);
+        ownerRecord = invalid;
+        ownerRecord.insert("number", viewOf("invalid-v2").value("round"));
+        ownerRecord.insert("validation",
+                           QJsonObject{{"dependency_advice", QJsonObject{{"state", "invalid"}}}});
+        page = show(team, answerOf("invalid-v2"), true, {{"ok", true}, {"sdd", ownerRecord}});
+        QTRY_VERIFY(find());
+        QVERIFY(said(find()).contains("Fix the prerequisites"));
+        QVERIFY(!find()->findChild<QWidget*>("teamPlanningDependencyChain"));
     }
 };
 

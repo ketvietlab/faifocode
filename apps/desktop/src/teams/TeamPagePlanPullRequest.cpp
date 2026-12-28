@@ -4,6 +4,7 @@
 // leader commits the plan and opens its pull request, and the merge ends planning. Work already
 // running carries on.
 #include "teams/TeamPage.h"
+#include "teams/TeamPlanningDependencyAdvice.h"
 
 #include "FaifoBanner.h"
 #include "FaifoButton.h"
@@ -186,6 +187,8 @@ void renderSdd(QVBoxLayout* layout, QWidget* panel, const QJsonObject& record, b
                            : Tr::tr("%1 · %2").arg(path, message),
             "teamSddDiagnostic");
     }
+    if (v2 && (record.value("state") == "checked" || record.value("state") == "invalid"))
+        team_planning::addDependencyAdvice(layout, validation);
     const auto next = v2 && record.value("state") == "undeclared"
                           ? Tr::tr("Ask the leader to declare the feature.")
                           : nextAction(record);

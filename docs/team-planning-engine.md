@@ -140,6 +140,14 @@ at relative paths and one-based lines (zero for file-level diagnostics).
 Detailed validation stays out of `team.get` and the team directory summary.
 An older journal can have a round without saved validation.
 
+For Spec Kit V2, a checked deliverable graph can include `validation.dependency_advice`.
+Planning shows the longest prerequisite chain by group count, groups that are ready
+before dispatch, and the number of distinct lanes those groups can start on. High-impact
+prerequisites show their direct dependents and the additional groups they block indirectly.
+The advice belongs to the round, revision and exact head of that check. It reaches the
+leader in the check response and the owner through `team.planning.sdd.get`. Older checks
+without advice stay readable. See the [dependency advice decision](decisions/2026-12-28-planning-dependency-advice.md).
+
 The optional `sdd.archive` record has `state` (`pending`, `in_progress`,
 `conflict`, or `archived`), and can include `task_id`, `pull_request`,
 `merge_commit`, and a relative `path`. The top-level `sdd.revision` and

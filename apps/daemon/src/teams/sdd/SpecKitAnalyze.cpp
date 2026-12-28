@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MPL-2.0
+#include "teams/sdd/SpecKitDependencyAdvice.h"
 #include "teams/sdd/SpecKitReader.h"
 
 #include <set>
@@ -92,7 +93,7 @@ void checkCoverage(Feature& result, const Pairs& pairs) {
         tasks.sort();
 }
 
-void orderGroups(Feature& result) {
+bool orderGroups(Feature& result) {
     QMap<QString, qsizetype> positions;
     QMap<QString, qsizetype> incoming;
     QMultiMap<QString, QString> dependents;
@@ -100,15 +101,17 @@ void orderGroups(Feature& result) {
         positions.insert(result.groups.at(position).id, position);
 
     std::set<QString> ready;
+    bool valid = true;
     for (const auto& group : result.groups) {
         auto& count = incoming[group.id];
         QSet<QString> seen;
         for (const auto& id : group.dependencies) {
-            if (id == group.id || !positions.contains(id) || seen.contains(id))
+            if (id == group.id || !positions.contains(id) || seen.contains(id)) {
+                valid = false;
                 issue(result, group.source,
                       QStringLiteral("Use a distinct existing prerequisite: %1.").arg(id),
                       group.id);
-            else {
+            } else {
                 dependents.insert(id, group.id);
                 ++count;
             }
@@ -133,8 +136,10 @@ void orderGroups(Feature& result) {
             issue(result, result.groups.at(positions.value(group.key())).source,
                   QStringLiteral("Break the prerequisite cycle blocking this deliverable."),
                   group.key());
-    if (ordered.size() == result.groups.size())
-        result.groups = std::move(ordered);
+    if (ordered.size() != result.groups.size())
+        return false;
+    result.groups = std::move(ordered);
+    return valid;
 }
 
 } // namespace
@@ -147,8 +152,12 @@ void analyze(Feature& result) {
         if (result.tasks.valid)
             checkCoverage(result, pairs);
     }
-    if (result.tasks.valid)
-        orderGroups(result);
+    if (result.tasks.valid) {
+        if (orderGroups(result))
+            result.dependencyAdvice = dependencyAdvice(result.groups);
+        else
+            result.dependencyAdvice = {{"state", "invalid"}};
+    }
     result.analyze.valid = !result.analyze.blocked && result.issues.isEmpty();
     if (!result.analyze.valid) {
         result.groups.clear();

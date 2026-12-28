@@ -3,6 +3,8 @@
 
 #include "teams/sdd/Artifacts.h"
 
+#include <QJsonObject>
+
 namespace faifocode::daemon::teams::sdd::spec_kit {
 
 struct Issue {
@@ -61,6 +63,7 @@ struct Feature {
     QMap<QString, Statement> requirements;
     QMap<QString, Statement> outcomes;
     QList<Group> groups;
+    QJsonObject dependencyAdvice;
     QMap<QString, QStringList> coverage; // FR/AS pair -> all source task IDs.
     QList<Issue> issues;
 

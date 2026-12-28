@@ -10,6 +10,7 @@
 #include "teams/TeamCommands.h"
 #include "teams/TeamDirectory.h"
 #include "teams/TeamPageParts.h"
+#include "teams/TeamPlanningDependencyAdvice.h"
 #include "teams/TeamPlanningHistory.h"
 #include "teams/TeamPlanningParts.h"
 #include "teams/TeamPlanningWorkflow.h"
@@ -421,6 +422,9 @@ void TeamPage::addOpenRound(QVBoxLayout* body, const QJsonObject& team, const QJ
         calloutBox->addWidget(chips);
     }
     body->addWidget(callout);
+    if (planning && stage != QStringLiteral("needs_check"))
+        team_planning::readDependencyAdvice(body, teams_, teamId_, round,
+                                            team.value("plan_sdd").toObject());
     addPlanningDocuments(body, view);
 }
 

@@ -547,12 +547,17 @@ class TeamProtocolTest final : public QObject {
         const QString proposalDir =
             specKit ? "specs/001-task-filter" : "openspec/changes/task-filter";
         const QString proposalPath = proposalDir + (specKit ? "/spec.md" : "/proposal.md");
-        QVERIFY(QDir(checkout).mkpath(proposalDir));
-        QFile draft(QDir(checkout).filePath(proposalPath));
-        QVERIFY(draft.open(QIODevice::WriteOnly));
-        QVERIFY(draft.write("# Incomplete proposal\n") > 0);
-        draft.close();
-        git({"add", proposalPath}, checkout);
+        if (specKit) {
+            writeSpecKitFilter(checkout, QDir(checkout).filePath(proposalDir) + '/', false, false);
+            git({"add", ".specify/memory/constitution.md", proposalDir}, checkout);
+        } else {
+            QVERIFY(QDir(checkout).mkpath(proposalDir));
+            QFile draft(QDir(checkout).filePath(proposalPath));
+            QVERIFY(draft.open(QIODevice::WriteOnly));
+            QVERIFY(draft.write("# Incomplete proposal\n") > 0);
+            draft.close();
+            git({"add", proposalPath}, checkout);
+        }
         git({"commit", "-m", "Draft proposal"}, checkout);
         const auto nextHead = git({"rev-parse", "HEAD"}, checkout);
         QVERIFY(!nextHead.isEmpty());
@@ -571,6 +576,18 @@ class TeamProtocolTest final : public QObject {
         const auto validation = revised.value("validation").toObject();
         QCOMPARE(validation.value(stage).toObject().value("presence"), QJsonValue("present"));
         QVERIFY(revised.value("validation") != proposal.value("validation"));
+        QVERIFY(!proposal.value("validation").toObject().contains("dependency_advice"));
+        if (specKit) {
+            const auto advice = validation.value("dependency_advice").toObject();
+            QCOMPARE(advice.value("state"), QJsonValue("available"));
+            QCOMPARE(advice.value("chain").toArray(), (QJsonArray{"logic", "board"}));
+            QCOMPARE(advice.value("review_suggested"), QJsonValue(false));
+            QCOMPARE(rechecked.value("validation").toObject().value("dependency_advice"),
+                     QJsonValue(advice));
+            QCOMPARE(revised.value("state"), QJsonValue("checked"));
+        } else {
+            QVERIFY(!validation.contains("dependency_advice"));
+        }
         QVERIFY(command(fixture, "team.update", {{"team_id", id}, {"planning", false}})
                     .value("ok")
                     .toBool());

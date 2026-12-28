@@ -269,6 +269,8 @@ SddSnapshot readSpecKitSnapshot(const teams::Team& team, const QString& commit,
         {"specify", status(feature.specify)},           {"plan", status(feature.plan)},
         {"checklist", status(feature.checklist)},       {"tasks", status(feature.tasks)},
         {"analyze", status(feature.analyze)},           {"diagnostics", diagnostics}};
+    if (!feature.dependencyAdvice.isEmpty())
+        result.status.insert("dependency_advice", feature.dependencyAdvice);
     result.valid = feature.valid();
     result.entries = std::move(reader.entries);
     return result;
