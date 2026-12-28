@@ -366,6 +366,8 @@ target_link_libraries(faifocode_team_review_settings_tests PRIVATE Qt6::Test fai
 faifocode_add_gui_test(faifocode_team_context_settings_tests TeamContextSettingsTest.cpp)
 target_link_libraries(faifocode_team_context_settings_tests PRIVATE Qt6::Test
                       faifocode_desktop_shell)
+target_compile_definitions(faifocode_team_context_settings_tests PRIVATE
+    FAIFOCODE_TEST_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/daemon/fixtures")
 faifocode_add_gui_test(faifocode_team_refresh_dialog_tests TeamRefreshDialogTest.cpp)
 target_link_libraries(faifocode_team_refresh_dialog_tests PRIVATE Qt6::Test
                       faifocode_desktop_shell)

@@ -271,9 +271,15 @@ std::optional<QSet<QString>> LocalJournal::mediaReferences(const QString& sessio
     QSet<QString> references;
     QSqlQuery query(database_);
     query.prepare(QStringLiteral(
-        "SELECT json_extract(media.value,'$.media_ref') FROM replay_events, "
-        "json_each(COALESCE(json_extract(replay_events.payload,'$.item.result.content'),"
-        "json_extract(replay_events.payload,'$.images'))) AS media WHERE session_id=?"));
+        // A result or image list that is text or one object holds no media, and is not walked:
+        // json_each would fail on it at every retry and the cut would never finish.
+        "SELECT CASE media.type WHEN 'object' THEN json_extract(media.value,'$.media_ref') END "
+        "FROM replay_events, json_each(CASE "
+        "WHEN json_type(replay_events.payload,'$.item.result.content')='array' "
+        "THEN json_extract(replay_events.payload,'$.item.result.content') "
+        "WHEN json_type(replay_events.payload,'$.images')='array' "
+        "THEN json_extract(replay_events.payload,'$.images') ELSE '[]' END) AS media "
+        "WHERE session_id=?"));
     query.addBindValue(sessionId);
     if (!query.exec()) {
         setError(query.lastError().text());

@@ -672,6 +672,8 @@ Item {
                 visible: usageRingButton.hovered && !usageLimitsPopover.visible
                 text: {
                     const pct = Math.round(root.usageRingProgress * 100);
+                    if (root.usageContextScale > 0)
+                        return "Context " + Math.round(root.usageContextPercent) + "% · usage limits";
                     if (root.usageContext.available)
                         return "Context " + pct + "% · usage limits";
                     if (root.weeklyQuota.available)

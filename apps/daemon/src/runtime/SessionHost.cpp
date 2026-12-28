@@ -1683,6 +1683,8 @@ QJsonObject SessionHost::startTurn(const QJsonObject& request, bool localClient,
             return failHandoff(changeError);
         }
         it->handoffFrom = undo->adapter;
+        if (teams_)
+            teams_->noteProviderChange(sessionId);
         // The handoff note carries the context forward; a pending reset note would repeat it.
         it->contextResetNote.clear();
     }

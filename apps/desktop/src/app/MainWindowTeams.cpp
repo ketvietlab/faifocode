@@ -241,6 +241,9 @@ void MainWindow::updateTeamRoles() {
                     {QStringLiteral("team_name"), team.value(QStringLiteral("name")).toString()},
                     {QStringLiteral("role"), role},
                     {QStringLiteral("context_limit"), team_context::applied(team, member)},
+                    // The engine compacts a reviewer only while this is set (ADR 0139).
+                    {QStringLiteral("unfinished_review"),
+                     !member.value(QStringLiteral("unfinished_review_task")).toString().isEmpty()},
                     {QStringLiteral("integration_branch"),
                      role == QStringLiteral("leader") ? integration : QString{}},
                     {QStringLiteral("leader_branch"),

@@ -8,6 +8,7 @@
 #include <QFileInfo>
 #include <QJsonArray>
 #include <QJsonDocument>
+#include <QScopeGuard>
 #include <QSqlDatabase>
 #include <QSqlError>
 #include <QSqlQuery>
@@ -361,6 +362,8 @@ class TeamRefreshTest final : public QObject {
     void aProviderChangeAfterARefreshCarriesNothingOld() {
         QFETCH(bool, turnFirst);
         QFETCH(bool, chosen);
+        qputenv("FAIFOCODE_FAKE_CODEX_LOG_INPUT", "1");
+        const auto quiet = qScopeGuard([] { qunsetenv("FAIFOCODE_FAKE_CODEX_LOG_INPUT"); });
         agent_test::Fixture fixture;
         QVERIFY(fixture.open());
         const auto command = [&](const QJsonObject& request) {
@@ -437,14 +440,42 @@ class TeamRefreshTest final : public QObject {
         QVERIFY(fixture.open());
         const QString path = fixture.directory.filePath("journal.sqlite3");
         QString error;
-        QVERIFY2(fixture.journal->writeHistoryCut({.sessionId = "gone", .teamId = 7}, {}, &error),
+        QVERIFY2(fixture.journal->writeHistoryCut(
+                     {.sessionId = "gone", .teamId = 7, .cutAt = "now"}, {}, &error),
                  qPrintable(error));
-        sql(path, "INSERT INTO replay_events (session_id, generation, cursor, event_type, payload, "
-                  "timestamp) VALUES ('gone', 1, 1, 'item.completed', '{broken', '')");
+        // The index on the payload refuses a broken one; without it the read is what fails.
+        sql(path, "DROP INDEX replay_events_item_transfer");
+        sql(path, "INSERT INTO replay_events (session_id, generation, cursor, event_type, item_id, "
+                  "payload, sent_at) VALUES ('gone', 1, 1, 'item.completed', '', '{broken', '')");
         fixture.restart();
         QTest::qWait(500);
         QVERIFY(fixture.journal->hasPendingHistoryCut());
         sql(path, "DELETE FROM replay_events WHERE session_id='gone'");
+        fixture.restart();
+        QTRY_VERIFY_WITH_TIMEOUT(!fixture.journal->hasPendingHistoryCut(), 8000);
+    }
+
+    // A result that is not a list holds no media and must not hold the cut.
+    void resultsThatAreNotListsDoNotHoldTheCut() {
+        agent_test::Fixture fixture;
+        QVERIFY(fixture.open());
+        const QString path = fixture.directory.filePath("journal.sqlite3");
+        QString error;
+        QVERIFY2(fixture.journal->writeHistoryCut(
+                     {.sessionId = "gone", .teamId = 7, .cutAt = "now"}, {}, &error),
+                 qPrintable(error));
+        int cursor = 0;
+        for (const char* payload :
+             {R"({"item":{"result":{"content":"plain text"}}})",
+              R"({"item":{"result":{"content":{"type":"text"}}}})",
+              R"({"item":{"result":{"content":["plain text"]}}})", R"({"images":"none"})"})
+            sql(path, QStringLiteral("INSERT INTO replay_events (session_id, generation, cursor, "
+                                     "event_type, item_id, payload, sent_at) VALUES ('gone', 1, "
+                                     "%1, 'item.completed', '', '%2', '')")
+                          .arg(++cursor)
+                          .arg(QLatin1String(payload)));
+        QCOMPARE(sql(path, "SELECT COUNT(*) FROM replay_events WHERE session_id='gone'").toInt(),
+                 4);
         fixture.restart();
         QTRY_VERIFY_WITH_TIMEOUT(!fixture.journal->hasPendingHistoryCut(), 8000);
     }
@@ -456,11 +487,11 @@ class TeamRefreshTest final : public QObject {
         QList<HistoryCutThread> threads;
         for (int index = 0; index < 70; ++index)
             threads.append({.provider = "grok", .threadId = QString::number(index)});
-        threads.append({.provider = "claude", .threadId = "behind"});
+        threads.append({.provider = "codex", .threadId = "behind"});
         QString error;
-        QVERIFY2(
-            fixture.journal->writeHistoryCut({.sessionId = "gone", .teamId = 7}, threads, &error),
-            qPrintable(error));
+        QVERIFY2(fixture.journal->writeHistoryCut(
+                     {.sessionId = "gone", .teamId = 7, .cutAt = "now"}, threads, &error),
+                 qPrintable(error));
         fixture.restart();
         QTRY_COMPARE_WITH_TIMEOUT(sql(fixture.directory.filePath("journal.sqlite3"),
                                       "SELECT COUNT(*) FROM session_history_cut_threads")

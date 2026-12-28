@@ -102,6 +102,16 @@ void TeamCoordinator::noteHandoffContext(const QString& sessionId, const qint64 
                  static_cast<long long>(before.id));
 }
 
+void TeamCoordinator::noteProviderChange(const QString& sessionId) {
+    Team* team = mutableTeamOf(sessionId);
+    if (!team)
+        return;
+    const Team before = *team;
+    if (commit(*team, before, QStringLiteral("daemon"), {}))
+        qWarning("Unable to note the new provider of a member of team %lld.",
+                 static_cast<long long>(before.id));
+}
+
 bool TeamCoordinator::managesContext(const QString& sessionId) const {
     const Team* team = teamOf(sessionId);
     const Member* member = team ? team->member(sessionId) : nullptr;
