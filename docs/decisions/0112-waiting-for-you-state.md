@@ -95,7 +95,8 @@ A reply waits for deferred leader checkout preparation when needed, but cannot
 follow a move or fall back to a different directory if its checkout is missing
 or points at a different repository.
 
-The existing turn-acceptance transaction stores the reply as a single
+For a card without `team_decision_id` (a team card starts no turn, see ADR 0114), the
+existing turn-acceptance transaction stores the reply as a single
 `user.message`, including host-attributed `decision_reply` metadata. It then
 records a private launch intent in the same transaction. An exact retry returns
 the existing receipt without scheduling a second turn. A competing choice

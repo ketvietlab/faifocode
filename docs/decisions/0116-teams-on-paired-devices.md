@@ -249,13 +249,27 @@ context fences still apply. The context fence covers plain cards only: a card wi
 `team_decision_id` stays answerable after the conversation's context revision moves. A
 device sends the card's recorded `context_revision` as `expected_context_revision` in both
 cases, and locks a card's choices on a newer context only when it has no
-`team_decision_id` (otherwise on the receipt, or when `decision_open` is gone). Exact retries reuse the durable reply receipt instead
-of starting another turn; a competing choice cannot replace an accepted reply.
-This grants no local-owner transport privilege, provider permission or execution
-policy change. A successful reply records `user.message.decision_reply` metadata
-and starts the reply turn. Clients reconcile the answered card from that receipt;
-success does not emit `decision.dismissed`. That event is appended when the session
-is marked done and its pending decision is dismissed.
+`team_decision_id` (otherwise on the receipt, or when `decision_open` is gone). Neither
+kind of card gains local-owner transport privilege, provider permission or an execution
+policy change from an answer.
+
+How the answer comes back depends on the card:
+
+- **Plain card.** A successful reply records `user.message.decision_reply` metadata and
+  starts the reply turn. Exact retries reuse that durable receipt instead of starting
+  another turn; a competing choice cannot replace an accepted reply. Clients reconcile
+  the answered card from that metadata.
+- **Card with `team_decision_id`** ([ADR 0114](0114-agent-teams.md)). The answer goes to
+  the team's decision: there is no `user.message`, no `decision_reply` and no reply turn,
+  so a client must not wait for them. The command's result carries
+  `receipt {source: "team", request_id, choice_id, label, sent_at}`. A second answer,
+  including an exact retry, is refused with `decision_already_answered` and the first
+  answer's `receipt`; a withdrawn decision gets `stale_decision`. An answer given on the
+  board sends the card nothing: the next transcript window carries the receipt as
+  `decision_resolution` on the card's `turn.completed`, in place of `decision_open`.
+
+Success does not emit `decision.dismissed`. That event is appended when the session is
+marked done and its pending decision is dismissed.
 
 - `team.member.add` has a strict optional assignment `role`: only omission selects
   the legacy developer default. Empty, non-string, differently cased or unsupported
