@@ -656,6 +656,8 @@ class TeamAgentToolsTest final : public QObject {
         QVERIFY(reviewer.contains("never the full test suite unless the user asks"));
         QVERIFY(reviewer.contains("without a full-suite run is not a finding"));
         QVERIFY(reviewer.contains("Missing related tests are still a finding"));
+        QVERIFY(reviewer.contains("name the tests you ran or relied on"));
+        QVERIFY(reviewer.contains("full suite is left to the leader's final run"));
         for (const auto& role : {leader, developer}) {
             QVERIFY(role.contains("kind github"));
             QVERIFY(role.contains("pull_request and head_commit"));
