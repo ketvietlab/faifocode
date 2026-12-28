@@ -662,14 +662,18 @@ opportunity for a todo the leader can hand out. That opportunity is delivered on
 and expires if the task is assigned or held again. The watchdog leaves
 dependency-only todos out of its stall report.
 
-Before posting a queued digest the daemon reads its saved update range and
-checks the current task and decision state. A completed task's merge and close
+The broker saves each modern digest's update range with the message and advances
+the Team's cursor in the same journal transaction. Before a model receives the
+digest, including after a restart or while attaching it to a user turn, the
+broker renders that range against the current board. A range with no actionable
+updates expires without starting a turn. An older journal message without a
+range retains its original text. A completed task's merge and close
 instructions are filtered out. Merge observations name the automatic close and
 keep their actionability when there is newly available work, a final review of the
 team's result, or worktree cleanup to do. Identical actionable items use the newest
-occurrence in the digest and keep all occurrences in Updates. After posting to the
-broker, the daemon advances the saved update cursor. If it restarts after the
-broker took the message, the posted message ID prevents another delivery.
+occurrence in the digest and keep all occurrences in Updates. Dependency release
+records its own assignment opportunity or owner resume. An old merge observation
+can still wake the leader for pending worktree cleanup or final integration checks.
 
 A merge conflict reaches the leader when the developer reports it as a blocked
 task with a reason. A new report reopens the team and an already digested reason

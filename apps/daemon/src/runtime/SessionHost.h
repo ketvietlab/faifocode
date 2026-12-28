@@ -691,6 +691,7 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     [[nodiscard]] bool onTeam(const QString& sessionId) const override;
     [[nodiscard]] bool teamLimitsMessage(const AgentMessageRecord& message) const override;
     [[nodiscard]] bool teamDeliveryAllowed(const AgentMessageRecord& message) const override;
+    bool refreshTeamDigest(AgentMessageRecord& message) const override;
     [[nodiscard]] bool managedPlanningAssignment(const AgentMessageRecord& message) const override;
     [[nodiscard]] bool
     teamAssignmentWaitsForCheckout(const AgentMessageRecord& message) const override;

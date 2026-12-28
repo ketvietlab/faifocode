@@ -32,6 +32,8 @@ struct AgentMessageRecord final {
     QString createdAt;
     QString deliveredAt;
     QString expiresAt;
+    qint64 digestFirst{0};
+    qint64 digestThrough{0};
 };
 
 } // namespace faifocode::daemon

@@ -142,6 +142,7 @@ class AgentHostPort {
     // of the loop guard of ADR 0027: it comes from the team itself or from a member of the
     // same team.
     [[nodiscard]] virtual bool teamDeliveryAllowed(const AgentMessageRecord&) const { return true; }
+    virtual bool refreshTeamDigest(AgentMessageRecord&) const { return true; }
     [[nodiscard]] virtual bool managedPlanningAssignment(const AgentMessageRecord&) const {
         return false;
     }
@@ -240,7 +241,7 @@ class AgentBroker final : public QObject {
     QString postTeamMessage(const QString& fromSession, const QString& fromTitle,
                             const QString& toSession, const QString& kind, const QString& body,
                             bool expectReply, QString* messageId = nullptr, const QString& id = {},
-                            bool urgent = false);
+                            bool urgent = false, qint64 digestFirst = 0, qint64 digestThrough = 0);
     // ADR 0067: a reviewer was assigned; the next finished turn is compared with this moment.
     void noteReviewerAssigned(const QString& sessionId);
     // The tree the next review is compared with; empty until its snapshot has finished.

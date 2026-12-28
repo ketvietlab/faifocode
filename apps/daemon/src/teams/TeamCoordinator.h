@@ -90,6 +90,7 @@ struct TeamMessage final {
     // An assignment: the worktree its receiver is pointed at before the message is sent.
     QString pointAt;
     bool planningAssignment{false};
+    qint64 digestFirst{0};
     qint64 digestThrough{0};
 };
 
@@ -639,6 +640,8 @@ class TeamCoordinator : public QObject {
     // reason (T-90); other keys are ignored.
     TeamResult update(qint64 teamId, const QJsonObject& changes, const QString& actor);
     TeamResult updateSharedRules(qint64 teamId, const QJsonObject& changes, const QString& actor);
+    [[nodiscard]] QString refreshDigest(const QString& sessionId, qint64 first,
+                                        qint64 through) const;
     TeamResult recordSddCheck(const Team& snapshot, const QString& actor, const QString& change,
                               const QString& repositoryId, const QString& head, bool checked,
                               bool valid, const QJsonObject& validation = {},
@@ -1005,7 +1008,8 @@ class TeamCoordinator : public QObject {
 
     // The team's Updates from the journal, within the bounds of Team.h.
     [[nodiscard]] QList<TeamUpdateRecord> updateRecords(qint64 teamId, bool undigestedOnly,
-                                                        int limit, qint64 beforeId = 0) const;
+                                                        int limit, qint64 beforeId = 0,
+                                                        qint64 fromId = 0) const;
     [[nodiscard]] Team* mutableTeam(qint64 teamId);
     [[nodiscard]] Team* mutableTeamOf(const QString& sessionId);
     // Stores `team` with revision + 1 and the updates, then emits teamChanged. On a journal

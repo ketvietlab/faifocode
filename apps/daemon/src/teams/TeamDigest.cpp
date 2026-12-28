@@ -70,6 +70,12 @@ QString routineKind(const TeamUpdateRecord& update) {
 }
 
 QString updateText(const Team& team, const TeamUpdateRecord& update) {
+    if (update.kind == "merge_observed") {
+        const auto* task = team.task(update.taskId);
+        if (task && task->state == state::done && !task->mergedWorktreeCleanup.isEmpty() &&
+            task->mergedWorktreeCleanup.value("state") != "removed")
+            return update.text + QStringLiteral(". Check its worktree with team_task_cleanup.");
+    }
     if (update.kind == QStringLiteral("risk_route"))
         if (const auto decision = risk::fromJson(update.data)) {
             const Task* task = update.taskId.isEmpty() ? nullptr : team.task(update.taskId);
@@ -153,7 +159,9 @@ bool superseded(const Team& team, const TeamUpdateRecord& update) {
                 update.data.value("head_commit").toString() != task->headCommit);
     if (update.kind == "decision_raised" || update.kind == "merge_waiting") {
         const auto* decision = team.decision(update.data.value("decision_id").toString());
-        if (decision && decision->kind == "merge" && decision->state != "open")
+        if (decision &&
+            (decision->kind == "merge" || decision->kind == decision_kind::mergedUnverified) &&
+            decision->state != "open")
             return true;
     }
     return task && task->state == state::done &&
@@ -183,6 +191,15 @@ bool needsLeader(const Team& team, const TeamUpdateRecord& update, const QString
     if (!update.actionable || update.kind == "wait" ||
         (!leaderSession.isEmpty() && update.actor == leaderSession) || superseded(team, update))
         return false;
+    if (update.kind == "merge_observed" || update.kind == "goal_reached") {
+        const auto* task = team.task(update.taskId);
+        const bool cleanup = update.kind == "merge_observed" && task &&
+                             task->state == state::done && !task->mergedWorktreeCleanup.isEmpty() &&
+                             task->mergedWorktreeCleanup.value("state") != "removed";
+        return cleanup || (!team.tasks.isEmpty() &&
+                           std::all_of(team.tasks.cbegin(), team.tasks.cend(),
+                                       [](const Task& item) { return item.state == state::done; }));
+    }
     if (update.kind == "idle_developer") {
         const auto session = update.data.value("session_id").toString();
         return team.member(session) && !team.developerHasWork(session) &&

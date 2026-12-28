@@ -644,6 +644,10 @@ void AgentBroker::deliverTo(const QString& sessionId, const QString& checkedAssi
         sessionId, receiver->generation, QDateTime::currentDateTimeUtc().addSecs(-3600));
     QList<AgentMessageRecord> deliverable;
     for (AgentMessageRecord& message : queued) {
+        if (!host_->refreshTeamDigest(message)) {
+            markState(message, QStringLiteral("expired"), QStringLiteral("digest_superseded"));
+            continue;
+        }
         if (!host_->teamDeliveryAllowed(message)) {
             if (host_->teamAssignmentWaitsForCheckout(message)) {
                 retryCheckoutDelivery(sessionId);
@@ -870,6 +874,14 @@ QString AgentBroker::takeForUserTurn(const QString& sessionId, const qint64 gene
     pending.removeIf([this](const AgentMessageRecord& message) {
         return reviewRequest(message) || host_->managedPlanningAssignment(message);
     });
+    for (auto message = pending.begin(); message != pending.end();) {
+        if (host_->refreshTeamDigest(*message)) {
+            ++message;
+        } else {
+            markState(*message, QStringLiteral("expired"), QStringLiteral("digest_superseded"));
+            message = pending.erase(message);
+        }
+    }
     if (pending.isEmpty())
         return {};
     // Messages left over are delivered when this turn ends.

@@ -25,7 +25,8 @@ QString quarantineCutoff() {
 constexpr auto messageColumns =
     "id, chain_id, hop, from_session, from_generation, from_number, from_title, from_provider, "
     "to_session, to_generation, to_number, kind, reply_to, expect_reply, urgent, body, state, "
-    "delivery, delivered_turn, error, created_at, delivered_at, expires_at";
+    "delivery, delivered_turn, error, created_at, delivered_at, expires_at, digest_first, "
+    "digest_through";
 
 AgentMessageRecord readMessage(const QSqlQuery& query) {
     AgentMessageRecord message;
@@ -52,6 +53,8 @@ AgentMessageRecord readMessage(const QSqlQuery& query) {
     message.createdAt = query.value(20).toString();
     message.deliveredAt = query.value(21).toString();
     message.expiresAt = query.value(22).toString();
+    message.digestFirst = query.value(23).toLongLong();
+    message.digestThrough = query.value(24).toLongLong();
     return message;
 }
 
@@ -83,7 +86,8 @@ bool LocalJournal::initializeAgents() {
             "body TEXT NOT NULL, state TEXT NOT NULL, delivery TEXT NOT NULL DEFAULT '', "
             "delivered_turn INTEGER NOT NULL DEFAULT 0, error TEXT NOT NULL DEFAULT '', "
             "created_at TEXT NOT NULL, delivered_at TEXT NOT NULL DEFAULT '', "
-            "expires_at TEXT NOT NULL DEFAULT '')"),
+            "expires_at TEXT NOT NULL DEFAULT '', digest_first INTEGER NOT NULL DEFAULT 0, "
+            "digest_through INTEGER NOT NULL DEFAULT 0)"),
         QStringLiteral("CREATE INDEX IF NOT EXISTS agent_messages_receiver ON "
                        "agent_messages(to_session, to_generation, state, created_at)"),
         QStringLiteral("CREATE INDEX IF NOT EXISTS agent_messages_sender ON "
@@ -103,6 +107,22 @@ bool LocalJournal::initializeAgents() {
             return false;
         }
     }
+    if (!query.exec(QStringLiteral("PRAGMA table_info(agent_messages)"))) {
+        setError(query.lastError().text());
+        return false;
+    }
+    QSet<QString> columns;
+    while (query.next())
+        columns.insert(query.value(1).toString());
+    query.finish();
+    for (const QString column : {QStringLiteral("digest_first"), QStringLiteral("digest_through")})
+        if (!columns.contains(column) &&
+            !query.exec(QStringLiteral("ALTER TABLE agent_messages ADD COLUMN %1 "
+                                       "INTEGER NOT NULL DEFAULT 0")
+                            .arg(column))) {
+            setError(query.lastError().text());
+            return false;
+        }
     return true;
 }
 
@@ -207,9 +227,16 @@ QHash<QString, QString> LocalJournal::conversationNumbers() const {
 }
 
 bool LocalJournal::insertAgentMessage(const AgentMessageRecord& message, QString* error) {
+    const bool digest = message.kind == "digest" && message.digestFirst > 0;
+    const auto teamId = digest ? teamOfSession(message.toSession) : std::optional<qint64>{};
+    if (digest && (!teamId || !database_.transaction())) {
+        if (error)
+            *error = QStringLiteral("Unable to begin the Team digest transaction.");
+        return false;
+    }
     QSqlQuery query(database_);
     query.prepare(QStringLiteral("INSERT INTO agent_messages(%1) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, "
-                                 "?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+                                 "?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
                       .arg(QLatin1String(messageColumns)));
     for (const QVariant& value : {textValue(message.id),
                                   textValue(message.chainId),
@@ -233,11 +260,22 @@ bool LocalJournal::insertAgentMessage(const AgentMessageRecord& message, QString
                                   textValue(message.error),
                                   textValue(message.createdAt),
                                   textValue(message.deliveredAt),
-                                  textValue(message.expiresAt)})
+                                  textValue(message.expiresAt),
+                                  QVariant(message.digestFirst),
+                                  QVariant(message.digestThrough)})
         query.addBindValue(value);
     if (!query.exec()) {
         if (error)
             *error = query.lastError().text();
+        if (digest)
+            database_.rollback();
+        return false;
+    }
+    if (digest &&
+        (!markTeamUpdatesDigested(*teamId, message.digestThrough) || !database_.commit())) {
+        database_.rollback();
+        if (error)
+            *error = QStringLiteral("Unable to save the Team digest cursor.");
         return false;
     }
     return true;

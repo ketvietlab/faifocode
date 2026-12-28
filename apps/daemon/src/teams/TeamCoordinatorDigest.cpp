@@ -64,6 +64,7 @@ std::optional<TeamMessage> TeamCoordinator::dueDigest(const qint64 teamId, const
                        .toSession = leader->sessionId,
                        .kind = QStringLiteral("digest"),
                        .body = render ? digest::text(*team, updates, leader->sessionId) : QString{},
+                       .digestFirst = updates.first().id,
                        .digestThrough = updates.last().id};
 }
 
@@ -95,6 +96,7 @@ bool TeamCoordinator::postQueuedDigest(const qint64 teamId, TeamMessage message)
     const auto updates = updateRecords(teamId, true, -1, message.digestThrough + 1);
     if (!digestActionable(*current, updates, leader->sessionId))
         return true;
+    message.digestFirst = updates.first().id;
     message.body = digest::text(*current, updates, leader->sessionId);
     addWorktreeReminder(message);
     if (const auto error = host_->postTeamMessage(message); !error.isEmpty()) {
@@ -103,6 +105,21 @@ bool TeamCoordinator::postQueuedDigest(const qint64 teamId, TeamMessage message)
     }
     noteDelivered(teamId, message);
     return journal_->markTeamUpdatesDigested(teamId, message.digestThrough);
+}
+
+QString TeamCoordinator::refreshDigest(const QString& sessionId, const qint64 first,
+                                       const qint64 through) const {
+    const Team* current = teamOf(sessionId);
+    const Member* leader = current ? current->memberWithRole(role::leader) : nullptr;
+    if (!leader || leader->sessionId != sessionId || first <= 0 || through < first)
+        return {};
+    auto updates = updateRecords(current->id, false, -1, through + 1, first);
+    if (updates.isEmpty() || updates.first().id != through)
+        return {};
+    std::reverse(updates.begin(), updates.end());
+    return digestActionable(*current, updates, sessionId)
+               ? digest::text(*current, updates, sessionId)
+               : QString{};
 }
 
 void TeamCoordinator::digestRead(const qint64 teamId, const qint64 lastUpdate) {

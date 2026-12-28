@@ -444,10 +444,11 @@ QJsonObject TeamCoordinator::directoryJson(const Team& team) const {
 
 QList<TeamUpdateRecord> TeamCoordinator::updateRecords(const qint64 teamId,
                                                        const bool undigestedOnly, const int limit,
-                                                       const qint64 beforeId) const {
+                                                       const qint64 beforeId,
+                                                       const qint64 fromId) const {
     // Updates written before the bounds can hold thousands of paths.
     QList<TeamUpdateRecord> updates =
-        journal_->teamUpdates(teamId, undigestedOnly, limit, beforeId);
+        journal_->teamUpdates(teamId, undigestedOnly, limit, beforeId, {}, fromId);
     for (TeamUpdateRecord& update : updates) {
         update.text = boundedText(std::move(update.text));
         update.data = boundedData(std::move(update.data));
@@ -546,8 +547,8 @@ std::optional<TeamError> TeamCoordinator::commit(Team& team, const Team& before,
     bool actionable = false;
     QList<TeamUpdateRecord> records;
     for (const Update& update : committedUpdates) {
-        const bool wakesLeader = !atomicUpdates && update.actionable &&
-                                 (team.quiescedReason.isEmpty() || !routine(update));
+        const bool wakesLeader =
+            update.actionable && (team.quiescedReason.isEmpty() || !routine(update));
         actionable = actionable || wakesLeader;
         records.append({.teamId = team.id,
                         .at = team.changedAt,

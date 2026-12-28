@@ -618,7 +618,8 @@ class LocalJournal final {
     // only those older than it. A negative limit reads all of them.
     [[nodiscard]] QList<TeamUpdateRecord> teamUpdates(qint64 teamId, bool undigestedOnly, int limit,
                                                       qint64 beforeId = 0,
-                                                      const QString& planningRound = {}) const;
+                                                      const QString& planningRound = {},
+                                                      qint64 fromId = 0) const;
     [[nodiscard]] QSet<QString> tasksCreatedAfterPlanningMerge(qint64 teamId,
                                                                const QString& roundId) const;
     [[nodiscard]] bool teamQuestionWasDigested(qint64 teamId, const QString& taskId,

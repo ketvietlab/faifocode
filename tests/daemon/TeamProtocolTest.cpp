@@ -1415,6 +1415,11 @@ Test independently with a board containing mixed states.
         QTRY_COMPARE_WITH_TIMEOUT(refresh().planSdd.value("state"), QJsonValue("archived"), 12000);
         QCOMPARE(current().planSdd.value("archive").toObject().value("merge_commit"),
                  QJsonValue(merged));
+        const auto archived = current();
+        const auto updates = fixture.journal->teamUpdates(archived.id, false, -1);
+        QVERIFY(std::any_of(updates.cbegin(), updates.cend(), [&](const auto& update) {
+            return update.taskId == taskId && update.kind == "merge_observed" && update.actionable;
+        }));
         fixture.restart();
         QCOMPARE(current().tasks.size(), 3);
         QCOMPARE(current().planSdd.value("state"), QJsonValue("archived"));
@@ -1701,6 +1706,67 @@ Test independently with a board containing mixed states.
         fixture.restart();
         QCOMPARE(get().value("shared_rules").toString(), QString{});
         QCOMPARE(get().value("shared_rules_revision").toInteger(), 2);
+    }
+
+    void brokerRechecksPersistedDigestAfterRestart() {
+        Fixture fixture;
+        QVERIFY(fixture.open());
+        const auto created = create(fixture).value("team").toObject();
+        QVERIFY(!created.isEmpty());
+        const QString leader =
+            created.value("members").toArray().first().toObject().value("session_id").toString();
+        QTRY_VERIFY(fixture.count(leader, "turn.completed") > 0);
+        const int turns = fixture.count(leader, "turn.completed");
+        auto team = teams::teamFromJson(fixture.journal->teamDocuments().first());
+        team.tasks.append({.id = "T-1", .title = "Already merged", .state = teams::state::done});
+        team.tasks.append(
+            {.id = "T-2", .title = "Has another blocker", .state = teams::state::blocked});
+        const auto prior = team.revision++;
+        QVERIFY(
+            fixture.journal->saveTeam(team.id, prior, teams::toJson(team), team.memberSessions()));
+        const auto stale = fixture.journal->appendTeamUpdate({.teamId = team.id,
+                                                              .at = teams::nowIso(),
+                                                              .actor = "daemon",
+                                                              .kind = "merge_ready",
+                                                              .taskId = "T-1",
+                                                              .text = "Run the obsolete merge now.",
+                                                              .actionable = true});
+        QVERIFY(stale);
+        const auto blocker = fixture.journal->appendTeamUpdate({.teamId = team.id,
+                                                                .at = teams::nowIso(),
+                                                                .actor = "daemon",
+                                                                .kind = "state",
+                                                                .taskId = "T-2",
+                                                                .text = "Which rollout day?",
+                                                                .data = {{"to", "blocked"}},
+                                                                .actionable = true});
+        QVERIFY(blocker);
+        const auto post = [&](const QString& id, qint64 through) {
+            return fixture.journal->insertAgentMessage({.id = id,
+                                                        .chainId = id,
+                                                        .fromTitle = "Team Checkout",
+                                                        .toSession = leader,
+                                                        .toGeneration = 1,
+                                                        .toNumber = fixture.number(leader),
+                                                        .kind = "digest",
+                                                        .body = "Run the obsolete merge now.",
+                                                        .state = "queued",
+                                                        .createdAt = teams::nowIso(),
+                                                        .digestFirst = *stale,
+                                                        .digestThrough = through});
+        };
+        QVERIFY(post("stale-digest", *stale));
+        QVERIFY(post("partly-current-digest", *blocker));
+        QVERIFY(!fixture.journal->teamDigestIsDue(team.id, leader));
+        fixture.restart();
+        QTRY_COMPARE(fixture.count(leader, "turn.completed"), turns + 1);
+        QTRY_COMPARE(fixture.journal->agentMessage("stale-digest")->state,
+                     QStringLiteral("expired"));
+        QCOMPARE(fixture.journal->agentMessage("partly-current-digest")->state,
+                 QStringLiteral("delivered"));
+        const auto log = logText(fixture.claudeLog);
+        QVERIFY(log.contains("Which rollout day?"));
+        QVERIFY(!log.contains("Run the obsolete merge now."));
     }
 
     // The team's permissions are the execution policy of the leader and the developers it

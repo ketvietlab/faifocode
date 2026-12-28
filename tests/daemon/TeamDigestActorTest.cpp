@@ -811,12 +811,47 @@ class TeamDigestActorTest final : public QObject {
                                           .actionable = true};
         for (int replay = 0; replay < 2; ++replay)
             QVERIFY(journal_->appendTeamUpdate(legacyIdle).has_value());
-        QVERIFY(journal_->teamDigestIsDue(team_, "lead"));
+        // Replay the same board and events through the old journal-only dispatch gate.
+        // The fake host counts a turn when it actually accepts a digest, as for the new path.
+        LocalJournal baseline(directory_.filePath("digest-baseline.sqlite3"));
+        auto baselineTeam = team();
+        const auto baselineId = baseline.insertTeam(baselineTeam.repository, toJson(baselineTeam),
+                                                    baselineTeam.memberSessions());
+        QVERIFY(baselineId);
+        FakeHost baselineHost = host_;
+        baselineHost.messages.clear();
+        DigestCoordinator baselineCoordinator(&baseline, &baselineHost);
+        baselineCoordinator.load();
+        const int baselineTurns = baselineCoordinator.team(*baselineId)->automaticTurns;
+        auto replay = legacyIdle;
+        replay.teamId = *baselineId;
+        for (int index = 0; index < 2; ++index)
+            QVERIFY(baseline.appendTeamUpdate(replay));
+        if (baseline.teamDigestIsDue(*baselineId, "lead")) {
+            QVERIFY(baselineHost
+                        .postTeamMessage({.teamId = *baselineId,
+                                          .toSession = "lead",
+                                          .kind = "digest",
+                                          .body = replay.text})
+                        .isEmpty());
+            const auto updates = baseline.teamUpdates(*baselineId, true, -1);
+            QVERIFY(baseline.markTeamUpdatesDigested(*baselineId, updates.last().id));
+        }
+        const auto baselineDigests =
+            std::count_if(baselineHost.messages.cbegin(), baselineHost.messages.cend(),
+                          [](const auto& message) { return message.kind == "digest"; });
+        const int baselineWakes =
+            baselineCoordinator.team(*baselineId)->automaticTurns - baselineTurns;
+        QCOMPARE(baselineDigests, 1);
+        QCOMPARE(baselineWakes, 1);
+        const int currentTurns = team().automaticTurns;
         host_.merged.insert(first);
         teams_->checkMerged(team_);
         leaderTurnEnds();
         QCOMPARE(team().task(first)->state, state::done);
         QVERIFY(digestTo("lead").isEmpty());
+        const int prematureWakes = team().automaticTurns - currentTurns;
+        QCOMPARE(prematureWakes, 0);
 
         QVERIFY(teams_->moveTask(team_, blocked, state::inProgress, "dev2").ok());
         QVERIFY(
@@ -846,9 +881,13 @@ class TeamDigestActorTest final : public QObject {
         teams_->checkMerged(team_);
         leaderTurnEnds();
         QVERIFY(digestTo("lead").isEmpty());
-        qInfo("42 tasks, 17 pending dependencies: rule edits wrote 2 Team versions and 0 tasks; "
-              "2 stale idle events moved from 1 possible digest and wake to 0; "
-              "dependency release plus a real blocker sent 1 digest and wake.");
+        qInfo().noquote() << QStringLiteral("42 tasks, 17 pending dependencies. Replay of the old "
+                                            "gate: %1 digest, %2 wakes. "
+                                            "Current gate: 0 premature digests, %3 wakes. Valid "
+                                            "dependency release: 1 digest.")
+                                 .arg(baselineDigests)
+                                 .arg(baselineWakes)
+                                 .arg(prematureWakes);
     }
 
     void aQueuedMergeOfferIsRecheckedAfterARestart() {
@@ -886,6 +925,65 @@ class TeamDigestActorTest final : public QObject {
         }));
     }
 
+    void resolvedCloseAndCompletedCleanupDoNotWakeTheLeader() {
+        const QString merged = newTask("Already closed", {});
+        const QString other = newTask("Active work", "dev2");
+        QVERIFY(teams_->moveTask(team_, other, state::inProgress, "dev2").ok());
+        Team* board = teams_->mutableTeam(team_);
+        board->task(merged)->state = state::done;
+        board->task(merged)->mergedWorktreeCleanup = {{"state", "removed"}};
+        board->decisions.append({.id = "D-1",
+                                 .kind = decision_kind::mergedUnverified,
+                                 .taskId = merged,
+                                 .state = "answered"});
+        QVERIFY(journal_->appendTeamUpdate({.teamId = team_,
+                                            .at = nowIso(),
+                                            .actor = "daemon",
+                                            .kind = "decision_raised",
+                                            .taskId = merged,
+                                            .text = "Close the task?",
+                                            .data = {{"decision_id", "D-1"}},
+                                            .actionable = true}));
+        QVERIFY(journal_->appendTeamUpdate({.teamId = team_,
+                                            .at = nowIso(),
+                                            .actor = "daemon",
+                                            .kind = "merge_observed",
+                                            .taskId = merged,
+                                            .text = "Automatically closed.",
+                                            .actionable = true}));
+        leaderTurnEnds();
+        QVERIFY(digestTo("lead").isEmpty());
+        QVERIFY(teams_->moveTask(team_, other, state::blocked, "dev2", "Which environment?").ok());
+        leaderTurnEnds();
+        const auto body = digestTo("lead");
+        QVERIFY(body.contains("Which environment?"));
+        QVERIFY(!body.contains("Close the task?"));
+        QCOMPARE(linesWith(body, "Automatically closed.").filter("[needs you]").size(), 0);
+    }
+
+    void aDependencyAlreadyAssignedBeforeDeliveryDoesNotWakeTheLeader() {
+        const QString prerequisite = newTask("Prerequisite", "dev1");
+        QString dependent;
+        QVERIFY(teams_
+                    ->createTask(team_,
+                                 {.title = "Follow-up",
+                                  .lane = "Web",
+                                  .dependsOn = {prerequisite},
+                                  .criteria = {"Works"}},
+                                 "lead", &dependent)
+                    .ok());
+        QVERIFY(teams_->moveTask(team_, prerequisite, state::inProgress, "dev1").ok());
+        QVERIFY(teams_->moveTask(team_, prerequisite, state::inReview, "dev1").ok());
+        finishReview(*teams_, "rev", "Fine.\nVerdict: no findings", true);
+        settle();
+        host_.merged.insert(prerequisite);
+        teams_->checkMerged(team_);
+        QCOMPARE(team().task(prerequisite)->state, state::done);
+        QVERIFY(teams_->assignTask(team_, dependent, "dev2", "lead").ok());
+        leaderTurnEnds();
+        QVERIFY(digestTo("lead").isEmpty());
+    }
+
     // A merge that changes nothing the leader can do next is a line for its next digest: other
     // work goes on and no task waited for this one.
     void aMergeNothingWaitedForStartsNoDigest() {
@@ -900,7 +998,8 @@ class TeamDigestActorTest final : public QObject {
                                   .criteria = {"Works"}},
                                  "lead", &other)
                     .ok());
-        QVERIFY(teams_->assignTask(team_, other, "dev2", "lead").ok());
+        if (!waitedFor)
+            QVERIFY(teams_->assignTask(team_, other, "dev2", "lead").ok());
         QVERIFY(teams_->moveTask(team_, id, state::inProgress, "dev1").ok());
         QVERIFY(teams_->moveTask(team_, id, state::inReview, "dev1").ok());
         finishReview(*teams_, "rev", "Fine.\nVerdict: no findings", true);
@@ -911,7 +1010,7 @@ class TeamDigestActorTest final : public QObject {
         const QString body = digestTo("lead");
         QCOMPARE(!body.isEmpty(), waitedFor);
         if (waitedFor)
-            QCOMPARE(linesWith(body, "integration contains it").filter("[needs you]").size(), 1);
+            QCOMPARE(linesWith(body, "can be assigned now").filter("[needs you]").size(), 1);
     }
     void aMergeNothingWaitedForStartsNoDigest_data() {
         QTest::addColumn<bool>("waitedFor");
