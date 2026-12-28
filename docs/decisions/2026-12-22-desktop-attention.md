@@ -46,15 +46,60 @@ Only two things are remembered, in the desktop's settings: failures the user dis
 time of the last comment read on a pull request. Both are bounded. Failures of jobs that ended
 before Attention first ran are history and are not listed.
 
-### Attention only notifies and navigates
+### Attention answers a question, and navigates to everything else
 
-Opening an entry goes to the surface that handles it. It wakes no agent, writes nothing to GitHub
-and changes no team state. Only an unread result is read by opening, through the conversation's
-existing seen cursor. A turn that ends is read at once only when its conversation is the one on
-screen: every worktree keeps a current conversation, and one in another worktree, or behind
-Attention, a team or another page, stays unread until the user is back in it. Questions, decisions
-and pull requests stay until their source says otherwise. Dismiss puts away one failure, on this
-computer.
+Amended 2026-12-28. A list whose rows only said that something was asked sent the user into each
+conversation to learn what. A question now shows its own words and can be answered on the page.
+Everything else still goes to the surface that handles it: Attention writes nothing to GitHub,
+retries no job and changes no team state by itself.
+
+Only the user answers. Picking a choice shows the exact reply that will be sent; Send sends it
+once, through the same command as the conversation's card (`session.decision.answer`), so the
+engine's checks decide: a question that changed or was answered elsewhere is refused and the page
+shows the new state. A team decision is answered through the team's existing answer. A question
+without choices offers Answer in conversation. Mark as done (`session.mark_done`) puts an
+ordinary question away, never a team decision. A machine that is not connected, or whose engine
+has no command for this, answers nothing from here.
+
+### The open question of a conversation
+
+An engine with `session.open_question/1` adds `open_question` to each `session.list` row whose
+conversation waits for the user (`awaiting_reply`) and runs no turn.
+`tests/fixtures/attention-open-question-v1.json` is the shape, for every client:
+
+| Field | When | Meaning |
+| --- | --- | --- |
+| `asked_at`, `turn_sequence` | always | when the asking turn ended, and which turn it was |
+| `summary` | the agent recorded one | the question in the agent's words |
+| `context` | a team decision has one | why it is asked |
+| `choices[]` | the question can be answered | `id`, `label`, `reply` (the exact text sent), `recommended` |
+| `request_id`, `revision`, `expected_context_revision` | with `choices` | with `turn_sequence`, what `session.decision.answer` takes, plus the picked `choice_id` |
+| `team_decision_id` | the question is a team decision | answered once for the conversation and the board |
+
+A question that was answered, marked as done, withdrawn on the board or asked for another
+checkout sends none of its words or numbers, at most `asked_at` and `turn_sequence` while the
+conversation still waits. A live client reads the same from `turn.completed`: `decision_request`
+as before, or `question_summary` for a question recorded without choices. `session.mark_done`
+records `decision.dismissed` for every question it puts away, so other clients drop it at once.
+Without the feature a client offers only Answer in conversation.
+
+The words travel where the answer's words already do. `session.list` is not sent to a relay, and
+both event payloads are inside the encrypted event content, so the unencrypted envelope and the
+sealed catalog metadata gain nothing.
+
+Opening an entry goes to the surface that handles it. Only an unread result is read by opening,
+through the conversation's existing seen cursor, or by Mark as read, which moves the same cursor.
+A turn that ends is read at once only when its conversation is the one on screen: every worktree
+keeps a current conversation, and one in another worktree, or behind Attention, a team or another
+page, stays unread until the user is back in it. Pull requests stay until their source says
+otherwise. Dismiss puts away one failure, on this computer, and can be undone.
+
+### Two levels on the page
+
+Questions and decisions are raised cards, each with its age; from two days the age reads
+"Waiting N days" in the warning colour. Failed turns, pull requests and failed jobs are compact
+rows, one per conversation, that unfold to each failure. A source's code is written as a
+sentence.
 
 The sidebar follows: it unfolds the repository and the team that list what was opened, scrolls to
 the conversation, or to the team's row for a decision and a team's pull request, and clears a filter

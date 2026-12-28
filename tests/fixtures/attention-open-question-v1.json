@@ -1,0 +1,57 @@
+{
+  "feature": "session.open_question/1",
+  "sessions": [
+    {
+      "session_id": "with-choices",
+      "awaiting_reply": true,
+      "open_question": {
+        "asked_at": "2026-01-02T03:04:05.000Z",
+        "turn_sequence": 4,
+        "summary": "Open the release pull request?",
+        "request_id": "00000000-0000-4000-8000-000000000001",
+        "revision": 1,
+        "expected_context_revision": 2,
+        "choices": [
+          {"id": "open", "label": "Open it", "reply": "Open the release pull request.", "recommended": true},
+          {"id": "wait", "label": "Not yet", "reply": "Do not open it yet.", "recommended": false}
+        ]
+      }
+    },
+    {
+      "session_id": "team-decision",
+      "awaiting_reply": true,
+      "open_question": {
+        "asked_at": "2026-01-02T03:04:05.000Z",
+        "turn_sequence": 9,
+        "summary": "Allow one more review pass?",
+        "context": "Both passes are used and one finding is left.",
+        "team_decision_id": "D-3",
+        "request_id": "00000000-0000-4000-8000-000000000002",
+        "revision": 1,
+        "expected_context_revision": 1,
+        "choices": [
+          {"id": "choice-1", "label": "Allow one more pass", "reply": "Allow one more pass", "recommended": true},
+          {"id": "choice-2", "label": "Pause the task", "reply": "Pause the task", "recommended": false}
+        ]
+      }
+    },
+    {
+      "session_id": "summary-only",
+      "awaiting_reply": true,
+      "open_question": {
+        "asked_at": "2026-01-02T03:04:05.000Z",
+        "turn_sequence": 1,
+        "summary": "Which columns should the export keep?"
+      }
+    },
+    {
+      "session_id": "question-only-in-the-answer",
+      "awaiting_reply": true,
+      "open_question": {"asked_at": "2026-01-02T03:04:05.000Z", "turn_sequence": 2}
+    }
+  ],
+  "turn_completed_summary_only": {
+    "awaiting_reply": true,
+    "question_summary": "Which columns should the export keep?"
+  }
+}
