@@ -180,8 +180,9 @@ transport::EventPage CloudControlClient::peerEvents(const QString& sessionId, qi
         page.generation = selected.generation == 0 ? generation : selected.generation;
         return page;
     }
-    const auto local =
-        journal_->compactedEventsAfter(sessionId, generation, cursor, maximumEventUploadCount);
+    // The journal stops at the same budget: sealing only grows an event.
+    const auto local = journal_->compactedEventsAfter(sessionId, generation, cursor,
+                                                      maximumEventUploadCount, byteLimit);
     qsizetype bytes = 0;
     bool full = false;
     const auto add = [&](const QJsonObject& value) {
@@ -214,7 +215,7 @@ transport::EventPage CloudControlClient::peerEvents(const QString& sessionId, qi
         qint64 after = std::max(page.nextCursor, at - count - 1);
         while (after < at - 1) {
             const auto chunks =
-                journal_->eventsAfter(sessionId, generation, after, int(at - 1 - after));
+                journal_->eventsAfter(sessionId, generation, after, int(at - 1 - after), byteLimit);
             qint64 reached = after;
             for (const auto& chunk : chunks) {
                 const auto object = chunk.toObject();

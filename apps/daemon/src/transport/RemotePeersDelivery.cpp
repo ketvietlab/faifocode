@@ -11,8 +11,10 @@ namespace {
 // Room left in a message for the frame around the events and, on the socket, its envelope.
 constexpr qsizetype envelopeRoom = 1024;
 constexpr qsizetype pageBudget = FrameCodec::messageLimit - envelopeRoom;
-// What one link reads and sends in one tick.
-constexpr qsizetype tickBudget = 256 * 1024;
+// What one link reads in one tick. New events have the larger share: sixteen conversations with
+// one full message each go within two ticks.
+constexpr qsizetype liveBudget = 512 * 1024;
+constexpr qsizetype catchUpBudget = 256 * 1024;
 constexpr int tickReads = 32;
 // Of a paced link's budget, catching up leaves this much for new events.
 constexpr qsizetype liveReserve = 32 * 1024;
@@ -38,9 +40,9 @@ void RemotePeers::deliver(const QString& id, const std::shared_ptr<Peer>& peer) 
 
     qsizetype spent = 0;
     int reads = 0;
-    const auto spentOut = [&] { return spent >= tickBudget || reads >= tickReads; };
+    const auto spentOut = [&](qsizetype budget) { return spent >= budget || reads >= tickReads; };
     for (const auto& session : std::as_const(live)) {
-        if (spentOut())
+        if (spentOut(liveBudget))
             break;
         ++reads;
         if (publish(id, peer, session, false, spent) == Step::Stop)
@@ -51,7 +53,7 @@ void RemotePeers::deliver(const QString& id, const std::shared_ptr<Peer>& peer) 
     bool first = true;
     while (!behind.isEmpty()) {
         for (auto session = behind.begin(); session != behind.end();) {
-            if (!first && spentOut())
+            if (!first && spentOut(catchUpBudget))
                 return;
             first = false;
             ++reads;
@@ -83,7 +85,6 @@ RemotePeers::Step RemotePeers::publish(const QString& id, const std::shared_ptr<
         budget = std::min(budget, room);
     }
     sub->dirty = false;
-    sub->served = ++peer->served;
     auto page = reader_(session, sub->generation, sub->cursor, budget);
     const auto stillOpen = [this, &id, &peer] {
         return peers_.value(id) == peer ? Step::Done : Step::Stop;
@@ -111,6 +112,8 @@ RemotePeers::Step RemotePeers::publish(const QString& id, const std::shared_ptr<
         page.nextCursor = page.events.last().toObject().value("cursor").toInteger();
         page.live = false;
     }
+    // Read is spent, whether or not it can be sent now.
+    spent += size;
     // One event above the message limit.
     const bool oversize = count == 1 && size > pageBudget;
     if (oversize && peer->relay) {
@@ -149,7 +152,9 @@ RemotePeers::Step RemotePeers::publish(const QString& id, const std::shared_ptr<
     sub->cursor = page.nextCursor;
     sub->live = page.live;
     sub->transfer = oversize;
-    spent += size;
+    // Only now: a page the link refused keeps its turn, so smaller ones cannot take the budget
+    // it is waiting for.
+    sub->served = ++peer->served;
     if (peer->queue.pending(Channel::Events))
         return Step::Stop;
     return page.live ? Step::Done : Step::More;

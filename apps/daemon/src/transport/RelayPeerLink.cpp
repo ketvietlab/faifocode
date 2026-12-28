@@ -43,7 +43,9 @@ bool RelayPeerLink::send(const Packet& packet) {
         return false;
     }
     const auto type = frame.value("type").toString();
-    if (pacing_ && (type == "events" || type == "event") && size > pacing_->available())
+    // Every message counts and none overdraws the budget; a refused one is sent later.
+    const bool page = type == "events" || type == "event";
+    if (pacing_ && size > (page ? allowance() : pacing_->available()))
         return false;
     if (!sender_ || !sender_(message))
         return false;
@@ -53,7 +55,7 @@ bool RelayPeerLink::send(const Packet& packet) {
 }
 
 qsizetype RelayPeerLink::allowance() {
-    return pacing_ ? pacing_->available() : PeerLink::allowance();
+    return pacing_ ? pacing_->available() - SendPacing::controlReserve : PeerLink::allowance();
 }
 
 void RelayPeerLink::close() { closed_ = true; }

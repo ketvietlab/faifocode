@@ -12,6 +12,7 @@ using namespace faifocode::daemon::transport::test;
 namespace {
 constexpr qsizetype rate = SendPacing::bytesPerSecond;
 constexpr qsizetype burst = SendPacing::burstBytes;
+constexpr qsizetype ceiling = SendPacing::ceilingPerSecond;
 
 // A device on the message socket, admitted directly.
 struct Socket {
@@ -52,6 +53,18 @@ struct Socket {
             time += 50;
             peers.tick();
         }
+    }
+    // Every span of messages fits the burst and the refill since its first one.
+    bool withinBudget() const {
+        for (qsizetype first = 0; first < sent.size(); ++first) {
+            qsizetype span = 0;
+            for (auto i = first; i < sent.size(); ++i) {
+                span += sent.at(i).bytes;
+                if (span > burst + (sent.at(i).at - sent.at(first).at) * rate / 1000)
+                    return false;
+            }
+        }
+        return true;
     }
     qsizetype bytes() const {
         qsizetype total = 0;
@@ -119,7 +132,13 @@ class PeerDeliveryTest final : public QObject {
         QCOMPARE(peers.size(), 1);
     }
 
+    void newEventsOfSixteenConversationsGoWithinTwoTicks_data() {
+        QTest::addColumn<qsizetype>("size");
+        for (const qsizetype kib : {4, 40, 62})
+            QTest::addRow("%dKiB", int(kib)) << kib * 1024;
+    }
     void newEventsOfSixteenConversationsGoWithinTwoTicks() {
+        QFETCH(qsizetype, size);
         Journal journal;
         RemotePeers peers(journal.reader());
         auto* link = accept(peers);
@@ -132,7 +151,7 @@ class PeerDeliveryTest final : public QObject {
         peers.tick();
         for (const auto& name : names) {
             QVERIFY(link->received.complete(name, 3));
-            journal.add(name, 1, 4 * 1024);
+            journal.add(name, 1, size);
             peers.eventsChanged(name);
         }
         peers.tick();
@@ -363,21 +382,16 @@ class PeerDeliveryTest final : public QObject {
         QCOMPARE(socket.peers.size(), 1);
         QVERIFY(socket.bytes() > 12 * 1024 * 1024);
 
-        qsizetype total = 0;
-        for (const auto& message : std::as_const(socket.sent)) {
-            total += message.bytes;
-            QVERIFY(total <= burst + (message.at - start) * rate / 1000);
-        }
-        // Every window of one second; after the first burst is spent, little above the rate.
+        QVERIFY(socket.withinBudget());
+        // Every window of one second; after the first burst is spent, never above the ceiling.
         for (qsizetype first = 0; first < socket.sent.size(); ++first) {
             const auto from = socket.sent.at(first).at;
             qsizetype window = 0;
             for (auto i = first; i < socket.sent.size() && socket.sent.at(i).at < from + 1000; ++i)
                 window += socket.sent.at(i).bytes;
-            QVERIFY(window <= burst + rate);
+            QVERIFY(window <= burst + ceiling);
             if (from >= start + 3000)
-                QVERIFY2(window <= rate + FrameCodec::messageLimit,
-                         qPrintable(QString::number(window)));
+                QVERIFY2(window <= ceiling, qPrintable(QString::number(window)));
         }
         // The rate is used, not only respected.
         QVERIFY(socket.time - start >= 50'000);
@@ -450,7 +464,71 @@ class PeerDeliveryTest final : public QObject {
         socket.open();
         socket.follow(names);
         socket.run(20); // 1 s
-        QVERIFY(socket.bytes() - before <= rate + FrameCodec::messageLimit);
+        QVERIFY(socket.bytes() - before <= ceiling);
+    }
+
+    // A large page waiting for the budget keeps its turn while small ones have more to send.
+    void aLargePageIsNotStarvedBySmallOnes() {
+        Socket socket;
+        const auto small = sessions(15, "small");
+        for (const auto& name : small)
+            socket.journal.add(name, 4000, 2 * 1024);
+        socket.journal.add("big", 40, 60 * 1024);
+        socket.follow(small);
+        socket.follow({"big"});
+        socket.run(200); // 10 s
+        QVERIFY2(socket.received.last("big") >= 3,
+                 qPrintable(QString::number(socket.received.last("big"))));
+        for (const auto& name : small)
+            QVERIFY(socket.received.last(name) > 0);
+        QVERIFY(socket.withinBudget());
+    }
+
+    // gap and session.reset are small, but they are messages: they count and wait like pages.
+    void everyMessageOnTheSocketStaysInTheBudget() {
+        qsizetype total = 0;
+        RelayPeerLink link("device", [&](const QJsonObject& message) {
+            total += QJsonDocument(message).toJson(QJsonDocument::Compact).size();
+            return true;
+        });
+        link.pace(std::make_shared<SendPacing>([] { return qint64(1'000); }));
+        const auto send = [&link](const QJsonObject& frame) {
+            return link.send(
+                {Channel::Events, QJsonDocument(frame).toJson(QJsonDocument::Compact), false});
+        };
+        const QJsonObject page{{"type", "events"}, {"content", QString(8 * 1024, u'x')}};
+        while (total <= burst && send(page)) {
+        }
+        const auto pages = total;
+        const QJsonObject gap{{"type", "gap"}, {"sessionId", "s"}, {"afterCursor", 1}};
+        const QJsonObject reset{{"type", "session.reset"}, {"sessionId", "s"}};
+        QVERIFY(send(gap)); // the pages left room for it
+        while (total <= burst && (send(gap) || send(reset))) {
+        }
+        QVERIFY(total > pages);
+        QVERIFY(total <= burst);
+    }
+
+    // What is read counts against a tick even when it cannot be sent yet.
+    void eventsWaitingForBulkStillBoundWhatATickReads() {
+        Journal journal;
+        RemotePeers peers(journal.reader());
+        auto* link = accept(peers);
+        QVERIFY(link);
+        link->bulkBlocked = true;
+        for (const auto& name : sessions(16)) {
+            journal.add(name, 1, 200 * 1024);
+            link->frame(subscribe(name));
+        }
+        for (int i = 0; i < 20; ++i) {
+            journal.reads.clear();
+            peers.tick();
+            QVERIFY2(journal.totalReads() <= 3, qPrintable(QString::number(journal.totalReads())));
+        }
+        link->bulkBlocked = false;
+        for (int i = 0; i < 200; ++i)
+            peers.tick();
+        QCOMPARE(peers.size(), 1);
     }
 
     void aDirectLinkIsNotPaced() {

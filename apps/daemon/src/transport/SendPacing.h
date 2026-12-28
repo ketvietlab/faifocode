@@ -10,8 +10,14 @@ namespace faifocode::daemon::transport {
 // a link that opens again does not start with a new burst.
 class SendPacing final {
   public:
-    static constexpr qsizetype bytesPerSecond = 384 * 1024;
+    // No second after a burst is spent carries more than this.
+    static constexpr qsizetype ceilingPerSecond = 384 * 1024;
+    // The refill is lower: a second may also spend what a waiting message had gathered, at
+    // most one message and one tick's refill.
+    static constexpr qsizetype bytesPerSecond = 288 * 1024;
     static constexpr qsizetype burstBytes = 768 * 1024;
+    // Event pages leave this much, so that the small frames about a conversation can still go.
+    static constexpr qsizetype controlReserve = 4 * 1024;
     // Milliseconds since the epoch.
     explicit SendPacing(std::function<qint64()> clock)
         : clock_(std::move(clock)), refilled_(clock_()) {}

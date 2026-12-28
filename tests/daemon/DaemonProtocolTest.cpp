@@ -2185,6 +2185,12 @@ class DaemonProtocolTest final : public QObject {
             "keep");
         QCOMPARE(second.nextCursor, 4);
         QCOMPARE(second.events.first().toObject().value("event_type"), "command.output_delta");
+
+        // A byte budget stops the read itself, after at least one event.
+        const EventReplayPage bounded = journal.compactedEventsAfter("session-1", 1, 0, 500, 1);
+        QCOMPARE(bounded.events.size(), 1);
+        QCOMPARE(bounded.nextCursor, 2);
+        QCOMPARE(journal.eventsAfter("session-1", 1, 0, 500, 1).size(), 1);
     }
 
     void transcriptPagesNewestThreeTurnsAndLoadsOlderTurnsBackward() {
