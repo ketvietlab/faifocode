@@ -439,7 +439,7 @@ TeamResult TeamCoordinator::setCriteria(const qint64 teamId, const QString& task
 // gets the pass it asked for. Checked as the task enters review and again as a reviewer
 // takes it, since the limit can be lowered while it waits in the queue.
 bool TeamCoordinator::blockAtLoweredLimit(Team& team, Task& task, QList<Update>& updates) {
-    const int normal = team.maxRounds;
+    const int normal = reviewCap(team.maxRounds);
     const int limit =
         task.arbitrationHead == task.headCommit ? std::max(normal, task.arbitratedRound) : normal;
     if (task.round < limit)
@@ -547,24 +547,13 @@ void TeamCoordinator::applyMove(Team& team, Task& task, const QString& to, const
     }
     // A developer whose work all left its hands needs the leader (ADR 0114 §7).
     if (!task.owner.isEmpty() && (to == state::inReview || to == state::done)) {
-        bool busy = false;
-        for (const Task& other : team.tasks)
-            busy = busy || (other.owner == task.owner && other.id != task.id &&
-                            (other.state == state::todo || other.state == state::inProgress ||
-                             other.state == state::blocked));
         // T-12: the line is always recorded, but it wakes the leader only when there is a task
         // the leader can hand out now: one nobody owns whose dependencies are done. A blocked
         // task of another member already reached the leader with its own question.
-        bool assignable = false;
-        for (const Task& other : team.tasks)
-            assignable =
-                assignable || (other.state == state::todo && other.owner.isEmpty() &&
-                               std::all_of(other.dependsOn.cbegin(), other.dependsOn.cend(),
-                                           [&team](const QString& id) {
-                                               const Task* needed = team.task(id);
-                                               return !needed || needed->state == state::done;
-                                           }));
-        if (!busy)
+        const bool assignable =
+            std::any_of(team.tasks.cbegin(), team.tasks.cend(),
+                        [&team](const Task& other) { return team.assignableTodo(other); });
+        if (!team.developerHasWork(task.owner))
             updates.append(
                 {.kind = QStringLiteral("idle_developer"),
                  .text = say(team.language, QT_TRANSLATE_NOOP("Team", "%1 has no task left."))

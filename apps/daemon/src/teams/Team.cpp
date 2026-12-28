@@ -600,6 +600,8 @@ QJsonObject toJson(const Team& team) {
         {QStringLiteral("repository"), team.repository},
         {QStringLiteral("name"), team.name},
         {QStringLiteral("goal"), team.goal},
+        {QStringLiteral("shared_rules"), team.sharedRules},
+        {QStringLiteral("shared_rules_revision"), team.sharedRulesRevision},
         {QStringLiteral("integration_branch"), team.integrationBranch},
         {QStringLiteral("merge_policy"), team.mergePolicy},
         {QStringLiteral("execution_policy"), team.executionPolicy},
@@ -675,6 +677,10 @@ QJsonObject toJson(const Team& team) {
         json.insert("plan_sdd", team.planSdd);
     if (!team.planSddHistory.isEmpty())
         json.insert("plan_sdd_history", team.planSddHistory);
+    if (!team.planSwitchWorktree.isEmpty())
+        json.insert("plan_switch_worktree", team.planSwitchWorktree);
+    if (!team.planSwitchSource.isEmpty())
+        json.insert("plan_switch_source", team.planSwitchSource);
     if (team.planningByPullRequest)
         json.insert("plan_pull_request", QJsonObject{{"number", team.planNumber},
                                                      {"branch", team.planBranch()},
@@ -705,6 +711,10 @@ Team teamFromJson(const QJsonObject& json) {
         team.sidebarRepository = json.value(QStringLiteral("sidebar_repository")).toString();
     team.name = json.value(QStringLiteral("name")).toString();
     team.goal = json.value(QStringLiteral("goal")).toString();
+    team.sharedRules = json.value(QStringLiteral("shared_rules")).toString();
+    team.sharedRulesRevision = json.value(QStringLiteral("shared_rules_revision")).toInteger();
+    if (team.sharedRules.toUtf8().size() > maximumSharedRulesBytes)
+        team.sharedRules.clear();
     team.integrationBranch = json.value(QStringLiteral("integration_branch")).toString();
     team.mergePolicy = json.value(QStringLiteral("merge_policy")).toString(role::leader);
     team.executionPolicy =
@@ -752,6 +762,8 @@ Team teamFromJson(const QJsonObject& json) {
     team.planningWorkflowPreference = json.value("planning_workflow_preference").toString();
     team.planSdd = json.value("plan_sdd").toObject();
     team.planSddHistory = json.value("plan_sdd_history").toArray();
+    team.planSwitchWorktree = json.value("plan_switch_worktree").toString();
+    team.planSwitchSource = json.value("plan_switch_source").toString();
     // Only planning by pull request keeps the flag beside the document.
     if (team.planningDocument && !team.planningPullRequestOpen())
         team.planning = false;
@@ -759,9 +771,12 @@ Team teamFromJson(const QJsonObject& json) {
     team.quiescedReason = json.value(QStringLiteral("quiesced_reason")).toString();
     team.pausedReason = json.value(QStringLiteral("paused_reason")).toString();
     // T-10: "shared_paths" and each member's "paths" of an older document are dropped.
-    // A saved value outside one to five is not a team's choice; it reads as the default.
+    // A saved value that is neither one to five nor Unlimited is not a team's choice; it reads
+    // as the default.
     const int rounds = json.value(QStringLiteral("max_rounds")).toInt(defaultReviewRounds);
-    team.maxRounds = rounds >= 1 && rounds <= maximumReviewRounds ? rounds : defaultReviewRounds;
+    team.maxRounds = rounds >= unlimitedReviewRounds && rounds <= maximumReviewRounds
+                         ? rounds
+                         : defaultReviewRounds;
     team.reviewPlace = json.value(QStringLiteral("review_place")).toString() == place::pullRequest
                            ? place::pullRequest
                            : place::board;

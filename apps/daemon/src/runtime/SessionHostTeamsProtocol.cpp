@@ -268,6 +268,8 @@ QJsonObject SessionHost::teamCommand(const QString& type, const QJsonObject& req
         return createTeam(payload);
     if (type == QStringLiteral("team.update"))
         return answer(teams_->update(teamId, payload, QStringLiteral("user")));
+    if (type == QStringLiteral("team.rules.update"))
+        return answer(teams_->updateSharedRules(teamId, payload, QStringLiteral("user")));
     if (type == QStringLiteral("team.planning.start"))
         return answer(teams_->startPlanning(teamId, payload, QStringLiteral("user")));
     if (type == QStringLiteral("team.planning.scope") ||

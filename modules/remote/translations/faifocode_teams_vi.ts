@@ -4,6 +4,10 @@
     <context>
         <name>Team</name>
         <message>
+            <source>Planning moved to %1. Its previous draft is kept in %2.</source>
+            <translation>Planning đã chuyển sang %1. Bản nháp trước vẫn nằm trong %2.</translation>
+        </message>
+        <message>
             <source> %1 started task(s) keep the old one.</source>
             <translation> %1 task đã bắt đầu giữ nguyên kho mã cũ.</translation>
         </message>

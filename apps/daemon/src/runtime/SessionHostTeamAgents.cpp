@@ -453,6 +453,9 @@ QJsonObject SessionHost::teamOperation(const QString& sessionId, const QString& 
         if (payload.contains(QStringLiteral("integration_branch")))
             changes.insert(QStringLiteral("integration_branch"),
                            payload.value(QStringLiteral("integration_branch")).toString());
+        if (payload.value("planning_switch") == true)
+            return refusal("team_checkout_blocked",
+                           "Use the deferred agent tool transport for a Planning switch.");
         return answer(teams_->update(teamId, changes, sessionId), {});
     }
     if (operation == QStringLiteral("team_member_interrupt"))

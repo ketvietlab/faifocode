@@ -96,7 +96,7 @@ class TeamReviewPlaceTest final : public QObject {
 
     void otherRoundsAndPlacesAreRefusedInWords() {
         for (const QJsonValue& rounds :
-             {QJsonValue(0), QJsonValue(6), QJsonValue(1.5), QJsonValue(QStringLiteral("2"))}) {
+             {QJsonValue(-1), QJsonValue(6), QJsonValue(1.5), QJsonValue(QStringLiteral("2"))}) {
             const TeamResult refused = teams_->update(team_, {{"max_rounds", rounds}}, "user");
             QVERIFY(!refused.ok());
             QCOMPARE(refused.error->code, QStringLiteral("invalid_payload"));
@@ -164,6 +164,125 @@ class TeamReviewPlaceTest final : public QObject {
         again(id);
         QCOMPARE(task(id).state, state::blocked);
         QCOMPARE(task(id).round, 4);
+    }
+
+    void unlimitedIsSavedAndReadBackAfterARestart() {
+        QVERIFY(teams_->update(team_, {{"max_rounds", unlimitedReviewRounds}}, "user").ok());
+        QCOMPARE(teamFromJson(toJson(team())).maxRounds, unlimitedReviewRounds);
+        bool logged = false;
+        for (const auto& update : journal_->teamUpdates(team_, false, 100))
+            logged = logged || update.text == QStringLiteral("Max review passes: Unlimited");
+        QVERIFY(logged);
+        Team draft = standardTeam();
+        draft.name = "Endless";
+        draft.maxRounds = unlimitedReviewRounds;
+        for (auto& member : draft.members) {
+            member.sessionId += QStringLiteral("-endless");
+            host_.add(member.sessionId, member.role == role::reviewer ? QStringLiteral("claude")
+                                                                      : QStringLiteral("codex"));
+        }
+        const TeamResult created = teams_->create(draft, "user");
+        QVERIFY2(created.ok(), qPrintable(created.ok() ? QString() : created.error->message));
+        teams_.reset();
+        journal_ = std::make_unique<LocalJournal>(directory_.filePath("journal.sqlite3"));
+        teams_ = std::make_unique<TeamCoordinator>(journal_.get(), &host_);
+        teams_->load();
+        QCOMPARE(team().maxRounds, unlimitedReviewRounds);
+        QCOMPARE(teams_->team(created.teamId)->maxRounds, unlimitedReviewRounds);
+    }
+
+    void unlimitedKeepsReviewingWhileFindingsBlock() {
+        QVERIFY(teams_->update(team_, {{"max_rounds", unlimitedReviewRounds}}, "user").ok());
+        const QString id = inReview();
+        for (int pass = 1; pass <= 8; ++pass) {
+            const QString body = reviewsTo("rev").last().body;
+            QVERIFY(body.contains(QStringLiteral("(round %1).").arg(pass)));
+            QVERIFY(!body.contains("last review pass"));
+            QCOMPARE(task(id).roundLimit, unlimitedTaskRounds);
+            QCOMPARE(task(id).passLimit, unlimitedTaskRounds);
+            finishReview(*teams_, "rev", "Verdict: findings", false);
+            QCOMPARE(task(id).state, state::inProgress);
+            QVERIFY(reviewsTo("dev1").last().body.contains(
+                QStringLiteral("(round %1) found issues.").arg(pass)));
+            again(id);
+        }
+        QCOMPARE(task(id).round, 9);
+        QVERIFY(team().decisions.isEmpty());
+        for (const auto& update : journal_->teamUpdates(team_, false, 100)) {
+            QVERIFY(update.kind != "round_limit");
+            QVERIFY2(!update.text.contains(" of 0") && !update.text.contains(" of 2147483647"),
+                     qPrintable(update.text));
+        }
+        for (const auto& entry : task(id).history)
+            QVERIFY2(!entry.text.contains(" of "), qPrintable(entry.text));
+        const Task read = *teamFromJson(toJson(team())).task(id);
+        QCOMPARE(read.roundLimit, unlimitedTaskRounds);
+        QCOMPARE(read.passLimit, unlimitedTaskRounds);
+
+        // The team's automatic turns still stop it.
+        QVERIFY(teams_->update(team_, {{"turn_budget", minimumTurnBudget}}, "user").ok());
+        for (int pass = 0; pass < 10 && team().held.isEmpty(); ++pass) {
+            finishReview(*teams_, "rev", "Verdict: findings", false);
+            again(id);
+        }
+        QVERIFY(team().turnBudgetUsed());
+        QVERIFY(!team().held.isEmpty());
+    }
+
+    void aPassInFlightKeepsItsNumberWhenTheTeamBecomesUnlimited() {
+        QVERIFY(teams_->update(team_, {{"max_rounds", 1}}, "user").ok());
+        const QString id = inReview();
+        QVERIFY(teams_->update(team_, {{"max_rounds", unlimitedReviewRounds}}, "user").ok());
+        finishReview(*teams_, "rev", "Verdict: findings", false);
+        QCOMPARE(task(id).state, state::blocked);
+        QCOMPARE(task(id).reviewBlock, QStringLiteral("round_limit"));
+        // The next request follows the new setting.
+        again(id);
+        QCOMPARE(task(id).state, state::inReview);
+        QCOMPARE(task(id).round, 2);
+        QCOMPARE(task(id).roundLimit, unlimitedTaskRounds);
+    }
+
+    void aPassInFlightStaysUnlimitedWhenTheTeamTakesANumber() {
+        QVERIFY(teams_->update(team_, {{"max_rounds", unlimitedReviewRounds}}, "user").ok());
+        const QString id = inReview();
+        QVERIFY(teams_->update(team_, {{"max_rounds", 1}}, "user").ok());
+        finishReview(*teams_, "rev", "Verdict: findings", false);
+        QCOMPARE(task(id).state, state::inProgress);
+        again(id);
+        QCOMPARE(task(id).state, state::blocked);
+        QCOMPARE(task(id).roundLimit, 1);
+    }
+
+    void aQueuedTaskFollowsTheSettingWhenTheReviewerTakesIt() {
+        for (const bool toUnlimited : {true, false}) {
+            init();
+            QVERIFY(teams_->update(team_, {{"max_rounds", toUnlimited ? 2 : 0}}, "user").ok());
+            const QString waiting = inReview();
+            finishReview(*teams_, "rev", "Verdict: findings", false);
+            QCOMPARE(task(waiting).state, state::inProgress);
+            const QString other = inReview({}, QStringLiteral("dev2"));
+            again(waiting);
+            QCOMPARE(task(waiting).round, 1);
+            QVERIFY(teams_->update(team_, {{"max_rounds", toUnlimited ? 0 : 1}}, "user").ok());
+            finishReview(*teams_, "rev", graded("Verdict: findings"), false);
+            if (toUnlimited) {
+                QTRY_COMPARE(task(waiting).round, 2);
+                QCOMPARE(task(waiting).roundLimit, unlimitedTaskRounds);
+            } else {
+                QTRY_COMPARE(task(waiting).state, state::blocked);
+                QCOMPARE(task(waiting).round, 1);
+                QCOMPARE(task(waiting).roundLimit, 1);
+            }
+        }
+    }
+
+    // A record without round_limit or pass_limit follows the team, as before.
+    void anUnrecordedLimitFollowsTheTeam() {
+        QCOMPARE(recordedCap(0, 3), 3);
+        QCOMPARE(recordedCap(0, unlimitedReviewRounds), noReviewCap);
+        QCOMPARE(recordedCap(2, unlimitedReviewRounds), 2);
+        QCOMPARE(recordedCap(unlimitedTaskRounds, 2), noReviewCap);
     }
 
     void aTeamSavedWithSixRoundsKeepsTwo() {

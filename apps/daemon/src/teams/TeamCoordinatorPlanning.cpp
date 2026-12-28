@@ -278,14 +278,19 @@ void TeamCoordinator::planningEnded(const qint64 teamId) {
     const Member* leader = team ? team->memberWithRole(role::leader) : nullptr;
     if (!leader || !team->leaderStarted || team->planSdd.value("state") == "cancelled")
         return;
-    wake(*team, {.teamId = teamId,
-                 .teamName = team->name,
-                 .toSession = leader->sessionId,
-                 .kind = QStringLiteral("team"),
-                 .body = QStringLiteral(
-                     "The user ended planning. Create the tasks you agreed on, one per "
-                     "deliverable with its steps, criteria and lane (team_task_create), then "
-                     "assign them (team_task_assign).")});
+    const auto manualPr = team->planningByPullRequest && team->planNumber > 0;
+    wake(*team,
+         {.teamId = teamId,
+          .teamName = team->name,
+          .toSession = leader->sessionId,
+          .kind = QStringLiteral("team"),
+          .body = (manualPr ? QStringLiteral("The Planning draft remains unapproved. "
+                                             "Automatic handoff for this draft is closed. ")
+                            : QString{}) +
+                  QStringLiteral(
+                      "The user ended planning. Create the tasks you agreed on, one per "
+                      "deliverable with its steps, criteria and lane (team_task_create), then "
+                      "assign them (team_task_assign).")});
 }
 
 } // namespace faifocode::daemon::teams

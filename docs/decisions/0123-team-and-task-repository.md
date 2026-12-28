@@ -102,6 +102,19 @@ Members are not moved when the team moves: a conversation that joins later must 
 team's current repository, as ADR 0114 requires, and a member's next task points it at that
 task's worktree.
 
+10. **An open PR Planning round can change destination.** The owner selects the main
+    checkout and integration branch on the Planning page. The authenticated leader can
+    request a clean switch with `team_repository_set`. This is an explicit revision-fenced
+    operation, separate from an ordinary settings edit. An open source pull request blocks
+    the switch until closed. The daemon prepares the destination branch and checkout before
+    journaling the new destination, preserves the source checkout, and advances the plan
+    number to fence observations from the previous branch. Standard, Spec-driven V1 and
+    Spec Kit V2 retain their format with fresh check and approval state. The owner can also
+    preview and explicitly carry selected bounded Markdown documents. The daemon writes
+    new files without overwriting or pushing. The leader's PR preflight checks the actual
+    checkout and the intended repository, head and base before opening the PR. The merge
+    still uses host facts. See the [Planning engine contract](../team-planning-engine.md).
+
 ## Consequences
 
 - A team stuck on an archived repository is moved by its leader or the user without losing

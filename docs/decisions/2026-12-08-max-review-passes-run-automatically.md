@@ -30,3 +30,11 @@ A user who raised the setting to give the team more room saw it have no effect.
 
 - With the default of two passes nothing changes.
 - A team set higher spends fewer leader turns, and a task blocks only once, at its last pass.
+
+## Unlimited (2026-12-28)
+
+Max review passes may also be Unlimited (`max_rounds: 0`,
+[ADR 0114](0114-agent-teams.md)). Decision 1 then has no pass "at the setting": every pass
+with blocking findings goes back to the developer, and decisions 2 and the last-pass rule do
+not arise. The leader closes `p2` and `nit` findings after two passes, the default, and the
+team's automatic turn budget is what stops it.

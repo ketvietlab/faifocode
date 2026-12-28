@@ -13,7 +13,9 @@
 #include <QSet>
 #include <QString>
 #include <QStringList>
+#include <limits>
 
+#include <algorithm>
 #include <functional>
 #include <optional>
 
@@ -108,6 +110,27 @@ inline constexpr int maximumCriteria = 20;
 // (Max review passes per PR). The default stays at the user's rule of two.
 inline constexpr int defaultReviewRounds = 2;
 inline constexpr int maximumReviewRounds = 5;
+// Team.maxRounds of a team that reviews until no finding blocks. The automatic turn budget
+// still stops it.
+inline constexpr int unlimitedReviewRounds = 0;
+// Task.roundLimit and Task.passLimit keep 0 for "not recorded", so a pass that started under
+// Unlimited records this instead.
+inline constexpr int unlimitedTaskRounds = -1;
+// The cap of an unlimited pass: no round ever reaches it.
+inline constexpr int noReviewCap = std::numeric_limits<int>::max();
+// A max_rounds setting as the number of passes to compare a round against.
+[[nodiscard]] constexpr int reviewCap(const int maxRounds) {
+    return maxRounds == unlimitedReviewRounds ? noReviewCap : maxRounds;
+}
+// The same for what a task recorded; a task that recorded nothing follows the team's setting.
+[[nodiscard]] constexpr int recordedCap(const int recorded, const int maxRounds) {
+    if (recorded == unlimitedTaskRounds)
+        return noReviewCap;
+    return recorded > 0 ? recorded : reviewCap(maxRounds);
+}
+[[nodiscard]] constexpr int recordedRounds(const int cap) {
+    return cap == noReviewCap ? unlimitedTaskRounds : cap;
+}
 // Automatic turns a team may start since the user last acted on it (ADR 0114, open point 2):
 // the daemon's global value until the user changes it (Settings → Teams), and the range a
 // team's own value and the global one keep.
@@ -339,6 +362,7 @@ struct Task final {
     // T-40: the team's rounds and review place when the task last entered review, so a
     // change of the team's settings applies to tasks that enter review afterwards. The place
     // is the board for a task without a pull request. Zero and empty: never reviewed.
+    // unlimitedTaskRounds: the pass started under Unlimited.
     int roundLimit{0};
     // The team's Max review passes when this pass started: the reviewer was told it, so the
     // verdict of the pass is read against it whatever the setting is by then. Zero: never
@@ -440,6 +464,8 @@ struct ReviewSlot final {
     std::optional<KeptVerdict> posting;
 };
 
+inline constexpr qsizetype maximumSharedRulesBytes = 2048;
+
 struct Team final {
     qint64 id{0};
     QString repository;
@@ -448,6 +474,8 @@ struct Team final {
     std::optional<QString> sidebarRepository;
     QString name;
     QString goal;
+    QString sharedRules;
+    qint64 sharedRulesRevision{0};
     QString integrationBranch;
     QString mergePolicy{role::leader};
     // What the leader and the developers may do without asking: a conversation's execution
@@ -485,6 +513,9 @@ struct Team final {
     QString planPullRequest;
     QString planHead;
     QString planMergeCommit;
+    // A prepared replacement and the old checkout the leader can leave without cleaning it.
+    QString planSwitchWorktree;
+    QString planSwitchSource;
     [[nodiscard]] bool planningPullRequestOpen() const {
         return planningByPullRequest && planning && planNumber > 0;
     }
@@ -538,6 +569,17 @@ struct Team final {
                 dependency && dependency->state != state::done)
                 return false;
         return true;
+    }
+    [[nodiscard]] bool assignableTodo(const Task& task) const {
+        return task.state == state::todo && task.owner.isEmpty() && !task.assignmentHeld &&
+               !planningHolds(task) && !planningRequiresRelease(task) && dependenciesDone(task);
+    }
+    [[nodiscard]] bool developerHasWork(const QString& session) const {
+        return std::any_of(tasks.cbegin(), tasks.cend(), [&](const Task& task) {
+            return task.owner == session &&
+                   (task.state == state::todo || task.state == state::inProgress ||
+                    task.state == state::blocked);
+        });
     }
     bool paused{false};
     QString pausedReason;

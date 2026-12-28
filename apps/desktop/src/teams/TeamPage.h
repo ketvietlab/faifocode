@@ -139,6 +139,7 @@ class TeamPage final : public QWidget {
     void buildBanners(const QJsonObject& team);
     void buildPlanning(const QJsonObject& team);
     // TeamPagePlanningCard.cpp: the card of an engine that computes the planning view.
+    void confirmEndPullRequestPlanning(const QJsonObject& team, const QString& source);
     [[nodiscard]] bool usesPlanningView(const QJsonObject& team) const;
     [[nodiscard]] QString planningViewKey(const QJsonObject& team) const;
     void buildPlanningCard(const QJsonObject& team);

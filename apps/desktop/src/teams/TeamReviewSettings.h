@@ -1,12 +1,12 @@
 #pragma once
 
 // T-40 (ADR 0114 §2): how a team reviews, in New team and in the team's Review settings.
-// T-53: Max review passes per PR, one to five (two by default), before the leader decides on
-// findings left, and where the review is written: on the board, or as
-// a comment on the task's pull request with the board keeping the verdict and the link. The
-// daemon checks both and applies a change to tasks that enter review afterwards. Third, whether
-// a developer closes a pass that found only minor findings without another one; the daemon reads
-// it when the developer hands the fix back.
+// T-53: Max review passes per PR, one to five (two by default) before the leader decides on
+// findings left, or Unlimited, which reviews until none blocks; and where the review is written: on
+// the board, or as a comment on the task's pull request with the board keeping the verdict and the
+// link. The daemon checks both and applies a change to tasks that enter review afterwards. Third,
+// whether a developer closes a pass that found only minor findings without another one; the daemon
+// reads it when the developer hands the fix back.
 #include <QJsonObject>
 #include <QString>
 #include <QWidget>
@@ -27,6 +27,8 @@ namespace team_review {
 
 inline constexpr int standardRounds = 2;
 inline constexpr int maximumRounds = 5;
+// max_rounds of a team that reviews until no finding blocks.
+inline constexpr int unlimitedRounds = 0;
 inline const QString board = QStringLiteral("board");
 inline const QString pullRequest = QStringLiteral("pull_request");
 
@@ -54,9 +56,14 @@ class TeamReviewFields final : public QWidget {
     [[nodiscard]] QString place() const;
     [[nodiscard]] bool developerFixesMinor() const;
     void setValues(int rounds, const QString& place, bool developerFixesMinor);
+    // Whether Unlimited is offered. A team that already has it shows it either way until the
+    // engine is known not to take it.
+    void setUnlimitedSupported(bool supported);
+    void focusRounds();
 
   private:
     void updateHelp();
+    void offerUnlimited(bool offered);
 
     faifo::Select* rounds_;
     faifo::SegmentedControl* place_;

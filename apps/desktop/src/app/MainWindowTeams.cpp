@@ -79,6 +79,8 @@ void MainWindow::setupTeams() {
             teams_->setCleanupAvailable(daemon->hasFeature(QStringLiteral("teams.cleanup/1")));
             teams_->setContextLimitsSupported(
                 daemon->hasFeature(QStringLiteral("teams.context_limits/1")));
+            teams_->setReviewUnlimitedSupported(
+                daemon->hasFeature(QStringLiteral("teams.review_unlimited/1")));
             teams_->setAvailable(daemon->hasFeature(QStringLiteral("teams/1")));
         }
         const bool reconnecting =

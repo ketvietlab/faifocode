@@ -118,10 +118,16 @@ QString text(const Verdict& verdict) {
     if (!verdict.pullRequest.isEmpty())
         line +=
             say(verdict.language, QT_TRANSLATE_NOOP("Team", " (PR %1)")).arg(verdict.pullRequest);
-    line += say(verdict.language, QT_TRANSLATE_NOOP("Team", ", round %1 of %2 by %3: "))
-                .arg(verdict.round)
-                .arg(verdict.limit)
-                .arg(verdict.reviewer);
+    // Limit 0: the pass has no limit.
+    if (verdict.limit == 0)
+        line += say(verdict.language, QT_TRANSLATE_NOOP("Team", ", round %1 by %2: "))
+                    .arg(verdict.round)
+                    .arg(verdict.reviewer);
+    else
+        line += say(verdict.language, QT_TRANSLATE_NOOP("Team", ", round %1 of %2 by %3: "))
+                    .arg(verdict.round)
+                    .arg(verdict.limit)
+                    .arg(verdict.reviewer);
     if (!verdict.findings)
         return line +
                say(verdict.language, QT_TRANSLATE_NOOP("Team", "no findings. Ready to merge."));

@@ -235,6 +235,9 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
   turns still counted. The team page shows the turns used of it. The budget counts the turns
   that start: a batch of messages for one member is one turn, and an idle developer with several
   messages in the outbox receives them as a single turn.
+  Shared rules (ADR 0114): the owner saves or clears versioned guidance in Team settings.
+  Every member reads the current revision when its next turn starts. Existing tasks keep
+  their scope and no rule edit starts an automatic turn.
   Context reset (ADR 0114 §11, T-1): a turn the team starts begins a fresh native thread of
   the same provider at a task boundary (developers and reviewers) or past the team's
   threshold (developers and reviewers; `context_reset_turns`, 12 by default), never for a
@@ -1580,7 +1583,9 @@ interruption handling. Max review passes is the owner's limit, and every pass up
 automatically ([decision 2026-12-08](decisions/2026-12-08-max-review-passes-run-automatically.md))
 ([decision 2026-11-30](decisions/2026-11-30-owner-review-pass-limit.md)): the leader grants
 a further pass only below it, the user answers a `review_pass` decision for one beyond it,
-and the last allowed pass keeps minor findings on the task instead of blocking it. The implementation adds exact-revision consumer guards and separate host recipes
+and the last allowed pass keeps minor findings on the task instead of blocking it. The setting
+may also be Unlimited (`teams.review_unlimited/1`): blocking findings keep going back until
+none blocks, within the team's automatic turns ([ADR 0114](decisions/0114-agent-teams.md)). The implementation adds exact-revision consumer guards and separate host recipes
 for nonmandatory prose line-width fixes and unchanged outside-task preference
 deferrals over base/reviewed/current immutable Git objects. Unsupported, mandatory
 or material changes still require reviewer. Native validation follows
