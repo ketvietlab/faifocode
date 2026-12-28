@@ -310,8 +310,6 @@ void MainWindow::openAttentionSurface(const Board::Destination& destination) {
         return;
     }
     openTeamMember(session);
-    if (destination.fact.kind == attention::Kind::Job && agentWorkspace_ != nullptr)
-        agentWorkspace_->requestBackgroundTaskOutput(destination.fact.reference);
 }
 
 const WorkspacePullRequest* MainWindow::attentionPullRequestRow() const {

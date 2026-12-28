@@ -30,10 +30,6 @@ Mark markOf(const Kind kind) {
     case Kind::Reply:
     case Kind::Decision:
         return {u"chat", "accent-text", "accent-subtle"};
-    case Kind::Error:
-        return {u"warning", "danger", "danger-bg"};
-    case Kind::Job:
-        return {u"terminal", "danger", "danger-bg"};
     case Kind::PullRequest:
         return {u"pull-request", "warning", "warning-bg"};
     case Kind::Result:

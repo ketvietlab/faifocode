@@ -310,35 +310,6 @@ void Board::pullRequestShown(const QString& reference) {
     announce();
 }
 
-QStringList Board::dismiss(const QString& entryKey, const QStringList& factIds) {
-    const Entry* found = entry(entryKey);
-    if (found == nullptr)
-        return {};
-    QStringList dismissed;
-    for (const Fact& fact : found->facts) {
-        const QString key = entryKey + u'/' + fact.id;
-        if (fact.dismissible && factIds.contains(fact.id) && memory_.dismiss(key))
-            dismissed.append(key);
-    }
-    if (dismissed.isEmpty())
-        return {};
-    for (Reported& reported : reported_)
-        if (reported.machine.id == found->machineId) {
-            rebuild(reported);
-            break;
-        }
-    announce();
-    return dismissed;
-}
-
-void Board::restore(const QStringList& dismissed) {
-    if (!memory_.restore(dismissed))
-        return;
-    for (Reported& reported : reported_)
-        rebuild(reported);
-    announce();
-}
-
 void Board::resetForTesting() {
     reported_.clear();
     memory_ = Memory();

@@ -5,7 +5,7 @@ Date: 2026-12-22
 
 ## Context
 
-A question, a team decision, a failed job, a pull request with conflicts and a finished answer
+A question, a team decision, a pull request with conflicts and a finished answer
 each show where they happened. A user with several repositories, teams and machines has to look
 in each place. The sidebar's repository dot said that something waits, not what, and the Dock
 badge ([ADR 0112](0112-waiting-for-you-state.md)) counts only conversations that asked something.
@@ -25,10 +25,10 @@ An entry keeps every fact that waits and stands in the group of its most urgent 
 | Group | Facts, most urgent first |
 | --- | --- |
 | Needs reply | a question or approval, a reply the agent asked for, a team decision |
-| Needs review | a failed turn, a pull request, a failed background job |
+| Needs review | a pull request |
 | Unread results | a finished turn that was not opened |
 
-A new job or pull request therefore never moves an unanswered question out of its group.
+A new pull request therefore never moves an unanswered question out of its group.
 
 Three entries have no single conversation: a pull request that several tasks of a team name with
 different owners, or with an owner that is not known for each of them, which opens the team; a pull
@@ -37,21 +37,27 @@ it, which asks which conversation to open; and a decision of a team whose leader
 
 ### It projects, it does not store
 
-`AttentionModel` is a pure function of what the sidebar rows, the team documents, the managed
-jobs and the pull request snapshots already say. Team decisions keep the daemon's IDs. There is no
-second notification source: another feature that runs its work as a managed job of the
-conversation appears here without code of its own.
+`AttentionModel` is a pure function of what the sidebar rows, the team documents and the pull
+request snapshots already say. Team decisions keep the daemon's IDs. There is no second
+notification source.
 
-Only two things are remembered, in the desktop's settings: failures the user dismissed, and the
-time of the last comment read on a pull request. Both are bounded. Failures of jobs that ended
-before Attention first ran are history and are not listed.
+One thing is remembered, in the desktop's settings: the time of the last comment read on a pull
+request. It is bounded.
+
+### Failures are not listed
+
+Amended 2026-12-28. A failed, timed out or interrupted background job and a turn that ended in an
+error do not wait for the user here, and neither does a pull request whose only trouble is failed
+checks. The sidebar's status icon and the conversation show them, as before. Needs review holds
+pull requests with a conflict, requested changes or new comments; a listed one whose checks failed
+says so. Nothing on the page is dismissed, and the Attention total counts only what the page lists.
 
 ### Attention answers a question, and navigates to everything else
 
 Amended 2026-12-28. A list whose rows only said that something was asked sent the user into each
 conversation to learn what. A question now shows its own words and can be answered on the page.
-Everything else still goes to the surface that handles it: Attention writes nothing to GitHub,
-retries no job and changes no team state by itself.
+Everything else still goes to the surface that handles it: Attention writes nothing to GitHub
+and changes no team state by itself.
 
 Only the user answers. Picking a choice shows the exact reply that will be sent; Send sends it
 once, through the same command as the conversation's card (`session.decision.answer`), so the
@@ -92,14 +98,13 @@ through the conversation's existing seen cursor, or by Mark as read, which moves
 A turn that ends is read at once only when its conversation is the one on screen: every worktree
 keeps a current conversation, and one in another worktree, or behind Attention, a team or another
 page, stays unread until the user is back in it. Pull requests stay until their source says
-otherwise. Dismiss puts away one failure, on this computer, and can be undone.
+otherwise.
 
 ### Two levels on the page
 
 Questions and decisions are raised cards, each with its age; from two days the age reads
-"Waiting N days" in the warning colour. Failed turns, pull requests and failed jobs are compact
-rows, one per conversation, that unfold to each failure. A source's code is written as a
-sentence.
+"Waiting N days" in the warning colour. Pull requests are compact rows, and a conversation with
+several of them has one row that unfolds.
 
 The sidebar follows: it unfolds the repository and the team that list what was opened, scrolls to
 the conversation, or to the team's row for a decision and a team's pull request, and clears a filter
@@ -113,8 +118,8 @@ request closed since is listed too, although the list shows open ones by default
 ### Pull requests
 
 The daemon's snapshot (`pull_requests.get`) also carries `review`, `conflict` and `comment_times`,
-each only when GitHub's answer had it. An open pull request waits when its CI failed, it conflicts,
-changes were requested, or it has comments newer than the last ones read; the comments it has when
+each only when GitHub's answer had it. An open pull request waits when it conflicts, changes were
+requested, or it has comments newer than the last ones read; failed checks alone do not count. The comments it has when
 first seen are not news.
 
 Teams that recorded a pull request and the most recent checkouts are followed, at most 12 of each.
@@ -148,21 +153,11 @@ It stays `stale` before the first such read, after one that failed or got no row
 and when the monitor is the first to see a new commit. While a snapshot is `stale` for missing facts,
 a monitor answer that was asked for before the row it would replace is not used and verifies nothing.
 
-### A failed job is answered by its replacement only
-
-A failed, timed out or interrupted job stops counting when a later job of the same work ended;
-what the later one ended with then counts. The same work is a job of the same conversation, kind
-and working directory that ran the same command, workflow run, pull request or prompt, or one that
-continues the failed job. Titles are compared only when neither job recorded what it ran. Another
-job, also one with the same title, the same job in another worktree, and a job that still runs or
-was cancelled clear nothing. The rule lives in `modules/ai` beside the job
-snapshots.
-
 ### Machines
 
 The list belongs to the app. It holds This Mac, every machine that has a window, and a machine
 picked in a window's sidebar. A machine that is not connected keeps its last verified entries with
-the time they were read; its failures cannot be dismissed until it is read again. Pull requests and
+the time they were read. Pull requests and
 teams of other machines are not listed, as in their windows
 ([ADR 0144](0144-machine-windows.md)).
 Replies, Mark as done and Mark as read go through a window of the machine; a picked machine with no
@@ -180,7 +175,6 @@ opens the page at that repository. The page replaces the workspace like the team
 ## Consequences
 
 - The Dock badge and "Waiting for you" keep their meaning. Attention's total is larger, because it
-  also counts failures and unread results.
-- A dismissed failure is still listed on the user's other computers.
+  also counts unread results.
 - A machine that has no window and is not picked is not listed.
 - A relay machine that does not report what was read lists no unread results.

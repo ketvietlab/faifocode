@@ -99,8 +99,6 @@ class Page final : public QWidget {
     void markDone(const Entry& entry, const Fact& fact);
     void settle(const QString& key, const Board::Outcome& outcome, const QString& done);
     [[nodiscard]] Board::Done settling(const QString& key, const QString& done);
-    void dismiss(const Entry& entry, const QStringList& factIds);
-    void undo();
     void open(const Entry& entry, const Fact& fact, QWidget* from);
     [[nodiscard]] bool roomy() const;
 
@@ -112,8 +110,6 @@ class Page final : public QWidget {
     // Entries whose failures are listed one by one.
     QSet<QString> expanded_;
     // What Undo brings back, and what the line beside it says.
-    QStringList dismissed_;
-    QString dismissedText_;
     std::optional<Focus> focusNext_;
     bool roomy_{true};
     bool rebuildPending_{false};

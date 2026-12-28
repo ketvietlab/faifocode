@@ -107,9 +107,6 @@ class Board final : public QObject {
     // A window put this pull request ("owner/name#4") in front of the user: its new comments
     // count as read. Opening is not enough, as the list it opens may no longer have it.
     void pullRequestShown(const QString& reference);
-    // Puts failures away on this computer and returns what restore() brings back.
-    QStringList dismiss(const QString& entryKey, const QStringList& factIds);
-    void restore(const QStringList& dismissed);
 
     // Tests start each case from an empty board.
     void resetForTesting();

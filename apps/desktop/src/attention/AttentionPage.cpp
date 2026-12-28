@@ -214,7 +214,7 @@ void Page::rebuild() {
     heading->addWidget(about);
     column->addLayout(heading);
 
-    const bool nothing = all.isEmpty() && finished_.isEmpty() && dismissed_.isEmpty();
+    const bool nothing = all.isEmpty() && finished_.isEmpty();
     if (!nothing)
         buildControls(column, all, cards, static_cast<int>(reviews.size()),
                       static_cast<int>(results.size()));
@@ -223,8 +223,7 @@ void Page::rebuild() {
         return !filter_.group || *filter_.group == group;
     };
     const bool anyReply = shows(Group::NeedsReply) && (!replies.isEmpty() || !finished_.isEmpty());
-    const bool anyReview =
-        shows(Group::NeedsReview) && (!reviews.isEmpty() || !dismissed_.isEmpty());
+    const bool anyReview = shows(Group::NeedsReview) && !reviews.isEmpty();
     const bool anyResult = shows(Group::Results) && !results.isEmpty();
     if (anyReply)
         buildReplies(column, replies, cards);
@@ -385,7 +384,7 @@ void Page::buildEmpty(QVBoxLayout* column, const bool nothing, const bool filter
                                     : tr("Nothing here");
     const QString message = filtered ? tr("Other repositories or machines still have entries.")
                             : nothing
-                                ? tr("Questions, failures and finished work will show up here.")
+                                ? tr("Questions, reviews and finished work will show up here.")
                                 : tr("Other groups still have entries.");
     auto* empty =
         new faifo::EmptyState(QStringLiteral("check"), title, message, column->parentWidget());

@@ -448,8 +448,6 @@ QVariantList AgentSessionManager::conversations(const QString& worktreePath) con
         conversation.insert(session->backgroundJobSummary);
         if (session->awaitingReply && !session->running && !session->openQuestion.isEmpty())
             conversation.insert(QStringLiteral("openQuestion"), session->openQuestion);
-        if (!session->failedJobs.isEmpty())
-            conversation.insert(QStringLiteral("failedJobs"), session->failedJobs);
         result.append(conversation);
     }
     return result;

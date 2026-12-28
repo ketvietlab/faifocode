@@ -126,25 +126,6 @@ void Page::settle(const QString& key, const Board::Outcome& outcome, const QStri
     scheduleRebuild();
 }
 
-void Page::dismiss(const Entry& entry, const QStringList& factIds) {
-    const QStringList dismissed = board_.dismiss(entry.key, factIds);
-    if (dismissed.isEmpty())
-        return;
-    dismissed_ = dismissed;
-    dismissedText_ = dismissed.size() == 1
-                         ? tr("1 failure dismissed")
-                         : tr("%1 failures of %2 dismissed").arg(dismissed.size()).arg(entry.title);
-    focusNext_ = Focus{QStringLiteral("attentionUndo"), {}, {}, {}};
-    scheduleRebuild();
-}
-
-void Page::undo() {
-    const QStringList dismissed = std::exchange(dismissed_, {});
-    dismissedText_.clear();
-    board_.restore(dismissed);
-    scheduleRebuild();
-}
-
 void Page::open(const Entry& entry, const Fact& fact, QWidget* from) {
     if (entry.choices.size() <= 1) {
         emit openRequested(entry.key, fact.id, {});

@@ -128,10 +128,6 @@ class ScriptedDaemon final : public QObject {
         for (auto* socket : buffers_.keys())
             socket->disconnectFromServer();
     }
-    // The managed jobs of a session: in the list, and as the event that announces a change.
-    void sendJobs(const QString& session, const QJsonArray& jobs) {
-        sendEvent(session, "tasks.changed", {{"tasks", jobs}}, {{"background_tasks", jobs}});
-    }
     // A turn of a session that ran and ended.
     void finishTurn(const QString& session) {
         ++turn_;
@@ -716,69 +712,6 @@ class TeamSidebarWindowTest final : public QObject {
                         title_band_test::inWindow(band).bottom());
             QTRY_COMPARE(title_band_test::underButtons(window), QString());
         });
-    }
-
-    // A failed job of a conversation that is not open: its fact opens the conversation and keeps
-    // that job's log open. Another job's later success leaves it, its own replacement clears it.
-    void attentionOpensAFailedJobsLog() {
-        withSidebarWindow(
-            [](faifocode::MainWindow& window, ScriptedDaemon& daemon, const QString&) {
-                using faifocode::attention::Board;
-                auto& board = Board::instance();
-                const auto job = [&daemon](const QString& id, const QString& title,
-                                           const QString& state, const qint64 later) {
-                    const qint64 at = QDateTime::currentMSecsSinceEpoch() + later;
-                    return QJsonObject{{"task_id", id},
-                                       {"schema_version", 1},
-                                       {"revision", 1},
-                                       {"kind", "process"},
-                                       {"title", title},
-                                       {"state", state},
-                                       {"created_at", at},
-                                       {"ended_at", at + 1},
-                                       {"exit_code", state == "failed" ? 2 : 0},
-                                       {"execution", QJsonObject{{"cwd", daemon.otherRepository}}}};
-                };
-                const auto jobs = [&board] {
-                    QStringList ids;
-                    for (const auto& entry : board.entries())
-                        for (const auto& fact : entry.facts)
-                            if (fact.kind == faifocode::attention::Kind::Job)
-                                ids.append(fact.reference);
-                    return ids;
-                };
-                const auto failed = job("job-1", "Run tests", "failed", 0);
-                QTRY_VERIFY_WITH_TIMEOUT(board.isOnline("local"), 10000);
-                daemon.sendJobs("s-dev1", {failed});
-                QTRY_COMPARE_WITH_TIMEOUT(jobs(), QStringList{"job-1"}, 10000);
-                window.findChild<QAbstractButton*>("sidebarAttention")->click();
-                // Jobs are told together: they are listed once the group is opened.
-                QTRY_VERIFY(window.findChild<QAbstractButton*>("attentionExpand"));
-                window.findChild<QAbstractButton*>("attentionExpand")->click();
-                QTest::qWait(50);
-                QAbstractButton* fact = nullptr;
-                for (auto* button : window.findChildren<QAbstractButton*>("attentionFact"))
-                    if (button->property("factId").toString() == "job/job-1")
-                        fact = button;
-                QVERIFY(fact);
-                daemon.commands.clear();
-                fact->click();
-                auto* agent = window.findChild<faifocode::AgentWorkspaceView*>();
-                QTRY_VERIFY(agent && agent->isVisible());
-                QTRY_VERIFY(daemon.commands.contains("session.task.output"));
-                // The conversation finishes loading behind it.
-                QTest::qWait(500);
-                QCOMPARE(agent->property("backgroundTaskOutput").toMap().value("taskId").toString(),
-                         QStringLiteral("job-1"));
-                QVERIFY(!daemon.commands.contains("session.start_turn"));
-
-                daemon.sendJobs("s-dev1", {failed, job("job-2", "Build", "completed", 10)});
-                QTest::qWait(300);
-                QCOMPARE(jobs(), QStringList{"job-1"});
-                daemon.sendJobs("s-dev1", {failed, job("job-3", "Run tests", "completed", 20)});
-                QTRY_COMPARE(jobs(), QStringList{});
-            },
-            true);
     }
 
     // T-17: the usage card of a team member names the limit the team keeps for its role, at once

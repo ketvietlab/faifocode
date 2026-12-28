@@ -136,22 +136,9 @@ void Page::buildReviews(QVBoxLayout* column, const QList<Members>& members) {
     auto* rows = static_cast<QVBoxLayout*>(panel->layout());
     bool ruled = false;
     for (const Members& member : members) {
-        // Jobs are told together even when there is one: a conversation gathers many.
-        const bool together =
-            member.facts.size() > 1 || member.facts.constFirst().kind == Kind::Job;
-        rows->addWidget(together ? reviewGroup(member, ruled, panel)
-                                 : reviewRow(member, ruled, panel));
+        rows->addWidget(member.facts.size() > 1 ? reviewGroup(member, ruled, panel)
+                                                : reviewRow(member, ruled, panel));
         ruled = true;
-    }
-    if (!dismissed_.isEmpty()) {
-        auto* line = new ListRow(ruled, panel);
-        auto* row = new QHBoxLayout(line);
-        row->setContentsMargins(px(16), px(6), px(8), px(6));
-        row->addWidget(textLine(dismissedText_, 13, "text-secondary", line), 1);
-        auto* back = quietButton(tr("Undo"), "attentionUndo", line);
-        connect(back, &QAbstractButton::clicked, this, &Page::undo);
-        row->addWidget(back);
-        rows->addWidget(line);
     }
     column->addLayout(section);
 }
@@ -159,7 +146,6 @@ void Page::buildReviews(QVBoxLayout* column, const QList<Members>& members) {
 QWidget* Page::reviewRow(const Members& member, const bool ruled, QWidget* parent) {
     const Entry& entry = member.entry;
     const Fact& fact = member.facts.constFirst();
-    const bool online = board_.isOnline(entry.machineId);
     auto* line = new ListRow(ruled, parent);
     line->setObjectName(QStringLiteral("attentionRow"));
     line->setProperty("entryKey", entry.key);
@@ -172,15 +158,11 @@ QWidget* Page::reviewRow(const Members& member, const bool ruled, QWidget* paren
     auto* lines = new QVBoxLayout;
     lines->setSpacing(px(4));
     row->addLayout(lines, 1);
-    const bool request = fact.kind == Kind::PullRequest;
     const QString stale = fact.stale ? tr("Last known, GitHub could not be read") : QString{};
-    const QString title = request || entry.title.isEmpty() ? fact.title : entry.title;
     const QString detail =
-        request ? joined({entry.title != fact.title ? entry.title : QString{}, where(entry), stale})
-                : joined({fact.title, fact.detail, stale, whenText(fact.at)});
-    auto* words = new FactButton(title, detail, fact.id, line);
-    if (request)
-        words->setAccessibleDescription(joined({fact.detail, detail}));
+        joined({entry.title != fact.title ? entry.title : QString{}, where(entry), stale});
+    auto* words = new FactButton(fact.title, detail, fact.id, line);
+    words->setAccessibleDescription(joined({fact.detail, detail}));
     connect(words, &QAbstractButton::clicked, this,
             [this, entry, fact, words] { open(entry, fact, words); });
     lines->addWidget(words);
@@ -198,35 +180,18 @@ QWidget* Page::reviewRow(const Members& member, const bool ruled, QWidget* paren
         tags->addStretch();
         lines->addLayout(tags);
     }
-    if (fact.dismissible) {
-        auto* put = quietButton(tr("Dismiss"), "attentionDismiss", line);
-        put->setAccessibleName(tr("Dismiss %1").arg(title));
-        // What an offline machine shows is old; putting it away waits until it is read again.
-        put->setEnabled(online);
-        connect(put, &QAbstractButton::clicked, this,
-                [this, entry, id = fact.id] { dismiss(entry, {id}); });
-        row->addWidget(put, 0, Qt::AlignTop);
-    }
     return line;
 }
 
 QWidget* Page::reviewGroup(const Members& member, const bool ruled, QWidget* parent) {
     const Entry& entry = member.entry;
-    const bool online = board_.isOnline(entry.machineId);
     const bool shown = expanded_.contains(entry.key);
     const int count = static_cast<int>(member.facts.size());
-    const bool jobs = std::all_of(member.facts.cbegin(), member.facts.cend(),
-                                  [](const Fact& fact) { return fact.kind == Kind::Job; });
     qint64 latest = 0;
-    QStringList dismissible;
-    for (const Fact& fact : member.facts) {
+    for (const Fact& fact : member.facts)
         latest = std::max(latest, fact.at);
-        if (fact.dismissible)
-            dismissible.append(fact.id);
-    }
-    const QString summary = !jobs        ? tr("%1 things need review").arg(count)
-                            : count == 1 ? tr("1 background job did not finish")
-                                         : tr("%1 background jobs did not finish").arg(count);
+    // Only pull requests are reviewed, so a conversation with several of them folds.
+    const QString summary = tr("%1 pull requests need review").arg(count);
     const QString when = whenText(latest);
 
     auto* group = new ListRow(ruled, parent);
@@ -239,8 +204,7 @@ QWidget* Page::reviewGroup(const Members& member, const bool ruled, QWidget* par
     head->setSpacing(px(14));
     column->addLayout(head);
     if (roomy_)
-        head->addWidget(new Tile(jobs ? Kind::Job : member.facts.constFirst().kind, group), 0,
-                        Qt::AlignTop);
+        head->addWidget(new Tile(Kind::PullRequest, group), 0, Qt::AlignTop);
     auto* words = new FactButton(
         entry.title, joined({summary, when.isEmpty() ? QString{} : tr("latest %1").arg(when)}), {},
         group);
@@ -252,19 +216,11 @@ QWidget* Page::reviewGroup(const Members& member, const bool ruled, QWidget* par
         scheduleRebuild();
     };
     connect(words, &QAbstractButton::clicked, this, toggle);
-    if (!dismissible.isEmpty()) {
-        auto* all = quietButton(dismissible.size() > 1 ? tr("Dismiss all") : tr("Dismiss"),
-                                "attentionDismissAll", group);
-        all->setAccessibleName(tr("Dismiss failures of %1").arg(entry.title));
-        all->setEnabled(online);
-        connect(all, &QAbstractButton::clicked, this,
-                [this, entry, dismissible] { dismiss(entry, dismissible); });
-        head->addWidget(all, 0, Qt::AlignVCenter);
-    }
-    auto* more = new faifo::IconButton(
-        faifo::Icons::icon(shown ? u"chevron-down" : u"chevron-right"),
-        shown ? tr("Hide jobs of %1").arg(entry.title) : tr("Show jobs of %1").arg(entry.title),
-        group);
+    auto* more =
+        new faifo::IconButton(faifo::Icons::icon(shown ? u"chevron-down" : u"chevron-right"),
+                              shown ? tr("Hide pull requests of %1").arg(entry.title)
+                                    : tr("Show pull requests of %1").arg(entry.title),
+                              group);
     more->setObjectName(QStringLiteral("attentionExpand"));
     more->setControlSize(faifo::ControlSize::Small);
     connect(more, &QAbstractButton::clicked, this, toggle);
@@ -278,19 +234,11 @@ QWidget* Page::reviewGroup(const Members& member, const bool ruled, QWidget* par
         auto* row = new QHBoxLayout(item);
         row->setContentsMargins(px(roomy_ ? 46 : 0), px(4), 0, px(2));
         row->setSpacing(px(10));
-        auto* job =
+        auto* request =
             new FactButton(fact.title, joined({fact.detail, whenText(fact.at)}), fact.id, item);
-        connect(job, &QAbstractButton::clicked, this,
-                [this, entry, fact, job] { open(entry, fact, job); });
-        row->addWidget(job, 1);
-        if (fact.dismissible) {
-            auto* put = quietButton(tr("Dismiss"), "attentionDismiss", item);
-            put->setAccessibleName(tr("Dismiss %1").arg(fact.title));
-            put->setEnabled(online);
-            connect(put, &QAbstractButton::clicked, this,
-                    [this, entry, id = fact.id] { dismiss(entry, {id}); });
-            row->addWidget(put, 0, Qt::AlignVCenter);
-        }
+        connect(request, &QAbstractButton::clicked, this,
+                [this, entry, fact, request] { open(entry, fact, request); });
+        row->addWidget(request, 1);
         column->addWidget(item);
         parted = true;
     }

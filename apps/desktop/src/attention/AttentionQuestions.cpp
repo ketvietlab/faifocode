@@ -3,9 +3,7 @@
 
 #include <QCoreApplication>
 #include <QDateTime>
-#include <QHash>
 #include <QJsonArray>
-#include <QRegularExpression>
 
 namespace faifocode::attention {
 namespace {
@@ -89,48 +87,6 @@ Fact decisionFact(const QString& teamId, const QString& teamName, const QJsonObj
             fact.question.replies.append(reply);
     }
     return fact;
-}
-
-QString reasonSentence(const QString& reason) {
-    static const QHash<QString, const char*> sentences{
-        {QStringLiteral("pr_closed"),
-         QT_TRANSLATE_NOOP("faifocode::attention", "The pull request was closed")},
-        {QStringLiteral("failure"), QT_TRANSLATE_NOOP("faifocode::attention", "The checks failed")},
-        {QStringLiteral("cancelled"),
-         QT_TRANSLATE_NOOP("faifocode::attention", "The run was cancelled")},
-        {QStringLiteral("timed_out"),
-         QT_TRANSLATE_NOOP("faifocode::attention", "It ran past its time limit")},
-        {QStringLiteral("connection_error"),
-         QT_TRANSLATE_NOOP("faifocode::attention", "GitHub could not be reached")},
-        {QStringLiteral("monitor_start_failed"),
-         QT_TRANSLATE_NOOP("faifocode::attention", "The watch could not start")},
-        {QStringLiteral("handshake_failed"),
-         QT_TRANSLATE_NOOP("faifocode::attention", "The job could not start")},
-        {QStringLiteral("spawn_failed"),
-         QT_TRANSLATE_NOOP("faifocode::attention", "The job could not start")},
-        {QStringLiteral("permission_denied"),
-         QT_TRANSLATE_NOOP("faifocode::attention", "Permission was not given")},
-        {QStringLiteral("approval_withdrawn"),
-         QT_TRANSLATE_NOOP("faifocode::attention", "The approval was withdrawn")},
-        {QStringLiteral("worktree_replaced"),
-         QT_TRANSLATE_NOOP("faifocode::attention", "Its worktree was replaced")},
-        {QStringLiteral("executor_lost"),
-         QT_TRANSLATE_NOOP("faifocode::attention", "The process running it was lost")},
-        {QStringLiteral("daemon_restarted"),
-         QT_TRANSLATE_NOOP("faifocode::attention", "FaifoEngine restarted while it ran")},
-        {QStringLiteral("daemon_restart_before_launch"),
-         QT_TRANSLATE_NOOP("faifocode::attention", "FaifoEngine restarted before it started")},
-        {QStringLiteral("lease_expired"),
-         QT_TRANSLATE_NOOP("faifocode::attention", "The process running it stopped answering")},
-        {QStringLiteral("child_failed"),
-         QT_TRANSLATE_NOOP("faifocode::attention", "An agent it started failed")},
-    };
-    static const QRegularExpression code(QStringLiteral("\\A[a-z0-9]+(_[a-z0-9]+)*\\z"));
-    if (const auto found = sentences.constFind(reason); found != sentences.cend())
-        return QCoreApplication::translate("faifocode::attention", found.value());
-    if (!code.match(reason).hasMatch())
-        return reason;
-    return Text::tr("It ended for a reason this version cannot name");
 }
 
 } // namespace faifocode::attention

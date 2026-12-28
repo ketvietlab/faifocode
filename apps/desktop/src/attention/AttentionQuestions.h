@@ -15,7 +15,5 @@ namespace faifocode::attention {
 // An open decision of a team, as its document has it.
 [[nodiscard]] Fact decisionFact(const QString& teamId, const QString& teamName,
                                 const QJsonObject& decision, qint64 at);
-// Why a job failed: a source's code written as a sentence, its own words as they are.
-[[nodiscard]] QString reasonSentence(const QString& reason);
 
 } // namespace faifocode::attention

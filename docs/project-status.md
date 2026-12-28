@@ -554,8 +554,8 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
   conversations that wait for the user, in Needs reply, Needs review and Unread results, from the
   sidebar's Attention bell, a repository's menu or View > Attention. Questions and team decisions
   are cards with their own words; a picked reply is shown and sent by Send reply, or the question
-  is marked as done. Failures and unread results are compact rows per conversation, with Dismiss,
-  Dismiss all, Undo, Mark as read and Mark all as read. It filters by group, repository and
+  is marked as done. Pull requests and unread results are compact rows per conversation, with Mark
+  as read and Mark all as read. Failed jobs and failed turns are not listed. It filters by group, repository and
   machine and keeps the last verified entries of an offline machine. It covers This Mac, machines
   with a window and the machine picked in a sidebar (read only); pull requests and teams are This
   Mac's only. Phones do not show the question yet (`session.open_question/1` is ready for them).

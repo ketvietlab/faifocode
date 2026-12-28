@@ -39,12 +39,6 @@ qint64 timeOf(const QString& iso) {
     return at.isValid() ? at.toMSecsSinceEpoch() : 0;
 }
 
-bool isLost(const QVariantMap& conversation) {
-    return conversation.value(QStringLiteral("status"))
-        .toString()
-        .contains(QStringLiteral("disconnect"), Qt::CaseInsensitive);
-}
-
 // Collects the entries of one machine and finds them again by daemon session.
 class Projection final {
   public:
@@ -123,7 +117,6 @@ class Projection final {
     void addConversationFacts(Entry& entry, QVariantMap conversation) const {
         using Status = faifo::ConversationStatus;
         const qint64 at = conversation.value(QStringLiteral("lastTurnStartedAt")).toLongLong();
-        const bool lost = isLost(conversation);
         // The sidebar marks a team's leader as waiting for the team's decisions, which are
         // facts of their own here.
         if (conversation.value(QStringLiteral("teamDecision")).toBool())
@@ -138,19 +131,6 @@ class Projection final {
         case Status::AwaitingReply:
             entry.facts.append(replyFact(conversation, at));
             break;
-        case Status::Error: {
-            // A connection that dropped is the machine's state, not the conversation's failure.
-            const QString id = QStringLiteral("error@%1").arg(at);
-            if (!lost && !memory_.dismissed(entry.key + u'/' + id))
-                entry.facts.append(
-                    {.kind = Kind::Error,
-                     .id = id,
-                     .title = Text::tr("The last turn failed"),
-                     .detail = conversation.value(QStringLiteral("status")).toString(),
-                     .at = at,
-                     .dismissible = true});
-            break;
-        }
         case Status::Completed:
             // A machine that does not say what was read lists no results rather than all.
             if (conversation.contains(QStringLiteral("seen")) &&
@@ -164,34 +144,6 @@ class Projection final {
         default:
             break;
         }
-        for (const QVariant& value : conversation.value(QStringLiteral("failedJobs")).toList())
-            addJob(entry, value.toMap());
-    }
-
-    void addJob(Entry& entry, const QVariantMap& job) const {
-        const QString task = job.value(QStringLiteral("taskId")).toString();
-        const QString id = QStringLiteral("job/") + task;
-        const qint64 ended = job.value(QStringLiteral("endedAt")).toLongLong();
-        if (task.isEmpty() || ended < memory_.since() || memory_.dismissed(entry.key + u'/' + id))
-            return;
-        const QString state = job.value(QStringLiteral("state")).toString();
-        QStringList detail{state == QStringLiteral("timed_out")     ? Text::tr("Timed out")
-                           : state == QStringLiteral("interrupted") ? Text::tr("Interrupted")
-                           : job.contains(QStringLiteral("exitCode"))
-                               ? Text::tr("Failed with exit code %1")
-                                     .arg(job.value(QStringLiteral("exitCode")).toInt())
-                               : Text::tr("Failed")};
-        if (const QString reason = job.value(QStringLiteral("detail")).toString();
-            !reason.isEmpty() && reason != state)
-            detail.append(reasonSentence(reason));
-        const QString title = job.value(QStringLiteral("title")).toString();
-        entry.facts.append({.kind = Kind::Job,
-                            .id = id,
-                            .reference = task,
-                            .title = title.isEmpty() ? Text::tr("Background job") : title,
-                            .detail = detail.join(QStringLiteral(" · ")),
-                            .at = ended,
-                            .dismissible = true});
     }
 
     [[nodiscard]] QString leaderOf(const QString& teamId) const {
@@ -243,8 +195,6 @@ class Projection final {
             detail.append(label);
             tags.append({label, tone});
         };
-        if (request.ci == WorkspacePullRequest::Ci::Failed)
-            add(Text::tr("CI failed"), Tag::Tone::Danger);
         if (request.conflict.value_or(false))
             add(Text::tr("Conflicts"), Tag::Tone::Warning);
         if (request.changesRequested.value_or(false))
@@ -255,6 +205,11 @@ class Projection final {
                 Tag::Tone::Plain);
         if (detail.isEmpty())
             return std::nullopt;
+        // Failed checks alone are a failure, not something to review.
+        if (request.ci == WorkspacePullRequest::Ci::Failed) {
+            detail.prepend(Text::tr("CI failed"));
+            tags.prepend({Text::tr("CI failed"), Tag::Tone::Danger});
+        }
         return Fact{.kind = Kind::PullRequest,
                     .id = QStringLiteral("pull/") + key,
                     .reference = key,
@@ -436,9 +391,7 @@ Group groupOf(const Kind kind) {
     case Kind::Reply:
     case Kind::Decision:
         return Group::NeedsReply;
-    case Kind::Error:
     case Kind::PullRequest:
-    case Kind::Job:
         return Group::NeedsReview;
     case Kind::Result:
         break;

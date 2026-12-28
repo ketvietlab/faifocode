@@ -82,7 +82,6 @@ class AttentionPageTest final : public QObject {
         directory_ = std::make_unique<QTemporaryDir>();
         QSettings::setDefaultFormat(QSettings::IniFormat);
         QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, directory_->path());
-        QSettings().setValue("attention/since", 500);
         board_ = std::make_unique<Board>();
         window_ = std::make_unique<QObject>();
         linux_ = std::make_unique<QObject>();
@@ -106,7 +105,7 @@ class AttentionPageTest final : public QObject {
             titles.append(title->text());
         QCOMPARE(titles, (QStringList{"Needs reply", "Needs review", "Unread results"}));
         QCOMPARE(words(&page, "attentionSummary"), "2 conversations wait for your reply.");
-        // A conversation keeps its question card and its failures.
+        // A conversation keeps its question card and its pull request.
         QVERIFY(card(page, "local/s1"));
         QVERIFY(row(page, "local/s1"));
         QCOMPARE(board_->total().needsReply, 2);
@@ -154,7 +153,7 @@ class AttentionPageTest final : public QObject {
         QVERIFY(!page.findChild<QWidget*>("attentionMachines"));
     }
 
-    // Offline: the last known entries stay and open, nothing is answered or put away.
+    // Offline: the last known entries stay and open, nothing is answered.
     void anOfflineMachineKeepsItsEntries() {
         publishQuestion();
         board_->publish(linux_.get(), remote(), {});
@@ -310,21 +309,17 @@ class AttentionPageTest final : public QObject {
         QCOMPARE(words(card(page, "local/s1"), "attentionAge"), "Waiting 3 days");
     }
 
-    void failuresFoldDismissAndComeBack() {
-        board_->publish(window_.get(), failing(), {});
+    // A conversation with several pull requests folds them into one row.
+    void pullRequestsFoldAndOpen() {
+        reviews({{"/work/shop", {conflicting(7, "a"), conflicting(8, "b")}}});
+        board_->publish(window_.get(), quiet(), {});
         Page page(*board_);
         show(page);
-        QCOMPARE(rows(page), 1);
-        QVERIFY(!page.findChild<QAbstractButton*>("attentionDismiss"));
-        button(row(page, "local/s9"), "attentionExpand")->click();
-        QTRY_COMPARE(page.findChildren<QAbstractButton*>("attentionDismiss").size(), 2);
-        button(row(page, "local/s9"), "attentionDismissAll")->click();
-        QTRY_COMPARE(rows(page), 0);
-        auto* undo = page.findChild<QAbstractButton*>("attentionUndo");
-        QVERIFY(undo);
-        undo->click();
         QTRY_COMPARE(rows(page), 1);
-        QVERIFY(!page.findChild<QAbstractButton*>("attentionUndo"));
+        QVERIFY(!page.findChild<QAbstractButton*>("attentionDismiss"));
+        QCOMPARE(page.findChildren<QAbstractButton*>("attentionFact").size(), 0);
+        button(row(page, "local/s1"), "attentionExpand")->click();
+        QTRY_COMPARE(page.findChildren<QAbstractButton*>("attentionFact").size(), 2);
     }
 
     void resultsAreMarkedRead() {
@@ -429,6 +424,29 @@ class AttentionPageTest final : public QObject {
     }
 
   private:
+    static QJsonObject conflicting(const int number, const QString& head) {
+        return {{"repository", "Acme/Shop"},
+                {"number", number},
+                {"title", QStringLiteral("Change %1").arg(number)},
+                {"url", QStringLiteral("https://github.com/Acme/Shop/pull/%1").arg(number)},
+                {"state", "open"},
+                {"head_commit", head.repeated(40)},
+                {"ci", "failed"},
+                {"conflict", true}};
+    }
+    // What the daemon answers for each checkout, from the next publish of This Mac on.
+    void reviews(const QHash<QString, QList<QJsonObject>>& byCheckout) {
+        QHash<QString, QString> checkoutOf{{"s1", "/work/shop"}, {"s4", "/work/api"}};
+        auto* tracker = board_->pullRequests();
+        tracker->setCall([byCheckout, checkoutOf](const QString&, const QString& id,
+                                                  PullRequestTracker::Reply reply) {
+            QJsonArray rows;
+            for (const QJsonObject& request : byCheckout.value(checkoutOf.value(id)))
+                rows.append(request);
+            reply({{"ok", true}, {"freshness", "current"}, {"rows", rows}}, {});
+        });
+        tracker->setReady(true);
+    }
     static Source local() {
         return {
             .machineId = "local",
@@ -438,13 +456,15 @@ class AttentionPageTest final : public QObject {
                     "/work/shop",
                     {conversation("s1", "Add a checkout step for gift cards and store credit",
                                   {{"needsInput", true},
+                                   {"ownsWorktree", true},
                                    {"failedJobs", QVariantList{failedJob(
                                                       "job-1", "Run the full test suite", 9000)}}}),
                      conversation("s2", "Upgrade the payment library",
                                   {{"status", "Error: The model is not available"}})}),
                 repository("/work/api",
                            {conversation("s3", "Document the refund endpoint", {{"seen", false}}),
-                            conversation("s4", "Fix a flaky test", {{"seen", false}})})}};
+                            conversation("s4", "Fix a flaky test",
+                                         {{"seen", false}, {"executionPath", "/work/api"}})})}};
     }
     static Source remote() {
         return {.machineId = "kv",
@@ -456,16 +476,6 @@ class AttentionPageTest final : public QObject {
         return {.machineId = "local",
                 .machineName = "This Mac",
                 .repositories = {repository("/work/shop", {conversation("s1", "Ship it")})}};
-    }
-    static Source failing() {
-        return {.machineId = "local",
-                .machineName = "This Mac",
-                .repositories = {repository(
-                    "/work/shop",
-                    {conversation(
-                        "s9", "Nightly checks",
-                        {{"failedJobs", QVariantList{failedJob("job-1", "Run the tests", 9000),
-                                                     failedJob("job-2", "Build it", 8000)}}})})}};
     }
     Board::Actions actions() {
         Board::Actions made;
@@ -496,6 +506,7 @@ class AttentionPageTest final : public QObject {
         button(card(page, "local/s1"), "attentionSend")->click();
     }
     void fill() {
+        reviews({{"/work/shop", {conflicting(7, "a")}}, {"/work/api", {conflicting(8, "b")}}});
         board_->publish(window_.get(), local(), {});
         board_->publish(linux_.get(), remote(), {});
     }
