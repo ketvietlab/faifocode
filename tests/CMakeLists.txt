@@ -378,6 +378,11 @@ target_compile_definitions(faifocode_team_context_settings_tests PRIVATE
 faifocode_add_gui_test(faifocode_team_form_fields_tests TeamFormFieldsTest.cpp)
 target_link_libraries(faifocode_team_form_fields_tests PRIVATE Qt6::Test faifocode_desktop_shell)
 # New team's whole form: its columns, keyboard order and the context limits it sends.
+# T-67: the agent each role starts on, from the fixture the phone apps share.
+faifocode_add_gui_test(faifocode_team_agent_rules_tests TeamAgentRulesTest.cpp)
+target_link_libraries(faifocode_team_agent_rules_tests PRIVATE Qt6::Test faifocode_desktop_shell)
+target_compile_definitions(faifocode_team_agent_rules_tests
+    PRIVATE FAIFOCODE_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 faifocode_add_gui_test(faifocode_new_team_form_tests NewTeamFormTest.cpp)
 target_link_libraries(faifocode_new_team_form_tests PRIVATE Qt6::Test faifocode_desktop_shell)
 # Both dialogs against a real faifoengine process with fake providers.

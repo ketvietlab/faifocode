@@ -191,6 +191,31 @@ class NewTeamFormTest final : public QObject {
         QVERIFY(form.hint() != advice);
     }
 
+    // T-67: Full access decides who reviews without Claude; a chosen agent stays through it.
+    void permissionsMoveOnlyUntouchedRoles() {
+        const QVariantList codexOnly{models.at(1)};
+        NewTeamForm form(teams_.get(), "/repo", codexOnly);
+        auto* permissions = form.findChild<faifo::Select*>("teamPermissions");
+        QVERIFY(permissions);
+        QVERIFY(form.agent("reviewer").isEmpty());
+        TeamAgent chosen = form.agent("developer");
+        chosen.effort = QStringLiteral("low");
+        form.setAgent("developer", chosen);
+        permissions->setCurrentIndex(permissions->findData("full"));
+        QCOMPARE(form.agent("reviewer").provider, QStringLiteral("codex"));
+        QVERIFY(form.agentButton("reviewer")->text().contains("GPT-5"));
+        QCOMPARE(form.agent("developer"), chosen);
+        permissions->setCurrentIndex(permissions->findData("ask"));
+        QVERIFY(form.agent("reviewer").isEmpty());
+        QCOMPARE(form.agent("developer"), chosen);
+        // A reviewer the user chose stays too, and Create says why it cannot review.
+        permissions->setCurrentIndex(permissions->findData("full"));
+        const TeamAgent reviewing = form.agent("reviewer");
+        form.setAgent("reviewer", reviewing);
+        permissions->setCurrentIndex(permissions->findData("ask"));
+        QCOMPARE(form.agent("reviewer"), reviewing);
+    }
+
     void planningWorkflowRequiresBothCapabilitiesAndPlanning() {
         NewTeamForm form(teams_.get(), "/repo", models);
         form.nameField()->setText("Shop");

@@ -1,0 +1,386 @@
+{
+  "version": 1,
+  "cases": [
+    {
+      "name": "claude alone",
+      "fullAccess": false,
+      "models": [
+        {"provider": "claude", "model": "default", "supportedReasoningEfforts": [{"reasoningEffort": "low"}, {"reasoningEffort": "medium"}, {"reasoningEffort": "high"}], "isDefault": true, "defaultReasoningEffort": "medium"},
+        {"provider": "claude", "model": "opus", "supportedReasoningEfforts": [{"reasoningEffort": "low"}, {"reasoningEffort": "medium"}, {"reasoningEffort": "high"}], "defaultReasoningEffort": "medium"},
+        {"provider": "claude", "model": "sonnet", "supportedReasoningEfforts": [{"reasoningEffort": "low"}, {"reasoningEffort": "medium"}, {"reasoningEffort": "high"}], "defaultReasoningEffort": "medium"},
+        {"provider": "claude", "model": "haiku", "supportedReasoningEfforts": [{"reasoningEffort": "low"}, {"reasoningEffort": "medium"}, {"reasoningEffort": "high"}], "defaultReasoningEffort": "medium"},
+        {"provider": "claude", "model": "fable", "supportedReasoningEfforts": [{"reasoningEffort": "low"}, {"reasoningEffort": "medium"}, {"reasoningEffort": "high"}], "defaultReasoningEffort": "medium"}
+      ],
+      "expected": {
+        "leader": {"provider": "claude", "model": "opus", "effort": "high"},
+        "developer": {"provider": "claude", "model": "sonnet", "effort": "medium"},
+        "reviewer": {"provider": "claude", "model": "opus", "effort": "high"}
+      }
+    },
+    {
+      "name": "claude with xhigh effort",
+      "fullAccess": false,
+      "models": [
+        {"provider": "claude", "model": "opus", "supportedReasoningEfforts": [{"reasoningEffort": "low"}, {"reasoningEffort": "medium"}, {"reasoningEffort": "high"}, {"reasoningEffort": "xhigh"}, {"reasoningEffort": "max"}]},
+        {"provider": "claude", "model": "sonnet", "supportedReasoningEfforts": [{"reasoningEffort": "low"}, {"reasoningEffort": "medium"}, {"reasoningEffort": "high"}, {"reasoningEffort": "xhigh"}, {"reasoningEffort": "max"}]}
+      ],
+      "expected": {
+        "leader": {"provider": "claude", "model": "opus", "effort": "xhigh"},
+        "developer": {"provider": "claude", "model": "sonnet", "effort": "medium"},
+        "reviewer": {"provider": "claude", "model": "opus", "effort": "high"}
+      }
+    },
+    {
+      "name": "codex alone",
+      "fullAccess": false,
+      "models": [
+        {"provider": "codex", "model": "gpt-6.3-astra", "supportedReasoningEfforts": [{"reasoningEffort": "low"}, {"reasoningEffort": "medium"}, {"reasoningEffort": "high"}, {"reasoningEffort": "xhigh"}, {"reasoningEffort": "max"}, {"reasoningEffort": "ultra"}], "isDefault": true, "defaultReasoningEffort": "medium"},
+        {"provider": "codex", "model": "gpt-6.2-astra", "supportedReasoningEfforts": [{"reasoningEffort": "low"}, {"reasoningEffort": "medium"}, {"reasoningEffort": "high"}, {"reasoningEffort": "xhigh"}, {"reasoningEffort": "max"}, {"reasoningEffort": "ultra"}]},
+        {"provider": "codex", "model": "gpt-6.2-sol", "supportedReasoningEfforts": [{"reasoningEffort": "low"}, {"reasoningEffort": "medium"}, {"reasoningEffort": "high"}, {"reasoningEffort": "xhigh"}, {"reasoningEffort": "max"}, {"reasoningEffort": "ultra"}]},
+        {"provider": "codex", "model": "gpt-6.1-terra", "supportedReasoningEfforts": [{"reasoningEffort": "low"}, {"reasoningEffort": "medium"}, {"reasoningEffort": "high"}, {"reasoningEffort": "xhigh"}, {"reasoningEffort": "max"}, {"reasoningEffort": "ultra"}]},
+        {"provider": "codex", "model": "gpt-6.1-sol", "supportedReasoningEfforts": [{"reasoningEffort": "low"}, {"reasoningEffort": "medium"}, {"reasoningEffort": "high"}, {"reasoningEffort": "xhigh"}, {"reasoningEffort": "max"}, {"reasoningEffort": "ultra"}]},
+        {"provider": "codex", "model": "gpt-6-astra", "supportedReasoningEfforts": [{"reasoningEffort": "low"}, {"reasoningEffort": "medium"}, {"reasoningEffort": "high"}, {"reasoningEffort": "xhigh"}, {"reasoningEffort": "max"}, {"reasoningEffort": "ultra"}]},
+        {"provider": "codex", "model": "gpt-6-sol", "supportedReasoningEfforts": [{"reasoningEffort": "low"}, {"reasoningEffort": "medium"}, {"reasoningEffort": "high"}, {"reasoningEffort": "xhigh"}, {"reasoningEffort": "max"}, {"reasoningEffort": "ultra"}]},
+        {"provider": "codex", "model": "gpt-6-luna", "supportedReasoningEfforts": [{"reasoningEffort": "low"}, {"reasoningEffort": "medium"}, {"reasoningEffort": "high"}, {"reasoningEffort": "xhigh"}, {"reasoningEffort": "max"}, {"reasoningEffort": "ultra"}]},
+        {"provider": "codex", "model": "gpt-5.6-sol", "supportedReasoningEfforts": [{"reasoningEffort": "low"}, {"reasoningEffort": "medium"}, {"reasoningEffort": "high"}, {"reasoningEffort": "xhigh"}, {"reasoningEffort": "max"}, {"reasoningEffort": "ultra"}], "hidden": true},
+        {"provider": "codex", "model": "gpt-5.6-terra", "supportedReasoningEfforts": [{"reasoningEffort": "low"}, {"reasoningEffort": "medium"}, {"reasoningEffort": "high"}, {"reasoningEffort": "xhigh"}, {"reasoningEffort": "max"}, {"reasoningEffort": "ultra"}], "hidden": true},
+        {"provider": "codex", "model": "gpt-5.6-luna", "supportedReasoningEfforts": [{"reasoningEffort": "low"}, {"reasoningEffort": "medium"}, {"reasoningEffort": "high"}, {"reasoningEffort": "xhigh"}, {"reasoningEffort": "max"}, {"reasoningEffort": "ultra"}]}
+      ],
+      "expected": {
+        "leader": {"provider": "codex", "model": "gpt-6.2-sol", "effort": "xhigh"},
+        "developer": {"provider": "codex", "model": "gpt-6.1-terra", "effort": "medium"},
+        "reviewer": null
+      }
+    },
+    {
+      "name": "codex alone with full access",
+      "fullAccess": true,
+      "models": [
+        {"provider": "codex", "model": "gpt-6.3-astra", "supportedReasoningEfforts": [{"reasoningEffort": "low"}, {"reasoningEffort": "medium"}, {"reasoningEffort": "high"}, {"reasoningEffort": "xhigh"}, {"reasoningEffort": "max"}, {"reasoningEffort": "ultra"}], "isDefault": true, "defaultReasoningEffort": "medium"},
+        {"provider": "codex", "model": "gpt-6.2-astra", "supportedReasoningEfforts": [{"reasoningEffort": "low"}, {"reasoningEffort": "medium"}, {"reasoningEffort": "high"}, {"reasoningEffort": "xhigh"}, {"reasoningEffort": "max"}, {"reasoningEffort": "ultra"}]},
+        {"provider": "codex", "model": "gpt-6.2-sol", "supportedReasoningEfforts": [{"reasoningEffort": "low"}, {"reasoningEffort": "medium"}, {"reasoningEffort": "high"}, {"reasoningEffort": "xhigh"}, {"reasoningEffort": "max"}, {"reasoningEffort": "ultra"}]},
+        {"provider": "codex", "model": "gpt-6.1-terra", "supportedReasoningEfforts": [{"reasoningEffort": "low"}, {"reasoningEffort": "medium"}, {"reasoningEffort": "high"}, {"reasoningEffort": "xhigh"}, {"reasoningEffort": "max"}, {"reasoningEffort": "ultra"}]},
+        {"provider": "codex", "model": "gpt-6.1-sol", "supportedReasoningEfforts": [{"reasoningEffort": "low"}, {"reasoningEffort": "medium"}, {"reasoningEffort": "high"}, {"reasoningEffort": "xhigh"}, {"reasoningEffort": "max"}, {"reasoningEffort": "ultra"}]},
+        {"provider": "codex", "model": "gpt-6-astra", "supportedReasoningEfforts": [{"reasoningEffort": "low"}, {"reasoningEffort": "medium"}, {"reasoningEffort": "high"}, {"reasoningEffort": "xhigh"}, {"reasoningEffort": "max"}, {"reasoningEffort": "ultra"}]},
+        {"provider": "codex", "model": "gpt-6-sol", "supportedReasoningEfforts": [{"reasoningEffort": "low"}, {"reasoningEffort": "medium"}, {"reasoningEffort": "high"}, {"reasoningEffort": "xhigh"}, {"reasoningEffort": "max"}, {"reasoningEffort": "ultra"}]},
+        {"provider": "codex", "model": "gpt-6-luna", "supportedReasoningEfforts": [{"reasoningEffort": "low"}, {"reasoningEffort": "medium"}, {"reasoningEffort": "high"}, {"reasoningEffort": "xhigh"}, {"reasoningEffort": "max"}, {"reasoningEffort": "ultra"}]},
+        {"provider": "codex", "model": "gpt-5.6-sol", "supportedReasoningEfforts": [{"reasoningEffort": "low"}, {"reasoningEffort": "medium"}, {"reasoningEffort": "high"}, {"reasoningEffort": "xhigh"}, {"reasoningEffort": "max"}, {"reasoningEffort": "ultra"}], "hidden": true},
+        {"provider": "codex", "model": "gpt-5.6-terra", "supportedReasoningEfforts": [{"reasoningEffort": "low"}, {"reasoningEffort": "medium"}, {"reasoningEffort": "high"}, {"reasoningEffort": "xhigh"}, {"reasoningEffort": "max"}, {"reasoningEffort": "ultra"}], "hidden": true},
+        {"provider": "codex", "model": "gpt-5.6-luna", "supportedReasoningEfforts": [{"reasoningEffort": "low"}, {"reasoningEffort": "medium"}, {"reasoningEffort": "high"}, {"reasoningEffort": "xhigh"}, {"reasoningEffort": "max"}, {"reasoningEffort": "ultra"}]}
+      ],
+      "expected": {
+        "leader": {"provider": "codex", "model": "gpt-6.2-sol", "effort": "xhigh"},
+        "developer": {"provider": "codex", "model": "gpt-6.1-terra", "effort": "medium"},
+        "reviewer": {"provider": "codex", "model": "gpt-6.2-sol", "effort": "high"}
+      }
+    },
+    {
+      "name": "antigravity alone with full access",
+      "fullAccess": true,
+      "models": [
+        {"provider": "antigravity", "model": "gemini-4-neon", "supportedReasoningEfforts": [{"reasoningEffort": "low"}, {"reasoningEffort": "medium"}, {"reasoningEffort": "high"}, {"reasoningEffort": "xhigh"}], "permissions": [{"id": "workspace-write"}], "isDefault": true},
+        {"provider": "antigravity", "model": "gemini-4-carbon", "supportedReasoningEfforts": [{"reasoningEffort": "low"}, {"reasoningEffort": "medium"}, {"reasoningEffort": "high"}, {"reasoningEffort": "xhigh"}], "permissions": [{"id": "workspace-write"}]},
+        {"provider": "antigravity", "model": "gemini-helium", "supportedReasoningEfforts": [{"reasoningEffort": "low"}, {"reasoningEffort": "medium"}, {"reasoningEffort": "high"}, {"reasoningEffort": "xhigh"}], "permissions": [{"id": "workspace-write"}]},
+        {"provider": "antigravity", "model": "gemini-4-hydrogen", "supportedReasoningEfforts": [{"reasoningEffort": "low"}, {"reasoningEffort": "medium"}, {"reasoningEffort": "high"}, {"reasoningEffort": "xhigh"}], "permissions": [{"id": "workspace-write"}]},
+        {"provider": "antigravity", "model": "claude-opus-5-5", "supportedReasoningEfforts": [{"reasoningEffort": "low"}, {"reasoningEffort": "medium"}, {"reasoningEffort": "high"}], "permissions": [{"id": "workspace-write"}]},
+        {"provider": "antigravity", "model": "claude-sonnet-5-5", "supportedReasoningEfforts": [{"reasoningEffort": "low"}, {"reasoningEffort": "medium"}, {"reasoningEffort": "high"}], "permissions": [{"id": "workspace-write"}]}
+      ],
+      "expected": {
+        "leader": {"provider": "antigravity", "model": "gemini-4-hydrogen", "effort": "xhigh"},
+        "developer": {"provider": "antigravity", "model": "gemini-helium", "effort": "medium"},
+        "reviewer": {"provider": "antigravity", "model": "gemini-4-hydrogen", "effort": "high"}
+      }
+    },
+    {
+      "name": "cursor alone with full access",
+      "fullAccess": true,
+      "models": [
+        {"provider": "cursor", "model": "auto", "supportedReasoningEfforts": [], "isDefault": true},
+        {"provider": "cursor", "model": "claude-opus-5-6", "supportedReasoningEfforts": [{"reasoningEffort": "low"}, {"reasoningEffort": "medium"}, {"reasoningEffort": "high"}, {"reasoningEffort": "xhigh"}, {"reasoningEffort": "max"}]},
+        {"provider": "cursor", "model": "claude-opus-5-5", "supportedReasoningEfforts": [{"reasoningEffort": "low"}, {"reasoningEffort": "medium"}, {"reasoningEffort": "high"}, {"reasoningEffort": "xhigh"}, {"reasoningEffort": "max"}]},
+        {"provider": "cursor", "model": "claude-opus-5-thinking", "supportedReasoningEfforts": [{"reasoningEffort": "low"}, {"reasoningEffort": "medium"}, {"reasoningEffort": "high"}, {"reasoningEffort": "xhigh"}, {"reasoningEffort": "max"}]},
+        {"provider": "cursor", "model": "claude-sonnet-5-thinking", "supportedReasoningEfforts": [{"reasoningEffort": "high"}, {"reasoningEffort": "xhigh"}]},
+        {"provider": "cursor", "model": "gpt-6.2-sol", "supportedReasoningEfforts": [{"reasoningEffort": "low"}, {"reasoningEffort": "medium"}, {"reasoningEffort": "high"}, {"reasoningEffort": "xhigh"}]},
+        {"provider": "cursor", "model": "gemini-4-hydrogen", "supportedReasoningEfforts": [{"reasoningEffort": "low"}, {"reasoningEffort": "medium"}, {"reasoningEffort": "high"}, {"reasoningEffort": "xhigh"}]},
+        {"provider": "cursor", "model": "gemini-helium", "supportedReasoningEfforts": [{"reasoningEffort": "low"}, {"reasoningEffort": "medium"}, {"reasoningEffort": "high"}, {"reasoningEffort": "xhigh"}]},
+        {"provider": "cursor", "model": "composer-2.5", "supportedReasoningEfforts": []}
+      ],
+      "expected": {
+        "leader": {"provider": "cursor", "model": "claude-opus-5-6", "effort": "xhigh"},
+        "developer": {"provider": "cursor", "model": "claude-sonnet-5-thinking", "effort": "high"},
+        "reviewer": {"provider": "cursor", "model": "claude-opus-5-6", "effort": "high"}
+      }
+    },
+    {
+      "name": "copilot alone",
+      "fullAccess": true,
+      "models": [
+        {"provider": "copilot", "model": "auto", "supportedReasoningEfforts": [], "permissions": [{"id": "workspace-write"}], "isDefault": true},
+        {"provider": "copilot", "model": "claude-sonnet-4.6", "supportedReasoningEfforts": [], "permissions": [{"id": "workspace-write"}]},
+        {"provider": "copilot", "model": "claude-opus-4.6", "supportedReasoningEfforts": [], "permissions": [{"id": "workspace-write"}]},
+        {"provider": "copilot", "model": "gpt-5.2", "supportedReasoningEfforts": [], "permissions": [{"id": "workspace-write"}]}
+      ],
+      "expected": {
+        "leader": {"provider": "copilot", "model": "claude-opus-4.6", "effort": ""},
+        "developer": {"provider": "copilot", "model": "claude-sonnet-4.6", "effort": ""},
+        "reviewer": null
+      }
+    },
+    {
+      "name": "grok alone with full access",
+      "fullAccess": true,
+      "models": [
+        {"provider": "grok", "model": "grok-4", "supportedReasoningEfforts": [{"reasoningEffort": "low"}, {"reasoningEffort": "high"}], "permissions": [{"id": "workspace-write"}]},
+        {"provider": "grok", "model": "grok-4.7", "supportedReasoningEfforts": [{"reasoningEffort": "low"}, {"reasoningEffort": "high"}], "permissions": [{"id": "workspace-write"}], "isDefault": true}
+      ],
+      "expected": {
+        "leader": {"provider": "grok", "model": "grok-4.7", "effort": "high"},
+        "developer": {"provider": "grok", "model": "grok-4.7", "effort": "low"},
+        "reviewer": {"provider": "grok", "model": "grok-4.7", "effort": "high"}
+      }
+    },
+    {
+      "name": "claude and codex",
+      "fullAccess": false,
+      "models": [
+        {"provider": "claude", "model": "default", "supportedReasoningEfforts": [{"reasoningEffort": "low"}, {"reasoningEffort": "medium"}, {"reasoningEffort": "high"}], "isDefault": true, "defaultReasoningEffort": "medium"},
+        {"provider": "claude", "model": "opus", "supportedReasoningEfforts": [{"reasoningEffort": "low"}, {"reasoningEffort": "medium"}, {"reasoningEffort": "high"}], "defaultReasoningEffort": "medium"},
+        {"provider": "claude", "model": "sonnet", "supportedReasoningEfforts": [{"reasoningEffort": "low"}, {"reasoningEffort": "medium"}, {"reasoningEffort": "high"}], "defaultReasoningEffort": "medium"},
+        {"provider": "claude", "model": "haiku", "supportedReasoningEfforts": [{"reasoningEffort": "low"}, {"reasoningEffort": "medium"}, {"reasoningEffort": "high"}], "defaultReasoningEffort": "medium"},
+        {"provider": "claude", "model": "fable", "supportedReasoningEfforts": [{"reasoningEffort": "low"}, {"reasoningEffort": "medium"}, {"reasoningEffort": "high"}], "defaultReasoningEffort": "medium"},
+        {"provider": "codex", "model": "gpt-6.3-astra", "supportedReasoningEfforts": [{"reasoningEffort": "low"}, {"reasoningEffort": "medium"}, {"reasoningEffort": "high"}, {"reasoningEffort": "xhigh"}, {"reasoningEffort": "max"}, {"reasoningEffort": "ultra"}], "isDefault": true, "defaultReasoningEffort": "medium"},
+        {"provider": "codex", "model": "gpt-6.2-astra", "supportedReasoningEfforts": [{"reasoningEffort": "low"}, {"reasoningEffort": "medium"}, {"reasoningEffort": "high"}, {"reasoningEffort": "xhigh"}, {"reasoningEffort": "max"}, {"reasoningEffort": "ultra"}]},
+        {"provider": "codex", "model": "gpt-6.2-sol", "supportedReasoningEfforts": [{"reasoningEffort": "low"}, {"reasoningEffort": "medium"}, {"reasoningEffort": "high"}, {"reasoningEffort": "xhigh"}, {"reasoningEffort": "max"}, {"reasoningEffort": "ultra"}]},
+        {"provider": "codex", "model": "gpt-6.1-terra", "supportedReasoningEfforts": [{"reasoningEffort": "low"}, {"reasoningEffort": "medium"}, {"reasoningEffort": "high"}, {"reasoningEffort": "xhigh"}, {"reasoningEffort": "max"}, {"reasoningEffort": "ultra"}]},
+        {"provider": "codex", "model": "gpt-6.1-sol", "supportedReasoningEfforts": [{"reasoningEffort": "low"}, {"reasoningEffort": "medium"}, {"reasoningEffort": "high"}, {"reasoningEffort": "xhigh"}, {"reasoningEffort": "max"}, {"reasoningEffort": "ultra"}]},
+        {"provider": "codex", "model": "gpt-6-astra", "supportedReasoningEfforts": [{"reasoningEffort": "low"}, {"reasoningEffort": "medium"}, {"reasoningEffort": "high"}, {"reasoningEffort": "xhigh"}, {"reasoningEffort": "max"}, {"reasoningEffort": "ultra"}]},
+        {"provider": "codex", "model": "gpt-6-sol", "supportedReasoningEfforts": [{"reasoningEffort": "low"}, {"reasoningEffort": "medium"}, {"reasoningEffort": "high"}, {"reasoningEffort": "xhigh"}, {"reasoningEffort": "max"}, {"reasoningEffort": "ultra"}]},
+        {"provider": "codex", "model": "gpt-6-luna", "supportedReasoningEfforts": [{"reasoningEffort": "low"}, {"reasoningEffort": "medium"}, {"reasoningEffort": "high"}, {"reasoningEffort": "xhigh"}, {"reasoningEffort": "max"}, {"reasoningEffort": "ultra"}]},
+        {"provider": "codex", "model": "gpt-5.6-sol", "supportedReasoningEfforts": [{"reasoningEffort": "low"}, {"reasoningEffort": "medium"}, {"reasoningEffort": "high"}, {"reasoningEffort": "xhigh"}, {"reasoningEffort": "max"}, {"reasoningEffort": "ultra"}], "hidden": true},
+        {"provider": "codex", "model": "gpt-5.6-terra", "supportedReasoningEfforts": [{"reasoningEffort": "low"}, {"reasoningEffort": "medium"}, {"reasoningEffort": "high"}, {"reasoningEffort": "xhigh"}, {"reasoningEffort": "max"}, {"reasoningEffort": "ultra"}], "hidden": true},
+        {"provider": "codex", "model": "gpt-5.6-luna", "supportedReasoningEfforts": [{"reasoningEffort": "low"}, {"reasoningEffort": "medium"}, {"reasoningEffort": "high"}, {"reasoningEffort": "xhigh"}, {"reasoningEffort": "max"}, {"reasoningEffort": "ultra"}]}
+      ],
+      "expected": {
+        "leader": {"provider": "claude", "model": "opus", "effort": "high"},
+        "developer": {"provider": "codex", "model": "gpt-6.1-terra", "effort": "medium"},
+        "reviewer": {"provider": "claude", "model": "opus", "effort": "high"}
+      }
+    },
+    {
+      "name": "claude, copilot and antigravity",
+      "fullAccess": true,
+      "models": [
+        {"provider": "claude", "model": "default", "supportedReasoningEfforts": [{"reasoningEffort": "low"}, {"reasoningEffort": "medium"}, {"reasoningEffort": "high"}], "isDefault": true, "defaultReasoningEffort": "medium"},
+        {"provider": "claude", "model": "opus", "supportedReasoningEfforts": [{"reasoningEffort": "low"}, {"reasoningEffort": "medium"}, {"reasoningEffort": "high"}], "defaultReasoningEffort": "medium"},
+        {"provider": "claude", "model": "sonnet", "supportedReasoningEfforts": [{"reasoningEffort": "low"}, {"reasoningEffort": "medium"}, {"reasoningEffort": "high"}], "defaultReasoningEffort": "medium"},
+        {"provider": "claude", "model": "haiku", "supportedReasoningEfforts": [{"reasoningEffort": "low"}, {"reasoningEffort": "medium"}, {"reasoningEffort": "high"}], "defaultReasoningEffort": "medium"},
+        {"provider": "claude", "model": "fable", "supportedReasoningEfforts": [{"reasoningEffort": "low"}, {"reasoningEffort": "medium"}, {"reasoningEffort": "high"}], "defaultReasoningEffort": "medium"},
+        {"provider": "antigravity", "model": "gemini-4-neon", "supportedReasoningEfforts": [{"reasoningEffort": "low"}, {"reasoningEffort": "medium"}, {"reasoningEffort": "high"}, {"reasoningEffort": "xhigh"}], "permissions": [{"id": "workspace-write"}], "isDefault": true},
+        {"provider": "antigravity", "model": "gemini-4-carbon", "supportedReasoningEfforts": [{"reasoningEffort": "low"}, {"reasoningEffort": "medium"}, {"reasoningEffort": "high"}, {"reasoningEffort": "xhigh"}], "permissions": [{"id": "workspace-write"}]},
+        {"provider": "antigravity", "model": "gemini-helium", "supportedReasoningEfforts": [{"reasoningEffort": "low"}, {"reasoningEffort": "medium"}, {"reasoningEffort": "high"}, {"reasoningEffort": "xhigh"}], "permissions": [{"id": "workspace-write"}]},
+        {"provider": "antigravity", "model": "gemini-4-hydrogen", "supportedReasoningEfforts": [{"reasoningEffort": "low"}, {"reasoningEffort": "medium"}, {"reasoningEffort": "high"}, {"reasoningEffort": "xhigh"}], "permissions": [{"id": "workspace-write"}]},
+        {"provider": "antigravity", "model": "claude-opus-5-5", "supportedReasoningEfforts": [{"reasoningEffort": "low"}, {"reasoningEffort": "medium"}, {"reasoningEffort": "high"}], "permissions": [{"id": "workspace-write"}]},
+        {"provider": "antigravity", "model": "claude-sonnet-5-5", "supportedReasoningEfforts": [{"reasoningEffort": "low"}, {"reasoningEffort": "medium"}, {"reasoningEffort": "high"}], "permissions": [{"id": "workspace-write"}]},
+        {"provider": "copilot", "model": "auto", "supportedReasoningEfforts": [], "permissions": [{"id": "workspace-write"}], "isDefault": true},
+        {"provider": "copilot", "model": "claude-sonnet-4.6", "supportedReasoningEfforts": [], "permissions": [{"id": "workspace-write"}]},
+        {"provider": "copilot", "model": "claude-opus-4.6", "supportedReasoningEfforts": [], "permissions": [{"id": "workspace-write"}]},
+        {"provider": "copilot", "model": "gpt-5.2", "supportedReasoningEfforts": [], "permissions": [{"id": "workspace-write"}]}
+      ],
+      "expected": {
+        "leader": {"provider": "claude", "model": "opus", "effort": "high"},
+        "developer": {"provider": "copilot", "model": "claude-sonnet-4.6", "effort": ""},
+        "reviewer": {"provider": "claude", "model": "opus", "effort": "high"}
+      }
+    },
+    {
+      "name": "no claude, workspace access",
+      "fullAccess": false,
+      "models": [
+        {"provider": "codex", "model": "gpt-6.3-astra", "supportedReasoningEfforts": [{"reasoningEffort": "low"}, {"reasoningEffort": "medium"}, {"reasoningEffort": "high"}, {"reasoningEffort": "xhigh"}, {"reasoningEffort": "max"}, {"reasoningEffort": "ultra"}], "isDefault": true, "defaultReasoningEffort": "medium"},
+        {"provider": "codex", "model": "gpt-6.2-astra", "supportedReasoningEfforts": [{"reasoningEffort": "low"}, {"reasoningEffort": "medium"}, {"reasoningEffort": "high"}, {"reasoningEffort": "xhigh"}, {"reasoningEffort": "max"}, {"reasoningEffort": "ultra"}]},
+        {"provider": "codex", "model": "gpt-6.2-sol", "supportedReasoningEfforts": [{"reasoningEffort": "low"}, {"reasoningEffort": "medium"}, {"reasoningEffort": "high"}, {"reasoningEffort": "xhigh"}, {"reasoningEffort": "max"}, {"reasoningEffort": "ultra"}]},
+        {"provider": "codex", "model": "gpt-6.1-terra", "supportedReasoningEfforts": [{"reasoningEffort": "low"}, {"reasoningEffort": "medium"}, {"reasoningEffort": "high"}, {"reasoningEffort": "xhigh"}, {"reasoningEffort": "max"}, {"reasoningEffort": "ultra"}]},
+        {"provider": "codex", "model": "gpt-6.1-sol", "supportedReasoningEfforts": [{"reasoningEffort": "low"}, {"reasoningEffort": "medium"}, {"reasoningEffort": "high"}, {"reasoningEffort": "xhigh"}, {"reasoningEffort": "max"}, {"reasoningEffort": "ultra"}]},
+        {"provider": "codex", "model": "gpt-6-astra", "supportedReasoningEfforts": [{"reasoningEffort": "low"}, {"reasoningEffort": "medium"}, {"reasoningEffort": "high"}, {"reasoningEffort": "xhigh"}, {"reasoningEffort": "max"}, {"reasoningEffort": "ultra"}]},
+        {"provider": "codex", "model": "gpt-6-sol", "supportedReasoningEfforts": [{"reasoningEffort": "low"}, {"reasoningEffort": "medium"}, {"reasoningEffort": "high"}, {"reasoningEffort": "xhigh"}, {"reasoningEffort": "max"}, {"reasoningEffort": "ultra"}]},
+        {"provider": "codex", "model": "gpt-6-luna", "supportedReasoningEfforts": [{"reasoningEffort": "low"}, {"reasoningEffort": "medium"}, {"reasoningEffort": "high"}, {"reasoningEffort": "xhigh"}, {"reasoningEffort": "max"}, {"reasoningEffort": "ultra"}]},
+        {"provider": "codex", "model": "gpt-5.6-sol", "supportedReasoningEfforts": [{"reasoningEffort": "low"}, {"reasoningEffort": "medium"}, {"reasoningEffort": "high"}, {"reasoningEffort": "xhigh"}, {"reasoningEffort": "max"}, {"reasoningEffort": "ultra"}], "hidden": true},
+        {"provider": "codex", "model": "gpt-5.6-terra", "supportedReasoningEfforts": [{"reasoningEffort": "low"}, {"reasoningEffort": "medium"}, {"reasoningEffort": "high"}, {"reasoningEffort": "xhigh"}, {"reasoningEffort": "max"}, {"reasoningEffort": "ultra"}], "hidden": true},
+        {"provider": "codex", "model": "gpt-5.6-luna", "supportedReasoningEfforts": [{"reasoningEffort": "low"}, {"reasoningEffort": "medium"}, {"reasoningEffort": "high"}, {"reasoningEffort": "xhigh"}, {"reasoningEffort": "max"}, {"reasoningEffort": "ultra"}]},
+        {"provider": "antigravity", "model": "gemini-4-neon", "supportedReasoningEfforts": [{"reasoningEffort": "low"}, {"reasoningEffort": "medium"}, {"reasoningEffort": "high"}, {"reasoningEffort": "xhigh"}], "permissions": [{"id": "workspace-write"}], "isDefault": true},
+        {"provider": "antigravity", "model": "gemini-4-carbon", "supportedReasoningEfforts": [{"reasoningEffort": "low"}, {"reasoningEffort": "medium"}, {"reasoningEffort": "high"}, {"reasoningEffort": "xhigh"}], "permissions": [{"id": "workspace-write"}]},
+        {"provider": "antigravity", "model": "gemini-helium", "supportedReasoningEfforts": [{"reasoningEffort": "low"}, {"reasoningEffort": "medium"}, {"reasoningEffort": "high"}, {"reasoningEffort": "xhigh"}], "permissions": [{"id": "workspace-write"}]},
+        {"provider": "antigravity", "model": "gemini-4-hydrogen", "supportedReasoningEfforts": [{"reasoningEffort": "low"}, {"reasoningEffort": "medium"}, {"reasoningEffort": "high"}, {"reasoningEffort": "xhigh"}], "permissions": [{"id": "workspace-write"}]},
+        {"provider": "antigravity", "model": "claude-opus-5-5", "supportedReasoningEfforts": [{"reasoningEffort": "low"}, {"reasoningEffort": "medium"}, {"reasoningEffort": "high"}], "permissions": [{"id": "workspace-write"}]},
+        {"provider": "antigravity", "model": "claude-sonnet-5-5", "supportedReasoningEfforts": [{"reasoningEffort": "low"}, {"reasoningEffort": "medium"}, {"reasoningEffort": "high"}], "permissions": [{"id": "workspace-write"}]}
+      ],
+      "expected": {
+        "leader": {"provider": "codex", "model": "gpt-6.2-sol", "effort": "xhigh"},
+        "developer": {"provider": "antigravity", "model": "gemini-helium", "effort": "medium"},
+        "reviewer": null
+      }
+    },
+    {
+      "name": "no claude, full access",
+      "fullAccess": true,
+      "models": [
+        {"provider": "codex", "model": "gpt-6.3-astra", "supportedReasoningEfforts": [{"reasoningEffort": "low"}, {"reasoningEffort": "medium"}, {"reasoningEffort": "high"}, {"reasoningEffort": "xhigh"}, {"reasoningEffort": "max"}, {"reasoningEffort": "ultra"}], "isDefault": true, "defaultReasoningEffort": "medium"},
+        {"provider": "codex", "model": "gpt-6.2-astra", "supportedReasoningEfforts": [{"reasoningEffort": "low"}, {"reasoningEffort": "medium"}, {"reasoningEffort": "high"}, {"reasoningEffort": "xhigh"}, {"reasoningEffort": "max"}, {"reasoningEffort": "ultra"}]},
+        {"provider": "codex", "model": "gpt-6.2-sol", "supportedReasoningEfforts": [{"reasoningEffort": "low"}, {"reasoningEffort": "medium"}, {"reasoningEffort": "high"}, {"reasoningEffort": "xhigh"}, {"reasoningEffort": "max"}, {"reasoningEffort": "ultra"}]},
+        {"provider": "codex", "model": "gpt-6.1-terra", "supportedReasoningEfforts": [{"reasoningEffort": "low"}, {"reasoningEffort": "medium"}, {"reasoningEffort": "high"}, {"reasoningEffort": "xhigh"}, {"reasoningEffort": "max"}, {"reasoningEffort": "ultra"}]},
+        {"provider": "codex", "model": "gpt-6.1-sol", "supportedReasoningEfforts": [{"reasoningEffort": "low"}, {"reasoningEffort": "medium"}, {"reasoningEffort": "high"}, {"reasoningEffort": "xhigh"}, {"reasoningEffort": "max"}, {"reasoningEffort": "ultra"}]},
+        {"provider": "codex", "model": "gpt-6-astra", "supportedReasoningEfforts": [{"reasoningEffort": "low"}, {"reasoningEffort": "medium"}, {"reasoningEffort": "high"}, {"reasoningEffort": "xhigh"}, {"reasoningEffort": "max"}, {"reasoningEffort": "ultra"}]},
+        {"provider": "codex", "model": "gpt-6-sol", "supportedReasoningEfforts": [{"reasoningEffort": "low"}, {"reasoningEffort": "medium"}, {"reasoningEffort": "high"}, {"reasoningEffort": "xhigh"}, {"reasoningEffort": "max"}, {"reasoningEffort": "ultra"}]},
+        {"provider": "codex", "model": "gpt-6-luna", "supportedReasoningEfforts": [{"reasoningEffort": "low"}, {"reasoningEffort": "medium"}, {"reasoningEffort": "high"}, {"reasoningEffort": "xhigh"}, {"reasoningEffort": "max"}, {"reasoningEffort": "ultra"}]},
+        {"provider": "codex", "model": "gpt-5.6-sol", "supportedReasoningEfforts": [{"reasoningEffort": "low"}, {"reasoningEffort": "medium"}, {"reasoningEffort": "high"}, {"reasoningEffort": "xhigh"}, {"reasoningEffort": "max"}, {"reasoningEffort": "ultra"}], "hidden": true},
+        {"provider": "codex", "model": "gpt-5.6-terra", "supportedReasoningEfforts": [{"reasoningEffort": "low"}, {"reasoningEffort": "medium"}, {"reasoningEffort": "high"}, {"reasoningEffort": "xhigh"}, {"reasoningEffort": "max"}, {"reasoningEffort": "ultra"}], "hidden": true},
+        {"provider": "codex", "model": "gpt-5.6-luna", "supportedReasoningEfforts": [{"reasoningEffort": "low"}, {"reasoningEffort": "medium"}, {"reasoningEffort": "high"}, {"reasoningEffort": "xhigh"}, {"reasoningEffort": "max"}, {"reasoningEffort": "ultra"}]},
+        {"provider": "antigravity", "model": "gemini-4-neon", "supportedReasoningEfforts": [{"reasoningEffort": "low"}, {"reasoningEffort": "medium"}, {"reasoningEffort": "high"}, {"reasoningEffort": "xhigh"}], "permissions": [{"id": "workspace-write"}], "isDefault": true},
+        {"provider": "antigravity", "model": "gemini-4-carbon", "supportedReasoningEfforts": [{"reasoningEffort": "low"}, {"reasoningEffort": "medium"}, {"reasoningEffort": "high"}, {"reasoningEffort": "xhigh"}], "permissions": [{"id": "workspace-write"}]},
+        {"provider": "antigravity", "model": "gemini-helium", "supportedReasoningEfforts": [{"reasoningEffort": "low"}, {"reasoningEffort": "medium"}, {"reasoningEffort": "high"}, {"reasoningEffort": "xhigh"}], "permissions": [{"id": "workspace-write"}]},
+        {"provider": "antigravity", "model": "gemini-4-hydrogen", "supportedReasoningEfforts": [{"reasoningEffort": "low"}, {"reasoningEffort": "medium"}, {"reasoningEffort": "high"}, {"reasoningEffort": "xhigh"}], "permissions": [{"id": "workspace-write"}]},
+        {"provider": "antigravity", "model": "claude-opus-5-5", "supportedReasoningEfforts": [{"reasoningEffort": "low"}, {"reasoningEffort": "medium"}, {"reasoningEffort": "high"}], "permissions": [{"id": "workspace-write"}]},
+        {"provider": "antigravity", "model": "claude-sonnet-5-5", "supportedReasoningEfforts": [{"reasoningEffort": "low"}, {"reasoningEffort": "medium"}, {"reasoningEffort": "high"}], "permissions": [{"id": "workspace-write"}]}
+      ],
+      "expected": {
+        "leader": {"provider": "codex", "model": "gpt-6.2-sol", "effort": "xhigh"},
+        "developer": {"provider": "antigravity", "model": "gemini-helium", "effort": "medium"},
+        "reviewer": {"provider": "codex", "model": "gpt-6.2-sol", "effort": "high"}
+      }
+    },
+    {
+      "name": "no claude, cursor and grok, full access",
+      "fullAccess": true,
+      "models": [
+        {"provider": "cursor", "model": "auto", "supportedReasoningEfforts": [], "isDefault": true},
+        {"provider": "cursor", "model": "claude-opus-5-6", "supportedReasoningEfforts": [{"reasoningEffort": "low"}, {"reasoningEffort": "medium"}, {"reasoningEffort": "high"}, {"reasoningEffort": "xhigh"}, {"reasoningEffort": "max"}]},
+        {"provider": "cursor", "model": "claude-opus-5-5", "supportedReasoningEfforts": [{"reasoningEffort": "low"}, {"reasoningEffort": "medium"}, {"reasoningEffort": "high"}, {"reasoningEffort": "xhigh"}, {"reasoningEffort": "max"}]},
+        {"provider": "cursor", "model": "claude-opus-5-thinking", "supportedReasoningEfforts": [{"reasoningEffort": "low"}, {"reasoningEffort": "medium"}, {"reasoningEffort": "high"}, {"reasoningEffort": "xhigh"}, {"reasoningEffort": "max"}]},
+        {"provider": "cursor", "model": "claude-sonnet-5-thinking", "supportedReasoningEfforts": [{"reasoningEffort": "high"}, {"reasoningEffort": "xhigh"}]},
+        {"provider": "cursor", "model": "gpt-6.2-sol", "supportedReasoningEfforts": [{"reasoningEffort": "low"}, {"reasoningEffort": "medium"}, {"reasoningEffort": "high"}, {"reasoningEffort": "xhigh"}]},
+        {"provider": "cursor", "model": "gemini-4-hydrogen", "supportedReasoningEfforts": [{"reasoningEffort": "low"}, {"reasoningEffort": "medium"}, {"reasoningEffort": "high"}, {"reasoningEffort": "xhigh"}]},
+        {"provider": "cursor", "model": "gemini-helium", "supportedReasoningEfforts": [{"reasoningEffort": "low"}, {"reasoningEffort": "medium"}, {"reasoningEffort": "high"}, {"reasoningEffort": "xhigh"}]},
+        {"provider": "cursor", "model": "composer-2.5", "supportedReasoningEfforts": []},
+        {"provider": "grok", "model": "grok-4", "supportedReasoningEfforts": [{"reasoningEffort": "low"}, {"reasoningEffort": "high"}], "permissions": [{"id": "workspace-write"}]},
+        {"provider": "grok", "model": "grok-4.7", "supportedReasoningEfforts": [{"reasoningEffort": "low"}, {"reasoningEffort": "high"}], "permissions": [{"id": "workspace-write"}], "isDefault": true}
+      ],
+      "expected": {
+        "leader": {"provider": "cursor", "model": "claude-opus-5-6", "effort": "xhigh"},
+        "developer": {"provider": "grok", "model": "grok-4.7", "effort": "low"},
+        "reviewer": {"provider": "cursor", "model": "claude-opus-5-6", "effort": "high"}
+      }
+    },
+    {
+      "name": "hidden models never win",
+      "fullAccess": false,
+      "models": [
+        {"provider": "claude", "model": "opus", "supportedReasoningEfforts": [{"reasoningEffort": "low"}, {"reasoningEffort": "medium"}, {"reasoningEffort": "high"}], "hidden": true},
+        {"provider": "claude", "model": "claude-opus-5", "supportedReasoningEfforts": [{"reasoningEffort": "low"}, {"reasoningEffort": "medium"}, {"reasoningEffort": "high"}]},
+        {"provider": "claude", "model": "sonnet", "supportedReasoningEfforts": [{"reasoningEffort": "low"}, {"reasoningEffort": "medium"}, {"reasoningEffort": "high"}]},
+        {"provider": "codex", "model": "gpt-7-terra", "supportedReasoningEfforts": [{"reasoningEffort": "low"}, {"reasoningEffort": "medium"}, {"reasoningEffort": "high"}], "hidden": true},
+        {"provider": "codex", "model": "gpt-6-terra", "supportedReasoningEfforts": [{"reasoningEffort": "low"}, {"reasoningEffort": "medium"}, {"reasoningEffort": "high"}]}
+      ],
+      "expected": {
+        "leader": {"provider": "claude", "model": "claude-opus-5", "effort": "high"},
+        "developer": {"provider": "codex", "model": "gpt-6-terra", "effort": "medium"},
+        "reviewer": {"provider": "claude", "model": "claude-opus-5", "effort": "high"}
+      }
+    },
+    {
+      "name": "versions compare as numbers",
+      "fullAccess": false,
+      "models": [
+        {"provider": "claude", "model": "claude-opus-5-9", "supportedReasoningEfforts": [{"reasoningEffort": "low"}, {"reasoningEffort": "medium"}, {"reasoningEffort": "high"}]},
+        {"provider": "claude", "model": "claude-opus-5-10", "supportedReasoningEfforts": [{"reasoningEffort": "low"}, {"reasoningEffort": "medium"}, {"reasoningEffort": "high"}]},
+        {"provider": "claude", "model": "claude-opus-5", "supportedReasoningEfforts": [{"reasoningEffort": "low"}, {"reasoningEffort": "medium"}, {"reasoningEffort": "high"}]},
+        {"provider": "claude", "model": "claude-opus-4-20250514", "supportedReasoningEfforts": [{"reasoningEffort": "low"}, {"reasoningEffort": "medium"}, {"reasoningEffort": "high"}]},
+        {"provider": "codex", "model": "gpt-6.9-terra", "supportedReasoningEfforts": [{"reasoningEffort": "low"}, {"reasoningEffort": "medium"}, {"reasoningEffort": "high"}]},
+        {"provider": "codex", "model": "gpt-6.10-terra", "supportedReasoningEfforts": [{"reasoningEffort": "low"}, {"reasoningEffort": "medium"}, {"reasoningEffort": "high"}]}
+      ],
+      "expected": {
+        "leader": {"provider": "claude", "model": "claude-opus-5-10", "effort": "high"},
+        "developer": {"provider": "codex", "model": "gpt-6.10-terra", "effort": "medium"},
+        "reviewer": {"provider": "claude", "model": "claude-opus-5-10", "effort": "high"}
+      }
+    },
+    {
+      "name": "an unversioned name, then the plain id",
+      "fullAccess": false,
+      "models": [
+        {"provider": "claude", "model": "claude-opus-5-6", "supportedReasoningEfforts": [{"reasoningEffort": "low"}, {"reasoningEffort": "medium"}, {"reasoningEffort": "high"}]},
+        {"provider": "claude", "model": "opus[1m]", "supportedReasoningEfforts": [{"reasoningEffort": "low"}, {"reasoningEffort": "medium"}, {"reasoningEffort": "high"}]},
+        {"provider": "claude", "model": "opus", "supportedReasoningEfforts": [{"reasoningEffort": "low"}, {"reasoningEffort": "medium"}, {"reasoningEffort": "high"}]},
+        {"provider": "claude", "model": "claude-sonnet-5-thinking", "supportedReasoningEfforts": [{"reasoningEffort": "low"}, {"reasoningEffort": "medium"}, {"reasoningEffort": "high"}]},
+        {"provider": "claude", "model": "claude-sonnet-5", "supportedReasoningEfforts": [{"reasoningEffort": "low"}, {"reasoningEffort": "medium"}, {"reasoningEffort": "high"}]}
+      ],
+      "expected": {
+        "leader": {"provider": "claude", "model": "opus", "effort": "high"},
+        "developer": {"provider": "claude", "model": "claude-sonnet-5", "effort": "medium"},
+        "reviewer": {"provider": "claude", "model": "opus", "effort": "high"}
+      }
+    },
+    {
+      "name": "a line is a whole part of the id",
+      "fullAccess": false,
+      "models": [
+        {"provider": "codex", "model": "gpt-6-solar", "supportedReasoningEfforts": [{"reasoningEffort": "low"}, {"reasoningEffort": "medium"}, {"reasoningEffort": "high"}], "isDefault": true},
+        {"provider": "codex", "model": "gpt-5-sol", "supportedReasoningEfforts": [{"reasoningEffort": "low"}, {"reasoningEffort": "medium"}, {"reasoningEffort": "high"}]}
+      ],
+      "expected": {
+        "leader": {"provider": "codex", "model": "gpt-5-sol", "effort": "high"},
+        "developer": {"provider": "codex", "model": "gpt-6-solar", "effort": "medium"},
+        "reviewer": null
+      }
+    },
+    {
+      "name": "missing efforts fall below, then to the lowest",
+      "fullAccess": false,
+      "models": [
+        {"provider": "claude", "model": "opus", "supportedReasoningEfforts": [{"reasoningEffort": "low"}, {"reasoningEffort": "medium"}]},
+        {"provider": "claude", "model": "sonnet", "supportedReasoningEfforts": [{"reasoningEffort": "high"}, {"reasoningEffort": "xhigh"}]},
+        {"provider": "codex", "model": "gpt-6-terra", "supportedReasoningEfforts": [{"reasoningEffort": "low-fast"}, {"reasoningEffort": "high-fast"}, {"reasoningEffort": "max"}]}
+      ],
+      "expected": {
+        "leader": {"provider": "claude", "model": "opus", "effort": "medium"},
+        "developer": {"provider": "codex", "model": "gpt-6-terra", "effort": "max"},
+        "reviewer": {"provider": "claude", "model": "opus", "effort": "medium"}
+      }
+    },
+    {
+      "name": "extra-high is xhigh",
+      "fullAccess": false,
+      "models": [
+        {"provider": "claude", "model": "opus", "supportedReasoningEfforts": [{"reasoningEffort": "medium"}, {"reasoningEffort": "extra-high"}, {"reasoningEffort": "max"}]},
+        {"provider": "claude", "model": "sonnet", "supportedReasoningEfforts": []}
+      ],
+      "expected": {
+        "leader": {"provider": "claude", "model": "opus", "effort": "extra-high"},
+        "developer": {"provider": "claude", "model": "sonnet", "effort": ""},
+        "reviewer": {"provider": "claude", "model": "opus", "effort": "medium"}
+      }
+    },
+    {
+      "name": "no known line takes the provider default",
+      "fullAccess": false,
+      "models": [
+        {"provider": "codex", "model": "gpt-6-luna", "supportedReasoningEfforts": [{"reasoningEffort": "low"}, {"reasoningEffort": "medium"}, {"reasoningEffort": "high"}]},
+        {"provider": "codex", "model": "gpt-6-astra", "supportedReasoningEfforts": [{"reasoningEffort": "low"}, {"reasoningEffort": "medium"}, {"reasoningEffort": "high"}, {"reasoningEffort": "xhigh"}], "isDefault": true}
+      ],
+      "expected": {
+        "leader": {"provider": "codex", "model": "gpt-6-astra", "effort": "xhigh"},
+        "developer": {"provider": "codex", "model": "gpt-6-astra", "effort": "medium"},
+        "reviewer": null
+      }
+    },
+    {
+      "name": "no models",
+      "fullAccess": false,
+      "models": [],
+      "expected": {
+        "leader": null,
+        "developer": null,
+        "reviewer": null
+      }
+    }
+  ]
+}

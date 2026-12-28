@@ -1,0 +1,107 @@
+// Which agent each role of a team starts on (ADR 0114), from the fixture the phone apps share,
+// and what a change of provider fills in the chooser. Run with QT_QPA_PLATFORM=offscreen.
+#include "teams/TeamAgentRules.h"
+#include "FaifoProfile.h"
+#include "FaifoSelect.h"
+#include "FaifoStyle.h"
+
+#include <QApplication>
+#include <QFile>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QtTest>
+
+using namespace faifocode;
+
+namespace {
+
+QJsonArray cases() {
+    QFile file(QStringLiteral(FAIFOCODE_SOURCE_DIR "/tests/fixtures/team-role-agents-v1.json"));
+    if (!file.open(QIODevice::ReadOnly))
+        return {};
+    return QJsonDocument::fromJson(file.readAll()).object().value("cases").toArray();
+}
+
+QString text(const TeamAgent& agent) {
+    return QStringLiteral("%1 %2 %3").arg(agent.provider, agent.model, agent.effort);
+}
+
+QString text(const QJsonValue& value) {
+    const QJsonObject agent = value.toObject();
+    return text(TeamAgent{agent.value("provider").toString(), agent.value("model").toString(),
+                          agent.value("effort").toString()});
+}
+
+QVariantList modelsNamed(const QString& name) {
+    for (const QJsonValue& value : cases())
+        if (value.toObject().value("name").toString() == name)
+            return value.toObject().value("models").toArray().toVariantList();
+    return {};
+}
+
+} // namespace
+
+class TeamAgentRulesTest final : public QObject {
+    Q_OBJECT
+
+  private slots:
+    void initTestCase() {
+        faifo::Style::install(*qApp);
+        faifo::Profile::setCurrent(faifo::Profile::ketPlus());
+    }
+
+    void eachRoleStartsOnItsAgent_data() {
+        QTest::addColumn<QJsonObject>("expected");
+        QTest::addColumn<QVariantList>("models");
+        QTest::addColumn<bool>("fullAccess");
+        const QJsonArray all = cases();
+        QVERIFY(all.size() > 15);
+        for (const QJsonValue& value : all) {
+            const QJsonObject item = value.toObject();
+            QTest::newRow(qPrintable(item.value("name").toString()))
+                << item.value("expected").toObject()
+                << item.value("models").toArray().toVariantList()
+                << item.value("fullAccess").toBool();
+        }
+    }
+    void eachRoleStartsOnItsAgent() {
+        QFETCH(QJsonObject, expected);
+        QFETCH(QVariantList, models);
+        QFETCH(bool, fullAccess);
+        const auto defaults = team_agents::defaults(models, fullAccess);
+        QCOMPARE(text(defaults.leader), text(expected.value("leader")));
+        QCOMPARE(text(defaults.developer), text(expected.value("developer")));
+        QCOMPARE(text(defaults.reviewer), text(expected.value("reviewer")));
+    }
+
+    void anotherProviderFillsTheMembersRole() {
+        const QVariantList models = modelsNamed("claude and codex");
+        QVERIFY(!models.isEmpty());
+        TeamAgentChooser chooser(models, {"claude", "sonnet", "medium"}, AgentChoice::member,
+                                 nullptr, TeamAgentRole::developer);
+        chooser.providers()->setCurrentIndex(chooser.providers()->findData("codex"));
+        QCOMPARE(text(chooser.agent()), QStringLiteral("codex gpt-6.1-terra medium"));
+    }
+
+    // Change provider, of a team and of a conversation, names no role.
+    void changeProviderStartsOnTheProvidersDefault() {
+        const QVariantList models = modelsNamed("claude and codex");
+        QVERIFY(!models.isEmpty());
+        TeamAgentChooser chooser(models, {"claude", "opus", "medium"}, AgentChoice::team);
+        chooser.providers()->setCurrentIndex(chooser.providers()->findData("codex"));
+        QCOMPARE(text(chooser.agent()), QStringLiteral("codex gpt-6.3-astra medium"));
+        QCOMPARE(text(team_agents::defaultFor(models, "codex")),
+                 QStringLiteral("codex gpt-6.3-astra medium"));
+    }
+
+    // A chosen model that left the list gives way to the role's model of the same provider.
+    void aChosenModelThatLeftTakesTheRolesModel() {
+        const QVariantList models = modelsNamed("claude and codex");
+        QHash<QString, TeamAgent> agents{{"developer", {"codex", "gpt-4", "high"}}};
+        team_agents::follow(agents, {"developer"}, models, false);
+        QCOMPARE(text(agents.value("developer")), QStringLiteral("codex gpt-6.1-terra medium"));
+    }
+};
+
+QTEST_MAIN(TeamAgentRulesTest)
+#include "TeamAgentRulesTest.moc"

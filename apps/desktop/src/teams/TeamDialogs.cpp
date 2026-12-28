@@ -10,6 +10,7 @@
 #include "FaifoTextField.h"
 #include "FaifoToggle.h"
 #include "teams/TeamAgentLabel.h"
+#include "teams/TeamAgentRules.h"
 #include "teams/TeamCommands.h"
 #include "teams/TeamDeveloperRows.h"
 #include "teams/TeamDirectory.h"
@@ -84,7 +85,7 @@ AddMemberForm::AddMemberForm(TeamDirectory* teams, const QJsonObject& team,
       count_(new faifo::Select(this)), rows_(new TeamDeveloperRows(team, this)),
       hint_(note(this, "teamDialogHint")), error_(note(this, "teamDialogError")) {
     setObjectName(QStringLiteral("addMemberForm"));
-    const team_agents::Defaults defaults = team_agents::defaults(models);
+    const team_agents::Defaults defaults = team_agents::defaults(models, fullAccessTeam());
     agents_.insert(developer, defaults.developer);
     agents_.insert(reviewer, defaults.reviewer);
     auto* layout = new QVBoxLayout(this);
@@ -140,7 +141,8 @@ AddMemberForm::AddMemberForm(TeamDirectory* teams, const QJsonObject& team,
             [alive](const TeamAgent& agent) {
                 if (alive)
                     alive->setAgent(agent);
-            });
+            },
+            role_ == reviewer ? TeamAgentRole::reviewer : TeamAgentRole::developer);
         connect(this, &AddMemberForm::modelsChanged, dialog->findChild<TeamAgentChooser*>(),
                 qOverload<const QVariantList&>(&TeamAgentChooser::setModels));
     });
@@ -268,6 +270,7 @@ QString AddMemberForm::error() const { return error_->isHidden() ? QString{} : e
 
 void AddMemberForm::setAgent(const TeamAgent& agent) {
     agents_.insert(role_, agent);
+    chosen_.insert(role_);
     setTeamAgentLabel(agentButton_, team_agents::label(models_, agent));
     agentRow_->setError({});
 }
@@ -275,8 +278,8 @@ void AddMemberForm::setAgent(const TeamAgent& agent) {
 void AddMemberForm::setModels(const QVariantList& models) {
     if (models == models_)
         return;
-    team_agents::follow(agents_, models_, models);
     models_ = models;
+    team_agents::follow(agents_, chosen_, models_, fullAccessTeam());
     setTeamAgentLabel(agentButton_, team_agents::label(models_, agents_.value(role_)));
     if (!agents_.value(role_).isEmpty())
         agentRow_->setError({});
