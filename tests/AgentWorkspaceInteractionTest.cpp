@@ -1079,8 +1079,7 @@ void AgentWorkspaceViewTest::usageScalesToTheTeamsLimit() {
     const auto filled = [bar] { return bar->width() / bar->parentItem()->width(); };
     const auto shows = [&](const QString& figure, const double share) {
         return QTest::qWaitFor([&] {
-            return value->property("text").toString() == figure &&
-                   qAbs(filled() - share) < 0.001 &&
+            return value->property("text").toString() == figure && qAbs(filled() - share) < 0.001 &&
                    qAbs(ring->property("progress").toReal() - share) < 0.001;
         });
     };

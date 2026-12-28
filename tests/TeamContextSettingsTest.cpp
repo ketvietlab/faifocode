@@ -10,8 +10,8 @@
 #include "FaifoSelect.h"
 #include "FaifoStyle.h"
 #include "FaifoTextField.h"
-#include "agent/AgentWorkspaceView.h"
 #include "FaifoToast.h"
+#include "agent/AgentWorkspaceView.h"
 #include "teams/TeamContextLimitField.h"
 #include "teams/TeamDirectory.h"
 #include "teams/TeamPageParts.h"
@@ -27,9 +27,9 @@
 #include <QLabel>
 #include <QLayout>
 #include <QMenu>
+#include <QPointer>
 #include <QQuickItem>
 #include <QQuickView>
-#include <QPointer>
 #include <QScrollArea>
 #include <QScrollBar>
 #include <QStandardPaths>
@@ -333,8 +333,7 @@ class TeamContextSettingsTest final : public QObject {
                                                  {"context_limit", applied}}}});
             auto* root = view.quickView()->rootObject();
             QTRY_COMPARE(root->property("usageProvider").toString(), provider);
-            const int shown =
-                root->property("teamContextLimit").toMap().value("tokens").toInt();
+            const int shown = root->property("teamContextLimit").toMap().value("tokens").toInt();
             QVERIFY2(shown == row.value("expected").toInt(),
                      qPrintable(row.value("name").toString() + ": " + QString::number(shown)));
         }

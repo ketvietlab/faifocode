@@ -648,13 +648,12 @@ class TeamRemoteTest final : public QObject {
         QCOMPARE(listed(), changed);
 
         // A provider that cannot compact, chosen in the leader's composer.
-        QTRY_COMPARE_WITH_TIMEOUT(
-            local(fixture, "session.list", {}).value("ok").toBool(), true, 10000);
+        QTRY_COMPARE_WITH_TIMEOUT(local(fixture, "session.list", {}).value("ok").toBool(), true,
+                                  10000);
         known = revision(fixture, team.id);
         const auto switched = fixture.host->handleCommand(
             request("session.start_turn",
-                    {{"prompt", "Continue"},
-                     {"options", QJsonObject{{"provider", "cursor"}}}},
+                    {{"prompt", "Continue"}, {"options", QJsonObject{{"provider", "cursor"}}}},
                     team.leader, 1),
             "desktop-test");
         QVERIFY2(switched.value("ok").toBool(), qPrintable(text(switched)));

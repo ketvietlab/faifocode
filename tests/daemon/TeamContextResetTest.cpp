@@ -605,7 +605,8 @@ class TeamContextResetTest final : public QObject {
     void theAppliedContextLimitMatchesTheSharedCases() {
         QFile file(QStringLiteral(FAIFOCODE_TEST_FIXTURES "/team-context-limit-v1.json"));
         QVERIFY(file.open(QIODevice::ReadOnly));
-        const QJsonArray cases = QJsonDocument::fromJson(file.readAll()).object().value("cases").toArray();
+        const QJsonArray cases =
+            QJsonDocument::fromJson(file.readAll()).object().value("cases").toArray();
         QVERIFY(!cases.isEmpty());
         for (const auto& value : cases) {
             const QJsonObject row = value.toObject();
@@ -621,7 +622,8 @@ class TeamContextResetTest final : public QObject {
             stored.contexts.clear();
             if (row.value("unfinished_review_task").toBool())
                 stored.contexts.insert(id, {.task = first_, .thread = "thread"});
-            QVERIFY2(context_reset::appliedContextLimit(stored, id, row.value("provider").toString(),
+            QVERIFY2(context_reset::appliedContextLimit(stored, id,
+                                                        row.value("provider").toString(),
                                                         "thread") == row.value("expected").toInt(),
                      qPrintable(row.value("name").toString()));
         }
