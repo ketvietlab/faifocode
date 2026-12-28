@@ -392,9 +392,9 @@ void ExplorerPanelTest::switchesActivityModes() {
     QVERIFY(bell->mapTo(hosted, QPoint()).x() >=
             toggle->mapTo(hosted, QPoint(toggle->width(), 0)).x() + 4);
     QCOMPARE(hosted->width(),
-             qMax({qRound(faifocode::ActivityBar::kMinWidth * 0.85),
-                   qRound(hosted->titleBand()->toggleRight()) + 10 + bell->widestWidth(),
-                   hosted->layout()->minimumSize().width()}));
+             std::max({qRound(faifocode::ActivityBar::kMinWidth * 0.85),
+                       qRound(hosted->titleBand()->toggleRight()) + 10 + bell->widestWidth(),
+                       hosted->layout()->minimumSize().width()}));
 }
 
 void ExplorerPanelTest::countsWaitingBesideTheBell() {
