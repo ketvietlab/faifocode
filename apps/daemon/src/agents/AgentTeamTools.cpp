@@ -98,6 +98,7 @@ const QStringList& names() {
                                    QStringLiteral("team_planning_sdd_declare"),
                                    QStringLiteral("team_planning_sdd_status"),
                                    QStringLiteral("team_planning_sdd_check"),
+                                   QStringLiteral("team_planning_pr_preflight"),
                                    QStringLiteral("team_planning_sdd_handoff"),
                                    QStringLiteral("team_tasks"),
                                    QStringLiteral("team_task_route_verify"),
@@ -256,6 +257,13 @@ QJsonArray teamTools() {
               {"head_commit", text("The exact HEAD of the Planning checkout.")},
               {"planning_sdd_version", number("Supply 2 for a Spec Kit round.", 1)}},
              {"number", "expected_revision", "head_commit"}),
+        tool("team_planning_pr_preflight",
+             "Check the real checkout and PR target before opening the Planning PR.",
+             {{"number", number("The Planning round number from team_get.", 1)},
+              {"repository", text("The HTTPS URL of the repository where the PR will be opened.")},
+              {"head", text("The exact source branch.")},
+              {"base", text("The exact target branch.")}},
+             {"number", "repository", "head", "base"}),
         tool(QStringLiteral("team_tasks"),
              QStringLiteral(
                  "Without task_id: one short row per task, with the question of a blocked one. "
@@ -515,11 +523,15 @@ QJsonArray teamTools() {
                             "main checkout) and integration branch, which origin must have. "
                             "New tasks and tasks not started yet use it; started tasks keep the "
                             "repository, branch and worktree they began in. Nothing on disk "
-                            "moves. Logged in Updates."),
+                            "moves. Logged in Updates. For open PR Planning, use planning_switch "
+                            "and the current team revision. Your next turn uses the new checkout."),
              {{QStringLiteral("repository"),
                text(QStringLiteral("The full path of the repository's main checkout."))},
               {QStringLiteral("integration_branch"),
                text(QStringLiteral("Its integration branch. Default: the team's current one."))},
+              {QStringLiteral("planning_switch"), QJsonObject{{"type", "boolean"}}},
+              {QStringLiteral("expected_revision"),
+               number("Team revision for a Planning switch.", 0)},
               {QStringLiteral("reason"), text(QStringLiteral("Why, recorded in Updates."))}},
              {QStringLiteral("repository"), QStringLiteral("reason")}),
         tool(

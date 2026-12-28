@@ -4,6 +4,7 @@
 #include "cloud/WorktreeRepositories.h"
 #include "runtime/TeamGit.h"
 
+#include <QDir>
 #include <QFileInfo>
 #include <QPointer>
 #include <QTimer>
@@ -197,6 +198,8 @@ QJsonObject SessionHost::prepareLeaderIntegrationCheckout(Session& session, cons
     integration.planNumber = team->planNumber;
     integration.planHead = team->planHead;
     integration.planMergeCommit = team->planMergeCommit;
+    integration.planSwitchWorktree = team->planSwitchWorktree;
+    integration.planSwitchSource = team->planSwitchSource;
     const auto historical = std::find_if(team->planningRounds.cbegin(), team->planningRounds.cend(),
                                          [&](const auto& past) {
                                              return past.worktree == session.stored.worktreePath &&
@@ -230,12 +233,22 @@ void SessionHost::runLeaderPreparation(const LeaderPreparation& preparation,
             const auto& [sessionId, team, round, branch, previous, generation, revision, retryMs] =
                 preparation;
             std::optional<team_git::LeaderCheckout> ready;
-            if (checkoutExists)
+            if (!round && team.planningPullRequestOpen() && previous != team.planSwitchWorktree &&
+                onLeaderBranch(team.planSwitchWorktree, team.repository, branch) &&
+                (previous == team.planSwitchSource ||
+                 !QFileInfo(QDir(worktreeGitDirectory(previous)).filePath("commondir")).isFile())) {
+                ready = busy->contains(team.planSwitchWorktree)
+                            ? team_git::LeaderCheckout{.error = QStringLiteral(
+                                                           "The destination checkout is in use.")}
+                            : team_git::LeaderCheckout{.worktree = team.planSwitchWorktree};
+            } else if (checkoutExists)
                 ready = round ? team_git::readyPlanningCheckout(team, *round, previous, *busy)
                               : team_git::updateLeaderCheckout(team, previous, *busy);
             else
                 ready = round ? team_git::preparePlanningCheckout(team, *round, previous, *busy)
-                              : team_git::prepareLeaderCheckout(team, previous, *busy);
+                              : team_git::prepareLeaderCheckout(
+                                    team, previous == team.planSwitchSource ? QString{} : previous,
+                                    *busy);
             if (!ready) {
                 QMetaObject::invokeMethod(
                     guard,
@@ -371,6 +384,8 @@ void SessionHost::finishLeaderPreparation(const LeaderPreparation& preparation,
                                 },
                                 Qt::QueuedConnection);
                     });
+                } else if (previous == team->planSwitchSource) {
+                    unusedLeaderCheckouts_.remove(previous);
                 } else {
                     unusedLeaderCheckouts_.insert(previous);
                 }
