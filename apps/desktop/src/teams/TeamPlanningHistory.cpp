@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 #include "teams/TeamPlanningHistory.h"
+#include "teams/TeamPlanningRecovery.h"
 
 #include "FaifoAppearance.h"
 #include "FaifoBadge.h"
@@ -350,6 +351,18 @@ class History final : public QWidget {
         else if (!view.value(QStringLiteral("steps")).toArray().isEmpty() &&
                  !closed(view.value(QStringLiteral("stage")).toString()))
             body_->layout()->addWidget(new Steps(steps(view), body_));
+        if (revision_ == 0 && view.value("recovery_candidate") == true &&
+            !list_.at(chosen_).value("feature").toString().isEmpty() && teams_->isAvailable() &&
+            !teams_->isReadOnly() &&
+            teams_->team(teamId_).value_or(QJsonObject{}).value("planning_recovery_available") ==
+                true) {
+            const auto number = list_.at(chosen_).value("round").toInteger();
+            auto* recover = new faifo::Button(Tr::tr("Recover merged pull request"));
+            recover->setObjectName(QStringLiteral("teamPlanningRecover"));
+            body_->layout()->addWidget(recover);
+            connect(recover, &QAbstractButton::clicked, this,
+                    [this, number] { openRecovery(window(), teams_, teamId_, number); });
+        }
     }
 
     QPointer<TeamDirectory> teams_;

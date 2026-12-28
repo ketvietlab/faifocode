@@ -20,6 +20,7 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QLabel>
+#include <QLineEdit>
 #include <QScopeGuard>
 #include <QSignalSpy>
 #include <QStandardPaths>
@@ -429,6 +430,105 @@ class TeamPagePlanningViewTest final : public QObject {
         QCOMPARE(page->findChild<QLabel*>("teamPlanningHistoryStatus")->text(),
                  "No planning round is recorded yet.");
         QCOMPARE(daemon_.count("team.planning.round.get"), 0);
+    }
+
+    void historyRecoverySeparatesPreviewAndConfirmation_data() {
+        QTest::addColumn<int>("width");
+        QTest::addColumn<double>("zoom");
+        QTest::addColumn<bool>("recoverable");
+        QTest::newRow("narrow") << 420 << 1.0 << true;
+        QTest::newRow("wide-zoomed") << 1024 << 1.25 << true;
+        QTest::newRow("cancelled") << 1024 << 1.0 << false;
+    }
+
+    void historyRecoverySeparatesPreviewAndConfirmation() {
+        QFETCH(int, width);
+        QFETCH(double, zoom);
+        QFETCH(bool, recoverable);
+        auto team = teamFor(viewOf("owner-turn"));
+        team.insert("planning_recovery_available", true);
+        auto page = show(team, answerOf("owner-turn"));
+        const auto restoreZoom = qScopeGuard([] { faifo::Appearance::instance().setZoom(1.0); });
+        faifo::Appearance::instance().setZoom(zoom);
+        page->resize(width, 900);
+        const QString url = "https://github.com/example/shop/pull/42";
+        daemon_.answers.insert(
+            "team.planning.history",
+            {{"ok", true},
+             {"rounds", QJsonArray{QJsonObject{
+                            {"round", 8}, {"stage", "ended"}, {"feature", "008-checkout"}}}}});
+        daemon_.answers.insert(
+            "team.planning.round.get",
+            {{"ok", true},
+             {"planning", QJsonObject{{"stage", "ended"}, {"recovery_candidate", recoverable}}}});
+        const QJsonObject group{
+            {"deliverable", "checkout"},
+            {"title", "Checkout"},
+            {"candidates", QJsonArray{QJsonObject{{"task", "T-2"}, {"available", true}},
+                                      QJsonObject{{"task", "T-3"}, {"available", false}}}}};
+        const QJsonObject preview{
+            {"preview_id", "fixture"},    {"pull_request", url},
+            {"feature", "008-checkout"},  {"branch", "legacy/checkout"},
+            {"base", "integration"},      {"expected_branch", "spec/008-checkout"},
+            {"head", QString(40, 'a')},   {"merge_commit", QString(40, 'b')},
+            {"groups", QJsonArray{group}}};
+        daemon_.answers.insert("team.planning.sdd.recover.preview",
+                               {{"ok", false}, {"error_message", "The checked head changed."}});
+        daemon_.answers.insert(
+            "team.planning.sdd.recover",
+            {{"ok", false},
+             {"error_message", "Resolve the listed task mappings before recovery."},
+             {"deliverables", QJsonArray{"checkout"}}});
+        QTRY_VERIFY(page->findChild<QAbstractButton*>("teamPlanningHistoryOpen"));
+        page->findChild<QAbstractButton*>("teamPlanningHistoryOpen")->click();
+        QTRY_COMPARE(daemon_.count("team.planning.round.get"), 1);
+        if (!recoverable) {
+            QVERIFY(!page->findChild<QAbstractButton*>("teamPlanningRecover"));
+            return;
+        }
+        QTRY_VERIFY(page->findChild<QAbstractButton*>("teamPlanningRecover"));
+        auto* recover = page->findChild<QAbstractButton*>("teamPlanningRecover");
+        recover->setFocus();
+        QTest::keyClick(recover, Qt::Key_Space);
+        auto* dialog = page->findChild<faifo::Dialog*>("teamPlanningRecoveryDialog");
+        QVERIFY(dialog);
+        auto* confirm = dialog->findChild<QAbstractButton*>("teamPlanningRecoveryConfirm");
+        QVERIFY(confirm && !confirm->isEnabled());
+        auto* field = dialog->findChild<QLineEdit*>("teamPlanningRecoveryUrl");
+        QVERIFY(field);
+        field->setText(url);
+        auto* verify = dialog->findChild<QAbstractButton*>("teamPlanningRecoveryPreview");
+        QVERIFY(verify && verify->isEnabled());
+        verify->click();
+        auto* status = dialog->findChild<QLabel*>("teamPlanningRecoveryStatus");
+        QVERIFY(status);
+        QCOMPARE(status->text(), QString("The checked head changed."));
+        QVERIFY(!confirm->isEnabled());
+        daemon_.answers.insert("team.planning.sdd.recover.preview",
+                               {{"ok", true}, {"preview", preview}});
+        verify->click();
+        QCOMPARE(daemon_.last("team.planning.sdd.recover.preview").value("round").toInt(), 8);
+        QCOMPARE(daemon_.count("team.planning.sdd.recover"), 0);
+        QVERIFY(!confirm->isEnabled());
+        auto* choice = dialog->findChild<faifo::Select*>();
+        QVERIFY(choice);
+        QVERIFY(dialog->findChild<QLabel*>());
+        const auto labels = dialog->findChildren<QLabel*>();
+        QVERIFY(std::any_of(labels.cbegin(), labels.cend(), [](const QLabel* label) {
+            return label->text().contains("Task T-3 is unavailable");
+        }));
+        grab([&]() -> QWidget* { return dialog; },
+             QStringLiteral("recovery-%1").arg(QString::fromLatin1(QTest::currentDataTag())));
+        choice->setCurrentIndex(1);
+        QVERIFY(confirm->isEnabled());
+        confirm->click();
+        const auto applied = daemon_.last("team.planning.sdd.recover");
+        QCOMPARE(applied.value("preview_id"), QJsonValue("fixture"));
+        QCOMPARE(applied.value("choices").toObject().value("checkout"), QJsonValue("T-2"));
+        QVERIFY(status->text().contains("Deliverables to reconcile: checkout"));
+        daemon_.answers.insert("team.planning.sdd.recover", {{"ok", true}});
+        confirm->click();
+        QVERIFY(!confirm->isEnabled());
     }
 
     // The new-planning dialog, pictured for the comparison with the mock.

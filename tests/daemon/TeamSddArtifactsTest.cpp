@@ -175,6 +175,7 @@ void TeamSddArtifactsTest::readsOnlyTheHostMergeAndApprovedHead() {
         team.members.append({.role = teams::role::developer, .lane = lane});
 
     git({"init", "-b", "integration"});
+    git({"remote", "add", "origin", "https://example.invalid/team/shop.git"});
     git({"commit", "--allow-empty", "-m", "Base"});
     git({"switch", "-c", team.planBranch()});
     for (const auto& entry : example) {
@@ -228,6 +229,37 @@ void TeamSddArtifactsTest::readsOnlyTheHostMergeAndApprovedHead() {
     team_git::attachSddMerge(team, changed);
     QCOMPARE(changed.sddError, QStringLiteral("missing_commit"));
     QVERIFY(changed.sddMerge.isEmpty());
+
+    // Recovery can verify an older branch name, but only a manually ended round,
+    // and only against the same host repository, checked head, and integration tree.
+    auto ended = team;
+    ended.planning = false;
+    ended.planSdd.insert("state", "ended_manually");
+    auto recovered = fact;
+    recovered.headBranch = "previous/planning-branch";
+    QCOMPARE(team_git::attachRecoveredSddMerge(ended, recovered), QString("missing_check"));
+    QVERIFY(recovered.sddMerge.isEmpty());
+    ended.planSdd.insert("manual_end_source",
+                         QJsonObject{{"integration_branch", team.integrationBranch}});
+    QCOMPARE(team_git::attachRecoveredSddMerge(ended, recovered), QString{});
+    QCOMPARE(recovered.sddMerge.value("branch"), QJsonValue(recovered.headBranch));
+    auto rejected = recovered;
+    rejected.baseBranch = "other-base";
+    QCOMPARE(team_git::attachRecoveredSddMerge(ended, rejected), QStringLiteral("wrong_base"));
+    QVERIFY(rejected.sddMerge.isEmpty());
+    rejected = recovered;
+    rejected.headCommit = different;
+    QCOMPARE(team_git::attachRecoveredSddMerge(ended, rejected), QStringLiteral("wrong_head"));
+    QVERIFY(rejected.sddMerge.isEmpty());
+    rejected = recovered;
+    rejected.mergeCommit = different;
+    QCOMPARE(team_git::attachRecoveredSddMerge(ended, rejected),
+             QStringLiteral("snapshot_changed"));
+    QVERIFY(rejected.sddMerge.isEmpty());
+    ended.planSdd.insert("state", "cancelled");
+    QCOMPARE(team_git::attachRecoveredSddMerge(ended, recovered),
+             QStringLiteral("round_not_recoverable"));
+    QVERIFY(recovered.sddMerge.isEmpty());
 
     auto round = fact.sddMerge;
     const QString archive = "openspec/changes/archive/2026-12-26-task-filter";

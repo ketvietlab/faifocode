@@ -2401,6 +2401,11 @@ void SessionHost::handleCommandDeferred(const QJsonObject& incoming, const QStri
                        std::move(done));
             return;
         }
+        if (type == "team.planning.sdd.recover.preview" || type == "team.planning.sdd.recover") {
+            recoverSddPlanning(request.value("payload").toObject(),
+                               type == "team.planning.sdd.recover", std::move(done));
+            return;
+        }
         if (type == "team.planning.sdd.archive.create") {
             if (updateHeld_)
                 return done(heldForUpdateError());

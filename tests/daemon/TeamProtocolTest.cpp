@@ -9,6 +9,7 @@
 #include "teams/TeamContextReset.h"
 #include "teams/TeamPlanningView.h"
 #include "teams/TeamSddConvergence.h"
+#include "teams/TeamSteps.h"
 
 #include <QCoreApplication>
 #include <QDateTime>
@@ -93,6 +94,30 @@ class TeamProtocolTest final : public QObject {
     }
 
   private slots:
+    void planningRecoveryIsLocalAndRefusesUnverifiedRounds() {
+        Fixture fixture;
+        QVERIFY(fixture.open());
+        const auto created = create(fixture);
+        QVERIFY(created.value("ok").toBool());
+        const QJsonObject payload{{"team_id", created.value("team")["id"]},
+                                  {"round", 1},
+                                  {"pull_request", "https://github.com/example/shop/pull/42"}};
+        const auto preview = [&](const QJsonObject& input, const QString& client) {
+            QJsonObject reply;
+            fixture.host->handleCommandDeferred(request("team.planning.sdd.recover.preview", input),
+                                                client,
+                                                [&](const QJsonObject& info) { reply = info; });
+            return reply;
+        };
+        QCOMPARE(preview(payload, "cloud-control-v2").value("error_code"), QJsonValue("forbidden"));
+        QCOMPARE(preview(payload, "desktop-test").value("error_code"),
+                 QJsonValue("round_not_recoverable"));
+        auto invalid = payload;
+        invalid.insert("pull_request", "https://github.com/example/shop/pull/42?head=fake");
+        QCOMPARE(preview(invalid, "desktop-test").value("error_code"),
+                 QJsonValue("invalid_payload"));
+    }
+
     // A branch name reaches git: one git would read as an option, or would not accept, is
     // refused, and a team that has an integration branch changes it rather than drops it.
     void aBranchGitWouldNotAcceptIsRefused() {
@@ -630,14 +655,21 @@ class TeamProtocolTest final : public QObject {
         QTest::addColumn<bool>("specKit");
         QTest::addColumn<bool>("overLimit");
         QTest::addColumn<bool>("largeBriefing");
+        QTest::addColumn<bool>("recover");
         QTest::addColumn<bool>("automaticRecovery");
-        QTest::newRow("handoff") << false << false << false << false << false;
-        QTest::newRow("archive") << true << false << false << false << false;
-        QTest::newRow("spec-kit") << false << true << false << false << false;
-        QTest::newRow("spec-kit-large-briefing") << false << true << false << true << false;
-        QTest::newRow("spec-kit-over-limit") << false << true << true << false << false;
-        QTest::newRow("spec-kit-automatic-recovery") << false << true << false << false << true;
-        QTest::newRow("spec-kit-21-groups-partial-retry") << false << true << false << true << true;
+        QTest::newRow("handoff") << false << false << false << false << false << false;
+        QTest::newRow("archive") << true << false << false << false << false << false;
+        QTest::newRow("spec-kit") << false << true << false << false << false << false;
+        QTest::newRow("spec-kit-large-briefing")
+            << false << true << false << true << false << false;
+        QTest::newRow("spec-kit-over-limit") << false << true << true << false << false << false;
+#ifndef Q_OS_WIN
+        QTest::newRow("spec-kit-recovery") << false << true << false << false << true << false;
+#endif
+        QTest::newRow("spec-kit-automatic-recovery")
+            << false << true << false << false << false << true;
+        QTest::newRow("spec-kit-21-groups-partial-retry")
+            << false << true << false << true << false << true;
     }
 
     void approvedSddHandoffSurvivesStaleIntegrationAndRejectsDrift() {
@@ -646,6 +678,7 @@ class TeamProtocolTest final : public QObject {
         QFETCH(bool, specKit);
         QFETCH(bool, overLimit);
         QFETCH(bool, largeBriefing);
+        QFETCH(bool, recover);
         QFETCH(bool, automaticRecovery);
         const bool largeDispatch = automaticRecovery && largeBriefing;
         Fixture fixture;
@@ -763,6 +796,119 @@ class TeamProtocolTest final : public QObject {
             {"baselines", inspection.baselines}};
         if (specKit)
             stored.planSdd.insert("planning_sdd_version", 2);
+#ifndef Q_OS_WIN
+        if (recover) {
+            auto ended = stored;
+            ended.planMergeCommit.clear();
+            ended.planSdd.insert("state", "ended_manually");
+            ended.planSdd.insert("manual_end_source",
+                                 QJsonObject{{"integration_branch", "integration"}});
+            ended.planSdd.insert("head", merge);
+            ended.planSdd.insert("checked_artifacts", inspection.artifacts);
+            ended.planSdd.insert("checked_baselines", inspection.baselines);
+            ended.planSdd.remove("merge_commit");
+            QVERIFY(inspection.feature);
+            const auto validation = teams::sdd::spec_kit::describeHandoff(*inspection.feature);
+            QCOMPARE(validation.deliverables.size(), 2);
+            const auto& group = validation.deliverables.first();
+            QCOMPARE(group.id, QString("logic"));
+            const auto developer = ended.memberWithRole(teams::role::developer);
+            QVERIFY(developer && developer->lane == group.lane);
+            const auto taskFromGroup = [](const auto& source, const QString& id, bool met) {
+                teams::Task task{.id = id, .title = source.title, .lane = source.lane};
+                for (const auto& step : source.steps) {
+                    QList<teams::Criterion> criteria;
+                    for (const auto& criterion : step.criteria)
+                        criteria.append({.text = criterion, .met = met});
+                    teams::steps::append(
+                        task,
+                        {.title = step.title,
+                         .kind = step.verify ? teams::step_kind::verify : teams::step_kind::plain},
+                        criteria);
+                }
+                return task;
+            };
+            auto existing = taskFromGroup(group, "T-1", true);
+            existing.owner = developer->sessionId;
+            existing.state = teams::state::done;
+            ended.tasks.append(existing);
+            ended.nextTask = 2;
+            ended.planSddHistory.append(ended.planSdd);
+            ended.planSdd = {};
+            ended.planNumber = 2;
+            QVERIFY(fixture.journal->saveTeam(ended.id, ended.revision, teams::toJson(ended),
+                                              ended.memberSessions()));
+            fixture.restart();
+            git({"update-ref", ref, merge});
+            verifyRecoveryAgainstFakeHost(fixture, id, merge);
+            if (QTest::currentTestFailed())
+                return;
+            const auto readTeam = [&] {
+                return teams::teamFromJson(fixture.journal->teamDocuments().first());
+            };
+            const auto saveBoard = [&](const teams::Team& board) {
+                return fixture.journal->saveTeam(board.id, board.revision, teams::toJson(board),
+                                                 board.memberSessions());
+            };
+            auto board = readTeam();
+            auto duplicate = taskFromGroup(validation.deliverables.last(), "T-2", false);
+            duplicate.dependsOn = {"T-1"};
+            board.tasks.append(duplicate);
+            board.nextTask = 3;
+            QVERIFY(saveBoard(board));
+            fixture.restart();
+            const auto refused = owner(input);
+            QVERIFY(QTest::qWaitFor([&] { return !refused->isEmpty(); }, 12000));
+            QCOMPARE(refused->value("error_code"), QJsonValue("sdd_handoff_conflict"));
+            QVERIFY(refused->value("error_message").toString().contains("board"));
+            QVERIFY(refused->value("error_message").toString().contains("T-2"));
+            board = readTeam();
+            QCOMPARE(board.nextTask, 3);
+            QCOMPARE(board.tasks.size(), 2);
+            board.tasks.removeLast();
+            board.nextTask = 2;
+            board.planMergeCommit = merge;
+            board.planSdd = stored.planSdd;
+            board.planSdd.insert("number", board.planNumber);
+            auto laterRequest = input;
+            laterRequest.remove("team_id");
+            laterRequest.insert("number", board.planNumber);
+            laterRequest.insert("repository_id", board.planSdd.value("repository_id"));
+            laterRequest.insert("integration_branch", board.integrationBranch);
+            laterRequest.insert("state", "retry");
+            board.planSdd.insert("handoff_request", laterRequest);
+            QCOMPARE(teams::TeamCoordinator::approvedSddHandoffRequest(board), laterRequest);
+            QVERIFY(saveBoard(board));
+            fixture.restart();
+            auto dispatched = owner(input);
+            QVERIFY(QTest::qWaitFor([&] { return !dispatched->isEmpty(); }, 12000));
+            QVERIFY2(dispatched->value("ok").toBool(), qPrintable(text(*dispatched)));
+            const auto result = teams::teamFromJson(fixture.journal->teamDocuments().first());
+            QCOMPARE(result.tasks.size(), 2);
+            QCOMPARE(result.task("T-1")->state, teams::state::done);
+            QCOMPARE(result.task("T-2")->dependsOn, QStringList{"T-1"});
+            QCOMPARE(result.planSdd.value("handoff_request").toObject(), laterRequest);
+            QVERIFY(!result.planSdd.contains("task_links"));
+            const auto savedRound = result.planSddHistory.first().toObject();
+            QCOMPARE(dispatched->value("task_links"), savedRound.value("task_links"));
+            QCOMPARE(dispatched->value("task_links").toObject().size(), 2);
+            const auto convergence = savedRound.value("convergence").toObject();
+            QCOMPARE(convergence.value("state"), QJsonValue("gaps"));
+            const auto gaps = convergence.value("gaps").toArray();
+            QCOMPARE(gaps.size(), 1);
+            QCOMPARE(gaps.at(0).toObject().value("deliverable"), QJsonValue("logic"));
+            QCOMPARE(gaps.at(0).toObject().value("reason"), QJsonValue("merge_evidence_missing"));
+            fixture.restart();
+            dispatched = owner(input);
+            QVERIFY(QTest::qWaitFor([&] { return !dispatched->isEmpty(); }, 12000));
+            QVERIFY2(dispatched->value("ok").toBool(), qPrintable(text(*dispatched)));
+            const auto replay = teams::teamFromJson(fixture.journal->teamDocuments().first());
+            QCOMPARE(replay.nextTask, result.nextTask);
+            QCOMPARE(replay.planSddHistory.first().toObject().value("task_links"),
+                     savedRound.value("task_links"));
+            return;
+        }
+#endif
         if (automaticRecovery) {
             auto request = input;
             request.remove("team_id");
@@ -1140,6 +1286,120 @@ class TeamProtocolTest final : public QObject {
                 QCOMPARE(git({"status", "--porcelain", "--untracked-files=no"}), tree);
             }
         }
+    }
+
+    void verifyRecoveryAgainstFakeHost(Fixture& fixture, const QJsonValue& id,
+                                       const QString& merge) {
+#ifdef Q_OS_WIN
+        Q_UNUSED(fixture);
+        Q_UNUSED(id);
+        Q_UNUSED(merge);
+#else
+        const QString url = "https://github.com/example/sdd-fixture/pull/42";
+        const QJsonObject fact{{"state", "MERGED"},
+                               {"mergeCommit", QJsonObject{{"oid", merge}}},
+                               {"headRefOid", merge},
+                               {"headRefName", "legacy/spec-kit"},
+                               {"baseRefName", "integration"},
+                               {"url", url},
+                               {"isCrossRepository", false}};
+        QFile gh(fixture.directory.filePath("gh"));
+        QVERIFY(gh.open(QIODevice::WriteOnly));
+        gh.write("#!/bin/sh\n"
+                 "test \"$1/$2\" = pr/view || exit 1\n"
+                 "cat <<'REPLY'\n");
+        gh.write(QJsonDocument(fact).toJson(QJsonDocument::Compact));
+        gh.write("\nREPLY\n");
+        gh.close();
+        QVERIFY(gh.setPermissions(QFile::ReadOwner | QFile::WriteOwner | QFile::ExeOwner));
+        const auto path = qgetenv("PATH");
+        const auto restorePath = qScopeGuard([&] { qputenv("PATH", path); });
+        qputenv("PATH", fixture.directory.path().toUtf8() + ':' + path);
+        const auto ask = [&](const QString& message, const QJsonObject& body) {
+            const auto result = std::make_shared<QJsonObject>();
+            fixture.host->handleCommandDeferred(request(message, body), "desktop-test",
+                                                [result](const auto& reply) { *result = reply; });
+            return result;
+        };
+        QJsonObject requestBody{{"team_id", id}, {"round", 1}, {"pull_request", url}};
+        const QJsonObject teamInput{{"team_id", id}};
+        const auto team = command(fixture, "team.get", teamInput).value("team").toObject();
+        QCOMPARE(team.value("planning_recovery_available"), QJsonValue(true));
+        const auto history = command(fixture, "team.planning.history", teamInput);
+        QVERIFY2(history.value("ok").toBool(), qPrintable(text(history)));
+        const auto rounds = history.value("rounds").toArray();
+        const auto selected = std::find_if(rounds.cbegin(), rounds.cend(), [](const auto& value) {
+            return value.toObject().value("round").toInt() == 1;
+        });
+        QVERIFY(selected != rounds.cend());
+        const auto item = (*selected).toObject();
+        QCOMPARE(item.value("feature"), QJsonValue("001-task-filter"));
+        const auto round = command(fixture, "team.planning.round.get",
+                                   {{"team_id", id}, {"round", item["round"]}});
+        QVERIFY2(round.value("ok").toBool(), qPrintable(text(round)));
+        QCOMPARE(round.value("planning").toObject().value("recovery_candidate"), QJsonValue(true));
+        auto before = fixture.journal->teamDocuments();
+        auto preview = ask("team.planning.sdd.recover.preview", requestBody);
+        QVERIFY(QTest::qWaitFor([&] { return !preview->isEmpty(); }, 12000));
+        // Restart can still deliver the saved leader context. A preview across
+        // that revision must be refused and can be retried on the new revision.
+        if (preview->value("error_code") == "stale_revision") {
+            before = fixture.journal->teamDocuments();
+            preview = ask("team.planning.sdd.recover.preview", requestBody);
+            QVERIFY(QTest::qWaitFor([&] { return !preview->isEmpty(); }, 12000));
+        }
+        QVERIFY2(preview->value("ok").toBool(), qPrintable(text(*preview)));
+        QCOMPARE(fixture.journal->teamDocuments(), before);
+        const auto evidence = preview->value("preview").toObject();
+        QCOMPARE(evidence.value("branch"), QJsonValue("legacy/spec-kit"));
+        QJsonObject choices;
+        for (const auto& value : evidence.value("groups").toArray()) {
+            const auto group = value.toObject();
+            const auto deliverable = group.value("deliverable").toString();
+            if (deliverable == "logic") {
+                const auto candidates = group.value("candidates").toArray();
+                QCOMPARE(candidates.size(), 1);
+                const auto candidate = candidates.first().toObject();
+                QCOMPARE(candidate.value("available"), QJsonValue(true));
+                choices.insert(deliverable, candidate.value("task"));
+            } else {
+                choices.insert(deliverable, QJsonValue::Null);
+            }
+        }
+        QCOMPARE(choices.value("logic"), QJsonValue("T-1"));
+        requestBody.insert("choices", choices);
+        requestBody.insert("preview_id", evidence.value("preview_id"));
+        auto* coordinator = fixture.host->findChild<teams::TeamCoordinator*>();
+        QVERIFY(coordinator);
+        const auto teamId = id.toString().toLongLong();
+        QVERIFY(coordinator->team(teamId));
+        {
+            const auto interrupted = ask("team.planning.sdd.recover", requestBody);
+            QVERIFY(interrupted->isEmpty());
+            // The worker cannot apply its result until this thread processes queued callbacks.
+            coordinator->beginDeletion(teamId);
+            const auto resume = qScopeGuard([&] { coordinator->endDeletion(teamId); });
+            QVERIFY(coordinator->isDeleting(teamId));
+            QVERIFY(QTest::qWaitFor([&] { return !interrupted->isEmpty(); }, 12000));
+            QCOMPARE(interrupted->value("error_code"), QJsonValue("team_deleting"));
+            QCOMPARE(fixture.journal->teamDocuments(), before);
+        }
+        const auto accepted = ask("team.planning.sdd.recover", requestBody);
+        QVERIFY(QTest::qWaitFor([&] { return !accepted->isEmpty(); }, 12000));
+        QVERIFY2(accepted->value("ok").toBool(), qPrintable(text(*accepted)));
+        const auto after = fixture.journal->teamDocuments();
+        const auto recovered = teams::teamFromJson(after.first());
+        QCOMPARE(recovered.tasks.size(), 1);
+        QCOMPARE(recovered.task("T-1")->state, teams::state::done);
+        QVERIFY(recovered.planSdd.isEmpty());
+        const auto savedRound = recovered.planSddHistory.first().toObject();
+        QCOMPARE(savedRound.value("recovered_from"), QJsonValue("ended_manually"));
+        QCOMPARE(savedRound.value("merge_commit"), QJsonValue(merge));
+        fixture.restart();
+        const auto replayed = ask("team.planning.sdd.recover", requestBody);
+        QCOMPARE(*replayed, *accepted);
+        QCOMPARE(fixture.journal->teamDocuments(), after);
+#endif
     }
 
   private:

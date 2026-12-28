@@ -745,6 +745,13 @@ class TeamCoordinator : public QObject {
                           QString* taskId = nullptr);
     TeamResult handoffSdd(const Team& snapshot, const QString& actor,
                           const sdd::Validation& validation, const QString& verifiedBase = {});
+    [[nodiscard]] static std::optional<Team> sddRecoveryRound(const Team& team, qint64 number);
+    [[nodiscard]] static std::optional<Team> sddHandoffRound(const Team& team, qint64 number);
+    [[nodiscard]] static QJsonObject sddRecoveryLinks(const Team& team, const Team& scope,
+                                                      const sdd::Validation& validation,
+                                                      const QJsonObject& choices, bool confirming);
+    TeamResult recoverSddApproval(const Team& snapshot, qint64 number, const PullRequestFact& fact,
+                                  const QJsonObject& links, const QJsonObject& confirmation);
     void noteSddHandoffDrift(const Team& snapshot, const QString& reason);
     [[nodiscard]] static QJsonObject approvedSddHandoffRequest(const Team& team);
     [[nodiscard]] static QJsonArray sddDispatchQueue(const Team& team);
@@ -1129,7 +1136,9 @@ class TeamCoordinator : public QObject {
     // The repository a new task names, checked; empty values for the team's own.
     TeamResult createTaskWithSddLink(qint64 teamId, const TaskDraft& draft, const QString& actor,
                                      QString* taskId, const QString& deliverable, QJsonObject link,
-                                     std::optional<qsizetype> archiveRound = std::nullopt);
+                                     std::optional<qsizetype> archiveRound = std::nullopt,
+                                     qsizetype handoffHistoryIndex = -1);
+    [[nodiscard]] static qsizetype sddHistoricalIndex(const Team& team, qint64 number);
     [[nodiscard]] static QJsonObject sddArchiveEvidence(const Team& team, const QJsonObject& round);
     static void setSddArchive(Team& team, const QString& taskId, const QJsonObject& archive,
                               bool archived = false);

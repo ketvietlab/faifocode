@@ -282,6 +282,7 @@ Team* TeamCoordinator::mutableTeamOf(const QString& sessionId) {
 
 QJsonObject TeamCoordinator::teamJson(const Team& team) const {
     QJsonObject json = toJson(team);
+    json.insert(QStringLiteral("planning_recovery_available"), true);
     json.insert(QStringLiteral("shared_rules_max_bytes"), maximumSharedRulesBytes);
     json.remove(QStringLiteral("planning_rounds"));
     json.remove(QStringLiteral("plan_sdd_history"));

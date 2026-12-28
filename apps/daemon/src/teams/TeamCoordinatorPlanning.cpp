@@ -255,6 +255,12 @@ std::optional<TeamError> TeamCoordinator::changePlanning(Team& team, const QJson
             if (workflow == teams::planning::specDrivenWorkflow)
                 team.planSdd = teams::planning::newSpecDrivenRound(sddVersion);
         } else if (!team.planSdd.isEmpty()) {
+            if (!cancel.toBool() && team.planSdd.value("state") == "checked") {
+                team.planSdd.insert("manual_end_source",
+                                    QJsonObject{{"integration_branch", team.integrationBranch},
+                                                {"branch", team.planBranch()},
+                                                {"pull_request", team.planPullRequest}});
+            }
             team.planSdd.insert("state", cancel.toBool() ? "cancelled" : "ended_manually");
         }
         return std::nullopt;

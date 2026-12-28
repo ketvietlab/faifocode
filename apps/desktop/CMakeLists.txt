@@ -201,6 +201,7 @@ add_library(faifocode_desktop_support STATIC
     src/teams/TeamPlanningDependencyAdvice.cpp
     src/teams/TeamPagePlanningRead.cpp
     src/teams/TeamPlanningHistory.cpp
+    src/teams/TeamPlanningRecovery.cpp
     src/teams/TeamPlanningHistory.h
     src/teams/TeamPlanningParts.cpp
     src/teams/TeamPlanningParts.h

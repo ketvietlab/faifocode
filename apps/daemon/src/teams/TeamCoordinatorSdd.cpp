@@ -10,6 +10,8 @@
 
 #include <QRegularExpression>
 
+#include <algorithm>
+
 namespace faifocode::daemon::teams {
 
 bool TeamCoordinator::sddChangeInUse(const Team& team, const QString& change,
@@ -286,7 +288,9 @@ TaskRecord recordFor(const Team& team, const Task& task) {
 bool matches(const Team& team, const Task& task, const TaskRecord& record) {
     const auto scope = taskScope(team, task);
     const auto owner = team.member(task.owner);
-    return team.repository == record.round.value("repository").toString() &&
+    const bool historicalRecovery = record.round.value("recovered_from") == "ended_manually" &&
+                                    record.round.value("number").toInteger() != team.planNumber;
+    return (historicalRecovery || team.repository == record.round.value("repository").toString()) &&
            scope.repository == record.round.value("repository").toString() &&
            scope.integrationBranch == record.round.value("integration_branch").toString() &&
            task.description.isEmpty() &&
@@ -301,6 +305,76 @@ TeamResult conflict(const QString& message) {
 
 } // namespace
 
+QJsonObject TeamCoordinator::sddRecoveryLinks(const Team& team, const Team& scope,
+                                              const sdd::Validation& validation,
+                                              const QJsonObject& choices, bool confirming) {
+    QJsonArray groups;
+    QJsonObject links;
+    QSet<QString> used;
+    QStringList problems;
+    for (const auto& deliverable : validation.deliverables) {
+        auto draft = draftFor(deliverable);
+        const auto approved = draftShape(draft);
+        QJsonArray candidates;
+        for (const auto& task : team.tasks) {
+            const auto taskRepository = taskScope(team, task);
+            if (taskRepository.repository != scope.repository ||
+                taskRepository.integrationBranch != scope.integrationBranch)
+                continue;
+            auto shape = sddTaskShape(task);
+            const auto approvedDependencies = approved.value("depends_on");
+            shape.insert("depends_on", approvedDependencies);
+            if (shape != approved)
+                continue;
+            const auto* owner = team.member(task.owner);
+            const bool validOwner =
+                task.owner.isEmpty()
+                    ? task.state == state::todo
+                    : owner && owner->role == role::developer && owner->lane == task.lane;
+            const bool available =
+                recordFor(team, task).link.isEmpty() && task.description.isEmpty() && validOwner;
+            candidates.append(
+                QJsonObject{{"task", task.id}, {"available", available}, {"state", task.state}});
+        }
+        groups.append(QJsonObject{{"deliverable", deliverable.id},
+                                  {"title", deliverable.title},
+                                  {"lane", deliverable.lane},
+                                  {"sources", linkFor(validation, deliverable).value("excerpts")},
+                                  {"candidates", candidates}});
+        if (!confirming)
+            continue;
+        const auto choice = choices.value(deliverable.id);
+        if (choice.isNull() && candidates.isEmpty())
+            continue;
+        const auto id = choice.toString();
+        const auto candidate =
+            std::find_if(candidates.cbegin(), candidates.cend(), [&](const QJsonValue& value) {
+                return value["task"] == id && value["available"].toBool();
+            });
+        if (id.isEmpty() || candidate == candidates.cend() || used.contains(id)) {
+            problems.append(deliverable.id);
+            continue;
+        }
+        for (const auto& dependency : deliverable.dependencies)
+            draft.dependsOn.append(links.value(dependency)["task"].toString());
+        const auto* task = team.task(id);
+        const auto expectedShape = draftShape(draft);
+        if (!task || sddTaskShape(*task) != expectedShape) {
+            problems.append(deliverable.id);
+            continue;
+        }
+        auto link = linkFor(validation, deliverable);
+        link.insert("shape", expectedShape);
+        link.insert("task", id);
+        links.insert(deliverable.id, link);
+        used.insert(id);
+    }
+    if (groups.isEmpty() || (confirming && choices.size() != groups.size()))
+        problems.append(QStringLiteral("deliverable_manifest"));
+    return {
+        {"groups", groups}, {"links", links}, {"problems", QJsonArray::fromStringList(problems)}};
+}
+
 TeamResult TeamCoordinator::handoffSdd(const Team& snapshot, const QString& actor,
                                        const sdd::Validation& validation,
                                        const QString& verifiedBase) {
@@ -309,14 +383,18 @@ TeamResult TeamCoordinator::handoffSdd(const Team& snapshot, const QString& acto
         return {.error = TeamError{"forbidden", "Only the owner or leader may hand off a plan."}};
     if (actor != "user" && !live->leaderWritesRequirements)
         return {.error = TeamError{"forbidden", "The owner must confirm this task handoff."}};
-    if (live->planning || live->planSdd.value("state") != "approved" ||
-        live->planNumber != snapshot.planNumber || live->planSdd != snapshot.planSdd ||
-        live->repository != live->planSdd.value("repository").toString() ||
-        live->integrationBranch != live->planSdd.value("integration_branch").toString() ||
+    const bool historical = live->planNumber != snapshot.planNumber;
+    if (historical && actor != "user")
+        return {.error = TeamError{"forbidden", "The owner must hand off a recovered past round."}};
+    const auto scope = sddHandoffRound(*live, snapshot.planNumber);
+    if (!scope || scope->planSdd != snapshot.planSdd || scope->repository != snapshot.repository ||
+        scope->integrationBranch != snapshot.integrationBranch ||
+        scope->repository != scope->planSdd.value("repository").toString() ||
+        scope->integrationBranch != scope->planSdd.value("integration_branch").toString() ||
         live->membersRevision != snapshot.membersRevision || validation.deliverables.isEmpty())
         return conflict("The verified round, repository, or lanes changed. Recheck the handoff.");
 
-    const auto existing = live->planSdd.value("task_links").toObject();
+    const auto existing = scope->planSdd.value("task_links").toObject();
     QSet<QString> mapped;
     QMap<QString, QString> owners;
     QMap<QString, TaskDraft> drafts;
@@ -372,9 +450,9 @@ TeamResult TeamCoordinator::handoffSdd(const Team& snapshot, const QString& acto
             if (!task->description.isEmpty())
                 differences.append("description");
             const auto scope = taskScope(*live, *task);
-            if (scope.repository != live->repository)
+            if (scope.repository != snapshot.repository)
                 differences.append("repository");
-            if (scope.integrationBranch != live->integrationBranch)
+            if (scope.integrationBranch != snapshot.integrationBranch)
                 differences.append("integration branch");
             if (!task->owner.isEmpty() && task->owner != owner)
                 differences.append("owner");
@@ -392,23 +470,50 @@ TeamResult TeamCoordinator::handoffSdd(const Team& snapshot, const QString& acto
     if (mapped.size() != existing.size())
         return conflict("The journal contains a link to an unknown deliverable.");
 
+    if (scope->planSdd.value("recovered_from") == "ended_manually") {
+        const auto groups =
+            sddRecoveryLinks(*live, *scope, validation, {}, false).value("groups").toArray();
+        for (const auto& value : groups) {
+            const auto group = value.toObject();
+            const auto deliverable = group.value("deliverable").toString();
+            if (existing.contains(deliverable))
+                continue;
+            QStringList candidates;
+            for (const auto& candidate : group.value("candidates").toArray()) {
+                const auto id = candidate.toObject().value("task").toString();
+                if (!mapped.contains(id))
+                    candidates.append(id);
+            }
+            if (!candidates.isEmpty())
+                return conflict(QStringLiteral("Deliverable %1 has new matching tasks: %2. "
+                                               "Resolve the mappings before retrying handoff.")
+                                    .arg(deliverable, candidates.join(", ")));
+        }
+    }
+
+    const auto historyIndex = historical ? sddHistoricalIndex(*live, snapshot.planNumber) : -1;
     const auto expected = QJsonArray::fromStringList(owners.keys());
-    const auto manifest = live->planSdd.value("expected_deliverables");
+    const auto manifest = scope->planSdd.value("expected_deliverables");
     if (!manifest.isUndefined() && manifest != expected)
         return conflict("The approved deliverable manifest changed.");
-    const bool v2 = planning::sddVersion(live->planSdd) == 2;
+    const bool v2 = planning::sddVersion(scope->planSdd) == 2;
     QJsonObject sources;
     if (v2)
         for (const auto& deliverable : validation.deliverables)
             sources.insert(deliverable.id, sddSourceManifest(linkFor(validation, deliverable)));
-    const auto savedSources = live->planSdd.value("convergence_manifest");
+    const auto savedSources = scope->planSdd.value("convergence_manifest");
     if (v2 && !savedSources.isUndefined() && savedSources != sources)
         return conflict("The approved convergence sources changed.");
     if (manifest.isUndefined() || (v2 && savedSources.isUndefined())) {
         const Team before = *live;
-        live->planSdd.insert("expected_deliverables", expected);
+        auto record = scope->planSdd;
+        record.insert("expected_deliverables", expected);
         if (v2)
-            live->planSdd.insert("convergence_manifest", sources);
+            record.insert("convergence_manifest", sources);
+        if (historical)
+            live->planSddHistory.replace(historyIndex, record);
+        else
+            live->planSdd = record;
         if (const auto failure = commit(*live, before, actor, {}, true))
             return {.error = failure};
     }
@@ -419,6 +524,10 @@ TeamResult TeamCoordinator::handoffSdd(const Team& snapshot, const QString& acto
         auto id = previous.value("task").toString();
         if (id.isEmpty()) {
             auto draft = drafts.value(deliverable.id);
+            if (historical) {
+                draft.repository = scope->repository;
+                draft.integrationBranch = scope->integrationBranch;
+            }
             draft.dependsOn.clear();
             for (const auto& dependency : deliverable.dependencies)
                 draft.dependsOn.append(taskIds.value(dependency));
@@ -426,8 +535,8 @@ TeamResult TeamCoordinator::handoffSdd(const Team& snapshot, const QString& acto
             link.insert("shape", draftShape(draft));
             if (!verifiedBase.isEmpty())
                 link.insert("checkout_base", verifiedBase);
-            const auto result =
-                createTaskWithSddLink(snapshot.id, draft, actor, &id, deliverable.id, link);
+            const auto result = createTaskWithSddLink(
+                snapshot.id, draft, actor, &id, deliverable.id, link, std::nullopt, historyIndex);
             if (!result.ok())
                 return result;
         }
@@ -451,14 +560,14 @@ TeamResult TeamCoordinator::handoffSdd(const Team& snapshot, const QString& acto
 
 void TeamCoordinator::noteSddHandoffDrift(const Team& snapshot, const QString& reason) {
     auto* live = mutableTeam(snapshot.id);
-    if (!live || live->planning || live->planNumber != snapshot.planNumber ||
-        planning::sddVersion(live->planSdd) != 2 || live->planSdd.value("state") != "approved" ||
-        live->planSdd.value("merge_commit") != snapshot.planSdd.value("merge_commit"))
+    const auto scope = live ? sddHandoffRound(*live, snapshot.planNumber) : std::nullopt;
+    if (!scope || planning::sddVersion(scope->planSdd) != 2 ||
+        scope->planSdd.value("merge_commit") != snapshot.planSdd.value("merge_commit"))
         return;
     const auto message = QStringLiteral("Spec Kit handoff needs owner reconciliation. %1")
                              .arg(untrusted::oneLine(reason).left(600));
-    const QJsonObject source{{"number", live->planNumber},
-                             {"merge_commit", live->planSdd.value("merge_commit")}};
+    const QJsonObject source{{"number", scope->planNumber},
+                             {"merge_commit", scope->planSdd.value("merge_commit")}};
     const auto recent = updateRecords(live->id, false, 1);
     if (!recent.isEmpty() && recent.first().kind == "sdd_handoff_drift" &&
         recent.first().text == message && recent.first().data == source)
