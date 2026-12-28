@@ -349,6 +349,7 @@ set(FAIFOCODE_DAEMON_CORE_SOURCES
     src/teams/sdd/Checklist.cpp
     src/teams/sdd/SpecDocuments.cpp
     src/teams/TeamCoordinatorDependencies.cpp
+    src/teams/TeamCoordinatorDigest.cpp
     src/teams/TeamCoordinatorFlow.cpp
     src/teams/TeamDigest.cpp
     src/teams/TeamCoordinatorGit.cpp

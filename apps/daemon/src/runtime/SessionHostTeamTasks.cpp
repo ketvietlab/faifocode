@@ -513,7 +513,8 @@ QString SessionHost::postTeamMessage(const teams::TeamMessage& message) {
     const QString error = agents_->postTeamMessage(
         message.fromSession, QStringLiteral("Team %1").arg(message.teamName), message.toSession,
         message.planningAssignment ? QStringLiteral("planning_assignment") : message.kind,
-        message.body, message.expectReply, &id, message.id);
+        message.body, message.expectReply, &id, message.id, false, message.digestFirst,
+        message.digestThrough);
     // T-1: the turn that delivers the message reads which task it is about. Delivery waits
     // for the broker's timer, so the hint is kept before any turn can take the message.
     if (error.isEmpty() && !message.taskId.isEmpty() && message.kind != "dependency_resume")
@@ -535,6 +536,21 @@ bool SessionHost::teamDeliveryAllowed(const AgentMessageRecord& message) const {
         return false; // A legacy Planning review or merge handoff may already be in the broker.
     return !managedPlanningAssignment(message) ||
            (planningDeliveryTask(message) && !teamAssignmentWaitsForCheckout(message));
+}
+
+bool SessionHost::refreshTeamDigest(AgentMessageRecord& message) const {
+    if (message.kind != "digest" || message.digestFirst <= 0)
+        return true;
+    if (!teams_)
+        return false;
+    message.body = teams_->refreshDigest(message.toSession, message.digestFirst,
+                                         message.digestThrough, &message.digestReminders);
+    return !message.body.isEmpty();
+}
+
+void SessionHost::teamDigestDelivered(const AgentMessageRecord& message) {
+    if (teams_)
+        teams_->noteDigestReminders(message.toSession, message.digestReminders);
 }
 
 bool SessionHost::managedPlanningAssignment(const AgentMessageRecord& message) const {

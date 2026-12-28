@@ -555,23 +555,20 @@ void TeamCoordinator::finishTask(Team& team, Task& task, const QString& actor,
     applyMove(team, task, state::done, actor, reason, updates);
     updates[stateUpdate].data.insert(QStringLiteral("completion"), kind);
     if (kind == QStringLiteral("merged")) {
-        // The state change is routine. The observation wakes the leader when the merge changes
-        // what it can do next: a task waited for this one, or no open task is left. Any other
-        // merge is a line in its next digest.
+        // Dependency release writes its own assignment opportunity or owner resume. A merge
+        // observation needs a leader turn for integration checks or worktree cleanup.
         updates[stateUpdate].actionable = false;
-        bool waitedFor = false;
-        bool openLeft = false;
-        for (const Task& other : team.tasks) {
-            if (other.id == task.id || other.state == state::done)
-                continue;
-            openLeft = true;
-            waitedFor = waitedFor || other.dependsOn.contains(task.id);
-        }
-        updates.append({.kind = QStringLiteral("merge_observed"),
-                        .text = QStringLiteral("%1: %2").arg(task.id, reason),
-                        .taskId = task.id,
-                        .actionable = waitedFor || !openLeft,
-                        .actor = actor});
+        const bool allDone =
+            std::all_of(team.tasks.cbegin(), team.tasks.cend(),
+                        [](const Task& other) { return other.state == state::done; });
+        updates.append(
+            {.kind = QStringLiteral("merge_observed"),
+             .text = QStringLiteral("%1 was automatically closed after the merge: %2")
+                         .arg(task.id, reason),
+             .taskId = task.id,
+             .actionable = allDone || (!task.mergedWorktreeCleanup.isEmpty() &&
+                                       task.mergedWorktreeCleanup.value("state") != "removed"),
+             .actor = actor});
     }
     addHistory(task, actor, kind, reason, data);
     // T-90: the owner does not stay in the worktree of work that is in. It moves to its task

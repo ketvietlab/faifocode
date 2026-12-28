@@ -17,13 +17,22 @@ bool TeamCoordinator::enqueueDependencyResumes(Team& team, const Team& before,
 
     bool queued = false;
     for (const Task& task : std::as_const(team.tasks)) {
+        const auto* previous = before.task(task.id);
+        if (!previous || before.dependenciesDone(*previous) || !team.dependenciesDone(task))
+            continue;
+        if (team.assignableTodo(task)) {
+            updates.append({.kind = "assignment_ready",
+                            .text = QStringLiteral("%1 can be assigned now that its dependencies "
+                                                   "are complete.")
+                                        .arg(task.id),
+                            .taskId = task.id,
+                            .actionable = true,
+                            .actor = "daemon"});
+            continue;
+        }
         if (task.state != state::blocked || task.owner.isEmpty() || task.worktree.isEmpty() ||
             !task.reviewBlock.isEmpty() || !task.externalWaitQuestion.isEmpty() ||
-            team.planningHolds(task) || team.planningRequiresRelease(task) ||
-            !team.dependenciesDone(task))
-            continue;
-        const auto* previous = before.task(task.id);
-        if (!previous || before.dependenciesDone(*previous))
+            team.planningHolds(task) || team.planningRequiresRelease(task))
             continue;
 
         const auto pending = [&task](const QJsonValue& value) {

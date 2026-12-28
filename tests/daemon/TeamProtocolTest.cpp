@@ -1432,6 +1432,11 @@ Test independently with a board containing mixed states.
         QTRY_COMPARE_WITH_TIMEOUT(refresh().planSdd.value("state"), QJsonValue("archived"), 12000);
         QCOMPARE(current().planSdd.value("archive").toObject().value("merge_commit"),
                  QJsonValue(merged));
+        const auto archived = current();
+        const auto updates = fixture.journal->teamUpdates(archived.id, false, -1);
+        QVERIFY(std::any_of(updates.cbegin(), updates.cend(), [&](const auto& update) {
+            return update.taskId == taskId && update.kind == "merge_observed" && update.actionable;
+        }));
         fixture.restart();
         QCOMPARE(current().tasks.size(), 3);
         QCOMPARE(current().planSdd.value("state"), QJsonValue("archived"));
@@ -1676,6 +1681,128 @@ Test independently with a board containing mixed states.
         QCOMPARE(again.value("members").toArray().size(), 4);
         QCOMPARE(again.value("members").toArray().at(0).toObject().value("title").toString(),
                  QStringLiteral("Lead Checkout"));
+    }
+
+    void sharedRulesUseTheirOwnRevisionAndSurviveRestart() {
+        Fixture fixture;
+        QVERIFY(fixture.open());
+        const auto created = create(fixture);
+        QVERIFY2(created.value("ok").toBool(), qPrintable(text(created)));
+        const auto team = created.value("team").toObject();
+        const auto id = team.value("id");
+        const auto get = [&] {
+            return command(fixture, "team.get", {{"team_id", id}}).value("team").toObject();
+        };
+        const auto save = [&](qint64 version, const QString& rules) {
+            return command(fixture, "team.rules.update",
+                           {{"team_id", id},
+                            {"expected_rules_revision", version},
+                            {"shared_rules", rules},
+                            {"execution_policy", "full"}});
+        };
+        QCOMPARE(get().value("shared_rules_revision").toInteger(), 0);
+        const auto first = save(0, QStringLiteral("Use fake providers."));
+        QVERIFY2(first.value("ok").toBool(), qPrintable(text(first)));
+        QCOMPARE(get().value("execution_policy"), team.value("execution_policy"));
+        QCOMPARE(save(0, QStringLiteral("Stale replacement")).value("error_code").toString(),
+                 QStringLiteral("stale_revision"));
+        QCOMPARE(save(1, QString(1025, QChar(0x00e9))).value("error_code").toString(),
+                 QStringLiteral("invalid_payload"));
+        fixture.restart();
+        QCOMPARE(get().value("shared_rules").toString(), QStringLiteral("Use fake providers."));
+        QCOMPARE(get().value("shared_rules_revision").toInteger(), 1);
+        const QJsonArray members = get().value("members").toArray();
+        for (const auto& item : members) {
+            const auto member = item.toObject();
+            const QString session = member.value("session_id").toString();
+            const auto view = fixture.agents(session, "agents.team_get").value("team").toObject();
+            QCOMPARE(view.value("shared_rules"), get().value("shared_rules"));
+            QCOMPARE(view.value("shared_rules_revision"), get().value("shared_rules_revision"));
+        }
+        QVERIFY(save(1, {}).value("ok").toBool());
+        fixture.restart();
+        QCOMPARE(get().value("shared_rules").toString(), QString{});
+        QCOMPARE(get().value("shared_rules_revision").toInteger(), 2);
+    }
+
+    void brokerRechecksPersistedDigestAfterRestart() {
+        Fixture fixture;
+        QVERIFY(fixture.open());
+        const auto created = create(fixture).value("team").toObject();
+        QVERIFY(!created.isEmpty());
+        const QString leader =
+            created.value("members").toArray().first().toObject().value("session_id").toString();
+        QTRY_VERIFY(fixture.count(leader, "turn.completed") > 0);
+        const int turns = fixture.count(leader, "turn.completed");
+        auto team = teams::teamFromJson(fixture.journal->teamDocuments().first());
+        team.tasks.append({.id = "T-1", .title = "Already merged", .state = teams::state::done});
+        team.tasks.append(
+            {.id = "T-2", .title = "Has another blocker", .state = teams::state::blocked});
+        // This older merge is outside the queued digest's range. Its final reminder should
+        // be included only in the digest that actually starts a turn.
+        team.tasks.append({.id = "T-3",
+                           .title = "Older merged task",
+                           .state = teams::state::done,
+                           .worktree = fixture.directory.filePath("older-worktree"),
+                           .mergedWorktreeCleanup = {{"state", "ready"}, {"reminded", 2}}});
+        const auto prior = team.revision++;
+        QVERIFY(
+            fixture.journal->saveTeam(team.id, prior, teams::toJson(team), team.memberSessions()));
+        const auto stale = fixture.journal->appendTeamUpdate({.teamId = team.id,
+                                                              .at = teams::nowIso(),
+                                                              .actor = "daemon",
+                                                              .kind = "merge_ready",
+                                                              .taskId = "T-1",
+                                                              .text = "Run the obsolete merge now.",
+                                                              .actionable = true});
+        QVERIFY(stale);
+        const auto blocker = fixture.journal->appendTeamUpdate({.teamId = team.id,
+                                                                .at = teams::nowIso(),
+                                                                .actor = "daemon",
+                                                                .kind = "state",
+                                                                .taskId = "T-2",
+                                                                .text = "Which rollout day?",
+                                                                .data = {{"to", "blocked"}},
+                                                                .actionable = true});
+        QVERIFY(blocker);
+        const auto post = [&](const QString& id, qint64 through) {
+            return fixture.journal->insertAgentMessage({.id = id,
+                                                        .chainId = id,
+                                                        .fromTitle = "Team Checkout",
+                                                        .toSession = leader,
+                                                        .toGeneration = 1,
+                                                        .toNumber = fixture.number(leader),
+                                                        .kind = "digest",
+                                                        .body = "Run the obsolete merge now.",
+                                                        .state = "queued",
+                                                        .createdAt = teams::nowIso(),
+                                                        .digestFirst = *stale,
+                                                        .digestThrough = through});
+        };
+        QVERIFY(post("stale-digest", *stale));
+        QVERIFY(post("partly-current-digest", *blocker));
+        QVERIFY(!fixture.journal->teamDigestIsDue(team.id, leader));
+        fixture.restart();
+        QTRY_COMPARE(fixture.count(leader, "turn.completed"), turns + 1);
+        QTRY_COMPARE(fixture.journal->agentMessage("stale-digest")->state,
+                     QStringLiteral("expired"));
+        QCOMPARE(fixture.journal->agentMessage("partly-current-digest")->state,
+                 QStringLiteral("delivered"));
+        const auto log = logText(fixture.claudeLog);
+        QVERIFY(log.contains("Which rollout day?"));
+        QVERIFY(log.contains("Merged work with its worktree still on disk: T-3"));
+        QVERIFY(!log.contains("Run the obsolete merge now."));
+        fixture.restart();
+        const auto inbox =
+            fixture.agents(leader, "agents.inbox", {{"message_id", "partly-current-digest"}});
+        const auto delivered = inbox.value("message").toObject();
+        QCOMPARE(delivered.value("state").toString(), QStringLiteral("delivered"));
+        const QString body = delivered.value("body").toString();
+        QVERIFY(body.contains("Which rollout day?"));
+        QVERIFY(body.contains("Merged work with its worktree still on disk: T-3"));
+        QVERIFY(!body.contains("Run the obsolete merge now."));
+        const auto reopened = teams::teamFromJson(fixture.journal->teamDocuments().first());
+        QCOMPARE(reopened.task("T-3")->mergedWorktreeCleanup.value("reminded").toInt(), 3);
     }
 
     // The team's permissions are the execution policy of the leader and the developers it
