@@ -5,6 +5,7 @@
 #include "FaifoSidebarTree.h"
 #include "FaifoTextArea.h"
 #include "FaifoTextField.h"
+#include "FileEventHealth.h"
 #include "LoopbackDaemon.h"
 #include "MachineTranscriptRows.h"
 #include "SshFixture.h"
@@ -805,6 +806,14 @@ class MachineEndToEndTest final : public QObject {
             return std::any_of(entries.cbegin(), entries.cend(),
                                [&name](const auto& entry) { return entry.path == name; });
         };
+#if defined(Q_OS_MACOS)
+        // The machine here is this Mac: its daemon learns of these changes from fseventsd.
+        QVERIFY(QDir().mkpath(fixture.path("file-events")));
+        const auto lateReports = faifocode::test::lateFileEvents(faifocode::test::measureFileEvents(
+            QFileInfo(fixture.path("file-events")).canonicalFilePath()));
+        if (!lateReports.isEmpty())
+            QSKIP(qPrintable(lateReports));
+#endif
         QVERIFY(shellWrite("draft.md", "draft\n"));
         QTRY_VERIFY_WITH_TIMEOUT(fileRow("draft.md").isValid(), patience);
         QTRY_VERIFY_WITH_TIMEOUT(changed("draft.md"), patience);

@@ -1524,6 +1524,19 @@ Removing it keeps its files and This Mac's saved pins and lists for the same pat
 and adding it again restores it. The window closes when Connections removes the
 machine.
 
+On macOS the fixture's daemon learns of file changes from `fseventsd`, one service
+for the whole computer. Overloaded, it reports a new file seconds to over a minute
+late, or not at all, and the window then looks broken although it is not. The ADR
+0144 case (`aLinuxMachineOverSshOpensItsOwnWindow`) therefore times up to eight new
+files with `QFileSystemWatcher` (`tests/FileEventHealth.h`, about 1.5 s on a
+healthy computer) just before its shell changes. When one takes over a second it **skips** with the measured delays; the
+rest of the case is then untested on that computer. Real Linux machines use
+inotify and are not concerned. To recognise the state:
+`ps -o pid,pcpu,time,lstart -p $(pgrep -x fseventsd)` shows `fseventsd` at about a
+whole core or more for minutes. It is a shared system service: on a shared
+computer, ask whoever looks after it instead of restarting or killing it.
+`faifocode_file_event_health_tests` checks the judgement with made-up delays.
+
 The Git owner test covers argument and checkout refusal, linked checkout discovery,
 binary index content and staging and committing in a temporary repository.
 `faifocode_owner_workspace_git_queue_tests` covers waiting for a turn: a commit sent
