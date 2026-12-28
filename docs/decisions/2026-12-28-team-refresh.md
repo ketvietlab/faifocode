@@ -184,6 +184,8 @@ that would change an archived task, which names the round in `error_message` onl
 
 `tests/daemon/fixtures/team-refresh-v1.json` holds the JSON that every client shares. The engine's
 tests read it and compare it with real answers, so it cannot drift from the code.
+Its `sealedSessionMetadata` is `sessionMetadataPlaintext` sealed as the daemon seals session
+metadata, from public test keys: a client decrypts it and finds `history_floor` inside.
 
 ### 6. Deleting old history (`delete_history`, off by default)
 

@@ -1172,6 +1172,141 @@
       "next_before": 12
     }
   },
+  "roundGetDecisions": {
+    "payload": {
+      "team_id": "3",
+      "round": 2,
+      "section": "decisions"
+    },
+    "result": {
+      "ok": true,
+      "round": {
+        "round": 2,
+        "started_at": "2026-12-24T09:00:00.000Z",
+        "refreshed_at": "2026-12-28T03:00:00.000Z",
+        "tasks": 8,
+        "decisions": 1,
+        "history_deleted": true
+      },
+      "section": "decisions",
+      "decisions": [
+        {
+          "id": "D-4",
+          "kind": "question",
+          "question": "Which form does the archive use?",
+          "context": "The phone reads the same rows.",
+          "choices": [
+            "Summary rows",
+            "Full rows"
+          ],
+          "recommended": "Summary rows",
+          "task_id": "T-12",
+          "raised_by": {
+            "role": "leader",
+            "number": "9692"
+          },
+          "raised_at": "2026-12-26T08:00:00.000Z",
+          "state": "answered",
+          "answer": "Summary rows",
+          "answered_at": "2026-12-26T09:00:00.000Z",
+          "delivers_to": [
+            {
+              "role": "leader",
+              "session_id": "session-leader",
+              "number": "9692"
+            },
+            {
+              "role": "developer",
+              "session_id": "session-dev-1",
+              "number": "3651"
+            }
+          ],
+          "changed_revision": 9
+        }
+      ],
+      "has_more": false
+    }
+  },
+  "roundGetUpdates": {
+    "payload": {
+      "team_id": "3",
+      "round": 2,
+      "section": "updates",
+      "limit": 1
+    },
+    "result": {
+      "ok": true,
+      "round": {
+        "round": 2,
+        "started_at": "2026-12-24T09:00:00.000Z",
+        "refreshed_at": "2026-12-28T03:00:00.000Z",
+        "tasks": 8,
+        "decisions": 1,
+        "history_deleted": true
+      },
+      "section": "updates",
+      "updates": [
+        {
+          "id": 57,
+          "kind": "state",
+          "at": "2026-12-27T10:00:00.000Z",
+          "actor": {
+            "role": "developer",
+            "number": "3651",
+            "session_id": "session-dev-1"
+          },
+          "task_id": "T-12",
+          "pull_request_number": null,
+          "text": "T-12 is done.",
+          "actionable": false,
+          "warning": false
+        }
+      ],
+      "has_more": true,
+      "next_before": 57
+    }
+  },
+  "roundGetLastPage": {
+    "payload": {
+      "team_id": "3",
+      "round": 2,
+      "section": "tasks",
+      "before": 12
+    },
+    "result": {
+      "ok": true,
+      "round": {
+        "round": 2,
+        "started_at": "2026-12-24T09:00:00.000Z",
+        "refreshed_at": "2026-12-28T03:00:00.000Z",
+        "tasks": 8,
+        "decisions": 1,
+        "history_deleted": true
+      },
+      "section": "tasks",
+      "tasks": [
+        {
+          "id": "T-11",
+          "title": "Earlier archived work",
+          "state": "done",
+          "owner": "session-dev-1",
+          "lane": "Remote protocol",
+          "depends_on": [],
+          "criteria_total": 7,
+          "criteria_met": 7,
+          "round": 0,
+          "pull_request": "",
+          "branch": "team/3/t-11",
+          "worktree_id": "",
+          "assignment_held": false,
+          "outside_lane_total": 0,
+          "decision_id": "",
+          "changed_revision": 8
+        }
+      ],
+      "has_more": false
+    }
+  },
   "roundNotFound": {
     "payload": {
       "team_id": "3",
@@ -1188,6 +1323,58 @@
       "ok": false,
       "error_code": "task_archived",
       "error_message": "T-12 was archived in round 2; it is read only."
+    }
+  },
+  "archivedTaskGet": {
+    "payload": {
+      "team_id": "3",
+      "task_id": "T-12",
+      "round": 2
+    },
+    "result": {
+      "ok": true,
+      "task": {
+        "id": "T-12",
+        "title": "Archived work",
+        "state": "done",
+        "owner": "session-dev-1",
+        "lane": "Remote protocol",
+        "depends_on": [],
+        "criteria_total": 1,
+        "criteria_met": 1,
+        "round": 0,
+        "pull_request": "",
+        "branch": "team/3/t-3",
+        "worktree_id": "",
+        "assignment_held": false,
+        "outside_lane_total": 0,
+        "decision_id": "",
+        "changed_revision": 11,
+        "description": "What the archived task asked for.",
+        "criteria": [
+          {
+            "text": "The rows match",
+            "met": true
+          }
+        ],
+        "outside_lane": [],
+        "criteria_note": "",
+        "history": [
+          {
+            "at": "2026-12-27T10:00:00.000Z",
+            "actor": {
+              "role": "developer",
+              "number": "3651",
+              "session_id": "session-dev-1"
+            },
+            "kind": "state",
+            "text": "T-12 is done."
+          }
+        ],
+        "archived_round": 2
+      },
+      "history_total": 1,
+      "history_start": 0
     }
   },
   "directSessionListEntry": {
@@ -1208,5 +1395,34 @@
     "history_floor": {
       "cursor": 1842
     }
+  },
+  "sealedSessionMetadata": {
+    "associatedData": "WyJrZXRwbHVzIiwyLCJzZXNzaW9uLW1ldGFkYXRhIiwid29ya3NwYWNlLXN5bnRoZXRpYyIsIm1hY2hpbmUtc3ludGhldGljIiwic2Vzc2lvbi1kZXYtMSIsMSwxODUwLDEyLCJzZXNzaW9uLWRldi0xOjE6MSIsMSwibWFjaGluZS1zeW50aGV0aWMiLDFd",
+    "generation": 1,
+    "machine": {
+      "id": "machine-synthetic",
+      "keyVersion": 1,
+      "signingKeySeed": "faifocode public test key v1/machine-synthetic/signing",
+      "signingPublicKey": "rHKI12Yq_GrMTakmyHa-4anzrusYWU-ywU4ktTe7Xig"
+    },
+    "metadata": {
+      "content": {
+        "algorithm": "A256GCM",
+        "ciphertext": "vkTJ4_teyQJoBHEHkM_fwIzaUve0PYPwjNQ8CVQOIoa_vvat55OBqHdhdwqeriyvXIriYzIpiMBOZ0TGBxhyQZnNrWVhCi1vaH7EbdOAnxJX6UgZzZNlTGbNfmy9bK4j3kM5ZhL2x4WgYeDxKBF499jlmlJzzOLg",
+        "keyEpoch": 1,
+        "keyId": "session-dev-1:1:1",
+        "nonce": "9PvxkX6S3uRsookI",
+        "senderDeviceId": "machine-synthetic",
+        "senderKeyVersion": 1,
+        "signature": "bmP4Psjg-T-5BL2vW-RlSYRTA4prvuPjeL-QBz7dizCBpQE04uWGySAZBe9UCN9rm-lDZICjDfbYC_a_RWeqAw",
+        "tag": "vYh3OQew_LdUOTOUkw7t8g",
+        "version": 1
+      },
+      "cursor": 1850,
+      "turnSequence": 12
+    },
+    "sessionId": "session-dev-1",
+    "sessionKeySeed": "faifocode public test key v1/machine-synthetic/session",
+    "workspaceId": "workspace-synthetic"
   }
 }

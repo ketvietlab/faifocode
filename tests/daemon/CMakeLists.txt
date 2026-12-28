@@ -751,6 +751,16 @@ target_link_libraries(faifocode_worktree_catalog_fixture_tests PRIVATE
     Qt6::Test faifocode_control_crypto)
 add_test(NAME faifocode_worktree_catalog_fixture_tests
     COMMAND faifocode_worktree_catalog_fixture_tests)
+# The shared JSON of team refresh: its sealed metadata is checked against the code that seals.
+qt_add_executable(faifocode_team_refresh_fixture_tests TeamRefreshFixtureTest.cpp
+    RepeatableRandom.h cloud-privacy/MemoryCredentials.cpp)
+faifocode_enable_warnings(faifocode_team_refresh_fixture_tests)
+target_compile_definitions(faifocode_team_refresh_fixture_tests PRIVATE
+    FAIFOCODE_TEAM_REFRESH_FIXTURE="${CMAKE_CURRENT_SOURCE_DIR}/fixtures/team-refresh-v1.json")
+target_link_libraries(faifocode_team_refresh_fixture_tests PRIVATE
+    Qt6::Test faifocode_control_crypto)
+add_test(NAME faifocode_team_refresh_fixture_tests
+    COMMAND faifocode_team_refresh_fixture_tests)
 include(credential-store/NativeTests.cmake)
 faifocode_add_daemon_test(faifocode_daemon_path_id_cache_tests PathIdCacheTest.cpp)
 faifocode_add_daemon_test(faifocode_daemon_worktree_revision_cache_tests WorktreeRevisionCacheTest.cpp)
