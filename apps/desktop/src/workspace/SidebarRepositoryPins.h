@@ -18,6 +18,8 @@ class SidebarRepositoryPins final {
     // Pinning puts the repository after the ones pinned before it.
     void pin(const QString& path);
     void unpin(const QString& path);
+    // T-58: stores the pinned repositories on screen in their new order.
+    void arrange(const QStringList& shown);
     [[nodiscard]] const QStringList& paths() const { return paths_; }
 
     // The key a path is pinned under: its canonical path while the folder exists.

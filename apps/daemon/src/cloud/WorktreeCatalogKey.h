@@ -80,6 +80,8 @@ class WorktreeCatalogKey final {
     [[nodiscard]] static QJsonArray withoutSealed(const QJsonArray& rows);
     // The relay refused a heartbeat for its sealed names.
     void pauseSealing();
+    // True while names are not sealed because the relay refused them.
+    [[nodiscard]] bool paused() const { return clock_.steadyMilliseconds() < sealingPausedUntil_; }
 
     // A device lost its pairing: no later key goes to it. True when it had this key, which then
     // seals nothing new.

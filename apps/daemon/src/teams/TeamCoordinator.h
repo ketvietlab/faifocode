@@ -704,6 +704,8 @@ class TeamCoordinator : public QObject {
     // The member's pending switch took effect (`reason` empty) or was dropped because of
     // `reason`; either way it is cleared, with an Update.
     void finishProviderSwitch(const QString& sessionId, const QString& reason);
+    // T-59: the user chose something else in the member's conversation since the switch.
+    void withdrawProviderSwitch(const QString& sessionId);
 
     // Tasks (ADR 0114 §6), in TeamCoordinatorTasks.cpp. `actor` is "user", "daemon" or the
     // session id of the member that acts; the daemon refuses what its role may not do.

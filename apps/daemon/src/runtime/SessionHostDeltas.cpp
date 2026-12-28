@@ -49,6 +49,7 @@ SessionHost::~SessionHost() {
     // destructor waits for the one that runs.
     teamGit_.clear();
     leaderCheckouts_.clear();
+    leaderSyncs_.clear();
     integrationFetches_.clear();
     teamBranchNames_.clear();
     teamRemote_.clear();

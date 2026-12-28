@@ -136,12 +136,29 @@ void SessionHost::fetchLeaderIntegration(const QString& sessionId, const bool ag
 
 void SessionHost::finishLeaderFetch(const QString& key, const teams::Team& scope) {
     const QString next = integrationFetchesRunning_.take(key);
+    const bool fetched =
+        !team_git::integrationFreshness(scope.repository, scope.integrationBranch).failed;
     // Every idle leader on this branch follows it now. A busy one does before a later turn.
     for (const auto* other : teams_->teams())
         if (const auto* leader = other->memberWithRole(teams::role::leader);
             leader && other->repository == scope.repository &&
-            other->integrationBranch == scope.integrationBranch)
+            other->integrationBranch == scope.integrationBranch) {
+            // The next failure of the remote is a new one.
+            // The next failure is told again, and the journal says so after a restart. A notice
+            // about something else stays.
+            if (const auto session = sessions_.find(leader->sessionId);
+                fetched && session != sessions_.end()) {
+                auto& shown = shownLeaderNotice(*session);
+                if (shown.fetchFailed || (shown.fetchTold && shown.reason.isEmpty())) {
+                    shown = {};
+                    appendEvent(*session, "conversation.checkout_ready", {});
+                } else if (shown.fetchTold) {
+                    shown.fetchTold = false;
+                    appendEvent(*session, "conversation.checkout_fetched", {});
+                }
+            }
             refreshLeaderIntegrationCheckout(leader->sessionId);
+        }
     if (!next.isEmpty())
         fetchLeaderIntegration(next);
 }

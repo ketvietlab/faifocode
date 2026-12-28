@@ -71,7 +71,8 @@ QStringList SidebarRepositoryList::groupStructure(const SidebarRepository& repos
                           repository.pinnable    ? QStringLiteral("pinnable")
                           : repository.removable ? QStringLiteral("removable")
                                                  : QString(),
-                          QString::number(repository.pinOrder),
+                          // Only the mark depends on the pin: a moved repository keeps its group.
+                          repository.pinOrder >= 0 ? QStringLiteral("pinned") : QString(),
                           teamsAvailable_ || teamsReconnecting_ ? QStringLiteral("teams")
                                                                 : QString()};
     for (const SidebarTeam& team : repository.teams) {
@@ -115,6 +116,10 @@ QWidget* SidebarRepositoryList::createGroup(const SidebarRepository& repository)
     // The repository is the root: its chevron folds it, + offers what it can start.
     auto* header = new faifo::SidebarRepositoryHeader(repository.name, group);
     header->setObjectName(QStringLiteral("productRepositoryGroupButton"));
+    if (repository.pinnable) {
+        header->setProperty("repositoryPath", repository.path);
+        header->installEventFilter(this);
+    }
     // Only a repository of this computer has this computer's separators.
     header->setToolTip(repository.pinnable ? QDir::toNativeSeparators(repository.path)
                                            : repository.path);

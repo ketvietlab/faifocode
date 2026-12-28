@@ -102,6 +102,18 @@ std::optional<ProviderSwitch> TeamCoordinator::pendingSwitch(const QString& sess
     return member ? member->pendingSwitch : std::nullopt;
 }
 
+void TeamCoordinator::withdrawProviderSwitch(const QString& sessionId) {
+    Team* team = mutableTeamOf(sessionId);
+    Member* member = team ? team->member(sessionId) : nullptr;
+    if (!member || !member->pendingSwitch)
+        return;
+    const Team before = *team;
+    member->pendingSwitch.reset();
+    if (auto failed = commit(*team, before, QStringLiteral("user"), {}))
+        qWarning("Unable to withdraw the provider switch of %s: %s", qUtf8Printable(sessionId),
+                 qUtf8Printable(failed->message));
+}
+
 void TeamCoordinator::finishProviderSwitch(const QString& sessionId, const QString& reason) {
     Team* team = mutableTeamOf(sessionId);
     Member* member = team ? team->member(sessionId) : nullptr;

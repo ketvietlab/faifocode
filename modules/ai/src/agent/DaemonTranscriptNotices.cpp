@@ -47,6 +47,17 @@ QString providerName(const QString& provider) {
         return QStringLiteral("GitHub Copilot");
     return provider_display::name(provider);
 }
+// ADR 0114: what FaifoEngine journaled before it kept passing checkout delays out of the
+// conversation: a busy repository, a checkout in use and a remote it could not fetch, each while
+// the leader's turn still ran. Newer rows ask for somebody's attention and say so.
+bool passingCheckoutDelay(const QJsonObject& data) {
+    if (!data.value("turn_runs").toBool() || data.value("needs_attention").toBool())
+        return false;
+    const QString reason = data.value("reason").toString();
+    return reason.startsWith("Another Git command is writing to the repository") ||
+           reason.startsWith("Could not fetch origin/") ||
+           reason.startsWith("A turn or background job works in the checkout");
+}
 // What retention reduced in a turn, as the mock's note: "This turn is older than 30 days:
 // 38 commands and 12 tool results were reduced to their summaries (1.2 MB)."
 QString trimmedDetailText(const QJsonObject& trimmed) {
@@ -232,10 +243,24 @@ QVariantMap daemonEventNotice(const QString& type, const QJsonObject& data, cons
         if (!data.contains("changed"))
             detail = model;
     } else if (type == "conversation.checkout_blocked") {
+        if (passingCheckoutDelay(data))
+            return {};
         // A leader whose checkout could not be updated still works in it.
-        title = data.value("turn_runs").toBool() ? "Leader checkout not updated"
-                                                 : "Integration checkout blocked";
+        const bool turnRuns = data.value("turn_runs").toBool();
+        title = turnRuns ? "Leader's code copy is behind" : "Leader's code copy is not ready";
         detail = data.value("reason").toString();
+        if (turnRuns) {
+            // Rows from before FaifoCode 2026-12-28 do not name the branches.
+            const QString branch = data.value("branch").toString();
+            const QString integration = data.value("integration_branch").toString();
+            detail = QStringLiteral("The leader's copy of the code (%1) is behind %2. Its turns "
+                                    "still run, on the older code.\n%3")
+                         .arg(branch.isEmpty() ? QStringLiteral("its team/<id>/leader branch")
+                                               : "branch " + branch,
+                              integration.isEmpty() ? QStringLiteral("the integration branch")
+                                                    : "branch " + integration,
+                              detail);
+        }
     } else if (type == "conversation.context_changed") {
         // The journal carries the branch and the folder's name, never the machine path.
         // Journals from before they were recorded only know that the worktree changed.

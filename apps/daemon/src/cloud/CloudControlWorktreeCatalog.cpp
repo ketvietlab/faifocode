@@ -5,9 +5,9 @@
 
 #include <algorithm>
 
-// Publishing the worktree catalogue with sealed names, and giving paired devices the key that
-// opens them. Every heartbeat that names worktrees comes through here: the relay drops the sealed
-// names of a row that arrives without them.
+// Publishing the worktree catalogue with its names sealed only, and giving paired devices the key
+// that opens them. Every heartbeat that names worktrees comes through here: the relay drops the
+// sealed names of a row that arrives without them.
 
 namespace faifocode::daemon {
 using cloud_control::responseCode;
@@ -33,6 +33,13 @@ std::optional<QJsonArray> CloudControlClient::publishedWorktrees(const QString& 
     if (!worktreeCatalogKey_.seal(catalogEnrollment(), &worktrees, &error)) {
         lastError_ = error;
         return std::nullopt;
+    }
+    // The readable names stay here, whether or not a row could be sealed.
+    for (qsizetype i = 0; i < worktrees.size(); ++i) {
+        QJsonObject row = worktrees.at(i).toObject();
+        row.remove(QStringLiteral("repositoryLabel"));
+        row.remove(QStringLiteral("worktreeLabel"));
+        worktrees.replace(i, row);
     }
     return worktrees;
 }

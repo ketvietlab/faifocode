@@ -435,6 +435,7 @@ void CloudControlClient::signOut(LocalCallback callback) {
     knownUploadedCursors_.clear();
     deliveredSessionKeys_.clear();
     worktreeCatalogKey_.reset();
+    sessionMetadataRefused_ = false;
     eventUploadLimits_.clear();
     eventUploadBackoff_.clear();
     daemonTokenExpiresAt_ = {};
@@ -494,6 +495,9 @@ QJsonObject CloudControlClient::status() const {
         {QStringLiteral("sign_in_error"), signInError_}};
     if (!otherRelay_.isEmpty())
         values.insert(QStringLiteral("enrolled_control_url"), otherRelay_);
+    // Apart from last_error: the machine stays online while its names are refused.
+    if (!machineId_.isEmpty() && (sessionMetadataRefused_ || worktreeCatalogKey_.paused()))
+        values.insert(QStringLiteral("names_refused"), true);
     // Enrollments from before ADR 0109 have no name until the next sign-in.
     if (!machineId_.isEmpty() && (!accountName_.isEmpty() || !accountUsername_.isEmpty()))
         values.insert(QStringLiteral("account"),
@@ -601,29 +605,31 @@ QJsonArray CloudControlClient::sessionSnapshots(
         const QString adapter = cloud_control::relayAdapter(session.adapter, everyAdapter);
         if (adapter.isEmpty())
             continue;
-        const QString label = QFileInfo(session.worktreePath).fileName();
-        QJsonObject snapshot{
-            {QStringLiteral("id"), session.id},
-            {QStringLiteral("workspaceId"), workspaceId},
-            {QStringLiteral("machineId"), machineId},
-            {QStringLiteral("processInstanceId"), session.id},
-            {QStringLiteral("adapter"), adapter},
-            {QStringLiteral("generation"), session.generation},
-            {QStringLiteral("title"),
-             session.title.isEmpty() ? QStringLiteral("Codex session") : session.title},
-            {QStringLiteral("workspaceLabel"), label},
-            {QStringLiteral("state"), stateForCloud(session.state)},
-            {QStringLiteral("lastEventCursor"), session.lastCursor},
-            {QStringLiteral("currentTurnSequence"), session.currentTurnSequence},
-            {QStringLiteral("contextRevision"), session.contextRevision},
-            // The relay lists an archived conversation under Archived on every
-            // phone; null says it is not archived here. A relay that predates
-            // the field ignores it.
-            {QStringLiteral("archivedAt"),
-             session.archivedAt.isEmpty() ? QJsonValue() : QJsonValue(session.archivedAt)}};
+        const QString title =
+            session.title.isEmpty() ? QStringLiteral("Codex session") : session.title;
+        // No readable title or folder name leaves this machine: they travel in the sealed
+        // metadata only. The title stays as an empty string, which the relay keeps as it is.
+        QJsonObject snapshot{{QStringLiteral("id"), session.id},
+                             {QStringLiteral("workspaceId"), workspaceId},
+                             {QStringLiteral("machineId"), machineId},
+                             {QStringLiteral("processInstanceId"), session.id},
+                             {QStringLiteral("adapter"), adapter},
+                             {QStringLiteral("generation"), session.generation},
+                             {QStringLiteral("title"), QString()},
+                             {QStringLiteral("state"), stateForCloud(session.state)},
+                             {QStringLiteral("lastEventCursor"), session.lastCursor},
+                             {QStringLiteral("currentTurnSequence"), session.currentTurnSequence},
+                             {QStringLiteral("contextRevision"), session.contextRevision},
+                             // The relay lists an archived conversation under Archived on every
+                             // phone; null says it is not archived here. A relay that predates
+                             // the field ignores it.
+                             {QStringLiteral("archivedAt"), session.archivedAt.isEmpty()
+                                                                ? QJsonValue()
+                                                                : QJsonValue(session.archivedAt)}};
         QJsonObject context = sourceContext(session.worktreePath, pathIdSalt,
                                             repositories.value(session.worktreePath));
-        // The branch name leaks repository detail in plaintext; only the phone reads it, sealed.
+        // The branch and folder names leak repository detail in plaintext; devices read them
+        // sealed.
         if (metadata != nullptr) {
             metadata->insert(
                 session.id,
@@ -636,7 +642,7 @@ QJsonArray CloudControlClient::sessionSnapshots(
                  // last one ended, which "ready" after a failure no longer shows.
                  {QStringLiteral("lastTurnOutcome"), lastTurnOutcome(session)},
                  // A paired Desktop shows these from the host-signed copy, not the relay's.
-                 {QStringLiteral("title"), snapshot.value(QStringLiteral("title"))},
+                 {QStringLiteral("title"), title},
                  {QStringLiteral("state"), snapshot.value(QStringLiteral("state"))},
                  {QStringLiteral("repositoryId"), context.value(QStringLiteral("repositoryId"))},
                  {QStringLiteral("repositoryLabel"),
@@ -684,7 +690,8 @@ QJsonArray CloudControlClient::sessionSnapshots(
             for (auto it = agent.constBegin(); it != agent.constEnd(); ++it)
                 (*metadata)[session.id].insert(it.key(), it.value());
         }
-        context.remove(QStringLiteral("branch"));
+        for (const auto* key : {"branch", "repositoryLabel", "worktreeLabel"})
+            context.remove(QLatin1String(key));
         for (auto it = context.constBegin(); it != context.constEnd(); ++it) {
             snapshot.insert(it.key(), it.value());
         }

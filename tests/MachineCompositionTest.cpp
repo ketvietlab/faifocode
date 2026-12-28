@@ -286,6 +286,20 @@ class MachineCompositionTest final : public QObject {
         QVERIFY(banner->isHidden());
     }
 
+    // A row still being verified is the relay's word alone: none of it names the worktree.
+    void pendingWorktreesShowNothingTheRelaySaid() {
+        const auto pending = remote::pendingWorktreesFromListing(
+            {{"pending", QJsonArray{QJsonObject{{"kind", "worktree"},
+                                                {"id", "my-repo"},
+                                                {"label", "relay-readable"},
+                                                {"branch", "relay-readable"},
+                                                {"path", "/relay-readable"}}}}});
+        QCOMPARE(pending.size(), 1);
+        QCOMPARE(pending.first().id, QStringLiteral("my-repo"));
+        QCOMPARE(pending.first().label, QStringLiteral("Worktree"));
+        QVERIFY(pending.first().path.isEmpty() && pending.first().branch.isEmpty());
+    }
+
     void pendingWorktreesFillInOnCatalogChanged() {
         bool verified = false;
         FakeMachineBackend relay("fp-relay", Route::Relay);
@@ -297,7 +311,7 @@ class MachineCompositionTest final : public QObject {
         auto* picker = view.findChild<QComboBox*>("machineWorktreePicker");
         auto* model = qobject_cast<QStandardItemModel*>(picker->model());
         QCOMPARE(picker->count(), 2);
-        QCOMPARE(picker->itemText(1), QStringLiteral("wt-new · verifying…"));
+        QCOMPARE(picker->itemText(1), QStringLiteral("Worktree · verifying…"));
         QVERIFY(!model->item(1)->isEnabled());
         QCOMPARE(picker->currentIndex(), 0);
 
