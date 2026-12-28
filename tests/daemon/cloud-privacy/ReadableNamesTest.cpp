@@ -98,6 +98,15 @@ class ReadableNamesTest final : public QObject {
         Access::configure(client, relay);
         Access::machineKeyVersion(client, 1);
         Access::pathSalt(client, pathSalt);
+        // The relay takes the catalogue's key, so worktree names are sealed from then on.
+        constexpr qint64 now = 1'800'000'000;
+        Access::worktreeCatalogKey(client).setClock(
+            {[] { return now; }, [] { return qint64{1'000'000}; }});
+        relay.statusForPath.insert("/v2/worktree-keys:append", 202);
+        relay.responseForPath.insert(
+            "/v2/worktree-keys:append",
+            QJsonDocument(QJsonObject{{"generation", now}, {"skippedDeviceIds", QJsonArray{}}})
+                .toJson());
 
         CredentialStore phoneStore(QStringLiteral("phone"));
         const auto phoneKeys = CloudCrypto(&phoneStore).publicKeys();
@@ -233,6 +242,7 @@ class ReadableNamesTest final : public QObject {
         // What did go: the empty title, ids, and the sealed copies where the relay takes them.
         bool conversationSeen = false;
         bool worktreesSeen = false;
+        bool worktreesSealed = false;
         for (const auto& heartbeat : heartbeats()) {
             for (const auto& value : heartbeat.value("sessions").toArray()) {
                 const auto row = value.toObject();
@@ -246,11 +256,13 @@ class ReadableNamesTest final : public QObject {
             for (const auto& value : heartbeat.value("worktrees").toArray()) {
                 const auto row = value.toObject();
                 worktreesSeen = true;
+                worktreesSealed |= row.contains("encryptedMetadata");
                 QCOMPARE(row.value("worktreeId").toString().size(), 64);
                 QVERIFY(!row.contains("repositoryLabel") && !row.contains("worktreeLabel"));
             }
         }
         QVERIFY(conversationSeen && worktreesSeen);
+        QCOMPARE(worktreesSealed, sealedRelay);
         const auto last = heartbeats().first().value("sessions").toArray();
         QVERIFY(last.first().toObject().contains("encryptedMetadata"));
     }
