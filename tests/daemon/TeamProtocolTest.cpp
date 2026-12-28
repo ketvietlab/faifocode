@@ -7,6 +7,7 @@
 #include "teams/Team.h"
 #include "teams/TeamCompletionPolicy.h"
 #include "teams/TeamContextReset.h"
+#include "teams/TeamPlanningView.h"
 #include "teams/TeamSddConvergence.h"
 
 #include <QCoreApplication>
@@ -25,6 +26,7 @@
 #include <QTemporaryDir>
 #include <QTest>
 
+#include <algorithm>
 #include <memory>
 
 using namespace agent_test;
@@ -417,6 +419,8 @@ class TeamProtocolTest final : public QObject {
         QCOMPARE(team.value("plan_sdd").toObject().value("planning_sdd_version"),
                  specKit ? QJsonValue(2) : QJsonValue(QJsonValue::Undefined));
         QVERIFY(protocol::features(1).contains("teams.planning_sdd/1"));
+        QVERIFY(protocol::features(1).contains("teams.planning_view/1"));
+        QVERIFY(!protocol::features(0).contains("teams.planning_view/1"));
         QVERIFY(protocol::features(1).contains("teams.planning_sdd/2"));
         QVERIFY(!protocol::features(0).contains("teams.planning_sdd/2"));
         QString leader;
@@ -867,6 +871,14 @@ class TeamProtocolTest final : public QObject {
                 QCOMPARE(partial.tasks.size(), 1);
                 QCOMPARE(partial.planSdd.value("task_links").toObject().size(), 1);
                 QVERIFY(partial.task("T-1")->owner.isEmpty());
+                const auto planningView =
+                    command(fixture, "team.planning.overview", {{"team_id", id}})
+                        .value("planning")
+                        .toObject();
+                QCOMPARE(planningView.value("next").toObject().value("code"),
+                         QJsonValue("create_tasks"));
+                QCOMPARE(planningView.value("steps").toArray().at(2).toObject().value("state"),
+                         QJsonValue("now"));
                 if (largeBriefing) {
                     QFile changed(root + "tasks.md");
                     QVERIFY(changed.open(QIODevice::Append));
@@ -1127,6 +1139,14 @@ class TeamProtocolTest final : public QObject {
         QCOMPARE(logic->toObject().value("reason"), QJsonValue("criteria_unmet"));
         QCOMPARE(logic->toObject().value("source_ids"),
                  QJsonValue(QJsonArray{"FR-001/AS-001", "T001"}));
+        const auto projectedGaps = teams::planning_view::read(&team, "team.planning.overview", {})
+                                       .value("planning")
+                                       .toObject()
+                                       .value("gaps")
+                                       .toArray();
+        QVERIFY(std::ranges::any_of(projectedGaps, [](const QJsonValue& gap) {
+            return gap.toObject().value("id") == "FR-001/AS-001";
+        }));
 
         team = recovered;
         auto manifest = team.planSdd.value("convergence_manifest").toObject();
@@ -1149,6 +1169,73 @@ class TeamProtocolTest final : public QObject {
         const auto empty = read().value("convergence").toObject();
         QCOMPARE(empty.value("state"), QJsonValue("gaps"));
         QCOMPARE(empty.value("gaps").toArray().size(), 2);
+
+        // Exercise Refresh with verified evidence and real archive rows. The fake host's
+        // cleanup is modeled by clearing the already finished tasks' checkout records.
+        team = recovered;
+        const auto savedRevision =
+            teams::teamFromJson(fixture.journal->teamDocuments().first()).revision;
+        for (auto& task : team.tasks) {
+            task.worktree.clear();
+            task.workplaces = {};
+        }
+        // Keep the saved queues. On restart the coordinator moves outbox entries through
+        // the broker, and Refresh checks both the Team queues and the broker journal.
+        persist(savedRevision);
+        const auto teamId = detail.value("team_id");
+        const auto snapshot = [&] { return command(fixture, "team.get", {{"team_id", teamId}}); };
+        const auto teamSender = QStringLiteral("Team %1").arg(team.name);
+        const auto readyToRefresh = [&] {
+            // Restart can queue more reconciliation notices from the preceding drift checks.
+            // Retire them as the fixture advances to a later, idle point on the board.
+            for (const auto& session : fixture.journal->sessions()) {
+                if (!team.member(session.id))
+                    continue;
+                auto notices = fixture.journal->agentMessagesTo(session.id, session.generation,
+                                                                {"queued", "held", "releasing"});
+                for (auto& notice : notices) {
+                    if (!notice.fromSession.isEmpty() || notice.fromTitle != teamSender)
+                        continue;
+                    notice.state = "failed";
+                    notice.error = "Retired reconciliation notice in the fixture.";
+                    if (!fixture.journal->updateAgentMessage(notice))
+                        return false;
+                }
+            }
+            return snapshot().value("refresh").toObject().value("available").toBool();
+        };
+        QTRY_VERIFY2(readyToRefresh(), qPrintable(text(snapshot())));
+        const auto boardRevision =
+            snapshot().value("team").toObject().value("revision").toInteger();
+        const auto refreshed = command(fixture, "team.refresh",
+                                       {{"team_id", teamId}, {"expected_revision", boardRevision}});
+        QVERIFY2(refreshed["ok"].toBool(), qPrintable(text(refreshed)));
+        QCOMPARE(refreshed["archived_tasks"].toInt(), 2);
+        fixture.restart();
+        QCOMPARE(read().value("convergence"), QJsonValue(verified));
+        const auto updated = snapshot().value("team").toObject();
+        QVERIFY(updated.value("revision").toInteger() > boardRevision);
+        QCOMPARE(updated.value("planning_view").toObject().value("stage"), QJsonValue("delivered"));
+        const auto overview = command(fixture, "team.planning.overview", {{"team_id", teamId}});
+        const auto view = overview.value("planning").toObject();
+        QCOMPARE(view.value("stage"), QJsonValue("delivered"));
+        QCOMPARE(view.value("tasks").toObject().value("archived"), QJsonValue(2));
+        QCOMPARE(view.value("tasks").toObject().value("done"), QJsonValue(2));
+        const auto archived =
+            command(fixture, "team.task.get", {{"team_id", teamId}, {"task_id", "T-2"}})
+                .value("task")
+                .toObject();
+        QCOMPARE(archived.value("planning_round"), QJsonValue(team.planNumber));
+        QCOMPARE(archived.value("archived_round"), refreshed.value("round"));
+        const auto rows =
+            command(
+                fixture, "team.round.get",
+                {{"team_id", teamId}, {"round", refreshed.value("round")}, {"section", "tasks"}})
+                .value("tasks")
+                .toArray();
+        QCOMPARE(rows.size(), 2);
+        for (const auto& row : rows)
+            QCOMPARE(row.toObject().value("planning_round"), QJsonValue(team.planNumber));
     }
 
     static void writeSpecKitFilter(const QString& repo, const QString& root, bool overLimit,

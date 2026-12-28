@@ -677,6 +677,12 @@ QJsonObject toJson(const Team& team) {
         json.insert("plan_sdd", team.planSdd);
     if (!team.planSddHistory.isEmpty())
         json.insert("plan_sdd_history", team.planSddHistory);
+    if (!team.standardPlanHistory.isEmpty())
+        json.insert("standard_plan_history", team.standardPlanHistory);
+    if (team.tracksStandardPlan) {
+        json.insert("tracks_standard_plan", true);
+        json.insert("standard_plan_tasks", QJsonArray::fromStringList(team.standardPlanTasks));
+    }
     if (!team.planSwitchWorktree.isEmpty())
         json.insert("plan_switch_worktree", team.planSwitchWorktree);
     if (!team.planSwitchSource.isEmpty())
@@ -762,6 +768,11 @@ Team teamFromJson(const QJsonObject& json) {
     team.planningWorkflowPreference = json.value("planning_workflow_preference").toString();
     team.planSdd = json.value("plan_sdd").toObject();
     team.planSddHistory = json.value("plan_sdd_history").toArray();
+    team.standardPlanHistory = json.value("standard_plan_history").toArray();
+    team.tracksStandardPlan = json.value("tracks_standard_plan").toBool();
+    for (const auto& item : json.value("standard_plan_tasks").toArray())
+        if (item.isString())
+            team.standardPlanTasks.append(item.toString());
     team.planSwitchWorktree = json.value("plan_switch_worktree").toString();
     team.planSwitchSource = json.value("plan_switch_source").toString();
     // Only planning by pull request keeps the flag beside the document.

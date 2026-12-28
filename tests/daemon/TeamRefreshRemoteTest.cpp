@@ -71,6 +71,14 @@ class TeamRefreshRemoteTest final : public QObject {
         return fixture.host->handleCommand(request(type, payload), "desktop-test");
     }
 
+    static void refreshShape(QJsonObject actual, const QJsonObject& fixture, const QString& path) {
+        // The Refresh fixture predates the additive paired Planning summary.
+        auto team = actual.value("team").toObject();
+        QCOMPARE(team.take("planning"), QJsonValue(QJsonValue::Null));
+        actual.insert("team", team);
+        sameShape(actual, fixture, path);
+    }
+
   private slots:
     void initTestCase() {
         QStandardPaths::setTestModeEnabled(true);
@@ -166,7 +174,7 @@ class TeamRefreshRemoteTest final : public QObject {
             phone(fixture, "team.refresh", with("expected_revision", revision + 1));
         QCOMPARE(stale["error_code"], expected("staleTeam")["error_code"]);
         QCOMPARE(stale["error_message"], expected("staleTeam")["error_message"]);
-        sameShape(stale, expected("staleTeam"), "staleTeam");
+        refreshShape(stale, expected("staleTeam"), "staleTeam");
         QCOMPARE(phone(fixture, "team.rounds.list", {{"team_id", id}})["rounds"].toArray().size(),
                  0);
 
@@ -176,7 +184,7 @@ class TeamRefreshRemoteTest final : public QObject {
         payload.insert("expires_at", ahead(-60));
         const QJsonObject refreshed = phone(fixture, "team.refresh", payload, "refresh-1");
         QVERIFY2(refreshed["ok"].toBool(), qPrintable(agent_test::text(refreshed)));
-        sameShape(refreshed, expected("refresh"), "refresh");
+        refreshShape(refreshed, expected("refresh"), "refresh");
         const QJsonObject draining = phone(fixture, "team.get", {{"team_id", id}});
         sameShape(draining.value("refresh").toObject().value("history_deletion"),
                   expected("teamGetHistoryDraining")
@@ -265,7 +273,7 @@ class TeamRefreshRemoteTest final : public QObject {
                 }
             QVERIFY2(found, qPrintable(kind));
         }
-        sameShape(answer, shape, "teamBusy");
+        refreshShape(answer, shape, "teamBusy");
         QTRY_VERIFY_WITH_TIMEOUT(fixture.count(leader, "turn.completed") >= 1, 8000);
     }
 

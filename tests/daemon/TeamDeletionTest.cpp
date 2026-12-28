@@ -184,9 +184,39 @@ class TeamDeletionTest final : public QObject {
         QVERIFY(turn(fixture, developer, "hang"));
         refuseInterrupts(fixture);
 
+        const QJsonObject planningTeam{{"team_id", team.teamId}};
+        const QJsonObject planningRound{{"team_id", team.teamId}, {"round", 1}};
+        const auto paired = [&](const QString& type, const QJsonObject& payload) {
+            QJsonObject result;
+            fixture.host->remoteTeamCommand(request(type, payload), {},
+                                            [&](const QJsonObject& answer) { result = answer; });
+            return result;
+        };
+        for (const QString& type :
+             {QStringLiteral("team.planning.overview"), QStringLiteral("team.planning.history")}) {
+            const auto local = command(fixture, type, planningTeam);
+            QVERIFY2(local.value("ok").toBool(), qPrintable(text(local)));
+            QCOMPARE(paired(type, planningTeam), local);
+        }
+        const QString roundRead = QStringLiteral("team.planning.round.get");
+        const auto missingRound = command(fixture, roundRead, planningRound);
+        QCOMPARE(missingRound.value("error_code"), QJsonValue("planning_round_not_found"));
+        QCOMPARE(paired(roundRead, planningRound), missingRound);
+
         QJsonObject reply;
         remove(fixture, team, reply);
         QVERIFY(reply.isEmpty());
+        for (const QString& type :
+             {QStringLiteral("team.planning.overview"), QStringLiteral("team.planning.history")}) {
+            QCOMPARE(command(fixture, type, planningTeam).value("error_code"),
+                     QJsonValue("team_deleting"));
+            QCOMPARE(paired(type, planningTeam).value("error_code"), QJsonValue("team_deleting"));
+        }
+        QCOMPARE(command(fixture, roundRead, planningRound), missingRound);
+        QCOMPARE(paired(roundRead, planningRound), missingRound);
+        QCOMPARE(fixture.host->handleCommand(request(roundRead, planningRound), "cloud-control-v2")
+                     .value("error_code"),
+                 QJsonValue("forbidden"));
         QCOMPARE(command(fixture, "team.member.remove",
                          {{"team_id", team.teamId}, {"session_id", developer}})
                      .value("error_code")

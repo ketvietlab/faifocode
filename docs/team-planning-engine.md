@@ -449,6 +449,16 @@ into the wrong branch, show the observed merge and offer **Open PR to investigat
 merge. Editing and approving another draft does not clear the hold on the same PR.
 Paired-device screens do not show this capability.
 
+## Shared Planning view
+
+[Planning view v1](decisions/2026-12-28-planning-view-v1.md) defines the
+daemon projection for local and paired clients alongside the detailed local
+SDD read. It uses saved checks, trusted PR observations and verified task
+associations. Revision history exposes the documents from the selected check.
+When splitting a verified Standard plan, the leader cites the full plan PR URL
+as a separate token in the task description. The daemon records the association
+for newly created tasks in that plan's repository and integration branch.
+
 ## Persistence and recovery
 
 Persist round transitions, current scope lock, verified PR identity, effect intent and

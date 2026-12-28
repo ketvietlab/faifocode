@@ -411,6 +411,10 @@ set(FAIFOCODE_DAEMON_CORE_SOURCES
     src/runtime/TeamSddSnapshot.cpp
     src/runtime/TeamSddSnapshot.h
     src/runtime/SessionHostTeamSdd.cpp
+    src/teams/TeamPlanningDocuments.cpp
+    src/teams/TeamPlanningDocuments.h
+    src/teams/TeamPlanningView.cpp
+    src/teams/TeamPlanningView.h
     src/teams/TeamSddConvergence.cpp
     src/teams/TeamSddConvergence.h
     src/teams/TeamCoordinatorSdd.cpp

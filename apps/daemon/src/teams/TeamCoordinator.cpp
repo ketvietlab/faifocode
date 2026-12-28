@@ -1,5 +1,6 @@
 // ADR 0114: the team store and the membership rules.
 #include "teams/TeamCoordinator.h"
+#include "teams/TeamPlanningView.h"
 
 #include "SidebarRepository.h"
 #include "teams/TeamBranchNames.h"
@@ -61,7 +62,11 @@ void stampChanges(Team& team, const Team& before) {
                           one.contextResetTokens,
                           one.leaderCompactTokens,
                           one.reviewerCompactTokens,
-                          one.executionPolicy};
+                          one.executionPolicy,
+                          one.planning,
+                          one.planningByPullRequest,
+                          one.planNumber,
+                          one.planningWorkflowPreference};
     };
     team.settingsRevision =
         settings(team) == settings(before) ? before.settingsRevision : team.revision;
@@ -209,7 +214,9 @@ void TeamCoordinator::load() {
         const Team before = *team;
         if (!stale && upgraded.value(id, -1) != team->revision) {
             Team recovery = before;
-            if (!refreshSddConvergence(recovery))
+            if (!refreshSddConvergence(recovery, [this, id](const QString& task) {
+                    return archivedTaskState(id, task) == state::done;
+                }))
                 continue;
         }
         if (const auto error = commit(*team, before, QStringLiteral("daemon"), {}))
@@ -281,6 +288,13 @@ QJsonObject TeamCoordinator::teamJson(const Team& team) const {
     json.remove(QStringLiteral("plan_switch_worktree"));
     json.remove(QStringLiteral("plan_switch_source"));
     json.remove(QStringLiteral("plan_sdd"));
+    json.remove("standard_plan_history");
+    json.remove("tracks_standard_plan");
+    json.remove("standard_plan_tasks");
+    json.insert("planning_view",
+                planning_view::summary(team, [this, id = team.id](const QString& task) {
+                    return archivedTaskState(id, task);
+                }));
     if (team.planningByPullRequest && team.planNumber > 0) {
         if (team.planningPullRequestOpen())
             json.insert("planning_repository_switch", true);
@@ -409,8 +423,14 @@ QJsonObject TeamCoordinator::teamJson(const Team& team) const {
     // ADR 0115: a summary. History, held messages and old decisions grow with time; clients
     // read them with team.task.get and team.decision.list.
     QJsonArray tasks;
-    for (const Task& task : team.tasks)
-        tasks.append(summaryJson(task));
+    const auto planningTasks = planning_view::taskRounds(team);
+    for (const Task& task : team.tasks) {
+        auto entry = summaryJson(task);
+        const auto number = planningTasks.value(task.id);
+        if (number > 0)
+            entry.insert("planning_round", number);
+        tasks.append(entry);
+    }
     json.insert(QStringLiteral("tasks"), tasks);
     json.remove(QStringLiteral("held"));
     json.insert(QStringLiteral("held_count"), team.held.size());
@@ -519,7 +539,8 @@ QString TeamCoordinator::quiescenceReason(const Team& team) {
 std::optional<TeamError> TeamCoordinator::commit(Team& team, const Team& before,
                                                  const QString& actor, const QList<Update>& updates,
                                                  const bool atomicUpdates,
-                                                 const std::function<bool(QString*)>& within) {
+                                                 const std::function<bool(QString*)>& within,
+                                                 const QList<Task>& newlyArchived) {
     // Preserve the last persisted placement of legacy teams before execution scope changes.
     // A caller cannot relocate an already known sidebar placement through settings updates.
     team.sidebarRepository = before.sidebarRepository.value_or(before.repository);
@@ -555,7 +576,12 @@ std::optional<TeamError> TeamCoordinator::commit(Team& team, const Team& before,
             return update.kind == QStringLiteral("assignment_ready");
         });
     refreshAcceptances(team, committedUpdates);
-    refreshSddConvergence(team);
+    QSet<QString> archiving;
+    for (const auto& task : newlyArchived)
+        archiving.insert(task.id);
+    refreshSddConvergence(team, [&](const QString& task) {
+        return archiving.contains(task) || archivedTaskState(team.id, task) == state::done;
+    });
     rebalanceReviewQueues(team);
     stampChanges(team, before);
     bool actionable = false;

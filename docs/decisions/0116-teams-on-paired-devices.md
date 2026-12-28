@@ -185,6 +185,10 @@ carried by the peer connection when one is open and by the durable mailbox other
 | Show older Updates | `team.updates.list` | `team_id`, `before_id?`, `limit` (1 to 50) | `updates`, `has_more` |
 | Older decisions | `team.decision.list` | `team_id`, `state?`, `before_id?`, `limit` (1 to 50) | `decisions`, `has_more` |
 
+[Planning view v1](2026-12-28-planning-view-v1.md) extends these reads with
+the Planning overview, history and exact round or revision. The same record
+defines the PR Planning fields accepted by `team.create` and `team.update`.
+
 **Changes**, capability `teams.write`. Each one is in the remote audit (§5).
 
 | Phone action | Kind | Payload | Target part (fence) | Error codes besides the common ones |

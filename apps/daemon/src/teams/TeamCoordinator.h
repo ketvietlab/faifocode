@@ -1009,6 +1009,7 @@ class TeamCoordinator : public QObject {
     // An archived task and its round.
     [[nodiscard]] std::optional<std::pair<Task, qint64>> archivedTask(qint64 teamId,
                                                                       const QString& taskId) const;
+    [[nodiscard]] QString archivedTaskState(qint64 teamId, const QString& taskId) const;
     // task_archived when one of the ids is off the board because a refresh moved it.
     [[nodiscard]] std::optional<TeamError> archivedRefusal(qint64 teamId,
                                                            const QStringList& taskIds) const;
@@ -1072,7 +1073,8 @@ class TeamCoordinator : public QObject {
     // failure the in-memory team is restored from `before`.
     std::optional<TeamError> commit(Team& team, const Team& before, const QString& actor,
                                     const QList<Update>& updates, bool atomicUpdates = false,
-                                    const std::function<bool(QString*)>& within = {});
+                                    const std::function<bool(QString*)>& within = {},
+                                    const QList<Task>& newlyArchived = {});
     // A team's own budget, from team.update; a team paused by its budget runs again when the
     // new one leaves turns. The turns used stay counted.
     std::optional<TeamError> changeTurnBudget(Team& team, const QJsonValue& value,

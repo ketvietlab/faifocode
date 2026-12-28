@@ -509,6 +509,10 @@ struct Team final {
     QString planningWorkflowPreference;
     QJsonObject planSdd;
     QJsonArray planSddHistory;
+    // Standard PR Planning rounds recorded from Planning view v1 onward.
+    QJsonArray standardPlanHistory;
+    bool tracksStandardPlan{false};
+    QStringList standardPlanTasks;
     qint64 planNumber{0};
     QString planPullRequest;
     QString planHead;

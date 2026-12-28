@@ -87,6 +87,9 @@ TeamCoordinator::changeRepository(Team& team, const QJsonObject& changes, const 
         team.planMergeCommit = destination.planMergeCommit;
         team.planSdd = destination.planSdd;
         team.planSddHistory = destination.planSddHistory;
+        team.standardPlanHistory = destination.standardPlanHistory;
+        team.tracksStandardPlan = destination.tracksStandardPlan;
+        team.standardPlanTasks = destination.standardPlanTasks;
         team.planSwitchWorktree = prepared->worktree;
         team.planSwitchSource = prepared->source;
     }
