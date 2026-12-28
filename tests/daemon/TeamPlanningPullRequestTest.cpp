@@ -7,6 +7,7 @@
 #include "teams/TeamCompletionPolicy.h"
 #include "teams/TeamContextReset.h"
 #include "teams/TeamPlanning.h"
+#include "teams/TeamPlanningView.h"
 #include "teams/sdd/Artifacts.h"
 
 #include <QJsonObject>
@@ -312,6 +313,26 @@ class TeamPlanningPullRequestTest final : public QObject {
         blocked("wrong_repository", false);
         answer.draft = true;
         blocked("draft", false);
+        answer.state = "open";
+        answer.headCommit = mergeCommit;
+        const auto seen = team().revision;
+        const auto settings = team().settingsRevision;
+        const auto members = team().membersRevision;
+        teams_->checkPullRequests(team_);
+        QCOMPARE(team().planSdd.value("merge_problem"), QJsonValue("wrong_head"));
+        QCOMPARE(team().revision, seen + 1);
+        QCOMPARE(team().settingsRevision, settings);
+        QCOMPARE(team().membersRevision, members);
+        QCOMPARE(teams::planning_view::summary(team()).toObject().value("stage"),
+                 QJsonValue("needs_check"));
+        teams_->checkPullRequests(team_);
+        QCOMPARE(team().revision, seen + 1);
+        answer.headCommit = planHead;
+        teams_->checkPullRequests(team_);
+        QVERIFY(!team().planSdd.contains("merge_problem"));
+        QCOMPARE(teams::planning_view::summary(team()).toObject().value("stage"),
+                 QJsonValue("waiting_owner"));
+        answer.state = "merged";
         answer.headCommit = mergeCommit;
         teams_->checkPullRequests(team_);
         QCOMPARE(team().planSdd.value("merge_problem"), QJsonValue("wrong_head"));
