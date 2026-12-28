@@ -350,13 +350,17 @@ class TeamRefreshTest final : public QObject {
 
     void aProviderChangeAfterARefreshCarriesNothingOld_data() {
         QTest::addColumn<bool>("turnFirst");
-        QTest::newRow("before the first turn") << false;
-        QTest::newRow("after the first turn") << true;
+        // T-59: the agent picked in the conversation withdraws the switch still waiting.
+        QTest::addColumn<bool>("chosen");
+        QTest::newRow("before the first turn") << false << false;
+        QTest::newRow("after the first turn") << true << false;
+        QTest::newRow("chosen in the conversation") << false << true;
     }
 
     // The default refresh keeps the history; a later handoff must not hand it to a provider.
     void aProviderChangeAfterARefreshCarriesNothingOld() {
         QFETCH(bool, turnFirst);
+        QFETCH(bool, chosen);
         agent_test::Fixture fixture;
         QVERIFY(fixture.open());
         const auto command = [&](const QJsonObject& request) {
@@ -403,7 +407,20 @@ class TeamRefreshTest final : public QObject {
             "team.provider.set",
             {{"team_id", teamId}, {"provider", "codex"}, {"members", QJsonArray{developer}}}));
         QVERIFY2(switched["ok"].toBool(), qPrintable(agent_test::text(switched)));
-        wake("On the other provider");
+        if (chosen) {
+            const auto member = *storedSession(*fixture.journal, developer);
+            const int turns = fixture.count(developer, "turn.completed");
+            const QJsonObject started = command(agent_test::request(
+                "session.start_turn",
+                {{"worktree_path", member.worktreePath},
+                 {"prompt", "On the other provider"},
+                 {"options", QJsonObject{{"provider", "codex"}, {"agent_chosen", true}}}},
+                developer, member.generation));
+            QVERIFY2(started["ok"].toBool(), qPrintable(agent_test::text(started)));
+            QTRY_VERIFY_WITH_TIMEOUT(fixture.count(developer, "turn.completed") > turns, 8000);
+        } else {
+            wake("On the other provider");
+        }
         QCOMPARE(storedSession(*fixture.journal, developer)->adapter, QStringLiteral("codex"));
         const QByteArray transcript = agent_test::logText(
             QDir(fixture.directory.filePath("handoff/" + developer)).filePath("transcript.md"));
