@@ -1,20 +1,24 @@
 // SPDX-License-Identifier: MPL-2.0
 #include "teams/TeamPlanningHistory.h"
 
+#include "FaifoAppearance.h"
 #include "FaifoBadge.h"
 #include "FaifoButton.h"
 #include "FaifoDialog.h"
-#include "FaifoNavItem.h"
+#include "FaifoRecipes.h"
 #include "FaifoSelect.h"
+#include "FaifoTokens.h"
 #include "teams/TeamDialogs.h"
 #include "teams/TeamDirectory.h"
 #include "teams/TeamPage.h"
 #include "teams/TeamPageParts.h"
 #include "teams/TeamPlanningParts.h"
 
+#include <QFocusEvent>
 #include <QHBoxLayout>
 #include <QJsonArray>
 #include <QJsonObject>
+#include <QPainter>
 #include <QPointer>
 #include <QScrollArea>
 #include <QVBoxLayout>
@@ -43,6 +47,111 @@ QString revisionLabel(const QJsonObject& revision) {
     return Tr::tr("Revision %1 · %2").arg(number).arg(what);
 }
 
+// One round of the list: its number, stage and feature as a single target. The kit's NavItem
+// holds one line only, so this row paints both with NavItem's own recipe.
+class RoundRow final : public QAbstractButton {
+  public:
+    RoundRow(const QString& title, QString stage, QString feature, QWidget* parent)
+        : QAbstractButton(parent), stage_(std::move(stage)), feature_(std::move(feature)) {
+        setText(title);
+        setCheckable(true);
+        setFocusPolicy(Qt::StrongFocus);
+        setAttribute(Qt::WA_Hover);
+        setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
+        auto& appearance = faifo::Appearance::instance();
+        connect(&appearance, &faifo::Appearance::themeChanged, this, qOverload<>(&QWidget::update));
+        connect(&appearance, &faifo::Appearance::zoomChanged, this, &QWidget::updateGeometry);
+    }
+
+    [[nodiscard]] QSize sizeHint() const override {
+        const int single = qRound(faifo::Appearance::instance().scaled(recipe().height));
+        return {px(200), feature_.isEmpty() ? single : single + px(18)};
+    }
+    [[nodiscard]] QSize minimumSizeHint() const override { return sizeHint(); }
+
+  protected:
+    void paintEvent(QPaintEvent*) override {
+        const auto r = recipe();
+        const auto& appearance = faifo::Appearance::instance();
+        QPainter painter(this);
+        painter.setRenderHint(QPainter::Antialiasing);
+        painter.setOpacity(r.opacity);
+        const qreal radius = appearance.scaled(r.radius);
+        painter.setPen(Qt::NoPen);
+        painter.setBrush(r.background);
+        painter.drawRoundedRect(QRectF(rect()), radius, radius);
+        if (r.focusRing.alpha()) {
+            painter.setPen(QPen(r.focusRing, 2));
+            painter.setBrush(Qt::NoBrush);
+            painter.drawRoundedRect(QRectF(rect()).adjusted(1, 1, -1, -1), radius - 1, radius - 1);
+        }
+        const qreal inset = appearance.scaled(r.paddingInline);
+        const qreal single = appearance.scaled(r.height);
+        const QRectF first(inset, 0, width() - 2 * inset, single);
+        QFont small = font();
+        small.setPixelSize(qRound(appearance.scaled(r.kbdFontPixels)));
+        painter.setFont(small);
+        painter.setPen(r.kbdText);
+        painter.drawText(first, Qt::AlignRight | Qt::AlignVCenter, stage_);
+        const qreal taken =
+            QFontMetricsF(small).horizontalAdvance(stage_) + appearance.scaled(r.spacing);
+        QFont label = font();
+        label.setPixelSize(qRound(appearance.scaled(r.fontPixels)));
+        label.setWeight(QFont::Weight(r.fontWeight));
+        painter.setFont(label);
+        painter.setPen(r.text);
+        painter.drawText(first, Qt::AlignLeft | Qt::AlignVCenter,
+                         QFontMetricsF(label).elidedText(text(), Qt::ElideRight,
+                                                         qMax<qreal>(0, first.width() - taken)));
+        if (feature_.isEmpty())
+            return;
+        painter.setFont(small);
+        painter.setPen(r.kbdText);
+        painter.drawText(QRectF(inset, single - px(6), first.width(), px(20)),
+                         Qt::AlignLeft | Qt::AlignVCenter,
+                         QFontMetricsF(small).elidedText(feature_, Qt::ElideRight, first.width()));
+    }
+
+    // Like NavItem: the ring follows keyboard focus, not a click.
+    void focusInEvent(QFocusEvent* event) override {
+        if (event->reason() == Qt::TabFocusReason || event->reason() == Qt::BacktabFocusReason ||
+            event->reason() == Qt::ShortcutFocusReason)
+            visualFocus_ = true;
+        else if (event->reason() != Qt::ActiveWindowFocusReason &&
+                 event->reason() != Qt::PopupFocusReason)
+            visualFocus_ = false;
+        QAbstractButton::focusInEvent(event);
+    }
+
+  private:
+    [[nodiscard]] faifo::NavItemRecipe recipe() const {
+        return faifo::navItemRecipe(
+            isChecked(), {underMouse(), isDown(), isEnabled(), visualFocus_ && hasFocus()},
+            faifo::Appearance::instance().theme());
+    }
+
+    QString stage_;
+    QString feature_;
+    bool visualFocus_{false};
+};
+
+// The line between the list of rounds and the chosen one.
+class ColumnRule final : public QWidget {
+  public:
+    explicit ColumnRule(QWidget* parent) : QWidget(parent) {
+        setFixedWidth(1);
+        connect(&faifo::Appearance::instance(), &faifo::Appearance::themeChanged, this,
+                qOverload<>(&QWidget::update));
+    }
+
+  protected:
+    void paintEvent(QPaintEvent*) override {
+        QPainter(this).fillRect(rect(),
+                                faifo::Tokens::color(QStringLiteral("panel-border"),
+                                                     faifo::Appearance::instance().theme()));
+    }
+};
+
 class History final : public QWidget {
   public:
     History(TeamDirectory* teams, QString teamId, const bool stacked, QWidget* parent = nullptr)
@@ -70,6 +179,8 @@ class History final : public QWidget {
         sideBox->addWidget(more_, 0, Qt::AlignLeft);
         sideBox->addStretch(1);
         columns->addWidget(side, 0);
+        if (!stacked)
+            columns->addWidget(new ColumnRule(this));
         auto* detail = new QWidget(this);
         detail->setObjectName(QStringLiteral("teamPlanningHistoryDetail"));
         detail_ = new QVBoxLayout(detail);
@@ -141,28 +252,14 @@ class History final : public QWidget {
         const auto number = round.value(QStringLiteral("round")).toInteger();
         const auto stage = round.value(QStringLiteral("stage")).toString();
         const auto feature = round.value(QStringLiteral("feature")).toString();
-        auto* row = new QWidget;
-        auto* lines = new QVBoxLayout(row);
-        lines->setContentsMargins(0, 0, 0, 0);
-        lines->setSpacing(0);
-        auto* item = new faifo::NavItem(Tr::tr("Round %1").arg(number), {}, row);
+        auto* item =
+            new RoundRow(Tr::tr("Round %1").arg(number), stageLabel(stage), feature, nullptr);
         item->setObjectName(QStringLiteral("teamPlanningHistoryRound_%1").arg(number));
-        item->setCheckable(true);
-        item->setFocusPolicy(Qt::StrongFocus);
-        item->setShortcutText(stageLabel(stage));
         item->setAccessibleName(
             Tr::tr("Round %1, %2 %3").arg(number).arg(stageLabel(stage), feature));
         const int index = static_cast<int>(list_.size());
         connect(item, &QAbstractButton::clicked, this, [this, index] { choose(index, false); });
-        lines->addWidget(item);
-        if (!feature.isEmpty()) {
-            auto* name = new Text(feature, row, Text::Fit::Elide);
-            name->setType(12.5);
-            name->setTone(QStringLiteral("text-secondary"));
-            name->setContentsMargins(px(10), 0, px(10), px(4));
-            lines->addWidget(name);
-        }
-        rounds_->addWidget(row);
+        rounds_->addWidget(item);
         list_.append(round);
         items_.append(item);
     }
@@ -185,13 +282,17 @@ class History final : public QWidget {
         const auto stage = round.value(QStringLiteral("stage")).toString();
         const auto feature = round.value(QStringLiteral("feature")).toString();
         auto* head = new QWidget;
-        auto* flow = new team_page::Flow(head, px(12), px(8));
+        auto* line = new QHBoxLayout(head);
+        line->setContentsMargins(0, 0, 0, 0);
+        line->setSpacing(px(12));
         auto* title = new Text(feature.isEmpty() ? Tr::tr("Round %1").arg(number) : feature, head,
                                Text::Fit::Elide);
         title->setObjectName(QStringLiteral("teamPlanningHistoryTitle"));
         title->setType(16, QFont::DemiBold);
-        flow->addWidget(title);
-        flow->addWidget(new faifo::Badge(stageLabel(stage), stageTone(stage), head));
+        line->addWidget(title);
+        line->addWidget(new faifo::Badge(stageLabel(stage), stageTone(stage), head));
+        // The revision choice sits at the right edge.
+        line->addStretch(1);
         const auto revisions = round.value(QStringLiteral("revisions")).toArray();
         if (!revisions.isEmpty()) {
             auto* select = new faifo::Select(head);
@@ -205,7 +306,7 @@ class History final : public QWidget {
                 revision_ = row == 0 ? 0 : select->itemData(row).toLongLong();
                 readRound();
             });
-            flow->addWidget(select);
+            line->addWidget(select);
         }
         detail_->addWidget(head);
         sentence_ = new Text({}, this);
@@ -254,7 +355,7 @@ class History final : public QWidget {
     QPointer<TeamDirectory> teams_;
     QString teamId_;
     QList<QJsonObject> list_;
-    QList<faifo::NavItem*> items_;
+    QList<RoundRow*> items_;
     QVBoxLayout* rounds_{nullptr};
     QVBoxLayout* detail_{nullptr};
     faifo::Button* more_{nullptr};

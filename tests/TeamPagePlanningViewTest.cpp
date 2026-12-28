@@ -7,7 +7,6 @@
 #include "FaifoButton.h"
 #include "FaifoChoice.h"
 #include "FaifoDialog.h"
-#include "FaifoNavItem.h"
 #include "FaifoSelect.h"
 #include "FaifoStyle.h"
 #include "FaifoToggle.h"
@@ -380,7 +379,7 @@ class TeamPagePlanningViewTest final : public QObject {
         page->findChild<QAbstractButton*>("teamPlanningHistoryOpen")->click();
         auto* dialog = page->findChild<faifo::Dialog*>("teamPlanningHistoryDialog");
         QVERIFY(dialog);
-        QVERIFY(dialog->findChild<faifo::NavItem*>("teamPlanningHistoryRound_3")->isChecked());
+        QVERIFY(dialog->findChild<QAbstractButton*>("teamPlanningHistoryRound_3")->isChecked());
         QCOMPARE(daemon_.last("team.planning.round.get").value("round").toInt(), 3);
         QVERIFY(!daemon_.last("team.planning.round.get").contains("revision"));
         QVERIFY(dialog->findChild<QWidget*>("teamPlanningDocuments"));
@@ -390,9 +389,11 @@ class TeamPagePlanningViewTest final : public QObject {
         daemon_.answers.insert("team.planning.round.get", answerOf("archived-v1"));
         dialog->findChild<QAbstractButton*>("teamPlanningHistoryMore")->click();
         QCOMPARE(daemon_.last("team.planning.history").value("before").toInt(), 2);
-        auto* old = dialog->findChild<faifo::NavItem*>("teamPlanningHistoryRound_1");
+        auto* old = dialog->findChild<QAbstractButton*>("teamPlanningHistoryRound_1");
         QVERIFY(old);
-        old->click();
+        // The feature's line belongs to the row: a press there chooses the round too.
+        settle();
+        QTest::mouseClick(old, Qt::LeftButton, {}, QPoint(20, old->height() - 4));
         settle();
         QCOMPARE(daemon_.last("team.planning.round.get").value("round").toInt(), 1);
         QVERIFY(dialog->findChild<QWidget*>("teamPlanningDocuments"));
@@ -418,6 +419,9 @@ class TeamPagePlanningViewTest final : public QObject {
         QVERIFY(dialog);
         QCOMPARE(dialog->findChildren<faifo::Choice*>().size(), 2);
         grab([&]() -> QWidget* { return dialog; }, "new-planning");
+        dialog->findChild<faifo::Choice*>("teamPlanningWorkflowSpecDriven")->click();
+        settle();
+        grab([&]() -> QWidget* { return dialog; }, "new-planning-spec-driven");
     }
 
     // The card in a narrow window and at 125%.
