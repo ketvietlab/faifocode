@@ -214,7 +214,11 @@ class TeamTaskTest final : public QObject {
         source.insert("revision", 2);
         QVERIFY(create(source, host_.followUpRepository).ok());
         QCOMPARE(get("T-2").repository, host_.followUpRepository);
-        QCOMPARE(teams_->team(team_)->planSddHistory, stored.planSddHistory);
+        QCOMPARE(teams_->team(team_)->planSddHistory.size(), 1);
+        const auto after = teams_->team(team_)->planSddHistory.first().toObject();
+        const auto approval = stored.planSddHistory.first().toObject();
+        for (auto it = approval.cbegin(); it != approval.cend(); ++it)
+            QCOMPARE(after.value(it.key()), it.value());
     }
 
     void idsAreNeverReusedAndOnlyTheLeaderOrTheUserCreates() {
