@@ -88,6 +88,11 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     void setOwnerCheckoutReadForTest(std::function<void()> read) {
         ownerCheckoutRead_ = std::move(read);
     }
+    // Called when Git has ended a preparation a leader turn waits for, before the turn goes on,
+    // for tests.
+    void setLeaderPreparedForTest(std::function<void()> prepared) {
+        leaderPrepared_ = std::move(prepared);
+    }
     // Git that follows an answer, such as the read of a new worktree's setup, has ended.
     [[nodiscard]] bool waitForTeamGitForTest(int ms) { return teamGit_.waitForDone(ms); }
     // ADR 0139: starts every idle compaction that is due by clock_(); its timer calls it.
@@ -1332,6 +1337,7 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     QThreadPool workspaceWorktreeRemovals_;
     OwnerWorkspaceGitQueue ownerWorkspaceGit_{[this] { return journal_->worktreePaths(); }};
     std::function<void()> ownerCheckoutRead_;
+    std::function<void()> leaderPrepared_;
     QThreadPool ownerAtlasBundles_;
     // A child, made for the first search of a machine window.
     OwnerWorkspaceSearch* ownerWorkspaceSearch_{nullptr};

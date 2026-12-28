@@ -16,6 +16,9 @@
 namespace faifocode::daemon {
 namespace {
 
+// How often a turn waits for another preparation when the checkout changed behind the last one.
+constexpr int leaderCheckoutExtraWaits = 2;
+
 bool fetchDue(const teams::Team& team) {
     return !team_git::recentlyFetched(
         team_git::integrationFreshness(team.repository, team.integrationBranch).attempted);
@@ -326,6 +329,8 @@ void SessionHost::finishLeaderPreparation(const LeaderPreparation& preparation,
         return;
     }
     const bool turnWaits = leaderTurnsWaiting_.remove(sessionId);
+    if (turnWaits && leaderPrepared_)
+        leaderPrepared_();
     if (scopeChanged) {
         result =
             refusal("stale_context", QStringLiteral("The leader's execution context changed."));
@@ -497,17 +502,18 @@ void SessionHost::startLeaderTurnDeferred(const QJsonObject& request, const QStr
         done(result);
         return;
     }
-    auto start = [this, request, clientId, sessionId, handle,
-                  done = std::move(done)](const QJsonObject& result) {
+    // The waiter passes itself on: a command sent again may have to wait for another preparation.
+    auto start = [this, alive, request, clientId, sessionId, asked, handle, done = std::move(done)](
+                     const auto& self, const QJsonObject& result, const int waits) -> void {
+        // The paired client receives actionable details in the path-free event.
+        const auto blocked = [&clientId](const QJsonObject& refused) {
+            return clientId == "cloud-control-v2"
+                       ? refusal("team_checkout_blocked",
+                                 QStringLiteral("The integration checkout is blocked."))
+                       : refused;
+        };
         if (!result.isEmpty()) {
-            if (clientId == "cloud-control-v2" &&
-                result.value("error_code") == "team_checkout_blocked") {
-                // The paired client receives actionable details in the path-free event.
-                done(refusal("team_checkout_blocked",
-                             QStringLiteral("The integration checkout is blocked.")));
-            } else {
-                done(result);
-            }
+            done(result.value("error_code") == "team_checkout_blocked" ? blocked(result) : result);
             return;
         }
         const auto session = sessions_.constFind(sessionId);
@@ -515,23 +521,47 @@ void SessionHost::startLeaderTurnDeferred(const QJsonObject& request, const QStr
             done(refusal("session_not_found", QStringLiteral("The conversation was closed.")));
             return;
         }
-        // startTurn validated the original scope before asking Git. Follow the move it
-        // just made, keeping the incoming generation and idempotency key.
+        QJsonObject answered;
+        // An approval is not transferable to a checkout that preparation moved.
         if (request.value("message_type") == "session.decision.answer") {
-            // An approval is not transferable to a checkout that preparation moved.
-            done(handle(request));
+            answered = handle(request);
+        } else {
+            // startTurn validated the original scope before asking Git. Follow the move it
+            // just made, keeping the incoming generation and idempotency key.
+            auto payload = request.value("payload").toObject();
+            // Only a turn names its checkout. session.compact refuses every field it does not
+            // know.
+            if (request.value("message_type") == "session.start_turn")
+                payload.insert("worktree_path", session->stored.worktreePath);
+            payload.insert("expected_context_revision", session->stored.contextRevision);
+            auto adjusted = request;
+            adjusted.insert("payload", payload);
+            answered = handle(adjusted);
+        }
+        if (!alive || answered.value("error_code") != "team_checkout_preparing") {
+            done(answered);
             return;
         }
-        auto payload = request.value("payload").toObject();
-        // Only a turn names its checkout. session.compact refuses every field it does not know.
-        if (request.value("message_type") == "session.start_turn")
-            payload.insert("worktree_path", session->stored.worktreePath);
-        payload.insert("expected_context_revision", session->stored.contextRevision);
-        auto adjusted = request;
-        adjusted.insert("payload", payload);
-        done(handle(adjusted));
+        // The checkout changed after Git prepared it, so another preparation has begun.
+        if (waits < leaderCheckoutExtraWaits) {
+            leaderCheckoutWaiters_[sessionId].append(
+                {[self, waits](const QJsonObject& next) { self(self, next, waits + 1); }, asked});
+            return;
+        }
+        const QString notice =
+            QStringLiteral("The team leader's checkout keeps changing while it is prepared. Try "
+                           "again when nothing else changes it.");
+        const auto* team = leaderIntegrationTeam(sessionId);
+        const auto refused =
+            blocked(checkoutBlocked(team ? team->integrationBranch : QString{}, notice));
+        if (const auto current = sessions_.find(sessionId); current != sessions_.end())
+            noteLeaderCheckoutResult(*current, notice, team_git::CheckoutDelay::none,
+                                     /*turnWaits=*/true);
+        done(refused);
     };
-    leaderCheckoutWaiters_[sessionId].append({std::move(start), asked});
+    leaderCheckoutWaiters_[sessionId].append(
+        {[start = std::move(start)](const QJsonObject& outcome) { start(start, outcome, 0); },
+         asked});
 }
 
 } // namespace faifocode::daemon
