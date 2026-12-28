@@ -199,6 +199,75 @@ class TeamProviderSwitchTest final : public QObject {
         QCOMPARE(logText(fixture.codexLog).count("turn:"), codexTurns + 1);
     }
 
+    // T-59: what the user chooses in the member's conversation after a team-wide change wins.
+    // A composer that still names the agent the member runs on chooses nothing.
+    void aDirectChoiceWinsOverAPendingSwitch() {
+        Fixture fixture;
+        QVERIFY(fixture.open());
+        const QJsonObject created = create(fixture).value("team").toObject();
+        const QString teamId = created.value("id").toString();
+        const QString developer = memberWith(created, "Developer 1");
+        const QString other = memberWith(created, "Developer 2");
+        QVERIFY(turn(fixture, developer, "First question"));
+        const QJsonObject toClaude{{"team_id", teamId}, {"provider", "claude"}};
+        QVERIFY(command(fixture, "team.provider.set", toClaude).value("ok").toBool());
+
+        // Model and effort changed in the conversation keep its agent.
+        const QJsonObject applied = fixture.host->handleCommand(
+            request("session.configuration.apply",
+                    {{"desktop_selection", true},
+                     {"expected_revision", stored(fixture, developer).configurationRevision},
+                     {"model", "gpt-5"},
+                     {"effort", "high"}},
+                    developer, 1),
+            "desktop-test");
+        QVERIFY2(applied.value("ok").toBool(), qPrintable(text(applied)));
+        QVERIFY(!memberOf(team(fixture, created), developer).contains("pending_switch"));
+        QVERIFY(memberOf(team(fixture, created), other).contains("pending_switch"));
+        QCOMPARE(team(fixture, created).value("provider").toString(), QStringLiteral("claude"));
+        fixture.restart();
+        QVERIFY(turn(fixture, developer, "Carry on"));
+        QCOMPARE(stored(fixture, developer).adapter, QStringLiteral("codex"));
+        QCOMPARE(stored(fixture, developer).effort, QStringLiteral("high"));
+
+        // A composer's stale options leave the team's change in place.
+        QVERIFY(command(fixture, "team.provider.set", toClaude).value("ok").toBool());
+        const QJsonObject stale{{"options", QJsonObject{{"provider", "codex"}}}};
+        QVERIFY(turn(fixture, developer, "Stale", stale));
+        QCOMPARE(stored(fixture, developer).adapter, QStringLiteral("claude"));
+    }
+
+    // A paired device chooses another agent with the turn it sends.
+    void aTurnThatNamesAnotherAgentWinsOverAPendingSwitch() {
+        Fixture fixture;
+        QVERIFY(fixture.open());
+        const QJsonObject created = create(fixture).value("team").toObject();
+        const QString teamId = created.value("id").toString();
+        const QString developer = memberWith(created, "Developer 1");
+        const QString reviewer = memberWith(created, "Reviewer");
+        QVERIFY(turn(fixture, developer, "First question"));
+        QVERIFY(command(fixture, "team.provider.set",
+                        {{"team_id", teamId}, {"provider", "cursor"}, {"members",
+                          QJsonArray{developer}}})
+                    .value("ok")
+                    .toBool());
+        QVERIFY(turn(fixture, developer, "Mine",
+                     {{"options", QJsonObject{{"provider", "claude"}, {"model", "opus"}}}}));
+        QCOMPARE(stored(fixture, developer).adapter, QStringLiteral("claude"));
+        QVERIFY(!memberOf(team(fixture, created), developer).contains("pending_switch"));
+        QVERIFY(turn(fixture, developer, "And the next"));
+        QCOMPARE(stored(fixture, developer).adapter, QStringLiteral("claude"));
+
+        // A reviewer is not taken to an agent that cannot review it.
+        const QJsonObject refused = fixture.host->handleCommand(
+            request("session.start_turn",
+                    {{"prompt", "Switch"}, {"options", QJsonObject{{"provider", "codex"}}}},
+                    reviewer, 1),
+            "desktop-test");
+        QCOMPARE(refused.value("error_code").toString(), QStringLiteral("reviewer_unsupported"));
+        QCOMPARE(stored(fixture, reviewer).adapter, QStringLiteral("claude"));
+    }
+
     // A member whose turn waits for an approval keeps it; its switch applies to the next one.
     void aRunningTurnIsNeverInterrupted() {
         Fixture fixture;

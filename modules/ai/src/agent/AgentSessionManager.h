@@ -140,6 +140,14 @@ class AgentSessionManager final : public QObject {
     void setConversationAgent(const QString& worktreePath, const QString& conversationId,
                               const QString& provider, const QString& model, const QString& effort,
                               std::function<void(const QString&)> done);
+    // T-59: a team member's agent is the team's to keep, so a choice made in its conversation
+    // goes to the daemon at once (team.provider.set for that member). The members are keyed by
+    // session id, with `team_id` and, while one waits, `pending_switch`.
+    using TeamAgentSender = std::function<void(
+        const QString& teamId, const QString& sessionId, const QString& provider,
+        const QString& model, const QString& effort, std::function<void(const QString&)> done)>;
+    void setTeamAgentSender(TeamAgentSender sender) { teamAgentSender_ = std::move(sender); }
+    void setTeamMembers(const QVariantMap& members) { teamMembers_ = members; }
     void newSession(const QString& worktreePath);
     void markActiveConversationOwnsWorktree(const QString& worktreePath);
     // A worktree the user created for this conversation from its picker; deleting the
@@ -558,6 +566,8 @@ class AgentSessionManager final : public QObject {
     std::unique_ptr<ConversationWorktreeStore> worktreeStore_;
     QHash<QString, SessionPtr> sessions_;
     QHash<QString, QVector<SessionPtr>> conversationsByPath_;
+    TeamAgentSender teamAgentSender_;
+    QVariantMap teamMembers_;
     QHash<QString, SessionPtr> sessionsByThread_;
     QHash<QString, QSet<QString>> deletedThreadsByPath_;
     int deferUpdates_{0};
