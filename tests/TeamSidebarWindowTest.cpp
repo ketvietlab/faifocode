@@ -614,24 +614,24 @@ class TeamSidebarWindowTest final : public QObject {
         QCOMPARE(faifocode::attention::Board::instance().total().total(), 0);
     }
 
-    // Only one of the sidebar band's three buttons is lit, whichever way the Attention page is
+    // Only one of the bell and the Connections button is lit, whichever way the Attention page is
     // opened or left.
-    void theBellAndTheSwitchNeverBothLight() {
+    void theBellAndConnectionsNeverBothLight() {
         withSidebarWindow(
             [](faifocode::MainWindow& window, ScriptedDaemon&, const QString& repository) {
                 auto& board = faifocode::attention::Board::instance();
                 QTRY_COMPARE_WITH_TIMEOUT(board.total().needsReply, 1, 10000);
                 auto* bar = window.findChild<faifocode::ActivityBar*>();
                 auto* bell = window.findChild<QAbstractButton*>("sidebarAttention");
-                auto* destinations = sidebar_destinations::destinationSwitch(window);
-                QVERIFY(bar && bell && destinations);
-                // The switch's segment, or -1, and whether the bell is lit.
-                const auto lit = [destinations, bell] {
-                    return std::pair{destinations->currentIndex(), bell->isChecked()};
+                auto* connections = sidebar_destinations::connectionsButton(window);
+                QVERIFY(bar && bell && connections);
+                // Whether the Connections button and the bell are lit.
+                const auto lit = [connections, bell] {
+                    return std::pair{connections->isChecked(), bell->isChecked()};
                 };
-                const std::pair bellAlone{-1, true};
-                const std::pair workspaceAlone{0, false};
-                const std::pair connectionsAlone{1, false};
+                const std::pair bellAlone{false, true};
+                const std::pair workspaceAlone{false, false};
+                const std::pair connectionsAlone{true, false};
                 const auto page = [&window] {
                     return window.findChild<faifocode::attention::Page*>();
                 };
@@ -678,6 +678,90 @@ class TeamSidebarWindowTest final : public QObject {
             true,
             [](ScriptedDaemon& daemon, const QString& repository) {
                 // A conversation outside the team, for the sidebar row to click.
+                auto solo = daemon.sessions.first().toObject();
+                solo.insert("session_id", "s-solo");
+                solo.insert("title", "Refund endpoint");
+                solo.insert("number", "1235");
+                solo.insert("conversation_path", repository);
+                solo.insert("worktree_path", repository);
+                daemon.sessions = {solo};
+            });
+    }
+
+    // Connections opens from anywhere and lights its button; a second click goes back to what it
+    // was opened over.
+    void connectionsReturnsToWhatItWasOpenedOver() {
+        withSidebarWindow(
+            [](faifocode::MainWindow& window, ScriptedDaemon&, const QString&) {
+                auto* bell = window.findChild<QAbstractButton*>("sidebarAttention");
+                auto* connections = sidebar_destinations::connectionsButton(window);
+                auto* menu = window.findChild<QAction*>("connectionsAction");
+                QVERIFY(bell && connections && menu);
+                const auto view = [&window](const char* name) {
+                    return window.findChild<QAction*>(name)->isChecked();
+                };
+                const auto open = [connections, menu] {
+                    connections->click();
+                    QVERIFY(menu->isChecked() && connections->isChecked());
+                };
+                const auto close = [connections, menu] {
+                    connections->click();
+                    QVERIFY(!menu->isChecked() && !connections->isChecked());
+                };
+
+                // Over the files, with and without Source Control in their place.
+                QVERIFY(sidebar_destinations::openExplorer(window));
+                open();
+                close();
+                QVERIFY(view("explorerAction"));
+                window.findChild<QAction*>("sourceControlAction")->trigger();
+                QVERIFY(view("sourceControlAction"));
+                open();
+                close();
+                QVERIFY(view("sourceControlAction"));
+
+                // Over the Agent Workspace, opened from the menu, the account or the button.
+                QVERIFY(sidebar_destinations::openAgentWorkspace(window));
+                menu->trigger();
+                QVERIFY(connections->isChecked());
+                close();
+                QVERIFY(view("agentWorkspaceAction"));
+                window.findChild<QAction*>("productAccountAction")->trigger();
+                QVERIFY(connections->isChecked());
+                close();
+                QVERIFY(view("agentWorkspaceAction"));
+
+                // Over Attention, which takes the light from Connections and gives it back.
+                bell->click();
+                open();
+                QTRY_VERIFY(!window.findChild<faifocode::attention::Page*>());
+                QVERIFY(!bell->isChecked());
+                connections->click();
+                QVERIFY(window.findChild<faifocode::attention::Page*>());
+                QVERIFY(bell->isChecked() && !connections->isChecked());
+
+                // Over a team's page.
+                QTRY_VERIFY(window.findChild<QAbstractButton*>("attentionOpen"));
+                window.findChild<QAbstractButton*>("attentionOpen")->click();
+                QTRY_VERIFY(window.findChild<faifocode::TeamPage*>());
+                const QString teamId = window.findChild<faifocode::TeamPage*>()->teamId();
+                open();
+                QTRY_VERIFY(!window.findChild<faifocode::TeamPage*>());
+                close();
+                QTRY_VERIFY(window.findChild<faifocode::TeamPage*>());
+                QCOMPARE(window.findChild<faifocode::TeamPage*>()->teamId(), teamId);
+
+                // A conversation picked in the sidebar leaves it too.
+                open();
+                QAbstractButton* row = nullptr;
+                QTRY_VERIFY(
+                    (row = window.findChild<QAbstractButton*>("productConversationButton")));
+                row->click();
+                QTRY_VERIFY(!connections->isChecked());
+                QVERIFY(!menu->isChecked() && view("agentWorkspaceAction"));
+            },
+            true,
+            [](ScriptedDaemon& daemon, const QString& repository) {
                 auto solo = daemon.sessions.first().toObject();
                 solo.insert("session_id", "s-solo");
                 solo.insert("title", "Refund endpoint");

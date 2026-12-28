@@ -810,20 +810,26 @@ Off macOS, View > Hide Sidebar is Ctrl+Alt+B: the macOS chord would read as Win+
 Windows keeps for itself. The toggle's tooltip names the keys it is bound to, in the menu layout
 and under the system's title bar; the macOS band's names none.
 
-The sidebar's band ends with an icon-only Agent Workspace | Connections switch
-(`sidebarDestinationSwitch`, a kit SegmentedControl) and the Attention bell beside it
-(`sidebarAttention`). The switch selects neither while files, changes, Settings or the Attention
-page show, so at most one of the three is lit. The bell opens the page of what waits for the user
-([2026-12-22](decisions/2026-12-22-desktop-attention.md)) and counts it beside its icon, in a chip
-filled with the accent: no number at zero, "99+" from 100; its tooltip and accessible description
-keep the real number.
-Files and changes open from View > Explorer, Focus Explorer and Git > Source Control. The persisted width
-(`sidebar/width`, 180 by default) shows 15% narrower (153) while the window is under
-1600 points wide, and never so narrow that the switch and the bell at its widest run under the
-toggle, the FaifoCode logo is squeezed, or the machine picker cuts a listed machine's state
-(`ActivityBar`). A saved width narrower than that shows at what is needed, and a drag starts from
-the shown width and stops there. With the bell the band needs more than the default, above all
-beside the macOS window buttons.
+The sidebar's band ends with the Attention bell (`sidebarAttention`). The bell opens the page of
+what waits for the user ([2026-12-22](decisions/2026-12-22-desktop-attention.md)) and counts it
+beside its icon, in a chip filled with the accent: no number at zero, "99+" from 100; its tooltip
+and accessible description keep the real number.
+
+The account's row at the bottom ends with the Connections button (`sidebarConnections`), beside
+the account and outside what opens its menu, signed in or not. It is lit while the Connections
+page is open, however that was opened; under the Attention page the bell is lit instead. A click
+on the lit button goes back to what Connections was opened over: the Agent Workspace, Atlas, the
+files with Source Control, Search and the terminal as they were, a team's page or the Attention
+page (`MainWindow::closeConnections`). Where that is gone, the Agent Workspace shows. Picking a
+conversation or a team leaves Connections as well. View > Connections turned off still goes to
+the files.
+
+Files and changes open from View > Explorer, Focus Explorer and Git > Source Control. The
+persisted width (`sidebar/width`, 180 by default) shows 15% narrower (153) while the window is
+under 1600 points wide, and never so narrow that the bell at its widest runs under the toggle,
+the FaifoCode logo is squeezed, or the machine picker cuts a listed machine's state
+(`ActivityBar`); a long account name is elided. A saved width narrower than that shows at what is
+needed, and a drag starts from the shown width and stops there.
 
 Each conversation opens as Chat, Editor or Git, as in the mock's `WorkspaceScreen`
 (`MainWindowConversationViews.cpp`). A Git | Editor | Chat switch (the kit's

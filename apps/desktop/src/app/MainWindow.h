@@ -210,6 +210,10 @@ class MainWindow final : public QMainWindow {
     void editAtlasInFaifoCode(const AtlasDescriptor& atlas);
     void setAtlasWorkspaceVisible(bool visible);
     void setRemoteWorkspaceVisible(bool visible);
+    // Leaves Connections for what it was opened over.
+    void closeConnections();
+    // Shows again what the window shows now, wherever it is by then.
+    [[nodiscard]] std::function<void()> shownWorkspaceRestorer();
     void setMachineWorkspaceVisible(bool visible);
     // Creates the Connections page, hidden, with its SSH and Relay backends (ADR 0119).
     void ensureRemoteControl();
@@ -899,6 +903,7 @@ class MainWindow final : public QMainWindow {
     QSet<QString> agentDiffRequests_;
     bool atlasWorkspaceMode_{false};
     bool remoteWorkspaceMode_{false};
+    std::function<void()> connectionsReturn_;
     // Settings is open over the window.
     bool settingsWorkspaceMode_{false};
     bool restoringWorkspaceState_{false};

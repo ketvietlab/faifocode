@@ -6,6 +6,7 @@
 #include "ui/SymbolIcon.h"
 #include "ui/TitleBand.h"
 #include "workspace/AttentionBell.h"
+#include "workspace/ConnectionsButton.h"
 #include <QApplication>
 
 #include "FaifoAppearance.h"
@@ -13,7 +14,6 @@
 #include "FaifoBanner.h"
 #include "FaifoButton.h"
 #include "FaifoIcons.h"
-#include "FaifoSegmentedControl.h"
 #include "FaifoTokens.h"
 #include "FaifoUpdateCard.h"
 #include "ThisMachine.h"
@@ -129,11 +129,10 @@ QString journalSize(qint64 bytes) {
 
 constexpr int kResizeHandleWidth = 5;
 const auto kWidthSetting = QStringLiteral("sidebar/width");
-// Points at 100% zoom: between the toggle and the destination switch at the narrowest, between
-// the switch and the Attention bell, and between the bell and the sidebar's edge. Tight, so the
-// band adds as little as it can to the sidebar's minimum width.
+// Points at 100% zoom: between the toggle and the Attention bell at the narrowest, and between
+// the bell and the sidebar's edge. Tight, so the band adds as little as it can to the sidebar's
+// minimum width.
 constexpr int kToggleGap = 4;
-constexpr int kBellSpacing = 2;
 constexpr int kBellMargin = 6;
 // The sidebar layout's right margin, which the band does not reach into.
 constexpr int kLayoutRight = 4;
@@ -188,30 +187,18 @@ ActivityBar::ActivityBar(QWidget* parent) : QWidget(parent) {
     chrome_geometry::spacing(layout, 0);
 
     // The mock's top band: the window buttons (when the window has no title bar) and the
-    // sidebar toggle on the left, above the brand, and the Agent Workspace | Connections switch
-    // with the Attention bell on the right. Files and changes open from the View menu.
+    // sidebar toggle on the left, above the brand, and the Attention bell on the right.
+    // Connections is beside the account; files and changes open from the View menu.
     titleBand_ = new TitleBand(TitleBand::Surface::Clear, this);
     titleBand_->setObjectName(QStringLiteral("sidebarTitleBand"));
     layout->addWidget(titleBand_);
-    destinationSwitch_ =
-        new faifo::SegmentedControl({tr("Agent Workspace"), tr("Connections")}, titleBand_);
-    destinationSwitch_->setObjectName(QStringLiteral("sidebarDestinationSwitch"));
-    destinationSwitch_->setAccessibleName(tr("Destination"));
-    destinationSwitch_->setIcons({QStringLiteral("chats"), QStringLiteral("network")});
-    destinationSwitch_->setIconOnly(true);
-    attentionBell_ = new AttentionBell(destinationSwitch_, titleBand_);
+    attentionBell_ = new AttentionBell(titleBand_);
     attentionBell_->setObjectName(QStringLiteral("sidebarAttention"));
-    titleBand_->setTrailing({destinationSwitch_, attentionBell_}, kBellMargin - kLayoutRight,
-                            kBellSpacing);
+    titleBand_->setTrailing({attentionBell_}, kBellMargin - kLayoutRight);
     // The page's own state lights the bell, not the click.
     connect(attentionBell_, &QAbstractButton::clicked, this, [this] {
         refreshDestination();
         emit attentionRequested();
-    });
-    connect(destinationSwitch_, &faifo::SegmentedControl::activated, this, [this](int index) {
-        mode_ = index == 1 ? Mode::Remote : Mode::AgentWorkspace;
-        emit modeRequested(mode_);
-        refreshDestination();
     });
     connect(titleBand_, &TitleBand::toggleMoved, this, &ActivityBar::refreshWidth);
     connect(&faifo::Appearance::instance(), &faifo::Appearance::zoomChanged, this,
@@ -381,7 +368,7 @@ ActivityBar::ActivityBar(QWidget* parent) : QWidget(parent) {
     // The button draws no text: a QToolButton centres it, and the mock starts both lines after
     // the avatar. The labels below carry it, and the button keeps it as its accessible name.
     identityButton_->setToolButtonStyle(Qt::ToolButtonTextOnly);
-    chrome_geometry::fixedHeight(identityButton_, 52);
+    chrome_geometry::fixedHeight(identityButton_, 51);
     // The sidebar sets the width; a long account name is elided, never widens it.
     identityButton_->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Fixed);
     identityButton_->installEventFilter(this);
@@ -405,7 +392,7 @@ ActivityBar::ActivityBar(QWidget* parent) : QWidget(parent) {
         line->setAttribute(Qt::WA_TransparentForMouseEvents);
         identityLines->addWidget(line);
     }
-    // The two lines sit together in the middle of the 52 px row.
+    // The two lines sit together in the middle of the row.
     identityLines->insertStretch(0);
     identityLines->addStretch();
     auto* identityRow = new QHBoxLayout(identityButton_);
@@ -440,7 +427,30 @@ ActivityBar::ActivityBar(QWidget* parent) : QWidget(parent) {
         const QSize size = userMenu_->sizeHint();
         userMenu_->popup(identityButton_->mapToGlobal(QPoint(4, -size.height() - 4)));
     });
-    layout->addWidget(identityButton_);
+
+    // The account and, beside it and outside what opens its menu, Connections, under one rule.
+    auto* identityRule = new sidebar_chrome::Rule(this);
+    identityRule->setObjectName(QStringLiteral("productIdentityRule"));
+    chrome_geometry::fixedHeight(identityRule, 1);
+    layout->addWidget(identityRule);
+    auto* accountRow = new QHBoxLayout;
+    chrome_geometry::spacing(accountRow, 2);
+    accountRow->addWidget(identityButton_, 1);
+    connectionsButton_ = new ConnectionsButton(this);
+    connectionsButton_->setObjectName(QStringLiteral("sidebarConnections"));
+    // The page's own state lights the button, not the click.
+    connect(connectionsButton_, &QAbstractButton::clicked, this, [this] {
+        const bool open = mode_ == Mode::Remote && !attentionShown_;
+        if (!open)
+            mode_ = Mode::Remote;
+        refreshDestination();
+        if (open)
+            emit connectionsCloseRequested();
+        else
+            emit modeRequested(Mode::Remote);
+    });
+    accountRow->addWidget(connectionsButton_, 0, Qt::AlignVCenter);
+    layout->addLayout(accountRow);
 
     resizeHandle_ = new SidebarResizeHandle(this);
     resizeHandle_->raise();
@@ -591,14 +601,12 @@ int ActivityBar::narrowestSidebarWidth() const {
 void ActivityBar::refreshWidth() {
     const int preferred = InterfaceZoomMetrics::geometry(qRound(sidebarWidth_ * widthFactor()),
                                                          chrome_geometry::zoomPercent(this));
-    // The switch keeps its gap after the toggle and the bell its margin before the sidebar's edge.
+    // The bell keeps its gap after the toggle and its margin before the sidebar's edge.
     // The sidebar starts at the window's left edge, where the toggle is measured from.
     const qreal zoom = faifo::Appearance::instance().zoom();
     // The bell counts at its widest, so a count that appears does not move the sidebar.
     const int band = qRound(titleBand_->toggleRight() +
                             faifo::Appearance::scale(kToggleGap + kBellMargin, zoom)) +
-                     destinationSwitch_->sizeHint().width() +
-                     qRound(faifo::Appearance::scale(kBellSpacing, zoom)) +
                      attentionBell_->widestWidth();
     // Nor so narrow that the FaifoCode lockup is squeezed: the brand row's minimum counts.
     brandLockup_->setMinimumWidth(brandLockup_->sizeHint().width());
@@ -644,13 +652,8 @@ void ActivityBar::setMode(const Mode mode) {
 }
 
 void ActivityBar::refreshDestination() {
-    // Atlas belongs to the Agent Workspace; files, changes and Settings are elsewhere. The
-    // Attention page takes the place of all of them.
-    const bool workspace = mode_ == Mode::AgentWorkspace || mode_ == Mode::Atlas;
-    destinationSwitch_->setCurrentIndex(attentionShown_         ? -1
-                                        : workspace             ? 0
-                                        : mode_ == Mode::Remote ? 1
-                                                                : -1);
+    // The Attention page takes the place of every other page, Connections too.
+    connectionsButton_->setChecked(mode_ == Mode::Remote && !attentionShown_);
     attentionBell_->setChecked(attentionShown_);
 }
 

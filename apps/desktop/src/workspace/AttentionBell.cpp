@@ -4,6 +4,7 @@
 #include "FaifoIcons.h"
 #include "FaifoRecipes.h"
 #include "FaifoTokens.h"
+#include "workspace/SidebarChrome.h"
 
 #include <QFontMetricsF>
 #include <QKeyEvent>
@@ -12,8 +13,8 @@
 
 namespace faifocode {
 
-AttentionBell::AttentionBell(const QWidget* mate, QWidget* parent)
-    : faifo::Button({}, faifo::ButtonVariant::Ghost, parent), mate_(mate) {
+AttentionBell::AttentionBell(QWidget* parent)
+    : faifo::Button({}, faifo::ButtonVariant::Ghost, parent) {
     setIcon(faifo::Icons::icon(u"bell"));
     setCheckable(true);
     // As the sidebar toggle: a click leaves the keyboard where it was.
@@ -48,10 +49,8 @@ faifo::ButtonRecipe AttentionBell::recipe() const {
     recipe.paddingInline = faifo::Tokens::px(u"space-1");
     recipe.spacing = faifo::Tokens::px(u"space-1");
     recipe.fontWeight = qRound(faifo::Tokens::number(u"weight-semibold"));
-    if (isChecked()) {
-        recipe.background = selected.background;
-        recipe.text = selected.text;
-    }
+    if (isChecked())
+        sidebar_chrome::light(recipe);
     return recipe;
 }
 
@@ -77,12 +76,16 @@ int AttentionBell::widthFor(const QString& count) const {
     qreal width = 2 * appearance.scaled(r.paddingInline) + appearance.scaled(r.iconSize);
     if (!count.isEmpty())
         width += appearance.scaled(r.spacing) + chipSize(count).width();
-    return qMax(qCeil(width), mate_->sizeHint().height());
+    return qMax(qCeil(width), side());
+}
+
+int AttentionBell::side() {
+    return qRound(faifo::Appearance::instance().scaled(faifo::Tokens::px(u"control-height-sm")));
 }
 
 int AttentionBell::widestWidth() const { return widthFor(countText(100)); }
 
-QSize AttentionBell::sizeHint() const { return {widthFor(text()), mate_->sizeHint().height()}; }
+QSize AttentionBell::sizeHint() const { return {widthFor(text()), side()}; }
 
 // The kit's button draws its text in the icon's colour, so the chip is painted here.
 void AttentionBell::paintEvent(QPaintEvent*) {
