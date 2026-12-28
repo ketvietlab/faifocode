@@ -123,7 +123,9 @@ RemotePeers::Step RemotePeers::publish(const QString& id, const std::shared_ptr<
     if (page.events.isEmpty() && (sub->live || !page.live))
         return Step::Done;
     if (oversize && bulkBusy()) {
-        sub->dirty = true; // one transfer at a time
+        // One transfer at a time, and the event is not read again while bulk is busy.
+        sub->dirty = true;
+        sub->transfer = true;
         return Step::Done;
     }
     const QJsonObject body{

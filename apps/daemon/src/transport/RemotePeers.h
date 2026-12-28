@@ -74,7 +74,8 @@ class RemotePeers final : public QObject {
         bool dirty{true};
         // When it was last read, in the link's own count; the longest waiting goes first.
         quint64 served{0};
-        // Its last event went as a transfer, which a later page must not overtake.
+        // It waits for an idle bulk channel: a transfer of its is on the way, which a later
+        // page must not overtake, or its next event is one and another transfer holds the channel.
         bool transfer{false};
     };
     struct Peer {

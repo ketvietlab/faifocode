@@ -92,6 +92,8 @@ class PeerDeliveryTest final : public QObject {
         QList<QString> types;
         Journal journal;
         RemotePeers peers(journal.reader());
+        qint64 time = 1'000'000'000;
+        peers.setClock([&] { return time; });
         auto* link = new RelayPeerLink(device, [&](const QJsonObject& message) {
             wrapped << QJsonDocument(message).toJson(QJsonDocument::Compact).size();
             types << message.value("frame").toObject().value("type").toString();
@@ -103,8 +105,10 @@ class PeerDeliveryTest final : public QObject {
              content < FrameCodec::messageLimit - 1000; ++content)
             journal.add(session, 1, content);
         link->deliver(subscribe(session));
-        for (int i = 0; i < 200 && !types.contains("gap"); ++i)
+        for (int i = 0; i < 200 && !types.contains("gap"); ++i) {
+            time += 1000;
             peers.tick();
+        }
         QVERIFY(types.size() > 1);
         QCOMPARE(types.first(), QStringLiteral("events"));
         QCOMPARE(types.last(), QStringLiteral("gap"));

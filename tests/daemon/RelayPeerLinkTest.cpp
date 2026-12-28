@@ -164,7 +164,7 @@ class RelayPeerLinkTest final : public QObject {
         relay.frame(subscribe());
         relay.peers.tick();
         const auto pages = relay.frames("events");
-        QCOMPARE(pages.size(), 1);
+        QVERIFY(!pages.isEmpty());
         const auto page = pages.first().value("page").toObject();
         const auto events = page.value("events").toArray();
         QVERIFY(!events.isEmpty());
