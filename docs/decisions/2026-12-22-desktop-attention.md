@@ -165,6 +165,8 @@ picked in a window's sidebar. A machine that is not connected keeps its last ver
 the time they were read; its failures cannot be dismissed until it is read again. Pull requests and
 teams of other machines are not listed, as in their windows
 ([ADR 0144](0144-machine-windows.md)).
+Replies, Mark as done and Mark as read go through a window of the machine; a picked machine with no
+window of its own is read only, and its questions offer Answer in conversation.
 
 ### In the window
 
