@@ -1187,8 +1187,11 @@ holds the fetch, or while another team's Git runs in the same or another reposit
 a running turn or managed job whose checkout stays put until a later one, also when it starts
 while that Git is under way, a turn or job that waits for a checkout Git is already moving and
 can still be stopped, a refused turn that leaves the time of the one still waiting, a worktree removal that waits for the fetch, a
-turn right after a merge that is told its checkout may miss it, a failed fetch that leaves the checkout and is told to
-that turn or to the next one until a fetch works again, checkout refusal privacy, preservation of
+turn right after a merge that is told its checkout may miss it, idle leaders of one repository
+that all reach a new integration commit while one holds the repository for long, without a
+notice, a turn that arrives meanwhile, fetches that fail behind an idle leader without a
+notice, a failed fetch that leaves the checkout and is told to that turn or to the next one
+and noted once until a fetch works again, checkout refusal privacy, preservation of
 local work, retry of queued messages, and cleanup of daemon-created checkouts.
 Its bare-origin fixtures verify creation and polling fast-forwards, an untracked file
 that follows the leader's branch, and a leader turn that still runs on its checkout when

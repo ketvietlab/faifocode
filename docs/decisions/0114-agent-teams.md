@@ -55,8 +55,9 @@ and a digest instead of status messages — and leaves messaging as it is.
   `reset --keep`. Uncommitted and untracked files in the leader's checkout move along
   unless the update would overwrite them; then, or when the branch has commits of its
   own, the checkout stays where it is and the leader's turn still runs there. The
-  journal records `conversation.checkout_blocked` with `turn_runs` and the colliding
-  files, and the turn input tells the leader why and to keep notes in the team plan.
+  journal records `conversation.checkout_blocked` with `turn_runs`, `needs_attention`,
+  the leader's branch, the integration branch and the colliding files, and the turn
+  input tells the leader why and to keep notes in the team plan.
   Git preparation runs off the daemon's event loop. The primary
   checkout and any checkout of the integration branch keep their branch and local work.
   A repository or integration branch change reselects the checkout when the leader is
@@ -78,8 +79,15 @@ and a digest instead of status messages — and leaves messaging as it is.
   names the age of the last fetch, however recent: one from before the user's message may
   miss the merge that message is about. After a
   failed fetch, or when another Git command holds the repository for more than 100 ms, the
-  turn runs on the checkout as it is, with the same journal event and turn input as a
-  checkout that could not be updated. A missing or different checkout, and an integration
+  turn runs on the checkout as it is, and its input says why. With no turn waiting, the
+  checkout does not give up on a busy repository: the daemon tries again, from 100 ms up to
+  a second apart, holding no thread between the tries, and a turn that arrives makes the
+  next try at once.
+  What passes by itself (a busy repository, a turn or job in the checkout, a failed fetch)
+  is not the conversation's business: it is journaled only when it refuses a turn, and a
+  failed fetch also once when a turn runs on the older commits, until a fetch works again.
+  Desktop leaves out the rows earlier versions journaled for those reasons while the turn
+  still ran; the journal keeps them. A missing or different checkout, and an integration
   branch the leader's branch does not follow yet, still wait for the fetch and the whole
   preparation on the team Git worker, and a failure there still refuses the turn. Turns
   started by the team wait for a recent fetch as before, without holding a user turn back.
@@ -102,8 +110,9 @@ and a digest instead of status messages — and leaves messaging as it is.
   fetches the named integration branch from `origin`. It creates a missing local
   branch from that ref or fast-forwards a clean checkout of it; that local sync is best
   effort and never holds up the leader or an assignment. In the leader's own checkout,
-  uncommitted changes, unfinished Git operations, unpublished or diverging commits, and
-  an active checkout that needs to move pause synchronization and surface a reason.
+  uncommitted changes, unfinished Git operations and unpublished or diverging commits pause
+  synchronization and surface a reason; an active checkout that needs to move waits without
+  one.
   Task worktrees start from `origin/<integration>`; only a failed fetch stops an
   assignment. That refusal goes to whoever assigned and marks nothing on the leader's
   checkout. Without an origin the existing local checkout rules apply. Assignment checks the task's own repository and
