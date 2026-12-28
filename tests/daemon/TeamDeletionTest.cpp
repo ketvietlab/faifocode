@@ -463,7 +463,9 @@ class TeamDeletionTest final : public QObject {
         item.itemId = "T-9";
         item.document = {{"id", "T-9"}, {"state", "done"}, {"worktree", shared}};
         QString error;
-        QVERIFY2(fixture.journal->saveTeamRoundItem(item, &error), qPrintable(error));
+        QVERIFY2(
+            fixture.journal->writeTeamRound({.teamId = item.teamId, .round = 1}, {item}, &error),
+            qPrintable(error));
 
         QVERIFY(worktreesOf(fixture, team)
                     .value(shared)
