@@ -278,7 +278,9 @@ void SessionHost::removeSelectedWorktrees(const std::shared_ptr<TeamDeletion>& d
     for (const auto* list : {"removed", "kept"})
         if (!deletion->selection.contains(QLatin1String(list)))
             deletion->selection.insert(QLatin1String(list), QJsonArray{});
-    deletion->removeTeam();
+    // It holds the deletion: taken out, or the two would keep each other for good.
+    const auto removeTeam = std::exchange(deletion->removeTeam, {});
+    removeTeam();
 }
 
 // Deletes what a team's deletion listed; each leaves the list whatever came of it, since the

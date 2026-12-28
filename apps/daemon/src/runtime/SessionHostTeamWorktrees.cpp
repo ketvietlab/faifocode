@@ -55,11 +55,17 @@ QList<SessionHost::LeftWorktree> SessionHost::leftWorktrees(const qint64 teamId)
         found.append({.path = path, .repository = canonicalFolder(repository)});
         return &found.last();
     };
-    QList<teams::Task> tasks = team->tasks;
-    for (const TeamRoundItem& item : journal_->teamRoundItemsOfKind(teamId, QStringLiteral("task")))
-        if (!team->task(item.itemId))
-            tasks.append(teams::archivedTaskFromJson(item.document));
-    for (const teams::Task& task : std::as_const(tasks))
+    // A team's tasks, those its earlier rounds archived too.
+    const auto everyTask = [this](const teams::Team& of) {
+        QList<teams::Task> all = of.tasks;
+        for (const TeamRoundItem& item :
+             journal_->teamRoundItemsOfKind(of.id, QStringLiteral("task")))
+            if (!of.task(item.itemId))
+                all.append(teams::archivedTaskFromJson(item.document));
+        return all;
+    };
+    const QList<teams::Task> tasks = everyTask(*team);
+    for (const teams::Task& task : tasks)
         if (LeftWorktree* entry = add(task.worktree, teams::taskScope(*team, task).repository)) {
             // The last task to work in a folder names it.
             entry->taskId = task.id;
@@ -77,6 +83,13 @@ QList<SessionHost::LeftWorktree> SessionHost::leftWorktrees(const qint64 teamId)
             entry && entry->taskId.isEmpty() && entry->title.isEmpty())
             entry->title = it->stored.title;
     }
+    // The folders other teams' tasks work in, by the task that names them.
+    QHash<QString, QString> elsewhere;
+    for (const teams::Team* other : teams_->teams())
+        if (other->id != teamId)
+            for (const teams::Task& task : everyTask(*other))
+                if (!task.worktree.isEmpty())
+                    elsewhere.insert(canonicalFolder(task.worktree), task.id);
     for (LeftWorktree& entry : found) {
         for (auto it = sessions_.cbegin(); it != sessions_.cend(); ++it) {
             if (!standsIn(it->stored.worktreePath, entry.path))
@@ -87,14 +100,8 @@ QList<SessionHost::LeftWorktree> SessionHost::leftWorktrees(const qint64 teamId)
                 entry.blocked = QStringLiteral("“%1”, outside this team, works in it.")
                                     .arg(it->stored.title.isEmpty() ? it.key() : it->stored.title);
         }
-        for (const teams::Team* other : teams_->teams()) {
-            if (other->id == teamId)
-                continue;
-            for (const teams::Task& task : other->tasks)
-                if (!task.worktree.isEmpty() && canonicalFolder(task.worktree) == entry.path)
-                    entry.blocked =
-                        QStringLiteral("%1 of another team works in it too.").arg(task.id);
-        }
+        if (const auto task = elsewhere.constFind(entry.path); task != elsewhere.cend())
+            entry.blocked = QStringLiteral("%1 of another team works in it too.").arg(*task);
         if (entry.blocked.isEmpty() && workspaceWorktreeRemovalPending(entry.path))
             entry.blocked = QStringLiteral("The worktree is being removed already.");
     }

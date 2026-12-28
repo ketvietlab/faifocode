@@ -4,6 +4,7 @@
 #include "AgentTestFixture.h"
 #include "teams/Team.h"
 
+#include <QDateTime>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -298,6 +299,14 @@ class TeamDeletionTest final : public QObject {
         return file.open(QIODevice::WriteOnly) && file.write("work") == 4;
     }
 
+    // Writes the content and puts the file's time back: neither size nor time tells.
+    static bool rewriteUnseen(const QString& path, const QByteArray& content) {
+        const QDateTime modified = QFileInfo(path).lastModified();
+        QFile file(path);
+        return file.open(QIODevice::WriteOnly) && file.write(content) == content.size() &&
+               file.flush() && file.setFileTime(modified, QFileDevice::FileModificationTime);
+    }
+
     static QString reasonFor(const QJsonObject& reply, const QString& path) {
         for (const QJsonValue& value : reply.value("worktrees").toObject().value("kept").toArray())
             if (value.toObject().value("path").toString() == path)
@@ -378,6 +387,89 @@ class TeamDeletionTest final : public QObject {
         const QString branch = rows.value(ahead).value("branch").toString();
         QVERIFY(git(repository, {"rev-parse", "--verify", "refs/heads/" + branch}));
         QVERIFY(git(repository, {"merge-base", "--is-ancestor", "integration", branch}));
+    }
+
+    void aChangeThatLeavesTheStatusAloneKeepsTheWorktree() {
+        Fixture fixture;
+        QVERIFY(fixture.open());
+        const QString repository = pushedRepository(fixture);
+        QVERIFY(!repository.isEmpty());
+        const Members team = create(fixture, repository);
+        QVERIFY(settled(fixture, team));
+        const QString staged = taskWorktree(fixture, team, 0, "T-1");
+        const QString untracked = taskWorktree(fixture, team, 0, "T-2");
+        const QString pruned = taskWorktree(fixture, team, 0, "T-3");
+        for (const QString& path : {staged, untracked, pruned})
+            QVERIFY(!path.isEmpty());
+        QTRY_VERIFY(!fixture.host->hasActiveSessions());
+
+        const QString tracked = staged + "/notes.txt";
+        QVERIFY(writeFile(tracked));
+        QVERIFY(git(staged, {"add", "notes.txt"}));
+        QVERIFY(rewriteUnseen(tracked, "tree"));
+        QVERIFY(writeFile(untracked + "/notes.txt"));
+        QVERIFY(git(pruned, {"commit", "--allow-empty", "-qm", "Published"}));
+        QVERIFY(git(pruned, {"push", "-q", "origin", "HEAD:refs/heads/published"}));
+
+        const auto rows = worktreesOf(fixture, team);
+        QCOMPARE(rows.value(pruned).value("unpushed").toInt(), 0);
+
+        // After the dialog opened: another blob staged under the same status, another content in
+        // an untracked file of the same size and time, and the remote branch gone.
+        QVERIFY(rewriteUnseen(tracked, "next"));
+        QVERIFY(git(staged, {"add", "notes.txt"}));
+        QVERIFY(rewriteUnseen(tracked, "tree"));
+        QVERIFY(rewriteUnseen(untracked + "/notes.txt", "more"));
+        QVERIFY(git(repository, {"update-ref", "-d", "refs/remotes/origin/published"}));
+
+        QJsonObject reply;
+        auto held = std::make_shared<int>(0);
+        const std::weak_ptr<int> released = held;
+        fixture.host->handleCommandDeferred(
+            request("team.delete",
+                    {{"team_id", team.teamId},
+                     {"delete_conversations", true},
+                     {"worktrees", QJsonArray{choice(rows, staged), choice(rows, untracked),
+                                              choice(rows, pruned)}}}),
+            "desktop-test", [&reply, held](const QJsonObject& result) { reply = result; });
+        held.reset();
+        QTRY_VERIFY_WITH_TIMEOUT(!reply.isEmpty(), 30000);
+        QVERIFY2(reply.value("ok").toBool(), qPrintable(text(reply)));
+        for (const QString& path : {staged, untracked, pruned}) {
+            QVERIFY2(reasonFor(reply, path).contains("changed"), qPrintable(text(reply)));
+            QVERIFY2(QDir(path).exists(), qPrintable(path));
+        }
+        // Nothing of the finished deletion, its callback included, is held on to.
+        QTRY_VERIFY(released.expired());
+    }
+
+    void aWorktreeAnotherTeamsArchivedTaskWorksInIsKept() {
+        Fixture fixture;
+        QVERIFY(fixture.open());
+        const QString repository = pushedRepository(fixture);
+        QVERIFY(!repository.isEmpty());
+        const Members team = create(fixture, repository);
+        QVERIFY(settled(fixture, team));
+        const Members other = create(fixture, repository);
+        QVERIFY(settled(fixture, other));
+        const QString shared = taskWorktree(fixture, team, 0, "T-1");
+        QVERIFY(!shared.isEmpty());
+        QTRY_VERIFY(!fixture.host->hasActiveSessions());
+        faifocode::daemon::TeamRoundItem item;
+        item.teamId = other.teamId.toLongLong();
+        item.round = 1;
+        item.kind = "task";
+        item.number = 9;
+        item.itemId = "T-9";
+        item.document = {{"id", "T-9"}, {"state", "done"}, {"worktree", shared}};
+        QString error;
+        QVERIFY2(fixture.journal->saveTeamRoundItem(item, &error), qPrintable(error));
+
+        QVERIFY(worktreesOf(fixture, team)
+                    .value(shared)
+                    .value("blocked")
+                    .toString()
+                    .contains("T-9 of another team"));
     }
 
     void aWorktreeWhereAConversationStaysIsKept() {

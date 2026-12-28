@@ -9,6 +9,7 @@
 #include <QDateTime>
 #include <QDir>
 #include <QDirIterator>
+#include <QFile>
 #include <QFileInfo>
 #include <QPointer>
 #include <QProcess>
@@ -58,6 +59,23 @@ GitAnswer git(const QString& directory, const QStringList& arguments, const int 
                 .output = {},
                 .error = error.isEmpty() ? QStringLiteral("git failed.") : error};
     return {.ok = true, .output = QString::fromUtf8(process.readAllStandardOutput()), .error = {}};
+}
+
+// What a changed file holds now: nothing when it is deleted or is a folder.
+bool addContent(QCryptographicHash& mark, const QString& path) {
+    const QFileInfo info(path);
+    if (info.isSymLink()) {
+        mark.addData(info.readSymLink().toUtf8() + '\0');
+        return true;
+    }
+    if (!info.isFile())
+        return true;
+    QFile file(path);
+    QCryptographicHash content(QCryptographicHash::Sha256);
+    if (!file.open(QIODevice::ReadOnly) || !content.addData(&file))
+        return false;
+    mark.addData(content.result());
+    return true;
 }
 
 } // namespace
@@ -250,7 +268,7 @@ WorktreeFacts readWorktree(const QString& repository, const QString& worktree,
                             30000);
     if (!status.ok)
         return unreadable(status.error);
-    const auto index = git(worktree, {"ls-files", "-v", "-z"}, 30000);
+    const auto index = git(worktree, {"ls-files", "-v", "-s", "-z"}, 30000);
     if (!index.ok)
         return unreadable(index.error);
     const auto submodules = git(worktree, {"submodule", "status"}, 30000);
@@ -266,16 +284,19 @@ WorktreeFacts readWorktree(const QString& repository, const QString& worktree,
     QCryptographicHash mark(QCryptographicHash::Sha256);
     mark.addData(head.output.toUtf8());
     mark.addData(facts.branch.toUtf8());
+    // Ended with NUL, so that neither field runs into the next one.
+    mark.addData(QByteArray::number(facts.unpushed) + '\0');
+    // The staged blobs: a file staged anew leaves its status line as it was.
+    mark.addData(index.output.toUtf8());
     bool nested = false;
     for (const auto& entry : status.output.split(QChar(u'\0'), Qt::SkipEmptyParts)) {
         ++facts.uncommitted;
         // Every untracked file is listed, so a folder here is a repository of its own, whose
         // history would go unseen.
         nested = nested || entry.endsWith(u'/');
-        const QFileInfo changed(QDir(worktree).filePath(entry.mid(3)));
-        mark.addData(entry.toUtf8());
-        mark.addData(QByteArray::number(changed.size()));
-        mark.addData(QByteArray::number(changed.lastModified().toMSecsSinceEpoch()));
+        mark.addData(entry.toUtf8() + '\0');
+        if (!addContent(mark, QDir(worktree).filePath(entry.mid(3))))
+            return unreadable(QStringLiteral("%1 could not be read.").arg(entry.mid(3)));
     }
     facts.mark = QString::fromLatin1(mark.result().toHex());
 
