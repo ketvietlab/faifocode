@@ -531,8 +531,11 @@ bool TeamCoordinator::holdForQuiet(const Team& team, const QJsonObject& entry) {
     const TeamMessage message = heldMessage(team, entry);
     const QString& session = message.toSession;
     if (message.planningAssignment) {
-        if (outboxQuiet_.remove(session))
+        // An assignment discarded by the outbox does not split an ordinary burst.
+        if (outboxQuiet_.contains(session) && stillDelivers(team.id, message)) {
+            outboxQuiet_.remove(session);
             host_->holdTeamDelivery(session, false);
+        }
         return false;
     }
     const auto member = team.member(session);

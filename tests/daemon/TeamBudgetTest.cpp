@@ -62,9 +62,10 @@ class TeamBudgetTest final : public QObject {
     std::unique_ptr<TeamCoordinator> teams_;
     qint64 team_{0};
 
-    void start(const int budget) {
+    void start(const int budget, const bool planningDocument = false) {
         Team draft = standardTeam();
         draft.turnBudget = budget;
+        draft.planningDocument = planningDocument;
         team_ = teams_->create(draft, "user").teamId;
         QVERIFY(team_ > 0);
     }
@@ -268,11 +269,13 @@ class TeamBudgetTest final : public QObject {
         QTest::newRow("lane") << QStringLiteral("lane");
         QTest::newRow("dependency") << QStringLiteral("dependency");
         QTest::newRow("background-job") << QStringLiteral("background-job");
+        QTest::newRow("planning") << QStringLiteral("planning");
     }
 
     void anOutboxBurstPassesABlockedAssignment() {
         QFETCH(QString, blocker);
-        start(10);
+        const bool planning = blocker == "planning";
+        start(10, planning);
         const QString prerequisite = task("Prerequisite");
         if (blocker == "lane") {
             QVERIFY(teams_->assignTask(team_, prerequisite, "dev1", "lead").ok());
@@ -291,21 +294,29 @@ class TeamBudgetTest final : public QObject {
                                  {.title = "Follow-up", .lane = "Web", .dependsOn = dependencies},
                                  "lead", &followUp)
                     .ok());
-        QVERIFY(teams_->assignTask(team_, followUp, "dev1", "lead").ok());
         teams_->outsideMessageFailed("dev1", "first-peer", "no_reply");
+        QVERIFY(teams_->assignTask(team_, followUp, "dev1", "lead").ok());
         teams_->outsideMessageFailed("dev1", "second-peer", "no_reply");
         QCOMPARE(team().outbox.size(), 3);
+        if (planning) {
+            QVERIFY(teams_->update(team_, {{"planning", true}}, "user").ok());
+            QVERIFY(team().planningHolds(*team().task(followUp)));
+        }
         QTest::qWait(100);
         QVERIFY(host_.messages.isEmpty());
         QVERIFY(host_.holds.contains({"dev1", true}));
         QTRY_COMPARE_WITH_TIMEOUT(host_.of("message_failed").size(), 2, 3000);
         QCOMPARE(host_.conversations.value("dev1").worktree, checkout);
         QVERIFY(host_.of("assignment").isEmpty());
-        QCOMPARE(team().outbox.size(), 1);
-        QCOMPARE(team().outbox.first().toObject().value("task_id"), QJsonValue(followUp));
         const QList<std::pair<QString, bool>> holds{{"dev1", true}, {"dev1", false}};
         QCOMPARE(host_.holds, holds);
         QCOMPARE(host_.ordinaryMessagesAtRelease.value("dev1"), 2);
+        if (planning) {
+            QVERIFY(team().outbox.isEmpty());
+        } else {
+            QCOMPARE(team().outbox.size(), 1);
+            QCOMPARE(team().outbox.first().toObject().value("task_id"), QJsonValue(followUp));
+        }
     }
 
     // ADR 0114 §2: a turn a teammate's message starts counts against the budget like a turn
