@@ -164,6 +164,19 @@ QJsonObject SessionHost::teamCommand(const QString& type, const QJsonObject& req
     if (!teams_->isLoaded())
         return failure(QStringLiteral("teams_unavailable"),
                        QStringLiteral("The teams could not be read. Try again."));
+    // ADR 2026-12-28: an archived task is read only. team.task.get reads it from its round.
+    if (type != QStringLiteral("team.task.get")) {
+        QStringList named{payload.value(QStringLiteral("task_id")).toString(),
+                          payload.value(QStringLiteral("into_task_id")).toString()};
+        for (const QJsonValue& id : payload.value(QStringLiteral("depends_on")).toArray())
+            named.append(id.toString());
+        if (const auto archived = teams_->archivedRefusal(teamId, named))
+            return failure(*archived);
+    }
+    if (type == QStringLiteral("team.refresh"))
+        return refreshTeam(request.value(QStringLiteral("message_id")).toString(), payload);
+    if (type == QStringLiteral("team.rounds.list") || type == QStringLiteral("team.round.get"))
+        return teamRoundsCommand(type, payload);
     if (type == QStringLiteral("team.planning.sdd.get")) {
         const auto* team = teams_->team(teamId);
         const auto round = payload.value("number").toInteger(-1);
@@ -233,6 +246,7 @@ QJsonObject SessionHost::teamCommand(const QString& type, const QJsonObject& req
         const QJsonArray page = updatesPage(*teams_, teamId, teams::defaultPage, 0, &more);
         return {{QStringLiteral("ok"), true},
                 {QStringLiteral("team"), teams_->teamJson(*team)},
+                {QStringLiteral("refresh"), teams_->refreshState(teamId)},
                 {QStringLiteral("updates"), page},
                 {QStringLiteral("updates_has_more"), more}};
     }

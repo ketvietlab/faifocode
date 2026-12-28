@@ -97,6 +97,12 @@ void CloudControlClient::heartbeat() {
         for (const StoredSession& session : stored)
             agentMetadata[session.id].insert(QStringLiteral("awaitingAgentReply"),
                                              awaiting.contains(session.id));
+        // ADR 2026-12-28: what a refresh deleted, for devices that keep a copy. Only the
+        // sealed metadata carries it.
+        const QHash<QString, qint64> floors = journal_->historyFloors();
+        for (auto it = floors.cbegin(); it != floors.cend(); ++it)
+            agentMetadata[it.key()].insert(QStringLiteral("history_floor"),
+                                           QJsonObject{{QStringLiteral("cursor"), it.value()}});
         const QHash<QString, QString> numbers = journal_->conversationNumbers();
         for (auto it = numbers.cbegin(); it != numbers.cend(); ++it)
             agentMetadata[it.key()].insert(QStringLiteral("number"), it.value());

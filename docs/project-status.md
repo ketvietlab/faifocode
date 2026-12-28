@@ -190,6 +190,11 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
   - `team.get` carries a summary without history, plus the newest 50 Updates.
   - History, older Updates and decisions come page by page.
   - The sidebar keeps a team's members together while the daemon reconnects.
+- Refresh team (ADR 2026-12-28, `teams.refresh/1`): implemented in the daemon and the
+  desktop, pending review. Done tasks, closed decisions and Updates move into readable past
+  rounds, developers and reviewers start with a new context, the leader keeps its own, and
+  deleting the others' old chat history is optional and off by default. Paired devices have
+  the commands and shared fixtures; their screens are built outside this repository.
 - Agent teams, store (ADR 0114, #455): the daemon keeps teams in the journal
   (`teams`, `team_members`, `team_updates`) and enforces the membership rules with
   their error codes; a member cannot be archived, its own Reviewer setting is refused

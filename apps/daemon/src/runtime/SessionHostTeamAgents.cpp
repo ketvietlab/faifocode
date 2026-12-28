@@ -183,6 +183,16 @@ QJsonObject SessionHost::teamOperation(const QString& sessionId, const QString& 
     const qint64 teamId = team->id;
     const QString role = team->member(sessionId)->role;
     const QString taskId = payload.value(QStringLiteral("task_id")).toString();
+    // ADR 2026-12-28: a tool that would change an archived task says so. team_tasks reads it
+    // and team_task_cleanup still removes its logs.
+    if (operation != QStringLiteral("team_tasks") &&
+        operation != QStringLiteral("team_task_cleanup")) {
+        QStringList named{taskId};
+        for (const QJsonValue& id : payload.value(QStringLiteral("depends_on")).toArray())
+            named.append(id.toString());
+        if (const auto archived = teams_->archivedRefusal(teamId, named))
+            return refusal(archived->code, archived->message);
+    }
     if (operation == QStringLiteral("team_task_route_verify") ||
         operation == QStringLiteral("team_task_route_decide"))
         return teamRoutingOperation(sessionId, operation, payload);
@@ -241,9 +251,20 @@ QJsonObject SessionHost::teamOperation(const QString& sessionId, const QString& 
                     {QStringLiteral("tasks"), teams::agentTaskRows(*team, filter, members)}};
         }
         const teams::Task* task = team->task(taskId);
+        // ADR 2026-12-28: an archived task reads from its round, read only.
+        const auto archived = task ? std::nullopt : teams_->archivedTask(teamId, taskId);
+        if (archived)
+            task = &archived->first;
         if (!task)
             return refusal(QStringLiteral("task_not_found"),
                            QStringLiteral("There is no task %1.").arg(taskId));
+        const auto shown = [&archived](QJsonObject json) {
+            if (archived) {
+                json.insert(QStringLiteral("archived_round"), archived->second);
+                json.insert(QStringLiteral("read_only"), true);
+            }
+            return QJsonObject{{QStringLiteral("ok"), true}, {QStringLiteral("task"), json}};
+        };
         if (payload.contains(QStringLiteral("entry"))) {
             const qsizetype entry = payload.value(QStringLiteral("entry")).toInteger(-1);
             if (entry < 0 || entry >= task->history.size())
@@ -251,17 +272,13 @@ QJsonObject SessionHost::teamOperation(const QString& sessionId, const QString& 
                                QStringLiteral("%1 has history entries 0 to %2.")
                                    .arg(taskId)
                                    .arg(task->history.size() - 1));
-            return {{QStringLiteral("ok"), true},
-                    {QStringLiteral("task"),
-                     teams::agentTaskEntry(*task, entry,
-                                           teams_->wholeHistoryText(teamId, taskId, entry))}};
+            return shown(teams::agentTaskEntry(*task, entry,
+                                               teams_->wholeHistoryText(teamId, taskId, entry)));
         }
-        return {{QStringLiteral("ok"), true},
-                {QStringLiteral("task"),
-                 teams::agentTaskPage(
-                     *task, payload.value(QStringLiteral("history_start")).toInteger(-1),
-                     payload.value(QStringLiteral("history_limit")).toInt(teams::agentHistoryPage),
-                     teams_->wholeHistoryEntries(teamId, taskId))}};
+        return shown(teams::agentTaskPage(
+            *task, payload.value(QStringLiteral("history_start")).toInteger(-1),
+            payload.value(QStringLiteral("history_limit")).toInt(teams::agentHistoryPage),
+            teams_->wholeHistoryEntries(teamId, taskId)));
     }
     if (operation == QStringLiteral("team_task_places"))
         return answer(teams_->reportPlaces(teamId, taskId, payload, sessionId), taskId);

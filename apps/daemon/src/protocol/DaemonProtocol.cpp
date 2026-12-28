@@ -130,7 +130,8 @@ QJsonArray features(const int minor) {
             QStringLiteral("teams.planning_sdd/1"), QStringLiteral("teams.planning_sdd/2"),
             // team.create and team.update take the context limits by role (ADR 0114 §11).
             QStringLiteral("teams.context_limits/1"),
-            QStringLiteral("workspace.repository_remove/1"),
+            // team.refresh and the rounds it closes (ADR 2026-12-28).
+            QStringLiteral("teams.refresh/1"), QStringLiteral("workspace.repository_remove/1"),
             // ADR 0144 phase 3: fs.list, fs.stat, fs.read, fs.write, fs.rename, fs.remove and
             // fs.mkdir for the owner's machine window.
             QStringLiteral("fs/1"), QStringLiteral("git/1"),

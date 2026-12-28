@@ -128,6 +128,13 @@ bool refreshRound(const Team& team, QJsonObject& round) {
     const auto expected = round.value("expected_deliverables");
     const auto manifest = round.value("convergence_manifest").toObject();
     const auto links = round.value("task_links").toObject();
+    // ADR 2026-12-28: a team refresh moved a task of a verified round off the board. The
+    // result stays as it was verified.
+    if (round.value("convergence")[QStringLiteral("state")].toString() == "verified" &&
+        std::any_of(links.begin(), links.end(), [&team](const QJsonValue& link) {
+            return !team.task(link[QStringLiteral("task")].toString());
+        }))
+        return false;
     if (expected.isUndefined() && manifest.isEmpty() && links.isEmpty() &&
         !round.contains("handoff") && !round.contains("convergence"))
         return false; // Approved, but handoff has not started.
