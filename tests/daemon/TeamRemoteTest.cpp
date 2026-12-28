@@ -602,6 +602,68 @@ class TeamRemoteTest final : public QObject {
 
     // ADR 0134: intentional user completion reaches the phone with its new history
     // entry, in the contract's shape; an agent hash cannot fabricate completion.
+    // ADR 0116: every member row carries the limit that applies now, and a change reaches a
+    // phone that sends the revision it holds.
+    void thePhoneReadsEachMembersContextLimit() {
+        Fixture fixture;
+        QVERIFY(fixture.open());
+        const Team team = create(fixture);
+        const auto limits = [](const QJsonArray& members) {
+            QHash<QString, int> result;
+            for (const auto& value : members)
+                result.insert(value.toObject().value("role").toString(),
+                              value.toObject().value("context_limit_tokens").toInt(-1));
+            return result;
+        };
+        const auto read = [&](const qint64 known) {
+            return phone(fixture, "team.get", {{"team_id", team.id}, {"known_revision", known}});
+        };
+        const auto members = [&](const QJsonObject& answer) {
+            return limits(answer.value("team").toObject().value("members").toArray());
+        };
+        const auto listed = [&] {
+            return limits(phone(fixture, "team.list", {})
+                              .value("teams")
+                              .toArray()
+                              .first()
+                              .toObject()
+                              .value("members")
+                              .toArray());
+        };
+        const QHash<QString, int> created{{"leader", 150000}, {"developer", 0}, {"reviewer", 0}};
+        QCOMPARE(listed(), created);
+        // The leader's first turn, which the team starts with its goal.
+        QTRY_COMPARE_WITH_TIMEOUT(fixture.count(team.leader, "turn.completed"), 1, 10000);
+
+        qint64 known = revision(fixture, team.id);
+        QVERIFY(read(known).value("unchanged").toBool());
+        const auto saved = local(fixture, "team.update",
+                                 {{"team_id", team.id},
+                                  {"reviewer_compact_tokens", 200000},
+                                  {"context_reset_tokens", 300000}});
+        QVERIFY2(saved.value("ok").toBool(), qPrintable(text(saved)));
+        const QHash<QString, int> changed{
+            {"leader", 150000}, {"developer", 300000}, {"reviewer", 200000}};
+        QCOMPARE(members(read(known)), changed);
+        QCOMPARE(listed(), changed);
+
+        // A provider that cannot compact, chosen in the leader's composer.
+        QTRY_COMPARE_WITH_TIMEOUT(
+            local(fixture, "session.list", {}).value("ok").toBool(), true, 10000);
+        known = revision(fixture, team.id);
+        const auto switched = fixture.host->handleCommand(
+            request("session.start_turn",
+                    {{"prompt", "Continue"},
+                     {"options", QJsonObject{{"provider", "cursor"}}}},
+                    team.leader, 1),
+            "desktop-test");
+        QVERIFY2(switched.value("ok").toBool(), qPrintable(text(switched)));
+        const QJsonObject answer = read(known);
+        QVERIFY(!answer.value("unchanged").toBool());
+        QCOMPARE(members(answer).value("leader"), 0);
+        QCOMPARE(listed().value("leader"), 0);
+    }
+
     void aClosedTaskReachesThePhoneInItsHistory() {
         const QJsonObject fixtureJson = contract();
         Fixture fixture;

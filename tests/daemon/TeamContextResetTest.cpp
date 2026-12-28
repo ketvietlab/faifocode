@@ -602,6 +602,68 @@ class TeamContextResetTest final : public QObject {
         QCOMPARE(named("rev"), QString{});
     }
 
+    void theAppliedContextLimitMatchesTheSharedCases() {
+        QFile file(QStringLiteral(FAIFOCODE_TEST_FIXTURES "/team-context-limit-v1.json"));
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        const QJsonArray cases = QJsonDocument::fromJson(file.readAll()).object().value("cases").toArray();
+        QVERIFY(!cases.isEmpty());
+        for (const auto& value : cases) {
+            const QJsonObject row = value.toObject();
+            const QString role = row.value("role").toString();
+            const QString id = role == "leader"     ? QStringLiteral("lead")
+                               : role == "reviewer" ? QStringLiteral("rev")
+                                                    : QStringLiteral("dev1");
+            Team stored = team();
+            stored.contextReset = row.value("context_reset").toString();
+            stored.leaderCompactTokens = row.value("leader_compact_tokens").toInt();
+            stored.contextResetTokens = row.value("context_reset_tokens").toInt();
+            stored.reviewerCompactTokens = row.value("reviewer_compact_tokens").toInt();
+            stored.contexts.clear();
+            if (row.value("unfinished_review_task").toBool())
+                stored.contexts.insert(id, {.task = first_, .thread = "thread"});
+            QVERIFY2(context_reset::appliedContextLimit(stored, id, row.value("provider").toString(),
+                                                        "thread") == row.value("expected").toInt(),
+                     qPrintable(row.value("name").toString()));
+        }
+    }
+
+    // ADR 0116: a phone's `known_revision` must go stale whenever a member's limit changes.
+    void aChangedContextLimitRaisesTheRevision() {
+        const auto full = [this](const QString& session) {
+            for (const auto& value : teams_->teamJson(team()).value("members").toArray())
+                if (value.toObject().value("session_id") == session)
+                    return value.toObject().value("context_limit_tokens").toInt(-1);
+            return -1;
+        };
+        host_.conversations["rev"].thread = "rev-1";
+        QCOMPARE(full("lead"), 150000);
+        QCOMPARE(full("dev1"), 0);
+
+        qint64 known = team().revision;
+        QVERIFY(teams_->update(team_, {{"reviewer_compact_tokens", 200000}}, "user").ok());
+        QVERIFY(team().revision > known);
+        QCOMPARE(full("rev"), 200000);
+
+        known = team().revision;
+        const QString provider = host_.conversations["lead"].provider;
+        host_.conversations["lead"].provider = "copilot";
+        teams_->noteProviderChange("lead");
+        QVERIFY(team().revision > known);
+        QCOMPARE(full("lead"), 0);
+        host_.conversations["lead"].provider = provider;
+
+        // Under `never` the reviewer has a limit only while its context is a task's.
+        known = team().revision;
+        QCOMPARE(reason("rev", first_, "rev-1", 1), QString{});
+        QVERIFY(team().revision > known);
+        QVERIFY(teams_->update(team_, {{"context_reset", "never"}}, "user").ok());
+        QCOMPARE(full("rev"), 200000);
+        known = team().revision;
+        QVERIFY(teams_->moveTask(team_, first_, "done", "user", "Retired", {}, true).ok());
+        QVERIFY(team().revision > known);
+        QCOMPARE(full("rev"), 0);
+    }
+
     void settingsAreValidatedAndKept() {
         for (const QJsonValue& bad : {QJsonValue(3), QJsonValue(101), QJsonValue(-1),
                                       QJsonValue(7.5), QJsonValue("12"), QJsonValue(true)}) {

@@ -1101,7 +1101,7 @@ void AgentWorkspaceViewTest::usageScalesToTheTeamsLimit() {
     QVERIFY(qAbs(mark->x() / mark->parentItem()->width() - 0.4 * 272 / 150) < 0.001);
     QVERIFY(save("under-limit"));
 
-    view.setSessionRunning(true);
+    view.setSessionState("Member", "Working", true);
     use(180000);
     QVERIFY(shows("180k / 150k (120%)", 1));
     QCOMPARE(line->property("text").toString(),
@@ -1118,7 +1118,7 @@ void AgentWorkspaceViewTest::usageScalesToTheTeamsLimit() {
                  "Compacts automatically at 40%. 100K tokens reached: the team's next message "
                  "starts a new context");
     // Nothing is about to compact an idle conversation.
-    view.setSessionRunning(false);
+    view.setSessionState("Member", "Ready", false);
     member("leader", 150000);
     QTRY_COMPARE(line->property("text").toString(),
                  "Compacts automatically at 40% and after a turn above 150K tokens");
