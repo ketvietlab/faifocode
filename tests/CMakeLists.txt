@@ -309,6 +309,10 @@ target_link_libraries(faifocode_sidebar_repository_order_tests PRIVATE Qt6::Test
                       faifocode_desktop_shell)
 target_include_directories(faifocode_sidebar_repository_order_tests PRIVATE
     "${PROJECT_SOURCE_DIR}/core/tests")
+# Repositories moved by dragging or from their menu.
+faifocode_add_gui_test(faifocode_sidebar_repository_move_tests SidebarRepositoryMoveTest.cpp)
+target_link_libraries(faifocode_sidebar_repository_move_tests PRIVATE Qt6::Test
+                      faifocode_desktop_shell)
 faifocode_add_gui_test(faifocode_sidebar_scale_tests SidebarScaleTest.cpp)
 target_link_libraries(faifocode_sidebar_scale_tests PRIVATE Qt6::Test faifocode_desktop_shell)
 
