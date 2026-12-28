@@ -26,6 +26,25 @@ ALLOWED = [
 ]
 
 
+class _Loader(yaml.SafeLoader):
+    """Keeps every key as written. PyYAML reads `on` and `yes` as the same boolean key,
+    so one job would replace the other and its steps would never be checked."""
+
+    def construct_mapping(self, node, deep=False):
+        seen, pairs = set(), []
+        for key, value in node.value:
+            if isinstance(key, yaml.ScalarNode) and key.tag != "tag:yaml.org,2002:merge":
+                if key.value in seen:
+                    raise yaml.constructor.ConstructorError(
+                        None, None, f"duplicate key '{key.value}'", key.start_mark)
+                seen.add(key.value)
+                key = yaml.ScalarNode("tag:yaml.org,2002:str", key.value,
+                                      key.start_mark, key.end_mark)
+            pairs.append((key, value))
+        node.value = pairs
+        return super().construct_mapping(node, deep)
+
+
 def upload_steps(node, where=""):
     """Every mapping that uses upload-artifact, with its place in the document."""
     if isinstance(node, dict):
@@ -73,7 +92,7 @@ def check(root):
             continue
         label = file.relative_to(root).as_posix()
         try:
-            document = yaml.safe_load(file.read_text(encoding="utf-8"))
+            document = yaml.load(file.read_text(encoding="utf-8"), Loader=_Loader)
         except (OSError, UnicodeError, yaml.YAMLError) as error:
             problems.append(f"{label}: cannot be read as YAML, so its uploads are unchecked "
                             f"({RULE}): {error}")
@@ -182,6 +201,22 @@ class SampleTest(unittest.TestCase):
     def test_unnamed_step_is_located(self):
         text = "jobs:\n  build:\n    steps:\n      - uses: actions/upload-artifact@v4\n"
         self.assert_one_problem(text, "jobs.build.steps[0]")
+
+    def test_job_ids_that_yaml_reads_as_one_value_are_all_checked(self):
+        bad = textwrap.indent(step(name="installer", path="build/*.deb", days=None), "      ")
+        good = textwrap.indent(step(), "      ")
+        for first, second in (("on", "yes"), ("off", "no"), ("true", "True"), ("null", "Null")):
+            with self.subTest(first=first, second=second):
+                text = (f"jobs:\n  {first}:\n    steps:\n{bad}"
+                        f"  {second}:\n    steps:\n{good}")
+                count, problems = self.check_file(text)
+                self.assertEqual(count, 2)
+                self.assertTrue(any(f"jobs.{first}.steps[0]" in p and "installer" in p
+                                    for p in problems), problems)
+
+    def test_duplicate_key(self):
+        text = workflow(step(name="installer")) + "jobs: {}\n"
+        self.assert_one_problem(text, "cannot be read as YAML", "duplicate key 'jobs'")
 
     def test_broken_yaml(self):
         self.assert_one_problem("jobs:\n  build: [unclosed\n", "cannot be read as YAML")
