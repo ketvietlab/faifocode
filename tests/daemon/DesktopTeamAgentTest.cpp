@@ -115,6 +115,26 @@ class DesktopTeamAgentTest final : public QObject {
         QTRY_COMPARE(finished.size(), 1);
         QCOMPARE(finished.takeLast().at(2).toString(), QString{});
         QCOMPARE(applied.value("compactWindow").toInt(), 200000);
+
+        // While Claude waits, a compact window alone, sent with the running agent, keeps it
+        // waiting; picking the running agent with it takes the switch back.
+        desktop.setTeamMembers(
+            {{"member-1", QVariantMap{{"team_id", "7"},
+                                      {"pending_switch", QVariantMap{{"provider", "claude"}}}}}});
+        sent.clear();
+        desktop.setConversationConfiguration(path, {}, {}, {}, QStringLiteral("codex"),
+                                             {{"compactWindow", 300000}, {"agent_picked", false}});
+        QTRY_COMPARE(finished.size(), 1);
+        QCOMPARE(finished.takeLast().at(2).toString(), QString{});
+        QCOMPARE(applied.value("compactWindow").toInt(), 300000);
+        QVERIFY(sent.isEmpty());
+
+        desktop.setConversationConfiguration(path, {}, {}, {}, QStringLiteral("codex"),
+                                             {{"compactWindow", 400000}, {"agent_picked", true}});
+        QTRY_COMPARE(finished.size(), 1);
+        QCOMPARE(finished.takeLast().at(2).toString(), QString{});
+        QCOMPARE(sent, QStringList{"codex"});
+        QCOMPARE(applied.value("compactWindow").toInt(), 400000);
     }
 };
 

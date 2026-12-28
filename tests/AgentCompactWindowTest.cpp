@@ -70,6 +70,8 @@ void AgentWorkspaceViewTest::manualCompactWindow() {
     QCOMPARE(requests.size(), 1);
     QCOMPARE(requests.last()[4].toMap().value("expected_revision").toLongLong(), 7);
     QCOMPARE(requests.last()[4].toMap().value("compactWindow").toInt(), 350000);
+    // T-59: a compact window alone picks no agent.
+    QVERIFY(!requests.last()[4].toMap().value("agent_picked").toBool());
     QVERIFY(view.modelConfigurationApplying());
     QVERIFY(!apply->isEnabled());
     view.finishModelConfiguration("Settings changed. Retry.");
@@ -91,6 +93,11 @@ void AgentWorkspaceViewTest::manualCompactWindow() {
     QVERIFY(QMetaObject::invokeMethod(apply, "clicked"));
     QVERIFY(requests.last()[4].toMap().contains("compactWindow"));
     QVERIFY(requests.last()[4].toMap().value("compactWindow").isNull());
+    view.finishModelConfiguration({});
+    QVERIFY(open());
+    popup->setProperty("selectedProviderTab", "claude");
+    QVERIFY(QMetaObject::invokeMethod(apply, "clicked"));
+    QVERIFY(requests.last()[4].toMap().value("agent_picked").toBool());
     view.finishModelConfiguration({});
     QVERIFY(open());
     view.setSessionState("Conversation", "Working", true);
