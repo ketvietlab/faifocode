@@ -70,6 +70,7 @@ QJsonObject sddRecordAt(const QJsonObject& record, const QJsonValue& revision) {
 
 QJsonObject sddDetails(QJsonObject record, qint64 number) {
     record.remove(sddHistoryKey);
+    record.remove("recovery_confirmation");
     record.insert("number", number);
     record.insert("head", record.value("head").toString());
     if (sddVersion(record) == 2) {

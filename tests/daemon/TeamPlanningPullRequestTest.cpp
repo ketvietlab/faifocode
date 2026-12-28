@@ -671,6 +671,84 @@ class TeamPlanningPullRequestTest final : public QObject {
             QVERIFY(message.toSession != "lead");
     }
 
+    void manualRecoveryKeepsTheEndAndDoesNotCreateTasks() {
+        const auto feature = QStringLiteral("task-filter");
+        const auto repository = completion::repositoryId(planUrl);
+        QVERIFY(
+            teams_
+                ->update(team_, {{"planning", true}, {"planning_workflow", "spec_driven"}}, "user")
+                .ok());
+        QVERIFY(teams_->recordSddCheck(team(), "lead", feature, repository, planHead, false, false)
+                    .ok());
+        QVERIFY(
+            teams_->recordSddCheck(team(), "lead", feature, repository, planHead, true, true).ok());
+        setPlanning(false);
+        const auto snapshot = team();
+        const auto number = snapshot.planNumber;
+        const auto scope = TeamCoordinator::sddRecoveryRound(snapshot, number);
+        QVERIFY(scope);
+        QVERIFY(!TeamCoordinator::sddRecoveryRound(snapshot, number + 7));
+        QCOMPARE(scope->planSdd.value("state"), QJsonValue("ended_manually"));
+        PullRequestFact fact{.state = "merged",
+                             .mergeCommit = mergeCommit,
+                             .headCommit = planHead,
+                             .url = planUrl,
+                             .sddRound = number,
+                             .sddRevision = scope->planSdd.value("revision").toInteger()};
+        QVERIFY(!teams_->recoverSddApproval(snapshot, number, fact, {}, {}).ok());
+        fact.sddMerge = {{"repository_id", repository},
+                         {"change_id", feature},
+                         {"integration_branch", scope->integrationBranch},
+                         {"head", planHead},
+                         {"pull_request", planUrl},
+                         {"merge_commit", mergeCommit}};
+        const auto taskCount = team().tasks.size();
+        QCOMPARE(updates("planning_ended"), 1);
+        QVERIFY(teams_->recoverSddApproval(snapshot, number, fact, {}, {}).ok());
+        QCOMPARE(updates("planning_ended"), 1);
+        QCOMPARE(updates("planning_recovered"), 1);
+        QCOMPARE(team().tasks.size(), taskCount);
+        QVERIFY(!teams_->recoverSddApproval(snapshot, number, fact, {}, {}).ok());
+        teams_.reset();
+        open();
+        QCOMPARE(team().planSdd.value("state"), QJsonValue("approved"));
+        QCOMPARE(team().planSdd.value("recovered_from"), QJsonValue("ended_manually"));
+        QCOMPARE(team().planMergeCommit, mergeCommit);
+        QCOMPARE(team().tasks.size(), taskCount);
+    }
+
+    void recoveryReconcilesTwentyOneGroupsWithoutAdoptingUnrelatedTasks() {
+        auto board = team();
+        const auto scope = board;
+        sdd::Validation validation;
+        QJsonObject choices;
+        for (int index = 1; index <= 21; ++index) {
+            const auto id = QStringLiteral("group-%1").arg(index);
+            const auto taskId = QStringLiteral("T-%1").arg(index);
+            const auto title = QStringLiteral("Implement group %1").arg(index);
+            validation.deliverables.append({.id = id, .title = title, .lane = "Developer 1"});
+            if (index % 2 == 0) {
+                choices.insert(id, QJsonValue::Null);
+                continue;
+            }
+            board.tasks.append({.id = taskId, .title = title, .lane = "Developer 1"});
+            choices.insert(id, taskId);
+        }
+        board.tasks.append({.id = "T-22", .title = "Unrelated", .lane = "Developer 1"});
+        const auto preview = TeamCoordinator::sddRecoveryLinks(board, scope, validation, {}, false);
+        QCOMPARE(preview.value("groups").toArray().size(), 21);
+        QVERIFY(preview.value("links").toObject().isEmpty());
+        const auto selected =
+            TeamCoordinator::sddRecoveryLinks(board, scope, validation, choices, true);
+        QVERIFY(selected.value("problems").toArray().isEmpty());
+        QCOMPARE(selected.value("links").toObject().size(), 11);
+        QCOMPARE(selected.value("links")["group-21"]["task"], QJsonValue("T-21"));
+        choices.insert("group-21", "T-22");
+        const auto invalid =
+            TeamCoordinator::sddRecoveryLinks(board, scope, validation, choices, true);
+        QVERIFY(invalid.value("problems").toArray().contains("group-21"));
+    }
+
   private:
     void verifyArchiveReplay(const QString& identity) {
         const auto restart = [&] {

@@ -8,6 +8,8 @@
 #include "teams/sdd/ArtifactReader.h"
 #include "teams/sdd/SpecKit.h"
 
+#include <algorithm>
+
 namespace faifocode::daemon::teams {
 
 bool TeamCoordinator::sddChangeInUse(const Team& team, const QString& change,
@@ -291,6 +293,76 @@ TeamResult conflict(const QString& message) {
 }
 
 } // namespace
+
+QJsonObject TeamCoordinator::sddRecoveryLinks(const Team& team, const Team& scope,
+                                              const sdd::Validation& validation,
+                                              const QJsonObject& choices, bool confirming) {
+    QJsonArray groups;
+    QJsonObject links;
+    QSet<QString> used;
+    QStringList problems;
+    for (const auto& deliverable : validation.deliverables) {
+        auto draft = draftFor(deliverable);
+        const auto approved = draftShape(draft);
+        QJsonArray candidates;
+        for (const auto& task : team.tasks) {
+            const auto taskRepository = taskScope(team, task);
+            if (taskRepository.repository != scope.repository ||
+                taskRepository.integrationBranch != scope.integrationBranch)
+                continue;
+            auto shape = sddTaskShape(task);
+            const auto approvedDependencies = approved.value("depends_on");
+            shape.insert("depends_on", approvedDependencies);
+            if (shape != approved)
+                continue;
+            const auto* owner = team.member(task.owner);
+            const bool validOwner =
+                task.owner.isEmpty()
+                    ? task.state == state::todo
+                    : owner && owner->role == role::developer && owner->lane == task.lane;
+            const bool available =
+                recordFor(team, task).link.isEmpty() && task.description.isEmpty() && validOwner;
+            candidates.append(
+                QJsonObject{{"task", task.id}, {"available", available}, {"state", task.state}});
+        }
+        groups.append(QJsonObject{{"deliverable", deliverable.id},
+                                  {"title", deliverable.title},
+                                  {"lane", deliverable.lane},
+                                  {"sources", linkFor(validation, deliverable).value("excerpts")},
+                                  {"candidates", candidates}});
+        if (!confirming)
+            continue;
+        const auto choice = choices.value(deliverable.id);
+        if (choice.isNull() && candidates.isEmpty())
+            continue;
+        const auto id = choice.toString();
+        const auto candidate =
+            std::find_if(candidates.cbegin(), candidates.cend(), [&](const QJsonValue& value) {
+                return value["task"] == id && value["available"].toBool();
+            });
+        if (id.isEmpty() || candidate == candidates.cend() || used.contains(id)) {
+            problems.append(deliverable.id);
+            continue;
+        }
+        for (const auto& dependency : deliverable.dependencies)
+            draft.dependsOn.append(links.value(dependency)["task"].toString());
+        const auto* task = team.task(id);
+        const auto expectedShape = draftShape(draft);
+        if (!task || sddTaskShape(*task) != expectedShape) {
+            problems.append(deliverable.id);
+            continue;
+        }
+        auto link = linkFor(validation, deliverable);
+        link.insert("shape", expectedShape);
+        link.insert("task", id);
+        links.insert(deliverable.id, link);
+        used.insert(id);
+    }
+    if (groups.isEmpty() || (confirming && choices.size() != groups.size()))
+        problems.append(QStringLiteral("deliverable_manifest"));
+    return {
+        {"groups", groups}, {"links", links}, {"problems", QJsonArray::fromStringList(problems)}};
+}
 
 TeamResult TeamCoordinator::handoffSdd(const Team& snapshot, const QString& actor,
                                        const sdd::Validation& validation,

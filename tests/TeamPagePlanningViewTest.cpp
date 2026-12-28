@@ -20,6 +20,7 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QLabel>
+#include <QLineEdit>
 #include <QScopeGuard>
 #include <QSignalSpy>
 #include <QStandardPaths>
@@ -429,6 +430,56 @@ class TeamPagePlanningViewTest final : public QObject {
         QCOMPARE(page->findChild<QLabel*>("teamPlanningHistoryStatus")->text(),
                  "No planning round is recorded yet.");
         QCOMPARE(daemon_.count("team.planning.round.get"), 0);
+    }
+
+    void historyRecoverySeparatesPreviewAndConfirmation() {
+        auto team = teamFor(viewOf("owner-turn"));
+        team.insert("planning_recovery_available", true);
+        auto page = show(team, answerOf("owner-turn"));
+        const QString url = "https://github.com/example/shop/pull/42";
+        daemon_.answers.insert(
+            "team.planning.history",
+            {{"ok", true},
+             {"rounds", QJsonArray{QJsonObject{
+                            {"round", 8}, {"stage", "ended"}, {"feature", "008-checkout"}}}}});
+        daemon_.answers.insert("team.planning.round.get",
+                               {{"ok", true}, {"planning", QJsonObject{{"stage", "ended"}}}});
+        const QJsonObject group{
+            {"deliverable", "checkout"},
+            {"title", "Checkout"},
+            {"candidates", QJsonArray{QJsonObject{{"task", "T-2"}, {"available", true}}}}};
+        daemon_.answers.insert("team.planning.sdd.recover.preview",
+                               {{"ok", true},
+                                {"preview", QJsonObject{{"preview_id", "fixture"},
+                                                        {"pull_request", url},
+                                                        {"groups", QJsonArray{group}}}}});
+        daemon_.answers.insert("team.planning.sdd.recover", {{"ok", true}});
+        QTRY_VERIFY(page->findChild<QAbstractButton*>("teamPlanningHistoryOpen"));
+        page->findChild<QAbstractButton*>("teamPlanningHistoryOpen")->click();
+        QTRY_VERIFY(page->findChild<QAbstractButton*>("teamPlanningRecover"));
+        page->findChild<QAbstractButton*>("teamPlanningRecover")->click();
+        auto* dialog = page->findChild<faifo::Dialog*>("teamPlanningRecoveryDialog");
+        QVERIFY(dialog);
+        auto* confirm = dialog->findChild<QAbstractButton*>("teamPlanningRecoveryConfirm");
+        QVERIFY(confirm && !confirm->isEnabled());
+        auto* field = dialog->findChild<QLineEdit*>("teamPlanningRecoveryUrl");
+        QVERIFY(field);
+        field->setText(url);
+        auto* verify = dialog->findChild<QAbstractButton*>("teamPlanningRecoveryPreview");
+        QVERIFY(verify && verify->isEnabled());
+        verify->click();
+        QCOMPARE(daemon_.last("team.planning.sdd.recover.preview").value("round").toInt(), 8);
+        QCOMPARE(daemon_.count("team.planning.sdd.recover"), 0);
+        QVERIFY(!confirm->isEnabled());
+        auto* choice = dialog->findChild<faifo::Select*>();
+        QVERIFY(choice);
+        choice->setCurrentIndex(1);
+        QVERIFY(confirm->isEnabled());
+        confirm->click();
+        const auto applied = daemon_.last("team.planning.sdd.recover");
+        QCOMPARE(applied.value("preview_id"), QJsonValue("fixture"));
+        QCOMPARE(applied.value("choices").toObject().value("checkout"), QJsonValue("T-2"));
+        QVERIFY(!confirm->isEnabled());
     }
 
     // The new-planning dialog, pictured for the comparison with the mock.

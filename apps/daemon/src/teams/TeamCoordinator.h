@@ -732,6 +732,14 @@ class TeamCoordinator : public QObject {
                           QString* taskId = nullptr);
     TeamResult handoffSdd(const Team& snapshot, const QString& actor,
                           const sdd::Validation& validation, const QString& verifiedBase = {});
+    [[nodiscard]] static std::optional<Team> sddRecoveryRound(const Team& team, qint64 number);
+    [[nodiscard]] static QJsonObject sddRecoveryLinks(const Team& team, const Team& scope,
+                                                       const sdd::Validation& validation,
+                                                       const QJsonObject& choices,
+                                                       bool confirming);
+    TeamResult recoverSddApproval(const Team& snapshot, qint64 number,
+                                  const PullRequestFact& fact, const QJsonObject& links,
+                                  const QJsonObject& confirmation);
     void noteSddHandoffDrift(const Team& snapshot, const QString& reason);
     TeamResult createSddArchiveTask(qint64 teamId, qint64 number, qint64 revision,
                                     const QString& approvedMerge, const QString& actor,

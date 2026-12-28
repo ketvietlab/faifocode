@@ -290,16 +290,19 @@ QString checkSddCheckout(const teams::Team& team, const QString& worktree, const
     return {};
 }
 
-void attachSddMerge(const teams::Team& team, teams::PullRequestFact& fact) {
+namespace {
+
+void attachSddMergeAtBranch(const teams::Team& team, const QString& branch,
+                            teams::PullRequestFact& fact) {
     const auto& sdd = team.planSdd;
     fact.sddRevision = sdd.value("revision").toInteger(-1);
     fact.sddRound = team.planNumber;
     if (fact.state != "merged" || fact.draft || fact.url != team.planPullRequest ||
         fact.fromFork != std::optional(false) ||
         fact.originId != std::optional(fact.repositoryId) ||
-        fact.repositoryId != sdd.value("repository_id").toString() ||
-        fact.headBranch != team.planBranch() || fact.baseBranch != team.integrationBranch ||
-        sdd.value("head") != fact.headCommit || sdd.value("state") != "checked")
+        fact.repositoryId != sdd.value("repository_id").toString() || fact.headBranch != branch ||
+        fact.baseBranch != team.integrationBranch || sdd.value("head") != fact.headCommit ||
+        sdd.value("state") != "checked")
         return;
     const auto version = teams::planning::sddVersion(sdd);
     if (version == 0) {
@@ -344,6 +347,49 @@ void attachSddMerge(const teams::Team& team, teams::PullRequestFact& fact) {
                      {"baselines", merged.baselines}};
     if (v2)
         fact.sddMerge.insert(teams::planning::sddVersionKey, version);
+}
+
+} // namespace
+
+void attachSddMerge(const teams::Team& team, teams::PullRequestFact& fact) {
+    attachSddMergeAtBranch(team, team.planBranch(), fact);
+}
+
+QString attachRecoveredSddMerge(const teams::Team& round, teams::PullRequestFact& fact) {
+    fact.sddMerge = {};
+    fact.sddError.clear();
+    const auto& record = round.planSdd;
+    if (record.value("state") != "ended_manually" || round.planning)
+        return "round_not_recoverable";
+    if (!fact.error.isEmpty() || fact.state != "merged" || fact.draft ||
+        fact.url != round.planPullRequest || !oid(fact.mergeCommit) || fact.headBranch.isEmpty())
+        return "unverified_pull_request";
+    const auto pinned = record.value("repository_id").toString();
+    if (pinned.isEmpty() || fact.fromFork != std::optional(false) || fact.repositoryId != pinned ||
+        fact.originRepository != round.repository || fact.originId != std::optional(pinned) ||
+        completionOrigin(round.repository) != fact.originId)
+        return "wrong_repository";
+    if (round.integrationBranch.isEmpty() || fact.baseBranch != round.integrationBranch)
+        return "wrong_base";
+    if (!oid(fact.headCommit) || fact.headCommit != record.value("head").toString())
+        return "wrong_head";
+
+    auto checked = round;
+    checked.planSdd.insert("state", "checked");
+    attachSddMergeAtBranch(checked, fact.headBranch, fact);
+    if (fact.sddMerge.isEmpty())
+        return fact.sddError.isEmpty() ? QStringLiteral("missing_snapshot") : fact.sddError;
+    const auto tip = taskIntegrationTip(round);
+    if (tip.isEmpty() ||
+        isAncestor(round.repository, fact.mergeCommit, tip) != std::optional(true)) {
+        fact.sddMerge = {};
+        return "merge_outside_integration";
+    }
+    if (completionOrigin(round.repository) != fact.originId) {
+        fact.sddMerge = {};
+        return "wrong_repository";
+    }
+    return {};
 }
 
 SddArchivePlan planSddArchive(const teams::Team& team, const QJsonObject& round,

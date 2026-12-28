@@ -24,6 +24,10 @@ struct SddSnapshot {
 [[nodiscard]] QString checkSddCheckout(const teams::Team& team, const QString& worktree,
                                        const QString& head);
 void attachSddMerge(const teams::Team& team, teams::PullRequestFact& fact);
+// Uses a host-observed head branch for recovery of a manually ended, checked round.
+// The caller must present the observed source to the owner before accepting this evidence.
+[[nodiscard]] QString attachRecoveredSddMerge(const teams::Team& round,
+                                              teams::PullRequestFact& fact);
 void attachSddArchive(const teams::Team& team, const teams::Task& task,
                       teams::PullRequestFact& fact);
 

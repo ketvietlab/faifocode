@@ -188,6 +188,31 @@ with `planning: false` closes the round without recording approval and
 releases the change reservation. Cancellation records a separate update and
 leaves the draft without a leader handoff.
 
+### Recovering a manually ended round
+
+In **Planning → History**, select the ended Spec-driven round and choose
+**Recover merged pull request**. Enter the merged GitHub PR URL and verify the
+source. The engine checks the recorded repository and integration branch, the
+host's non-fork merge, the checked head, and the artifact and baseline snapshots.
+The preview names the actual source and destination branches, checked head and
+merge commit. An older source branch name is allowed when the repository, base,
+head and snapshots still verify and the owner confirms that source.
+
+Select an existing task by ID for each matching deliverable. Matching checks
+scope, lane, title, steps and criteria. Confirmation also checks prerequisite
+links. Where there is no existing task, choose **No existing task**. Resolve
+duplicate, unavailable or changed matches before retrying. Confirmation records
+the verified approval and task links together, preserving the manual-end history
+and the tasks' existing states. Neither preview nor confirmation creates tasks.
+
+The local owner commands are `team.planning.sdd.recover.preview` with
+`team_id`, `round`, and `pull_request`, and `team.planning.sdd.recover` with
+the same fields plus `preview_id` and `choices` (deliverable ID to task ID,
+or null). The engine verifies the source again on confirmation. If the round,
+task board or source changed, request another preview. If repository or
+snapshot evidence is missing, open a new round in the intended repository,
+check its exact head and approve that PR. A cancelled round stays cancelled.
+
 ### Implementation handoff
 
 The Planning leader runs `team_planning_sdd_handoff` with the current round
