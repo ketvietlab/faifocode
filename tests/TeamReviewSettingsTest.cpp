@@ -425,12 +425,14 @@ class TeamReviewSettingsTest final : public QObject {
     }
 
     // With FAIFOCODE_TEAM_REVIEW_CAPTURE set to a folder, saves New team at its top and at its
-    // review rows, and the team's Review settings, in light and dark at 100 % and 150 %, beside
+    // review rows, and the team's Review settings as they open and with Unlimited chosen, in light
+    // and dark at 100 % and 150 %, beside
     // the mock's `--open=new-team` and `--open=team-review`.
     void captureForReview() {
         const QString folder = qEnvironmentVariable("FAIFOCODE_TEAM_REVIEW_CAPTURE");
         if (folder.isEmpty())
             QSKIP("FAIFOCODE_TEAM_REVIEW_CAPTURE is not set.");
+        teams_->setReviewUnlimitedSupported(true);
         auto& appearance = faifo::Appearance::instance();
         const auto restore = qScopeGuard([&appearance] {
             appearance.setMode(faifo::Appearance::Mode::Light);
@@ -444,6 +446,7 @@ class TeamReviewSettingsTest final : public QObject {
                 TeamPage page(teams_.get(), "7", "/work/shop");
                 page.resize(1280, 900);
                 page.show();
+                page.activateWindow();
                 QTRY_VERIFY(page.findChild<QLabel*>("teamPageReview"));
                 const auto save = [&, theme = theme](const char* what) {
                     QTest::qWait(250);
@@ -463,6 +466,8 @@ class TeamReviewSettingsTest final : public QObject {
                 delete create.data();
                 QPointer<faifo::Dialog> review = teamReviewSettings(&page, teams_.get(), team());
                 QVERIFY(save("team-review"));
+                choosePasses(review, 0);
+                QVERIFY(save("team-review-unlimited"));
                 review->reject();
                 delete review.data();
             }
