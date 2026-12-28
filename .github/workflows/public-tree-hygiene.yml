@@ -26,6 +26,8 @@ jobs:
       - run: python3 tests/ci/test_shard_tests.py
       - run: python3 tests/ci/test_prune_caches.py
       - run: python3 tests/ci/test_compiler_cache.py
+      # No workflow may keep a package: only the listed artifacts are uploaded.
+      - run: python3 tests/ci/test_upload_artifacts.py
 
   # Reads only the commits a pull request adds: see "Secret scan" in docs/testing.md.
   secret-scan:

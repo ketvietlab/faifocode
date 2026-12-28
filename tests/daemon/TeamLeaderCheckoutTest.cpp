@@ -259,6 +259,47 @@ QJsonObject switchTo(Fixture& fixture, const QString& sessionId, const QString& 
         "desktop-test");
 }
 
+// Changes the leader's checkout right after Git ended a preparation a turn waits for, and before
+// that turn goes on: the next `times` such preparations are out of date.
+class CheckoutMover final {
+  public:
+    CheckoutMover(SessionHost* host, std::function<void()> move, const int times)
+        : host_(host), move_(std::move(move)), left_(times) {
+        host->setLeaderPreparedForTest([this] {
+            if (left_ <= 0)
+                return;
+            --left_;
+            move_();
+            ++moves;
+        });
+    }
+    ~CheckoutMover() {
+        if (host_)
+            host_->setLeaderPreparedForTest({});
+    }
+    CheckoutMover(const CheckoutMover&) = delete;
+    CheckoutMover& operator=(const CheckoutMover&) = delete;
+    int moves = 0;
+
+  private:
+    QPointer<SessionHost> host_;
+    std::function<void()> move_;
+    int left_;
+};
+
+// The checkout of `repository` that is on `name`.
+QString checkoutOn(const QString& repository, const QString& name) {
+    QString worktree;
+    const auto listed = output(repository, {"worktree", "list", "--porcelain"}).value_or(QString{});
+    for (const auto& line : listed.split(u'\n')) {
+        if (line.startsWith("worktree "))
+            worktree = line.mid(9);
+        else if (line == "branch refs/heads/" + name)
+            return worktree;
+    }
+    return {};
+}
+
 // A managed job of the leader's in `folder`, which works until the test lets it end.
 struct LeaderJob final {
     Fixture& fixture;
@@ -1379,12 +1420,15 @@ class TeamLeaderCheckoutTest final : public QObject {
 
     void aDecisionReplyWaitsForItsLeaderCheckoutThroughIpc_data() {
         QTest::addColumn<bool>("branchChangedBeforeRecovery");
-        QTest::newRow("same-checkout") << false;
-        QTest::newRow("restart-on-another-branch") << true;
+        QTest::addColumn<bool>("changedBehindPreparation");
+        QTest::newRow("same-checkout") << false << false;
+        QTest::newRow("restart-on-another-branch") << true << false;
+        QTest::newRow("changed-behind-a-preparation") << false << true;
     }
 
     void aDecisionReplyWaitsForItsLeaderCheckoutThroughIpc() {
         QFETCH(bool, branchChangedBeforeRecovery);
+        QFETCH(bool, changedBehindPreparation);
         Fixture fixture;
         QVERIFY(fixture.open());
         const auto repo = fixture.directory.filePath("project");
@@ -1448,6 +1492,18 @@ class TeamLeaderCheckoutTest final : public QObject {
             QVERIFY(!logText(fixture.claudeLog).contains("Merge both fixture pull requests."));
             QCOMPARE(fixture.count(id, "user.message"), 2);
             QVERIFY(fixture.journal->pendingDecisionLaunch(executionOf(fixture, id)).isEmpty());
+            return;
+        }
+        if (changedBehindPreparation) {
+            const auto checkout = executionOf(fixture, id).worktreePath;
+            CheckoutMover mover(
+                fixture.host.get(), [&] { git(checkout, {"checkout", "-q", "--detach"}); }, 1);
+            const auto refused = send("session.decision.answer", choice);
+            QCOMPARE(mover.moves, 1);
+            QVERIFY2(refused.value("error_code") == "stale_decision", qPrintable(text(refused)));
+            QVERIFY(executionOf(fixture, id).contextRevision > 2);
+            QCOMPARE(fixture.count(id, "user.message"), 1);
+            QCOMPARE(fixture.count(id, "turn.completed"), 1);
             return;
         }
         const auto accepted = send("session.decision.answer", choice);
@@ -2781,6 +2837,139 @@ class TeamLeaderCheckoutTest final : public QObject {
     }
 
     // A failure told before something else is shown is new again only once a fetch worked.
+    // A preparation's answer can be out of date when the turn that waited for it is sent again.
+    // The turn then waits for the next one, and "preparing" is never its final answer.
+    void aCheckoutChangedBehindAPreparationIsNeverAnsweredPreparing_data() {
+        QTest::addColumn<bool>("detach");
+        QTest::addColumn<int>("changes");
+        QTest::addColumn<QString>("clientId");
+        QTest::addColumn<QString>("code");
+        QTest::addColumn<bool>("fetchFails");
+        QTest::newRow("detached") << true << 1 << "desktop-test" << "" << false;
+        // The next preparation needs the remote for a detached checkout.
+        QTest::newRow("detached-fetch-fails")
+            << true << 1 << "desktop-test" << "team_checkout_blocked" << true;
+        QTest::newRow("another-branch") << false << 1 << "desktop-test" << "" << false;
+        QTest::newRow("every-time")
+            << false << 100 << "desktop-test" << "team_checkout_blocked" << false;
+        QTest::newRow("every-time-paired")
+            << false << 100 << "cloud-control-v2" << "team_checkout_blocked" << false;
+    }
+
+    void aCheckoutChangedBehindAPreparationIsNeverAnsweredPreparing() {
+        QFETCH(bool, detach);
+        QFETCH(int, changes);
+        QFETCH(QString, clientId);
+        QFETCH(QString, code);
+        QFETCH(bool, fetchFails);
+#ifdef Q_OS_WIN
+        if (fetchFails)
+            QSKIP("The fixture wraps Git with a POSIX shell script.");
+#endif
+        Fixture fixture;
+        QVERIFY(fixture.open());
+        const auto repo = fixture.directory.filePath("project");
+        seedRepository(repo);
+        std::optional<SteeredGit> steered;
+        if (fetchFails) {
+            steered.emplace();
+            QVERIFY(steered->installed);
+        }
+        const auto created = create(fixture, repo, "Ship the cart");
+        QVERIFY2(created.value("ok").toBool(), qPrintable(text(created)));
+        const QString leader = leaderOf(created);
+        QTRY_COMPARE_WITH_TIMEOUT(fixture.count(leader, "turn.completed"), 1, 20000);
+        const auto initial = executionOf(fixture, leader);
+        const QString leaderRef = branch(initial.worktreePath);
+        QVERIFY(!leaderRef.isEmpty());
+        if (steered)
+            steered->set("fail-fetch");
+
+        int abandoned = 0;
+        CheckoutMover mover(
+            fixture.host.get(),
+            [&] {
+                const QString checkout = checkoutOn(repo, leaderRef);
+                if (detach)
+                    git(checkout, {"checkout", "-q", "--detach"});
+                else
+                    git(checkout, {"switch", "-q", "-c", QString("left-%1").arg(++abandoned)});
+            },
+            changes);
+        // A callback of the host's that is no preparation changes nothing.
+        QMetaObject::invokeMethod(fixture.host.get(), [] {}, Qt::QueuedConnection);
+        int answers = 0;
+        QJsonObject answer;
+        fixture.host->handleCommandDeferred(
+            turnRequest(leader, "Check the checkout", initial.contextRevision), clientId,
+            [&](const QJsonObject& result) {
+                ++answers;
+                answer = result;
+            });
+        QTRY_COMPARE_WITH_TIMEOUT(answers, 1, 30000);
+        QVERIFY2(answer.value("error_code").toString() == code, qPrintable(text(answer)));
+        QCOMPARE(answer.value("ok").toBool(), code.isEmpty());
+        // The first preparation, and at most two more.
+        QCOMPARE(mover.moves, changes > 1 ? 3 : 1);
+        if (changes > 1) {
+            if (clientId == "cloud-control-v2")
+                QVERIFY(!text(answer).contains(fixture.directory.path()));
+            else
+                QVERIFY2(text(answer).contains("keeps changing"), qPrintable(text(answer)));
+        }
+        QTest::qWait(500);
+        QCOMPARE(answers, 1);
+    }
+
+    // Two turns that waited for one preparation both go on to the next one.
+    void turnsThatWaitTogetherEachGetOneAnswer() {
+        Fixture fixture;
+        QVERIFY(fixture.open());
+        const auto repo = fixture.directory.filePath("project");
+        seedRepository(repo);
+        const auto created = create(fixture, repo, "Ship the cart");
+        QVERIFY2(created.value("ok").toBool(), qPrintable(text(created)));
+        const QString leader = leaderOf(created);
+        QTRY_COMPARE_WITH_TIMEOUT(fixture.count(leader, "turn.completed"), 1, 20000);
+        const auto initial = executionOf(fixture, leader);
+
+        CheckoutMover mover(
+            fixture.host.get(), [&] { git(initial.worktreePath, {"switch", "-q", "-c", "left"}); },
+            1);
+        QList<QJsonObject> answers;
+        for (const auto* prompt : {"First", "Second"})
+            fixture.host->handleCommandDeferred(
+                turnRequest(leader, prompt, initial.contextRevision), "desktop-test",
+                [&](const QJsonObject& result) { answers.append(result); });
+        QTRY_COMPARE_WITH_TIMEOUT(answers.size(), 2, 30000);
+        QVERIFY2(answers.at(0).value("ok").toBool(), qPrintable(text(answers.at(0))));
+        QCOMPARE(answers.at(1).value("error_code").toString(), QString("session_busy"));
+        QTest::qWait(500);
+        QCOMPARE(answers.size(), 2);
+    }
+
+    // The host may go away while a turn waits for its second preparation.
+    void theHostMayCloseWhileATurnWaitsAgain() {
+        Fixture fixture;
+        QVERIFY(fixture.open());
+        const auto repo = fixture.directory.filePath("project");
+        seedRepository(repo);
+        const auto created = create(fixture, repo, "Ship the cart");
+        QVERIFY2(created.value("ok").toBool(), qPrintable(text(created)));
+        const QString leader = leaderOf(created);
+        QTRY_COMPARE_WITH_TIMEOUT(fixture.count(leader, "turn.completed"), 1, 20000);
+        const auto initial = executionOf(fixture, leader);
+
+        CheckoutMover mover(
+            fixture.host.get(), [&] { git(initial.worktreePath, {"switch", "-q", "-c", "left"}); },
+            1);
+        const auto reply = sendTurn(fixture, turnRequest(leader, "Check", initial.contextRevision));
+        QTRY_COMPARE_WITH_TIMEOUT(mover.moves, 1, 20000);
+        QVERIFY(!reply->has_value());
+        fixture.host.reset();
+        QCoreApplication::processEvents();
+    }
+
     void aFetchThatWorksWhileAnotherNoticeStandsIsRemembered() {
 #ifdef Q_OS_WIN
         QSKIP("The fixture wraps Git with a POSIX shell script.");
