@@ -438,6 +438,8 @@ QVariantList AgentSessionManager::conversations(const QString& worktreePath) con
             {QStringLiteral("forkable"), isForkable(session)},
             {QStringLiteral("active"), session == active}};
         conversation.insert(session->backgroundJobSummary);
+        if (session->awaitingReply && !session->running && !session->openQuestion.isEmpty())
+            conversation.insert(QStringLiteral("openQuestion"), session->openQuestion);
         if (!session->failedJobs.isEmpty())
             conversation.insert(QStringLiteral("failedJobs"), session->failedJobs);
         result.append(conversation);
@@ -1909,6 +1911,7 @@ void AgentSessionManager::handleDaemonSession(const QJsonObject& stored) {
     if (const QString number = stored.value(QStringLiteral("number")).toString(); !number.isEmpty())
         session->number = number;
     session->awaitingReply = stored.value(QStringLiteral("awaiting_reply")).toBool();
+    session->openQuestion = stored.value(QStringLiteral("open_question")).toObject().toVariantMap();
     noteCompactSupport(session, stored.value(QStringLiteral("adapter")).toString(),
                        stored.value(QStringLiteral("compact_supported")).toBool());
     session->spawnedBy = stored.value(QStringLiteral("spawned_by")).toObject().toVariantMap();

@@ -757,6 +757,9 @@ class MainWindow final : public QMainWindow {
     void leaveAttention();
     void presentAttention();
     void publishAttention(const QVector<SidebarRepository>& repositories);
+    [[nodiscard]] attention::Board::Actions attentionActions();
+    void answerAttentionDecision(const QString& teamId, const QString& decisionId,
+                                 const QString& answer, attention::Board::Done done);
     void publishPickedMachine(const QVector<SidebarRepository>& repositories);
     void showAttention(const QString& machineId, const QString& repository);
     void hideAttention();

@@ -19,6 +19,8 @@ class Memory final {
     [[nodiscard]] bool dismissed(const QString& fact) const { return dismissed_.contains(fact); }
     // True when it changed something.
     bool dismiss(const QString& fact);
+    // Brings failures back, as Undo does.
+    bool restore(const QStringList& facts);
 
     // Comments later than the last ones read; none for a pull request seen for the first time.
     [[nodiscard]] int newComments(const QString& pullRequest, const QStringList& times) const;

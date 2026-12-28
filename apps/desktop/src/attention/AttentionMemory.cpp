@@ -53,6 +53,19 @@ bool Memory::dismiss(const QString& fact) {
     return true;
 }
 
+bool Memory::restore(const QStringList& facts) {
+    bool restored = false;
+    for (const QString& fact : facts) {
+        if (!dismissed_.remove(fact))
+            continue;
+        dismissedOrder_.removeOne(fact);
+        restored = true;
+    }
+    if (restored)
+        QSettings().setValue(dismissedKey, dismissedOrder_);
+    return restored;
+}
+
 int Memory::newComments(const QString& pullRequest, const QStringList& times) const {
     const auto read = read_.constFind(pullRequest);
     if (read == read_.cend())

@@ -12,6 +12,12 @@ namespace faifocode::attention {
 
 const QString Board::kLocalMachine = QStringLiteral("local");
 
+bool Board::Outcome::stale() const {
+    return code == QStringLiteral("stale_decision") || code == QStringLiteral("stale_generation") ||
+           code == QStringLiteral("decision_already_answered") ||
+           code == QStringLiteral("session_not_found");
+}
+
 Board& Board::instance() {
     // It has a timer, so it goes with the application rather than after it.
     static QPointer<Board> board;
@@ -35,7 +41,7 @@ Board::Board(QObject* parent) : QObject(parent), tracker_(new PullRequestTracker
 
 Board::~Board() = default;
 
-void Board::publish(QObject* owner, const Source& source, Opener opener) {
+void Board::publish(QObject* owner, const Source& source, Opener opener, Actions actions) {
     if (owner == nullptr || source.machineId.isEmpty())
         return;
     auto found = std::find_if(reported_.begin(), reported_.end(), [&source](const Reported& known) {
@@ -48,8 +54,8 @@ void Board::publish(QObject* owner, const Source& source, Opener opener) {
         found->machine.id = source.machineId;
     }
     found->windows.removeIf(
-        [owner](const auto& window) { return window.first == nullptr || window.first == owner; });
-    found->windows.prepend({owner, std::move(opener)});
+        [owner](const Window& window) { return window.owner == nullptr || window.owner == owner; });
+    found->windows.prepend({owner, std::move(opener), std::move(actions)});
     found->machine.name = source.machineName;
     found->machine.online = true;
     found->machine.verifiedAt = {};
@@ -66,7 +72,7 @@ void Board::publish(QObject* owner, const Source& source, Opener opener) {
 void Board::setOffline(QObject* owner, const QString& machineId) {
     for (Reported& reported : reported_) {
         if (reported.machine.id != machineId || !reported.machine.online ||
-            reported.windows.constFirst().first != owner)
+            reported.windows.constFirst().owner != owner)
             continue;
         reported.machine.online = false;
         reported.machine.verifiedAt = QDateTime::currentDateTime();
@@ -78,8 +84,8 @@ void Board::forget(QObject* owner, const QString& machineId) {
     for (Reported& reported : reported_) {
         if (!machineId.isEmpty() && reported.machine.id != machineId)
             continue;
-        reported.windows.removeIf([owner](const auto& window) {
-            return window.first == nullptr || window.first == owner;
+        reported.windows.removeIf([owner](const Window& window) {
+            return window.owner == nullptr || window.owner == owner;
         });
     }
     reported_.removeIf([](const Reported& reported) { return reported.windows.isEmpty(); });
@@ -181,18 +187,113 @@ bool Board::open(const QString& entryKey, const QString& factId, const QString& 
     for (const Fact& fact : found->facts)
         if (fact.id == factId)
             destination.fact = fact;
+    return open(destination, preferred);
+}
+
+bool Board::open(const Destination& destination, QObject* preferred) {
     Opener opener;
     for (const Reported& reported : reported_) {
-        if (reported.machine.id != found->machineId)
+        if (reported.machine.id != destination.entry.machineId)
             continue;
-        for (const auto& [window, open] : reported.windows)
-            if (window != nullptr && open && (!opener || window == preferred))
-                opener = open;
+        for (const Window& window : reported.windows)
+            if (window.owner != nullptr && window.open && (!opener || window.owner == preferred))
+                opener = window.open;
     }
     if (!opener)
         return false;
     opener(destination);
     return true;
+}
+
+template <typename Member>
+const Board::Window* Board::actor(const QString& entryKey, const Member member) const {
+    const Entry* found = entry(entryKey);
+    if (found == nullptr)
+        return nullptr;
+    for (const Reported& reported : reported_) {
+        if (reported.machine.id != found->machineId || !reported.machine.online)
+            continue;
+        for (const Window& window : reported.windows)
+            if (window.owner != nullptr && window.actions.*member)
+                return &window;
+    }
+    return nullptr;
+}
+
+bool Board::canAnswer(const QString& entryKey) const {
+    return actor(entryKey, &Actions::answer) != nullptr;
+}
+
+bool Board::canMarkDone(const QString& entryKey) const {
+    return actor(entryKey, &Actions::markDone) != nullptr;
+}
+
+bool Board::canMarkRead(const QString& entryKey) const {
+    return actor(entryKey, &Actions::markRead) != nullptr;
+}
+
+namespace {
+
+const Fact* factOf(const Entry& entry, const QString& factId) {
+    for (const Fact& fact : entry.facts)
+        if (fact.id == factId)
+            return &fact;
+    return nullptr;
+}
+
+} // namespace
+
+void Board::answer(const QString& entryKey, const QString& factId, const QString& replyId,
+                   const QString& identity, Done done) {
+    const Window* window = actor(entryKey, &Actions::answer);
+    if (window == nullptr) {
+        done({QStringLiteral("unavailable"), tr("This machine cannot be reached now.")});
+        return;
+    }
+    const Entry* found = entry(entryKey);
+    const Fact* fact = factOf(*found, factId);
+    if (fact == nullptr || fact->question.identity() != identity) {
+        done({QStringLiteral("stale_decision"), {}});
+        return;
+    }
+    for (const Reply& reply : fact->question.replies) {
+        if (reply.id != replyId)
+            continue;
+        // Copied: sending may refresh the sidebar and with it this list.
+        const auto send = window->actions.answer;
+        const Destination destination{*found, *fact, found->sessionId};
+        const Reply sent = reply;
+        send(destination, sent, std::move(done));
+        return;
+    }
+    done({QStringLiteral("stale_decision"), {}});
+}
+
+void Board::markDone(const QString& entryKey, const QString& factId, const QString& identity,
+                     Done done) {
+    const Window* window = actor(entryKey, &Actions::markDone);
+    if (window == nullptr) {
+        done({QStringLiteral("unavailable"), tr("This machine cannot be reached now.")});
+        return;
+    }
+    const Entry* found = entry(entryKey);
+    const Fact* fact = factOf(*found, factId);
+    if (fact == nullptr || fact->kind != Kind::Reply || fact->question.identity() != identity) {
+        done({QStringLiteral("stale_decision"), {}});
+        return;
+    }
+    const auto mark = window->actions.markDone;
+    const Destination destination{*found, *fact, found->sessionId};
+    mark(destination, std::move(done));
+}
+
+void Board::markRead(const QString& entryKey) {
+    const Window* window = actor(entryKey, &Actions::markRead);
+    if (window == nullptr)
+        return;
+    const auto mark = window->actions.markRead;
+    const Entry read = *entry(entryKey);
+    mark(read);
 }
 
 void Board::pullRequestShown(const QString& reference) {
@@ -209,20 +310,32 @@ void Board::pullRequestShown(const QString& reference) {
     announce();
 }
 
-void Board::dismiss(const QString& entryKey, const QString& factId) {
+QStringList Board::dismiss(const QString& entryKey, const QStringList& factIds) {
     const Entry* found = entry(entryKey);
     if (found == nullptr)
-        return;
-    const auto fact = std::find_if(found->facts.cbegin(), found->facts.cend(),
-                                   [&factId](const Fact& known) { return known.id == factId; });
-    if (fact == found->facts.cend() || !fact->dismissible ||
-        !memory_.dismiss(entryKey + u'/' + factId))
-        return;
+        return {};
+    QStringList dismissed;
+    for (const Fact& fact : found->facts) {
+        const QString key = entryKey + u'/' + fact.id;
+        if (fact.dismissible && factIds.contains(fact.id) && memory_.dismiss(key))
+            dismissed.append(key);
+    }
+    if (dismissed.isEmpty())
+        return {};
     for (Reported& reported : reported_)
         if (reported.machine.id == found->machineId) {
             rebuild(reported);
             break;
         }
+    announce();
+    return dismissed;
+}
+
+void Board::restore(const QStringList& dismissed) {
+    if (!memory_.restore(dismissed))
+        return;
+    for (Reported& reported : reported_)
+        rebuild(reported);
     announce();
 }
 

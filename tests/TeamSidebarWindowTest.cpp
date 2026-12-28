@@ -569,9 +569,7 @@ class TeamSidebarWindowTest final : public QObject {
                      1);
             auto* item = window.findChild<QAbstractButton*>("sidebarAttention");
             QVERIFY(item);
-            const auto facts = [&window] {
-                return window.findChildren<QAbstractButton*>("attentionFact");
-            };
+            const auto cards = [&window] { return window.findChildren<QWidget*>("attentionCard"); };
             daemon.commands.clear();
             // Folded away, the team's branch comes back when Attention opens its decision.
             auto* header =
@@ -584,15 +582,15 @@ class TeamSidebarWindowTest final : public QObject {
             auto* page = window.findChild<faifocode::attention::Page*>();
             QVERIFY(page && page->isVisible());
             QVERIFY(item->isChecked());
-            QCOMPARE(facts().size(), 1);
-            QVERIFY(facts().first()->accessibleName().contains("Ship the new cart?"));
+            QCOMPARE(cards().size(), 1);
+            QVERIFY(cards().first()->accessibleName().contains("Ship the new cart?"));
             if (const auto folder = qEnvironmentVariable("FAIFOCODE_ATTENTION_CAPTURE");
                 !folder.isEmpty()) {
                 QVERIFY(QDir().mkpath(folder));
                 QTest::qWait(200);
                 QVERIFY(window.grab().save(QDir(folder).filePath("window.png")));
             }
-            facts().first()->click();
+            cards().first()->findChild<QAbstractButton*>("attentionOpen")->click();
             QTRY_VERIFY(!window.findChild<faifocode::attention::Page*>());
             QVERIFY(!item->isChecked());
             QTRY_VERIFY(
@@ -651,8 +649,8 @@ class TeamSidebarWindowTest final : public QObject {
                 // From Connections, through the View menu and then an entry's team page.
                 window.findChild<QAction*>("attentionAction")->trigger();
                 QCOMPARE(lit(), bellAlone);
-                QTRY_VERIFY(window.findChild<QAbstractButton*>("attentionFact"));
-                window.findChild<QAbstractButton*>("attentionFact")->click();
+                QTRY_VERIFY(window.findChild<QAbstractButton*>("attentionOpen"));
+                window.findChild<QAbstractButton*>("attentionOpen")->click();
                 QTRY_VERIFY(!page());
                 QVERIFY(window.findChild<faifocode::TeamPage*>());
                 QCOMPARE(lit(), workspaceAlone);
@@ -705,8 +703,8 @@ class TeamSidebarWindowTest final : public QObject {
             auto& board = faifocode::attention::Board::instance();
             QTRY_COMPARE_WITH_TIMEOUT(board.total().needsReply, 1, 10000);
             window.findChild<QAbstractButton*>("sidebarAttention")->click();
-            QTRY_VERIFY(window.findChild<QAbstractButton*>("attentionFact"));
-            window.findChild<QAbstractButton*>("attentionFact")->click();
+            QTRY_VERIFY(window.findChild<QAbstractButton*>("attentionOpen"));
+            window.findChild<QAbstractButton*>("attentionOpen")->click();
             QTRY_VERIFY(window.findChild<faifocode::TeamPage*>() &&
                         window.findChild<faifocode::TeamPage*>()->isVisible());
             auto* team = window.findChild<faifocode::TeamPage*>();
@@ -754,6 +752,10 @@ class TeamSidebarWindowTest final : public QObject {
                 daemon.sendJobs("s-dev1", {failed});
                 QTRY_COMPARE_WITH_TIMEOUT(jobs(), QStringList{"job-1"}, 10000);
                 window.findChild<QAbstractButton*>("sidebarAttention")->click();
+                // Jobs are told together: they are listed once the group is opened.
+                QTRY_VERIFY(window.findChild<QAbstractButton*>("attentionExpand"));
+                window.findChild<QAbstractButton*>("attentionExpand")->click();
+                QTest::qWait(50);
                 QAbstractButton* fact = nullptr;
                 for (auto* button : window.findChildren<QAbstractButton*>("attentionFact"))
                     if (button->property("factId").toString() == "job/job-1")

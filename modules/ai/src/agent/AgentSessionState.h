@@ -38,6 +38,8 @@ struct AgentSessionManager::Session final {
     bool customTitle{false};
     // #125: the last turn ended asking the user to approve or decide ("Waiting for you").
     bool awaitingReply{false};
+    // What it asks, as session.open_question/1 names the fields; empty when not said.
+    QVariantMap openQuestion;
     bool archived{false};
     // Its deletion was sent and is not answered yet: no list shows it meanwhile.
     bool deleting{false};

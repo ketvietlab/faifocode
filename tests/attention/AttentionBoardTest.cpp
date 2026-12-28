@@ -137,9 +137,9 @@ class AttentionBoardTest final : public QObject {
             conversation("s1", "Fails", {{"status", "Error: x"}, {"lastTurnStartedAt", 7}}),
             conversation("s2", "Asks", {{"needsInput", true}})};
         board.publish(&window, source, {});
-        board.dismiss("local/s2", "question");
+        board.dismiss("local/s2", {"question"});
         QCOMPARE(board.entries().size(), 2);
-        board.dismiss("local/s1", "error@7");
+        board.dismiss("local/s1", {"error@7"});
         QCOMPARE(board.entries().size(), 1);
     }
 

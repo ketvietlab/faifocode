@@ -121,6 +121,14 @@ class AgentSessionManager final : public QObject {
                             const QString& title);
     // #125 "Mark as done": the conversation no longer waits for the user (`session.mark_done`).
     void markConversationDone(const QString& worktreePath, const QString& conversationId);
+    // The same conversations named by their daemon session, for Attention, which lists them
+    // outside their worktrees.
+    using AnswerCallback = std::function<void(const QString& errorCode, const QString& message)>;
+    // Sends the picked reply of the open question `identity` names (session.decision.answer).
+    void answerOpenQuestion(const QString& sessionId, const QVariantMap& identity,
+                            const QString& choiceId, AnswerCallback done);
+    void markSessionDone(const QString& sessionId, AnswerCallback done);
+    void markSessionSeen(const QString& sessionId);
     bool archiveConversation(const QString& worktreePath, const QString& conversationId);
     bool restoreConversation(const QString& worktreePath, const QString& conversationId);
     bool cancelConversation(const QString& worktreePath, const QString& conversationId);

@@ -2,7 +2,6 @@
 #include "attention/AttentionPage.h"
 
 #include "FaifoAppearance.h"
-#include "FaifoBadge.h"
 #include "FaifoBanner.h"
 #include "FaifoButton.h"
 #include "FaifoEmptyState.h"
@@ -14,7 +13,6 @@
 #include <QHBoxLayout>
 #include <QScrollArea>
 #include <QScrollBar>
-#include <QSignalBlocker>
 #include <QTimer>
 #include <QVBoxLayout>
 
@@ -32,18 +30,6 @@ constexpr int columnWidth = 880;
 // Below this the page keeps to small margins.
 constexpr int roomyWidth = 640;
 constexpr std::array groups{Group::NeedsReply, Group::NeedsReview, Group::Results};
-
-QString groupTitle(const Group group) {
-    switch (group) {
-    case Group::NeedsReply:
-        return Page::tr("Needs reply");
-    case Group::NeedsReview:
-        return Page::tr("Needs review");
-    case Group::Results:
-        break;
-    }
-    return Page::tr("Unread results");
-}
 
 QString repositoryKey(const Entry& entry) { return entry.machineId + u'\n' + entry.repository; }
 
@@ -101,47 +87,116 @@ void Page::scheduleRebuild() {
     });
 }
 
-bool Page::matches(const Entry& entry) const {
-    return (filter_.machineId.isEmpty() || entry.machineId == filter_.machineId) &&
-           (filter_.repository.isEmpty() || entry.repository == filter_.repository) &&
-           (!filter_.group || entry.group() == *filter_.group);
+Page::Focus Page::focused() const {
+    Focus focus;
+    const QWidget* widget = focusWidget();
+    if (widget == nullptr || widget == scroll_ || !widget->hasFocus())
+        return focus;
+    focus.name = widget->objectName();
+    for (const QWidget* at = widget; at != nullptr && at != this; at = at->parentWidget()) {
+        if (focus.reply.isEmpty())
+            focus.reply = at->property("replyId").toString();
+        if (focus.fact.isEmpty())
+            focus.fact = at->property("factId").toString();
+        if (focus.entry.isEmpty())
+            focus.entry = at->property("entryKey").toString();
+    }
+    return focus;
+}
+
+void Page::restoreFocus(const Focus& focus, QWidget* content) {
+    if (focus.name.isEmpty())
+        return;
+    for (QWidget* candidate : content->findChildren<QWidget*>(focus.name)) {
+        Focus at;
+        for (const QWidget* up = candidate; up != nullptr && up != content;
+             up = up->parentWidget()) {
+            if (at.reply.isEmpty())
+                at.reply = up->property("replyId").toString();
+            if (at.fact.isEmpty())
+                at.fact = up->property("factId").toString();
+            if (at.entry.isEmpty())
+                at.entry = up->property("entryKey").toString();
+        }
+        if (at.entry == focus.entry && at.fact == focus.fact && at.reply == focus.reply &&
+            candidate->isEnabled()) {
+            candidate->setFocus(Qt::OtherFocusReason);
+            return;
+        }
+    }
+    // What had it left the list: the same card or row, else the first one, else the page.
+    QWidget* target = nullptr;
+    for (auto* button : content->findChildren<QAbstractButton*>()) {
+        if (!button->isEnabled() || button->focusPolicy() == Qt::NoFocus)
+            continue;
+        QString entry;
+        for (const QWidget* up = button; up != nullptr && up != content; up = up->parentWidget())
+            if (entry.isEmpty())
+                entry = up->property("entryKey").toString();
+        if (entry.isEmpty())
+            continue;
+        if (target == nullptr)
+            target = button;
+        if (entry == focus.entry) {
+            target = button;
+            break;
+        }
+    }
+    (target != nullptr ? target : static_cast<QWidget*>(scroll_))->setFocus(Qt::OtherFocusReason);
 }
 
 void Page::rebuild() {
     rebuildPending_ = false;
     roomy_ = roomy();
     const int position = scroll_->verticalScrollBar()->value();
-    // The keyboard stays on the same fact, or on the same control above the list.
-    QString focusName;
-    QString focusEntry;
-    QString focusFact;
-    if (const QWidget* focus = focusWidget();
-        focus != nullptr && focus != scroll_ && focus->hasFocus()) {
-        focusName = focus->objectName();
-        for (const QWidget* at = focus; at != nullptr && at != this; at = at->parentWidget()) {
-            if (focusFact.isEmpty())
-                focusFact = at->property("factId").toString();
-            if (focusEntry.isEmpty())
-                focusEntry = at->property("entryKey").toString();
-        }
-    }
+    const Focus focus = focusNext_ ? *std::exchange(focusNext_, std::nullopt) : focused();
     const QList<Entry> all = board_.entries();
-    QList<Entry> shown;
-    std::copy_if(all.cbegin(), all.cend(), std::back_inserter(shown),
-                 [this](const Entry& entry) { return matches(entry); });
+    reconcile(all);
+
+    QList<Members> replies;
+    QList<Members> reviews;
+    QList<Members> results;
+    int cards = 0;
+    int waiting = 0;
+    for (const Entry& entry : all) {
+        Members reply{entry, {}};
+        Members review{entry, {}};
+        Members result{entry, {}};
+        for (const Fact& fact : entry.facts) {
+            const Group group = groupOf(fact.kind);
+            if (group == Group::NeedsReview)
+                review.facts.append(fact);
+            else if (group == Group::Results)
+                result.facts.append(fact);
+            else if (!isFinished(entry, fact))
+                reply.facts.append(fact);
+        }
+        waiting += reply.facts.isEmpty() ? 0 : 1;
+        if ((!filter_.machineId.isEmpty() && entry.machineId != filter_.machineId) ||
+            (!filter_.repository.isEmpty() && entry.repository != filter_.repository))
+            continue;
+        if (!reply.facts.isEmpty()) {
+            cards += static_cast<int>(reply.facts.size());
+            replies.append(reply);
+        }
+        if (!review.facts.isEmpty())
+            reviews.append(review);
+        if (!result.facts.isEmpty())
+            results.append(result);
+    }
 
     auto* content = new QWidget;
     content->setObjectName(QStringLiteral("attentionContent"));
     auto* centred = new QHBoxLayout(content);
-    const int side = px(roomy_ ? 24 : 14);
-    centred->setContentsMargins(side, px(roomy_ ? 28 : 18), side, px(28));
+    const int side = px(roomy_ ? 28 : 14);
+    centred->setContentsMargins(side, px(roomy_ ? 28 : 18), side, px(32));
     auto* body = new QWidget(content);
     body->setObjectName(QStringLiteral("attentionColumn"));
     body->setMaximumWidth(px(columnWidth));
     centred->addWidget(body);
     auto* column = new QVBoxLayout(body);
     column->setContentsMargins(0, 0, 0, 0);
-    column->setSpacing(px(16));
+    column->setSpacing(px(20));
 
     auto* heading = new QVBoxLayout;
     heading->setSpacing(px(4));
@@ -149,80 +204,84 @@ void Page::rebuild() {
     title->setObjectName(QStringLiteral("attentionTitle"));
     title->setType(22, QFont::DemiBold);
     heading->addWidget(title);
-    auto* about = new Text(tr("Questions, failures and finished work that wait for you. Opening "
-                              "one does not answer it."),
-                           body);
+    auto* about =
+        new Text(waiting == 0   ? tr("No conversation waits for your reply.")
+                 : waiting == 1 ? tr("1 conversation waits for your reply.")
+                                : tr("%1 conversations wait for your reply.").arg(waiting),
+                 body);
+    about->setObjectName(QStringLiteral("attentionSummary"));
     about->setTone(QStringLiteral("text-secondary"));
     heading->addWidget(about);
     column->addLayout(heading);
 
-    buildControls(column, all);
+    const bool nothing = all.isEmpty() && finished_.isEmpty() && dismissed_.isEmpty();
+    if (!nothing)
+        buildControls(column, all, cards, static_cast<int>(reviews.size()),
+                      static_cast<int>(results.size()));
     buildOffline(column);
-    if (shown.isEmpty())
-        buildEmpty(column, !all.isEmpty());
-    else
-        buildGroups(column, shown);
+    const auto shows = [this](const Group group) {
+        return !filter_.group || *filter_.group == group;
+    };
+    const bool anyReply = shows(Group::NeedsReply) && (!replies.isEmpty() || !finished_.isEmpty());
+    const bool anyReview =
+        shows(Group::NeedsReview) && (!reviews.isEmpty() || !dismissed_.isEmpty());
+    const bool anyResult = shows(Group::Results) && !results.isEmpty();
+    if (anyReply)
+        buildReplies(column, replies, cards);
+    if (anyReview)
+        buildReviews(column, reviews);
+    if (anyResult)
+        buildResults(column, results);
+    if (!anyReply && !anyReview && !anyResult)
+        buildEmpty(column, nothing,
+                   replies.isEmpty() && reviews.isEmpty() && results.isEmpty() && !all.isEmpty());
     column->addStretch();
 
     scroll_->setWidget(content); // deletes the previous content
     content->adjustSize();
     scroll_->verticalScrollBar()->setValue(position);
-    if (focusName.isEmpty())
-        return;
-    QWidget* target = nullptr;
-    for (QWidget* candidate : content->findChildren<QWidget*>(focusName)) {
-        QString entry;
-        QString fact;
-        for (const QWidget* at = candidate; at != nullptr && at != this; at = at->parentWidget()) {
-            if (fact.isEmpty())
-                fact = at->property("factId").toString();
-            if (entry.isEmpty())
-                entry = at->property("entryKey").toString();
-        }
-        if (entry == focusEntry && fact == focusFact) {
-            target = candidate;
-            break;
-        }
-    }
-    // What had it left the list: the first one that is still there, or the page.
-    if (target == nullptr)
-        target = content->findChild<FactButton*>();
-    (target != nullptr ? target : scroll_)->setFocus(Qt::OtherFocusReason);
+    restoreFocus(focus, content);
 }
 
-void Page::buildControls(QVBoxLayout* column, const QList<Entry>& entries) {
+void Page::buildControls(QVBoxLayout* column, const QList<Entry>& entries, const int replies,
+                         const int reviews, const int results) {
     auto* body = column->parentWidget();
     auto* row = new QWidget(body);
     row->setObjectName(QStringLiteral("attentionFilters"));
     auto* flow = new team_page::Flow(row, px(8), px(8));
-    QStringList names{tr("All")};
-    for (const Group group : groups)
-        names.append(groupTitle(group));
+    const std::array names{tr("All"), tr("Needs reply"), tr("Needs review"), tr("Unread results")};
+    const std::array counts{0, replies, reviews, results};
+    const int current = filter_.group ? static_cast<int>(*filter_.group) + 1 : 0;
+    const auto choose = [this](const int index) {
+        filter_.group = index > 0 ? std::optional(groups.at(index - 1)) : std::nullopt;
+        scheduleRebuild();
+    };
     if (roomy_) {
-        auto* segments = new faifo::SegmentedControl(names, row);
+        QStringList labels;
+        for (size_t index = 0; index < names.size(); ++index)
+            labels.append(counts[index] > 0
+                              ? QStringLiteral("%1  %2").arg(names[index]).arg(counts[index])
+                              : names[index]);
+        auto* segments = new faifo::SegmentedControl(labels, row);
         segments->setObjectName(QStringLiteral("attentionGroups"));
         segments->setAccessibleName(tr("Group"));
-        segments->setCurrentIndex(filter_.group ? static_cast<int>(*filter_.group) + 1 : 0);
-        connect(segments, &faifo::SegmentedControl::activated, this, [this](const int index) {
-            filter_.group = index > 0 ? std::optional(groups.at(index - 1)) : std::nullopt;
-            scheduleRebuild();
-        });
+        segments->setCurrentIndex(current);
+        connect(segments, &faifo::SegmentedControl::activated, this, choose);
         flow->addWidget(segments);
     } else {
         auto* select = new faifo::Select(row);
         select->setObjectName(QStringLiteral("attentionGroupSelect"));
         select->setAccessibleName(tr("Group"));
-        select->addItems(names);
-        select->setItemText(0, tr("All groups"));
-        select->setCurrentIndex(filter_.group ? static_cast<int>(*filter_.group) + 1 : 0);
-        connect(select, &QComboBox::activated, this, [this](const int index) {
-            filter_.group = index > 0 ? std::optional(groups.at(index - 1)) : std::nullopt;
-            scheduleRebuild();
-        });
+        for (size_t index = 0; index < names.size(); ++index) {
+            const QString name = index == 0 ? tr("All groups") : names[index];
+            select->addItem(
+                counts[index] > 0 ? QStringLiteral("%1 (%2)").arg(name).arg(counts[index]) : name);
+        }
+        select->setCurrentIndex(current);
+        connect(select, &QComboBox::activated, this, choose);
         flow->addWidget(select);
     }
 
-    const QList<Board::Machine> machines = board_.machines();
     // The repositories that have something, of the chosen machine; the machine's name tells two
     // of one name apart.
     QList<std::pair<QString, Entry>> repositories;
@@ -235,8 +294,8 @@ void Page::buildControls(QVBoxLayout* column, const QList<Entry>& entries) {
             repositories.append({key, entry});
     }
     std::sort(repositories.begin(), repositories.end(), [](const auto& a, const auto& b) {
-        const int names = a.second.repositoryName.localeAwareCompare(b.second.repositoryName);
-        return names != 0 ? names < 0 : a.first < b.first;
+        const int order = a.second.repositoryName.localeAwareCompare(b.second.repositoryName);
+        return order != 0 ? order < 0 : a.first < b.first;
     });
     auto* repository = new faifo::Select(row);
     repository->setObjectName(QStringLiteral("attentionRepositories"));
@@ -274,25 +333,29 @@ void Page::buildControls(QVBoxLayout* column, const QList<Entry>& entries) {
     });
     flow->addWidget(repository);
 
-    auto* machine = new faifo::Select(row);
-    machine->setObjectName(QStringLiteral("attentionMachines"));
-    machine->setAccessibleName(tr("Machine"));
-    machine->setFixedWidth(px(200));
-    machine->addItem(tr("All machines"));
-    for (const Board::Machine& known : machines) {
-        machine->addItem(known.online ? known.name : tr("%1 (offline)").arg(known.name), known.id);
-        if (known.id == filter_.machineId)
-            machine->setCurrentIndex(machine->count() - 1);
+    const QList<Board::Machine> machines = board_.machines();
+    if (machines.size() > 1 || !filter_.machineId.isEmpty()) {
+        auto* machine = new faifo::Select(row);
+        machine->setObjectName(QStringLiteral("attentionMachines"));
+        machine->setAccessibleName(tr("Machine"));
+        machine->setFixedWidth(px(200));
+        machine->addItem(tr("All machines"));
+        for (const Board::Machine& known : machines) {
+            machine->addItem(known.online ? known.name : tr("%1 (offline)").arg(known.name),
+                             known.id);
+            if (known.id == filter_.machineId)
+                machine->setCurrentIndex(machine->count() - 1);
+        }
+        connect(machine, &QComboBox::activated, this, [this, machine](const int index) {
+            const QString id = machine->itemData(index).toString();
+            if (id == filter_.machineId)
+                return;
+            filter_.machineId = id;
+            filter_.repository.clear();
+            scheduleRebuild();
+        });
+        flow->addWidget(machine);
     }
-    connect(machine, &QComboBox::activated, this, [this, machine](const int index) {
-        const QString id = machine->itemData(index).toString();
-        if (id == filter_.machineId)
-            return;
-        filter_.machineId = id;
-        filter_.repository.clear();
-        scheduleRebuild();
-    });
-    flow->addWidget(machine);
     column->addWidget(row);
 }
 
@@ -300,12 +363,11 @@ void Page::buildOffline(QVBoxLayout* column) {
     for (const Board::Machine& machine : board_.machines()) {
         if (machine.online || (!filter_.machineId.isEmpty() && machine.id != filter_.machineId))
             continue;
-        const QString when = whenText(machine.verifiedAt.toMSecsSinceEpoch());
-        auto* banner = new faifo::Banner(
-            faifo::BannerTone::Warning, tr("%1 is offline").arg(machine.name),
-            tr("What it lists here was last read at %1. It is read again once connected.")
-                .arg(when),
-            column->parentWidget());
+        auto* banner =
+            new faifo::Banner(faifo::BannerTone::Warning, tr("%1 is offline").arg(machine.name),
+                              tr("Last read at %1. You can answer again once it is connected.")
+                                  .arg(whenText(machine.verifiedAt.toMSecsSinceEpoch())),
+                              column->parentWidget());
         banner->setObjectName(QStringLiteral("attentionOffline"));
         // This Mac's engine connects again by itself; another machine's route is in Connections.
         if (machine.id != Board::kLocalMachine) {
@@ -317,52 +379,16 @@ void Page::buildOffline(QVBoxLayout* column) {
     }
 }
 
-void Page::buildGroups(QVBoxLayout* column, const QList<Entry>& entries) {
-    auto* body = column->parentWidget();
-    for (const Group group : groups) {
-        QList<Entry> members;
-        std::copy_if(entries.cbegin(), entries.cend(), std::back_inserter(members),
-                     [group](const Entry& entry) { return entry.group() == group; });
-        if (members.isEmpty())
-            continue;
-        auto* section = new QVBoxLayout;
-        section->setSpacing(px(8));
-        auto* line = new QHBoxLayout;
-        line->setSpacing(px(8));
-        auto* title = new Text(groupTitle(group), body, Text::Fit::Elide);
-        title->setObjectName(QStringLiteral("attentionGroupTitle"));
-        title->setType(15, QFont::DemiBold);
-        line->addWidget(title);
-        line->addWidget(
-            new faifo::Badge(QString::number(members.size()), faifo::BadgeTone::Neutral, body));
-        line->addStretch();
-        section->addLayout(line);
-        auto* panel = new team_page::Panel(body);
-        panel->setObjectName(QStringLiteral("attentionGroup"));
-        panel->setProperty("group", static_cast<int>(group));
-        auto* rows = new QVBoxLayout(panel);
-        rows->setContentsMargins(px(1), 0, px(1), px(4));
-        rows->setSpacing(0);
-        for (qsizetype index = 0; index < members.size(); ++index) {
-            const Entry& entry = members.at(index);
-            auto* row = new EntryRow(entry, board_.isOnline(entry.machineId), index > 0, panel);
-            connect(row, &EntryRow::opened, this, &Page::openRequested);
-            connect(row, &EntryRow::dismissed, this,
-                    [this](const QString& key, const QString& fact) { board_.dismiss(key, fact); });
-            rows->addWidget(row);
-        }
-        section->addWidget(panel);
-        column->addLayout(section);
-    }
-}
-
-void Page::buildEmpty(QVBoxLayout* column, const bool filtered) {
-    auto* empty = new faifo::EmptyState(
-        QStringLiteral("check"),
-        filtered ? tr("Nothing here with these filters") : tr("Nothing waits for you"),
-        filtered ? tr("Other repositories, machines or groups still have entries.")
-                 : tr("Questions, failures and finished work will show up here."),
-        column->parentWidget());
+void Page::buildEmpty(QVBoxLayout* column, const bool nothing, const bool filtered) {
+    const QString title = filtered  ? tr("Nothing here with these filters")
+                          : nothing ? tr("Nothing waits for you")
+                                    : tr("Nothing here");
+    const QString message = filtered ? tr("Other repositories or machines still have entries.")
+                            : nothing
+                                ? tr("Questions, failures and finished work will show up here.")
+                                : tr("Other groups still have entries.");
+    auto* empty =
+        new faifo::EmptyState(QStringLiteral("check"), title, message, column->parentWidget());
     empty->setObjectName(QStringLiteral("attentionEmpty"));
     if (filtered) {
         auto* clear = empty->setAction(tr("Clear filters"));

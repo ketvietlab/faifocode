@@ -23,6 +23,45 @@ enum class Kind { Question, Reply, Decision, Error, PullRequest, Job, Result };
 
 [[nodiscard]] Group groupOf(Kind kind);
 
+// One reply a question offers: the label on its button and the exact text that is sent.
+struct Reply final {
+    QString id;
+    QString label;
+    QString text;
+    bool recommended{false};
+
+    friend bool operator==(const Reply&, const Reply&) = default;
+};
+
+// What a question or team decision asks. Without replies it is answered in the conversation.
+struct Question final {
+    QString context;
+    QList<Reply> replies;
+    // What session.decision.answer takes with the picked reply; empty for a team decision,
+    // which its team answers.
+    QString requestId;
+    qint64 revision{0};
+    qint64 turnSequence{0};
+    qint64 contextRevision{0};
+    // The team task a decision blocks.
+    QString blocks;
+
+    // Another value: what was picked for the old one must not be sent.
+    [[nodiscard]] QString identity() const;
+
+    friend bool operator==(const Question&, const Question&) = default;
+};
+
+// A label beside a pull request's title.
+struct Tag final {
+    enum class Tone { Plain, Warning, Danger };
+
+    QString text;
+    Tone tone{Tone::Plain};
+
+    friend bool operator==(const Tag&, const Tag&) = default;
+};
+
 struct Fact final {
     Kind kind{Kind::Result};
     // Names this fact within its entry, and what dismissing it remembers: a retried turn or
@@ -41,6 +80,9 @@ struct Fact final {
     bool dismissible{false};
     // The source could not be read again; these are its last verified words.
     bool stale{false};
+    Question question;
+    // What `detail` says, part by part, where the page shows labels instead.
+    QList<Tag> tags;
 
     friend bool operator==(const Fact&, const Fact&) = default;
 };

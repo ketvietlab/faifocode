@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
-// The Attention page: groups, filters, empty and offline states, opening and dismissing, and
-// its layout at narrow widths, both themes and every zoom step. With
-// FAIFOCODE_ATTENTION_CAPTURE set to a folder it saves the pages it checks.
+// The Attention page: question cards and their replies, rows, filters, empty and offline states,
+// dismissing and marking read, and its layout at narrow widths, both themes and every zoom step.
+// With FAIFOCODE_ATTENTION_CAPTURE set to a folder it saves the pages it checks.
 #include "attention/AttentionPage.h"
 #include "AttentionFixtures.h"
 #include "FaifoAppearance.h"
@@ -9,11 +9,11 @@
 #include "FaifoSegmentedControl.h"
 #include "FaifoStyle.h"
 #include "attention/AttentionBoard.h"
-#include "attention/AttentionRow.h"
 
 #include <QAction>
 #include <QComboBox>
 #include <QDir>
+#include <QLabel>
 #include <QMenu>
 #include <QScrollArea>
 #include <QScrollBar>
@@ -28,16 +28,38 @@ using namespace faifocode::attention::fixtures;
 
 namespace {
 
-QAbstractButton* fact(QWidget& page, const QString& entry, const QString& id) {
-    for (auto* row : page.findChildren<QWidget*>("attentionEntry"))
-        if (row->property("entryKey").toString() == entry)
-            for (auto* button : row->findChildren<QAbstractButton*>("attentionFact"))
-                if (button->property("factId").toString() == id)
-                    return button;
+// The card or row of an entry that shows a fact.
+QWidget* holder(QWidget& page, const QString& name, const QString& entry) {
+    for (auto* widget : page.findChildren<QWidget*>(name))
+        if (widget->property("entryKey").toString() == entry)
+            return widget;
     return nullptr;
 }
 
-qsizetype entries(QWidget& page) { return page.findChildren<QWidget*>("attentionEntry").size(); }
+QWidget* card(QWidget& page, const QString& entry) { return holder(page, "attentionCard", entry); }
+
+QWidget* row(QWidget& page, const QString& entry) { return holder(page, "attentionRow", entry); }
+
+QAbstractButton* button(QWidget* in, const QString& name) {
+    return in == nullptr ? nullptr : in->findChild<QAbstractButton*>(name);
+}
+
+QAbstractButton* reply(QWidget* in, const QString& id) {
+    if (in != nullptr)
+        for (auto* choice : in->findChildren<QAbstractButton*>("attentionReply"))
+            if (choice->property("replyId").toString() == id)
+                return choice;
+    return nullptr;
+}
+
+QString words(QWidget* in, const QString& name) {
+    const auto* label = in == nullptr ? nullptr : in->findChild<QLabel*>(name);
+    return label == nullptr ? QString{} : label->text();
+}
+
+qsizetype cards(QWidget& page) { return page.findChildren<QWidget*>("attentionCard").size(); }
+
+qsizetype rows(QWidget& page) { return page.findChildren<QWidget*>("attentionRow").size(); }
 
 void choose(QComboBox* select, const int index) {
     select->setCurrentIndex(index);
@@ -63,6 +85,8 @@ class AttentionPageTest final : public QObject {
         board_ = std::make_unique<Board>();
         window_ = std::make_unique<QObject>();
         linux_ = std::make_unique<QObject>();
+        sent_.clear();
+        answered_ = nullptr;
     }
 
     void cleanup() {
@@ -70,17 +94,21 @@ class AttentionPageTest final : public QObject {
         faifo::Appearance::instance().setMode(faifo::Appearance::Mode::Light);
     }
 
-    void groupsAreInOrderAndAnEntryKeepsAllItsFacts() {
+    void questionsAreCardsAboveTheRows() {
         fill();
         Page page(*board_);
         show(page);
-        QCOMPARE(entries(page), 5);
-        QList<int> order;
-        for (auto* panel : page.findChildren<QWidget*>("attentionGroup"))
-            order.append(panel->property("group").toInt());
-        QCOMPARE(order, (QList<int>{0, 1, 2}));
-        QVERIFY(fact(page, "local/s1", "question"));
-        QVERIFY(fact(page, "local/s1", "job/job-1"));
+        QCOMPARE(cards(page), 2);
+        QCOMPARE(rows(page), 4);
+        QStringList titles;
+        for (auto* title : page.findChildren<QLabel*>("attentionGroupTitle"))
+            titles.append(title->text());
+        QCOMPARE(titles, (QStringList{"Needs reply", "Needs review", "Unread results"}));
+        QCOMPARE(words(&page, "attentionSummary"), "2 conversations wait for your reply.");
+        // A conversation keeps its question card and its failures.
+        QVERIFY(card(page, "local/s1"));
+        QVERIFY(row(page, "local/s1"));
+        QCOMPARE(board_->total().needsReply, 2);
     }
 
     void filtersNarrowByGroupRepositoryAndMachine() {
@@ -89,99 +117,204 @@ class AttentionPageTest final : public QObject {
         show(page);
         auto* groups = page.findChild<faifo::SegmentedControl*>("attentionGroups");
         QVERIFY(groups);
+        QCOMPARE(groups->options(),
+                 (QStringList{"All", "Needs reply  2", "Needs review  2", "Unread results  2"}));
         emit groups->activated(2);
-        QTRY_COMPARE(entries(page), 1);
-        QVERIFY(fact(page, "local/s2", "error@1000"));
+        QTRY_COMPARE(cards(page), 0);
+        QCOMPARE(rows(page), 2);
 
         // /work/shop is on both machines: naming it picks the machine too.
         page.setFilter({.machineId = "kv", .repository = "/work/shop"});
-        QCOMPARE(entries(page), 1);
-        QVERIFY(fact(page, "kv/s1", "question"));
+        QCOMPARE(cards(page), 1);
+        QCOMPARE(rows(page), 0);
 
         choose(page.findChild<QComboBox*>("attentionMachines"), 0);
-        QTRY_COMPARE(entries(page), 5);
+        QTRY_COMPARE(cards(page), 2);
         page.setFilter({.repository = "/work/api", .group = Group::NeedsReply});
-        QCOMPARE(entries(page), 0);
+        QCOMPARE(cards(page), 0);
+        QVERIFY(page.findChild<QWidget*>("attentionEmpty"));
+        page.setFilter({.repository = "/work/nothing"});
         auto* clear = page.findChild<QAbstractButton*>("attentionClearFilters");
         QVERIFY(clear);
         clear->click();
-        QTRY_COMPARE(entries(page), 5);
+        QTRY_COMPARE(cards(page), 2);
     }
 
     void nothingWaiting() {
         Page page(*board_);
         show(page);
         QVERIFY(page.findChild<QWidget*>("attentionEmpty"));
+        QVERIFY(!page.findChild<QWidget*>("attentionFilters"));
         QVERIFY(!page.findChild<QWidget*>("attentionClearFilters"));
         capture(page, "empty");
         board_->publish(window_.get(), local(), {});
         QTRY_VERIFY(!page.findChild<QWidget*>("attentionEmpty"));
+        // One machine: there is nothing to pick between.
+        QVERIFY(!page.findChild<QWidget*>("attentionMachines"));
     }
 
-    // Offline: the last known entries stay and open, nothing is put away, and the page says so.
+    // Offline: the last known entries stay and open, nothing is answered or put away.
     void anOfflineMachineKeepsItsEntries() {
-        fill();
+        publishQuestion();
+        board_->publish(linux_.get(), remote(), {});
+        board_->setOffline(window_.get(), "local");
         board_->setOffline(linux_.get(), "kv");
         Page page(*board_);
         show(page);
         QSignalSpy connections(&page, &Page::connectionsRequested);
-        QVERIFY(page.findChild<QWidget*>("attentionOffline"));
-        QCOMPARE(entries(page), 5);
+        QCOMPARE(page.findChildren<QWidget*>("attentionOffline").size(), 2);
+        QVERIFY(reply(card(page, "local/s1"), "open"));
+        QVERIFY(!reply(card(page, "local/s1"), "open")->isEnabled());
+        QVERIFY(!button(card(page, "local/s1"), "attentionMore"));
         page.findChild<QAbstractButton*>("attentionConnections")->click();
         QCOMPARE(connections.size(), 1);
         capture(page, "offline");
-        board_->setOffline(window_.get(), "local");
-        QTRY_COMPARE(page.findChildren<QWidget*>("attentionOffline").size(), 2);
-        for (auto* dismiss : page.findChildren<QAbstractButton*>("attentionDismiss"))
-            QVERIFY(!dismiss->isEnabled());
-        board_->publish(linux_.get(), remote(), {});
-        board_->publish(window_.get(), local(), {});
-        QTRY_VERIFY(!page.findChild<QWidget*>("attentionOffline"));
+        publishQuestion();
+        QTRY_VERIFY(reply(card(page, "local/s1"), "open")->isEnabled());
     }
 
-    void aFactOpensItselfAndTheKeyboardWorks() {
+    // Picking a reply shows the words; only Send reply sends them, once.
+    void aReplyIsSentOnlyBySend() {
+        publishQuestion();
+        Page page(*board_);
+        show(page);
+        QCOMPARE(words(card(page, "local/s1"), "attentionQuestion"), "Open the pull request?");
+        reply(card(page, "local/s1"), "open")->click();
+        QTRY_VERIFY(button(card(page, "local/s1"), "attentionSend"));
+        QVERIFY(words(card(page, "local/s1"), "attentionReplyText")
+                    .contains("Please open the pull request"));
+        QTRY_COMPARE(page.focusWidget(), button(card(page, "local/s1"), "attentionSend"));
+        capture(page, "send");
+        QTest::keyClick(page.focusWidget(), Qt::Key_Escape);
+        QTRY_VERIFY(!button(card(page, "local/s1"), "attentionSend"));
+        QCOMPARE(sent_.size(), 0);
+        reply(card(page, "local/s1"), "open")->click();
+        QTRY_VERIFY(button(card(page, "local/s1"), "attentionSend"));
+        button(card(page, "local/s1"), "attentionSend")->click();
+        QCOMPARE(sent_, QStringList{"open"});
+        QTRY_VERIFY(!button(card(page, "local/s1"), "attentionSend")->isEnabled());
+        button(card(page, "local/s1"), "attentionSend")->click();
+        QCOMPARE(sent_.size(), 1);
+        answered_({});
+        QTRY_COMPARE(cards(page), 0);
+        QVERIFY(words(&page, "attentionDoneText").startsWith("Reply sent"));
+    }
+
+    void aFailureKeepsTheChoice() {
+        publishQuestion();
+        Page page(*board_);
+        show(page);
+        pickAndSend(page);
+        answered_({"unreachable", "The engine did not answer."});
+        QTRY_VERIFY(card(page, "local/s1")->findChild<QLabel*>("attentionError"));
+        QVERIFY(words(card(page, "local/s1"), "attentionError").contains("did not answer"));
+        QVERIFY(button(card(page, "local/s1"), "attentionSend")->isEnabled());
+    }
+
+    void aChangedQuestionIsNotAnswered() {
+        publishQuestion();
+        Page page(*board_);
+        show(page);
+        reply(card(page, "local/s1"), "open")->click();
+        QTRY_VERIFY(button(card(page, "local/s1"), "attentionSend"));
+        publishQuestion(2);
+        QTRY_VERIFY(card(page, "local/s1")->findChild<QLabel*>("attentionNotice"));
+        QVERIFY(!button(card(page, "local/s1"), "attentionSend"));
+        QCOMPARE(sent_.size(), 0);
+        // The engine can know before the list does.
+        pickAndSend(page);
+        answered_({"stale_decision", {}});
+        QTRY_VERIFY(!button(card(page, "local/s1"), "attentionSend"));
+        QVERIFY(card(page, "local/s1")->findChild<QLabel*>("attentionNotice"));
+    }
+
+    void aQuestionAnsweredElsewhereSaysSo() {
+        publishQuestion();
+        Page page(*board_);
+        show(page);
+        reply(card(page, "local/s1"), "open")->click();
+        QTRY_VERIFY(button(card(page, "local/s1"), "attentionSend"));
+        board_->publish(window_.get(), local(), {});
+        board_->publish(window_.get(), quiet(), {}, actions());
+        QTRY_VERIFY(words(&page, "attentionDoneText").contains("elsewhere"));
+        QCOMPARE(sent_.size(), 0);
+    }
+
+    void aQuestionWithoutChoicesIsAnsweredInItsConversation() {
         fill();
         Page page(*board_);
         show(page);
         QSignalSpy opened(&page, &Page::openRequested);
-        fact(page, "local/s1", "job/job-1")->click();
-        QCOMPARE(opened.takeFirst(), (QVariantList{"local/s1", "job/job-1", ""}));
-        auto* question = fact(page, "local/s1", "question");
-        question->setFocus();
-        QTest::keyClick(question, Qt::Key_Space);
+        QVERIFY(!reply(card(page, "local/s1"), "open"));
+        button(card(page, "local/s1"), "attentionOpen")->click();
         QCOMPARE(opened.takeFirst(), (QVariantList{"local/s1", "question", ""}));
-        QCOMPARE(entries(page), 5);
     }
 
-    // A change of the board keeps the keyboard on the same fact and the reader's place.
+    void markAsDoneIsOfferedForAConversationsQuestion() {
+        publishQuestion();
+        Page page(*board_);
+        show(page);
+        button(card(page, "local/s1"), "attentionMore")->click();
+        auto* menu = page.findChild<QMenu*>("attentionCardMenu");
+        QVERIFY(menu);
+        menu->actions().constFirst()->trigger();
+        menu->close();
+        QCOMPARE(sent_, QStringList{"done"});
+        answered_({});
+        QTRY_VERIFY(words(&page, "attentionDoneText").startsWith("Marked as done"));
+    }
+
+    void anOldQuestionSaysHowManyDaysItWaited() {
+        const auto asked = QDateTime::currentDateTimeUtc().addDays(-3).toString(Qt::ISODate);
+        publishQuestion(1, asked);
+        Page page(*board_);
+        show(page);
+        QCOMPARE(words(card(page, "local/s1"), "attentionAge"), "Waiting 3 days");
+    }
+
+    void failuresFoldDismissAndComeBack() {
+        board_->publish(window_.get(), failing(), {});
+        Page page(*board_);
+        show(page);
+        QCOMPARE(rows(page), 1);
+        QVERIFY(!page.findChild<QAbstractButton*>("attentionDismiss"));
+        button(row(page, "local/s9"), "attentionExpand")->click();
+        QTRY_COMPARE(page.findChildren<QAbstractButton*>("attentionDismiss").size(), 2);
+        button(row(page, "local/s9"), "attentionDismissAll")->click();
+        QTRY_COMPARE(rows(page), 0);
+        auto* undo = page.findChild<QAbstractButton*>("attentionUndo");
+        QVERIFY(undo);
+        undo->click();
+        QTRY_COMPARE(rows(page), 1);
+        QVERIFY(!page.findChild<QAbstractButton*>("attentionUndo"));
+    }
+
+    void resultsAreMarkedRead() {
+        board_->publish(window_.get(), local(), {}, actions());
+        Page page(*board_);
+        show(page);
+        button(row(page, "local/s3"), "attentionMarkRead")->click();
+        QCOMPARE(sent_, QStringList{"read s3"});
+        page.findChild<QAbstractButton*>("attentionMarkAllRead")->click();
+        QCOMPARE(sent_.size(), 3);
+    }
+
+    // A change of the board keeps the keyboard on the same row and the reader's place.
     void aChangeKeepsFocusAndPlace() {
         fill();
         Page page(*board_);
         page.resize(900, 320);
         page.show();
         QVERIFY(QTest::qWaitForWindowActive(&page));
-        fact(page, "local/s2", "error@1000")->setFocus();
+        button(row(page, "local/s3"), "attentionFact")->setFocus();
         page.scrollArea()->verticalScrollBar()->setValue(60);
         const int place = page.scrollArea()->verticalScrollBar()->value();
         auto source = remote();
         source.repositories[0].conversations.clear();
         board_->publish(linux_.get(), source, {});
-        QTRY_COMPARE(entries(page), 4);
+        QTRY_COMPARE(cards(page), 1);
         QCOMPARE(page.scrollArea()->verticalScrollBar()->value(), place);
-        QCOMPARE(page.focusWidget(), fact(page, "local/s2", "error@1000"));
-    }
-
-    void dismissingAFailureLeavesTheQuestion() {
-        fill();
-        Page page(*board_);
-        show(page);
-        fact(page, "local/s1", "job/job-1")
-            ->findChild<QAbstractButton*>("attentionDismiss")
-            ->click();
-        QTRY_VERIFY(!fact(page, "local/s1", "job/job-1"));
-        QVERIFY(fact(page, "local/s1", "question"));
-        QVERIFY(
-            !fact(page, "local/s1", "question")->findChild<QAbstractButton*>("attentionDismiss"));
+        QCOMPARE(page.focusWidget(), button(row(page, "local/s3"), "attentionFact"));
     }
 
     void narrowThemesAndZoom_data() {
@@ -208,41 +341,22 @@ class AttentionPageTest final : public QObject {
         appearance.setMode(dark ? faifo::Appearance::Mode::Dark : faifo::Appearance::Mode::Light);
         appearance.setZoom(zoom);
         QTest::qWait(50);
-        QCOMPARE(entries(page), 5);
+        QCOMPARE(cards(page), 2);
         QCOMPARE(page.findChild<QWidget*>("attentionGroupSelect") != nullptr, width < 640 * zoom);
         const auto* content = page.scrollArea()->widget();
         QVERIFY2(content->width() <= page.scrollArea()->viewport()->width(),
                  qPrintable(QStringLiteral("%1 > %2").arg(content->width()).arg(page.width())));
-        // Nothing leaves the row it is in, sideways or below.
-        for (auto* button : page.findChildren<QWidget*>("attentionFact")) {
-            for (auto* part : button->findChildren<QWidget*>(Qt::FindDirectChildrenOnly))
-                QVERIFY2(button->rect().contains(part->geometry()), qPrintable(part->objectName()));
-        }
+        // Nothing leaves the card or row it is in, sideways or below.
+        for (const QString& name :
+             {QStringLiteral("attentionCard"), QStringLiteral("attentionRow")})
+            for (auto* holds : page.findChildren<QWidget*>(name))
+                for (auto* part : holds->findChildren<QWidget*>(Qt::FindDirectChildrenOnly))
+                    QVERIFY2(holds->rect().contains(part->geometry()),
+                             qPrintable(name + u' ' + part->objectName()));
         for (auto* control : page.findChild<QWidget*>("attentionFilters")
                                  ->findChildren<QWidget*>(Qt::FindDirectChildrenOnly))
             QVERIFY(control->parentWidget()->rect().contains(control->geometry()));
         capture(page, QString::fromUtf8(QTest::currentDataTag()));
-    }
-
-    // A pull request of a shared checkout asks which conversation, and opens the chosen one.
-    void aSharedPullRequestAsksWhichConversation() {
-        Entry entry{.key = "local/pull/acme/shop#4",
-                    .machineId = "local",
-                    .title = "Acme/Shop #4",
-                    .choices = {{"s1", "One"}, {"s2", "Two"}},
-                    .facts = {{.kind = Kind::PullRequest, .id = "pull/acme/shop#4", .title = "x"}}};
-        EntryRow row(entry, true, false, nullptr);
-        row.resize(500, 120);
-        row.show();
-        QSignalSpy opened(&row, &EntryRow::opened);
-        row.findChild<QAbstractButton*>("attentionFact")->click();
-        auto* menu = row.findChild<QMenu*>("attentionChoices");
-        QVERIFY(menu);
-        QCOMPARE(opened.size(), 0);
-        menu->actions().at(1)->trigger();
-        QCOMPARE(opened.takeFirst(),
-                 (QVariantList{"local/pull/acme/shop#4", "pull/acme/shop#4", "s2"}));
-        menu->close();
     }
 
   private:
@@ -269,6 +383,49 @@ class AttentionPageTest final : public QObject {
                 .repositories = {repository("/work/shop", {conversation("s1", "Move the images",
                                                                         {{"needsInput", true}})})}};
     }
+    static Source quiet() {
+        return {.machineId = "local",
+                .machineName = "This Mac",
+                .repositories = {repository("/work/shop", {conversation("s1", "Ship it")})}};
+    }
+    static Source failing() {
+        return {.machineId = "local",
+                .machineName = "This Mac",
+                .repositories = {repository(
+                    "/work/shop",
+                    {conversation(
+                        "s9", "Nightly checks",
+                        {{"failedJobs", QVariantList{failedJob("job-1", "Run the tests", 9000),
+                                                     failedJob("job-2", "Build it", 8000)}}})})}};
+    }
+    Board::Actions actions() {
+        Board::Actions made;
+        made.answer = [this](const Board::Destination&, const Reply& chosen, Board::Done done) {
+            sent_.append(chosen.id);
+            answered_ = std::move(done);
+        };
+        made.markDone = [this](const Board::Destination&, Board::Done done) {
+            sent_.append("done");
+            answered_ = std::move(done);
+        };
+        made.markRead = [this](const Entry& entry) { sent_.append("read " + entry.sessionId); };
+        return made;
+    }
+    void publishQuestion(const int revision = 1,
+                         const QString& askedAt = QStringLiteral("2026-12-20T09:00:00Z")) {
+        auto source = quiet();
+        source.repositories[0].conversations = {conversation(
+            "s1", "Ship it",
+            {{"awaitingReply", true},
+             {"openQuestion", openQuestion(revision, "Open the pull request?", askedAt)}})};
+        board_->publish(window_.get(), source, {}, actions());
+    }
+    static void pickAndSend(Page& page) {
+        QTRY_VERIFY(reply(card(page, "local/s1"), "open"));
+        reply(card(page, "local/s1"), "open")->click();
+        QTRY_VERIFY(button(card(page, "local/s1"), "attentionSend"));
+        button(card(page, "local/s1"), "attentionSend")->click();
+    }
     void fill() {
         board_->publish(window_.get(), local(), {});
         board_->publish(linux_.get(), remote(), {});
@@ -291,6 +448,8 @@ class AttentionPageTest final : public QObject {
     std::unique_ptr<QObject> window_;
     std::unique_ptr<QObject> linux_;
     std::unique_ptr<Board> board_;
+    QStringList sent_;
+    Board::Done answered_;
 };
 
 QTEST_MAIN(AttentionPageTest)

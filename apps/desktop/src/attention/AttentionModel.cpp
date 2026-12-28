@@ -2,6 +2,7 @@
 #include "attention/AttentionModel.h"
 
 #include "attention/AttentionMemory.h"
+#include "attention/AttentionQuestions.h"
 #include "workspace/SidebarRepositoryListDetail.h"
 
 #include <QCoreApplication>
@@ -60,6 +61,14 @@ class Projection final {
         addPullRequests(pullRequests);
         QList<Entry> waiting;
         for (Entry& entry : entries_) {
+            entry.facts.removeIf([&entry](const Fact& fact) {
+                return fact.kind == Kind::Reply && !fact.reference.isEmpty() &&
+                       std::any_of(entry.facts.cbegin(), entry.facts.cend(),
+                                   [&fact](const Fact& other) {
+                                       return other.kind == Kind::Decision &&
+                                              other.reference == fact.reference;
+                                   });
+            });
             if (entry.facts.isEmpty())
                 continue;
             std::stable_sort(entry.facts.begin(), entry.facts.end(),
@@ -127,10 +136,7 @@ class Projection final {
                                 .at = at});
             break;
         case Status::AwaitingReply:
-            entry.facts.append({.kind = Kind::Reply,
-                                .id = QStringLiteral("reply"),
-                                .title = Text::tr("Asked you to decide before it goes on"),
-                                .at = at});
+            entry.facts.append(replyFact(conversation, at));
             break;
         case Status::Error: {
             // A connection that dropped is the machine's state, not the conversation's failure.
@@ -176,8 +182,8 @@ class Projection final {
                                      .arg(job.value(QStringLiteral("exitCode")).toInt())
                                : Text::tr("Failed")};
         if (const QString reason = job.value(QStringLiteral("detail")).toString();
-            !reason.isEmpty())
-            detail.append(reason);
+            !reason.isEmpty() && reason != state)
+            detail.append(reasonSentence(reason));
         const QString title = job.value(QStringLiteral("title")).toString();
         entry.facts.append({.kind = Kind::Job,
                             .id = id,
@@ -219,16 +225,9 @@ class Projection final {
             const QString id = text(decision, "id");
             if (id.isEmpty() || text(decision, "state") != QStringLiteral("open"))
                 continue;
-            QStringList detail{Text::tr("%1 decision %2").arg(team.name, id)};
-            if (const QString task = text(decision, "task_id"); !task.isEmpty())
-                detail.append(Text::tr("Blocks %1").arg(task));
             teamEntry(repository, team)
-                .facts.append({.kind = Kind::Decision,
-                               .id = QStringLiteral("team/%1/%2").arg(team.id, id),
-                               .reference = id,
-                               .title = text(decision, "question").simplified(),
-                               .detail = detail.join(QStringLiteral(" · ")),
-                               .at = timeOf(text(decision, "raised_at"))});
+                .facts.append(decisionFact(team.id, team.name, decision,
+                                           timeOf(text(decision, "raised_at"))));
         }
     }
 
@@ -239,15 +238,21 @@ class Projection final {
             return std::nullopt;
         const QString key = pullRequestKey(request);
         QStringList detail;
+        QList<Tag> tags;
+        const auto add = [&detail, &tags](const QString& label, const Tag::Tone tone) {
+            detail.append(label);
+            tags.append({label, tone});
+        };
         if (request.ci == WorkspacePullRequest::Ci::Failed)
-            detail.append(Text::tr("CI failed"));
+            add(Text::tr("CI failed"), Tag::Tone::Danger);
         if (request.conflict.value_or(false))
-            detail.append(Text::tr("Conflicts"));
+            add(Text::tr("Conflicts"), Tag::Tone::Warning);
         if (request.changesRequested.value_or(false))
-            detail.append(Text::tr("Changes requested"));
+            add(Text::tr("Changes requested"), Tag::Tone::Warning);
         if (const int comments = memory_.newComments(key, request.commentTimes); comments > 0)
-            detail.append(comments == 1 ? Text::tr("1 new comment")
-                                        : Text::tr("%1 new comments").arg(comments));
+            add(comments == 1 ? Text::tr("1 new comment")
+                              : Text::tr("%1 new comments").arg(comments),
+                Tag::Tone::Plain);
         if (detail.isEmpty())
             return std::nullopt;
         return Fact{.kind = Kind::PullRequest,
@@ -257,7 +262,8 @@ class Projection final {
                     .detail = detail.join(QStringLiteral(" · ")),
                     .at = request.commentTimes.isEmpty() ? 0
                                                          : timeOf(request.commentTimes.constLast()),
-                    .stale = stale};
+                    .stale = stale,
+                    .tags = tags};
     }
 
     // One scope's reading of a pull request.
