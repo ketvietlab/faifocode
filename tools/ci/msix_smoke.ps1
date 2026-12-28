@@ -1,19 +1,18 @@
 # Installs the MSIX of a full CI run on its throwaway runner and checks that the installed app
 # works: the main window appears and stays, the app starts the bundled FaifoEngine, and Settings >
 # Providers shows what the engine answered. The package is signed with a certificate made here,
-# whose key cannot be exported and never leaves the runner. No sign-in, no agent, no quota.
+# whose key cannot be exported and never leaves the runner (msix_package.ps1). No sign-in, no
+# agent, no quota.
 # Called by .github/workflows/os-suite.yml with Windows PowerShell 5.1; keep this file ASCII.
 param(
     [Parameter(Mandatory)][string]$PackageDirectory,
     [Parameter(Mandatory)][string]$Evidence
 )
 $ErrorActionPreference = 'Stop'
-if ($env:GITHUB_ACTIONS -ne 'true') {
-    throw 'This script installs a test certificate and package; it runs only on a CI runner.'
-}
+. "$PSScriptRoot\msix_package.ps1"
+Assert-CiRunner
 
-Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, System.Windows.Forms, System.Drawing,
-    System.IO.Compression.FileSystem
+Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, System.Windows.Forms, System.Drawing
 Add-Type @'
 using System;
 using System.Runtime.InteropServices;
@@ -125,12 +124,7 @@ function Wait-Until([string]$what, [int]$seconds, [scriptblock]$test) {
     }
 }
 
-$package = $null
-$certificate = $null
-$identity = $null
-$failure = $null
-$certificateFile = Join-Path $env:RUNNER_TEMP 'msix-smoke.cer'
-$signed = Join-Path $env:RUNNER_TEMP 'msix-smoke-signed.msix'
+$test = @{}
 try {
     $os = Get-CimInstance Win32_OperatingSystem
     Log "Windows: $($os.Caption) $($os.Version) $($os.OSArchitecture)"
@@ -139,55 +133,13 @@ try {
     $left = @(Get-Process FaifoCode, faifoengine, faifoctl -ErrorAction SilentlyContinue)
     if ($left) { throw "already running before the test: $($left.Name -join ', ')" }
 
-    $files = @(Get-ChildItem $PackageDirectory -Filter *.msix)
-    if ($files.Count -ne 1) { throw "expected one .msix in $PackageDirectory, found $($files.Count)" }
-    $msix = $files[0].FullName
-    $hash = (Get-FileHash $msix -Algorithm SHA256).Hash.ToLowerInvariant()
-    "$hash  $($files[0].Name)" | Set-Content "$Evidence\msix-sha256.txt" -Encoding ASCII
-    Log "Package: $($files[0].Name), $($files[0].Length) bytes, SHA-256 $hash"
-
-    $zip = [IO.Compression.ZipFile]::OpenRead($msix)
-    try {
-        $reader = New-Object IO.StreamReader($zip.GetEntry('AppxManifest.xml').Open())
-        [xml]$manifest = $reader.ReadToEnd()
-        $reader.Dispose()
-    } finally { $zip.Dispose() }
-    $identity = $manifest.Package.Identity.Name
-    if (Get-AppxPackage -Name $identity) { throw "$identity is already installed" }
-
-    $certificate = New-SelfSignedCertificate -Type Custom `
-        -Subject $manifest.Package.Identity.Publisher -KeyUsage DigitalSignature `
-        -KeyExportPolicy NonExportable -CertStoreLocation Cert:\CurrentUser\My `
-        -NotAfter (Get-Date).AddDays(1) `
-        -TextExtension @('2.5.29.37={text}1.3.6.1.5.5.7.3.3', '2.5.29.19={text}')
-    # The public half only: Windows installs a package whose signer it trusts.
-    Export-Certificate -Cert $certificate -FilePath $certificateFile | Out-Null
-    Import-Certificate -FilePath $certificateFile -CertStoreLocation Cert:\LocalMachine\TrustedPeople |
-        Out-Null
-    $kit = Get-ChildItem "${env:ProgramFiles(x86)}\Windows Kits\10\bin" -Directory -Filter '10.*' |
-        Sort-Object { [version]$_.Name } | Select-Object -Last 1
-    Copy-Item $msix $signed
-    & "$($kit.FullName)\x64\signtool.exe" sign /fd SHA256 /sha1 $certificate.Thumbprint $signed
-    if ($LASTEXITCODE -ne 0) { throw 'signtool could not sign the package' }
-
-    try { Add-AppxPackage -Path $signed }
-    catch {
-        Get-AppPackageLog | Select-Object -First 40 | ForEach-Object { Log "Appx log: $($_.Message)" }
-        throw "the package did not install: $($_.Exception.Message)"
-    }
-    $package = Get-AppxPackage -Name $identity
-    if (!$package) { throw 'the package did not install' }
+    Install-TestMsix (Get-TestMsix $PackageDirectory $Evidence) $test
+    $package = $test.Package
     $qt = (Get-Item (Join-Path $package.InstallLocation 'bin\Qt6Core.dll')).VersionInfo.ProductVersion
     Log "Installed: $($package.PackageFullName)"
     Log "Package version: $($package.Version), Qt in the package: $qt"
 
-    # A fresh Windows 11 runner can sit on the privacy screen of first sign-in.
-    $setup = @(Get-Process WWAHost, UserOOBEBroker, CloudExperienceHostBroker, msoobe -ErrorAction SilentlyContinue)
-    if ($setup) {
-        Log "Closing first sign-in screens: $($setup.Name -join ', ')"
-        $setup | Stop-Process -Force -ErrorAction SilentlyContinue
-        Start-Sleep -Seconds 5
-    }
+    Close-FirstSignInScreens
     # The runner's agent calls wsl now and then; an outdated WSL opens an updater over the app.
     Get-Process wsl -ErrorAction SilentlyContinue | Stop-Process -Force
     [void][Win]::ShowWindow([Win]::GetConsoleWindow(), 6)
@@ -271,13 +223,7 @@ try {
     Get-ChildItem $env:LOCALAPPDATA, $env:APPDATA -Recurse -Filter daemon.log -ErrorAction SilentlyContinue |
         Where-Object { $_.FullName -match 'faifo' } | Select-Object -First 1 |
         Copy-Item -Destination "$Evidence\daemon.log"
-    if ($package) { Remove-AppxPackage -Package $package.PackageFullName -ErrorAction Continue }
-    # Only the certificate made above, by its thumbprint.
-    if ($certificate) {
-        Remove-Item "Cert:\LocalMachine\TrustedPeople\$($certificate.Thumbprint)" -ErrorAction Continue
-        Remove-Item "Cert:\CurrentUser\My\$($certificate.Thumbprint)" -DeleteKey -ErrorAction Continue
-    }
-    Remove-Item $certificateFile, $signed -Force -ErrorAction SilentlyContinue
+    Uninstall-TestMsix $test
 }
 if ($failure) {
     Write-Host "::error::MSIX smoke test: $failure"

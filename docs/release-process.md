@@ -252,9 +252,41 @@ Before the upload:
    2.0.0.0), because the Store
    [refuses a first part of 0](https://learn.microsoft.com/en-us/windows/apps/publish/publish-your-app/msix/app-package-requirements#package-version-numbering).
    The app and the file name keep the project version.
-2. Build the package from the release commit with the `release` preset on Windows.
-3. Run the Windows App Certification Kit on it (it installs the package, so sign a copy with a
-   throwaway test certificate on a disposable machine; upload the unsigned original).
+2. Build the package from the release commit with the `release` preset on Windows, in the
+   toolchain of [development](development.md#toolchain), and note its SHA-256:
+
+   ```powershell
+   cmake --preset release
+   cmake --build --preset release
+   cmake --build --preset release --target msix
+   Get-FileHash build\release\FaifoCode-*-windows-x64.msix -Algorithm SHA256
+   ```
+
+3. Run the [walkthrough](testing.md#store-walkthrough) on the release commit. It builds a package
+   of its own, so it checks the source, not the file you upload.
+4. Run the Windows App Certification Kit on the package. It installs it, so sign a copy with a
+   throwaway test certificate and upload the unsigned original. Do this on a disposable machine,
+   in an elevated developer PowerShell of the signed-in desktop (`signtool` on `PATH`):
+
+   ```powershell
+   $msix = (Resolve-Path build\release\FaifoCode-*-windows-x64.msix).Path
+   $manifest = [xml](Get-Content build\release\msix\stage\AppxManifest.xml)
+   $certificate = New-SelfSignedCertificate -Type Custom -KeyUsage DigitalSignature `
+       -Subject $manifest.Package.Identity.Publisher -KeyExportPolicy NonExportable `
+       -CertStoreLocation Cert:\CurrentUser\My -NotAfter (Get-Date).AddDays(1) `
+       -TextExtension @('2.5.29.37={text}1.3.6.1.5.5.7.3.3', '2.5.29.19={text}')
+   Export-Certificate -Cert $certificate -FilePath "$env:TEMP\msix-test.cer"
+   Import-Certificate -FilePath "$env:TEMP\msix-test.cer" -CertStoreLocation Cert:\LocalMachine\TrustedPeople
+   Copy-Item $msix "$env:TEMP\msix-test.msix"
+   signtool sign /fd SHA256 /sha1 $certificate.Thumbprint "$env:TEMP\msix-test.msix"
+   $appcert = "${env:ProgramFiles(x86)}\Windows Kits\10\App Certification Kit\appcert.exe"
+   & $appcert reset
+   & $appcert test -appxpackagepath "$env:TEMP\msix-test.msix" -reportoutputpath "$PWD\certification-report.xml"
+   # Afterwards, stop trusting the test certificate and delete it.
+   Remove-Item "Cert:\LocalMachine\TrustedPeople\$($certificate.Thumbprint)"
+   Remove-Item "Cert:\CurrentUser\My\$($certificate.Thumbprint)" -DeleteKey
+   Remove-Item "$env:TEMP\msix-test.cer", "$env:TEMP\msix-test.msix"
+   ```
 
 The kit reports an overall PASS for the 0.3.16 x64 package, with one optional item failing:
 **Blocked executables**. Microsoft states that the optional Desktop Bridge tests are
