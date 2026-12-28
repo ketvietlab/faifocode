@@ -472,6 +472,38 @@ class TeamRemoteTest final : public QObject {
         QVERIFY(json.contains("Review this part of the Planning document."));
     }
 
+    void planningKeepsDistinctRequirementScenarioDiagnosticsOnTheSameLine() {
+        namespace model = faifocode::daemon::teams;
+        const auto diagnostic = [](const QString& id) {
+            return QJsonObject{{"id", id},
+                               {"path", "specs/003-order-refunds/tasks.md"},
+                               {"line", 12},
+                               {"remedy", "Cover the declared pair with a task."}};
+        };
+        const auto first = diagnostic("FR-001/AS-001");
+        const auto second = diagnostic("FR-001/AS-002");
+        model::Team team;
+        team.id = 3;
+        team.planning = true;
+        team.planningByPullRequest = true;
+        team.planNumber = 1;
+        team.planSdd = {
+            {"planning_sdd_version", 2},
+            {"feature_id", "003-order-refunds"},
+            {"state", "invalid"},
+            {"validation", QJsonObject{{"diagnostics", QJsonArray{first, second, first}}}}};
+        const auto view = model::planning_view::read(&team, "team.planning.overview", {})
+                              .value("planning")
+                              .toObject();
+        const auto issues = view.value("document_issues").toArray();
+        QCOMPARE(issues.size(), 1);
+        const auto places = issues.first().toObject().value("places").toArray();
+        QCOMPARE(places.size(), 2);
+        QCOMPARE(places.at(0).toObject().value("id"), QJsonValue("FR-001/AS-001"));
+        QCOMPARE(places.at(1).toObject().value("id"), QJsonValue("FR-001/AS-002"));
+        QCOMPARE(view.value("steps").toArray().first().toObject().value("issues"), QJsonValue(2));
+    }
+
     void pairedMemberRoles_data() {
         QTest::addColumn<QString>("wireRole");
         QTest::addColumn<QString>("expectedRole");

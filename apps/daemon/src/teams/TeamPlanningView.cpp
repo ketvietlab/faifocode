@@ -130,7 +130,6 @@ QString gapMessage(const QJsonValue& reason) {
 }
 
 QJsonArray gapsOf(const Team& team, const QJsonObject& record, const ArchivedState& archivedState) {
-    static const QRegularExpression pair(QStringLiteral(R"(\AFR-[0-9]{3}/AS-[0-9]{3}\z)"));
     const auto links = record.value("task_links").toObject();
     const auto convergence = record.value("convergence").toObject();
     QJsonArray gaps;
@@ -143,7 +142,7 @@ QJsonArray gapsOf(const Team& team, const QJsonObject& record, const ArchivedSta
             sources.append(deliverable.isEmpty() ? QStringLiteral("delivery") : deliverable);
         for (const auto& source : sources) {
             const auto id = source.toString();
-            if (!identifier(id) && !pair.match(id).hasMatch())
+            if (!sourceIdentifier(id))
                 continue;
             QJsonObject gap{{"id", id}, {"reason", gapMessage(entry.value("reason"))}};
             if (identifier(taskId)) {

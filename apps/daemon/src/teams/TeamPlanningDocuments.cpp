@@ -13,6 +13,11 @@ bool identifier(const QString& text) {
     return pattern.match(text).hasMatch();
 }
 
+bool sourceIdentifier(const QString& text) {
+    static const QRegularExpression pair(QStringLiteral(R"(\AFR-[0-9]{3}/AS-[0-9]{3}\z)"));
+    return identifier(text) || pair.match(text).hasMatch();
+}
+
 namespace {
 
 bool relativePath(const QString& path) {
@@ -187,7 +192,7 @@ Documents documents(const QJsonObject& record, int format) {
         const auto entry = item.toObject();
         const auto id = entry.value("id").toString();
         const auto path = entry.value("path").toString();
-        QJsonObject place{{"id", identifier(id) ? id : QString{}},
+        QJsonObject place{{"id", sourceIdentifier(id) ? id : QString{}},
                           {"line", qMax(0, entry.value("line").toInt())}};
         if (relativePath(path))
             place.insert("path", path);

@@ -16,6 +16,7 @@ struct Documents {
 };
 
 [[nodiscard]] bool identifier(const QString& text);
+[[nodiscard]] bool sourceIdentifier(const QString& text);
 [[nodiscard]] Documents documents(const QJsonObject& record, int format);
 
 } // namespace faifocode::daemon::teams::planning_view
