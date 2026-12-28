@@ -499,6 +499,31 @@ class TeamAcceptanceRecordTest final : public QObject {
         QCOMPARE(digest(withTask(base, further)), record.context);
     }
 
+    void editingAndClearingSharedRulesKeepsReadyAcceptance() {
+        start(document("matching"));
+        QCOMPARE(get(page).state, state::ready);
+        QVERIFY(valid(page));
+        const auto receipt = taskOf(stored(), page).value("completion_acceptance");
+        const auto revision = team().sharedRulesRevision;
+        const QStringList changes{QStringLiteral("Use the Team test fixtures."),
+                                  QStringLiteral("")};
+        for (const auto& text : changes) {
+            QVERIFY(
+                teams_
+                    ->updateSharedRules(team_,
+                                        {{"expected_rules_revision", team().sharedRulesRevision},
+                                         {"shared_rules", text}},
+                                        "user")
+                    .ok());
+            restart();
+            QCOMPARE(team().sharedRules, text);
+            QCOMPARE(get(page).state, state::ready);
+            QVERIFY(valid(page));
+            QCOMPARE(taskOf(stored(), page).value("completion_acceptance"), receipt);
+        }
+        QCOMPARE(team().sharedRulesRevision, revision + changes.size());
+    }
+
     // ADR 0133: a routing receipt is short-lived and still covers the whole team.
     void aRoutingReceiptIsAsStrictAsBefore() {
         const Team before = teamFromJson(current());

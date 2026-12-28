@@ -108,6 +108,7 @@ receipts keep their digest and stay as strict as before.
 | Event on a Ready task | Acceptance |
 |---|---|
 | A member is added; another developer leaves | Kept |
+| The owner edits or clears shared agent rules (ADR 0114 § Shared rules) | Kept. The task's repository, integration branch and criteria still bind its acceptance |
 | The reviewer or leader who accepted leaves or changes provider | Kept. The role was checked when it was recorded. The leader voids a verdict that is no longer trusted |
 | The task's owner leaves, or hands it over | Lost, and with it the merge offer, an open merge decision and a permission to merge; the task goes back to To do or to its new owner |
 | Lane, provider, model, effort, permission of any member, requested or applied | Kept |
