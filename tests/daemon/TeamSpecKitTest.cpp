@@ -61,7 +61,7 @@ void TeamSpecKitTest::comparesAmendmentWorkByStableIds() {
     revised.groups[1].source.line += 10;
     const auto moved = kit::describeAmendment(approved, revised, false);
     for (const auto& group : moved.value("groups").toArray())
-        QCOMPARE(group["change"], QJsonValue("unchanged"));
+        QCOMPARE(group.toObject().value("change"), QJsonValue("unchanged"));
     auto removed = revised.groups.takeLast();
     auto& changed = revised.groups.first();
     changed.dependencies.append("amended-prerequisite");
