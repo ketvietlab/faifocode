@@ -100,6 +100,9 @@ and a digest instead of status messages — and leaves messaging as it is.
   branch the leader's branch does not follow yet, still wait for the fetch and the whole
   preparation on the team Git worker, and a failure there still refuses the turn. Turns
   started by the team wait for a recent fetch as before, without holding a user turn back.
+  A turn whose checkout changed after Git prepared it waits for another preparation, at most
+  twice. It is then refused with `team_checkout_blocked`, never answered
+  `team_checkout_preparing` after it has waited.
   The daemon's own Git commands that write refs, branches, configuration, worktrees or a
   checkout, the removal of finished worktrees among them, take one lock per repository, so the
   pools never write one repository at the same time.
