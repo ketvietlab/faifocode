@@ -335,7 +335,7 @@ It also fails when the screenshot of the main window or of Settings > Providers
 cannot be saved. The screenshot of a failure is best effort.
 
 The script signs the package with a certificate it makes on the runner, with a
-key that cannot be exported, and removes it afterwards. The job keeps
+key that cannot be exported, and removes it afterwards (`tools/ci/msix_package.ps1`). The job keeps
 screenshots, logs (including the loaded graphics modules) and the package's
 SHA-256 for 14 days. The unsigned package is an artifact for one day; it is test
 input, not a release. The script refuses to run outside CI.
@@ -343,7 +343,43 @@ input, not a release. The script refuses to run outside CI.
 A green `msix-smoke` does not cover: the package as signed and delivered by the
 Store, Store updates, upgrading or uninstalling over user data, ARM64, a machine
 with a GPU, a machine without Git or Node, editing, Git or terminal actions in
-the installed app, or a turn with a real agent.
+the installed app, or a turn with a real agent. The walkthrough below covers some of
+these.
+
+### Store walkthrough
+
+`.github/workflows/store-walkthrough.yml` runs only by hand, before a Store
+submission. It builds the Store package from the chosen ref as `pro-windows`
+does, then runs `tools/ci/msix_walkthrough.ps1` on `windows-2025` and
+`windows-11-arm` (the x64 package under emulation), each twice: `full`, and
+`bare`, which first hides Git, Node and PowerShell 7. No sign-in, no agent, no
+quota. The script refuses to run outside CI.
+
+```sh
+gh workflow run store-walkthrough.yml --ref <branch>
+gh run list --workflow store-walkthrough.yml --limit 1
+gh run download <run id> --pattern 'walkthrough-evidence-*' --dir <empty folder>
+```
+
+GitHub offers a manual workflow only once its file is on the default branch.
+Before that, run it from a temporary `ci/*` branch with a `push` trigger added.
+The jobs have passed that way; `gh workflow run` itself has not been tried. A run
+takes about 35 minutes, most of it the package build.
+
+It checks that the installed package carries no Claude, then: first launch,
+opening a folder, editing and saving, searching in the folder, a command in the
+terminal, dark, light and follow-Windows appearance, Settings > Providers with no
+agent, the Help menu and "Report a Problem". `full` also views a diff, stages and
+commits; `bare` also checks what Source Control says without Git. A failed step
+is recorded and the next one runs; the job fails at the end. Each job keeps a
+screenshot and the on-screen texts per step, `log.txt` (Windows version, package
+version, source commit, what is on `PATH`, PASS or FAIL per step) and
+`msix-sha256.txt` for 14 days. Read the screenshots too: a step passes on what
+UI Automation reports, and nothing judges the layout.
+
+It does not cover: the file you upload (it builds its own), the Store's signature
+and delivery, updates, an upgrade or uninstall over user data, a GPU, display
+scaling, or a turn with a real agent.
 
 ### Claude pair with the real packages
 
