@@ -67,7 +67,8 @@ bool SessionHost::planMergeRunning(const qint64 teamId) const {
     return planningOperations_.contains(teamId);
 }
 
-QJsonObject SessionHost::refreshTeam(const QString& messageId, const QJsonObject& payload) {
+QJsonObject SessionHost::refreshTeam(const QString& messageId, const QJsonObject& payload,
+                                     const RefreshPresenter& present) {
     const qint64 teamId = payload.value(QStringLiteral("team_id")).toString().toLongLong();
     const qint64 expected = payload.value(QStringLiteral("expected_revision")).toInteger(-1);
     if (expected < 0)
@@ -102,6 +103,8 @@ QJsonObject SessionHost::refreshTeam(const QString& messageId, const QJsonObject
                   {QStringLiteral("round"), round},
                   {QStringLiteral("archived_tasks"), tasks},
                   {QStringLiteral("refreshed_members"), QJsonArray::fromStringList(members)}};
+        if (present)
+            answer = present(next, answer);
         // With the refresh itself: an engine that stops before answering repeats this answer.
         if (!messageId.isEmpty() && !journal_->storeCommandResult(messageId, answer)) {
             *error = journal_->errorString();

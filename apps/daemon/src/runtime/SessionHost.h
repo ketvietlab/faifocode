@@ -806,7 +806,12 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     void loadTeams();
     [[nodiscard]] QJsonObject teamCommand(const QString& type, const QJsonObject& request);
     // ADR 2026-12-28 (SessionHostTeamRefresh.cpp).
-    [[nodiscard]] QJsonObject refreshTeam(const QString& messageId, const QJsonObject& payload);
+    // `present` turns the answer of a refresh that ran into the one the sender reads. It is
+    // stored with the refresh, so a command delivered again gets the same form.
+    using RefreshPresenter =
+        std::function<QJsonObject(const teams::Team& team, const QJsonObject& answer)>;
+    [[nodiscard]] QJsonObject refreshTeam(const QString& messageId, const QJsonObject& payload,
+                                          const RefreshPresenter& present = {});
     [[nodiscard]] QJsonObject teamRoundsCommand(const QString& type, const QJsonObject& payload);
     void closeMemberContext(const QString& sessionId, bool historyDeleted);
     // ADR 0126, in SessionHostSchedules.cpp. Parses with the shared schedule contract,

@@ -667,6 +667,7 @@ class PeerTransportTest final : public QObject {
             return QJsonArray{};
         };
         QVERIFY(welcome(*link).contains("teams.remote/1"));
+        QVERIFY(welcome(*link).contains("teams.refresh/1"));
         auto team = command();
         team.insert("kind", "team.list");
         team.insert("capability", "teams.read");
@@ -682,6 +683,7 @@ class PeerTransportTest final : public QObject {
         QVERIFY(peers.accept("two", "other", 1, grant("two", "other"), other, 2));
         other->hello("two");
         QVERIFY(!welcome(*other).contains("teams.remote/1"));
+        QVERIFY(!welcome(*other).contains("teams.refresh/1"));
         team.insert("kind", "team.list");
         team.insert("capability", "teams.read");
         team.insert("content", QJsonObject{{"senderDeviceId", "other"}, {"senderKeyVersion", 1}});
