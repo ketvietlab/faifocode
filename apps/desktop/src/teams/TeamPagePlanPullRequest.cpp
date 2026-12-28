@@ -93,7 +93,7 @@ QString approvalStatus(const QJsonObject& record, bool v2) {
         return Tr::tr("Closed without approval");
     const auto problem = record.value("merge_problem").toString();
     return problem.isEmpty() ? Tr::tr("Awaiting a verified Planning merge")
-                             : Tr::tr("Merge verification blocked (%1)").arg(problem);
+                             : team_planning::mergeBlockedText(problem);
 }
 
 bool boundToApproval(const QJsonObject& record, const QJsonObject& projection) {

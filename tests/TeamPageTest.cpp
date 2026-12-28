@@ -673,7 +673,9 @@ class TeamPageTest final : public QObject {
         QVERIFY(
             page.findChild<QLabel*>("teamSddDiagnostic")->text().contains("Thiếu một kịch bản."));
         QVERIFY(page.findChild<QLabel*>("teamSddDiagnostic")->text().contains(":12"));
-        QVERIFY(page.findChild<QLabel*>("teamSddApproval")->text().contains("wrong_head"));
+        const auto approval = page.findChild<QLabel*>("teamSddApproval")->text();
+        QVERIFY(approval.contains("The merged commit is not the checked revision."));
+        QVERIFY(!approval.contains("wrong_head"));
         for (const auto mode :
              {ThemeManager::Mode::Light, ThemeManager::Mode::Dark, ThemeManager::Mode::System}) {
             theme.setMode(mode);
@@ -1108,6 +1110,10 @@ class TeamPageTest final : public QObject {
             QVERIFY(!page.findChild<QAbstractButton*>(name));
         QVERIFY(!page.findChild<faifo::Dialog*>("teamPlanningArtifactDialog"));
         QVERIFY(!page.findChild<faifo::Dialog*>("teamPlanningHistoryDialog"));
+        QCOMPARE(labels(&page, "teamPlanningContinuing"),
+                 QStringList{"Tasks continuing in the existing scope: 1"});
+        for (const auto& line : labels(&page, "teamPlanningHeld"))
+            QVERIFY(!line.contains("T-"));
         auto* impact = page.findChild<QAbstractButton*>("teamPlanningKeep_T-1");
         QVERIFY(impact);
         impact->click();

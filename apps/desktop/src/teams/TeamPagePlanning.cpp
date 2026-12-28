@@ -248,11 +248,17 @@ void TeamPage::buildPlanningRound(const QJsonObject& team, const QJsonObject& ro
         }
     }
     if (state != "merged") {
+        const auto addCount = [&](const QString& words, const QString& name) {
+            auto* line = new Text(words, panel);
+            line->setObjectName(name);
+            body->addWidget(line);
+        };
         if (!continuing.isEmpty())
-            body->addWidget(
-                new Text(tr("Existing scope continues: %1").arg(continuing.join(", ")), panel));
+            addCount(tr("Tasks continuing in the existing scope: %1").arg(continuing.size()),
+                     QStringLiteral("teamPlanningContinuing"));
         if (!held.isEmpty())
-            body->addWidget(new Text(tr("Waiting for Planning: %1").arg(held.join(", ")), panel));
+            addCount(tr("Tasks waiting for Planning: %1").arg(held.size()),
+                     QStringLiteral("teamPlanningHeld"));
     } else if (!linked.isEmpty()) {
         addAction(tr("Show on board"), "teamPlanningShowBoard",
                   [this, roundId, revision] { showPlanRound(0, roundId, revision); });

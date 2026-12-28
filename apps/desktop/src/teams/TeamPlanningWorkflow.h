@@ -50,5 +50,9 @@ class WorkflowCards final : public QWidget {
 void openNewPlanning(QWidget* anchor, TeamDirectory* teams, const QString& teamId,
                      const QString& commandKey);
 
+// Why a Planning merge is not verified, from the engine's merge_problem code, which is not
+// meant to be read as it is.
+QString mergeBlockedText(const QString& code);
+
 } // namespace team_planning
 } // namespace faifocode

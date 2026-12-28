@@ -47,8 +47,8 @@ void TeamPage::readPlanningView() {
             const bool same =
                 failed == page->planningViewFailed_ && (failed || view == page->planningView_);
             page->planningViewFailed_ = failed;
-            if (!failed)
-                page->planningView_ = view;
+            // A view that could not be read again may invite the owner to approve something old.
+            page->planningView_ = failed ? QJsonObject{} : view;
             if (!same) {
                 page->rebuildSections({Section::Planning});
                 // The filter's note about archived tasks is from the view.

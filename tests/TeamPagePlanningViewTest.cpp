@@ -310,6 +310,26 @@ class TeamPagePlanningViewTest final : public QObject {
         QTRY_VERIFY(page->findChild<QWidget*>("teamPlanningUnavailable"));
     }
 
+    void aFailedReadOfANewRevisionStopsOfferingTheOldOne() {
+        const auto view = viewOf("owner-turn");
+        auto page = show(teamFor(view), answerOf("owner-turn"));
+        QTRY_VERIFY(page->findChild<QAbstractButton*>("teamPlanningOpenPR"));
+        const auto team = teamFor(view, 6);
+        daemon_.answers.insert("team.get", {{"ok", true}, {"team", team}});
+        daemon_.answers.insert("team.planning.overview", {{"ok", false}});
+        teams_->applyEvent("team.changed", {{"team", team}});
+        QTRY_VERIFY(page->findChild<QWidget*>("teamPlanningUnavailable"));
+        settle();
+        QVERIFY(!page->findChild<QAbstractButton*>("teamPlanningOpenPR"));
+        QVERIFY(page->findChild<QAbstractButton*>("teamPlanningRetry"));
+        // Trying again waits for the answer without bringing the old view back.
+        daemon_.held.insert("team.planning.overview");
+        page->findChild<QAbstractButton*>("teamPlanningRetry")->click();
+        QTRY_VERIFY(page->findChild<QWidget*>("teamPlanningLoading"));
+        settle();
+        QVERIFY(!page->findChild<QAbstractButton*>("teamPlanningOpenPR"));
+    }
+
     void openingFollowsTheViewAndOnlyHttps() {
         QDesktopServices::setUrlHandler("https", this, "captureUrl");
         const auto restore = qScopeGuard([] { QDesktopServices::unsetUrlHandler("https"); });

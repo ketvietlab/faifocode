@@ -65,6 +65,27 @@ QWidget* flowList(const bool specDriven, QWidget* parent) {
     return list;
 }
 
+QString problemSentence(const QString& code) {
+    if (code == "wrong_head")
+        return Tr::tr("The merged commit is not the checked revision.");
+    if (code == "wrong_pull_request")
+        return Tr::tr("The reported pull request is not the Planning pull request.");
+    if (code == "wrong_repository" || code == "fork")
+        return Tr::tr("The pull request does not come from the team's repository.");
+    if (code == "wrong_branch")
+        return Tr::tr("The pull request uses a different branch than Planning expects.");
+    if (code == "closed")
+        return Tr::tr("The pull request was closed without merging.");
+    if (code == "draft")
+        return Tr::tr("The pull request is still a draft.");
+    if (code == "change_in_use")
+        return Tr::tr("This change already belongs to another planning round.");
+    if (code == "sdd_version_mismatch")
+        return Tr::tr("This planning round uses a format the engine cannot verify.");
+    // The engine may add codes; none of them is meant to be read by a person.
+    return Tr::tr("Check the Planning documents in the pull request.");
+}
+
 } // namespace
 
 WorkflowCards::WorkflowCards(QWidget* parent) : QWidget(parent) {
@@ -218,6 +239,10 @@ void openNewPlanning(QWidget* anchor, TeamDirectory* teams, const QString& teamI
                                         ? QStringLiteral("teamPlanningWorkflowSpecDriven")
                                         : QStringLiteral("teamPlanningWorkflowStandard"))
         ->setFocus();
+}
+
+QString mergeBlockedText(const QString& code) {
+    return Tr::tr("Merge verification blocked. %1").arg(problemSentence(code));
 }
 
 } // namespace faifocode::team_planning
