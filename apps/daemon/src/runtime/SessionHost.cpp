@@ -1681,21 +1681,18 @@ QJsonObject SessionHost::startTurn(const QJsonObject& request, bool localClient,
     if (!it->handoffFrom.isEmpty() && it->stored.adapter == adapter) {
         if (handoffTranscript.isEmpty()) {
             QString writeError;
-            handoffTranscript = provider_handoff::writeTranscript(
-                handoffDirectory(sessionId),
-                provider_handoff::renderTranscript(
-                    provider_handoff::journalEvents(*journal_, sessionId, it->stored.generation),
-                    [this](const QJsonObject& image) { return mediaStore_.path(image); }),
-                &writeError);
-            if (handoffTranscript.isEmpty()) {
+            const auto written = writeContextTranscript(*it, &writeError);
+            if (!written) {
                 releaseTurnAttachments(*it);
                 return error(QStringLiteral("handoff_failed"), writeError);
             }
+            handoffTranscript = *written;
         }
-        input.prepend(
-            QJsonObject{{QStringLiteral("type"), QStringLiteral("text")},
-                        {QStringLiteral("text"),
-                         provider_handoff::handoffNote(it->handoffFrom, handoffTranscript, 0)}});
+        if (!handoffTranscript.isEmpty())
+            input.prepend(QJsonObject{
+                {QStringLiteral("type"), QStringLiteral("text")},
+                {QStringLiteral("text"),
+                 provider_handoff::handoffNote(it->handoffFrom, handoffTranscript, 0)}});
     }
     // T-1: only a turn its team starts, never one the user types; a busy session was refused
     // above, so no turn is running. A handoff in progress already starts a fresh context.

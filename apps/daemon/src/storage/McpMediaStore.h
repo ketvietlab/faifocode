@@ -60,7 +60,7 @@ class McpMediaStore final {
     [[nodiscard]] static QJsonObject encodePreview(QIODevice* source, int maximumSide);
     // Keeps only those of the session's references that are in `kept`, then deletes media no
     // session references: what a cut of the conversation's history leaves.
-    void retainReferences(const QString& sessionId, const QSet<QString>& kept);
+    bool retainReferences(const QString& sessionId, const QSet<QString>& kept);
     // Drops the session's references and deletes media no other session references.
     void releaseSession(const QString& sessionId);
     // Releases every reference file whose session is not in sessionIds (sessions removed while

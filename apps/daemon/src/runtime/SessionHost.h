@@ -464,7 +464,7 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     void scheduleHistoryPurge(int delayMs);
     void purgeDeletedHistory();
     void purgeCutHistory();
-    void dropCutFiles(const HistoryCut& cut);
+    bool dropCutFiles(const HistoryCut& cut);
     // Deletes one provider thread nothing uses any more; `done` removes its work.
     void cleanUpThread(const QString& provider, const QString& threadId,
                        std::function<void()> done);
@@ -482,6 +482,7 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     providerCleanupTargets(const StoredSession& session, const ThreadOwnership& retained);
     QSet<QString> providerCleanupInFlight_;
     qint64 deletionWorkCursor_{0};
+    qint64 historyCutThreadCursor_{0};
     [[nodiscard]] QJsonObject resolveResource(const QJsonObject& request);
     [[nodiscard]] QString worktreeCatalogRoot(const Session& session) const;
     // What worktreeCatalogRoot stores for an existing checkout, without git on this thread: a
@@ -1116,6 +1117,9 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     // context reset alike: writes the transcript (its path in `transcript`), keeps the thread
     // in providerThreads for scoped deletion and leaves the session on `adapter` with no
     // thread. When the transcript cannot be written nothing changes: nullopt, `error` set.
+    // The transcript of what the conversation still carries: "" when a team refresh closed all
+    // of it, nothing with *error when it cannot be written.
+    std::optional<QString> writeContextTranscript(const Session& session, QString* error);
     std::optional<FreshContextUndo> startFreshContext(Session& session, const QString& adapter,
                                                       QString* transcript, QString* error);
     void undoFreshContext(Session& session, const FreshContextUndo& undo);

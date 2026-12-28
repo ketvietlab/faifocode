@@ -75,7 +75,10 @@ bool LocalJournal::initializeHistoryCuts() {
                        "PRIMARY KEY(session_id, generation))"),
         QStringLiteral("CREATE TABLE IF NOT EXISTS session_history_cut_threads (provider TEXT "
                        "NOT NULL, thread_id TEXT NOT NULL, session_id TEXT NOT NULL, team_id "
-                       "INTEGER NOT NULL, PRIMARY KEY(provider, thread_id))")};
+                       "INTEGER NOT NULL, PRIMARY KEY(provider, thread_id))"),
+        QStringLiteral("CREATE TABLE IF NOT EXISTS session_context_floor (session_id TEXT NOT "
+                       "NULL, generation INTEGER NOT NULL, cursor INTEGER NOT NULL, adapter TEXT "
+                       "NOT NULL, PRIMARY KEY(session_id, generation))")};
     QSqlQuery query(database_);
     for (const QString& statement : statements)
         if (!query.exec(statement)) {
@@ -117,6 +120,38 @@ bool LocalJournal::writeHistoryCut(const HistoryCut& cut, const QList<HistoryCut
                  {thread.provider, thread.threadId, cut.sessionId, cut.teamId}))
             return false;
     return true;
+}
+
+bool LocalJournal::writeContextFloor(const QString& sessionId, const qint64 generation,
+                                     const ContextFloor& floor, QString* error) {
+    QSqlQuery query(database_);
+    query.prepare(QStringLiteral("INSERT OR REPLACE INTO session_context_floor (session_id, "
+                                 "generation, cursor, adapter) VALUES (?, ?, ?, ?)"));
+    query.addBindValue(sessionId);
+    query.addBindValue(generation);
+    query.addBindValue(floor.cursor);
+    query.addBindValue(floor.adapter);
+    if (query.exec())
+        return true;
+    *error = query.lastError().text();
+    return false;
+}
+
+std::optional<ContextFloor> LocalJournal::contextFloor(const QString& sessionId,
+                                                       const qint64 generation) const {
+    QSqlQuery query(database_);
+    query.prepare(QStringLiteral("SELECT cursor, adapter FROM session_context_floor WHERE "
+                                 "session_id=? AND generation=?"));
+    query.addBindValue(sessionId);
+    query.addBindValue(generation);
+    if (!query.exec()) {
+        setError(query.lastError().text());
+        return std::nullopt;
+    }
+    if (!query.next())
+        return ContextFloor{};
+    return ContextFloor{.cursor = query.value(0).toLongLong(),
+                        .adapter = query.value(1).toString()};
 }
 
 qint64 LocalJournal::historyFloor(const QString& sessionId, const qint64 generation) const {
@@ -232,7 +267,7 @@ bool LocalJournal::hasPendingHistoryCut() const {
     return query.exec("SELECT 1 FROM session_history_cut LIMIT 1") && query.next();
 }
 
-QSet<QString> LocalJournal::mediaReferences(const QString& sessionId) const {
+std::optional<QSet<QString>> LocalJournal::mediaReferences(const QString& sessionId) const {
     QSet<QString> references;
     QSqlQuery query(database_);
     query.prepare(QStringLiteral(
@@ -242,26 +277,32 @@ QSet<QString> LocalJournal::mediaReferences(const QString& sessionId) const {
     query.addBindValue(sessionId);
     if (!query.exec()) {
         setError(query.lastError().text());
-        return references;
+        return std::nullopt;
     }
     while (query.next())
         if (const QString reference = query.value(0).toString(); !reference.isEmpty())
             references.insert(reference);
+    // A failure while stepping leaves a partial list, which would release live media.
+    if (query.lastError().isValid()) {
+        setError(query.lastError().text());
+        return std::nullopt;
+    }
     return references;
 }
 
-QList<HistoryCutThread> LocalJournal::historyCutThreads(const int limit) const {
+QList<HistoryCutThread> LocalJournal::historyCutThreads(const qint64 afterRow) const {
     QSqlQuery query(database_);
-    query.prepare(QStringLiteral("SELECT provider, thread_id, session_id, team_id FROM "
-                                 "session_history_cut_threads ORDER BY rowid LIMIT ?"));
-    query.addBindValue(limit);
+    query.prepare(QStringLiteral("SELECT provider, thread_id, session_id, team_id, rowid FROM "
+                                 "session_history_cut_threads ORDER BY rowid <= ?, rowid"));
+    query.addBindValue(afterRow);
     QList<HistoryCutThread> threads;
     if (!query.exec()) {
         setError(query.lastError().text());
         return threads;
     }
     while (query.next())
-        threads.append({.provider = query.value(0).toString(),
+        threads.append({.row = query.value(4).toLongLong(),
+                        .provider = query.value(0).toString(),
                         .threadId = query.value(1).toString(),
                         .sessionId = query.value(2).toString(),
                         .teamId = query.value(3).toLongLong()});

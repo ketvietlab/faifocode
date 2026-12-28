@@ -127,7 +127,12 @@ void SessionHost::purgeCutHistory() {
     case LocalJournal::HistoryPurge::Progress:
         retentionAfterPurge_ = true;
         if (drained) {
-            dropCutFiles(*drained);
+            if (!dropCutFiles(*drained)) {
+                // The row stays; the periodic deletion work retries.
+                qWarning("Cut session file cleanup deferred for %s",
+                         qUtf8Printable(drained->sessionId));
+                return;
+            }
             journal_->finishHistoryCut(*drained);
         }
         scheduleHistoryPurge(purgePauseMs);
@@ -219,9 +224,10 @@ void SessionHost::processDeletionWork() {
         }
     }
     // The threads of conversations a team refresh cut off from their history.
-    for (const HistoryCutThread& target : journal_->historyCutThreads(64)) {
+    for (const HistoryCutThread& target : journal_->historyCutThreads(historyCutThreadCursor_)) {
         if (providerCleanupInFlight_.size() >= 4)
             return;
+        historyCutThreadCursor_ = target.row;
         if (providerCleanupInFlight_.contains(target.provider + ':' + target.threadId))
             continue;
         if (!retained)

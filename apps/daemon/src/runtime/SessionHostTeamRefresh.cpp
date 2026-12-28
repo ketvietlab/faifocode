@@ -86,6 +86,10 @@ QJsonObject SessionHost::refreshTeam(const QString& messageId, const QJsonObject
             if (it == sessions_.cend())
                 continue;
             StoredSession stored = withoutThread(it->stored);
+            if (!journal_->writeContextFloor(
+                    member, stored.generation,
+                    {.cursor = stored.lastCursor, .adapter = stored.adapter}, error))
+                return false;
             if (deleteHistory && !journal_->writeHistoryCut({.sessionId = member,
                                                              .generation = stored.generation,
                                                              .teamId = teamId,
@@ -196,17 +200,29 @@ QJsonObject SessionHost::teamRoundsCommand(const QString& type, const QJsonObjec
 
 // What a cut leaves outside the journal: stored media no remaining message names, and the
 // handoff transcripts written before it.
-void SessionHost::dropCutFiles(const HistoryCut& cut) {
-    mediaStore_.retainReferences(cut.sessionId, journal_->mediaReferences(cut.sessionId));
+bool SessionHost::dropCutFiles(const HistoryCut& cut) {
+    const auto kept = journal_->mediaReferences(cut.sessionId);
+    if (!kept)
+        return false; // Nothing is released on a guess.
+    if (!mediaStore_.retainReferences(cut.sessionId, *kept))
+        return false;
     const QString directory = handoffDirectory(cut.sessionId);
     // QDir("") is the current folder: nothing may be removed through an empty path.
     if (directory.isEmpty() || !QDir::isAbsolutePath(directory))
-        return;
+        return true;
+    const QFileInfo info(directory);
+    if (!info.exists())
+        return true;
+    // An unreadable folder lists as empty.
+    if (!info.isReadable() || !info.isExecutable())
+        return false;
     const QDateTime cutAt = QDateTime::fromString(cut.cutAt, Qt::ISODateWithMs);
+    bool removed = true;
     for (const QFileInfo& file :
          QDir(directory).entryInfoList(QDir::Files | QDir::Hidden | QDir::NoDotAndDotDot))
         if (file.lastModified() <= cutAt)
-            QFile::remove(file.absoluteFilePath());
+            removed = QFile::remove(file.absoluteFilePath()) && removed;
+    return removed;
 }
 
 } // namespace faifocode::daemon

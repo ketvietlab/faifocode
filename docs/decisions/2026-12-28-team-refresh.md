@@ -83,6 +83,12 @@ the team deletes its rounds; purge rows outlive it.
   forgotten. The old thread ids stay listed on the conversation for scoped deletion. The
   turn begins with a short note: the team started a new round; read `team_get`. A
   `session.context_reset` event with reason `team_refresh` marks the point.
+- Each refresh, with or without `delete_history`, records in its transaction a context floor per
+  member (`session_context_floor`: last event cursor and provider). Every transcript written
+  later (provider change, context reset, worktree change) starts after it, so kept history
+  stays readable to the user and never reaches a provider again. A floor that cannot be read
+  yields an empty transcript; when nothing was said after the floor, no transcript is written or
+  named.
 - Leader: thread, context and history are untouched. Its next turn carries one short note
   that the board moved to a new round.
 - Waits set with `team_wait` are cancelled.
@@ -201,9 +207,11 @@ after a refresh:
 - large payloads, staged attachments, work report, older turn checkout and context rows up
   to the time;
 - handoff transcript files of that member written before the time;
-- media references that no remaining event names;
+- media references that no remaining event names; if they cannot be read, nothing is released.
+  A file cleanup that cannot read, write or remove keeps the work for a later pass;
 - provider threads, through the existing `thread/delete` cleanup, which keeps a thread
-  another conversation still uses. Providers without that call keep their own copy.
+  another conversation still uses. Providers without that call keep their own copy. Each pass
+  goes through every waiting thread, starting after the last one tried.
 
 A subscriber whose cursor lies before the cut gets the existing `cursor_expired` /
 `session.reset` answer and reloads. A conversation deleted meanwhile drops its cursor

@@ -16,10 +16,19 @@ struct HistoryCut {
 
 // A provider thread of such a conversation that still has to be deleted.
 struct HistoryCutThread {
+    qint64 row{0};
     QString provider;
     QString threadId;
     QString sessionId;
     qint64 teamId{0};
+};
+
+// Where the current context of a conversation starts after a team refresh, kept history or not.
+// Nothing at or before `cursor` is written into a transcript again.
+struct ContextFloor {
+    qint64 cursor{0};
+    // The provider the conversation was on then: the transcript starts from it.
+    QString adapter;
 };
 
 struct HistoryCutStatus {

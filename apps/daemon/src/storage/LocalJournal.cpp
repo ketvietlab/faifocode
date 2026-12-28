@@ -926,7 +926,7 @@ bool LocalJournal::deleteSession(const QString& sessionId, const qint64 generati
           QStringLiteral("replay_projection_state"), QStringLiteral("client_cursors"),
           QStringLiteral("staged_attachments"), QStringLiteral("session_contexts"),
           QStringLiteral("work_reports"), QStringLiteral("session_history_cut"),
-          QStringLiteral("session_history_floor")}) {
+          QStringLiteral("session_history_floor"), QStringLiteral("session_context_floor")}) {
         QSqlQuery query(database_);
         query.prepare(
             QStringLiteral("DELETE FROM %1 WHERE session_id = ? AND generation = ?").arg(table));

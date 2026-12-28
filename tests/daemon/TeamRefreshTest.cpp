@@ -8,6 +8,9 @@
 #include <QFileInfo>
 #include <QJsonArray>
 #include <QJsonDocument>
+#include <QSqlDatabase>
+#include <QSqlError>
+#include <QSqlQuery>
 #include <QStandardPaths>
 #include <QTemporaryDir>
 #include <QTest>
@@ -38,6 +41,24 @@ QStringList ids(const QJsonArray& rows) {
     for (const QJsonValue& row : rows)
         found.append(row[QStringLiteral("id")].toString());
     return found;
+}
+
+// One statement on a journal file through a connection of its own: its first value.
+QVariant sql(const QString& path, const QString& statement) {
+    QVariant value;
+    {
+        auto database = QSqlDatabase::addDatabase("QSQLITE", "probe");
+        database.setDatabaseName(path);
+        if (!database.open())
+            qWarning("Unable to open %s", qPrintable(path));
+        QSqlQuery query(database);
+        if (!query.exec(statement))
+            qWarning("%s", qPrintable(query.lastError().text()));
+        else if (query.next())
+            value = query.value(0);
+    }
+    QSqlDatabase::removeDatabase("probe");
+    return value;
 }
 
 } // namespace
@@ -325,6 +346,109 @@ class TeamRefreshTest final : public QObject {
         QVERIFY(given().contains("The team's board moved to round 2"));
         QVERIFY(!QFileInfo::exists(
             QDir(fixture.directory.filePath("handoff/" + leader)).filePath("transcript.md")));
+    }
+
+    void aProviderChangeAfterARefreshCarriesNothingOld_data() {
+        QTest::addColumn<bool>("turnFirst");
+        QTest::newRow("before the first turn") << false;
+        QTest::newRow("after the first turn") << true;
+    }
+
+    // The default refresh keeps the history; a later handoff must not hand it to a provider.
+    void aProviderChangeAfterARefreshCarriesNothingOld() {
+        QFETCH(bool, turnFirst);
+        agent_test::Fixture fixture;
+        QVERIFY(fixture.open());
+        const auto command = [&](const QJsonObject& request) {
+            return fixture.host->handleCommand(request, "desktop-test");
+        };
+        const QJsonObject created = command(agent_test::request(
+            "team.create",
+            {{"repository", fixture.directory.path()},
+             {"name", "Refresh"},
+             {"goal", "Ship it"},
+             {"integration_branch", "integration"},
+             {"plan", QJsonObject{{"leader", QJsonObject{{"provider", "claude"}}},
+                                  {"developers", QJsonObject{{"count", 1}, {"provider", "claude"}}},
+                                  {"reviewer", QJsonObject{{"provider", "claude"}}}}}}));
+        QVERIFY2(created.value("ok").toBool(), qPrintable(agent_test::text(created)));
+        const QString teamId = created["team"]["id"].toString();
+        const QString leader = created["team"]["members"][0]["session_id"].toString();
+        const QString developer = created["team"]["members"][1]["session_id"].toString();
+        const auto ready = [&](const QString& id) {
+            const auto session = storedSession(*fixture.journal, id);
+            return session && session->state == QStringLiteral("ready");
+        };
+        const auto wake = [&](const QString& text) {
+            const int turns = fixture.count(developer, "turn.completed");
+            const QJsonObject sent = fixture.agents(
+                leader, "agents.send", {{"to", fixture.number(developer)}, {"text", text}});
+            QVERIFY2(sent.value("ok").toBool(), qPrintable(agent_test::text(sent)));
+            QTRY_VERIFY_WITH_TIMEOUT(fixture.count(developer, "turn.completed") > turns, 8000);
+            QTRY_VERIFY_WITH_TIMEOUT(ready(leader) && ready(developer), 8000);
+        };
+        QTRY_VERIFY_WITH_TIMEOUT(fixture.count(leader, "turn.completed") >= 1, 8000);
+        QTRY_VERIFY_WITH_TIMEOUT(ready(leader), 8000);
+        wake("Before the refresh");
+
+        const QJsonObject got = command(agent_test::request("team.get", {{"team_id", teamId}}));
+        const QJsonObject refreshed = command(agent_test::request(
+            "team.refresh",
+            {{"team_id", teamId}, {"expected_revision", got["team"]["revision"].toInteger()}}));
+        QVERIFY2(refreshed["ok"].toBool(), qPrintable(agent_test::text(refreshed)));
+        fixture.restart();
+        if (turnFirst)
+            wake("After the refresh");
+        const QJsonObject switched = command(agent_test::request(
+            "team.provider.set",
+            {{"team_id", teamId}, {"provider", "codex"}, {"members", QJsonArray{developer}}}));
+        QVERIFY2(switched["ok"].toBool(), qPrintable(agent_test::text(switched)));
+        wake("On the other provider");
+        QCOMPARE(storedSession(*fixture.journal, developer)->adapter, QStringLiteral("codex"));
+        const QByteArray transcript = agent_test::logText(
+            QDir(fixture.directory.filePath("handoff/" + developer)).filePath("transcript.md"));
+        QVERIFY2(!transcript.contains("Before the refresh"), transcript.constData());
+        QCOMPARE(transcript.contains("After the refresh"), turnFirst);
+        // With nothing said since the refresh there is no transcript to point at.
+        QCOMPARE(!transcript.isEmpty(), turnFirst);
+        QCOMPARE(agent_test::logText(fixture.codexLog).contains("[FaifoCode handoff]"), turnFirst);
+    }
+
+    // An unreadable list of media references releases nothing and keeps the cut for later.
+    void unreadableMediaReferencesKeepTheCut() {
+        agent_test::Fixture fixture;
+        QVERIFY(fixture.open());
+        const QString path = fixture.directory.filePath("journal.sqlite3");
+        QString error;
+        QVERIFY2(fixture.journal->writeHistoryCut({.sessionId = "gone", .teamId = 7}, {}, &error),
+                 qPrintable(error));
+        sql(path, "INSERT INTO replay_events (session_id, generation, cursor, event_type, payload, "
+                  "timestamp) VALUES ('gone', 1, 1, 'item.completed', '{broken', '')");
+        fixture.restart();
+        QTest::qWait(500);
+        QVERIFY(fixture.journal->hasPendingHistoryCut());
+        sql(path, "DELETE FROM replay_events WHERE session_id='gone'");
+        fixture.restart();
+        QTRY_VERIFY_WITH_TIMEOUT(!fixture.journal->hasPendingHistoryCut(), 8000);
+    }
+
+    // A thread no provider can delete now never holds back the ones behind it.
+    void threadsThatCannotBeDeletedDoNotBlockTheRest() {
+        agent_test::Fixture fixture;
+        QVERIFY(fixture.open());
+        QList<HistoryCutThread> threads;
+        for (int index = 0; index < 70; ++index)
+            threads.append({.provider = "grok", .threadId = QString::number(index)});
+        threads.append({.provider = "claude", .threadId = "behind"});
+        QString error;
+        QVERIFY2(
+            fixture.journal->writeHistoryCut({.sessionId = "gone", .teamId = 7}, threads, &error),
+            qPrintable(error));
+        fixture.restart();
+        QTRY_COMPARE_WITH_TIMEOUT(sql(fixture.directory.filePath("journal.sqlite3"),
+                                      "SELECT COUNT(*) FROM session_history_cut_threads")
+                                      .toInt(),
+                                  70, 8000);
     }
 
     // delete_history cuts the developer's and reviewer's history at the refresh, keeps the

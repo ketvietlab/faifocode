@@ -260,6 +260,12 @@ class LocalJournal final {
     // in the refresh's transaction; one pass of purgeHistoryCut deletes a bounded slice and
     // hands back a cut whose rows are gone, for finishHistoryCut after what lies outside the
     // journal is gone too.
+    // Every refresh, with or without deleting: transcripts start after this point. A floor of
+    // cursor 0 means none; nothing means it could not be read.
+    bool writeContextFloor(const QString& sessionId, qint64 generation, const ContextFloor& floor,
+                           QString* error);
+    [[nodiscard]] std::optional<ContextFloor> contextFloor(const QString& sessionId,
+                                                           qint64 generation) const;
     bool writeHistoryCut(const HistoryCut& cut, const QList<HistoryCutThread>& threads,
                          QString* error);
     [[nodiscard]] qint64 historyFloor(const QString& sessionId, qint64 generation) const;
@@ -268,8 +274,10 @@ class LocalJournal final {
     HistoryPurge purgeHistoryCut(std::optional<HistoryCut>* drained);
     bool finishHistoryCut(const HistoryCut& cut);
     [[nodiscard]] bool hasPendingHistoryCut() const;
-    [[nodiscard]] QSet<QString> mediaReferences(const QString& sessionId) const;
-    [[nodiscard]] QList<HistoryCutThread> historyCutThreads(int limit) const;
+    [[nodiscard]] std::optional<QSet<QString>> mediaReferences(const QString& sessionId) const;
+    // All of them, starting after `afterRow` and wrapping, so that one that cannot be deleted
+    // never holds back the others.
+    [[nodiscard]] QList<HistoryCutThread> historyCutThreads(qint64 afterRow) const;
     void completeHistoryCutThread(const QString& provider, const QString& threadId);
     [[nodiscard]] QList<HistoryCutStatus> historyCutStatus(qint64 teamId) const;
     HistoryPurge purgeDeletedSessionHistory();
