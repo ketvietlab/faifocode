@@ -9,6 +9,8 @@
 #include "storage/ScheduleRecord.h"
 #include "storage/SessionPreparation.h"
 
+#include "storage/TeamRounds.h"
+
 #include <QDateTime>
 #include <QDeadlineTimer>
 #include <QHash>
@@ -591,9 +593,29 @@ class LocalJournal final {
                                                    const QStringList& sessions,
                                                    QString* error = nullptr);
     // Replaces the document when the stored revision is `expectedRevision`.
+    // `within` adds writes to the same transaction; false rolls all of it back.
     bool saveTeam(qint64 teamId, qint64 expectedRevision, const QJsonObject& document,
                   const QStringList& sessions, QString* error = nullptr,
-                  const QList<TeamUpdateRecord>& updates = {});
+                  const QList<TeamUpdateRecord>& updates = {},
+                  const std::function<bool(QString*)>& within = {});
+    // ADR 2026-12-28: closed rounds (LocalJournalTeamRounds.cpp).
+    bool writeTeamRound(const TeamRoundRecord& round, const QList<TeamRoundItem>& items,
+                        QString* error);
+    bool saveTeamRoundItem(const TeamRoundItem& item, QString* error = nullptr);
+    // Newest first, below `before` when it is positive.
+    [[nodiscard]] QList<TeamRoundRecord> teamRounds(qint64 teamId, qint64 before, int limit) const;
+    [[nodiscard]] std::optional<TeamRoundRecord> teamRound(qint64 teamId, qint64 round) const;
+    [[nodiscard]] QList<TeamRoundItem> teamRoundItems(qint64 teamId, qint64 round,
+                                                      const QString& kind, qint64 before,
+                                                      int limit) const;
+    [[nodiscard]] std::optional<TeamRoundItem> teamRoundItem(qint64 teamId, const QString& kind,
+                                                             const QString& itemId) const;
+    [[nodiscard]] QList<TeamRoundItem> teamRoundItemsWithPlaces() const;
+    [[nodiscard]] qint64 newestTeamUpdate(qint64 teamId) const;
+    bool writeTeamRoundNote(qint64 teamId, const QString& sessionId, const QString& note,
+                            QString* error);
+    [[nodiscard]] QString teamRoundNote(const QString& sessionId) const;
+    void forgetTeamRoundNote(const QString& sessionId);
     bool deleteTeam(qint64 teamId, QString* error = nullptr);
     // T-36: the whole text of a task history entry cut in the team's document, by entry index.
     bool saveTeamHistoryText(qint64 teamId, const QString& taskId, qsizetype entry,
@@ -693,6 +715,7 @@ class LocalJournal final {
     bool removeSchedulesForTeam(const QString& teamId, QString* error);
     bool initializeAgents();
     bool initializeTeams();
+    bool initializeTeamRounds();
     bool writeTeamMembers(qint64 teamId, const QStringList& sessions, QString* error);
     bool initializeRemoteAudit();
     // The audit's eventual 90-day, 10,000-row cap. Run from pruneRetention and every 256 audit

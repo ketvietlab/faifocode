@@ -208,6 +208,8 @@ class TeamCoordinator;
 
 class TeamHostPort : public places::Host {
   public:
+    // ADR 2026-12-28: whether a merge of the team's plan runs now.
+    [[nodiscard]] virtual bool planMergeRunning(qint64) const { return false; }
     // A persisted merge state does not imply the current host has a live worker.
     [[nodiscard]] virtual bool canResumePlanningMerge(qint64) const { return false; }
     // ADR 0129: trusted, immutable receipts; command payloads cannot supply these facts.
@@ -954,6 +956,33 @@ class TeamCoordinator : public QObject {
     [[nodiscard]] QJsonObject cleanupJson(qint64 teamId) const;
     // The done tasks whose worktree is a folder on disk other than the main checkout.
     [[nodiscard]] static QList<const Task*> doneWorktrees(const Team& team);
+    // ADR 2026-12-28 (TeamCoordinatorRefresh.cpp). The blockers that refuse a refresh now.
+    [[nodiscard]] QJsonArray refreshBlockers(qint64 teamId) const;
+    // The `refresh` block of team.get.
+    [[nodiscard]] QJsonObject refreshState(qint64 teamId) const;
+    struct Refreshed final {
+        TeamResult result;
+        QJsonArray blockers;
+        qint64 round{0};
+        int tasks{0};
+        // The developers and reviewers whose next turn starts a new context.
+        QStringList members;
+    };
+    // The runtime's part of the refresh, inside the same journal transaction.
+    using RefreshWrites = std::function<bool(const Team& next, qint64 round, int tasks,
+                                             const QStringList& members, QString* error)>;
+    Refreshed refresh(qint64 teamId, qint64 expectedRevision, const QString& actor,
+                      const RefreshWrites& writes);
+    [[nodiscard]] QJsonObject roundsJson(qint64 teamId, qint64 before, int limit) const;
+    // Nothing when the team has no such round.
+    [[nodiscard]] std::optional<QJsonObject>
+    roundJson(qint64 teamId, qint64 round, const QString& section, qint64 before, int limit) const;
+    // An archived task and its round.
+    [[nodiscard]] std::optional<std::pair<Task, qint64>> archivedTask(qint64 teamId,
+                                                                      const QString& taskId) const;
+    // task_archived when one of the ids is off the board because a refresh moved it.
+    [[nodiscard]] std::optional<TeamError> archivedRefusal(qint64 teamId,
+                                                           const QStringList& taskIds) const;
     // T-10 (TeamCoordinatorDelete.cpp): team.delete with its done tasks' worktrees, the user's
     // only, from the desktop. Each worktree goes through removeWorktree and its checks, one after
     // another, while the team still says whose it is; then the team is deleted as remove() does.
@@ -1003,7 +1032,8 @@ class TeamCoordinator : public QObject {
     // Stores `team` with revision + 1 and the updates, then emits teamChanged. On a journal
     // failure the in-memory team is restored from `before`.
     std::optional<TeamError> commit(Team& team, const Team& before, const QString& actor,
-                                    const QList<Update>& updates, bool atomicUpdates = false);
+                                    const QList<Update>& updates, bool atomicUpdates = false,
+                                    const std::function<bool(QString*)>& within = {});
     // A team's own budget, from team.update; a team paused by its budget runs again when the
     // new one leaves turns. The turns used stay counted.
     std::optional<TeamError> changeTurnBudget(Team& team, const QJsonValue& value,

@@ -660,6 +660,7 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
                                       QString* error);
     // ADR 0114, in SessionHostTeams.cpp.
     [[nodiscard]] bool canResumePlanningMerge(qint64 teamId) const override;
+    [[nodiscard]] bool planMergeRunning(qint64 teamId) const override;
     [[nodiscard]] std::optional<teams::TeamConversation>
     teamConversation(const QString& sessionId) const override;
     [[nodiscard]] std::optional<teams::TeamConversation>
@@ -799,6 +800,10 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     // Reads the teams and gives back the member name to members an agent message titled.
     void loadTeams();
     [[nodiscard]] QJsonObject teamCommand(const QString& type, const QJsonObject& request);
+    // ADR 2026-12-28 (SessionHostTeamRefresh.cpp).
+    [[nodiscard]] QJsonObject refreshTeam(const QString& messageId, const QJsonObject& payload);
+    [[nodiscard]] QJsonObject teamRoundsCommand(const QString& type, const QJsonObject& payload);
+    void closeMemberContext(const QString& sessionId);
     // ADR 0126, in SessionHostSchedules.cpp. Parses with the shared schedule contract,
     // then reads and writes LocalJournal. schedule.runNow calls the runner.
     [[nodiscard]] QJsonObject scheduleCommand(const QString& type, const QJsonObject& request);

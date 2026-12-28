@@ -1741,6 +1741,10 @@ QJsonObject SessionHost::startTurn(const QJsonObject& request, bool localClient,
     if (!it->contextResetNote.isEmpty() && it->handoffFrom.isEmpty())
         input.prepend(QJsonObject{{QStringLiteral("type"), QStringLiteral("text")},
                                   {QStringLiteral("text"), it->contextResetNote}});
+    // ADR 2026-12-28: the note of a team's new round, kept until the provider takes a turn.
+    if (const QString note = journal_->teamRoundNote(sessionId); !note.isEmpty())
+        input.prepend(QJsonObject{{QStringLiteral("type"), QStringLiteral("text")},
+                                  {QStringLiteral("text"), note}});
     const StoredSession previous = it->stored;
     if (localClient && !desktopRetry && options.contains("permission")) {
         const auto permission = options.value("permission").toString();

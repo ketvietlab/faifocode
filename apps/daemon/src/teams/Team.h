@@ -629,6 +629,8 @@ struct Team final {
 // a SessionHost adds, such as numbers and titles).
 [[nodiscard]] QJsonObject toJson(const Team& team);
 [[nodiscard]] Team teamFromJson(const QJsonObject& json);
+// One task as its JSON has it, such as an archived one (ADR 2026-12-28).
+[[nodiscard]] Task archivedTaskFromJson(const QJsonObject& json);
 [[nodiscard]] QJsonObject toJson(const Task& task, bool withHistory = true);
 
 // T-90 (ADR 0123): the team as the task sees it: its repository and integration branch are
