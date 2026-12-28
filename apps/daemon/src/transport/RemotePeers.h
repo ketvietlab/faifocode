@@ -22,7 +22,10 @@ struct EventPage {
 class RemotePeers final : public QObject {
     Q_OBJECT
   public:
-    using Reader = std::function<EventPage(const QString&, qint64, qint64)>;
+    // Events of (session, generation) after a cursor, at most `maxBytes` of them as JSON but
+    // always at least one.
+    using Reader = std::function<EventPage(const QString& session, qint64 generation, qint64 cursor,
+                                           qsizetype maxBytes)>;
     using Clock = std::function<qint64()>;
     explicit RemotePeers(Reader reader, QObject* parent = nullptr);
     // Milliseconds since the epoch; tests drive grant and relay expiry with their own clock.
@@ -69,6 +72,11 @@ class RemotePeers final : public QObject {
         qint64 cursor{0};
         bool live{false};
         bool dirty{true};
+        // When it was last read, in the link's own count; the longest waiting goes first.
+        quint64 served{0};
+        // It waits for an idle bulk channel: a transfer of its is on the way, which a later
+        // page must not overtake, or its next event is one and another transfer holds the channel.
+        bool transfer{false};
     };
     struct Peer {
         QString device;
@@ -80,7 +88,7 @@ class RemotePeers final : public QObject {
         qint64 lastPing{0};
         QString pingNonce;
         int missedPongs{0};
-        int nextSubscription{0};
+        quint64 served{0};
         qint64 inputWindow{0};
         int inputFrames{0};
         bool hello{false};
@@ -96,11 +104,19 @@ class RemotePeers final : public QObject {
     bool current(const QString& id, const Peer& peer) const;
     void expireRelay(const QString& id, Peer& peer);
     void attach(const QString& id, const std::shared_ptr<Peer>& peer, PeerLink* link);
-    void publish(const QString& id, Peer& peer, const QString& session, Subscription& sub);
+    // One tick's event pages for a link; see RemotePeersDelivery.cpp.
+    void deliver(const QString& id, const std::shared_ptr<Peer>& peer);
+    // Done: nothing more for this subscription now. More: it has further events. Stop: the link
+    // takes no more this tick.
+    enum class Step { Done, More, Stop };
+    Step publish(const QString& id, const std::shared_ptr<Peer>& peer, const QString& session,
+                 bool catchingUp, qsizetype& spent);
     qint64 now() const { return clock_(); }
     Reader reader_;
     Clock clock_;
     QHash<QString, std::shared_ptr<Peer>> peers_;
+    // By device; one entry per paired device that used the message socket.
+    QHash<QString, std::shared_ptr<SendPacing>> pacing_;
     QTimer timer_;
 };
 } // namespace faifocode::daemon::transport

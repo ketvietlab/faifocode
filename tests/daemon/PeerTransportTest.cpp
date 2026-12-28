@@ -63,7 +63,7 @@ QJsonObject command() {
             {"sessionGeneration", 1},
             {"content", QJsonObject{{"senderDeviceId", "device"}, {"senderKeyVersion", 1}}}};
 }
-EventPage empty(const QString&, qint64 generation, qint64 cursor) {
+EventPage empty(const QString&, qint64 generation, qint64 cursor, qsizetype) {
     return {{}, cursor, generation, true, false};
 }
 } // namespace
@@ -219,7 +219,7 @@ class PeerTransportTest final : public QObject {
     }
     void resumeAndLiveSubscribersAreFair() {
         QHash<QString, qint64> cursors;
-        RemotePeers peers([&](const QString& session, qint64 generation, qint64 cursor) {
+        RemotePeers peers([&](const QString& session, qint64 generation, qint64 cursor, qsizetype) {
             cursors.insert(session, cursor);
             return EventPage{
                 {QJsonObject{{"cursor", cursor + 1}}}, cursor + 1, generation, true, false};

@@ -1346,7 +1346,8 @@ std::optional<bool> LocalJournal::hasBackgroundWakeHoldNotice(const QString& ses
 }
 
 QJsonArray LocalJournal::eventsAfter(const QString& sessionId, const qint64 generation,
-                                     const qint64 cursor, const int limit) const {
+                                     const qint64 cursor, const int limit,
+                                     const qsizetype maxBytes) const {
     QJsonArray result;
     QSqlQuery query(database_);
     query.prepare(QStringLiteral(
@@ -1366,7 +1367,7 @@ QJsonArray LocalJournal::eventsAfter(const QString& sessionId, const qint64 gene
         const qsizetype eventBytes =
             replayEventBytes(sessionId, query.value(2).toString(), query.value(3).toString(),
                              query.value(4).toString());
-        if (!result.isEmpty() && bytes + eventBytes > protocol::maximumReplayPayloadBytes) {
+        if (!result.isEmpty() && bytes + eventBytes > maxBytes) {
             break;
         }
         bytes += eventBytes;
@@ -1377,7 +1378,8 @@ QJsonArray LocalJournal::eventsAfter(const QString& sessionId, const qint64 gene
 
 EventReplayPage LocalJournal::compactedEventsAfter(const QString& sessionId,
                                                    const qint64 generation, const qint64 cursor,
-                                                   const int limit) const {
+                                                   const int limit,
+                                                   const qsizetype maxBytes) const {
     EventReplayPage page{{}, cursor};
     const int boundedLimit = qBound(1, limit, protocol::maximumReplayEvents);
     QSqlQuery query(database_);
@@ -1400,7 +1402,7 @@ EventReplayPage LocalJournal::compactedEventsAfter(const QString& sessionId,
             replayEventBytes(sessionId, query.value(2).toString(), query.value(3).toString(),
                              query.value(4).toString());
         if (!page.events.isEmpty() && (page.events.size() >= protocol::maximumReplayEvents ||
-                                       bytes + eventBytes > protocol::maximumReplayPayloadBytes)) {
+                                       bytes + eventBytes > maxBytes)) {
             byteLimited = true;
             break;
         }

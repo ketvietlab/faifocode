@@ -12,9 +12,21 @@ A paired phone or desktop reaches the daemon over an encrypted peer connection, 
 
 - Frames are UTF-8 JSON messages of at most 64 KiB. A larger body is a transfer of up to 8 MiB on the bulk channel, in ordered parts of at most 65,524 bytes with a 12-byte header; at most four transfers are in flight, and a transfer older than 30 seconds is dropped.
 - Three ordered, reliable channels carry control, events and bulk traffic. The daemon sends control before events, and keeps at most 1 MiB buffered on bulk.
-- Subscriptions: a client may hold at most 16, and sends `subscribe` with a session, its generation and the cursor it last applied. The daemon pages events from that cursor, at most 100 events or 768 KiB per page, then sends live events. A client more than 2,000 events behind gets `session.reset` and loads the newest window.
+- Subscriptions: a client may hold at most 16, and sends `subscribe` with a session, its generation and the cursor it last applied. The daemon pages events from that cursor, at most 100 events per page and each page within one message (see "Sharing a link between subscriptions"), then sends live events. A client more than 2,000 events behind gets `session.reset` and loads the newest window.
 - Each subscriber's live events pass a bounded queue of 4 MiB. When it fills, the daemon drops that subscriber's live events and sends `gap` with its last cursor; the client subscribes again after its cursor.
 - Over the message socket a device may only subscribe and unsubscribe (at most 4 KiB per frame), and the daemon sends only `events`, `event`, `gap` and `session.reset`, at most 64 KiB each including the envelope. That read authorization lasts 10 minutes after the latest `subscribe`; before closing, the daemon sends `gap` for each subscription.
+
+## Sharing a link between subscriptions
+
+A client may follow the conversation it shows and every other running one. The protocol only gains one capability name: no frame type and no field changes. The `welcome` of a peer connection always lists `events.many_live/1`, whatever the device may do with teams: it means every up-to-date subscription's new events are sent within a few ticks while the link has room, even with 16 subscriptions, so a client can follow all of them without slowing the one it shows. A client that does not know the name ignores it. Without it, a client should follow fewer.
+
+- Every 50 ms the daemon first serves the subscriptions that are up to date and have new events, then those still catching up; within each group the one served longest ago goes first. A subscription with nothing new is not read from the journal. Catching up gets at least one page a tick.
+- In a tick one link reads about 512 KiB of new events, catches up while less than 256 KiB was read, and reads at most 33 pages; the journal read stops at the page's byte budget. It reads nothing while a page it read before is still queued.
+- A page fits one 64 KiB message on either path, so a large transfer on the bulk channel (a history page) does not hold live events back. A single event above one message goes as a transfer on a peer connection, and its conversation waits until the bulk channel is empty; over the message socket the client gets `gap` with that event's cursor.
+
+### Pacing over the message socket
+
+The message service limits what a device may receive and drops frames above it, which ends the link. The daemon stays below that: `events` and `event` frames are paced with a budget that starts at 768 KiB and refills at 288 KiB/s. Only that first burst is so large: a refill gathers at most 96 KiB, also after the link was idle or the socket took nothing, so no second after the first burst carries more than 384 KiB. Every message counts with its envelope, per device (a link that opens again does not get a new burst). `gap` and `session.reset` count too; event pages leave 4 KiB of the budget for them. A page that waits for the budget keeps its turn. Catching up leaves 32 KiB of the budget for new events. A page the budget or the socket cannot take is not queued: the cursor stays, and the daemon reads the page again from it on a later tick. Peer connections are not paced.
 
 ## Commands and retries
 

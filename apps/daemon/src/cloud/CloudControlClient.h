@@ -174,7 +174,8 @@ class CloudControlClient final : public QObject {
     bool registerCloudCursor(const StoredSession& session);
     void initializePeerTransport();
     void negotiatePeerTransport(const QJsonValue& heartbeat);
-    transport::EventPage peerEvents(const QString& sessionId, qint64 generation, qint64 cursor);
+    transport::EventPage peerEvents(const QString& sessionId, qint64 generation, qint64 cursor,
+                                    qsizetype maxBytes = std::numeric_limits<qsizetype>::max());
     QJsonObject sealEvent(const QJsonObject& event, const QString& sessionId, qint64 generation,
                           QString* error);
     void sync();

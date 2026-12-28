@@ -9,8 +9,8 @@
 namespace faifocode::daemon {
 void CloudControlClient::initializePeerTransport() {
     peers_ = new transport::RemotePeers(
-        [this](const QString& session, qint64 generation, qint64 cursor) {
-            return peerEvents(session, generation, cursor);
+        [this](const QString& session, qint64 generation, qint64 cursor, qsizetype maxBytes) {
+            return peerEvents(session, generation, cursor, maxBytes);
         },
         this);
     signaling_ = new transport::Signaling(
@@ -167,7 +167,8 @@ QJsonObject CloudControlClient::sealEvent(const QJsonObject& event, const QStrin
 }
 
 transport::EventPage CloudControlClient::peerEvents(const QString& sessionId, qint64 generation,
-                                                    qint64 cursor) {
+                                                    qint64 cursor, qsizetype maxBytes) {
+    const auto byteLimit = std::min(maxBytes, maximumEventUploadBytes);
     transport::EventPage page;
     page.nextCursor = cursor;
     page.generation = generation;
@@ -179,8 +180,9 @@ transport::EventPage CloudControlClient::peerEvents(const QString& sessionId, qi
         page.generation = selected.generation == 0 ? generation : selected.generation;
         return page;
     }
-    const auto local =
-        journal_->compactedEventsAfter(sessionId, generation, cursor, maximumEventUploadCount);
+    // The journal stops at the same budget: sealing only grows an event.
+    const auto local = journal_->compactedEventsAfter(sessionId, generation, cursor,
+                                                      maximumEventUploadCount, byteLimit);
     qsizetype bytes = 0;
     bool full = false;
     const auto add = [&](const QJsonObject& value) {
@@ -191,7 +193,7 @@ transport::EventPage CloudControlClient::peerEvents(const QString& sessionId, qi
             return false;
         }
         const auto size = QJsonDocument(event).toJson(QJsonDocument::Compact).size();
-        if (!page.events.isEmpty() && bytes + size > maximumEventUploadBytes) {
+        if (!page.events.isEmpty() && bytes + size > byteLimit) {
             full = true;
             return false;
         }
@@ -213,7 +215,7 @@ transport::EventPage CloudControlClient::peerEvents(const QString& sessionId, qi
         qint64 after = std::max(page.nextCursor, at - count - 1);
         while (after < at - 1) {
             const auto chunks =
-                journal_->eventsAfter(sessionId, generation, after, int(at - 1 - after));
+                journal_->eventsAfter(sessionId, generation, after, int(at - 1 - after), byteLimit);
             qint64 reached = after;
             for (const auto& chunk : chunks) {
                 const auto object = chunk.toObject();

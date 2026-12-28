@@ -70,6 +70,10 @@ bool RemotePeers::acceptRelay(const QString& device, int version, PeerLink* link
     peer->hello = true;
     peer->relay = true;
     peer->relayUntil = now() + relayAuthorizationMs;
+    auto& pacing = pacing_[device];
+    if (!pacing)
+        pacing = std::make_shared<SendPacing>([this] { return now(); });
+    link->pace(pacing);
     attach(id, peer, link);
     return true;
 }
@@ -210,7 +214,9 @@ void RemotePeers::receive(const QString& id, Channel channel, const QByteArray& 
         // ADR 0116 §2: the phone sends team commands on this link only when its grant holds
         // a team capability; otherwise one would close the link.
         const auto granted = peer->grant.value("capabilities").toArray();
-        QJsonArray offered{"transport.webrtc/1"};
+        // events.many_live/1 tells a client that following every running conversation does not
+        // hold back the one it shows. It is this link's own; the heartbeat does not list it.
+        QJsonArray offered{"transport.webrtc/1", "events.many_live/1"};
         if (granted.contains(QStringLiteral("teams.read")) ||
             granted.contains(QStringLiteral("teams.write"))) {
             offered.append(QStringLiteral("teams.remote/1"));
@@ -328,66 +334,7 @@ void RemotePeers::tick() {
             peer->pingNonce = QUuid::createUuid().toString(QUuid::WithoutBraces);
             send(id, {{"type", "ping"}, {"nonce", peer->pingNonce}});
         }
-        // One bounded page per tick; never accumulate the journal behind a slow transport.
-        if (!peer->queue.empty() || peer->link->buffered(Channel::Bulk) != 0)
-            continue;
-        const auto sessions = peer->subscriptions.keys();
-        if (!sessions.isEmpty()) {
-            const auto session = sessions.at(peer->nextSubscription++ % sessions.size());
-            auto& sub = peer->subscriptions[session];
-            if (sub.live && !sub.dirty)
-                continue;
-            sub.dirty = false;
-            publish(id, *peer, session, sub);
-        }
-    }
-}
-
-namespace {
-// Relay links carry no transfers: a page shrinks to the events that fit one message.
-constexpr qsizetype relayPageBudget = FrameCodec::messageLimit - 1024;
-} // namespace
-
-void RemotePeers::publish(const QString& id, Peer& peer, const QString& session,
-                          Subscription& sub) {
-    auto page = reader_(session, sub.generation, sub.cursor);
-    if (page.reset) {
-        send(id, {{"type", "session.reset"},
-                  {"sessionId", session},
-                  {"sessionGeneration", page.generation}});
-        peer.subscriptions.remove(session);
-        return;
-    }
-    if (peer.relay && !page.events.isEmpty()) {
-        QJsonArray events;
-        qsizetype size = 0;
-        for (const auto& event : std::as_const(page.events)) {
-            size += QJsonDocument(event.toObject()).toJson(QJsonDocument::Compact).size() + 1;
-            if (size > relayPageBudget)
-                break;
-            events.append(event);
-        }
-        if (events.isEmpty()) {
-            // One event above the message limit: the client resumes after it.
-            const auto after = page.events.first().toObject().value("cursor").toInteger();
-            peer.subscriptions.remove(session);
-            send(id, {{"type", "gap"}, {"sessionId", session}, {"afterCursor", after}});
-            return;
-        }
-        if (events.size() < page.events.size()) {
-            page.nextCursor = events.last().toObject().value("cursor").toInteger();
-            page.live = false;
-            page.events = events;
-        }
-    }
-    if (page.events.isEmpty() && (sub.live || !page.live))
-        return;
-    const QJsonObject body{
-        {"events", page.events}, {"nextCursor", page.nextCursor}, {"hasMore", !page.live}};
-    if (send(id, {{"type", "events"}, {"sessionId", session}, {"page", body}, {"live", page.live}},
-             Channel::Events)) {
-        sub.cursor = page.nextCursor;
-        sub.live = page.live;
+        deliver(id, peer);
     }
 }
 

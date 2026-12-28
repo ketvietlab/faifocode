@@ -40,6 +40,7 @@ class SendQueue final {
         }
     }
     bool empty() const { return sizes_[0] + sizes_[1] + sizes_[2] == 0; }
+    bool pending(Channel channel) const { return sizes_[static_cast<size_t>(channel)] != 0; }
 
   private:
     std::array<QQueue<Packet>, 3> queues_;
