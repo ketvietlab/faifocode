@@ -2200,6 +2200,8 @@ QJsonObject SessionHost::steer(const QJsonObject& request, CommandCallback outco
             outcome(journal_->commandResult(commandId));
         });
     }
+    if (!images.isEmpty())
+        unjournalledImages_.insert(commandId, {sessionId, images});
     auto finish = whileAlive([this, sessionId, generation, displayText, images, commandId, turn,
                               answered, outcome,
                               agentOrigin](const QJsonObject&, const QString& providerError) {
@@ -2211,6 +2213,8 @@ QJsonObject SessionHost::steer(const QJsonObject& request, CommandCallback outco
         }
         for (auto it = turn.constBegin(); it != turn.constEnd(); ++it)
             result.insert(it.key(), it.value());
+        // Journalled below, or refused and named by no event.
+        unjournalledImages_.remove(commandId);
         auto it = sessions_.find(sessionId);
         if (it != sessions_.end() && it->stored.generation == generation) {
             // Journal the steer text so restored transcripts keep it. A failed steer

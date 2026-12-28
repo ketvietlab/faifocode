@@ -271,13 +271,15 @@ class LocalJournal final {
     [[nodiscard]] qint64 historyFloor(const QString& sessionId, qint64 generation) const;
     // Every live conversation's floor, by session id, for the catalog.
     [[nodiscard]] QHash<QString, qint64> historyFloors() const;
-    HistoryPurge purgeHistoryCut(std::optional<HistoryCut>* drained);
+    // One pass over the cut after `afterRow` (wrapping), which becomes `afterRow`.
+    HistoryPurge purgeHistoryCut(qint64* afterRow, std::optional<HistoryCut>* drained);
     bool finishHistoryCut(const HistoryCut& cut);
     [[nodiscard]] bool hasPendingHistoryCut() const;
+    [[nodiscard]] int pendingHistoryCutCount() const;
     [[nodiscard]] std::optional<QSet<QString>> mediaReferences(const QString& sessionId) const;
-    // All of them, starting after `afterRow` and wrapping, so that one that cannot be deleted
-    // never holds back the others.
-    [[nodiscard]] QList<HistoryCutThread> historyCutThreads(qint64 afterRow) const;
+    // At most `limit` of them after `afterRow`, in row order. The caller moves on page by
+    // page, so that one that cannot be deleted never holds back the others.
+    [[nodiscard]] QList<HistoryCutThread> historyCutThreads(qint64 afterRow, int limit) const;
     void completeHistoryCutThread(const QString& provider, const QString& threadId);
     [[nodiscard]] QList<HistoryCutStatus> historyCutStatus(qint64 teamId) const;
     HistoryPurge purgeDeletedSessionHistory();

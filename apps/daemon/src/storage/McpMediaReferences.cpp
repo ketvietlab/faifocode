@@ -250,19 +250,23 @@ bool McpMediaStore::retainReferences(const QString& sessionId, const QSet<QStrin
     const QSet<QString> released = QSet<QString>(owned).subtract(remaining);
     if (released.isEmpty())
         return true;
-    if (!writeReferenceFile(refs, QSet<QString>(owned).intersect(remaining)))
-        return false;
     QSet<QString> retained = remaining;
     for (auto entry = catalog->cbegin(); entry != catalog->cend(); ++entry)
         if (entry.key() != name)
             retained.unite(entry.value());
+    // Files go first and the references stay until every one is gone, so a failure or a
+    // daemon that stopped here leaves the next pass what it needs to do it again.
+    bool removed = true;
     for (const QString& hash : released) {
         if (retained.contains(hash))
             continue;
-        QFile::remove(QDir(directory_).filePath(hash + QStringLiteral(".png")));
-        QFile::remove(QDir(directory_).filePath(hash + QStringLiteral(".jpg")));
+        for (const QString& suffix : {QStringLiteral(".png"), QStringLiteral(".jpg")}) {
+            const QString path = QDir(directory_).filePath(hash + suffix);
+            if (!QFile::remove(path) && QFileInfo::exists(path))
+                removed = false;
+        }
     }
-    return true;
+    return removed && writeReferenceFile(refs, QSet<QString>(owned).intersect(remaining));
 }
 
 void McpMediaStore::retainSessions(const QSet<QString>& sessionIds) {

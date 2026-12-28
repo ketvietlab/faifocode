@@ -14,6 +14,7 @@ namespace {
 // provider cleanup starts.
 constexpr int purgePauseMs = 15;
 constexpr int deletionWorkDelayMs = 50;
+constexpr int historyCutThreadPage = 64;
 
 std::optional<QJsonArray> threadsOf(const StoredSession& session) {
     const auto document = QJsonDocument::fromJson(session.providerThreads.toUtf8());
@@ -109,6 +110,8 @@ void SessionHost::purgeDeletedHistory() {
         // The marker stays durable; the periodic deletion work retries.
         qWarning("Deleted session history cleanup deferred: %s",
                  qUtf8Printable(journal_->errorString()));
+        if (journal_->hasPendingHistoryCut())
+            purgeCutHistory();
         return;
     case LocalJournal::HistoryPurge::Idle:
         if (journal_->hasPendingHistoryCut()) {
@@ -123,18 +126,19 @@ void SessionHost::purgeDeletedHistory() {
 
 void SessionHost::purgeCutHistory() {
     std::optional<HistoryCut> drained;
-    switch (journal_->purgeHistoryCut(&drained)) {
+    switch (journal_->purgeHistoryCut(&historyCutCursor_, &drained)) {
     case LocalJournal::HistoryPurge::Progress:
         retentionAfterPurge_ = true;
         if (drained) {
-            if (!dropCutFiles(*drained)) {
+            if (!dropCutFiles(*drained) || !journal_->finishHistoryCut(*drained)) {
                 // The row stays; the periodic deletion work retries.
                 qWarning("Cut session file cleanup deferred for %s",
                          qUtf8Printable(drained->sessionId));
+                continueAfterFailedCut();
                 return;
             }
-            journal_->finishHistoryCut(*drained);
         }
+        historyCutFailures_ = 0;
         scheduleHistoryPurge(purgePauseMs);
         return;
     case LocalJournal::HistoryPurge::Deferred:
@@ -144,10 +148,17 @@ void SessionHost::purgeCutHistory() {
         // The row stays; the periodic deletion work retries.
         qWarning("Cut session history cleanup deferred: %s",
                  qUtf8Printable(journal_->errorString()));
+        continueAfterFailedCut();
         return;
     case LocalJournal::HistoryPurge::Idle:
         return;
     }
+}
+
+// The cuts behind a failed one go on; after a whole round of failures the periodic work waits.
+void SessionHost::continueAfterFailedCut() {
+    if (++historyCutFailures_ < journal_->pendingHistoryCutCount())
+        scheduleHistoryPurge(purgePauseMs);
 }
 
 void SessionHost::scheduleDeletionWork() {
@@ -187,12 +198,15 @@ void SessionHost::backfillActivity() {
 }
 
 void SessionHost::processDeletionWork() {
+    historyCutFailures_ = 0;
     if (journal_->hasPendingHistoryPurge() || journal_->hasPendingHistoryCut())
         scheduleHistoryPurge(0);
     if (journal_->hasPendingActivityBackfill())
         scheduleActivityBackfill(0);
     std::optional<ThreadOwnership> retained;
     for (const auto& value : journal_->deletionWork(64, false, deletionWorkCursor_)) {
+        if (providerCleanupInFlight_.size() >= 4)
+            break;
         const auto work = value.toObject();
         deletionWorkCursor_ = work.value("work_id").toInteger();
         const auto deletion = work.value("deletion").toObject();
@@ -200,7 +214,7 @@ void SessionHost::processDeletionWork() {
         const auto generation = deletion.value("sessionGeneration").toInteger();
         for (const auto& value : work.value("provider_targets").toArray()) {
             if (providerCleanupInFlight_.size() >= 4)
-                return;
+                break;
             const auto target = value.toObject();
             const auto provider = target.value("provider").toString();
             const auto thread = target.value("thread_id").toString();
@@ -218,17 +232,26 @@ void SessionHost::processDeletionWork() {
                 journal_->completeProviderCleanup(id, generation, provider, thread);
                 continue;
             }
-            cleanUpThread(provider, thread, [this, id, generation, provider, thread] {
-                journal_->completeProviderCleanup(id, generation, provider, thread);
-            });
+            cleanUpThread(provider, thread, &providerCleanupInFlight_,
+                          [this, id, generation, provider, thread] {
+                              journal_->completeProviderCleanup(id, generation, provider, thread);
+                          });
         }
     }
     // The threads of conversations a team refresh cut off from their history.
-    for (const HistoryCutThread& target : journal_->historyCutThreads(historyCutThreadCursor_)) {
-        if (providerCleanupInFlight_.size() >= 4)
+    // One page per pass; one row more tells whether another page follows.
+    QList<HistoryCutThread> threads =
+        journal_->historyCutThreads(historyCutThreadCursor_, historyCutThreadPage + 1);
+    if (threads.isEmpty() && historyCutThreadCursor_ > 0)
+        threads = journal_->historyCutThreads(0, historyCutThreadPage + 1);
+    const bool more = threads.size() > historyCutThreadPage;
+    if (more)
+        threads.removeLast();
+    for (const HistoryCutThread& target : std::as_const(threads)) {
+        if (historyCutThreadsInFlight_.size() >= 4)
             return;
         historyCutThreadCursor_ = target.row;
-        if (providerCleanupInFlight_.contains(target.provider + ':' + target.threadId))
+        if (historyCutThreadsInFlight_.contains(target.provider + ':' + target.threadId))
             continue;
         if (!retained)
             retained = readThreadOwnership();
@@ -238,27 +261,48 @@ void SessionHost::processDeletionWork() {
             journal_->completeHistoryCutThread(target.provider, target.threadId);
             continue;
         }
-        cleanUpThread(target.provider, target.threadId, [this, target] {
-            journal_->completeHistoryCutThread(target.provider, target.threadId);
-        });
+        cleanUpThread(target.provider, target.threadId, &historyCutThreadsInFlight_,
+                      [this, target] {
+                          journal_->completeHistoryCutThread(target.provider, target.threadId);
+                      });
     }
+    // The next page follows soon; after the last one the periodic work starts over.
+    if (more)
+        scheduleDeletionWork();
+    else
+        historyCutThreadCursor_ = 0;
 }
 
 void SessionHost::cleanUpThread(const QString& provider, const QString& threadId,
-                                std::function<void()> done) {
+                                QSet<QString>* inFlight, std::function<void()> done) {
     // Only Codex and Claude delete provider threads.
     ProviderAdapter* const adapter =
         provider == "codex" || provider == "claude" ? availableProvider(provider) : nullptr;
     if (adapter == nullptr)
         return; // Keep unsupported/unavailable cleanup durable.
     const QString key = provider + ':' + threadId;
-    providerCleanupInFlight_.insert(key);
+    inFlight->insert(key);
+    // A provider that never answers gives its slot back; the target stays for a later pass.
+    const auto expired = std::make_shared<bool>(false);
+    auto* deadline = new QTimer(this);
+    deadline->setSingleShot(true);
+    connect(deadline, &QTimer::timeout, this, [inFlight, key, expired, deadline] {
+        *expired = true;
+        inFlight->remove(key);
+        deadline->deleteLater();
+    });
+    deadline->start(providerCleanupTimeoutMs_);
     const QPointer<SessionHost> guard(this);
-    auto completed = [guard, provider, threadId, key,
+    auto completed = [guard, provider, threadId, key, inFlight, expired,
+                      timer = QPointer<QTimer>(deadline),
                       done = std::move(done)](const QJsonObject&, const QString& error) {
         if (!guard)
             return;
-        guard->providerCleanupInFlight_.remove(key);
+        // A late answer must not free the slot of a newer attempt.
+        if (!*expired) {
+            inFlight->remove(key);
+            delete timer.data();
+        }
         // Codex says "no rollout found for thread id" for a thread it no longer has.
         const bool missing =
             error.contains(threadId) && (error.contains("not found", Qt::CaseInsensitive) ||

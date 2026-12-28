@@ -77,6 +77,8 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     SessionHost(LocalJournal* journal, CodexAdapter* adapter,
                 QList<ProviderAdapter*> additionalProviders, QObject* parent = nullptr);
     ~SessionHost() override;
+    // How long a provider may take to delete a thread before its slot is given back.
+    void setProviderCleanupTimeout(int milliseconds) { providerCleanupTimeoutMs_ = milliseconds; }
 
     void setClaudeAccountUsage(ClaudeAccountUsage* usage) { claudeAccountUsage_ = usage; }
     // T-10: replaces the wall clock that times how long a thread rested, for tests.
@@ -477,7 +479,7 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     void purgeCutHistory();
     bool dropCutFiles(const HistoryCut& cut);
     // Deletes one provider thread nothing uses any more; `done` removes its work.
-    void cleanUpThread(const QString& provider, const QString& threadId,
+    void cleanUpThread(const QString& provider, const QString& threadId, QSet<QString>* inFlight,
                        std::function<void()> done);
     bool historyPurgeScheduled_{false};
     // Retention runs once after a drain, not after every deletion.
@@ -492,8 +494,18 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     [[nodiscard]] static std::optional<QJsonArray>
     providerCleanupTargets(const StoredSession& session, const ThreadOwnership& retained);
     QSet<QString> providerCleanupInFlight_;
+    // Threads of cut conversations, with their own slots: deleted conversations waiting on a
+    // provider never take them.
+    QSet<QString> historyCutThreadsInFlight_;
+    int providerCleanupTimeoutMs_{60'000};
+    // Steer images stored but not yet named by a journalled event, by command.
+    QHash<QString, std::pair<QString, QJsonArray>> unjournalledImages_;
     qint64 deletionWorkCursor_{0};
     qint64 historyCutThreadCursor_{0};
+    qint64 historyCutCursor_{0};
+    // Failed passes since the last one that worked; bounds the immediate retries to one round.
+    int historyCutFailures_{0};
+    void continueAfterFailedCut();
     [[nodiscard]] QJsonObject resolveResource(const QJsonObject& request);
     [[nodiscard]] QString worktreeCatalogRoot(const Session& session) const;
     // What worktreeCatalogRoot stores for an existing checkout, without git on this thread: a

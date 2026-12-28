@@ -208,10 +208,31 @@ after a refresh:
   to the time;
 - handoff transcript files of that member written before the time;
 - media references that no remaining event names; if they cannot be read, nothing is released.
-  A file cleanup that cannot read, write or remove keeps the work for a later pass;
+  Files are removed before their references are rewritten; a cleanup that cannot read,
+  write or remove keeps the references and the work for a later pass;
 - provider threads, through the existing `thread/delete` cleanup, which keeps a thread
-  another conversation still uses. Providers without that call keep their own copy. Each pass
-  goes through every waiting thread, starting after the last one tried.
+  another conversation still uses. Providers without that call keep their own copy.
+
+**The two queues.** Cut conversations and their provider threads wait in two tables, and
+both follow the same rules:
+
+- a read is bounded: one cut, or 64 threads, after the row last tried, then from the start;
+- what fails keeps its row and is passed; the next pass takes the next one. A cut that is
+  still draining is taken again;
+- after a full round without progress nothing is rescheduled until the periodic work
+  (15 seconds). The position is kept in memory: after a restart it starts from the first.
+
+| Failure | What happens |
+| --- | --- |
+| SQL, media list, media file or transcript of a cut fails | the row stays; the other cuts go on |
+| The finished cut cannot be removed from the queue | the same: passed, tried again later |
+| The history of a deleted conversation cannot drain (ADR 0093) | it is retried; the cuts still run |
+| A provider cannot delete a thread, or lacks the call | the row stays; later pages are reached |
+| A provider never answers `thread/delete` | its slot is given back after 60 seconds; a late success still counts |
+| Deleted conversations hold all four cleanup slots | cut threads have four slots of their own |
+| A cut runs while a steer is unanswered | the steer's stored images are kept: `turn.steered` does not name them yet |
+| A cut runs while a turn starts | cannot happen: its images are stored and `user.message` written without yielding |
+| A tool result that is text, not a list | holds no media. Looking up one stored image elsewhere in the journal still expects lists; no such result was found in real data, so it is left |
 
 A subscriber whose cursor lies before the cut gets the existing `cursor_expired` /
 `session.reset` answer and reloads. A conversation deleted meanwhile drops its cursor

@@ -201,9 +201,13 @@ QJsonObject SessionHost::teamRoundsCommand(const QString& type, const QJsonObjec
 // What a cut leaves outside the journal: stored media no remaining message names, and the
 // handoff transcripts written before it.
 bool SessionHost::dropCutFiles(const HistoryCut& cut) {
-    const auto kept = journal_->mediaReferences(cut.sessionId);
+    auto kept = journal_->mediaReferences(cut.sessionId);
     if (!kept)
         return false; // Nothing is released on a guess.
+    for (const auto& [sessionId, images] : std::as_const(unjournalledImages_))
+        if (sessionId == cut.sessionId)
+            for (const QJsonValue& image : images)
+                kept->insert(image.toObject().value(QStringLiteral("media_ref")).toString());
     if (!mediaStore_.retainReferences(cut.sessionId, *kept))
         return false;
     const QString directory = handoffDirectory(cut.sessionId);

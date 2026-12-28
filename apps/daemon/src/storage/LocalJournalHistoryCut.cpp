@@ -177,7 +177,8 @@ QHash<QString, qint64> LocalJournal::historyFloors() const {
     return floors;
 }
 
-LocalJournal::HistoryPurge LocalJournal::purgeHistoryCut(std::optional<HistoryCut>* drained) {
+LocalJournal::HistoryPurge LocalJournal::purgeHistoryCut(qint64* afterRow,
+                                                         std::optional<HistoryCut>* drained) {
     drained->reset();
     QSqlQuery timeout(database_);
     if (!timeout.exec("PRAGMA busy_timeout") || !timeout.next()) {
@@ -208,11 +209,18 @@ LocalJournal::HistoryPurge LocalJournal::purgeHistoryCut(std::optional<HistoryCu
         return fail(database_.lastError());
     transaction = true;
     QSqlQuery next(database_);
-    if (!next.exec("SELECT session_id, generation, team_id, cursor, cut_at FROM "
-                   "session_history_cut ORDER BY rowid LIMIT 1"))
-        return fail(next.lastError());
-    if (!next.next())
+    // The cuts take turns: the one after `afterRow`, else the first again.
+    const auto pick = [&next](const qint64 after) {
+        next.prepare(
+            QStringLiteral("SELECT session_id, generation, team_id, cursor, cut_at, rowid FROM "
+                           "session_history_cut WHERE rowid>? ORDER BY rowid LIMIT 1"));
+        next.addBindValue(after);
+        return next.exec() && next.next();
+    };
+    if (!pick(*afterRow) && (next.lastError().isValid() || !pick(0)))
         return next.lastError().isValid() ? fail(next.lastError()) : HistoryPurge::Idle;
+    // Set before any deletion, so a cut that fails is not the next one tried.
+    *afterRow = next.value(5).toLongLong();
     const HistoryCut cut{.sessionId = next.value(0).toString(),
                          .generation = next.value(1).toLongLong(),
                          .teamId = next.value(2).toLongLong(),
@@ -244,7 +252,9 @@ LocalJournal::HistoryPurge LocalJournal::purgeHistoryCut(std::optional<HistoryCu
     if (!database_.commit())
         return fail(database_.lastError());
     transaction = false;
-    if (!remaining)
+    if (remaining)
+        --*afterRow; // Still making progress: the same cut is next.
+    else
         *drained = cut;
     return HistoryPurge::Progress;
 }
@@ -265,6 +275,13 @@ bool LocalJournal::finishHistoryCut(const HistoryCut& cut) {
 bool LocalJournal::hasPendingHistoryCut() const {
     QSqlQuery query(database_);
     return query.exec("SELECT 1 FROM session_history_cut LIMIT 1") && query.next();
+}
+
+int LocalJournal::pendingHistoryCutCount() const {
+    QSqlQuery query(database_);
+    return query.exec("SELECT COUNT(*) FROM session_history_cut") && query.next()
+               ? query.value(0).toInt()
+               : 0;
 }
 
 std::optional<QSet<QString>> LocalJournal::mediaReferences(const QString& sessionId) const {
@@ -296,11 +313,14 @@ std::optional<QSet<QString>> LocalJournal::mediaReferences(const QString& sessio
     return references;
 }
 
-QList<HistoryCutThread> LocalJournal::historyCutThreads(const qint64 afterRow) const {
+QList<HistoryCutThread> LocalJournal::historyCutThreads(const qint64 afterRow,
+                                                        const int limit) const {
     QSqlQuery query(database_);
     query.prepare(QStringLiteral("SELECT provider, thread_id, session_id, team_id, rowid FROM "
-                                 "session_history_cut_threads ORDER BY rowid <= ?, rowid"));
+                                 "session_history_cut_threads WHERE rowid>? ORDER BY rowid "
+                                 "LIMIT ?"));
     query.addBindValue(afterRow);
+    query.addBindValue(limit);
     QList<HistoryCutThread> threads;
     if (!query.exec()) {
         setError(query.lastError().text());

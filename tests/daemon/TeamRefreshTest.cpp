@@ -1,8 +1,10 @@
 // ADR 2026-12-28: a team refresh closes a round. Done work leaves the board in one transaction,
 // developers and reviewers start new contexts, and the leader keeps its own.
 #include "AgentTestFixture.h"
+#include "HeldAdapter.h"
 #include "TeamFakeHost.h"
 #include "storage/LocalJournal.h"
+#include "storage/McpMediaStore.h"
 
 #include <QDir>
 #include <QFileInfo>
@@ -60,6 +62,19 @@ QVariant sql(const QString& path, const QString& statement) {
     }
     QSqlDatabase::removeDatabase("probe");
     return value;
+}
+
+const QByteArray onePixelPng("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk"
+                             "+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==");
+
+// Fires the host's periodic deletion work now instead of in fifteen seconds.
+void runPeriodicWork(const SessionHost& host) {
+    for (QTimer* timer : host.findChildren<QTimer*>(Qt::FindDirectChildrenOnly))
+        if (timer->interval() == 15000) {
+            timer->start(1);
+            QTest::qWait(20);
+            timer->setInterval(15000);
+        }
 }
 
 } // namespace
@@ -480,23 +495,204 @@ class TeamRefreshTest final : public QObject {
         QTRY_VERIFY_WITH_TIMEOUT(!fixture.journal->hasPendingHistoryCut(), 8000);
     }
 
+    // Cuts that cannot finish, whatever stops them, never hold back the ones behind them.
+    void cutsThatCannotFinishDoNotBlockTheRest() {
+        agent_test::Fixture fixture;
+        QVERIFY(fixture.open());
+        const QString path = fixture.directory.filePath("journal.sqlite3");
+        QString error;
+        const auto cut = [&](const QString& id) {
+            return fixture.journal->writeHistoryCut({.sessionId = id, .teamId = 7, .cutAt = "now"},
+                                                    {}, &error);
+        };
+        const auto pending = [&] {
+            QStringList left = sql(path, "SELECT group_concat(session_id) FROM session_history_cut")
+                                   .toString()
+                                   .split(u',', Qt::SkipEmptyParts);
+            left.sort();
+            return left.join(u',');
+        };
+        QStringList stuck{"media", "finish"}; // Compared sorted.
+#ifndef Q_OS_WIN
+        // A transcript folder that cannot be read.
+        const QString handoff = fixture.directory.filePath("handoff/transcript");
+        QVERIFY(QDir().mkpath(handoff));
+        QVERIFY(QFile::setPermissions(handoff, {}));
+        const auto readable = qScopeGuard([&] {
+            QFile::setPermissions(handoff, QFileDevice::ReadOwner | QFileDevice::WriteOwner |
+                                               QFileDevice::ExeOwner);
+        });
+        stuck.append("transcript");
+#endif
+        for (const QString& id : std::as_const(stuck))
+            QVERIFY2(cut(id), qPrintable(error));
+        stuck.sort();
+        QVERIFY2(cut("gone"), qPrintable(error));
+        sql(path, "DROP INDEX replay_events_item_transfer");
+        sql(path, "INSERT INTO replay_events (session_id, generation, cursor, event_type, item_id, "
+                  "payload, sent_at) VALUES ('media', 1, 1, 'item.completed', '', '{broken', '')");
+        sql(path, "CREATE TRIGGER stuck_finish BEFORE DELETE ON session_history_cut WHEN "
+                  "old.session_id='finish' BEGIN SELECT RAISE(ABORT, 'stuck'); END");
+        fixture.restart();
+        // Sooner than the periodic deletion work would come round.
+        QTRY_COMPARE_WITH_TIMEOUT(pending(), stuck.join(u','), 8000);
+        QVERIFY2(cut("later"), qPrintable(error));
+        fixture.restart();
+        QTRY_COMPARE_WITH_TIMEOUT(pending(), stuck.join(u','), 8000);
+    }
+
+    // A deleted conversation whose history cannot drain does not hold the cuts either.
+    void aStuckDeletedHistoryDoesNotBlockTheCuts() {
+        agent_test::Fixture fixture;
+        QVERIFY(fixture.open());
+        const QString path = fixture.directory.filePath("journal.sqlite3");
+        QString error;
+        QVERIFY2(fixture.journal->writeHistoryCut(
+                     {.sessionId = "gone", .teamId = 7, .cutAt = "now"}, {}, &error),
+                 qPrintable(error));
+        sql(path, "INSERT INTO session_history_purge (session_id, generation) VALUES ('dead', 1)");
+        sql(path, "CREATE TRIGGER stuck_purge BEFORE DELETE ON session_history_purge BEGIN "
+                  "SELECT RAISE(ABORT, 'stuck'); END");
+        fixture.restart();
+        QTRY_VERIFY_WITH_TIMEOUT(!fixture.journal->hasPendingHistoryCut(), 8000);
+        QCOMPARE(sql(path, "SELECT COUNT(*) FROM session_history_purge").toInt(), 1);
+    }
+
+    // A provider that never answers gives its slots back, and deleted conversations waiting on
+    // it leave the cut threads their own.
+    void aSilentProviderDoesNotHoldTheCleanup() {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        LocalJournal journal(directory.filePath("journal.sqlite3"));
+        QString error;
+        for (int index = 0; index < 4; ++index) {
+            StoredSession session;
+            session.id = QStringLiteral("deleted-%1").arg(index);
+            session.worktreePath = directory.path();
+            session.adapter = "claude";
+            session.state = "ready";
+            QVERIFY2(journal.upsertSession(session), qPrintable(journal.errorString()));
+            QVERIFY2(journal.deleteSession(
+                         session.id, session.generation, session.id, 1, &error,
+                         {QJsonObject{{"provider", "claude"}, {"thread_id", session.id}}}),
+                     qPrintable(error));
+        }
+        QList<HistoryCutThread> threads;
+        for (int index = 0; index < 5; ++index)
+            threads.append({.provider = "claude", .threadId = QString::number(index)});
+        QVERIFY2(journal.writeHistoryCut({.sessionId = "gone", .teamId = 7, .cutAt = "now"},
+                                         threads, &error),
+                 qPrintable(error));
+        CodexAdapter codex(directory.filePath("absent-codex"));
+        agent_test::HeldAdapter held("claude");
+        SessionHost host(&journal, &codex, QList<ProviderAdapter*>{&held});
+        host.setProviderCleanupTimeout(200);
+        QTRY_COMPARE_WITH_TIMEOUT(held.replies.size(), 8, 8000);
+        const auto left = [&] {
+            return sql(directory.filePath("journal.sqlite3"),
+                       "SELECT COUNT(*) FROM session_history_cut_threads")
+                .toInt();
+        };
+        // Once the slots are back the periodic work reaches the fifth thread, and the answers,
+        // late ones too, finish the work.
+        QTest::qWait(300);
+        for (int round = 0; round < 20 && left() > 0; ++round) {
+            runPeriodicWork(host);
+            QTest::qWait(50);
+            held.answerAll({});
+        }
+        QCOMPARE(left(), 0);
+    }
+
+    // A steer's image is stored before turn.steered names it: a cut in between keeps it.
+    void aCutKeepsTheImageOfASteerStillUnanswered() {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        LocalJournal journal(directory.filePath("journal.sqlite3"));
+        CodexAdapter codex(directory.filePath("absent-codex"));
+        agent_test::HeldAdapter held("claude");
+        SessionHost host(&journal, &codex, QList<ProviderAdapter*>{&held});
+        const QJsonObject started = host.handleCommand(
+            agent_test::request("session.start_turn",
+                                {{"worktree_path", directory.path()},
+                                 {"prompt", "hold"},
+                                 {"options", QJsonObject{{"provider", "claude"},
+                                                         {"permission", "workspace-write"}}}}),
+            "desktop-test");
+        const QString id = started.value("session_id").toString();
+        QTRY_VERIFY_WITH_TIMEOUT(held.holds("turn/start"), 8000);
+        (*held.take("turn/start"))(
+            {{"thread", QJsonObject{{"id", "thread"}}}, {"turn", QJsonObject{{"id", "turn"}}}}, {});
+        emit held.canonicalEvent(id, "turn.started", {{"turn_id", "turn"}});
+        const QString source = directory.filePath("shot.png");
+        QFile file(source);
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        file.write(QByteArray::fromBase64(onePixelPng));
+        file.close();
+        QString error;
+        QVERIFY2(journal.writeHistoryCut(
+                     {.sessionId = id,
+                      .teamId = 7,
+                      .cutAt = QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs)},
+                     {}, &error),
+                 qPrintable(error));
+        host.handleCommandDeferred(
+            agent_test::request(
+                "session.steer",
+                {{"prompt", "look"},
+                 {"input", QJsonArray{QJsonObject{{"type", "localImage"}, {"path", source}}}}},
+                id, 1),
+            "desktop-test", [](const QJsonObject&) {});
+        QVERIFY(held.holds("turn/steer"));
+        runPeriodicWork(host);
+        QTRY_VERIFY_WITH_TIMEOUT(!journal.hasPendingHistoryCut(), 8000);
+        const QDir media(McpMediaStore::directoryForJournal(directory.filePath("journal.sqlite3")));
+        QCOMPARE(media.entryList({"*.png"}).size(), 1);
+        (*held.take("turn/steer"))({}, {});
+        QCOMPARE(media.entryList({"*.png"}).size(), 1);
+    }
+
+    // A file that cannot be removed keeps its reference, so a later pass removes it.
+    void mediaThatCannotBeRemovedStaysReferenced() {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        McpMediaStore store(directory.filePath("media"));
+        const QJsonObject image =
+            store.storeImage(QByteArray::fromBase64(onePixelPng), "image/png", "session");
+        const QString file = store.path(image);
+        QVERIFY(!file.isEmpty());
+        // A folder with something in it stands where the file was: removing it fails.
+        QVERIFY(QFile::remove(file));
+        QVERIFY(QDir().mkpath(file + "/held"));
+        QVERIFY(!store.retainReferences("session", {}));
+        QVERIFY(!store.retainReferences("session", {}));
+        QVERIFY(QDir(file).rmdir("held"));
+        QVERIFY(QDir().rmdir(file));
+        QFile again(file);
+        QVERIFY(again.open(QIODevice::WriteOnly));
+        again.close();
+        QVERIFY(store.retainReferences("session", {}));
+        QVERIFY(!QFileInfo::exists(file));
+    }
+
     // A thread no provider can delete now never holds back the ones behind it.
     void threadsThatCannotBeDeletedDoNotBlockTheRest() {
         agent_test::Fixture fixture;
         QVERIFY(fixture.open());
         QList<HistoryCutThread> threads;
-        for (int index = 0; index < 70; ++index)
+        for (int index = 0; index < 150; ++index)
             threads.append({.provider = "grok", .threadId = QString::number(index)});
         threads.append({.provider = "codex", .threadId = "behind"});
         QString error;
         QVERIFY2(fixture.journal->writeHistoryCut(
                      {.sessionId = "gone", .teamId = 7, .cutAt = "now"}, threads, &error),
                  qPrintable(error));
+        QCOMPARE(fixture.journal->historyCutThreads(0, 64).size(), 64);
         fixture.restart();
         QTRY_COMPARE_WITH_TIMEOUT(sql(fixture.directory.filePath("journal.sqlite3"),
                                       "SELECT COUNT(*) FROM session_history_cut_threads")
                                       .toInt(),
-                                  70, 8000);
+                                  150, 8000);
     }
 
     // delete_history cuts the developer's and reviewer's history at the refresh, keeps the
