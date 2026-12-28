@@ -202,6 +202,8 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
   The `teams/1` protocol (#456) lists, reads, creates, changes and deletes teams for
   local clients; `team.create` starts every member as a named conversation (no turn),
   all or nothing, and `team.changed` / `team.removed` reach every local client.
+  Delete team… also deletes the members' conversations by default, stopping the running
+  ones first (`teams.delete_conversations/1`, ADR 0114); unticked, they stay.
   Tasks (`teams.tasks/1`, #457): `T-n` ids, one owner, the state table of ADR 0114 §6,
   criteria only the leader or the user writes, an append-only history, dependencies,
   and a handover that moves the task's own worktree and branch to the new owner.
