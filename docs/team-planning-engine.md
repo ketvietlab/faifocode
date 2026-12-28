@@ -221,8 +221,10 @@ before creating any work. Resolve the board conflict before retrying handoff.
 The local owner commands are `team.planning.sdd.recover.preview` with
 `team_id`, `round`, and `pull_request`, and `team.planning.sdd.recover` with
 the same fields plus `preview_id` and `choices` (deliverable ID to task ID,
-or null). The engine verifies the source again on confirmation. If the round,
-task board or source changed, request another preview. If repository or
+or null). The engine verifies the source again on confirmation. Preview and
+confirmation return `team_deleting` while team deletion is in progress, including
+when deletion starts during verification. If the round, task board or source
+changed, request another preview. If repository or
 snapshot evidence is missing, open a new round in the intended repository,
 check its exact head and approve that PR. A cancelled round stays cancelled.
 

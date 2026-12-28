@@ -78,6 +78,8 @@ void SessionHost::recoverSddPlanning(const QJsonObject& payload, bool confirming
     if (teams_ && !teams_->isLoaded())
         loadTeams();
     const auto* team = teams_ && teams_->isLoaded() ? teams_->team(teamId) : nullptr;
+    if (team && teams_->isDeleting(teamId))
+        return done(failure("team_deleting", "This team is being deleted."));
     if (confirming && team) {
         const auto replay = matchingRecovery(*team, number, payload);
         if (!replay.isEmpty())
@@ -131,6 +133,8 @@ void SessionHost::recoverSddPlanning(const QJsonObject& payload, bool confirming
                 if (!guard)
                     return;
                 guard->planningOperations_.remove(scope.id);
+                if (guard->teams_->isDeleting(scope.id))
+                    return done(failure("team_deleting", "This team is being deleted."));
                 if (guard->updateHeld_)
                     return done(guard->heldForUpdateError());
                 const auto* live = guard->teams_->team(scope.id);

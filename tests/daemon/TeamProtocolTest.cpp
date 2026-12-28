@@ -1369,6 +1369,21 @@ class TeamProtocolTest final : public QObject {
         QCOMPARE(choices.value("logic"), QJsonValue("T-1"));
         requestBody.insert("choices", choices);
         requestBody.insert("preview_id", evidence.value("preview_id"));
+        auto* coordinator = fixture.host->findChild<teams::TeamCoordinator*>();
+        QVERIFY(coordinator);
+        const auto teamId = id.toString().toLongLong();
+        QVERIFY(coordinator->team(teamId));
+        {
+            const auto interrupted = ask("team.planning.sdd.recover", requestBody);
+            QVERIFY(interrupted->isEmpty());
+            // The worker cannot apply its result until this thread processes queued callbacks.
+            coordinator->beginDeletion(teamId);
+            const auto resume = qScopeGuard([&] { coordinator->endDeletion(teamId); });
+            QVERIFY(coordinator->isDeleting(teamId));
+            QVERIFY(QTest::qWaitFor([&] { return !interrupted->isEmpty(); }, 12000));
+            QCOMPARE(interrupted->value("error_code"), QJsonValue("team_deleting"));
+            QCOMPARE(fixture.journal->teamDocuments(), before);
+        }
         const auto accepted = ask("team.planning.sdd.recover", requestBody);
         QVERIFY(QTest::qWaitFor([&] { return !accepted->isEmpty(); }, 12000));
         QVERIFY2(accepted->value("ok").toBool(), qPrintable(text(*accepted)));
