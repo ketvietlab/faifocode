@@ -11,6 +11,7 @@
 #include <QSqlDatabase>
 #include <QSqlQuery>
 #include <QStandardPaths>
+#include <algorithm>
 
 class DesktopSessionDiscoveryTest final : public QObject {
     Q_OBJECT
@@ -386,6 +387,69 @@ class DesktopSessionDiscoveryTest final : public QObject {
         QTRY_VERIFY(barrier);
         QCOMPARE(archivedAt(journalPath, "target").isEmpty(), archived);
         QCOMPARE(isArchived(b, "target"), !archived);
+    }
+
+    // Saved before FaifoEngine existed: the daemon has no such session, so there is nothing to
+    // delete there. One it does have, unknown here because no catalog named it yet, stays.
+    void deletesAConversationTheDaemonNeverHad() {
+        Environment env;
+        QVERIFY(env.directory.isValid());
+        const auto path = QFileInfo(env.directory.path()).canonicalFilePath();
+        const auto executable = env.directory.filePath(fixtureName("fake-codex"));
+        QVERIFY(writeFakeCodex(executable, env.directory.filePath("provider.log")));
+        const auto journalPath = env.directory.filePath("journal.sqlite3");
+        {
+            LocalJournal journal(journalPath);
+            for (const auto* id : {"known", "kept"})
+                QVERIFY(journal.upsertSession(
+                    {id, path, "codex", {}, {}, "ready", 1, 0, 0, QString::fromLatin1(id)}));
+        }
+        const auto row = [](const char* id) {
+            return QVariantMap{{"id", id}, {"threadId", id}, {"title", id}};
+        };
+        QSettings().setValue(
+            persistedKey(path),
+            QVariantMap{
+                {"path", path},
+                {"activeId", "kept"},
+                {"conversations", QVariantList{row("before-engine"), row("known"), row("kept")}}});
+        DaemonService service({journalPath, env.directory.filePath("local.token"),
+                               env.directory.filePath("daemon.sock"), executable,
+                               env.directory.filePath("missing-claude"),
+                               env.directory.filePath("missing-cursor")});
+        QVERIFY2(service.start(), qPrintable(service.errorString()));
+        CodexAppServer server;
+        AgentSessionManager desktop(&server);
+        QSignalSpy errors(&desktop, &AgentSessionManager::errorOccurred);
+        QSignalSpy finished(&desktop, &AgentSessionManager::conversationDeletionFinished);
+        const auto listed = [&](const QString& id) {
+            return std::ranges::any_of(desktop.conversations(path), [&](const QVariant& value) {
+                return value.toMap().value("id") == id;
+            });
+        };
+        desktop.activate(path);
+        QTRY_VERIFY(server.isReady());
+        QTRY_VERIFY_WITH_TIMEOUT(!server.isRestoring(), 30000); // journal writes are slow on NTFS
+        QVERIFY(listed("before-engine"));
+        QVERIFY(!server.hasDaemonSession("before-engine"));
+
+        QVERIFY(desktop.deleteConversation(path, "before-engine"));
+        QTRY_COMPARE(finished.count(), 1);
+        QCOMPARE(finished.last().at(2).toString(), QString());
+        QCOMPARE(errors.count(), 0);
+        QVERIFY(!listed("before-engine"));
+        const auto saved = QSettings().value(persistedKey(path)).toMap();
+        for (const auto& value : saved.value("conversations").toList())
+            QVERIFY(value.toMap().value("threadId") != QVariant("before-engine"));
+
+        server.forgetDaemonSession("known");
+        QVERIFY(desktop.deleteConversation(path, "known"));
+        QTRY_COMPARE(finished.count(), 2);
+        QVERIFY(!finished.last().at(2).toString().isEmpty());
+        QCOMPARE(errors.count(), 1);
+        QVERIFY(listed("known"));
+        QVERIFY(listed("kept"));
+        QCOMPARE(archivedAt(journalPath, "known"), QString());
     }
 
     void failedRestoreKeepsTheConversationArchived() {
