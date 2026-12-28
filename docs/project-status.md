@@ -542,6 +542,11 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
   daemon still stores tags and their catalog (ADR 0107, 0113) for other clients.
   Repository groups keep pin order, then name/path order across conversation and
   team updates; conversations inside each group still follow their newest turn.
+  A repository header of this computer drags to another place with everything under it,
+  with a drop line and scrolling at the edges; its menu has Move up and Move down. Pinned
+  repositories move among the pinned ones and the others among the others. The first move
+  of an unpinned one stores the order (`sidebar/repositoryOrder`, desktop only), after
+  which a new repository joins the end; filtering turns moving off.
   Storage pressure warnings consume the local daemon's existing size-status contract,
   and "Waiting for you" comes from the daemon (ADR 0112). It matches
   `workspace` and `workspace/storage-warning` at zoom 1 and 1.25 (#158).

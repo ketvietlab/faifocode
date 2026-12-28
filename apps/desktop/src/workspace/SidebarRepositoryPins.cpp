@@ -1,6 +1,7 @@
 #include "workspace/SidebarRepositoryPins.h"
 
 #include "SidebarRepository.h"
+#include "workspace/SidebarRepositoryOrder.h"
 
 #include <QDir>
 #include <QFileInfo>
@@ -50,6 +51,13 @@ void SidebarRepositoryPins::pin(const QString& path) {
 void SidebarRepositoryPins::unpin(const QString& path) {
     if (paths_.removeAll(key(path)) > 0)
         save();
+}
+
+void SidebarRepositoryPins::arrange(const QStringList& shown) {
+    // As stored now: another window may have pinned since this one read them.
+    load();
+    paths_ = sidebar_order::rearranged(paths_, shown);
+    save();
 }
 
 void SidebarRepositoryPins::save() const {

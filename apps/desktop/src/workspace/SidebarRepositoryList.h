@@ -24,6 +24,7 @@ class SidebarTreeGuide;
 class QKeyEvent;
 class QMenu;
 class QLabel;
+class QTimer;
 class QVBoxLayout;
 
 namespace faifocode {
@@ -70,6 +71,8 @@ struct SidebarRepository final {
     // pinnable repository from its pins.
     bool pinnable{false};
     int pinOrder{-1};
+    // T-58: its place in the order the user dragged, from 0, or -1. Set as pinOrder is.
+    int place{-1};
     // Whether a machine window offers to remove it. Pinnable repositories follow
     // setRepositoryRemovalAvailable alone.
     bool removable{false};
@@ -78,12 +81,13 @@ struct SidebarRepository final {
         return left.path == right.path && left.name == right.name && left.active == right.active &&
                left.conversations == right.conversations && left.teams == right.teams &&
                left.pinnable == right.pinnable && left.pinOrder == right.pinOrder &&
-               left.removable == right.removable;
+               left.place == right.place && left.removable == right.removable;
     }
 };
 
 // Conversations by "lastTurnStartedAt", newest first, then title and id. Repositories: the
-// pinned ones first, in the order they were pinned; then name and path. Conversation and team
+// pinned ones first, in their pin order; then the ones with a place in the dragged order, by
+// place; then name and path. Conversation and team
 // activity and the active selection never change the order of repository groups.
 void sortSidebarRepositories(QVector<SidebarRepository>& repositories);
 
@@ -126,6 +130,11 @@ class SidebarRepositoryList final : public QWidget {
                                    const QString& sessionId) const;
 
     static constexpr char kConversationMimeType[] = "application/x-faifocode-conversation";
+    // T-58: a repository's header dragged to another place; the data is its path.
+    static constexpr char kRepositoryMimeType[] = "application/x-faifocode-repository";
+    // A repository can be moved when it can be pinned, another of its group (pinned or not) is
+    // listed, and no filter is set.
+    [[nodiscard]] bool canDragRepository(const QString& path) const;
 
     // What the tree is built on, as the mock's Sidebar.layoutProblems checks it: a repository's
     // name, its "Conversations" label and its conversations' titles share a left edge; a team's
@@ -188,6 +197,8 @@ class SidebarRepositoryList final : public QWidget {
     bool eventFilter(QObject* watched, QEvent* event) override;
     // Escape from a focused row or team name clears the selection.
     void keyPressEvent(QKeyEvent* event) override;
+    // Takes the drags of repository headers, from anywhere in the list.
+    bool event(QEvent* event) override;
     void resizeEvent(QResizeEvent* event) override;
 
   private:
@@ -239,6 +250,29 @@ class SidebarRepositoryList final : public QWidget {
     // Forgets the folds of teams that left a listed repository, once setTeamsListed(true).
     void forgetMissingTeams(const QVector<SidebarRepository>& repositories);
     bool handleDrag(QObject* watched, QEvent* event);
+    // Moving repositories (SidebarRepositoryListOrder.cpp). `group` of a repository is the
+    // indexes in repositories_ of the movable ones pinned as it is, in the order shown.
+    [[nodiscard]] QVector<qsizetype> repositoryGroup(const QString& path) const;
+    [[nodiscard]] qsizetype placeInGroup(const QVector<qsizetype>& group,
+                                         const QString& path) const;
+    // Moves a repository to `to` among its group and stores that order.
+    void moveRepository(const QString& path, qsizetype to);
+    void addMoveActions(QMenu* menu, const QString& path);
+    bool handleHeaderDrag(QObject* watched, QEvent* event);
+    // Where a drop at `position` would put the repository, 0 to the group's size; none over
+    // the other group.
+    [[nodiscard]] std::optional<qsizetype> dropSlot(const QString& path,
+                                                    const QPoint& position) const;
+    // Draws the drop line for the drag at dragPosition_, or hides it.
+    void presentDropLine();
+    void scrollForDrag();
+    void endRepositoryDrag();
+    QPointer<QWidget> pressedHeader_;
+    // The repository being dragged over this list, and where, in global coordinates.
+    QString draggedPath_;
+    QPoint dragPosition_;
+    QWidget* dropLine_{nullptr};
+    QTimer* dragScroll_{nullptr};
     void onRepositoryAction(const QString& path, QWidget* anchor);
     void markConversationSeen(const QString& conversationId);
     void updateRows(const QVector<SidebarRepository>& repositories);

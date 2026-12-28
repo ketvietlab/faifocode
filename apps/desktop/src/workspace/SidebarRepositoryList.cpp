@@ -11,6 +11,7 @@
 #include "workspace/SidebarChrome.h"
 #include "workspace/SidebarPinMark.h"
 #include "workspace/SidebarRepositoryListDetail.h"
+#include "workspace/SidebarRepositoryOrder.h"
 
 #include "workspace/SidebarFilterText.h"
 #include <QEvent>
@@ -52,6 +53,34 @@ int conversationCount(const SidebarRepository& repository) {
     return count;
 }
 
+// T-58: the place of each movable repository in the dragged order. Repositories the order does
+// not have yet join its end, by name.
+void placeRepositories(QVector<SidebarRepository>& repositories) {
+    if (sidebar_order::paths().isEmpty()) {
+        for (SidebarRepository& repository : repositories)
+            repository.place = -1;
+        return;
+    }
+    QVector<const SidebarRepository*> movable;
+    for (const SidebarRepository& repository : std::as_const(repositories))
+        if (repository.pinnable)
+            movable.append(&repository);
+    std::stable_sort(movable.begin(), movable.end(), [](const auto* left, const auto* right) {
+        if (const int names = compareNames(left->name, right->name); names != 0)
+            return names < 0;
+        return left->path < right->path;
+    });
+    QStringList keys;
+    for (const SidebarRepository* repository : std::as_const(movable))
+        keys.append(SidebarRepositoryPins::key(repository->path));
+    const QStringList order = sidebar_order::includeNew(keys);
+    for (SidebarRepository& repository : repositories)
+        repository.place =
+            repository.pinnable
+                ? static_cast<int>(order.indexOf(SidebarRepositoryPins::key(repository.path)))
+                : -1;
+}
+
 faifo::SidebarTreeGuide* heldOf(QWidget* group) {
     return group->findChild<faifo::SidebarTreeGuide*>(QStringLiteral("productRepositoryHeld"),
                                                       Qt::FindDirectChildrenOnly);
@@ -86,6 +115,12 @@ void sortSidebarRepositories(QVector<SidebarRepository>& repositories) {
                              return leftPinned;
                          if (leftPinned && left.pinOrder != right.pinOrder)
                              return left.pinOrder < right.pinOrder;
+                         if (!leftPinned && left.place != right.place) {
+                             // Placed ones first; a repository with no place follows them.
+                             if (left.place < 0 || right.place < 0)
+                                 return right.place < 0;
+                             return left.place < right.place;
+                         }
                          if (const int names = compareNames(left.name, right.name); names != 0)
                              return names < 0;
                          return left.path < right.path;
@@ -100,6 +135,7 @@ SidebarRepositoryList::SidebarRepositoryList(QWidget* parent)
         followJunctions(QSettings().value(kCollapsedSetting).toStringList());
     collapsedPaths_ = QSet<QString>(collapsed.cbegin(), collapsed.cend());
     pins_.load();
+    setAcceptDrops(true);
     filterEmpty_ = new QLabel(sidebar_filter::text(sidebar_filter::empty), this);
     filterEmpty_->setObjectName(QStringLiteral("sidebarFilterEmpty"));
     filterEmpty_->setWordWrap(true);
@@ -115,6 +151,7 @@ void SidebarRepositoryList::setRepositories(const QVector<SidebarRepository>& pr
     // T-92: the pins are this list's; a repository that cannot be pinned never sorts as one.
     for (SidebarRepository& repository : repositories)
         repository.pinOrder = repository.pinnable ? pins_.order(repository.path) : -1;
+    placeRepositories(repositories);
     // Sorted, with each agent's conversations under the conversation that started them.
     nestSidebarAgentChildren(repositories);
     bool seenChanged = false;
@@ -349,6 +386,7 @@ QMenu* SidebarRepositoryList::createRepositoryMenu(const QString& path, QWidget*
         pin->setObjectName(QStringLiteral("productRepositoryPinAction"));
         connect(pin, &QAction::triggered, this,
                 [this, path, pinned] { setRepositoryPinned(path, !pinned); });
+        addMoveActions(menu, path);
         QAction* waiting =
             menu->addAction(faifo::Icons::icon(u"view-list"), tr("Show in Attention"));
         waiting->setObjectName(QStringLiteral("productRepositoryAttentionAction"));
@@ -402,7 +440,7 @@ bool SidebarRepositoryList::eventFilter(QObject* watched, QEvent* event) {
     // The selection reads the modifiers of the click that activates a row or team.
     if (event->type() == QEvent::MouseButtonRelease)
         clickModifiers_ = static_cast<QMouseEvent*>(event)->modifiers();
-    if (handleDrag(watched, event))
+    if (handleHeaderDrag(watched, event) || handleDrag(watched, event))
         return true;
     if (event->type() == QEvent::MouseButtonDblClick) {
         const QString conversationId = watched->property("conversationId").toString();
