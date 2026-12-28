@@ -9,6 +9,7 @@
 #include "FaifoSegmentedControl.h"
 #include "FaifoStyle.h"
 #include "attention/AttentionBoard.h"
+#include "attention/AttentionPullRequests.h"
 
 #include <QAbstractButton>
 #include <QAction>
