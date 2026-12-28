@@ -1123,16 +1123,16 @@ class AgentWorkspaceShellTest final : public QObject {
         QCOMPARE(sidebar->grab().toImage().pixelColor(1, 1),
                  QColor(theme.palette().sidebarBackground));
         // A 1440 pt window is below the 1600 pt breakpoint: the default width less 15%.
-        // Never narrower than the sidebar's own content: its top band, with the switch and the
-        // Attention bell.
+        // Never narrower than the sidebar's own content: its top band, with the Attention bell,
+        // and the rows under it.
         auto* bell = window.findChild<faifocode::AttentionBell*>();
         QVERIFY(bell);
         const qreal zoom = faifo::Appearance::instance().zoom();
         const int band =
             qRound(sidebar->titleBand()->toggleRight() + faifo::Appearance::scale(10, zoom)) +
-            sidebar->destinationSwitch()->sizeHint().width() +
-            qRound(faifo::Appearance::scale(2, zoom)) + bell->widestWidth();
-        const int narrowWidth = qMax(qRound(faifocode::ActivityBar::kWidth * 0.85), band);
+            bell->widestWidth();
+        const int narrowWidth = std::max({qRound(faifocode::ActivityBar::kWidth * 0.85), band,
+                                          sidebar->layout()->minimumSize().width()});
         QCOMPARE(sidebar->width(), narrowWidth);
         QCOMPARE(sidebar->minimumWidth(), narrowWidth);
         QCOMPARE(sidebar->maximumWidth(), narrowWidth);

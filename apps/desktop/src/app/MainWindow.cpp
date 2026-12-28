@@ -284,6 +284,8 @@ MainWindow::MainWindow(ThemeManager& theme, WindowMachine machine, QWidget* pare
     showPendingUpdate();
     connect(activityBar_, &ActivityBar::identityRequested, this,
             [this] { setRemoteWorkspaceVisible(true); });
+    connect(activityBar_, &ActivityBar::connectionsCloseRequested, this,
+            &MainWindow::closeConnections);
     connect(activityBar_, &ActivityBar::modeRequested, this, [this](const ActivityBar::Mode mode) {
         switch (mode) {
         case ActivityBar::Mode::Explorer:

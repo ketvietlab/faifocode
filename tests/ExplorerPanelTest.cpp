@@ -25,6 +25,7 @@
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QLineEdit>
+#include <QMenu>
 #include <QMetaObject>
 #include <QPointer>
 #include <QProgressBar>
@@ -203,41 +204,58 @@ void ExplorerPanelTest::switchesActivityModes() {
     faifocode::ActivityBar bar;
     QSignalSpy requested(&bar, &faifocode::ActivityBar::modeRequested);
     QVERIFY(bar.findChild<QToolButton*>(QStringLiteral("atlasActivityButton")) == nullptr);
-    // Files and changes left the sidebar for the View menu; the top band switches between the
-    // Agent Workspace and Connections.
+    // Files and changes left the sidebar for the View menu; Connections is beside the account.
     for (const char* removed : {"agentWorkspaceActivityButton", "explorerActivityButton",
                                 "sourceControlActivityButton", "remoteActivityButton"})
         QVERIFY(bar.findChild<QAbstractButton*>(QString::fromLatin1(removed)) == nullptr);
-    auto* destinations = sidebar_destinations::destinationSwitch(bar);
-    QVERIFY(destinations != nullptr);
-    QVERIFY(destinations->parentWidget() == bar.titleBand());
-    QCOMPARE(destinations->options(),
-             QStringList({QStringLiteral("Agent Workspace"), QStringLiteral("Connections")}));
-    QVERIFY(destinations->iconOnly());
-    // Explorer is neither destination.
-    QCOMPARE(destinations->currentIndex(), -1);
+    auto* connections = sidebar_destinations::connectionsButton(bar);
+    QVERIFY(connections != nullptr);
+    // Signed out, as here, it is there all the same.
+    QVERIFY(!connections->isHidden());
+    QCOMPARE(connections->accessibleName(), QStringLiteral("Connections"));
+    QCOMPARE(connections->toolTip(), QStringLiteral("Connections"));
+    QCOMPARE(connections->focusPolicy(), Qt::TabFocus);
+    QVERIFY(!connections->isChecked());
 
-    QVERIFY(sidebar_destinations::openAgentWorkspace(bar));
-    QCOMPARE(bar.mode(), faifocode::ActivityBar::Mode::AgentWorkspace);
-    QCOMPARE(requested.count(), 1);
+    QSignalSpy closeRequested(&bar, &faifocode::ActivityBar::connectionsCloseRequested);
+    auto* menu = bar.findChild<QMenu*>(QStringLiteral("productUserMenu"));
+    QVERIFY(menu);
     QVERIFY(sidebar_destinations::openConnections(bar));
+    QVERIFY(!menu->isVisible());
     QCOMPARE(bar.mode(), faifocode::ActivityBar::Mode::Remote);
-    QCOMPARE(destinations->currentIndex(), 1);
-    QCOMPARE(requested.count(), 2);
-    // A click on the selected destination still asks for it, as from another screen.
-    QVERIFY(sidebar_destinations::openConnections(bar));
-    QCOMPARE(requested.count(), 3);
+    QVERIFY(connections->isChecked());
+    QCOMPARE(requested.count(), 1);
     QCOMPARE(requested.last().first().value<faifocode::ActivityBar::Mode>(),
              faifocode::ActivityBar::Mode::Remote);
+    // A click on the lit button asks to leave; the page's own state puts it out.
+    connections->click();
+    QCOMPARE(closeRequested.count(), 1);
+    QCOMPARE(requested.count(), 1);
+    QVERIFY(connections->isChecked());
 
-    // The shell's mode moves the selection without asking again; Atlas is the Agent Workspace's.
-    bar.setMode(faifocode::ActivityBar::Mode::SourceControl);
-    QCOMPARE(destinations->currentIndex(), -1);
-    bar.setMode(faifocode::ActivityBar::Mode::Atlas);
-    QCOMPARE(destinations->currentIndex(), 0);
-    bar.setMode(faifocode::ActivityBar::Mode::Settings);
-    QCOMPARE(destinations->currentIndex(), -1);
-    QCOMPARE(requested.count(), 3);
+    // The shell's mode moves the light without asking again.
+    for (const auto mode :
+         {faifocode::ActivityBar::Mode::SourceControl, faifocode::ActivityBar::Mode::AgentWorkspace,
+          faifocode::ActivityBar::Mode::Atlas, faifocode::ActivityBar::Mode::Settings}) {
+        bar.setMode(mode);
+        QVERIFY(!connections->isChecked());
+    }
+    bar.setMode(faifocode::ActivityBar::Mode::Remote);
+    QVERIFY(connections->isChecked());
+    QCOMPARE(requested.count(), 1);
+
+    // Under Attention it is out, and a click opens Connections again rather than leaving it.
+    bar.setAttentionShown(true);
+    QVERIFY(!connections->isChecked());
+    connections->click();
+    QCOMPARE(requested.count(), 2);
+    QCOMPARE(closeRequested.count(), 1);
+    bar.setAttentionShown(false);
+
+    // The keyboard does what a click does.
+    for (const Qt::Key key : {Qt::Key_Space, Qt::Key_Return, Qt::Key_Enter})
+        QTest::keyClick(connections, key);
+    QCOMPARE(closeRequested.count(), 4);
 
     // Repository > conversation; each conversation names the worktree it runs in.
     const QVariantList conversations = {
@@ -365,18 +383,18 @@ void ExplorerPanelTest::switchesActivityModes() {
     QCOMPARE(hosted->sidebarWidth(), roomy);
     window.resize(1200, 700);
     QTRY_COMPARE(hosted->width(), narrowWidth);
-    // Never so narrow that the switch runs under the toggle.
+    // Never so narrow that the bell runs under the toggle.
     hosted->setSidebarWidth(faifocode::ActivityBar::kMinWidth);
     auto* toggle = hosted->titleBand()->sidebarToggle();
-    auto* hostedSwitch = hosted->destinationSwitch();
-    QTRY_COMPARE(hostedSwitch->size(), hostedSwitch->sizeHint());
-    QVERIFY(hostedSwitch->mapTo(hosted, QPoint()).x() >=
-            toggle->mapTo(hosted, QPoint(toggle->width(), 0)).x() + 4);
     auto* bell = hosted->findChild<faifocode::AttentionBell*>();
     QVERIFY(bell);
-    QCOMPARE(hosted->width(), qMax(qRound(faifocode::ActivityBar::kMinWidth * 0.85),
-                                   qRound(hosted->titleBand()->toggleRight()) + 10 +
-                                       hostedSwitch->sizeHint().width() + 2 + bell->widestWidth()));
+    QTRY_COMPARE(bell->size(), bell->sizeHint());
+    QVERIFY(bell->mapTo(hosted, QPoint()).x() >=
+            toggle->mapTo(hosted, QPoint(toggle->width(), 0)).x() + 4);
+    QCOMPARE(hosted->width(),
+             std::max({qRound(faifocode::ActivityBar::kMinWidth * 0.85),
+                       qRound(hosted->titleBand()->toggleRight()) + 10 + bell->widestWidth(),
+                       hosted->layout()->minimumSize().width()}));
 }
 
 void ExplorerPanelTest::countsWaitingBesideTheBell() {
@@ -451,13 +469,13 @@ void ExplorerPanelTest::bellAnswersTheKeyboardAndKeepsFocus() {
     QCOMPARE(requested.count(), 4);
     QVERIFY(!bell->isChecked());
 
+    auto* connections = sidebar_destinations::connectionsButton(*bar);
+    QVERIFY(connections);
     bar->setMode(faifocode::ActivityBar::Mode::Remote);
     bar->setAttentionShown(true);
-    QVERIFY(bell->isChecked());
-    QCOMPARE(bar->destinationSwitch()->currentIndex(), -1);
+    QVERIFY(bell->isChecked() && !connections->isChecked());
     bar->setAttentionShown(false);
-    QVERIFY(!bell->isChecked());
-    QCOMPARE(bar->destinationSwitch()->currentIndex(), 1);
+    QVERIFY(!bell->isChecked() && connections->isChecked());
 }
 
 void ExplorerPanelTest::bellFitsTheNarrowestSidebar() {
@@ -479,9 +497,15 @@ void ExplorerPanelTest::bellFitsTheNarrowestSidebar() {
         bar->setSidebarWidth(faifocode::ActivityBar::kMinWidth);
         window.show();
         QVERIFY(QTest::qWaitForWindowExposed(&window));
+        // As tall as its window, as in the app: at 200% the column needs more than it starts with.
+        bar->resize(bar->width(), window.height());
         auto* bell = bar->findChild<faifocode::AttentionBell*>();
         auto* toggle = bar->titleBand()->sidebarToggle();
-        auto* destinations = bar->destinationSwitch();
+        auto* connections = sidebar_destinations::connectionsButton(*bar);
+        auto* identity = bar->findChild<QToolButton*>(QStringLiteral("productIdentityButton"));
+        auto* name = bar->findChild<QLabel*>(QStringLiteral("productIdentityName"));
+        QVERIFY(connections && identity && name);
+        bar->setAccount(QStringLiteral("An account name far longer than the row"));
         // A saved width the band does not fit is shown wider, and a drag starts from what is
         // shown: no part of it does nothing, and it stops where the band needs.
         const int narrowest = bar->narrowestSidebarWidth();
@@ -507,7 +531,7 @@ void ExplorerPanelTest::bellFitsTheNarrowestSidebar() {
         QVERIFY(bar->sidebarWidth() >= narrowest);
         // What the band costs, for the record; a little over the default without window buttons.
         qInfo() << "narrowest sidebar at 100%, window buttons end" << buttons << "->" << before
-                << "switch" << destinations->width() << "bell" << bell->widestWidth();
+                << "bell" << bell->widestWidth();
         if (buttons == 0.0)
             QVERIFY(before <= 210);
         for (const int zoom : {80, 90, 100, 125, 150, 200}) {
@@ -523,10 +547,16 @@ void ExplorerPanelTest::bellFitsTheNarrowestSidebar() {
                 QCOMPARE(bar->width(), width);
                 QCOMPARE(bell->size(), bell->sizeHint());
                 const int bellLeft = bell->mapTo(bar, QPoint()).x();
-                const int switchLeft = destinations->mapTo(bar, QPoint()).x();
                 QVERIFY(bellLeft + bell->width() <= bar->width());
-                QVERIFY(switchLeft + destinations->width() <= bellLeft);
-                QVERIFY(switchLeft >= toggle->mapTo(bar, QPoint(toggle->width(), 0)).x());
+                QVERIFY(bellLeft >= toggle->mapTo(bar, QPoint(toggle->width(), 0)).x());
+                // The account row: the name elided, Connections whole beside it.
+                QTRY_COMPARE(connections->size(), connections->sizeHint());
+                QVERIFY(connections->mapTo(bar, QPoint(connections->width(), 0)).x() <=
+                        bar->width());
+                QVERIFY(identity->mapTo(bar, QPoint(identity->width(), 0)).x() <=
+                        connections->mapTo(bar, QPoint()).x());
+                QVERIFY2(name->text().endsWith(QChar(0x2026)), qPrintable(name->text()));
+                QVERIFY(name->fontMetrics().horizontalAdvance(name->text()) <= name->width());
             }
         }
         // The interface zoom is the process's: the tests that follow start at 100%.

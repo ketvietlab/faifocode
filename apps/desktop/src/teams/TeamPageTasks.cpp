@@ -96,10 +96,12 @@ void TeamPage::showPlanRound(const qint64 round, const QString& legacyId,
         chip->setFocus(Qt::OtherFocusReason);
 }
 
-void TeamPage::clearPlanRound() {
-    planFilter_ = {};
+void TeamPage::setPlanFilter(const PlanFilter& filter) {
+    planFilter_ = filter;
     rebuildSections({Section::Tasks});
 }
+
+void TeamPage::clearPlanRound() { setPlanFilter({}); }
 
 // Says the board shows one planning round, and takes that filter off.
 void TeamPage::addPlanFilterChip() {
