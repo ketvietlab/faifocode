@@ -144,11 +144,12 @@ std::optional<TeamError> readContextLimits(const QJsonObject& payload, Team& tea
 
 std::optional<TeamError> validReviewRounds(const QJsonValue& value, int* rounds) {
     const double number = value.toDouble(-1);
-    if (!value.isDouble() || number != std::floor(number) || number < 1 ||
+    if (!value.isDouble() || number != std::floor(number) || number < unlimitedReviewRounds ||
         number > maximumReviewRounds)
         return refusal(QStringLiteral("invalid_payload"),
                        QStringLiteral("A team reviews a task in one to five passes before the "
-                                      "leader decides."));
+                                      "leader decides, or with no limit (%1).")
+                           .arg(unlimitedReviewRounds));
     *rounds = static_cast<int>(number);
     return std::nullopt;
 }

@@ -71,6 +71,13 @@ bool onPullRequest(const Task& task) { return task.reviewPlace == place::pullReq
 // round as the last one, not "round 2 of 1".
 int shownLimit(const int limit, const int round) { return std::max(limit, round); }
 
+// "3 of 5", or "3" for a pass without a limit.
+QString roundOf(const int round, const int limit) {
+    if (limit == noReviewCap)
+        return QString::number(round);
+    return QStringLiteral("%1 of %2").arg(round).arg(shownLimit(limit, round));
+}
+
 // T-40: a comment on a public pull request names no folder of this computer. The task's
 // worktree, the team's repository and the home folder are replaced, longest first.
 QString publicText(QString text, const Team& team, const Task& task) {
@@ -93,13 +100,13 @@ QString publicText(QString text, const Team& team, const Task& task) {
 // The owner's limit the running pass started with; the team's own for a pass an earlier build
 // started.
 int passLimit(const Team& team, const Task& task) {
-    return task.passLimit > 0 ? task.passLimit : team.maxRounds;
+    return recordedCap(task.passLimit, team.maxRounds);
 }
 
 } // namespace
 
 int TeamCoordinator::roundLimit(const Team& team, const Task& task) {
-    const int normal = task.roundLimit > 0 ? task.roundLimit : team.maxRounds;
+    const int normal = recordedCap(task.roundLimit, team.maxRounds);
     return task.arbitrationHead == task.headCommit ? std::max(normal, task.arbitratedRound)
                                                    : normal;
 }
@@ -127,10 +134,9 @@ QString TeamCoordinator::roundLimitQuestion(const QString& language, const int r
 
 QString TeamCoordinator::reviewText(const Team& team, const Task& task,
                                     const std::optional<TaskDiff>& diff) {
-    QStringList lines{QStringLiteral("Team %1: review task %2 \"%3\" (round %4 of %5).")
+    QStringList lines{QStringLiteral("Team %1: review task %2 \"%3\" (round %4).")
                           .arg(untrusted::label(team.name), task.id, untrusted::label(task.title))
-                          .arg(task.round)
-                          .arg(shownLimit(roundLimit(team, task), task.round)),
+                          .arg(roundOf(task.round, roundLimit(team, task))),
                       QStringLiteral("Branch: %1, against %2")
                           .arg(untrusted::oneLine(task.branch),
                                untrusted::oneLine(taskScope(team, task).integrationBranch)),
@@ -304,10 +310,10 @@ void TeamCoordinator::startReview(const qint64 teamId, const QString& reviewerSe
     ++task->round;
     task->reviewer = reviewerSession;
     // T-40: the team's settings as the task enters this round; a change applies afterwards.
-    task->roundLimit = team->maxRounds;
-    task->passLimit = team->maxRounds;
-    if (task->arbitrationHead == task->headCommit)
-        task->roundLimit = std::max(task->roundLimit, task->arbitratedRound);
+    const int cap = reviewCap(team->maxRounds);
+    task->roundLimit = recordedRounds(
+        task->arbitrationHead == task->headCommit ? std::max(cap, task->arbitratedRound) : cap);
+    task->passLimit = recordedRounds(cap);
     task->reviewPlace = team->reviewPlace == place::pullRequest && recordsPullRequest(*task)
                             ? place::pullRequest
                             : place::board;
@@ -319,12 +325,10 @@ void TeamCoordinator::startReview(const qint64 teamId, const QString& reviewerSe
     const QString requestId = QUuid::createUuid().toString(QUuid::WithoutBraces);
     taking->message = requestId;
     QString sent = (task->missingVerdicts > 0
-                        ? QStringLiteral("Review round %1 of %2 sent to %3 again: the last reply "
-                                         "had no verdict.")
-                        : QStringLiteral("Review round %1 of %2 sent to %3."))
-                       .arg(task->round)
-                       .arg(shownLimit(task->roundLimit, task->round))
-                       .arg(reviewerName);
+                        ? QStringLiteral("Review round %1 sent to %2 again: the last reply had no "
+                                         "verdict.")
+                        : QStringLiteral("Review round %1 sent to %2."))
+                       .arg(roundOf(task->round, roundLimit(*team, *task)), reviewerName);
     if (onPullRequest(*task))
         sent += QStringLiteral(" Its findings go to the pull request.");
     else if (noPullRequest)
@@ -385,10 +389,8 @@ void TeamCoordinator::reviewFinished(const QString& reviewerSession, const QStri
         return;
     // No member's name in it: the comment may be on a public repository.
     const QString body =
-        QStringList{QStringLiteral("**Team review of %1, round %2 of %3**")
-                        .arg(task->id)
-                        .arg(task->round)
-                        .arg(shownLimit(roundLimit(*team, *task), task->round)),
+        QStringList{QStringLiteral("**Team review of %1, round %2**")
+                        .arg(task->id, roundOf(task->round, roundLimit(*team, *task))),
                     QString{}, utf8Prefix(publicText(text.trimmed(), *team, *task), commentBytes)}
             .join(QLatin1Char('\n'));
     // The request is answered and the answer is nowhere else: it is stored before GitHub is
@@ -578,19 +580,20 @@ void TeamCoordinator::recordReview(const QString& reviewerSession, const QString
         const auto told = [&](const bool withFindings, const bool atLimit) {
             updates.append(
                 {.kind = atLimit ? QStringLiteral("round_limit") : QStringLiteral("verdict"),
-                 .text = verdict_line::text({.taskId = taskId,
-                                             .pullRequest = task->pullRequest,
-                                             .round = round,
-                                             .limit = shownLimit(limit, round),
-                                             .reviewer = reviewerName,
-                                             .findings = withFindings,
-                                             .atLimit = atLimit,
-                                             .ready = cleanVerdict,
-                                             .ungraded = ungraded,
-                                             .unknownCommit = unknownCommit,
-                                             .developerCloses = byDeveloper,
-                                             .reply = text,
-                                             .language = team->language}),
+                 .text = verdict_line::text(
+                     {.taskId = taskId,
+                      .pullRequest = task->pullRequest,
+                      .round = round,
+                      .limit = limit == noReviewCap ? 0 : shownLimit(limit, round),
+                      .reviewer = reviewerName,
+                      .findings = withFindings,
+                      .atLimit = atLimit,
+                      .ready = cleanVerdict,
+                      .ungraded = ungraded,
+                      .unknownCommit = unknownCommit,
+                      .developerCloses = byDeveloper,
+                      .reply = text,
+                      .language = team->language}),
                  .taskId = taskId,
                  .actionable = atLimit || !withFindings || task->owner.isEmpty(),
                  .data = {{QStringLiteral("verdict"), withFindings ? QStringLiteral("findings")
@@ -721,11 +724,9 @@ void TeamCoordinator::recordReview(const QString& reviewerSession, const QString
                     .taskId = taskId,
                     .body =
                         QStringList{
-                            QStringLiteral("Team %1: the review of %2 \"%3\" (round %4 of %5) "
-                                           "found issues.")
-                                .arg(team->name, taskId, task->title)
-                                .arg(round)
-                                .arg(shownLimit(limit, round)),
+                            QStringLiteral("Team %1: the review of %2 \"%3\" (round %4) found "
+                                           "issues.")
+                                .arg(team->name, taskId, task->title, roundOf(round, limit)),
                             QString{},
                             link.isEmpty()
                                 ? findings

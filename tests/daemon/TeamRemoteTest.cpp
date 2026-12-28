@@ -1046,6 +1046,23 @@ class TeamRemoteTest final : public QObject {
         QVERIFY(settings.value("turn_budget_unlimited").toBool());
     }
 
+    // The phone's contract takes one to five passes, so Unlimited reads as five on every path.
+    void aPhoneReadsUnlimitedReviewPassesAsFive() {
+        Fixture fixture;
+        QVERIFY(fixture.open());
+        const QJsonObject created = phone(fixture, "team.create", createPayload(fixture));
+        QVERIFY2(created.value("ok").toBool(), qPrintable(text(created)));
+        const QString id = created.value("team").toObject().value("id").toString();
+        const QJsonObject updated =
+            local(fixture, "team.update", {{"team_id", id}, {"max_rounds", 0}});
+        QVERIFY2(updated.value("ok").toBool(), qPrintable(text(updated)));
+        const QJsonObject team =
+            phone(fixture, "team.get", {{"team_id", id}}).value("team").toObject();
+        QCOMPARE(team.value("max_rounds").toInt(), 5);
+        QCOMPARE(remote::summary(updated.value("team").toObject(), {}).value("max_rounds").toInt(),
+                 5);
+    }
+
     // §3: each member carries {id, revision, role}; a member that leaves and a deleted team
     // lose it, and the change is announced.
     void theMetadataFollowsTheTeam() {
