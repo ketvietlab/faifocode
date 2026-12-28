@@ -419,8 +419,10 @@ class TeamPagePlanningViewTest final : public QObject {
         QVERIFY(dialog);
         QCOMPARE(dialog->findChildren<faifo::Choice*>().size(), 2);
         grab([&]() -> QWidget* { return dialog; }, "new-planning");
-        dialog->findChild<faifo::Choice*>("teamPlanningWorkflowSpecDriven")->click();
+        auto* specDriven = dialog->findChild<faifo::Choice*>("teamPlanningWorkflowSpecDriven");
+        QTest::mouseClick(specDriven, Qt::LeftButton, {}, specDriven->rect().center());
         settle();
+        QVERIFY(specDriven->isChecked());
         grab([&]() -> QWidget* { return dialog; }, "new-planning-spec-driven");
     }
 
