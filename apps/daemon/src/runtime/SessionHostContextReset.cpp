@@ -23,14 +23,10 @@ std::optional<SessionHost::FreshContextUndo> SessionHost::startFreshContext(Sess
                           .contextTokens = session.contextTokens};
     QJsonObject threads = QJsonDocument::fromJson(session.stored.providerThreads.toUtf8()).object();
     provider_handoff::rememberThread(threads, undo.adapter, undo.threadId);
-    *transcript = provider_handoff::writeTranscript(
-        handoffDirectory(sessionId),
-        provider_handoff::renderTranscript(
-            provider_handoff::journalEvents(*journal_, sessionId, session.stored.generation),
-            [this](const QJsonObject& image) { return mediaStore_.path(image); }),
-        error);
-    if (transcript->isEmpty())
+    const auto written = writeContextTranscript(session, error);
+    if (!written)
         return std::nullopt;
+    *transcript = *written;
     if (!undo.threadId.isEmpty())
         sessionsByThread_.remove(undo.threadId);
     session.stored.adapter = adapter;
@@ -44,6 +40,23 @@ std::optional<SessionHost::FreshContextUndo> SessionHost::startFreshContext(Sess
     session.contextTokens = -1;
     session.threadActivityRestored = true;
     return undo;
+}
+
+std::optional<QString> SessionHost::writeContextTranscript(const Session& session, QString* error) {
+    const QString sessionId = session.stored.id;
+    const QJsonArray events =
+        provider_handoff::journalEvents(*journal_, sessionId, session.stored.generation);
+    // A team refresh closed all there was: the new thread is told of no transcript.
+    if (events.isEmpty())
+        return QString{};
+    const QString path = provider_handoff::writeTranscript(
+        handoffDirectory(sessionId),
+        provider_handoff::renderTranscript(
+            events, [this](const QJsonObject& image) { return mediaStore_.path(image); }),
+        error);
+    if (path.isEmpty())
+        return std::nullopt;
+    return path;
 }
 
 SessionHost::FreshContextUndo SessionHost::resumeContext(Session& session, const QString& thread,

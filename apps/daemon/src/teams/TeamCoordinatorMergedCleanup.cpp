@@ -140,8 +140,10 @@ bool TeamCoordinator::isLeader(const Team& team, const QString& actor) {
     return leader && leader->sessionId == actor;
 }
 
-qint64 TeamCoordinator::mergedAtMs(const Task& task) {
+qint64 TeamCoordinator::mergedAtMs(const Task& task, const qint64 otherwise) {
     const HistoryEntry* merge = mergeOf(task);
+    if (!merge && otherwise > 0)
+        return otherwise;
     const auto at =
         merge ? QDateTime::fromString(merge->at, Qt::ISODateWithMs) : QDateTime::currentDateTime();
     return at.isValid() ? at.toMSecsSinceEpoch() : QDateTime::currentMSecsSinceEpoch();
@@ -301,6 +303,12 @@ void TeamCoordinator::cleanupMerged(const qint64 teamId, const QStringList& task
                 (task.state == state::done && !task.mergedWorktreeCleanup.isEmpty() &&
                  placesLeft(task)))
                 ids.append(task.id);
+        ids.append(archivedExpiredLogs(teamId));
+        for (const QString& key : unreadCleanups_.keys()) {
+            const QString id = key.section(QLatin1Char('/'), 1);
+            if (key == keyOf(teamId, id) && !board->task(id) && !ids.contains(id))
+                ids.append(id);
+        }
     }
     auto call = std::make_shared<MergedCleanupCall>();
     call->teamId = teamId;
@@ -308,10 +316,14 @@ void TeamCoordinator::cleanupMerged(const qint64 teamId, const QStringList& task
     call->done = std::move(done);
     // Those merged before a record was kept: Git is asked about them, off the event loop.
     QList<Task> unrecorded;
-    for (const Task& task : board->tasks) {
-        if (!ids.contains(task.id))
+    for (const QString& id : std::as_const(ids)) {
+        const Task* onBoard = board->task(id);
+        const auto archived = onBoard ? std::nullopt : archivedTask(teamId, id);
+        if (!onBoard && !archived)
             continue;
-        if (task.state == state::done && task.mergedWorktreeCleanup.isEmpty() &&
+        const Task& task = onBoard ? *onBoard : archived->first;
+        // An archived task has no worktree left to record.
+        if (onBoard && task.state == state::done && task.mergedWorktreeCleanup.isEmpty() &&
             !mergeEvidence(*board, task).isEmpty())
             unrecorded.append(task);
         call->paths.append(QFileInfo(taskScope(*board, task).repository).path());
@@ -393,6 +405,9 @@ void TeamCoordinator::startMergedCleanup(const qint64 teamId, const QStringList&
             continue;
         }
         const Task* task = team(teamId)->task(id);
+        const auto archived = task ? std::nullopt : archivedTask(teamId, id);
+        if (archived)
+            task = &archived->first;
         if (!task) {
             tell(id, refusedOutcome(QStringLiteral("There is no task %1.").arg(id)));
             continue;
@@ -401,7 +416,8 @@ void TeamCoordinator::startMergedCleanup(const qint64 teamId, const QStringList&
             tell(id, refusedOutcome(QStringLiteral("%1 is not done.").arg(id)));
             continue;
         }
-        if (task->mergedWorktreeCleanup.value("state") == QStringLiteral("removed")) {
+        // A task left the board only once its worktree was gone.
+        if (archived || task->mergedWorktreeCleanup.value("state") == QStringLiteral("removed")) {
             // Also with nothing to remove: what is shared or elsewhere is listed with its reason.
             placesOnly.append(id);
             continue;
@@ -438,6 +454,9 @@ void TeamCoordinator::answerMergedCleanup(const std::shared_ptr<MergedCleanupCal
         for (const QJsonValue& value : tasks) {
             const QString id = value.toObject().value(QStringLiteral("task_id")).toString();
             const Task* task = team ? team->task(id) : nullptr;
+            const auto archived = team && !task ? archivedTask(call->teamId, id) : std::nullopt;
+            if (archived)
+                task = &archived->first;
             QStringList names;
             for (const QString& session : task ? workplaces::unconfirmed(*task) : QStringList{})
                 if (const Member* member = team->member(session))

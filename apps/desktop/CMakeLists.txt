@@ -222,6 +222,9 @@ add_library(faifocode_desktop_support STATIC
     src/teams/TeamTaskStateDialogs.cpp
     src/teams/TeamTaskStepRemoval.cpp
     src/teams/TeamRepositorySettings.cpp
+    src/teams/TeamRefreshDialog.cpp
+    src/teams/TeamRefreshDialogs.h
+    src/teams/TeamRoundsDialog.cpp
     src/teams/TeamRepositorySettings.h
     src/teams/TeamReviewSettings.cpp
     src/teams/TeamReviewSettings.h

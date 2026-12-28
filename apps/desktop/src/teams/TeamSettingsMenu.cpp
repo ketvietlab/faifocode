@@ -8,6 +8,7 @@
 #include "teams/TeamContextSettings.h"
 #include "teams/TeamDirectory.h"
 #include "teams/TeamMenus.h"
+#include "teams/TeamRefreshDialogs.h"
 #include "teams/TeamRepositorySettings.h"
 #include "teams/TeamReviewSettings.h"
 #include "teams/TeamTurnBudget.h"
@@ -68,6 +69,10 @@ TeamSettingsMenu::TeamSettingsMenu(QMenu& menu, TeamDirectory* teams, const QJso
         choice->setChecked(code == language_);
     }
     menu.addSeparator();
+    if (teams_ && teams_->refreshSupported()) {
+        refresh_ = entry(menu, tr("Refresh team…"), u"refresh", "teamPageRefreshTeam");
+        rounds_ = entry(menu, tr("Past rounds…"), u"archive", "teamPagePastRounds");
+    }
     remove_ = entry(menu, tr("Delete team…"), u"trash", "teamPageDelete");
     remove_->setProperty(faifo::Style::kDangerProperty, true);
     // A change still on its way to the daemon is not offered again (TeamCommands).
@@ -85,6 +90,8 @@ TeamSettingsMenu::TeamSettingsMenu(QMenu& menu, TeamDirectory* teams, const QJso
     commands->bind(repository_, key("repository"));
     commands->bind(provider_, key("provider"));
     commands->bind(remove_, key("delete"));
+    if (refresh_)
+        commands->bind(refresh_, key("refresh"));
     commands->bind(languages_->menuAction(), key("language"));
     // ADR 0144: a Linux machine that is away takes no change.
     if (teams_->isReadOnly()) {
@@ -94,6 +101,11 @@ TeamSettingsMenu::TeamSettingsMenu(QMenu& menu, TeamDirectory* teams, const QJso
             action->setEnabled(false);
             action->setToolTip(teams_->unavailableReason());
         }
+        for (QAction* action : {refresh_, rounds_})
+            if (action) {
+                action->setEnabled(false);
+                action->setToolTip(teams_->unavailableReason());
+            }
     }
 }
 
@@ -142,6 +154,10 @@ bool TeamSettingsMenu::run(QAction* chosen, QWidget* context, const Requests& re
     } else if (chosen == reviewer_) {
         if (requests.addReviewer)
             later([request = requests.addReviewer, id] { request(id); });
+    } else if (chosen == refresh_) {
+        later([context, teams, team] { (void)teamRefreshDialog(context, teams, team); });
+    } else if (chosen == rounds_) {
+        later([context, teams, team] { (void)teamPastRoundsDialog(context, teams, team); });
     } else if (chosen == remove_) {
         if (requests.deleteTeam)
             later([request = requests.deleteTeam, id] { request(id); });

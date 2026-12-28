@@ -197,7 +197,16 @@ QString renderTranscript(const QJsonArray& events, const ImagePath& imagePath) {
 QJsonArray journalEvents(const LocalJournal& journal, const QString& sessionId,
                          const qint64 generation) {
     QJsonArray events;
-    qint64 cursor = 0;
+    // What a team refresh closed stays readable to the user, never to a provider again.
+    const auto floor = journal.contextFloor(sessionId, generation);
+    if (!floor)
+        return events;
+    qint64 cursor = floor->cursor;
+    if (cursor > 0)
+        events.append(QJsonObject{
+            {QStringLiteral("event_type"), QStringLiteral("session.created")},
+            {QStringLiteral("payload"), QJsonObject{{QStringLiteral("adapter"), floor->adapter}}}});
+    bool said = false;
     for (;;) {
         // Raw delivery events are deleted after client ACKs. The compacted projection is
         // the durable conversation history and retains completed text after delta compaction.
@@ -205,13 +214,20 @@ QJsonArray journalEvents(const LocalJournal& journal, const QString& sessionId,
             journal.compactedEventsAfter(sessionId, generation, cursor, 500);
         if (page.events.isEmpty())
             break;
-        for (const QJsonValue& value : page.events)
+        for (const QJsonValue& value : page.events) {
+            const QString type = value[QStringLiteral("event_type")].toString();
+            said = said || type == QStringLiteral("user.message") ||
+                   type == QStringLiteral("turn.steered") ||
+                   type == QStringLiteral("item.completed");
             events.append(value);
+        }
         // Pages can be short because of the byte budget, and compacted cursors have gaps.
         if (page.nextCursor <= cursor)
             break;
         cursor = page.nextCursor;
     }
+    if (floor->cursor > 0 && !said)
+        return {};
     return events;
 }
 
@@ -285,6 +301,8 @@ QString handoffNote(const QString& fromProvider, const QString& transcriptPath,
 }
 
 QString contextResetNote(const QString& transcriptPath) {
+    if (transcriptPath.isEmpty())
+        return {};
     return QStringLiteral(
                "[FaifoCode context reset] FaifoCode started a fresh context for this conversation "
                "to "

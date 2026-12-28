@@ -360,6 +360,7 @@ void SessionHost::beginClaudeTurn(const QString& sessionId, const qint64 generat
                      // The provider has the turn, and with it the handoff note.
                      current->handoffFrom.clear();
                      current->contextResetNote.clear();
+                     journal_->forgetTeamRoundNote(current->stored.id);
                      const QString threadId = result.value(QStringLiteral("thread"))
                                                   .toObject()
                                                   .value(QStringLiteral("id"))
@@ -450,6 +451,7 @@ void SessionHost::beginAcpTurn(const QString& sessionId, const qint64 generation
                      // The provider has the turn, and with it the handoff note.
                      current->handoffFrom.clear();
                      current->contextResetNote.clear();
+                     journal_->forgetTeamRoundNote(current->stored.id);
                      const QString threadId = result.value(QStringLiteral("thread"))
                                                   .toObject()
                                                   .value(QStringLiteral("id"))
@@ -530,6 +532,7 @@ void SessionHost::beginTurn(const QString& sessionId, const qint64 generation,
                        // The provider has the turn, and with it the handoff note.
                        current->handoffFrom.clear();
                        current->contextResetNote.clear();
+                       journal_->forgetTeamRoundNote(current->stored.id);
                        // turn/completed or a provider exit can arrive before this reply. Only a
                        // turn that is still starting may become running; otherwise the session
                        // would stay busy forever.

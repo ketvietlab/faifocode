@@ -5,6 +5,8 @@
 // counted against the budget of automatic turns.
 #include "teams/TeamCoordinator.h"
 
+#include "storage/LocalJournal.h"
+
 #include <QTimer>
 
 namespace faifocode::daemon::teams {
@@ -47,6 +49,9 @@ void TeamCoordinator::checkStall(const qint64 teamId) {
     // A paused team and a team that waits for the user's answer stand still on purpose.
     if (!team || team->paused || !team->quiescedReason.isEmpty() || team->openDecisions() > 0 ||
         !hasWorkLeft(*team))
+        return;
+    // ADR 2026-12-28: a board a refresh emptied waits for new work, not for the leader.
+    if (team->tasks.isEmpty() && !journal_->teamRounds(teamId, 0, 1).isEmpty())
         return;
     Stall& stall = stalls_[teamId];
     if (const QString signature = signatureOf(*team); signature != stall.signature) {
