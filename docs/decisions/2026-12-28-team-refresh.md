@@ -1,0 +1,214 @@
+# ADR: Refresh a team — archive finished work and give members new contexts
+
+Status: proposed (2026-12-28). Extends ADR 0114, 0115, 0116 and 0142.
+
+## Context
+
+A team that runs for long fills its one JSON document with finished tasks, and its
+developers and reviewers carry context and chat history they no longer need. The owner
+wants to keep the team and clear the desk. The leader keeps its context.
+
+## Decision
+
+### 1. What stays and what moves
+
+A refresh closes a **round** (1, 2, …). It keeps the team, its number, members,
+conversation numbers, roles, names, lanes, settings, providers, schedules, goal, plan,
+planning rounds, and the `T-n` / `D-n` counters, which are never reused.
+
+| Item | Stays on the board when | Otherwise |
+| --- | --- | --- |
+| Task not done | always | |
+| Done task | its worktree folder still exists (never the main checkout); or an open decision names it; or a Spec Kit round that links it is not yet `verified` | moves to the round |
+| Decision, open | always | |
+| Decision, answered or withdrawn | it names a task that stays (merge offers, review passes and "asked once" rules read it) | moves to the round |
+| Team Updates | | all up to the refresh belong to the round |
+
+A moved task id still **counts as done** for `depends_on`, both when a task is resumed and
+when it is offered for merging. A Spec Kit round that links a moved task keeps its last
+`verified` result and is no longer recomputed. After a refresh an empty board is not a
+stall: the watchdog does not wake the leader for it.
+
+### 2. Storage
+
+New tables, created with `IF NOT EXISTS`; the journal format number does not change.
+
+- `team_rounds(team_id, round, closed_at, actor, team_revision, updates_through,
+  tasks, decisions, history_deleted)`
+- `team_round_items(team_id, round, kind, number, item_id, document)`, one row per task or
+  decision, the document being its JSON as it was.
+- `team_history_purge(session_id, generation, through_cursor, boundary_at,
+  provider_targets)` and `session_history_floor` (§6), only for a refresh that deletes
+  history. `started_at` of a round is the previous round's end, or the team's creation.
+
+Team Updates rows do not move. The team page and `team.updates.list` show rows above the
+last `updates_through`; the daemon's own rules still see all of them.
+
+The round number, the archived task ids and the Updates floor are read from these tables,
+not from the team document, so an older daemon that rewrites the document cannot lose
+them.
+
+One transaction holds: the round and its items, the shorter team document, the member
+contexts (current and parked, removed), the cleared native thread of each developer and
+reviewer, the pending "new round" notes and the purge rows. A stop at any point leaves all
+of it or none.
+
+`team_history_texts` stays as it is (task ids are unique for the life of a team). Deleting
+the team deletes its rounds; purge rows outlive it.
+
+### 3. Member contexts
+
+- Developer and reviewer: the next turn starts a new native thread. No handoff transcript
+  is written or named, a pending handoff or reset note is dropped, and parked contexts are
+  forgotten. The old thread ids stay listed on the conversation for scoped deletion. The
+  turn begins with a short note: the team started a new round; read `team_get`. A
+  `session.context_reset` event with reason `team_refresh` marks the point.
+- Leader: thread, context and history are untouched. Its next turn carries one short note
+  that the board moved to a new round.
+- Waits set with `team_wait` are cancelled.
+
+### 4. When it is refused
+
+`team_busy` with `blockers` `[{kind, task_id?, session_id?}]`, and nothing changes. A
+client must tolerate a `kind` it does not know.
+
+| `kind` | When |
+| --- | --- |
+| `task_in_progress`, `task_in_review` | a task is in that state |
+| `member_running` | a member's turn runs or is starting |
+| `member_waiting_approval` | a member waits for an approval or an answer |
+| `background_job` | a member owns a background job that has not ended |
+| `messages_pending` | the team has a held or unsent message, or one queued for a member |
+| `plan_merging` | a plan is being merged, or a plan pull request is open |
+| `worktree_cleanup` | a worktree of the team is being removed |
+| `history_deletion_running` | the local history of an earlier refresh is still draining (a provider thread that cannot be deleted yet does not block) |
+
+A paused team can be refreshed, unless it holds messages. Unread actionable Updates do not
+block: they move to the round and the leader's note says so.
+
+### 5. Protocol (`teams.refresh/1`)
+
+The name is listed to local clients, on peer links and in the capabilities the daemon
+reports to the hosted service; a client hides the feature without it.
+
+**`team.refresh`** `{team_id, expected_revision, delete_history?, confirmation?,
+expires_at?}` → `{ok, team, round, archived_tasks: <count>,
+refreshed_members: [session_id]}`; `round` is the round just closed.
+
+- `expected_revision` is the revision of the whole team and must be equal, else
+  `stale_team` with the current team. The user confirms only what they saw.
+- A paired device must send `expires_at` (RFC 3339, UTC), at most 10 minutes ahead (2
+  minutes of clock difference are tolerated). Past it, `request_expired`; missing or too far
+  ahead, `invalid_payload`. A command can wait long for a machine that is offline.
+- A command id that already ran returns its first result, also after a restart and after
+  `expires_at`: the result is stored in the refresh's own transaction and kept for the
+  journal's command-result retention (7 days).
+- From a paired device, `delete_history` needs `confirmation` exactly `"DELETE"` (a
+  constant, never translated), else `confirmation_required`. It needs the team write
+  capability, as `team.delete` does.
+- A refusal to a paired device keeps `error_code`, `error_message`, `team` and `blockers`.
+- A refresh publishes the team change as any other, so boards, the home tree and the
+  waiting count reload. Archived decisions are closed and count nowhere.
+
+**`team.get`** answers with `refresh` beside `team`, also in the `unchanged` answer to
+`known_revision`, because a team becomes busy or idle without a new revision:
+
+```json
+{"round": 1, "available": false,
+ "blockers": [{"kind": "member_running", "session_id": "..."}],
+ "archive": {"tasks": 12, "decisions": 4},
+ "stay": {"tasks": [{"id": "T-13", "reason": "open"}], "tasks_total": 1, "decisions": 0},
+ "fresh_members": {"developers": 3, "reviewers": 1},
+ "history_deletion": {"sessions_total": 1,
+                      "sessions": [{"session_id": "...", "reason": "provider"}]}}
+```
+
+`round` counts the closed rounds. `available` is false exactly when `blockers` is not
+empty. `reason` of a task that stays is `open`, `worktree`, `decision` or
+`spec_convergence`; a client treats an unknown one as staying. `stay.tasks` holds at most
+50. `history_deletion` is present only while something is left; `reason` is `draining` or
+`provider`.
+
+**`team.rounds.list`** `{team_id, before?, limit?}` → `{rounds: [{round, started_at,
+refreshed_at, tasks, decisions, history_deleted}], has_more}`, newest first; `limit` is 20
+by default and at most 50; `before` is a round number.
+
+**`team.round.get`** `{team_id, round, section?, before?, limit?}` → the round's header,
+one page of `section` `tasks` (default), `decisions` or `updates`, newest first, with
+`has_more` and `next_before`, the value to send as `before` for that section.
+
+**`team.task.get`** also takes an optional `round`, and reads an archived task with its
+history paged as on the board.
+
+A page is cut by rows (at most 50) and by bytes: it ends early before 256 KiB, well under
+the limit of an answer to a paired device (ADR 0115, 0116).
+
+Refusals: `team_busy`, `stale_team`, `request_expired`, `confirmation_required`,
+`round_not_found`, `team_not_found`, `invalid_payload`.
+
+JSON fixtures for the three commands (idle team, `team_busy`, `stale_team`, a past round)
+ship with the paired-device step, beside the existing team fixtures.
+
+### 6. Deleting old history (`delete_history`, off by default)
+
+Only developers and reviewers, only what lies at or before the refresh. The conversation
+keeps its id, number, title, generation and settings.
+
+The refresh transaction records, per member, the last event cursor and the time, and
+moves its old provider thread ids from the conversation into the purge row. A worker then
+drains the rows in short slices with `busy_timeout=0` (as ADR 0093), after start-up and
+after a refresh:
+
+- events, replay events, cloud events and activity rows up to the cursor;
+- large payloads, staged attachments, work report, older turn checkout and context rows up
+  to the time;
+- handoff transcript files of that member written before the time;
+- media references that no remaining event names;
+- provider threads, through the existing `thread/delete` cleanup, which keeps a thread
+  another conversation still uses. Providers without that call keep their own copy.
+
+A subscriber whose cursor lies before the cut gets the existing `cursor_expired` /
+`session.reset` answer and reloads. A conversation deleted meanwhile drops its cursor
+work and keeps the provider cleanup.
+
+**Telling devices that keep a copy.** The refresh transaction also stores a lasting
+`session_history_floor(session_id, generation, cursor, cut_at)`. The conversation carries
+it as `history_floor: {cursor}` in the session list and in its sealed metadata. A client
+that holds events at or before that cursor deletes them. It is part of the conversation's
+state, not an event, so a device that was offline reads it at its next connection. A later
+refresh raises it. A client that does not know the field keeps its copy.
+
+Raising the conversation's `generation` was considered and rejected. Nothing changes the
+generation of a live conversation today, while its number, navigation record, queued agent
+messages, worktree context, client cursors, managed jobs and sealing key are all bound to
+it; moving them all is a larger and riskier change than one field.
+
+The deletion runs in the background. `team.get` lists the conversations not yet done
+(`refresh.history_deletion`).
+
+Not deleted: the leader's history, conversations outside the team, the team record itself
+(rounds, task history), agent message and background job records, which have their own
+retention, events a hosted service already holds, for which the daemon has no partial
+deletion, and copies on clients that ignore `history_floor`. The dialog says that this
+removes the history on this computer, the provider threads where the provider supports it,
+and the copies of devices that support it.
+
+## Failure table
+
+| Case | Result |
+| --- | --- |
+| Engine stops during the refresh | the transaction rolls back or is complete |
+| Engine stops after commit, before the answer | the refresh stands; the same command id returns the stored result; no second round |
+| Engine stops while history drains | purge rows remain; drained again after start-up; every step can repeat |
+| Two devices press at once | one round; the other gets `stale_team` |
+| A command waited for an offline machine past `expires_at` | `request_expired`, nothing changes |
+| A message or prompt arrives | before: it blocks (`pending_message`, `member_running`); after: it runs on the new thread |
+| A purge pass meets a busy writer | deferred and retried |
+| Provider missing or `thread/delete` fails | the target stays and is retried; the refresh is not undone |
+| Member removed, conversation or team deleted later | nothing to repair; see §2 and §6 |
+| Write fails (full disk) | the refresh is refused and nothing changes |
+| A device is offline while history is deleted | it reads `history_floor` when it returns |
+| Old journal | the tables are created empty; round 0 |
+| Older daemon opens the journal afterwards | it ignores the tables: the archived tasks are not listed, a dependency on one holds a merge offer, old Updates show again; a newer daemon restores all. Deleted history is simply pruned to it |
+| Older app, newer daemon | ignores `refresh` and sees the shorter board |
+| Newer app, older daemon | no `teams.refresh/1`: the action and past rounds are hidden |
