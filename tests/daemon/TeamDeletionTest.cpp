@@ -6,6 +6,7 @@
 
 #include <QDir>
 #include <QFile>
+#include <QFileInfo>
 #include <QProcess>
 #include <QSignalSpy>
 #include <QStandardPaths>
@@ -274,7 +275,10 @@ class TeamDeletionTest final : public QObject {
         // What the assignments started is over before one of them is made to hang.
         const QString stuck = team.developers.first();
         QTRY_VERIFY(!fixture.host->hasActiveSessions());
-        QCOMPARE(fixture.start("claude", "hang", stuck, worktrees.first()), stuck);
+        // The member's conversation stays in the repository; its task's worktree is its by
+        // ownership.
+        QCOMPARE(fixture.start("claude", "hang", stuck, QFileInfo(repository).canonicalFilePath()),
+                 stuck);
         QTRY_VERIFY(fixture.host->hasActiveSessions());
         refuseInterrupts(fixture);
 
