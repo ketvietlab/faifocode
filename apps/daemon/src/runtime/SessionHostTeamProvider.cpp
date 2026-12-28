@@ -235,7 +235,8 @@ SessionHost::TeamProviderSwitch SessionHost::takeTeamProviderSwitch(const Sessio
                                                 pending->provider, team->executionPolicy);
     if (blocker.isEmpty())
         if (const QJsonObject refused = providerNotReady(pending->provider); !refused.isEmpty())
-            blocker = {{QStringLiteral("reason"), refused.value(QStringLiteral("error_message"))}};
+            blocker = {{QStringLiteral("error_code"), refused.value(QStringLiteral("error_code"))},
+                       {QStringLiteral("reason"), refused.value(QStringLiteral("error_message"))}};
     if (change.chosen) {
         // The turn itself carries the choice: startTurn checks the rest, as before.
         change.refused = blocker;

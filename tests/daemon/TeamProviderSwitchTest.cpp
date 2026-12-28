@@ -495,6 +495,15 @@ class TeamProviderSwitchTest final : public QObject {
         for (const QJsonValue& value : unchanged.value("members").toArray())
             QVERIFY(!value.toObject().contains("pending_switch"));
         QVERIFY(!updateKinds(fixture, created).contains("provider_set"));
+        // A turn that names such an agent is refused the same way (T-59).
+        const QString developer = memberWith(created, "Developer 1");
+        const QJsonObject turned = fixture.host->handleCommand(
+            request("session.start_turn",
+                    {{"prompt", "Switch"}, {"options", QJsonObject{{"provider", "copilot"}}}},
+                    developer, 1),
+            "desktop-test");
+        QCOMPARE(turned.value("error_code").toString(), QStringLiteral("provider_unavailable"));
+        QCOMPARE(stored(fixture, developer).adapter, QStringLiteral("codex"));
     }
 
     // A member that moved to a task worktree moves to Cursor too: its handoff starts a fresh
