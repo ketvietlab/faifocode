@@ -2,9 +2,11 @@
 #include "runtime/TeamSddSnapshot.h"
 #include "teams/TeamCompletionPolicy.h"
 #include "teams/sdd/SpecKit.h"
+#include "teams/sdd/SpecKitDependencyAdvice.h"
 
 #include <QDirIterator>
 #include <QFile>
+#include <QJsonArray>
 #include <QProcess>
 #include <QTemporaryDir>
 #include <QtTest>
@@ -39,6 +41,8 @@ class TeamSpecKitTest : public QObject {
     void readsPilot();
     void pinsCheckedGitObjects();
     void reordersByDependenciesThenId();
+    void advisesOnBottlenecksAndSharedLanes();
+    void boundsLargeDependencyGraphs();
     void rejectsInvalidInputs_data();
     void rejectsInvalidInputs();
     void rejectsMissingAndUnsafeEntries();
@@ -48,6 +52,60 @@ class TeamSpecKitTest : public QObject {
   private:
     QList<Entry> fixture_;
 };
+
+void TeamSpecKitTest::advisesOnBottlenecksAndSharedLanes() {
+    QList<kit::Group> groups{
+        {.id = "A", .lane = "One"},         {.id = "Independent", .lane = "One"},
+        {.id = "Separate", .lane = "Two"},  {.id = "C", .dependencies = {"A"}},
+        {.id = "B", .dependencies = {"A"}}, {.id = "D", .dependencies = {"B", "C"}},
+        {.id = "E", .dependencies = {"A"}}, {.id = "F", .dependencies = {"A"}},
+        {.id = "G", .dependencies = {"A"}}, {.id = "H", .dependencies = {"A", "E"}}};
+    const auto advice = kit::dependencyAdvice(groups);
+    QCOMPARE(advice.value("chain_length"), QJsonValue(3));
+    QCOMPARE(advice.value("chain").toArray(), (QJsonArray{"A", "B", "D"}));
+    QCOMPARE(advice.value("ready").toArray(), (QJsonArray{"A", "Independent", "Separate"}));
+    QCOMPARE(advice.value("ready_lane_count"), QJsonValue(2));
+    const auto shared = advice.value("shared_lanes").toArray().first().toObject();
+    QCOMPARE(shared.value("lane"), QJsonValue("One"));
+    QCOMPARE(shared.value("groups").toArray(), (QJsonArray{"A", "Independent"}));
+    const auto blockers = advice.value("blockers").toArray();
+    const auto first = blockers.first().toObject();
+    QCOMPARE(first.value("group"), QJsonValue("A"));
+    QCOMPARE(first.value("direct"), QJsonValue(6));
+    QCOMPARE(first.value("indirect"), QJsonValue(1));
+    QCOMPARE(first.value("dependents").toArray(), (QJsonArray{"B", "C", "E", "F", "G", "H"}));
+    QCOMPARE(blockers.at(1).toObject().value("group"), QJsonValue("B"));
+    QCOMPARE(advice.value("review_suggested"), QJsonValue(true));
+    std::swap(groups[3], groups[4]);
+    QCOMPARE(kit::dependencyAdvice(groups), advice);
+    groups.last().dependencies.clear();
+    const auto revised = kit::dependencyAdvice(groups);
+    QCOMPARE(revised.value("ready_count"), QJsonValue(4));
+    QCOMPARE(revised.value("blockers").toArray().first().toObject().value("direct"), QJsonValue(5));
+}
+
+void TeamSpecKitTest::boundsLargeDependencyGraphs() {
+    QList<kit::Group> groups;
+    for (int index = 0; index < 1000; ++index) {
+        const auto id = QStringLiteral("G%1").arg(index, 3, 10, QLatin1Char('0'));
+        // 24,675 edges and a full 1,000-group chain. Some downstream groups
+        // are both direct and reachable through a longer route.
+        QStringList prerequisites;
+        for (const auto& group : groups.last(qMin(25, index)))
+            prerequisites.append(group.id);
+        groups.append({.id = id, .lane = "One", .dependencies = prerequisites});
+    }
+    QBENCHMARK_ONCE {
+        const auto advice = kit::dependencyAdvice(groups);
+        QCOMPARE(advice.value("chain_length"), QJsonValue(1000));
+        QCOMPARE(advice.value("chain").toArray().size(), 8);
+        const auto first = advice.value("blockers").toArray().first().toObject();
+        QCOMPARE(first.value("direct"), QJsonValue(25));
+        QCOMPARE(first.value("indirect"), QJsonValue(974));
+    }
+    groups.append({.id = "Excess"});
+    QCOMPARE(kit::dependencyAdvice(groups).value("state"), QJsonValue("too_large"));
+}
 
 void TeamSpecKitTest::initTestCase() {
     const QString root = QString::fromUtf8(FAIFOCODE_SPEC_KIT_SOURCE) + u'/';
@@ -107,6 +165,8 @@ void TeamSpecKitTest::pinsCheckedGitObjects() {
     const auto checked = team_git::readSpecKitSnapshot(team, head, feature);
     QVERIFY2(checked.feature, qPrintable(checked.error));
     QVERIFY2(checked.valid, qPrintable(issues(*checked.feature)));
+    QCOMPARE(checked.status.value("dependency_advice").toObject().value("chain_length"),
+             QJsonValue(4));
     QCOMPARE(checked.baselines.value("AGENTS.md"), QJsonValue::Null);
     QCOMPARE(checked.artifacts.size(), fixture_.size() - 2);
     team.planSdd = {{"planning_sdd_version", 2},
@@ -284,6 +344,9 @@ void TeamSpecKitTest::rejectsInvalidInputs() {
     }
     const auto result = kit::readFeature(entries, feature, lanes);
     QVERIFY(!result.valid());
+    if (QByteArrayView(QTest::currentDataTag()).endsWith("cycle") ||
+        QByteArrayView(QTest::currentDataTag()) == "unknown-dependency")
+        QCOMPARE(result.dependencyAdvice, (QJsonObject{{"state", "invalid"}}));
     QVERIFY(result.groups.isEmpty());
     QVERIFY(result.coverage.isEmpty());
     QVERIFY2(std::any_of(result.issues.cbegin(), result.issues.cend(),
