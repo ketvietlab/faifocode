@@ -341,8 +341,27 @@ objects carries a local path or a tag.
 | `paused`, `paused_reason` | the reason is `user`, `budget`, `empty_role` or empty |
 | `open_decisions` | drives the warning mark |
 | `tasks_total`, `tasks_done` | |
-| `members` | every member, at most 14 entries `{session_id, number, role, state?, task?, context_limit_tokens?}` (see Member context limit below): the leader, ten developers and three reviewers ([2026-12-16](2026-12-16-larger-teams.md)). `state` is the member's state as in the summary (`working`, `waiting_for_review`, `blocked` or `idle`) and `task` the id of the task it works on (`in_progress`), or empty (T-8) |
+| `members` | every member, at most 14 entries `{session_id, number, role, state?, task?, status_task?, context_limit_tokens?}` (see Member context limit below): the leader, ten developers and three reviewers ([2026-12-16](2026-12-16-larger-teams.md)). `state` is the member's state as in the summary (`working`, `waiting_for_review`, `blocked` or `idle`) and `task` the id of the task it works on (`in_progress`), or empty (T-8); `status_task` the id of the task that `state` speaks about (see Member status task below) |
 | `working` | optional: how many members are `working` now (T-8) |
+
+**Member status task.** Each member row of `team.list` and `team.get`, and of every answer that
+carries either shape, has `status_task`, a string: the id of the task the member's `state`
+speaks about, or empty. A row without it comes from an older engine. `state`, `task` and `now`
+keep their meaning.
+
+| Member | `status_task` |
+| --- | --- |
+| Developer with a task `in_progress` | that task, the same as `task` |
+| Developer, `blocked`, none in progress | its `blocked` task |
+| Developer, `waiting_for_review`, none in progress | its `in_review` task |
+| Developer otherwise | empty |
+| Reviewer reviewing | the task in its own review slot; each of several reviewers has its own |
+| Reviewer otherwise | empty; a queued task is not counted |
+| Leader | empty |
+
+It changes with a task's state, or with a review that starts or ends, which all raise the
+team's `revision`, and with a member's turn, which raises `activity` (§3). No heartbeat is
+added for it.
 
 **Member context limit.** Each member row of `team.list`, `team.get` and of every answer that
 carries either shape has `context_limit_tokens`, an integer: the context limit that applies to
@@ -370,7 +389,7 @@ See [sidebar origin placement](2026-11-17-sidebar-origin-placement.md).
 
 At most 100 entries are returned, followed by `teams_total`.
 
-`state`, `task` and `working` (T-8) let Home show what a team does without opening its
+`state`, `task`, `status_task` and `working` (T-8) let Home show what a team does without opening its
 page. They are additive in the same encrypted answer and the contract stays version 1; an
 older phone ignores them. A member's turn that starts or ends changes them without a new
 team revision, so the `team` metadata carries `activity` for it (§3).

@@ -123,6 +123,13 @@ void CloudControlClient::heartbeat() {
         for (const StoredSession& session : stored)
             agentMetadata[session.id].insert(QStringLiteral("liveJobs"),
                                              liveJobs.value(session.id));
+        // ADR 0143 §6: the conversation that started an agent child, so the phone nests it as
+        // the desktop does. Only the id: no task, context or path.
+        const QHash<QString, QString> owners =
+            host_ ? host_->agentSpawnOwners() : QHash<QString, QString>{};
+        for (auto it = owners.cbegin(); it != owners.cend(); ++it)
+            agentMetadata[it.key()].insert(QStringLiteral("spawnedBy"),
+                                           QJsonObject{{QStringLiteral("sessionId"), it.value()}});
         // ADR 0116 §3: a member's team, its revision and the member's role; a conversation
         // on no team has no `team` field.
         const QHash<QString, QJsonObject> teams =

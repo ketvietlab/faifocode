@@ -42,6 +42,22 @@ QHash<QString, int> SessionHost::liveJobCounts() const {
     return counts;
 }
 
+QHash<QString, QString> SessionHost::agentSpawnOwners() const {
+    QHash<QString, QString> owners;
+    if (!managedTasks_)
+        return owners;
+    const auto origins = managedTasks_->agentOrigins();
+    for (const Session& session : sessions_) {
+        const auto origin = origins.constFind(session.stored.id);
+        if (origin != origins.cend() &&
+            origin->value(QStringLiteral("child_generation")).toInteger() ==
+                session.stored.generation)
+            owners.insert(session.stored.id,
+                          origin->value(QStringLiteral("session_id")).toString());
+    }
+    return owners;
+}
+
 QJsonObject SessionHost::listSessions(const QJsonObject& request) const {
     const auto payload = request.value("payload").toObject();
     const bool paged = payload.contains("deleted_sessions_page_version");

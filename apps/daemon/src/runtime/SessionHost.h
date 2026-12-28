@@ -221,6 +221,9 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     // Each conversation's live background jobs (background_task_summary.live_jobs), zero when
     // none: a turn that ended with a job still live waits on it rather than being done.
     [[nodiscard]] QHash<QString, int> liveJobCounts() const;
+    // ADR 0143 §6: each conversation an agent job started, by id, with the id of the
+    // conversation that started it. Read from the journal, so it covers older conversations.
+    [[nodiscard]] QHash<QString, QString> agentSpawnOwners() const;
     // agents.* operations of the conversation that holds `token`.
     [[nodiscard]] QJsonObject handleAgentCommand(const QString& token, const QString& type,
                                                  const QJsonObject& payload);

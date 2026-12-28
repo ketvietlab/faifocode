@@ -6,6 +6,7 @@
 #include "storage/LocalJournal.h"
 #include "teams/TeamCompletionPolicy.h"
 #include "teams/TeamCoordinator.h"
+#include "teams/TeamRemoteView.h"
 
 #include <QFile>
 #include <QStandardPaths>
@@ -168,8 +169,28 @@ class TeamReviewersTest final : public QObject {
         const QString four = inReview("Four", "dev2");
         QCOMPARE(slot("rev").queue, QStringList{three});
         QCOMPARE(slot("rev2").queue, QStringList{four});
+        // ADR 0116: a phone's row names each reviewer's own task, never a queued one, and a
+        // review that ends and the next that starts raise the revision it reads by.
+        const remote::Ids ids{[](const QString&) { return QStringLiteral("repo"); },
+                              [](const QString&) { return QStringLiteral("wt"); }};
+        const auto statuses = [&] {
+            const QJsonObject json = teams_->teamJson(*teams_->team(team_));
+            QStringList result;
+            for (const auto& value : remote::summary(json, ids).value("members").toArray()) {
+                const QJsonObject member = value.toObject();
+                if (member.value("role").toString() == role::reviewer)
+                    result.append(member.value("session_id").toString() + "=" +
+                                  member.value("status_task").toString());
+            }
+            result.sort();
+            return result;
+        };
+        QCOMPARE(statuses(), (QStringList{"rev2=" + two, "rev=" + one}));
+        const qint64 known = team().revision;
         // Each answer frees only its reviewer.
         finishReview(*teams_, "rev2", "Fine.\nVerdict: no findings", true);
+        QVERIFY(team().revision > known);
+        QCOMPARE(statuses(), (QStringList{"rev2=" + four, "rev=" + one}));
         QCOMPARE(task(two).state, state::ready);
         QCOMPARE(slot("rev2").reviewing, four);
         QCOMPARE(slot("rev").reviewing, one);

@@ -122,10 +122,45 @@ QString memberState(const QJsonObject& entry, const QJsonObject& team) {
     return review ? QStringLiteral("waiting_for_review") : QStringLiteral("idle");
 }
 
+// The task the member's state speaks about, or empty. `task` keeps meaning the one in
+// progress only, which a phone that shipped before reads.
+QString statusTask(const QJsonObject& entry, const QJsonObject& team, const QString& memberState) {
+    const QString role = entry.value(QStringLiteral("role")).toString();
+    const QString sessionId = entry.value(QStringLiteral("session_id")).toString();
+    if (role == role::reviewer) {
+        // Each reviewer's own slot; a queued task is nobody's status yet.
+        for (const QJsonValue& value : team.value(QStringLiteral("reviews")).toArray()) {
+            const QJsonObject slot = value.toObject();
+            if (slot.value(QStringLiteral("reviewer")).toString() == sessionId)
+                return slot.value(QStringLiteral("reviewing")).toString();
+        }
+        return {};
+    }
+    if (role != role::developer)
+        return {};
+    if (const QString current = entry.value(QStringLiteral("current_task")).toString();
+        !current.isEmpty())
+        return current;
+    const QString wanted = memberState == QStringLiteral("blocked") ? QString(state::blocked)
+                           : memberState == QStringLiteral("waiting_for_review")
+                               ? QString(state::inReview)
+                               : QString{};
+    if (wanted.isEmpty())
+        return {};
+    for (const QJsonValue& value : team.value(QStringLiteral("tasks")).toArray()) {
+        const QJsonObject own = value.toObject();
+        if (own.value(QStringLiteral("owner")).toString() == sessionId &&
+            own.value(QStringLiteral("state")).toString() == wanted)
+            return own.value(QStringLiteral("id")).toString();
+    }
+    return {};
+}
+
 QJsonObject phoneMember(const QJsonObject& entry, const QJsonObject& team) {
     const QString role = entry.value(QStringLiteral("role")).toString();
     const QString current = entry.value(QStringLiteral("current_task")).toString();
     const QJsonObject now = current.isEmpty() ? QJsonObject{} : task(team, current);
+    const QString activity = memberState(entry, team);
     QJsonObject json{
         {QStringLiteral("session_id"), entry.value(QStringLiteral("session_id"))},
         {QStringLiteral("session_generation"),
@@ -136,7 +171,8 @@ QJsonObject phoneMember(const QJsonObject& entry, const QJsonObject& team) {
         {QStringLiteral("role"), role},
         {QStringLiteral("context_limit_tokens"),
          entry.value(QStringLiteral("context_limit_tokens")).toInt()},
-        {QStringLiteral("state"), memberState(entry, team)},
+        {QStringLiteral("state"), activity},
+        {QStringLiteral("status_task"), statusTask(entry, team, activity)},
         {QStringLiteral("now"),
          now.isEmpty() ? QJsonValue(QJsonValue::Null)
                        : QJsonObject{{QStringLiteral("task_id"), current},
@@ -360,6 +396,7 @@ QJsonObject directoryEntry(const QJsonObject& team, const Ids& ids) {
             {QStringLiteral("role"), entry.value(QStringLiteral("role"))},
             {QStringLiteral("state"), state},
             {QStringLiteral("task"), entry.value(QStringLiteral("current_task")).toString()},
+            {QStringLiteral("status_task"), statusTask(entry, team, state)},
             {QStringLiteral("context_limit_tokens"),
              entry.value(QStringLiteral("context_limit_tokens")).toInt()}});
     }
