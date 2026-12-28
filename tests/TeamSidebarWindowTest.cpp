@@ -37,6 +37,7 @@
 #include <QEnterEvent>
 #include <QFile>
 #include <QFileInfo>
+#include <QJSValue>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
@@ -744,6 +745,16 @@ class TeamSidebarWindowTest final : public QObject {
                             : nullptr;
                     return popup ? popup->property("compactionText").toString() : QString{};
                 };
+                // Whether the card was told the reviewer's review task is unfinished.
+                const auto reviews = [&window] {
+                    const auto* agent = window.findChild<faifocode::AgentWorkspaceView*>();
+                    const QObject* popup =
+                        agent->quickView()->rootObject()->findChild<QObject*>("usageLimitsPopover");
+                    return popup->property("teamLimit")
+                        .value<QJSValue>()
+                        .property("reviewing")
+                        .toBool();
+                };
                 QTRY_VERIFY_WITH_TIMEOUT(open("s-lead"), 10000);
                 QTRY_COMPARE_WITH_TIMEOUT(
                     card(), QStringLiteral("Compacts after a turn that ends above 150K tokens"),
@@ -796,6 +807,9 @@ class TeamSidebarWindowTest final : public QObject {
                 reviewing("task_and_threshold", "T-1");
                 QVERIFY(open("s-rev"));
                 QTRY_COMPARE(card(), limited);
+                QVERIFY(reviews());
+                reviewing("task_and_threshold", {});
+                QTRY_VERIFY(!reviews());
                 reviewing("never", {});
                 QTRY_COMPARE(card(), provider);
                 reviewing("never", "T-1");

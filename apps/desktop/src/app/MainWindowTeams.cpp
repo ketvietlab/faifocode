@@ -74,6 +74,7 @@ void MainWindow::setupTeams() {
             teams_->setPlanPullRequestSupported(daemon->hasFeature("teams.planning_pr/1"));
             teams_->setPlanningSddSupported(daemon->hasFeature("teams.planning_sdd/1"));
             teams_->setPlanningSddV2Supported(daemon->hasFeature("teams.planning_sdd/2"));
+            teams_->setPlanningViewSupported(daemon->hasFeature("teams.planning_view/1"));
             teams_->setCleanupAvailable(daemon->hasFeature(QStringLiteral("teams.cleanup/1")));
             teams_->setContextLimitsSupported(
                 daemon->hasFeature(QStringLiteral("teams.context_limits/1")));
@@ -100,6 +101,35 @@ void MainWindow::setupTeams() {
     connect(list, &SidebarRepositoryList::teamJoinRequested, this, &MainWindow::joinTeam);
     connect(list, &SidebarRepositoryList::newTeamRequested, this, &MainWindow::showNewTeamDialog);
     update();
+}
+
+// T-59: an agent chosen in a member's conversation is a switch of that one member.
+AgentSessionManager::TeamAgentSender MainWindow::teamAgentSender() {
+    return [this](const QString& teamId, const QString& sessionId, const QString& provider,
+                  const QString& model, const QString& effort,
+                  const std::function<void(const QString&)>& done) {
+        const auto reply = [done](const QJsonObject& result, const QString& failure) {
+            if (!failure.isEmpty()) {
+                const QString message = result.value(QStringLiteral("error_message")).toString();
+                done(message.isEmpty() ? failure : message);
+                return;
+            }
+            const QJsonObject member =
+                result.value(QStringLiteral("results")).toArray().first().toObject();
+            done(member.value(QStringLiteral("status")).toString() == QStringLiteral("skipped")
+                     ? member.value(QStringLiteral("reason")).toString()
+                     : QString{});
+        };
+        if (!teams_->commands()->send(TeamCommands::key(teamId, QStringLiteral("provider")), {},
+                                      QStringLiteral("team.provider.set"),
+                                      {{QStringLiteral("team_id"), teamId},
+                                       {QStringLiteral("provider"), provider},
+                                       {QStringLiteral("model"), model},
+                                       {QStringLiteral("effort"), effort},
+                                       {QStringLiteral("members"), QJsonArray{sessionId}}},
+                                      reply))
+            done(tr("The team's agent is already being changed."));
+    };
 }
 
 QVector<SidebarTeam>
@@ -211,6 +241,9 @@ void MainWindow::updateTeamRoles() {
                     {QStringLiteral("team_name"), team.value(QStringLiteral("name")).toString()},
                     {QStringLiteral("role"), role},
                     {QStringLiteral("context_limit"), team_context::applied(team, member)},
+                    // The engine compacts a reviewer only while this is set (ADR 0139).
+                    {QStringLiteral("unfinished_review"),
+                     !member.value(QStringLiteral("unfinished_review_task")).toString().isEmpty()},
                     {QStringLiteral("integration_branch"),
                      role == QStringLiteral("leader") ? integration : QString{}},
                     {QStringLiteral("leader_branch"),
@@ -259,6 +292,7 @@ void MainWindow::updateTeamRoles() {
             }
         }
     agentWorkspace_->setTeamRoles(roles);
+    agentManager_->setTeamMembers(roles);
 }
 
 QString MainWindow::conversationSessionId(const QString& worktreePath,

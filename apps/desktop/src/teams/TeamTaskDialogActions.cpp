@@ -62,7 +62,11 @@ void TeamTaskDialog::readHistory(const bool earlier) {
             const QJsonValue findingsBefore = alive->auditFindings();
             if (current)
                 alive->auditDetails_ = task;
-            const bool detailsChanged = current && alive->auditFindings() != findingsBefore;
+            // The first read of an archived task is what there is to show.
+            const bool detailsChanged =
+                current && (alive->auditFindings() != findingsBefore ||
+                            (task.contains(QStringLiteral("archived_round")) &&
+                             alive->shownInput() != alive->shown_));
             bool rebuilt = false;
             if (current && task.contains(QStringLiteral("history_total"))) {
                 const QJsonArray page = task.value(QStringLiteral("history")).toArray();

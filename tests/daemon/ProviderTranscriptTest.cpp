@@ -103,6 +103,32 @@ class ProviderTranscriptTest : public QObject {
                      .toString(),
                  "Started by another conversation");
         QVERIFY(daemonEventNotice("task.child_linked", {{"context", "fork"}}, "c").isEmpty());
+        // ADR 0114: passing checkout delays journaled by earlier versions stay out of the
+        // conversation; what somebody has to act on shows, with the branches when known.
+        const auto blocked = [](QJsonObject data, const char* reason) {
+            data.insert("reason", QString::fromLatin1(reason));
+            return daemonEventNotice("conversation.checkout_blocked", data, "c");
+        };
+        const QJsonObject ran{{"turn_runs", true}};
+        const char* busy = "Another Git command is writing to the repository, so x did not wait.";
+        const char* offline = "Could not fetch origin/release. Check the remote and try again.";
+        QVERIFY(blocked(ran, busy).isEmpty());
+        QVERIFY(blocked(ran, offline).isEmpty());
+        QVERIFY(blocked(ran, "A turn or background job works in the checkout of x.").isEmpty());
+        QCOMPARE(blocked({}, offline).value("title").toString(), "Leader's code copy is not ready");
+        const auto collision = blocked(ran, "The uncommitted files on x collide with y.");
+        QCOMPARE(collision.value("title").toString(), "Leader's code copy is behind");
+        QVERIFY(collision.value("body").toString().contains("its team/<id>/leader branch"));
+        QVERIFY(collision.value("body").toString().endsWith("collide with y."));
+        const auto noted = blocked({{"turn_runs", true},
+                                    {"needs_attention", true},
+                                    {"branch", "team/7/leader"},
+                                    {"integration_branch", "release"}},
+                                   offline);
+        QCOMPARE(noted.value("body").toString(),
+                 QStringLiteral("The leader's copy of the code (branch team/7/leader) is behind "
+                                "branch release. Its turns still run, on the older code.\n") +
+                     offline);
         for (const auto& state : {"failed", "interrupted", "completed"}) {
             const auto note = daemonEventNotice("turn.completed", {{"status", state}}, "receipt");
             QCOMPARE(note.value("status").toString(), QString::fromLatin1(state));

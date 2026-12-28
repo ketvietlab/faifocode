@@ -6,6 +6,7 @@
 #include <QVariantList>
 #include <QWidget>
 #include <functional>
+#include <optional>
 
 namespace faifo {
 class Dialog;
@@ -39,18 +40,6 @@ namespace team_agents {
 // "Claude · Opus · high".
 [[nodiscard]] QString label(const QVariantList& models, const TeamAgent& agent);
 
-// Claude leads and reviews; another ready provider develops. With one provider, all of it.
-struct Defaults final {
-    TeamAgent leader;
-    TeamAgent developer;
-    TeamAgent reviewer;
-    bool singleProvider{false};
-};
-[[nodiscard]] Defaults defaults(const QVariantList& models);
-// The members' agents by role after the list went from `before` to `after`: one still on its
-// default takes the new default, one the user chose is carried.
-void follow(QHash<QString, TeamAgent>& agents, const QVariantList& before,
-            const QVariantList& after);
 // A new reviewer starts on Claude, which keeps a review read-only (ADR 0067).
 inline constexpr char reviewerProvider[] = "claude";
 // faifocode#295: Codex, Cursor, Antigravity and Grok Build review only with Full access;
@@ -66,6 +55,9 @@ inline constexpr char reviewerProvider[] = "claude";
 // (listed but disabled otherwise). `team` (T-3, Change provider…) lists every provider, one not set
 // up disabled with how to set it up, and sets model and effort side by side.
 enum class AgentChoice { member, reviewer, fullAccessReviewer, team };
+// The role a member's choice is for: a change of provider then starts on the role's model and
+// effort (TeamAgentRules), not on the provider's default.
+enum class TeamAgentRole { leader, developer, reviewer };
 
 // The Model & context choice of one role, as the conversation's dialog offers it: a provider,
 // its models and their efforts. A reviewer's choice is limited and says why.
@@ -74,7 +66,8 @@ class TeamAgentChooser final : public QWidget {
 
   public:
     TeamAgentChooser(const QVariantList& models, const TeamAgent& current,
-                     AgentChoice choice = AgentChoice::member, QWidget* parent = nullptr);
+                     AgentChoice choice = AgentChoice::member, QWidget* parent = nullptr,
+                     std::optional<TeamAgentRole> role = std::nullopt);
 
     [[nodiscard]] TeamAgent agent() const;
     [[nodiscard]] faifo::Select* providers() const { return providers_; }
@@ -82,13 +75,16 @@ class TeamAgentChooser final : public QWidget {
     // A newer model list: the choice stays when the list still has it.
     void setModels(const QVariantList& models);
     void setModels(const QVariantList& models, const TeamAgent& current);
+    // An open chooser follows the form's agent until a choice is made in it.
+    void followModels(const QVariantList& models, const TeamAgent& formAgent);
     // Whether any provider offered can be chosen.
     [[nodiscard]] bool hasChoice() const;
 
     // Opens the chooser in a dialog over `anchor`; `chosen` runs on Use.
     static faifo::Dialog* present(QWidget* anchor, const QString& role, const QVariantList& models,
                                   const TeamAgent& current, AgentChoice choice,
-                                  std::function<void(const TeamAgent&)> chosen);
+                                  std::function<void(const TeamAgent&)> chosen,
+                                  std::optional<TeamAgentRole> memberRole = std::nullopt);
 
   signals:
     void modelsChanged();
@@ -99,13 +95,18 @@ class TeamAgentChooser final : public QWidget {
     void select(const TeamAgent& current);
     void fillModels(const QString& model);
     void fillEfforts(const QString& effort);
+    // What a provider starts on here: the role's agent, or the provider's default.
+    [[nodiscard]] TeamAgent startingAgent(const QString& provider) const;
 
     QVariantList entries_;
     AgentChoice choice_;
+    std::optional<TeamAgentRole> role_;
     faifo::FieldRow* providerRow_{nullptr};
     faifo::Select* providers_;
     faifo::Select* models_;
     faifo::Select* efforts_;
+    // The user changed a select here.
+    bool touched_{false};
 };
 
 } // namespace faifocode

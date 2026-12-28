@@ -11,6 +11,7 @@
 #include "FaifoTextField.h"
 #include "FaifoToggle.h"
 #include "TeamLanguage.h"
+#include "teams/TeamAgentRules.h"
 #include "teams/TeamCommands.h"
 #include "teams/TeamContextLimitField.h"
 #include "teams/TeamDialogBody.h"
@@ -21,6 +22,7 @@
 #include "teams/TeamMembersFields.h"
 #include "teams/TeamMenus.h"
 #include "teams/TeamPageParts.h"
+#include "teams/TeamPlanningWorkflow.h"
 #include "teams/TeamReviewSettings.h"
 
 #include <QFileInfo>
@@ -113,7 +115,7 @@ NewTeamForm::NewTeamForm(TeamDirectory* teams, const QString& repository,
 
     layout->addWidget(settings());
 
-    const team_agents::Defaults defaults = team_agents::defaults(models_);
+    const team_agents::Defaults defaults = team_agents::defaults(models_, fullAccess());
     singleProvider_ = defaults.singleProvider;
     agents_.insert(leader, defaults.leader);
     agents_.insert(developer, defaults.developer);
@@ -126,6 +128,8 @@ NewTeamForm::NewTeamForm(TeamDirectory* teams, const QString& repository,
     connect(teams_, &TeamDirectory::contextLimitsSupportChanged, this,
             [this] { members_->setLimitsSupported(teams_->contextLimitsSupported()); });
     connect(members_, &TeamMembersFields::agentRequested, this, &NewTeamForm::chooseAgent);
+    // Full access decides who may review without Claude.
+    connect(permissions_, &QComboBox::currentIndexChanged, this, &NewTeamForm::followDefaults);
     connect(members_, &TeamMembersFields::countChanged, this, [this] {
         advise();
         emit memberCountChanged(memberCount());
@@ -237,13 +241,15 @@ QWidget* NewTeamForm::settings() {
     connect(teams_, &TeamDirectory::planningSupportChanged, this, &NewTeamForm::describePlanning);
     grid->add(planningCheck_, 2);
 
-    planningWorkflow_ = new faifo::Select;
+    // The two workflows sit under the checkbox they belong to.
+    planningWorkflowField_ = new QWidget;
+    auto* indent = new QVBoxLayout(planningWorkflowField_);
+    indent->setContentsMargins(team_page::px(24), 0, 0, 0);
+    planningWorkflow_ = new team_planning::WorkflowCards(planningWorkflowField_);
     planningWorkflow_->setObjectName("teamPlanningWorkflow");
     planningWorkflow_->setAccessibleName(tr("Planning workflow"));
-    planningWorkflow_->addItem(tr("Standard"), "standard");
-    planningWorkflow_->addItem(tr("Spec-driven"), "spec_driven");
-    planningWorkflowField_ = new TeamField(tr("Planning workflow"), planningWorkflow_, false);
-    grid->add(planningWorkflowField_, 2);
+    indent->addWidget(planningWorkflow_);
+    grid->add(planningWorkflowField_, 4);
     connect(planning_, &QAbstractButton::toggled, this, &NewTeamForm::describePlanning);
     describePlanning();
 
@@ -276,6 +282,7 @@ faifo::Button* NewTeamForm::agentButton(const QString& role) const {
 
 void NewTeamForm::setAgent(const QString& role, const TeamAgent& agent) {
     agents_.insert(role, agent);
+    chosen_.insert(role);
     members_->setAgentText(role, team_agents::label(models_, agent));
     if (errors_.contains(role))
         setError(role, {});
@@ -285,32 +292,46 @@ void NewTeamForm::setAgent(const QString& role, const TeamAgent& agent) {
 void NewTeamForm::setModels(const QVariantList& models) {
     if (models == models_)
         return;
-    team_agents::follow(agents_, models_, models);
     models_ = models;
-    singleProvider_ = team_agents::defaults(models_).singleProvider;
+    followDefaults();
+    emit modelsChanged(models_);
+}
+
+bool NewTeamForm::fullAccess() const {
+    return permissions_->currentData().toString() == QStringLiteral("full");
+}
+
+void NewTeamForm::followDefaults() {
+    team_agents::follow(agents_, chosen_, models_, fullAccess());
+    singleProvider_ = team_agents::defaults(models_, fullAccess()).singleProvider;
     for (auto it = agents_.cbegin(); it != agents_.cend(); ++it) {
         members_->setAgentText(it.key(), team_agents::label(models_, it.value()));
         if (!it.value().isEmpty() && errors_.contains(it.key()))
             setError(it.key(), {});
     }
     advise();
-    emit modelsChanged(models_);
 }
 
 void NewTeamForm::chooseAgent(const QString& role) {
     const QPointer<NewTeamForm> alive(this);
-    auto* dialog =
-        TeamAgentChooser::present(window(), team_roles::label(role), models_, agents_.value(role),
-                                  role != reviewer ? AgentChoice::member
-                                  : permissions_->currentData().toString() == QStringLiteral("full")
-                                      ? AgentChoice::fullAccessReviewer
-                                      : AgentChoice::reviewer,
-                                  [alive, role](const TeamAgent& agent) {
-                                      if (alive)
-                                          alive->setAgent(role, agent);
-                                  });
-    connect(this, &NewTeamForm::modelsChanged, dialog->findChild<TeamAgentChooser*>(),
-            qOverload<const QVariantList&>(&TeamAgentChooser::setModels));
+    auto* dialog = TeamAgentChooser::present(
+        window(), team_roles::label(role), models_, agents_.value(role),
+        role != reviewer ? AgentChoice::member
+        : permissions_->currentData().toString() == QStringLiteral("full")
+            ? AgentChoice::fullAccessReviewer
+            : AgentChoice::reviewer,
+        [alive, role](const TeamAgent& agent) {
+            if (alive)
+                alive->setAgent(role, agent);
+        },
+        role == leader      ? TeamAgentRole::leader
+        : role == developer ? TeamAgentRole::developer
+                            : TeamAgentRole::reviewer);
+    auto* chooser = dialog->findChild<TeamAgentChooser*>();
+    connect(this, &NewTeamForm::modelsChanged, chooser,
+            [this, chooser, role](const QVariantList& models) {
+                chooser->followModels(models, agents_.value(role));
+            });
 }
 
 void NewTeamForm::describeMerges() {
@@ -335,9 +356,8 @@ void NewTeamForm::describePermissions() {
 void NewTeamForm::describePlanning() {
     planningWorkflowField_->setVisible(planning_->isChecked() && teams_->planningSddSupported());
     planningCheck_->setDescription(
-        teams_->planPullRequestSupported()
-            ? tr("You agree on the plan first: tasks wait for its pull request to merge.")
-        : teams_->planDocumentSupported() ? tr("The leader drafts a Markdown plan with you.")
+        teams_->planPullRequestSupported() ? tr("Tasks start after you merge the plan.")
+        : teams_->planDocumentSupported()  ? tr("The leader drafts a Markdown plan with you.")
         : teams_->planningSupported() ? tr("You agree on the plan before the leader creates tasks.")
                                       : tr("The leader creates no tasks until you end planning."));
 }
@@ -390,7 +410,7 @@ QJsonObject NewTeamForm::payload() const {
     else if (teams_->planningSupported())
         result.insert(QStringLiteral("planning_mode"), QStringLiteral("rounds"));
     if (planning_->isChecked())
-        teams_->addPlanningWorkflow(result, planningWorkflow_->currentData().toString());
+        teams_->addPlanningWorkflow(result, planningWorkflow_->workflow());
     QJsonObject plan{{QStringLiteral("leader"), agents_.value(leader).json()},
                      {QStringLiteral("developers"), developers}};
     // T-23: two or more reviewers go as "reviewers", all on the reviewer's agent; one stays
@@ -451,7 +471,7 @@ bool NewTeamForm::validate() {
                                                  "Settings → Agents.")
                                             : tr("Choose an agent."));
     // faifocode#295: the daemon refuses it too; say it on the row before asking.
-    const bool fullAccess = permissions_->currentData().toString() == QStringLiteral("full");
+    const bool fullAccess = this->fullAccess();
     const QString reviewerProvider = agents_.value(reviewer).provider;
     if (reviewers && team_agents::reviewsWithFullAccess(reviewerProvider) && !fullAccess)
         setError(reviewer, tr("%1 can review only with Full access.")

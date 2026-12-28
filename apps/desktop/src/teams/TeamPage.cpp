@@ -632,6 +632,10 @@ void TeamPage::buildPlanningEntry(const QJsonObject& team) {
 }
 
 void TeamPage::buildPlanning(const QJsonObject& team) {
+    if (usesPlanningView(team)) {
+        buildPlanningCard(team);
+        return;
+    }
     if (team.value("planning_document_mode").toBool()) {
         buildPullRequestPlanning(team);
         return;

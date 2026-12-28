@@ -134,6 +134,8 @@ QJsonObject phoneMember(const QJsonObject& entry, const QJsonObject& team) {
         {QStringLiteral("title"), entry.value(QStringLiteral("title"))
                                       .toString(entry.value(QStringLiteral("name")).toString())},
         {QStringLiteral("role"), role},
+        {QStringLiteral("context_limit_tokens"),
+         entry.value(QStringLiteral("context_limit_tokens")).toInt()},
         {QStringLiteral("state"), memberState(entry, team)},
         {QStringLiteral("now"),
          now.isEmpty() ? QJsonValue(QJsonValue::Null)
@@ -354,7 +356,9 @@ QJsonObject directoryEntry(const QJsonObject& team, const Ids& ids) {
             {QStringLiteral("number"), entry.value(QStringLiteral("number")).toString()},
             {QStringLiteral("role"), entry.value(QStringLiteral("role"))},
             {QStringLiteral("state"), state},
-            {QStringLiteral("task"), entry.value(QStringLiteral("current_task")).toString()}});
+            {QStringLiteral("task"), entry.value(QStringLiteral("current_task")).toString()},
+            {QStringLiteral("context_limit_tokens"),
+             entry.value(QStringLiteral("context_limit_tokens")).toInt()}});
     }
     const QString repository = team.value(QStringLiteral("repository")).toString();
     QJsonObject json{

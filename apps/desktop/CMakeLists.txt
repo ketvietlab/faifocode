@@ -174,6 +174,8 @@ add_library(faifocode_desktop_support STATIC
     src/teams/NewTeamForm.cpp
     src/teams/NewTeamForm.h
     src/teams/TeamAgentDialog.cpp
+    src/teams/TeamAgentRules.cpp
+    src/teams/TeamAgentRules.h
     src/teams/TeamProviderDialog.cpp
     src/teams/TeamProviderDialog.h
     src/teams/TeamAgentDialog.h
@@ -189,6 +191,16 @@ add_library(faifocode_desktop_support STATIC
     src/teams/TeamPagePlanning.cpp
     src/teams/TeamPagePlanDocument.cpp
     src/teams/TeamPagePlanPullRequest.cpp
+    src/teams/TeamPagePlanningCard.cpp
+    src/teams/TeamPagePlanningRead.cpp
+    src/teams/TeamPlanningHistory.cpp
+    src/teams/TeamPlanningHistory.h
+    src/teams/TeamPlanningParts.cpp
+    src/teams/TeamPlanningParts.h
+    src/teams/TeamPlanningText.cpp
+    src/teams/TeamPlanningText.h
+    src/teams/TeamPlanningWorkflow.cpp
+    src/teams/TeamPlanningWorkflow.h
     src/teams/TeamPage.h
     src/teams/TeamPageParts.cpp
     src/teams/TeamPageParts.h

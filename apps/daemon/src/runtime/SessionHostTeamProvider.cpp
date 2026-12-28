@@ -215,7 +215,22 @@ SessionHost::TeamProviderSwitch SessionHost::takeTeamProviderSwitch(const Sessio
     if (!member)
         return {};
     TeamProviderSwitch change{.policy = member->pendingPolicy};
-    const auto& pending = member->pendingSwitch;
+    auto pending = member->pendingSwitch;
+    // T-59: a composer may still hold an agent asked for earlier, so while a switch waits only
+    // `agent_chosen` makes the turn's options the user's newer choice. With nothing waiting,
+    // another agent than the running one is what the turn asks for.
+    QString named = options.value(QStringLiteral("provider")).toString().trimmed().toLower();
+    const bool explicitly = pending && options.value(QStringLiteral("agent_chosen")).toBool();
+    if (explicitly && named.isEmpty())
+        named = pending->provider;
+    if (explicitly || (!pending && !named.isEmpty() && named != session.stored.adapter)) {
+        change.chosen = true;
+        options.insert(QStringLiteral("provider"), named);
+        pending =
+            teams::ProviderSwitch{.provider = named,
+                                  .model = options.value(QStringLiteral("model")).toString(),
+                                  .effort = options.value(QStringLiteral("effort")).toString()};
+    }
     if (!pending)
         return change;
     // What held when the switch was asked may not hold now: the member may have moved to a
@@ -224,7 +239,14 @@ SessionHost::TeamProviderSwitch SessionHost::takeTeamProviderSwitch(const Sessio
                                                 pending->provider, team->executionPolicy);
     if (blocker.isEmpty())
         if (const QJsonObject refused = providerNotReady(pending->provider); !refused.isEmpty())
-            blocker = {{QStringLiteral("reason"), refused.value(QStringLiteral("error_message"))}};
+            blocker = {{QStringLiteral("error_code"), refused.value(QStringLiteral("error_code"))},
+                       {QStringLiteral("reason"), refused.value(QStringLiteral("error_message"))}};
+    if (change.chosen) {
+        // The turn itself carries the choice: startTurn checks the rest, as before.
+        change.refused = blocker;
+        change.applies = pending;
+        return change;
+    }
     if (!blocker.isEmpty()) {
         change.dropped = blocker.value(QStringLiteral("reason")).toString();
         return change;
@@ -276,6 +298,10 @@ void SessionHost::finishTeamProviderSwitch(Session& session, const TeamProviderS
     // Codex is told the member's name once its thread starts, as for a new member.
     if (change.applies && change.applies->provider == QStringLiteral("codex"))
         session.pendingProviderTitle = session.stored.title;
+    if (change.chosen) {
+        teams_->withdrawProviderSwitch(session.stored.id);
+        return;
+    }
     teams_->finishProviderSwitch(session.stored.id, change.dropped);
 }
 

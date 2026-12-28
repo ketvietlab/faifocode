@@ -148,6 +148,14 @@ class AgentSessionManager final : public QObject {
     void setConversationAgent(const QString& worktreePath, const QString& conversationId,
                               const QString& provider, const QString& model, const QString& effort,
                               std::function<void(const QString&)> done);
+    // T-59: a team member's agent is the team's to keep, so a choice made in its conversation
+    // goes to the daemon at once (team.provider.set for that member). The members are keyed by
+    // session id, with `team_id`. A change sends an agent only when `agent_picked` says so.
+    using TeamAgentSender = std::function<void(
+        const QString& teamId, const QString& sessionId, const QString& provider,
+        const QString& model, const QString& effort, std::function<void(const QString&)> done)>;
+    void setTeamAgentSender(TeamAgentSender sender) { teamAgentSender_ = std::move(sender); }
+    void setTeamMembers(const QVariantMap& members) { teamMembers_ = members; }
     void newSession(const QString& worktreePath);
     void markActiveConversationOwnsWorktree(const QString& worktreePath);
     // A worktree the user created for this conversation from its picker; deleting the
@@ -466,9 +474,15 @@ class AgentSessionManager final : public QObject {
     void emitConfiguration(const SessionPtr& session);
     // The shared body of the two public configuration calls; `remember` keeps the choice for
     // new conversations.
+    void sendTeamAgent(const SessionPtr& session, const QString& teamId, const QString& provider,
+                       const QString& model, const QString& effort, const QString& permission,
+                       const QVariantMap& changes, bool remember,
+                       std::function<void(const QString&)> finish);
+    // Whether the user picked a provider, model or effort in this change, even the running one.
+    enum class AgentChoice { Picked, Unchanged };
     void applyConfiguration(const SessionPtr& session, const QString& model, const QString& effort,
                             const QString& permission, const QString& provider,
-                            const QVariantMap& changes, bool remember,
+                            const QVariantMap& changes, AgentChoice choice, bool remember,
                             std::function<void(const QString&)> finish);
     // Whether the agent of provider offers its compact command in this conversation now.
     void noteCompactSupport(const SessionPtr& session, const QString& provider, bool supported);
@@ -568,6 +582,8 @@ class AgentSessionManager final : public QObject {
     std::unique_ptr<ConversationWorktreeStore> worktreeStore_;
     QHash<QString, SessionPtr> sessions_;
     QHash<QString, QVector<SessionPtr>> conversationsByPath_;
+    TeamAgentSender teamAgentSender_;
+    QVariantMap teamMembers_;
     QHash<QString, SessionPtr> sessionsByThread_;
     QHash<QString, QSet<QString>> deletedThreadsByPath_;
     int deferUpdates_{0};

@@ -55,8 +55,9 @@ and a digest instead of status messages — and leaves messaging as it is.
   `reset --keep`. Uncommitted and untracked files in the leader's checkout move along
   unless the update would overwrite them; then, or when the branch has commits of its
   own, the checkout stays where it is and the leader's turn still runs there. The
-  journal records `conversation.checkout_blocked` with `turn_runs` and the colliding
-  files, and the turn input tells the leader why and to keep notes in the team plan.
+  journal records `conversation.checkout_blocked` with `turn_runs`, `needs_attention`,
+  the leader's branch, the integration branch and the colliding files, and the turn
+  input tells the leader why and to keep notes in the team plan.
   Git preparation runs off the daemon's event loop. The primary
   checkout and any checkout of the integration branch keep their branch and local work.
   A repository or integration branch change reselects the checkout when the leader is
@@ -78,8 +79,24 @@ and a digest instead of status messages — and leaves messaging as it is.
   names the age of the last fetch, however recent: one from before the user's message may
   miss the merge that message is about. After a
   failed fetch, or when another Git command holds the repository for more than 100 ms, the
-  turn runs on the checkout as it is, with the same journal event and turn input as a
-  checkout that could not be updated. A missing or different checkout, and an integration
+  turn runs on the checkout as it is, and its input says why. With no turn waiting, the
+  checkout does not give up on a busy repository: the daemon tries again, from 100 ms up to
+  a second apart, holding no thread between the tries, and a turn that arrives makes the
+  next try at once. Updates no turn waits for run on their own threads: a turn runs its
+  update on threads idle leaders never hold, taking over one still queued behind them.
+  What passes by itself (a busy repository, a turn or job in the checkout, a failed fetch)
+  is not the conversation's business: it is journaled only when it refuses a turn, and a
+  failed fetch also once when a turn runs on the older commits, until a fetch works again,
+  which the journal records as `conversation.checkout_ready`, or as
+  `conversation.checkout_fetched` when another notice is shown and stays. Another notice in
+  between does not make the failure new. The notice shown is read back
+  from the journal, so a daemon restart does not repeat it; a refused turn and one that runs
+  are told apart even when the reason reads the same. That read looks only at the newest
+  2,000 cursors of each event table, since nothing indexes the event type and the first
+  read runs on the daemon's main thread: after a restart, a notice older than that is taken
+  as gone and may be journaled once more.
+  Desktop leaves out the rows earlier versions journaled for those reasons while the turn
+  still ran; the journal keeps them. A missing or different checkout, and an integration
   branch the leader's branch does not follow yet, still wait for the fetch and the whole
   preparation on the team Git worker, and a failure there still refuses the turn. Turns
   started by the team wait for a recent fetch as before, without holding a user turn back.
@@ -102,8 +119,9 @@ and a digest instead of status messages — and leaves messaging as it is.
   fetches the named integration branch from `origin`. It creates a missing local
   branch from that ref or fast-forwards a clean checkout of it; that local sync is best
   effort and never holds up the leader or an assignment. In the leader's own checkout,
-  uncommitted changes, unfinished Git operations, unpublished or diverging commits, and
-  an active checkout that needs to move pause synchronization and surface a reason.
+  uncommitted changes, unfinished Git operations and unpublished or diverging commits pause
+  synchronization and surface a reason; an active checkout that needs to move waits without
+  one.
   Task worktrees start from `origin/<integration>`; only a failed fetch stops an
   assignment. That refusal goes to whoever assigned and marks nothing on the leader's
   checkout. Without an origin the existing local checkout rules apply. Assignment checks the task's own repository and
@@ -1253,6 +1271,27 @@ with; `team.create` sets it when every member runs on one provider. Updates
 `provider_set` and `provider_switched` record the change and each member's move.
 The phone sends the same request (ADR 0116 §4) and reads the results.
 
+The newest choice the user makes wins, wherever it is made, and only for the member it is
+made on (T-59, 2026-12-28):
+
+- An agent chosen in a member's conversation is sent at once as `team.provider.set` with
+  that conversation as the only member. The desktop keeps no copy of its own, so a later
+  change of the whole team is never undone by it. The desktop sends it only when the user
+  picked a provider, model or effort (the running one included), never by comparing values;
+  a compact window or permission change alone stays on the running conversation and leaves
+  a pending switch waiting. A refusal leaves the conversation on its
+  agent and shows the reason. A compact window changed at the same time is applied to the
+  running conversation and stays across the move; from an agent without one, set it after.
+- A model or effort changed with `session.configuration.apply` withdraws the member's
+  pending switch. Permission or compact window changes alone do not.
+- A composer may send an agent with every turn, possibly one asked for earlier, so the
+  options of a `session.start_turn` never cancel a pending switch on their own. With
+  `options.agent_chosen: true` (the user chose with this turn, as a paired device may), the
+  turn's provider (the pending one when omitted), model and effort win, also on the same
+  agent or back to the running one, and the pending switch is withdrawn. With nothing
+  pending, a turn that names another agent runs on it, as before. A reviewer is refused with
+  `reviewer_unsupported` as for any switch.
+
 `team.create` and `team.update` take `context_reset_turns` (0 or 4 to 100),
 `context_reset_idle_minutes` (0 or 5 to 1440), and `leader_compact_tokens`,
 `context_reset_tokens` and `reviewer_compact_tokens` (each 0 or 100,000 to 1,000,000);
@@ -1339,6 +1378,40 @@ leader-only advice, verified low-risk developer-to-leader routing and conservati
 developer-to-reviewer routing. It does not change the existing handoff/reviewer
 engine or expose an agent/UI method yet; the default evidence adapter grants no
 exception. Merge, completion and user approval remain separate.
+
+### The agent each role starts on (28 December 2026)
+
+New team and Add a developer or reviewer start each role on an agent chosen by role from the
+models the computer lists, instead of each provider's default model. The leader and the
+reviewer take a middle model, at effort `xhigh` and `high`; developers take one tier below, at
+`medium`. A team's cost is mostly its developers, while planning and review decide its result.
+
+| Provider | Middle | One below |
+| --- | --- | --- |
+| Claude | Opus | Sonnet |
+| Codex | Sol | Terra |
+| Antigravity | Hydrogen | Helium |
+| Cursor, Copilot | Opus, Sol, Hydrogen, Grok, in that order | Sonnet, Terra, Helium, Composer |
+| Grok Build | newest Grok | the same model at lower effort |
+
+Cursor is retired (ADR 2026-12-25) and is never offered, so its row applies to Copilot today.
+
+- **Model.** A line name matches a whole part of the model id (split at `-`, `.`, spaces and
+  brackets). Hidden models are left out; a name without a version comes first, else the highest
+  version compared as numbers (release dates do not count), then the plainest id. With no model
+  of the role's lines, the provider's default model.
+- **Effort.** The role's effort, else the highest the model has below it, else its lowest; empty
+  when the model has none. `extra-high` is `xhigh`, and a `-fast` effort is never chosen.
+- **Provider.** Claude leads and reviews. Developers take another ready provider (Codex, Cursor,
+  Copilot, Antigravity, Grok Build), else the leader's. Without Claude the leader takes the
+  first of Codex, Antigravity, Cursor, Grok Build and Copilot, and a reviewer exists only with
+  Full access, on a provider that may review, other than the developers' where possible.
+- A role the user has not chosen follows a newer model list and a change of permissions; a
+  chosen one stays. Choosing another provider for a role fills that role's model and effort.
+  Change provider, of a team or a conversation, still takes the provider's default.
+
+The rules live in `apps/desktop/src/teams/TeamAgentRules.{h,cpp}`; other clients check theirs
+against `tests/fixtures/team-role-agents-v1.json`.
 
 ### Related tests per task, the full suite once (28 December 2026)
 

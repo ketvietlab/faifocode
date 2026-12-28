@@ -221,6 +221,14 @@ TeamTaskDialog::TeamTaskDialog(TeamDirectory* teams, const QString& teamId, cons
 
 QString TeamTaskDialog::error() const { return error_->isHidden() ? QString{} : error_->text(); }
 
+QJsonObject TeamTaskDialog::shownTask(const QJsonObject& team) const {
+    const auto task = taskOf(team, taskId_);
+    if (!task.isEmpty() || !auditDetails_.contains(QStringLiteral("archived_round")) ||
+        auditDetails_.value(QStringLiteral("id")).toString() != taskId_)
+        return task;
+    return auditDetails_;
+}
+
 QJsonObject TeamTaskDialog::shownInput() const {
     const auto team = teams_->team(teamId_);
     if (!team)
@@ -233,7 +241,7 @@ QJsonObject TeamTaskDialog::shownInput() const {
                         {QStringLiteral("name"), member.value(QStringLiteral("name"))},
                         {QStringLiteral("role"), member.value(QStringLiteral("role"))}});
     }
-    QJsonObject input{{QStringLiteral("task"), taskOf(*team, taskId_)},
+    QJsonObject input{{QStringLiteral("task"), shownTask(*team)},
                       {QStringLiteral("members"), members}};
     if (teams_->isReadOnly())
         input.insert(QStringLiteral("read_only"), true);
@@ -278,7 +286,9 @@ void TeamTaskDialog::rebuild() {
     column->setContentsMargins(0, 0, px(14), 0);
     column->setSpacing(px(14));
     const auto team = teams_->team(teamId_);
-    QJsonObject task = team ? taskOf(*team, taskId_) : QJsonObject{};
+    QJsonObject task = team ? shownTask(*team) : QJsonObject{};
+    // A team refresh archives done tasks: they are read, never changed.
+    const bool archived = team && !task.isEmpty() && taskOf(*team, taskId_).isEmpty();
     if (const QJsonValue findings = auditFindings(); !findings.isUndefined())
         task.insert(QStringLiteral("review_findings"), findings);
     ownerSession_.clear();
@@ -311,7 +321,18 @@ void TeamTaskDialog::rebuild() {
     const QString lane = task.value(QStringLiteral("lane")).toString();
     flow->addWidget(new faifo::Badge(lane.isEmpty() ? tr("Whole epic") : lane,
                                      faifo::BadgeTone::Neutral, badges));
+    if (archived) {
+        auto* badge = new faifo::Badge(tr("Archived"), faifo::BadgeTone::Neutral, badges);
+        badge->setObjectName(QStringLiteral("teamTaskArchived"));
+        flow->addWidget(badge);
+    }
     column->addWidget(badges);
+    if (archived) {
+        auto* title = new Text(task.value(QStringLiteral("title")).toString(), details_);
+        title->setObjectName(QStringLiteral("teamTaskArchivedTitle"));
+        title->setType(15, QFont::DemiBold);
+        column->addWidget(title);
+    }
 
     // The facts, three to a line as mockups/qt's task dialog: a muted label over its value.
     const QString none = QStringLiteral("–");
@@ -520,7 +541,9 @@ void TeamTaskDialog::rebuild() {
     }
     const int index = owner_->findData(chosen);
     owner_->setCurrentIndex(index >= 0 ? index : 0);
-    canHandOver_ = owner_->count() > 0 && state != QStringLiteral("done");
+    canHandOver_ = !archived && owner_->count() > 0 && state != QStringLiteral("done");
+    if (archived)
+        state_.clear(); // no Edit, Change state or Close findings
     owner_->setEnabled(canHandOver_);
     emit actionsChanged(!ownerSession_.isEmpty(), canHandOver_);
 }

@@ -378,8 +378,12 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
   branch, who merges, the permissions of the leader and the developers (`execution_policy`:
   Read only, Workspace or Full access; Workspace unless chosen; the reviewer's review
   rounds run under the verify profile of ADR 0067: builds, tests and the browser, no
-  change to the work), one to ten developers, zero to three reviewers and each role's agent (Claude leads and
-  reviews, another ready provider develops; the reviewer's chooser offers Claude only).
+  change to the work), one to ten developers, zero to three reviewers and each role's agent:
+  Claude leads and reviews, another ready provider develops, the leader and the reviewer on a
+  middle model (leader `xhigh`, reviewer `high`) and developers one tier below at `medium`
+  (ADR 0114, "The agent each role starts on"); without Claude a reviewer is chosen only with
+  Full access. Add a developer or reviewer starts on the same agents; Change provider keeps
+  the provider's default model.
   A refusal keeps the dialog open with the error at the role it names. Add a developer
   sends `team.member.add` with a required name, an optional lane and the agent, hints at the
   reviewer queue from three developers and is disabled at five. Number of developers

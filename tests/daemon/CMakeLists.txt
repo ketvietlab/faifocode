@@ -650,6 +650,8 @@ faifocode_add_daemon_test(faifocode_team_decision_tests TeamDecisionTest.cpp)
 faifocode_add_daemon_test(faifocode_team_budget_tests TeamBudgetTest.cpp)
 # T-1: a fresh native context for turns a team starts, and the briefing it begins with.
 faifocode_add_daemon_test(faifocode_team_context_reset_tests TeamContextResetTest.cpp)
+target_compile_definitions(faifocode_team_context_reset_tests PRIVATE
+    FAIFOCODE_TEST_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/fixtures")
 # ADR 0139: a resting conversation or leader compacts before its prompt cache expires.
 faifocode_add_daemon_test(faifocode_idle_compaction_tests IdleCompactionTest.cpp)
 # T-23: a read conversation stays read past the daemon's own bookkeeping events, and only those.
@@ -674,6 +676,7 @@ faifocode_add_daemon_test(faifocode_team_pull_request_origins_tests TeamPullRequ
 # How many gh processes a check of every team opens, and that a batched read says what a single one does.
 faifocode_add_daemon_test(faifocode_team_pull_request_round_tests TeamPullRequestRoundTest.cpp)
 faifocode_add_daemon_test(faifocode_team_pull_request_reads_tests TeamPullRequestReadsTest.cpp)
+faifocode_add_daemon_test(faifocode_team_github_failures_tests TeamGitHubFailuresTest.cpp)
 # Planning by the leader's pull request; its merge ends planning.
 faifocode_add_daemon_test(faifocode_team_planning_pull_request_tests TeamPlanningPullRequestTest.cpp)
 faifocode_add_daemon_test(faifocode_team_sdd_artifacts_tests TeamSddArtifactsTest.cpp)
@@ -837,6 +840,9 @@ target_link_libraries(faifocode_conversation_attention_daemon_tests PRIVATE faif
 
 faifocode_add_daemon_test(faifocode_desktop_default_provider_tests DesktopDefaultProviderTest.cpp)
 target_link_libraries(faifocode_desktop_default_provider_tests PRIVATE faifocode_ai)
+
+faifocode_add_daemon_test(faifocode_desktop_team_agent_tests DesktopTeamAgentTest.cpp)
+target_link_libraries(faifocode_desktop_team_agent_tests PRIVATE faifocode_ai)
 
 faifocode_add_daemon_test(faifocode_desktop_transcript_large_event_fetch_tests DesktopTranscriptLargeEventFetchTest.cpp)
 target_link_libraries(faifocode_desktop_transcript_large_event_fetch_tests PRIVATE faifocode_ai)

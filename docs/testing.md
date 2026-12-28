@@ -985,7 +985,8 @@ reviewer's while its context belongs to an unfinished task. The daemon's side of
 rows of `aReviewerOnlyCompactsItsCurrentUnfinishedTask` in `faifocode_idle_compaction_tests`.
 `usageNamesTheTeamMembersLimit` and `usageFollowsTheTeamsLimit` in `faifocode_agent_tests` cover
 the card's text by role, limit and provider, a change while the card is open, another conversation,
-and uncut text in light, dark and at 150% zoom. `theUsageCardFollowsTheTeamsContextLimits` in
+and uncut text in light, dark and at 150% zoom. `usageScalesToTheTeamsLimit` covers the figure, bar, ring, model window
+line and auto-compaction mark measured against the team's limit, below and above it. `theUsageCardFollowsTheTeamsContextLimits` in
 `faifocode_team_sidebar_window_tests` saves Context… in the real window and reads the card, also with
 an engine without the fields. Set `FAIFOCODE_USAGE_LIMIT_CAPTURE` to a local directory for PNGs.
 
@@ -1197,8 +1198,12 @@ holds the fetch, or while another team's Git runs in the same or another reposit
 a running turn or managed job whose checkout stays put until a later one, also when it starts
 while that Git is under way, a turn or job that waits for a checkout Git is already moving and
 can still be stopped, a refused turn that leaves the time of the one still waiting, a worktree removal that waits for the fetch, a
-turn right after a merge that is told its checkout may miss it, a failed fetch that leaves the checkout and is told to
-that turn or to the next one until a fetch works again, checkout refusal privacy, preservation of
+turn right after a merge that is told its checkout may miss it, a turn answered while idle leaders hold every thread of theirs, a failed fetch told once across restarts and
+again when it then refuses a turn, idle leaders of one repository
+that all reach a new integration commit while one holds the repository for long, without a
+notice, a turn that arrives meanwhile, fetches that fail behind an idle leader without a
+notice, a failed fetch that leaves the checkout and is told to that turn or to the next one
+and noted once until a fetch works again, checkout refusal privacy, preservation of
 local work, retry of queued messages, and cleanup of daemon-created checkouts.
 Its bare-origin fixtures verify creation and polling fast-forwards, an untracked file
 that follows the leader's branch, and a leader turn that still runs on its checkout when
@@ -3365,6 +3370,10 @@ The draft PR fixtures exercise delayed app-specific check runs, app-authored
 commit statuses with and without a same-name check run, ruleset-required workflows
 with absent PR association, and background resume and notify delivery. Use fake
 CLI and provider fixtures without live provider opt-ins.
+Run `faifocode_team_github_failures_tests` for the failed jobs such a wait names: the
+failed step and IDs, hostile names, the limit, links to another repository, an older
+attempt, a jobs read that fails, and no read while nothing failed or a required check
+is missing.
 
 ## Evidence-gated team routing (ADR 0129)
 

@@ -5,6 +5,7 @@
 #include "ProcessEnvironment.h"
 #include "runtime/TeamGit.h"
 #include "runtime/TeamGitHubChecks.h"
+#include "runtime/TeamGitHubFailures.h"
 #include "runtime/TeamPullRequestBatch.h"
 #include "runtime/TeamPullRequestStreams.h"
 #include "runtime/TeamWorkflowRuns.h"
@@ -17,6 +18,7 @@
 #include <QProcess>
 #include <QProcessEnvironment>
 #include <QRegularExpression>
+#include <QSet>
 #include <QStandardPaths>
 #include <QUrl>
 
@@ -358,6 +360,9 @@ QJsonObject readJob(const QJsonObject& execution, const QString& tool,
                 return {};
             if (!required.isEmpty())
                 result.insert("required_checks", required);
+            // The wait goes on while a required check does; name the failures once it ends.
+            if (required.value("pending").toInt() == 0 && required.value("unknown").toInt() == 0)
+                addFailedChecks(result, program, host, slug, checks, cancelled);
         }
         return result;
     }
@@ -371,6 +376,10 @@ QJsonObject readJob(const QJsonObject& execution, const QString& tool,
         return {};
     run.insert("host", host);
     run.insert("repository", slug);
+    static const QSet<QString> withoutFailures{"success", "neutral", "skipped"};
+    if (run.value("status") == "completed" &&
+        !withoutFailures.contains(run.value("conclusion").toString()))
+        addFailedRunJobs(run, program, host, slug, id, run.value("attempt").toInt(), cancelled);
     return run;
 }
 
