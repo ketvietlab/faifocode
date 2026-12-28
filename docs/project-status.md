@@ -266,6 +266,10 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
   `context_reset_tokens` (developers) and `reviewer_compact_tokens`, 0 for Native. A new team
   gives its leader 150,000 tokens and the others Native; a team saved before the settings keeps
   150,000 for every role. `team.create` and `team.update` take them.
+  While the team is planning the leader is Native (no compaction after its turns, and
+  `context_limit_tokens` 0); its limit applies again from the first turn that ends after planning
+  (`teams.leader_limit_after_planning/1`). New team shows an alert that says so, and Context…
+  says it under the leader's limit.
   Stall watchdog (ADR 0114 §8): 3 minutes after a member's turn ends, a team with work
   left is moved on: an idle developer with a task in progress (or the reviewer with a
   task in review) is nudged once, an idle team wakes the leader with the open tasks at

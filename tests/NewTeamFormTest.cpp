@@ -698,6 +698,7 @@ class NewTeamFormTest final : public QObject {
         const QString folder = qEnvironmentVariable("FAIFOCODE_TEAM_CONTEXT_CAPTURE");
         if (folder.isEmpty())
             QSKIP("FAIFOCODE_TEAM_CONTEXT_CAPTURE is not set.");
+        teams_->setLeaderAfterPlanningSupported(true);
         auto& appearance = faifo::Appearance::instance();
         // The app's own theme, which also draws the scroll bar.
         ThemeManager theme(*qApp);

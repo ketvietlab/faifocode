@@ -370,7 +370,8 @@ older engine, which names no limit. It is decided by the member's role, the prov
 conversation and the team's settings: a leader and a reviewer on Codex or Claude take
 `leader_compact_tokens` and `reviewer_compact_tokens`; a developer on any provider takes
 `context_reset_tokens`; under `context_reset: never` a developer has none and a reviewer has one
-only while its context is that of an unfinished task. A phone measures the member's context
+only while its context is that of an unfinished task. While the team is planning the leader
+has none (0): its saved limit applies again once planning ends (ADR 0114 §11). A phone measures the member's context
 against the smaller of this limit and the window its provider reports.
 
 Whenever a member's `context_limit_tokens` changes, the team's `revision` rises, so the team's

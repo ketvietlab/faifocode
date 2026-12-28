@@ -1009,6 +1009,12 @@ conversation never reaches that point.
   `context_reset` whose text and `data` give the old and the new values (`leader_tokens_*`,
   `tokens_*` for the developers, `reviewer_tokens_*`, `turns_*`, `idle_minutes_*`, each `from`
   and `to`).
+  While the team is planning (any kind: by pull request, Spec-driven or a round) the leader is
+  Native: nothing compacts its turns, so the discussion with the user stays in its context. The
+  saved `leader_compact_tokens` is not changed and applies from the first of the leader's turns
+  that ends after planning; ending planning compacts nothing by itself. Developers' and
+  reviewers' limits are not affected. The daemon advertises this as
+  `teams.leader_limit_after_planning/1`, so a client says it only about an engine that does it.
 - The leader interrupts a member with `team_member_interrupt {member, text, reason}` (T-11,
   decision 3 of that document). The daemon refuses every other role, the leader itself, a
   non-member and a paused team. A running turn of the member is stopped as the user's Stop
