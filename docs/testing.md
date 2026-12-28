@@ -709,7 +709,7 @@ and local/archive includes with cycles, escapes and the 16-level boundary.
 | Embedded views on Wayland (Linux) | `faifocode_embedded_window_input_tests` (Linux) | keys and input method text sent to the main window reach the chat view that has the focus, as on Wayland, and only that one; X11 is chosen when the session has it and never inherited by children |
 | Window frame on Linux | `faifocode_window_frame_layout_tests` (every platform), `faifocode_linux_title_bar_tests` (Linux) | GNOME and KWin button settings read into the buttons of each end, every resize edge and corner; the system title bar kept without a window manager or on request, buttons moved, reordered and left out while the window is open, border and resize cursors, also over a native view and beside a scroll bar's handle, a double click right after a move, inactive and maximized states, a saved `kwinrc` and a portal change followed (the portal on a private D-Bus) |
 | Desktop search and routing | `faifocode_spotlight_tests` | Spotlight file/Atlas search and repository routing |
-| Live conversation discovery | `faifocode_desktop_session_discovery_tests` | Another client creates a session through a real local daemon/fake provider; catalog races, event coalescing, cross-workspace visibility and stable selection with a scripted daemon; archive, restore and worktree archive reach the daemon, earlier local archive state is pushed once, a newly seen conversation keeps the daemon's archive time, a second desktop's refresh adopts the first one's archive or restore, and a rejected restore stays archived with an error (ADR 0100) |
+| Live conversation discovery | `faifocode_desktop_session_discovery_tests` | Another client creates a session through a real local daemon/fake provider; catalog races, event coalescing, cross-workspace visibility and stable selection with a scripted daemon; archive, restore and worktree archive reach the daemon, earlier local archive state is pushed once, a newly seen conversation keeps the daemon's archive time, a second desktop's refresh adopts the first one's archive or restore, a rejected restore stays archived with an error (ADR 0100), and deleting a saved conversation the daemon never had removes it here while one the daemon does have stays |
 | Transcript file activation | `faifocode_transcript_file_opening_tests` | In-worktree routing, path encoding and outside-file verification through local IPC, read-only text preview, and confirmed media copy handoff; platform opens intercepted without launching apps |
 | Repository navigation cache | `faifocode_repository_metadata_tests` | SQLite persistence, invalidation, unavailable cache |
 | Conversation-owned worktrees | `faifocode_conversation_worktree_tests` | SQLite path map, hide/remove, turn-delta capture, and real Git move/removal and path reuse against cached and reopened ownership records |
@@ -2927,6 +2927,8 @@ Repository removal also runs `faifocode_headless_daemon_tests` (preview versus
 apply, clean/dirty/ignored/unpushed worktrees, active team/turn/job, partial
 failure and retry, restart and restore by opening or creating a conversation,
 a repository whose folder is gone or is a link to a missing disk,
+a folder outside Git with a team and checkouts of its own, which stay, and one with a damaged
+`.git`, which is refused,
 a missing folder whose team moved to another repository,
 a team's repository removed while the team is listed elsewhere, which keeps every member and
 the worktrees they use, a team placed in a linked worktree, which goes with its main checkout,
