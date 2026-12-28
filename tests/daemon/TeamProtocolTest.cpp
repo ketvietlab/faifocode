@@ -880,7 +880,8 @@ class TeamProtocolTest final : public QObject {
             QVERIFY2(dispatched->value("ok").toBool(), qPrintable(text(*dispatched)));
             const auto replay = teams::teamFromJson(fixture.journal->teamDocuments().first());
             QCOMPARE(replay.nextTask, result.nextTask);
-            QCOMPARE(replay.planSddHistory.first()["task_links"], savedRound.value("task_links"));
+            QCOMPARE(replay.planSddHistory.first().toObject().value("task_links"),
+                     savedRound.value("task_links"));
             return;
         }
 #endif

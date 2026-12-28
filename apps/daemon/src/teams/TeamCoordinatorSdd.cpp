@@ -473,13 +473,14 @@ TeamResult TeamCoordinator::handoffSdd(const Team& snapshot, const QString& acto
     if (scope->planSdd.value("recovered_from") == "ended_manually") {
         const auto groups =
             sddRecoveryLinks(*live, *scope, validation, {}, false).value("groups").toArray();
-        for (const auto& group : groups) {
-            const auto deliverable = group["deliverable"].toString();
+        for (const auto& value : groups) {
+            const auto group = value.toObject();
+            const auto deliverable = group.value("deliverable").toString();
             if (existing.contains(deliverable))
                 continue;
             QStringList candidates;
-            for (const auto& value : group["candidates"].toArray()) {
-                const auto id = value["task"].toString();
+            for (const auto& candidate : group.value("candidates").toArray()) {
+                const auto id = candidate.toObject().value("task").toString();
                 if (!mapped.contains(id))
                     candidates.append(id);
             }
