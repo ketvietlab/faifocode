@@ -54,9 +54,11 @@ void SidebarRepositoryPins::unpin(const QString& path) {
 }
 
 void SidebarRepositoryPins::arrange(const QStringList& shown) {
-    // As stored now: another window may have pinned since this one read them.
+    // As stored now: another window may have pinned or unpinned since this one read them.
     load();
-    paths_ = sidebar_order::rearranged(paths_, shown);
+    QStringList pinned = shown;
+    pinned.removeIf([this](const QString& path) { return !paths_.contains(path); });
+    paths_ = sidebar_order::rearranged(paths_, pinned);
     save();
 }
 

@@ -264,6 +264,17 @@ class SidebarRepositoryMoveTest final : public QObject {
         QCOMPARE(shownOrder(*list), (QStringList{delta_, gamma_, alpha_, beta_}));
     }
 
+    // A window still showing a pin that another one took away must not pin it again.
+    void arrangingPinsDoesNotRestoreOneUnpinnedElsewhere() {
+        QSettings().setValue(kPinned, QStringList{alpha_, beta_, gamma_});
+        const auto first = shown(all());
+        const auto second = shown(all());
+        first->setRepositoryPinned(alpha_, false);
+        dropOn(second.get(), gamma_, before(*second, beta_));
+        QCOMPARE(QSettings().value(kPinned).toStringList(), (QStringList{gamma_, beta_}));
+        QCOMPARE(shownOrder(*second), (QStringList{gamma_, beta_, alpha_, delta_}));
+    }
+
     void theMenuMovesUpAndDown() {
         const auto list = shown(all());
         QVERIFY(!menuOffers(*list, alpha_, "productRepositoryMoveUpAction"));
