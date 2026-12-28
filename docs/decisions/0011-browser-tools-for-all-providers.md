@@ -3,6 +3,9 @@
 Status: accepted
 Date: 2026-09-19
 
+A later proposal moves the browser from the provider to the daemon:
+[the agent's browser tab](2026-12-28-agent-browser-tab.md). Until it is accepted, this record holds.
+
 ## Context
 
 ADR 0008 limited automatic browser tools to Codex. ADR 0009 made the same
