@@ -139,14 +139,20 @@ void SessionHost::removeTeamWorktree(const QString& repository, const QString& w
     // then the idle provider processes, whose helpers stand in the folder.
     auto close = [this, key, repository, worktree, merged, finish,
                   identity = verified.value("identity").toString(),
-                  reconcileOnly = verified.value("reconcile_only").toBool()] {
+                  reconcileOnly = verified.value("reconcile_only").toBool(),
+                  mark = verified.value("mark").toString()] {
         closeIdleTransportsIn(key, [=, this](const QString& kept) {
             if (!kept.isEmpty()) {
                 finish(kept);
                 return;
             }
-            team_git::removeInBackground(teamWorktreeRemovals_, this, repository, worktree, finish,
-                                         identity, merged, reconcileOnly);
+            // T-69: ticked in the delete dialog, as it was then.
+            if (!mark.isEmpty())
+                team_git::removeMarkedInBackground(teamWorktreeRemovals_, this, repository,
+                                                   worktree, mark, finish);
+            else
+                team_git::removeInBackground(teamWorktreeRemovals_, this, repository, worktree,
+                                             finish, identity, merged, reconcileOnly);
         });
     };
     if (managedTasks_)
@@ -267,7 +273,8 @@ void SessionHost::teamStorageCommand(const QJsonObject& request, CommandCallback
         return;
     }
     // Everything else here deletes folders, which an update must not cut into.
-    if (updateHeld_ && type != QStringLiteral("team.storage.get")) {
+    if (updateHeld_ && type != QStringLiteral("team.storage.get") &&
+        type != QStringLiteral("team.worktrees.list")) {
         done(heldForUpdateError());
         return;
     }
@@ -281,6 +288,10 @@ void SessionHost::teamStorageCommand(const QJsonObject& request, CommandCallback
                         });
         return;
     }
+    if (type == QStringLiteral("team.worktrees.list")) {
+        teamWorktreesCommand(teamId, std::move(done));
+        return;
+    }
     if (type == QStringLiteral("team.delete")) {
         // T-10: as team.delete in teamCommand, fenced the same way, after the done tasks'
         // worktrees were removed or kept.
@@ -291,6 +302,11 @@ void SessionHost::teamStorageCommand(const QJsonObject& request, CommandCallback
                 done(refusal);
                 return;
             }
+        }
+        if (payload.value(QStringLiteral("delete_conversations")).toBool() ||
+            payload.contains(QStringLiteral("worktrees"))) {
+            deleteTeamWithConversations(request, std::move(done));
+            return;
         }
         teams_->removeWithWorktrees(
             teamId, [teamId, done = std::move(done)](const std::optional<teams::TeamError>& error,

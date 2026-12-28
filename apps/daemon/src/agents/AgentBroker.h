@@ -53,6 +53,8 @@ class AgentHostPort {
                                    QString* errorCode = nullptr) = 0;
     // True while the host takes no new work: queued messages stay queued.
     [[nodiscard]] virtual bool workHeld() const { return false; }
+    // T-69: a conversation being stopped to be deleted takes no more messages.
+    [[nodiscard]] virtual bool conversationClosing(const QString&) const { return false; }
     // While the leader's checkout is being prepared, leave its messages queued.
     virtual bool prepareAgentTurnCheckout(const QString& sessionId) = 0;
     // Steers the running turn. Returns an error when the text was not handed to the provider.
