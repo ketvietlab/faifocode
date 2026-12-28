@@ -78,6 +78,7 @@ for line in sys.stdin:
         send({"method":"item/started","params":{"threadId":"compact-thread","turnId":"manual","item":{"id":"c1","type":"contextCompaction"}}})
     elif method == "thread/resume":
         send({"id":rid,"result":{"thread":{"id":"compact-thread","turns":[{"id":"old","status":"completed","items":[{"id":"old-c","type":"contextCompaction"}]}]}}})
+    elif method == "turn/interrupt": send({"id":rid,"result":{}})
     else:
         send({"id":rid,"error":{"code":-32601,"message":"Unexpected RPC: " + method}})
 )PY";
@@ -235,6 +236,18 @@ for line in sys.stdin:
     thought("item/started");
     itemEvent("item/started", "automatic", "c1", "contextCompaction");
     QCOMPARE(manager.status(path), QStringLiteral("Compacting context…"));
+    // Stop outranks both, and what ends after it leaves "Stopping…" on screen.
+    manager.cancel(path);
+    QCOMPARE(manager.status(path), QStringLiteral("Stopping…"));
+    thought("item/completed");
+    QCOMPARE(manager.status(path), QStringLiteral("Stopping…"));
+    emit appServer.notificationReceived(
+        "item/completed",
+        {{"threadId", "compact-thread"},
+         {"turnId", "automatic"},
+         {"item",
+          QJsonObject{{"id", "c1"}, {"type", "contextCompaction"}, {"status", "interrupted"}}}});
+    QCOMPARE(manager.status(path), QStringLiteral("Stopping…"));
     emit appServer.notificationReceived(
         "turn/completed", {{"threadId", "compact-thread"},
                            {"turn", QJsonObject{{"id", "automatic"}, {"status", "interrupted"}}}});

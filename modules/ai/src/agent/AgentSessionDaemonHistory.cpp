@@ -911,8 +911,11 @@ void AgentSessionManager::applyDaemonHistoryBatch(const SessionPtr& session,
         // arrived meanwhile is newer than the state this window was read with.
         if (session->stateSerial == batch.stateSerial) {
             const auto display = daemonDisplayState(firstPage.value("state").toString());
+            // A window read before the daemon saw Stop does not undo it.
+            if (!display.running || !session->cancelRequested ||
+                session->status != QStringLiteral("Stopping…"))
+                session->status = display.status;
             session->running = display.running;
-            session->status = display.status;
             // A thought that began before this window opened is still running.
             if (initial)
                 session->activeThoughts = openThoughts(firstPage);

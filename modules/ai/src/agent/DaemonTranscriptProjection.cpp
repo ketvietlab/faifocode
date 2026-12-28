@@ -566,8 +566,9 @@ QSet<QString> openThoughts(const QJsonObject& page) {
             else
                 open.remove(id);
         } else if (lifecycle || type == QStringLiteral("assistant.delta") ||
-                   type == QStringLiteral("turn.completed")) {
-            // Text, a tool call or the turn's end: any earlier thought is over.
+                   type == QStringLiteral("turn.completed") ||
+                   type == QStringLiteral("runtime.stopped")) {
+            // Text, a tool call, the turn's or the runtime's end: any earlier thought is over.
             open.clear();
         }
     }

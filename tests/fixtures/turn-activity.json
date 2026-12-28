@@ -292,6 +292,41 @@
         }
       ],
       "activity": "idle"
+    },
+    {
+      "name": "a lost runtime ends the thought before the next turn",
+      "events": [
+        {
+          "event_type": "user.message",
+          "payload": {
+            "text": "Go"
+          }
+        },
+        {
+          "event_type": "item.started",
+          "payload": {
+            "item_id": "t1",
+            "item_type": "reasoning",
+            "item": {
+              "id": "t1",
+              "type": "reasoning",
+              "statusOnly": true,
+              "status": "inProgress"
+            }
+          }
+        },
+        {
+          "event_type": "runtime.stopped",
+          "payload": {}
+        },
+        {
+          "event_type": "user.message",
+          "payload": {
+            "text": "Again"
+          }
+        }
+      ],
+      "activity": "working"
     }
   ]
 }

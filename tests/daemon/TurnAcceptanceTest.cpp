@@ -1,5 +1,6 @@
 #include "FakeClaude.h"
 #include "FakeCodex.h"
+#include "cloud/CloudEventProjection.h"
 #include "protocol/DaemonProtocol.h"
 #include "providers/ClaudeAdapter.h"
 #include "providers/CodexAdapter.h"
@@ -9,12 +10,15 @@
 #include <QCryptographicHash>
 #include <QFileInfo>
 #include <QJsonArray>
+#include <QJsonDocument>
+#include <QProcess>
 #include <QScopeGuard>
 #include <QSignalSpy>
 #include <QSqlDatabase>
 #include <QSqlError>
 #include <QSqlQuery>
 #include <QTemporaryDir>
+#include <QUrl>
 #include <QtTest>
 
 #include <algorithm>
@@ -1162,6 +1166,96 @@ class TurnAcceptanceTest final : public QObject {
             seed.id, end, status.isEmpty() ? QJsonObject{} : QJsonObject{{"status", status}});
         QTRY_COMPARE(seen,
                      (QStringList{"item.started:inProgress", "item.completed:" + closed, end}));
+    }
+    // The words and signature a thought arrives with must be in neither the journal nor what the
+    // phone is sent, so this feeds them to the real Claude helper and follows its events through.
+    void aThoughtsTextReachesNeitherTheJournalNorThePhone() {
+#ifndef FAIFOCODE_TEST_NODE
+        QSKIP("Node.js runs the Claude helper");
+#else
+        const auto helper =
+            QUrl::fromLocalFile(QStringLiteral(FAIFOCODE_TEST_CLAUDE_TRANSCRIPT)).toString();
+        const auto script = QStringLiteral(R"JS(
+import { ClaudeTranscript } from "%1";
+const transcript = new ClaudeTranscript("turn-1",
+  (type, payload) => console.log(JSON.stringify({ type, payload })));
+const stream = (event) => transcript.accept({ type: "stream_event", event });
+stream({ type: "message_start", message: { id: "msg_a" } });
+stream({ type: "content_block_start", index: 0,
+  content_block: { type: "thinking", thinking: "SECRET-thought", signature: "SECRET-signature" } });
+stream({ type: "content_block_delta", index: 0,
+  delta: { type: "thinking_delta", thinking: "SECRET-more" } });
+stream({ type: "content_block_delta", index: 0,
+  delta: { type: "signature_delta", signature: "SECRET-signature" } });
+transcript.accept({ type: "assistant", message: { id: "msg_a",
+  content: [{ type: "thinking", thinking: "SECRET-thought", signature: "SECRET-signature" }] } });
+stream({ type: "content_block_stop", index: 0 });
+stream({ type: "content_block_start", index: 1,
+  content_block: { type: "redacted_thinking", data: "SECRET-redacted" } });
+stream({ type: "content_block_stop", index: 1 });
+transcript.finish();
+)JS")
+                                .arg(helper);
+        QProcess node;
+        node.start(QStringLiteral(FAIFOCODE_TEST_NODE),
+                   {QStringLiteral("--input-type=module"), QStringLiteral("-e"), script});
+        QVERIFY(node.waitForFinished(30000));
+        QVERIFY2(node.exitCode() == 0, node.readAllStandardError().constData());
+        const auto published = node.readAllStandardOutput().trimmed().split('\n');
+        QCOMPARE(published.size(), 4);
+
+        QTemporaryDir dir;
+        const auto codexPath = dir.filePath(fixtureName("fake-codex"));
+        const auto claudePath = dir.filePath(fixtureName("fake-claude"));
+        QVERIFY(writeFakeCodex(codexPath, dir.filePath("codex.log")));
+        QVERIFY(writeFakeClaude(claudePath, dir.filePath("claude.log")));
+        LocalJournal journal(dir.filePath("journal.sqlite3"));
+        StoredSession seed;
+        seed.id = "claude-private-thought";
+        seed.generation = 1;
+        seed.worktreePath = dir.path();
+        seed.adapter = "claude";
+        seed.state = "idle";
+        QVERIFY(journal.upsertSession(seed));
+        CodexAdapter codex(codexPath);
+        ClaudeAdapter claude(claudePath);
+        SessionHost host(&journal, &codex, &claude);
+        const auto stop = qScopeGuard([&] {
+            codex.stop();
+            claude.stop();
+        });
+        auto submitted = request("turn", seed.id);
+        submitted.insert("message_type", "session.start_turn");
+        submitted.insert("payload", QJsonObject{{"prompt", "hang"},
+                                                {"client_message_id", "turn"},
+                                                {"options", QJsonObject{{"provider", "claude"}}}});
+        QVERIFY(host.handleCommand(submitted, "desktop-test").value("ok").toBool());
+        QTRY_VERIFY(journal.sessions().first().state == "running");
+        for (const auto& line : published) {
+            const auto event = QJsonDocument::fromJson(line).object();
+            emit claude.canonicalEvent(seed.id, event.value("type").toString(),
+                                       event.value("payload").toObject());
+        }
+        const auto thoughts = [&] {
+            QList<QJsonObject> found;
+            for (const auto& value : journal.eventsAfter(seed.id, 1, 0)) {
+                const auto event = value.toObject();
+                const auto item = event.value("payload").toObject().value("item").toObject();
+                if (item.value("type") == "reasoning")
+                    found.append(event);
+            }
+            return found;
+        };
+        QTRY_COMPARE(thoughts().size(), 4);
+        const auto journaled = journal.eventsAfter(seed.id, 1, 0);
+        QVERIFY(!QJsonDocument(journaled).toJson().contains("SECRET"));
+        for (const auto& event : thoughts()) {
+            const auto projected = projectEventPayloadForCloud(event.value("event_type").toString(),
+                                                               event.value("payload").toObject());
+            QCOMPARE(projected.value("transcript").toString(), QStringLiteral("hidden"));
+            QVERIFY(!QJsonDocument(projected).toJson().contains("SECRET"));
+        }
+#endif
     }
     void claudeBackgroundTaskKeepsItsApprovals() {
         QTemporaryDir dir;

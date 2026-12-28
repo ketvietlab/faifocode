@@ -369,7 +369,10 @@ void AgentSessionManager::updateState(const SessionPtr& session, const QString& 
         session->activeCompactions.clear();
         session->activeThoughts.clear();
     }
-    session->status = state;
+    // Stopping comes first: what ends after Stop does not put "Working…" back.
+    if (!running || !session->running || !session->cancelRequested ||
+        session->status != QStringLiteral("Stopping…"))
+        session->status = state;
     if (running)
         applyActivity(session);
     if (running && !session->running) {
