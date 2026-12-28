@@ -39,6 +39,6 @@ including when a payload also requests a pause. Transport fixtures reject wrong 
 owner, key version and session scope without changing language, goal, pause or the settings
 revision. They compare the settings revision across asynchronous pairing checks because
 unrelated team lifecycle events may advance the aggregate team revision.
-Build, focused checks, render evidence, full Pro results and any original failure/retry are
+Build, focused checks, render evidence, any full-suite results and any original failure/retry are
 recorded with the PR's exact head. No installed-app or hosted-provider behavior is inferred
 from these fixtures.

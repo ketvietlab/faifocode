@@ -718,8 +718,8 @@ Lane nào cũng được: %2</translation>
             <translation>Enter để gửi · Shift+Enter xuống dòng · Esc để huỷ</translation>
         </message>
         <message>
-            <source>Every task is done. Report to the user once what %1 contains; merging it onward is the user's.</source>
-            <translation>Mọi task đã xong. Hãy báo người dùng một lần những gì %1 có; merge tiếp lên trên là việc của người dùng.</translation>
+            <source>Every task is done. Run the full test suite once on %1 with every merge (if already run, only failed and related tests), give new failures to a member as a new task, then report to the user once what it contains; merging it onward is the user's.</source>
+            <translation>Mọi task đã xong. Chạy full test suite một lần trên %1 đã có mọi merge (đã chạy rồi thì chỉ test lỗi và liên quan), giao lỗi mới cho member bằng task mới, rồi báo người dùng một lần nhánh đó có gì; merge tiếp lên trên là việc của người dùng.</translation>
         </message>
         <message>
             <source>Everything runs on one provider. A second provider gives a more independent review.</source>

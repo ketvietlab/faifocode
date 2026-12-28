@@ -712,8 +712,8 @@ UI text needs no translation. `faifocode_team_translation_catalog_tests` checks 
 entries with `--check-preserved`; the refresh utility remains available for explicit
 historical maintenance, not as a required UI-development step. Run
 `faifocode_team_page_language_tests`, `faifocode_team_language_tests`, protocol/paired language
-fixtures and relevant dialog/sidebar tests. Shared desktop changes require the full matrix
-in `testing.md` in addition to focused checks.
+fixtures and relevant dialog/sidebar tests. Shared desktop changes require the full Pro build
+and the related tests in `testing.md`; the full suite runs only as `testing.md` says.
 
 ## External tools
 
