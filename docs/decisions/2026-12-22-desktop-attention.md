@@ -69,7 +69,7 @@ conversation waits for the user (`awaiting_reply`) and runs no turn.
 
 | Field | When | Meaning |
 | --- | --- | --- |
-| `asked_at`, `turn_sequence` | always | when the asking turn ended, and which turn it was |
+| `asked_at`, `turn_sequence` | `turn_sequence` always, `asked_at` when the asking turn is on record | when it ended, and which turn waits |
 | `summary` | the agent recorded one | the question in the agent's words |
 | `context` | a team decision has one | why it is asked |
 | `choices[]` | the question can be answered | `id`, `label`, `reply` (the exact text sent), `recommended` |

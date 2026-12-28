@@ -31,6 +31,27 @@ bool awaiting(Fixture& fixture, const QString& id) {
     return false;
 }
 
+// session.open_question/1: what the list says this conversation asks.
+QJsonObject openQuestion(Fixture& fixture, const QString& id) {
+    const QJsonObject listed = fixture.host->handleCommand(request("session.list"), "desktop-test");
+    for (const QJsonValue& value : listed.value("sessions").toArray())
+        if (value.toObject().value("session_id").toString() == id)
+            return value.toObject().value("open_question").toObject();
+    return {};
+}
+
+// The keys the contract fixture gives a row of this kind.
+QStringList fixtureKeys(const QString& row) {
+    QFile file(QFINDTESTDATA("../fixtures/attention-open-question-v1.json"));
+    if (!file.open(QIODevice::ReadOnly))
+        return {};
+    for (const QJsonValue& value :
+         QJsonDocument::fromJson(file.readAll()).object().value("sessions").toArray())
+        if (value.toObject().value("session_id").toString() == row)
+            return value.toObject().value("open_question").toObject().keys();
+    return {};
+}
+
 bool sql(Fixture& fixture, const QString& statement) {
     const QString name = QStringLiteral("decision-test-mutation");
     bool success = false;
@@ -86,15 +107,20 @@ class AwaitingReplyTest final : public QObject {
         QTRY_COMPARE_WITH_TIMEOUT(fixture.count(id, "turn.completed"), 2, 5000);
         QVERIFY(fixture.payloads(id, "turn.completed").last().value("awaiting_reply").toBool());
         QVERIFY(awaiting(fixture, id));
+        QCOMPARE(openQuestion(fixture, id).keys(), fixtureKeys("question-only-in-the-answer"));
         // Persisted across a restart.
         fixture.restart();
         QVERIFY(awaiting(fixture, id));
+        QCOMPARE(openQuestion(fixture, id).keys(), fixtureKeys("question-only-in-the-answer"));
 
         // Mark as done clears it, and it stays cleared.
         const QJsonObject done =
             fixture.host->handleCommand(request("session.mark_done", {}, id, 1), "desktop-test");
         QVERIFY2(done.value("ok").toBool(), qPrintable(text(done)));
         QVERIFY(!awaiting(fixture, id));
+        QVERIFY(openQuestion(fixture, id).isEmpty());
+        // Other clients hear of a question without a request too.
+        QCOMPARE(fixture.count(id, "decision.dismissed"), 1);
         fixture.restart();
         QVERIFY(!awaiting(fixture, id));
 
@@ -134,10 +160,15 @@ class AwaitingReplyTest final : public QObject {
         // "finished" asks nothing; the signal alone makes the turn wait.
         QVERIFY(fixture.payloads(id, "turn.completed").first().value("awaiting_reply").toBool());
         QVERIFY(awaiting(fixture, id));
+        QCOMPARE(fixture.payloads(id, "turn.completed").first().value("question_summary"),
+                 QJsonValue("Approve the logo"));
+        QCOMPARE(openQuestion(fixture, id).value("summary"), QJsonValue("Approve the logo"));
+        QCOMPARE(openQuestion(fixture, id).keys(), fixtureKeys("summary-only"));
         // The signal belongs to that turn only.
         QVERIFY(!fixture.start("claude", "hello", id).isEmpty());
         QTRY_COMPARE_WITH_TIMEOUT(fixture.count(id, "turn.completed"), 2, 5000);
         QVERIFY(!awaiting(fixture, id));
+        QVERIFY(openQuestion(fixture, id).isEmpty());
         // Outside a turn there is nothing to mark.
         QVERIFY(!fixture.agents(id, "agents.request_user_decision", {{"summary", "Pick"}})
                      .value("ok")
@@ -384,6 +415,10 @@ class AwaitingReplyTest final : public QObject {
         if (flow == "summary") {
             QVERIFY(awaiting(fixture, id));
             QVERIFY(decision.isEmpty());
+            QCOMPARE(openQuestion(fixture, id).value("summary"),
+                     QJsonValue("Different question without choices?"));
+            QVERIFY(!openQuestion(fixture, id).contains("choices"));
+            QVERIFY(!openQuestion(fixture, id).contains("request_id"));
             const auto staleChoice = localOwnerRequest(
                 fixture.host.get(), request("session.decision.answer",
                                             {{"request_id", receipt.value("request_id")},
@@ -402,6 +437,26 @@ class AwaitingReplyTest final : public QObject {
         QCOMPARE(decision.value("request_id"), receipt.value("request_id"));
         QCOMPARE(decision.value("choices").toArray(), choices);
 
+        fixture.restart();
+        const QJsonObject listed = openQuestion(fixture, id);
+        QCOMPARE(listed.keys(), fixtureKeys("with-choices"));
+        QCOMPARE(listed.value("summary"), QJsonValue(summary));
+        QCOMPARE(listed.value("choices").toArray(), choices);
+        QCOMPARE(listed.value("request_id"), decision.value("request_id"));
+        QCOMPARE(listed.value("revision"), decision.value("revision"));
+        QCOMPARE(listed.value("turn_sequence"), decision.value("turn_sequence"));
+        QCOMPARE(listed.value("expected_context_revision"), decision.value("context_revision"));
+        // A question asked for another checkout keeps its words to itself.
+        const auto context = [&](const char* change) {
+            return sql(fixture, QStringLiteral("UPDATE sessions SET context_revision = "
+                                               "context_revision %1 WHERE id = '%2'")
+                                    .arg(change, id));
+        };
+        QVERIFY(context("+ 1"));
+        fixture.restart();
+        QVERIFY(!openQuestion(fixture, id).contains("summary"));
+        QVERIFY(!openQuestion(fixture, id).contains("request_id"));
+        QVERIFY(context("- 1"));
         fixture.restart();
         const QString operation = "session.decision.answer";
         const QJsonObject identity{
@@ -592,12 +647,14 @@ class AwaitingReplyTest final : public QObject {
             QCOMPARE(answer("desktop-test").value("error_code").toString(), "stale_decision");
             QCOMPARE(fixture.count(id, "user.message"), 1);
             QCOMPARE(fixture.count(id, "decision.dismissed"), 1);
+            QVERIFY(openQuestion(fixture, id).isEmpty());
             return;
         }
         if (flow == "custom") {
             const auto message = QStringLiteral("Merge #41 only. Keep #42 open.");
             QVERIFY(!fixture.start("claude", message, id, path).isEmpty());
             QCOMPARE(answer("second-window").value("error_code").toString(), "stale_decision");
+            QVERIFY(openQuestion(fixture, id).value("request_id") != decision.value("request_id"));
             QTRY_COMPARE_WITH_TIMEOUT(fixture.count(id, "turn.completed"), 2, 5000);
             QCOMPARE(fixture.count(id, "user.message"), 2);
             const auto prompt = fixture.payloads(id, "user.message").last();

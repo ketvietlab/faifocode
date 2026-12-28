@@ -205,6 +205,8 @@ QJsonObject SessionHost::listSessions(const QJsonObject& request) const {
         value.insert(QStringLiteral("tags"), QJsonArray::fromStringList(stored.tags));
         if (stored.awaitingReply)
             value.insert(QStringLiteral("awaiting_reply"), true);
+        if (const auto question = openQuestion(session); !question.isEmpty())
+            value.insert(QStringLiteral("open_question"), question);
         if (sessionCompactSupport(stored).value_or(false))
             value.insert(QStringLiteral("compact_supported"), true);
         if (const auto sender = agentTurns.constFind(stored.id); sender != agentTurns.cend())

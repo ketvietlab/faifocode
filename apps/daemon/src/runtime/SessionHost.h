@@ -285,6 +285,8 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
         QString lastAnswerText;
         bool decisionRequested{false};
         QJsonObject turnDecision;
+        // The words of this turn's question, kept also when it has no choices to send.
+        QString turnQuestion;
         bool decisionLaunchPending{false};
         // The provider turn that last completed in the current provider process. A repeated
         // completion for it, or a late turn/started, must not end or restart the turn that runs
@@ -618,6 +620,8 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     [[nodiscard]] QJsonObject answerUserDecision(const QJsonObject& request,
                                                  bool localClient = true);
     [[nodiscard]] QJsonObject activeUserDecision(const Session& session) const;
+    // What session.list says a waiting conversation asks (session.open_question/1).
+    [[nodiscard]] QJsonObject openQuestion(const Session& session) const;
     void noteAwaitingReply(Session& session, const QString& type, const QJsonObject& payload);
     void setAwaitingReply(Session& session, bool awaiting);
     [[nodiscard]] static bool endsWaitingForUser(const Session& session);
