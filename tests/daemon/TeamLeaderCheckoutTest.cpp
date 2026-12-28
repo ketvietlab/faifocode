@@ -1576,6 +1576,20 @@ class TeamLeaderCheckoutTest final : public QObject {
         QVERIFY(choices.at(0).toObject().value("recommended").toBool());
         QVERIFY(!choices.at(1).toObject().value("recommended").toBool());
 
+        const auto openQuestion = [&] {
+            for (const auto& value :
+                 fixture.host->handleCommand(request("session.list"), "desktop-test")
+                     .value("sessions")
+                     .toArray())
+                if (value.toObject().value("session_id").toString() == id)
+                    return value.toObject().value("open_question").toObject();
+            return QJsonObject{};
+        };
+        QCOMPARE(openQuestion().value("team_decision_id").toString(), QStringLiteral("D-1"));
+        QCOMPARE(openQuestion().value("context"), card.value("context"));
+        QCOMPARE(openQuestion().value("choices").toArray(), choices);
+        QCOMPARE(openQuestion().value("expected_context_revision").toInteger(), 2);
+
         const QJsonObject choice{{"request_id", recorded.value("request_id")},
                                  {"revision", recorded.value("revision")},
                                  {"turn_sequence", 1},
@@ -1585,6 +1599,9 @@ class TeamLeaderCheckoutTest final : public QObject {
         QVERIFY2(accepted.value("ok").toBool(), qPrintable(text(accepted)));
         QCOMPARE(accepted.value("receipt").toObject().value("label").toString(),
                  QStringLiteral("Standard release flow"));
+        // Answered for the team and the conversation at once.
+        QVERIFY(!openQuestion().contains("request_id"));
+        QVERIFY(!openQuestion().contains("summary"));
         // The board's decision is closed; the card says how it was answered from now on.
         const auto teamId = teamIdOf(created);
         QCOMPARE(fixture.host

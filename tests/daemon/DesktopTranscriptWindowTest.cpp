@@ -23,13 +23,19 @@ class DesktopTranscriptWindowTest final : public QObject {
     void cleanup() { transcript_paging::setPageCounts({}); }
 
     void liveDecisionUsesCurrentCheckout_data() {
-        QTest::addColumn<bool>("switched");
-        QTest::newRow("same-checkout") << false;
-        QTest::newRow("next-checkout-changed") << true;
+        QTest::addColumn<QString>("moved");
+        QTest::addColumn<bool>("listsQuestions");
+        QTest::newRow("same-checkout") << QString() << true;
+        QTest::newRow("next-checkout-changed") << QStringLiteral("before") << true;
+        QTest::newRow("checkout-changed-after") << QStringLiteral("after") << true;
+        QTest::newRow("answer-refused") << QStringLiteral("refused") << true;
+        QTest::newRow("engine-without-open-question") << QString() << false;
     }
 
     void liveDecisionUsesCurrentCheckout() {
-        QFETCH(bool, switched);
+        QFETCH(QString, moved);
+        QFETCH(bool, listsQuestions);
+        const bool switched = moved == "before";
         Environment env;
         QVERIFY(env.directory.isValid());
         QVERIFY(writeToken(env.directory));
@@ -61,10 +67,16 @@ class DesktopTranscriptWindowTest final : public QObject {
                         {"current_turn_sequence", 1},
                         {"state", "running"},
                         {"pending_approvals", QJsonArray{}}};
+                if (type == "session.decision.answer")
+                    return {{"ok", false},
+                            {"error_code", "stale_decision"},
+                            {"error", "This request is no longer active."}};
                 return {};
             });
         QVERIFY(daemon.listening);
         daemon.features.append("session.decision_reply/1");
+        if (listsQuestions)
+            daemon.features.append("session.open_question/1");
         CodexAppServer server;
         AgentSessionManager desktop(&server);
         desktop.activate(path);
@@ -96,6 +108,29 @@ class DesktopTranscriptWindowTest final : public QObject {
             return QString{};
         };
         QTRY_COMPARE(cardStatus(), switched ? QStringLiteral("expired") : QStringLiteral("open"));
+        // What Attention offers for the same turn.
+        const auto row = [&] { return desktop.conversations(path).first().toMap(); };
+        const auto question = [&] { return row().value("openQuestion").toMap(); };
+        QVERIFY(row().value("awaitingReply").toBool());
+        QCOMPARE(question().contains("choices"), listsQuestions && !switched);
+        QCOMPARE(question().contains("request_id"), listsQuestions && !switched);
+        if (!listsQuestions)
+            QVERIFY(question().isEmpty());
+        if (moved == "after") {
+            daemon.push(
+                liveEvent(id, "conversation.context_changed", {{"context_revision", 2}}, 4, 1));
+        } else if (moved == "refused") {
+            QString code;
+            desktop.answerOpenQuestion(id, question(), "yes",
+                                       [&](const QString& error, const QString&) { code = error; });
+            QTRY_COMPARE(code, QStringLiteral("stale_decision"));
+        } else {
+            return;
+        }
+        QTRY_VERIFY(!question().contains("choices"));
+        QVERIFY(!question().contains("request_id"));
+        QCOMPARE(question().value("summary").toString(), QStringLiteral("Proceed in checkout A?"));
+        QVERIFY(row().value("awaitingReply").toBool());
     }
 
     // One page opens a conversation and five more arrive per lazy load, each

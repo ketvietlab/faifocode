@@ -5,58 +5,64 @@
 
 #include <QAbstractButton>
 
+namespace faifocode::team_page {
+class Text;
+}
+
+// The pieces the page's cards and compact rows share.
 namespace faifocode::attention {
 
-// One fact of an entry: what waits, in its source's words. A click or Return opens it where it
-// happened. A failure has Dismiss beside it.
+// A kind's symbol on a square of its tone.
+class Tile final : public QWidget {
+    Q_OBJECT
+
+  public:
+    Tile(Kind kind, QWidget* parent);
+
+  protected:
+    void paintEvent(QPaintEvent* event) override;
+
+  private:
+    Kind kind_;
+};
+
+// The words of something that waits. A click or Return opens it where it happened.
 class FactButton final : public QAbstractButton {
     Q_OBJECT
 
   public:
-    // `online` is whether the machine can be read now; its facts still open what is known.
-    FactButton(const Entry& entry, const Fact& fact, bool online, QWidget* parent);
+    FactButton(const QString& title, const QString& detail, const QString& factId, QWidget* parent);
 
-    [[nodiscard]] QString factId() const { return factId_; }
     [[nodiscard]] QSize sizeHint() const override;
     [[nodiscard]] QSize minimumSizeHint() const override;
     [[nodiscard]] bool hasHeightForWidth() const override { return true; }
     [[nodiscard]] int heightForWidth(int width) const override;
 
-  signals:
-    void dismissed();
-
   protected:
     void paintEvent(QPaintEvent* event) override;
-
-  private:
-    QString factId_;
 };
 
-// One conversation of the list with everything in it that waits, most urgent first.
-class EntryRow final : public QWidget {
+// A row of a list panel; `ruled` draws the line that parts it from the one above.
+class ListRow final : public QWidget {
     Q_OBJECT
 
   public:
-    EntryRow(const Entry& entry, bool online, bool ruled, QWidget* parent);
-
-    [[nodiscard]] QString entryKey() const { return entryKey_; }
-
-  signals:
-    // A conversation is chosen for a pull request that several could own; empty otherwise.
-    void opened(const QString& entryKey, const QString& factId, const QString& sessionId);
-    void dismissed(const QString& entryKey, const QString& factId);
+    ListRow(bool ruled, QWidget* parent);
 
   protected:
     void paintEvent(QPaintEvent* event) override;
 
   private:
-    void choose(FactButton* button, const Entry& entry, const Fact& fact);
-
-    QString entryKey_;
     bool ruled_;
 };
 
+[[nodiscard]] team_page::Text* textLine(const QString& value, qreal pixels, const char* tone,
+                                        QWidget* parent, bool wraps = true);
+[[nodiscard]] QColor toneColor(const char* name);
 // "14:05" today, "3 Dec, 14:05" before; empty when the source gave no time.
 [[nodiscard]] QString whenText(qint64 at);
+// How long something has waited at `now`: "4 min", "15 h", "Waiting 3 days" from two days on,
+// when `old` is set. Empty when the source gave no time.
+[[nodiscard]] QString ageText(qint64 at, qint64 now, bool* old);
 
 } // namespace faifocode::attention

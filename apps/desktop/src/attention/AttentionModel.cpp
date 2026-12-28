@@ -2,6 +2,7 @@
 #include "attention/AttentionModel.h"
 
 #include "attention/AttentionMemory.h"
+#include "attention/AttentionQuestions.h"
 #include "workspace/SidebarRepositoryListDetail.h"
 
 #include <QCoreApplication>
@@ -38,12 +39,6 @@ qint64 timeOf(const QString& iso) {
     return at.isValid() ? at.toMSecsSinceEpoch() : 0;
 }
 
-bool isLost(const QVariantMap& conversation) {
-    return conversation.value(QStringLiteral("status"))
-        .toString()
-        .contains(QStringLiteral("disconnect"), Qt::CaseInsensitive);
-}
-
 // Collects the entries of one machine and finds them again by daemon session.
 class Projection final {
   public:
@@ -60,6 +55,14 @@ class Projection final {
         addPullRequests(pullRequests);
         QList<Entry> waiting;
         for (Entry& entry : entries_) {
+            entry.facts.removeIf([&entry](const Fact& fact) {
+                return fact.kind == Kind::Reply && !fact.reference.isEmpty() &&
+                       std::any_of(entry.facts.cbegin(), entry.facts.cend(),
+                                   [&fact](const Fact& other) {
+                                       return other.kind == Kind::Decision &&
+                                              other.reference == fact.reference;
+                                   });
+            });
             if (entry.facts.isEmpty())
                 continue;
             std::stable_sort(entry.facts.begin(), entry.facts.end(),
@@ -114,7 +117,6 @@ class Projection final {
     void addConversationFacts(Entry& entry, QVariantMap conversation) const {
         using Status = faifo::ConversationStatus;
         const qint64 at = conversation.value(QStringLiteral("lastTurnStartedAt")).toLongLong();
-        const bool lost = isLost(conversation);
         // The sidebar marks a team's leader as waiting for the team's decisions, which are
         // facts of their own here.
         if (conversation.value(QStringLiteral("teamDecision")).toBool())
@@ -127,24 +129,8 @@ class Projection final {
                                 .at = at});
             break;
         case Status::AwaitingReply:
-            entry.facts.append({.kind = Kind::Reply,
-                                .id = QStringLiteral("reply"),
-                                .title = Text::tr("Asked you to decide before it goes on"),
-                                .at = at});
+            entry.facts.append(replyFact(conversation, at));
             break;
-        case Status::Error: {
-            // A connection that dropped is the machine's state, not the conversation's failure.
-            const QString id = QStringLiteral("error@%1").arg(at);
-            if (!lost && !memory_.dismissed(entry.key + u'/' + id))
-                entry.facts.append(
-                    {.kind = Kind::Error,
-                     .id = id,
-                     .title = Text::tr("The last turn failed"),
-                     .detail = conversation.value(QStringLiteral("status")).toString(),
-                     .at = at,
-                     .dismissible = true});
-            break;
-        }
         case Status::Completed:
             // A machine that does not say what was read lists no results rather than all.
             if (conversation.contains(QStringLiteral("seen")) &&
@@ -158,34 +144,6 @@ class Projection final {
         default:
             break;
         }
-        for (const QVariant& value : conversation.value(QStringLiteral("failedJobs")).toList())
-            addJob(entry, value.toMap());
-    }
-
-    void addJob(Entry& entry, const QVariantMap& job) const {
-        const QString task = job.value(QStringLiteral("taskId")).toString();
-        const QString id = QStringLiteral("job/") + task;
-        const qint64 ended = job.value(QStringLiteral("endedAt")).toLongLong();
-        if (task.isEmpty() || ended < memory_.since() || memory_.dismissed(entry.key + u'/' + id))
-            return;
-        const QString state = job.value(QStringLiteral("state")).toString();
-        QStringList detail{state == QStringLiteral("timed_out")     ? Text::tr("Timed out")
-                           : state == QStringLiteral("interrupted") ? Text::tr("Interrupted")
-                           : job.contains(QStringLiteral("exitCode"))
-                               ? Text::tr("Failed with exit code %1")
-                                     .arg(job.value(QStringLiteral("exitCode")).toInt())
-                               : Text::tr("Failed")};
-        if (const QString reason = job.value(QStringLiteral("detail")).toString();
-            !reason.isEmpty())
-            detail.append(reason);
-        const QString title = job.value(QStringLiteral("title")).toString();
-        entry.facts.append({.kind = Kind::Job,
-                            .id = id,
-                            .reference = task,
-                            .title = title.isEmpty() ? Text::tr("Background job") : title,
-                            .detail = detail.join(QStringLiteral(" · ")),
-                            .at = ended,
-                            .dismissible = true});
     }
 
     [[nodiscard]] QString leaderOf(const QString& teamId) const {
@@ -219,16 +177,9 @@ class Projection final {
             const QString id = text(decision, "id");
             if (id.isEmpty() || text(decision, "state") != QStringLiteral("open"))
                 continue;
-            QStringList detail{Text::tr("%1 decision %2").arg(team.name, id)};
-            if (const QString task = text(decision, "task_id"); !task.isEmpty())
-                detail.append(Text::tr("Blocks %1").arg(task));
             teamEntry(repository, team)
-                .facts.append({.kind = Kind::Decision,
-                               .id = QStringLiteral("team/%1/%2").arg(team.id, id),
-                               .reference = id,
-                               .title = text(decision, "question").simplified(),
-                               .detail = detail.join(QStringLiteral(" · ")),
-                               .at = timeOf(text(decision, "raised_at"))});
+                .facts.append(decisionFact(team.id, team.name, decision,
+                                           timeOf(text(decision, "raised_at"))));
         }
     }
 
@@ -239,17 +190,26 @@ class Projection final {
             return std::nullopt;
         const QString key = pullRequestKey(request);
         QStringList detail;
-        if (request.ci == WorkspacePullRequest::Ci::Failed)
-            detail.append(Text::tr("CI failed"));
+        QList<Tag> tags;
+        const auto add = [&detail, &tags](const QString& label, const Tag::Tone tone) {
+            detail.append(label);
+            tags.append({label, tone});
+        };
         if (request.conflict.value_or(false))
-            detail.append(Text::tr("Conflicts"));
+            add(Text::tr("Conflicts"), Tag::Tone::Warning);
         if (request.changesRequested.value_or(false))
-            detail.append(Text::tr("Changes requested"));
+            add(Text::tr("Changes requested"), Tag::Tone::Warning);
         if (const int comments = memory_.newComments(key, request.commentTimes); comments > 0)
-            detail.append(comments == 1 ? Text::tr("1 new comment")
-                                        : Text::tr("%1 new comments").arg(comments));
+            add(comments == 1 ? Text::tr("1 new comment")
+                              : Text::tr("%1 new comments").arg(comments),
+                Tag::Tone::Plain);
         if (detail.isEmpty())
             return std::nullopt;
+        // Failed checks alone are a failure, not something to review.
+        if (request.ci == WorkspacePullRequest::Ci::Failed) {
+            detail.prepend(Text::tr("CI failed"));
+            tags.prepend({Text::tr("CI failed"), Tag::Tone::Danger});
+        }
         return Fact{.kind = Kind::PullRequest,
                     .id = QStringLiteral("pull/") + key,
                     .reference = key,
@@ -257,7 +217,8 @@ class Projection final {
                     .detail = detail.join(QStringLiteral(" · ")),
                     .at = request.commentTimes.isEmpty() ? 0
                                                          : timeOf(request.commentTimes.constLast()),
-                    .stale = stale};
+                    .stale = stale,
+                    .tags = tags};
     }
 
     // One scope's reading of a pull request.
@@ -430,9 +391,7 @@ Group groupOf(const Kind kind) {
     case Kind::Reply:
     case Kind::Decision:
         return Group::NeedsReply;
-    case Kind::Error:
     case Kind::PullRequest:
-    case Kind::Job:
         return Group::NeedsReview;
     case Kind::Result:
         break;

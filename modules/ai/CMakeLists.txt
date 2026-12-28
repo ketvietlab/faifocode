@@ -45,6 +45,7 @@ add_library(faifocode_ai STATIC
     src/agent/TeamTranscriptBlocks.h
     src/agent/AgentSessionManager.cpp
     src/agent/AgentSessionArchive.cpp
+    src/agent/AgentSessionAttention.cpp
     src/agent/AgentSessionWorkReports.cpp
     src/agent/AgentSessionConfiguration.cpp
     src/agent/AgentSessionManager.h
