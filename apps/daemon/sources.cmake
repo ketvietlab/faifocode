@@ -420,6 +420,7 @@ set(FAIFOCODE_DAEMON_CORE_SOURCES
     src/teams/TeamSddConvergence.h
     src/teams/TeamCoordinatorSdd.cpp
     src/teams/TeamCoordinatorSddArchive.cpp
+    src/teams/TeamCoordinatorSddFollowUp.cpp
     src/teams/TeamCoordinatorSddRecovery.cpp
     src/runtime/TeamPlanningPullRequest.cpp
     src/runtime/TeamGit.h

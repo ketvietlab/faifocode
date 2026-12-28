@@ -230,6 +230,19 @@ check its exact head and approve that PR. A cancelled round stays cancelled.
 
 ### Implementation handoff
 
+Independent work discovered after a Spec Kit V2 approval can reference that
+round without entering its implementation handoff. In New task, select
+**Relate to approved Spec Kit work**. Supply a stable source ID, a reason, the
+approved round and revision, and an optional deliverable ID. For work in
+another repository, provide its main checkout. The daemon checks its
+repository before creating the task. The agent tool `team_task_create` and
+the local `team.task.create` command accept the same fields under
+`sdd_follow_up`: `id`, `reason`, `kind`, `round`, `revision`, and optional
+`deliverable`. The kinds are `independent` and `cross_repository`.
+The source ID is unique within the team. Follow-up tasks use the ordinary
+task lifecycle. Their provenance grants no requirement or delivery credit.
+Propose changes to approved requirements through Planning.
+
 For Spec Kit V2, recording a verified merge also records the handoff request
 for that repository, round, revision and merge commit. The daemon begins the
 handoff using the Planning leader's existing authority when

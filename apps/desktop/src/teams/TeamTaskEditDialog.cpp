@@ -1,6 +1,7 @@
 #include "FaifoButton.h"
 #include "FaifoDialog.h"
 #include "FaifoFieldRow.h"
+#include "FaifoSelect.h"
 #include "FaifoTextArea.h"
 #include "FaifoTextField.h"
 #include "FaifoToggle.h"
@@ -51,6 +52,9 @@ struct Form final {
     faifo::Button* addCriterion{nullptr};
     QList<CriterionRow> rows;
     QList<QPair<QString, faifo::Checkbox*>> dependencies;
+    faifo::Checkbox* followUp{nullptr};
+    faifo::Select* followUpKind{nullptr};
+    QHash<QString, faifo::TextField*> followUpFields;
     Text* error{nullptr};
     bool marks{false};
 
@@ -76,7 +80,73 @@ struct Form final {
                 result.append(id);
         return result;
     }
+
+    void addFollowUpPayload(QJsonObject& payload) const {
+        if (!followUp || !followUp->isChecked())
+            return;
+        const auto value = [this](const QString& key) {
+            return followUpFields.value(key)->text().trimmed();
+        };
+        QJsonObject source{{"kind", followUpKind->currentData().toString()},
+                           {"id", value("id")},
+                           {"reason", value("reason")},
+                           {"round", value("round").toLongLong()},
+                           {"revision", value("revision").toLongLong()}};
+        if (const auto deliverable = value("deliverable"); !deliverable.isEmpty())
+            source.insert("deliverable", deliverable);
+        if (source.value("kind") == "cross_repository")
+            payload.insert("repository", value("repository"));
+        payload.insert("sdd_follow_up", source);
+    }
 };
+
+void addFollowUpFields(Form& form, QVBoxLayout& fields, QWidget* body, const QJsonObject& team) {
+    form.followUp =
+        new faifo::Checkbox(TeamTaskForms::tr("Relate to approved Spec Kit work"), body);
+    fields.addWidget(form.followUp);
+    auto* panel = new QWidget(body);
+    auto* layout = new QVBoxLayout(panel);
+    layout->setContentsMargins(0, 0, 0, 0);
+    layout->setSpacing(px(8));
+    const auto addRow = [panel, layout](const QString& title, QWidget* control) {
+        auto* row = new faifo::FieldRow(title, control, {}, panel);
+        row->setStacked(true);
+        layout->addWidget(row);
+        return row;
+    };
+    form.followUpKind = new faifo::Select(panel);
+    form.followUpKind->addItem(TeamTaskForms::tr("Independent work"), "independent");
+    form.followUpKind->addItem(TeamTaskForms::tr("Work in another repository"), "cross_repository");
+    addRow(TeamTaskForms::tr("Work type"), form.followUpKind);
+    const auto addText = [&](const QString& key, const QString& title, int limit) {
+        auto* field = new faifo::TextField(panel);
+        field->setMaxLength(limit);
+        form.followUpFields.insert(key, field);
+        return addRow(title, field);
+    };
+    addText("id", TeamTaskForms::tr("Unique source ID"), 80);
+    addText("reason", TeamTaskForms::tr("Reason"), 2000);
+    addText("round", TeamTaskForms::tr("Approved round"), 18);
+    addText("revision", TeamTaskForms::tr("Approved revision"), 18);
+    addText("deliverable", TeamTaskForms::tr("Deliverable ID (optional)"), 80);
+    const auto plan = team.value("plan_sdd").toObject();
+    if (plan.value("state") == "approved" && plan.value("planning_sdd_version") == 2) {
+        form.followUpFields.value("round")->setText(QString::number(
+            team.value("plan_pull_request").toObject().value("number").toInteger()));
+        form.followUpFields.value("revision")
+            ->setText(QString::number(plan.value("revision").toInteger()));
+    }
+    auto* repository = addText("repository", TeamTaskForms::tr("Path to the main checkout"), 4096);
+    repository->hide();
+    QObject::connect(form.followUpKind, &QComboBox::currentIndexChanged, repository,
+                     [repository](int index) { repository->setVisible(index == 1); });
+    auto* note = new Text(TeamTaskForms::tr("Propose requirement changes in Planning."), panel);
+    note->setWordWrap(true);
+    layout->addWidget(note);
+    fields.addWidget(panel);
+    panel->hide();
+    QObject::connect(form.followUp, &QAbstractButton::toggled, panel, &QWidget::setVisible);
+}
 
 void addCriterionRow(const std::shared_ptr<Form>& form, const QString& text, const bool met) {
     auto* row = new QWidget(form->criteria);
@@ -150,6 +220,22 @@ QWidget* buildForm(const std::shared_ptr<Form>& form, const QJsonObject& team,
                                                TeamTaskForms::tr("Markdown."), body);
     descriptionRow->setStacked(true);
     fields->addWidget(descriptionRow);
+
+    if (!form->marks && (team.value("planning_workflow_preference") == "spec_driven" ||
+                         team.value("plan_sdd").toObject().value("planning_sdd_version") == 2))
+        addFollowUpFields(*form, *fields, body, team);
+    const auto source = task.value("sdd_follow_up").toObject();
+    if (!source.isEmpty()) {
+        auto* origin = new Text(TeamTaskForms::tr("Source %1 · Planning round %2, revision %3\n%4")
+                                    .arg(source.value("id").toString(),
+                                         QString::number(source.value("round").toInteger()),
+                                         QString::number(source.value("revision").toInteger()),
+                                         source.value("reason").toString()),
+                                body);
+        origin->setTextFormat(Qt::PlainText);
+        origin->setWordWrap(true);
+        fields->addWidget(origin);
+    }
 
     form->criteria = new QWidget(body);
     form->criteriaLines = new QVBoxLayout(form->criteria);
@@ -290,14 +376,14 @@ faifo::Dialog* openForm(QWidget* anchor, TeamDirectory* teams, const QString& te
                 asked->accept();
         };
         if (!editing) {
-            teams->commands()->send(
-                key, {}, QStringLiteral("team.task.create"),
-                {{QStringLiteral("team_id"), teamId},
-                 {QStringLiteral("title"), form->title->text().trimmed()},
-                 {QStringLiteral("description"), form->description->text()},
-                 {QStringLiteral("criteria"), QJsonArray::fromStringList(form->texts())},
-                 {QStringLiteral("depends_on"), form->dependsOn()}},
-                done);
+            QJsonObject payload{
+                {QStringLiteral("team_id"), teamId},
+                {QStringLiteral("title"), form->title->text().trimmed()},
+                {QStringLiteral("description"), form->description->text()},
+                {QStringLiteral("criteria"), QJsonArray::fromStringList(form->texts())},
+                {QStringLiteral("depends_on"), form->dependsOn()}};
+            form->addFollowUpPayload(payload);
+            teams->commands()->send(key, {}, QStringLiteral("team.task.create"), payload, done);
             return;
         }
         QJsonArray met;

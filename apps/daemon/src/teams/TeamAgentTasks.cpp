@@ -80,6 +80,8 @@ QJsonObject agentTaskRow(const Task& task, const AgentMember& owner) {
                                             {QStringLiteral("name"), owner.name}}));
     if (task.state == state::blocked)
         row.insert(QStringLiteral("question"), task.question);
+    if (!task.sddFollowUp.isEmpty())
+        row.insert(QStringLiteral("sdd_follow_up"), task.sddFollowUp);
     if (!task.steps.isEmpty()) {
         int done = 0;
         for (int step = 0; step < task.steps.size(); ++step)

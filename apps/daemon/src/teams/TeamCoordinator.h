@@ -532,6 +532,7 @@ struct TaskDraft final {
     // task's branch `<type>/<slug>-t<n>`; derived from the title when empty.
     QString branchType;
     QString branchSlug;
+    QJsonValue sddFollowUp{QJsonValue::Undefined};
 };
 
 struct TeamResult final {
@@ -1145,6 +1146,8 @@ class TeamCoordinator : public QObject {
     [[nodiscard]] static bool sddArchiveFactMatches(const Team& team, const Task& task,
                                                     const PullRequestFact& fact);
     std::optional<TeamError> taskRepository(const Team& team, const TaskDraft& draft,
+                                            Task& task) const;
+    std::optional<TeamError> setSddFollowUp(const Team& team, const QJsonValue& source,
                                             Task& task) const;
     // T-93 (ADR 0123 §9), in TeamCoordinatorBranchNames.cpp: names the branch of a task not
     // started yet, `type`/`slug` or the title's when empty, refused when another branch or a

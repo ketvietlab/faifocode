@@ -390,6 +390,20 @@ QJsonArray teamTools() {
               {QStringLiteral("integration_branch"),
                text(QStringLiteral("Optional, with repository: its integration branch, which "
                                    "origin must have. Default: the team's."))},
+              {"sdd_follow_up",
+               QJsonObject{
+                   {"type", "object"},
+                   {"properties",
+                    QJsonObject{{"id", text("Stable, unique source ID.")},
+                                {"reason", text("Why the work is needed.")},
+                                {"kind", choice({"independent", "cross_repository"})},
+                                {"round", QJsonObject{{"type", "integer"}, {"minimum", 1}}},
+                                {"revision", QJsonObject{{"type", "integer"}, {"minimum", 1}}},
+                                {"deliverable", text("Optional approved group ID.")}}},
+                   {"required", QJsonArray{"id", "reason", "kind", "round", "revision"}},
+                   {"additionalProperties", false},
+                   {"description", "Relate independent work to an approved Spec Kit round. "
+                                   "Propose requirement changes through Planning."}}},
               {QStringLiteral("branch_type"), branchType},
               {QStringLiteral("branch_slug"), branchSlug}},
              {QStringLiteral("title")}),

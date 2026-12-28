@@ -313,6 +313,7 @@ struct Task final {
     QString planningRound;
     qint64 planningRevision{0};
     QString planningRelease;
+    QJsonObject sddFollowUp;
     [[nodiscard]] bool hasStarted() const {
         return beganWork || state == state::inProgress || state == state::inReview ||
                state == state::ready ||

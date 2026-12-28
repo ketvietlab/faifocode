@@ -758,9 +758,12 @@ QJsonObject SessionHost::teamTaskCommand(const QString& type, const QJsonObject&
              .dependsOn = strings(payload.value(QStringLiteral("depends_on"))),
              .criteria = strings(payload.value(QStringLiteral("criteria"))),
              .steps = teams::steps::draftsFromJson(payload.value(QStringLiteral("steps"))),
+             .repository = payload.value(QStringLiteral("repository")).toString(),
+             .integrationBranch = payload.value(QStringLiteral("integration_branch")).toString(),
              // T-93: optional, as on the leader's team_task_create.
              .branchType = payload.value(QStringLiteral("branch_type")).toString(),
-             .branchSlug = payload.value(QStringLiteral("branch_slug")).toString()},
+             .branchSlug = payload.value(QStringLiteral("branch_slug")).toString(),
+             .sddFollowUp = payload.value("sdd_follow_up")},
             user, &created);
         return answer(result, created);
     }

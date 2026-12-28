@@ -152,6 +152,10 @@ TeamResult TeamCoordinator::createTaskWithSddLink(const qint64 teamId, const Tas
         --team->nextTask;
         return {.error = invalid};
     }
+    if (auto invalid = setSddFollowUp(*team, draft.sddFollowUp, task)) {
+        --team->nextTask;
+        return {.error = invalid};
+    }
     // T-93: after the repository, whose branches the name must not take.
     bool unchecked = false;
     if (auto invalid = nameTaskBranch(*team, task, draft.branchType.trimmed(),
