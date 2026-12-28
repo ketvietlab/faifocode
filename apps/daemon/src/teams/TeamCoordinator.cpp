@@ -282,16 +282,6 @@ QJsonObject TeamCoordinator::teamJson(const Team& team) const {
     json.remove("tracks_standard_plan");
     json.remove("standard_plan_tasks");
     json.insert("planning_view", planning_view::summary(team));
-    const auto planningTasks = planning_view::taskRounds(team);
-    auto tasks = json.value("tasks").toArray();
-    for (qsizetype i = 0; i < tasks.size(); ++i) {
-        auto task = tasks.at(i).toObject();
-        const auto number = planningTasks.value(task.value("id").toString());
-        if (number > 0)
-            task.insert("planning_round", number);
-        tasks.replace(i, task);
-    }
-    json.insert("tasks", tasks);
     if (team.planningByPullRequest && team.planNumber > 0) {
         json.insert(planning::workflowKey, team.planSdd.isEmpty() ? planning::standardWorkflow
                                                                   : planning::specDrivenWorkflow);
@@ -414,8 +404,14 @@ QJsonObject TeamCoordinator::teamJson(const Team& team) const {
     // ADR 0115: a summary. History, held messages and old decisions grow with time; clients
     // read them with team.task.get and team.decision.list.
     QJsonArray tasks;
-    for (const Task& task : team.tasks)
-        tasks.append(summaryJson(task));
+    const auto planningTasks = planning_view::taskRounds(team);
+    for (const Task& task : team.tasks) {
+        auto entry = summaryJson(task);
+        const auto number = planningTasks.value(task.id);
+        if (number > 0)
+            entry.insert("planning_round", number);
+        tasks.append(entry);
+    }
     json.insert(QStringLiteral("tasks"), tasks);
     json.remove(QStringLiteral("held"));
     json.insert(QStringLiteral("held_count"), team.held.size());
