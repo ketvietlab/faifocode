@@ -59,6 +59,7 @@ class OwnerWorkspaceSearch;
 namespace team_git {
 struct Checkout;
 struct LeaderCheckout;
+enum class CheckoutDelay;
 } // namespace team_git
 namespace runner::entry {
 class RemoteJobPort;
@@ -257,6 +258,14 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     ClaudeAccountUsage* claudeAccountUsage_{nullptr};
     void readClaudeAccountUsage(const QJsonObject& request, const QString& clientId,
                                 CommandCallback done);
+    struct LeaderCheckoutNotice final {
+        QString reason;
+        bool turnRuns{false};
+        // The notice is about a failed fetch.
+        bool fetchFailed{false};
+        // A failed fetch was told and none worked since, whatever is shown now.
+        bool fetchTold{false};
+    };
     struct Session final {
         StoredSession stored;
         AgentMutationOrigin mutationOrigin;
@@ -358,7 +367,9 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
         bool browserUsedThisTurn{false};
         // Last `provider.runtime` warning journaled for this session in this daemon.
         QString noticedRuntime;
-        QString leaderCheckoutWarning;
+        // The checkout notice the conversation shows; read back from the journal when first
+        // needed, so a restart does not journal it again.
+        std::optional<LeaderCheckoutNotice> leaderNotice;
         // Why the leader's checkout stayed behind integration while its turn runs there.
         QString leaderCheckoutUnsynced;
         // Nothing in the checkout is in the way of that update: a later turn makes it.
@@ -529,7 +540,9 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
                                                  const QString& choiceId);
     // Empty when the leader's turn may start. `team_checkout_preparing` while Git works; the
     // callers in leaderCheckoutWaiters_ get the outcome.
-    [[nodiscard]] QJsonObject prepareLeaderIntegrationCheckout(Session& session);
+    // `turnWaits`: a turn, not only the checkout's own upkeep, asks for it.
+    [[nodiscard]] QJsonObject prepareLeaderIntegrationCheckout(Session& session,
+                                                               bool turnWaits = true);
     // One preparation and the scope it was asked for.
     struct LeaderPreparation;
     void runLeaderPreparation(const LeaderPreparation& preparation, bool checkoutExists);
@@ -561,7 +574,12 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     QList<std::weak_ptr<const CheckoutUse>> checkoutUses_;
     void startLeaderTurnDeferred(const QJsonObject& request, const QString& clientId,
                                  CommandCallback done);
-    void noteLeaderCheckoutResult(Session& session, const QString& notice, bool turnRuns = false);
+    // Journals why the checkout stayed behind, if somebody has to know: what passes by itself is
+    // journaled only when it refuses a turn, or once for a remote a turn could not fetch.
+    [[nodiscard]] LeaderCheckoutNotice& shownLeaderNotice(Session& session) const;
+    void noteLeaderCheckoutResult(Session& session, const QString& notice,
+                                  team_git::CheckoutDelay delay, bool turnWaits,
+                                  bool turnRuns = false);
     // The text a leader's turn gets when its checkout was not updated; empty otherwise.
     [[nodiscard]] QString leaderCheckoutNote(const Session& session) const;
     // What the daemon tells the provider about this turn: its worktree, and for a leader the
@@ -581,6 +599,11 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
         QDateTime asked;
     };
     QHash<QString, QList<LeaderCheckoutWaiter>> leaderCheckoutWaiters_;
+    // Preparations a turn waits for. Any other one retries while the repository is busy.
+    QSet<QString> leaderTurnsWaiting_;
+    QHash<QString, QPointer<QTimer>> leaderCheckoutRetries_;
+    // Updates no turn waited for when they were queued: a turn that comes runs its own at once.
+    QHash<QString, std::function<void()>> leaderSyncsQueued_;
     QSet<QString> unusedLeaderCheckouts_;
     [[nodiscard]] QJsonObject switchWorktree(const QJsonObject& request);
     // What git says about a switch's target; read on any thread.
@@ -1214,6 +1237,8 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     // the leaders' existing checkouts, and the fetches those follow. RepositoryWrite keeps two
     // writing commands out of one repository.
     QThreadPool leaderCheckouts_;
+    // Checkout updates nobody waits for, apart from the threads a turn needs.
+    QThreadPool leaderSyncs_;
     QThreadPool integrationFetches_;
     // Repository and branch to the leader whose turn wants another fetch after this one.
     QHash<QString, QString> integrationFetchesRunning_;
