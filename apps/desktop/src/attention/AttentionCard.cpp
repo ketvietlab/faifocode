@@ -123,6 +123,8 @@ Card::Card(const Entry& entry, const Fact& fact, const CardView& view, QWidget* 
     if (!age.isEmpty()) {
         auto* waited = new Text(age, this);
         waited->setObjectName(QStringLiteral("attentionAge"));
+        // One line in any width: the title and the place give way, by eliding.
+        waited->setWordWrap(false);
         waited->setType(13, old ? QFont::Medium : QFont::Normal);
         waited->setTone(old ? QStringLiteral("warning") : QStringLiteral("text-secondary"));
         waited->setToolTip(whenText(fact.at));

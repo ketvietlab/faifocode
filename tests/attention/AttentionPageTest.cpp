@@ -379,6 +379,8 @@ class AttentionPageTest final : public QObject {
                 for (auto* part : holds->findChildren<QWidget*>(Qt::FindDirectChildrenOnly))
                     QVERIFY2(holds->rect().contains(part->geometry()),
                              qPrintable(name + u' ' + part->objectName()));
+        for (auto* age : page.findChildren<QLabel*>("attentionAge"))
+            QVERIFY2(age->height() < 2 * age->fontMetrics().height(), qPrintable(age->text()));
         for (auto* control : page.findChild<QWidget*>("attentionFilters")
                                  ->findChildren<QWidget*>(Qt::FindDirectChildrenOnly))
             QVERIFY(control->parentWidget()->rect().contains(control->geometry()));
