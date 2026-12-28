@@ -134,7 +134,7 @@ bool refreshRound(const Team& team, QJsonObject& round,
     if (round.value("convergence")["state"] == "verified") {
         QStringList missing;
         for (const auto& link : links) {
-            const auto id = link["task"].toString();
+            const auto id = link.toObject().value("task").toString();
             if (!team.task(id))
                 missing.append(id);
         }
