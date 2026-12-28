@@ -237,6 +237,61 @@ class TeamProviderSwitchTest final : public QObject {
         QCOMPARE(stored(fixture, developer).adapter, QStringLiteral("claude"));
     }
 
+    // A composer can still hold an agent the team asked for earlier. Without `agent_chosen`
+    // the turn's options never cancel the switch that waits.
+    void staleOptionsNeverCancelALaterSwitch() {
+        Fixture fixture;
+        QVERIFY(fixture.open());
+        const QJsonObject created = create(fixture).value("team").toObject();
+        const QString teamId = created.value("id").toString();
+        const QString developer = memberWith(created, "Developer 1");
+        QVERIFY(turn(fixture, developer, "First question"));
+        for (const auto* provider : {"claude", "cursor"})
+            QVERIFY(command(fixture, "team.provider.set",
+                            {{"team_id", teamId},
+                             {"provider", provider},
+                             {"members", QJsonArray{developer}}})
+                        .value("ok")
+                        .toBool());
+        QVERIFY(turn(fixture, developer, "Still typing",
+                     {{"options", QJsonObject{{"provider", "claude"}}}}));
+        QCOMPARE(stored(fixture, developer).adapter, QStringLiteral("cursor"));
+        QVERIFY(!memberOf(team(fixture, created), developer).contains("pending_switch"));
+    }
+
+    // The choice may be another model of the waiting agent, or going back to the running one.
+    void aChosenTurnWinsOnTheSameAgentToo() {
+        Fixture fixture;
+        QVERIFY(fixture.open());
+        const QJsonObject created = create(fixture).value("team").toObject();
+        const QString teamId = created.value("id").toString();
+        const QString developer = memberWith(created, "Developer 1");
+        QVERIFY(turn(fixture, developer, "First question"));
+        const QJsonObject toClaude{{"team_id", teamId},
+                                   {"provider", "claude"},
+                                   {"model", "opus"},
+                                   {"members", QJsonArray{developer}}};
+        QVERIFY(command(fixture, "team.provider.set", toClaude).value("ok").toBool());
+        QVERIFY(turn(
+            fixture, developer, "Smaller",
+            {{"options",
+              QJsonObject{{"provider", "claude"}, {"model", "sonnet"}, {"agent_chosen", true}}}}));
+        QCOMPARE(stored(fixture, developer).adapter, QStringLiteral("claude"));
+        QCOMPARE(stored(fixture, developer).model, QStringLiteral("sonnet"));
+        QVERIFY(!memberOf(team(fixture, created), developer).contains("pending_switch"));
+
+        QVERIFY(
+            command(
+                fixture, "team.provider.set",
+                {{"team_id", teamId}, {"provider", "cursor"}, {"members", QJsonArray{developer}}})
+                .value("ok")
+                .toBool());
+        QVERIFY(turn(fixture, developer, "Stay",
+                     {{"options", QJsonObject{{"provider", "claude"}, {"agent_chosen", true}}}}));
+        QCOMPARE(stored(fixture, developer).adapter, QStringLiteral("claude"));
+        QVERIFY(!memberOf(team(fixture, created), developer).contains("pending_switch"));
+    }
+
     // A paired device chooses another agent with the turn it sends.
     void aTurnThatNamesAnotherAgentWinsOverAPendingSwitch() {
         Fixture fixture;
@@ -252,8 +307,10 @@ class TeamProviderSwitchTest final : public QObject {
                 {{"team_id", teamId}, {"provider", "cursor"}, {"members", QJsonArray{developer}}})
                 .value("ok")
                 .toBool());
-        QVERIFY(turn(fixture, developer, "Mine",
-                     {{"options", QJsonObject{{"provider", "claude"}, {"model", "opus"}}}}));
+        QVERIFY(turn(
+            fixture, developer, "Mine",
+            {{"options",
+              QJsonObject{{"provider", "claude"}, {"model", "opus"}, {"agent_chosen", true}}}}));
         QCOMPARE(stored(fixture, developer).adapter, QStringLiteral("claude"));
         QVERIFY(!memberOf(team(fixture, created), developer).contains("pending_switch"));
         QVERIFY(turn(fixture, developer, "And the next"));
@@ -262,7 +319,8 @@ class TeamProviderSwitchTest final : public QObject {
         // A reviewer is not taken to an agent that cannot review it.
         const QJsonObject refused = fixture.host->handleCommand(
             request("session.start_turn",
-                    {{"prompt", "Switch"}, {"options", QJsonObject{{"provider", "codex"}}}},
+                    {{"prompt", "Switch"},
+                     {"options", QJsonObject{{"provider", "codex"}, {"agent_chosen", true}}}},
                     reviewer, 1),
             "desktop-test");
         QCOMPARE(refused.value("error_code").toString(), QStringLiteral("reviewer_unsupported"));

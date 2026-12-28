@@ -72,6 +72,50 @@ class DesktopTeamAgentTest final : public QObject {
         QVERIFY(sent.isEmpty());
         QCOMPARE(provider(), QStringLiteral("codex"));
     }
+    // A compact window chosen with the agent is the conversation's, so it is applied there.
+    void theCompactWindowGoesWithTheChoice() {
+        Environment env;
+        QVERIFY(writeToken(env.directory));
+        const QString path = QFileInfo(env.directory.path()).canonicalFilePath();
+        QJsonObject applied;
+        FakeDaemon daemon(
+            env.directory.filePath("daemon.sock"),
+            [&](const QString& type, const QJsonObject& envelope) -> QJsonObject {
+                if (type == "session.list")
+                    return {{"sessions", QJsonArray{QJsonObject{{"session_id", "member-1"},
+                                                                {"session_generation", 1},
+                                                                {"worktree_path", path},
+                                                                {"adapter", "codex"},
+                                                                {"state", "ready"}}}}};
+                if (type == "session.configuration.apply")
+                    applied = envelope.value("payload").toObject();
+                return {};
+            });
+        daemon.features = {"session.compact_window/1"};
+        QVERIFY(daemon.listening);
+        CodexAppServer server;
+        AgentSessionManager desktop(&server);
+        QStringList sent;
+        desktop.setTeamAgentSender([&](const QString&, const QString&, const QString& provider,
+                                       const QString&, const QString&,
+                                       const std::function<void(const QString&)>& done) {
+            sent.append(provider);
+            done({});
+        });
+        desktop.activate(path);
+        QTRY_VERIFY(server.isReady());
+        QTRY_COMPARE(desktop.conversationConfiguration(path).value("provider").toString(),
+                     QStringLiteral("codex"));
+        desktop.setTeamMembers({{"member-1", QVariantMap{{"team_id", "7"}}}});
+
+        QSignalSpy finished(&desktop, &AgentSessionManager::conversationConfigurationApplyFinished);
+        desktop.setConversationConfiguration(path, {}, {}, {}, QStringLiteral("claude"),
+                                             {{"compactWindow", 200000}});
+        QCOMPARE(sent, QStringList{"claude"});
+        QTRY_COMPARE(finished.size(), 1);
+        QCOMPARE(finished.takeLast().at(2).toString(), QString{});
+        QCOMPARE(applied.value("compactWindow").toInt(), 200000);
+    }
 };
 
 QTEST_GUILESS_MAIN(DesktopTeamAgentTest)
