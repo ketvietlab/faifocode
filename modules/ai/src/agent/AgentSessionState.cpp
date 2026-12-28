@@ -312,7 +312,8 @@ void AgentSessionManager::applyActivity(const SessionPtr& session) {
     const QString compacting = QStringLiteral("Compacting context…");
     const QString thinking = QStringLiteral("Thinking…");
     const QString working = QStringLiteral("Working…");
-    if (session->status == compacting || session->status == thinking)
+    // "Thinking…" stays: a turn that was just sent shows it before any item arrives.
+    if (session->status == compacting)
         session->status = working;
     if (!session->activeCompactions.isEmpty())
         session->status = compacting;
