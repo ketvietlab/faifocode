@@ -11,6 +11,7 @@
 #include "FaifoStyle.h"
 #include "FaifoTextField.h"
 #include "FaifoToast.h"
+#include "agent/AgentWorkspaceView.h"
 #include "teams/TeamContextLimitField.h"
 #include "teams/TeamDirectory.h"
 #include "teams/TeamPageParts.h"
@@ -20,11 +21,15 @@
 #include <QAbstractItemView>
 #include <QApplication>
 #include <QDir>
+#include <QFile>
 #include <QJsonArray>
+#include <QJsonDocument>
 #include <QLabel>
 #include <QLayout>
 #include <QMenu>
 #include <QPointer>
+#include <QQuickItem>
+#include <QQuickView>
 #include <QScrollArea>
 #include <QScrollBar>
 #include <QStandardPaths>
@@ -293,6 +298,45 @@ class TeamContextSettingsTest final : public QObject {
         QFETCH(QJsonObject, member);
         QFETCH(int, limit);
         QCOMPARE(team_context::applied(team, member), limit);
+    }
+
+    // The engine answers the same table in `faifocode_team_context_reset_tests`. The card takes
+    // the desktop's rule, then leaves out a leader's or a reviewer's on a provider that cannot
+    // compact.
+    void theUsageCardAnswersTheSharedCasesAsTheEngineDoes() {
+        QFile file(QStringLiteral(FAIFOCODE_TEST_FIXTURES "/team-context-limit-v1.json"));
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        const QJsonArray cases =
+            QJsonDocument::fromJson(file.readAll()).object().value("cases").toArray();
+        QVERIFY(!cases.isEmpty());
+        faifocode::AgentWorkspaceView view;
+        view.setAgentAvailable(true);
+        view.resize(900, 680);
+        view.show();
+        QVERIFY(QTest::qWaitForWindowExposed(view.quickView()));
+        for (const auto& value : cases) {
+            const QJsonObject row = value.toObject();
+            const QString provider = row.value("provider").toString();
+            QJsonObject member{{"role", row.value("role")}};
+            if (row.value("unfinished_review_task").toBool())
+                member.insert("unfinished_review_task", "T-1");
+            const int applied = team_context::applied(row, member);
+            view.setConversations({QVariantMap{{"id", "s"},
+                                               {"sessionId", "s"},
+                                               {"title", "Member"},
+                                               {"provider", provider},
+                                               {"active", true},
+                                               {"status", "Ready"}}});
+            view.setConversationConfiguration({{"provider", provider}});
+            view.setTeamRoles({{"s", QVariantMap{{"team_id", "7"},
+                                                 {"role", row.value("role").toString()},
+                                                 {"context_limit", applied}}}});
+            auto* root = view.quickView()->rootObject();
+            QTRY_COMPARE(root->property("usageProvider").toString(), provider);
+            const int shown = root->property("teamContextLimit").toMap().value("tokens").toInt();
+            QVERIFY2(shown == row.value("expected").toInt(),
+                     qPrintable(row.value("name").toString() + ": " + QString::number(shown)));
+        }
     }
 
     void summarizesTheLimitsInTheMenu_data() {

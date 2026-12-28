@@ -62,6 +62,12 @@ inline constexpr qsizetype briefingHistory = 5;
 // done, at most maximumParkedContexts (maximumReviewerContexts for a reviewer), the most
 // recently left kept.
 void keepParked(const Team& team, const Member& member, QHash<QString, ParkedContext>& parked);
+// The context limit that applies to the member `sessionId`, whose conversation runs `provider`
+// on `thread`; 0 for none. A developer's starts a new context on any provider, except under
+// `never`. A leader and a reviewer compact after a turn above theirs, on the providers that can;
+// under `never` a reviewer's applies only while its context is that of an unfinished task.
+[[nodiscard]] int appliedContextLimit(const Team& team, const QString& sessionId,
+                                      const QString& provider, const QString& thread);
 // ADR 0139: the unfinished task the reviewer `sessionId` still has the context of on `thread`,
 // under every `context_reset` rule: only then does its limit apply. Empty for anything else.
 [[nodiscard]] QString unfinishedReviewTask(const Team& team, const QString& sessionId,
