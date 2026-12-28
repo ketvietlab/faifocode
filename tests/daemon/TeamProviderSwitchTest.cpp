@@ -198,12 +198,20 @@ class TeamProviderSwitchTest final : public QObject {
         QCOMPARE(back.value("team").toObject().value("provider").toString(),
                  QStringLiteral("claude"));
         QVERIFY(memberOf(back.value("team").toObject(), other).contains("pending_switch"));
+        QVERIFY(command(fixture, "team.rules.update",
+                        {{"team_id", created.value("id")},
+                         {"expected_rules_revision", 1},
+                         {"shared_rules", ""}})
+                    .value("ok")
+                    .toBool());
         const qsizetype codexTurns = logText(fixture.codexLog).count("turn:");
         QVERIFY(turn(fixture, developer, "Back again"));
         QCOMPARE(stored(fixture, developer).adapter, QStringLiteral("codex"));
         QCOMPARE(stored(fixture, developer).model, QStringLiteral("gpt-5"));
         QCOMPARE(fixture.count(developer, "session.provider_changed"), 2);
         QCOMPARE(logText(fixture.codexLog).count("turn:"), codexTurns + 1);
+        QVERIFY(logText(fixture.codexLog).contains("FaifoCode shared Team rules for this turn"));
+        QVERIFY(!logText(fixture.codexLog).contains("Check with the fake provider only."));
     }
 
     // T-59: what the user chooses in the member's conversation after a team-wide change wins.

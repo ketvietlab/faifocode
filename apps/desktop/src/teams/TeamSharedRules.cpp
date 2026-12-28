@@ -37,19 +37,20 @@ faifo::Dialog* teamSharedRules(QWidget* anchor, TeamDirectory* teams, const QJso
     dialog->setCardWidth(530);
     QObject::connect(dialog, &faifo::Dialog::finished, dialog, &QObject::deleteLater);
 
-    auto* body = new QWidget;
-    auto* layout = new QVBoxLayout(body);
+    auto* form = new QWidget;
+    auto* layout = new QVBoxLayout(form);
     layout->setContentsMargins(0, 0, 0, 0);
     layout->setSpacing(team_page::px(8));
+    layout->setSizeConstraint(QLayout::SetMinimumSize);
     auto* hint = new team_page::Text(
         tr("Version %1. Team members get these rules on their next turn. Save an empty field to "
            "clear them.")
             .arg(revision),
-        body);
+        form);
     hint->setWordWrap(true);
     hint->setTone(QStringLiteral("text-secondary"));
     layout->addWidget(hint);
-    auto* field = new faifo::TextArea(body);
+    auto* field = new faifo::TextArea(form);
     field->setMinimumLines(4);
     field->setMaximumLines(7);
     auto* editor = field->editor();
@@ -59,17 +60,23 @@ faifo::Dialog* teamSharedRules(QWidget* anchor, TeamDirectory* teams, const QJso
     editor->setReadOnly(readOnly);
     editor->setTabChangesFocus(true);
     layout->addWidget(field);
-    auto* count = new team_page::Text({}, body);
+    auto* count = new team_page::Text({}, form);
+    count->setObjectName(QStringLiteral("teamSharedRulesCount"));
     count->setTone(QStringLiteral("text-secondary"));
     count->setWordWrap(true);
     layout->addWidget(count);
+    auto* body = new QWidget;
+    auto* column = new QVBoxLayout(body);
+    column->setContentsMargins(0, 0, 0, 0);
+    column->setSpacing(team_page::px(8));
+    auto* scroll = team_dialogs::scrolling(form, anchor);
+    column->addWidget(scroll);
     auto* failure =
         team_dialogs::banner(faifo::BannerTone::Danger, tr("Rules could not be saved"), {}, body);
     failure->setObjectName(QStringLiteral("teamSharedRulesFailure"));
     failure->hide();
-    layout->addWidget(failure);
-    auto* scroll = team_dialogs::scrolling(body, anchor);
-    dialog->setBody(scroll);
+    column->addWidget(failure);
+    dialog->setBody(body);
 
     auto* cancel =
         dialog->addButton(readOnly ? tr("Close") : tr("Cancel"), faifo::ButtonVariant::Ghost);
@@ -114,15 +121,15 @@ faifo::Dialog* teamSharedRules(QWidget* anchor, TeamDirectory* teams, const QJso
                     failure->show();
                     editor->setReadOnly(false);
                     refresh();
-                    team_dialogs::fitBody(alive, scroll, body);
+                    team_dialogs::fitBody(alive, scroll, form);
                     editor->setFocus();
                 });
         });
         refresh();
     }
     dialog->open();
-    team_dialogs::fitBody(dialog, scroll, body);
-    team_dialogs::keepFitted(dialog, scroll, body);
+    team_dialogs::fitBody(dialog, scroll, form);
+    team_dialogs::keepFitted(dialog, scroll, form);
     editor->setFocus();
     return dialog;
 }

@@ -830,7 +830,15 @@ class TeamDigestActorTest final : public QObject {
         QVERIFY2(body.contains("Which rollout day?"), qPrintable(body));
         QCOMPARE(linesWith(body, "can be assigned now").size(), 17);
         QCOMPARE(linesWith(body, "was automatically closed").size(), 2);
-        QCOMPARE(linesWith(body, "Developer 1 has no task left.").size(), 1);
+        QCOMPARE(linesWith(body, "has no task left.").filter("Dev 1").size(), 1);
+        QVERIFY(!body.contains(legacyIdle.text));
+        const auto history = journal_->teamUpdates(team_, false, -1);
+        QCOMPARE(std::count_if(history.cbegin(), history.cend(),
+                               [&](const auto& update) {
+                                   return update.kind == legacyIdle.kind &&
+                                          update.text == legacyIdle.text;
+                               }),
+                 2);
         QCOMPARE(std::count_if(host_.messages.cbegin(), host_.messages.cend(),
                                [](const TeamMessage& message) { return message.kind == "digest"; }),
                  1);

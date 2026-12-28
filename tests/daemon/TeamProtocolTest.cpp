@@ -1697,17 +1697,10 @@ Test independently with a board containing mixed states.
             QCOMPARE(view.value("shared_rules"), get().value("shared_rules"));
             QCOMPARE(view.value("shared_rules_revision"), get().value("shared_rules_revision"));
         }
-        const auto developer = members.at(1).toObject().value("session_id").toString();
-        QCOMPARE(fixture.start("codex", "Test the current rules.", developer), developer);
-        QTRY_VERIFY(logText(fixture.codexLog).contains("Use fake providers."));
-        QTRY_VERIFY(fixture.count(developer, "turn.completed") > 0);
         QVERIFY(save(1, {}).value("ok").toBool());
         fixture.restart();
         QCOMPARE(get().value("shared_rules").toString(), QString{});
         QCOMPARE(get().value("shared_rules_revision").toInteger(), 2);
-        QCOMPARE(fixture.start("codex", "Test the cleared rules.", developer), developer);
-        QTRY_COMPARE(logText(fixture.codexLog).count("FaifoCode shared Team rules for this turn"),
-                     2);
     }
 
     // The team's permissions are the execution policy of the leader and the developers it

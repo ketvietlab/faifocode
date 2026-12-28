@@ -602,6 +602,12 @@ class TeamContextSettingsTest final : public QObject {
         QVERIFY(editor->toPlainText().isEmpty());
         QTRY_VERIFY(dialog->card()->height() >=
                     dialog->card()->layout()->totalHeightForWidth(dialog->card()->width()));
+        const auto* count = dialog->findChild<QLabel*>("teamSharedRulesCount");
+        QVERIFY(count);
+        QTRY_VERIFY(editor->mapToGlobal(editor->rect().bottomLeft()).y() <
+                    count->mapToGlobal(count->rect().topLeft()).y());
+        for (const auto* label : failure->findChildren<QLabel*>())
+            QTRY_VERIFY(label->height() >= label->heightForWidth(label->width()));
         if (const QString folder = qEnvironmentVariable("FAIFOCODE_TEAM_RULES_CAPTURE");
             !folder.isEmpty())
             QVERIFY(window_->grab().save(
