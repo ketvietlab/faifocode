@@ -643,6 +643,19 @@ class TeamAgentToolsTest final : public QObject {
         QVERIFY(reviewer.contains("Verdict: no findings"));
         QVERIFY(reviewer.contains("read-only"));
         QVERIFY(reviewer.contains("team_task_places"));
+        // T-62: members run related tests; the leader runs the full suite once, at the end.
+        QVERIFY(leader.contains("never ask for the full test suite in task criteria"));
+        QVERIFY(leader.contains("once when the team runs out of work"));
+        QVERIFY(leader.contains("on the integration branch with every merge"));
+        QVERIFY(leader.contains("give new ones to a member as a new task"));
+        QVERIFY(leader.contains("rerun only the failed tests and those related to the fix"));
+        QVERIFY(leader.contains("skip related tests"));
+        QVERIFY(!leader.contains("instead of the required full matrix"));
+        QVERIFY(developer.contains("never the full test suite unless the user asks"));
+        QVERIFY(developer.contains("left to the leader's final run"));
+        QVERIFY(reviewer.contains("never the full test suite unless the user asks"));
+        QVERIFY(reviewer.contains("without a full-suite run is not a finding"));
+        QVERIFY(reviewer.contains("Missing related tests are still a finding"));
         for (const auto& role : {leader, developer}) {
             QVERIFY(role.contains("kind github"));
             QVERIFY(role.contains("pull_request and head_commit"));

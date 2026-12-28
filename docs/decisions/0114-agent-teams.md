@@ -1339,3 +1339,15 @@ leader-only advice, verified low-risk developer-to-leader routing and conservati
 developer-to-reviewer routing. It does not change the existing handoff/reviewer
 engine or expose an agent/UI method yet; the default evidence adapter grants no
 exception. Merge, completion and user approval remain separate.
+
+### Related tests per task, the full suite once (28 December 2026)
+
+Members and reviewers run only the tests related to their change. The full suite runs when the
+user asks, or once when the team runs out of work (every task done, or the rest blocked on the
+user): the leader runs it on the integration branch with every merge, hands new failures to
+members and reruns only the failed and related tests afterwards. This is in every team's role
+instructions and in the goal-reached notice, and it satisfies a repository rule that asks for
+the suite on every change. The reason is cost: a full run per task takes long, competes for the
+build machines across members and repeats on each review round, while related tests per task
+and one run on the merged result check the same code. Affected builds, secret scans, required
+pull request CI, release gates and P0/P1 findings are unchanged.
