@@ -318,6 +318,31 @@ class AttentionPageTest final : public QObject {
         QCOMPARE(page.focusWidget(), button(row(page, "local/s3"), "attentionFact"));
     }
 
+    // A refresh keeps the picked reply, and a card that goes away hands the keyboard on.
+    void aPickSurvivesARefreshAndFocusOutlivesItsCard() {
+        board_->publish(linux_.get(), remote(), {});
+        publishQuestion();
+        Page page(*board_);
+        page.resize(1000, 760);
+        page.show();
+        QVERIFY(QTest::qWaitForWindowActive(&page));
+        reply(card(page, "local/s1"), "open")->click();
+        QTRY_COMPARE(page.focusWidget(), button(card(page, "local/s1"), "attentionSend"));
+        auto source = remote();
+        source.repositories[0].conversations.append(
+            conversation("s5", "Rename the flag", {{"needsInput", true}}));
+        board_->publish(linux_.get(), source, {});
+        QTRY_COMPARE(cards(page), 3);
+        QTRY_COMPARE(page.focusWidget(), button(card(page, "local/s1"), "attentionSend"));
+        QCOMPARE(sent_.size(), 0);
+
+        board_->publish(window_.get(), quiet(), {}, actions());
+        QTRY_COMPARE(cards(page), 2);
+        QVERIFY(page.focusWidget());
+        QVERIFY(page.focusWidget()->hasFocus());
+        QVERIFY(page.isAncestorOf(page.focusWidget()));
+    }
+
     void narrowThemesAndZoom_data() {
         QTest::addColumn<int>("width");
         QTest::addColumn<bool>("dark");
