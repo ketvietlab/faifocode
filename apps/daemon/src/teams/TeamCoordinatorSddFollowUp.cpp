@@ -9,6 +9,20 @@
 
 namespace faifocode::daemon::teams {
 
+QJsonObject TeamCoordinator::sddApprovedRound(const Team& team, qint64 number, qint64 revision) {
+    if (number <= 0 || revision <= 0)
+        return {};
+    const auto history = sddHistoricalIndex(team, number);
+    const auto record = number == team.planNumber ? team.planSdd
+                        : history >= 0            ? team.planSddHistory.at(history).toObject()
+                                                  : QJsonObject{};
+    if (planning::sddVersion(record) == 2 && record.value("state") == "approved" &&
+        record.value("revision").toInteger() == revision &&
+        !record.value("merge_commit").toString().isEmpty())
+        return record;
+    return {};
+}
+
 std::optional<TeamError> TeamCoordinator::setSddFollowUp(const Team& team, const QJsonValue& source,
                                                          Task& task) const {
     if (source.isUndefined())
@@ -32,13 +46,8 @@ std::optional<TeamError> TeamCoordinator::setSddFollowUp(const Team& team, const
     if (kind != "independent" && kind != "cross_repository")
         return TeamError{"invalid_follow_up", "Choose independent or cross-repository work."};
 
-    const auto history = sddHistoricalIndex(team, number);
-    const auto record = number == team.planNumber ? team.planSdd
-                        : history >= 0            ? team.planSddHistory.at(history).toObject()
-                                                  : QJsonObject{};
-    if (planning::sddVersion(record) != 2 || record.value("state") != "approved" ||
-        record.value("revision").toInteger() != revision ||
-        record.value("merge_commit").toString().isEmpty())
+    const auto record = sddApprovedRound(team, number, revision);
+    if (record.isEmpty())
         return TeamError{"stale_follow_up_source",
                          "Choose an approved Spec Kit round and revision."};
     if (!group.isEmpty() && !record.value("task_links").toObject().contains(group) &&

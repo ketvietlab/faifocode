@@ -77,12 +77,16 @@ void SessionHost::sddPlanningTool(const QString& sessionId, qint64 generation,
     const bool declare = action == "declare";
     const bool read = action == "status";
     const auto requestVersion = payload.value(planning::sddVersionKey);
+    const bool amended = payload.contains("amends_round") || payload.contains("amends_revision");
     if ((!declare && !read && action != "check") ||
         !planning::validSddVersion(planning::specDrivenWorkflow, requestVersion) ||
+        (amended &&
+         (!declare || requestVersion != 2 || payload.value("amends_round").toInteger() <= 0 ||
+          payload.value("amends_revision").toInteger() <= 0)) ||
         payload.size() != (declare ? 4
                            : read  ? 2
                                    : 3) +
-                              payload.contains(planning::sddVersionKey)) {
+                              payload.contains(planning::sddVersionKey) + (amended ? 2 : 0)) {
         done(refused("invalid_payload", "Supply the round number, revision and exact head."));
         return;
     }
@@ -138,21 +142,75 @@ void SessionHost::sddPlanningTool(const QString& sessionId, qint64 generation,
         return;
     }
     const auto checkout = caller->stored.worktreePath;
+    const auto savedAmendment = record.value("amendment").toObject();
+    const auto baseRound =
+        (declare ? payload.value("amends_round") : savedAmendment.value("round")).toInteger();
+    const auto baseRevision =
+        (declare ? payload.value("amends_revision") : savedAmendment.value("revision")).toInteger();
+    const auto base = teams::TeamCoordinator::sddApprovedRound(*team, baseRound, baseRevision);
+    if (baseRound > 0 &&
+        (base.isEmpty() || baseRound >= number || base.value("repository") != team->repository ||
+         base.value("integration_branch") != team->integrationBranch ||
+         (!declare && base.value("merge_commit") != savedAmendment.value("merge_commit")))) {
+        done(refused("invalid_amendment_base",
+                     "Use an earlier approved Spec Kit revision in this repository."));
+        return;
+    }
     if (planningOperations_.contains(team->id)) {
         done(refused("planning_conflict", "Wait for the pending Planning operation."));
         return;
     }
     planningOperations_.insert(team->id);
     teamGit_.start([guard = QPointer<SessionHost>(this), snapshot = *team, sessionId, generation,
-                    checkout, change, head, declare, v2, done = std::move(done)] {
+                    checkout, change, head, declare, v2, base, baseRound, done = std::move(done)] {
         auto error = team_git::checkSddCheckout(snapshot, checkout, head);
         auto identity =
             error.isEmpty() ? team_git::completionOrigin(snapshot.repository) : std::nullopt;
         team_git::SddSnapshot inspection;
+        QJsonObject amendment;
+        if (!base.isEmpty()) {
+            if (!identity || base.value("repository_id") != *identity) {
+                error = "wrong_repository";
+            } else {
+                amendment = {{"round", baseRound},
+                             {"revision", base.value("revision")},
+                             {"feature_id", base.value("feature_id")},
+                             {"merge_commit", base.value("merge_commit")}};
+            }
+        }
         if (error.isEmpty() && !declare) {
             inspection = v2 ? team_git::readSpecKitSnapshot(snapshot, head, change)
                             : team_git::readSddSnapshot(snapshot, head, change);
             error = inspection.error;
+            if (!base.isEmpty() && inspection.valid && inspection.feature) {
+                const auto prior =
+                    team_git::readSpecKitSnapshot(snapshot, base.value("merge_commit").toString(),
+                                                  base.value("feature_id").toString());
+                if (!prior.valid || !prior.feature ||
+                    prior.artifacts != base.value("artifacts").toObject() ||
+                    prior.baselines != base.value("baselines").toObject()) {
+                    error = "amendment_base_drift";
+                } else {
+                    auto preview = teams::sdd::spec_kit::describeAmendment(
+                        *prior.feature, *inspection.feature,
+                        prior.baselines != inspection.baselines);
+                    auto groups = preview.value("groups").toArray();
+                    const auto links = base.value("task_links").toObject();
+                    for (qsizetype index = 0; index < groups.size(); ++index) {
+                        auto group = groups.at(index).toObject();
+                        const auto task =
+                            links.value(group.value("id").toString()).toObject().value("task");
+                        if (task.isString()) {
+                            group.insert("previous_task", task);
+                            if (const auto* current = snapshot.task(task.toString()))
+                                group.insert("previous_state", current->state);
+                        }
+                        groups.replace(index, group);
+                    }
+                    preview.insert("groups", groups);
+                    amendment.insert("preview", preview);
+                }
+            }
         }
         if (error.isEmpty())
             error = team_git::checkSddCheckout(snapshot, checkout, head);
@@ -161,7 +219,7 @@ void SessionHost::sddPlanningTool(const QString& sessionId, qint64 generation,
         QMetaObject::invokeMethod(
             guard,
             [guard, snapshot, sessionId, generation, checkout, change, head, declare, v2, done,
-             identity, inspection, error] {
+             identity, inspection, amendment, error] {
                 if (!guard)
                     return;
                 guard->planningOperations_.remove(snapshot.id);
@@ -181,7 +239,8 @@ void SessionHost::sddPlanningTool(const QString& sessionId, qint64 generation,
                 }
                 const auto result = guard->teams_->recordSddCheck(
                     snapshot, sessionId, change, *identity, head, !declare, inspection.valid,
-                    ownerValidation(inspection.status), inspection.artifacts, inspection.baselines);
+                    ownerValidation(inspection.status), inspection.artifacts, inspection.baselines,
+                    amendment);
                 if (!result.ok()) {
                     done(refused(result.error->code, result.error->message));
                     return;

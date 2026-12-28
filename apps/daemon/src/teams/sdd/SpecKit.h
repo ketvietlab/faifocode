@@ -79,5 +79,8 @@ struct Feature {
                                   const QSet<QString>& lanes);
 
 [[nodiscard]] Validation describeHandoff(const Feature& feature);
+// Compare stable IDs and work semantics independently of source paths and line offsets.
+[[nodiscard]] QJsonObject describeAmendment(const Feature& approved, const Feature& proposed,
+                                            bool projectRulesChanged);
 
 } // namespace faifocode::daemon::teams::sdd::spec_kit

@@ -199,6 +199,41 @@ void renderSdd(QVBoxLayout* layout, QWidget* panel, const QJsonObject& record, b
     }
     if (v2 && (record.value("state") == "checked" || record.value("state") == "invalid"))
         team_planning::addDependencyAdvice(layout, validation);
+    const auto amendment = record.value("amendment").toObject();
+    if (v2 && !amendment.isEmpty()) {
+        add(Tr::tr("Amends approved round %1, revision %2")
+                .arg(amendment.value("round").toInteger())
+                .arg(amendment.value("revision").toInteger()),
+            "teamSddAmendmentBase");
+        const auto preview = amendment.value("preview").toObject();
+        if (preview.value("project_rules_changed").toBool())
+            add(Tr::tr("Project rules changed."), "teamSddAmendmentChange");
+        const auto dependencies = [](const QJsonArray& values) {
+            QStringList ids;
+            for (const auto& value : values)
+                ids.append(value.toString());
+            return ids.isEmpty() ? Tr::tr("None") : ids.join(", ");
+        };
+        for (const auto* section : {"requirements", "scenarios", "outcomes", "groups"}) {
+            for (const auto& value : preview.value(section).toArray()) {
+                const auto row = value.toObject();
+                const auto id = row.value("id").toString();
+                const auto change = row.value("change").toString();
+                if (change == "unchanged")
+                    continue;
+                auto line = change == "added"     ? Tr::tr("Added %1").arg(id)
+                            : change == "removed" ? Tr::tr("Removed %1").arg(id)
+                                                  : Tr::tr("Changed %1").arg(id);
+                if (const auto task = row.value("previous_task").toString(); !task.isEmpty())
+                    line += Tr::tr(" · Previous task %1").arg(task);
+                if (row.contains("before_dependencies") || row.contains("after_dependencies"))
+                    line += Tr::tr(" · Dependencies: %1 → %2")
+                                .arg(dependencies(row.value("before_dependencies").toArray()),
+                                     dependencies(row.value("after_dependencies").toArray()));
+                add(line, "teamSddAmendmentChange");
+            }
+        }
+    }
     const auto next = v2 && record.value("state") == "undeclared"
                           ? Tr::tr("Ask the leader to declare the feature.")
                           : nextAction(record);

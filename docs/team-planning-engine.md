@@ -243,6 +243,16 @@ The source ID is unique within the team. Follow-up tasks use the ordinary
 task lifecycle. Their provenance grants no requirement or delivery credit.
 Propose changes to approved requirements through Planning.
 
+To propose an amendment, start another Spec Kit V2 Planning round on the
+same repository and integration branch. The leader declares a new feature ID
+with `amends_round` and `amends_revision` on `team_planning_sdd_declare`.
+The new feature describes the resulting scope. On check, the daemon reads the
+earlier approved merge and compares it with the exact proposed HEAD. Planning
+shows added, changed and removed requirements, scenarios, outcomes and groups,
+including dependency changes and links to earlier board tasks. A verified
+merge of the checked PR authorizes the amendment. The earlier approval
+continues to be available in Planning History.
+
 For Spec Kit V2, recording a verified merge also records the handoff request
 for that repository, round, revision and merge commit. The daemon begins the
 handoff using the Planning leader's existing authority when

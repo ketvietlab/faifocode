@@ -237,6 +237,8 @@ QJsonArray teamTools() {
               {"head_commit", text("The exact HEAD of the Planning checkout.")},
               {"change_id", text("V1: the change ID under openspec/changes.")},
               {"feature_id", text("V2: the explicit feature ID under specs.")},
+              {"amends_round", number("V2: the earlier approved round this proposal revises.", 1)},
+              {"amends_revision", number("V2: the exact approved revision of amends_round.", 1)},
               {"planning_sdd_version", number("Supply 2 for a Spec Kit round.", 1)}},
              {"number", "expected_revision", "head_commit"}),
         tool("team_planning_sdd_status", "Read a Spec-driven Planning revision.",

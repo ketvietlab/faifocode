@@ -37,12 +37,10 @@ bool TeamCoordinator::sddChangeInUse(const Team& team, const QString& change,
     return false;
 }
 
-TeamResult TeamCoordinator::recordSddCheck(const Team& snapshot, const QString& actor,
-                                           const QString& change, const QString& repositoryId,
-                                           const QString& head, bool checked, bool valid,
-                                           const QJsonObject& validation,
-                                           const QJsonObject& artifacts,
-                                           const QJsonObject& baselines) {
+TeamResult TeamCoordinator::recordSddCheck(
+    const Team& snapshot, const QString& actor, const QString& change, const QString& repositoryId,
+    const QString& head, bool checked, bool valid, const QJsonObject& validation,
+    const QJsonObject& artifacts, const QJsonObject& baselines, const QJsonObject& amendment) {
     auto* live = mutableTeam(snapshot.id);
     if (!live || actorRole(*live, actor) != role::leader)
         return {.error = TeamError{"forbidden", "Only the Planning leader can select a change."}};
@@ -65,6 +63,26 @@ TeamResult TeamCoordinator::recordSddCheck(const Team& snapshot, const QString& 
         return {.error = TeamError{"sdd_conflict", "Use the round's change and repository."}};
     if (sddChangeInUse(*live, change, repositoryId))
         return {.error = TeamError{"sdd_change_in_use", "This change is already active."}};
+    const auto savedAmendment = live->planSdd.value("amendment").toObject();
+    if (!amendment.isEmpty() || !savedAmendment.isEmpty()) {
+        const auto number = amendment.value("round").toInteger();
+        const auto base = sddApprovedRound(*live, number, amendment.value("revision").toInteger());
+        auto identity = amendment;
+        identity.remove("preview");
+        auto saved = savedAmendment;
+        saved.remove("preview");
+        if (!v2 || base.isEmpty() || number >= live->planNumber ||
+            base.value("repository") != live->repository ||
+            base.value("repository_id") != repositoryId ||
+            base.value("integration_branch") != live->integrationBranch ||
+            base.value("merge_commit") != amendment.value("merge_commit") ||
+            base.value("feature_id") != amendment.value("feature_id") ||
+            base.value("feature_id") == change ||
+            (checked &&
+             (identity != saved || (valid && amendment.value("preview").toObject().isEmpty()))))
+            return {.error = TeamError{"invalid_amendment_base",
+                                       "Use the approved revision and a new feature ID."}};
+    }
     const Team before = *live;
     auto& record = live->planSdd;
     record.insert(identityKey, change);
@@ -73,6 +91,8 @@ TeamResult TeamCoordinator::recordSddCheck(const Team& snapshot, const QString& 
         record.insert("repository_id", repositoryId);
     record.insert("head", head);
     record.insert("state", !checked ? "declared" : valid ? "checked" : "invalid");
+    if (!amendment.isEmpty())
+        record.insert("amendment", amendment);
     if (checked)
         record.insert("validation", validation);
     else
@@ -140,6 +160,9 @@ bool TeamCoordinator::applySddPlanFact(Team& team, const PullRequestFact& fact,
         problem = "wrong_head";
     else if (fact.state == "merged") {
         const auto change = sdd.value(identityKey).toString();
+        const auto amendment = sdd.value("amendment").toObject();
+        const auto base = sddApprovedRound(team, amendment.value("round").toInteger(),
+                                           amendment.value("revision").toInteger());
         if (fact.draft)
             problem = "draft";
         else if (sdd.value("state") != "checked" || pinned.isEmpty() ||
@@ -147,6 +170,11 @@ bool TeamCoordinator::applySddPlanFact(Team& team, const PullRequestFact& fact,
             problem = "wrong_head";
         else if (sddChangeInUse(team, change, pinned))
             problem = "change_in_use";
+        else if (!amendment.isEmpty() &&
+                 (base.isEmpty() || base.value("repository_id") != pinned ||
+                  base.value("merge_commit") != amendment.value("merge_commit") ||
+                  amendment.value("preview").toObject().isEmpty()))
+            problem = "invalid_amendment_base";
         else if (!fact.sddError.isEmpty())
             problem = fact.sddError;
         else if (fact.sddMerge.value("repository_id") != pinned ||
@@ -393,6 +421,8 @@ TeamResult TeamCoordinator::handoffSdd(const Team& snapshot, const QString& acto
         scope->integrationBranch != scope->planSdd.value("integration_branch").toString() ||
         live->membersRevision != snapshot.membersRevision || validation.deliverables.isEmpty())
         return conflict("The verified round, repository, or lanes changed. Recheck the handoff.");
+    if (scope->planSdd.contains("amendment"))
+        return conflict("The amended task mapping must be prepared before handoff.");
 
     const auto existing = scope->planSdd.value("task_links").toObject();
     QSet<QString> mapped;
