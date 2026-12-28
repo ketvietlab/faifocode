@@ -1253,6 +1253,20 @@ with; `team.create` sets it when every member runs on one provider. Updates
 `provider_set` and `provider_switched` record the change and each member's move.
 The phone sends the same request (ADR 0116 §4) and reads the results.
 
+The newest choice the user makes wins, wherever it is made, and only for the member it is
+made on (T-59, 2026-12-28):
+
+- An agent chosen in a member's conversation is sent at once as `team.provider.set` with
+  that conversation as the only member. The desktop keeps no copy of its own, so a later
+  change of the whole team is never undone by it. A refusal leaves the conversation on its
+  agent and shows the reason.
+- A model or effort changed with `session.configuration.apply` withdraws the member's
+  pending switch. Permission or compact window changes alone do not.
+- A composer sends the agent the conversation runs on, or the pending one, with every turn;
+  neither is a choice. A `session.start_turn` that names another agent is one (a paired
+  device may choose this way): the turn runs on it and withdraws the pending switch. A
+  reviewer is refused with `reviewer_unsupported` as for any switch.
+
 `team.create` and `team.update` take `context_reset_turns` (0 or 4 to 100),
 `context_reset_idle_minutes` (0 or 5 to 1440), and `leader_compact_tokens`,
 `context_reset_tokens` and `reviewer_compact_tokens` (each 0 or 100,000 to 1,000,000);

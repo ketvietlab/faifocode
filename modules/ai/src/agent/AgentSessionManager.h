@@ -464,6 +464,9 @@ class AgentSessionManager final : public QObject {
     void emitConfiguration(const SessionPtr& session);
     // The shared body of the two public configuration calls; `remember` keeps the choice for
     // new conversations.
+    void sendTeamAgent(const SessionPtr& session, const QString& teamId, const QString& provider,
+                       const QString& model, const QString& effort, const QString& permission,
+                       bool remember, std::function<void(const QString&)> finish);
     void applyConfiguration(const SessionPtr& session, const QString& model, const QString& effort,
                             const QString& permission, const QString& provider,
                             const QVariantMap& changes, bool remember,

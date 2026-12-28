@@ -83,9 +83,9 @@ void AgentSessionManager::applyConfiguration(const SessionPtr& session, const QS
                                              std::function<void(const QString&)> finish) {
     const bool hasCompactWindow = changes.contains("compactWindow");
     const QJsonValue compactWindow = QJsonObject::fromVariantMap(changes).value("compactWindow");
-    const QString targetProvider = provider.trimmed().isEmpty()
-                                       ? session->options.value("provider", "codex").toString()
-                                       : provider.trimmed().toLower();
+    QString targetProvider = provider.trimmed().isEmpty()
+                                 ? session->options.value("provider", "codex").toString()
+                                 : provider.trimmed().toLower();
     if (hasCompactWindow) {
         if (!server_->hasCompactWindowSupport() || !server_->isReady()) {
             finish(tr("Reconnect to a desktop with compact-window support before applying."));
@@ -110,9 +110,43 @@ void AgentSessionManager::applyConfiguration(const SessionPtr& session, const QS
         session->providerChosen = true;
     const QString normalizedPermission =
         permission.trimmed().isEmpty() ? session->permission : permission.trimmed();
-    const QString normalizedModel = model.trimmed();
-    const QString normalizedEffort = effort.trimmed();
-    const QString normalizedProvider = provider.trimmed().toLower();
+    QString normalizedModel = model.trimmed();
+    QString normalizedEffort = effort.trimmed();
+    QString normalizedProvider = provider.trimmed().toLower();
+    const QVariantMap member = teamMembers_.value(session->threadId).toMap();
+    if (teamAgentSender_ && !member.isEmpty() && !session->threadId.isEmpty() &&
+        server_->usesDaemon()) {
+        const QVariantMap pending = member.value("pending_switch").toMap();
+        const QString running = !session->daemonAdapter.isEmpty()
+                                    ? session->daemonAdapter
+                                    : session->options.value("provider", "codex").toString();
+        const auto names = [&](const QString& agent, const QString& itsModel,
+                               const QString& itsEffort) {
+            return targetProvider == agent && normalizedModel == itsModel &&
+                   normalizedEffort == itsEffort;
+        };
+        const bool permissionChanged = normalizedPermission != session->permission;
+        // The composer names the waiting agent, or still the running one while a turn runs:
+        // only what differs from both, or going back with nothing else changed, is a choice.
+        const bool chosen =
+            pending.isEmpty()
+                ? targetProvider != running
+                : !names(pending.value("provider").toString(), pending.value("model").toString(),
+                         pending.value("effort").toString()) &&
+                      !(permissionChanged && names(running, session->model, session->effort));
+        if (chosen) {
+            sendTeamAgent(session, member.value("team_id").toString(), targetProvider,
+                          normalizedModel, normalizedEffort, normalizedPermission, remember,
+                          std::move(finish));
+            return;
+        }
+        if (!pending.isEmpty()) {
+            targetProvider = running;
+            normalizedProvider.clear();
+            normalizedModel = session->model;
+            normalizedEffort = session->effort;
+        }
+    }
     if (session->model == normalizedModel && session->effort == normalizedEffort &&
         session->permission == normalizedPermission &&
         (normalizedProvider.isEmpty() ||
@@ -197,6 +231,39 @@ void AgentSessionManager::applyConfiguration(const SessionPtr& session, const QS
     emitConfiguration(session);
     emitUsageSnapshot(session);
     finish({});
+}
+
+void AgentSessionManager::sendTeamAgent(const SessionPtr& session, const QString& teamId,
+                                        const QString& provider, const QString& model,
+                                        const QString& effort, const QString& permission,
+                                        const bool remember,
+                                        std::function<void(const QString&)> finish) {
+    session->configurationApplying = true;
+    teamAgentSender_(teamId, session->threadId, provider, model, effort,
+                     [this, session, provider, model, effort, permission, remember,
+                      finish = std::move(finish)](const QString& error) {
+                         session->configurationApplying = false;
+                         if (!error.isEmpty()) {
+                             emit errorOccurred(error);
+                             // The composer goes back to what the conversation runs on.
+                             emitConfiguration(session);
+                             finish(error);
+                             return;
+                         }
+                         // The team keeps the choice until the member's next turn takes it; a copy
+                         // kept here would outlive a later change of the whole team.
+                         if (!session->daemonAdapter.isEmpty())
+                             session->options.insert("provider", session->daemonAdapter);
+                         if (remember)
+                             rememberLastConversationConfiguration(model, effort, permission,
+                                                                   provider);
+                         if (permission == session->permission) {
+                             finish({});
+                             return;
+                         }
+                         applyConfiguration(session, session->model, session->effort, permission,
+                                            {}, {}, false, finish);
+                     });
 }
 
 } // namespace faifocode

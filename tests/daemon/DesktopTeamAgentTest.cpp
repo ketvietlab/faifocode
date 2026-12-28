@@ -21,12 +21,11 @@ class DesktopTeamAgentTest final : public QObject {
             env.directory.filePath("daemon.sock"),
             [&](const QString& type, const QJsonObject&) -> QJsonObject {
                 if (type == "session.list")
-                    return {{"sessions",
-                             QJsonArray{QJsonObject{{"session_id", "member-1"},
-                                                    {"session_generation", 1},
-                                                    {"worktree_path", path},
-                                                    {"adapter", "codex"},
-                                                    {"state", "ready"}}}}};
+                    return {{"sessions", QJsonArray{QJsonObject{{"session_id", "member-1"},
+                                                                {"session_generation", 1},
+                                                                {"worktree_path", path},
+                                                                {"adapter", "codex"},
+                                                                {"state", "ready"}}}}};
                 return {};
             });
         QVERIFY(daemon.listening);
@@ -34,12 +33,12 @@ class DesktopTeamAgentTest final : public QObject {
         AgentSessionManager desktop(&server);
         QStringList sent;
         QString refusal;
-        desktop.setTeamAgentSender(
-            [&](const QString& teamId, const QString& sessionId, const QString& provider,
-                const QString&, const QString&, const std::function<void(const QString&)>& done) {
-                sent.append(QStringList{teamId, sessionId, provider}.join('/'));
-                done(refusal);
-            });
+        desktop.setTeamAgentSender([&](const QString& teamId, const QString& sessionId,
+                                       const QString& provider, const QString&, const QString&,
+                                       const std::function<void(const QString&)>& done) {
+            sent.append(QStringList{teamId, sessionId, provider}.join('/'));
+            done(refusal);
+        });
         desktop.activate(path);
         QTRY_VERIFY(server.isReady());
         const auto provider = [&] {
@@ -54,8 +53,7 @@ class DesktopTeamAgentTest final : public QObject {
         QCOMPARE(provider(), QStringLiteral("codex"));
 
         refusal = "Claude is not ready.";
-        QSignalSpy finished(&desktop,
-                            &AgentSessionManager::conversationConfigurationApplyFinished);
+        QSignalSpy finished(&desktop, &AgentSessionManager::conversationConfigurationApplyFinished);
         desktop.setConversationConfiguration(path, {}, {}, {}, QStringLiteral("claude"));
         QCOMPARE(finished.takeLast().at(2).toString(), refusal);
         QCOMPARE(provider(), QStringLiteral("codex"));
@@ -64,9 +62,8 @@ class DesktopTeamAgentTest final : public QObject {
         // Going back to the running agent withdraws what waits.
         sent.clear();
         desktop.setTeamMembers(
-            {{"member-1",
-              QVariantMap{{"team_id", "7"},
-                          {"pending_switch", QVariantMap{{"provider", "claude"}}}}}});
+            {{"member-1", QVariantMap{{"team_id", "7"},
+                                      {"pending_switch", QVariantMap{{"provider", "claude"}}}}}});
         desktop.setConversationConfiguration(path, {}, {}, {}, QStringLiteral("codex"));
         QCOMPARE(sent, QStringList{"7/member-1/codex"});
         // Naming the waiting agent again chooses nothing new.

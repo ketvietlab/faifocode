@@ -246,11 +246,12 @@ class TeamProviderSwitchTest final : public QObject {
         const QString developer = memberWith(created, "Developer 1");
         const QString reviewer = memberWith(created, "Reviewer");
         QVERIFY(turn(fixture, developer, "First question"));
-        QVERIFY(command(fixture, "team.provider.set",
-                        {{"team_id", teamId}, {"provider", "cursor"}, {"members",
-                          QJsonArray{developer}}})
-                    .value("ok")
-                    .toBool());
+        QVERIFY(
+            command(
+                fixture, "team.provider.set",
+                {{"team_id", teamId}, {"provider", "cursor"}, {"members", QJsonArray{developer}}})
+                .value("ok")
+                .toBool());
         QVERIFY(turn(fixture, developer, "Mine",
                      {{"options", QJsonObject{{"provider", "claude"}, {"model", "opus"}}}}));
         QCOMPARE(stored(fixture, developer).adapter, QStringLiteral("claude"));

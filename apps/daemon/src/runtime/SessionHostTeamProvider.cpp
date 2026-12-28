@@ -215,7 +215,18 @@ SessionHost::TeamProviderSwitch SessionHost::takeTeamProviderSwitch(const Sessio
     if (!member)
         return {};
     TeamProviderSwitch change{.policy = member->pendingPolicy};
-    const auto& pending = member->pendingSwitch;
+    auto pending = member->pendingSwitch;
+    // T-59: a composer sends the agent the conversation runs on, or the one that waits. Any
+    // other is the user's newer choice, as a paired device makes it with the turn.
+    const QString named = options.value(QStringLiteral("provider")).toString().trimmed().toLower();
+    if (!named.isEmpty() && named != session.stored.adapter &&
+        (!pending || named != pending->provider)) {
+        change.chosen = true;
+        pending =
+            teams::ProviderSwitch{.provider = named,
+                                  .model = options.value(QStringLiteral("model")).toString(),
+                                  .effort = options.value(QStringLiteral("effort")).toString()};
+    }
     if (!pending)
         return change;
     // What held when the switch was asked may not hold now: the member may have moved to a
@@ -225,6 +236,12 @@ SessionHost::TeamProviderSwitch SessionHost::takeTeamProviderSwitch(const Sessio
     if (blocker.isEmpty())
         if (const QJsonObject refused = providerNotReady(pending->provider); !refused.isEmpty())
             blocker = {{QStringLiteral("reason"), refused.value(QStringLiteral("error_message"))}};
+    if (change.chosen) {
+        // The turn itself carries the choice: startTurn checks the rest, as before.
+        change.refused = blocker;
+        change.applies = pending;
+        return change;
+    }
     if (!blocker.isEmpty()) {
         change.dropped = blocker.value(QStringLiteral("reason")).toString();
         return change;
@@ -276,6 +293,10 @@ void SessionHost::finishTeamProviderSwitch(Session& session, const TeamProviderS
     // Codex is told the member's name once its thread starts, as for a new member.
     if (change.applies && change.applies->provider == QStringLiteral("codex"))
         session.pendingProviderTitle = session.stored.title;
+    if (change.chosen) {
+        teams_->withdrawProviderSwitch(session.stored.id);
+        return;
+    }
     teams_->finishProviderSwitch(session.stored.id, change.dropped);
 }
 
