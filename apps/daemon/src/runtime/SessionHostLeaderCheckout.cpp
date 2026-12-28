@@ -316,6 +316,8 @@ void SessionHost::finishLeaderPreparation(const LeaderPreparation& preparation,
         return;
     }
     const bool turnWaits = leaderTurnsWaiting_.remove(sessionId);
+    if (turnWaits && leaderPrepared_)
+        leaderPrepared_();
     if (scopeChanged) {
         result =
             refusal("stale_context", QStringLiteral("The leader's execution context changed."));

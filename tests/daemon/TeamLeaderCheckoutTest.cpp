@@ -258,25 +258,30 @@ QJsonObject switchTo(Fixture& fixture, const QString& sessionId, const QString& 
         "desktop-test");
 }
 
-// Changes the leader's checkout as the host is handed a Git worker's answer: the worker is done
-// with the checkout and the host has not read the answer yet.
-class CheckoutMover final : public QObject {
+// Changes the leader's checkout right after Git ended a preparation a turn waits for, and before
+// that turn goes on: the next `times` such preparations are out of date.
+class CheckoutMover final {
   public:
     CheckoutMover(SessionHost* host, std::function<void()> move, const int times)
-        : move_(std::move(move)), left_(times) {
-        host->installEventFilter(this);
-    }
-    bool eventFilter(QObject*, QEvent* event) override {
-        if (event->type() == QEvent::MetaCall && left_ > 0) {
+        : host_(host), move_(std::move(move)), left_(times) {
+        host->setLeaderPreparedForTest([this] {
+            if (left_ <= 0)
+                return;
             --left_;
-            ++moves;
             move_();
-        }
-        return false;
+            ++moves;
+        });
     }
+    ~CheckoutMover() {
+        if (host_)
+            host_->setLeaderPreparedForTest({});
+    }
+    CheckoutMover(const CheckoutMover&) = delete;
+    CheckoutMover& operator=(const CheckoutMover&) = delete;
     int moves = 0;
 
   private:
+    QPointer<SessionHost> host_;
     std::function<void()> move_;
     int left_;
 };
@@ -1489,7 +1494,6 @@ class TeamLeaderCheckoutTest final : public QObject {
             return;
         }
         if (changedBehindPreparation) {
-            QTest::qWait(500);
             const auto checkout = executionOf(fixture, id).worktreePath;
             CheckoutMover mover(
                 fixture.host.get(), [&] { git(checkout, {"checkout", "-q", "--detach"}); }, 1);
@@ -2693,7 +2697,6 @@ class TeamLeaderCheckoutTest final : public QObject {
         const auto initial = executionOf(fixture, leader);
         const QString leaderRef = branch(initial.worktreePath);
         QVERIFY(!leaderRef.isEmpty());
-        QTest::qWait(500); // Nothing of the first turn is still on its way to the host.
         if (steered)
             steered->set("fail-fetch");
 
@@ -2708,6 +2711,8 @@ class TeamLeaderCheckoutTest final : public QObject {
                     git(checkout, {"switch", "-q", "-c", QString("left-%1").arg(++abandoned)});
             },
             changes);
+        // A callback of the host's that is no preparation changes nothing.
+        QMetaObject::invokeMethod(fixture.host.get(), [] {}, Qt::QueuedConnection);
         int answers = 0;
         QJsonObject answer;
         fixture.host->handleCommandDeferred(
@@ -2720,8 +2725,8 @@ class TeamLeaderCheckoutTest final : public QObject {
         QVERIFY2(answer.value("error_code").toString() == code, qPrintable(text(answer)));
         QCOMPARE(answer.value("ok").toBool(), code.isEmpty());
         // The first preparation, and at most two more.
+        QCOMPARE(mover.moves, changes > 1 ? 3 : 1);
         if (changes > 1) {
-            QCOMPARE(mover.moves, 3);
             if (clientId == "cloud-control-v2")
                 QVERIFY(!text(answer).contains(fixture.directory.path()));
             else
@@ -2742,8 +2747,6 @@ class TeamLeaderCheckoutTest final : public QObject {
         const QString leader = leaderOf(created);
         QTRY_COMPARE_WITH_TIMEOUT(fixture.count(leader, "turn.completed"), 1, 20000);
         const auto initial = executionOf(fixture, leader);
-        const QString leaderRef = branch(initial.worktreePath);
-        QTest::qWait(500);
 
         CheckoutMover mover(
             fixture.host.get(), [&] { git(initial.worktreePath, {"switch", "-q", "-c", "left"}); },
@@ -2771,7 +2774,6 @@ class TeamLeaderCheckoutTest final : public QObject {
         const QString leader = leaderOf(created);
         QTRY_COMPARE_WITH_TIMEOUT(fixture.count(leader, "turn.completed"), 1, 20000);
         const auto initial = executionOf(fixture, leader);
-        QTest::qWait(500);
 
         CheckoutMover mover(
             fixture.host.get(), [&] { git(initial.worktreePath, {"switch", "-q", "-c", "left"}); },
