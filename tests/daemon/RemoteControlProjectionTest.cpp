@@ -104,9 +104,9 @@ class RemoteControlProjectionTest final : public QObject {
         auto pending = indexRow("fresh-session", 1, "linux-host", "wt-b");
         pending.insert("encryptedMetadata",
                        sealedMetadata(fixture.host, "fresh-session", 1, 9, metadata));
-        const auto stranger = indexRow("stranger-session", 1, "stranger-host", "wt-x");
+        auto stranger = indexRow("stranger-session", 1, "stranger-host", "wt-x");
         // A host before sealed metadata, and one that seals it without the title and state.
-        const auto legacy = indexRow("legacy-session", 1, "linux-host", "wt-b");
+        auto legacy = indexRow("legacy-session", 1, "linux-host", "wt-b");
         network.replies.insert(prefix + "/v2/mobile/sessions/old-host-session/keys",
                                QJsonArray{fixture.host.wrapSessionKey("old-host-session", 1, 1,
                                                                       recipient, "linux-host", 1)});
