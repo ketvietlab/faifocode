@@ -1164,24 +1164,30 @@ class TeamProtocolTest final : public QObject {
         persist(savedRevision);
         const auto teamId = detail.value("team_id");
         const auto snapshot = [&] { return command(fixture, "team.get", {{"team_id", teamId}}); };
-        QTRY_VERIFY2(snapshot()["refresh"]["available"].toBool(), qPrintable(text(snapshot())));
-        const auto boardRevision = snapshot()["team"]["revision"].toInteger();
+        QTRY_VERIFY2(snapshot().value("refresh").toObject().value("available").toBool(),
+                     qPrintable(text(snapshot())));
+        const auto boardRevision =
+            snapshot().value("team").toObject().value("revision").toInteger();
         const auto refreshed = command(fixture, "team.refresh",
                                        {{"team_id", teamId}, {"expected_revision", boardRevision}});
         QVERIFY2(refreshed["ok"].toBool(), qPrintable(text(refreshed)));
         QCOMPARE(refreshed["archived_tasks"].toInt(), 2);
         fixture.restart();
         QCOMPARE(read().value("convergence"), QJsonValue(verified));
-        QVERIFY(snapshot()["team"]["revision"].toInteger() > boardRevision);
-        QCOMPARE(snapshot()["team"]["planning_view"]["stage"], QJsonValue("delivered"));
+        const auto updated = snapshot().value("team").toObject();
+        QVERIFY(updated.value("revision").toInteger() > boardRevision);
+        QCOMPARE(updated.value("planning_view").toObject().value("stage"), QJsonValue("delivered"));
         const auto overview = command(fixture, "team.planning.overview", {{"team_id", teamId}});
-        QCOMPARE(overview["planning"]["stage"], QJsonValue("delivered"));
-        QCOMPARE(overview["planning"]["tasks"]["archived"], QJsonValue(2));
-        QCOMPARE(overview["planning"]["tasks"]["done"], QJsonValue(2));
+        const auto view = overview.value("planning").toObject();
+        QCOMPARE(view.value("stage"), QJsonValue("delivered"));
+        QCOMPARE(view.value("tasks").toObject().value("archived"), QJsonValue(2));
+        QCOMPARE(view.value("tasks").toObject().value("done"), QJsonValue(2));
         const auto archived =
-            command(fixture, "team.task.get", {{"team_id", teamId}, {"task_id", "T-2"}});
-        QCOMPARE(archived["task"]["planning_round"], QJsonValue(team.planNumber));
-        QCOMPARE(archived["task"]["archived_round"], refreshed["round"]);
+            command(fixture, "team.task.get", {{"team_id", teamId}, {"task_id", "T-2"}})
+                .value("task")
+                .toObject();
+        QCOMPARE(archived.value("planning_round"), QJsonValue(team.planNumber));
+        QCOMPARE(archived.value("archived_round"), refreshed.value("round"));
     }
 
     static void writeSpecKitFilter(const QString& repo, const QString& root, bool overLimit,
