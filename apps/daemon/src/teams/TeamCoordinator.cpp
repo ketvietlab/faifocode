@@ -232,8 +232,13 @@ void TeamCoordinator::load() {
     }
     // T-28: what was decided before the daemon stopped and not sent yet is sent now.
     for (const qint64 id : ids)
-        if (const Team* team = this->team(id); team && !team->outbox.isEmpty())
-            scheduleOutbox();
+        if (const Team* team = this->team(id)) {
+            if (!team->outbox.isEmpty())
+                scheduleOutbox();
+            if (const Member* leader = team->memberWithRole(role::leader);
+                leader && journal_->teamDigestIsDue(id, leader->sessionId))
+                scheduleDigest(id);
+        }
     // T-32: a handover answered before the daemon stopped moves its previous owner now.
     settleStoredRelocations();
 }
@@ -270,6 +275,7 @@ Team* TeamCoordinator::mutableTeamOf(const QString& sessionId) {
 
 QJsonObject TeamCoordinator::teamJson(const Team& team) const {
     QJsonObject json = toJson(team);
+    json.insert(QStringLiteral("shared_rules_max_bytes"), maximumSharedRulesBytes);
     json.remove(QStringLiteral("planning_rounds"));
     json.remove(QStringLiteral("plan_sdd_history"));
     json.remove(QStringLiteral("plan_sdd"));
@@ -438,10 +444,11 @@ QJsonObject TeamCoordinator::directoryJson(const Team& team) const {
 
 QList<TeamUpdateRecord> TeamCoordinator::updateRecords(const qint64 teamId,
                                                        const bool undigestedOnly, const int limit,
-                                                       const qint64 beforeId) const {
+                                                       const qint64 beforeId,
+                                                       const qint64 fromId) const {
     // Updates written before the bounds can hold thousands of paths.
     QList<TeamUpdateRecord> updates =
-        journal_->teamUpdates(teamId, undigestedOnly, limit, beforeId);
+        journal_->teamUpdates(teamId, undigestedOnly, limit, beforeId, {}, fromId);
     for (TeamUpdateRecord& update : updates) {
         update.text = boundedText(std::move(update.text));
         update.data = boundedData(std::move(update.data));
@@ -487,15 +494,22 @@ QString TeamCoordinator::quiescenceReason(const Team& team) {
     if (team.tasks.isEmpty() || team.openDecisions() != 0)
         return {};
     bool waiting = false;
+    bool waitingOnDependencies = false;
     for (const Task& task : team.tasks) {
         if (task.state == state::done)
             continue;
+        if (task.state == state::todo && !team.dependenciesDone(task)) {
+            waitingOnDependencies = true;
+            continue;
+        }
         if (task.state != state::blocked || task.externalWaitQuestion.isEmpty() ||
             task.externalWaitQuestion != task.question)
             return {};
         waiting = true;
     }
-    return waiting ? QStringLiteral("waiting_for_external_event") : QStringLiteral("tasks_done");
+    if (waiting)
+        return QStringLiteral("waiting_for_external_event");
+    return waitingOnDependencies ? QString{} : QStringLiteral("tasks_done");
 }
 
 std::optional<TeamError> TeamCoordinator::commit(Team& team, const Team& before,
@@ -528,7 +542,11 @@ std::optional<TeamError> TeamCoordinator::commit(Team& team, const Team& before,
     // A commit that changes what a Ready task was accepted for withdraws that acceptance.
     QList<Update> committedUpdates = updates;
     const bool resumesQueued = enqueueDependencyResumes(team, before, committedUpdates);
-    const bool atomicJournal = atomicUpdates || resumesQueued;
+    const bool atomicJournal =
+        atomicUpdates || resumesQueued ||
+        std::any_of(committedUpdates.cbegin(), committedUpdates.cend(), [](const Update& update) {
+            return update.kind == QStringLiteral("assignment_ready");
+        });
     refreshAcceptances(team, committedUpdates);
     refreshSddConvergence(team);
     rebalanceReviewQueues(team);
@@ -536,8 +554,8 @@ std::optional<TeamError> TeamCoordinator::commit(Team& team, const Team& before,
     bool actionable = false;
     QList<TeamUpdateRecord> records;
     for (const Update& update : committedUpdates) {
-        const bool wakesLeader = !atomicUpdates && update.actionable &&
-                                 (team.quiescedReason.isEmpty() || !routine(update));
+        const bool wakesLeader =
+            update.actionable && (team.quiescedReason.isEmpty() || !routine(update));
         actionable = actionable || wakesLeader;
         records.append({.teamId = team.id,
                         .at = team.changedAt,

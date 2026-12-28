@@ -90,6 +90,8 @@ struct TeamMessage final {
     // An assignment: the worktree its receiver is pointed at before the message is sent.
     QString pointAt;
     bool planningAssignment{false};
+    qint64 digestFirst{0};
+    qint64 digestThrough{0};
 };
 
 // The session runtime as the coordinator sees it. SessionHost implements it; tests fake it.
@@ -410,6 +412,7 @@ class TeamHostPort : public places::Host {
     }
     // Whether a message with this id was queued already: the outbox sends each entry once,
     // also when the daemon stopped between sending it and forgetting it (T-28).
+    [[nodiscard]] virtual bool deliversDigestThroughBroker() const { return false; }
     [[nodiscard]] virtual bool teamMessagePosted(const QString& id) const {
         (void)id;
         return false;
@@ -639,6 +642,10 @@ class TeamCoordinator : public QObject {
     // developer_fixes_minor, turn_budget, the context settings (changeContextReset), and repository
     // with an optional reason (T-90); other keys are ignored.
     TeamResult update(qint64 teamId, const QJsonObject& changes, const QString& actor);
+    TeamResult updateSharedRules(qint64 teamId, const QJsonObject& changes, const QString& actor);
+    [[nodiscard]] QString refreshDigest(const QString& sessionId, qint64 first, qint64 through,
+                                        QStringList* reminders) const;
+    void noteDigestReminders(const QString& sessionId, const QStringList& reminders);
     TeamResult recordSddCheck(const Team& snapshot, const QString& actor, const QString& change,
                               const QString& repositoryId, const QString& head, bool checked,
                               bool valid, const QJsonObject& validation = {},
@@ -1032,7 +1039,8 @@ class TeamCoordinator : public QObject {
 
     // The team's Updates from the journal, within the bounds of Team.h.
     [[nodiscard]] QList<TeamUpdateRecord> updateRecords(qint64 teamId, bool undigestedOnly,
-                                                        int limit, qint64 beforeId = 0) const;
+                                                        int limit, qint64 beforeId = 0,
+                                                        qint64 fromId = 0) const;
     [[nodiscard]] Team* mutableTeam(qint64 teamId);
     [[nodiscard]] Team* mutableTeamOf(const QString& sessionId);
     // Stores `team` with revision + 1 and the updates, then emits teamChanged. On a journal
@@ -1283,7 +1291,8 @@ class TeamCoordinator : public QObject {
     void sendDigest(qint64 teamId);
     // The digest the leader is due and the last update it covers, reading nothing; nothing
     // when no update since the last digest needs the leader, or the team is paused or at rest.
-    std::optional<TeamMessage> dueDigest(qint64 teamId, qint64* lastUpdate);
+    std::optional<TeamMessage> dueDigest(qint64 teamId, bool render = false);
+    bool postQueuedDigest(qint64 teamId, TeamMessage message);
     // The digest up to `lastUpdate` reached its leader: its updates are read, its timer stops.
     void digestRead(qint64 teamId, qint64 lastUpdate);
     // ADR 0114, open point 5: holds an assignment the leader makes before the first plan is
@@ -1439,7 +1448,7 @@ class TeamCoordinator : public QObject {
     void protectPlaces(qint64 teamId, const QString& taskId, places::Request& request) const;
     QString usedElsewhere(qint64 teamId, const QString& taskId, const QJsonObject& place) const;
     void placesCleaned(const QJsonArray& told, const QList<places::Outcome>& outcomes);
-    void addWorktreeReminder(TeamMessage& digest);
+    QStringList addWorktreeReminder(TeamMessage& digest) const;
     struct DeleteRun;
     void continueDelete(qint64 teamId, const std::shared_ptr<DeleteRun>& run);
     void worktreeRemoved(qint64 teamId, const QString& taskId, const QString& path,

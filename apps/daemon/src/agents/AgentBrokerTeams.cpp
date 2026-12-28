@@ -10,7 +10,8 @@ namespace faifocode::daemon {
 QString AgentBroker::postTeamMessage(const QString& fromSession, const QString& fromTitle,
                                      const QString& toSession, const QString& kind,
                                      const QString& body, const bool expectReply,
-                                     QString* messageId, const QString& id, const bool urgent) {
+                                     QString* messageId, const QString& id, const bool urgent,
+                                     const qint64 digestFirst, const qint64 digestThrough) {
     const auto target = host_->agentConversation(toSession);
     if (!target)
         return QStringLiteral("The member's conversation no longer exists.");
@@ -37,6 +38,8 @@ QString AgentBroker::postTeamMessage(const QString& fromSession, const QString& 
     message.toGeneration = target->generation;
     message.toNumber = target->number;
     message.kind = kind;
+    message.digestFirst = digestFirst;
+    message.digestThrough = digestThrough;
     // ADR 0114 §11 (leader interrupt): first in the receiver's next batch.
     message.urgent = urgent;
     message.expectReply = expectReply;
@@ -61,8 +64,8 @@ QString AgentBroker::takeTeamTurn(const QString& sessionId,
         return wait;
     // What the team would start the receiver's next turn for is read in this one.
     for (const QString& id : host_->teamMessagesForTurn(sessionId))
-        if (const auto extra = journal_->agentMessage(id);
-            extra && extra->state == QStringLiteral("queued"))
+        if (auto extra = journal_->agentMessage(id);
+            extra && extra->state == QStringLiteral("queued") && host_->refreshTeamDigest(*extra))
             deliverable.append(*extra);
     return {};
 }

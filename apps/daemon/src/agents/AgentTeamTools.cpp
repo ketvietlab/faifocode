@@ -201,7 +201,8 @@ QJsonArray teamTools() {
                       0)}}),
         tool(QStringLiteral("team_get"),
              QStringLiteral("Your team: its goal, settings, members with roles and lanes, and "
-                            "your own role and lane."),
+                            "your own role and lane. Includes shared_rules and its version "
+                            "in shared_rules_revision."),
              {}),
         tool(QStringLiteral("team_plan_read"),
              QStringLiteral("Leader: read the team's earlier Markdown plan, which is read-only. "
@@ -523,10 +524,13 @@ QJsonArray teamTools() {
              {QStringLiteral("repository"), QStringLiteral("reason")}),
         tool(
             QStringLiteral("team_decision_raise"),
-            QStringLiteral("Leader: ask the user a question that changes the product, with two "
+            QStringLiteral("Leader: ask the user a question about the product or propose a "
+                           "shared rules change, with two "
                            "to four choices and your recommendation. Shown on the team page. To "
                            "ask it in your conversation too, call request_user_decision with its "
-                           "team_decision_id; never restate it with choices of your own."),
+                           "team_decision_id; never restate it with choices of your own. For a "
+                           "rules proposal give the current version and proposed text. The owner "
+                           "saves any change separately in Team settings."),
             {{QStringLiteral("question"), text(QStringLiteral("The question."))},
              {QStringLiteral("context"), text(QStringLiteral("A short context."))},
              {QStringLiteral("choices"), list(QStringLiteral("Two to four choices."))},
