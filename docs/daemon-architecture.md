@@ -1578,6 +1578,11 @@ cannot list its worktrees, none is deleted. The folder is returned in
 `keep_worktrees` with that reason. If the folder comes back between the preview and
 the removal, the plan changes and needs a new confirmation.
 
+The sidebar also lists a plain folder that a team works in, such as one that holds
+several checkouts. It is removed the same way: the folder is kept with its reason, no
+file in it is deleted, and the repositories inside it keep their own conversations,
+teams and worktrees. A folder with an unreadable or damaged `.git` is still refused.
+
 Git scans and checkout deletion each run on their own workers, one per repository and up
 to three at a time, so a repository can be previewed and removed while another is still
 being removed. A scan checks up to four worktrees at once against one reading of the
@@ -1614,6 +1619,11 @@ drains it later in short passes, and the tombstone outlives the marker
 stop. Attached Desktop clients receive `session.deleted`; `session.list` also
 returns `deleted_sessions` so reconnecting clients remove stale persisted entries.
 Newer generations are not removed by an older tombstone.
+A conversation Desktop saved before FaifoEngine existed, or with another journal, is in
+no catalog. Desktop then sends `session.delete` with generation -1 and removes its own
+entry only when the daemon answers `session_not_found`. A session the daemon does have is
+refused with `stale_generation` and stays listed. Nothing is deleted at the provider,
+because the daemon has no record that it started that thread.
 Tombstone catalogs support opt-in version-1 keyset pages (128 rows/64 KiB), with
 bounded SQL projections and explicit errors for oversized legacy responses. The
 shared transport reader covers Desktop refresh and `faifoctl sessions`,

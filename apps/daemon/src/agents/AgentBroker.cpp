@@ -561,7 +561,7 @@ void AgentBroker::processDeliveries() {
 
 void AgentBroker::deliverTo(const QString& sessionId, const QString& checkedAssignment) {
     // Before any message is claimed: a claimed one whose turn is refused is marked failed.
-    if (host_->workHeld())
+    if (host_->workHeld() || host_->conversationClosing(sessionId))
         return;
     const auto receiver = host_->agentConversation(sessionId);
     if (!receiver)

@@ -164,6 +164,8 @@ QJsonObject SessionHost::teamCommand(const QString& type, const QJsonObject& req
     if (!teams_->isLoaded())
         return failure(QStringLiteral("teams_unavailable"),
                        QStringLiteral("The teams could not be read. Try again."));
+    if (const auto closing = teamClosingRefusal(type, payload))
+        return *closing;
     // ADR 2026-12-28: an archived task is read only. team.task.get reads it from its round.
     if (type != QStringLiteral("team.task.get")) {
         QStringList named{payload.value(QStringLiteral("task_id")).toString(),

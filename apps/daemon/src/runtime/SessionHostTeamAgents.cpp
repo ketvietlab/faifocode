@@ -183,6 +183,10 @@ QJsonObject SessionHost::teamOperation(const QString& sessionId, const QString& 
     const qint64 teamId = team->id;
     const QString role = team->member(sessionId)->role;
     const QString taskId = payload.value(QStringLiteral("task_id")).toString();
+    // T-69: a turn still ending changes nothing of a team that is being deleted.
+    if (teams_->isDeleting(teamId))
+        return refusal(QStringLiteral("team_deleting"),
+                       QStringLiteral("This team is being deleted."));
     // ADR 2026-12-28: a tool that would change an archived task says so. team_tasks reads it
     // and team_task_cleanup still removes its logs.
     if (operation != QStringLiteral("team_tasks") &&

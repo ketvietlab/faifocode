@@ -1100,12 +1100,33 @@ class TeamRemoteTest final : public QObject {
         QVERIFY2(removed.value("ok").toBool(), qPrintable(text(removed)));
         QVERIFY(!fixture.host->teamMetadata().contains(team.developer));
         changes.clear();
+        // T-69: a phone's team.delete keeps its behavior; it cannot ask for the conversations.
+        const qsizetype conversations =
+            local(fixture, "session.list", {}).value("sessions").toArray().size();
+        QCOMPARE(phone(fixture, "team.delete",
+                       {{"team_id", team.id},
+                        {"confirmation", "DELETE"},
+                        {"delete_conversations", true},
+                        {"expected_revision", revision(fixture, team.id)}})
+                     .value("error_code")
+                     .toString(),
+                 QStringLiteral("invalid_payload"));
+        QCOMPARE(phone(fixture, "team.delete",
+                       {{"team_id", team.id},
+                        {"confirmation", "DELETE"},
+                        {"worktrees", QJsonArray{}},
+                        {"expected_revision", revision(fixture, team.id)}})
+                     .value("error_code")
+                     .toString(),
+                 QStringLiteral("invalid_payload"));
         const QJsonObject deleted = phone(fixture, "team.delete",
                                           {{"team_id", team.id},
                                            {"confirmation", "DELETE"},
                                            {"expected_revision", revision(fixture, team.id)}});
         QVERIFY2(deleted.value("ok").toBool(), qPrintable(text(deleted)));
         QVERIFY(fixture.host->teamMetadata().isEmpty());
+        QCOMPARE(local(fixture, "session.list", {}).value("sessions").toArray().size(),
+                 conversations);
         QVERIFY(!changes.isEmpty());
         QCOMPARE(phone(fixture, "team.list", {}).value("teams").toArray().size(), 0);
     }

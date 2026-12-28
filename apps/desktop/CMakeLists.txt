@@ -160,6 +160,8 @@ add_library(faifocode_desktop_support STATIC
     src/schedules/ScheduleWindowView.cpp
     src/schedules/ScheduleWindows.cpp
     src/schedules/ScheduleWindows.h
+    src/teams/TeamDeleteWorktrees.cpp
+    src/teams/TeamDeleteWorktrees.h
     src/teams/TeamMenus.cpp
     src/teams/TeamSettingsMenu.cpp
     src/teams/TeamSettingsMenu.h

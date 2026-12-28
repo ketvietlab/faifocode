@@ -300,15 +300,21 @@ void CodexAppServer::daemonCall(const QString& method, const QJsonObject& params
     }
     if (method == QStringLiteral("thread/delete")) {
         const QString sessionId = params.value(QStringLiteral("threadId")).toString();
-        auto found = daemonSessions_.find(sessionId);
-        if (found == daemonSessions_.end()) {
-            callback({}, QStringLiteral("Unknown FaifoEngine session."));
-            return;
-        }
-        const qint64 generation = found->generation;
+        const auto found = daemonSessions_.constFind(sessionId);
+        const bool known = found != daemonSessions_.cend();
+        // A saved conversation from before FaifoEngine, or from another journal, is in no catalog.
+        // Only the daemon can tell that from a catalog still on its way, so it is asked without a
+        // generation: it answers `session_not_found` for the first, which leaves nothing to
+        // delete there, and refuses the second.
+        const qint64 generation = known ? found->generation : -1;
         requestDaemon(QStringLiteral("session.delete"), {}, sessionId, generation,
-                      [this, sessionId, callback = std::move(callback)](
+                      [this, sessionId, known, callback = std::move(callback)](
                           const QJsonObject& result, const QString& error) mutable {
+                          if (!known && result.value(QStringLiteral("error_code")).toString() ==
+                                            QStringLiteral("session_not_found")) {
+                              callback({}, {});
+                              return;
+                          }
                           if (error.isEmpty())
                               daemonSessions_.remove(sessionId);
                           callback(result, error);
