@@ -2,6 +2,7 @@
 #include "FaifoBadge.h"
 #include "FaifoButton.h"
 #include "FaifoDialog.h"
+#include "FaifoIcons.h"
 #include "FaifoSegmentedControl.h"
 #include "FaifoSelect.h"
 #include "FaifoTokens.h"
@@ -18,6 +19,7 @@
 
 #include <QHBoxLayout>
 #include <QHeaderView>
+#include <QScrollArea>
 #include <QTableWidget>
 #include <QVBoxLayout>
 
@@ -74,8 +76,71 @@ void useTabularFigures(QWidget* widget) {
 
 } // namespace
 
+bool TeamPage::inPlanFilter(const QJsonObject& task) const {
+    if (!planFilter_.active())
+        return true;
+    if (planFilter_.legacyId.isEmpty())
+        return task.value(QStringLiteral("planning_round")).toInteger() == planFilter_.round;
+    return task.value(QStringLiteral("planning_round_id")).toString() == planFilter_.legacyId &&
+           task.value(QStringLiteral("planning_revision")).toInteger() ==
+               planFilter_.legacyRevision;
+}
+
+void TeamPage::showPlanRound(const qint64 round, const QString& legacyId,
+                             const qint64 legacyRevision) {
+    planFilter_ = {round, legacyId, legacyRevision};
+    rebuildSections({Section::Tasks});
+    if (auto* section = sections_.at(static_cast<int>(Section::Tasks)))
+        scroll_->ensureWidgetVisible(section, 0, 0);
+    if (auto* chip = column_->findChild<QWidget*>(QStringLiteral("teamTaskPlanFilterClear")))
+        chip->setFocus(Qt::OtherFocusReason);
+}
+
+void TeamPage::clearPlanRound() {
+    planFilter_ = {};
+    rebuildSections({Section::Tasks});
+}
+
+// Says the board shows one planning round, and takes that filter off.
+void TeamPage::addPlanFilterChip() {
+    if (!planFilter_.active())
+        return;
+    auto* chip = new faifo::Button(
+        planFilter_.round > 0 ? tr("From Round %1").arg(planFilter_.round) : tr("From this plan"),
+        faifo::ButtonVariant::Secondary, column_);
+    chip->setObjectName(QStringLiteral("teamTaskPlanFilterClear"));
+    chip->setControlSize(faifo::ControlSize::Small);
+    chip->setIcon(faifo::Icons::icon(u"close"));
+    chip->setAccessibleName(tr("Clear the plan filter"));
+    chip->setToolTip(tr("Show the tasks of every round"));
+    connect(chip, &QAbstractButton::clicked, this, &TeamPage::clearPlanRound, Qt::QueuedConnection);
+    layout_->addWidget(chip, 0, Qt::AlignLeft);
+    const bool current =
+        planFilter_.legacyId.isEmpty() &&
+        planningView_.value(QStringLiteral("round")).toInteger() == planFilter_.round;
+    const auto archived = planningView_.value(QStringLiteral("tasks"))
+                              .toObject()
+                              .value(QStringLiteral("archived"))
+                              .toInteger();
+    if (current && archived > 0) {
+        auto* note =
+            new Text(archived == 1 ? tr("1 task of this round was archived.")
+                                   : tr("%1 tasks of this round were archived.").arg(archived),
+                     column_);
+        note->setObjectName(QStringLiteral("teamTaskPlanArchived"));
+        note->setType(12);
+        note->setTone(QStringLiteral("text-muted"));
+        layout_->addWidget(note);
+    }
+}
+
 void TeamPage::buildTasks(const QJsonObject& team) {
-    const QJsonArray tasks = team.value(QStringLiteral("tasks")).toArray();
+    const QJsonArray all = team.value(QStringLiteral("tasks")).toArray();
+    // The counts are of what the board can show: one planning round, or all of them.
+    QJsonArray tasks;
+    for (const auto& value : all)
+        if (inPlanFilter(value.toObject()))
+            tasks.append(value);
     const auto counted = [&tasks](const QString& state) {
         return std::count_if(tasks.begin(), tasks.end(), [&state](const auto& value) {
             return value.toObject().value(QStringLiteral("state")).toString() == state;
@@ -123,6 +188,7 @@ void TeamPage::buildTasks(const QJsonObject& team) {
                    ? QString{}
                    : tr("%1 of %2 done").arg(counted(QStringLiteral("done"))).arg(tasks.size()),
                "teamTasksHeading", filter);
+    addPlanFilterChip();
 
     auto* panel = new team_page::Panel(column_);
     panel->setObjectName(QStringLiteral("teamTasksPanel"));
@@ -201,8 +267,9 @@ void TeamPage::fillTasks() {
     const bool epics = tasks_->property("epics").toBool();
     QList<QJsonObject> shown;
     for (const auto& value : all)
-        if (filter_.isEmpty() ||
-            value.toObject().value(QStringLiteral("state")).toString() == filter_)
+        if (inPlanFilter(value.toObject()) &&
+            (filter_.isEmpty() ||
+             value.toObject().value(QStringLiteral("state")).toString() == filter_))
             shown.append(value.toObject());
     tasks_->setRowCount(0); // also drops the badges of the rows before
     tasks_->setRowCount(static_cast<int>(shown.size()));
@@ -250,10 +317,13 @@ void TeamPage::fillTasks() {
     tasks_->setColumnWidth(team_page::TaskRows::kStateColumn, stateWidth);
     tasks_->setFixedHeight(tasks_->horizontalHeader()->height() +
                            tasks_->rowCount() * tasks_->verticalHeader()->defaultSectionSize());
+    const auto state = team_states::label(filter_).toLower();
     taskHint_->setText(
         all.isEmpty() ? tr("No task yet. The leader breaks the goal into tasks, writes what done "
                            "means for each, then assigns them.")
-                      : tr("No task is %1.").arg(team_states::label(filter_).toLower()));
+        : !planFilter_.active() ? tr("No task is %1.").arg(state)
+        : filter_.isEmpty()     ? tr("No task of this round is on the board.")
+                                : tr("No task of this round is %1.").arg(state));
     taskHint_->setVisible(shown.isEmpty());
     taskRows_->fit();
 }

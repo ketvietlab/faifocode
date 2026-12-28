@@ -8,13 +8,13 @@
 #include "FaifoBanner.h"
 #include "FaifoButton.h"
 #include "FaifoDialog.h"
-#include "FaifoSelect.h"
 #include "FaifoTextField.h"
 #include "teams/TeamCommands.h"
 #include "teams/TeamDialogs.h"
 #include "teams/TeamDirectory.h"
 #include "teams/TeamFieldGrid.h"
 #include "teams/TeamPageParts.h"
+#include "teams/TeamPlanningWorkflow.h"
 
 #include <QDesktopServices>
 #include <QDir>
@@ -93,7 +93,7 @@ QString approvalStatus(const QJsonObject& record, bool v2) {
         return Tr::tr("Closed without approval");
     const auto problem = record.value("merge_problem").toString();
     return problem.isEmpty() ? Tr::tr("Awaiting a verified Planning merge")
-                             : Tr::tr("Merge verification blocked (%1)").arg(problem);
+                             : team_planning::mergeBlockedText(problem);
 }
 
 bool boundToApproval(const QJsonObject& record, const QJsonObject& projection) {
@@ -426,52 +426,7 @@ void TeamPage::buildPullRequestPlanning(const QJsonObject& team) {
                     send("planning", "banner", "team.update", {{"planning", true}});
                     return;
                 }
-                const auto current = teams_->team(teamId_);
-                if (!current || current->value("planning").toBool())
-                    return;
-                auto* dialog = new faifo::Dialog(tr("New planning"), this);
-                dialog->setObjectName("teamPlanningWorkflowDialog");
-                connect(dialog, &faifo::Dialog::finished, dialog, &QObject::deleteLater);
-                auto* workflow = new faifo::Select;
-                workflow->setObjectName("teamPlanningWorkflow");
-                workflow->setAccessibleName(tr("Workflow for the next round"));
-                workflow->addItem(tr("Standard"), "standard");
-                workflow->addItem(tr("Spec-driven"), "spec_driven");
-                if (current->value("planning_workflow_preference").toString() == "spec_driven")
-                    workflow->setCurrentIndex(1);
-                auto* cancel = dialog->addButton(tr("Cancel"), faifo::ButtonVariant::Ghost);
-                connect(cancel, &QAbstractButton::clicked, dialog, &faifo::Dialog::reject);
-                auto* open = dialog->addButton(tr("Start planning"), faifo::ButtonVariant::Primary);
-                open->setObjectName("teamPlanningWorkflowSubmit");
-                const auto key = commandKey("planning");
-                teams_->commands()->bind(open, key);
-                auto* status = new team_page::Text({}, dialog);
-                status->setVisible(false);
-                auto* body = new QWidget;
-                auto* fields = new QVBoxLayout(body);
-                fields->setContentsMargins(0, 0, 0, 0);
-                fields->setSpacing(px(8));
-                fields->addWidget(
-                    new TeamField(tr("Workflow for the next round"), workflow, false));
-                fields->addWidget(status);
-                dialog->setBody(body);
-                teams_->commands()->bindStatus(status, key);
-                connect(open, &QAbstractButton::clicked, dialog, [this, dialog, key, workflow] {
-                    if (!teams_->isAvailable() || !teams_->planningSddSupported()) {
-                        dialog->reject();
-                        return;
-                    }
-                    const QPointer<faifo::Dialog> alive(dialog);
-                    QJsonObject payload{{"team_id", teamId_}, {"planning", true}};
-                    teams_->addPlanningWorkflow(payload, workflow->currentData().toString());
-                    teams_->commands()->send(key, {}, "team.update", payload,
-                                             [alive](const QJsonObject&, const QString& error) {
-                                                 if (alive && error.isEmpty())
-                                                     alive->accept();
-                                             });
-                });
-                dialog->open();
-                workflow->setFocus();
+                team_planning::openNewPlanning(this, teams_, teamId_, commandKey("planning"));
             });
         }
     }

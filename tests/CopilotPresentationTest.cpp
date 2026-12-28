@@ -9,7 +9,7 @@
 #include "agent/DaemonTranscriptProjection.h"
 #include "agent/ProviderRuntimeStatus.h"
 #include "agent/ProviderSetupGuide.h"
-#include "teams/TeamAgentDialog.h"
+#include "teams/TeamAgentRules.h"
 #include "ui/Theme.h"
 
 #include <QApplication>
@@ -161,7 +161,7 @@ class CopilotPresentationTest final : public QObject {
         QVERIFY(!team_agents::readyProviders({unavailable, claude}).contains("copilot"));
         const QVariantList catalog{copilot, claude};
         QVERIFY(team_agents::readyProviders(catalog).contains("copilot"));
-        const auto defaults = team_agents::defaults(catalog);
+        const auto defaults = team_agents::defaults(catalog, false);
         QCOMPARE(defaults.developer.provider, QStringLiteral("copilot"));
         QVERIFY(team_agents::label(catalog, defaults.developer).startsWith("GitHub Copilot"));
         QCOMPARE(defaults.developer.json().value("provider").toString(), QStringLiteral("copilot"));
