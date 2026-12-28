@@ -1,6 +1,7 @@
 #include "TestSettings.h"
 #include "TranscriptWindowTestSupport.h"
 
+#include <QSettings>
 #include <QStandardPaths>
 
 // T-59: the agent chosen in a team member's conversation is the team's to keep, so it goes to
@@ -12,6 +13,9 @@ class DesktopTeamAgentTest final : public QObject {
         QStandardPaths::setTestModeEnabled(true);
         isolateTestSettings(QStringLiteral("DesktopTeamAgentTest"));
     }
+
+    // Every case starts without the choices an earlier one had remembered.
+    void init() { QSettings().clear(); }
 
     void onlyAPickedAgentIsSent_data() {
         QTest::addColumn<bool>("waiting");
