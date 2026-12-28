@@ -37,7 +37,7 @@ bool TeamCoordinator::completedSddHandoff(const Team& team, const QJsonObject& r
            });
 }
 
-bool TeamCoordinator::validSddAmendmentBindings(const QJsonObject& amendment) {
+bool TeamCoordinator::validSddAmendmentBindings(const Team& team, const QJsonObject& amendment) {
     QSet<QString> eligible;
     for (const auto& value : amendment.value("preview")["groups"].toArray()) {
         const auto group = value.toObject();
@@ -48,7 +48,7 @@ bool TeamCoordinator::validSddAmendmentBindings(const QJsonObject& amendment) {
     const auto bindings = amendment.value("bindings").toObject();
     for (auto entry = bindings.constBegin(); entry != bindings.constEnd(); ++entry) {
         const auto id = entry.value().toString();
-        if (id.isEmpty() || !eligible.contains(entry.key()) || tasks.contains(id))
+        if (id.isEmpty() || !team.task(id) || !eligible.contains(entry.key()) || tasks.contains(id))
             return false;
         tasks.insert(id);
     }

@@ -569,6 +569,8 @@ struct Team final {
         return !planningDocument && merged && !task.hasStarted() &&
                task.planningRelease != merged->id;
     }
+    // Hydrated by the coordinator from immutable Done tasks in the round journal.
+    QSet<QString> archivedDoneDependencies;
     [[nodiscard]] bool dependenciesDone(const Task& task) const {
         for (const QString& id : task.dependsOn)
             if (const Task* dependency = this->task(id);

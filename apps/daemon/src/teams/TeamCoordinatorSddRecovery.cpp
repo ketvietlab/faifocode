@@ -19,12 +19,17 @@ std::optional<Team> TeamCoordinator::sddHandoffRound(const Team& team, qint64 nu
         if (index < 0)
             return std::nullopt;
         scope.planSdd = team.planSddHistory.at(index).toObject();
-        if (planning::sddVersion(scope.planSdd) != 2 &&
-            scope.planSdd.value("recovered_from") != "ended_manually")
+        const bool recovered = scope.planSdd.value("recovered_from") == "ended_manually";
+        if (!recovered && planning::sddVersion(scope.planSdd) != 2)
             return std::nullopt;
         scope.planNumber = number;
         scope.repository = scope.planSdd.value("repository").toString();
         scope.integrationBranch = scope.planSdd.value("integration_branch").toString();
+        // Ordinary historical retries use the current team's execution scope.
+        // Recovery has its own checks and can explicitly use a different scope.
+        if (!recovered && (scope.repository != team.repository ||
+                           scope.integrationBranch != team.integrationBranch))
+            return std::nullopt;
     }
     if (scope.planSdd.value("state") != "approved" || scope.repository.isEmpty() ||
         scope.integrationBranch.isEmpty())

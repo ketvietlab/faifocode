@@ -252,6 +252,8 @@ To propose an amendment, start another Spec Kit V2 Planning round on the
 same repository and integration branch after the earlier handoff completes.
 If an amendment draft was opened early, end the draft and retry the earlier
 approved handoff as the local owner using that round's approval identity.
+An ordinary historical retry requires the team still to use the approval's
+repository and integration branch.
 The leader declares a new feature ID with `amends_round` and `amends_revision`
 on `team_planning_sdd_declare`.
 The new feature describes the resulting scope. On check, the daemon reads the
@@ -264,13 +266,15 @@ continues to be available in Planning History.
 Handoff retains the existing task IDs for unchanged groups. Replacements get
 fresh criteria and their own delivery evidence. If a prerequisite is replaced,
 its dependents use the new mapping. A new group can depend on an inherited
-Done task that has moved to history. A removed group leaves the current
+Done task that has moved to history. The daemon checks the archived Done
+record when it evaluates acceptance, merge and Converge. A removed group leaves the current
 convergence scope and its earlier task remains on the board or in history.
 The preview identifies the affected task. It does not retire an active task.
 The leader may propose `amends_bindings` when declaring an amendment to link a
 new or changed group to an explicit board task. A declaration that includes
 bindings needs a valid proposed snapshot at its declared HEAD. The daemon
-validates group names and unique task IDs again on check and on approval.
+validates group names, distinct task IDs and the presence of each target on
+the active board again on check and on approval.
 The preview shows each proposed link. Handoff accepts it only when the task is
 unused and its
 repository, lane, criteria, steps and prerequisites match the approved work.

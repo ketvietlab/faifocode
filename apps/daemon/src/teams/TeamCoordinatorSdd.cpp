@@ -92,10 +92,10 @@ TeamResult TeamCoordinator::recordSddCheck(
             return {.error =
                         TeamError{"incomplete_amendment_base",
                                   "Complete the earlier approved handoff before amending it."}};
-        if ((!checked || valid) && !validSddAmendmentBindings(amendment))
-            return {.error =
-                        TeamError{"invalid_amendment_bindings",
-                                  "Bind each added or changed deliverable to a distinct task."}};
+        if ((!checked || valid) && !validSddAmendmentBindings(*live, amendment))
+            return {.error = TeamError{
+                        "invalid_amendment_bindings",
+                        "Bind each added or changed deliverable to a distinct task on the board."}};
     }
     const Team before = *live;
     auto& record = live->planSdd;
@@ -191,7 +191,7 @@ bool TeamCoordinator::applySddPlanFact(Team& team, const PullRequestFact& fact,
             problem = "invalid_amendment_base";
         else if (!amendment.isEmpty() && !completedSddHandoff(team, base))
             problem = "incomplete_amendment_base";
-        else if (!amendment.isEmpty() && !validSddAmendmentBindings(amendment))
+        else if (!amendment.isEmpty() && !validSddAmendmentBindings(team, amendment))
             problem = "invalid_amendment_bindings";
         else if (!fact.sddError.isEmpty())
             problem = fact.sddError;

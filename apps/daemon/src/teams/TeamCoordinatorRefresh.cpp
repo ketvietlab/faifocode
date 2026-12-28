@@ -344,6 +344,18 @@ std::optional<std::pair<Task, qint64>> TeamCoordinator::archivedTask(const qint6
     return std::pair{archivedTaskFromJson(item->document), item->round};
 }
 
+void TeamCoordinator::loadArchivedDependencies(Team& team, const QSet<QString>& archiving) const {
+    QSet<QString> missing;
+    for (const auto& task : std::as_const(team.tasks))
+        for (const auto& dependency : task.dependsOn)
+            if (!std::as_const(team).task(dependency))
+                missing.insert(dependency);
+    team.archivedDoneDependencies.clear();
+    for (const auto& dependency : missing)
+        if (archiving.contains(dependency) || archivedTaskState(team.id, dependency) == state::done)
+            team.archivedDoneDependencies.insert(dependency);
+}
+
 QString TeamCoordinator::archivedTaskState(const qint64 teamId, const QString& taskId) const {
     const auto item = journal_->teamRoundItem(teamId, QStringLiteral("task"), taskId);
     return item ? item->document.value("state").toString() : QString{};

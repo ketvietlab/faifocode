@@ -84,6 +84,8 @@ const QHash<QString, Bound>& taskKeys() {
         {"planning_round_id", Dropped},
         {"planning_revision", Dropped},
         {"planning_release", Dropped},
+        {"sdd_follow_up", Dropped},
+        {"folded_sdd_follow_ups", Dropped},
     };
     return keys;
 }

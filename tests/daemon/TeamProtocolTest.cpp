@@ -726,7 +726,8 @@ class TeamProtocolTest final : public QObject {
         QVERIFY2(save(), qPrintable(saveError));
         for (const QJsonObject& invalidBindings :
              {QJsonObject{{"absent", "T-92"}}, QJsonObject{{"logic", "T-92"}},
-              QJsonObject{{"extra-1", "T-92"}, {"extra-2", "T-92"}}}) {
+              QJsonObject{{"extra-1", "T-92"}, {"extra-2", "T-92"}},
+              QJsonObject{{"extra-1", "T-missing"}}}) {
             auto invalidDeclaration = proposed;
             invalidDeclaration.insert("amends_bindings", invalidBindings);
             QCOMPARE(agent(leader, declare, invalidDeclaration).value("error_code"),
@@ -736,9 +737,21 @@ class TeamProtocolTest final : public QObject {
         validDeclaration.insert("amends_bindings", QJsonObject{{"extra-1", "T-92"}});
         const auto declaredAmendment = agent(leader, declare, validDeclaration);
         QVERIFY2(declaredAmendment.value("ok").toBool(), qPrintable(text(declaredAmendment)));
-        const auto checkedAmendment = agent(
-            leader, "agents.team_planning_sdd_check",
-            versioned({{"number", 3}, {"expected_revision", 1}, {"head_commit", amendmentHead}}));
+        const auto checkAmendment = [&] {
+            return agent(
+                leader, "agents.team_planning_sdd_check",
+                versioned(
+                    {{"number", 3}, {"expected_revision", 1}, {"head_commit", amendmentHead}}));
+        };
+        board = readBoard();
+        const auto adoption = *board.task("T-92");
+        board.tasks.removeIf([](const teams::Task& task) { return task.id == "T-92"; });
+        QVERIFY2(save(), qPrintable(saveError));
+        QCOMPARE(checkAmendment().value("error_code"), QJsonValue("invalid_amendment_bindings"));
+        board = readBoard();
+        board.tasks.append(adoption);
+        QVERIFY2(save(), qPrintable(saveError));
+        const auto checkedAmendment = checkAmendment();
         QVERIFY2(checkedAmendment.value("ok").toBool(), qPrintable(text(checkedAmendment)));
         const auto ownerPreview =
             command(fixture, "team.planning.sdd.get",

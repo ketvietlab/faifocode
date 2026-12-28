@@ -665,7 +665,8 @@ class TeamCoordinator : public QObject {
                               bool valid, const QJsonObject& validation = {},
                               const QJsonObject& artifacts = {}, const QJsonObject& baselines = {},
                               const QJsonObject& amendment = {});
-    [[nodiscard]] static bool validSddAmendmentBindings(const QJsonObject& amendment);
+    [[nodiscard]] static bool validSddAmendmentBindings(const Team& team,
+                                                        const QJsonObject& amendment);
     [[nodiscard]] static QJsonObject sddApprovedRound(const Team& team, qint64 number,
                                                       qint64 revision);
     TeamResult startPlanning(qint64 teamId, const QJsonObject& input, const QString& actor);
@@ -1030,6 +1031,7 @@ class TeamCoordinator : public QObject {
     // An archived task and its round.
     [[nodiscard]] std::optional<std::pair<Task, qint64>> archivedTask(qint64 teamId,
                                                                       const QString& taskId) const;
+    void loadArchivedDependencies(Team& team, const QSet<QString>& archiving = {}) const;
     [[nodiscard]] QString archivedTaskState(qint64 teamId, const QString& taskId) const;
     // task_archived when one of the ids is off the board because a refresh moved it.
     [[nodiscard]] std::optional<TeamError> archivedRefusal(qint64 teamId,

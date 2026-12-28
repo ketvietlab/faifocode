@@ -93,7 +93,7 @@ receipts keep their digest and stay as strict as before.
 | Title, description, criterion text, order and step, steps, dependency list | Yes | The requirements |
 | Criterion checkboxes, current step | No | The submitter's bookkeeping. A source without a review round still needs every criterion met |
 | Each dependency's head, branch, repository, integration branch, title, description, criterion text, steps and dependency list | Yes | The review assumed that work |
-| Everything else of a dependency | No | Its progress. It must be Done before this task finishes, which is checked then |
+| Everything else of a dependency | No | Completion requires Done on the board or in the archive journal. A dependency already archived when accepted is bound by its task ID. |
 | Review findings, routing decision | Yes | The grounds of the result |
 | Source, actor, time, head and origin of the record itself | Yes | A stored record that was altered does not hold |
 | State, review block | No | Checked directly |
@@ -104,6 +104,7 @@ receipts keep their digest and stay as strict as before.
 | Decisions | No | An answer that changes the work does so through the fields above |
 | Spec-driven workflow preference, round record and round history, Standard Planning tracking, task associations and round history | No | These records capture Planning provenance. A running task retains its own requirements and acceptance. |
 | Planning repository switch checkout and source | No | These locate the draft. Task acceptance binds the task's own repository scope. |
+| Spec Kit follow-up source and folded source records | No | These trace why work was created. The task requirements, steps and execution scope remain bound. |
 
 | Event on a Ready task | Acceptance |
 |---|---|

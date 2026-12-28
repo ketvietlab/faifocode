@@ -1036,6 +1036,35 @@ class TeamPlanningPullRequestTest final : public QObject {
         QCOMPARE(team().tasks.size(), 43);
         QCOMPARE(updates("task_assigned"), assignmentCount + 3);
 
+        // The inherited archived task still counts at exact-head acceptance and merge.
+        const auto addedId = links.value("added")["task"].toString();
+        const QString delivery = "https://example.invalid/team/shop/pull/59";
+        stored = team();
+        stored.task(kept)->state = state::done;
+        auto* ready = stored.task(addedId);
+        ready->state = state::ready;
+        ready->headCommit = host_.taskCommit(stored, *ready);
+        ready->pullRequest = delivery;
+        for (auto& criterion : ready->criteria)
+            criterion.met = true;
+        QVERIFY(completion::seal(stored, *ready, "owner_acceptance", "user", identity));
+        auto unknownDependency = stored;
+        unknownDependency.archivedDoneDependencies.clear();
+        QVERIFY(!completion::canFinish(unknownDependency, *unknownDependency.task(addedId)));
+        QVERIFY(completion::canFinish(stored, *ready));
+        host_.pullRequests.insert(delivery, host_.openPullRequest(stored, *ready));
+        QVERIFY(replaceJournal(stored));
+        QVERIFY(completion::canFinish(team(), *team().task(addedId)));
+        auto& deliveryFact = host_.pullRequests[delivery];
+        deliveryFact.state = "merged";
+        deliveryFact.mergeCommit = QString(40, u'c');
+        teams_->checkPullRequests(team_);
+        QCOMPARE(team().task(addedId)->state, state::done);
+        const auto proof = team().planSdd.value("convergence")["evidence"].toArray();
+        QVERIFY(std::any_of(proof.cbegin(), proof.cend(), [&](const QJsonValue& item) {
+            return item["task_id"] == addedId && item["merge_commit"] == deliveryFact.mergeCommit;
+        }));
+
         const QString oldRepository = team().repository;
         const TaskDraft sourceDraft{.title = "Keep traceability",
                                     .sddFollowUp = QJsonObject{{"id", "fold-source"},
@@ -1064,8 +1093,17 @@ class TeamPlanningPullRequestTest final : public QObject {
         provenance.insert("id", "after-switch");
         pending.sddFollowUp = provenance;
         QVERIFY(teams_->createTask(team_, pending, "user", &sourceId).ok());
+        const auto historicalScope = TeamCoordinator::sddHandoffRound(team(), 1);
+        QVERIFY(historicalScope);
         QVERIFY(teams_->update(team_, {{"repository", absoluteTestPath("new-team-repo")}}, "user")
                     .ok());
+        const auto beforeRetry = toJson(team());
+        QVERIFY(!TeamCoordinator::sddHandoffRound(team(), 1));
+        QCOMPARE(teams_->handoffSdd(*historicalScope, "user", base, mergeCommit)
+                     .error.value_or(TeamError{})
+                     .code,
+                 QString("sdd_handoff_conflict"));
+        QCOMPARE(toJson(team()), beforeRetry);
         QCOMPARE(taskScope(team(), *team().task(sourceId)).repository, oldRepository);
         QCOMPARE(taskScope(team(), *team().task(targetId)).repository, oldRepository);
         QCOMPARE(teams_->createTask(team_, pending, "user").error.value_or(TeamError{}).code,
