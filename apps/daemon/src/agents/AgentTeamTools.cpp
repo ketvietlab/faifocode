@@ -59,11 +59,10 @@ QJsonObject placeProperties() {
 QJsonObject stepProperties() {
     return {{QStringLiteral("title"), text(QStringLiteral("What the step delivers."))},
             {QStringLiteral("kind"),
-             text(QStringLiteral("follow_up for a fix or finding after the main work, verify for "
-                                 "the build, tests or screenshots that check the task; omit "
-                                 "otherwise."))},
+             text(QStringLiteral("follow_up for a later fix or finding; verify for builds, tests "
+                                 "or screenshots. Otherwise omit."))},
             {QStringLiteral("criteria"),
-             list(QStringLiteral("The step's acceptance criteria, in order; at least one."))}};
+             list(QStringLiteral("One or more acceptance criteria, in order."))}};
 }
 
 QJsonObject number(const QString& description, const int minimum, const int maximum = 0) {
@@ -145,13 +144,11 @@ QJsonArray teamTools() {
          QJsonArray{QStringLiteral("feat"), QStringLiteral("fix"), QStringLiteral("chore"),
                     QStringLiteral("docs"), QStringLiteral("refactor"), QStringLiteral("test")}},
         {QStringLiteral("description"),
-         QStringLiteral("Leader, optional: the branch's type. Default: read from the title, "
-                        "else feat.")}};
+         QStringLiteral("Leader: defaults to the type in the title, or feat.")}};
     const QJsonObject branchSlug =
-        text(QStringLiteral("Leader, optional: the branch's slug, lower-case words joined by "
-                            "hyphens, at most 40 characters (the branch is <type>/<slug>-t<n>). "
-                            "Default: from the title, in its language; give a short English "
-                            "slug when the title is not English."));
+        text(QStringLiteral("Leader: up to 40 lowercase characters, hyphen-separated words "
+                            "(<type>/<slug>-t<n>). Derived from the title by default; supply a "
+                            "short English slug for a non-English title."));
     const QJsonObject member = text(QStringLiteral("The member's conversation number."));
     return {
         tool(QStringLiteral("team_task_route_verify"),
@@ -237,13 +234,13 @@ QJsonArray teamTools() {
               {"head_commit", text("The exact HEAD of the Planning checkout.")},
               {"change_id", text("V1: the change ID under openspec/changes.")},
               {"feature_id", text("V2: the explicit feature ID under specs.")},
-              {"amends_round", number("V2: the earlier approved round this proposal revises.", 1)},
-              {"amends_revision", number("V2: the exact approved revision of amends_round.", 1)},
+              {"amends_round", number("V2: earlier approved round to amend.", 1)},
+              {"amends_revision", number("V2: exact approved revision of amends_round.", 1)},
               {"amends_bindings",
                QJsonObject{{"type", "object"},
                            {"additionalProperties", QJsonObject{{"type", "string"}}},
-                           {"description", "V2 amendment: explicit unstarted board task "
-                                           "IDs keyed by added or changed group ID."}}},
+                           {"description", "V2: map added or changed group IDs to explicit "
+                                           "unstarted board task IDs."}}},
               {"planning_sdd_version", number("Supply 2 for a Spec Kit round.", 1)}},
              {"number", "expected_revision", "head_commit"}),
         tool("team_planning_sdd_status", "Read a Spec-driven Planning revision.",
@@ -367,15 +364,13 @@ QJsonArray teamTools() {
               {QStringLiteral("task_id"), text(QStringLiteral("The task it holds up, if any."))}},
              {QStringLiteral("reason"), QStringLiteral("minutes")}),
         tool(QStringLiteral("team_task_create"),
-             QStringLiteral("Leader: create a task for one deliverable (one branch, one pull "
-                            "request, one review) with its lane and the tasks it depends on. "
-                            "Give its work as ordered steps, each with its own acceptance "
-                            "criteria, or give criteria alone for a one-step task; not both."),
-             {{QStringLiteral("title"), text(QStringLiteral("What the task delivers."))},
-              {QStringLiteral("description"), text(QStringLiteral("Context for the owner."))},
-              {QStringLiteral("lane"), text(QStringLiteral("The lane it is planned for."))},
+             QStringLiteral("Leader: one deliverable, branch, pull request and review per task. "
+                            "Use either ordered steps with criteria per step or criteria alone."),
+             {{QStringLiteral("title"), text(QStringLiteral("Deliverable."))},
+              {QStringLiteral("description"), text(QStringLiteral("Owner context."))},
+              {QStringLiteral("lane"), text(QStringLiteral("Planned lane."))},
               {QStringLiteral("criteria"),
-               list(QStringLiteral("Acceptance criteria, in order, for a task without steps."))},
+               list(QStringLiteral("Ordered criteria for a single-step task."))},
               {QStringLiteral("steps"),
                QJsonObject{
                    {QStringLiteral("type"), QStringLiteral("array")},
@@ -386,31 +381,31 @@ QJsonArray teamTools() {
                                 {QStringLiteral("required"),
                                  QJsonArray{QStringLiteral("title"), QStringLiteral("criteria")}}}},
                    {QStringLiteral("description"),
-                    QStringLiteral("The task's steps in order; the last is usually a "
-                                   "verify step. At most 20 criteria in all.")}}},
-              {QStringLiteral("depends_on"),
-               list(QStringLiteral("Task ids that must be done first."))},
+                    QStringLiteral(
+                        "In order, usually ending with verify. At most 20 criteria total.")}}},
+              {QStringLiteral("depends_on"), list(QStringLiteral("Prerequisite task IDs."))},
               {QStringLiteral("repository"),
-               text(QStringLiteral("Optional: the full path of another repository's main "
-                                   "checkout this task works in. Its branch, worktree, merge "
-                                   "check and cleanup use it. Default: the team's."))},
+               text(QStringLiteral(
+                   "Absolute path to another repository's main checkout for the branch, "
+                   "worktree, merge check and cleanup. Defaults to the team's."))},
               {QStringLiteral("integration_branch"),
-               text(QStringLiteral("Optional, with repository: its integration branch, which "
-                                   "origin must have. Default: the team's."))},
+               text(QStringLiteral("With repository: integration branch on origin. Defaults to the "
+                                   "team's."))},
               {"sdd_follow_up",
                QJsonObject{
                    {"type", "object"},
                    {"properties",
                     QJsonObject{{"id", text("Stable, unique source ID.")},
-                                {"reason", text("Why the work is needed.")},
+                                {"reason", text("Why it's needed.")},
                                 {"kind", choice({"independent", "cross_repository"})},
                                 {"round", QJsonObject{{"type", "integer"}, {"minimum", 1}}},
                                 {"revision", QJsonObject{{"type", "integer"}, {"minimum", 1}}},
                                 {"deliverable", text("Optional approved group ID.")}}},
                    {"required", QJsonArray{"id", "reason", "kind", "round", "revision"}},
                    {"additionalProperties", false},
-                   {"description", "Relate independent work to an approved Spec Kit round. "
-                                   "Propose requirement changes through Planning."}}},
+                   {"description",
+                    "Link independent or cross-repo work to an approved Spec Kit round. "
+                    "Propose requirement changes in Planning."}}},
               {QStringLiteral("branch_type"), branchType},
               {QStringLiteral("branch_slug"), branchSlug}},
              {QStringLiteral("title")}),
