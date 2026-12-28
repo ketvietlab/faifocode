@@ -1161,6 +1161,20 @@ class TeamProtocolTest final : public QObject {
             task.worktree.clear();
             task.workplaces = {};
         }
+        // This fixture queued reconciliation notices while exercising drift above.
+        // Retire them before simulating the later point when the team is ready to refresh.
+        const auto leader = team.memberWithRole(teams::role::leader)->sessionId;
+        for (const auto& session : fixture.journal->sessions()) {
+            if (session.id != leader)
+                continue;
+            auto notices = fixture.journal->agentMessagesTo(leader, session.generation,
+                                                            {"queued", "held", "releasing"});
+            for (auto& notice : notices) {
+                notice.state = "failed";
+                notice.error = "Retired reconciliation notice in the fixture.";
+                QVERIFY(fixture.journal->updateAgentMessage(notice));
+            }
+        }
         persist(savedRevision);
         const auto teamId = detail.value("team_id");
         const auto snapshot = [&] { return command(fixture, "team.get", {{"team_id", teamId}}); };
