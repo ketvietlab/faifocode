@@ -62,7 +62,7 @@ SettingsAccountPage::SettingsAccountPage(StatusReader reader, QWidget* parent)
     auto* manage =
         new faifo::Button(tr("Manage connections"), faifo::ButtonVariant::Secondary, this);
     manage->setObjectName(QStringLiteral("accountManageConnections"));
-    manage->setIcon(faifo::Icons::icon(u"network"));
+    manage->setIcon(faifo::Icons::icon(u"devices"));
     manage_ = manage;
     auto* signOut = new faifo::Button(tr("Sign out"), faifo::ButtonVariant::Ghost, this);
     signOut->setObjectName(QStringLiteral("accountSignOut"));

@@ -21,9 +21,10 @@ not covered by any licence listed here; see `TRADEMARKS.md` at the repository ro
 | libvterm | `9d6d2112335080312ef8c36667fa717ded4f7daf` | `libvterm-MIT.txt` |
 | miniz | 3.1.2 (`77d0dce8627735138c51770d1799a1ef48f2117d`) — https://github.com/richgel999/miniz | `miniz-MIT.txt` |
 | Project Nayuki QR Code generator (faifoctl; Windows and Linux desktop) | v1.8.0 — https://github.com/nayuki/QR-Code-generator/tree/720f62bddb7226106071d4728c292cb1df519ceb | `Nayuki-QR-Code-generator-MIT.txt` |
-| FaifoQt | `1129e6184f7280577070be04668a32d1332ef1e6` — https://github.com/ketvietlab/faifo-qt | `FaifoQt-MPL-2.0.txt` |
+| FaifoQt | `79afca457dbd4b58cf00c84feaa19843e23bcd6f` — https://github.com/ketvietlab/faifo-qt | `FaifoQt-MPL-2.0.txt` |
 | Faifo Design tokens (in FaifoQt) | 0.4.0 — https://github.com/ketvietlab/faifo-design | `Faifo-Design-LICENSE.txt` |
 | Porto Faifo Symbols (in FaifoQt) | 1.1.1 — https://github.com/ketvietlab/porto-faifo/releases/tag/v1.1.1 | `Porto-Faifo-OFL-1.1.txt` |
+| FaifoQt icons (in FaifoQt) | Copyright 2026 The FaifoQt Authors, SIL OFL 1.1 | `FaifoQt-Icons-OFL-1.1.txt` |
 | FaifoTerm app icon (`core/assets/brand/faifoterm.svg`) | Copyright 2026 Két Việt, SIL OFL 1.1 | `Porto-Faifo-OFL-1.1.txt` (licence text) |
 | Porto Faifo Sans and Porto Faifo Mono | 1.3.0 — https://github.com/ketvietlab/porto-faifo/releases/tag/v1.3.0 | `Porto-Faifo-OFL-1.1.txt` |
 | Sparkle (macOS builds with in-app updates) | 2.10.0 — https://github.com/sparkle-project/Sparkle/releases/tag/2.10.0 | `Sparkle-MIT.txt` |

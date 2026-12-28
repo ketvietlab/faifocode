@@ -37,6 +37,7 @@ placing proprietary implementation in CM files.
 | FaifoQt | `06db6bc424d147c1efc41a450004cc6e454737d2` | Compiled statically (ADR 0035) | MPL 2.0 |
 | Faifo Design tokens | 0.4.0, inside FaifoQt | Compiled into FaifoQt | MIT |
 | Porto Faifo Symbols | 1.1.1 SVGs, inside FaifoQt | Embedded unmodified in FaifoQt Qt resources | SIL OFL 1.1; ship `third_party/licenses/Porto-Faifo-OFL-1.1.txt` |
+| FaifoQt icons | The kit's own SVGs, inside FaifoQt | Embedded in FaifoQt Qt resources | SIL OFL 1.1; ship `third_party/licenses/FaifoQt-Icons-OFL-1.1.txt` |
 | FaifoTerm app icon | `assets/brand/faifoterm.svg`, Copyright 2026 Két Việt | Rendered into the FaifoTerm app icon | SIL OFL 1.1; keep the SVG's SPDX lines |
 
 The Mermaid configuration in `resources/mermaid` is FaifoCode's own: it selects

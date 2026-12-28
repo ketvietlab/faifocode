@@ -11,7 +11,7 @@ namespace faifocode {
 
 ConnectionsButton::ConnectionsButton(QWidget* parent)
     : faifo::Button({}, faifo::ButtonVariant::Ghost, parent) {
-    setIcon(faifo::Icons::icon(faifo::Icons::codeForLucide(u"monitor")));
+    setIcon(faifo::Icons::icon(u"devices"));
     setCheckable(true);
     setFocusPolicy(Qt::TabFocus);
     setAccessibleName(tr("Connections"));
