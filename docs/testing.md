@@ -1147,6 +1147,14 @@ exercises the V2 Git manifest, including optional project rules and unrelated
 changes. The protocol checks historical V2 reads across restart, and the
 Planning PR fixture covers V2 receipt mismatches and atomic retry.
 
+For V2 amendments, run the Spec Kit, Team Planning Pull Request, Protocol, Task,
+Planning View and Dialogs suites. The Planning PR fixture uses 21 original
+groups, seven cross-repository tasks and fourteen independent follow-ups. It
+checks approval fencing, owner-only handoff, protection against a wrong-repo
+binding, retry after a partial write, unchanged task IDs and absence of
+fabricated evidence for a legacy Done task. The Planning View fixture shows
+amendment scope, dependencies and mappings at narrow width and 125% zoom.
+
 For SDD handoff, the Planning PR fixture also exercises owner-only dispatch,
 stable lanes and dependencies, rollback on task or assignment journal
 failure, restart, replay and a manually changed task. The protocol fixture also
