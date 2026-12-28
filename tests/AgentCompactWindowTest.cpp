@@ -95,7 +95,11 @@ void AgentWorkspaceViewTest::manualCompactWindow() {
     QVERIFY(requests.last()[4].toMap().value("compactWindow").isNull());
     view.finishModelConfiguration({});
     QVERIFY(open());
-    popup->setProperty("selectedProviderTab", "claude");
+    // Picking the shown provider again is still picking it.
+    auto* providers = root->findChild<QObject*>("providerSelect");
+    QVERIFY(providers);
+    QVERIFY(QMetaObject::invokeMethod(providers, "activated",
+                                      Q_ARG(int, providers->property("currentIndex").toInt())));
     QVERIFY(QMetaObject::invokeMethod(apply, "clicked"));
     QVERIFY(requests.last()[4].toMap().value("agent_picked").toBool());
     view.finishModelConfiguration({});

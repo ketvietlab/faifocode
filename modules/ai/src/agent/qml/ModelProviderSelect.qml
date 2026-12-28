@@ -24,6 +24,8 @@ FaifoFieldRow {
     // Providers with a setup guide (ADR 0110): they can be chosen, so the picker's banner shows.
     property var setupProviders: []
     signal providerChosen(string provider)
+    // Every choice the user makes, the shown provider included.
+    signal providerPicked()
 
     // Each provider with whether it can be chosen now and, when not, why.
     readonly property var choices: providers.map(function(entry) {
@@ -55,6 +57,7 @@ FaifoFieldRow {
     function choose(provider) {
         const index = indexOf(provider)
         if (index < 0 || !choices[index].enabled) return false
+        providerPicked()
         if (provider !== selectedProvider) providerChosen(provider)
         return true
     }

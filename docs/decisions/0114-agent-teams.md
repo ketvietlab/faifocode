@@ -1258,7 +1258,10 @@ made on (T-59, 2026-12-28):
 
 - An agent chosen in a member's conversation is sent at once as `team.provider.set` with
   that conversation as the only member. The desktop keeps no copy of its own, so a later
-  change of the whole team is never undone by it. A refusal leaves the conversation on its
+  change of the whole team is never undone by it. The desktop sends it only when the user
+  picked a provider, model or effort (the running one included), never by comparing values;
+  a compact window or permission change alone stays on the running conversation and leaves
+  a pending switch waiting. A refusal leaves the conversation on its
   agent and shows the reason. A compact window changed at the same time is applied to the
   running conversation and stays across the move; from an agent without one, set it after.
 - A model or effort changed with `session.configuration.apply` withdraws the member's

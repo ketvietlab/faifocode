@@ -142,7 +142,7 @@ class AgentSessionManager final : public QObject {
                               std::function<void(const QString&)> done);
     // T-59: a team member's agent is the team's to keep, so a choice made in its conversation
     // goes to the daemon at once (team.provider.set for that member). The members are keyed by
-    // session id, with `team_id` and, while one waits, `pending_switch`.
+    // session id, with `team_id`. A change sends an agent only when `agent_picked` says so.
     using TeamAgentSender = std::function<void(
         const QString& teamId, const QString& sessionId, const QString& provider,
         const QString& model, const QString& effort, std::function<void(const QString&)> done)>;
@@ -468,9 +468,11 @@ class AgentSessionManager final : public QObject {
                        const QString& model, const QString& effort, const QString& permission,
                        const QVariantMap& changes, bool remember,
                        std::function<void(const QString&)> finish);
+    // Whether the user picked a provider, model or effort in this change, even the running one.
+    enum class AgentChoice { Picked, Unchanged };
     void applyConfiguration(const SessionPtr& session, const QString& model, const QString& effort,
                             const QString& permission, const QString& provider,
-                            const QVariantMap& changes, bool remember,
+                            const QVariantMap& changes, AgentChoice choice, bool remember,
                             std::function<void(const QString&)> finish);
     // Whether the agent of provider offers its compact command in this conversation now.
     void noteCompactSupport(const SessionPtr& session, const QString& provider, bool supported);
