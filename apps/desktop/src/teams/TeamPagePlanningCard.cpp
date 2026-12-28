@@ -14,6 +14,7 @@
 #include "teams/TeamPlanningHistory.h"
 #include "teams/TeamPlanningParts.h"
 #include "teams/TeamPlanningWorkflow.h"
+#include "teams/TeamRepositorySettings.h"
 
 #include <QDesktopServices>
 #include <QHBoxLayout>
@@ -265,12 +266,16 @@ void TeamPage::addOpenRound(QVBoxLayout* body, const QJsonObject& team, const QJ
         auto* end = cardButton(tr("End planning"), QStringLiteral("teamPlanningEnd"),
                                faifo::ButtonVariant::Ghost, actions);
         teams_->commands()->bind(end, commandKey(QStringLiteral("planning")));
-        connect(end, &QAbstractButton::clicked, this, [this] {
-            if (teams_->isAvailable())
-                send(QStringLiteral("planning"), {}, QStringLiteral("team.update"),
-                     {{QStringLiteral("planning"), false}});
-        });
+        connect(end, &QAbstractButton::clicked, this,
+                [this, team] { confirmEndPullRequestPlanning(team, {}); });
         flow->addWidget(end);
+        if (team.value("planning_repository_switch") == true) {
+            auto* change = cardButton(tr("Change repository…"), "teamPlanningChangeRepository",
+                                      faifo::ButtonVariant::Ghost, actions);
+            connect(change, &QAbstractButton::clicked, this,
+                    [this, team] { teamRepositorySettings(this, teams_, team); });
+            flow->addWidget(change);
+        }
     }
     const bool merged = stage == QStringLiteral("in_progress") || stage == QStringLiteral("gaps");
     if (merged && !url.isEmpty()) {

@@ -50,6 +50,8 @@ std::optional<TeamError> TeamCoordinator::changePullRequestPlanning(Team& team, 
     team.planPullRequest.clear();
     team.planHead.clear();
     team.planMergeCommit.clear();
+    team.planSwitchWorktree.clear();
+    team.planSwitchSource.clear();
     updates.append(
         {.kind = QStringLiteral("planning_started"),
          .text = say(team.language, QT_TRANSLATE_NOOP("Team", "Planning with the leader: the plan "
@@ -67,11 +69,14 @@ QString TeamCoordinator::planningInstructions(const Team& team) {
             "goes to the developers until it merges. Your checkout is on the plan branch %1, "
             "made from %2. Discuss the goal with the user, then write the plan there: "
             "documents, decision records (ADRs), mocks and images, whatever the plan needs, "
-            "but no product code. When the user agrees, commit, push the branch and open a "
-            "pull request into %2. The user reviews and merges it. FaifoCode finds the pull "
+            "but no product code. When the user agrees, commit the draft and call "
+            "team_planning_pr_preflight with round %3, the intended HTTPS repository URL, "
+            "head %1 and base %2. After it succeeds, push to origin and open the pull request "
+            "with those explicit repository, head and base values. The user reviews and merges it. "
+            "FaifoCode finds the pull "
             "request and tells you when it merges; then you split the merged plan into tasks. "
             "Until then team_task_create is refused.")
-            .arg(team.planBranch(), team.integrationBranch);
+            .arg(team.planBranch(), team.integrationBranch, QString::number(team.planNumber));
     if (planning::sddVersion(team.planSdd) == 2)
         instructions += QStringLiteral(
             " This round uses Spec Kit V2. Supply planning_sdd_version=2 to the Spec-driven "
@@ -92,7 +97,8 @@ QString TeamCoordinator::planningTurnNote(const Team& team) {
     return team.planningPullRequestOpen()
                ? QStringLiteral(
                      "Team planning: open. The plan goes on branch %1 (no product code), "
-                     "in a pull request into %2. team_task_create is refused until it "
+                     "in a pull request into %2. Run team_planning_pr_preflight before opening "
+                     "it. team_task_create is refused until it "
                      "merges.")
                      .arg(team.planBranch(), team.integrationBranch)
                : QStringLiteral("Team planning: closed. Plans are merged pull requests in %1; "

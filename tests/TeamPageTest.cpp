@@ -535,7 +535,87 @@ class TeamPageTest final : public QObject {
         page.findChild<QAbstractButton*>("teamPlanPullRequestOpen")->click();
         QCOMPARE(openedUrls_, QList<QUrl>{QUrl(url)});
         banner->action()->click();
+        QCOMPARE(daemon_.count("team.update"), 0);
+        auto* confirm = page.findChild<QAbstractButton*>("teamPlanningEndConfirm");
+        QVERIFY(confirm);
+        confirm->click();
         QCOMPARE(daemon_.last("team.update").value("planning").toBool(true), false);
+    }
+
+    void pullRequestPlanningCanCancelEndAndPreviewDocumentsBeforeSwitching() {
+        auto data = fixture();
+        data.insert("planning_document_mode", true);
+        data.insert("planning_repository_switch", true);
+        data.insert("planning", true);
+        data.insert("plan_pull_request", QJsonObject{{"number", 1}, {"branch", "team/7/plan-1"}});
+        start(data);
+        teams_->setPlanPullRequestSupported(true);
+        TeamPage page(teams_.get(), "7", "/work/shop");
+        const auto captures = qEnvironmentVariable("FAIFOCODE_PLANNING_SWITCH_CAPTURE_DIR");
+        const auto capture = [&](QWidget* widget, const QString& stage) {
+            if (captures.isEmpty())
+                return;
+            QVERIFY(widget);
+            QVERIFY(QDir().mkpath(captures));
+            auto& appearance = faifo::Appearance::instance();
+            const auto mode = appearance.mode();
+            const auto zoom = appearance.zoom();
+            const auto restore = qScopeGuard([&] {
+                appearance.setMode(mode);
+                appearance.setZoom(zoom);
+            });
+            for (bool dark : {false, true}) {
+                appearance.setMode(dark ? faifo::Appearance::Mode::Dark
+                                        : faifo::Appearance::Mode::Light);
+                appearance.setZoom(dark ? 1.25 : 1.0);
+                page.resize(dark ? 680 : 1040, 900);
+                QCoreApplication::processEvents();
+                const auto file =
+                    QDir(captures).filePath(stage + (dark ? "-dark.png" : "-light.png"));
+                QVERIFY(widget->grab().save(file));
+            }
+        };
+        if (!captures.isEmpty()) {
+            page.resize(1040, 900);
+            page.show();
+        }
+        page.findChild<QAbstractButton*>("teamPlanningEnd")->click();
+        auto* confirmation = page.findChild<QWidget*>("teamPlanningEndConfirmation");
+        QVERIFY(confirmation);
+        capture(confirmation, "end-planning");
+        QTest::keyClick(confirmation, Qt::Key_Escape);
+        QCOMPARE(daemon_.count("team.update"), 0);
+
+        page.findChild<QAbstractButton*>("teamPlanningChangeRepository")->click();
+        auto* paths = page.findChild<QTextEdit*>("teamPlanningDocuments");
+        QVERIFY(paths);
+        auto* path = page.findChild<QLineEdit*>("teamRepositoryPath");
+        QVERIFY(path);
+        path->setText("/work/destination");
+        paths->setPlainText("docs/plan.md");
+        capture(page.findChild<QWidget*>("teamRepositoryDialog"), "change-repository");
+        daemon_.answers.insert(
+            "team.planning.repository.preview",
+            {{"ok", true},
+             {"preview_id", "shown-to-owner"},
+             {"repository", "/work/destination"},
+             {"integration_branch", "integration"},
+             {"documents",
+              QJsonArray{QJsonObject{{"path", "docs/plan.md"}, {"text", "# Selected draft"}}}}});
+        page.findChild<QAbstractButton*>("teamRepositorySave")->click();
+        QCOMPARE(daemon_.count("team.update"), 0);
+        QCOMPARE(daemon_.last("team.planning.repository.preview").value("documents").toArray(),
+                 QJsonArray{"docs/plan.md"});
+        auto* preview = page.findChild<QTextEdit*>("teamPlanningDocumentContents");
+        QVERIFY(preview);
+        QVERIFY(preview->isReadOnly());
+        QVERIFY(preview->toPlainText().contains("# Selected draft"));
+        capture(page.findChild<QWidget*>("teamPlanningDocumentsPreview"), "preview-documents");
+        page.findChild<QAbstractButton*>("teamPlanningDocumentsConfirm")->click();
+        const auto update = daemon_.last("team.update");
+        QCOMPARE(update.value("planning_switch"), QJsonValue(true));
+        QCOMPARE(update.value("preview_id").toString(), QStringLiteral("shown-to-owner"));
+        QCOMPARE(update.value("expected_revision"), data.value("revision"));
     }
 
     // Legacy owner and client compatibility.
