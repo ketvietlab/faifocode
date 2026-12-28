@@ -1,0 +1,444 @@
+// SPDX-License-Identifier: MPL-2.0
+// The planning card of teams.planning_view/1, the board's round filter and Planning history,
+// drawn from the engine's shared fixture (tests/daemon/fixtures/team-planning-view-v1.json).
+// Run with QT_QPA_PLATFORM=offscreen; FAIFOCODE_PLANNING_GRABS saves each screen as a picture.
+#include "FaifoAppearance.h"
+#include "FaifoBadge.h"
+#include "FaifoButton.h"
+#include "FaifoChoice.h"
+#include "FaifoDialog.h"
+#include "FaifoNavItem.h"
+#include "FaifoSelect.h"
+#include "FaifoStyle.h"
+#include "daemon/TestSettings.h"
+#include "teams/TeamDirectory.h"
+#include "teams/TeamPage.h"
+
+#include <QDesktopServices>
+#include <QFile>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QLabel>
+#include <QScopeGuard>
+#include <QSignalSpy>
+#include <QStandardPaths>
+#include <QTableWidget>
+#include <QtTest>
+
+#include <functional>
+
+using namespace faifocode;
+
+namespace {
+
+QJsonObject engineCase(const QString& name) {
+    static const QJsonArray cases = [] {
+        QFile file(QStringLiteral(FAIFOCODE_SOURCE_DIR
+                                  "/tests/daemon/fixtures/team-planning-view-v1.json"));
+        if (!file.open(QIODevice::ReadOnly))
+            return QJsonArray{};
+        return QJsonDocument::fromJson(file.readAll()).object().value("cases").toArray();
+    }();
+    for (const auto& value : cases)
+        if (value.toObject().value("name").toString() == name)
+            return value.toObject();
+    return {};
+}
+
+QJsonObject answerOf(const QString& name) { return engineCase(name).value("response").toObject(); }
+
+QJsonObject viewOf(const QString& name) { return answerOf(name).value("planning").toObject(); }
+
+QJsonObject task(const QString& id, const QString& state, int round) {
+    QJsonObject json{{"id", id},
+                     {"title", "Task " + id},
+                     {"state", state},
+                     {"owner", "dev1"},
+                     {"lane", "Web"},
+                     {"criteria", QJsonArray{}},
+                     {"depends_on", QJsonArray{}}};
+    if (round > 0)
+        json.insert("planning_round", round);
+    return json;
+}
+
+// A team as the engine lists it, with the planning summary of `view`.
+QJsonObject teamFor(const QJsonObject& view, int revision = 5) {
+    const auto stage = view.value("stage").toString();
+    const bool planning = stage == "writing" || stage == "needs_changes" ||
+                          stage == "waiting_owner" || stage == "needs_check";
+    QJsonObject team{
+        {"id", "3"},
+        {"name", "Shop"},
+        {"goal", "Refunds"},
+        {"repository", "/work/shop"},
+        {"integration_branch", "team/shop"},
+        {"merge_policy", "leader"},
+        {"planning_document_mode", true},
+        {"planning", planning},
+        {"planning_view", QJsonValue::Null},
+        {"members",
+         QJsonArray{QJsonObject{{"session_id", "lead"}, {"role", "leader"}, {"name", "Lead"}},
+                    QJsonObject{{"session_id", "dev1"}, {"role", "developer"}, {"name", "Dev"}}}},
+        {"tasks",
+         QJsonArray{task("T-1", "ready", view.value("round").toInt()),
+                    task("T-2", "done", view.value("round").toInt()), task("T-9", "ready", 0)}},
+        {"decisions", QJsonArray{}},
+        {"revision", revision}};
+    if (!view.isEmpty())
+        team.insert("planning_view",
+                    QJsonObject{{"round", view.value("round")}, {"stage", view.value("stage")}});
+    return team;
+}
+
+struct FakeDaemon {
+    QList<QPair<QString, QJsonObject>> sent;
+    QHash<QString, QJsonObject> answers;
+    QSet<QString> held;
+    TeamDirectory::Transport transport() {
+        return [this](const QString& type, const QJsonObject& payload, TeamDirectory::Reply reply) {
+            sent.append({type, payload});
+            if (held.contains(type))
+                return;
+            const QJsonObject answer = answers.value(type, {{"ok", true}});
+            reply(answer, answer.value("ok").toBool() ? QString{}
+                                                      : answer.value("error_message").toString());
+        };
+    }
+    int count(const QString& type) const {
+        return static_cast<int>(std::count_if(
+            sent.cbegin(), sent.cend(), [&](const auto& entry) { return entry.first == type; }));
+    }
+    QJsonObject last(const QString& type) const {
+        for (auto it = sent.crbegin(); it != sent.crend(); ++it)
+            if (it->first == type)
+                return it->second;
+        return {};
+    }
+};
+
+// Everything the card says: labels, buttons and the painted widgets' accessible names.
+QString said(const QWidget* root) {
+    QStringList lines;
+    for (const auto* widget : root->findChildren<QWidget*>()) {
+        if (const auto* label = qobject_cast<const QLabel*>(widget))
+            lines << label->text();
+        if (const auto* button = qobject_cast<const QAbstractButton*>(widget))
+            lines << button->text();
+        lines << widget->accessibleName();
+    }
+    return lines.join('\n');
+}
+
+QStringList rows(const TeamPage& page) {
+    QStringList ids;
+    for (int row = 0; row < page.tasksTable()->rowCount(); ++row)
+        ids << page.tasksTable()->item(row, 0)->text();
+    return ids;
+}
+
+void grab(QWidget* widget, const QString& name) {
+    const QString folder = qEnvironmentVariable("FAIFOCODE_PLANNING_GRABS");
+    if (folder.isEmpty())
+        return;
+    auto& appearance = faifo::Appearance::instance();
+    for (const bool dark : {false, true}) {
+        appearance.setMode(dark ? faifo::Appearance::Mode::Dark : faifo::Appearance::Mode::Light);
+        QTest::qWait(150);
+        QVERIFY(widget->grab().save(folder + '/' + name + (dark ? "-dark.png" : "-light.png")));
+    }
+    appearance.setMode(faifo::Appearance::Mode::Light);
+}
+
+} // namespace
+
+class TeamPagePlanningViewTest final : public QObject {
+    Q_OBJECT
+
+  private:
+    FakeDaemon daemon_;
+    std::unique_ptr<TeamDirectory> teams_;
+    QList<QUrl> openedUrls_;
+
+    std::unique_ptr<TeamPage> show(const QJsonObject& team, const QJsonObject& overview,
+                                   bool supported = true) {
+        daemon_ = {};
+        daemon_.answers.insert("team.list", {{"ok", true}, {"teams", QJsonArray{team}}});
+        daemon_.answers.insert("team.get", {{"ok", true}, {"team", team}});
+        daemon_.answers.insert("team.planning.overview", overview);
+        teams_ = std::make_unique<TeamDirectory>();
+        teams_->setTransport(daemon_.transport());
+        teams_->setAvailable(true);
+        teams_->setPlanPullRequestSupported(true);
+        teams_->setPlanningSddSupported(true);
+        teams_->setPlanningSddV2Supported(true);
+        teams_->setPlanningViewSupported(supported);
+        auto page = std::make_unique<TeamPage>(teams_.get(), "3", "/work/shop");
+        page->resize(1024, 1100);
+        page->show();
+        return page;
+    }
+
+    static QWidget* card(TeamPage& page) { return page.findChild<QWidget*>("teamPlanningCard"); }
+
+    // A rebuilt section's old widgets go with the next turn of the event loop.
+    static void settle() {
+        QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+        QTest::qWait(20);
+    }
+
+  private slots:
+    void captureUrl(const QUrl& url) { openedUrls_.append(url); }
+
+    void initTestCase() {
+        QStandardPaths::setTestModeEnabled(true);
+        isolateTestSettings("TeamPagePlanningViewTest");
+        faifo::Style::install(*qApp);
+        QVERIFY(!engineCase("owner-turn").isEmpty());
+    }
+
+    void eachStageIsDrawnFromTheEngine_data() {
+        QTest::addColumn<QString>("name");
+        QTest::addColumn<QString>("expected");
+        QTest::newRow("writing") << "writing-v2" << "Writing";
+        QTest::newRow("invalid documents") << "invalid-v2" << "Needs changes";
+        QTest::newRow("your turn") << "owner-turn" << "Waiting for you";
+        QTest::newRow("standard, your turn") << "standard-owner-turn" << "Waiting for you";
+        QTest::newRow("moved after the check") << "open-pr-moved-head" << "Needs another check";
+        QTest::newRow("handoff") << "approved-before-handoff" << "In progress";
+        QTest::newRow("working") << "tasks-include-ready" << "In progress";
+        QTest::newRow("missing evidence") << "delivery-gap-after-refresh" << "1 gap";
+        QTest::newRow("delivered") << "verified-delivery" << "Round 2 delivered";
+        QTest::newRow("ended") << "ended" << "Round 3 ended without approval";
+        QTest::newRow("archived") << "archived-v1" << "Round 1 archived";
+        QTest::newRow("old standard round")
+            << "older-standard-unknown-counts-and-pr" << "Round 1 ended without approval";
+    }
+
+    void eachStageIsDrawnFromTheEngine() {
+        QFETCH(QString, name);
+        QFETCH(QString, expected);
+        const auto view = viewOf(name);
+        QVERIFY(!view.isEmpty());
+        auto page = show(teamFor(view), answerOf(name));
+        QTRY_VERIFY(card(*page) && !card(*page)->findChild<QWidget*>("teamPlanningLoading") &&
+                    said(card(*page)).contains(expected));
+        settle();
+        auto* panel = card(*page);
+        QCOMPARE(daemon_.count("team.planning.overview"), 1);
+        // No task list in the card, and no code of the protocol on the screen.
+        QVERIFY(!panel->findChild<QTableWidget*>());
+        const auto text = said(panel);
+        for (const auto* code :
+             {"waiting_owner", "needs_check", "needs_changes", "in_progress", "check_pr_head",
+              "review_plan", "wrong_head", "write_plan", "not_used", "not_checked", "spec_driven"})
+            QVERIFY2(!text.contains(QLatin1String(code)), code);
+        // The accent and the primary button only when the next step is the user's.
+        const bool mine = view.value("next").toObject().value("who") == "owner";
+        int primary = 0;
+        for (auto* button : panel->findChildren<faifo::Button*>())
+            primary += button->variant() == faifo::ButtonVariant::Primary;
+        QCOMPARE(primary, mine ? 1 : 0);
+        const auto* next = panel->findChild<QWidget*>("teamPlanningNext");
+        const auto stage = view.value("stage").toString();
+        const bool closed = stage == "delivered" || stage == "ended" || stage == "archived";
+        QCOMPARE(next == nullptr, closed);
+        if (next)
+            QCOMPARE(next->property("kind").toString() == "owner", mine);
+        grab(panel, name);
+    }
+
+    void aRowWithoutAPathShowsItsStateAndNoFile() {
+        const auto view = viewOf("writing-v2");
+        auto page = show(teamFor(view), answerOf("writing-v2"));
+        QTRY_VERIFY(card(*page) &&
+                    card(*page)->findChild<QWidget*>("teamPlanningDocument_specify"));
+        settle();
+        int without = 0;
+        for (const auto& value : view.value("documents").toArray()) {
+            const auto document = value.toObject();
+            const auto id = document.value("id").toString();
+            if (document.contains("path") || id == "analyze")
+                continue;
+            auto* row = card(*page)->findChild<QWidget*>("teamPlanningDocument_" + id);
+            if (!row)
+                continue;
+            ++without;
+            QVERIFY(row->findChild<QWidget*>("teamPlanningDocumentState"));
+            QVERIFY2(!said(row).contains(".md"), qPrintable(said(row)));
+            QVERIFY(!row->findChild<QAbstractButton*>());
+        }
+        QVERIFY(without > 0);
+    }
+
+    void aTeamThatNeverPlannedOffersNewPlanningWithoutARead() {
+        auto page = show(teamFor({}), answerOf("never-planned"));
+        settle();
+        QVERIFY(card(*page));
+        QVERIFY(card(*page)->findChild<QAbstractButton*>("teamPlanningStart"));
+        QCOMPARE(daemon_.count("team.planning.overview"), 0);
+        grab(card(*page), "never-planned");
+    }
+
+    void anOlderEngineKeepsItsOwnSection() {
+        auto page = show(teamFor(viewOf("owner-turn")), answerOf("owner-turn"), false);
+        settle();
+        QVERIFY(!card(*page));
+        QCOMPARE(daemon_.count("team.planning.overview"), 0);
+        QVERIFY(page->findChild<QWidget*>("teamPlanningBanner"));
+    }
+
+    void loadingThenAFailedReadCanBeTriedAgain() {
+        const auto view = viewOf("owner-turn");
+        daemon_ = {};
+        auto page = show(teamFor(view), {{"ok", false}, {"error_message", "boom"}});
+        QTRY_VERIFY(page->findChild<QWidget*>("teamPlanningUnavailable"));
+        QVERIFY(!said(card(*page)).contains("boom"));
+        grab(card(*page), "unavailable");
+        daemon_.held.insert("team.planning.overview");
+        page->findChild<QAbstractButton*>("teamPlanningRetry")->click();
+        QTRY_VERIFY(page->findChild<QWidget*>("teamPlanningLoading"));
+        settle();
+        QCOMPARE(daemon_.count("team.planning.overview"), 2);
+        grab(card(*page), "loading");
+        // A lost connection keeps the team listed, and the card says it cannot read.
+        teams_->setDisconnected();
+        QTRY_VERIFY(page->findChild<QWidget*>("teamPlanningUnavailable"));
+    }
+
+    void openingFollowsTheViewAndOnlyHttps() {
+        QDesktopServices::setUrlHandler("https", this, "captureUrl");
+        const auto restore = qScopeGuard([] { QDesktopServices::unsetUrlHandler("https"); });
+        openedUrls_.clear();
+        auto page = show(teamFor(viewOf("owner-turn")), answerOf("owner-turn"));
+        QTRY_VERIFY(page->findChild<QAbstractButton*>("teamPlanningOpenPR"));
+        page->findChild<QAbstractButton*>("teamPlanningOpenPR")->click();
+        QCOMPARE(
+            openedUrls_,
+            QList<QUrl>{QUrl(
+                viewOf("owner-turn").value("pull_request").toObject().value("url").toString())});
+        QSignalSpy conversation(page.get(), &TeamPage::conversationRequested);
+        page = show(teamFor(viewOf("writing-v2")), answerOf("writing-v2"));
+        QSignalSpy asked(page.get(), &TeamPage::conversationRequested);
+        QTRY_VERIFY(page->findChild<QAbstractButton*>("teamPlanningOpenConversation"));
+        page->findChild<QAbstractButton*>("teamPlanningOpenConversation")->click();
+        QCOMPARE(asked.size(), 1);
+        QCOMPARE(asked.first().first().toString(), "lead");
+
+        auto answer = answerOf("owner-turn");
+        auto view = answer.value("planning").toObject();
+        view.insert("pull_request", QJsonObject{{"url", "http://example.test/1"}, {"number", 1}});
+        answer.insert("planning", view);
+        page = show(teamFor(view), answer);
+        QTRY_VERIFY(page->findChild<QWidget*>("teamPlanningNext"));
+        settle();
+        QVERIFY(!page->findChild<QAbstractButton*>("teamPlanningOpenPR"));
+    }
+
+    void aGapOpensItsArchivedTask() {
+        auto page = show(teamFor(viewOf("delivery-gap-after-refresh")),
+                         answerOf("delivery-gap-after-refresh"));
+        daemon_.answers.insert("team.task.get", {{"ok", true},
+                                                 {"task", QJsonObject{{"id", "T-23"},
+                                                                      {"title", "Refund totals"},
+                                                                      {"state", "done"},
+                                                                      {"archived_round", 3}}}});
+        QTRY_VERIFY(page->findChild<QAbstractButton*>("teamPlanningGap"));
+        page->findChild<QAbstractButton*>("teamPlanningGap")->click();
+        auto* dialog = page->findChild<faifo::Dialog*>("teamTaskDialog");
+        QVERIFY(dialog);
+        QTRY_VERIFY(dialog->findChild<QWidget*>("teamTaskArchived"));
+        settle();
+        QVERIFY(!dialog->findChild<QWidget*>("teamTaskGone"));
+        QVERIFY(!dialog->findChild<QAbstractButton*>("teamTaskEditOpen")->isVisible());
+        QVERIFY(!dialog->findChild<QAbstractButton*>("teamTaskStateOpen")->isVisible());
+    }
+
+    void theBoardShowsOneRoundWithTheStateFilter() {
+        auto page = show(teamFor(viewOf("tasks-include-ready")), answerOf("tasks-include-ready"));
+        QTRY_VERIFY(page->findChild<QAbstractButton*>("teamPlanningShowBoard"));
+        QCOMPARE(rows(*page), (QStringList{"T-1", "T-2", "T-9"}));
+        page->findChild<QAbstractButton*>("teamPlanningShowBoard")->click();
+        QTRY_COMPARE(rows(*page), (QStringList{"T-1", "T-2"}));
+        page->setTaskFilter("ready");
+        QCOMPARE(rows(*page), QStringList{"T-1"});
+        grab(page.get(), "board-filtered");
+        page->findChild<QAbstractButton*>("teamTaskPlanFilterClear")->click();
+        QTRY_COMPARE(rows(*page), (QStringList{"T-1", "T-9"}));
+    }
+
+    void historyOpensOnTheNewestRoundAndReadsOlderOnes() {
+        auto page = show(teamFor(viewOf("owner-turn")), answerOf("owner-turn"));
+        daemon_.answers.insert("team.planning.history", answerOf("history-first-page"));
+        daemon_.answers.insert("team.planning.round.get", answerOf("owner-turn"));
+        QTRY_VERIFY(page->findChild<QAbstractButton*>("teamPlanningHistoryOpen"));
+        page->findChild<QAbstractButton*>("teamPlanningHistoryOpen")->click();
+        auto* dialog = page->findChild<faifo::Dialog*>("teamPlanningHistoryDialog");
+        QVERIFY(dialog);
+        QVERIFY(dialog->findChild<faifo::NavItem*>("teamPlanningHistoryRound_3")->isChecked());
+        QCOMPARE(daemon_.last("team.planning.round.get").value("round").toInt(), 3);
+        QVERIFY(!daemon_.last("team.planning.round.get").contains("revision"));
+        QVERIFY(dialog->findChild<QWidget*>("teamPlanningDocuments"));
+        grab(dialog, "history");
+
+        daemon_.answers.insert("team.planning.history", answerOf("history-last-page"));
+        daemon_.answers.insert("team.planning.round.get", answerOf("archived-v1"));
+        dialog->findChild<QAbstractButton*>("teamPlanningHistoryMore")->click();
+        QCOMPARE(daemon_.last("team.planning.history").value("before").toInt(), 2);
+        auto* old = dialog->findChild<faifo::NavItem*>("teamPlanningHistoryRound_1");
+        QVERIFY(old);
+        old->click();
+        settle();
+        QCOMPARE(daemon_.last("team.planning.round.get").value("round").toInt(), 1);
+        QVERIFY(dialog->findChild<QWidget*>("teamPlanningDocuments"));
+        dialog->reject();
+    }
+
+    void anEmptyHistorySaysSo() {
+        auto page = show(teamFor(viewOf("owner-turn")), answerOf("owner-turn"));
+        daemon_.answers.insert("team.planning.history", answerOf("history-empty"));
+        QTRY_VERIFY(page->findChild<QAbstractButton*>("teamPlanningHistoryOpen"));
+        page->findChild<QAbstractButton*>("teamPlanningHistoryOpen")->click();
+        QCOMPARE(page->findChild<QLabel*>("teamPlanningHistoryStatus")->text(),
+                 "No planning round is recorded yet.");
+        QCOMPARE(daemon_.count("team.planning.round.get"), 0);
+    }
+
+    // The new-planning dialog, pictured for the comparison with the mock.
+    void newPlanningShowsTheTwoCards() {
+        auto page = show(teamFor({}), answerOf("never-planned"));
+        QTRY_VERIFY(page->findChild<QAbstractButton*>("teamPlanningStart"));
+        page->findChild<QAbstractButton*>("teamPlanningStart")->click();
+        auto* dialog = page->findChild<faifo::Dialog*>("teamPlanningWorkflowDialog");
+        QVERIFY(dialog);
+        QCOMPARE(dialog->findChildren<faifo::Choice*>().size(), 2);
+        grab(dialog, "new-planning");
+    }
+
+    // The card in a narrow window and at 125%.
+    void theCardFitsANarrowAndAZoomedWindow() {
+        auto page = show(teamFor(viewOf("delivery-gap-after-refresh")),
+                         answerOf("delivery-gap-after-refresh"));
+        QTRY_VERIFY(page->findChild<QWidget*>("teamPlanningNext"));
+        for (const auto& [width, zoom] : {std::pair{420, 1.0}, std::pair{1024, 1.25}}) {
+            faifo::Appearance::instance().setZoom(zoom);
+            page->resize(width, 1100);
+            QTest::qWait(100);
+            settle();
+            auto* panel = card(*page);
+            QVERIFY(panel);
+            QVERIFY(panel->width() <= width);
+            for (auto* button : panel->findChildren<QAbstractButton*>())
+                if (button->isVisible())
+                    QVERIFY2(button->mapTo(panel, button->rect().bottomRight()).x() <=
+                                 panel->width(),
+                             qPrintable(button->text()));
+            grab(panel, zoom > 1 ? "zoom-125" : "narrow");
+        }
+        faifo::Appearance::instance().setZoom(1.0);
+    }
+};
+
+QTEST_MAIN(TeamPagePlanningViewTest)
+
+#include "TeamPagePlanningViewTest.moc"

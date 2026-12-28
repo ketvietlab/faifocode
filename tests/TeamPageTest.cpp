@@ -22,6 +22,7 @@
 #include "teams/TeamDirectory.h"
 #include "teams/TeamGoal.h"
 #include "teams/TeamPageParts.h"
+#include "teams/TeamPlanningWorkflow.h"
 #include "teams/TeamTaskDialog.h"
 #include "teams/TeamTaskSteps.h"
 #include "teams/TeamTurnBudget.h"
@@ -564,20 +565,25 @@ class TeamPageTest final : public QObject {
         };
         QPointer<faifo::Dialog> dialog(open());
         QVERIFY(dialog);
-        auto* select = dialog->findChild<faifo::Select*>("teamPlanningWorkflow");
-        QVERIFY(select);
-        QCOMPARE(select->currentData().toString(), "spec_driven");
-        QTest::keyClick(select, Qt::Key_Up);
-        QCOMPARE(select->currentData().toString(), "standard");
+        auto* cards = dialog->findChild<team_planning::WorkflowCards*>("teamPlanningWorkflow");
+        QVERIFY(cards);
+        QCOMPARE(cards->workflow(), "spec_driven");
+        // The two cards are one radio group: the arrows move the choice.
+        auto* chosen = cards->findChild<faifo::Choice*>("teamPlanningWorkflowSpecDriven");
+        page.activateWindow();
+        chosen->setFocus();
+        QTRY_VERIFY(chosen->hasFocus());
+        QTest::keyClick(chosen, Qt::Key_Up);
+        QCOMPARE(cards->workflow(), "standard");
         QTest::keyClick(dialog, Qt::Key_Escape);
         QTRY_VERIFY(!dialog);
         QCOMPARE(daemon_.count("team.update"), 0);
         dialog = open();
         QVERIFY(dialog);
-        select = dialog->findChild<faifo::Select*>("teamPlanningWorkflow");
-        QCOMPARE(select->currentData().toString(), "spec_driven");
-        QCOMPARE(select->count(), 2);
-        select->setCurrentIndex(specDriven ? 1 : 0);
+        cards = dialog->findChild<team_planning::WorkflowCards*>("teamPlanningWorkflow");
+        QCOMPARE(cards->workflow(), "spec_driven");
+        QCOMPARE(cards->findChildren<faifo::Choice*>().size(), 2);
+        cards->setWorkflow(specDriven ? "spec_driven" : "standard");
         dialog->findChild<QAbstractButton*>("teamPlanningWorkflowSubmit")->click();
         const auto payload = daemon_.last("team.update");
         QCOMPARE(payload.value("planning_workflow"),

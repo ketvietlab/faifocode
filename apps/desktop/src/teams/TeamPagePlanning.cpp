@@ -254,10 +254,8 @@ void TeamPage::buildPlanningRound(const QJsonObject& team, const QJsonObject& ro
         if (!held.isEmpty())
             body->addWidget(new Text(tr("Waiting for Planning: %1").arg(held.join(", ")), panel));
     } else if (!linked.isEmpty()) {
-        body->addWidget(new Text(tr("Tasks linked to this plan revision"), panel));
-        for (const auto& task : linked)
-            addAction(tr("Open %1").arg(task), "teamPlanningTask_" + task,
-                      [this, task] { openTask(task); });
+        addAction(tr("Show on board"), "teamPlanningShowBoard",
+                  [this, roundId, revision] { showPlanRound(0, roundId, revision); });
     } else if (state == "merged") {
         body->addWidget(new Text(
             tr("The leader can now publish tasks. No task starts from this merge."), panel));

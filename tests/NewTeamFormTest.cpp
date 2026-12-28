@@ -17,6 +17,7 @@
 #include "teams/TeamDirectory.h"
 #include "teams/TeamFieldGrid.h"
 #include "teams/TeamMembersFields.h"
+#include "teams/TeamPlanningWorkflow.h"
 #include "ui/Theme.h"
 
 #include <QApplication>
@@ -194,7 +195,7 @@ class NewTeamFormTest final : public QObject {
         NewTeamForm form(teams_.get(), "/repo", models);
         form.nameField()->setText("Shop");
         auto* planning = form.findChild<faifo::Checkbox*>("teamPlanningFirst");
-        auto* workflow = form.findChild<faifo::Select*>("teamPlanningWorkflow");
+        auto* workflow = form.findChild<team_planning::WorkflowCards*>("teamPlanningWorkflow");
         QVERIFY(planning);
         QVERIFY(workflow);
         planning->setChecked(true);
@@ -204,8 +205,8 @@ class NewTeamFormTest final : public QObject {
         QVERIFY(!sent_.last().contains("planning_workflow"));
         teams_->setPlanPullRequestSupported(true);
         QVERIFY(!workflow->parentWidget()->isHidden());
-        QCOMPARE(workflow->currentData().toString(), "standard");
-        workflow->setCurrentIndex(1);
+        QCOMPARE(workflow->workflow(), "standard");
+        workflow->setWorkflow("spec_driven");
         teams_->setPlanningSddSupported(false);
         form.submit({});
         QVERIFY(!sent_.last().contains("planning_workflow"));
@@ -216,7 +217,7 @@ class NewTeamFormTest final : public QObject {
         teams_->setPlanningSddV2Supported(true);
         form.submit({});
         QCOMPARE(sent_.last().value("planning_sdd_version"), QJsonValue(2));
-        workflow->setCurrentIndex(0);
+        workflow->setWorkflow("standard");
         form.submit({});
         QCOMPARE(sent_.last().value("planning_workflow"), QJsonValue("standard"));
         QVERIFY(!sent_.last().contains("planning_sdd_version"));

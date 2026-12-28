@@ -21,6 +21,7 @@
 #include "teams/TeamMembersFields.h"
 #include "teams/TeamMenus.h"
 #include "teams/TeamPageParts.h"
+#include "teams/TeamPlanningWorkflow.h"
 #include "teams/TeamReviewSettings.h"
 
 #include <QFileInfo>
@@ -237,12 +238,14 @@ QWidget* NewTeamForm::settings() {
     connect(teams_, &TeamDirectory::planningSupportChanged, this, &NewTeamForm::describePlanning);
     grid->add(planningCheck_, 2);
 
-    planningWorkflow_ = new faifo::Select;
+    // The two workflows sit under the checkbox they belong to.
+    planningWorkflowField_ = new QWidget;
+    auto* indent = new QVBoxLayout(planningWorkflowField_);
+    indent->setContentsMargins(team_page::px(24), 0, 0, 0);
+    planningWorkflow_ = new team_planning::WorkflowCards(planningWorkflowField_);
     planningWorkflow_->setObjectName("teamPlanningWorkflow");
     planningWorkflow_->setAccessibleName(tr("Planning workflow"));
-    planningWorkflow_->addItem(tr("Standard"), "standard");
-    planningWorkflow_->addItem(tr("Spec-driven"), "spec_driven");
-    planningWorkflowField_ = new TeamField(tr("Planning workflow"), planningWorkflow_, false);
+    indent->addWidget(planningWorkflow_);
     grid->add(planningWorkflowField_, 2);
     connect(planning_, &QAbstractButton::toggled, this, &NewTeamForm::describePlanning);
     describePlanning();
@@ -335,9 +338,8 @@ void NewTeamForm::describePermissions() {
 void NewTeamForm::describePlanning() {
     planningWorkflowField_->setVisible(planning_->isChecked() && teams_->planningSddSupported());
     planningCheck_->setDescription(
-        teams_->planPullRequestSupported()
-            ? tr("You agree on the plan first: tasks wait for its pull request to merge.")
-        : teams_->planDocumentSupported() ? tr("The leader drafts a Markdown plan with you.")
+        teams_->planPullRequestSupported() ? tr("Tasks start after you merge the plan.")
+        : teams_->planDocumentSupported()  ? tr("The leader drafts a Markdown plan with you.")
         : teams_->planningSupported() ? tr("You agree on the plan before the leader creates tasks.")
                                       : tr("The leader creates no tasks until you end planning."));
 }
@@ -390,7 +392,7 @@ QJsonObject NewTeamForm::payload() const {
     else if (teams_->planningSupported())
         result.insert(QStringLiteral("planning_mode"), QStringLiteral("rounds"));
     if (planning_->isChecked())
-        teams_->addPlanningWorkflow(result, planningWorkflow_->currentData().toString());
+        teams_->addPlanningWorkflow(result, planningWorkflow_->workflow());
     QJsonObject plan{{QStringLiteral("leader"), agents_.value(leader).json()},
                      {QStringLiteral("developers"), developers}};
     // T-23: two or more reviewers go as "reviewers", all on the reviewer's agent; one stays
