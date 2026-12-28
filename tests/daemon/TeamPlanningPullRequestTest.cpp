@@ -259,6 +259,10 @@ class TeamPlanningPullRequestTest final : public QObject {
         const QJsonObject baselines{
             {specKit ? "AGENTS.md" : "openspec/specs/task-filter/spec.md", QJsonValue::Null}};
         host_.movedOrigin = completion::repositoryId("https://example.invalid/team/source");
+        QVERIFY(
+            teams_
+                ->recordSddCheck(team(), "lead", feature, host_.movedOrigin, planHead, false, false)
+                .ok());
         const auto sourceSnapshot = team();
         QVERIFY(teams_
                     ->recordSddCheck(sourceSnapshot, "lead", feature, host_.movedOrigin, planHead,
@@ -308,6 +312,9 @@ class TeamPlanningPullRequestTest final : public QObject {
         QVERIFY(git({"update-ref", "refs/remotes/origin/integration", "HEAD"}));
         const auto destinationHead = git({"rev-parse", "HEAD"}).value_or(QString{}).trimmed();
         QVERIFY(!destinationHead.isEmpty());
+        QVERIFY(
+            teams_->recordSddCheck(team(), "lead", feature, identity, destinationHead, false, false)
+                .ok());
         QVERIFY(teams_
                     ->recordSddCheck(team(), "lead", feature, identity, destinationHead, true, true,
                                      {}, artifacts, baselines)
