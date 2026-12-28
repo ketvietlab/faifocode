@@ -119,6 +119,30 @@ QJsonObject taskCounts(const Team& team, const QSet<QString>& links,
     return counts;
 }
 
+struct TaskProgress {
+    QJsonObject counts;
+    bool known;
+};
+
+bool approvedPlan(const QJsonObject& record, int format) {
+    const auto status = record.value("state");
+    return commitId(record.value("merge_commit")) &&
+           (!format || status == "approved" || status == "archived");
+}
+
+TaskProgress taskProgress(const Team& team, const QJsonObject& record, int format,
+                          const ArchivedState& archivedState) {
+    const auto links = linkedTasks(record);
+    auto counts = taskCounts(team, links, archivedState);
+    const auto total = counts.value("total").toInt();
+    const bool recorded = format || record.value("tracked").toBool() ||
+                          record.value("open").toBool() || total || record.contains("task_links");
+    // An approved Standard round cannot use a partial count as its full task set.
+    const bool known =
+        recorded && (format || !approvedPlan(record, format) || total == links.size());
+    return {std::move(counts), known};
+}
+
 QString gapMessage(const QJsonValue& reason) {
     if (reason == "criteria_unmet")
         return QStringLiteral("Some acceptance criteria are incomplete.");
@@ -170,19 +194,18 @@ struct Progress {
     QString delivery{"waiting"};
 };
 
-Progress progress(const QJsonObject& record, bool spec, bool hasPr, int total) {
+Progress progress(const QJsonObject& record, int format, bool hasPr, const TaskProgress& taskData) {
     const auto status = record.value("state");
     const auto archive = record.value("archive").toObject();
     const auto convergence = record.value("convergence").toObject();
     const auto handoff = record.value("handoff").toObject();
     const auto merge = record.value("merge_commit");
-    const bool approved =
-        commitId(merge) && (!spec || status == "approved" || status == "archived");
-    if (approved) {
+    if (approvedPlan(record, format)) {
+        const int total = taskData.counts.value("total").toInt();
         const bool dispatched = handoff.value("state") == "dispatched" &&
                                 handoff.value("planning_merge") == merge &&
                                 handoff.value("revision") == record.value("revision");
-        const bool tasksReady = formatOf(record) == 2 ? dispatched : total > 0;
+        const bool tasksReady = format == 2 ? dispatched : total > 0;
         if (status == "archived" && archive.value("state") == "archived" &&
             commitId(archive.value("merge_commit")))
             return {"archived", "none", "none", "done", "done", "done", "done"};
@@ -195,6 +218,12 @@ Progress progress(const QJsonObject& record, bool spec, bool hasPr, int total) {
                 !convergence.value("evidence").toArray().isEmpty())
                 return {"delivered", "none", "none", "done", "done", "done", "done"};
         }
+        if (!format && taskData.counts.value("done").toInt() == total) {
+            if (!taskData.known)
+                return {"in_progress", "none", "none", "done", "done"};
+            if (total > 0)
+                return {"in_progress", "none", "none", "done", "done", "done"};
+        }
         if (!tasksReady)
             return {"in_progress", "create_tasks", "leader", "done", "done", "now"};
         return {"in_progress", "complete_tasks", "team", "done", "done", "done", "now"};
@@ -205,9 +234,9 @@ Progress progress(const QJsonObject& record, bool spec, bool hasPr, int total) {
         return {"needs_changes", "fix_documents", "leader", "problem"};
     if (status == "checked" && !record.value("merge_problem").toString().isEmpty())
         return {"needs_check", "check_pr_head", "leader", "problem"};
-    if (hasPr && (!spec || status == "checked"))
+    if (hasPr && (!format || status == "checked"))
         return {"waiting_owner", "review_plan", "owner", "done", "now"};
-    return {"writing", "write_plan", "leader", "now", spec ? "waiting" : "now"};
+    return {"writing", "write_plan", "leader", "now", format ? "waiting" : "now"};
 }
 
 QJsonObject view(const Team& team, qint64 round, const QJsonObject& record, bool onlyDocuments,
@@ -224,17 +253,16 @@ QJsonObject view(const Team& team, qint64 round, const QJsonObject& record, bool
     const auto pr = pullRequest(record.value("pull_request"));
     if (!pr.isEmpty())
         result.insert("pull_request", pr);
-    const auto counts = taskCounts(team, linkedTasks(record), archivedState);
-    const auto total = counts.value("total").toInt();
-    const auto state = progress(record, format != 0, !pr.isEmpty(), total);
+    const auto taskData = taskProgress(team, record, format, archivedState);
+    const auto total = taskData.counts.value("total").toInt();
+    const auto state = progress(record, format, !pr.isEmpty(), taskData);
     result.insert("stage", state.stage);
     if (format && record.value("state") == "ended_manually" &&
         !record.value("manual_end_source").toObject().isEmpty())
         result.insert("recovery_candidate", true);
     result.insert("next", QJsonObject{{"code", state.code}, {"who", state.who}});
-    if (format || record.value("tracked").toBool() || record.value("open").toBool() || total ||
-        record.contains("task_links"))
-        result.insert("tasks", counts);
+    if (taskData.known)
+        result.insert("tasks", taskData.counts);
     QJsonArray steps;
     if (format) {
         QJsonObject step{{"id", "documents"}, {"state", state.documents}};
@@ -249,8 +277,9 @@ QJsonObject view(const Team& team, qint64 round, const QJsonObject& record, bool
     steps.append(QJsonObject{{"id", "approval"}, {"state", state.approval}});
     QJsonObject tasks{{"id", "tasks"}, {"state", state.tasks}};
     QJsonObject delivery{{"id", "delivery"}, {"state", state.delivery}};
-    if (total && state.stage == "in_progress") {
+    if (taskData.known && total && state.stage == "in_progress")
         tasks.insert("total", total);
+    if (format && total && state.stage == "in_progress") {
         delivery.insert("total", total);
         delivery.insert("done",
                         record.value("convergence").toObject().value("evidence").toArray().size());
@@ -401,9 +430,10 @@ QJsonValue summary(const Team& team, const ArchivedState& archivedState) {
     if (rounds.isEmpty())
         return QJsonValue::Null;
     const auto& record = rounds.last();
-    const auto count = taskCounts(team, linkedTasks(record), archivedState).value("total").toInt();
-    const auto state = progress(record, formatOf(record) > 0,
-                                !pullRequest(record.value("pull_request")).isEmpty(), count);
+    const auto format = formatOf(record);
+    const auto state =
+        progress(record, format, !pullRequest(record.value("pull_request")).isEmpty(),
+                 taskProgress(team, record, format, archivedState));
     return QJsonObject{{"round", rounds.lastKey()}, {"stage", state.stage}};
 }
 

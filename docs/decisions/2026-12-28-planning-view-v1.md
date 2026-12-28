@@ -37,8 +37,8 @@ same `.get` rule as other Team reads.
 History is newest first. `before` excludes that round and every newer round.
 `limit` defaults to 20 and accepts 1–50. When more records exist,
 `next_before` is the last returned round number. Each entry includes
-`round`, `workflow`, `stage`, `tasks_total`, `revisions`, and any available
-`format`, `feature`, and `pull_request`. Revision summaries contain
+`round`, `workflow`, `stage`, `revisions`, and any available
+`tasks_total`, `format`, `feature`, and `pull_request`. Revision summaries contain
 `revision`, `document_state` (a document status from the table below), and
 `issues` (the number of diagnostic locations). List retained checks newest
 first, including the latest if it exists. A revision selector that identifies
@@ -47,7 +47,8 @@ the current check returns the full view. An older check returns round identity,
 approval, task counts, outcomes or next action.
 
 A full view includes `round`, `workflow` (`standard` or `spec_driven`),
-`stage`, `steps`, `next`, and `tasks`. Spec-driven rounds include `format`
+`stage`, `steps`, and `next`, plus `tasks` when the counts are known.
+Spec-driven rounds include `format`
 (1 or 2), `revision` when recorded, and `feature` once declared. The optional
 `pull_request` carries `url` and `number`. The steps appear in order
 Documents, Approval, Tasks and Delivery. Standard starts at Approval.
@@ -56,8 +57,11 @@ Each step has `id`, `state` and optional integer `done`, `total` and
 The task counts partition `total` into `done`, `ready`, `in_review`,
 `in_progress`, `todo`, and `blocked`. `archived` counts tasks within that
 total put away by Refresh. Tasks use verified round links. New Standard
-rounds retain their PR and task links. For older rounds omit an unknown
-`pull_request`, `tasks` or `tasks_total`. A paired client receives at most
+rounds retain their PR and task links. Omit an unknown `pull_request`. Omit
+`tasks`, history's `tasks_total`, and step counts when an older Standard
+round has no recorded task data or a linked task's state is unavailable.
+An approved, tracked Standard round with zero links has known zero counts
+and shows `create_tasks`. A paired client receives at most
 200 task rows. It marks a filtered board incomplete when fewer than
 `total - archived` linked rows are available. This version uses the existing
 board rows for filtering.
@@ -65,6 +69,13 @@ V2 keeps Tasks in progress until the recorded handoff for the approved revision
 is dispatched. Creating a task during a partial handoff does not complete the step.
 `done` is a board count. Delivery requires affirmative evidence for the
 linked deliverables and a completed handoff when required.
+
+An approved Standard round can stay `in_progress` with
+`next: {"code":"none","who":"none"}` when its task counts are unknown and no
+linked task is confirmed unfinished, or when at least one linked task exists
+and every linked task is confirmed Done. A Done state retained in the Refresh
+journal counts. Approval is complete in both cases, and Tasks is complete
+once every linked task is confirmed Done. Delivery still awaits evidence.
 
 Document rows have `id`, `state`, and optional repository-relative `path`.
 Feature-specific paths are absent until the leader declares the feature.
@@ -102,6 +113,7 @@ Refresh when each missing link has an archived task in that team's journal.
 | `needs_check` | Needs another check | `check_pr_head` | `leader` | The plan changed after it was checked. The leader checks the new commit. |
 | `in_progress` | In progress | `create_tasks` | `leader` | The leader creates the tasks from the approved plan. |
 | `in_progress` | In progress | `complete_tasks` | `team` | The team is working on this plan. |
+| `in_progress` | In progress | `none` | `none` | |
 | `gaps` | Delivery gaps | `close_gaps` | `team` | The team supplies the missing delivery evidence. |
 | `delivered` | Delivered | `none` | `none` | The plan was delivered. |
 | `ended` | Ended without approval | `none` | `none` | Planning ended without approval. |
@@ -131,7 +143,7 @@ Refresh when each missing link has an archived task in that team's journal.
 | `create_tasks` | Leader tạo task từ kế hoạch đã duyệt. |
 | `complete_tasks` | Nhóm đang thực hiện kế hoạch này. |
 | `close_gaps` | Nhóm bổ sung bằng chứng bàn giao còn thiếu. |
-| `none` | Use the terminal stage label. |
+| `none` | Hide the Next section during `in_progress` when there are no gaps. For closed rounds, use the terminal stage label. |
 
 | Code family | Vietnamese labels |
 | --- | --- |
@@ -143,7 +155,10 @@ For the Approval step, `waiting` during `needs_check` is “On hold”
 (“Đang tạm giữ”), and `now` during `waiting_owner` is “Waiting for you”
 (“Chờ bạn duyệt”).
 
-Clients highlight the next line for `who: "owner"`. Closed rounds display the
+Clients highlight the next line for `who: "owner"`. An `in_progress` round
+with `next.code: "none"`, `next.who: "none"` and no gaps keeps its stage and
+steps visible. Hide the entire Next section, including its sentence and action
+button. Closed rounds display the
 stage label and omit the action and progress indicators in the compact view.
 
 | Error | English sentence | Vietnamese sentence |
