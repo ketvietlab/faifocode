@@ -1495,8 +1495,9 @@ class TeamLeaderCheckoutTest final : public QObject {
                 fixture.host.get(), [&] { git(checkout, {"checkout", "-q", "--detach"}); }, 1);
             const auto refused = send("session.decision.answer", choice);
             QCOMPARE(mover.moves, 1);
-            QVERIFY2(refused.value("error_code") == "team_checkout_blocked",
-                     qPrintable(text(refused)));
+            QVERIFY2(refused.value("error_code") == "stale_decision", qPrintable(text(refused)));
+            QVERIFY(executionOf(fixture, id).contextRevision > 2);
+            QCOMPARE(fixture.count(id, "user.message"), 1);
             QCOMPARE(fixture.count(id, "turn.completed"), 1);
             return;
         }
@@ -2654,11 +2655,16 @@ class TeamLeaderCheckoutTest final : public QObject {
         QTest::addColumn<int>("changes");
         QTest::addColumn<QString>("clientId");
         QTest::addColumn<QString>("code");
-        QTest::newRow("detached") << true << 1 << "desktop-test" << "team_checkout_blocked";
-        QTest::newRow("another-branch") << false << 1 << "desktop-test" << "";
-        QTest::newRow("every-time") << false << 100 << "desktop-test" << "team_checkout_blocked";
+        QTest::addColumn<bool>("fetchFails");
+        QTest::newRow("detached") << true << 1 << "desktop-test" << "" << false;
+        // The next preparation needs the remote for a detached checkout.
+        QTest::newRow("detached-fetch-fails")
+            << true << 1 << "desktop-test" << "team_checkout_blocked" << true;
+        QTest::newRow("another-branch") << false << 1 << "desktop-test" << "" << false;
+        QTest::newRow("every-time")
+            << false << 100 << "desktop-test" << "team_checkout_blocked" << false;
         QTest::newRow("every-time-paired")
-            << false << 100 << "cloud-control-v2" << "team_checkout_blocked";
+            << false << 100 << "cloud-control-v2" << "team_checkout_blocked" << false;
     }
 
     void aCheckoutChangedBehindAPreparationIsNeverAnsweredPreparing() {
@@ -2666,10 +2672,20 @@ class TeamLeaderCheckoutTest final : public QObject {
         QFETCH(int, changes);
         QFETCH(QString, clientId);
         QFETCH(QString, code);
+        QFETCH(bool, fetchFails);
+#ifdef Q_OS_WIN
+        if (fetchFails)
+            QSKIP("The fixture wraps Git with a POSIX shell script.");
+#endif
         Fixture fixture;
         QVERIFY(fixture.open());
         const auto repo = fixture.directory.filePath("project");
         seedRepository(repo);
+        std::optional<SteeredGit> steered;
+        if (fetchFails) {
+            steered.emplace();
+            QVERIFY(steered->installed);
+        }
         const auto created = create(fixture, repo, "Ship the cart");
         QVERIFY2(created.value("ok").toBool(), qPrintable(text(created)));
         const QString leader = leaderOf(created);
@@ -2678,6 +2694,8 @@ class TeamLeaderCheckoutTest final : public QObject {
         const QString leaderRef = branch(initial.worktreePath);
         QVERIFY(!leaderRef.isEmpty());
         QTest::qWait(500); // Nothing of the first turn is still on its way to the host.
+        if (steered)
+            steered->set("fail-fetch");
 
         int abandoned = 0;
         CheckoutMover mover(
