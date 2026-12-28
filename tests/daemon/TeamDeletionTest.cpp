@@ -220,6 +220,248 @@ class TeamDeletionTest final : public QObject {
     }
 
     // Its task's worktree stays under a member that did not stop; the others' work goes.
+    // A repository in a folder of its own, since task worktrees are made beside it, with its
+    // branch pushed. Empty when git failed.
+    static QString pushedRepository(Fixture& fixture) {
+        const QString repository = fixture.directory.filePath("repository");
+        const QString remote = fixture.directory.filePath("remote.git");
+        const bool made = QDir().mkpath(repository) &&
+                          git(repository, {"init", "-q", "-b", "integration"}) &&
+                          git(repository, {"commit", "--allow-empty", "-qm", "Initial"}) &&
+                          git(repository, {"init", "-q", "--bare", remote}) &&
+                          git(repository, {"remote", "add", "origin", remote}) &&
+                          git(repository, {"push", "-q", "origin", "integration"});
+        return made ? QFileInfo(repository).canonicalFilePath() : QString{};
+    }
+
+    // Assigns a new task to a developer, starts it and, unless it stays open, ends it by hand.
+    // The task's worktree, or empty.
+    QString taskWorktree(Fixture& fixture, const Members& team, const int developer,
+                         const QString& task, const bool finished = true) {
+        const QString lane = developer == 0 ? "Web" : "Api";
+        const QString session = team.developers.at(developer);
+        if (!fixture
+                 .agents(team.leader, "agents.team_task_create",
+                         {{"title", task + " work"},
+                          {"lane", lane},
+                          {"description", "Work of this lane."},
+                          {"criteria", QJsonArray{"It works"}}})
+                 .value("ok")
+                 .toBool() ||
+            !fixture
+                 .agents(team.leader, "agents.team_task_assign",
+                         {{"task_id", task}, {"owner", "#" + fixture.number(session)}})
+                 .value("ok")
+                 .toBool() ||
+            !fixture
+                 .agents(session, "agents.team_task_update",
+                         {{"task_id", task}, {"state", "in_progress"}})
+                 .value("ok")
+                 .toBool())
+            return {};
+        if (finished && !command(fixture, "team.task.move",
+                                 {{"team_id", team.teamId},
+                                  {"task_id", task},
+                                  {"state", "done"},
+                                  {"user_override", true},
+                                  {"note", "Done by hand."}})
+                             .value("ok")
+                             .toBool())
+            return {};
+        const QJsonObject read = command(fixture, "team.get", {{"team_id", team.teamId}});
+        for (const QJsonValue& row : read.value("team").toObject().value("tasks").toArray())
+            if (row.toObject().value("id").toString() == task)
+                return QFileInfo(row.toObject().value("worktree").toString()).canonicalFilePath();
+        return {};
+    }
+
+    // team.worktrees.list, by path.
+    QHash<QString, QJsonObject> worktreesOf(Fixture& fixture, const Members& team) {
+        QJsonObject reply;
+        fixture.host->handleCommandDeferred(
+            request("team.worktrees.list", {{"team_id", team.teamId}}), "desktop-test",
+            [&reply](const QJsonObject& result) { reply = result; });
+        QHash<QString, QJsonObject> rows;
+        if (!QTest::qWaitFor([&] { return !reply.isEmpty(); }, 15000))
+            return rows;
+        for (const QJsonValue& value : reply.value("worktrees").toArray())
+            rows.insert(value.toObject().value("path").toString(), value.toObject());
+        return rows;
+    }
+
+    static QJsonObject choice(const QHash<QString, QJsonObject>& rows, const QString& path) {
+        return {{"path", path}, {"mark", rows.value(path).value("mark")}};
+    }
+
+    static bool writeFile(const QString& path) {
+        QFile file(path);
+        return file.open(QIODevice::WriteOnly) && file.write("work") == 4;
+    }
+
+    static QString reasonFor(const QJsonObject& reply, const QString& path) {
+        for (const QJsonValue& value : reply.value("worktrees").toObject().value("kept").toArray())
+            if (value.toObject().value("path").toString() == path)
+                return value.toObject().value("reason").toString();
+        return {};
+    }
+
+    void onlyTheTickedWorktreesAreRemovedAsTheyWereSeen() {
+        Fixture fixture;
+        QVERIFY(fixture.open());
+        const QString repository = pushedRepository(fixture);
+        QVERIFY(!repository.isEmpty());
+        const Members team = create(fixture, repository);
+        QVERIFY(settled(fixture, team));
+        const QString clean = taskWorktree(fixture, team, 0, "T-1");
+        const QString dirty = taskWorktree(fixture, team, 0, "T-2");
+        const QString ahead = taskWorktree(fixture, team, 0, "T-3");
+        const QString locked = taskWorktree(fixture, team, 0, "T-4");
+        const QString changing = taskWorktree(fixture, team, 0, "T-5");
+        const QString gone = taskWorktree(fixture, team, 0, "T-6");
+        const QString unticked = taskWorktree(fixture, team, 1, "T-7", false);
+        for (const QString& path : {clean, dirty, ahead, locked, changing, gone, unticked})
+            QVERIFY(!path.isEmpty());
+        QTRY_VERIFY(!fixture.host->hasActiveSessions());
+        QVERIFY(writeFile(dirty + "/notes.txt"));
+        QVERIFY(git(ahead, {"commit", "--allow-empty", "-qm", "Local only"}));
+        QVERIFY(git(repository, {"worktree", "lock", locked}));
+
+        const auto rows = worktreesOf(fixture, team);
+        QCOMPARE(rows.size(), 7);
+        QVERIFY(!rows.contains(repository));
+        QCOMPARE(rows.value(clean).value("uncommitted").toInt(), 0);
+        QCOMPARE(rows.value(clean).value("unpushed").toInt(), 0);
+        QCOMPARE(rows.value(clean).value("blocked").toString(), QString{});
+        QCOMPARE(rows.value(clean).value("task_id").toString(), QString("T-1"));
+        QVERIFY(!rows.value(clean).value("branch").toString().isEmpty());
+        QCOMPARE(rows.value(dirty).value("uncommitted").toInt(), 1);
+        QVERIFY(rows.value(dirty).value("size_bytes").toInteger() > 0);
+        QCOMPARE(rows.value(ahead).value("unpushed").toInt(), 1);
+        QVERIFY(rows.value(locked).value("blocked").toString().contains("locked"));
+        QCOMPARE(rows.value(unticked).value("task_id").toString(), QString("T-7"));
+
+        // After the dialog opened.
+        QVERIFY(writeFile(changing + "/late.txt"));
+        QVERIFY(git(repository, {"worktree", "remove", gone}));
+
+        QJsonObject reply;
+        fixture.host->handleCommandDeferred(
+            request("team.delete",
+                    {{"team_id", team.teamId},
+                     {"delete_conversations", true},
+                     {"worktrees",
+                      QJsonArray{choice(rows, clean), choice(rows, dirty), choice(rows, ahead),
+                                 choice(rows, locked), choice(rows, changing), choice(rows, gone),
+                                 QJsonObject{{"path", repository}, {"mark", "forged"}}}}}),
+            "desktop-test", [&reply](const QJsonObject& result) { reply = result; });
+        QTRY_VERIFY_WITH_TIMEOUT(!reply.isEmpty(), 30000);
+
+        QVERIFY2(reply.value("ok").toBool(), qPrintable(text(reply)));
+        QVERIFY(!teamExists(fixture, team));
+        QCOMPARE(reply.value("worktrees").toObject().value("removed").toArray(),
+                 (QJsonArray{clean, dirty, ahead}));
+        QVERIFY2(reasonFor(reply, locked).contains("locked"), qPrintable(text(reply)));
+        QVERIFY2(reasonFor(reply, changing).contains("changed"), qPrintable(text(reply)));
+        QVERIFY(reasonFor(reply, repository).contains("not a worktree of this team"));
+        QCOMPARE(reply.value("worktrees").toObject().value("kept").toArray().size(), 3);
+        for (const QString& path : {clean, dirty, ahead, gone})
+            QVERIFY2(!QDir(path).exists(), qPrintable(path));
+        for (const QString& path : {locked, changing, unticked, repository})
+            QVERIFY2(QDir(path).exists(), qPrintable(path));
+        // Branches and their commits stay.
+        const QString branch = rows.value(ahead).value("branch").toString();
+        QVERIFY(git(repository, {"rev-parse", "--verify", "refs/heads/" + branch}));
+        QVERIFY(git(repository, {"merge-base", "--is-ancestor", "integration", branch}));
+    }
+
+    void aWorktreeWhereAConversationStaysIsKept() {
+        Fixture fixture;
+        QVERIFY(fixture.open());
+        const QString repository = pushedRepository(fixture);
+        QVERIFY(!repository.isEmpty());
+        const Members team = create(fixture, repository);
+        QVERIFY(settled(fixture, team));
+        const QString own = fixture.directory.filePath("own");
+        const QString shared = fixture.directory.filePath("shared");
+        QVERIFY(git(repository, {"worktree", "add", "-q", "-b", "feat/own", own}));
+        QVERIFY(git(repository, {"worktree", "add", "-q", "-b", "feat/shared", shared}));
+        const QString ownPath = QFileInfo(own).canonicalFilePath();
+        const QString sharedPath = QFileInfo(shared).canonicalFilePath();
+        const QString member = fixture.start("claude", "hello", {}, ownPath);
+        QVERIFY(!member.isEmpty());
+        QTRY_VERIFY(!fixture.host->hasActiveSessions());
+        const QJsonObject joined = command(fixture, "team.member.join",
+                                           {{"team_id", team.teamId}, {"session_id", member}});
+        QVERIFY2(joined.value("ok").toBool(), qPrintable(text(joined)));
+        QTRY_VERIFY(!fixture.host->hasActiveSessions());
+
+        auto rows = worktreesOf(fixture, team);
+        QCOMPARE(rows.size(), 1);
+        QCOMPARE(rows.value(ownPath).value("task_id").toString(), QString{});
+        QCOMPARE(rows.value(ownPath).value("session_ids").toArray(), QJsonArray{member});
+
+        QJsonObject reply;
+        fixture.host->handleCommandDeferred(
+            request("team.delete",
+                    {{"team_id", team.teamId}, {"worktrees", QJsonArray{choice(rows, ownPath)}}}),
+            "desktop-test", [&reply](const QJsonObject& result) { reply = result; });
+        QTRY_VERIFY_WITH_TIMEOUT(!reply.isEmpty(), 15000);
+        QVERIFY2(reply.value("ok").toBool(), qPrintable(text(reply)));
+        QVERIFY(!reply.contains("conversations"));
+        QVERIFY2(reasonFor(reply, ownPath).contains("stays"), qPrintable(text(reply)));
+        QVERIFY(QDir(ownPath).exists());
+        QVERIFY(QDir(sharedPath).exists());
+        QVERIFY(listed(fixture).contains(member));
+    }
+
+    void aMembersOwnWorktreeGoesWithItsConversation() {
+        Fixture fixture;
+        QVERIFY(fixture.open());
+        const QString repository = pushedRepository(fixture);
+        QVERIFY(!repository.isEmpty());
+        const Members team = create(fixture, repository);
+        QVERIFY(settled(fixture, team));
+        const QString own = fixture.directory.filePath("own");
+        QVERIFY(git(repository, {"worktree", "add", "-q", "-b", "feat/own", own}));
+        const QString path = QFileInfo(own).canonicalFilePath();
+        const QString member = fixture.start("claude", "hello", {}, path);
+        QVERIFY(!member.isEmpty());
+        QTRY_VERIFY(!fixture.host->hasActiveSessions());
+        QVERIFY(
+            command(fixture, "team.member.join", {{"team_id", team.teamId}, {"session_id", member}})
+                .value("ok")
+                .toBool());
+        QTRY_VERIFY(!fixture.host->hasActiveSessions());
+        auto rows = worktreesOf(fixture, team);
+
+        // A conversation outside the team in the folder keeps it.
+        const QString outsider = fixture.start("claude", "hello", {}, path);
+        QVERIFY(!outsider.isEmpty());
+        QTRY_VERIFY(!fixture.host->hasActiveSessions());
+        QVERIFY(worktreesOf(fixture, team)
+                    .value(path)
+                    .value("blocked")
+                    .toString()
+                    .contains("outside this team"));
+        QVERIFY(command(fixture, "session.delete",
+                        {{"session_id", outsider},
+                         {"session_generation", fixture.journal->session(outsider)->generation}})
+                    .value("ok")
+                    .toBool());
+
+        rows = worktreesOf(fixture, team);
+        QJsonObject reply;
+        fixture.host->handleCommandDeferred(
+            request("team.delete", {{"team_id", team.teamId},
+                                    {"delete_conversations", true},
+                                    {"worktrees", QJsonArray{choice(rows, path)}}}),
+            "desktop-test", [&reply](const QJsonObject& result) { reply = result; });
+        QTRY_VERIFY_WITH_TIMEOUT(!reply.isEmpty(), 30000);
+        QVERIFY2(reply.value("ok").toBool(), qPrintable(text(reply)));
+        QVERIFY2(!QDir(path).exists(), qPrintable(text(reply)));
+        QVERIFY(listed(fixture).isEmpty());
+    }
+
     void theWorktreeOfAConversationThatDoesNotStopIsKept() {
         Fixture fixture;
         QVERIFY(fixture.open());

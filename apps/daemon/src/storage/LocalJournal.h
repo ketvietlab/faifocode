@@ -640,6 +640,9 @@ class LocalJournal final {
     [[nodiscard]] std::optional<TeamRoundItem> teamRoundItem(qint64 teamId, const QString& kind,
                                                              const QString& itemId) const;
     [[nodiscard]] QList<TeamRoundItem> teamRoundItemsWithPlaces() const;
+    // Every round's, such as the archived tasks of a team.
+    [[nodiscard]] QList<TeamRoundItem> teamRoundItemsOfKind(qint64 teamId,
+                                                            const QString& kind) const;
     [[nodiscard]] qint64 newestTeamUpdate(qint64 teamId) const;
     bool writeTeamRoundNote(qint64 teamId, const QString& sessionId, const QString& note,
                             QString* error);

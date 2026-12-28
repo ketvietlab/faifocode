@@ -2440,17 +2440,18 @@ void SessionHost::handleCommandDeferred(const QJsonObject& incoming, const QStri
             return;
         }
         // T-10: a team deleted with its done tasks' worktrees answers once they are removed.
+        const QJsonObject asked = request.value(QStringLiteral("payload")).toObject();
         const bool withWorktrees =
-            type == QStringLiteral("team.delete") && request.value(QStringLiteral("payload"))
-                                                         .toObject()
-                                                         .value(QStringLiteral("remove_worktrees"))
-                                                         .toBool();
+            type == QStringLiteral("team.delete") &&
+            (asked.value(QStringLiteral("remove_worktrees")).toBool() ||
+             asked.contains(QStringLiteral("worktrees")));
         const bool withConversations = type == QStringLiteral("team.delete") &&
                                        request.value(QStringLiteral("payload"))
                                            .toObject()
                                            .value(QStringLiteral("delete_conversations"))
                                            .toBool();
         if (type == QStringLiteral("team.storage.get") ||
+            type == QStringLiteral("team.worktrees.list") ||
             type == QStringLiteral("team.worktree.remove") ||
             type == QStringLiteral("team.worktree.cleanup") || withWorktrees || withConversations) {
             teamStorageCommand(request, std::move(done));

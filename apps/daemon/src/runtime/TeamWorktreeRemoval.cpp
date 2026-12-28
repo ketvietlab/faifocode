@@ -5,6 +5,8 @@
 #include "ProcessEnvironment.h"
 #include "runtime/WorktreeAddition.h"
 
+#include <QCryptographicHash>
+#include <QDateTime>
 #include <QDir>
 #include <QDirIterator>
 #include <QFileInfo>
@@ -190,6 +192,137 @@ void removeInBackground(QThreadPool& pool, QObject* receiver, const QString& rep
                                     : removeWorktree(repository, worktree, identity, merged);
         };
         QString error = remove();
+        if (!receiver)
+            return;
+        QMetaObject::invokeMethod(
+            receiver.data(), [done = std::move(done), error = std::move(error)] { done(error); },
+            Qt::QueuedConnection);
+    });
+}
+
+namespace {
+
+// The registration of `worktree` in `repository`: why it cannot be removed, or empty.
+QString registrationBlock(const QString& repository, const QString& worktree) {
+    const auto listed = git(repository, {"worktree", "list", "--porcelain", "-z"}, 5000);
+    if (!listed.ok)
+        return QStringLiteral("The repository's worktrees could not be read: %1").arg(listed.error);
+    bool main = true;
+    bool found = false;
+    for (const auto& field : listed.output.split(QChar(u'\0'), Qt::SkipEmptyParts)) {
+        if (field.startsWith(QLatin1String("worktree "))) {
+            if (found)
+                break;
+            found = QFileInfo(field.mid(9)).canonicalFilePath() == worktree;
+            if (found && main)
+                return QStringLiteral("It is the repository's main checkout.");
+            main = false;
+        } else if (found && (field == "locked" || field.startsWith(QLatin1String("locked ")))) {
+            return QStringLiteral("Git has locked this worktree.");
+        }
+    }
+    return found ? QString{} : QStringLiteral("It is not a worktree of this repository.");
+}
+
+} // namespace
+
+WorktreeFacts readWorktree(const QString& repository, const QString& worktree,
+                           const faifocode::git::ProcessFolders* processes) {
+    WorktreeFacts facts;
+    facts.sizeBytes = sizeOnDisk(worktree);
+    const auto unreadable = [&facts](const QString& error) {
+        facts.blocked = QStringLiteral("The worktree could not be read: %1").arg(error);
+        return facts;
+    };
+    facts.blocked = registrationBlock(repository, worktree);
+    if (!facts.blocked.isEmpty())
+        return facts;
+    const auto head = git(worktree, {"rev-parse", "HEAD"}, 5000);
+    if (!head.ok)
+        return unreadable(head.error);
+    // Fails on a detached head, which has no branch.
+    const auto branch = git(worktree, {"symbolic-ref", "--short", "-q", "HEAD"}, 5000);
+    if (branch.ok)
+        facts.branch = branch.output.trimmed();
+    const auto status = git(worktree,
+                            {"status", "--porcelain=v1", "-z", "--no-renames",
+                             "--untracked-files=all", "--ignore-submodules=none"},
+                            30000);
+    if (!status.ok)
+        return unreadable(status.error);
+    const auto index = git(worktree, {"ls-files", "-v", "-z"}, 30000);
+    if (!index.ok)
+        return unreadable(index.error);
+    const auto submodules = git(worktree, {"submodule", "status"}, 30000);
+    if (!submodules.ok)
+        return unreadable(submodules.error);
+    const auto unpushed =
+        git(worktree, {"rev-list", "--count", "HEAD", "--not", "--remotes", "--"}, 30000);
+    bool counted = false;
+    facts.unpushed = unpushed.output.trimmed().toInt(&counted);
+    if (!unpushed.ok || !counted)
+        return unreadable(unpushed.error);
+
+    QCryptographicHash mark(QCryptographicHash::Sha256);
+    mark.addData(head.output.toUtf8());
+    mark.addData(facts.branch.toUtf8());
+    bool nested = false;
+    for (const auto& entry : status.output.split(QChar(u'\0'), Qt::SkipEmptyParts)) {
+        ++facts.uncommitted;
+        // Every untracked file is listed, so a folder here is a repository of its own, whose
+        // history would go unseen.
+        nested = nested || entry.endsWith(u'/');
+        const QFileInfo changed(QDir(worktree).filePath(entry.mid(3)));
+        mark.addData(entry.toUtf8());
+        mark.addData(QByteArray::number(changed.size()));
+        mark.addData(QByteArray::number(changed.lastModified().toMSecsSinceEpoch()));
+    }
+    facts.mark = QString::fromLatin1(mark.result().toHex());
+
+    const auto entries = index.output.split(QChar(u'\0'), Qt::SkipEmptyParts);
+    if (std::ranges::any_of(entries, [](const QString& entry) {
+            return entry.front() == u'S' || entry.front().isLower();
+        }))
+        facts.blocked = QStringLiteral("Its index hides files from change detection.");
+    const auto modules = submodules.output.split(u'\n', Qt::SkipEmptyParts);
+    if (std::ranges::any_of(modules, [](const QString& line) { return !line.startsWith(u'-'); }))
+        facts.blocked = QStringLiteral("It has a checked-out submodule.");
+    if (nested)
+        facts.blocked = QStringLiteral("It holds another repository.");
+    if (facts.branch.isEmpty() && facts.unpushed > 0)
+        facts.blocked = QStringLiteral("Its commits are on no branch and would be lost.");
+    if (facts.blocked.isEmpty() && processes != nullptr) {
+        const auto standing = faifocode::git::processesIn(worktree, *processes);
+        if (!standing.checked)
+            facts.blocked = QStringLiteral("The processes using it could not be checked.");
+        else if (!standing.named.isEmpty())
+            facts.blocked = QStringLiteral("In use by %1. Stop it to delete this folder.")
+                                .arg(faifocode::git::namedProcesses(standing));
+    }
+    return facts;
+}
+
+QString removeMarkedWorktree(const QString& repository, const QString& worktree,
+                             const QString& mark) {
+    const RepositoryWrite write(repository);
+    const QString identity = faifocode::git::linkedWorktreeIdentity(worktree);
+    const auto facts = readWorktree(repository, worktree, nullptr);
+    if (!facts.blocked.isEmpty())
+        return facts.blocked;
+    if (facts.mark != mark)
+        return QStringLiteral("It changed after you opened the dialog.");
+    const bool loses = facts.uncommitted > 0 || facts.unpushed > 0;
+    return faifocode::git::removeLinkedWorktree(
+        repository, worktree, identity, faifocode::git::IgnoredFiles::Remove, {},
+        loses ? faifocode::git::LocalChanges::Discard : faifocode::git::LocalChanges::Keep);
+}
+
+void removeMarkedInBackground(QThreadPool& pool, QObject* receiver, const QString& repository,
+                              const QString& worktree, const QString& mark,
+                              std::function<void(const QString&)> done) {
+    pool.start([receiver = QPointer<QObject>(receiver), repository, worktree, mark,
+                done = std::move(done)]() mutable {
+        QString error = removeMarkedWorktree(repository, worktree, mark);
         if (!receiver)
             return;
         QMetaObject::invokeMethod(

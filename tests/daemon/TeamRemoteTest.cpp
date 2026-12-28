@@ -1111,6 +1111,14 @@ class TeamRemoteTest final : public QObject {
                      .value("error_code")
                      .toString(),
                  QStringLiteral("invalid_payload"));
+        QCOMPARE(phone(fixture, "team.delete",
+                       {{"team_id", team.id},
+                        {"confirmation", "DELETE"},
+                        {"worktrees", QJsonArray{}},
+                        {"expected_revision", revision(fixture, team.id)}})
+                     .value("error_code")
+                     .toString(),
+                 QStringLiteral("invalid_payload"));
         const QJsonObject deleted = phone(fixture, "team.delete",
                                           {{"team_id", team.id},
                                            {"confirmation", "DELETE"},

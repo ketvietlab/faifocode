@@ -797,8 +797,23 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     void removeTeamWorktree(const QString& repository, const QString& worktree,
                             const QJsonObject& verified, teams::RemovalDone done);
     void teamStorageCommand(const QJsonObject& request, CommandCallback done);
+    // T-69 (SessionHostTeamWorktrees.cpp).
+    struct LeftWorktree {
+        QString path; // canonical
+        QString repository;
+        QString branch;
+        QString taskId; // empty: a member's own worktree
+        QString taskState;
+        QString title;        // the task's, else the member conversation's
+        QStringList workers;  // the task's owners and reviewers
+        QStringList sessions; // member conversations that work in it
+        QString blocked;      // why nothing may remove it now, or empty
+    };
+    [[nodiscard]] QList<LeftWorktree> leftWorktrees(qint64 teamId) const;
+    void teamWorktreesCommand(qint64 teamId, CommandCallback done);
     // T-69 (SessionHostTeamDeletion.cpp).
     struct TeamDeletion;
+    void removeSelectedWorktrees(const std::shared_ptr<TeamDeletion>& deletion);
     void deleteTeamWithConversations(const QJsonObject& request, CommandCallback done);
     void stopForDeletion(const std::shared_ptr<TeamDeletion>& deletion, const QString& sessionId);
     void awaitTeamStopped(const std::shared_ptr<TeamDeletion>& deletion);

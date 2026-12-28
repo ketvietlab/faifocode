@@ -8,6 +8,7 @@
 #include "teams/TeamRules.h"
 
 #include <QDeadlineTimer>
+#include <QFileInfo>
 #include <QJsonArray>
 #include <QPointer>
 #include <QTimer>
@@ -42,6 +43,13 @@ QJsonObject sessionRequest(const QString& sessionId, const qint64 generation) {
 struct SessionHost::TeamDeletion final {
     qint64 teamId{0};
     bool removeWorktrees{false};
+    bool deleteConversations{false};
+    bool selecting{false}; // the request names the worktrees to remove
+    QJsonArray selected;   // {path, mark} still to remove
+    QJsonObject selection; // removed and kept of those
+    QStringList going;     // the members' conversations that will be deleted
+    QList<teams::TeamCoordinator::Unstopped> unstopped;
+    std::function<void()> removeTeam;
     QStringList members;
     QHash<QString, QString> refusals; // a stop the provider refused, by session id
     QDeadlineTimer deadline;
@@ -114,9 +122,16 @@ void SessionHost::deleteTeamWithConversations(const QJsonObject& request, Comman
     deletion->teamId = teamId;
     deletion->removeWorktrees = payload.value(QStringLiteral("remove_worktrees")).toBool();
     deletion->members = teams_->team(teamId)->memberSessions();
+    deletion->deleteConversations = payload.value(QStringLiteral("delete_conversations")).toBool();
+    deletion->selecting = payload.contains(QStringLiteral("worktrees"));
+    deletion->selected = payload.value(QStringLiteral("worktrees")).toArray();
     deletion->deadline = QDeadlineTimer(teamDeletionTimeoutMs_);
     deletion->done = std::move(done);
     teams_->beginDeletion(teamId);
+    if (!deletion->deleteConversations) {
+        finishTeamDeletion(deletion);
+        return;
+    }
     for (const QString& sessionId : std::as_const(deletion->members))
         closingSessions_.insert(sessionId);
     for (const QString& sessionId : std::as_const(deletion->members))
@@ -144,7 +159,7 @@ void SessionHost::finishTeamDeletion(const std::shared_ptr<TeamDeletion>& deleti
     QList<teams::TeamCoordinator::Unstopped> unstopped;
     for (const QString& sessionId : std::as_const(deletion->members)) {
         const auto it = sessions_.constFind(sessionId);
-        if (it == sessions_.cend())
+        if (it == sessions_.cend() || !deletion->deleteConversations)
             continue;
         QString blocker = deletionBlocker(*it);
         if (blocker.isEmpty()) {
@@ -168,14 +183,15 @@ void SessionHost::finishTeamDeletion(const std::shared_ptr<TeamDeletion>& deleti
             QJsonArray remaining = kept;
             for (const QJsonValue& value : outcome.value(QStringLiteral("kept")).toArray())
                 remaining.append(value);
-            answer = {
-                {QStringLiteral("ok"), true},
-                {QStringLiteral("team_id"), QString::number(deletion->teamId)},
-                {QStringLiteral("conversations"),
-                 QJsonObject{{QStringLiteral("deleted"), outcome.value(QStringLiteral("deleted"))},
-                             {QStringLiteral("kept"), remaining}}}};
+            answer = {{QStringLiteral("ok"), true},
+                      {QStringLiteral("team_id"), QString::number(deletion->teamId)}};
+            if (deletion->deleteConversations)
+                answer.insert(QStringLiteral("conversations"),
+                              QJsonObject{{QStringLiteral("deleted"),
+                                           outcome.value(QStringLiteral("deleted"))},
+                                          {QStringLiteral("kept"), remaining}});
         }
-        if (deletion->removeWorktrees)
+        if (deletion->removeWorktrees || deletion->selecting)
             answer.insert(QStringLiteral("worktrees"), worktrees);
         for (const QString& sessionId : std::as_const(deletion->members))
             closingSessions_.remove(sessionId);
@@ -183,11 +199,84 @@ void SessionHost::finishTeamDeletion(const std::shared_ptr<TeamDeletion>& deleti
         agents_->resume();
         deletion->done(answer);
     };
+    if (deletion->selecting) {
+        for (const auto& conversation : std::as_const(conversations))
+            deletion->going.append(conversation.first);
+        deletion->unstopped = unstopped;
+        deletion->removeTeam = [this, deletion, conversations, removed] {
+            removed(teams_->remove(deletion->teamId, conversations), deletion->selection);
+        };
+        removeSelectedWorktrees(deletion);
+        return;
+    }
     if (deletion->removeWorktrees) {
         teams_->removeWithWorktrees(deletion->teamId, removed, conversations, unstopped);
         return;
     }
     removed(teams_->remove(deletion->teamId, conversations), {});
+}
+
+// One ticked worktree at a time, each read again: whose it is, who stays in it, what it holds.
+void SessionHost::removeSelectedWorktrees(const std::shared_ptr<TeamDeletion>& deletion) {
+    const auto note = [deletion](const QString& list, const QJsonValue& value) {
+        QJsonArray values = deletion->selection.value(list).toArray();
+        values.append(value);
+        deletion->selection.insert(list, values);
+    };
+    while (!deletion->selected.isEmpty()) {
+        const QJsonObject chosen = deletion->selected.takeAt(0).toObject();
+        const QString path = chosen.value(QStringLiteral("path")).toString();
+        const QString mark = chosen.value(QStringLiteral("mark")).toString();
+        const auto keep = [&](const QString& reason) {
+            note(QStringLiteral("kept"),
+                 QJsonObject{{QStringLiteral("path"), path}, {QStringLiteral("reason"), reason}});
+        };
+        const auto entries = leftWorktrees(deletion->teamId);
+        const auto entry = std::find_if(entries.cbegin(), entries.cend(),
+                                        [&](const auto& item) { return item.path == path; });
+        if (entry == entries.cend()) {
+            // Gone already, as after a restart midway: nothing left to do.
+            if (QFileInfo::exists(path))
+                keep(QStringLiteral("It is not a worktree of this team."));
+            continue;
+        }
+        if (!entry->blocked.isEmpty() || mark.isEmpty()) {
+            keep(entry->blocked.isEmpty() ? QStringLiteral("It could not be checked.")
+                                          : entry->blocked);
+            continue;
+        }
+        const auto writer = std::find_if(
+            deletion->unstopped.cbegin(), deletion->unstopped.cend(),
+            [&](const auto& member) { return entry->workers.contains(member.session); });
+        if (writer != deletion->unstopped.cend()) {
+            keep(QStringLiteral("“%1” did not stop and may still be writing in it.")
+                     .arg(writer->title));
+            continue;
+        }
+        const auto staying =
+            std::find_if(entry->sessions.cbegin(), entry->sessions.cend(),
+                         [&](const QString& id) { return !deletion->going.contains(id); });
+        if (staying != entry->sessions.cend()) {
+            keep(QStringLiteral("The conversation “%1” stays and works in it.")
+                     .arg(sessions_.value(*staying).stored.title));
+            continue;
+        }
+        removeTeamWorktree(entry->repository, path, {{QStringLiteral("mark"), mark}},
+                           [this, deletion, note, path](const QString& error) {
+                               if (error.isEmpty())
+                                   note(QStringLiteral("removed"), path);
+                               else
+                                   note(QStringLiteral("kept"),
+                                        QJsonObject{{QStringLiteral("path"), path},
+                                                    {QStringLiteral("reason"), error}});
+                               removeSelectedWorktrees(deletion);
+                           });
+        return;
+    }
+    for (const auto* list : {"removed", "kept"})
+        if (!deletion->selection.contains(QLatin1String(list)))
+            deletion->selection.insert(QLatin1String(list), QJsonArray{});
+    deletion->removeTeam();
 }
 
 // Deletes what a team's deletion listed; each leaves the list whatever came of it, since the
