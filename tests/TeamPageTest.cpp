@@ -551,9 +551,38 @@ class TeamPageTest final : public QObject {
         start(data);
         teams_->setPlanPullRequestSupported(true);
         TeamPage page(teams_.get(), "7", "/work/shop");
+        const auto captures = qEnvironmentVariable("FAIFOCODE_PLANNING_SWITCH_CAPTURE_DIR");
+        const auto capture = [&](QWidget* widget, const QString& stage) {
+            if (captures.isEmpty())
+                return;
+            QVERIFY(widget);
+            QVERIFY(QDir().mkpath(captures));
+            auto& appearance = faifo::Appearance::instance();
+            const auto mode = appearance.mode();
+            const auto zoom = appearance.zoom();
+            const auto restore = qScopeGuard([&] {
+                appearance.setMode(mode);
+                appearance.setZoom(zoom);
+            });
+            for (bool dark : {false, true}) {
+                appearance.setMode(dark ? faifo::Appearance::Mode::Dark
+                                        : faifo::Appearance::Mode::Light);
+                appearance.setZoom(dark ? 1.25 : 1.0);
+                page.resize(dark ? 680 : 1040, 900);
+                QCoreApplication::processEvents();
+                const auto file =
+                    QDir(captures).filePath(stage + (dark ? "-dark.png" : "-light.png"));
+                QVERIFY(widget->grab().save(file));
+            }
+        };
+        if (!captures.isEmpty()) {
+            page.resize(1040, 900);
+            page.show();
+        }
         page.findChild<QAbstractButton*>("teamPlanningEnd")->click();
         auto* confirmation = page.findChild<QWidget*>("teamPlanningEndConfirmation");
         QVERIFY(confirmation);
+        capture(confirmation, "end-planning");
         QTest::keyClick(confirmation, Qt::Key_Escape);
         QCOMPARE(daemon_.count("team.update"), 0);
 
@@ -564,6 +593,7 @@ class TeamPageTest final : public QObject {
         QVERIFY(path);
         path->setText("/work/destination");
         paths->setPlainText("docs/plan.md");
+        capture(page.findChild<QWidget*>("teamRepositoryDialog"), "change-repository");
         daemon_.answers.insert(
             "team.planning.repository.preview",
             {{"ok", true},
@@ -580,6 +610,7 @@ class TeamPageTest final : public QObject {
         QVERIFY(preview);
         QVERIFY(preview->isReadOnly());
         QVERIFY(preview->toPlainText().contains("# Selected draft"));
+        capture(page.findChild<QWidget*>("teamPlanningDocumentsPreview"), "preview-documents");
         page.findChild<QAbstractButton*>("teamPlanningDocumentsConfirm")->click();
         const auto update = daemon_.last("team.update");
         QCOMPARE(update.value("planning_switch"), QJsonValue(true));

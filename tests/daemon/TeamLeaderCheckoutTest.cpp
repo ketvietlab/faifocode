@@ -1738,8 +1738,8 @@ class TeamLeaderCheckoutTest final : public QObject {
         const auto replay = change(destination, round.value("revision"));
         QTRY_VERIFY(replay->has_value());
         QVERIFY2(replay->value().value("ok").toBool(), qPrintable(text(replay->value())));
-        QCOMPARE(replay->value().value("team").toObject().value("revision"),
-                 moved.value("revision"));
+        QCOMPARE(replay->value().value("team").toObject().value("plan_pull_request"),
+                 moved.value("plan_pull_request"));
         QCOMPARE(executionOf(fixture, leader).worktreePath, next);
     }
 

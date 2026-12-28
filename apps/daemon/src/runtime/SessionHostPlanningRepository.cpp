@@ -213,6 +213,14 @@ void SessionHost::switchPlanningRepository(const qint64 teamId, const QString& a
                 if (guard->updateHeld_)
                     return done(guard->heldForUpdateError());
                 const auto live = guard->teams_->team(teamId);
+                // Startup and the PR monitor can advance the revision while Git validates a
+                // replay. Return the live round when the requested scope is still its scope.
+                const auto* liveMember = live ? live->member(actor) : nullptr;
+                if (same && !preview && live && live->planningPullRequestOpen() &&
+                    live->repository == destination.repository &&
+                    live->integrationBranch == destination.integrationBranch &&
+                    (actor == "user" || (liveMember && liveMember->role == teams::role::leader)))
+                    return done({{"ok", true}, {"team", guard->teams_->teamJson(*live)}});
                 if (!live || !live->planningPullRequestOpen() || live->revision != revision)
                     return done(refused("stale_revision",
                                         "Planning changed while the checkout was prepared."));
