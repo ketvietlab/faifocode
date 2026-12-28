@@ -33,12 +33,15 @@ namespace faifocode {
 namespace {
 
 // A finished turn's question, in the fields session.list uses (session.open_question/1).
-QJsonObject openQuestionOf(const QJsonObject& completed, const qint64 turn,
-                           const QString& askedAt) {
+// A request that no longer holds (another checkout, generation or turn) keeps its choices to
+// itself, as SessionHost::openQuestion does.
+QJsonObject openQuestionOf(const QJsonObject& completed, const qint64 turn, const QString& askedAt,
+                           const bool active) {
     if (!completed.value(QStringLiteral("awaiting_reply")).toBool())
         return {};
     QJsonObject question{{"turn_sequence", turn}, {"asked_at", askedAt}};
-    const auto decision = completed.value(QStringLiteral("decision_request")).toObject();
+    const auto decision =
+        active ? completed.value(QStringLiteral("decision_request")).toObject() : QJsonObject{};
     for (const char* key :
          {"summary", "context", "choices", "request_id", "revision", "team_decision_id"})
         if (const auto value = decision.value(QLatin1String(key)); !value.isUndefined())
@@ -509,6 +512,18 @@ void CodexAppServer::dispatchDaemonEvent(const QJsonObject& envelope) {
         return;
     }
     if (type == QStringLiteral("turn.completed")) {
+        const auto request = data.value("decision_request").toObject();
+        const bool active = request.value("context_revision") == found->contextRevision &&
+                            request.value("session_generation") == generation &&
+                            request.value("turn_sequence") == sequence &&
+                            sequence >= found->turnSequence;
+        // An engine without it lists no question either: only that something was asked.
+        const bool listsQuestions = daemon_ && daemon_->hasFeature("session.open_question/1");
+        const QJsonObject openQuestion =
+            listsQuestions
+                ? openQuestionOf(data, sequence,
+                                 envelope.value(QStringLiteral("sent_at")).toString(), active)
+                : QJsonObject{};
         emit notificationReceived(
             QStringLiteral("turn/completed"),
             {{QStringLiteral("threadId"), sessionId},
@@ -518,21 +533,14 @@ void CodexAppServer::dispatchDaemonEvent(const QJsonObject& envelope) {
                           // #125: the answer asks the user to decide.
                           {QStringLiteral("awaitingReply"),
                            data.value(QStringLiteral("awaiting_reply")).toBool()},
-                          {QStringLiteral("openQuestion"),
-                           openQuestionOf(data, sequence,
-                                          envelope.value(QStringLiteral("sent_at")).toString())},
+                          {QStringLiteral("openQuestion"), openQuestion},
                           // ADR 0139: the daemon compacted a resting conversation.
                           {QStringLiteral("compaction"),
                            data.value(QStringLiteral("compaction")).toString()}}}});
         if ((!daemonHasTranscriptWindow_ ||
              (found->windowReady && sessionId == daemonRestorePrioritySession_)) &&
             daemon_ && daemon_->hasFeature("session.decision_reply/1")) {
-            const auto request = data.value("decision_request").toObject();
             if (!request.isEmpty()) {
-                const bool active = request.value("context_revision") == found->contextRevision &&
-                                    request.value("session_generation") == generation &&
-                                    request.value("turn_sequence") == sequence &&
-                                    sequence >= found->turnSequence;
                 emit notificationReceived(
                     "daemon/decisionRequested",
                     {{"threadId", sessionId}, {"decision", request}, {"active", active}});

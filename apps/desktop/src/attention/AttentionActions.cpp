@@ -21,7 +21,7 @@ bool Page::isFinished(const Entry& entry, const Fact& fact) const {
     const QString key = keyOf(entry, fact);
     const QString identity = fact.question.identity();
     return std::any_of(finished_.cbegin(), finished_.cend(), [&](const Finished& done) {
-        return done.key == key && done.identity == identity;
+        return !done.gone && done.key == key && done.identity == identity;
     });
 }
 
@@ -32,8 +32,10 @@ void Page::reconcile(const QList<Entry>& entries) {
             listed.insert(keyOf(entry, fact), fact.question.identity());
     // Asked again with other words: it is a new question, with a card of its own.
     finished_.removeIf([&listed](const Finished& done) {
-        return listed.contains(done.key) && listed.value(done.key) != done.identity;
+        return listed.contains(done.key) && (done.gone || listed.value(done.key) != done.identity);
     });
+    for (Finished& done : finished_)
+        done.gone = !listed.contains(done.key);
     for (auto pending = pending_.begin(); pending != pending_.end();) {
         // Its answer is on the way; what comes back says what happened.
         if (pending->state.sending) {

@@ -35,6 +35,9 @@ struct Reply final {
 
 // What a question or team decision asks. Without replies it is answered in the conversation.
 struct Question final {
+    // The words and time of asking, so the next question of a conversation is not this one.
+    QString summary;
+    QString askedAt;
     QString context;
     QList<Reply> replies;
     // What session.decision.answer takes with the picked reply; empty for a team decision,

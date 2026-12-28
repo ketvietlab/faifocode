@@ -265,6 +265,43 @@ class AttentionPageTest final : public QObject {
         QTRY_VERIFY(words(&page, "attentionDoneText").startsWith("Marked as done"));
     }
 
+    void theNextQuestionAfterMarkAsDoneIsShown_data() {
+        QTest::addColumn<bool>("named");
+        QTest::newRow("engine-names-the-question") << true;
+        QTest::newRow("engine-says-only-that-it-asked") << false;
+    }
+
+    void theNextQuestionAfterMarkAsDoneIsShown() {
+        QFETCH(bool, named);
+        const auto asks = [&](const int turn) {
+            QVariantMap more{{"awaitingReply", true}};
+            if (named)
+                more.insert("openQuestion",
+                            QVariantMap{{"turn_sequence", turn}, {"summary", "Carry on?"}});
+            auto source = quiet();
+            source.repositories[0].conversations = {conversation("s1", "Ship it", more)};
+            board_->publish(window_.get(), source, {}, actions());
+        };
+        asks(3);
+        Page page(*board_);
+        show(page);
+        button(card(page, "local/s1"), "attentionMore")->click();
+        auto* menu = page.findChild<QMenu*>("attentionCardMenu");
+        QVERIFY(menu);
+        menu->actions().constFirst()->trigger();
+        menu->close();
+        answered_({});
+        QTRY_COMPARE(cards(page), 0);
+        // A named question is told apart at once; otherwise it has to have left the list.
+        if (!named) {
+            board_->publish(window_.get(), quiet(), {}, actions());
+            QTest::qWait(20);
+        }
+        asks(4);
+        QTRY_COMPARE(cards(page), 1);
+        QVERIFY(!page.findChild<QLabel*>("attentionDoneText"));
+    }
+
     void anOldQuestionSaysHowManyDaysItWaited() {
         const auto asked = QDateTime::currentDateTimeUtc().addDays(-3).toString(Qt::ISODate);
         publishQuestion(1, asked);

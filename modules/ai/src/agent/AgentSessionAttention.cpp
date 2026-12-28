@@ -11,6 +11,15 @@
 
 namespace faifocode {
 
+void AgentSessionManager::withdrawQuestionChoices(const SessionPtr& session) {
+    bool withdrawn = false;
+    for (const char* key : {"context", "choices", "request_id", "revision", "team_decision_id",
+                            "expected_context_revision"})
+        withdrawn = session->openQuestion.remove(QLatin1String(key)) > 0 || withdrawn;
+    if (withdrawn)
+        emit conversationsChanged(session->path, conversations(session->path));
+}
+
 void AgentSessionManager::answerOpenQuestion(const QString& sessionId, const QVariantMap& identity,
                                              const QString& choiceId, AnswerCallback done) {
     const SessionPtr session = sessionForThread(sessionId);
@@ -28,21 +37,28 @@ void AgentSessionManager::answerOpenQuestion(const QString& sessionId, const QVa
                        QJsonValue::fromVariant(identity.value(QLatin1String(key))));
     server_->answerDaemonDecision(
         session->threadId, session->daemonGeneration, payload,
-        callbackGuard_.wrap([this, weak = std::weak_ptr<Session>(session), done = std::move(done)](
-                                const QJsonObject& response, const QString& error) {
-            const QString code = response.value("error_code").toString();
-            if (!error.isEmpty()) {
-                done(code, error);
-                return;
-            }
-            // The turn's events say the same; the list should not wait for them.
-            if (const SessionPtr current = weak.lock()) {
-                current->awaitingReply = false;
-                current->openQuestion.clear();
-                emit conversationsChanged(current->path, conversations(current->path));
-            }
-            done({}, {});
-        }));
+        callbackGuard_.wrap(
+            [this, weak = std::weak_ptr<Session>(session),
+             requestId = identity.value(QStringLiteral("request_id")),
+             done = std::move(done)](const QJsonObject& response, const QString& error) {
+                const QString code = response.value("error_code").toString();
+                if (!error.isEmpty()) {
+                    // The engine no longer takes it: stop offering what it just refused.
+                    if (const SessionPtr current = weak.lock();
+                        current && code == QStringLiteral("stale_decision") &&
+                        current->openQuestion.value(QStringLiteral("request_id")) == requestId)
+                        withdrawQuestionChoices(current);
+                    done(code, error);
+                    return;
+                }
+                // The turn's events say the same; the list should not wait for them.
+                if (const SessionPtr current = weak.lock()) {
+                    current->awaitingReply = false;
+                    current->openQuestion.clear();
+                    emit conversationsChanged(current->path, conversations(current->path));
+                }
+                done({}, {});
+            }));
 }
 
 void AgentSessionManager::markSessionDone(const QString& sessionId, AnswerCallback done) {

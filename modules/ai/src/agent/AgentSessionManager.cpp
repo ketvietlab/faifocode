@@ -158,7 +158,15 @@ AgentSessionManager::AgentSessionManager(CodexAppServer* server, QObject* parent
             });
     connect(server_, &CodexAppServer::executionContextMoved, this,
             [this](const QString& id, const qint64 revision) {
-                if (const auto session = sessionForThread(id); remoteHost_ && session)
+                const auto session = sessionForThread(id);
+                if (!session)
+                    return;
+                // A question asked in the earlier checkout can no longer be answered.
+                if (const auto asked =
+                        session->openQuestion.value(QStringLiteral("expected_context_revision"));
+                    asked.isValid() && asked.toLongLong() < revision)
+                    withdrawQuestionChoices(session);
+                if (remoteHost_)
                     emit executionContextMoved(session->path, session->id, revision);
             });
     connect(server_, &CodexAppServer::executionContextUnavailable, this,

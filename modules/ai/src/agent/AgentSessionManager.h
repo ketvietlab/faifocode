@@ -315,6 +315,8 @@ class AgentSessionManager final : public QObject {
     remote::DaemonMachineBackend* machineBackend_{nullptr};
     std::chrono::milliseconds imageSendWait_{std::chrono::seconds(30)};
     [[nodiscard]] SessionPtr sessionForThread(const QString& threadId) const;
+    // The open question keeps its words and loses what an answer needs.
+    void withdrawQuestionChoices(const SessionPtr& session);
     [[nodiscard]] bool isForkable(const SessionPtr& session) const;
     void ensureThread(const SessionPtr& session);
     void startTurn(const SessionPtr& session);

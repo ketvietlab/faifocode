@@ -17,7 +17,9 @@ struct Text {
 } // namespace
 
 QString Question::identity() const {
-    QStringList parts{requestId, QString::number(revision), context};
+    QStringList parts{
+        requestId, QString::number(revision), QString::number(turnSequence), askedAt, summary,
+        context};
     for (const Reply& reply : replies)
         parts.append({reply.id, reply.text});
     return parts.join(u'\n');
@@ -37,6 +39,8 @@ Fact replyFact(const QVariantMap& conversation, const qint64 at) {
         fact.at = asked.toMSecsSinceEpoch();
     fact.reference = open.value(QStringLiteral("team_decision_id")).toString();
     Question& question = fact.question;
+    question.summary = summary;
+    question.askedAt = open.value(QStringLiteral("asked_at")).toString();
     question.context = open.value(QStringLiteral("context")).toString();
     question.requestId = open.value(QStringLiteral("request_id")).toString();
     question.revision = open.value(QStringLiteral("revision")).toLongLong();
@@ -71,6 +75,7 @@ Fact decisionFact(const QString& teamId, const QString& teamName, const QJsonObj
         detail.append(Text::tr("Blocks %1").arg(task));
     }
     fact.detail = detail.join(QStringLiteral(" · "));
+    fact.question.summary = fact.title;
     fact.question.context = decision.value(QStringLiteral("context")).toString();
     const QString recommended = decision.value(QStringLiteral("recommended")).toString();
     for (const auto& value : decision.value(QStringLiteral("choices")).toArray()) {

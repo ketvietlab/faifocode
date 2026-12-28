@@ -61,6 +61,8 @@ class Page final : public QWidget {
         QString identity;
         QString text;
         Board::Destination destination;
+        // The list stopped naming it: what is listed under this key later is another question.
+        bool gone{false};
     };
     // The widget the keyboard goes to after the next rebuild.
     struct Focus final {
