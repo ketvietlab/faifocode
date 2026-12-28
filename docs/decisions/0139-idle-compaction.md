@@ -55,7 +55,8 @@ A developer's names the limit at which the team's next message starts a new cont
 provider that reports its context size. Where a limit applies, the popover's figure, percentage and bar and
 the composer's ring are measured against the smaller of the limit and the provider's window, with
 the window named below when it differs. Above the limit the figure passes 100% while the bar and
-ring stay full. For a daemon without the settings the desktop names the
+ring stay full. A reviewer above the limit with no unfinished review task is told that the turn
+ends without compacting. For a daemon without the settings the desktop names the
 150,000 it compacts leaders and reviewers at.
 
 Known limit: under `context_reset: never` a developer's limit takes no effect, and a reviewer's

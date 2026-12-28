@@ -16,7 +16,7 @@ Popup {
     // Account-scoped rows: [{ id, label, usedPercent, resetsAt, available }].
     property var limitRows: []
     property bool claude: false
-    // The limit FaifoCode holds this team member to, as {role, tokens}; null without one.
+    // The limit FaifoCode holds this team member to, as {role, tokens, reviewing}; null without one.
     property var teamLimit: null
     // The workspace measures the context, so the card and the composer's ring cannot differ.
     property real scaleTokens: 0
@@ -38,7 +38,10 @@ Popup {
             return native + ". From " + limit + ", the team's next message starts a new context"
         // Idle above the limit (lowered since the turn ended), nothing is about to compact.
         if (turnRunning && used > teamLimit.tokens) {
-            const over = "Over " + limit + ": compacts when this turn ends"
+            // The engine leaves a reviewer alone without an unfinished review task.
+            const over = teamLimit.role === "reviewer" && !teamLimit.reviewing
+                       ? "Over " + limit + ": no unfinished review task, so this turn ends without compacting"
+                       : "Over " + limit + ": compacts when this turn ends"
             return percent > 0 ? native + ". " + over : over
         }
         // A reviewer compacts only while the task it reviews is unfinished.

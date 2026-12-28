@@ -2,6 +2,7 @@
 // local client meets, are held to the fields of §4 and answer with the read model of §6,
 // checked against the contract's fixture. No real provider is started.
 #include "AgentTestFixture.h"
+#include "teams/TeamCoordinator.h"
 #include "teams/TeamRemoteView.h"
 
 #include <QFile>
@@ -658,10 +659,12 @@ class TeamRemoteTest final : public QObject {
                 local(fixture, "team.update", {{"team_id", team.id}, {"context_reset", rule}});
             QVERIFY2(saved.value("ok").toBool(), qPrintable(text(saved)));
         };
+        // The reviewer's context is that of a plan review, which is no task: no limit.
         setReset("never");
+        auto* coordinator = fixture.host->findChild<faifocode::daemon::teams::TeamCoordinator*>();
+        QVERIFY(coordinator);
+        coordinator->noteContextReset(team.reviewer, {.next = {.task = "planning/p-1"}});
         QCOMPARE(listed().value("reviewer"), 0);
-        // The review starts under a rule that records which task its context belongs to.
-        setReset("task_and_threshold");
         QVERIFY(
             fixture
                 .agents(
@@ -696,6 +699,9 @@ class TeamRemoteTest final : public QObject {
                         {{"task_id", "T-1"}, {"state", "in_progress"}, {"met", QJsonArray{met}}})
                 .value("ok")
                 .toBool());
+        known = revision(fixture, team.id);
+        QCOMPARE(members(read(known)), QHash<QString, int>{});
+        QCOMPARE(listed().value("reviewer"), 0);
         QVERIFY(fixture
                     .agents(team.developer, "agents.team_task_update",
                             {{"task_id", "T-1"}, {"state", "in_review"}})
@@ -708,8 +714,10 @@ class TeamRemoteTest final : public QObject {
                     return value.toObject().value("unfinished_review_task").toString();
             return QString{};
         };
+        // Taking the task under `never` gives the reviewer a limit (ADR 0139).
         QTRY_COMPARE_WITH_TIMEOUT(reviewing(), QStringLiteral("T-1"), 15000);
-        setReset("never");
+        QVERIFY(announced() > known);
+        QCOMPARE(members(read(known)).value("reviewer"), 200000);
         QCOMPARE(listed().value("reviewer"), 200000);
 
         known = revision(fixture, team.id);

@@ -1042,10 +1042,12 @@ void AgentWorkspaceViewTest::usageScalesToTheTeamsLimit() {
                                            {"status", "Ready"}}});
         view.setConversationConfiguration({{"provider", name}});
     };
-    const auto member = [&view](const QString& role, const int limit) {
-        view.setTeamRoles(
-            {{"s-member",
-              QVariantMap{{"team_id", "7"}, {"role", role}, {"context_limit", limit}}}});
+    const auto member = [&view](const QString& role, const int limit,
+                                const bool reviewing = false) {
+        view.setTeamRoles({{"s-member", QVariantMap{{"team_id", "7"},
+                                                    {"role", role},
+                                                    {"context_limit", limit},
+                                                    {"unfinished_review", reviewing}}}});
     };
     QString reported = QStringLiteral("codex");
     const auto use = [&view, &reported](const int used) {
@@ -1106,10 +1108,15 @@ void AgentWorkspaceViewTest::usageScalesToTheTeamsLimit() {
     QCOMPARE(line->property("text").toString(),
              "Compacts automatically at 40%. Over 150K tokens: compacts when this turn ends");
     QVERIFY(save("over-limit"));
+    // Without an unfinished review task the engine does not compact a reviewer.
     member("reviewer", 100000);
     QVERIFY(shows("180k / 100k (180%)", 1));
     QCOMPARE(line->property("text").toString(),
-             "Compacts automatically at 40%. Over 100K tokens: compacts when this turn ends");
+             "Compacts automatically at 40%. Over 100K tokens: no unfinished review task, so this "
+             "turn ends without compacting");
+    member("reviewer", 100000, true);
+    QTRY_COMPARE(line->property("text").toString(),
+                 "Compacts automatically at 40%. Over 100K tokens: compacts when this turn ends");
     // 40% of 272K is past a 100K limit, so the mark has no place on the bar.
     QVERIFY(!mark->isVisible());
     member("developer", 100000);

@@ -415,7 +415,7 @@ Item {
         const role = sessionId ? (agentHost.teamRoles || {})[sessionId] : null
         return role && role.pending_switch && role.pending_switch.provider ? role.pending_switch : null
     }
-    // The context limit the daemon holds a team member to, as {role, tokens}, or null. A leader
+    // The context limit the daemon holds a team member to, as {role, tokens, reviewing}, or null. A leader
     // and a reviewer compact after a turn above it, on Codex and Claude (ADR 0139); a developer
     // starts a new context on a later wake (ADR 0114 §11).
     readonly property var teamContextLimit: {
@@ -427,7 +427,8 @@ Item {
         if (!role || !(Number(role.context_limit) > 0)
                 || (role.role !== "developer" && usageProvider !== "codex" && usageProvider !== "claude"))
             return null
-        return {role: role.role, tokens: Number(role.context_limit)}
+        return {role: role.role, tokens: Number(role.context_limit),
+                reviewing: role.unfinished_review === true}
     }
     readonly property bool teamSwitchWaits: !!teamPendingSwitch && agentHost.sessionRunning
     readonly property string teamSwitchKey: teamPendingSwitch
