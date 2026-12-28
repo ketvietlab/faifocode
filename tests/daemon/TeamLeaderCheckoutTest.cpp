@@ -7,6 +7,7 @@
 #include "runtime/TeamPlanningPullRequest.h"
 #include "runtime/TeamWorktreeRemoval.h"
 #include "runtime/WorktreeAddition.h"
+#include "storage/LocalJournal.h"
 #include "teams/TeamCompletionPolicy.h"
 
 #include <QDir>
@@ -16,6 +17,8 @@
 #include <QJsonDocument>
 #include <QLocalSocket>
 #include <QScopeGuard>
+#include <QSqlDatabase>
+#include <QSqlQuery>
 #include <QStandardPaths>
 #include <QTemporaryDir>
 #include <QThreadPool>
@@ -309,6 +312,48 @@ class TeamLeaderCheckoutTest final : public QObject {
 
   private slots:
     void initTestCase() { QStandardPaths::setTestModeEnabled(true); }
+
+    void checkoutNoticeIsReadFromTheNewestCursorsOnly() {
+        using faifocode::daemon::LocalJournal;
+        QTemporaryDir scratch;
+        QVERIFY(scratch.isValid());
+        const auto path = scratch.filePath("journal.sqlite");
+        LocalJournal journal{path};
+        QVERIFY(journal.isOpen());
+        const auto cleanup =
+            qScopeGuard([] { QSqlDatabase::removeDatabase("checkout-notice-window"); });
+        auto database = QSqlDatabase::addDatabase("QSQLITE", "checkout-notice-window");
+        database.setDatabaseName(path);
+        QVERIFY(database.open());
+        const auto add = [&](const QString& table, const QString& session, const qint64 cursor,
+                             const QString& type, const QString& payload) {
+            QSqlQuery query(database);
+            const bool replay = table == "replay_events";
+            query.prepare(
+                QStringLiteral("INSERT INTO %1 (session_id, generation, cursor, event_type, %2"
+                               "payload, sent_at) VALUES (?, 1, ?, ?, %3?, '')")
+                    .arg(table, replay ? "item_id, " : "", replay ? "'', " : ""));
+            query.addBindValue(session);
+            query.addBindValue(cursor);
+            query.addBindValue(type);
+            query.addBindValue(payload);
+            return query.exec();
+        };
+        const auto window = LocalJournal::checkoutNoticeCursorWindow;
+        for (const QString table : {"events", "replay_events"}) {
+            const auto near = table + "-near";
+            const auto far = table + "-far";
+            for (const auto& session : {near, far}) {
+                QVERIFY(add(table, session, 1, "conversation.checkout_blocked",
+                            R"({"reason":"old","fetch_told":true})"));
+                const auto newest = session == near ? window : window + 1;
+                QVERIFY(add(table, session, newest, "turn.completed", "{}"));
+            }
+            QCOMPARE(journal.latestCheckoutNotice(near, 1).value("reason").toString(), "old");
+            QVERIFY(journal.latestCheckoutNotice(far, 1).isEmpty());
+        }
+        database.close();
+    }
 
     void planningCheckoutsAreDistinctAndDoNotFollowIntegration() {
         using namespace faifocode::daemon;

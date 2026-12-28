@@ -91,7 +91,10 @@ and a digest instead of status messages — and leaves messaging as it is.
   `conversation.checkout_fetched` when another notice is shown and stays. Another notice in
   between does not make the failure new. The notice shown is read back
   from the journal, so a daemon restart does not repeat it; a refused turn and one that runs
-  are told apart even when the reason reads the same.
+  are told apart even when the reason reads the same. That read looks only at the newest
+  2,000 cursors of each event table, since nothing indexes the event type and the first
+  read runs on the daemon's main thread: after a restart, a notice older than that is taken
+  as gone and may be journaled once more.
   Desktop leaves out the rows earlier versions journaled for those reasons while the turn
   still ran; the journal keeps them. A missing or different checkout, and an integration
   branch the leader's branch does not follow yet, still wait for the fetch and the whole

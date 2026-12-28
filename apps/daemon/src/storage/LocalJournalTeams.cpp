@@ -478,20 +478,32 @@ LocalJournal::ThreadActivityRecord LocalJournal::threadActivity(const QString& s
     return result;
 }
 
+// Nothing indexes the event type, so the read is bounded by cursor: without the bound a
+// conversation that never journaled one of these types would be walked from end to end.
 QJsonObject LocalJournal::latestCheckoutNotice(const QString& sessionId,
                                                const qint64 generation) const {
     qint64 latest = -1;
     qint64 fetched = -1;
     QJsonObject result;
     for (const QString& table : {QStringLiteral("replay_events"), QStringLiteral("events")}) {
+        QSqlQuery last(database_);
+        last.prepare(
+            QStringLiteral("SELECT MAX(cursor) FROM %1 WHERE session_id = ? AND generation = ?")
+                .arg(table));
+        last.addBindValue(sessionId);
+        last.addBindValue(generation);
+        if (!last.exec() || !last.next() || last.value(0).isNull())
+            continue;
+        const qint64 after = last.value(0).toLongLong() - checkoutNoticeCursorWindow;
         const auto newest = [&](const QString& types) {
             QSqlQuery query(database_);
             query.prepare(QStringLiteral("SELECT cursor, event_type, payload FROM %1 WHERE "
-                                         "session_id = ? AND generation = ? AND event_type IN "
-                                         "(%2) ORDER BY cursor DESC LIMIT 1")
+                                         "session_id = ? AND generation = ? AND cursor > ? AND "
+                                         "event_type IN (%2) ORDER BY cursor DESC LIMIT 1")
                               .arg(table, types));
             query.addBindValue(sessionId);
             query.addBindValue(generation);
+            query.addBindValue(after);
             query.exec();
             query.next();
             return query;

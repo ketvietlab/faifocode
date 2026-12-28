@@ -636,7 +636,9 @@ class LocalJournal final {
     };
     [[nodiscard]] ThreadActivityRecord threadActivity(const QString& sessionId,
                                                       qint64 generation) const;
-    // The payload of the checkout notice the conversation shows; empty when it shows none.
+    // The payload of the checkout notice the conversation shows; empty when it shows none, or
+    // when the notice is older than the newest cursors this reads from each event table.
+    static constexpr qint64 checkoutNoticeCursorWindow = 2000;
     [[nodiscard]] QJsonObject latestCheckoutNotice(const QString& sessionId,
                                                    qint64 generation) const;
     // ADR 0106: audit ledger plus the latest accepted direct-user request marker.
