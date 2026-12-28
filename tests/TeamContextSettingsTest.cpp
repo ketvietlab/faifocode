@@ -16,6 +16,7 @@
 #include "teams/TeamDirectory.h"
 #include "teams/TeamPageParts.h"
 #include "teams/TeamSettingsMenu.h"
+#include "teams/TeamSharedRules.h"
 #include "ui/Theme.h"
 
 #include <QAbstractItemView>
@@ -33,6 +34,7 @@
 #include <QScrollArea>
 #include <QScrollBar>
 #include <QStandardPaths>
+#include <QTextEdit>
 #include <QtTest>
 
 using namespace faifocode;
@@ -136,11 +138,19 @@ class TeamContextSettingsTest final : public QObject {
             reply({{"ok", true}, {"teams", QJsonArray{kept_}}}, {});
             return;
         }
-        if (type != QStringLiteral("team.update")) {
+        if (type != QStringLiteral("team.update") && type != QStringLiteral("team.rules.update")) {
             reply({{"ok", true}, {"team", kept_}}, {});
             return;
         }
-        const auto take = [this, payload, reply] {
+        const auto take = [this, type, payload, reply] {
+            if (type == QStringLiteral("team.rules.update")) {
+                kept_.insert("shared_rules", payload.value("shared_rules"));
+                kept_.insert("shared_rules_revision",
+                             kept_.value("shared_rules_revision").toInteger() + 1);
+                kept_.insert("revision", kept_.value("revision").toInt() + 1);
+                reply({{"ok", true}, {"team", kept_}}, {});
+                return;
+            }
             for (auto it = payload.begin(); it != payload.end(); ++it)
                 if (it.key() != QStringLiteral("team_id") && !unknown_.contains(it.key()))
                     kept_.insert(it.key(), it.value());
@@ -540,6 +550,74 @@ class TeamContextSettingsTest final : public QObject {
         save->click();
         QTRY_VERIFY(!dialog);
         QCOMPARE(kept_.value("leader_compact_tokens").toInt(), 200000);
+    }
+
+    void sharedRulesClearAndKeepRejectedDrafts_data() {
+        QTest::addColumn<int>("width");
+        QTest::addColumn<double>("zoom");
+        QTest::addColumn<bool>("dark");
+        QTest::newRow("wide_light") << 1200 << 1.0 << false;
+        QTest::newRow("narrow_dark_zoom") << 480 << 1.25 << true;
+    }
+
+    void sharedRulesClearAndKeepRejectedDrafts() {
+        QFETCH(int, width);
+        QFETCH(double, zoom);
+        QFETCH(bool, dark);
+        ThemeManager theme(*qApp);
+        theme.setMode(dark ? ThemeManager::Mode::Dark : ThemeManager::Mode::Light);
+        faifo::Appearance::instance().setMode(dark ? faifo::Appearance::Mode::Dark
+                                                   : faifo::Appearance::Mode::Light);
+        faifo::Appearance::instance().setZoom(zoom);
+        window_->resize(width, 680);
+        start(team({{"shared_rules", "Use fixtures."},
+                    {"shared_rules_revision", 3},
+                    {"shared_rules_max_bytes", 2048}}));
+        {
+            QMenu menu;
+            TeamSettingsMenu settings(menu, teams_.get(), kept_);
+            QVERIFY(menu.findChild<QAction*>("teamPageSharedRules"));
+        }
+        QPointer<faifo::Dialog> dialog = teamSharedRules(window_.get(), teams_.get(), kept_);
+        auto* editor = dialog->findChild<QTextEdit*>("teamSharedRulesText");
+        auto* save = button(dialog, "teamSharedRulesSave");
+        QVERIFY(editor && save);
+        QVERIFY(!editor->accessibleName().isEmpty());
+        QVERIFY(editor->tabChangesFocus());
+        QCOMPARE(editor->toPlainText(), QStringLiteral("Use fixtures."));
+        QVERIFY(!save->isEnabled());
+        editor->setPlainText(QString(1025, QChar(0x00e9)));
+        QVERIFY(!save->isEnabled());
+        editor->selectAll();
+        QTest::keyClick(editor, Qt::Key_Backspace);
+        QVERIFY(editor->toPlainText().isEmpty());
+        QVERIFY(save->isEnabled());
+        outcome_ = QStringLiteral("The shared rules changed. Reopen the editor.");
+        save->click();
+        QCOMPARE(sent_.last().first, QStringLiteral("team.rules.update"));
+        QCOMPARE(sent_.last().second.value("expected_rules_revision").toInteger(), 3);
+        QCOMPARE(sent_.last().second.value("shared_rules").toString(), QString{});
+        auto* failure = dialog->findChild<faifo::Banner*>("teamSharedRulesFailure");
+        QVERIFY(failure && failure->isVisible());
+        QVERIFY(editor->toPlainText().isEmpty());
+        QTRY_VERIFY(dialog->card()->height() >=
+                    dialog->card()->layout()->totalHeightForWidth(dialog->card()->width()));
+        if (const QString folder = qEnvironmentVariable("FAIFOCODE_TEAM_RULES_CAPTURE");
+            !folder.isEmpty())
+            QVERIFY(window_->grab().save(
+                QDir(folder).filePath(QStringLiteral("shared-rules-%1.png")
+                                          .arg(QString::fromUtf8(QTest::currentDataTag())))));
+
+        outcome_.clear();
+        save->click();
+        QTRY_VERIFY(!dialog);
+        QCOMPARE(kept_.value("shared_rules").toString(), QString{});
+        QCOMPARE(kept_.value("shared_rules_revision").toInteger(), 4);
+        teams_->setMachine("fixture", "Fixture");
+        teams_->setAvailable(false);
+        dialog = teamSharedRules(window_.get(), teams_.get(), kept_);
+        QVERIFY(dialog->findChild<QTextEdit*>("teamSharedRulesText")->isReadOnly());
+        QVERIFY(!button(dialog, "teamSharedRulesSave"));
     }
 
     void saysWhichLimitsAnOlderEngineDoesNotKeep() {

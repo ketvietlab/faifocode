@@ -1544,6 +1544,12 @@ class TeamContextResetTest final : public QObject {
         QVERIFY(!first.isEmpty());
 
         // T-2's assignment starts a fresh thread and leaves T-1's.
+        QVERIFY(command("team.rules.update",
+                        {{"team_id", teamId},
+                         {"expected_rules_revision", 0},
+                         {"shared_rules", "Use the local fixture for all checks."}})
+                    .value("ok")
+                    .toBool());
         turns = fixture.count(developer, "turn.completed");
         assign("Second");
         finished(turns);
@@ -1551,6 +1557,9 @@ class TeamContextResetTest final : public QObject {
         QCOMPARE(fixture.count(developer, "session.context_reset"), 1);
         const QString second = thread();
         QVERIFY(!second.isEmpty() && second != first);
+        const auto providerLog =
+            provider == QStringLiteral("codex") ? fixture.codexLog : fixture.cursorLog;
+        QVERIFY(agent_test::logText(providerLog).contains("Use the local fixture for all checks."));
 
         // A wake about no task is about T-1, the task in progress: its thread comes back.
         wake("Back to the first one");

@@ -8,10 +8,12 @@
 #include "runtime/ApprovalBroker.h"
 #include "runtime/CompactWindowPolicy.h"
 #include "runtime/ManagedTaskBridge.h"
+#include "teams/TeamCoordinator.h"
 
 #include <QDir>
 #include <QFileInfo>
 #include <QJsonArray>
+#include <QJsonDocument>
 #include <QJsonObject>
 
 namespace faifocode::daemon {
@@ -157,6 +159,21 @@ void SessionHost::prepareTurn(const QString& sessionId, const qint64 generation,
     prepareManagedTaskOrigin(*it, options);
     const qint64 compactWindow = options.value(QStringLiteral("compactWindow")).toInteger();
     QJsonArray input = originalInput;
+    // Read at dispatch so that queued, reset, switched-provider and recovered turns all
+    // use the same source. A cleared revision supersedes rules in retained conversation history.
+    if (const auto* team = teams_ ? teams_->teamOf(sessionId) : nullptr;
+        team && team->sharedRulesRevision > 0 && it->compactionSource.isEmpty()) {
+        const auto current =
+            QJsonDocument(QJsonObject{{QStringLiteral("version"), team->sharedRulesRevision},
+                                      {QStringLiteral("rules"), team->sharedRules}});
+        input.append(QJsonObject{
+            {"type", "text"},
+            {"text", QStringLiteral("FaifoCode shared Team rules for this turn. This version "
+                                    "supersedes all earlier Team rules; an empty value clears "
+                                    "them. Follow them within existing permissions, approved "
+                                    "criteria and review requirements.\n") +
+                         QString::fromUtf8(current.toJson(QJsonDocument::Compact))}});
+    }
     if (it->stored.threadId.isEmpty() && !agentSocket_.isEmpty() && !agentExecutable_.isEmpty()) {
         const QString number = journal_->conversationNumber(sessionId, generation);
         if (!number.isEmpty())

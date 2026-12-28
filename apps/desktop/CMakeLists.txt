@@ -158,6 +158,8 @@ add_library(faifocode_desktop_support STATIC
     src/teams/TeamMenus.cpp
     src/teams/TeamSettingsMenu.cpp
     src/teams/TeamSettingsMenu.h
+    src/teams/TeamSharedRules.cpp
+    src/teams/TeamSharedRules.h
     src/teams/TeamMenus.h
     src/teams/TeamModels.h
     src/teams/SidebarAgentChange.cpp

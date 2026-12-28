@@ -143,6 +143,12 @@ class TeamProviderSwitchTest final : public QObject {
                      .toObject()
                      .value("provider"),
                  QJsonValue("claude"));
+        QVERIFY(command(fixture, "team.rules.update",
+                        {{"team_id", created.value("id")},
+                         {"expected_rules_revision", 0},
+                         {"shared_rules", "Check with the fake provider only."}})
+                    .value("ok")
+                    .toBool());
 
         QVERIFY(turn(fixture, developer, "Carry on"));
         const StoredSession moved = stored(fixture, developer);
@@ -165,6 +171,7 @@ class TeamProviderSwitchTest final : public QObject {
         const QByteArray claudeSeen = logText(fixture.claudeLog);
         QVERIFY(claudeSeen.contains("[FaifoCode handoff]"));
         QVERIFY(claudeSeen.contains(transcript.toUtf8()));
+        QVERIFY(claudeSeen.contains("Check with the fake provider only."));
         QVERIFY(!memberOf(team(fixture, created), developer).contains("pending_switch"));
         QVERIFY(updateKinds(fixture, created).contains("provider_switched"));
         // A developer added later starts on the team's provider.

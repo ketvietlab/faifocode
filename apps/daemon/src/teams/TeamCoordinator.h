@@ -90,6 +90,7 @@ struct TeamMessage final {
     // An assignment: the worktree its receiver is pointed at before the message is sent.
     QString pointAt;
     bool planningAssignment{false};
+    qint64 digestThrough{0};
 };
 
 // The session runtime as the coordinator sees it. SessionHost implements it; tests fake it.
@@ -637,6 +638,7 @@ class TeamCoordinator : public QObject {
     // turn_budget, the context settings (changeContextReset), and repository with an optional
     // reason (T-90); other keys are ignored.
     TeamResult update(qint64 teamId, const QJsonObject& changes, const QString& actor);
+    TeamResult updateSharedRules(qint64 teamId, const QJsonObject& changes, const QString& actor);
     TeamResult recordSddCheck(const Team& snapshot, const QString& actor, const QString& change,
                               const QString& repositoryId, const QString& head, bool checked,
                               bool valid, const QJsonObject& validation = {},
@@ -1253,7 +1255,8 @@ class TeamCoordinator : public QObject {
     void sendDigest(qint64 teamId);
     // The digest the leader is due and the last update it covers, reading nothing; nothing
     // when no update since the last digest needs the leader, or the team is paused or at rest.
-    std::optional<TeamMessage> dueDigest(qint64 teamId, qint64* lastUpdate);
+    std::optional<TeamMessage> dueDigest(qint64 teamId, bool render = false);
+    bool postQueuedDigest(qint64 teamId, TeamMessage message);
     // The digest up to `lastUpdate` reached its leader: its updates are read, its timer stops.
     void digestRead(qint64 teamId, qint64 lastUpdate);
     // ADR 0114, open point 5: holds an assignment the leader makes before the first plan is

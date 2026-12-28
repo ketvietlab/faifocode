@@ -1661,6 +1661,55 @@ Test independently with a board containing mixed states.
                  QStringLiteral("Lead Checkout"));
     }
 
+    void sharedRulesUseTheirOwnRevisionAndSurviveRestart() {
+        Fixture fixture;
+        QVERIFY(fixture.open());
+        const auto created = create(fixture);
+        QVERIFY2(created.value("ok").toBool(), qPrintable(text(created)));
+        const auto team = created.value("team").toObject();
+        const auto id = team.value("id");
+        const auto get = [&] {
+            return command(fixture, "team.get", {{"team_id", id}}).value("team").toObject();
+        };
+        const auto save = [&](qint64 version, const QString& rules) {
+            return command(fixture, "team.rules.update",
+                           {{"team_id", id},
+                            {"expected_rules_revision", version},
+                            {"shared_rules", rules},
+                            {"execution_policy", "full"}});
+        };
+        QCOMPARE(get().value("shared_rules_revision").toInteger(), 0);
+        const auto first = save(0, QStringLiteral("Use fake providers."));
+        QVERIFY2(first.value("ok").toBool(), qPrintable(text(first)));
+        QCOMPARE(get().value("execution_policy"), team.value("execution_policy"));
+        QCOMPARE(save(0, QStringLiteral("Stale replacement")).value("error_code").toString(),
+                 QStringLiteral("stale_revision"));
+        QCOMPARE(save(1, QString(1025, QChar(0x00e9))).value("error_code").toString(),
+                 QStringLiteral("invalid_payload"));
+        fixture.restart();
+        QCOMPARE(get().value("shared_rules").toString(), QStringLiteral("Use fake providers."));
+        QCOMPARE(get().value("shared_rules_revision").toInteger(), 1);
+        const QJsonArray members = get().value("members").toArray();
+        for (const auto& item : members) {
+            const auto member = item.toObject();
+            const QString session = member.value("session_id").toString();
+            const auto view = fixture.agents(session, "agents.team_get").value("team").toObject();
+            QCOMPARE(view.value("shared_rules"), get().value("shared_rules"));
+            QCOMPARE(view.value("shared_rules_revision"), get().value("shared_rules_revision"));
+        }
+        const auto developer = members.at(1).toObject().value("session_id").toString();
+        QCOMPARE(fixture.start("codex", "Test the current rules.", developer), developer);
+        QTRY_VERIFY(logText(fixture.codexLog).contains("Use fake providers."));
+        QTRY_VERIFY(fixture.count(developer, "turn.completed") > 0);
+        QVERIFY(save(1, {}).value("ok").toBool());
+        fixture.restart();
+        QCOMPARE(get().value("shared_rules").toString(), QString{});
+        QCOMPARE(get().value("shared_rules_revision").toInteger(), 2);
+        QCOMPARE(fixture.start("codex", "Test the cleared rules.", developer), developer);
+        QTRY_COMPARE(logText(fixture.codexLog).count("FaifoCode shared Team rules for this turn"),
+                     2);
+    }
+
     // The team's permissions are the execution policy of the leader and the developers it
     // starts, at creation and later; the reviewer keeps a conversation's default.
     void theTeamsPermissionsReachItsLeaderAndDevelopers() {

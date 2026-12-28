@@ -124,6 +124,34 @@ class TeamStoreTest final : public QObject {
         QCOMPARE(members.at(0).toObject().value("number").toString(), QStringLiteral("1000"));
     }
 
+    void onlyTheOwnerWritesSharedRules() {
+        LocalJournal journal(journalPath());
+        TeamCoordinator teams(&journal, &host_);
+        teams.load();
+        const auto created = teams.create(standard(), QStringLiteral("user"));
+        QVERIFY(created.ok());
+        const auto id = created.teamId;
+        const QJsonObject change{{"shared_rules", "Use fake providers for tests."},
+                                 {"expected_rules_revision", 0}};
+        const qint64 revision = teams.team(id)->revision;
+        QSignalSpy changed(&teams, &TeamCoordinator::teamChanged);
+        for (const QString actor : {"lead", "dev1", "rev"})
+            QCOMPARE(teams.updateSharedRules(id, change, actor).error.value_or(TeamError{}).code,
+                     QStringLiteral("role_forbidden"));
+        QCOMPARE(teams.team(id)->revision, revision);
+        QCOMPARE(changed.size(), 0);
+
+        QVERIFY(teams.updateSharedRules(id, change, QStringLiteral("user")).ok());
+        QCOMPARE(changed.size(), 1);
+        QCOMPARE(teams.team(id)->revision, revision + 1);
+        QCOMPARE(teams.team(id)->sharedRulesRevision, 1);
+        QCOMPARE(teams.team(id)->sharedRules, change.value("shared_rules").toString());
+        const auto updates = journal.teamUpdates(id, false, 1);
+        QCOMPARE(updates.size(), 1);
+        QCOMPARE(updates.first().kind, QStringLiteral("shared_rules"));
+        QVERIFY(!updates.first().actionable);
+    }
+
     void everyRuleIsRefusedWithItsCodeAndChangesNothing_data() {
         QTest::addColumn<int>("which");
         QTest::addColumn<QString>("code");

@@ -6,6 +6,58 @@
 
 namespace faifocode::daemon::teams {
 
+TeamResult TeamCoordinator::updateSharedRules(const qint64 teamId, const QJsonObject& changes,
+                                              const QString& actor) {
+    if (actor != QStringLiteral("user"))
+        return {.error = TeamError{QStringLiteral("role_forbidden"),
+                                   QStringLiteral("Only the owner can save shared rules.")}};
+    Team* team = mutableTeam(teamId);
+    if (!team)
+        return {.error = TeamError{QStringLiteral("team_not_found"),
+                                   QStringLiteral("The team no longer exists.")}};
+
+    const qint64 expected = changes.value(QStringLiteral("expected_rules_revision")).toInteger(-1);
+    const auto value = changes.value(QStringLiteral("shared_rules"));
+    if (expected < 0 || !value.isString() ||
+        value.toString().toUtf8().size() > maximumSharedRulesBytes)
+        return {.error = TeamError{QStringLiteral("invalid_payload"),
+                                   QStringLiteral("Supply a rules revision and text of at most "
+                                                  "%1 UTF-8 bytes.")
+                                       .arg(maximumSharedRulesBytes)}};
+    if (expected != team->sharedRulesRevision)
+        return {.error = TeamError{QStringLiteral("stale_revision"),
+                                   QStringLiteral("The shared rules changed. Reopen the editor "
+                                                  "to read the latest version.")}};
+    const QString text = value.toString().trimmed();
+    if (text == team->sharedRules)
+        return {.teamId = teamId};
+
+    // This setting does not run task transitions or pump the review or digest queues.
+    Team next = *team;
+    next.sharedRules = text;
+    next.sharedRulesRevision = expected + 1;
+    next.settingsRevision = ++next.revision;
+    next.changedAt = nowIso();
+    const auto message = text.isEmpty()
+                             ? QT_TRANSLATE_NOOP("Team", "Shared rules cleared (version %1).")
+                             : QT_TRANSLATE_NOOP("Team", "Shared rules saved (version %1).");
+    const TeamUpdateRecord update{
+        .teamId = teamId,
+        .at = next.changedAt,
+        .actor = actor,
+        .kind = QStringLiteral("shared_rules"),
+        .text = say(next.language, message).arg(next.sharedRulesRevision),
+        .data = {{QStringLiteral("rules_revision"), next.sharedRulesRevision}},
+        .actionable = false};
+    QString error;
+    if (!journal_->saveTeam(teamId, team->revision, toJson(next), next.memberSessions(), &error,
+                            {update}))
+        return {.error = TeamError{QStringLiteral("journal_error"), error}};
+    *team = std::move(next);
+    emit teamChanged(directoryJson(*team));
+    return {.teamId = teamId};
+}
+
 QJsonObject TeamCoordinator::teamSettings() const {
     return {{QStringLiteral("turn_budget"), turnBudgetSetting()},
             {QStringLiteral("turn_budget_minimum"), minimumTurnBudget},

@@ -565,12 +565,17 @@ void TeamCoordinator::finishTask(Team& team, Task& task, const QString& actor,
             if (other.id == task.id || other.state == state::done)
                 continue;
             openLeft = true;
-            waitedFor = waitedFor || other.dependsOn.contains(task.id);
+            waitedFor =
+                waitedFor || (other.dependsOn.contains(task.id) && team.dependenciesDone(other) &&
+                              !team.planningHolds(other) && !team.planningRequiresRelease(other));
         }
         updates.append({.kind = QStringLiteral("merge_observed"),
-                        .text = QStringLiteral("%1: %2").arg(task.id, reason),
+                        .text = QStringLiteral("%1 was automatically closed after the merge: %2")
+                                    .arg(task.id, reason),
                         .taskId = task.id,
-                        .actionable = waitedFor || !openLeft,
+                        .actionable = waitedFor || !openLeft ||
+                                      (!task.mergedWorktreeCleanup.isEmpty() &&
+                                       task.mergedWorktreeCleanup.value("state") != "removed"),
                         .actor = actor});
     }
     addHistory(task, actor, kind, reason, data);

@@ -758,6 +758,126 @@ class TeamDigestActorTest final : public QObject {
         QCOMPARE(lines.filter("[needs you]").size(), 1);
     }
 
+    void fortyTwoTasksKeepRealSignalsAndSkipPrematureWakes() {
+        const QString first = newTask("Interface", "dev1");
+        const QString last = newTask("Implementation", "dev2");
+        const QString blocked = newTask("Operations", "dev2");
+        QVERIFY(!first.isEmpty() && !last.isEmpty() && !blocked.isEmpty());
+        for (int index = 0; index < 17; ++index)
+            QVERIFY(teams_
+                        ->createTask(team_,
+                                     {.title = QStringLiteral("Follow-up %1").arg(index),
+                                      .lane = "Web",
+                                      .dependsOn = {first, last},
+                                      .criteria = {"Works"}},
+                                     "lead")
+                        .ok());
+        for (int index = 0; index < 22; ++index) {
+            const QString id = newTask(QStringLiteral("Already complete %1").arg(index), {});
+            QVERIFY(!id.isEmpty());
+            teams_->mutableTeam(team_)->task(id)->state = state::done;
+        }
+        QCOMPARE(team().tasks.size(), 42);
+        const auto tasks = toJson(team()).value("tasks");
+        const int initialTurns = team().automaticTurns;
+        QVERIFY(teams_
+                    ->updateSharedRules(
+                        team_, {{"expected_rules_revision", 0}, {"shared_rules", "Use fixtures"}},
+                        "user")
+                    .ok());
+        QVERIFY(teams_
+                    ->updateSharedRules(
+                        team_,
+                        {{"expected_rules_revision", 1}, {"shared_rules", "Use local fixtures"}},
+                        "user")
+                    .ok());
+        QCOMPARE(toJson(team()).value("tasks"), tasks);
+        QCOMPARE(team().automaticTurns, initialTurns);
+
+        for (const QString& root : {first, last}) {
+            const QString owner = team().task(root)->owner;
+            QVERIFY(teams_->moveTask(team_, root, state::inProgress, owner).ok());
+            QVERIFY(teams_->moveTask(team_, root, state::inReview, owner).ok());
+            finishReview(*teams_, "rev", "Fine.\nVerdict: no findings", true);
+            settle();
+        }
+        const TeamUpdateRecord legacyIdle{.teamId = team_,
+                                          .at = nowIso(),
+                                          .actor = "daemon",
+                                          .kind = "idle_developer",
+                                          .taskId = first,
+                                          .text = "Developer 1 has no task left.",
+                                          .data = {{"session_id", "dev1"}},
+                                          .actionable = true};
+        for (int replay = 0; replay < 2; ++replay)
+            QVERIFY(journal_->appendTeamUpdate(legacyIdle).has_value());
+        QVERIFY(journal_->teamDigestIsDue(team_, "lead"));
+        host_.merged.insert(first);
+        teams_->checkMerged(team_);
+        leaderTurnEnds();
+        QCOMPARE(team().task(first)->state, state::done);
+        QVERIFY(digestTo("lead").isEmpty());
+
+        QVERIFY(teams_->moveTask(team_, blocked, state::inProgress, "dev2").ok());
+        QVERIFY(
+            teams_->moveTask(team_, blocked, state::blocked, "dev2", "Which rollout day?").ok());
+        host_.merged.insert(last);
+        teams_->checkMerged(team_);
+        teams_->checkMerged(team_);
+        leaderTurnEnds();
+        QCOMPARE(team().task(last)->state, state::done);
+        const auto body = digestTo("lead");
+        QVERIFY2(body.contains("Which rollout day?"), qPrintable(body));
+        QCOMPARE(linesWith(body, "can be assigned now").size(), 17);
+        QCOMPARE(linesWith(body, "was automatically closed").size(), 2);
+        QCOMPARE(linesWith(body, "Developer 1 has no task left.").size(), 1);
+        QCOMPARE(std::count_if(host_.messages.cbegin(), host_.messages.cend(),
+                               [](const TeamMessage& message) { return message.kind == "digest"; }),
+                 1);
+        settle();
+        teams_->checkMerged(team_);
+        leaderTurnEnds();
+        QVERIFY(digestTo("lead").isEmpty());
+        qInfo("42 tasks, 17 pending dependencies: rule edits wrote 2 Team versions and 0 tasks; "
+              "2 stale idle events moved from 1 possible digest and wake to 0; "
+              "dependency release plus a real blocker sent 1 digest and wake.");
+    }
+
+    void aQueuedMergeOfferIsRecheckedAfterARestart() {
+        const QString root = newTask("Interface", "dev1");
+        const QString other = newTask("Independent", "dev2");
+        QVERIFY(teams_->moveTask(team_, root, state::inProgress, "dev1").ok());
+        QVERIFY(teams_->moveTask(team_, root, state::inReview, "dev1").ok());
+        finishReview(*teams_, "rev", "Fine.\nVerdict: no findings", true);
+        QVERIFY(teams_->moveTask(team_, other, state::inProgress, "dev2").ok());
+        QVERIFY(teams_->moveTask(team_, other, state::blocked, "dev2", "Which endpoint?").ok());
+        teams_->setDeferSending(true);
+        teams_->memberTurnEnded("lead");
+        QVERIFY(std::any_of(team().outbox.cbegin(), team().outbox.cend(), [](const auto& entry) {
+            return entry.toObject().value("digest_through").toInteger() > 0;
+        }));
+
+        // A remote merge wins the race with outbox delivery. The persisted range still
+        // contains a merge offer and a current blocker when the coordinator loads it.
+        host_.merged.insert(root);
+        teams_->checkMerged(team_);
+        QCOMPARE(team().task(root)->state, state::done);
+        host_.messages.clear();
+        teams_.reset();
+        teams_ = std::make_unique<DigestCoordinator>(journal_.get(), &host_);
+        teams_->setDeferSending(true);
+        teams_->load();
+        QTRY_VERIFY(!digestTo("lead").isEmpty());
+        const QString body = digestTo("lead");
+        QVERIFY2(body.contains("Which endpoint?"), qPrintable(body));
+        QVERIFY2(!body.contains("can be merged"), qPrintable(body));
+        QVERIFY2(body.contains("was automatically closed"), qPrintable(body));
+        const auto records = journal_->teamUpdates(team_, false, -1);
+        QVERIFY(std::any_of(records.cbegin(), records.cend(), [&](const auto& update) {
+            return update.taskId == root && update.kind == "merge_ready";
+        }));
+    }
+
     // A merge that changes nothing the leader can do next is a line for its next digest: other
     // work goes on and no task waited for this one.
     void aMergeNothingWaitedForStartsNoDigest() {
