@@ -2445,16 +2445,14 @@ void SessionHost::handleCommandDeferred(const QJsonObject& incoming, const QStri
                                                          .toObject()
                                                          .value(QStringLiteral("remove_worktrees"))
                                                          .toBool();
-        const bool withConversations =
-            type == QStringLiteral("team.delete") &&
-            request.value(QStringLiteral("payload"))
-                .toObject()
-                .value(QStringLiteral("delete_conversations"))
-                .toBool();
+        const bool withConversations = type == QStringLiteral("team.delete") &&
+                                       request.value(QStringLiteral("payload"))
+                                           .toObject()
+                                           .value(QStringLiteral("delete_conversations"))
+                                           .toBool();
         if (type == QStringLiteral("team.storage.get") ||
             type == QStringLiteral("team.worktree.remove") ||
-            type == QStringLiteral("team.worktree.cleanup") || withWorktrees ||
-            withConversations) {
+            type == QStringLiteral("team.worktree.cleanup") || withWorktrees || withConversations) {
             teamStorageCommand(request, std::move(done));
             return;
         }

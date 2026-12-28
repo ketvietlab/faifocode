@@ -66,9 +66,8 @@ void TeamCoordinator::endDeletion(const qint64 teamId) {
     watchForStall(teamId);
 }
 
-void TeamCoordinator::removeWithWorktrees(
-    const qint64 teamId, DeleteAnswer done,
-    const QList<QPair<QString, qint64>>& conversations) {
+void TeamCoordinator::removeWithWorktrees(const qint64 teamId, DeleteAnswer done,
+                                          const QList<QPair<QString, qint64>>& conversations) {
     const Team* team = this->team(teamId);
     if (!team) {
         done(TeamError{QStringLiteral("team_not_found"),

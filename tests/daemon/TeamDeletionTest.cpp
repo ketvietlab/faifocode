@@ -131,8 +131,9 @@ class TeamDeletionTest final : public QObject {
         QCOMPARE(conversations.value("kept").toArray().size(), 0);
         QVERIFY(!teamExists(fixture, team));
         QCOMPARE(listed(fixture), QStringList{outsider});
+        // Each is tombstoned at once; its history is purged behind it (ADR 0093).
         for (const QString& session : team.all())
-            QVERIFY(fixture.events(session).isEmpty());
+            QVERIFY(!fixture.journal->sessionTombstone(session, 1).sessionId.isEmpty());
         QVERIFY(!logText(fixture.claudeLog).contains("interrupt:" + outsider.toUtf8()));
         QVERIFY(fixture.journal->pendingTeamConversationDeletions().isEmpty());
         for (const QList<QVariant>& event : events)

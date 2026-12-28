@@ -87,8 +87,7 @@ void SessionHost::stopForDeletion(const std::shared_ptr<TeamDeletion>& deletion,
                                       answer.value(QStringLiteral("error_message")).toString());
     }
     if (managedTasks_)
-        managedTasks_->cancelOwner({sessionId, generation, {}},
-                                   QStringLiteral("user_stopped"));
+        managedTasks_->cancelOwner({sessionId, generation, {}}, QStringLiteral("user_stopped"));
     it = sessions_.find(sessionId);
     if (it == sessions_.end() || !hasLiveBackgroundTasks(*it))
         return;
@@ -155,9 +154,9 @@ void SessionHost::finishTeamDeletion(const std::shared_ptr<TeamDeletion>& deleti
             blocker += QLatin1Char(' ') + refusal;
         kept.append(keptConversation(sessionId, it->stored.title, blocker));
     }
-    const auto removed = [this, deletion, conversations, kept](
-                             const std::optional<teams::TeamError>& refused,
-                             const QJsonObject& worktrees) {
+    const auto removed = [this, deletion, conversations,
+                          kept](const std::optional<teams::TeamError>& refused,
+                                const QJsonObject& worktrees) {
         QJsonObject answer;
         if (refused) {
             answer = refusedDeletion(*refused);
@@ -167,12 +166,12 @@ void SessionHost::finishTeamDeletion(const std::shared_ptr<TeamDeletion>& deleti
             QJsonArray remaining = kept;
             for (const QJsonValue& value : outcome.value(QStringLiteral("kept")).toArray())
                 remaining.append(value);
-            answer = {{QStringLiteral("ok"), true},
-                      {QStringLiteral("team_id"), QString::number(deletion->teamId)},
-                      {QStringLiteral("conversations"),
-                       QJsonObject{{QStringLiteral("deleted"),
-                                    outcome.value(QStringLiteral("deleted"))},
-                                   {QStringLiteral("kept"), remaining}}}};
+            answer = {
+                {QStringLiteral("ok"), true},
+                {QStringLiteral("team_id"), QString::number(deletion->teamId)},
+                {QStringLiteral("conversations"),
+                 QJsonObject{{QStringLiteral("deleted"), outcome.value(QStringLiteral("deleted"))},
+                             {QStringLiteral("kept"), remaining}}}};
         }
         if (deletion->removeWorktrees)
             answer.insert(QStringLiteral("worktrees"), worktrees);
@@ -207,8 +206,7 @@ SessionHost::deleteTeamConversations(const QList<QPair<QString, qint64>>& conver
                 deleted.append(sessionId);
             else
                 kept.append(keptConversation(
-                    sessionId, title,
-                    answer.value(QStringLiteral("error_message")).toString()));
+                    sessionId, title, answer.value(QStringLiteral("error_message")).toString()));
         }
         journal_->forgetTeamConversationDeletion(sessionId);
     }
