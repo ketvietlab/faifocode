@@ -831,8 +831,12 @@ class TeamProtocolTest final : public QObject {
             QCOMPARE(result.tasks.size(), 2);
             QCOMPARE(result.task("T-1")->state, teams::state::done);
             QCOMPARE(result.task("T-2")->dependsOn, QStringList{"T-1"});
-            QCOMPARE(result.planSdd.value("convergence").toObject().value("state"),
-                     QJsonValue("pending"));
+            const auto convergence = result.planSdd.value("convergence").toObject();
+            QCOMPARE(convergence.value("state"), QJsonValue("gaps"));
+            const auto gaps = convergence.value("gaps").toArray();
+            QCOMPARE(gaps.size(), 1);
+            QCOMPARE(gaps.at(0).toObject().value("deliverable"), QJsonValue("logic"));
+            QCOMPARE(gaps.at(0).toObject().value("reason"), QJsonValue("merge_evidence_missing"));
             fixture.restart();
             dispatched = owner(input);
             QVERIFY(QTest::qWaitFor([&] { return !dispatched->isEmpty(); }, 12000));
