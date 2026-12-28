@@ -826,13 +826,26 @@ class TeamContextSettingsTest final : public QObject {
                          qPrintable(label->text()));
     }
 
+    // Only an engine with the rule promises that the leader's limit waits for planning.
+    void theLeadersLimitSaysItAppliesAfterPlanning() {
+        for (const bool supported : {false, true}) {
+            start(team());
+            teams_->setLeaderAfterPlanningSupported(supported);
+            QPointer<faifo::Dialog> dialog = open();
+            bool said = false;
+            for (const auto* label : dialog->findChildren<QLabel*>())
+                said = said || label->text().contains(QStringLiteral("Applies after planning."));
+            QCOMPARE(said, supported);
+            delete dialog.data();
+        }
+    }
+
     // With FAIFOCODE_TEAM_CONTEXT_CAPTURE set to a folder, saves the dialog's states beside the
     // mock's `settings-*` captures (mockups/qt/evidence/team-context).
     void captureForReview() {
         const QString folder = qEnvironmentVariable("FAIFOCODE_TEAM_CONTEXT_CAPTURE");
         if (folder.isEmpty())
             QSKIP("FAIFOCODE_TEAM_CONTEXT_CAPTURE is not set.");
-        teams_->setLeaderAfterPlanningSupported(true);
         auto& appearance = faifo::Appearance::instance();
         // The app's own theme, which also draws the scroll bar.
         ThemeManager theme(*qApp);
@@ -854,6 +867,7 @@ class TeamContextSettingsTest final : public QObject {
             appearance.setMode(mode);
             window_->resize(1440, 900);
             start(fresh);
+            teams_->setLeaderAfterPlanningSupported(true);
             QPointer<faifo::Dialog> dialog = open();
             shoot(suffix);
             type(limit(dialog, Kind::Developer), "175000");
