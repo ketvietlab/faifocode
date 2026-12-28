@@ -59,6 +59,16 @@ class TeamPage final : public QWidget {
     [[nodiscard]] QTableWidget* tasksTable() const { return tasks_; }
     [[nodiscard]] QJsonArray updates() const { return updates_; }
     void setTaskFilter(const QString& state);
+    // The Tasks board shows one planning round; none while the round and the id are empty.
+    struct PlanFilter {
+        qint64 round{0};
+        QString legacyId;
+        qint64 legacyRevision{-1};
+        [[nodiscard]] bool active() const { return round > 0 || !legacyId.isEmpty(); }
+    };
+    [[nodiscard]] PlanFilter planFilter() const { return planFilter_; }
+    // Puts a filter back without moving the page or the keyboard.
+    void setPlanFilter(const PlanFilter& filter);
     // Names the goal's mentions and marks the numbers not on this computer.
     void setConversationDirectory(team_goal::ConversationDirectory directory);
     void setPullRequests(const WorkspacePullRequests& snapshot);
@@ -261,13 +271,6 @@ class TeamPage final : public QWidget {
     bool planningViewFailed_{false};
     // The round whose documents the user unfolded.
     qint64 planningDocumentsRound_{0};
-    // The Tasks board shows one planning round; none while the round and the id are empty.
-    struct PlanFilter {
-        qint64 round{0};
-        QString legacyId;
-        qint64 legacyRevision{-1};
-        [[nodiscard]] bool active() const { return round > 0 || !legacyId.isEmpty(); }
-    };
     PlanFilter planFilter_;
     // T-55: the written answers being typed, by decision id, and the one to focus once built.
     // The cursor and the selection are kept with the text: a rebuild makes a new field.

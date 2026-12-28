@@ -752,11 +752,16 @@ class TeamSidebarWindowTest final : public QObject {
                 window.findChild<QAbstractButton*>("attentionOpen")->click();
                 QTRY_VERIFY(window.findChild<faifocode::TeamPage*>());
                 const QString teamId = window.findChild<faifocode::TeamPage*>()->teamId();
+                // With the board narrowed to one planning round, which comes back with it.
+                window.findChild<faifocode::TeamPage*>()->setPlanFilter({.round = 1});
+                QVERIFY(window.findChild<QAbstractButton*>("teamTaskPlanFilterClear"));
                 open();
                 QTRY_VERIFY(!window.findChild<faifocode::TeamPage*>());
                 close();
                 QTRY_VERIFY(window.findChild<faifocode::TeamPage*>());
                 QCOMPARE(window.findChild<faifocode::TeamPage*>()->teamId(), teamId);
+                QCOMPARE(window.findChild<faifocode::TeamPage*>()->planFilter().round, 1);
+                QTRY_VERIFY(window.findChild<QAbstractButton*>("teamTaskPlanFilterClear"));
 
                 // A conversation picked in the sidebar leaves it too.
                 open();
