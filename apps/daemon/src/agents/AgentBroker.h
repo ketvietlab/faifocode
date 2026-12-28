@@ -149,6 +149,9 @@ class AgentHostPort {
     [[nodiscard]] virtual bool managedPlanningAssignment(const AgentMessageRecord&) const {
         return false;
     }
+    [[nodiscard]] virtual bool teamAssignmentWaitsForLane(const AgentMessageRecord&) const {
+        return false;
+    }
     [[nodiscard]] virtual bool teamAssignmentWaitsForCheckout(const AgentMessageRecord&) const {
         return false;
     }

@@ -44,13 +44,19 @@ TeamMessage heldMessage(const Team& team, const QJsonObject& json) {
             .digestThrough = json.value(QStringLiteral("digest_through")).toInteger()};
 }
 
-bool resumeWaitsForOtherTask(const Team& team, const QJsonObject& entry) {
-    if (entry.value("kind") != "dependency_resume")
+bool laneWake(const TeamMessage& message) {
+    return message.kind == "assignment" || message.kind == "dependency_resume";
+}
+
+bool waitsForLaneTask(const Team& team, const TeamMessage& message) {
+    const auto* target = laneWake(message) ? team.task(message.taskId) : nullptr;
+    if (!target || target->owner != message.toSession || target->state == state::done)
         return false;
-    const auto owner = entry.value("to").toString();
-    const auto target = entry.value("task_id").toString();
+    if (!team.dependenciesDone(*target))
+        return true;
     return std::any_of(team.tasks.cbegin(), team.tasks.cend(), [&](const Task& task) {
-        return task.owner == owner && task.id != target && task.state == state::inProgress;
+        return task.owner == message.toSession && task.id != target->id &&
+               task.state == state::inProgress;
     });
 }
 
@@ -247,6 +253,15 @@ void TeamCoordinator::scheduleOutbox() {
     QTimer::singleShot(0, this, &TeamCoordinator::sendFromOutbox);
 }
 
+bool TeamCoordinator::assignmentWakeWaits(const Team& team, const TeamMessage& message) const {
+    if (!laneWake(message))
+        return false;
+    if (waitsForLaneTask(team, message))
+        return true;
+    const auto conversation = host_->teamConversation(message.toSession);
+    return conversation && (!conversation->idle || conversation->backgroundJobs);
+}
+
 // One entry per pass, oldest first, so the events of running conversations and the next
 // command are not held up behind a long outbox. Sent first, then forgotten: a stop between
 // the two finds the message queued and only forgets it.
@@ -263,8 +278,7 @@ void TeamCoordinator::sendFromOutbox() {
             std::any_of(teams_.cbegin(), teams_.cend(), [&](const Team& candidate) {
                 return std::any_of(candidate.outbox.cbegin(), candidate.outbox.cend(),
                                    [&](const QJsonValue& value) {
-                                       return heldMessage(candidate, value.toObject()).toSession ==
-                                              session;
+                                       return waitsInQuietBurst(candidate, value, session);
                                    });
             });
         if (!waiting && outboxQuiet_.remove(session))
@@ -272,7 +286,7 @@ void TeamCoordinator::sendFromOutbox() {
     }
     for (const qint64 id : std::as_const(ids)) {
         const Team* team = this->team(id);
-        if (!team || team->outbox.isEmpty())
+        if (!team || team->outbox.isEmpty() || isDeleting(id))
             continue;
         QJsonObject entry;
         QSet<QString> waiting;
@@ -285,10 +299,17 @@ void TeamCoordinator::sendFromOutbox() {
             // The order of one member's messages is kept: nothing passes a held one.
             if (waiting.contains(session))
                 continue;
+            // A blocked assignment must let through the very task or message that can unblock it.
+            if (stillDelivers(id, message) && assignmentWakeWaits(*team, message)) {
+                const auto conversation = host_->teamConversation(session);
+                if (!waitsForLaneTask(*team, message) && conversation &&
+                    conversation->backgroundJobs && !outboxBackoff_.contains(message.id))
+                    retryOutboxEntry(message.id);
+                continue;
+            }
             if ((message.kind == "assignment" && task && !sddAssignmentMatches(*team, *task)) ||
                 outboxBackoff_.contains(entry.value("id").toString()) ||
-                resumeWaitsForOtherTask(*team, entry) || waitsForPreparation(*team, entry) ||
-                holdForQuiet(*team, entry)) {
+                waitsForPreparation(*team, entry) || holdForQuiet(*team, entry)) {
                 waiting.insert(session);
                 continue;
             }
@@ -312,6 +333,10 @@ void TeamCoordinator::sendFromOutbox() {
             if (!self)
                 return;
             self->outboxSending_ = false;
+            if (self->isDeleting(id)) {
+                self->scheduleOutbox();
+                return;
+            }
             const auto* current = self->team(id);
             const auto* task = current ? current->task(message.taskId) : nullptr;
             if (message.kind == "assignment" && task && !sddAssignmentMatches(*current, *task)) {
@@ -319,6 +344,10 @@ void TeamCoordinator::sendFromOutbox() {
                 return;
             }
             const bool deliver = self->stillDelivers(id, message);
+            if (deliver && self->assignmentWakeWaits(*current, message)) {
+                self->scheduleOutbox();
+                return;
+            }
             if (deliver && message.planningAssignment) {
                 const auto conversation = self->host_->teamConversation(message.toSession);
                 if (!error.isEmpty() ||
@@ -337,14 +366,33 @@ void TeamCoordinator::sendFromOutbox() {
         }
         // A failed switch may fall back to settling a previous move for legacy messages.
         // A Planning assignment instead stays queued for the exact task checkout.
-        whenConversationFree(message.toSession, [self, id, entry, message, finish] {
+        const auto canSwitch = [self, id, message] {
+            if (!self || self->isDeleting(id) || !self->stillDelivers(id, message))
+                return false;
+            const auto* current = self->team(id);
+            const auto* task = current->task(message.taskId);
+            return !(message.kind == "assignment" && task &&
+                     !sddAssignmentMatches(*current, *task)) &&
+                   !self->assignmentWakeWaits(*current, message);
+        };
+        whenConversationFree(message.toSession, [self, id, entry, message, finish, canSwitch] {
             if (!self)
                 return;
+            if (!canSwitch()) {
+                finish({});
+                self->conversationFree(message.toSession);
+                return;
+            }
             self->host_->askPointConversationAt(
                 message.toSession, message.pointAt,
-                [self, id, entry, message, finish](const QString& error) {
+                [self, id, entry, message, finish, canSwitch](const QString& error) {
                     if (!self)
                         return;
+                    if (!error.isEmpty() && !canSwitch()) {
+                        finish(error);
+                        self->conversationFree(message.toSession);
+                        return;
+                    }
                     // A Planning assignment waits for its exact checkout, but one that is gone
                     // does not come back by waiting: retried, it would also hold every later
                     // message to this member.
@@ -374,10 +422,40 @@ void TeamCoordinator::sendFromOutbox() {
                                          if (self)
                                              self->conversationFree(message.toSession);
                                      });
-                });
+                },
+                canSwitch);
         });
         return;
     }
+}
+
+QJsonArray TeamCoordinator::sddDispatchQueue(const Team& team) {
+    if (planning::sddVersion(team.planSdd) != 2)
+        return {};
+    const auto links = team.planSdd.value("task_links").toObject();
+    QSet<QString> taskIds;
+    for (const auto& value : links)
+        taskIds.insert(value.toObject().value("task").toString());
+    QJsonArray queue;
+    const auto append = [&](const QJsonArray& messages) {
+        for (const auto& value : messages) {
+            const auto message = heldMessage(team, value.toObject());
+            if (!laneWake(message) || !taskIds.contains(message.taskId))
+                continue;
+            const auto* task = team.task(message.taskId);
+            if (!task || task->state == state::done || task->owner != message.toSession)
+                continue;
+            const auto reason = !team.dependenciesDone(*task)     ? "dependencies"
+                                : waitsForLaneTask(team, message) ? "lane_busy"
+                                : team.paused                     ? "team_paused"
+                                                                  : "delivery_pending";
+            queue.append(
+                QJsonObject{{"task_id", task->id}, {"lane", task->lane}, {"reason", reason}});
+        }
+    };
+    append(team.outbox);
+    append(team.held);
+    return queue;
 }
 
 QString TeamCoordinator::planningAssignmentTask(const QString& sessionId,
@@ -397,23 +475,27 @@ QString TeamCoordinator::planningAssignmentTask(const QString& sessionId,
     return {};
 }
 
-bool TeamCoordinator::dependencyResumeWaitsForTask(const QString& sessionId,
-                                                   const QString& messageId) const {
+bool TeamCoordinator::assignmentWaitsForLaneTask(const QString& sessionId,
+                                                 const QString& messageId) const {
     const auto* current = teamOf(sessionId);
     return current && !messageId.isEmpty() &&
            std::any_of(
                current->outbox.cbegin(), current->outbox.cend(), [&](const QJsonValue& value) {
                    const auto entry = value.toObject();
                    return entry.value("id") == messageId && entry.value("to") == sessionId &&
-                          resumeWaitsForOtherTask(*current, entry);
+                          waitsForLaneTask(*current, heldMessage(*current, entry));
                });
+}
+
+bool TeamCoordinator::messageAwaitsDelivery(const QString& id,
+                                            const bool planningAssignment) const {
+    return !host_->teamMessagePosted(id) || (planningAssignment && host_->teamMessagePending(id));
 }
 
 bool TeamCoordinator::stillDelivers(const qint64 teamId, const TeamMessage& message) const {
     const Team* current = team(teamId);
     if (!current || !current->member(message.toSession) ||
-        (host_->teamMessagePosted(message.id) &&
-         (!message.planningAssignment || !host_->teamMessagePending(message.id))))
+        !messageAwaitsDelivery(message.id, message.planningAssignment))
         return false;
     if (message.kind == "planning_review" || (current->planningDocument && message.kind == "team" &&
                                               current->planningRoundById(message.id)))
@@ -427,12 +509,18 @@ bool TeamCoordinator::stillDelivers(const qint64 teamId, const TeamMessage& mess
     }
     if (message.kind == "assignment") {
         const auto* task = current->task(message.taskId);
-        return task &&
-               (!message.planningAssignment ||
-                (task->owner == message.toSession && task->worktree == message.pointAt)) &&
+        return task && task->owner == message.toSession && task->state != state::done &&
+               (!message.planningAssignment || task->worktree == message.pointAt) &&
                !current->planningHolds(*task) && !current->planningRequiresRelease(*task);
     }
     return true;
+}
+
+bool TeamCoordinator::waitsInQuietBurst(const Team& team, const QJsonValue& value,
+                                        const QString& session) const {
+    const TeamMessage message = heldMessage(team, value.toObject());
+    return message.toSession == session && !message.planningAssignment &&
+           stillDelivers(team.id, message) && !assignmentWakeWaits(team, message);
 }
 
 // ADR 0114 §2: a member that is not the leader, idle, with more than one message waiting in the
@@ -458,7 +546,7 @@ bool TeamCoordinator::holdForQuiet(const Team& team, const QJsonObject& entry) {
     }
     qsizetype count = 0;
     for (const QJsonValue& value : team.outbox)
-        if (heldMessage(team, value.toObject()).toSession == session)
+        if (waitsInQuietBurst(team, value, session))
             ++count;
     const auto conversation = host_->teamConversation(session);
     if (count < 2 || !conversation || !conversation->idle)
@@ -560,9 +648,8 @@ void TeamCoordinator::finishOutboxEntry(const qint64 teamId, const QJsonObject& 
         // The member's burst is over with its last entry: its delivery is released (see
         // holdForQuiet), so one turn serves what was posted.
         const bool more = std::any_of(
-            current->outbox.cbegin(), current->outbox.cend(), [&](const QJsonValue& value) {
-                return heldMessage(*current, value.toObject()).toSession == session;
-            });
+            current->outbox.cbegin(), current->outbox.cend(),
+            [&](const QJsonValue& value) { return waitsInQuietBurst(*current, value, session); });
         if (!more && outboxQuiet_.remove(session))
             host_->holdTeamDelivery(session, false);
         // A journal that refuses keeps the entry; the next start sends what is left.
@@ -669,6 +756,7 @@ void TeamCoordinator::memberTurnEnded(const QString& sessionId,
     // The turn is over: a conversation that could not leave a handed-over worktree can now,
     // before the next message to it starts a turn (the outbox waits for this switch).
     settleRelocations(teamId, sessionId, {});
+    scheduleOutbox();
     watchForStall(teamId);
     checkMerged(teamId);
     if (memberRole == role::leader) {

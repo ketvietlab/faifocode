@@ -108,6 +108,7 @@ void TeamPage::buildPlanningCard(const QJsonObject& team) {
             body->addWidget(skeleton);
         }
     }
+    addActiveSddHandoffProgress(body, team);
     layout_->addWidget(panel);
     auto* status = new Text({}, column_);
     status->setObjectName(QStringLiteral("teamPlanningStatus"));

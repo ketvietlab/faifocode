@@ -85,6 +85,59 @@ class TeamFlowTest final : public QObject {
         QCOMPARE(team().automaticTurns, 2);
     }
 
+    void dependentAssignmentLeavesItsLanesWorktreeAloneUntilReady() {
+        teams_->setDeferSending(true);
+        start();
+        const auto first = task("Prerequisite");
+        QString followUp;
+        QVERIFY(teams_
+                    ->createTask(team_,
+                                 {.title = "Follow-up",
+                                  .lane = "Web",
+                                  .dependsOn = {first},
+                                  .criteria = {"Works"}},
+                                 "lead", &followUp)
+                    .ok());
+        const auto other = task("Independent work");
+        const auto deliveries = [&](const QString& taskId) {
+            int count = 0;
+            for (const auto& message : host_.of("assignment"))
+                count += message.taskId == taskId;
+            return count;
+        };
+        QVERIFY(teams_->assignTask(team_, followUp, "dev1", "lead").ok());
+        settle();
+        QVERIFY(!host_.pointed.contains("dev1"));
+        QCOMPARE(deliveries(followUp), 0);
+        QVERIFY(teams_->assignTask(team_, first, "dev1", "lead").ok());
+        QVERIFY(teams_->assignTask(team_, other, "dev2", "lead").ok());
+        QTRY_COMPARE(deliveries(first), 1);
+        QTRY_COMPARE(deliveries(other), 1);
+        QVERIFY(teams_->moveTask(team_, first, state::inProgress, "dev1").ok());
+        settle();
+        QCOMPARE(host_.pointed.value("dev1"), team().task(first)->worktree);
+        QCOMPARE(deliveries(followUp), 0);
+        QVERIFY(teams_->moveTask(team_, first, state::inReview, "dev1").ok());
+        finishReview(*teams_, "rev", "Fine.\nVerdict: no findings", true);
+        settle();
+        host_.setIdle("dev1", false);
+        host_.merged.insert(first);
+        teams_->checkMerged(team_);
+        QCOMPARE(team().task(first)->state, state::done);
+        reopen();
+        teams_->setDeferSending(true);
+        settle();
+        QVERIFY(host_.pointed.value("dev1") != team().task(followUp)->worktree);
+        QCOMPARE(deliveries(followUp), 0);
+        host_.setIdle("dev1", true);
+        teams_->memberTurnEnded("dev1");
+        QTRY_COMPARE(deliveries(followUp), 1);
+        QCOMPARE(host_.pointed.value("dev1"), team().task(followUp)->worktree);
+        reopen();
+        settle();
+        QCOMPARE(deliveries(followUp), 1);
+    }
+
     // What starts with an assignment may take a while to answer. The assignment and what comes
     // after it for the same member wait; another member's messages go on.
     void anAssignmentWaitsForWhatStartsWithIt() {

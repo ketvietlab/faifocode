@@ -12,6 +12,7 @@
 #include "teams/sdd/Artifacts.h"
 
 #include <QJsonObject>
+#include <QSignalSpy>
 #include <QSqlDatabase>
 #include <QSqlQuery>
 #include <QStandardPaths>
@@ -472,14 +473,17 @@ class TeamPlanningPullRequestTest final : public QObject {
     void specDrivenRequiresACheckedMergeAndReplaysAtomically_data() {
         QTest::addColumn<bool>("archive");
         QTest::addColumn<bool>("specKit");
-        QTest::newRow("handoff") << false << false;
-        QTest::newRow("archive") << true << false;
-        QTest::newRow("spec-kit-approval") << false << true;
+        QTest::addColumn<bool>("ownerOnly");
+        QTest::newRow("handoff") << false << false << false;
+        QTest::newRow("archive") << true << false << false;
+        QTest::newRow("spec-kit-approval") << false << true << false;
+        QTest::newRow("spec-kit-owner-approval") << false << true << true;
     }
 
     void specDrivenRequiresACheckedMergeAndReplaysAtomically() {
         QFETCH(bool, archive);
         QFETCH(bool, specKit);
+        QFETCH(bool, ownerOnly);
         const QJsonObject opening{{"planning", true}, {"planning_workflow", "spec_driven"}};
         const QString feature = specKit ? "001-task-filter" : "task-filter";
         const QString artifact =
@@ -613,6 +617,8 @@ class TeamPlanningPullRequestTest final : public QObject {
             QVERIFY(team().planning);
             answer.state = "merged";
         }
+        if (ownerOnly)
+            QVERIFY(teams_->update(team_, {{"leader_writes_requirements", false}}, "user").ok());
         const auto connection = QStringLiteral("sdd-test-write-failure");
         {
             auto db = QSqlDatabase::addDatabase("QSQLITE", connection);
@@ -625,11 +631,15 @@ class TeamPlanningPullRequestTest final : public QObject {
             teams_->checkPullRequests(team_);
             QVERIFY(team().planning);
             QVERIFY(!team().planSdd.contains("artifacts"));
+            QVERIFY(TeamCoordinator::approvedSddHandoffRequest(team()).isEmpty());
             QVERIFY(sql.exec("DROP TRIGGER reject_sdd_merge"));
         }
         QSqlDatabase::removeDatabase(connection);
-        teams_.reset();
-        open();
+        if (!specKit) {
+            teams_.reset();
+            open();
+        }
+        QSignalSpy dispatch(teams_.get(), &TeamCoordinator::approvedSddHandoffReady);
         teams_->checkPullRequests(team_);
         QVERIFY(!team().planning);
         QCOMPARE(team().planSdd.value("state"), QJsonValue("approved"));
@@ -639,8 +649,22 @@ class TeamPlanningPullRequestTest final : public QObject {
 
         if (specKit) {
             QVERIFY(team().tasks.isEmpty());
+            const auto request = TeamCoordinator::approvedSddHandoffRequest(team());
+            QCOMPARE(request.value("state"), QJsonValue(ownerOnly ? "owner_required" : "pending"));
+            QCOMPARE(request.value("merge_commit"), QJsonValue(mergeCommit));
+            QCOMPARE(dispatch.size(), ownerOnly ? 0 : 1);
+            teams_->checkPullRequests(team_);
+            QCOMPARE(dispatch.size(), ownerOnly ? 0 : 1);
+            teams_.reset();
+            open();
+            QCOMPARE(TeamCoordinator::approvedSddHandoffRequest(team()), request);
+            auto wrong = request;
+            wrong.insert("expected_revision", -1);
+            teams_->recordApprovedSddHandoffResult(team_, wrong, {{"ok", true}});
+            QCOMPARE(TeamCoordinator::approvedSddHandoffRequest(team()), request);
             return;
         }
+        QVERIFY(TeamCoordinator::approvedSddHandoffRequest(team()).isEmpty());
 
         const sdd::Source source{"openspec/changes/task-filter/specs/task-filter/spec.md", 7};
         sdd::Validation validation;
@@ -724,7 +748,7 @@ class TeamPlanningPullRequestTest final : public QObject {
                     tasks.append(message.taskId);
             return tasks;
         };
-        const QStringList expectedDeliveries{"T-1", "T-2"};
+        const QStringList expectedDeliveries{"T-1"};
         QTRY_COMPARE(deliveries(), expectedDeliveries);
         QVERIFY(teams_->handoffSdd(team(), "user", validation).ok());
         QCoreApplication::processEvents();

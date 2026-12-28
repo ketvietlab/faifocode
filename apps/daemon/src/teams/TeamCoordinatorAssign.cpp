@@ -93,9 +93,13 @@ TeamResult TeamCoordinator::assignTask(const qint64 teamId, const QString& taskI
                    .arg(member->name, actorName(*team, actor)),
                {{QStringLiteral("from"), QString{}}, {QStringLiteral("to"), owner}});
     const QString name = member->name;
-    const bool planningAssignment = (!team->planningDocument && team->lastMergedPlan()) ||
-                                    !sddTaskContext(*team, *task).isEmpty();
-    if (planningAssignment)
+    const bool sddAssignment = !sddTaskContext(*team, *task).isEmpty();
+    const bool firstPlanHold = !team->hasManagedPlanning() && !team->planApproved &&
+                               actorRole(*team, actor) == role::leader;
+    const bool queuedAssignment = sddAssignment ||
+                                  (!team->planningDocument && team->lastMergedPlan()) ||
+                                  (deferSending_ && !firstPlanHold);
+    if (queuedAssignment)
         enqueuePlanningAssignment(*team, *task, actor);
     if (auto failed =
             commit(*team, before, actor,
@@ -104,9 +108,9 @@ TeamResult TeamCoordinator::assignTask(const qint64 teamId, const QString& taskI
                                  .arg(taskId, name),
                      .taskId = taskId,
                      .data = {{QStringLiteral("owner"), owner}}}},
-                   !sddTaskContext(*team, *task).isEmpty()))
+                   queuedAssignment))
         return {.error = failed};
-    if (planningAssignment)
+    if (queuedAssignment)
         scheduleOutbox();
     else if (!holdForFirstPlan(teamId, taskId, actor))
         deliverAssignment(*team, *team->task(taskId), actor, false);
@@ -191,8 +195,9 @@ TeamResult TeamCoordinator::handoverTask(const qint64 teamId, const QString& tas
                 {QStringLiteral("to"), owner},
                 {QStringLiteral("reason"), reason.trimmed()}});
     // Persist the next owner's delivery binding in the same transaction as ownership.
-    const bool planningAssignment = team->hasManagedPlanning() && !task->assignmentHeld;
-    if (planningAssignment)
+    const bool queuedAssignment =
+        !task->assignmentHeld && (team->hasManagedPlanning() || deferSending_);
+    if (queuedAssignment)
         enqueuePlanningAssignment(*team, *task, actor, true, reason.trimmed());
     if (auto failed = commit(
             *team, before, actor,
@@ -200,7 +205,8 @@ TeamResult TeamCoordinator::handoverTask(const qint64 teamId, const QString& tas
               .text = say(team->language, QT_TRANSLATE_NOOP("Team", "%1 handed over to %2: %3"))
                           .arg(taskId, member->name, reason.trimmed()),
               .taskId = taskId,
-              .data = {{QStringLiteral("from"), previous}, {QStringLiteral("to"), owner}}}}))
+              .data = {{QStringLiteral("from"), previous}, {QStringLiteral("to"), owner}}}},
+            queuedAssignment))
         return {.error = failed};
     if (!previous.isEmpty())
         host_->noteInConversation(previous,
@@ -232,7 +238,7 @@ TeamResult TeamCoordinator::handoverTask(const qint64 teamId, const QString& tas
         team = mutableTeam(teamId);
     }
     // A task held for the first plan stays held with its new owner.
-    if (planningAssignment)
+    if (queuedAssignment)
         scheduleOutbox();
     else if (!team->task(taskId)->assignmentHeld)
         deliverAssignment(*team, *team->task(taskId), actor, true, reason.trimmed());

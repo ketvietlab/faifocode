@@ -349,8 +349,13 @@ class TeamHostPort : public places::Host {
     }
     // The same, with git off the caller's thread: `done` runs on it once the switch is
     // stored, so a slow git holds up no command and no conversation's events (T-28).
+    // A caller may fence the switch on state that can change while Git is running.
     virtual void askPointConversationAt(const QString& sessionId, const QString& worktree,
-                                        PointDone done) {
+                                        PointDone done, std::function<bool()> canSwitch = {}) {
+        if (canSwitch && !canSwitch()) {
+            done(QStringLiteral("The team assignment can no longer move its checkout."));
+            return;
+        }
         done(pointConversationAt(sessionId, worktree));
     }
     // Whether a worktree a conversation is to stand in is still a folder. Asked after a move
@@ -680,8 +685,8 @@ class TeamCoordinator : public QObject {
     void endPlanningMergeSubmission(qint64 teamId);
     [[nodiscard]] QString planningAssignmentTask(const QString& sessionId,
                                                  const QString& messageId) const;
-    [[nodiscard]] bool dependencyResumeWaitsForTask(const QString& sessionId,
-                                                    const QString& messageId) const;
+    [[nodiscard]] bool assignmentWaitsForLaneTask(const QString& sessionId,
+                                                  const QString& messageId) const;
     TeamResult releasePlanningTask(qint64 teamId, const QJsonObject& payload, const QString& actor);
     TeamResult savePlanDocument(qint64 teamId, qint64 expectedRevision, const QString& markdown,
                                 const QString& actor);
@@ -741,6 +746,10 @@ class TeamCoordinator : public QObject {
     TeamResult handoffSdd(const Team& snapshot, const QString& actor,
                           const sdd::Validation& validation, const QString& verifiedBase = {});
     void noteSddHandoffDrift(const Team& snapshot, const QString& reason);
+    [[nodiscard]] static QJsonObject approvedSddHandoffRequest(const Team& team);
+    [[nodiscard]] static QJsonArray sddDispatchQueue(const Team& team);
+    void recordApprovedSddHandoffResult(qint64 teamId, const QJsonObject& request,
+                                        const QJsonObject& result);
     TeamResult createSddArchiveTask(qint64 teamId, qint64 number, qint64 revision,
                                     const QString& approvedMerge, const QString& actor,
                                     QString* taskId);
@@ -1040,6 +1049,7 @@ class TeamCoordinator : public QObject {
   signals:
     void teamChanged(const QJsonObject& team);
     void leaderIntegrationChanged(const QString& sessionId);
+    void approvedSddHandoffReady(qint64 teamId);
     // T-23: the team's cleanup of worktrees moved on; storage is read again.
     void storageChanged(qint64 teamId);
     void teamRemoved(const QString& teamId, const QString& repository);
@@ -1176,6 +1186,7 @@ class TeamCoordinator : public QObject {
     // points it at its worktree and queues the message.
     void send(qint64 teamId, const TeamMessage& message);
     void scheduleOutbox();
+    [[nodiscard]] bool assignmentWakeWaits(const Team& team, const TeamMessage& message) const;
     void sendFromOutbox();
     // The rest of one outbox entry once its conversation stands where it should: posts it
     // when `deliver`, then forgets it.
@@ -1183,7 +1194,10 @@ class TeamCoordinator : public QObject {
     void retryOutboxEntry(const QString& id);
     // ADR 0114 §2: holds the entry of an idle member that has more waiting for one quiet period.
     [[nodiscard]] bool holdForQuiet(const Team& team, const QJsonObject& entry);
+    [[nodiscard]] bool waitsInQuietBurst(const Team& team, const QJsonValue& value,
+                                         const QString& session) const;
     [[nodiscard]] bool waitsForPreparation(const Team& team, const QJsonObject& entry);
+    [[nodiscard]] bool messageAwaitsDelivery(const QString& id, bool planningAssignment) const;
     // Whether an outbox entry is still for a member that has not received it.
     [[nodiscard]] bool stillDelivers(qint64 teamId, const TeamMessage& message) const;
     void forgetRelocations(qint64 teamId, const QString& sessionId);

@@ -32,6 +32,15 @@ scenario evidence for one approved revision. Report gaps for reconciliation.
 Changing scope requires owner approval. The coordinator remains the sole
 authority on task completion.
 
+An automatic V2 handoff request is written in the same journal transaction as
+verified merge approval. It is bound to the current approval and reuses the
+same authorization, source validation, task links and assignment outbox as an
+explicit handoff. Restart continues pending requests. An observed failure
+exposes retry in Planning, and an owner-only approval stays pending
+confirmation. Existing journal entries acquire no new authorization on load.
+The assignment outbox checks prerequisites and lane availability before
+switching worktrees and again before releasing a developer turn.
+
 ## Consequences and alternatives
 
 A parallel OpenSpec tree would duplicate authority and require reconciliation.
