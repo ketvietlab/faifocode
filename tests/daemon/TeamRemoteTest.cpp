@@ -737,7 +737,8 @@ class TeamRemoteTest final : public QObject {
     void aProviderSwitchReachesThePhoneAsANewLimit() {
         Fixture fixture;
         QVERIFY(fixture.open());
-        const Team team = create(fixture);
+        // A Codex reviewer gives the team Full access, which Cursor needs to take over its reviews.
+        const Team team = create(fixture, QStringLiteral("codex"));
         const auto limit = [&](const QJsonObject& answer) {
             for (const auto& value : answer.value("team").toObject().value("members").toArray())
                 if (value.toObject().value("role") == QStringLiteral("reviewer"))
