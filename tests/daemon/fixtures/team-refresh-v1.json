@@ -1414,6 +1414,16 @@
   },
   "sessionMetadataPlaintext": {
     "title": "Developer 1",
+    "branch": "team/3/t-3",
+    "machineName": "example-machine",
+    "worktreeExists": true,
+    "lastTurnStartedAt": "2026-01-02T03:04:05.000Z",
+    "lastTurnOutcome": "completed",
+    "state": "ready",
+    "repositoryId": "e3a320b667460f6efd16626383746b3cbc62b88b84e58b5b28337bdd8c6d8169",
+    "repositoryLabel": "example-repository",
+    "worktreeId": "704ad5722b19adf4876b025cca21efc1ecf69c4905b422f4eecf4d9ba7a70ef2",
+    "worktreeLabel": "example-worktree",
     "team": {
       "id": "3",
       "revision": 12,
@@ -1436,14 +1446,14 @@
     "metadata": {
       "content": {
         "algorithm": "A256GCM",
-        "ciphertext": "vkTJ4_teyQJoBHEHkM_fwIzaUve0PYPwjNQ8CVQOIoa_vvat55OBqHdhdwqeriyvXIriYzIpiMBOZ0TGBxhyQZnNrWVhCi1vaH7EbdOAnxJX6UgZzZNlTGbNfmy9bK4j3kM5ZhL2x4WgYeDxKBF499jlmlJzzOLg",
+        "ciphertext": "vkTD-OlExRgzYTUfmsHAzYWOBLnybdy9lp91TANIaaT18O2n9NyZ6S4gYxuZqCjkEsL4bTRniMBLYhWIcV4iA_TKvHBnFCEiPH6dM4zc0QVM4EkZ25NtSGPcRna_Z491wh1vdx_D38K4efCFf1Ewq4a4zxIHzfOn_dP758u1Ndy6SnHZjOaKDIkd6sQfnQXGXNS-s0iSulmEWUhOEFsjHhfnzj4o8JJbZqy1lAfgX0HzEZKM9agQ6qSmGbv5bqUXwKN5bOusbeQw8PJofzPX4wniXb6R_HSA-6WwAPOjEHGQ3BVgEg1wSBXO-o8WceoHHBt6neGwGwKBR1sXZjcgL0G-m39LEOyWHCQlptZfqplNIPOIfVw2UhnDiA35_KOhqL0qrJlc40VTEk7TTmpegQhZMw1jojY7gk0df84cMcPuK901F9mYjWAYuySfFtj7Xqnk8xMKlAQIjD-J9zOCLCPB5qmAAPCRyKtWA10mLFpAjN2p1LhjApoxQQd9Byptbw2qtg9ZVRg_-ontSMnr2umO1Uq-OQQ7Vc5ARnKGZmloPFVD2mMaIEIJMQfM6RFe3_J84FlwgohTOI6NjiMoJBbMiO5CFlZgRyJQkXNp-LsbxoRGwhQ2LGhJ71PDMbc1wWAKV3B-LknODfxyUGoyrQvJDaXVMllSrrPpZghc10iVTz36fewHx8R7EPdO",
         "keyEpoch": 1,
         "keyId": "session-dev-1:1:1",
         "nonce": "9PvxkX6S3uRsookI",
         "senderDeviceId": "machine-synthetic",
         "senderKeyVersion": 1,
-        "signature": "bmP4Psjg-T-5BL2vW-RlSYRTA4prvuPjeL-QBz7dizCBpQE04uWGySAZBe9UCN9rm-lDZICjDfbYC_a_RWeqAw",
-        "tag": "vYh3OQew_LdUOTOUkw7t8g",
+        "signature": "tepPz_bfxWs_EfVKxCQ0YVzIw-tiA3kvsZnjC8dGAbMLJjPpEhntjj4Yc5F3hb9DaM9000G-FX8Ece9mwWvnDQ",
+        "tag": "wTNY5HD_t-j2y1lxrRW7Sw",
         "version": 1
       },
       "cursor": 1850,

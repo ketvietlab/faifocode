@@ -65,6 +65,11 @@ class TeamRefreshFixtureTest final : public QObject {
         const QJsonObject fixture = QJsonDocument::fromJson(input.readAll()).object();
         const auto metadata = fixture.value(QStringLiteral("sessionMetadataPlaintext")).toObject();
 
+        // What the daemon always seals; a client's reader refuses metadata without them.
+        QVERIFY(!metadata.value(QStringLiteral("branch")).toString().isEmpty());
+        QVERIFY(!metadata.value(QStringLiteral("machineName")).toString().isEmpty());
+        QVERIFY(metadata.value(QStringLiteral("worktreeExists")).isBool());
+
         r03::resetCredentials();
         const QString sessionAccount =
             QStringLiteral("session-key-%1-%2-1")
