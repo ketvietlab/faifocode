@@ -195,10 +195,22 @@ Item {
                      available: weeklyQuota.available}]
         return []
     }
+    // What the context figure, percentage, bar and ring are measured against: the provider's
+    // window, or the team's limit for this member where that is smaller.
+    readonly property real usageContextScale: {
+        const window = usageContext.available ? Number(usageContext.limitTokens) || 0 : 0
+        return window > 0 && teamContextLimit ? Math.min(teamContextLimit.tokens, window) : Math.max(0, window)
+    }
+    // A turn can end above the team's limit, so a member's percentage may pass 100.
+    readonly property real usageContextPercent: {
+        if (!(usageContextScale > 0))
+            return 0
+        const percent = Math.max(0, Number(usageContext.usedTokens) * 100 / usageContextScale)
+        return teamContextLimit ? percent : Math.min(100, percent)
+    }
     readonly property real usageRingProgress: {
-        if (usageContext.available && Number(usageContext.limitTokens) > 0)
-            return Math.max(0, Math.min(1,
-                Number(usageContext.usedTokens) / Number(usageContext.limitTokens)))
+        if (usageContextScale > 0)
+            return Math.min(1, usageContextPercent / 100)
         // Providers name their windows differently, so the ring shows the tightest one.
         let tightest = -1
         for (let row of usageLimitRows)
@@ -403,7 +415,7 @@ Item {
         const role = sessionId ? (agentHost.teamRoles || {})[sessionId] : null
         return role && role.pending_switch && role.pending_switch.provider ? role.pending_switch : null
     }
-    // The context limit the daemon holds a team member to, as {role, tokens}, or null. A leader
+    // The context limit the daemon holds a team member to, as {role, tokens, reviewing}, or null. A leader
     // and a reviewer compact after a turn above it, on Codex and Claude (ADR 0139); a developer
     // starts a new context on a later wake (ADR 0114 §11).
     readonly property var teamContextLimit: {
@@ -415,7 +427,8 @@ Item {
         if (!role || !(Number(role.context_limit) > 0)
                 || (role.role !== "developer" && usageProvider !== "codex" && usageProvider !== "claude"))
             return null
-        return {role: role.role, tokens: Number(role.context_limit)}
+        return {role: role.role, tokens: Number(role.context_limit),
+                reviewing: role.unfinished_review === true}
     }
     readonly property bool teamSwitchWaits: !!teamPendingSwitch && agentHost.sessionRunning
     readonly property string teamSwitchKey: teamPendingSwitch
@@ -789,6 +802,9 @@ Item {
         onAccountRefreshRequested: agentHost.requestClaudeAccountUsage()
         compactEnabled: root.usageCompactEnabled
         teamLimit: root.teamContextLimit
+        scaleTokens: root.usageContextScale
+        contextPercent: root.usageContextPercent
+        turnRunning: agentHost.sessionRunning
         function positionPopover() {
             const overlay = Overlay.overlay
             const pos = usageRingButton.mapToItem(overlay, 0, 0)

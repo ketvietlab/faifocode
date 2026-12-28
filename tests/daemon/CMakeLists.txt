@@ -650,6 +650,8 @@ faifocode_add_daemon_test(faifocode_team_decision_tests TeamDecisionTest.cpp)
 faifocode_add_daemon_test(faifocode_team_budget_tests TeamBudgetTest.cpp)
 # T-1: a fresh native context for turns a team starts, and the briefing it begins with.
 faifocode_add_daemon_test(faifocode_team_context_reset_tests TeamContextResetTest.cpp)
+target_compile_definitions(faifocode_team_context_reset_tests PRIVATE
+    FAIFOCODE_TEST_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/fixtures")
 # ADR 0139: a resting conversation or leader compacts before its prompt cache expires.
 faifocode_add_daemon_test(faifocode_idle_compaction_tests IdleCompactionTest.cpp)
 # T-23: a read conversation stays read past the daemon's own bookkeeping events, and only those.
@@ -837,6 +839,9 @@ target_link_libraries(faifocode_conversation_attention_daemon_tests PRIVATE faif
 
 faifocode_add_daemon_test(faifocode_desktop_default_provider_tests DesktopDefaultProviderTest.cpp)
 target_link_libraries(faifocode_desktop_default_provider_tests PRIVATE faifocode_ai)
+
+faifocode_add_daemon_test(faifocode_desktop_team_agent_tests DesktopTeamAgentTest.cpp)
+target_link_libraries(faifocode_desktop_team_agent_tests PRIVATE faifocode_ai)
 
 faifocode_add_daemon_test(faifocode_desktop_transcript_large_event_fetch_tests DesktopTranscriptLargeEventFetchTest.cpp)
 target_link_libraries(faifocode_desktop_transcript_large_event_fetch_tests PRIVATE faifocode_ai)

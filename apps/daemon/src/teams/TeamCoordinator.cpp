@@ -369,7 +369,10 @@ QJsonObject TeamCoordinator::teamJson(const Team& team) const {
     });
     for (const Member& member : ordered) {
         QJsonObject entry = toJson(member);
+        int contextLimit = 0;
         if (const auto conversation = host_->teamConversation(member.sessionId)) {
+            contextLimit = context_reset::appliedContextLimit(
+                team, member.sessionId, conversation->provider, conversation->thread);
             entry.insert(QStringLiteral("number"), conversation->number);
             entry.insert(QStringLiteral("session_generation"), conversation->generation);
             entry.insert(QStringLiteral("title"), conversation->title);
@@ -383,6 +386,7 @@ QJsonObject TeamCoordinator::teamJson(const Team& team) const {
                 !task.isEmpty())
                 entry.insert(QStringLiteral("unfinished_review_task"), task);
         }
+        entry.insert(QStringLiteral("context_limit_tokens"), contextLimit);
         QString current;
         for (const Task& task : team.tasks)
             if (task.owner == member.sessionId && task.state == state::inProgress)

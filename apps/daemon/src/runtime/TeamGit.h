@@ -12,6 +12,10 @@
 
 namespace faifocode::daemon::team_git {
 
+// What keeps a checkout behind integration and passes by itself. `none` with a notice asks for
+// somebody to act.
+enum class CheckoutDelay { none, repositoryBusy, inUse, fetchFailed };
+
 struct LeaderCheckout {
     QString worktree;
     QString error;
@@ -19,8 +23,8 @@ struct LeaderCheckout {
     // The leader's own checkout is ready to work in but stays behind integration, for `notice`:
     // its turn still runs there.
     bool unsynced{false};
-    // With `unsynced`: nothing in the checkout is in the way, so a later turn updates it.
-    bool updateWaits{false};
+    // With `notice`: whether a later turn updates the checkout without anyone acting.
+    CheckoutDelay delay{CheckoutDelay::none};
     // The checkout follows origin's integration branch, as last fetched.
     bool followsOrigin{false};
     bool created{false};
@@ -45,7 +49,7 @@ struct LeaderCheckout {
 // The same checkout once it is on the leader's branch and follows the integration branch: brings
 // it to what was last fetched and never asks the remote, so a turn does not wait for it. A
 // repository another Git command writes to, a turn or job in `busyCheckouts`, or a failed last
-// fetch leaves the checkout behind (`unsynced`, `updateWaits`). Nothing when `current` needs
+// fetch leaves the checkout behind (`unsynced`, `delay`). Nothing when `current` needs
 // prepareLeaderCheckout.
 [[nodiscard]] std::optional<LeaderCheckout>
 updateLeaderCheckout(const teams::Team& team, const QString& current,

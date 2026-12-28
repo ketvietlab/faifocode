@@ -23,6 +23,8 @@ class AgentWorkspaceViewTest final : public QObject {
     void weeklyLimitFooter();
     void compactFollowsProviderCapabilities();
     void usageLimitsPopover();
+    void usageScalesToTheTeamsLimit_data();
+    void usageScalesToTheTeamsLimit();
     void claudeUsageBudget();
     void runtimeUsageFoldsCostDetails_data();
     void runtimeUsageFoldsCostDetails();

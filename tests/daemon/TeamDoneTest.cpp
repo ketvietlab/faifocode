@@ -167,6 +167,17 @@ class TeamDoneTest final : public QObject {
             QVERIFY(firstReviews(team()).reviewing != id);
             QCOMPARE(team().openDecisions(), 0);
             QCOMPARE(updates("goal_reached"), 1);
+            // T-62: the full suite runs once, before the report, and the digest keeps all of it.
+            for (const TeamUpdateRecord& update : journal_->teamUpdates(team_, false, 300)) {
+                if (update.kind != QStringLiteral("goal_reached"))
+                    continue;
+                QVERIFY(update.text.contains("Run the full test suite once on"));
+                QVERIFY(update.text.contains("only failed and related tests"));
+                QVERIFY(update.text.contains("give new failures to a member as a new task, then "
+                                             "report to the user once"));
+                QVERIFY2(update.text.indexOf("merging it onward is the user's.") < 300,
+                         qPrintable(update.text));
+            }
         }
     }
 

@@ -597,10 +597,15 @@ void TeamCoordinator::noteGoalReached(const Team& team, QList<Update>& updates) 
                                      [](const Task& task) { return task.state == state::done; });
     if (!allDone)
         return;
-    QString text = say(team.language,
-                       QT_TRANSLATE_NOOP("Team", "Every task is done. Report to the user once what "
-                                                 "%1 contains; merging it onward is the user's."))
-                       .arg(team.integrationBranch);
+    // The digest cuts this line at 400 characters; the whole rule is in the leader's instructions.
+    QString text =
+        say(team.language,
+            QT_TRANSLATE_NOOP("Team", "Every task is done. Run the full test suite once on %1 "
+                                      "with every merge (if already run, only failed and related "
+                                      "tests), give new failures to a member as a new task, then "
+                                      "report to the user once what it contains; merging it "
+                                      "onward is the user's."))
+            .arg(team.integrationBranch);
     // ADR 0140: nothing removes these by itself, and no later merge will mention them.
     if (const QStringList left = mergedWorktreesLeft(team); !left.isEmpty())
         text += QLatin1Char(' ') +

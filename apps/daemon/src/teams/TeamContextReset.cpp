@@ -1,5 +1,6 @@
 #include "teams/TeamContextReset.h"
 #include "agents/UntrustedText.h"
+#include "runtime/IdleCompaction.h"
 #include "teams/TeamCoordinator.h"
 
 #include <QRegularExpression>
@@ -287,6 +288,21 @@ QString unfinishedReviewTask(const Team& team, const QString& sessionId, const Q
         return {};
     const Task* task = team.task(context->task);
     return task && task->state != state::done ? task->id : QString{};
+}
+
+int appliedContextLimit(const Team& team, const QString& sessionId, const QString& provider,
+                        const QString& thread) {
+    const Member* member = team.member(sessionId);
+    if (!member)
+        return 0;
+    const bool off = team.contextReset == context_reset::never;
+    if (member->role == role::developer)
+        return off ? 0 : team.contextResetTokens;
+    if (!idle_compaction::compactsAfterTurn(provider) ||
+        (off && member->role == role::reviewer &&
+         unfinishedReviewTask(team, sessionId, thread).isEmpty()))
+        return 0;
+    return team.compactTokens(member->role);
 }
 
 QString resumeNote(const Team& team, const Member& member, const QString& taskId) {
