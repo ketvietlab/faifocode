@@ -96,9 +96,14 @@ add_library(faifocode_desktop_support STATIC
     src/attention/AttentionMemory.h
     src/attention/AttentionModel.cpp
     src/attention/AttentionModel.h
+    src/attention/AttentionActions.cpp
+    src/attention/AttentionCard.cpp
+    src/attention/AttentionCard.h
     src/attention/AttentionPage.cpp
+    src/attention/AttentionSections.cpp
     src/attention/AttentionPage.h
     src/attention/AttentionPullRequests.cpp
+    src/attention/AttentionQuestions.cpp
     src/attention/AttentionPullRequests.h
     src/attention/AttentionRow.cpp
     src/attention/AttentionRow.h
@@ -222,6 +227,9 @@ add_library(faifocode_desktop_support STATIC
     src/teams/TeamTaskStateDialogs.cpp
     src/teams/TeamTaskStepRemoval.cpp
     src/teams/TeamRepositorySettings.cpp
+    src/teams/TeamRefreshDialog.cpp
+    src/teams/TeamRefreshDialogs.h
+    src/teams/TeamRoundsDialog.cpp
     src/teams/TeamRepositorySettings.h
     src/teams/TeamReviewSettings.cpp
     src/teams/TeamReviewSettings.h

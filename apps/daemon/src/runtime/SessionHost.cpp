@@ -1691,21 +1691,18 @@ QJsonObject SessionHost::startTurn(const QJsonObject& request, bool localClient,
     if (!it->handoffFrom.isEmpty() && it->stored.adapter == adapter) {
         if (handoffTranscript.isEmpty()) {
             QString writeError;
-            handoffTranscript = provider_handoff::writeTranscript(
-                handoffDirectory(sessionId),
-                provider_handoff::renderTranscript(
-                    provider_handoff::journalEvents(*journal_, sessionId, it->stored.generation),
-                    [this](const QJsonObject& image) { return mediaStore_.path(image); }),
-                &writeError);
-            if (handoffTranscript.isEmpty()) {
+            const auto written = writeContextTranscript(*it, &writeError);
+            if (!written) {
                 releaseTurnAttachments(*it);
                 return error(QStringLiteral("handoff_failed"), writeError);
             }
+            handoffTranscript = *written;
         }
-        input.prepend(
-            QJsonObject{{QStringLiteral("type"), QStringLiteral("text")},
-                        {QStringLiteral("text"),
-                         provider_handoff::handoffNote(it->handoffFrom, handoffTranscript, 0)}});
+        if (!handoffTranscript.isEmpty())
+            input.prepend(QJsonObject{
+                {QStringLiteral("type"), QStringLiteral("text")},
+                {QStringLiteral("text"),
+                 provider_handoff::handoffNote(it->handoffFrom, handoffTranscript, 0)}});
     }
     // T-1: only a turn its team starts, never one the user types; a busy session was refused
     // above, so no turn is running. A handoff in progress already starts a fresh context.
@@ -1751,6 +1748,10 @@ QJsonObject SessionHost::startTurn(const QJsonObject& request, bool localClient,
     if (!it->contextResetNote.isEmpty() && it->handoffFrom.isEmpty())
         input.prepend(QJsonObject{{QStringLiteral("type"), QStringLiteral("text")},
                                   {QStringLiteral("text"), it->contextResetNote}});
+    // ADR 2026-12-28: the note of a team's new round, kept until the provider takes a turn.
+    if (const QString note = journal_->teamRoundNote(sessionId); !note.isEmpty())
+        input.prepend(QJsonObject{{QStringLiteral("type"), QStringLiteral("text")},
+                                  {QStringLiteral("text"), note}});
     const StoredSession previous = it->stored;
     if (localClient && !desktopRetry && options.contains("permission")) {
         const auto permission = options.value("permission").toString();
@@ -2199,6 +2200,8 @@ QJsonObject SessionHost::steer(const QJsonObject& request, CommandCallback outco
             outcome(journal_->commandResult(commandId));
         });
     }
+    if (!images.isEmpty())
+        unjournalledImages_.insert(commandId, {sessionId, images});
     auto finish = whileAlive([this, sessionId, generation, displayText, images, commandId, turn,
                               answered, outcome,
                               agentOrigin](const QJsonObject&, const QString& providerError) {
@@ -2210,6 +2213,8 @@ QJsonObject SessionHost::steer(const QJsonObject& request, CommandCallback outco
         }
         for (auto it = turn.constBegin(); it != turn.constEnd(); ++it)
             result.insert(it.key(), it.value());
+        // Journalled below, or refused and named by no event.
+        unjournalledImages_.remove(commandId);
         auto it = sessions_.find(sessionId);
         if (it != sessions_.end() && it->stored.generation == generation) {
             // Journal the steer text so restored transcripts keep it. A failed steer

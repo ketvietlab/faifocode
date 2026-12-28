@@ -129,10 +129,6 @@ class ScriptedDaemon final : public QObject {
         for (auto* socket : buffers_.keys())
             socket->disconnectFromServer();
     }
-    // The managed jobs of a session: in the list, and as the event that announces a change.
-    void sendJobs(const QString& session, const QJsonArray& jobs) {
-        sendEvent(session, "tasks.changed", {{"tasks", jobs}}, {{"background_tasks", jobs}});
-    }
     // A turn of a session that ran and ended.
     void finishTurn(const QString& session) {
         ++turn_;
@@ -570,9 +566,7 @@ class TeamSidebarWindowTest final : public QObject {
                      1);
             auto* item = window.findChild<QAbstractButton*>("sidebarAttention");
             QVERIFY(item);
-            const auto facts = [&window] {
-                return window.findChildren<QAbstractButton*>("attentionFact");
-            };
+            const auto cards = [&window] { return window.findChildren<QWidget*>("attentionCard"); };
             daemon.commands.clear();
             // Folded away, the team's branch comes back when Attention opens its decision.
             auto* header =
@@ -585,15 +579,15 @@ class TeamSidebarWindowTest final : public QObject {
             auto* page = window.findChild<faifocode::attention::Page*>();
             QVERIFY(page && page->isVisible());
             QVERIFY(item->isChecked());
-            QCOMPARE(facts().size(), 1);
-            QVERIFY(facts().first()->accessibleName().contains("Ship the new cart?"));
+            QCOMPARE(cards().size(), 1);
+            QVERIFY(cards().first()->accessibleName().contains("Ship the new cart?"));
             if (const auto folder = qEnvironmentVariable("FAIFOCODE_ATTENTION_CAPTURE");
                 !folder.isEmpty()) {
                 QVERIFY(QDir().mkpath(folder));
                 QTest::qWait(200);
                 QVERIFY(window.grab().save(QDir(folder).filePath("window.png")));
             }
-            facts().first()->click();
+            cards().first()->findChild<QAbstractButton*>("attentionOpen")->click();
             QTRY_VERIFY(!window.findChild<faifocode::attention::Page*>());
             QVERIFY(!item->isChecked());
             QTRY_VERIFY(
@@ -652,8 +646,8 @@ class TeamSidebarWindowTest final : public QObject {
                 // From Connections, through the View menu and then an entry's team page.
                 window.findChild<QAction*>("attentionAction")->trigger();
                 QCOMPARE(lit(), bellAlone);
-                QTRY_VERIFY(window.findChild<QAbstractButton*>("attentionFact"));
-                window.findChild<QAbstractButton*>("attentionFact")->click();
+                QTRY_VERIFY(window.findChild<QAbstractButton*>("attentionOpen"));
+                window.findChild<QAbstractButton*>("attentionOpen")->click();
                 QTRY_VERIFY(!page());
                 QVERIFY(window.findChild<faifocode::TeamPage*>());
                 QCOMPARE(lit(), workspaceAlone);
@@ -706,8 +700,8 @@ class TeamSidebarWindowTest final : public QObject {
             auto& board = faifocode::attention::Board::instance();
             QTRY_COMPARE_WITH_TIMEOUT(board.total().needsReply, 1, 10000);
             window.findChild<QAbstractButton*>("sidebarAttention")->click();
-            QTRY_VERIFY(window.findChild<QAbstractButton*>("attentionFact"));
-            window.findChild<QAbstractButton*>("attentionFact")->click();
+            QTRY_VERIFY(window.findChild<QAbstractButton*>("attentionOpen"));
+            window.findChild<QAbstractButton*>("attentionOpen")->click();
             QTRY_VERIFY(window.findChild<faifocode::TeamPage*>() &&
                         window.findChild<faifocode::TeamPage*>()->isVisible());
             auto* team = window.findChild<faifocode::TeamPage*>();
@@ -719,65 +713,6 @@ class TeamSidebarWindowTest final : public QObject {
                         title_band_test::inWindow(band).bottom());
             QTRY_COMPARE(title_band_test::underButtons(window), QString());
         });
-    }
-
-    // A failed job of a conversation that is not open: its fact opens the conversation and keeps
-    // that job's log open. Another job's later success leaves it, its own replacement clears it.
-    void attentionOpensAFailedJobsLog() {
-        withSidebarWindow(
-            [](faifocode::MainWindow& window, ScriptedDaemon& daemon, const QString&) {
-                using faifocode::attention::Board;
-                auto& board = Board::instance();
-                const auto job = [&daemon](const QString& id, const QString& title,
-                                           const QString& state, const qint64 later) {
-                    const qint64 at = QDateTime::currentMSecsSinceEpoch() + later;
-                    return QJsonObject{{"task_id", id},
-                                       {"schema_version", 1},
-                                       {"revision", 1},
-                                       {"kind", "process"},
-                                       {"title", title},
-                                       {"state", state},
-                                       {"created_at", at},
-                                       {"ended_at", at + 1},
-                                       {"exit_code", state == "failed" ? 2 : 0},
-                                       {"execution", QJsonObject{{"cwd", daemon.otherRepository}}}};
-                };
-                const auto jobs = [&board] {
-                    QStringList ids;
-                    for (const auto& entry : board.entries())
-                        for (const auto& fact : entry.facts)
-                            if (fact.kind == faifocode::attention::Kind::Job)
-                                ids.append(fact.reference);
-                    return ids;
-                };
-                const auto failed = job("job-1", "Run tests", "failed", 0);
-                QTRY_VERIFY_WITH_TIMEOUT(board.isOnline("local"), 10000);
-                daemon.sendJobs("s-dev1", {failed});
-                QTRY_COMPARE_WITH_TIMEOUT(jobs(), QStringList{"job-1"}, 10000);
-                window.findChild<QAbstractButton*>("sidebarAttention")->click();
-                QAbstractButton* fact = nullptr;
-                for (auto* button : window.findChildren<QAbstractButton*>("attentionFact"))
-                    if (button->property("factId").toString() == "job/job-1")
-                        fact = button;
-                QVERIFY(fact);
-                daemon.commands.clear();
-                fact->click();
-                auto* agent = window.findChild<faifocode::AgentWorkspaceView*>();
-                QTRY_VERIFY(agent && agent->isVisible());
-                QTRY_VERIFY(daemon.commands.contains("session.task.output"));
-                // The conversation finishes loading behind it.
-                QTest::qWait(500);
-                QCOMPARE(agent->property("backgroundTaskOutput").toMap().value("taskId").toString(),
-                         QStringLiteral("job-1"));
-                QVERIFY(!daemon.commands.contains("session.start_turn"));
-
-                daemon.sendJobs("s-dev1", {failed, job("job-2", "Build", "completed", 10)});
-                QTest::qWait(300);
-                QCOMPARE(jobs(), QStringList{"job-1"});
-                daemon.sendJobs("s-dev1", {failed, job("job-3", "Run tests", "completed", 20)});
-                QTRY_COMPARE(jobs(), QStringList{});
-            },
-            true);
     }
 
     // T-17: the usage card of a team member names the limit the team keeps for its role, at once
@@ -970,8 +905,12 @@ class TeamSidebarWindowTest final : public QObject {
                 using faifocode::attention::Board;
                 auto& board = Board::instance();
                 const QString scope = "conversation:s-solo";
-                QTRY_VERIFY_WITH_TIMEOUT(!board.pullRequests()->scopes().isEmpty(), 10000);
-                QCOMPARE(pullRequestDetail(), QStringLiteral("CI failed"));
+                QTRY_VERIFY_WITH_TIMEOUT(
+                    !board.pullRequests()->scopes().isEmpty() &&
+                        !board.pullRequests()->scopes().constFirst().rows.isEmpty(),
+                    10000);
+                // Failed checks alone do not wait.
+                QCOMPARE(pullRequestDetail(), QString{});
                 daemon.pullRequests[scope] = {pullRequestRow(9, "failed", 2)};
                 daemon.announcePullRequests("conversation", "s-solo");
                 const QString unread = QStringLiteral("CI failed · 1 new comment");
@@ -988,8 +927,8 @@ class TeamSidebarWindowTest final : public QObject {
                 daemon.pullRequests[scope] = {pullRequestRow(9, "failed", 2)};
                 QVERIFY(openPullRequestFact(window));
                 QTRY_VERIFY(listsPullRequest(window, 9));
-                // The failure still waits.
-                QTRY_COMPARE(pullRequestDetail(), QStringLiteral("CI failed"));
+                // Read: what is left is a failure, which does not wait.
+                QTRY_COMPARE(pullRequestDetail(), QString{});
 
                 // Another worktree has a result nobody saw. Its conversation is that worktree's
                 // current one, and it is read when the worktree comes on screen, not before.

@@ -1,7 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 #include "attention/AttentionMemory.h"
 
-#include <QDateTime>
 #include <QSettings>
 
 #include <algorithm>
@@ -9,8 +8,6 @@
 namespace faifocode::attention {
 namespace {
 
-const QString sinceKey = QStringLiteral("attention/since");
-const QString dismissedKey = QStringLiteral("attention/dismissed");
 const QString commentsKey = QStringLiteral("attention/readComments");
 // Sorts before every time.
 const QString noComment = QStringLiteral("-");
@@ -24,13 +21,6 @@ QString latest(const QStringList& times) {
 
 Memory::Memory() {
     QSettings settings;
-    since_ = settings.value(sinceKey).toLongLong();
-    if (since_ <= 0) {
-        since_ = QDateTime::currentMSecsSinceEpoch();
-        settings.setValue(sinceKey, since_);
-    }
-    dismissedOrder_ = settings.value(dismissedKey).toStringList();
-    dismissed_ = {dismissedOrder_.cbegin(), dismissedOrder_.cend()};
     // "owner/name#4 2026-12-20T10:00:00Z", oldest first.
     for (const QString& line : settings.value(commentsKey).toStringList()) {
         const QString pullRequest = line.section(u' ', 0, 0);
@@ -40,17 +30,6 @@ Memory::Memory() {
         read_.insert(pullRequest, time);
         readOrder_.append(pullRequest);
     }
-}
-
-bool Memory::dismiss(const QString& fact) {
-    if (fact.isEmpty() || dismissed_.contains(fact))
-        return false;
-    dismissed_.insert(fact);
-    dismissedOrder_.append(fact);
-    while (dismissedOrder_.size() > kMaximumDismissed)
-        dismissed_.remove(dismissedOrder_.takeFirst());
-    QSettings().setValue(dismissedKey, dismissedOrder_);
-    return true;
 }
 
 int Memory::newComments(const QString& pullRequest, const QStringList& times) const {

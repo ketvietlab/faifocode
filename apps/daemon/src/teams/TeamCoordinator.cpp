@@ -456,16 +456,22 @@ QList<TeamUpdateRecord> TeamCoordinator::updateRecords(const qint64 teamId,
 QJsonArray TeamCoordinator::updatesJson(const qint64 teamId, const int limit, const qint64 beforeId,
                                         const QString& planningRound) const {
     QJsonArray updates;
+    // ADR 2026-12-28: what a refresh closed is read with its round.
+    qint64 floor = 0;
+    if (planningRound.isEmpty())
+        if (const auto closed = journal_->teamRounds(teamId, 0, 1); !closed.isEmpty())
+            floor = closed.first().updatesThrough;
     for (const TeamUpdateRecord& update : journal_->teamUpdates(
              teamId, false, std::clamp(limit, 1, maximumPage), beforeId, planningRound))
-        updates.append(QJsonObject{{QStringLiteral("id"), update.id},
-                                   {QStringLiteral("at"), update.at},
-                                   {QStringLiteral("actor"), update.actor},
-                                   {QStringLiteral("kind"), update.kind},
-                                   {QStringLiteral("task_id"), update.taskId},
-                                   {QStringLiteral("text"), boundedText(update.text)},
-                                   {QStringLiteral("data"), boundedData(update.data)},
-                                   {QStringLiteral("actionable"), update.actionable}});
+        if (update.id > floor)
+            updates.append(QJsonObject{{QStringLiteral("id"), update.id},
+                                       {QStringLiteral("at"), update.at},
+                                       {QStringLiteral("actor"), update.actor},
+                                       {QStringLiteral("kind"), update.kind},
+                                       {QStringLiteral("task_id"), update.taskId},
+                                       {QStringLiteral("text"), boundedText(update.text)},
+                                       {QStringLiteral("data"), boundedData(update.data)},
+                                       {QStringLiteral("actionable"), update.actionable}});
     return updates;
 }
 
@@ -498,7 +504,8 @@ QString TeamCoordinator::quiescenceReason(const Team& team) {
 
 std::optional<TeamError> TeamCoordinator::commit(Team& team, const Team& before,
                                                  const QString& actor, const QList<Update>& updates,
-                                                 const bool atomicUpdates) {
+                                                 const bool atomicUpdates,
+                                                 const std::function<bool(QString*)>& within) {
     // Preserve the last persisted placement of legacy teams before execution scope changes.
     // A caller cannot relocate an already known sidebar placement through settings updates.
     team.sidebarRepository = before.sidebarRepository.value_or(before.repository);
@@ -547,7 +554,7 @@ std::optional<TeamError> TeamCoordinator::commit(Team& team, const Team& before,
     }
     QString error;
     if (!journal_->saveTeam(team.id, before.revision, toJson(team), team.memberSessions(), &error,
-                            atomicJournal ? records : QList<TeamUpdateRecord>{})) {
+                            atomicJournal ? records : QList<TeamUpdateRecord>{}, within)) {
         team = before;
         return journalError(error);
     }

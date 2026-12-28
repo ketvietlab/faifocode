@@ -1786,6 +1786,10 @@ Lane nào cũng được: %2</translation>
             <translation>Leader đã dọn những gì task tạo trên máy này: %1.</translation>
         </message>
         <message>
+            <source>The team was refreshed: round %1 is closed.</source>
+            <translation>Team đã được làm mới: đã đóng đợt %1.</translation>
+        </message>
+        <message>
             <source>The task has no temporary folder of its own: %1</source>
             <translation>Task không có thư mục tạm riêng: %1</translation>
         </message>

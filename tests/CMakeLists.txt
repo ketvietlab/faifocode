@@ -287,8 +287,6 @@ faifocode_add_gui_test(faifocode_attention_pull_request_reads_tests
     attention/AttentionPullRequestReadsTest.cpp)
 target_link_libraries(faifocode_attention_pull_request_reads_tests PRIVATE
     Qt6::Test faifocode_desktop_shell faifocode_daemon_core)
-faifocode_add_gui_test(faifocode_failed_jobs_tests attention/FailedJobsTest.cpp)
-target_link_libraries(faifocode_failed_jobs_tests PRIVATE Qt6::Test faifocode_ai)
 
 faifocode_add_gui_test(faifocode_sidebar_teams_tests SidebarTeamsTest.cpp)
 target_link_libraries(faifocode_sidebar_teams_tests PRIVATE Qt6::Test faifocode_desktop_shell)
@@ -374,6 +372,9 @@ target_link_libraries(faifocode_team_context_settings_tests PRIVATE Qt6::Test
                       faifocode_desktop_shell)
 target_compile_definitions(faifocode_team_context_settings_tests PRIVATE
     FAIFOCODE_TEST_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/daemon/fixtures")
+faifocode_add_gui_test(faifocode_team_refresh_dialog_tests TeamRefreshDialogTest.cpp)
+target_link_libraries(faifocode_team_refresh_dialog_tests PRIVATE Qt6::Test
+                      faifocode_desktop_shell)
 # The parts of New team's form: its columns, fields and members table.
 faifocode_add_gui_test(faifocode_team_form_fields_tests TeamFormFieldsTest.cpp)
 target_link_libraries(faifocode_team_form_fields_tests PRIVATE Qt6::Test faifocode_desktop_shell)

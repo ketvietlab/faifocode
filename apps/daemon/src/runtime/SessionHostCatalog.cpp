@@ -167,6 +167,7 @@ QJsonObject SessionHost::listSessions(const QJsonObject& request) const {
                    ? *navigationRoots.insert(path, sidebarRepositoryKey(path))
                    : *it;
     };
+    const QHash<QString, qint64> floors = journal_->historyFloors();
     for (const QString& id : std::as_const(ids)) {
         const Session& session = *sessions_.constFind(id);
         const StoredSession& stored = session.stored;
@@ -184,6 +185,10 @@ QJsonObject SessionHost::listSessions(const QJsonObject& request) const {
                           {QStringLiteral("last_event_cursor"), stored.lastCursor},
                           {QStringLiteral("last_seen_cursor"), stored.lastSeenCursor},
                           {QStringLiteral("last_turn_started_at"), stored.lastTurnStartedAt}};
+        // ADR 2026-12-28: a client drops what it kept at or before this, and keeps dropping it.
+        if (const qint64 floor = floors.value(stored.id); floor > 0)
+            value.insert(QStringLiteral("history_floor"),
+                         QJsonObject{{QStringLiteral("cursor"), floor}});
         if (stored.sidebarRepository)
             value.insert(QStringLiteral("sidebar_repository_path"),
                          navigationRoot(*stored.sidebarRepository));
@@ -205,6 +210,8 @@ QJsonObject SessionHost::listSessions(const QJsonObject& request) const {
         value.insert(QStringLiteral("tags"), QJsonArray::fromStringList(stored.tags));
         if (stored.awaitingReply)
             value.insert(QStringLiteral("awaiting_reply"), true);
+        if (const auto question = openQuestion(session); !question.isEmpty())
+            value.insert(QStringLiteral("open_question"), question);
         if (sessionCompactSupport(stored).value_or(false))
             value.insert(QStringLiteral("compact_supported"), true);
         if (const auto sender = agentTurns.constFind(stored.id); sender != agentTurns.cend())

@@ -209,6 +209,7 @@ void SessionHost::noteAwaitingReply(Session& session, const QString& type,
         if (type == QStringLiteral("user.message")) {
             session.lastAnswerText.clear();
             session.decisionRequested = false;
+            session.turnQuestion.clear();
         }
         // Compacting by hand answers nothing: the question before it still waits.
         if (session.compactionSource != QStringLiteral("manual"))
@@ -273,12 +274,12 @@ QJsonObject SessionHost::recordUserDecision(const QString& sessionId, const qint
         {QStringLiteral("note"),
          QStringLiteral("This turn will end as Waiting for you. Ask the question in your "
                         "final answer.")}};
+    const auto summary = linked ? linked->question : payload.value("summary").toString().trimmed();
+    it->turnQuestion = summary;
     if (choices.isEmpty() || it->submittedContextRevision <= 0) {
         it->turnDecision = {};
         return result;
     }
-
-    const auto summary = linked ? linked->question : payload.value("summary").toString().trimmed();
     auto& decision = it->turnDecision;
     if (decision.value("summary") != summary || decision.value("choices") != choices ||
         decision.value("team_decision_id").toString() != (linked ? linked->id : QString{})) {
@@ -328,6 +329,32 @@ QJsonObject SessionHost::activeUserDecision(const Session& session) const {
             return {};
     }
     return decision;
+}
+
+QJsonObject SessionHost::openQuestion(const Session& session) const {
+    const auto& stored = session.stored;
+    if (!stored.awaitingReply || session.startingTurn || stored.state == "running" ||
+        stored.state == "starting")
+        return {};
+    const auto event = journal_->decisionTurnEvent(stored.id, stored.generation,
+                                                   stored.currentTurnSequence, "turn.completed");
+    QJsonObject question{{"turn_sequence", stored.currentTurnSequence}};
+    if (const auto askedAt = event.value("sent_at").toString(); !askedAt.isEmpty())
+        question.insert("asked_at", askedAt);
+    const auto decision = activeUserDecision(session);
+    if (decision.isEmpty()) {
+        // A recorded request that no longer counts keeps its words to itself.
+        const auto payload = event.value("payload").toObject();
+        if (const auto summary = payload.value("question_summary").toString(); !summary.isEmpty())
+            question.insert("summary", summary);
+        return question;
+    }
+    for (const char* key :
+         {"summary", "context", "choices", "request_id", "revision", "team_decision_id"})
+        if (const auto value = decision.value(QLatin1String(key)); !value.isUndefined())
+            question.insert(QLatin1String(key), value);
+    question.insert("expected_context_revision", decision.value("context_revision"));
+    return question;
 }
 
 QJsonObject SessionHost::answerUserDecision(const QJsonObject& request, const bool localClient) {
@@ -499,9 +526,13 @@ QJsonObject SessionHost::markSessionDone(const QJsonObject& request) {
     Session* session = nullptr;
     if (const QJsonObject failed = checkedSession(request, &session); !failed.isEmpty())
         return failed;
-    if (const auto decision = activeUserDecision(*session); !decision.isEmpty()) {
-        const auto payload = QJsonObject{{"request_id", decision.value("request_id")},
-                                         {"revision", decision.value("revision")}};
+    const auto decision = activeUserDecision(*session);
+    // Also a question without choices: other clients drop it on this event.
+    if (!decision.isEmpty() || session->stored.awaitingReply) {
+        const auto payload =
+            decision.isEmpty() ? QJsonObject{{"turn_sequence", session->stored.currentTurnSequence}}
+                               : QJsonObject{{"request_id", decision.value("request_id")},
+                                             {"revision", decision.value("revision")}};
         QString error;
         if (!appendEvent(*session, "decision.dismissed", payload, &error))
             return failure("journal_error", error);
