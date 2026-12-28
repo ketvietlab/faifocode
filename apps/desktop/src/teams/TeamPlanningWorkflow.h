@@ -25,6 +25,8 @@ class WorkflowCards final : public QWidget {
 
     [[nodiscard]] QString workflow() const;
     void setWorkflow(const QString& workflow);
+    // One under the other at any width, as in the New planning dialog.
+    void setStacked() { stacked_ = true; }
 
     // Side by side with equal heights when there is room, stacked otherwise.
     [[nodiscard]] QSize sizeHint() const override;
@@ -39,6 +41,7 @@ class WorkflowCards final : public QWidget {
     void resizeEvent(QResizeEvent* event) override;
 
   private:
+    bool stacked_{false};
     faifo::Choice* standard_;
     faifo::Choice* specDriven_;
 };

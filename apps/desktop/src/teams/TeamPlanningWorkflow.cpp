@@ -100,7 +100,7 @@ QSize WorkflowCards::sizeHint() const { return {px(540), heightForWidth(px(540))
 QSize WorkflowCards::minimumSizeHint() const { return {px(200), heightForWidth(px(540))}; }
 
 int WorkflowCards::heightForWidth(const int width) const {
-    if (width < px(500))
+    if (stacked_ || width < px(500))
         return standard_->heightForWidth(width) + px(10) + specDriven_->heightForWidth(width);
     const int each = (width - px(10)) / 2;
     return qMax(standard_->heightForWidth(each), specDriven_->heightForWidth(each));
@@ -109,7 +109,7 @@ int WorkflowCards::heightForWidth(const int width) const {
 void WorkflowCards::resizeEvent(QResizeEvent* event) {
     QWidget::resizeEvent(event);
     const int height = heightForWidth(width());
-    if (width() < px(500)) {
+    if (stacked_ || width() < px(500)) {
         for (faifo::Choice* card : {standard_, specDriven_}) {
             card->setMinimumSize(0, 0);
             card->setMaximumSize(QWIDGETSIZE_MAX, QWIDGETSIZE_MAX);
@@ -154,6 +154,7 @@ void openNewPlanning(QWidget* anchor, TeamDirectory* teams, const QString& teamI
     fields->addWidget(question);
     auto* cards = new WorkflowCards(body);
     cards->setObjectName(QStringLiteral("teamPlanningWorkflow"));
+    cards->setStacked();
     if (team->value(QStringLiteral("planning_workflow_preference")).toString() ==
         QStringLiteral("spec_driven"))
         cards->setWorkflow(QStringLiteral("spec_driven"));
