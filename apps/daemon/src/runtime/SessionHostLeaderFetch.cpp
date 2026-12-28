@@ -144,9 +144,12 @@ void SessionHost::finishLeaderFetch(const QString& key, const teams::Team& scope
             leader && other->repository == scope.repository &&
             other->integrationBranch == scope.integrationBranch) {
             // The next failure of the remote is a new one.
+            // That notice is over, and the journal says so to the daemon after a restart.
             if (const auto session = sessions_.find(leader->sessionId);
-                fetched && session != sessions_.end())
-                session->leaderFetchNoted = false;
+                fetched && session != sessions_.end() && shownLeaderNotice(*session).fetchFailed) {
+                session->leaderNotice = LeaderCheckoutNotice{};
+                appendEvent(*session, "conversation.checkout_ready", {});
+            }
             refreshLeaderIntegrationCheckout(leader->sessionId);
         }
     if (!next.isEmpty())

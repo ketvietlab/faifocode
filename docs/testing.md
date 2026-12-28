@@ -1187,7 +1187,8 @@ holds the fetch, or while another team's Git runs in the same or another reposit
 a running turn or managed job whose checkout stays put until a later one, also when it starts
 while that Git is under way, a turn or job that waits for a checkout Git is already moving and
 can still be stopped, a refused turn that leaves the time of the one still waiting, a worktree removal that waits for the fetch, a
-turn right after a merge that is told its checkout may miss it, idle leaders of one repository
+turn right after a merge that is told its checkout may miss it, a turn answered while idle leaders hold every thread of theirs, a failed fetch told once across restarts and
+again when it then refuses a turn, idle leaders of one repository
 that all reach a new integration commit while one holds the repository for long, without a
 notice, a turn that arrives meanwhile, fetches that fail behind an idle leader without a
 notice, a failed fetch that leaves the checkout and is told to that turn or to the next one

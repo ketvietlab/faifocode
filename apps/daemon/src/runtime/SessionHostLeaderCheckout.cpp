@@ -9,6 +9,7 @@
 #include <QTimer>
 
 #include <algorithm>
+#include <atomic>
 #include <utility>
 
 namespace faifocode::daemon {
@@ -81,26 +82,41 @@ const teams::Team* SessionHost::leaderIntegrationTeam(const QString& sessionId) 
                : nullptr;
 }
 
+SessionHost::LeaderCheckoutNotice& SessionHost::shownLeaderNotice(Session& session) const {
+    if (!session.leaderNotice) {
+        const auto data =
+            journal_->latestCheckoutNotice(session.stored.id, session.stored.generation);
+        session.leaderNotice =
+            LeaderCheckoutNotice{data.value("reason").toString(), data.value("turn_runs").toBool(),
+                                 data.value("fetch_failed").toBool()};
+    }
+    return *session.leaderNotice;
+}
+
 void SessionHost::noteLeaderCheckoutResult(Session& session, const QString& notice,
                                            const team_git::CheckoutDelay delay,
                                            const bool turnWaits, const bool turnRuns) {
     using team_git::CheckoutDelay;
     session.leaderCheckoutUnsynced = turnRuns ? notice : QString{};
+    auto& shown = shownLeaderNotice(session);
     if (delay != CheckoutDelay::none) {
         // A passing reason leaves what was journaled before as it is.
         const bool fetchNotice = delay == CheckoutDelay::fetchFailed && turnWaits;
-        if (turnRuns ? !fetchNotice || session.leaderFetchNoted : !turnWaits)
+        // One failed fetch is told until one works, see finishLeaderFetch.
+        if (turnRuns ? !fetchNotice || shown.fetchFailed : !turnWaits)
             return;
-        session.leaderFetchNoted = session.leaderFetchNoted || fetchNotice;
     }
-    if (notice == session.leaderCheckoutWarning)
+    // The same words for a refused turn and for one that runs are two notices.
+    if (notice == shown.reason && turnRuns == shown.turnRuns)
         return;
-    session.leaderCheckoutWarning = notice;
+    shown = {notice, turnRuns, delay == CheckoutDelay::fetchFailed};
     if (notice.isEmpty()) {
         appendEvent(session, "conversation.checkout_ready", {});
         return;
     }
     QJsonObject data{{"reason", notice}, {"needs_attention", true}};
+    if (shown.fetchFailed)
+        data.insert("fetch_failed", true);
     if (turnRuns) {
         data.insert("turn_runs", true);
         if (const auto* team = leaderIntegrationTeam(session.stored.id)) {
@@ -155,9 +171,13 @@ QJsonObject SessionHost::prepareLeaderIntegrationCheckout(Session& session, cons
     if (turnWaits)
         leaderTurnsWaiting_.insert(sessionId);
     if (leaderCheckoutWaiters_.contains(sessionId)) {
-        // A turn does not sit out the delay of a retry.
-        if (const auto retry = leaderCheckoutRetries_.value(sessionId); turnWaits && retry)
-            retry->start(0);
+        if (turnWaits) {
+            // A turn does not sit out the delay of a retry, nor the queue of idle leaders.
+            if (const auto retry = leaderCheckoutRetries_.value(sessionId))
+                retry->start(0);
+            if (const auto queued = leaderSyncsQueued_.take(sessionId))
+                leaderCheckouts_.start(queued);
+        }
         return pending;
     }
     leaderCheckoutWaiters_.insert(sessionId, {});
@@ -194,12 +214,13 @@ QJsonObject SessionHost::prepareLeaderIntegrationCheckout(Session& session, cons
 // other git, so a removal queued before it is over.
 void SessionHost::runLeaderPreparation(const LeaderPreparation& preparation,
                                        const bool checkoutExists) {
-    (checkoutExists ? leaderCheckouts_ : teamGit_)
-        .start([guard = QPointer<SessionHost>(this), preparation, checkoutExists,
-                // A job in a Planning checkout is in nobody's way: nothing updates that one.
-                busy = preparation.round
-                           ? std::make_shared<const CheckoutUse>(busyIntegrationCheckouts())
-                           : checkoutUse()] {
+    const auto id = preparation.sessionId;
+    leaderSyncsQueued_.remove(id);
+    std::function<void()> work =
+        [guard = QPointer<SessionHost>(this), preparation, checkoutExists,
+         // A job in a Planning checkout is in nobody's way: nothing updates that one.
+         busy = preparation.round ? std::make_shared<const CheckoutUse>(busyIntegrationCheckouts())
+                                  : checkoutUse()] {
             const auto& [sessionId, team, round, branch, previous, generation, revision, retryMs] =
                 preparation;
             std::optional<team_git::LeaderCheckout> ready;
@@ -228,13 +249,28 @@ void SessionHost::runLeaderPreparation(const LeaderPreparation& preparation,
                     guard->finishLeaderPreparation(preparation, ready);
                 },
                 Qt::QueuedConnection);
-        });
+        };
+    if (!checkoutExists) {
+        teamGit_.start(std::move(work));
+    } else if (leaderTurnsWaiting_.contains(id)) {
+        leaderCheckouts_.start(std::move(work));
+    } else {
+        // Whichever of the two pools starts it first runs it.
+        const std::function<void()> once = [claimed = std::make_shared<std::atomic_flag>(),
+                                            work = std::move(work)] {
+            if (!claimed->test_and_set())
+                work();
+        };
+        leaderSyncsQueued_.insert(id, once);
+        leaderSyncs_.start(once);
+    }
 }
 
 void SessionHost::finishLeaderPreparation(const LeaderPreparation& preparation,
                                           const team_git::LeaderCheckout& ready) {
     const QPointer<SessionHost> guard(this);
     const auto& sessionId = preparation.sessionId;
+    leaderSyncsQueued_.remove(sessionId);
     const auto& repository = preparation.team.repository;
     const auto& branch = preparation.team.integrationBranch;
     const auto& previous = preparation.previous;
@@ -341,8 +377,6 @@ void SessionHost::finishLeaderPreparation(const LeaderPreparation& preparation,
             current->leaderCheckoutFollowsOrigin = ready.followsOrigin;
             current->leaderCheckoutUpdateWaits = ready.delay != team_git::CheckoutDelay::none;
         }
-        if (notice.isEmpty())
-            current->leaderFetchNoted = false;
         noteLeaderCheckoutResult(*current, notice, delay, turnWaits,
                                  result.isEmpty() && ready.unsynced);
     }

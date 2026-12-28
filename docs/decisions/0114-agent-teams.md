@@ -82,10 +82,14 @@ and a digest instead of status messages — and leaves messaging as it is.
   turn runs on the checkout as it is, and its input says why. With no turn waiting, the
   checkout does not give up on a busy repository: the daemon tries again, from 100 ms up to
   a second apart, holding no thread between the tries, and a turn that arrives makes the
-  next try at once.
+  next try at once. Updates no turn waits for run on their own threads: a turn runs its
+  update on threads idle leaders never hold, taking over one still queued behind them.
   What passes by itself (a busy repository, a turn or job in the checkout, a failed fetch)
   is not the conversation's business: it is journaled only when it refuses a turn, and a
-  failed fetch also once when a turn runs on the older commits, until a fetch works again.
+  failed fetch also once when a turn runs on the older commits, until a fetch works again,
+  which the journal records as `conversation.checkout_ready`. The notice shown is read back
+  from the journal, so a daemon restart does not repeat it; a refused turn and one that runs
+  are told apart even when the reason reads the same.
   Desktop leaves out the rows earlier versions journaled for those reasons while the turn
   still ran; the journal keeps them. A missing or different checkout, and an integration
   branch the leader's branch does not follow yet, still wait for the fetch and the whole

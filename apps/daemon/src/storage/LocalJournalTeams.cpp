@@ -476,4 +476,27 @@ LocalJournal::ThreadActivityRecord LocalJournal::threadActivity(const QString& s
     return result;
 }
 
+QJsonObject LocalJournal::latestCheckoutNotice(const QString& sessionId,
+                                               const qint64 generation) const {
+    qint64 latest = -1;
+    QJsonObject result;
+    for (const QString& table : {QStringLiteral("replay_events"), QStringLiteral("events")}) {
+        QSqlQuery query(database_);
+        query.prepare(QStringLiteral("SELECT cursor, event_type, payload FROM %1 WHERE "
+                                     "session_id = ? AND generation = ? AND event_type IN "
+                                     "('conversation.checkout_blocked',"
+                                     "'conversation.checkout_ready') ORDER BY cursor DESC LIMIT 1")
+                          .arg(table));
+        query.addBindValue(sessionId);
+        query.addBindValue(generation);
+        if (!query.exec() || !query.next() || query.value(0).toLongLong() <= latest)
+            continue;
+        latest = query.value(0).toLongLong();
+        result = query.value(1).toString() == QStringLiteral("conversation.checkout_blocked")
+                     ? QJsonDocument::fromJson(query.value(2).toByteArray()).object()
+                     : QJsonObject{};
+    }
+    return result;
+}
+
 } // namespace faifocode::daemon
