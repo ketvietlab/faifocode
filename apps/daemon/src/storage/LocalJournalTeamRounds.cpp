@@ -193,6 +193,24 @@ std::optional<TeamRoundItem> LocalJournal::teamRoundItem(const qint64 teamId, co
     return itemFrom(query);
 }
 
+QList<TeamRoundItem> LocalJournal::teamRoundItemsOfKind(const qint64 teamId,
+                                                        const QString& kind) const {
+    QSqlQuery query(database_);
+    query.prepare(QStringLiteral("SELECT %1 FROM team_round_items WHERE team_id = ? AND kind = ? "
+                                 "ORDER BY number")
+                      .arg(itemColumns));
+    query.addBindValue(teamId);
+    query.addBindValue(kind);
+    QList<TeamRoundItem> items;
+    if (!query.exec()) {
+        setError(query.lastError().text());
+        return items;
+    }
+    while (query.next())
+        items.append(itemFrom(query));
+    return items;
+}
+
 QList<TeamRoundItem> LocalJournal::teamRoundItemsWithPlaces() const {
     QSqlQuery query(database_);
     QList<TeamRoundItem> items;

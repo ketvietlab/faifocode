@@ -107,6 +107,9 @@ class ScriptedDaemon final : public QObject {
     // The models it offers, and each team.provider.set it was asked.
     QJsonArray providerModels;
     QList<QJsonObject> providerRequests;
+    // What team.delete was last asked, and the member whose conversation it could not delete.
+    QJsonObject teamDeletePayload;
+    QString keptOnDelete;
     [[nodiscard]] qsizetype heldCount() const { return held_.size(); }
     void answerHeld(const QString& refusal = {}) {
         for (const auto& [socket, envelope] : std::exchange(held_, {}))
@@ -200,6 +203,31 @@ class ScriptedDaemon final : public QObject {
                            {"cursor", cursor_},
                            {"payload", QJsonObject{{"event_type", type}, {"data", data}}}});
     }
+    // As the engine does it: each member's deletion is announced before the answer.
+    QJsonObject deleteMemberConversations() {
+        QSet<QString> members;
+        for (const auto value :
+             teamList_.value("teams").toArray().first().toObject().value("members").toArray())
+            members.insert(value.toObject().value("session_id").toString());
+        QJsonArray left;
+        QJsonArray deleted;
+        QJsonArray kept;
+        for (const auto value : std::as_const(sessions)) {
+            const QString id = value.toObject().value("session_id").toString();
+            if (members.contains(id) && id != keptOnDelete) {
+                sendEvent(id, "session.deleted", {}, {});
+                deleted.append(id);
+                continue;
+            }
+            left.append(value);
+            if (id == keptOnDelete)
+                kept.append(QJsonObject{{"session_id", id},
+                                        {"title", "Review"},
+                                        {"reason", "Its turn did not stop in time."}});
+        }
+        sessions = left;
+        return {{"deleted", deleted}, {"kept", kept}};
+    }
     void read(QLocalSocket* socket) {
         QByteArray& buffer = buffers_[socket];
         buffer.append(socket->readAll());
@@ -249,9 +277,12 @@ class ScriptedDaemon final : public QObject {
             payload.insert("results", results);
         } else if (type == "session.list")
             payload.insert("sessions", sessions);
-        else if (type == "team.delete")
+        else if (type == "team.delete") {
+            teamDeletePayload = envelope.value("payload").toObject();
+            if (teamDeletePayload.value("delete_conversations").toBool())
+                payload.insert("conversations", deleteMemberConversations());
             teamList_.insert("teams", QJsonArray{});
-        else if (type == "session.delete") {
+        } else if (type == "session.delete") {
             QJsonArray left;
             for (const auto value : std::as_const(sessions))
                 if (value.toObject().value("session_id") != envelope.value("session_id"))
@@ -1929,6 +1960,94 @@ class TeamSidebarWindowTest final : public QObject {
                 }
             },
             onMachine);
+    }
+
+    // Delete team… asks an engine that can to delete the members' conversations, and shows what
+    // it kept; with an older one the app deletes them itself, as before.
+    void deletingATeamDeletesItsMembersConversations_data() {
+        QTest::addColumn<bool>("engineDeletes");
+        QTest::newRow("older engine") << false;
+        QTest::newRow("current engine") << true;
+    }
+
+    void deletingATeamDeletesItsMembersConversations() {
+        QFETCH(bool, engineDeletes);
+        withSidebarWindow(
+            [engineDeletes](faifocode::MainWindow& window, ScriptedDaemon& daemon, const QString&) {
+                faifocode::AgentSessionManager* manager = nullptr;
+                QTRY_VERIFY_WITH_TIMEOUT(
+                    (manager = window.findChild<faifocode::AgentSessionManager*>()) != nullptr,
+                    10000);
+                const auto idOf = [&](const QString& session) {
+                    for (const auto& path : manager->conversationPaths())
+                        for (const auto& value : manager->conversations(path))
+                            if (value.toMap().value("sessionId") == session)
+                                return value.toMap().value("id").toString();
+                    return QString{};
+                };
+                QTRY_VERIFY_WITH_TIMEOUT(!idOf("s-dev1").isEmpty() && !idOf("s-rev").isEmpty(),
+                                         10000);
+                const QString developer = idOf("s-dev1");
+                const QString reviewer = idOf("s-rev");
+                const auto shown = [&window](const QString& conversation) {
+                    for (const auto* row :
+                         window.findChildren<QAbstractButton*>("productConversationButton"))
+                        if (row->isVisible() && row->property("conversationId") == conversation)
+                            return true;
+                    return false;
+                };
+                QTRY_VERIFY(window.findChild<QAbstractButton*>("productTeamMembersFold"));
+                window.findChild<QAbstractButton*>("productTeamMembersFold")->click();
+                QTRY_VERIFY(shown(developer) && shown(reviewer));
+
+                emit window.findChild<faifocode::SidebarRepositoryList*>()->teamRequested("7");
+                QTRY_VERIFY(window.findChild<faifocode::TeamPage*>());
+                emit window.findChild<faifocode::TeamPage*>()->deleteRequested("7");
+                auto* dialog = window.findChild<faifo::Dialog*>("teamDeleteDialog");
+                QVERIFY(dialog);
+                auto* option = dialog->findChild<QAbstractButton*>("teamDeleteConversations");
+                QVERIFY(option && option->isChecked() && option->isEnabled());
+                daemon.holds = {"team.delete"};
+                dialog->findChild<QAbstractButton*>("teamConfirmationAccept")->click();
+                QTRY_COMPARE(daemon.heldCount(), 1);
+                QTRY_VERIFY(!shown(developer) && !shown(reviewer));
+                daemon.holds.clear();
+                daemon.answerHeld();
+
+                QCOMPARE(daemon.teamDeletePayload.contains("delete_conversations"), engineDeletes);
+                if (!engineDeletes) {
+                    QTRY_COMPARE(daemon.commands.count("session.delete"), 2);
+                    QTRY_VERIFY(!shown(developer) && !shown(reviewer));
+                    QVERIFY(!window.findChild<faifo::Dialog*>("teamKeptConversationsDialog"));
+                    return;
+                }
+                // The one the engine kept is back, among the repository's conversations.
+                QTRY_VERIFY(shown(reviewer));
+                QVERIFY(!shown(developer));
+                auto* report = window.findChild<faifo::Dialog*>("teamKeptConversationsDialog");
+                QVERIFY(report);
+                QCOMPARE(report->findChild<QLabel*>("teamKeptConversationsText")->text(),
+                         QStringLiteral("Review — Its turn did not stop in time."));
+                report->accept();
+                QTest::qWait(200);
+                QCOMPARE(daemon.commands.count("session.delete"), 0);
+                QVERIFY(!shown(developer));
+            },
+            true,
+            [engineDeletes](ScriptedDaemon& daemon, const QString& path) {
+                daemon.workspaces = {
+                    QJsonObject{{"path", path}, {"repository_path", path}, {"available", true}}};
+                if (engineDeletes) {
+                    daemon.features = {"teams.delete_conversations/1"};
+                    daemon.keptOnDelete = "s-rev";
+                }
+                auto reviewer = daemon.sessions.first().toObject();
+                reviewer.insert("session_id", "s-rev");
+                reviewer.insert("title", "Review");
+                reviewer.insert("number", "4321");
+                reviewer.insert("worktree_path", reviewer.value("conversation_path"));
+                daemon.sessions.append(reviewer);
+            });
     }
 
     // Change Agent for N Conversations… on a team row and one conversation beside it: the menu

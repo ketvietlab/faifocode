@@ -29,6 +29,8 @@ bool LocalJournal::initializeTeams() {
         QStringLiteral("CREATE TABLE IF NOT EXISTS team_members (session_id TEXT PRIMARY KEY, "
                        "team_id INTEGER NOT NULL)"),
         QStringLiteral("CREATE INDEX IF NOT EXISTS team_members_team ON team_members(team_id)"),
+        QStringLiteral("CREATE TABLE IF NOT EXISTS team_conversation_deletions (session_id "
+                       "TEXT PRIMARY KEY, generation INTEGER NOT NULL)"),
         QStringLiteral("CREATE TABLE IF NOT EXISTS team_updates (id INTEGER PRIMARY KEY "
                        "AUTOINCREMENT, team_id INTEGER NOT NULL, at TEXT NOT NULL, actor TEXT NOT "
                        "NULL, kind TEXT NOT NULL, task_id TEXT NOT NULL DEFAULT '', text TEXT NOT "
@@ -214,7 +216,8 @@ bool LocalJournal::saveTeam(const qint64 teamId, const qint64 expectedRevision,
     return false;
 }
 
-bool LocalJournal::deleteTeam(const qint64 teamId, QString* error) {
+bool LocalJournal::deleteTeam(const qint64 teamId, QString* error,
+                              const QList<QPair<QString, qint64>>& conversations) {
     if (!database_.transaction()) {
         if (error)
             *error = database_.lastError().text();
@@ -238,6 +241,19 @@ bool LocalJournal::deleteTeam(const qint64 teamId, QString* error) {
             return false;
         }
     }
+    for (const auto& [sessionId, generation] : conversations) {
+        QSqlQuery query(database_);
+        query.prepare(QStringLiteral("INSERT OR REPLACE INTO team_conversation_deletions "
+                                     "(session_id, generation) VALUES (?, ?)"));
+        query.addBindValue(sessionId);
+        query.addBindValue(generation);
+        if (!query.exec()) {
+            if (error)
+                *error = query.lastError().text();
+            database_.rollback();
+            return false;
+        }
+    }
     // Team and team_start schedules belong to the team; their runs go with them.
     if (!removeSchedulesForTeam(QString::number(teamId), error)) {
         database_.rollback();
@@ -249,6 +265,24 @@ bool LocalJournal::deleteTeam(const qint64 teamId, QString* error) {
         *error = database_.lastError().text();
     database_.rollback();
     return false;
+}
+
+QList<QPair<QString, qint64>> LocalJournal::pendingTeamConversationDeletions() const {
+    QList<QPair<QString, qint64>> pending;
+    QSqlQuery query(database_);
+    if (query.exec(
+            QStringLiteral("SELECT session_id, generation FROM team_conversation_deletions")))
+        while (query.next())
+            pending.append({query.value(0).toString(), query.value(1).toLongLong()});
+    return pending;
+}
+
+void LocalJournal::forgetTeamConversationDeletion(const QString& sessionId) {
+    QSqlQuery query(database_);
+    query.prepare(QStringLiteral("DELETE FROM team_conversation_deletions WHERE session_id = ?"));
+    query.addBindValue(sessionId);
+    if (!query.exec())
+        qWarning("Unable to forget a finished team conversation deletion.");
 }
 
 bool LocalJournal::saveTeamHistoryText(const qint64 teamId, const QString& taskId,

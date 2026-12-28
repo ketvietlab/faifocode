@@ -640,12 +640,21 @@ class LocalJournal final {
     [[nodiscard]] std::optional<TeamRoundItem> teamRoundItem(qint64 teamId, const QString& kind,
                                                              const QString& itemId) const;
     [[nodiscard]] QList<TeamRoundItem> teamRoundItemsWithPlaces() const;
+    // Every round's, such as the archived tasks of a team.
+    [[nodiscard]] QList<TeamRoundItem> teamRoundItemsOfKind(qint64 teamId,
+                                                            const QString& kind) const;
     [[nodiscard]] qint64 newestTeamUpdate(qint64 teamId) const;
     bool writeTeamRoundNote(qint64 teamId, const QString& sessionId, const QString& note,
                             QString* error);
     [[nodiscard]] QString teamRoundNote(const QString& sessionId) const;
     void forgetTeamRoundNote(const QString& sessionId);
-    bool deleteTeam(qint64 teamId, QString* error = nullptr);
+    // `conversations`, the members' session ids and generations, are recorded in the same
+    // transaction as still to be deleted (T-69).
+    bool deleteTeam(qint64 teamId, QString* error = nullptr,
+                    const QList<QPair<QString, qint64>>& conversations = {});
+    // Conversations a deleted team's deletion has not removed yet.
+    [[nodiscard]] QList<QPair<QString, qint64>> pendingTeamConversationDeletions() const;
+    void forgetTeamConversationDeletion(const QString& sessionId);
     // T-36: the whole text of a task history entry cut in the team's document, by entry index.
     bool saveTeamHistoryText(qint64 teamId, const QString& taskId, qsizetype entry,
                              const QString& text, QString* error = nullptr);

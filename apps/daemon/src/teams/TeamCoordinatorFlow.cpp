@@ -84,6 +84,13 @@ void TeamCoordinator::wake(const Team& snapshot, const TeamMessage& sent) {
     if (!team)
         return;
     const Team before = *team;
+    // T-69: a team being deleted starts no turn.
+    if (deleting_.contains(teamId)) {
+        team->held.append(heldJson(message));
+        if (commit(*team, before, QStringLiteral("daemon"), {}))
+            qWarning("Unable to hold the team's %s.", qUtf8Printable(message.kind));
+        return;
+    }
     // Only a team still waiting for its start holds turns. A team created to start now
     // has no goal yet and has not started; it still receives assignments and digests.
     if (team->startWaiting && !team->leaderStarted) {
@@ -575,7 +582,7 @@ void TeamCoordinator::finishOutboxEntry(const qint64 teamId, const QJsonObject& 
 
 void TeamCoordinator::releaseHeld(const qint64 teamId) {
     Team* team = mutableTeam(teamId);
-    if (!team || team->paused || team->held.isEmpty())
+    if (!team || team->paused || team->held.isEmpty() || deleting_.contains(teamId))
         return;
     const Team before = *team;
     const QJsonArray held = team->held;
@@ -632,7 +639,7 @@ void TeamCoordinator::unquiesce(const qint64 teamId) {
 void TeamCoordinator::memberTurnEnded(const QString& sessionId,
                                       const std::optional<bool> stoppedByUser) {
     const Team* team = teamOf(sessionId);
-    if (!team)
+    if (!team || deleting_.contains(team->id))
         return;
     const Member* member = team->member(sessionId);
     const QString memberRole = member ? member->role : QString{};
