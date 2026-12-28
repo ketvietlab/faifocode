@@ -192,7 +192,8 @@ leaves the draft without a leader handoff.
 
 In **Planning → History**, select the ended Spec-driven round and choose
 **Recover merged pull request**. Enter the merged GitHub PR URL and verify the
-source. The engine checks the recorded repository and integration branch, the
+source. The round detail marks manually ended Spec-driven rounds as recovery
+candidates. The engine checks the recorded repository and integration branch, the
 host's non-fork merge, the checked head, and the artifact and baseline snapshots.
 The preview names the actual source and destination branches, checked head and
 merge commit. An older source branch name is allowed when the repository, base,
@@ -473,6 +474,16 @@ into the wrong branch, show the observed merge and offer **Open PR to investigat
 **Keep waiting**. There is no retry or automatic reconciliation of that recorded wrong
 merge. Editing and approving another draft does not clear the hold on the same PR.
 Paired-device screens do not show this capability.
+
+## Shared Planning view
+
+[Planning view v1](decisions/2026-12-28-planning-view-v1.md) defines the
+daemon projection for local and paired clients alongside the detailed local
+SDD read. It uses saved checks, trusted PR observations and verified task
+associations. Revision history exposes the documents from the selected check.
+When splitting a verified Standard plan, the leader cites the full plan PR URL
+as a separate token in the task description. The daemon records the association
+for newly created tasks in that plan's repository and integration branch.
 
 ## Persistence and recovery
 

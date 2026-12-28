@@ -1,12 +1,14 @@
 #include "app/MainWindow.h"
 
 #include "ThisMachine.h"
+#include "attention/AttentionPage.h"
 #include "git/GitChangesPanel.h"
 #include "machine/MachineComposition.h"
 #include "machine/MachineSelection.h"
 #include "remote/LinuxMachines.h"
 #include "remote/LinuxMachinesSection.h"
 #include "remote/RemoteControlView.h"
+#include "teams/TeamPage.h"
 #include "terminal/TerminalPanel.h"
 #include "workspace/ActivityBar.h"
 #include "workspace/ExplorerPanel.h"
@@ -14,6 +16,8 @@
 #include <QAction>
 #include <QSignalBlocker>
 #include <QSplitter>
+
+#include <utility>
 
 namespace faifocode {
 
@@ -31,6 +35,9 @@ void MainWindow::setRemoteWorkspaceVisible(const bool visible) {
         return;
     }
 
+    // Before anything below hides it.
+    if (!remoteWorkspaceMode_)
+        connectionsReturn_ = shownWorkspaceRestorer();
     setAgentWorkspaceVisible(false);
     setAtlasWorkspaceVisible(false);
     ensureRemoteControl();
@@ -58,6 +65,61 @@ void MainWindow::setRemoteWorkspaceVisible(const bool visible) {
     QList<int> sizes(workspaceSplit_->count(), 0);
     sizes[workspaceSplit_->indexOf(remoteControl_)] = qMax(800, workspaceSplit_->width());
     workspaceSplit_->setSizes(sizes);
+}
+
+void MainWindow::closeConnections() {
+    if (!remoteWorkspaceMode_)
+        return;
+    if (const auto restore = std::exchange(connectionsReturn_, {}))
+        restore();
+    // What it was opened over is gone, a team for one: the Agent Workspace.
+    if (remoteWorkspaceMode_)
+        setAgentWorkspaceVisible(true);
+}
+
+std::function<void()> MainWindow::shownWorkspaceRestorer() {
+    if (attentionPage_ != nullptr) {
+        const auto filter = attentionPage_->filter();
+        return [this, filter] { showAttention(filter.machineId, filter.repository); };
+    }
+    if (teamPage_ != nullptr) {
+        const QString team = teamPage_->teamId();
+        const bool pullRequests = teamPage_->pullRequestsVisible();
+        const auto planFilter = teamPage_->planFilter();
+        const QString taskFilter = teamPage_->taskFilter();
+        return [this, team, pullRequests, planFilter, taskFilter] {
+            openTeam(team);
+            if (teamPage_ == nullptr)
+                return;
+            if (planFilter.active())
+                teamPage_->setPlanFilter(planFilter);
+            teamPage_->setTaskFilter(taskFilter);
+            if (pullRequests)
+                teamPage_->openPullRequests();
+        };
+    }
+    if (atlasWorkspaceMode_)
+        return [this] { setAtlasWorkspaceVisible(true); };
+    if (agentWorkspaceMode_ || (machines_ != nullptr && machines_->shown()))
+        return [this] { setAgentWorkspaceVisible(true); };
+    // The editor, with whichever of the panels beside it was up.
+    const bool explorer = explorerAction_->isChecked();
+    const bool changes = sourceControlAction_->isChecked();
+    const bool search = searchPanelAction_->isChecked();
+    const bool terminal = terminalAction_->isChecked();
+    return [this, explorer, changes, search, terminal] {
+        if (search) {
+            setSearchPanelVisible(true);
+        } else if (changes) {
+            setSourceControlVisible(true);
+        } else {
+            setExplorerVisible(true);
+            if (!explorer)
+                setExplorerVisible(false);
+        }
+        if (terminal)
+            terminalAction_->setChecked(true);
+    };
 }
 
 void MainWindow::ensureRemoteControl() {

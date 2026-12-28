@@ -1,6 +1,7 @@
 #include "workspace/SidebarChrome.h"
 
 #include "FaifoAppearance.h"
+#include "FaifoRecipes.h"
 #include "FaifoTokens.h"
 #include "ui/TypeScale.h"
 
@@ -47,12 +48,16 @@ void IdentityButton::paintEvent(QPaintEvent*) {
     QPainter painter(this);
     if (underMouse() || isDown())
         painter.fillRect(rect(), color(u"surface-hover"));
-    painter.fillRect(QRect(0, 0, width(), 1), color(u"panel-border"));
     if (hasFocus()) {
         painter.setPen(QPen(color(u"accent-text"), 1));
         painter.setBrush(Qt::NoBrush);
         painter.drawRect(rect().adjusted(0, 0, -1, -1));
     }
+}
+
+void light(faifo::ButtonRecipe& recipe) {
+    recipe.background = color(u"surface-hover");
+    recipe.text = color(u"text-main");
 }
 
 TextButton::TextButton(QWidget* parent) : QPushButton(parent) {

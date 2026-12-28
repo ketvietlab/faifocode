@@ -44,6 +44,23 @@ QJsonObject kept(const QString& path, const QString& reason) {
     return {{"path", path}, {"reason", reason}};
 }
 
+// A repository whose folder is gone, or is on a disk that is not connected, can still leave the
+// workspace. So can a plain folder, which the sidebar lists for a team that works in it. Git
+// cannot list the worktrees of either, so none is deleted.
+QList<team_git::Checkout> removalCheckouts(const QString& repository, QString* error) {
+    if (!QFileInfo::exists(repository))
+        return {{repository,
+                 {},
+                 QStringLiteral("The folder is not available, so no worktree of this repository "
+                                "is deleted.")}};
+    if (const auto root = discoverSidebarRepository(repository); root && root->isEmpty())
+        return {
+            {repository,
+             {},
+             QStringLiteral("The folder is not a Git repository, so nothing in it is deleted.")}};
+    return team_git::repositoryCheckouts(repository, error);
+}
+
 } // namespace
 
 bool SessionHost::workspaceWorktreeRemovalPending(const QString& path) const {
@@ -83,16 +100,7 @@ void SessionHost::workspaceRepositoryRemoval(const QString& type, const QJsonObj
     workspaceRepositoryGit_.start(
         [host, repository, preview, token, keepAll, done = std::move(done)]() mutable {
             QString error;
-            // A repository whose folder is gone, or is on a disk that is not connected, can still
-            // leave the workspace. Git cannot list its worktrees, so none is deleted.
-            auto checkouts =
-                QFileInfo::exists(repository)
-                    ? team_git::repositoryCheckouts(repository, &error)
-                    : QList<team_git::Checkout>{
-                          {repository,
-                           {},
-                           QStringLiteral("The folder is not available, so no worktree of this "
-                                          "repository is deleted.")}};
+            auto checkouts = removalCheckouts(repository, &error);
             if (keepAll) {
                 for (auto& checkout : checkouts)
                     if (checkout.keepReason.isEmpty())
@@ -183,7 +191,8 @@ QJsonObject SessionHost::workspaceRepositoryRemovalPlan(const bool preview,
             return false;
         const auto key = followJunctions(written);
         if (const auto current = sidebarRepositoryAtCreation(key))
-            return identity(*current) == wanted;
+            // Outside Git a folder is its own group in the sidebar, whatever folder holds it.
+            return (current->isEmpty() ? key : identity(*current)) == wanted;
         return identity(catalog.value(path, catalog.value(written))) == wanted ||
                std::ranges::any_of(checkouts, [&](const auto& worktree) {
                    return within(key, followJunctions(worktree.path));

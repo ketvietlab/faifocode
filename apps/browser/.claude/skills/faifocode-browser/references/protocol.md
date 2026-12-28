@@ -79,7 +79,16 @@ Hidden, `aria-hidden`, `inert`, zero-size and `role=none` (non-focusable) elemen
 
 ## Act
 
-`browser.act` `{sessionId, pageId, expectedSnapshotId?, action, settle? (default true)}`
+`browser.act` `{sessionId, pageId, expectedSnapshotId?, action | actions, then?, settle? (default true), observe?}`
+
+Pass exactly one of `action` or `actions`.
+
+- `actions`: 1–10 node actions (and `scroll`) of one snapshot, in order; not `navigate`, `history` or `reload`. Every ref is checked before the first one runs, and each element again before its step. The first failure, or a new document with steps left, stops the batch. Nothing is retried.
+- `then`: a wait condition (below), waited for after the actions. Skipped when the batch stopped.
+- `observe: true`: the result carries `observation`, a summary snapshot, or `observation.error`.
+- A batch result adds `steps: [{type, outcome: applied|failed|skipped, target?, code?, message?}]` and, when stopped, `outcome: stopped` and `stopped: {code, message}`. Read `outcome` before going on.
+
+`browser.open` also takes `observe: true`.
 
 | `action.type` | Fields | Needs snapshot |
 |---|---|---|

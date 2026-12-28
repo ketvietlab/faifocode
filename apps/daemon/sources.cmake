@@ -394,6 +394,8 @@ set(FAIFOCODE_DAEMON_CORE_SOURCES
     src/runtime/SessionHostTeamRefresh.cpp
     src/runtime/SessionHostTeamsProtocol.cpp
     src/runtime/SessionHostTeamsRemote.cpp
+    src/runtime/SessionHostTeamDeletion.cpp
+    src/runtime/SessionHostTeamWorktrees.cpp
     src/runtime/SessionHostTeamStorage.cpp
     src/runtime/SessionHostTeamTasks.cpp
     src/runtime/SessionHostWorkspacePullRequests.cpp
@@ -410,6 +412,10 @@ set(FAIFOCODE_DAEMON_CORE_SOURCES
     src/runtime/TeamSddSnapshot.h
     src/runtime/SessionHostTeamSdd.cpp
     src/runtime/SessionHostTeamSddRecovery.cpp
+    src/teams/TeamPlanningDocuments.cpp
+    src/teams/TeamPlanningDocuments.h
+    src/teams/TeamPlanningView.cpp
+    src/teams/TeamPlanningView.h
     src/teams/TeamSddConvergence.cpp
     src/teams/TeamSddConvergence.h
     src/teams/TeamCoordinatorSdd.cpp

@@ -9,6 +9,10 @@
 #include <QToolButton>
 #include <QWidget>
 
+namespace faifo {
+struct ButtonRecipe;
+} // namespace faifo
+
 class QColor;
 
 namespace faifocode::sidebar_chrome {
@@ -55,5 +59,8 @@ class TextButton final : public QPushButton {
   private:
     int indent_{0};
 };
+
+// A sidebar button whose page is open: the hover fill, kept, under text-main.
+void light(faifo::ButtonRecipe& recipe);
 
 } // namespace faifocode::sidebar_chrome

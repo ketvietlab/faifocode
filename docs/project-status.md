@@ -202,6 +202,12 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
   The `teams/1` protocol (#456) lists, reads, creates, changes and deletes teams for
   local clients; `team.create` starts every member as a named conversation (no turn),
   all or nothing, and `team.changed` / `team.removed` reach every local client.
+  Delete team… also deletes the members' conversations by default, stopping the running
+  ones first (`teams.delete_conversations/1`, ADR 0114); unticked, they stay. It also lists
+  every worktree the team leaves, with size, uncommitted files and unpushed commits
+  (`teams.delete_worktrees/1`): those that lose nothing are ticked, those with local work
+  are not, and those that cannot go now are locked with the reason. Each ticked one is read
+  again before it goes, one that changed stays, and branches are never deleted.
   Tasks (`teams.tasks/1`, #457): `T-n` ids, one owner, the state table of ADR 0114 §6,
   criteria only the leader or the user writes, an append-only history, dependencies,
   and a handover that moves the task's own worktree and branch to the new owner.
@@ -516,7 +522,8 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
   Compact conversation window preserves the mounted session/draft and restores
   window geometry. The macOS window has no title bar: the window buttons sit in the
   sidebar's top band, followed by the sidebar toggle (View > Hide Sidebar, ⌃⌘S), as in
-  the Qt mock, and the band ends with the Agent Workspace | Connections switch. Files and
+  the Qt mock, and the band ends with the Attention bell; the Connections button sits beside
+  the account at the bottom. Files and
   changes left the sidebar for the View and Git menus; below a 1600-point window width the
   sidebar is 15% narrower. The repository/worktree picker follows the mock: it lists
   another repository before switching (ADR 0105). Native acceptance and release
@@ -1199,6 +1206,12 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
 - Connections workspace for Ketsuite sign-in through the system browser, machine enrollment,
   QR-confirmed mobile pairing, device revocation, and reconnect visibility.
 
+- Bundled browser, fewer calls: `browser.open` and `browser.act` can return the next snapshot
+  (`observe`), and `browser.act` can run up to 10 node actions of one snapshot (`actions`) with
+  a wait condition (`then`). Claude's browser calls read in the transcript like the other
+  providers' instead of each showing as "Opened website". Fewer model round trips with a live
+  provider have not been measured.
+
 ## Planned
 
 - Provider-neutral, daemon-owned background jobs: accepted contract in
@@ -1331,6 +1344,10 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
   the turn reports stopped (see [daemon architecture](daemon-architecture.md)). A stopped Claude
   turn is now stored as interrupted rather than ready, so a client opened later shows it as
   Stopped instead of an unread finished result (all platforms).
+  Still not tried with real Claude on Windows: the Stop button after that change, and running a
+  turn with a Claude the user installed. The build above still carried the Claude Agent SDK;
+  packages have since stopped carrying Claude, and the app runs the SDK and Claude Code pair the
+  user installs under `~/.faifocode/claude/`.
   Not tried with a live provider: closing and reopening the app in the middle of a turn, Check again
   after a sign-in failure, the in-app terminal, the editor's code font, the MSIX package, a signed-in
   Faifo account and providers other than Claude.
@@ -1583,7 +1600,9 @@ interruption handling. Max review passes is the owner's limit, and every pass up
 automatically ([decision 2026-12-08](decisions/2026-12-08-max-review-passes-run-automatically.md))
 ([decision 2026-11-30](decisions/2026-11-30-owner-review-pass-limit.md)): the leader grants
 a further pass only below it, the user answers a `review_pass` decision for one beyond it,
-and the last allowed pass keeps minor findings on the task instead of blocking it. The implementation adds exact-revision consumer guards and separate host recipes
+and the last allowed pass keeps minor findings on the task instead of blocking it. The setting
+may also be Unlimited (`teams.review_unlimited/1`): blocking findings keep going back until
+none blocks, within the team's automatic turns ([ADR 0114](decisions/0114-agent-teams.md)). The implementation adds exact-revision consumer guards and separate host recipes
 for nonmandatory prose line-width fixes and unchanged outside-task preference
 deferrals over base/reviewed/current immutable Git objects. Unsupported, mandatory
 or material changes still require reviewer. Native validation follows

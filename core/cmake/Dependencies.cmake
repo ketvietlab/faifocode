@@ -39,7 +39,7 @@ FetchContent_Declare(
 FetchContent_Declare(
     faifoqt
     GIT_REPOSITORY https://github.com/ketvietlab/faifo-qt.git
-    GIT_TAG 1129e6184f7280577070be04668a32d1332ef1e6 # FaifoQt: dialogs and toasts above native children on X11 (PR #83)
+    GIT_TAG 79afca457dbd4b58cf00c84feaa19843e23bcd6f # FaifoQt: the devices icon (PR #84)
     # Unlike the source-only dependencies above, the kit builds its own targets. Keep them in this
     # build tree: the shared cache is used by every build and edition at once.
     BINARY_DIR "${CMAKE_BINARY_DIR}/_deps/faifoqt-build"

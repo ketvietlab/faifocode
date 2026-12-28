@@ -100,13 +100,15 @@ receipts keep their digest and stay as strict as before.
 | Pull request | No | [2026-12-08](2026-12-08-pr-report-keeps-acceptance.md) |
 | Lane, worktree | No | A label and a path. Completion reads the checkout itself |
 | Question, resume state, held assignment, review rounds, limits and place, reviewer, branch naming, planning ids, history, revisions, merge offer | No | Coordination, or bookkeeping of a finished round |
-| Members and their settings, team settings, merge policy, plan, pause, turn budget | No | How the team runs, not what was reviewed |
+| Members and their settings, team settings, shared agent rules and their revision, merge policy, plan, pause, turn budget | No | How the team runs, not what was reviewed |
 | Decisions | No | An answer that changes the work does so through the fields above |
-| Spec-driven workflow preference, round record and round history | No | These records capture Planning provenance. A running task retains its own requirements and acceptance. |
+| Spec-driven workflow preference, round record and round history, Standard Planning tracking, task associations and round history | No | These records capture Planning provenance. A running task retains its own requirements and acceptance. |
+| Planning repository switch checkout and source | No | These locate the draft. Task acceptance binds the task's own repository scope. |
 
 | Event on a Ready task | Acceptance |
 |---|---|
 | A member is added; another developer leaves | Kept |
+| The owner edits or clears shared agent rules (ADR 0114 § Shared rules) | Kept. The task's repository, integration branch and criteria still bind its acceptance |
 | The reviewer or leader who accepted leaves or changes provider | Kept. The role was checked when it was recorded. The leader voids a verdict that is no longer trusted |
 | The task's owner leaves, or hands it over | Lost, and with it the merge offer, an open merge decision and a permission to merge; the task goes back to To do or to its new owner |
 | Lane, provider, model, effort, permission of any member, requested or applied | Kept |

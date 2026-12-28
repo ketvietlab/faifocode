@@ -222,6 +222,25 @@ class TeamFindingResolutionTest final : public QObject {
         QCOMPARE(decide(request("request_review")), QStringLiteral("user_decision_required"));
     }
 
+    // Unlimited has no last pass: the leader closes minor findings once the default two passes
+    // ran, and never a P1.
+    void underUnlimitedTheLeaderClosesMinorFindingsAfterTwoPasses() {
+        QVERIFY(teams_->update(team_, {{"max_rounds", unlimitedReviewRounds}}, "user").ok());
+        const QJsonArray accepted{
+            QJsonObject{{"id", "f1"}, {"status", "accepted"}, {"reason", "owner_scope"}}};
+        QCOMPARE(task().round, 1);
+        QCOMPARE(decide(accept(accepted)), QStringLiteral("review_required"));
+        QVERIFY(teams_->moveTask(team_, id_, state::inReview, "dev1").ok());
+        finishReview(*teams_, "rev", findings("p1"), false);
+        QCOMPARE(task().state, state::inProgress);
+        QCOMPARE(decide(accept(accepted)), QStringLiteral("review_required"));
+        QVERIFY(teams_->moveTask(team_, id_, state::inReview, "dev1").ok());
+        finishReview(*teams_, "rev", findings("p2"), false);
+        QCOMPARE(task().state, state::inProgress);
+        QCOMPARE(decide(accept(accepted)), QString());
+        QCOMPARE(task().state, state::ready);
+    }
+
     // A limit raised while a task is blocked at the old one: the leader grants the next pass,
     // once; the same request grants no other.
     void aRaisedLimitLetsTheLeaderGrantOnePassThatCannotReplay() {

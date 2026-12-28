@@ -277,26 +277,28 @@ class AtlasWorkspaceTest final : public QObject {
         auto* bar = window.findChild<faifocode::ActivityBar*>();
         QVERIFY(bar);
         // The mock's places, 35 px lower since the 44 px top band (window buttons, the sidebar
-        // toggle, the Agent Workspace | Connections switch and the Attention bell) sits above the
+        // toggle and the Attention bell) sits above the
         // brand, and 31 px higher since the Attention row left. The machine follows the filter.
         const QList<QPair<QString, int>> landmarks = {
             {QStringLiteral("productMachineSelect"), 147},
         };
-        auto* destinations =
-            bar->findChild<faifo::SegmentedControl*>(QStringLiteral("sidebarDestinationSwitch"));
         auto* band = bar->findChild<QWidget*>(QStringLiteral("sidebarTitleBand"));
-        QVERIFY(destinations && band);
+        QVERIFY(band);
         auto* bell = bar->findChild<QWidget*>(QStringLiteral("sidebarAttention"));
         QVERIFY(bell);
-        // In the band's middle, the bell 6 from the sidebar's edge and the switch beside it.
-        QCOMPARE(destinations->mapTo(bar, destinations->rect().center()).y(),
-                 band->mapTo(bar, band->rect().center()).y());
+        // In the band's middle, 6 from the sidebar's edge.
         QCOMPARE(bell->mapTo(bar, bell->rect().center()).y(),
                  band->mapTo(bar, band->rect().center()).y());
         QCOMPARE(bar->width() - bell->mapTo(bar, QPoint(bell->width(), 0)).x(), 6);
-        QCOMPARE(bell->mapTo(bar, QPoint()).x() -
-                     destinations->mapTo(bar, QPoint(destinations->width(), 0)).x(),
-                 2);
+        // Connections ends the account's row, beside it and in its middle.
+        auto* connections = sidebar_destinations::connectionsButton(*bar);
+        auto* identity = bar->findChild<QWidget*>(QStringLiteral("productIdentityButton"));
+        QVERIFY(connections && identity);
+        QCOMPARE(bar->width() - connections->mapTo(bar, QPoint(connections->width(), 0)).x(), 4);
+        QVERIFY(connections->mapTo(bar, QPoint()).x() >=
+                identity->mapTo(bar, QPoint(identity->width(), 0)).x());
+        QVERIFY(qAbs(connections->mapTo(bar, connections->rect().center()).y() -
+                     identity->mapTo(bar, identity->rect().center()).y()) <= 1);
         for (const auto& [name, mockY] : landmarks) {
             auto* control = bar->findChild<QWidget*>(name);
             QVERIFY2(control, qPrintable(name));

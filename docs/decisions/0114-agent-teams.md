@@ -100,6 +100,9 @@ and a digest instead of status messages — and leaves messaging as it is.
   branch the leader's branch does not follow yet, still wait for the fetch and the whole
   preparation on the team Git worker, and a failure there still refuses the turn. Turns
   started by the team wait for a recent fetch as before, without holding a user turn back.
+  A turn whose checkout changed after Git prepared it waits for another preparation, at most
+  twice. It is then refused with `team_checkout_blocked`, never answered
+  `team_checkout_preparing` after it has waited.
   The daemon's own Git commands that write refs, branches, configuration, worktrees or a
   checkout, the removal of finished worktrees among them, take one lock per repository, so the
   pools never write one repository at the same time.
@@ -241,7 +244,7 @@ settings, chosen in New team and changed in the team's Review settings (`team.cr
 `team.update` take `max_rounds`, `review_place` and, since 2026-12-23 for `team.create`,
 `developer_fixes_minor`):
 
-- `max_rounds` is **1 to 5**, default 2 (T-53, 2026-11-12: the user asked for "Max
+- `max_rounds` is **1 to 5, or 0 for Unlimited** (below), default 2 (T-53, 2026-11-12: the user asked for "Max
   review passes per PR" as a team setting; it was 1 or 2 under T-40). Any other value
   is refused with `invalid_payload` ("A team reviews a task in one to five passes
   before the leader decides."). A stored team with a value outside 1 to 5 reads as
@@ -262,6 +265,16 @@ settings, chosen in New team and changed in the team's Review settings (`team.cr
   it is blocked, and the leader hands it to review once more to get the voided pass
   again. A team stored with `max_rounds: 3` before T-53, when three was out of range
   and read as two, now reads as three.
+- **Unlimited** (2026-12-28, the user asked for it) is `max_rounds: 0`, offered where the
+  engine advertises `teams.review_unlimited/1`. Findings that block always go back to the
+  developer and are reviewed again: no pass is the last, nothing is `blocked` with
+  `round_limit` and no `review_pass` decision is raised. The automatic turn budget still
+  pauses the team. With no last pass, the leader may `accept_findings` for p2 and nit once
+  a task had two passes; p0 and p1 stay the reviewer's. A pass that starts under Unlimited
+  records `round_limit` and `pass_limit` -1 (0 stays "not recorded"), so a change of the
+  setting in either direction applies from the next request. The phone's contract takes
+  one to five, so it reads Unlimited as five. An engine from before reads a stored 0 as
+  two.
 - `review_place` is `board` (default) or `pull_request`; anything else is refused in
   words.
 - `developer_fixes_minor` (2026-12-21, on unless set to `false`; a team stored without it
@@ -1145,10 +1158,9 @@ conversation never reaches that point.
    constraint of the database. `team_updates` is the append-only log with a digest
    mark. A team is small (at most fourteen members, tens of tasks) and always changes as a unit
    under one revision, so a document avoids six join tables and keeps every change
-   atomic. Deleting a team deletes its three kinds of rows and no conversation. Delete
-   team… offers "Also delete its conversations", off by default and unavailable while a
-   member runs a turn; with it the desktop deletes each member's conversation after
-   `team.delete` succeeds, the same way as the conversation's own Delete. When a done task
+   atomic. Deleting a team deletes its three kinds of rows. Delete team… also offers
+   "Also delete its conversations", on by default (T-69); unticked, they and their history
+   stay. When a done task
    records a worktree, the dialog also offers "Also remove the worktrees of its merged
    tasks", on by default (T-10). The desktop then sends `remove_worktrees: true`, and the
    daemon removes each done task's worktree before it deletes the team. It goes through the
@@ -1158,7 +1170,44 @@ conversation never reaches that point.
    changes, has commits on no remote branch, has a conversation running in it, or an open
    task also works in it. The team is deleted after the last one either way. The answer
    lists `worktrees: {removed, kept: [{path, reason}], notes}`, and the desktop shows the
-   kept ones with their reasons. The phone's `team.delete` removes no worktree.
+   kept ones with their reasons. The phone's `team.delete` removes no worktree and deletes
+   no conversation.
+   - **Deleting the conversations (T-69)** is the engine's work: `team.delete` with
+     `delete_conversations: true`, feature `teams.delete_conversations/1`. The order is
+     stop, delete the team, delete the conversations.
+     - From the request on, the team wakes nobody, raises no decision and starts no turn;
+       commands on it are refused with `team_deleting`, a message to one of its
+       conversations with `session_deleting`.
+     - Each member's turn (waiting for an approval or an answer too) is interrupted and its
+       background work stopped, with up to 30 seconds for all of them to end.
+     - The team, its worktrees as above, and the list of conversations still to delete are
+       committed together; the conversations are then deleted as the conversation's own
+       Delete does, each reported as `session.deleted`. An engine stopped before that
+       commit has the whole team at its next start; stopped after it, it deletes the rest.
+     - A conversation whose work does not end in time stays, outside any team, and is named:
+       the answer has `conversations: {deleted: [session_id], kept: [{session_id, title,
+       reason}]}`, and the desktop lists the kept ones.
+     - With an engine without the feature the desktop deletes them itself after
+       `team.delete`, and the box is off and unavailable while a member runs a turn.
+   - **Choosing the worktrees (T-69)**, feature `teams.delete_worktrees/1`, for the desktop
+     on this computer only.
+     - `team.worktrees.list` (`{team_id}`) answers every linked worktree the team leaves:
+       those of its tasks in any state, archived ones too, and the ones its members work in,
+       never a repository's main checkout. Each row has `path`, `branch`, `task_id`,
+       `task_state`, `title`, `session_ids`, `size_bytes`, `uncommitted`, `unpushed`,
+       `blocked` and `mark`, read off the event loop. A worktree that cannot be read is
+       `blocked`, never clean; so is one that is locked, in use by a process, shared with a
+       conversation or task outside the team, holds a submodule or another repository, hides
+       files in its index, or has commits on no branch.
+     - `team.delete` then takes `worktrees: [{path, mark}]`, with or without
+       `delete_conversations`. After the members have stopped, each is read again just before
+       it goes and is kept, with the reason, when its `mark` differs (new commits or changed
+       files), when it is `blocked`, when a conversation that stays works in it, or when a
+       member that did not stop owns or reviews its task. Only a ticked worktree loses
+       uncommitted files; branches and their commits always stay. Worktrees not named stay.
+       One already gone is passed over, so deleting again after a restart midway succeeds.
+     - The answer's `worktrees` has the `removed` paths and the `kept` ones of those named.
+     - `remove_worktrees: true` and the cleanup after a merge keep the rules above.
    - A **deleted** conversation leaves its team: a developer as if removed (its open
      tasks become unassigned); for the leader or the last reviewer the team is paused and
      a decision names the empty role; one of several reviewers leaves as if removed.
@@ -1227,7 +1276,7 @@ a `turn_budget` of 0 is no limit),
 `team.task.findings.close` (`{team_id, task_id, findings: [{id, status: accepted |
 handed_over, task?, criterion?}], note}`; the user closes open review findings of any
 severity, see `2026-12-08-owner-controls-team-tasks.md`),
-`team.decision.list`, `team.decision.answer`, `team.storage.get` (`{team_id}`; answers
+`team.decision.list`, `team.decision.answer`, `team.worktrees.list` (above), `team.storage.get` (`{team_id}`; answers
 `{storage: {free_bytes, level, warn_bytes, stop_bytes, worktrees: [{task_id, title, branch,
 path, size_bytes}]}}`, `free_bytes` and `size_bytes` null when unknown, `level` `low`,
 `stop` or empty), `team.worktree.remove` (`{team_id, task_id}`; answers `{team, note}`) and

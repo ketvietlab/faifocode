@@ -111,9 +111,10 @@ class DesktopZoomTest final : public QObject {
         repo.conversations = {QVariantMap{{"id", "first"}, {"path", repo.path}, {"title", title}}};
         bar->setRepositories({repo});
         bar->setMode(ActivityBar::Mode::AgentWorkspace);
-        const auto* destinations = sidebar_destinations::destinationSwitch(*bar);
-        QVERIFY(destinations);
-        QCOMPARE(destinations->currentIndex(), 0);
+        const auto* bell = bar->findChild<QAbstractButton*>("sidebarAttention");
+        const auto* connections = sidebar_destinations::connectionsButton(*bar);
+        QVERIFY(bell && connections);
+        QVERIFY(!bell->isChecked() && !connections->isChecked());
         const auto* toggle = bar->titleBand()->sidebarToggle();
         const auto* root = agent->quickView()->rootObject();
         QVERIFY(root);
@@ -128,10 +129,11 @@ class DesktopZoomTest final : public QObject {
             QCOMPARE(faifo::Appearance::instance().zoom(), InterfaceZoomMetrics::factor(zoom));
             const auto px = [zoom](int n) { return InterfaceZoomMetrics::geometry(n, zoom); };
             QCOMPARE(inherited.font().pixelSize(), InterfaceZoomMetrics::scale(14, zoom));
-            // The switch keeps its size, and the sidebar never runs it under the toggle.
-            QTRY_COMPARE(destinations->size(), destinations->sizeHint());
-            QVERIFY(destinations->mapTo(bar, QPoint()).x() >=
-                    toggle->mapTo(bar, QPoint(toggle->width(), 0)).x() + px(8));
+            // The buttons keep their size, and the sidebar never runs the bell under the toggle.
+            QTRY_COMPARE(bell->size(), bell->sizeHint());
+            QTRY_COMPARE(connections->size(), connections->sizeHint());
+            QVERIFY(bell->mapTo(bar, QPoint()).x() >=
+                    toggle->mapTo(bar, QPoint(toggle->width(), 0)).x() + px(4));
             QTRY_COMPARE(header->height(), px(44));
             QTRY_COMPARE(footer->height(), px(28));
             // The approved FaifoCode Pro lockup at the mock sidebar's 17 px wordmark.

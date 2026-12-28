@@ -956,24 +956,59 @@ class TeamDialogsTest final : public QObject {
         auto* option = dialog->findChild<faifo::Checkbox*>("teamDeleteConversations");
         QVERIFY(option != nullptr);
         QVERIFY(option->isEnabled());
-        QVERIFY(!option->isChecked());
+        QVERIFY(option->isChecked());
         QVERIFY(option->text().contains("2 conversations"));
-        QVERIFY(!deletesTeamConversations(dialog));
-        option->setChecked(true);
         QVERIFY(deletesTeamConversations(dialog));
+        option->setChecked(false);
+        QVERIFY(!deletesTeamConversations(dialog));
         dialog->reject();
 
-        // A running member keeps every conversation: the box is unavailable.
+        // An engine that cannot delete a running member's conversation locks the box.
         listed["/repo-wt"] = {
             QVariantMap{{"id", "c-dev"}, {"sessionId", "dev"}, {"running", true}}};
         members = teamMemberConversations(team, listed);
         QCOMPARE(members.running, 1);
         dialog = teamDeleteConfirmation(&window, team, members);
         option = dialog->findChild<faifo::Checkbox*>("teamDeleteConversations");
-        option->setChecked(true);
         QVERIFY(!option->isEnabled());
+        QVERIFY(!option->isChecked());
         QVERIFY(!deletesTeamConversations(dialog));
+        QVERIFY(dialog->findChild<QLabel*>("teamDeleteRunningNote") == nullptr);
+        QVERIFY(dialog->findChild<QLabel*>("teamConfirmationText")->text().contains("stay, back"));
         dialog->reject();
+
+        // One that stops them itself does not, and says what happens to the running ones.
+        dialog = teamDeleteConfirmation(&window, team, members, true);
+        option = dialog->findChild<faifo::Checkbox*>("teamDeleteConversations");
+        QVERIFY(option->isEnabled());
+        QVERIFY(option->isChecked());
+        QVERIFY(deletesTeamConversations(dialog));
+        const auto* note = dialog->findChild<QLabel*>("teamDeleteRunningNote");
+        QVERIFY(note != nullptr);
+        QCOMPARE(note->text(), QStringLiteral("1 is running and will be stopped first."));
+        option->setChecked(false);
+        QVERIFY(!deletesTeamConversations(dialog));
+        QCOMPARE(note->text(), QStringLiteral("1 is running and keeps running."));
+        QVERIFY(dialog->findChild<QLabel*>("teamConfirmationText")->text().contains("untick"));
+        dialog->reject();
+
+        members.running = 2;
+        dialog = teamDeleteConfirmation(&window, team, members, true);
+        QCOMPARE(dialog->findChild<QLabel*>("teamDeleteRunningNote")->text(),
+                 QStringLiteral("2 are running and will be stopped first."));
+        dialog->reject();
+
+        // What the engine could not delete is named with its reason; nothing left, no dialog.
+        QVERIFY(teamKeptConversations(&window, {{"ok", true}}) == nullptr);
+        const QJsonObject stuck{{"session_id", "dev"},
+                                {"title", "Developer 1"},
+                                {"reason", "Its turn did not stop in time."}};
+        const QJsonObject outcome{{"deleted", QJsonArray{"lead"}}, {"kept", QJsonArray{stuck}}};
+        auto* report = teamKeptConversations(&window, {{"ok", true}, {"conversations", outcome}});
+        QVERIFY(report != nullptr);
+        QCOMPARE(report->findChild<QLabel*>("teamKeptConversationsText")->text(),
+                 QStringLiteral("Developer 1 — Its turn did not stop in time."));
+        report->reject();
 
         // No listed conversation: no box.
         dialog = teamDeleteConfirmation(&window, team, {});
@@ -986,6 +1021,129 @@ class TeamDialogsTest final : public QObject {
 
     // T-10: a done task's worktree is offered for removal, ticked; an open task's is not, and
     // the answer is told in a line, with a dialog only for what was kept.
+    static QJsonObject worktreeRow(const QString& name, const int uncommitted = 0,
+                                   const int unpushed = 0, const QString& blocked = {},
+                                   const QString& session = {}) {
+        return {{"path", "/wt/" + name},
+                {"branch", "feat/" + name},
+                {"task_id", session.isEmpty() ? "T-1" : ""},
+                {"task_state", session.isEmpty() ? "done" : ""},
+                {"title", name},
+                {"session_ids", session.isEmpty() ? QJsonArray{} : QJsonArray{session}},
+                {"size_bytes", 1000000000},
+                {"uncommitted", uncommitted},
+                {"unpushed", unpushed},
+                {"blocked", blocked},
+                {"mark", "mark-" + name}};
+    }
+
+    // T-69: the three groups, what is ticked, and what the dialog says it will do.
+    void deletingATeamChoosesEachWorktree() {
+        const QJsonObject team{{"id", "7"}, {"name", "Ads"}};
+        const TeamMemberConversations members{.conversations = {{"/repo", "c-lead"}}};
+        QWidget window;
+        window.resize(1024, 760);
+        window.show();
+        auto* dialog = teamDeleteConfirmation(&window, team, members, true, true);
+        dialog->open();
+        auto* accept = dialog->findChild<QAbstractButton*>("teamConfirmationAccept");
+        QVERIFY(!accept->isEnabled());
+        QTRY_VERIFY(QApplication::focusWidget() != nullptr &&
+                    QApplication::focusWidget()->property("text").toString() == "Cancel");
+
+        showTeamWorktrees(dialog, {worktreeRow("clean"), worktreeRow("dirty", 7, 2),
+                                   worktreeRow("held", 0, 0, "Git has locked this worktree."),
+                                   worktreeRow("own", 0, 0, {}, "lead")});
+        const auto box = [dialog](const QString& name) -> faifo::Checkbox* {
+            for (auto* found : dialog->findChildren<faifo::Checkbox*>("teamDeleteWorktree"))
+                if (found->property("path").toString() == "/wt/" + name)
+                    return found;
+            return nullptr;
+        };
+        const auto paths = [dialog] {
+            QStringList found;
+            for (const QJsonValue& value : chosenTeamWorktrees(dialog).value_or(QJsonArray{}))
+                found.append(value.toObject().value("path").toString());
+            return found;
+        };
+        QVERIFY(accept->isEnabled());
+        QCOMPARE(accept->text(), QStringLiteral("Delete team and 2 worktrees"));
+        QCOMPARE(paths(), (QStringList{"/wt/clean", "/wt/own"}));
+        QVERIFY(box("held") && !box("held")->isEnabled());
+        auto* loses = dialog->findChild<faifo::Banner*>("teamDeleteWorktreeLoses");
+        QVERIFY(loses->isHidden());
+
+        // Space ticks it, and the warning says what goes.
+        box("dirty")->setFocus();
+        QTest::keyClick(box("dirty"), Qt::Key_Space);
+        QVERIFY(!loses->isHidden());
+        QCOMPARE(accept->text(), QStringLiteral("Delete team and 3 worktrees"));
+        QCOMPARE(chosenTeamWorktreeRows(dialog).size(), 3);
+        auto* summary = dialog->findChild<QLabel*>("teamDeleteWorktreeSummary");
+        QVERIFY2(summary->text().startsWith("Delete 3, keep 1"), qPrintable(summary->text()));
+
+        // Kept conversations keep the worktrees they work in; deleting them again restores it.
+        auto* conversations = dialog->findChild<faifo::Checkbox*>("teamDeleteConversations");
+        conversations->setChecked(false);
+        QVERIFY(!box("own")->isEnabled());
+        QCOMPARE(paths(), (QStringList{"/wt/clean", "/wt/dirty"}));
+        conversations->setChecked(true);
+        QCOMPARE(paths(), (QStringList{"/wt/clean", "/wt/dirty", "/wt/own"}));
+
+        // The group's box unticks and ticks all that loses nothing.
+        auto* all = dialog->findChild<faifo::Checkbox*>("teamDeleteWorktreesAll");
+        QVERIFY(all->isChecked());
+        all->click();
+        QCOMPARE(paths(), QStringList{"/wt/dirty"});
+        all->click();
+        QCOMPARE(paths().size(), 3);
+        dialog->reject();
+
+        dialog = teamDeleteConfirmation(&window, team, members, true, true);
+        dialog->open();
+        accept = dialog->findChild<QAbstractButton*>("teamConfirmationAccept");
+        showTeamWorktrees(dialog, {}, "git did not answer in time.");
+        QVERIFY(accept->isEnabled());
+        QCOMPARE(accept->text(), QStringLiteral("Delete team"));
+        QVERIFY(!dialog->findChild<faifo::Banner*>("teamDeleteWorktreeError")->isHidden());
+        QVERIFY(chosenTeamWorktrees(dialog).value().isEmpty());
+        dialog->reject();
+
+        dialog = teamDeleteConfirmation(&window, team, members, true, true);
+        dialog->open();
+        showTeamWorktrees(dialog, {});
+        QVERIFY(dialog->findChild<QWidget*>("teamDeleteWorktreeList")->isHidden());
+        QVERIFY(dialog->findChild<QAbstractButton*>("teamConfirmationAccept")->isEnabled());
+        dialog->reject();
+
+        // Many rows scroll inside the window.
+        dialog = teamDeleteConfirmation(&window, team, members, true, true);
+        dialog->open();
+        QJsonArray many;
+        for (int i = 0; i < 30; ++i)
+            many.append(worktreeRow(QString::number(i)));
+        showTeamWorktrees(dialog, many);
+        auto* scroll = dialog->findChild<QScrollArea*>("teamDeleteWorktreeScroll");
+        QTRY_VERIFY(scroll->verticalScrollBar()->maximum() > 0);
+        QVERIFY(scroll->height() < window.height());
+        dialog->reject();
+
+        const QJsonObject answer{
+            {"ok", true},
+            {"worktrees",
+             QJsonObject{{"removed", QJsonArray{"/wt/clean"}},
+                         {"kept", QJsonArray{QJsonObject{
+                                      {"path", "/wt/dirty"},
+                                      {"reason", "It changed after you opened the dialog."}}}}}}};
+        auto* kept =
+            teamKeptWorktrees(&window, answer, {worktreeRow("clean"), worktreeRow("dirty")}, "Ads");
+        QVERIFY(kept != nullptr);
+        const QString said = kept->findChild<QLabel*>("teamKeptWorktreesText")->text();
+        QVERIFY2(said.startsWith("Ads is deleted. 1 worktree was deleted, freeing 1.0 GB."),
+                 qPrintable(said));
+        QVERIFY(said.contains("feat/dirty\n/wt/dirty\nIt changed after you opened the dialog."));
+    }
+
     void deletingATeamCanRemoveItsDoneWorktrees() {
         QJsonObject team{
             {"id", "7"},

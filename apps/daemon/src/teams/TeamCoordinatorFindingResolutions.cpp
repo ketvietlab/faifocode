@@ -50,7 +50,8 @@ TeamResult TeamCoordinator::acceptReview(const qint64 teamId, const QString& tas
         // The team's Max review passes is its owner's limit: a counted pass beyond it is the
         // user's to allow, not the leader's. A round that was not counted (no verdict) is
         // asked again as before.
-        if (found->reviewBlock == QStringLiteral("round_limit") && found->round >= team->maxRounds)
+        if (found->reviewBlock == QStringLiteral("round_limit") &&
+            found->round >= reviewCap(team->maxRounds))
             return askUserForReviewPass(*team, taskId, request->head, reason, actor);
         const Team before = *team;
         Task* task = team->task(taskId);
@@ -158,7 +159,11 @@ TeamResult TeamCoordinator::acceptFindings(Team& team, const QString& taskId,
     };
     const bool user = actor == QStringLiteral("user");
     const Task* found = std::as_const(team).task(taskId);
-    if (!user && found->round < team.maxRounds)
+    // Unlimited has no last pass, so the leader may close minor findings once a task had the
+    // default number of passes.
+    const int passes =
+        team.maxRounds == unlimitedReviewRounds ? defaultReviewRounds : team.maxRounds;
+    if (!user && found->round < passes)
         return refused("review_required",
                        "The reviewer has not had this task's automatic review passes yet.");
     for (const auto& change : request.resolutions) {

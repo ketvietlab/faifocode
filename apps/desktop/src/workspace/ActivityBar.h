@@ -22,7 +22,6 @@ class QToolButton;
 namespace faifo {
 class Avatar;
 class NavItem;
-class SegmentedControl;
 class UpdatePill;
 class Banner;
 } // namespace faifo
@@ -30,6 +29,7 @@ class Banner;
 namespace faifocode {
 
 class AttentionBell;
+class ConnectionsButton;
 class SidebarFilterField;
 
 class ActivityBar final : public QWidget {
@@ -67,13 +67,11 @@ class ActivityBar final : public QWidget {
     void setRepositories(const QVector<SidebarRepository>& repositories);
     // Everything that waits for the user, on every machine; the bell shows no number at zero.
     void setAttention(int total);
-    // The Attention page is open: the bell is lit in place of the switch.
+    // The Attention page is open: the bell is lit, and the Connections button is not.
     void setAttentionShown(bool shown);
     [[nodiscard]] SidebarRepositoryList* repositoryList() const { return repositoryList_; }
-    // The top band, which holds the sidebar toggle, the Agent Workspace | Connections switch
-    // and the Attention bell.
+    // The top band, which holds the sidebar toggle and the Attention bell.
     [[nodiscard]] TitleBand* titleBand() const { return titleBand_; }
-    [[nodiscard]] faifo::SegmentedControl* destinationSwitch() const { return destinationSwitch_; }
     void setMachines(const QStringList& machineIds, const QStringList& names,
                      const QString& selectedId);
     // The name the picker shows for a machine; its id while it lists none.
@@ -103,6 +101,8 @@ class ActivityBar final : public QWidget {
 
   signals:
     void modeRequested(faifocode::ActivityBar::Mode mode);
+    // The lit Connections button was clicked: back to what Connections was opened over.
+    void connectionsCloseRequested();
     void repositoryRequested();
     void attentionRequested();
     void machineRequested(const QString& machineId);
@@ -129,10 +129,10 @@ class ActivityBar final : public QWidget {
     void scrollToRevealed();
     void refreshMachineNotice();
     void syncShownWidth();
-    // Shows the persisted width at the zoom and window width, never so narrow that the switch
+    // Shows the persisted width at the zoom and window width, never so narrow that the bell
     // runs under the sidebar toggle.
     void refreshWidth();
-    // Lights the one of the bell and the switch's segments that shows what is on screen.
+    // Lights the bell or the Connections button, whichever shows what is on screen.
     void refreshDestination();
     void refreshIdentityText();
     // Fonts, text colours and icons from faifo::Tokens at the current theme and zoom.
@@ -144,7 +144,7 @@ class ActivityBar final : public QWidget {
     AttentionBell* attentionBell_{nullptr};
     BrandLockup* brandLockup_{nullptr};
     TitleBand* titleBand_{nullptr};
-    faifo::SegmentedControl* destinationSwitch_{nullptr};
+    ConnectionsButton* connectionsButton_{nullptr};
     QWidget* storageNotice_{nullptr};
     faifo::Banner* storageBanner_{nullptr};
     SidebarRepositoryList* repositoryList_{nullptr};

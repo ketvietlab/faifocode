@@ -432,18 +432,35 @@ class TeamPagePlanningViewTest final : public QObject {
         QCOMPARE(daemon_.count("team.planning.round.get"), 0);
     }
 
+    void historyRecoverySeparatesPreviewAndConfirmation_data() {
+        QTest::addColumn<int>("width");
+        QTest::addColumn<double>("zoom");
+        QTest::addColumn<bool>("recoverable");
+        QTest::newRow("narrow") << 420 << 1.0 << true;
+        QTest::newRow("wide-zoomed") << 1024 << 1.25 << true;
+        QTest::newRow("cancelled") << 1024 << 1.0 << false;
+    }
+
     void historyRecoverySeparatesPreviewAndConfirmation() {
+        QFETCH(int, width);
+        QFETCH(double, zoom);
+        QFETCH(bool, recoverable);
         auto team = teamFor(viewOf("owner-turn"));
         team.insert("planning_recovery_available", true);
         auto page = show(team, answerOf("owner-turn"));
+        const auto restoreZoom = qScopeGuard([] { faifo::Appearance::instance().setZoom(1.0); });
+        faifo::Appearance::instance().setZoom(zoom);
+        page->resize(width, 900);
         const QString url = "https://github.com/example/shop/pull/42";
         daemon_.answers.insert(
             "team.planning.history",
             {{"ok", true},
              {"rounds", QJsonArray{QJsonObject{
                             {"round", 8}, {"stage", "ended"}, {"feature", "008-checkout"}}}}});
-        daemon_.answers.insert("team.planning.round.get",
-                               {{"ok", true}, {"planning", QJsonObject{{"stage", "ended"}}}});
+        daemon_.answers.insert(
+            "team.planning.round.get",
+            {{"ok", true},
+             {"planning", QJsonObject{{"stage", "ended"}, {"recovery_candidate", recoverable}}}});
         const QJsonObject group{
             {"deliverable", "checkout"},
             {"title", "Checkout"},
@@ -456,8 +473,15 @@ class TeamPagePlanningViewTest final : public QObject {
         daemon_.answers.insert("team.planning.sdd.recover", {{"ok", true}});
         QTRY_VERIFY(page->findChild<QAbstractButton*>("teamPlanningHistoryOpen"));
         page->findChild<QAbstractButton*>("teamPlanningHistoryOpen")->click();
+        QTRY_COMPARE(daemon_.count("team.planning.round.get"), 1);
+        if (!recoverable) {
+            QVERIFY(!page->findChild<QAbstractButton*>("teamPlanningRecover"));
+            return;
+        }
         QTRY_VERIFY(page->findChild<QAbstractButton*>("teamPlanningRecover"));
-        page->findChild<QAbstractButton*>("teamPlanningRecover")->click();
+        auto* recover = page->findChild<QAbstractButton*>("teamPlanningRecover");
+        recover->setFocus();
+        QTest::keyClick(recover, Qt::Key_Space);
         auto* dialog = page->findChild<faifo::Dialog*>("teamPlanningRecoveryDialog");
         QVERIFY(dialog);
         auto* confirm = dialog->findChild<QAbstractButton*>("teamPlanningRecoveryConfirm");
@@ -473,6 +497,8 @@ class TeamPagePlanningViewTest final : public QObject {
         QVERIFY(!confirm->isEnabled());
         auto* choice = dialog->findChild<faifo::Select*>();
         QVERIFY(choice);
+        grab([&]() -> QWidget* { return dialog; },
+             QStringLiteral("recovery-%1").arg(QString::fromLatin1(QTest::currentDataTag())));
         choice->setCurrentIndex(1);
         QVERIFY(confirm->isEnabled());
         confirm->click();

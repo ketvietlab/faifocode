@@ -1,5 +1,6 @@
 // ADR 0114: the team.* requests of the teams/1 feature, for trusted local clients.
 #include "runtime/SessionHost.h"
+#include "teams/TeamPlanningView.h"
 #include "teams/TeamRules.h"
 #include "teams/TeamStart.h"
 
@@ -164,6 +165,12 @@ QJsonObject SessionHost::teamCommand(const QString& type, const QJsonObject& req
     if (!teams_->isLoaded())
         return failure(QStringLiteral("teams_unavailable"),
                        QStringLiteral("The teams could not be read. Try again."));
+    if (const auto closing = teamClosingRefusal(type, payload))
+        return *closing;
+    if (teams::planning_view::isRead(type))
+        return teams::planning_view::read(
+            teams_->team(teamId), type, payload,
+            [this, teamId](const QString& id) { return teams_->archivedTaskState(teamId, id); });
     // ADR 2026-12-28: an archived task is read only. team.task.get reads it from its round.
     if (type != QStringLiteral("team.task.get")) {
         QStringList named{payload.value(QStringLiteral("task_id")).toString(),
@@ -542,6 +549,7 @@ QJsonObject SessionHost::createTeam(const QJsonObject& payload) {
             draft.planning = false;
         } else {
             draft.planNumber = 1;
+            draft.tracksStandardPlan = draft.planSdd.isEmpty();
         }
     }
     if (draft.planning && planningMode.toString() == QStringLiteral("rounds")) {

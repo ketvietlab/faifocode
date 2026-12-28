@@ -1,6 +1,7 @@
 // ADR 2026-12-28: a team refresh closes a round. Done work moves off the board, developers
 // and reviewers start new contexts, and the leader keeps its own.
 #include "teams/TeamCoordinator.h"
+#include "teams/TeamPlanningView.h"
 #include "teams/TeamRounds.h"
 #include "teams/TeamRules.h"
 
@@ -263,7 +264,7 @@ TeamCoordinator::Refreshed TeamCoordinator::refresh(const qint64 teamId,
                 return false;
         return !writes || writes(*team, round.round, round.tasks, fresh, error);
     };
-    if (auto refused = commit(*team, before, actor, updates, false, within))
+    if (auto refused = commit(*team, before, actor, updates, false, within, split.tasks))
         return {.result = {.error = refused}};
     for (const Member& member : before.members)
         cancelWait(member.sessionId);
@@ -317,12 +318,19 @@ std::optional<QJsonObject> TeamCoordinator::roundJson(const qint64 teamId, const
             }
     } else {
         const bool tasks = section == QStringLiteral("tasks");
+        const auto* current = tasks ? team(teamId) : nullptr;
         for (const TeamRoundItem& item : journal_->teamRoundItems(
                  teamId, number, tasks ? QStringLiteral("task") : QStringLiteral("decision"),
-                 before, page.limit() + 1))
-            if (!page.add(tasks ? summaryJson(archivedTaskFromJson(item.document)) : item.document,
-                          item.number))
+                 before, page.limit() + 1)) {
+            auto row = tasks ? summaryJson(archivedTaskFromJson(item.document)) : item.document;
+            if (current) {
+                const auto planningRound = planning_view::taskRound(*current, item.itemId);
+                if (planningRound > 0)
+                    row.insert("planning_round", planningRound);
+            }
+            if (!page.add(row, item.number))
                 break;
+        }
     }
     page.write(answer, section);
     return answer;
@@ -334,6 +342,11 @@ std::optional<std::pair<Task, qint64>> TeamCoordinator::archivedTask(const qint6
     if (!item)
         return std::nullopt;
     return std::pair{archivedTaskFromJson(item->document), item->round};
+}
+
+QString TeamCoordinator::archivedTaskState(const qint64 teamId, const QString& taskId) const {
+    const auto item = journal_->teamRoundItem(teamId, QStringLiteral("task"), taskId);
+    return item ? item->document.value("state").toString() : QString{};
 }
 
 std::optional<TeamError> TeamCoordinator::archivedRefusal(const qint64 teamId,

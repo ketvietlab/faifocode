@@ -375,6 +375,23 @@ QVariantList imageAtPath(const QString& path, const mcp_media::Machine machine) 
                                                  : QUrl::fromLocalFile(path).toString()};
 }
 
+// Claude reports an MCP call as a dynamic tool named mcp__<server>__<tool>, with no server of
+// its own. For FaifoCode's browser, the same call in the shape the row below reads.
+QJsonObject claudeBrowserCall(const QJsonObject& item) {
+    if (item.value(QStringLiteral("type")).toString() != QStringLiteral("dynamicToolCall"))
+        return {};
+    const QStringList parts =
+        item.value(QStringLiteral("tool")).toString().split(QStringLiteral("__"));
+    if (parts.size() != 3 || parts.at(0) != QStringLiteral("mcp") ||
+        !browser_tools::isServerName(parts.at(1)))
+        return {};
+    QJsonObject call = item;
+    call.insert(QStringLiteral("type"), QStringLiteral("mcpToolCall"));
+    call.insert(QStringLiteral("server"), parts.at(1));
+    call.insert(QStringLiteral("tool"), parts.at(2));
+    return call;
+}
+
 QVariantMap faifocodeBrowserMessage(const QJsonObject& item, const bool completed,
                                     const mcp_media::Machine machine) {
     const QString tool = item.value(QStringLiteral("tool")).toString();
@@ -745,6 +762,8 @@ QVariantMap activityMessage(const QJsonObject& item, const bool completed,
     if (type == QStringLiteral("mcpToolCall") &&
         browser_tools::isServerName(item.value(QStringLiteral("server")).toString()))
         return faifocodeBrowserMessage(item, completed, machine);
+    if (const QJsonObject browser = claudeBrowserCall(item); !browser.isEmpty())
+        return faifocodeBrowserMessage(browser, completed, machine);
     if (type == QStringLiteral("mcpToolCall") || type == QStringLiteral("dynamicToolCall")) {
         const QString subtype = semanticToolSubtype(item);
         const QJsonValue safePayload = sanitizedJson(item);

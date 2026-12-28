@@ -548,10 +548,10 @@ class SidebarTeamsTest final : public QObject {
                 const auto* bell = bar.findChild<AttentionBell*>();
                 QVERIFY(bell);
                 const qreal zoom = faifo::Appearance::instance().zoom();
-                const int band =
+                const int band = qMax(
                     qRound(bar.titleBand()->toggleRight() + faifo::Appearance::scale(10, zoom)) +
-                    bar.destinationSwitch()->sizeHint().width() +
-                    qRound(faifo::Appearance::scale(2, zoom)) + bell->widestWidth();
+                        bell->widestWidth(),
+                    bar.layout()->minimumSize().width());
                 const int asked = InterfaceZoomMetrics::geometry(width, percent);
 #if !defined(Q_OS_WIN) // with Windows fonts the lockup row is wider; visual check
                 QCOMPARE(bar.width(), qMax(asked, band));

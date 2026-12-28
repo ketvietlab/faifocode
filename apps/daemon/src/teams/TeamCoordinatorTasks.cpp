@@ -7,6 +7,7 @@
 
 #include <QCryptographicHash>
 #include <QDir>
+#include <QRegularExpression>
 
 #include <algorithm>
 #include <utility>
@@ -168,6 +169,16 @@ TeamResult TeamCoordinator::createTaskWithSddLink(const qint64 teamId, const Tas
                                task.integrationBranch.isEmpty() ? QStringLiteral("HEAD")
                                                                 : task.integrationBranch)) +
                    (unchecked ? uncheckedBranchText(team->language) : QString()));
+    if (!team->planning && team->planSdd.isEmpty() && team->tracksStandardPlan &&
+        !team->planMergeCommit.isEmpty() && role == role::leader &&
+        !team->planPullRequest.isEmpty() &&
+        task.description.split(QRegularExpression(QStringLiteral(R"(\s+)")))
+            .contains(team->planPullRequest)) {
+        const auto scope = taskScope(*team, task);
+        if (scope.repository == team->repository &&
+            scope.integrationBranch == team->integrationBranch)
+            team->standardPlanTasks.append(task.id);
+    }
     team->tasks.append(task);
     if (archiveRound) {
         link.insert("task_id", task.id);
@@ -439,7 +450,7 @@ TeamResult TeamCoordinator::setCriteria(const qint64 teamId, const QString& task
 // gets the pass it asked for. Checked as the task enters review and again as a reviewer
 // takes it, since the limit can be lowered while it waits in the queue.
 bool TeamCoordinator::blockAtLoweredLimit(Team& team, Task& task, QList<Update>& updates) {
-    const int normal = team.maxRounds;
+    const int normal = reviewCap(team.maxRounds);
     const int limit =
         task.arbitrationHead == task.headCommit ? std::max(normal, task.arbitratedRound) : normal;
     if (task.round < limit)

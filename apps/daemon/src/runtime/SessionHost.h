@@ -79,6 +79,8 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     ~SessionHost() override;
     // How long a provider may take to delete a thread before its slot is given back.
     void setProviderCleanupTimeout(int milliseconds) { providerCleanupTimeoutMs_ = milliseconds; }
+    // T-69: how long team.delete waits for its members' work to stop.
+    void setTeamDeletionTimeout(int milliseconds) { teamDeletionTimeoutMs_ = milliseconds; }
 
     void setClaudeAccountUsage(ClaudeAccountUsage* usage) { claudeAccountUsage_ = usage; }
     // T-10: replaces the wall clock that times how long a thread rested, for tests.
@@ -87,6 +89,11 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     // that reads it, for tests.
     void setOwnerCheckoutReadForTest(std::function<void()> read) {
         ownerCheckoutRead_ = std::move(read);
+    }
+    // Called when Git has ended a preparation a leader turn waits for, before the turn goes on,
+    // for tests.
+    void setLeaderPreparedForTest(std::function<void()> prepared) {
+        leaderPrepared_ = std::move(prepared);
     }
     // Git that follows an answer, such as the read of a new worktree's setup, has ended.
     [[nodiscard]] bool waitForTeamGitForTest(int ms) { return teamGit_.waitForDone(ms); }
@@ -252,6 +259,9 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     [[nodiscard]] QJsonObject managedTaskSnapshot(const QString& sessionId,
                                                   qint64 generation) const;
     [[nodiscard]] bool workHeld() const override { return updateHeld_; }
+    [[nodiscard]] bool conversationClosing(const QString& sessionId) const override {
+        return closingSessions_.contains(sessionId);
+    }
     // Refuses a remote request while held, and notes that one arrived.
     [[nodiscard]] std::optional<QJsonObject> remoteRequestRefusal();
     bool updateHeld_{false};
@@ -500,6 +510,8 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     // provider never take them.
     QSet<QString> historyCutThreadsInFlight_;
     int providerCleanupTimeoutMs_{60'000};
+    int teamDeletionTimeoutMs_{30'000};
+    QSet<QString> closingSessions_; // T-69: members of a team being deleted
     // Steer images stored but not yet named by a journalled event, by command.
     QHash<QString, std::pair<QString, QJsonArray>> unjournalledImages_;
     qint64 deletionWorkCursor_{0};
@@ -790,6 +802,33 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     void removeTeamWorktree(const QString& repository, const QString& worktree,
                             const QJsonObject& verified, teams::RemovalDone done);
     void teamStorageCommand(const QJsonObject& request, CommandCallback done);
+    // T-69 (SessionHostTeamWorktrees.cpp).
+    struct LeftWorktree {
+        QString path; // canonical
+        QString repository;
+        QString branch;
+        QString taskId; // empty: a member's own worktree
+        QString taskState;
+        QString title;        // the task's, else the member conversation's
+        QStringList workers;  // the task's owners and reviewers
+        QStringList sessions; // member conversations that work in it
+        QString blocked;      // why nothing may remove it now, or empty
+    };
+    [[nodiscard]] QList<LeftWorktree> leftWorktrees(qint64 teamId) const;
+    void teamWorktreesCommand(qint64 teamId, CommandCallback done);
+    // T-69 (SessionHostTeamDeletion.cpp).
+    struct TeamDeletion;
+    void removeSelectedWorktrees(const std::shared_ptr<TeamDeletion>& deletion);
+    void deleteTeamWithConversations(const QJsonObject& request, CommandCallback done);
+    void stopForDeletion(const std::shared_ptr<TeamDeletion>& deletion, const QString& sessionId);
+    void awaitTeamStopped(const std::shared_ptr<TeamDeletion>& deletion);
+    void finishTeamDeletion(const std::shared_ptr<TeamDeletion>& deletion);
+    [[nodiscard]] QString deletionBlocker(const Session& session) const;
+    [[nodiscard]] QJsonObject
+    deleteTeamConversations(const QList<QPair<QString, qint64>>& conversations);
+    void resumeTeamConversationDeletions();
+    [[nodiscard]] std::optional<QJsonObject> teamClosingRefusal(const QString& type,
+                                                                const QJsonObject& payload) const;
     [[nodiscard]] QString taskCommit(const teams::Team& team,
                                      const teams::Task& task) const override;
     [[nodiscard]] std::optional<QString>
@@ -1333,6 +1372,7 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     QThreadPool workspaceWorktreeRemovals_;
     OwnerWorkspaceGitQueue ownerWorkspaceGit_{[this] { return journal_->worktreePaths(); }};
     std::function<void()> ownerCheckoutRead_;
+    std::function<void()> leaderPrepared_;
     QThreadPool ownerAtlasBundles_;
     // A child, made for the first search of a machine window.
     OwnerWorkspaceSearch* ownerWorkspaceSearch_{nullptr};

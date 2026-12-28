@@ -202,6 +202,9 @@ QWidget* NewTeamForm::settings() {
     grid->add(permissions, 2);
 
     review_ = new TeamReviewFields(team_review::standardRounds, team_review::board);
+    review_->setUnlimitedSupported(teams_->reviewUnlimitedSupported());
+    connect(teams_, &TeamDirectory::reviewUnlimitedSupportChanged, this,
+            [this] { review_->setUnlimitedSupported(teams_->reviewUnlimitedSupported()); });
     grid->add(review_, 2);
 
     merges_ = new faifo::SegmentedControl({tr("The leader"), tr("Me")});

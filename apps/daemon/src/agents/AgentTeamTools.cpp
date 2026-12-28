@@ -488,6 +488,7 @@ QJsonArray teamTools() {
             QStringLiteral(
                 "Leader: decide a reviewed task with a version1 decision. accept_findings closes "
                 "its open p2/nit findings yourself once it had its automatic review passes "
+                "(two when max_rounds is 0, Unlimited) "
                 "(hand each to another task or accept it) and makes it Ready; request_review "
                 "asks for one more independent pass and accepts nothing; resolve_findings "
                 "closes host-verified fixes. Does not cancel active/queued review, create a "

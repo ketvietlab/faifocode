@@ -351,9 +351,9 @@ class History final : public QWidget {
         else if (!view.value(QStringLiteral("steps")).toArray().isEmpty() &&
                  !closed(view.value(QStringLiteral("stage")).toString()))
             body_->layout()->addWidget(new Steps(steps(view), body_));
-        if (revision_ == 0 && view.value("stage") == "ended" &&
-            !list_.at(chosen_).value("feature").toString().isEmpty() &&
-            teams_->isAvailable() && !teams_->isReadOnly() &&
+        if (revision_ == 0 && view.value("recovery_candidate") == true &&
+            !list_.at(chosen_).value("feature").toString().isEmpty() && teams_->isAvailable() &&
+            !teams_->isReadOnly() &&
             teams_->team(teamId_).value_or(QJsonObject{}).value("planning_recovery_available") ==
                 true) {
             const auto number = list_.at(chosen_).value("round").toInteger();

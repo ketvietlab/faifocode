@@ -53,12 +53,13 @@ application.
 | miniz | 3.1.2, commit `77d0dce8627735138c51770d1799a1ef48f2117d` | Compiled statically for bounded ZIP theme reads; no executable or network transport | MIT | Ship `miniz-MIT.txt` complete with Lite and Pro |
 | Project Nayuki QR Code generator | v1.8.0, commit `720f62bddb7226106071d4728c292cb1df519ceb` | Vendored C++ encoder compiled statically into `faifoctl` and the Windows and Linux desktop; local QR generation | MIT | Ship `Nayuki-QR-Code-generator-MIT.txt` with `faifoctl` and with those desktop packages |
 | KetPlus Syntax | commit `d2aaafeb812600d0dc7742d520749f9e263c09f7` | Compiled statically; brings Lexilla, tree-sitter and its TypeScript and JavaScript grammars as submodules | MPL 2.0 | Ship the license text; publish source for any modified file |
-| FaifoQt | commit `1129e6184f7280577070be04668a32d1332ef1e6` (dialogs and toasts above native children on X11, PR #83; hover cards show whole on their first open, PR #82; the bell icon, PR #81; no black corners around popups on Windows, PR #80; spinners step at 60 Hz, one frame a step, PR #79; command palette search icon, PR #78; no sidebar repository or team counts; diff syntax colours and diff text size; even file tree indent, PR #75; HoverCard since PR #74; Porto Faifo Symbols 1.1.1 since PR #70) | Compiled statically into the Qt UI (ADR 0035) | MPL 2.0 | Ship the license text; publish source for any modified FaifoQt file |
+| FaifoQt | commit `79afca457dbd4b58cf00c84feaa19843e23bcd6f` (the devices icon, PR #84; dialogs and toasts above native children on X11, PR #83; hover cards show whole on their first open, PR #82; the bell icon, PR #81; no black corners around popups on Windows, PR #80; spinners step at 60 Hz, one frame a step, PR #79; command palette search icon, PR #78; no sidebar repository or team counts; diff syntax colours and diff text size; even file tree indent, PR #75; HoverCard since PR #74; Porto Faifo Symbols 1.1.1 since PR #70) | Compiled statically into the Qt UI (ADR 0035) | MPL 2.0 | Ship the license text; publish source for any modified FaifoQt file |
 | tree-sitter | v0.27.2, commit `3fb7be49` (inside KetPlus Syntax) | Compiled statically for TypeScript and JavaScript locals (ADR 0137) | MIT | Include its copyright and license text (`tree-sitter-MIT.txt`) |
 | tree-sitter-typescript | v0.23.2, commit `f975a621` (inside KetPlus Syntax) | Generated parsers compiled statically; KetPlus Syntax's locals queries derive from its queries | MIT | Include its copyright and license text (`tree-sitter-typescript-MIT.txt`) |
 | tree-sitter-javascript | v0.25.0, commit `44c892e0` (inside KetPlus Syntax) | Generated parser compiled statically; KetPlus Syntax's locals queries derive from its queries | MIT | Include its copyright and license text (`tree-sitter-javascript-MIT.txt`) |
 | Faifo Design tokens | 0.4.0, inside FaifoQt | Compiled into FaifoQt | MIT | Include the copyright and license text (`Faifo-Design-LICENSE.txt`) |
 | Porto Faifo Symbols | 1.1.1 SVGs, inside FaifoQt | Embedded unmodified in FaifoQt Qt resources | SIL OFL 1.1 | Ship the copyright and complete OFL text (`Porto-Faifo-OFL-1.1.txt`, the same text as the fonts) |
+| FaifoQt icons | The kit's own SVGs, inside FaifoQt, Copyright 2026 The FaifoQt Authors | Embedded in FaifoQt Qt resources | SIL OFL 1.1 | Ship the copyright and complete OFL text (`FaifoQt-Icons-OFL-1.1.txt`) |
 | FaifoTerm app icon | `core/assets/brand/faifoterm.svg`, Copyright 2026 Két Việt | Rendered into the FaifoTerm app icon | SIL OFL 1.1 | Keep the SPDX lines in the SVG; ship the OFL text (`Porto-Faifo-OFL-1.1.txt`) |
 | Porto Faifo Sans and Porto Faifo Mono | 1.3.0 official ZIPs pinned by SHA-256 | Five unmodified Sans TTF faces (Light to Bold) and three Mono faces (Regular, Medium, Bold) fetched at build time and embedded in Qt resources of FaifoCode, FaifoTerm and FaifoCode Pro | SIL OFL 1.1 | Ship the copyright and complete OFL text (`Porto-Faifo-OFL-1.1.txt`) |
 | Faifo Design | 0.4.0 color-scheme snapshots in `core/resources/color-schemes` | Embedded configuration data | MIT | Include the publisher notice in CM color-scheme resources |
@@ -320,6 +321,7 @@ licenses/
   tree-sitter-javascript-MIT.txt
   libvterm-MIT.txt
   Porto-Faifo-OFL-1.1.txt
+  FaifoQt-Icons-OFL-1.1.txt
   FaifoQt-MPL-2.0.txt
   Faifo-Design-LICENSE.txt
 THIRD_PARTY_NOTICES.md

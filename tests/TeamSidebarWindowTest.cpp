@@ -107,6 +107,9 @@ class ScriptedDaemon final : public QObject {
     // The models it offers, and each team.provider.set it was asked.
     QJsonArray providerModels;
     QList<QJsonObject> providerRequests;
+    // What team.delete was last asked, and the member whose conversation it could not delete.
+    QJsonObject teamDeletePayload;
+    QString keptOnDelete;
     [[nodiscard]] qsizetype heldCount() const { return held_.size(); }
     void answerHeld(const QString& refusal = {}) {
         for (const auto& [socket, envelope] : std::exchange(held_, {}))
@@ -200,6 +203,31 @@ class ScriptedDaemon final : public QObject {
                            {"cursor", cursor_},
                            {"payload", QJsonObject{{"event_type", type}, {"data", data}}}});
     }
+    // As the engine does it: each member's deletion is announced before the answer.
+    QJsonObject deleteMemberConversations() {
+        QSet<QString> members;
+        for (const auto value :
+             teamList_.value("teams").toArray().first().toObject().value("members").toArray())
+            members.insert(value.toObject().value("session_id").toString());
+        QJsonArray left;
+        QJsonArray deleted;
+        QJsonArray kept;
+        for (const auto value : std::as_const(sessions)) {
+            const QString id = value.toObject().value("session_id").toString();
+            if (members.contains(id) && id != keptOnDelete) {
+                sendEvent(id, "session.deleted", {}, {});
+                deleted.append(id);
+                continue;
+            }
+            left.append(value);
+            if (id == keptOnDelete)
+                kept.append(QJsonObject{{"session_id", id},
+                                        {"title", "Review"},
+                                        {"reason", "Its turn did not stop in time."}});
+        }
+        sessions = left;
+        return {{"deleted", deleted}, {"kept", kept}};
+    }
     void read(QLocalSocket* socket) {
         QByteArray& buffer = buffers_[socket];
         buffer.append(socket->readAll());
@@ -249,9 +277,12 @@ class ScriptedDaemon final : public QObject {
             payload.insert("results", results);
         } else if (type == "session.list")
             payload.insert("sessions", sessions);
-        else if (type == "team.delete")
+        else if (type == "team.delete") {
+            teamDeletePayload = envelope.value("payload").toObject();
+            if (teamDeletePayload.value("delete_conversations").toBool())
+                payload.insert("conversations", deleteMemberConversations());
             teamList_.insert("teams", QJsonArray{});
-        else if (type == "session.delete") {
+        } else if (type == "session.delete") {
             QJsonArray left;
             for (const auto value : std::as_const(sessions))
                 if (value.toObject().value("session_id") != envelope.value("session_id"))
@@ -614,24 +645,24 @@ class TeamSidebarWindowTest final : public QObject {
         QCOMPARE(faifocode::attention::Board::instance().total().total(), 0);
     }
 
-    // Only one of the sidebar band's three buttons is lit, whichever way the Attention page is
+    // Only one of the bell and the Connections button is lit, whichever way the Attention page is
     // opened or left.
-    void theBellAndTheSwitchNeverBothLight() {
+    void theBellAndConnectionsNeverBothLight() {
         withSidebarWindow(
             [](faifocode::MainWindow& window, ScriptedDaemon&, const QString& repository) {
                 auto& board = faifocode::attention::Board::instance();
                 QTRY_COMPARE_WITH_TIMEOUT(board.total().needsReply, 1, 10000);
                 auto* bar = window.findChild<faifocode::ActivityBar*>();
                 auto* bell = window.findChild<QAbstractButton*>("sidebarAttention");
-                auto* destinations = sidebar_destinations::destinationSwitch(window);
-                QVERIFY(bar && bell && destinations);
-                // The switch's segment, or -1, and whether the bell is lit.
-                const auto lit = [destinations, bell] {
-                    return std::pair{destinations->currentIndex(), bell->isChecked()};
+                auto* connections = sidebar_destinations::connectionsButton(window);
+                QVERIFY(bar && bell && connections);
+                // Whether the Connections button and the bell are lit.
+                const auto lit = [connections, bell] {
+                    return std::pair{connections->isChecked(), bell->isChecked()};
                 };
-                const std::pair bellAlone{-1, true};
-                const std::pair workspaceAlone{0, false};
-                const std::pair connectionsAlone{1, false};
+                const std::pair bellAlone{false, true};
+                const std::pair workspaceAlone{false, false};
+                const std::pair connectionsAlone{true, false};
                 const auto page = [&window] {
                     return window.findChild<faifocode::attention::Page*>();
                 };
@@ -678,6 +709,105 @@ class TeamSidebarWindowTest final : public QObject {
             true,
             [](ScriptedDaemon& daemon, const QString& repository) {
                 // A conversation outside the team, for the sidebar row to click.
+                auto solo = daemon.sessions.first().toObject();
+                solo.insert("session_id", "s-solo");
+                solo.insert("title", "Refund endpoint");
+                solo.insert("number", "1235");
+                solo.insert("conversation_path", repository);
+                solo.insert("worktree_path", repository);
+                daemon.sessions = {solo};
+            });
+    }
+
+    // Connections opens from anywhere and lights its button; a second click goes back to what it
+    // was opened over.
+    void connectionsReturnsToWhatItWasOpenedOver() {
+        withSidebarWindow(
+            [](faifocode::MainWindow& window, ScriptedDaemon&, const QString&) {
+                auto* bell = window.findChild<QAbstractButton*>("sidebarAttention");
+                auto* connections = sidebar_destinations::connectionsButton(window);
+                auto* menu = window.findChild<QAction*>("connectionsAction");
+                QVERIFY(bell && connections && menu);
+                const auto view = [&window](const char* name) {
+                    return window.findChild<QAction*>(name)->isChecked();
+                };
+                const auto open = [connections, menu] {
+                    connections->click();
+                    QVERIFY(menu->isChecked() && connections->isChecked());
+                };
+                const auto close = [connections, menu] {
+                    connections->click();
+                    QVERIFY(!menu->isChecked() && !connections->isChecked());
+                };
+
+                // Over the files.
+                QVERIFY(sidebar_destinations::openExplorer(window));
+                open();
+                close();
+                QVERIFY(view("explorerAction"));
+
+                // Over the conversation's Git view, where Source Control lives.
+                auto* sourceControl = window.findChild<QAction*>("sourceControlAction");
+                // Enabled once the window has read the repository.
+                QTRY_VERIFY(sourceControl->isEnabled());
+                sourceControl->trigger();
+                QTRY_VERIFY(view("gitViewAction"));
+                open();
+                close();
+                QVERIFY(view("agentWorkspaceAction"));
+                QVERIFY(view("gitViewAction"));
+                window.findChild<QAction*>("chatViewAction")->trigger();
+
+                // Over the Agent Workspace, opened from the menu, the account or the button.
+                QVERIFY(sidebar_destinations::openAgentWorkspace(window));
+                menu->trigger();
+                QVERIFY(connections->isChecked());
+                close();
+                QVERIFY(view("agentWorkspaceAction"));
+                window.findChild<QAction*>("productAccountAction")->trigger();
+                QVERIFY(connections->isChecked());
+                close();
+                QVERIFY(view("agentWorkspaceAction"));
+
+                // Over Attention, which takes the light from Connections and gives it back.
+                bell->click();
+                open();
+                QTRY_VERIFY(!window.findChild<faifocode::attention::Page*>());
+                QVERIFY(!bell->isChecked());
+                connections->click();
+                QVERIFY(window.findChild<faifocode::attention::Page*>());
+                QVERIFY(bell->isChecked() && !connections->isChecked());
+
+                // Over a team's page.
+                QTRY_VERIFY(window.findChild<QAbstractButton*>("attentionOpen"));
+                window.findChild<QAbstractButton*>("attentionOpen")->click();
+                QTRY_VERIFY(window.findChild<faifocode::TeamPage*>());
+                const QString teamId = window.findChild<faifocode::TeamPage*>()->teamId();
+                // With the board narrowed to one planning round and one state, which both come
+                // back with it.
+                window.findChild<faifocode::TeamPage*>()->setPlanFilter({.round = 1});
+                window.findChild<faifocode::TeamPage*>()->setTaskFilter("ready");
+                QVERIFY(window.findChild<QAbstractButton*>("teamTaskPlanFilterClear"));
+                open();
+                QTRY_VERIFY(!window.findChild<faifocode::TeamPage*>());
+                close();
+                QTRY_VERIFY(window.findChild<faifocode::TeamPage*>());
+                QCOMPARE(window.findChild<faifocode::TeamPage*>()->teamId(), teamId);
+                QCOMPARE(window.findChild<faifocode::TeamPage*>()->planFilter().round, 1);
+                QCOMPARE(window.findChild<faifocode::TeamPage*>()->taskFilter(), "ready");
+                QTRY_VERIFY(window.findChild<QAbstractButton*>("teamTaskPlanFilterClear"));
+
+                // A conversation picked in the sidebar leaves it too.
+                open();
+                QAbstractButton* row = nullptr;
+                QTRY_VERIFY(
+                    (row = window.findChild<QAbstractButton*>("productConversationButton")));
+                row->click();
+                QTRY_VERIFY(!connections->isChecked());
+                QVERIFY(!menu->isChecked() && view("agentWorkspaceAction"));
+            },
+            true,
+            [](ScriptedDaemon& daemon, const QString& repository) {
                 auto solo = daemon.sessions.first().toObject();
                 solo.insert("session_id", "s-solo");
                 solo.insert("title", "Refund endpoint");
@@ -1929,6 +2059,94 @@ class TeamSidebarWindowTest final : public QObject {
                 }
             },
             onMachine);
+    }
+
+    // Delete team… asks an engine that can to delete the members' conversations, and shows what
+    // it kept; with an older one the app deletes them itself, as before.
+    void deletingATeamDeletesItsMembersConversations_data() {
+        QTest::addColumn<bool>("engineDeletes");
+        QTest::newRow("older engine") << false;
+        QTest::newRow("current engine") << true;
+    }
+
+    void deletingATeamDeletesItsMembersConversations() {
+        QFETCH(bool, engineDeletes);
+        withSidebarWindow(
+            [engineDeletes](faifocode::MainWindow& window, ScriptedDaemon& daemon, const QString&) {
+                faifocode::AgentSessionManager* manager = nullptr;
+                QTRY_VERIFY_WITH_TIMEOUT(
+                    (manager = window.findChild<faifocode::AgentSessionManager*>()) != nullptr,
+                    10000);
+                const auto idOf = [&](const QString& session) {
+                    for (const auto& path : manager->conversationPaths())
+                        for (const auto& value : manager->conversations(path))
+                            if (value.toMap().value("sessionId") == session)
+                                return value.toMap().value("id").toString();
+                    return QString{};
+                };
+                QTRY_VERIFY_WITH_TIMEOUT(!idOf("s-dev1").isEmpty() && !idOf("s-rev").isEmpty(),
+                                         10000);
+                const QString developer = idOf("s-dev1");
+                const QString reviewer = idOf("s-rev");
+                const auto shown = [&window](const QString& conversation) {
+                    for (const auto* row :
+                         window.findChildren<QAbstractButton*>("productConversationButton"))
+                        if (row->isVisible() && row->property("conversationId") == conversation)
+                            return true;
+                    return false;
+                };
+                QTRY_VERIFY(window.findChild<QAbstractButton*>("productTeamMembersFold"));
+                window.findChild<QAbstractButton*>("productTeamMembersFold")->click();
+                QTRY_VERIFY(shown(developer) && shown(reviewer));
+
+                emit window.findChild<faifocode::SidebarRepositoryList*>()->teamRequested("7");
+                QTRY_VERIFY(window.findChild<faifocode::TeamPage*>());
+                emit window.findChild<faifocode::TeamPage*>()->deleteRequested("7");
+                auto* dialog = window.findChild<faifo::Dialog*>("teamDeleteDialog");
+                QVERIFY(dialog);
+                auto* option = dialog->findChild<QAbstractButton*>("teamDeleteConversations");
+                QVERIFY(option && option->isChecked() && option->isEnabled());
+                daemon.holds = {"team.delete"};
+                dialog->findChild<QAbstractButton*>("teamConfirmationAccept")->click();
+                QTRY_COMPARE(daemon.heldCount(), 1);
+                QTRY_VERIFY(!shown(developer) && !shown(reviewer));
+                daemon.holds.clear();
+                daemon.answerHeld();
+
+                QCOMPARE(daemon.teamDeletePayload.contains("delete_conversations"), engineDeletes);
+                if (!engineDeletes) {
+                    QTRY_COMPARE(daemon.commands.count("session.delete"), 2);
+                    QTRY_VERIFY(!shown(developer) && !shown(reviewer));
+                    QVERIFY(!window.findChild<faifo::Dialog*>("teamKeptConversationsDialog"));
+                    return;
+                }
+                // The one the engine kept is back, among the repository's conversations.
+                QTRY_VERIFY(shown(reviewer));
+                QVERIFY(!shown(developer));
+                auto* report = window.findChild<faifo::Dialog*>("teamKeptConversationsDialog");
+                QVERIFY(report);
+                QCOMPARE(report->findChild<QLabel*>("teamKeptConversationsText")->text(),
+                         QStringLiteral("Review — Its turn did not stop in time."));
+                report->accept();
+                QTest::qWait(200);
+                QCOMPARE(daemon.commands.count("session.delete"), 0);
+                QVERIFY(!shown(developer));
+            },
+            true,
+            [engineDeletes](ScriptedDaemon& daemon, const QString& path) {
+                daemon.workspaces = {
+                    QJsonObject{{"path", path}, {"repository_path", path}, {"available", true}}};
+                if (engineDeletes) {
+                    daemon.features = {"teams.delete_conversations/1"};
+                    daemon.keptOnDelete = "s-rev";
+                }
+                auto reviewer = daemon.sessions.first().toObject();
+                reviewer.insert("session_id", "s-rev");
+                reviewer.insert("title", "Review");
+                reviewer.insert("number", "4321");
+                reviewer.insert("worktree_path", reviewer.value("conversation_path"));
+                daemon.sessions.append(reviewer);
+            });
     }
 
     // Change Agent for N Conversations… on a team row and one conversation beside it: the menu

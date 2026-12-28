@@ -37,6 +37,13 @@ async function startFixtureServer() {
       response.end(JSON.stringify({ token: "must-not-be-returned" }));
       return;
     }
+    if (request.url === "/form") {
+      response.writeHead(200, { "content-type": "text/html; charset=utf-8" });
+      response.end(`<main><form onsubmit="event.preventDefault();done.textContent='Welcome ' + email.value">
+        <label>Email <input id="email"></label><label>Password <input id="password" type="password"></label>
+        <button>Sign in</button></form><p id="done"></p><a href="/reference">Leave</a></main>`);
+      return;
+    }
     if (request.url === "/protected") {
       if (!request.headers.cookie?.includes("fixture_session=accepted")) {
         response.writeHead(401, { "content-type": "text/plain; charset=utf-8" });
@@ -314,4 +321,60 @@ test("sessions and pages are capped and closing one frees its slot", async (t) =
 
   await service.closePage({ sessionId: session.sessionId, pageId: pages[0].pageId });
   await service.open({ sessionId: session.sessionId, url: `${fixture.origin}/` });
+});
+
+test("opens with a snapshot and runs a form's actions in one call", async (t) => {
+  const fixture = await startFixtureServer();
+  const artifactsDir = await fs.mkdtemp(path.join(os.tmpdir(), "faifocode-browser-batch-test-"));
+  const service = new BrowserService({ artifactsDir });
+  t.after(async () => {
+    await service.close();
+    await fixture.close();
+    await fs.rm(artifactsDir, { recursive: true, force: true });
+  });
+  const { sessionId } = await service.dispatch("browser.session.create", {});
+  const opened = await service.dispatch("browser.open", { sessionId, url: `${fixture.origin}/form`, observe: true });
+  const { pageId } = opened;
+  const find = (snapshot, role, name) => ({ nodeRef: snapshot.nodes.find((node) => node.role === role && node.name === name).ref });
+  let snapshot = opened.observation;
+  const email = find(snapshot, "textbox", "Email");
+  const act = (params) => service.dispatch("browser.act", { sessionId, pageId, expectedSnapshotId: snapshot.snapshotId, ...params });
+
+  await assert.rejects(act({}), { code: "INVALID_ARGUMENT" });
+  // One bad ref or page action refuses the whole batch before anything runs.
+  await assert.rejects(
+    act({ actions: [{ type: "fill", target: email, value: "x" }, { type: "click", target: { nodeRef: "snapshot-0:n0" } }] }),
+    { code: "NODE_NOT_FOUND" },
+  );
+  await assert.rejects(act({ actions: [{ type: "reload" }] }), { code: "INVALID_ARGUMENT" });
+
+  const signedIn = await act({
+    actions: [
+      { type: "fill", target: email, value: "a@example.test" },
+      { type: "fill", target: find(snapshot, "textbox", "Password"), value: "test-only" },
+      { type: "click", target: find(snapshot, "button", "Sign in") },
+    ],
+    then: { type: "text", text: "Welcome a@example.test" },
+    observe: true,
+  });
+  assert.equal(signedIn.outcome, "applied");
+  assert.deepEqual(signedIn.steps.map((step) => step.outcome), ["applied", "applied", "applied"]);
+  assert.equal(signedIn.steps[2].target.name, "Sign in");
+  assert.equal(signedIn.then.outcome, "satisfied");
+  assert.equal(signedIn.requiresObservation, false);
+  await assert.rejects(act({ action: { type: "click", target: find(snapshot, "button", "Sign in") } }), { code: "STALE_SNAPSHOT" });
+
+  // A new document stops the batch; the steps left are reported, not run.
+  snapshot = signedIn.observation;
+  const left = await act({
+    actions: [
+      { type: "click", target: find(snapshot, "link", "Leave") },
+      { type: "click", target: find(snapshot, "button", "Sign in"), timeoutMs: 1000 },
+    ],
+    then: { type: "text", text: "never shown" },
+  });
+  assert.equal(left.outcome, "stopped");
+  assert.equal(left.steps[0].outcome, "applied");
+  assert.notEqual(left.steps[1].outcome, "applied");
+  assert.equal(left.then, undefined);
 });

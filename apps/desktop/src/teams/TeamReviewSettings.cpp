@@ -26,7 +26,9 @@ QString tr(const char* text) { return QCoreApplication::translate("TeamReviewSet
 } // namespace
 
 QString team_review::summary(const int rounds, const QString& place) {
-    const QString passes = rounds == 1 ? tr("1 review pass") : tr("%1 review passes").arg(rounds);
+    const QString passes = rounds == unlimitedRounds ? tr("Unlimited review passes")
+                           : rounds == 1             ? tr("1 review pass")
+                                                     : tr("%1 review passes").arg(rounds);
     return place == pullRequest ? tr("%1 on the pull request").arg(passes)
                                 : tr("%1 on the board").arg(passes);
 }
@@ -35,7 +37,7 @@ QString team_review::summary(const QJsonObject& team) { return summary(rounds(te
 
 int team_review::rounds(const QJsonObject& team) {
     const int rounds = team.value(QStringLiteral("max_rounds")).toInt(standardRounds);
-    return rounds >= 1 && rounds <= maximumRounds ? rounds : standardRounds;
+    return rounds >= unlimitedRounds && rounds <= maximumRounds ? rounds : standardRounds;
 }
 
 QString team_review::place(const QJsonObject& team) {
@@ -63,8 +65,6 @@ TeamReviewFields::TeamReviewFields(const int rounds, const QString& place,
         rounds_->addItem(QString::number(value), value);
     roundsRow_ = new TeamField(tr("Review passes per PR"), rounds_, false);
     roundsRow_->setObjectName(QStringLiteral("teamReviewRoundsRow"));
-    // One digit: as wide as the other counts of the form.
-    roundsRow_->setControlWidth(72);
     grid->add(roundsRow_);
     place_->setObjectName(QStringLiteral("teamReviewPlace"));
     place_->setAccessibleName(tr("Review on"));
@@ -98,7 +98,7 @@ TeamReviewFields::TeamReviewFields(const int rounds, const QString& place,
     setValues(rounds, place, developerFixesMinor);
 }
 
-int TeamReviewFields::rounds() const { return rounds_->currentIndex() + 1; }
+int TeamReviewFields::rounds() const { return rounds_->currentData().toInt(); }
 
 QString TeamReviewFields::place() const {
     return place_->currentIndex() == 1 ? team_review::pullRequest : team_review::board;
@@ -108,23 +108,51 @@ bool TeamReviewFields::developerFixesMinor() const { return minor_->isChecked();
 
 void TeamReviewFields::setValues(const int rounds, const QString& place,
                                  const bool developerFixesMinor) {
-    rounds_->setCurrentIndex((rounds >= 1 && rounds <= team_review::maximumRounds
-                                  ? rounds
-                                  : team_review::standardRounds) -
-                             1);
+    if (rounds == team_review::unlimitedRounds)
+        offerUnlimited(true);
+    const int index = rounds_->findData(rounds);
+    rounds_->setCurrentIndex(index >= 0 ? index : rounds_->findData(team_review::standardRounds));
     place_->setCurrentIndex(place == team_review::pullRequest ? 1 : 0);
     minor_->setChecked(developerFixesMinor);
     updateHelp();
 }
 
+void TeamReviewFields::offerUnlimited(const bool offered) {
+    const int index = rounds_->findData(team_review::unlimitedRounds);
+    if (offered == (index >= 0))
+        return;
+    if (offered) {
+        rounds_->addItem(tr("Unlimited"), team_review::unlimitedRounds);
+    } else {
+        if (rounds_->currentIndex() == index)
+            rounds_->setCurrentIndex(rounds_->findData(team_review::standardRounds));
+        rounds_->removeItem(index);
+    }
+    // Measures the select again: the new item is wider than a digit.
+    roundsRow_->setControlWidth(0);
+}
+
+void TeamReviewFields::setUnlimitedSupported(const bool supported) {
+    offerUnlimited(supported);
+    updateHelp();
+}
+
+void TeamReviewFields::focusRounds() { rounds_->setFocus(); }
+
 void TeamReviewFields::updateHelp() {
-    roundsRow_->setHelp(tr("After pass %1, the leader decides.").arg(rounds()));
-    roundsRow_->setInfo(tr("About review passes"),
-                        rounds() == 1
-                            ? tr("Findings in the only pass go to the leader, who decides.")
-                            : tr("Findings go back to the developer until pass %1; findings in "
-                                 "pass %1 go to the leader, who decides.")
-                                  .arg(rounds()));
+    const bool unlimited = rounds() == team_review::unlimitedRounds;
+    roundsRow_->setHelp(unlimited ? tr("Reviews until no finding blocks. The automatic turn "
+                                       "limit still applies.")
+                                  : tr("After pass %1, the leader decides.").arg(rounds()));
+    roundsRow_->setInfo(
+        tr("About review passes"),
+        unlimited ? tr("Findings go back to the developer and are reviewed again until none "
+                       "blocks. The team's limit of automatic turns still applies.")
+        : rounds() == 1
+            ? tr("Findings in the only pass go to the leader, who decides.")
+            : tr("Findings go back to the developer until pass %1; findings in pass %1 go to "
+                 "the leader, who decides.")
+                  .arg(rounds()));
     placeRow_->setHelp(place() == team_review::pullRequest
                            ? tr("Findings become a PR comment; the board keeps the verdict and "
                                 "link. Without a PR, they stay on the board.")
@@ -148,6 +176,11 @@ faifo::Dialog* teamReviewSettings(QWidget* anchor, TeamDirectory* teams, const Q
                                            "progress keeps its passes and place. A task that "
                                            "already had more passes goes to the leader."),
                                         body);
+    fields->setUnlimitedSupported(teams->reviewUnlimitedSupported() ||
+                                  team_review::rounds(team) == team_review::unlimitedRounds);
+    QObject::connect(teams, &TeamDirectory::reviewUnlimitedSupportChanged, fields, [teams, fields] {
+        fields->setUnlimitedSupported(teams->reviewUnlimitedSupported());
+    });
     layout->addWidget(fields);
     auto* refusal = team_dialogs::banner(faifo::BannerTone::Danger, tr("Not saved"), {}, body);
     refusal->setObjectName(QStringLiteral("teamReviewRefusal"));
@@ -194,6 +227,8 @@ faifo::Dialog* teamReviewSettings(QWidget* anchor, TeamDirectory* teams, const Q
                 });
         });
     dialog->open();
+    // The dialog takes the first Tab stop, which is the row's info button.
+    fields->focusRounds();
     return dialog;
 }
 

@@ -47,16 +47,18 @@ QJsonObject browserResult(const QJsonObject& item) {
     const QJsonObject structured = result.value(QStringLiteral("structuredContent")).toObject();
     if (!structured.isEmpty())
         return structured;
-    const QJsonArray content = result.value(QStringLiteral("content")).toArray();
-    if (content.isEmpty())
-        return {};
-    const QJsonObject block = content.first().toObject();
-    if (block.value(QStringLiteral("type")).toString() != QStringLiteral("text"))
-        return {};
-    return TranscriptSanitizer::json(
-               QJsonDocument::fromJson(block.value(QStringLiteral("text")).toString().toUtf8())
-                   .object())
-        .toObject();
+    // Page content comes after a text block that marks it untrusted, so the JSON is not
+    // always the first one.
+    for (const QJsonValue& value : result.value(QStringLiteral("content")).toArray()) {
+        const QJsonObject block = value.toObject();
+        if (block.value(QStringLiteral("type")).toString() != QStringLiteral("text"))
+            continue;
+        const QJsonDocument document =
+            QJsonDocument::fromJson(block.value(QStringLiteral("text")).toString().toUtf8());
+        if (document.isObject())
+            return TranscriptSanitizer::json(document.object()).toObject();
+    }
+    return {};
 }
 
 struct Verb {
@@ -96,6 +98,49 @@ QString browserActTitle(const QJsonObject& action, const QJsonObject& result,
         subject = QStringLiteral("“%1”").arg(name);
     const QString title = QString::fromUtf8(completed ? verb.done : verb.doing);
     return subject.isEmpty() ? title : title + QStringLiteral(": ") + subject;
+}
+
+// Several actions in one call: what was filled, checked or selected as a count, what was clicked
+// by name, and where it stopped. Never a typed value.
+QString browserBatchTitle(const QJsonArray& actions, const QJsonObject& result,
+                          const bool completed) {
+    const QJsonArray steps = result.value(QStringLiteral("steps")).toArray();
+    if (!completed || steps.isEmpty())
+        return QStringLiteral("%1 %2 actions")
+            .arg(completed ? QStringLiteral("Performed") : QStringLiteral("Performing"))
+            .arg(actions.size());
+    QStringList parts;
+    int filled = 0;
+    int applied = 0;
+    const auto flush = [&parts, &filled] {
+        if (filled > 0)
+            parts.append(filled == 1 ? QStringLiteral("filled 1 field")
+                                     : QStringLiteral("filled %1 fields").arg(filled));
+        filled = 0;
+    };
+    for (const QJsonValue& value : steps) {
+        const QJsonObject step = value.toObject();
+        if (step.value(QStringLiteral("outcome")).toString() != QStringLiteral("applied"))
+            continue;
+        ++applied;
+        const QString type = step.value(QStringLiteral("type")).toString();
+        if (type == QStringLiteral("fill")) {
+            ++filled;
+            continue;
+        }
+        flush();
+        const QString name = firstString(step.value(QStringLiteral("target")).toObject(), {"name"});
+        QString part = browserActTitle(QJsonObject{{QStringLiteral("type"), type}}, {}, true);
+        part[0] = part.at(0).toLower();
+        parts.append(name.isEmpty() ? part : part + QStringLiteral(" “%1”").arg(name));
+    }
+    flush();
+    QString title =
+        parts.isEmpty() ? QStringLiteral("No action applied") : parts.join(QStringLiteral(", "));
+    title[0] = title.at(0).toUpper();
+    if (applied < steps.size())
+        title += QStringLiteral(" · stopped after %1 of %2").arg(applied).arg(steps.size());
+    return title;
 }
 
 QString browserWaitSubject(const QJsonObject& condition) {
@@ -324,9 +369,13 @@ QString browserStepTitle(const QString& operation, const QJsonObject& item, cons
         return page.isEmpty() ? titled("Opened a page", "Opening a page", {})
                               : titled("Opened", "Opening", page);
     }
-    if (operation == QStringLiteral("act"))
+    if (operation == QStringLiteral("act")) {
+        const QJsonArray actions = arguments.value(QStringLiteral("actions")).toArray();
+        if (!actions.isEmpty())
+            return browserBatchTitle(actions, result, completed);
         return browserActTitle(arguments.value(QStringLiteral("action")).toObject(), result,
                                completed);
+    }
     if (operation == QStringLiteral("wait"))
         return titled("Waited for", "Waiting for",
                       browserWaitSubject(arguments.value(QStringLiteral("condition")).toObject()));

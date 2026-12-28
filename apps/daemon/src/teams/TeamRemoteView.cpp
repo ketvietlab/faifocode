@@ -199,6 +199,9 @@ QJsonObject phoneTask(const QJsonObject& local, const QJsonObject& team, const I
         {QStringLiteral("decision_id"),
          openDecisionOf(team, local.value(QStringLiteral("id")).toString())},
         {QStringLiteral("changed_revision"), local.value(QStringLiteral("changed_revision"))}};
+    const auto planningRound = local.value("planning_round");
+    if (planningRound.toInteger() > 0)
+        result.insert("planning_round", planningRound);
     // Only the versioned audit model crosses the projection. It conveys no
     // permission and does not replace the task's actual state/reviewer history.
     if (const auto decision = risk::fromJson(local.value(QStringLiteral("routing_decision")))) {
@@ -375,6 +378,8 @@ QJsonObject directoryEntry(const QJsonObject& team, const Ids& ids) {
         {QStringLiteral("tasks_done"), team.value(QStringLiteral("tasks_done")).toInt()},
         {QStringLiteral("members"), members},
         {QStringLiteral("working"), working}};
+    if (team.contains("planning_view"))
+        json.insert("planning", team.value("planning_view"));
     const auto placement = team.value(QStringLiteral("sidebar_repository"));
     if (ids.sidebarRepository) {
         const auto id = ids.sidebarRepository(teamSidebarRepository(team));
@@ -439,7 +444,10 @@ QJsonObject summary(const QJsonObject& team, const Ids& ids) {
         json.insert(QStringLiteral("turns_left"), maximumTurnBudget);
     }
     // T-53: the review passes per PR, read-only on the phone (the desktop changes it).
-    json.insert(QStringLiteral("max_rounds"), team.value(QStringLiteral("max_rounds")).toInt());
+    // The phone's contract takes one to five, so Unlimited is sent as five.
+    const int rounds = team.value(QStringLiteral("max_rounds")).toInt();
+    json.insert(QStringLiteral("max_rounds"),
+                rounds == unlimitedReviewRounds ? maximumReviewRounds : rounds);
     // T-23: "reviewing" and "queued" stay as they were for one reviewer; "reviewers" adds what
     // each reviewer reviews and has queued, in the order they joined.
     QJsonArray reviewers;

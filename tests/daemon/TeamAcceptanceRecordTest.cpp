@@ -102,6 +102,8 @@ const QHash<QString, Bound>& teamKeys() {
         {"goal", Dropped},
         {"merge_policy", Dropped},
         {"execution_policy", Dropped},
+        {"shared_rules", Dropped},
+        {"shared_rules_revision", Dropped},
         {"provider", Dropped},
         {"language", Dropped},
         {"leader_writes_requirements", Dropped},
@@ -115,6 +117,11 @@ const QHash<QString, Bound>& teamKeys() {
         {"planning_workflow_preference", Dropped},
         {"plan_sdd", Dropped},
         {"plan_sdd_history", Dropped},
+        {"standard_plan_history", Dropped},
+        {"tracks_standard_plan", Dropped},
+        {"standard_plan_tasks", Dropped},
+        {"plan_switch_worktree", Dropped},
+        {"plan_switch_source", Dropped},
         {"paused", Dropped},
         {"paused_reason", Dropped},
         {"quiesced", Dropped},
@@ -490,6 +497,31 @@ class TeamAcceptanceRecordTest final : public QObject {
             further[key] = other(further[key]);
         further.remove("completion_acceptance");
         QCOMPARE(digest(withTask(base, further)), record.context);
+    }
+
+    void editingAndClearingSharedRulesKeepsReadyAcceptance() {
+        start(document("matching"));
+        QCOMPARE(get(page).state, state::ready);
+        QVERIFY(valid(page));
+        const auto receipt = taskOf(stored(), page).value("completion_acceptance");
+        const auto revision = team().sharedRulesRevision;
+        const QStringList changes{QStringLiteral("Use the Team test fixtures."),
+                                  QStringLiteral("")};
+        for (const auto& text : changes) {
+            QVERIFY(
+                teams_
+                    ->updateSharedRules(team_,
+                                        {{"expected_rules_revision", team().sharedRulesRevision},
+                                         {"shared_rules", text}},
+                                        "user")
+                    .ok());
+            restart();
+            QCOMPARE(team().sharedRules, text);
+            QCOMPARE(get(page).state, state::ready);
+            QVERIFY(valid(page));
+            QCOMPARE(taskOf(stored(), page).value("completion_acceptance"), receipt);
+        }
+        QCOMPARE(team().sharedRulesRevision, revision + changes.size());
     }
 
     // ADR 0133: a routing receipt is short-lived and still covers the whole team.

@@ -469,6 +469,32 @@ void AgentWorkspaceViewTest::browserStepsReadAsTheMock_data() {
                                           {"target", QJsonObject{{"nodeRef", "n4"}}}})
                                   << target("token=SYNTHETIC_SECRET")
                                   << "Clicked: “token=[redacted]”" << "Clicking";
+    const auto fill = QJsonObject{{"type", "fill"}, {"value", "typed-value"}};
+    const QJsonObject batch{{"actions", QJsonArray{fill, fill, QJsonObject{{"type", "click"}}}}};
+    const auto step = [](const char* type, const char* outcome, const char* name) {
+        return QJsonObject{
+            {"type", type}, {"outcome", outcome}, {"target", QJsonObject{{"name", name}}}};
+    };
+    const auto steps = [](const QJsonArray& list) {
+        return QJsonObject{{"structuredContent", QJsonObject{{"steps", list}}}};
+    };
+    QTest::newRow("batch") << "browser_act" << batch
+                           << steps({step("fill", "applied", "Email"),
+                                     step("fill", "applied", "Password"),
+                                     step("click", "applied", "Sign in")})
+                           << "Filled 2 fields, clicked “Sign in”" << "Performing 3 actions";
+    QTest::newRow("stopped batch")
+        << "browser_act" << batch
+        << steps({step("fill", "applied", "Email"), step("fill", "failed", "Password"),
+                  step("click", "skipped", "Sign in")})
+        << "Filled 1 field · stopped after 1 of 3" << "Performing 3 actions";
+    QTest::newRow("after the untrusted marker")
+        << "browser_act" << act({{"type", "click"}, {"target", QJsonObject{{"nodeRef", "n4"}}}})
+        << QJsonObject{{"content",
+                        QJsonArray{QJsonObject{{"type", "text"}, {"text", "Untrusted content."}},
+                                   QJsonObject{{"type", "text"},
+                                               {"text", "{\"target\":{\"name\":\"Save\"}}"}}}}}
+        << "Clicked: “Save”" << "Clicking";
     QTest::newRow("compare") << "visual_compare" << QJsonObject{}
                              << QJsonObject{{"structuredContent",
                                              QJsonObject{{"raster",
@@ -501,6 +527,15 @@ void AgentWorkspaceViewTest::browserStepsReadAsTheMock() {
     QVERIFY(!done.value("title").toString().contains("SYNTHETIC_SECRET"));
     QCOMPARE(faifocode::agent_message::activityMessage(item, false).value("title").toString(),
              running);
+    // Claude's shape for the same call reads the same.
+    const QJsonObject claude{{"id", "step"},
+                             {"type", "dynamicToolCall"},
+                             {"tool", "mcp__faifocode_browser__" + tool},
+                             {"arguments", arguments},
+                             {"result", result}};
+    const auto named = faifocode::agent_message::activityMessage(claude, true);
+    QCOMPARE(named.value("title").toString(), completed);
+    QCOMPARE(named.value("subtype").toString(), QString("faifocodeBrowser"));
 }
 
 // A screenshot in a daemon activity group, as restored history shows one, opens the lightbox.

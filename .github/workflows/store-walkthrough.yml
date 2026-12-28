@@ -1,0 +1,110 @@
+name: store-walkthrough
+
+# By hand only, before a Microsoft Store submission: builds the Store package (MSIX) as pro-windows
+# does, installs it on throwaway runners and walks through it with tools/ci/msix_walkthrough.ps1.
+# No sign-in, no agent, no quota. It publishes nothing and its package is not the one to submit
+# (docs/release-process.md).
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  build:
+    runs-on: windows-2022
+    timeout-minutes: 120
+    steps:
+      - name: Check out without line-ending conversion
+        run: git config --global core.autocrlf false
+
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      # Qt, its aqtinstall pin and the configure flags follow pro-windows in build.yml.
+      - uses: jurplel/install-qt-action@b344308e4483fc892e0d27b3cd1b173ebdd95f06 # v4
+        with:
+          version: "6.11.3"
+          modules: qt5compat qtwebsockets qtwebview
+          cache: true
+          tools: tools_opensslv3_x64,qt.tools.opensslv3.win_x64
+          aqtsource: git+https://github.com/miurahr/aqtinstall.git@4c759852b1108cc801d8e24979136b895b5155d4
+
+      - name: Use the OpenSSL that Qt publishes
+        shell: bash
+        run: |
+          root="$(cygpath -m "$IQTA_TOOLS")/OpenSSLv3/Win_x64"
+          test -f "$root/include/openssl/ssl.h"
+          echo "OPENSSL_ROOT_DIR=$root" >> "$GITHUB_ENV"
+          cygpath -w "$root/bin" >> "$GITHUB_PATH"
+
+      - uses: ilammy/msvc-dev-cmd@0b201ec74fa43914dc39ae48a89fd1d8cb592756 # v1
+      - uses: seanmiddleditch/gha-setup-ninja@96bed6edff20d1dd61ecff9b75cc519d516e6401 # v5
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: "24.11.1"
+
+      # The compiler objects that integration stored; without them this is a cold build.
+      - name: Install sccache
+        uses: mozilla-actions/sccache-action@fc920bf0ec8de6ee65d409111f7ec508035751ba # v0.0.11
+      - name: Restore compiler objects
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: tools/ci/compiler_cache.sh restore "compiler-cache-pro-Windows"
+
+      - name: Configure
+        run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DFAIFOCODE_PRODUCTION_RELEASE=ON -DFAIFOCODE_EDITION=pro -DFAIFOCODE_BUILD_TESTS=OFF
+      - name: Build
+        run: cmake --build build
+      - name: Pack the MSIX
+        run: cmake --build build --target msix
+
+      # Unsigned and kept one day: input for the next job, not something to install or ship.
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: msix-ci-test-not-a-release-walkthrough
+          path: build/*.msix
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 1
+
+  # No Qt, compiler or Node setup: the installed package has to bring what it needs.
+  walkthrough:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2025, windows-11-arm]
+        variant: [full, bare]
+    name: walkthrough (${{ matrix.os }}, ${{ matrix.variant }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: msix-ci-test-not-a-release-walkthrough
+          path: msix
+
+      # Windows PowerShell 5.1: the Appx module works there without a compatibility session.
+      - name: Walk through the installed package
+        shell: powershell
+        env:
+          BARE: ${{ matrix.variant == 'bare' }}
+        run: ./tools/ci/msix_walkthrough.ps1 -PackageDirectory msix -Evidence walkthrough-evidence -Bare:($env:BARE -eq 'true')
+
+      # Screenshots, on-screen texts, the log and the package's SHA-256.
+      - name: Keep the evidence
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: walkthrough-evidence-${{ matrix.os }}-${{ matrix.variant }}
+          path: walkthrough-evidence
+          if-no-files-found: ignore
+          retention-days: 14

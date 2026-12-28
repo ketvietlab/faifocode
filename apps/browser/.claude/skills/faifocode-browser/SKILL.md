@@ -121,6 +121,11 @@ of silently loading it.
 5. `browser.act` with `expectedSnapshotId` set to that `snapshotId` and
    `action.target.nodeRef` set to the node's `ref`.
 6. Observe again before the next node action.
+
+Save calls: pass `observe: true` to `browser.open` and `browser.act` to get the next snapshot with
+the result, and send one form's steps together in `actions` with `then` for what should appear.
+A sign-in is then: create the session, open with `observe`, act once. Check `outcome` and `steps`;
+a `stopped` batch has run only the steps marked `applied`.
 7. Close every session you created with `browser_close_session` when browser work
    ends, before your final response (see mandatory cleanup below).
 

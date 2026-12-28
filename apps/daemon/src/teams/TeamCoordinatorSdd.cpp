@@ -8,6 +8,8 @@
 #include "teams/sdd/ArtifactReader.h"
 #include "teams/sdd/SpecKit.h"
 
+#include <QRegularExpression>
+
 #include <algorithm>
 
 namespace faifocode::daemon::teams {
@@ -114,6 +116,7 @@ bool TeamCoordinator::applySddPlanFact(Team& team, const PullRequestFact& fact,
     const auto version = planning::sddVersion(sdd);
     const bool v2 = version == 2;
     const auto identityKey = v2 ? "feature_id" : "change_id";
+    static const QRegularExpression commit(QStringLiteral("\\A[0-9a-fA-F]{40}\\z"));
     QString problem;
     const auto pinned = sdd.value("repository_id").toString();
     if (version == 0)
@@ -131,6 +134,10 @@ bool TeamCoordinator::applySddPlanFact(Team& team, const PullRequestFact& fact,
         problem = "wrong_branch";
     else if (fact.state == "closed")
         problem = "closed";
+    else if (fact.state == "open" && fact.fromFork == std::optional(false) &&
+             sdd.value("state") == "checked" && commit.match(fact.headCommit).hasMatch() &&
+             sdd.value("head") != fact.headCommit)
+        problem = "wrong_head";
     else if (fact.state == "merged") {
         const auto change = sdd.value(identityKey).toString();
         if (fact.draft)
@@ -157,7 +164,9 @@ bool TeamCoordinator::applySddPlanFact(Team& team, const PullRequestFact& fact,
             problem = "missing_snapshot";
     }
     if (problem.isEmpty()) {
-        if (fact.state == "open" && sdd.contains("merge_problem")) {
+        if (fact.state == "open" && sdd.contains("merge_problem") &&
+            fact.fromFork == std::optional(false) && sdd.value("state") == "checked" &&
+            commit.match(fact.headCommit).hasMatch() && sdd.value("head") == fact.headCommit) {
             sdd.remove("merge_problem");
             updates.append({.kind = "sdd_merge_observed", .text = "The Planning PR is open."});
         }

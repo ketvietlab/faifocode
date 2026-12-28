@@ -70,7 +70,7 @@ std::optional<TeamMessage> TeamCoordinator::dueDigest(const qint64 teamId, const
 
 void TeamCoordinator::sendDigest(const qint64 teamId) {
     const Team* current = team(teamId);
-    if (!current)
+    if (!current || deleting_.contains(teamId))
         return;
     const auto queuedDigest = [](const QJsonValue& value) {
         return value.toObject().value(QStringLiteral("digest_through")).toInteger() > 0;
