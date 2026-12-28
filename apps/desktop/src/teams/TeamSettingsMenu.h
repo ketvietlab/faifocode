@@ -15,8 +15,8 @@ class TeamDirectory;
 
 // The team's settings, one list for the team page's ⋯ and the sidebar team's ⋯: New team…,
 // who merges, automatic turns, Review…, Context…, Repository…, Change provider…, another
-// reviewer, Content language and Delete team…. `add` appends them to `menu`; `run` acts on the
-// entry the menu returned and says whether it was one of them.
+// reviewer, Content language, Refresh team…, Past rounds… and Delete team…. `add` appends them to
+// `menu`; `run` acts on the entry the menu returned and says whether it was one of them.
 class TeamSettingsMenu final {
   public:
     // What the menu cannot do itself: the window opens these dialogs.
@@ -48,6 +48,8 @@ class TeamSettingsMenu final {
     QAction* repository_{nullptr};
     QAction* provider_{nullptr};
     QAction* reviewer_{nullptr};
+    QAction* refresh_{nullptr};
+    QAction* rounds_{nullptr};
     QAction* remove_{nullptr};
     QMenu* languages_{nullptr};
 };

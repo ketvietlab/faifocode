@@ -1,7 +1,7 @@
 // The shared vectors of the sealed worktree catalogue, tests/fixtures/worktree-catalog/v1.json.
 // The file is written by the code the daemon seals with, so a change to the format shows here.
 // Write it again with FAIFOCODE_WRITE_WORKTREE_CATALOG_FIXTURE=1.
-#define OPENSSL_SUPPRESS_DEPRECATED // RAND_METHOD, for a file that comes out the same every time
+#include "RepeatableRandom.h"
 #include "WorktreeCatalogReader.h"
 #include "cloud-privacy/MemoryCredentials.h"
 #include "cloud/CryptoPrimitives.h"
@@ -12,9 +12,6 @@
 #include <QtTest>
 
 #include <openssl/evp.h>
-#include <openssl/rand.h>
-
-#include <algorithm>
 
 using namespace faifocode::daemon;
 namespace primitives = faifocode::control_crypto;
@@ -26,35 +23,6 @@ constexpr qint64 catalogGeneration = 1800000000;
 QByteArray testKey(const QString& seed) {
     return QCryptographicHash::hash(seed.toUtf8(), QCryptographicHash::Sha256);
 }
-
-// While one is alive, OpenSSL's random bytes are SHA-256 of a label and a counter. Each envelope
-// has its own label, so adding one leaves the others as they are.
-class RepeatableRandom final {
-  public:
-    explicit RepeatableRandom(const QString& label) {
-        label_ = label.toUtf8();
-        counter_ = 0;
-        static const RAND_METHOD method{nullptr, bytes, nullptr, nullptr, bytes, ready};
-        RAND_set_rand_method(&method);
-    }
-    ~RepeatableRandom() { RAND_set_rand_method(nullptr); }
-    Q_DISABLE_COPY_MOVE(RepeatableRandom)
-
-  private:
-    static int ready() { return 1; }
-    static int bytes(unsigned char* target, const int size) {
-        for (int written = 0; written < size;) {
-            const auto block = QCryptographicHash::hash(
-                label_ + ':' + QByteArray::number(counter_++), QCryptographicHash::Sha256);
-            const int part = std::min(size - written, int(block.size()));
-            std::copy_n(block.constData(), part, target + written);
-            written += part;
-        }
-        return 1;
-    }
-    static inline QByteArray label_;
-    static inline int counter_{0};
-};
 
 struct Party {
     QString id;

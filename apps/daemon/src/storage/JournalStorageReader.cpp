@@ -1,4 +1,5 @@
 #include "storage/JournalStorageReader.h"
+#include "storage/HistoryFloor.h"
 
 #include "OwnerOnlyAccess.h"
 #include <QDateTime>
@@ -362,7 +363,8 @@ std::optional<QJsonObject> exportConversations(const QString& databasePath,
     events.setForwardOnly(true);
     events.prepare(QStringLiteral(
         "SELECT cursor, event_type, item_id, payload, sent_at, turn_sequence FROM replay_events "
-        "WHERE session_id=? AND generation=? ORDER BY cursor"));
+        "WHERE session_id=? AND generation=? " FAIFOCODE_ABOVE_HISTORY_FLOOR(
+            "replay_events") "ORDER BY cursor"));
     QSqlQuery chunks(database);
     chunks.setForwardOnly(true);
     chunks.prepare(QStringLiteral(

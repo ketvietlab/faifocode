@@ -300,6 +300,7 @@ set(FAIFOCODE_DAEMON_CORE_SOURCES
     src/storage/ScheduleRecord.h
     src/storage/LocalJournalSchedules.cpp
     src/storage/LocalJournalReviewers.cpp
+    src/storage/LocalJournalTeamRounds.cpp
     src/storage/LocalJournalTeams.cpp
     src/teams/Team.cpp
     src/teams/Team.h
@@ -351,7 +352,9 @@ set(FAIFOCODE_DAEMON_CORE_SOURCES
     src/teams/TeamCoordinatorFlow.cpp
     src/teams/TeamDigest.cpp
     src/teams/TeamCoordinatorGit.cpp
+    src/teams/TeamCoordinatorRefresh.cpp
     src/teams/TeamCoordinatorStall.cpp
+    src/teams/TeamRounds.cpp
     src/teams/TeamCoordinatorCleanup.cpp
     src/teams/TeamCoordinatorMergedCleanup.cpp
     src/teams/TeamCoordinatorPlaces.cpp
@@ -387,6 +390,7 @@ set(FAIFOCODE_DAEMON_CORE_SOURCES
     src/runtime/SessionHostScheduleRuntime.cpp
     src/runtime/SessionHostTeamMembers.cpp
     src/runtime/SessionHostTeamProvider.cpp
+    src/runtime/SessionHostTeamRefresh.cpp
     src/runtime/SessionHostTeamsProtocol.cpp
     src/runtime/SessionHostTeamsRemote.cpp
     src/runtime/SessionHostTeamStorage.cpp
@@ -509,6 +513,7 @@ set(FAIFOCODE_DAEMON_CORE_SOURCES
     src/storage/SessionPreparation.h
     src/storage/LocalJournalAcknowledgements.cpp
     src/storage/LocalJournalGarbageCollection.cpp
+    src/storage/LocalJournalHistoryCut.cpp
     src/storage/LocalJournalHistoryPurge.cpp
     src/storage/LocalJournalMetadataRetention.cpp
     src/storage/LocalJournalTaskSnapshots.cpp
