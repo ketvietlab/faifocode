@@ -833,6 +833,8 @@ class TeamProtocolTest final : public QObject {
             fixture.restart();
             git({"update-ref", ref, merge});
             verifyRecoveryAgainstFakeHost(fixture, id, merge);
+            if (QTest::currentTestFailed())
+                return;
             const auto readTeam = [&] {
                 return teams::teamFromJson(fixture.journal->teamDocuments().first());
             };
@@ -1208,9 +1210,11 @@ class TeamProtocolTest final : public QObject {
         const auto history = command(fixture, "team.planning.history", teamInput);
         QVERIFY2(history.value("ok").toBool(), qPrintable(text(history)));
         const auto rounds = history.value("rounds").toArray();
-        QVERIFY(!rounds.isEmpty());
-        const auto item = rounds.first().toObject();
-        QCOMPARE(item.value("round").toInt(), 1);
+        const auto selected = std::find_if(rounds.cbegin(), rounds.cend(), [](const auto& value) {
+            return value.toObject().value("round").toInt() == 1;
+        });
+        QVERIFY(selected != rounds.cend());
+        const auto item = (*selected).toObject();
         QCOMPARE(item.value("feature"), QJsonValue("001-task-filter"));
         const auto round = command(fixture, "team.planning.round.get",
                                    {{"team_id", id}, {"round", item["round"]}});
