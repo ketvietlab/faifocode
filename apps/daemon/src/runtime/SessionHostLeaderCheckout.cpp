@@ -200,7 +200,7 @@ void SessionHost::runLeaderPreparation(const LeaderPreparation& preparation,
                 busy = preparation.round
                            ? std::make_shared<const CheckoutUse>(busyIntegrationCheckouts())
                            : checkoutUse()] {
-            const auto& [sessionId, team, round, branch, previous, generation, revision] =
+            const auto& [sessionId, team, round, branch, previous, generation, revision, retryMs] =
                 preparation;
             std::optional<team_git::LeaderCheckout> ready;
             if (checkoutExists)
