@@ -297,6 +297,30 @@ QString AgentSessionManager::workingDetail(const QString& worktreePath) const {
     return found != sessions_.cend() && (*found)->running ? (*found)->workingDetail : QString();
 }
 
+void AgentSessionManager::endThoughts(const SessionPtr& session) {
+    if (session->activeThoughts.isEmpty())
+        return;
+    session->activeThoughts.clear();
+    if (session->status == QStringLiteral("Thinking…"))
+        updateState(session, QStringLiteral("Working…"), session->running);
+}
+
+// Stopping (the caller's state) comes first, then compacting, thinking and working.
+void AgentSessionManager::applyActivity(const SessionPtr& session) {
+    if (session->cancelRequested)
+        return;
+    const QString compacting = QStringLiteral("Compacting context…");
+    const QString thinking = QStringLiteral("Thinking…");
+    const QString working = QStringLiteral("Working…");
+    // "Thinking…" stays: a turn that was just sent shows it before any item arrives.
+    if (session->status == compacting)
+        session->status = working;
+    if (!session->activeCompactions.isEmpty())
+        session->status = compacting;
+    else if (!session->activeThoughts.isEmpty() && session->status == working)
+        session->status = thinking;
+}
+
 void AgentSessionManager::updateState(const SessionPtr& session, const QString& state,
                                       const bool running) {
     ++session->stateSerial;
@@ -343,10 +367,14 @@ void AgentSessionManager::updateState(const SessionPtr& session, const QString& 
             updateMessage(session, index, entry);
         }
         session->activeCompactions.clear();
+        session->activeThoughts.clear();
     }
-    session->status = running && !session->cancelRequested && !session->activeCompactions.isEmpty()
-                          ? QStringLiteral("Compacting context…")
-                          : state;
+    // Stopping comes first: what ends after Stop does not put "Working…" back.
+    if (!running || !session->running || !session->cancelRequested ||
+        session->status != QStringLiteral("Stopping…"))
+        session->status = state;
+    if (running)
+        applyActivity(session);
     if (running && !session->running) {
         auto& ordered = conversationsByPath_[session->path];
         ordered.removeAll(session);

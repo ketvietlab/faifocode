@@ -1344,6 +1344,16 @@ class DaemonProtocolTest final : public QObject {
             QVERIFY(!projectEventPayloadForCloud("item.completed", shown).contains("transcript"));
         QVERIFY(!projectEventPayloadForCloud("user.message", {{"text", "tasks.changed"}})
                      .contains("transcript"));
+        // A state-only thought reaches the phone as a state: marked, and with nothing else.
+        const QJsonObject thought{
+            {"id", "t"}, {"type", "reasoning"}, {"statusOnly", true}, {"status", "inProgress"}};
+        for (const auto* type : {"item.started", "item.completed"}) {
+            const auto projected = projectEventPayloadForCloud(type, call(thought));
+            QCOMPARE(projected.value("transcript").toString(), QStringLiteral("hidden"));
+            QCOMPARE(projected.value("item").toObject(), thought);
+        }
+        // A thought with words of its own (Codex) keeps its row.
+        QVERIFY(marked("item.completed", call({{"id", "r"}, {"type", "reasoning"}})).isEmpty());
     }
 
     void cloudProjectionSaysWhatACommandDoesAndWhichFileAToolUsed() {

@@ -1944,6 +1944,7 @@ void AgentSessionManager::handleDaemonSession(const QJsonObject& stored) {
         session->pendingQuestionRequests.clear();
         session->pendingInputIds.clear();
         session->activeCompactions.clear();
+        session->activeThoughts.clear();
         session->loadedTurns.clear();
         session->historyHasNewer = false;
         session->historyNewerCursor.clear();

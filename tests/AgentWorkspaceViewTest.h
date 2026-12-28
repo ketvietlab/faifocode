@@ -65,6 +65,7 @@ class AgentWorkspaceViewTest final : public QObject {
     void backgroundTaskWakesRenderAsNotices();
     void backgroundTaskWakesSeparateAnswers();
     void internalStepsAreNotDrawn();
+    void turnActivityFollowsTheSharedFixture();
     void agentCardEvidence();
     void teamMessagesReadAsTheirBlocks();
     void teamBlockOpensItsTask();

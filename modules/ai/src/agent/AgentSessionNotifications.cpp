@@ -22,6 +22,7 @@
 #include <QUrl>
 #include <QUuid>
 
+#include "TranscriptVisibility.h"
 #include "agent/AgentMessageFormatter.h"
 #include "agent/AgentSessionState.h"
 #include "agent/DaemonTranscriptProjection.h"
@@ -753,6 +754,7 @@ void AgentSessionManager::handleNotification(const QString& method, const QJsonO
         const QString turnId = params.value(QStringLiteral("turnId")).toString();
         if (!turnId.isEmpty() && turnId != session->turnId)
             return;
+        endThoughts(session);
         appendAgentDelta(session, params.value(QStringLiteral("itemId")).toString(),
                          params.value(QStringLiteral("delta")).toString());
         return;
@@ -783,6 +785,8 @@ void AgentSessionManager::handleNotification(const QString& method, const QJsonO
     }
     if (method == QStringLiteral("item/started") || method == QStringLiteral("item/completed")) {
         auto item = params.value(QStringLiteral("item")).toObject();
+        if (remote::transcript_visibility::statusOnly(item) && !session->running)
+            return;
         if (item.value(QStringLiteral("type")).toString() == QStringLiteral("contextCompaction")) {
             const auto turnId = params.value(QStringLiteral("turnId")).toString();
             if (!session->running || (!turnId.isEmpty() && turnId != session->turnId))
@@ -876,6 +880,12 @@ void AgentSessionManager::handleItem(const SessionPtr& session, const QJsonObjec
     const QString type = item.value(QStringLiteral("type")).toString();
     const QString itemId = item.value(QStringLiteral("id")).toString();
     int index = messageIndexForItem(session, itemId);
+
+    // Text or a tool call means the thought is over, whether or not its end arrived.
+    if (type != QStringLiteral("reasoning") && type != QStringLiteral("userMessage") &&
+        type != QStringLiteral("daemonUserMessage") &&
+        (!completed || type == QStringLiteral("agentMessage")))
+        endThoughts(session);
 
     if (type == QStringLiteral("daemonUserMessage")) {
         if (index < 0) {
@@ -972,8 +982,15 @@ void AgentSessionManager::handleItem(const SessionPtr& session, const QJsonObjec
         // The heading stays until a later thought names another one (Codex CLI's status line).
         if (const QString heading = agent_message::reasoningHeading(item); !heading.isEmpty())
             setWorkingDetail(session, heading);
-        updateState(session, completed ? QStringLiteral("Working…") : QStringLiteral("Reasoning…"),
-                    true);
+        // A window scopes an old thought's end to its own turn; only a running one counts.
+        if (completed)
+            session->activeThoughts.remove(itemId);
+        else
+            session->activeThoughts.insert(itemId);
+        updateState(session, QStringLiteral("Working…"), true);
+        // A state-only thought (TranscriptVisibility.h) has no row.
+        if (remote::transcript_visibility::statusOnly(item))
+            return;
     }
     const auto event = ActivityNormalizer::normalize(
         item, completed ? TranscriptPhase::Completed : TranscriptPhase::Started,

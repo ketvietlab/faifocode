@@ -3,6 +3,7 @@
 #include "agent/McpToolResultMedia.h"
 
 #include <QJsonObject>
+#include <QSet>
 #include <QVariantList>
 
 namespace faifocode::agent_message {
@@ -63,6 +64,10 @@ void labelProvider(QVariantMap& entry, const QString& provider);
 
 QVariantMap daemonActivityGroupMessage(const QJsonObject& summary, qint64 turnSequence,
                                        mcp_media::Machine machine = mcp_media::Machine::This);
+// The reasoning item still running at the end of the newest window, if any. A state-only
+// thought has no row, so it is read from the events.
+QSet<QString> openThoughts(const QJsonObject& page);
+
 QVariantList daemonWindowMessages(const QJsonObject& page,
                                   mcp_media::Machine machine = mcp_media::Machine::This);
 QVariantList mergeDaemonHistory(const QVariantList& older, const QVariantList& newer);

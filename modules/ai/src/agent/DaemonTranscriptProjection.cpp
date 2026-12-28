@@ -551,6 +551,30 @@ QVariantMap daemonActivityGroupMessage(const QJsonObject& data, qint64 turn,
     return row;
 }
 
+QSet<QString> openThoughts(const QJsonObject& page) {
+    QSet<QString> open;
+    for (const auto& value : page.value(QStringLiteral("events")).toArray()) {
+        const auto event = value.toObject();
+        const auto type = event.value(QStringLiteral("event_type")).toString();
+        const auto payload = event.value(QStringLiteral("payload")).toObject();
+        const auto item = payload.value(QStringLiteral("item")).toObject();
+        const bool lifecycle = type.startsWith(QStringLiteral("item."));
+        if (lifecycle && item.value(QStringLiteral("type")) == QStringLiteral("reasoning")) {
+            const auto id = item.value(QStringLiteral("id")).toString();
+            if (type == QStringLiteral("item.started"))
+                open.insert(id);
+            else
+                open.remove(id);
+        } else if (lifecycle || type == QStringLiteral("assistant.delta") ||
+                   type == QStringLiteral("turn.completed") ||
+                   type == QStringLiteral("runtime.stopped")) {
+            // Text, a tool call, the turn's or the runtime's end: any earlier thought is over.
+            open.clear();
+        }
+    }
+    return open;
+}
+
 QVariantList daemonWindowMessages(const QJsonObject& page, const mcp_media::Machine machine) {
     QVariantList result;
     QHash<QString, int> indexes;

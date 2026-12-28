@@ -512,6 +512,9 @@ class AgentSessionManager final : public QObject {
     void publishDeferredFinal(const SessionPtr& session);
     void dismissPendingQuestions(const SessionPtr& session);
     void updateState(const SessionPtr& session, const QString& status, bool running);
+    // Lays compacting or thinking over the status of a running conversation.
+    static void applyActivity(const SessionPtr& session);
+    void endThoughts(const SessionPtr& session);
     void setWorkingDetail(const SessionPtr& session, const QString& detail);
     // `code` is the daemon's runtime.error code (ADR 0110), when it gave one.
     // A coded error (ADR 0110) keeps the provider's words and the failed turn's model.

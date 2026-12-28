@@ -27,6 +27,73 @@ export class ClaudeTranscript {
     // snapshot has already claimed.
     this.streamedText = new Map();
     this.snapshotted = new Set();
+    // The open compaction and thought (their item ids), and whether the SDK's
+    // compact_result already closed the compaction its boundary belongs to.
+    this.compaction = "";
+    this.compactionReported = false;
+    this.thought = null;
+  }
+  // Only the state: a thought's text and signature never leave the sidecar.
+  startThought(index) {
+    const id = `${this.turnId}-thought-${++this.serial}`;
+    this.thought = { id, index };
+    this.publish({ id, type: "reasoning", statusOnly: true, status: "inProgress" });
+  }
+  endThought(status = "completed") {
+    if (!this.thought) return;
+    const item = this.items.get(this.thought.id);
+    this.thought = null;
+    this.publish({ ...item, status }, true);
+  }
+  closeCompaction(status) {
+    const id = this.compaction;
+    this.compaction = "";
+    this.publish({ id, type: "contextCompaction", status }, true);
+  }
+  // The SDK's "compacting" status starts one item; its result or boundary,
+  // whichever comes first, ends it under the same id.
+  acceptCompaction(message) {
+    if (message.type !== "system") return;
+    if (message.subtype === "status") {
+      if (message.status === "compacting") {
+        this.compactionReported = false;
+        if (this.compaction) return;
+        this.compaction = `${this.turnId}-compact-${++this.serial}`;
+        this.publish({ id: this.compaction, type: "contextCompaction", status: "inProgress" });
+      } else if (this.compaction && message.compact_result === "failed") {
+        this.closeCompaction("failed");
+      } else if (this.compaction && message.compact_result === "success") {
+        this.closeCompaction("completed");
+        this.compactionReported = true;
+      }
+    }
+    if (message.subtype !== "compact_boundary") return;
+    if (this.compaction) this.closeCompaction("completed");
+    else if (!this.compactionReported)
+      this.publish({ id: `${this.turnId}-compact-${++this.serial}`, type: "contextCompaction" }, true);
+    this.compactionReported = false;
+  }
+  // A subagent's blocks say nothing about what the main turn is doing.
+  acceptThought(message) {
+    if (message.parent_tool_use_id) return;
+    if (message.type === "result") return this.endThought();
+    if (message.type === "assistant") {
+      const content = message.message?.content;
+      if (Array.isArray(content) && content.some((b) => b.type === "text" || b.type === "tool_use"))
+        this.endThought();
+      return;
+    }
+    if (message.type !== "stream_event") return;
+    const event = message.event || {};
+    if (event.type === "content_block_stop") {
+      if (this.thought?.index === (event.index ?? 0)) this.endThought();
+      return;
+    }
+    if (event.type === "message_start") return this.endThought();
+    if (event.type !== "content_block_start") return;
+    this.endThought();
+    const type = event.content_block?.type;
+    if (type === "thinking" || type === "redacted_thinking") this.startThought(event.index ?? 0);
   }
   publish(item, completed = false) {
     this.items.set(item.id, item);
@@ -81,6 +148,8 @@ export class ClaudeTranscript {
     this.publish(item);
   }
   accept(message) {
+    this.acceptThought(message);
+    this.acceptCompaction(message);
     if (message.type === "stream_event") {
       const event = message.event || {};
       if (event.type === "message_start") {
@@ -140,8 +209,6 @@ export class ClaudeTranscript {
         this.publish(item, true);
       }
     }
-    if (message.type === "system" && message.subtype === "compact_boundary")
-      this.publish({ id: `${this.turnId}-compact-${++this.serial}`, type: "contextCompaction" }, true);
     if (message.type === "system" && message.subtype === "api_error")
       this.emit("runtime.error", { message: message.error?.message || "Claude request failed." });
     if (message.type === "result") {
@@ -153,6 +220,9 @@ export class ClaudeTranscript {
     }
   }
   finish(interrupted = false) {
+    this.endThought(interrupted ? "interrupted" : "completed");
+    // A compaction the SDK never confirmed did not happen as far as anyone knows.
+    if (this.compaction) this.closeCompaction(interrupted ? "interrupted" : "failed");
     for (const item of this.items.values()) {
       if (item.status !== "inProgress") continue;
       this.publish({ ...item, status: interrupted ? "interrupted" : "completed" }, true);

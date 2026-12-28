@@ -911,16 +911,18 @@ void AgentSessionManager::applyDaemonHistoryBatch(const SessionPtr& session,
         // arrived meanwhile is newer than the state this window was read with.
         if (session->stateSerial == batch.stateSerial) {
             const auto display = daemonDisplayState(firstPage.value("state").toString());
+            // A window read before the daemon saw Stop does not undo it.
+            if (!display.running || !session->cancelRequested ||
+                session->status != QStringLiteral("Stopping…"))
+                session->status = display.status;
             session->running = display.running;
-            session->status = display.status;
+            // A thought that began before this window opened is still running.
+            if (initial)
+                session->activeThoughts = openThoughts(firstPage);
         }
-        // Keep newer live state, but derive its compaction overlay from the reconciled rows.
-        if (session->running && !session->cancelRequested) {
-            if (!session->activeCompactions.isEmpty())
-                session->status = QStringLiteral("Compacting context…");
-            else if (session->status == QStringLiteral("Compacting context…"))
-                session->status = QStringLiteral("Working…");
-        }
+        // Keep newer live state, but derive what it is doing from the reconciled rows.
+        if (session->running)
+            applyActivity(session);
         if (isActiveSession(session)) {
             if (initial)
                 emit messagesReset(session->path, projected);

@@ -61,7 +61,7 @@ class WorkingLineTest final : public QObject {
 
     void composesTheRunningLine() {
         QCOMPARE(workingLine("Working…", "profiling"), QStringLiteral("Working · profiling"));
-        QCOMPARE(workingLine("Reasoning…", "profiling"), QStringLiteral("Working · profiling"));
+        QCOMPARE(workingLine("Thinking…", "profiling"), QStringLiteral("Working · profiling"));
         QCOMPARE(workingLine("Working…", {}), QStringLiteral("Working…"));
         // Other states keep their own wording.
         QCOMPARE(workingLine("Compacting context…", "profiling"),

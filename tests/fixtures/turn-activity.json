@@ -1,0 +1,332 @@
+{
+  "schema": "faifocode.turn-activity/1",
+  "cases": [
+    {
+      "name": "compacting",
+      "events": [
+        {
+          "event_type": "user.message",
+          "payload": {
+            "text": "Go"
+          }
+        },
+        {
+          "event_type": "item.started",
+          "payload": {
+            "item_id": "c1",
+            "item_type": "contextCompaction",
+            "item": {
+              "id": "c1",
+              "type": "contextCompaction",
+              "status": "inProgress"
+            }
+          }
+        }
+      ],
+      "activity": "compacting"
+    },
+    {
+      "name": "compaction ends",
+      "events": [
+        {
+          "event_type": "user.message",
+          "payload": {
+            "text": "Go"
+          }
+        },
+        {
+          "event_type": "item.started",
+          "payload": {
+            "item_id": "c1",
+            "item_type": "contextCompaction",
+            "item": {
+              "id": "c1",
+              "type": "contextCompaction",
+              "status": "inProgress"
+            }
+          }
+        },
+        {
+          "event_type": "item.completed",
+          "payload": {
+            "item_id": "c1",
+            "item_type": "contextCompaction",
+            "item": {
+              "id": "c1",
+              "type": "contextCompaction",
+              "status": "completed"
+            }
+          }
+        }
+      ],
+      "activity": "working"
+    },
+    {
+      "name": "compaction fails",
+      "events": [
+        {
+          "event_type": "user.message",
+          "payload": {
+            "text": "Go"
+          }
+        },
+        {
+          "event_type": "item.started",
+          "payload": {
+            "item_id": "c1",
+            "item_type": "contextCompaction",
+            "item": {
+              "id": "c1",
+              "type": "contextCompaction",
+              "status": "inProgress"
+            }
+          }
+        },
+        {
+          "event_type": "item.completed",
+          "payload": {
+            "item_id": "c1",
+            "item_type": "contextCompaction",
+            "item": {
+              "id": "c1",
+              "type": "contextCompaction",
+              "status": "failed"
+            }
+          }
+        }
+      ],
+      "activity": "working"
+    },
+    {
+      "name": "thinking",
+      "events": [
+        {
+          "event_type": "user.message",
+          "payload": {
+            "text": "Go"
+          }
+        },
+        {
+          "event_type": "item.started",
+          "payload": {
+            "item_id": "t1",
+            "item_type": "reasoning",
+            "item": {
+              "id": "t1",
+              "type": "reasoning",
+              "statusOnly": true,
+              "status": "inProgress"
+            }
+          }
+        }
+      ],
+      "activity": "thinking"
+    },
+    {
+      "name": "thought ends",
+      "events": [
+        {
+          "event_type": "user.message",
+          "payload": {
+            "text": "Go"
+          }
+        },
+        {
+          "event_type": "item.started",
+          "payload": {
+            "item_id": "t1",
+            "item_type": "reasoning",
+            "item": {
+              "id": "t1",
+              "type": "reasoning",
+              "statusOnly": true,
+              "status": "inProgress"
+            }
+          }
+        },
+        {
+          "event_type": "item.completed",
+          "payload": {
+            "item_id": "t1",
+            "item_type": "reasoning",
+            "item": {
+              "id": "t1",
+              "type": "reasoning",
+              "statusOnly": true,
+              "status": "completed"
+            }
+          }
+        }
+      ],
+      "activity": "working"
+    },
+    {
+      "name": "codex thinking",
+      "events": [
+        {
+          "event_type": "user.message",
+          "payload": {
+            "text": "Go"
+          }
+        },
+        {
+          "event_type": "item.started",
+          "payload": {
+            "item_id": "r1",
+            "item_type": "reasoning",
+            "item": {
+              "id": "r1",
+              "type": "reasoning",
+              "summary": [],
+              "content": []
+            }
+          }
+        }
+      ],
+      "activity": "thinking"
+    },
+    {
+      "name": "text ends a thought whose end was lost",
+      "events": [
+        {
+          "event_type": "user.message",
+          "payload": {
+            "text": "Go"
+          }
+        },
+        {
+          "event_type": "item.started",
+          "payload": {
+            "item_id": "t1",
+            "item_type": "reasoning",
+            "item": {
+              "id": "t1",
+              "type": "reasoning",
+              "statusOnly": true,
+              "status": "inProgress"
+            }
+          }
+        },
+        {
+          "event_type": "item.started",
+          "payload": {
+            "item_id": "a1",
+            "item_type": "agentMessage",
+            "item": {
+              "id": "a1",
+              "type": "agentMessage",
+              "phase": "commentary",
+              "text": "",
+              "status": "inProgress"
+            }
+          }
+        }
+      ],
+      "activity": "working"
+    },
+    {
+      "name": "a tool call ends a thought whose end was lost",
+      "events": [
+        {
+          "event_type": "user.message",
+          "payload": {
+            "text": "Go"
+          }
+        },
+        {
+          "event_type": "item.started",
+          "payload": {
+            "item_id": "t1",
+            "item_type": "reasoning",
+            "item": {
+              "id": "t1",
+              "type": "reasoning",
+              "statusOnly": true,
+              "status": "inProgress"
+            }
+          }
+        },
+        {
+          "event_type": "item.started",
+          "payload": {
+            "item_id": "x1",
+            "item_type": "commandExecution",
+            "item": {
+              "id": "x1",
+              "type": "commandExecution",
+              "command": "ls",
+              "status": "inProgress"
+            }
+          }
+        }
+      ],
+      "activity": "working"
+    },
+    {
+      "name": "the turn's end ends everything",
+      "events": [
+        {
+          "event_type": "user.message",
+          "payload": {
+            "text": "Go"
+          }
+        },
+        {
+          "event_type": "item.started",
+          "payload": {
+            "item_id": "t1",
+            "item_type": "reasoning",
+            "item": {
+              "id": "t1",
+              "type": "reasoning",
+              "statusOnly": true,
+              "status": "inProgress"
+            }
+          }
+        },
+        {
+          "event_type": "turn.completed",
+          "payload": {
+            "status": "completed"
+          }
+        }
+      ],
+      "activity": "idle"
+    },
+    {
+      "name": "a lost runtime ends the thought before the next turn",
+      "events": [
+        {
+          "event_type": "user.message",
+          "payload": {
+            "text": "Go"
+          }
+        },
+        {
+          "event_type": "item.started",
+          "payload": {
+            "item_id": "t1",
+            "item_type": "reasoning",
+            "item": {
+              "id": "t1",
+              "type": "reasoning",
+              "statusOnly": true,
+              "status": "inProgress"
+            }
+          }
+        },
+        {
+          "event_type": "runtime.stopped",
+          "payload": {}
+        },
+        {
+          "event_type": "user.message",
+          "payload": {
+            "text": "Again"
+          }
+        }
+      ],
+      "activity": "working"
+    }
+  ]
+}

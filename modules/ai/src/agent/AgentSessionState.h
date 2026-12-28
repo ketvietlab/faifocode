@@ -142,6 +142,8 @@ struct AgentSessionManager::Session final {
     // agents publish their commands per session); empty when none does.
     QString compactCommandProvider;
     QSet<QString> activeCompactions;
+    // Reasoning items that started and have not ended: the agent is thinking.
+    QSet<QString> activeThoughts;
     bool attaching{false};
     bool historyLoaded{false};
     bool historyDirty{false};

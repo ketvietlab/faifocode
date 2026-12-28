@@ -369,6 +369,8 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
         QString compactionSource;
         qint64 turnContextTokens{-1};
         bool nativeCompactedThisTurn{false};
+        // The item.started of a context compaction that has not ended yet.
+        QJsonObject openCompaction;
         qint64 postTurnCompactionCursor{0};
         // The context size of the turn that cursor is for.
         qint64 postTurnContextTokens{-1};

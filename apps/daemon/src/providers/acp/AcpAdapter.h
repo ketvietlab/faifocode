@@ -114,6 +114,9 @@ class AcpAdapter : public ProviderAdapter {
         QString itemId;
         QString assistantText;
         int textSegment{0};
+        // The thought being reported as a state; its text is never kept.
+        QString thoughtId;
+        int thoughts{0};
         QString lastTextId;
         QString lastText;
         QString permission;
@@ -143,6 +146,10 @@ class AcpAdapter : public ProviderAdapter {
                        DispatchGuard beforeDispatch);
     void emitContextUsage(const QString& sessionId, const QJsonObject& source);
     void endTextSegment(TurnState& turn);
+    void startThought(TurnState& turn);
+    void endThought(TurnState& turn, const QString& status);
+    void emitThought(const TurnState& turn, const QString& itemId, const QString& type,
+                     const QString& status);
     void finishTurn(const QString& faifocodeSessionId, const QString& status,
                     const QString& errorMessage = {});
     static QString requestKey(const QJsonValue& id);

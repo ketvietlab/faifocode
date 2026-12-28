@@ -876,6 +876,9 @@ endif()
 
 find_program(FAIFOCODE_SIDECAR_TEST_NODE node)
 if(FAIFOCODE_SIDECAR_TEST_NODE)
+    target_compile_definitions(faifocode_turn_acceptance_tests PRIVATE
+        FAIFOCODE_TEST_NODE="${FAIFOCODE_SIDECAR_TEST_NODE}"
+        FAIFOCODE_TEST_CLAUDE_TRANSCRIPT="${PROJECT_SOURCE_DIR}/apps/daemon/providers/claude-sidecar/transcript.mjs")
     set(FAIFOCODE_SIDECAR_DAEMON_TESTS "${PROJECT_SOURCE_DIR}/apps/daemon/providers/claude-sidecar/test")
     set(FAIFOCODE_SIDECAR_TESTS "${CMAKE_CURRENT_SOURCE_DIR}/claude-sidecar")
     set(FAIFOCODE_SIDECAR_PORTABLE_FILES
@@ -884,6 +887,7 @@ if(FAIFOCODE_SIDECAR_TEST_NODE)
         "${FAIFOCODE_SIDECAR_DAEMON_TESTS}/process-barrier.test.mjs"
         "${FAIFOCODE_SIDECAR_DAEMON_TESTS}/session-delete.test.mjs"
         "${FAIFOCODE_SIDECAR_TESTS}/session-usage.test.mjs"
+        "${FAIFOCODE_SIDECAR_TESTS}/activity.test.mjs"
         "${FAIFOCODE_SIDECAR_TESTS}/managed-transport.test.mjs"
         "${FAIFOCODE_SIDECAR_TESTS}/stop-process-tree.test.mjs"
         "${FAIFOCODE_SIDECAR_TESTS}/user-pair.test.mjs"

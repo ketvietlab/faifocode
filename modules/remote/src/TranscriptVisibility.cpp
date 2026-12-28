@@ -21,7 +21,13 @@ bool internalTool(const QJsonObject& item) {
         return true;
     const QString tool =
         item.value(QStringLiteral("tool")).toString(item.value(QStringLiteral("name")).toString());
-    return server.isEmpty() && tool.startsWith(QStringLiteral("mcp__%1__").arg(QLatin1String(kServer)));
+    return server.isEmpty() &&
+           tool.startsWith(QStringLiteral("mcp__%1__").arg(QLatin1String(kServer)));
+}
+
+bool statusOnly(const QJsonObject& item) {
+    return item.value(QStringLiteral("type")).toString() == QStringLiteral("reasoning") &&
+           item.value(QStringLiteral("statusOnly")).toBool();
 }
 
 bool hidden(const QString& eventType, const QJsonObject& payload) {
@@ -33,6 +39,9 @@ bool hidden(const QString& eventType, const QJsonObject& payload) {
         return false;
     const QJsonObject item = payload.value(QStringLiteral("item")).toObject();
     const QString type = itemType(payload, item);
+    // A thought reported only as a state (Claude, ACP) has nothing to show as a row.
+    if (statusOnly(item))
+        return true;
     if (type != QStringLiteral("mcpToolCall") && type != QStringLiteral("dynamicToolCall"))
         return false;
     // An item journaled flat keeps its tool beside the payload's other fields.
