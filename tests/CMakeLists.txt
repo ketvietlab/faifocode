@@ -385,6 +385,8 @@ target_compile_definitions(faifocode_team_agent_rules_tests
     PRIVATE FAIFOCODE_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 faifocode_add_gui_test(faifocode_new_team_form_tests NewTeamFormTest.cpp)
 target_link_libraries(faifocode_new_team_form_tests PRIVATE Qt6::Test faifocode_desktop_shell)
+target_compile_definitions(faifocode_new_team_form_tests
+    PRIVATE FAIFOCODE_SOURCE_DIR="${PROJECT_SOURCE_DIR}")
 # Both dialogs against a real faifoengine process with fake providers.
 faifocode_add_gui_test(faifocode_team_context_engine_tests TeamContextEngineTest.cpp)
 target_link_libraries(faifocode_team_context_engine_tests PRIVATE

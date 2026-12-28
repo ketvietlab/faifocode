@@ -1,6 +1,34 @@
 {
   "version": 1,
+  "note": "Providers in a case's `retired` are never offered; without it the list is [\"cursor\"]. Cases with an empty list check the resale rules on Cursor's model names.",
   "cases": [
+    {
+      "name": "a reseller takes its lines in order",
+      "fullAccess": false,
+      "models": [
+        {"provider": "copilot", "model": "composer-2.5", "supportedReasoningEfforts": [], "permissions": [{"id": "workspace-write"}]},
+        {"provider": "copilot", "model": "gpt-6-terra", "supportedReasoningEfforts": [], "permissions": [{"id": "workspace-write"}]},
+        {"provider": "copilot", "model": "gpt-6-sol", "supportedReasoningEfforts": [], "permissions": [{"id": "workspace-write"}]}
+      ],
+      "expected": {
+        "leader": {"provider": "copilot", "model": "gpt-6-sol", "effort": ""},
+        "developer": {"provider": "copilot", "model": "gpt-6-terra", "effort": ""},
+        "reviewer": null
+      }
+    },
+    {
+      "name": "a retired provider is never chosen",
+      "fullAccess": false,
+      "models": [
+        {"provider": "cursor", "model": "claude-opus-5-6", "supportedReasoningEfforts": []},
+        {"provider": "codex", "model": "gpt-6-sol", "supportedReasoningEfforts": []}
+      ],
+      "expected": {
+        "leader": {"provider": "codex", "model": "gpt-6-sol", "effort": ""},
+        "developer": {"provider": "codex", "model": "gpt-6-sol", "effort": ""},
+        "reviewer": null
+      }
+    },
     {
       "name": "claude alone",
       "fullAccess": false,
@@ -93,6 +121,7 @@
     },
     {
       "name": "cursor alone with full access",
+      "retired": [],
       "fullAccess": true,
       "models": [
         {"provider": "cursor", "model": "auto", "supportedReasoningEfforts": [], "isDefault": true},
@@ -250,6 +279,7 @@
     },
     {
       "name": "no claude, cursor and grok, full access",
+      "retired": [],
       "fullAccess": true,
       "models": [
         {"provider": "cursor", "model": "auto", "supportedReasoningEfforts": [], "isDefault": true},

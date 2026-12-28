@@ -4,11 +4,13 @@
 #include "FaifoProfile.h"
 #include "FaifoSelect.h"
 #include "FaifoStyle.h"
+#include "RetiredProviders.h"
 
 #include <QApplication>
 #include <QFile>
 #include <QJsonArray>
 #include <QJsonDocument>
+#include <QScopeGuard>
 #include <QtTest>
 
 using namespace faifocode;
@@ -54,6 +56,7 @@ class TeamAgentRulesTest final : public QObject {
         QTest::addColumn<QJsonObject>("expected");
         QTest::addColumn<QVariantList>("models");
         QTest::addColumn<bool>("fullAccess");
+        QTest::addColumn<QStringList>("retired");
         const QJsonArray all = cases();
         QVERIFY(all.size() > 15);
         for (const QJsonValue& value : all) {
@@ -61,13 +64,19 @@ class TeamAgentRulesTest final : public QObject {
             QTest::newRow(qPrintable(item.value("name").toString()))
                 << item.value("expected").toObject()
                 << item.value("models").toArray().toVariantList()
-                << item.value("fullAccess").toBool();
+                << item.value("fullAccess").toBool()
+                << (item.contains("retired") ? item.value("retired").toVariant().toStringList()
+                                             : QStringList{"cursor"});
         }
     }
     void eachRoleStartsOnItsAgent() {
         QFETCH(QJsonObject, expected);
         QFETCH(QVariantList, models);
         QFETCH(bool, fullAccess);
+        QFETCH(QStringList, retired);
+        const QStringList offered = retired_providers::list();
+        const auto restore = qScopeGuard([&] { retired_providers::list() = offered; });
+        retired_providers::list() = retired;
         const auto defaults = team_agents::defaults(models, fullAccess);
         QCOMPARE(text(defaults.leader), text(expected.value("leader")));
         QCOMPARE(text(defaults.developer), text(expected.value("developer")));

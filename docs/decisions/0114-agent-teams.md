@@ -1394,6 +1394,8 @@ reviewer take a middle model, at effort `xhigh` and `high`; developers take one 
 | Cursor, Copilot | Opus, Sol, Hydrogen, Grok, in that order | Sonnet, Terra, Helium, Composer |
 | Grok Build | newest Grok | the same model at lower effort |
 
+Cursor is retired (ADR 2026-12-25) and is never offered, so its row applies to Copilot today.
+
 - **Model.** A line name matches a whole part of the model id (split at `-`, `.`, spaces and
   brackets). Hidden models are left out; a name without a version comes first, else the highest
   version compared as numbers (release dates do not count), then the plainest id. With no model

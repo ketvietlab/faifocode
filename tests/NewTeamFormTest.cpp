@@ -22,7 +22,9 @@
 
 #include <QApplication>
 #include <QDir>
+#include <QFile>
 #include <QJsonArray>
+#include <QJsonDocument>
 #include <QLabel>
 #include <QPointer>
 #include <QScrollArea>
@@ -613,6 +615,46 @@ class NewTeamFormTest final : public QObject {
 
     // With FAIFOCODE_TEAM_CONTEXT_CAPTURE set to a folder, saves the form's states beside the
     // mock's `new-team-*` captures (mockups/qt/evidence/team-context).
+    // The roles' agents with several providers and with one, from the shared fixture.
+    void captureRoleAgentsForReview() {
+        const QString folder = qEnvironmentVariable("FAIFOCODE_TEAM_AGENTS_CAPTURE");
+        if (folder.isEmpty())
+            QSKIP("FAIFOCODE_TEAM_AGENTS_CAPTURE is not set.");
+        QFile file(QStringLiteral(FAIFOCODE_SOURCE_DIR "/tests/fixtures/team-role-agents-v1.json"));
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        const QJsonArray cases =
+            QJsonDocument::fromJson(file.readAll()).object().value("cases").toArray();
+        ThemeManager theme(*qApp);
+        QWidget window;
+        window.resize(1440, 1160);
+        window.show();
+        int shots = 0;
+        for (const QJsonValue& value : cases) {
+            const QString name = value.toObject().value("name").toString();
+            const QString kind = name == "claude and codex" ? QStringLiteral("providers")
+                                 : name == "claude alone"   ? QStringLiteral("one-provider")
+                                                            : QString{};
+            if (kind.isEmpty())
+                continue;
+            for (const bool dark : {false, true}) {
+                theme.setMode(dark ? ThemeManager::Mode::Dark : ThemeManager::Mode::Light);
+                faifo::Appearance::instance().setMode(dark ? faifo::Appearance::Mode::Dark
+                                                           : faifo::Appearance::Mode::Light);
+                auto* dialog = NewTeamForm::present(
+                    &window, teams_.get(), "/work/shop",
+                    value.toObject().value("models").toArray().toVariantList());
+                QTest::qWait(300);
+                QVERIFY(window.grab().save(QDir(folder).filePath(
+                    QStringLiteral("t67-%1-%2.png").arg(kind, dark ? "dark" : "light"))));
+                ++shots;
+                dialog->reject();
+                delete dialog;
+            }
+        }
+        theme.setMode(ThemeManager::Mode::Light);
+        QCOMPARE(shots, 4);
+    }
+
     void captureForReview() {
         const QString folder = qEnvironmentVariable("FAIFOCODE_TEAM_CONTEXT_CAPTURE");
         if (folder.isEmpty())
