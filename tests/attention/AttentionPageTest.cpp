@@ -474,7 +474,10 @@ class AttentionPageTest final : public QObject {
         auto& appearance = faifo::Appearance::instance();
         appearance.setMode(dark ? faifo::Appearance::Mode::Dark : faifo::Appearance::Mode::Light);
         appearance.setZoom(zoom);
+        // With a pull request, so the page has all three of its groups.
+        reviews({{"/work/shop", {conflicting(7, "a")}}});
         board_->publish(window_.get(), longQuestions(), {}, actions());
+        board_->pullRequests()->step();
         Page page(*board_);
         page.resize(width, 1100);
         page.show();
@@ -490,7 +493,9 @@ class AttentionPageTest final : public QObject {
         };
         QVERIFY(typed(page.findChild<QLabel*>("attentionTitle"), 18, QFont::DemiBold));
         const auto groups = page.findChildren<QLabel*>("attentionGroupTitle");
-        QVERIFY(!groups.isEmpty());
+        QCOMPARE(groups.size(), 3);
+        QVERIFY(!page.findChildren<QLabel*>("attentionFactTitle").isEmpty());
+        QVERIFY(!page.findChildren<QLabel*>("attentionFactDetail").isEmpty());
         for (const auto* group : groups)
             QVERIFY(typed(group, 13, QFont::DemiBold));
         for (const auto* heading : page.findChildren<QLabel*>("attentionFactTitle"))
