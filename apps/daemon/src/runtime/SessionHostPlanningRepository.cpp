@@ -25,11 +25,12 @@ QJsonObject refused(const QString& code, const QString& message) {
 }
 
 QString previewId(const teams::Team& target, const qint64 revision, const QString& source,
-                  const QJsonArray& documents) {
+                  const QJsonArray& documents, const QString& identity) {
     const auto data = QJsonDocument(QJsonObject{{"team", target.id},
                                                 {"revision", revision},
                                                 {"source", source},
                                                 {"repository", target.repository},
+                                                {"destination_identity", identity},
                                                 {"integration_branch", target.integrationBranch},
                                                 {"documents", documents}})
                           .toJson(QJsonDocument::Compact);
@@ -152,11 +153,15 @@ void SessionHost::switchPlanningRepository(const qint64 teamId, const QString& a
                         {"digest", QString::fromLatin1(QCryptographicHash::hash(
                                                            it.value(), QCryptographicHash::Sha256)
                                                            .toHex())}});
+                const auto identity = team_git::planningDestinationIdentity(destination.repository);
                 if (!documents.isEmpty())
-                    confirmation = previewId(destination, revision, source, documents);
+                    confirmation = previewId(destination, revision, source, documents, identity);
                 if (!selected.error.isEmpty()) {
                     code = "planning_documents_unavailable";
                     message = selected.error;
+                } else if (identity.isEmpty()) {
+                    code = "invalid_repository";
+                    message = "The destination origin could not be verified.";
                 } else if (!preview && confirmation != payload.value("preview_id").toString()) {
                     code = "planning_documents_changed";
                     message = "Preview the selected documents and confirm the destination before "
@@ -176,8 +181,8 @@ void SessionHost::switchPlanningRepository(const qint64 teamId, const QString& a
                                                               .integration = integration}},
                                                             {}, {}, stopping.get())
                                   .value("plan");
-                    if (link.unanswered || (!link.problem.isEmpty() && !link.quiet) ||
-                        stopping->load()) {
+                    if (origin.isEmpty() || link.unanswered ||
+                        (!link.problem.isEmpty() && !link.quiet) || stopping->load()) {
                         code = "planning_conflict";
                         message =
                             link.problem.isEmpty()
@@ -190,7 +195,8 @@ void SessionHost::switchPlanningRepository(const qint64 teamId, const QString& a
                         message =
                             "Close the open Planning pull request before switching repositories.";
                     } else {
-                        ready = team_git::preparePlanningDestination(destination, *use, selected);
+                        ready = team_git::preparePlanningDestination(destination, *use, selected,
+                                                                     identity);
                     }
                 }
                 if (code.isEmpty() && !ready.error.isEmpty()) {

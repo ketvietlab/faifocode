@@ -245,6 +245,8 @@ void SessionHost::planningTool(const QString& sessionId, const qint64 generation
                         live->planNumber != snapshot.planNumber ||
                         live->repository != snapshot.repository ||
                         live->integrationBranch != snapshot.integrationBranch ||
+                        live->planSdd.value("repository_id") !=
+                            snapshot.planSdd.value("repository_id") ||
                         session == guard->sessions_.cend() ||
                         session->stored.generation != generation ||
                         session->stored.contextRevision != contextRevision ||

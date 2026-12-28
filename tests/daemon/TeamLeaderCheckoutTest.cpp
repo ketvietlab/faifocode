@@ -1735,6 +1735,12 @@ class TeamLeaderCheckoutTest final : public QObject {
         QTRY_VERIFY(badPath->has_value());
         QCOMPARE(badPath->value().value("error_code").toString(),
                  QStringLiteral("invalid_repository"));
+        git(source, {"config", "--remove-section", "remote.origin"});
+        const auto unavailable = change(destination, round.value("revision"));
+        QTRY_VERIFY(unavailable->has_value());
+        QCOMPARE(unavailable->value().value("error_code").toString(),
+                 QStringLiteral("planning_conflict"));
+        git(source, {"remote", "add", "origin", source + ".git"});
         const auto switched = change(destination, round.value("revision"));
         QTRY_VERIFY(switched->has_value());
         QVERIFY2(switched->value().value("ok").toBool(), qPrintable(text(switched->value())));
@@ -1790,6 +1796,12 @@ class TeamLeaderCheckoutTest final : public QObject {
         QCOMPARE(documents.first().toObject().value("text").toString(),
                  QStringLiteral("First draft\n"));
         payload.insert("preview_id", read->value().value("preview_id"));
+        git(destination, {"remote", "set-url", "origin", source + ".git"});
+        const auto movedOrigin = sendTurn(fixture, request("team.update", payload));
+        QTRY_VERIFY(movedOrigin->has_value());
+        QCOMPARE(movedOrigin->value().value("error_code").toString(),
+                 QStringLiteral("planning_documents_changed"));
+        git(destination, {"remote", "set-url", "origin", destination + ".git"});
         commitFile(old, "docs/draft.md", "Second draft\n");
         const auto stale = sendTurn(fixture, request("team.update", payload));
         QTRY_VERIFY(stale->has_value());
@@ -1835,6 +1847,12 @@ class TeamLeaderCheckoutTest final : public QObject {
         QVERIFY(!team_git::checkPlanningPullRequestTarget(team, repo, wrong).isEmpty());
         git(repo, {"remote", "set-url", "--push", "origin", "https://github.com/acme/other"});
         QVERIFY(!team_git::checkPlanningPullRequestTarget(team, repo, target).isEmpty());
+        auto pinned = team;
+        pinned.planSdd.insert("repository_id", teams::completion::repositoryId(origin));
+        git(repo, {"remote", "set-url", "origin", "https://github.com/acme/other"});
+        auto moved = target;
+        moved.insert("repository", "https://github.com/acme/other");
+        QVERIFY(!team_git::checkPlanningPullRequestTarget(pinned, repo, moved).isEmpty());
     }
 
     void planningDestinationRetryRefusesUnrelatedOrDirtyWorktrees() {
@@ -1853,6 +1871,11 @@ class TeamLeaderCheckoutTest final : public QObject {
         QVERIFY2(created.error.isEmpty(), qPrintable(created.error));
         QCOMPARE(created.worktree, path);
         QCOMPARE(team_git::preparePlanningDestination(target, {}).worktree, path);
+        commitFile(repo, "integration.md", "New integration tip\n");
+        git(repo, {"push", "-q", "origin", "HEAD:refs/heads/release/team"});
+        const auto retried = team_git::preparePlanningDestination(target, {});
+        QVERIFY2(retried.error.isEmpty(), qPrintable(retried.error));
+        QCOMPARE(retried.baseCommit, created.baseCommit);
         QFile draft(QDir(path).filePath("draft.md"));
         QVERIFY(draft.open(QIODevice::WriteOnly));
         QCOMPARE(draft.write("Local draft\n"), 12);

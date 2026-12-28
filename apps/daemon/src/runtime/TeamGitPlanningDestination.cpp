@@ -12,6 +12,7 @@
 #include <QFileInfo>
 #include <QJsonArray>
 #include <QJsonDocument>
+#include <QRegularExpression>
 #include <QSaveFile>
 #include <QUrl>
 
@@ -26,11 +27,12 @@ QString registrationPath(const teams::Team& team) {
                      QStringLiteral("faifocode-planning-%1-%2").arg(team.id).arg(team.planNumber));
 }
 
-bool matchesRegistration(const QString& filename, const QJsonObject& expected) {
+QJsonObject readRegistration(const QString& filename) {
     QFile file(filename);
-    return !filename.isEmpty() && !QFileInfo(filename).isSymLink() &&
-           file.open(QIODevice::ReadOnly) && file.size() <= 4096 &&
-           QJsonDocument::fromJson(file.readAll()).object() == expected;
+    if (filename.isEmpty() || QFileInfo(filename).isSymLink() || !file.open(QIODevice::ReadOnly) ||
+        file.size() > 4096)
+        return {};
+    return QJsonDocument::fromJson(file.readAll()).object();
 }
 
 bool reserve(const QString& filename, const QJsonObject& registration) {
@@ -50,8 +52,20 @@ QString originUrl(const QString& checkout, const QStringList& options) {
 
 } // namespace
 
+QString planningDestinationIdentity(const QString& checkout) {
+    const auto fetch = originUrl(checkout, {});
+    const auto push = originUrl(checkout, {"--push"});
+    const auto origin = teams::completion::repositoryId(fetch);
+    if (fetch.isEmpty() || push.isEmpty() ||
+        (fetch != push && (origin.isEmpty() || teams::completion::repositoryId(push) != origin)))
+        return {};
+    return QString::fromLatin1(
+        QCryptographicHash::hash(fetch.toUtf8(), QCryptographicHash::Sha256).toHex());
+}
+
 LeaderCheckout preparePlanningDestination(const teams::Team& team, const CheckoutUse& busy,
-                                          const PlanningDocuments& documents) {
+                                          const PlanningDocuments& documents,
+                                          const QString& expectedIdentity) {
     const auto fail = [](const QString& message) { return LeaderCheckout{.error = message}; };
     const QString path =
         QStringLiteral("%1-team-%2-plan-%3").arg(team.repository).arg(team.id).arg(team.planNumber);
@@ -62,26 +76,36 @@ LeaderCheckout preparePlanningDestination(const teams::Team& team, const Checkou
     if (!write.held() || !move.held())
         return fail(QStringLiteral(
             "The destination repository or checkout is in use. Try again when it is idle."));
-    const auto fetch = originUrl(team.repository, {});
-    const auto push = originUrl(team.repository, {"--push"});
-    const auto origin = teams::completion::repositoryId(fetch);
-    if (fetch.isEmpty() || push.isEmpty() ||
-        (fetch != push && (origin.isEmpty() || teams::completion::repositoryId(push) != origin)))
-        return fail(
-            QStringLiteral("Use one destination repository for both fetch and push on origin."));
+    const auto identity = planningDestinationIdentity(team.repository);
+    if (identity.isEmpty() || (!expectedIdentity.isEmpty() && identity != expectedIdentity))
+        return fail(QStringLiteral("The destination origin changed or could not be verified. "
+                                   "Preview the destination again."));
+    const auto copy = [&](const QString& checkout) {
+        if (!documents.files.isEmpty() && planningDestinationIdentity(checkout) != identity)
+            return QStringLiteral("The destination origin changed. Preview the destination again.");
+        return carryPlanningDocuments(checkout, documents);
+    };
     const auto base = output(
         team.repository, {"rev-parse", "--verify", "--end-of-options", remoteRef + "^{commit}"});
     if (!base)
         return fail(QStringLiteral("Fetch the destination integration branch from origin first."));
-    const QJsonObject registration{
-        {"branch", branch},
-        {"integration_branch", team.integrationBranch},
-        {"origin",
-         QString::fromLatin1(
-             QCryptographicHash::hash(fetch.toUtf8(), QCryptographicHash::Sha256).toHex())},
-        {"base", base->trimmed()}};
     const auto reservation = registrationPath(team);
-    const bool reserved = matchesRegistration(reservation, registration);
+    auto saved = readRegistration(reservation);
+    const auto reservedBase = saved.take("base").toString();
+    const QJsonObject scope{
+        {"branch", branch}, {"integration_branch", team.integrationBranch}, {"origin", identity}};
+    // A previous attempt can retain its pinned base when origin only moved forward.
+    const bool reserved =
+        saved == scope && !reservedBase.isEmpty() &&
+        (reservedBase == base->trimmed() ||
+         (QRegularExpression(QStringLiteral("\\A(?:[0-9a-f]{40}|[0-9a-f]{64})\\z"))
+              .match(reservedBase)
+              .hasMatch() &&
+          output(team.repository, {"--no-replace-objects", "merge-base", "--is-ancestor",
+                                   reservedBase, remoteRef})));
+    const auto pinnedBase = reserved ? reservedBase : base->trimmed();
+    auto registration = scope;
+    registration.insert("base", pinnedBase);
     const QFileInfo target(path);
     if (target.exists() || target.isSymLink()) {
         const auto common = worktreeCommonDirectory(path);
@@ -92,7 +116,7 @@ LeaderCheckout preparePlanningDestination(const teams::Team& team, const Checkou
         const auto head = output(path, {"rev-parse", "--verify", "HEAD"});
         const auto status = inspect(
             path, {"status", "--porcelain", "-z", "--untracked-files=all", "--ignored=matching"});
-        if (!head || head->trimmed() != base->trimmed() || !status)
+        if (!head || head->trimmed() != pinnedBase || !status)
             return fail(QStringLiteral("The destination checkout has work in it: %1.").arg(path));
         if (!status->isEmpty()) {
             QJsonArray selected;
@@ -108,30 +132,29 @@ LeaderCheckout preparePlanningDestination(const teams::Team& team, const Checkou
                 files.size() != status->count(QChar::Null))
                 return fail(
                     QStringLiteral("The destination checkout has work in it: %1.").arg(path));
-        } else if (const auto error = carryPlanningDocuments(path, documents); !error.isEmpty()) {
+        } else if (const auto error = copy(path); !error.isEmpty()) {
             return fail(error);
         }
-        return {.worktree = path, .baseCommit = base->trimmed()};
+        return {.worktree = path, .baseCommit = pinnedBase};
     }
     const auto taken = branchTaken(team.repository, branch);
     const auto branchRef = "refs/heads/" + branch;
     const auto head = output(team.repository, {"rev-parse", "--verify", "--quiet", branchRef});
-    const bool reuseBranch = reserved && head && head->trimmed() == base->trimmed();
+    const bool reuseBranch = reserved && head && head->trimmed() == pinnedBase;
     if (!taken || (*taken && !reuseBranch))
         return fail(
             QStringLiteral("The destination Planning branch %1 is unavailable.").arg(branch));
     if (!reserved && !reserve(reservation, registration))
         return fail(QStringLiteral("Could not reserve the destination Planning checkout."));
-    const QStringList add = reuseBranch
-                                ? QStringList{"worktree", "add", "--", path, branch}
-                                : QStringList{"worktree", "add", "--no-track", "-b",
-                                              branch,     "--",  path,         base->trimmed()};
+    const QStringList add = reuseBranch ? QStringList{"worktree", "add", "--", path, branch}
+                                        : QStringList{"worktree", "add", "--no-track", "-b",
+                                                      branch,     "--",  path,         pinnedBase};
     if (!output(team.repository, add))
         return fail(QStringLiteral("Git could not create the destination Planning checkout: %1.")
                         .arg(path));
-    if (const auto error = carryPlanningDocuments(path, documents); !error.isEmpty())
+    if (const auto error = copy(path); !error.isEmpty())
         return fail(error);
-    return {.worktree = path, .created = true, .baseCommit = base->trimmed()};
+    return {.worktree = path, .created = true, .baseCommit = pinnedBase};
 }
 
 QString checkPlanningPullRequestTarget(const teams::Team& team, const QString& checkout,
@@ -162,6 +185,10 @@ QString checkPlanningPullRequestTarget(const teams::Team& team, const QString& c
         return QStringLiteral("Use the HTTPS repository URL for origin. Both fetch and push URLs "
                               "for origin must name that same repository. To target a different "
                               "repository, choose Change repository in Planning.");
+    const auto pinnedOrigin = team.planSdd.value("repository_id").toString();
+    if (!pinnedOrigin.isEmpty() && remote != pinnedOrigin)
+        return QStringLiteral("Restore the origin recorded by the Planning check, or switch the "
+                              "Planning destination.");
     const auto remoteBase = "refs/remotes/origin/" + team.integrationBranch;
     if (!output(checkout, {"--no-replace-objects", "merge-base", "HEAD", remoteBase}))
         return QStringLiteral(

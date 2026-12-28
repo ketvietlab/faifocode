@@ -55,9 +55,11 @@ struct PlanningDocuments final {
                                                       const QJsonArray& paths);
 [[nodiscard]] QString carryPlanningDocuments(const QString& checkout,
                                              const PlanningDocuments& documents);
+[[nodiscard]] QString planningDestinationIdentity(const QString& checkout);
 [[nodiscard]] LeaderCheckout preparePlanningDestination(const teams::Team& team,
                                                         const CheckoutUse& busyCheckouts,
-                                                        const PlanningDocuments& documents = {});
+                                                        const PlanningDocuments& documents = {},
+                                                        const QString& expectedIdentity = {});
 [[nodiscard]] QString checkPlanningPullRequestTarget(const teams::Team& team,
                                                      const QString& checkout,
                                                      const QJsonObject& target);

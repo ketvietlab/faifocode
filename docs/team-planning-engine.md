@@ -51,8 +51,8 @@ Planning is a pull request from the leader
   limited to 24 KiB. Local `team.planning.repository.preview` takes the same
   destination and revision and the selected `documents` array. It returns the
   actual text and a `preview_id` bound to the source, destination, revision and
-  bytes. Confirming sends those paths and that ID with the switch. A changed
-  file requires a fresh preview. Symlinks and existing destination files are
+  bytes and the destination origin. Confirming sends those paths and that ID
+  with the switch. A changed file or origin requires a fresh preview. Symlinks and existing destination files are
   refused. The copies are uncommitted and the daemon never pushes them.
 - **Ending by hand.** The Team page warns that ending manually leaves the draft
   unapproved and forfeits automatic handoff. The owner can cancel, change the
