@@ -15,6 +15,7 @@
 #include "teams/TeamDirectory.h"
 #include "teams/TeamPage.h"
 
+#include <QBoxLayout>
 #include <QDesktopServices>
 #include <QFile>
 #include <QJsonArray>
@@ -359,6 +360,58 @@ class TeamPagePlanningViewTest final : public QObject {
         QTRY_VERIFY(page->findChild<QWidget*>("teamPlanningNext"));
         settle();
         QVERIFY(!page->findChild<QAbstractButton*>("teamPlanningOpenPR"));
+    }
+
+    void aRoundWithNothingToDoHasNoNextStep_data() {
+        QTest::addColumn<QString>("code");
+        QTest::addColumn<bool>("gaps");
+        QTest::addColumn<bool>("shown");
+        QTest::newRow("none") << "none" << false << false;
+        QTest::newRow("none with a gap") << "none" << true << true;
+        QTest::newRow("a code this app does not know") << "later_step" << false << true;
+    }
+
+    void aRoundWithNothingToDoHasNoNextStep() {
+        QFETCH(QString, code);
+        QFETCH(bool, gaps);
+        QFETCH(bool, shown);
+        auto answer = answerOf("standard-owner-turn");
+        auto view = answer.value("planning").toObject();
+        view.insert("stage", "in_progress");
+        view.insert("next", QJsonObject{{"code", code}, {"who", "none"}});
+        view.insert("steps", QJsonArray{QJsonObject{{"id", "approval"}, {"state", "done"}},
+                                        QJsonObject{{"id", "tasks"}, {"state", "done"}},
+                                        QJsonObject{{"id", "delivery"}, {"state", "now"}}});
+        if (gaps)
+            view.insert("gaps", QJsonArray{QJsonObject{{"id", "FR-002"},
+                                                       {"task_id", "T-2"},
+                                                       {"reason", "No test covers it"}}});
+        answer.insert("planning", view);
+        auto page = show(teamFor(view), answer);
+        QTRY_VERIFY(card(*page) && !card(*page)->findChild<QWidget*>("teamPlanningLoading") &&
+                    card(*page)->findChild<QWidget*>("teamPlanningSteps"));
+        settle();
+        // Saved before the checks, so a run without the fix still leaves its pictures.
+        grab([&]() -> QWidget* { return card(*page); },
+             QStringLiteral("standard-in-progress-") + code + (gaps ? "-gap" : ""));
+        settle();
+        auto* panel = card(*page);
+        QVERIFY(said(panel).contains("In progress"));
+        QCOMPARE(panel->findChild<QWidget*>("teamPlanningNext") != nullptr, shown);
+        QCOMPARE(panel->findChild<QAbstractButton*>("teamPlanningOpenConversation") != nullptr,
+                 shown);
+        QCOMPARE(panel->findChild<QAbstractButton*>("teamPlanningGap") != nullptr, gaps);
+        if (!shown) {
+            // The documents follow the steps with no room kept for the missing box.
+            auto* steps = panel->findChild<QWidget*>("teamPlanningSteps");
+            auto* body = steps->parentWidget()->layout();
+            const int after = body->indexOf(steps) + 1;
+            QVERIFY(after == body->count() || body->itemAt(after)->widget());
+        }
+        if (gaps) {
+            panel->findChild<QAbstractButton*>("teamPlanningGap")->click();
+            QVERIFY(page->findChild<faifo::Dialog*>("teamTaskDialog"));
+        }
     }
 
     void aGapOpensItsArchivedTask() {
