@@ -360,6 +360,8 @@ class AttentionPageTest final : public QObject {
         QFETCH(qreal, zoom);
         auto& appearance = faifo::Appearance::instance();
         fill();
+        // With its actions, so the rows carry every button they can.
+        board_->publish(window_.get(), local(), {}, actions());
         Page page(*board_);
         page.resize(width, 760);
         page.show();
