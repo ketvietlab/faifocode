@@ -1409,7 +1409,12 @@ class TeamCoordinator : public QObject {
     void startMergedCleanup(qint64 teamId, const QStringList& ids, const QString& actor,
                             const std::shared_ptr<MergedCleanupCall>& call,
                             const QHash<QString, CheckoutFacts>& facts);
-    [[nodiscard]] static qint64 mergedAtMs(const Task& task);
+    // `otherwise` answers for a task no verified merge closed; 0 means now.
+    [[nodiscard]] static qint64 mergedAtMs(const Task& task, qint64 otherwise = 0);
+    // Folder cleanup reaches a task in a closed round too (ADR 2026-12-28).
+    [[nodiscard]] qint64 logsSinceMs(qint64 teamId, const Task& task, qint64 round) const;
+    [[nodiscard]] QStringList archivedExpiredLogs(qint64 teamId) const;
+    [[nodiscard]] bool saveArchivedTask(qint64 teamId, const Task& task);
     // The task's own folders, and the cleanup of its places, one task after another. `outcome`
     // is the worktree's; its places are added to it.
     struct PlaceCleanup final {

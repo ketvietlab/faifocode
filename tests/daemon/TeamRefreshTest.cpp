@@ -1,0 +1,332 @@
+// ADR 2026-12-28: a team refresh closes a round. Done work leaves the board in one transaction,
+// developers and reviewers start new contexts, and the leader keeps its own.
+#include "AgentTestFixture.h"
+#include "TeamFakeHost.h"
+#include "storage/LocalJournal.h"
+
+#include <QDir>
+#include <QFileInfo>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QStandardPaths>
+#include <QTemporaryDir>
+#include <QTest>
+
+#include <memory>
+
+using namespace faifocode::daemon;
+using namespace team_test;
+
+namespace {
+
+std::optional<StoredSession> storedSession(const LocalJournal& journal, const QString& id) {
+    for (const StoredSession& session : journal.sessions())
+        if (session.id == id)
+            return session;
+    return std::nullopt;
+}
+
+QStringList kinds(const QJsonArray& blockers) {
+    QStringList found;
+    for (const QJsonValue& blocker : blockers)
+        found.append(blocker[QStringLiteral("kind")].toString());
+    return found;
+}
+
+QStringList ids(const QJsonArray& rows) {
+    QStringList found;
+    for (const QJsonValue& row : rows)
+        found.append(row[QStringLiteral("id")].toString());
+    return found;
+}
+
+} // namespace
+
+class TeamRefreshTest final : public QObject {
+    Q_OBJECT
+
+  private:
+    QTemporaryDir directory_;
+    std::unique_ptr<QTemporaryDir> disk_;
+    FakeHost host_;
+    std::unique_ptr<LocalJournal> journal_;
+    std::unique_ptr<TeamCoordinator> teams_;
+    qint64 team_{0};
+
+    const Team& team() { return *teams_->team(team_); }
+    void load() {
+        teams_ = std::make_unique<TeamCoordinator>(journal_.get(), &host_);
+        teams_->setQuietPeriod(60 * 60 * 1000);
+        teams_->load();
+    }
+    QString added(const QString& title, const QStringList& dependsOn = {}) {
+        QString id;
+        const TeamResult result = teams_->createTask(
+            team_, {.title = title, .lane = "Web", .dependsOn = dependsOn}, "lead", &id);
+        if (!result.ok())
+            qWarning("%s", qPrintable(result.error->message));
+        return id;
+    }
+    bool close(const QString& id) {
+        const TeamResult result =
+            teams_->moveTask(team_, id, state::done, "user", "Checked by hand", {}, true);
+        if (!result.ok())
+            qWarning("%s", qPrintable(result.error->message));
+        return result.ok();
+    }
+    QString decision(const QString& question) {
+        QString id;
+        const TeamResult result = teams_->raiseQuestion(
+            team_, {{"question", question}, {"choices", QJsonArray{"Yes", "No"}}}, "lead", &id);
+        if (!result.ok())
+            qWarning("%s", qPrintable(result.error->message));
+        return id;
+    }
+    TeamCoordinator::Refreshed refresh(const TeamCoordinator::RefreshWrites& writes = {}) {
+        return teams_->refresh(team_, team().revision, "user", writes);
+    }
+    QStringList board() {
+        QStringList found;
+        for (const Task& task : team().tasks)
+            found.append(task.id);
+        return found;
+    }
+
+  private slots:
+    void initTestCase() { QStandardPaths::setTestModeEnabled(true); }
+
+    void init() {
+        teams_.reset();
+        journal_.reset();
+        QFile::remove(directory_.filePath("journal.sqlite3"));
+        disk_ = std::make_unique<QTemporaryDir>();
+        host_ = {};
+        host_.worktreeRoot = disk_->filePath("wt-");
+        for (const QString& id : {"lead", "dev1", "dev2"})
+            host_.add(id);
+        host_.add("rev", "claude");
+        journal_ = std::make_unique<LocalJournal>(directory_.filePath("journal.sqlite3"));
+        load();
+        team_ = teams_->create(standardTeam(), "user").teamId;
+        QVERIFY(team_ > 0);
+    }
+
+    void doneWorkAndClosedDecisionsLeaveTheBoard() {
+        const QString done = added("Done");
+        const QString open = added("Open");
+        const QString kept = added("Has a worktree");
+        const QString needed = added("Needed");
+        const QString waits = added("Waits", {needed});
+        QVERIFY(close(done) && close(needed));
+        QVERIFY(teams_->assignTask(team_, kept, "dev1", "lead").ok());
+        const QString worktree = team().task(kept)->worktree;
+        QVERIFY(QDir().mkpath(worktree));
+        QVERIFY(close(kept));
+        const QString answered = decision("Ship it?");
+        const QString pending = decision("Paint it?");
+        QVERIFY(teams_->answerDecision(team_, answered, "Yes", "user").ok());
+
+        const QJsonObject state = teams_->refreshState(team_);
+        QCOMPARE(state["round"].toInt(), 0);
+        QVERIFY2(state["available"].toBool(),
+                 QJsonDocument(state).toJson(QJsonDocument::Compact).constData());
+        QCOMPARE(state["archive"]["tasks"].toInt(), 1);
+        QCOMPARE(state["archive"]["decisions"].toInt(), 1);
+        QCOMPARE(state["stay"]["tasks_total"].toInt(), 4);
+
+        const auto refreshed = refresh();
+        QVERIFY2(refreshed.result.ok(), qPrintable(kinds(refreshed.blockers).join(' ')));
+        QCOMPARE(refreshed.round, 1);
+        QCOMPARE(refreshed.tasks, 1);
+        QCOMPARE(refreshed.members, (QStringList{"dev1", "dev2", "rev"}));
+        QCOMPARE(board(), (QStringList{open, kept, needed, waits}));
+        QCOMPARE(team().decisions.size(), 1);
+        QCOMPARE(team().decisions.first().id, pending);
+        QCOMPARE(team().members.size(), 4);
+
+        // Numbers are never used again, also after a restart.
+        load();
+        QCOMPARE(board(), (QStringList{open, kept, needed, waits}));
+        QCOMPARE(added("Next"), QStringLiteral("T-6"));
+        QCOMPARE(decision("Again?"), QStringLiteral("D-3"));
+
+        const auto archived = teams_->archivedTask(team_, done);
+        QVERIFY(archived);
+        QCOMPARE(archived->second, 1);
+        QCOMPARE(archived->first.title, QStringLiteral("Done"));
+        QCOMPARE(teams_->archivedRefusal(team_, {done}).value().code,
+                 QStringLiteral("task_archived"));
+        QVERIFY(!teams_->archivedRefusal(team_, {open, "T-99"}));
+
+        const auto tasks = teams_->roundJson(team_, 1, "tasks", 0, 0);
+        QVERIFY(tasks);
+        QCOMPARE(ids((*tasks)["tasks"].toArray()), QStringList{done});
+        const auto decisions = teams_->roundJson(team_, 1, "decisions", 0, 0);
+        QCOMPARE(ids((*decisions)["decisions"].toArray()), QStringList{answered});
+        const auto updates = teams_->roundJson(team_, 1, "updates", 0, 0);
+        QVERIFY(!(*updates)["updates"].toArray().isEmpty());
+        QVERIFY(!teams_->roundJson(team_, 2, "tasks", 0, 0));
+        const QJsonArray rounds = teams_->roundsJson(team_, 0, 0)["rounds"].toArray();
+        QCOMPARE(rounds.size(), 1);
+        QCOMPARE(rounds.first()["tasks"].toInt(), 1);
+
+        // Once its worktree is gone the next round takes it.
+        QVERIFY(QDir::isAbsolutePath(worktree)); // QDir("") is the current folder.
+        QVERIFY(QDir(worktree).removeRecursively());
+        const auto again = refresh();
+        QVERIFY(again.result.ok());
+        QCOMPARE(again.round, 2);
+        QVERIFY(teams_->archivedTask(team_, kept));
+    }
+
+    void aBusyTeamIsRefusedAndNothingChanges() {
+        const QString done = added("Done");
+        QVERIFY(close(done));
+        const QString working = added("Working");
+        QVERIFY(teams_->assignTask(team_, working, "dev1", "lead").ok());
+        QVERIFY(teams_->moveTask(team_, working, state::inProgress, "dev1").ok());
+        host_.setIdle("dev2", false);
+        const qint64 revision = team().revision;
+
+        const auto refused = refresh();
+        QVERIFY(!refused.result.ok());
+        QCOMPARE(refused.result.error->code, QStringLiteral("team_busy"));
+        const QStringList found = kinds(refused.blockers);
+        QVERIFY2(found.contains("task_in_progress") && found.contains("member_running"),
+                 qPrintable(found.join(' ')));
+        QCOMPARE(team().revision, revision);
+        QCOMPARE(board(), (QStringList{done, working}));
+        QVERIFY(journal_->teamRounds(team_, 0, 1).isEmpty());
+        QVERIFY(!teams_->refreshState(team_)["available"].toBool());
+    }
+
+    void anOutdatedRevisionIsRefused() {
+        QVERIFY(close(added("Done")));
+        const auto refused = teams_->refresh(team_, team().revision - 1, "user", {});
+        QCOMPARE(refused.result.error.value().code, QStringLiteral("stale_team"));
+        QVERIFY(journal_->teamRounds(team_, 0, 1).isEmpty());
+    }
+
+    // One transaction: whatever fails inside it, the team is as it was, on disk too.
+    void aFailedWriteLeavesTheTeamAsItWas() {
+        const QString done = added("Done");
+        QVERIFY(close(done));
+        const qint64 revision = team().revision;
+        const auto refused =
+            refresh([](const Team&, qint64, int, const QStringList&, QString* error) {
+                *error = QStringLiteral("disk full");
+                return false;
+            });
+        QVERIFY(!refused.result.ok());
+        QCOMPARE(board(), QStringList{done});
+        QCOMPARE(team().revision, revision);
+        load();
+        QCOMPARE(board(), QStringList{done});
+        QVERIFY(journal_->teamRounds(team_, 0, 1).isEmpty());
+        QVERIFY(!teams_->archivedTask(team_, done));
+        QVERIFY(journal_->teamRoundNote("lead").isEmpty());
+        QVERIFY(refresh().result.ok());
+    }
+
+    void aLongRoundIsReadInPages() {
+        for (int index = 0; index < 60; ++index)
+            QVERIFY(close(added(QStringLiteral("Task %1").arg(index))));
+        QVERIFY(refresh().result.ok());
+        const auto first = *teams_->roundJson(team_, 1, "tasks", 0, 500);
+        QCOMPARE(first["tasks"].toArray().size(), 50);
+        QVERIFY(first["has_more"].toBool());
+        const auto rest =
+            *teams_->roundJson(team_, 1, "tasks", first["next_before"].toInteger(), 500);
+        QCOMPARE(rest["tasks"].toArray().size(), 10);
+        QVERIFY(!rest["has_more"].toBool());
+    }
+
+    // Through the daemon: a developer's next turn runs on a new thread with no transcript, the
+    // leader's thread is untouched, and each hears of the new round once.
+    void developersStartAgainAndTheLeaderCarriesOn() {
+        agent_test::Fixture fixture;
+        QVERIFY(fixture.open());
+        const auto command = [&](const QJsonObject& request) {
+            return fixture.host->handleCommand(request, "desktop-test");
+        };
+        const QJsonObject created = command(agent_test::request(
+            "team.create",
+            {{"repository", fixture.directory.path()},
+             {"name", "Refresh"},
+             {"goal", "Ship it"},
+             {"integration_branch", "integration"},
+             {"plan", QJsonObject{{"leader", QJsonObject{{"provider", "claude"}}},
+                                  {"developers", QJsonObject{{"count", 1}, {"provider", "claude"}}},
+                                  {"reviewer", QJsonObject{{"provider", "claude"}}}}}}));
+        QVERIFY2(created.value("ok").toBool(), qPrintable(agent_test::text(created)));
+        const QString teamId = created["team"]["id"].toString();
+        const QString leader = created["team"]["members"][0]["session_id"].toString();
+        const QString developer = created["team"]["members"][1]["session_id"].toString();
+        const auto ready = [&](const QString& id) {
+            const auto session = storedSession(*fixture.journal, id);
+            return session && session->state == QStringLiteral("ready");
+        };
+        const auto wake = [&](const QString& from, const QString& to, const QString& text) {
+            const int turns = fixture.count(to, "turn.completed");
+            const QJsonObject sent =
+                fixture.agents(from, "agents.send", {{"to", fixture.number(to)}, {"text", text}});
+            QVERIFY2(sent.value("ok").toBool(), qPrintable(agent_test::text(sent)));
+            QTRY_VERIFY_WITH_TIMEOUT(fixture.count(to, "turn.completed") > turns, 8000);
+            QTRY_VERIFY_WITH_TIMEOUT(ready(leader) && ready(developer), 8000);
+        };
+        // What the provider was given from this point on.
+        qsizetype read = 0;
+        const auto given = [&] { return agent_test::logText(fixture.claudeLog).mid(read); };
+        const auto mark = [&] { read = agent_test::logText(fixture.claudeLog).size(); };
+        QTRY_VERIFY_WITH_TIMEOUT(fixture.count(leader, "turn.completed") >= 1, 8000);
+        QTRY_VERIFY_WITH_TIMEOUT(ready(leader), 8000);
+        wake(leader, developer, "First");
+        const QString developerThread = storedSession(*fixture.journal, developer)->threadId;
+        const QString leaderThread = storedSession(*fixture.journal, leader)->threadId;
+        QVERIFY(!developerThread.isEmpty() && !leaderThread.isEmpty());
+
+        const QJsonObject got = command(agent_test::request("team.get", {{"team_id", teamId}}));
+        QVERIFY2(got["refresh"]["available"].toBool(), qPrintable(agent_test::text(got)));
+        const QJsonObject refreshing = agent_test::request(
+            "team.refresh",
+            {{"team_id", teamId}, {"expected_revision", got["team"]["revision"].toInteger()}});
+        const QJsonObject refreshed = command(refreshing);
+        QVERIFY2(refreshed["ok"].toBool(), qPrintable(agent_test::text(refreshed)));
+        QCOMPARE(refreshed["round"].toInt(), 1);
+        QCOMPARE(refreshed["refreshed_members"].toArray().size(), 2);
+        // The same command again answers the same and closes no second round.
+        QCOMPARE(command(refreshing), refreshed);
+        QCOMPARE(command(agent_test::request("team.rounds.list", {{"team_id", teamId}}))["rounds"]
+                     .toArray()
+                     .size(),
+                 1);
+        QVERIFY(storedSession(*fixture.journal, developer)->threadId.isEmpty());
+        QCOMPARE(storedSession(*fixture.journal, leader)->threadId, leaderThread);
+        QCOMPARE(fixture.count(leader, "session.context_reset"), 0);
+
+        // A daemon that restarts here still starts the developer fresh.
+        fixture.restart();
+        mark();
+        wake(leader, developer, "Second");
+        const QString fresh = storedSession(*fixture.journal, developer)->threadId;
+        QVERIFY(!fresh.isEmpty() && fresh != developerThread);
+        QVERIFY(given().contains("The team started a new round"));
+        QVERIFY(!given().contains("[FaifoCode context reset]"));
+        QVERIFY(!QFileInfo::exists(
+            QDir(fixture.directory.filePath("handoff/" + developer)).filePath("transcript.md")));
+        mark();
+        wake(leader, developer, "Third");
+        QCOMPARE(storedSession(*fixture.journal, developer)->threadId, fresh);
+        QVERIFY(!given().contains("The team started a new round"));
+
+        mark();
+        wake(developer, leader, "Report");
+        QCOMPARE(storedSession(*fixture.journal, leader)->threadId, leaderThread);
+        QVERIFY(given().contains("The team's board moved to round 2"));
+        QVERIFY(!QFileInfo::exists(
+            QDir(fixture.directory.filePath("handoff/" + leader)).filePath("transcript.md")));
+    }
+};
+
+QTEST_GUILESS_MAIN(TeamRefreshTest)
+#include "TeamRefreshTest.moc"

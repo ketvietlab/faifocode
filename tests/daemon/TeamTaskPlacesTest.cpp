@@ -611,6 +611,70 @@ class TeamTaskPlacesTest final : public QObject {
 
     // A folder somebody deleted is made again when the task goes on, with the marker its log
     // folder still has.
+    // ADR 2026-12-28: a refresh takes a cleaned task off the board while its log still stays. The
+    // cleanup finds it in the round, and what it reported as shared is still protected.
+    void anArchivedTasksLogsAreStillCleaned() {
+        const QString id = assigned();
+        const QString shared = disk_->filePath("shared-cache");
+        QVERIFY(QDir().mkpath(shared));
+        report(id, {QJsonObject{{"path", shared}, {"kind", "build"}, {"shared", true}}});
+        merge(id);
+        const QString logs = placeOf(id, "log")["id"].toString();
+        host_->answers.insert(logs, {.id = logs, .removed = false, .reason = "Logs stay until."});
+        clean({id});
+        // The merge cleanup may have taken it already. QDir("") is the current folder: never
+        // remove that.
+        if (const QString worktree = get(id).worktree; !worktree.isEmpty())
+            QVERIFY(QDir(worktree).removeRecursively());
+        QTRY_VERIFY(!teams_->removalsOpen());
+        const auto refreshed = teams_->refresh(team_, team().revision, "user", {});
+        QVERIFY2(refreshed.result.ok(),
+                 refreshed.result.ok() ? "" : qPrintable(refreshed.result.error->message));
+        QVERIFY(!team().task(id));
+        QCOMPARE(journal_->teamRoundItemsWithPlaces().size(), 1);
+
+        const QString other = assigned("Other");
+        merge(other);
+        host_->answers.clear();
+        clean({other});
+        QVERIFY(host_->requests.constLast().shared.contains(shared));
+
+        // Its days are not over: a call for everything leaves it alone.
+        const qsizetype asked = host_->requests.size();
+        QVERIFY(rowOf(clean(), id).isEmpty());
+        QCOMPARE(host_->requests.size(), asked);
+        // Named, it is asked for with the day it may go.
+        host_->answers.insert(logs, {.id = logs, .removed = false, .reason = "Logs stay until."});
+        QCOMPARE(placeIn(rowOf(clean({id}), id), logs)["state"].toString(), QString("kept"));
+        QCOMPARE(host_->requests.constLast().places.size(), 1);
+        QVERIFY(host_->requests.constLast().places.first().keepUntilMs >
+                QDateTime::currentMSecsSinceEpoch());
+
+        // Once they are over, a call for everything takes it.
+        auto item = *journal_->teamRoundItem(team_, "task", id);
+        QJsonArray history = item.document["history"].toArray();
+        const QString before =
+            QDateTime::currentDateTimeUtc().addDays(-30).toString(Qt::ISODateWithMs);
+        for (qsizetype index = 0; index < history.size(); ++index) {
+            QJsonObject entry = history.at(index).toObject();
+            entry.insert("at", before);
+            history.replace(index, entry);
+        }
+        item.document.insert("history", history);
+        QString error;
+        QVERIFY(journal_->saveTeamRoundItem(item, &error));
+        host_->answers.clear();
+        QCOMPARE(placeIn(rowOf(clean(), id), logs)["state"].toString(), QString("removed"));
+        const Task archived = teams_->archivedTask(team_, id)->first;
+        for (const QJsonValue& place : archived.workplaces)
+            if (place[QStringLiteral("id")].toString() == logs)
+                QCOMPARE(place[QStringLiteral("cleanup")][QStringLiteral("state")].toString(),
+                         QString("removed"));
+        const qsizetype after = host_->requests.size();
+        QVERIFY(rowOf(clean(), id).isEmpty());
+        QCOMPARE(host_->requests.size(), after);
+    }
+
     void aFolderThatIsGoneIsMadeAgain() {
         const QString id = assigned();
         const QJsonObject made = placeOf(id, "temp");

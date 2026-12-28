@@ -5,6 +5,8 @@
 // counted against the budget of automatic turns.
 #include "teams/TeamCoordinator.h"
 
+#include "storage/LocalJournal.h"
+
 #include <QTimer>
 
 namespace faifocode::daemon::teams {
