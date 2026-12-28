@@ -1179,25 +1179,32 @@ class TeamProtocolTest final : public QObject {
             task.worktree.clear();
             task.workplaces = {};
         }
-        // This fixture queued reconciliation notices while exercising drift above.
-        // Retire them before simulating the later point when the team is ready to refresh.
-        const auto leader = team.memberWithRole(teams::role::leader)->sessionId;
-        for (const auto& session : fixture.journal->sessions()) {
-            if (session.id != leader)
-                continue;
-            auto notices = fixture.journal->agentMessagesTo(leader, session.generation,
-                                                            {"queued", "held", "releasing"});
-            for (auto& notice : notices) {
-                notice.state = "failed";
-                notice.error = "Retired reconciliation notice in the fixture.";
-                QVERIFY(fixture.journal->updateAgentMessage(notice));
-            }
-        }
+        QVERIFY(team.held.isEmpty());
+        QVERIFY(team.outbox.isEmpty());
         persist(savedRevision);
         const auto teamId = detail.value("team_id");
         const auto snapshot = [&] { return command(fixture, "team.get", {{"team_id", teamId}}); };
-        QTRY_VERIFY2(snapshot().value("refresh").toObject().value("available").toBool(),
-                     qPrintable(text(snapshot())));
+        const auto teamSender = QStringLiteral("Team %1").arg(team.name);
+        const auto readyToRefresh = [&] {
+            // Restart can queue more reconciliation notices from the preceding drift checks.
+            // Retire them as the fixture advances to a later, idle point on the board.
+            for (const auto& session : fixture.journal->sessions()) {
+                if (!team.member(session.id))
+                    continue;
+                auto notices = fixture.journal->agentMessagesTo(session.id, session.generation,
+                                                                {"queued", "held", "releasing"});
+                for (auto& notice : notices) {
+                    if (!notice.fromSession.isEmpty() || notice.fromTitle != teamSender)
+                        continue;
+                    notice.state = "failed";
+                    notice.error = "Retired reconciliation notice in the fixture.";
+                    if (!fixture.journal->updateAgentMessage(notice))
+                        return false;
+                }
+            }
+            return snapshot().value("refresh").toObject().value("available").toBool();
+        };
+        QTRY_VERIFY2(readyToRefresh(), qPrintable(text(snapshot())));
         const auto boardRevision =
             snapshot().value("team").toObject().value("revision").toInteger();
         const auto refreshed = command(fixture, "team.refresh",
