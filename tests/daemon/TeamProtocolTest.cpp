@@ -1179,8 +1179,8 @@ class TeamProtocolTest final : public QObject {
             task.worktree.clear();
             task.workplaces = {};
         }
-        QVERIFY(team.held.isEmpty());
-        QVERIFY(team.outbox.isEmpty());
+        // Keep the saved queues. On restart the coordinator moves outbox entries through
+        // the broker, and Refresh checks both the Team queues and the broker journal.
         persist(savedRevision);
         const auto teamId = detail.value("team_id");
         const auto snapshot = [&] { return command(fixture, "team.get", {{"team_id", teamId}}); };
