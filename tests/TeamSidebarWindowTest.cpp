@@ -891,8 +891,12 @@ class TeamSidebarWindowTest final : public QObject {
                 using faifocode::attention::Board;
                 auto& board = Board::instance();
                 const QString scope = "conversation:s-solo";
-                QTRY_VERIFY_WITH_TIMEOUT(!board.pullRequests()->scopes().isEmpty(), 10000);
-                QCOMPARE(pullRequestDetail(), QStringLiteral("CI failed"));
+                QTRY_VERIFY_WITH_TIMEOUT(
+                    !board.pullRequests()->scopes().isEmpty() &&
+                        !board.pullRequests()->scopes().constFirst().rows.isEmpty(),
+                    10000);
+                // Failed checks alone do not wait.
+                QCOMPARE(pullRequestDetail(), QString{});
                 daemon.pullRequests[scope] = {pullRequestRow(9, "failed", 2)};
                 daemon.announcePullRequests("conversation", "s-solo");
                 const QString unread = QStringLiteral("CI failed · 1 new comment");
@@ -909,8 +913,8 @@ class TeamSidebarWindowTest final : public QObject {
                 daemon.pullRequests[scope] = {pullRequestRow(9, "failed", 2)};
                 QVERIFY(openPullRequestFact(window));
                 QTRY_VERIFY(listsPullRequest(window, 9));
-                // The failure still waits.
-                QTRY_COMPARE(pullRequestDetail(), QStringLiteral("CI failed"));
+                // Read: what is left is a failure, which does not wait.
+                QTRY_COMPARE(pullRequestDetail(), QString{});
 
                 // Another worktree has a result nobody saw. Its conversation is that worktree's
                 // current one, and it is read when the worktree comes on screen, not before.

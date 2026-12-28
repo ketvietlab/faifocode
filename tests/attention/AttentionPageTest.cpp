@@ -509,6 +509,8 @@ class AttentionPageTest final : public QObject {
     void fill() {
         reviews({{"/work/shop", {conflicting(7, "a")}}, {"/work/api", {conflicting(8, "b")}}});
         board_->publish(window_.get(), local(), {});
+        // The tracker reads one checkout at a time; its timer would take the next in 5 seconds.
+        board_->pullRequests()->step();
         board_->publish(linux_.get(), remote(), {});
     }
     static void show(Page& page) {
