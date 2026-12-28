@@ -97,7 +97,7 @@ Planning history and its verifiable task links.
 | Code family | English labels |
 | --- | --- |
 | Step ID | `documents` Documents, `approval` Approval, `tasks` Tasks, `delivery` Delivery |
-| Step state | `done` Complete, `now` In progress, `problem` Needs attention, `waiting` On hold |
+| Step state | `done` Complete, `now` In progress, `problem` Needs attention, `waiting` Not started |
 | Document state | `ready` Ready, `issues` Needs changes, `waiting` Waiting for another document, `not_checked` Not checked, `not_used` Not used, `missing` Missing, `unreadable` Unreadable |
 
 | Stage or Next code | Vietnamese label or sentence |
@@ -123,8 +123,12 @@ Planning history and its verifiable task links.
 | Code family | Vietnamese labels |
 | --- | --- |
 | Step ID | `documents` Tài liệu, `approval` Phê duyệt, `tasks` Công việc, `delivery` Bàn giao |
-| Step state | `done` Hoàn tất, `now` Đang thực hiện, `problem` Cần xử lý, `waiting` Đang chờ |
+| Step state | `done` Hoàn tất, `now` Đang thực hiện, `problem` Cần xử lý, `waiting` Chưa bắt đầu |
 | Document state | `ready` Sẵn sàng, `issues` Cần chỉnh sửa, `waiting` Chờ tài liệu khác, `not_checked` Chưa kiểm tra, `not_used` Không sử dụng, `missing` Còn thiếu, `unreadable` Không đọc được |
+
+For the Approval step, `waiting` during `needs_check` is “On hold”
+(“Đang tạm giữ”), and `now` during `waiting_owner` is “Waiting for you”
+(“Chờ bạn duyệt”).
 
 Clients highlight the next line for `who: "owner"`. Closed rounds display the
 stage label and omit the action and progress indicators in the compact view.
@@ -150,9 +154,11 @@ older relay drops it. Clients select the legacy view when the capability is
 absent. The existing `teams.planning/1` capability still refers to Markdown
 Planning.
 
-On a supporting engine the team object in `team.list` and `team.get` always
+On a supporting engine the paired team object in `team.list` and `team.get` always
 includes `planning`. It is `{round, stage}` for a team with a Planning view
-and null for a team without a round. Task rows add an optional `planning_round`
+and null for a team without a round. Local directory and detail results carry
+the same value in `planning_view` alongside the existing boolean `planning`.
+Task rows add an optional `planning_round`
 integer for verified associations. The Team revision advances on view changes,
 including document checks, trusted PR changes and delivery evidence. A
 Planning-view-only change leaves the settings, members, decision and unrelated

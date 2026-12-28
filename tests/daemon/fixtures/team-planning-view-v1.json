@@ -4,7 +4,7 @@
       "name": "never-planned",
       "command": "team.planning.overview",
       "request": {
-        "team_id": "example-team"
+        "team_id": "3"
       },
       "response": {
         "ok": true,
@@ -15,7 +15,7 @@
       "name": "writing-v2",
       "command": "team.planning.overview",
       "request": {
-        "team_id": "example-team"
+        "team_id": "3"
       },
       "response": {
         "ok": true,
@@ -101,7 +101,7 @@
       "name": "invalid-v2",
       "command": "team.planning.overview",
       "request": {
-        "team_id": "example-team"
+        "team_id": "3"
       },
       "response": {
         "ok": true,
@@ -207,7 +207,7 @@
       "name": "owner-turn",
       "command": "team.planning.round.get",
       "request": {
-        "team_id": "example-team",
+        "team_id": "3",
         "round": 3
       },
       "response": {
@@ -301,7 +301,7 @@
       "name": "standard-owner-turn",
       "command": "team.planning.overview",
       "request": {
-        "team_id": "example-team"
+        "team_id": "3"
       },
       "response": {
         "ok": true,
@@ -348,7 +348,7 @@
       "name": "open-pr-moved-head",
       "command": "team.planning.overview",
       "request": {
-        "team_id": "example-team"
+        "team_id": "3"
       },
       "response": {
         "ok": true,
@@ -441,7 +441,7 @@
       "name": "approved-before-handoff",
       "command": "team.planning.overview",
       "request": {
-        "team_id": "example-team"
+        "team_id": "3"
       },
       "response": {
         "ok": true,
@@ -534,7 +534,7 @@
       "name": "tasks-include-ready",
       "command": "team.planning.overview",
       "request": {
-        "team_id": "example-team"
+        "team_id": "3"
       },
       "response": {
         "ok": true,
@@ -630,7 +630,7 @@
       "name": "delivery-gap-after-refresh",
       "command": "team.planning.round.get",
       "request": {
-        "team_id": "example-team",
+        "team_id": "3",
         "round": 3
       },
       "response": {
@@ -733,7 +733,7 @@
       "name": "verified-delivery",
       "command": "team.planning.round.get",
       "request": {
-        "team_id": "example-team",
+        "team_id": "3",
         "round": 2
       },
       "response": {
@@ -827,7 +827,7 @@
       "name": "ended",
       "command": "team.planning.overview",
       "request": {
-        "team_id": "example-team"
+        "team_id": "3"
       },
       "response": {
         "ok": true,
@@ -913,7 +913,7 @@
       "name": "archived-v1",
       "command": "team.planning.round.get",
       "request": {
-        "team_id": "example-team",
+        "team_id": "3",
         "round": 1
       },
       "response": {
@@ -987,7 +987,7 @@
       "name": "older-check-documents-only",
       "command": "team.planning.round.get",
       "request": {
-        "team_id": "example-team",
+        "team_id": "3",
         "round": 3,
         "revision": 2
       },
@@ -1059,7 +1059,7 @@
       "name": "history-first-page",
       "command": "team.planning.history",
       "request": {
-        "team_id": "example-team",
+        "team_id": "3",
         "limit": 2
       },
       "response": {
@@ -1117,7 +1117,7 @@
       "name": "history-last-page",
       "command": "team.planning.history",
       "request": {
-        "team_id": "example-team",
+        "team_id": "3",
         "before": 2,
         "limit": 2
       },
@@ -1151,7 +1151,7 @@
       "name": "history-empty",
       "command": "team.planning.history",
       "request": {
-        "team_id": "example-team"
+        "team_id": "3"
       },
       "response": {
         "ok": true,
@@ -1163,7 +1163,7 @@
       "name": "bad-limit",
       "command": "team.planning.history",
       "request": {
-        "team_id": "example-team",
+        "team_id": "3",
         "limit": 51
       },
       "response": {
@@ -1176,7 +1176,7 @@
       "name": "missing-round",
       "command": "team.planning.round.get",
       "request": {
-        "team_id": "example-team",
+        "team_id": "3",
         "round": 99
       },
       "response": {
@@ -1189,7 +1189,7 @@
       "name": "missing-revision",
       "command": "team.planning.round.get",
       "request": {
-        "team_id": "example-team",
+        "team_id": "3",
         "round": 3,
         "revision": 99
       },
@@ -1203,7 +1203,7 @@
       "name": "older-standard-unknown-counts-and-pr",
       "command": "team.planning.round.get",
       "request": {
-        "team_id": "example-team",
+        "team_id": "3",
         "round": 1
       },
       "response": {
