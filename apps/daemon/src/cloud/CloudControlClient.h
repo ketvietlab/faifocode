@@ -229,9 +229,9 @@ class CloudControlClient final : public QObject {
     // The most envelopes the relay takes in one approval or one append.
     static constexpr qsizetype maximumSessionKeyEnvelopes = 500;
     [[nodiscard]] WorktreeCatalogKey::Enrollment catalogEnrollment() const;
-    // The catalogue as it leaves this machine, with sealed names when the relay takes them;
-    // nothing when the credential store cannot be read. A `required` checkout that the catalogue
-    // leaves out comes first, in place of the last one when the catalogue is full.
+    // The catalogue as it leaves this machine: no readable names, sealed ones when the relay
+    // takes them; nothing when the credential store cannot be read. A `required` checkout that the
+    // catalogue leaves out comes first, in place of the last one when the catalogue is full.
     [[nodiscard]] std::optional<QJsonArray> publishedWorktrees(const QString& required = {});
     // Sends a heartbeat, once more without the sealed worktree names when the relay refuses it
     // with them. The callback also gets the worktrees that were sent last. The periodic heartbeat
@@ -329,7 +329,7 @@ class CloudControlClient final : public QObject {
     // ran in, those with conversations first.
     [[nodiscard]] QStringList catalogWorktreePaths() const;
     [[nodiscard]] static std::optional<bool> sidebarRepositoryVisible(const QString& path);
-    // The catalogue without sealed names; heartbeats send publishedWorktrees().
+    // The catalogue as known here, with readable names; heartbeats send publishedWorktrees().
     [[nodiscard]] QJsonArray worktreeSnapshots() const;
     [[nodiscard]] QJsonObject worktreeSnapshot(const QString& path) const;
     // session.create and worktree.branches.read: checked against the catalog worktree they

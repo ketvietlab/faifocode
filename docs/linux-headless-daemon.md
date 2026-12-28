@@ -252,7 +252,7 @@ and any remote machine IDs visible in the worktree index.
 host-signed copy: a conversation's title, state, updated time
 (`lastTurnStartedAt`), branch and repository/worktree scope (the host now also
 seals `title`, `state`, `repositoryId`, `repositoryLabel`, `worktreeId` and
-`worktreeLabel`). Repositories and worktrees are built from verified
+`worktreeLabel`; the host sends no readable copy of a title or folder name). Repositories and worktrees are built from verified
 conversations; the unsigned worktree index only adds revisions to a worktree
 verified that way. Anything else is never shown and is listed in `rejected`
 with a stable reason: `unpinned_host` (no stored pin names the machine, so a

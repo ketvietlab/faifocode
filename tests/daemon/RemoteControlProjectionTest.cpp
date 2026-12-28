@@ -104,9 +104,9 @@ class RemoteControlProjectionTest final : public QObject {
         auto pending = indexRow("fresh-session", 1, "linux-host", "wt-b");
         pending.insert("encryptedMetadata",
                        sealedMetadata(fixture.host, "fresh-session", 1, 9, metadata));
-        const auto stranger = indexRow("stranger-session", 1, "stranger-host", "wt-x");
+        auto stranger = indexRow("stranger-session", 1, "stranger-host", "wt-x");
         // A host before sealed metadata, and one that seals it without the title and state.
-        const auto legacy = indexRow("legacy-session", 1, "linux-host", "wt-b");
+        auto legacy = indexRow("legacy-session", 1, "linux-host", "wt-b");
         network.replies.insert(prefix + "/v2/mobile/sessions/old-host-session/keys",
                                QJsonArray{fixture.host.wrapSessionKey("old-host-session", 1, 1,
                                                                       recipient, "linux-host", 1)});
@@ -116,6 +116,11 @@ class RemoteControlProjectionTest final : public QObject {
         withoutTitle.remove("state");
         oldHost.insert("encryptedMetadata",
                        sealedMetadata(fixture.host, "old-host-session", 1, 9, withoutTitle));
+        // A relay may still hold readable names; none of them is shown.
+        for (auto* entry : {&verified, &tampered, &pending, &stranger, &legacy, &oldHost})
+            for (const auto* field :
+                 {"title", "workspaceLabel", "repositoryLabel", "worktreeLabel"})
+                entry->insert(QLatin1String(field), "relay-readable");
         network.replies.insert(prefix + "/v2/mobile/sessions",
                                QJsonArray{verified, tampered, pending, stranger, legacy, oldHost});
         network.replies.insert(prefix + "/v2/mobile/worktrees",
@@ -147,6 +152,7 @@ class RemoteControlProjectionTest final : public QObject {
             answered = true;
         });
         QTRY_VERIFY(answered);
+        QVERIFY(!QJsonDocument(result).toJson().contains("relay-readable"));
         const auto conversations = result.value("conversations").toArray();
         QCOMPARE(conversations.size(), 1);
         const auto shown = conversations.at(0).toObject();

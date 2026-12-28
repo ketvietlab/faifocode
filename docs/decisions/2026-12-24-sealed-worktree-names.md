@@ -56,7 +56,9 @@ worktrees from phones until the next full heartbeat.
 **Older services keep working.** Both sides announce `worktrees.sealed/1`. Without it nothing new is sent.
 After a restart, a key the service accepted before seals from the first heartbeat, before the service has
 answered again.
-A heartbeat refused for its sealed names is sent again without them, so the machine stays online. After
+A heartbeat refused for its sealed names is sent again without them, so the machine stays online. The
+repeat carries no readable name either; remote status reports `names_refused` and Desktop says why
+devices may show no names. After
 another refusal of a heartbeat the names are blamed only if the same heartbeat is accepted without them.
 The daemon tries again an hour later and after a sign-in.
 
@@ -68,8 +70,12 @@ and shows the host's names, so an entry may carry none ([ADR 0119](0119-remote-m
 
 - A removed device can still open the names it could read before. Like session keys, a new key protects
   what is published later.
-- The machine still sends the plain names beside the sealed ones, for clients that cannot open them yet.
-  Leaving them out is a later step, once those clients are updated.
+- Readable names no longer leave the machine (2026-12-28). A conversation is sent with an empty `title`
+  and without workspace, repository or worktree labels; a worktree row and a draft carry ids only. This
+  holds whatever the hosted service offers or answers: it has no switch that brings the names back. A
+  client that cannot open the sealed copies shows no names.
+- Refused conversation metadata is left out until a sign-in or a restart of the daemon, and the
+  conversations then have no names on other devices.
 - A new or renamed worktree can be without a sealed name for one heartbeat after a device is removed.
 - The credential store is written when a key is made, wrapped, accepted or retired, not per heartbeat.
 

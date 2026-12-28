@@ -141,11 +141,20 @@ class WorktreeCatalogUploadTest final : public QObject {
         QTRY_VERIFY(Access::heartbeatIdle(*f.client));
 
         const auto rows = f.worktrees();
-        QCOMPARE(WorktreeCatalogKey::withoutSealed(rows), Access::worktreeSnapshots(*f.client));
+        // The rows carry ids only; the readable names stay on this machine.
+        const auto known = Access::worktreeSnapshots(*f.client);
+        auto unnamed = known;
+        for (qsizetype i = 0; i < unnamed.size(); ++i) {
+            auto row = unnamed.at(i).toObject();
+            row.remove("repositoryLabel");
+            row.remove("worktreeLabel");
+            unnamed.replace(i, row);
+        }
+        QCOMPARE(WorktreeCatalogKey::withoutSealed(rows), unnamed);
         for (const auto& row : rows)
             QVERIFY(row.toObject().contains("encryptedMetadata"));
         QCOMPARE(f.firstLabel(rows, envelopes.at(0).toObject()),
-                 rows.at(0).toObject().value("worktreeLabel").toString());
+                 known.at(0).toObject().value("worktreeLabel").toString());
         QCOMPARE(f.sent(keyRoute).size(), 1);
     }
 

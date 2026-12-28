@@ -101,6 +101,11 @@ QVector<MachineWorktree> pendingWorktreesFromListing(const QJsonObject& result) 
         MachineWorktree worktree = worktreeFrom(row, {});
         if (worktree.id.isEmpty())
             continue;
+        // Nothing sealed or host-signed names it yet: what the row says, its id included, is the
+        // relay's word and is never shown.
+        worktree.label = QStringLiteral("Worktree");
+        worktree.path.clear();
+        worktree.branch.clear();
         worktree.pending = true;
         worktree.available = false;
         pending.append(worktree);
