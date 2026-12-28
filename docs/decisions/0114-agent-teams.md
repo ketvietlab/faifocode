@@ -1259,13 +1259,17 @@ made on (T-59, 2026-12-28):
 - An agent chosen in a member's conversation is sent at once as `team.provider.set` with
   that conversation as the only member. The desktop keeps no copy of its own, so a later
   change of the whole team is never undone by it. A refusal leaves the conversation on its
-  agent and shows the reason.
+  agent and shows the reason. A compact window changed at the same time is applied to the
+  running conversation and stays across the move; from an agent without one, set it after.
 - A model or effort changed with `session.configuration.apply` withdraws the member's
   pending switch. Permission or compact window changes alone do not.
-- A composer sends the agent the conversation runs on, or the pending one, with every turn;
-  neither is a choice. A `session.start_turn` that names another agent is one (a paired
-  device may choose this way): the turn runs on it and withdraws the pending switch. A
-  reviewer is refused with `reviewer_unsupported` as for any switch.
+- A composer may send an agent with every turn, possibly one asked for earlier, so the
+  options of a `session.start_turn` never cancel a pending switch on their own. With
+  `options.agent_chosen: true` (the user chose with this turn, as a paired device may), the
+  turn's provider (the pending one when omitted), model and effort win, also on the same
+  agent or back to the running one, and the pending switch is withdrawn. With nothing
+  pending, a turn that names another agent runs on it, as before. A reviewer is refused with
+  `reviewer_unsupported` as for any switch.
 
 `team.create` and `team.update` take `context_reset_turns` (0 or 4 to 100),
 `context_reset_idle_minutes` (0 or 5 to 1440), and `leader_compact_tokens`,

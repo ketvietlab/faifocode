@@ -125,7 +125,12 @@ void AgentSessionManager::applyConfiguration(const SessionPtr& session, const QS
             return targetProvider == agent && normalizedModel == itsModel &&
                    normalizedEffort == itsEffort;
         };
-        const bool permissionChanged = normalizedPermission != session->permission;
+        const bool compactChanged =
+            hasCompactWindow &&
+            compactWindow != QJsonObject::fromVariantMap(session->options).value("compactWindow") &&
+            !(compactWindow.isNull() && !session->options.contains("compactWindow"));
+        // These are the conversation's own settings, applied to what it runs on.
+        const bool settingsChanged = normalizedPermission != session->permission || compactChanged;
         // The composer names the waiting agent, or still the running one while a turn runs:
         // only what differs from both, or going back with nothing else changed, is a choice.
         const bool chosen =
@@ -133,11 +138,17 @@ void AgentSessionManager::applyConfiguration(const SessionPtr& session, const QS
                 ? targetProvider != running
                 : !names(pending.value("provider").toString(), pending.value("model").toString(),
                          pending.value("effort").toString()) &&
-                      !(permissionChanged && names(running, session->model, session->effort));
+                      !(settingsChanged && names(running, session->model, session->effort));
         if (chosen) {
+            // The running agent takes the compact window now, and keeps it across the switch.
+            if (compactChanged && !compactWindow.isNull() && running != "codex" &&
+                running != "claude") {
+                finish(tr("Set the compact window after the conversation moves to the new agent."));
+                return;
+            }
             sendTeamAgent(session, member.value("team_id").toString(), targetProvider,
-                          normalizedModel, normalizedEffort, normalizedPermission, remember,
-                          std::move(finish));
+                          normalizedModel, normalizedEffort, normalizedPermission,
+                          compactChanged ? changes : QVariantMap{}, remember, std::move(finish));
             return;
         }
         if (!pending.isEmpty()) {
@@ -236,11 +247,11 @@ void AgentSessionManager::applyConfiguration(const SessionPtr& session, const QS
 void AgentSessionManager::sendTeamAgent(const SessionPtr& session, const QString& teamId,
                                         const QString& provider, const QString& model,
                                         const QString& effort, const QString& permission,
-                                        const bool remember,
+                                        const QVariantMap& changes, const bool remember,
                                         std::function<void(const QString&)> finish) {
     session->configurationApplying = true;
     teamAgentSender_(teamId, session->threadId, provider, model, effort,
-                     [this, session, provider, model, effort, permission, remember,
+                     [this, session, provider, model, effort, permission, changes, remember,
                       finish = std::move(finish)](const QString& error) {
                          session->configurationApplying = false;
                          if (!error.isEmpty()) {
@@ -257,12 +268,12 @@ void AgentSessionManager::sendTeamAgent(const SessionPtr& session, const QString
                          if (remember)
                              rememberLastConversationConfiguration(model, effort, permission,
                                                                    provider);
-                         if (permission == session->permission) {
+                         if (permission == session->permission && changes.isEmpty()) {
                              finish({});
                              return;
                          }
                          applyConfiguration(session, session->model, session->effort, permission,
-                                            {}, {}, false, finish);
+                                            {}, changes, false, finish);
                      });
 }
 

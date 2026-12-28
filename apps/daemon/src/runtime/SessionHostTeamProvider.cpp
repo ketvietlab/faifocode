@@ -216,12 +216,16 @@ SessionHost::TeamProviderSwitch SessionHost::takeTeamProviderSwitch(const Sessio
         return {};
     TeamProviderSwitch change{.policy = member->pendingPolicy};
     auto pending = member->pendingSwitch;
-    // T-59: a composer sends the agent the conversation runs on, or the one that waits. Any
-    // other is the user's newer choice, as a paired device makes it with the turn.
-    const QString named = options.value(QStringLiteral("provider")).toString().trimmed().toLower();
-    if (!named.isEmpty() && named != session.stored.adapter &&
-        (!pending || named != pending->provider)) {
+    // T-59: a composer may still hold an agent asked for earlier, so while a switch waits only
+    // `agent_chosen` makes the turn's options the user's newer choice. With nothing waiting,
+    // another agent than the running one is what the turn asks for.
+    QString named = options.value(QStringLiteral("provider")).toString().trimmed().toLower();
+    const bool explicitly = pending && options.value(QStringLiteral("agent_chosen")).toBool();
+    if (explicitly && named.isEmpty())
+        named = pending->provider;
+    if (explicitly || (!pending && !named.isEmpty() && named != session.stored.adapter)) {
         change.chosen = true;
+        options.insert(QStringLiteral("provider"), named);
         pending =
             teams::ProviderSwitch{.provider = named,
                                   .model = options.value(QStringLiteral("model")).toString(),

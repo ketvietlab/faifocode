@@ -466,7 +466,8 @@ class AgentSessionManager final : public QObject {
     // new conversations.
     void sendTeamAgent(const SessionPtr& session, const QString& teamId, const QString& provider,
                        const QString& model, const QString& effort, const QString& permission,
-                       bool remember, std::function<void(const QString&)> finish);
+                       const QVariantMap& changes, bool remember,
+                       std::function<void(const QString&)> finish);
     void applyConfiguration(const SessionPtr& session, const QString& model, const QString& effort,
                             const QString& permission, const QString& provider,
                             const QVariantMap& changes, bool remember,
