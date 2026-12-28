@@ -75,9 +75,11 @@ QString withRange(const TeamContextLimitField* limit, const QString& help) {
 
 } // namespace
 
-TeamContextForm::TeamContextForm(const QJsonObject& team, QWidget* parent)
+TeamContextForm::TeamContextForm(const QJsonObject& team, const bool leaderAfterPlanning,
+                                 QWidget* parent)
     : QWidget(parent), saved_(team_context::of(team)), reset_(team_context::reset(team)),
       reviewed_(TeamDirectory::count(team, QStringLiteral("reviewer")) > 0),
+      leaderAfterPlanning_(leaderAfterPlanning),
       failure_(team_dialogs::banner(faifo::BannerTone::Danger, tr("Not saved"), {}, this)) {
     setObjectName(QStringLiteral("teamContextForm"));
     auto* rows = new QVBoxLayout(this);
@@ -175,7 +177,9 @@ void TeamContextForm::describe(const Kind kind) {
     if (!field->isAvailable()) {
         help = tr("This FaifoEngine does not keep this limit.");
     } else if (kind == Kind::Leader) {
-        help = none ? native() : field->range();
+        help = none                   ? native()
+               : leaderAfterPlanning_ ? withRange(field, tr("Applies after planning."))
+                                      : field->range();
     } else if (kind == Kind::Reviewer) {
         help = !reviewed_ ? tr("This team has no reviewer, so its leader reviews under the "
                                "leader's limit. Add a reviewer to change this one.")
@@ -267,7 +271,7 @@ faifo::Dialog* teamContextSettings(QWidget* anchor, TeamDirectory* teams,
     dialog->setObjectName(QStringLiteral("teamContextDialog"));
     // The kit's dialog hides when it finishes; this one is made for one change.
     QObject::connect(dialog, &faifo::Dialog::finished, dialog, &QObject::deleteLater);
-    auto* form = new TeamContextForm(team);
+    auto* form = new TeamContextForm(team, teams->leaderAfterPlanningSupported());
     // Stays under the fields when they scroll, beside the buttons that try again.
     auto* body = new QWidget;
     auto* column = new QVBoxLayout(body);

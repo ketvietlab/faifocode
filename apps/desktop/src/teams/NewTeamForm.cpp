@@ -124,9 +124,12 @@ NewTeamForm::NewTeamForm(TeamDirectory* teams, const QString& repository,
     layout->addWidget(members_);
     for (const QString& role : {leader, developer, reviewer})
         members_->setAgentText(role, team_agents::label(models_, agents_.value(role)));
-    members_->setLimitsSupported(teams_->contextLimitsSupported());
-    connect(teams_, &TeamDirectory::contextLimitsSupportChanged, this,
-            [this] { members_->setLimitsSupported(teams_->contextLimitsSupported()); });
+    const auto limits = [this] {
+        members_->setLimitsSupported(teams_->contextLimitsSupported());
+        members_->setLeaderAfterPlanning(teams_->leaderAfterPlanningSupported());
+    };
+    limits();
+    connect(teams_, &TeamDirectory::contextLimitsSupportChanged, this, limits);
     connect(members_, &TeamMembersFields::agentRequested, this, &NewTeamForm::chooseAgent);
     // Full access decides who may review without Claude.
     connect(permissions_, &QComboBox::currentIndexChanged, this, &NewTeamForm::followDefaults);

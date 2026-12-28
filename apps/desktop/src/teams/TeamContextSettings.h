@@ -24,7 +24,9 @@ class TeamContextForm final : public QWidget {
     Q_OBJECT
 
   public:
-    explicit TeamContextForm(const QJsonObject& team, QWidget* parent = nullptr);
+    // `leaderAfterPlanning`: the engine holds the leader's limit only once planning is over.
+    explicit TeamContextForm(const QJsonObject& team, bool leaderAfterPlanning = false,
+                             QWidget* parent = nullptr);
     ~TeamContextForm() override;
 
     [[nodiscard]] TeamContextLimitField* limit(team_context::Kind kind) const {
@@ -55,6 +57,7 @@ class TeamContextForm final : public QWidget {
     team_context::Limits saved_;
     team_context::Reset reset_;
     bool reviewed_;
+    bool leaderAfterPlanning_;
     QHash<team_context::Kind, TeamContextLimitField*> limits_;
     QHash<team_context::Kind, faifo::FieldRow*> rows_;
     faifo::Banner* failure_;

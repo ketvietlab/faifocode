@@ -627,6 +627,7 @@ class TeamContextResetTest final : public QObject {
                                                     : QStringLiteral("dev1");
             Team stored = team();
             stored.contextReset = row.value("context_reset").toString();
+            stored.planning = row.value("planning").toBool();
             stored.leaderCompactTokens = row.value("leader_compact_tokens").toInt();
             stored.contextResetTokens = row.value("context_reset_tokens").toInt();
             stored.reviewerCompactTokens = row.value("reviewer_compact_tokens").toInt();
@@ -675,6 +676,17 @@ class TeamContextResetTest final : public QObject {
         QVERIFY(teams_->moveTask(team_, first_, "done", "user", "Retired", {}, true).ok());
         QVERIFY(team().revision > known);
         QCOMPARE(full("rev"), 0);
+
+        // The leader is Native while the team plans; its saved limit stays and comes back.
+        const int saved = team().leaderCompactTokens;
+        for (const bool planning : {true, false}) {
+            known = team().revision;
+            const auto updated = teams_->update(team_, {{"planning", planning}}, "user");
+            QVERIFY2(updated.ok(), qPrintable(updated.error ? updated.error->message : QString{}));
+            QVERIFY(team().revision > known);
+            QCOMPARE(full("lead"), planning ? 0 : saved);
+            QCOMPARE(team().leaderCompactTokens, saved);
+        }
     }
 
     void settingsAreValidatedAndKept() {

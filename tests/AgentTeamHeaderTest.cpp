@@ -367,6 +367,12 @@ void AgentWorkspaceViewTest::usageFollowsTheTeamsLimit() {
     QVERIFY(save("leader"));
     limits(200000, 123456);
     QTRY_COMPARE(text(), "Compacts automatically at 90% and after a turn above 200K tokens");
+    // Native, as a leader is while its team plans: no line about a turn.
+    limits(0, 123456);
+    QTRY_COMPARE(text(), "Compacts automatically at 90%");
+    QVERIFY(save("leader-planning"));
+    limits(150000, 123456);
+    QTRY_COMPARE(text(), "Compacts automatically at 90% and after a turn above 150K tokens");
     limits(0, 123456);
     QTRY_COMPARE(text(), "Compacts automatically at 90%");
 

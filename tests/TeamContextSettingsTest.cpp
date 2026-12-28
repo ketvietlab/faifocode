@@ -330,7 +330,10 @@ class TeamContextSettingsTest final : public QObject {
             QJsonObject member{{"role", row.value("role")}};
             if (row.value("unfinished_review_task").toBool())
                 member.insert("unfinished_review_task", "T-1");
-            const int applied = team_context::applied(row, member);
+            const int applied = team_context::applied(row, member, true);
+            // An engine without the rule holds the leader to its limit while planning too.
+            if (row.value("planning").toBool() && row.value("role") == "leader")
+                QCOMPARE(team_context::applied(row, member), 150000);
             view.setConversations({QVariantMap{{"id", "s"},
                                                {"sessionId", "s"},
                                                {"title", "Member"},
@@ -823,6 +826,20 @@ class TeamContextSettingsTest final : public QObject {
                          qPrintable(label->text()));
     }
 
+    // Only an engine with the rule promises that the leader's limit waits for planning.
+    void theLeadersLimitSaysItAppliesAfterPlanning() {
+        for (const bool supported : {false, true}) {
+            start(team());
+            teams_->setLeaderAfterPlanningSupported(supported);
+            QPointer<faifo::Dialog> dialog = open();
+            bool said = false;
+            for (const auto* label : dialog->findChildren<QLabel*>())
+                said = said || label->text().contains(QStringLiteral("Applies after planning."));
+            QCOMPARE(said, supported);
+            delete dialog.data();
+        }
+    }
+
     // With FAIFOCODE_TEAM_CONTEXT_CAPTURE set to a folder, saves the dialog's states beside the
     // mock's `settings-*` captures (mockups/qt/evidence/team-context).
     void captureForReview() {
@@ -850,6 +867,7 @@ class TeamContextSettingsTest final : public QObject {
             appearance.setMode(mode);
             window_->resize(1440, 900);
             start(fresh);
+            teams_->setLeaderAfterPlanningSupported(true);
             QPointer<faifo::Dialog> dialog = open();
             shoot(suffix);
             type(limit(dialog, Kind::Developer), "175000");

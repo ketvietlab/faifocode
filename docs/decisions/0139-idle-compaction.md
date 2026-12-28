@@ -38,6 +38,10 @@ before the settings keeps 150,000 for both. The daemon reads the limit when a tu
 more just before it compacts, so a change counts for a turn that is still running and never
 stops it.
 
+Amended 2026-12-29: while the team is planning, the leader's limit counts as 0 (Native), both
+when its turn ends and at the check just before compacting (ADR 0114 §11). Cache-expiry
+compaction of an idle conversation is unchanged.
+
 The daemon considers this after completion handling and gives pending messages and wakes
 priority. It discards the request if the conversation or review context has changed, the
 conversation is busy, awaiting a user reply or archived, or the user stops it. This one-shot request is held only

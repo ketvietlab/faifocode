@@ -8,6 +8,7 @@
 class QLabel;
 
 namespace faifo {
+class Banner;
 class Button;
 class Select;
 } // namespace faifo
@@ -43,6 +44,8 @@ class TeamMembersFields final : public QWidget {
     // An engine without teams.context_limits/1 ignores the limits of team.create, so they are
     // not offered and a line says so.
     void setLimitsSupported(bool supported);
+    // An alert by the limits: the leader's applies only once planning is over.
+    void setLeaderAfterPlanning(bool supported);
     // Shows what is wrong with the limits and goes to the first one; false when there is one.
     bool checkLimits();
     // The limits for team.create: each role's own, a team without a reviewer with the default.
@@ -87,10 +90,12 @@ class TeamMembersFields final : public QWidget {
     QLabel* agentHeading_;
     QLabel* limitHeading_;
     QWidget* limitInfo_;
+    faifo::Banner* afterPlanning_;
     QLabel* note_;
     faifo::Select* developers_;
     faifo::Select* reviewers_;
     QList<Row> rows_;
+    bool leaderAfterPlanning_{false};
     bool supported_{true};
 };
 

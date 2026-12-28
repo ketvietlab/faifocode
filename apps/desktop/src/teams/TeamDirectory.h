@@ -89,6 +89,12 @@ class TeamDirectory final : public QObject {
     // drops the limits of team.create without a word, so New team does not offer them there.
     void setContextLimitsSupported(bool supported);
     [[nodiscard]] bool contextLimitsSupported() const noexcept { return contextLimitsSupported_; }
+    // The engine holds the leader to its limit only once planning is over
+    // (teams.leader_limit_after_planning/1).
+    void setLeaderAfterPlanningSupported(bool supported);
+    [[nodiscard]] bool leaderAfterPlanningSupported() const noexcept {
+        return leaderAfterPlanningSupported_;
+    }
     // The engine takes max_rounds 0, Unlimited review passes (teams.review_unlimited/1). An
     // older one refuses it, so it is not offered there.
     void setReviewUnlimitedSupported(bool supported);
@@ -200,6 +206,7 @@ class TeamDirectory final : public QObject {
     bool sddFollowUpSupported_{false};
     bool contextLimitsSupported_{false};
     bool reviewUnlimitedSupported_{false};
+    bool leaderAfterPlanningSupported_{false};
     QHash<QString, qint64> dismissedCleanups_;
     // A list that failed is asked for again, later each time: the daemon may still be
     // starting, and without the list the sidebar would show a team's members as loose

@@ -1,6 +1,7 @@
 // The parts of New team's form: columns that drop as it narrows, fields with an info button, and
 // the members table with a context limit for each role. Run with QT_QPA_PLATFORM=offscreen.
 #include "FaifoAppearance.h"
+#include "FaifoBanner.h"
 #include "FaifoButton.h"
 #include "FaifoProfile.h"
 #include "FaifoSelect.h"
@@ -213,6 +214,21 @@ class TeamFormFieldsTest final : public QObject {
         members.setLimitsSupported(true);
         QVERIFY(members.limit("developer")->isEnabled());
         QCOMPARE(members.limits().value("leader_compact_tokens").toInt(), 150000);
+    }
+
+    void anAlertSaysTheLeadersLimitWaitsForPlanning() {
+        TeamMembersFields members;
+        auto* alert = members.findChild<faifo::Banner*>("teamLeaderAfterPlanning");
+        QVERIFY(alert);
+        // An engine without the rule promises nothing.
+        QVERIFY(alert->isHidden());
+        const int without = members.heightForWidth(560);
+        members.setLeaderAfterPlanning(true);
+        QVERIFY(!alert->isHidden());
+        QVERIFY(members.heightForWidth(560) > without);
+        members.limit("leader")->load(0);
+        members.setLimitsSupported(false);
+        QVERIFY(alert->isHidden());
     }
 
     void membersFit_data() {

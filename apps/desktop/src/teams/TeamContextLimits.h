@@ -54,8 +54,10 @@ enum class Reset { TaskAndLimits, Limits, Never };
 // Never it starts no new context for a developer, and compacts a reviewer only while its context
 // is still that of an unfinished task, which the engine names in the member's
 // `unfinished_review_task`. An engine older than the leader's and the reviewers' fields compacts
-// both above the usual 150,000 (ADR 0139).
-[[nodiscard]] int applied(const QJsonObject& team, const QJsonObject& member);
+// both above the usual 150,000 (ADR 0139). With `leaderAfterPlanning`
+// (teams.leader_limit_after_planning/1) the leader has none while the team is planning.
+[[nodiscard]] int applied(const QJsonObject& team, const QJsonObject& member,
+                          bool leaderAfterPlanning = false);
 // What team.update sends to go from `before` to `after`: only what changed.
 [[nodiscard]] QJsonObject changes(const Limits& before, const Limits& after);
 

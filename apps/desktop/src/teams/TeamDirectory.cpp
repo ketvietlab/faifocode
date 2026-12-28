@@ -159,6 +159,13 @@ void TeamDirectory::setContextLimitsSupported(const bool supported) {
     emit contextLimitsSupportChanged();
 }
 
+void TeamDirectory::setLeaderAfterPlanningSupported(const bool supported) {
+    if (leaderAfterPlanningSupported_ == supported)
+        return;
+    leaderAfterPlanningSupported_ = supported;
+    emit contextLimitsSupportChanged();
+}
+
 void TeamDirectory::setReviewUnlimitedSupported(const bool supported) {
     if (reviewUnlimitedSupported_ == supported)
         return;

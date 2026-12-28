@@ -610,9 +610,11 @@ struct Team final {
     int contextResetIdleMinutes{context_reset::defaultIdleMinutes};
     int leaderCompactTokens{context_reset::defaultLeaderTokens};
     int reviewerCompactTokens{context_reset::defaultReviewerTokens};
-    // The size above which the role compacts after its turn (ADR 0139); 0 for never.
+    // The size above which the role compacts after its turn (ADR 0139); 0 for never. While any
+    // kind of planning is open the leader is Native, so the discussion stays in its context;
+    // the saved limit applies again from the first turn that ends after planning.
     [[nodiscard]] int compactTokens(const QString& role) const {
-        return role == role::leader     ? leaderCompactTokens
+        return role == role::leader     ? (planning ? 0 : leaderCompactTokens)
                : role == role::reviewer ? reviewerCompactTokens
                                         : 0;
     }
