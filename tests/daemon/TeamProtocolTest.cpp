@@ -301,6 +301,7 @@ class TeamProtocolTest final : public QObject {
         QVERIFY(protocol::features(1).contains("teams.plan_document/1"));
         QVERIFY(protocol::features(1).contains("teams.planning_pr/1"));
         QVERIFY(protocol::features(1).contains("teams.context_limits/1"));
+        QVERIFY(protocol::features(1).contains("teams.leader_limit_after_planning/1"));
         QVERIFY(!protocol::features(0).contains("teams.context_limits/1"));
     }
 

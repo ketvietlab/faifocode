@@ -1,11 +1,13 @@
 #include "teams/TeamMembersFields.h"
 
 #include "FaifoAppearance.h"
+#include "FaifoBanner.h"
 #include "FaifoButton.h"
 #include "FaifoSelect.h"
 #include "FaifoTextField.h"
 #include "teams/TeamAgentLabel.h"
 #include "teams/TeamContextLimitField.h"
+#include "teams/TeamDialogBody.h"
 #include "teams/TeamFieldGrid.h"
 #include "teams/TeamMenus.h"
 #include "teams/TeamPageParts.h"
@@ -117,6 +119,12 @@ TeamMembersFields::TeamMembersFields(QWidget* parent) : QWidget(parent) {
         row.note->setObjectName(QStringLiteral("teamMemberNote_") + role);
         rows_.append(row);
     }
+    afterPlanning_ = team_dialogs::banner(
+        faifo::BannerTone::Info, tr("The leader's limit applies after planning"),
+        tr("While you plan with the leader it stays Native. The limit counts from its first turn "
+           "that ends after planning."),
+        this);
+    afterPlanning_->setObjectName(QStringLiteral("teamLeaderAfterPlanning"));
     note_ = text({}, TeamFormText::Caption, this);
     note_->setObjectName(QStringLiteral("teamContextNote"));
     for (faifo::Select* count : {developers_, reviewers_})
@@ -180,6 +188,13 @@ void TeamMembersFields::setLimitsSupported(const bool supported) {
     refresh();
 }
 
+void TeamMembersFields::setLeaderAfterPlanning(const bool supported) {
+    if (leaderAfterPlanning_ == supported)
+        return;
+    leaderAfterPlanning_ = supported;
+    refresh();
+}
+
 bool TeamMembersFields::checkLimits() {
     TeamContextLimitField* wrong = nullptr;
     for (const Row& row : std::as_const(rows_))
@@ -220,6 +235,9 @@ void TeamMembersFields::refresh() {
         row.note->setText(said);
         row.note->setVisible(!said.isEmpty());
     }
+    // With Native there is no limit to postpone.
+    afterPlanning_->setVisible(leaderAfterPlanning_ && supported_ &&
+                               rows_.first().limit->value() != 0);
     const QString turns = tr("Developers also start a new context after %1 turns, or after %2 "
                              "minutes of rest when the context holds at least 50,000 tokens.")
                               .arg(team_context::rules(team_context::Kind::Turns).standard)
@@ -317,6 +335,12 @@ int TeamMembersFields::place(const int width, const bool apply) const {
             y += noteHeight;
         }
         y += px(kRowGap);
+    }
+    if (!afterPlanning_->isHidden()) {
+        const int wanted = afterPlanning_->heightForWidth(width);
+        const int alert = wanted > 0 ? wanted : afterPlanning_->sizeHint().height();
+        put(afterPlanning_, 0, y, width, alert);
+        y += alert + px(kRowGap);
     }
     const int noteHeight = note_->heightForWidth(width);
     put(note_, 0, y, width, noteHeight);

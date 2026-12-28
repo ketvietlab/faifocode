@@ -330,7 +330,10 @@ class TeamContextSettingsTest final : public QObject {
             QJsonObject member{{"role", row.value("role")}};
             if (row.value("unfinished_review_task").toBool())
                 member.insert("unfinished_review_task", "T-1");
-            const int applied = team_context::applied(row, member);
+            const int applied = team_context::applied(row, member, true);
+            // An engine without the rule holds the leader to its limit while planning too.
+            if (row.value("planning").toBool() && row.value("role") == "leader")
+                QCOMPARE(team_context::applied(row, member), 150000);
             view.setConversations({QVariantMap{{"id", "s"},
                                                {"sessionId", "s"},
                                                {"title", "Member"},

@@ -414,6 +414,67 @@ class IdleCompactionTest final : public QObject {
         QCOMPARE(run.compactions(leader, "post_turn"), expected ? 1 : 0);
     }
 
+    void theLeaderIsNativeWhilePlanning_data() {
+        QTest::addColumn<QString>("provider");
+        QTest::newRow("codex") << QString("codex");
+        QTest::newRow("claude") << QString("claude");
+    }
+
+    void theLeaderIsNativeWhilePlanning() {
+        QFETCH(QString, provider);
+        Run run;
+        QVERIFY(run.open());
+        QString leader = createTeam(run, provider);
+        QVERIFY(!leader.isEmpty());
+        QTRY_VERIFY_WITH_TIMEOUT(run.fixture.count(leader, "turn.completed") >= 1, 5000);
+        QTRY_VERIFY_WITH_TIMEOUT(run.ready(leader), 5000);
+        const auto teamId = run.fixture.journal->teamDocuments().first().value("id");
+        const auto plan = [&](bool planning) {
+            const int turns = run.fixture.count(leader, "turn.completed");
+            const auto changed =
+                run.command("team.update", {{"team_id", teamId}, {"planning", planning}});
+            // Opening or ending planning may tell the leader in a turn of its own.
+            QTest::qWait(200);
+            return changed.value("ok").toBool() &&
+                   QTest::qWaitFor([&] { return run.ready(leader); }, 5000) &&
+                   run.fixture.count(leader, "turn.completed") >= turns;
+        };
+        QVERIFY(plan(true));
+        QVERIFY(turn(run, provider, "post-turn 250000 normal", leader));
+        QTest::qWait(50);
+        QCOMPARE(run.compactions(leader, "post_turn"), 0);
+        // Ending planning compacts nothing by itself; the next turn that ends above does.
+        QVERIFY(plan(false));
+        QCOMPARE(run.compactions(leader, "post_turn"), 0);
+        QVERIFY(turn(run, provider, "post-turn 250000 normal", leader));
+        QTRY_COMPARE_WITH_TIMEOUT(run.compactions(leader, "post_turn"), 1, 5000);
+    }
+
+    // Planning opened as the turn ends drops the compaction that turn was due.
+    void planningOpenedAsTheTurnEndsDropsTheCompaction() {
+        Run run;
+        QVERIFY(run.open());
+        QString leader = createTeam(run, "codex");
+        QVERIFY(!leader.isEmpty());
+        QTRY_VERIFY_WITH_TIMEOUT(run.fixture.count(leader, "turn.completed") >= 1, 5000);
+        QTRY_VERIFY_WITH_TIMEOUT(run.ready(leader), 5000);
+        const auto teamId = run.fixture.journal->teamDocuments().first().value("id");
+        bool sent = false;
+        QJsonObject changed;
+        connect(run.fixture.host.get(), &SessionHost::eventReady, this,
+                [&](const QJsonObject& event) {
+                    if (sent || event.value("session_id") != leader ||
+                        event.value("event_type") != "turn.completed")
+                        return;
+                    sent = true;
+                    changed = run.command("team.update", {{"team_id", teamId}, {"planning", true}});
+                });
+        QVERIFY(turn(run, "codex", "post-turn 250000 normal", leader));
+        QVERIFY2(changed.value("ok").toBool(), qPrintable(agent_test::text(changed)));
+        QTest::qWait(200);
+        QCOMPARE(run.compactions(leader, "post_turn"), 0);
+    }
+
     void anAgentMessageAtCompletionHasPriority() {
         Run run;
         QVERIFY(run.open(true));

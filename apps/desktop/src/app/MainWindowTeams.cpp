@@ -84,6 +84,8 @@ void MainWindow::setupTeams() {
             teams_->setCleanupAvailable(daemon->hasFeature(QStringLiteral("teams.cleanup/1")));
             teams_->setContextLimitsSupported(
                 daemon->hasFeature(QStringLiteral("teams.context_limits/1")));
+            teams_->setLeaderAfterPlanningSupported(
+                daemon->hasFeature(QStringLiteral("teams.leader_limit_after_planning/1")));
             teams_->setReviewUnlimitedSupported(
                 daemon->hasFeature(QStringLiteral("teams.review_unlimited/1")));
             teams_->setAvailable(daemon->hasFeature(QStringLiteral("teams/1")));
@@ -98,6 +100,8 @@ void MainWindow::setupTeams() {
     connect(daemon, &remote::DaemonClient::teamEventReceived, teams_, &TeamDirectory::applyEvent);
     connect(teams_, &TeamDirectory::changed, this, [this] { scheduleSidebarRefresh(); });
     connect(teams_, &TeamDirectory::planningSupportChanged, this, &MainWindow::updateTeamRoles);
+    connect(teams_, &TeamDirectory::contextLimitsSupportChanged, this,
+            &MainWindow::updateTeamRoles);
     connect(teams_->commands(), &TeamCommands::pendingChanged, this, [this](const QString& key) {
         if (key.endsWith("/planning-action") || key.endsWith("/planning-open"))
             updateTeamRoles();
@@ -248,7 +252,8 @@ void MainWindow::updateTeamRoles() {
                     {QStringLiteral("team_id"), team.value(QStringLiteral("id")).toString()},
                     {QStringLiteral("team_name"), team.value(QStringLiteral("name")).toString()},
                     {QStringLiteral("role"), role},
-                    {QStringLiteral("context_limit"), team_context::applied(team, member)},
+                    {QStringLiteral("context_limit"),
+                     team_context::applied(team, member, teams_->leaderAfterPlanningSupported())},
                     // The engine compacts a reviewer only while this is set (ADR 0139).
                     {QStringLiteral("unfinished_review"),
                      !member.value(QStringLiteral("unfinished_review_task")).toString().isEmpty()},
