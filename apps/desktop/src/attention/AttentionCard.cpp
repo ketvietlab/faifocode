@@ -42,7 +42,8 @@ class ReplyRow final : public QAbstractButton {
         row->setContentsMargins(px(12), px(8), px(12), px(8));
         row->setSpacing(px(8));
         auto* label = textLine(reply.label, 13, recommended_ ? "accent-text" : "text-main", this);
-        label->setType(13, QFont::Medium);
+        if (recommended_)
+            label->setType(13, QFont::Medium);
         label->setAttribute(Qt::WA_TransparentForMouseEvents);
         row->addWidget(label, 1);
         if (recommended_) {
@@ -82,6 +83,14 @@ class ReplyRow final : public QAbstractButton {
     bool recommended_;
 };
 
+// Smaller words beside the name stand on its baseline: a row can only top or centre them.
+void seat(Text* text, const Text* name) {
+    const QFontMetrics own(text->font());
+    const int drop = QFontMetrics(name->font()).ascent() - own.ascent();
+    text->setContentsMargins(0, drop, 0, 0);
+    text->setFixedHeight(drop + own.height());
+}
+
 faifo::Button* button(const QString& text, const faifo::ButtonVariant variant, const char* name,
                       QWidget* parent) {
     auto* made = new faifo::Button(text, variant, parent);
@@ -113,11 +122,12 @@ Card::Card(const Entry& entry, const Fact& fact, const CardView& view, QWidget* 
     who->setSpacing(px(10));
     auto* name = textLine(entry.title, 13, "text-main", this, false);
     name->setObjectName(QStringLiteral("attentionEntryTitle"));
-    name->setType(13, QFont::DemiBold);
-    who->addWidget(name);
-    auto* where = textLine(view.where, 13, "text-secondary", this, false);
+    name->setType(13, QFont::Medium);
+    who->addWidget(name, 0, Qt::AlignTop);
+    auto* where = textLine(view.where, 12, "text-secondary", this, false);
     where->setObjectName(QStringLiteral("attentionEntryMeta"));
-    who->addWidget(where, 1);
+    seat(where, name);
+    who->addWidget(where, 1, Qt::AlignTop);
     bool old = false;
     const QString age = ageText(fact.at, QDateTime::currentMSecsSinceEpoch(), &old);
     if (!age.isEmpty()) {
@@ -125,10 +135,11 @@ Card::Card(const Entry& entry, const Fact& fact, const CardView& view, QWidget* 
         waited->setObjectName(QStringLiteral("attentionAge"));
         // Whole and on one line in any width: the title and the place give way, by eliding.
         waited->setSizePolicy(QSizePolicy::Minimum, QSizePolicy::Fixed);
-        waited->setType(13, old ? QFont::Medium : QFont::Normal);
+        waited->setType(12);
+        seat(waited, name);
         waited->setTone(old ? QStringLiteral("warning") : QStringLiteral("text-secondary"));
         waited->setToolTip(whenText(fact.at));
-        who->addWidget(waited);
+        who->addWidget(waited, 0, Qt::AlignTop);
         // The card may stay for days: its age moves without the list being built again.
         auto* tick = new QTimer(waited);
         connect(tick, &QTimer::timeout, waited, [waited, at = fact.at] {
@@ -140,12 +151,11 @@ Card::Card(const Entry& entry, const Fact& fact, const CardView& view, QWidget* 
     }
     column->addLayout(who);
 
-    auto* ask = textLine(fact.title, view.narrow ? 15 : 16, "text-main", this);
+    auto* ask = textLine(fact.title, 14, "text-main", this);
     ask->setObjectName(QStringLiteral("attentionQuestion"));
-    ask->setType(view.narrow ? 15 : 16, QFont::Medium);
     column->addWidget(ask);
     if (!fact.question.context.isEmpty()) {
-        auto* more = textLine(fact.question.context, 13.5, "text-secondary", this);
+        auto* more = textLine(fact.question.context, 13, "text-secondary", this);
         more->setObjectName(QStringLiteral("attentionContext"));
         column->addWidget(more);
     }
