@@ -415,7 +415,9 @@ from convergence evidence. An assignment waiting for its lane also yields in
 the broker, so a prerequisite assignment or a reply about work already in
 progress can reach the developer. The outbox checks the lane again after
 asynchronous Git inspection, before saving a checkout switch. A queued
-assignment supplies the wake when its task's dependencies clear.
+assignment supplies the wake when its task's dependencies clear. An assignment
+the broker has already delivered can remain briefly in the outbox while it
+awaits cleanup. A dependency-blocked task still receives its resume in that case.
 While the team is being deleted, approved handoffs and queued assignments
 wait. If deletion fails, the engine resumes from the saved handoff and
 outbox entries.

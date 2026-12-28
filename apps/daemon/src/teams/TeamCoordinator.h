@@ -1195,6 +1195,7 @@ class TeamCoordinator : public QObject {
     [[nodiscard]] bool waitsInQuietBurst(const Team& team, const QJsonValue& value,
                                          const QString& session) const;
     [[nodiscard]] bool waitsForPreparation(const Team& team, const QJsonObject& entry);
+    [[nodiscard]] bool messageAwaitsDelivery(const QString& id, bool planningAssignment) const;
     // Whether an outbox entry is still for a member that has not received it.
     [[nodiscard]] bool stillDelivers(qint64 teamId, const TeamMessage& message) const;
     void forgetRelocations(qint64 teamId, const QString& sessionId);

@@ -487,11 +487,15 @@ bool TeamCoordinator::assignmentWaitsForLaneTask(const QString& sessionId,
                });
 }
 
+bool TeamCoordinator::messageAwaitsDelivery(const QString& id,
+                                            const bool planningAssignment) const {
+    return !host_->teamMessagePosted(id) || (planningAssignment && host_->teamMessagePending(id));
+}
+
 bool TeamCoordinator::stillDelivers(const qint64 teamId, const TeamMessage& message) const {
     const Team* current = team(teamId);
     if (!current || !current->member(message.toSession) ||
-        (host_->teamMessagePosted(message.id) &&
-         (!message.planningAssignment || !host_->teamMessagePending(message.id))))
+        !messageAwaitsDelivery(message.id, message.planningAssignment))
         return false;
     if (message.kind == "planning_review" || (current->planningDocument && message.kind == "team" &&
                                               current->planningRoundById(message.id)))

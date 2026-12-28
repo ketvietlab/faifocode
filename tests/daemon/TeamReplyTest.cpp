@@ -5,6 +5,7 @@
 #include "TeamReplyDiagnostics.h"
 #include "TestPaths.h"
 #include "storage/LocalJournal.h"
+#include "teams/TeamCoordinator.h"
 
 #include <QDir>
 #include <QElapsedTimer>
@@ -16,6 +17,7 @@
 #include <QTest>
 #include <QTimer>
 
+#include <algorithm>
 #include <memory>
 #include <utility>
 #ifdef Q_OS_LINUX
@@ -481,6 +483,52 @@ class TeamReplyTest final : public QObject {
         QCOMPARE(turns(), initialTurns + 3);
         QCOMPARE(messages("Lane follow-up", "delivered"), 1);
         QCOMPARE(messages("Lane follow-up", "queued"), 0);
+        QCOMPARE(messages("The task's dependencies are now clear", "delivered"), 0);
+    }
+
+    void aDeliveredAssignmentStillInTheOutboxDoesNotSuppressResume() {
+        const QString worktree = startedInItsWorktree();
+        QVERIFY(!worktree.isEmpty());
+        const QString developer = developers_.first();
+        const auto queuedForTask = [&](const QString& kind) {
+            const auto* coordinator = fixture_->host->findChild<teams::TeamCoordinator*>();
+            const auto* current = coordinator->team(teamId_.toLongLong());
+            return std::count_if(
+                current->outbox.cbegin(), current->outbox.cend(), [&](const QJsonValue& value) {
+                    const auto message = value.toObject();
+                    return message.value("task_id") == "T-1" && message.value("kind") == kind;
+                });
+        };
+        const auto deliveredResumes = [&] {
+            const auto messages = fixture_->journal->agentMessagesOf(developer, 1, 50);
+            return std::count_if(messages.cbegin(), messages.cend(), [](const auto& message) {
+                return message.state == "delivered" &&
+                       message.body.contains("The task's dependencies are now clear");
+            });
+        };
+        const auto setDependencies = [&](const QJsonArray& dependencies) {
+            return command("team.task.update",
+                           {{"team_id", teamId_}, {"task_id", "T-1"}, {"depends_on", dependencies}})
+                .value("ok")
+                .toBool();
+        };
+        QVERIFY(setDependencies(QJsonArray{"T-2"}));
+        QVERIFY(command("team.task.move", {{"team_id", teamId_},
+                                           {"task_id", "T-1"},
+                                           {"state", "blocked"},
+                                           {"note", "Waiting for T-2"}})
+                    .value("ok")
+                    .toBool());
+        QCOMPARE(queuedForTask("assignment"), 1);
+        QCOMPARE(deliveredResumes(), 0);
+        QVERIFY(setDependencies(QJsonArray{}));
+        QCOMPARE(queuedForTask("dependency_resume"), 1);
+        fixture_->restart(true);
+        QTRY_COMPARE_WITH_TIMEOUT(deliveredResumes(), 1, 15000);
+        QCOMPARE(standing(developer).first, worktree);
+        fixture_->restart(true);
+        QTRY_COMPARE_WITH_TIMEOUT(queuedForTask("dependency_resume"), 0, 8000);
+        QCOMPARE(deliveredResumes(), 1);
     }
 
     void aDeletingTeamKeepsItsAssignmentsQueuedUntilDeletionEnds() {
