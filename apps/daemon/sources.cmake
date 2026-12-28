@@ -341,6 +341,7 @@ set(FAIFOCODE_DAEMON_CORE_SOURCES
     src/teams/sdd/SpecKit.h
     src/teams/sdd/SpecKitReader.h
     src/teams/sdd/SpecKitAnalyze.cpp
+    src/teams/sdd/SpecKitDependencyAdvice.cpp
     src/teams/sdd/SpecKitDocuments.cpp
     src/teams/sdd/SpecKitTasks.cpp
     src/teams/sdd/Artifacts.cpp

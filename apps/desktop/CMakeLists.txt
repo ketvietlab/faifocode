@@ -192,6 +192,7 @@ add_library(faifocode_desktop_support STATIC
     src/teams/TeamPagePlanDocument.cpp
     src/teams/TeamPagePlanPullRequest.cpp
     src/teams/TeamPagePlanningCard.cpp
+    src/teams/TeamPlanningDependencyAdvice.cpp
     src/teams/TeamPagePlanningRead.cpp
     src/teams/TeamPlanningHistory.cpp
     src/teams/TeamPlanningHistory.h
