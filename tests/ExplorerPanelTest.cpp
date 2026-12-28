@@ -497,6 +497,8 @@ void ExplorerPanelTest::bellFitsTheNarrowestSidebar() {
         bar->setSidebarWidth(faifocode::ActivityBar::kMinWidth);
         window.show();
         QVERIFY(QTest::qWaitForWindowExposed(&window));
+        // As tall as its window, as in the app: at 200% the column needs more than it starts with.
+        bar->resize(bar->width(), window.height());
         auto* bell = bar->findChild<faifocode::AttentionBell*>();
         auto* toggle = bar->titleBand()->sidebarToggle();
         auto* connections = sidebar_destinations::connectionsButton(*bar);

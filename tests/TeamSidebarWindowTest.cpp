@@ -709,16 +709,23 @@ class TeamSidebarWindowTest final : public QObject {
                     QVERIFY(!menu->isChecked() && !connections->isChecked());
                 };
 
-                // Over the files, with and without Source Control in their place.
+                // Over the files.
                 QVERIFY(sidebar_destinations::openExplorer(window));
                 open();
                 close();
                 QVERIFY(view("explorerAction"));
-                window.findChild<QAction*>("sourceControlAction")->trigger();
-                QVERIFY(view("sourceControlAction"));
+
+                // Over the conversation's Git view, where Source Control lives.
+                auto* sourceControl = window.findChild<QAction*>("sourceControlAction");
+                // Enabled once the window has read the repository.
+                QTRY_VERIFY(sourceControl->isEnabled());
+                sourceControl->trigger();
+                QTRY_VERIFY(view("gitViewAction"));
                 open();
                 close();
-                QVERIFY(view("sourceControlAction"));
+                QVERIFY(view("agentWorkspaceAction"));
+                QVERIFY(view("gitViewAction"));
+                window.findChild<QAction*>("chatViewAction")->trigger();
 
                 // Over the Agent Workspace, opened from the menu, the account or the button.
                 QVERIFY(sidebar_destinations::openAgentWorkspace(window));
