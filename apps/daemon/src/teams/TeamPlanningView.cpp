@@ -102,16 +102,19 @@ QJsonObject identity(qint64 round, const QJsonObject& record) {
     return result;
 }
 
-QJsonObject taskCounts(const Team& team, const QSet<QString>& links) {
+QJsonObject taskCounts(const Team& team, const QSet<QString>& links,
+                       const ArchivedState& archivedState) {
     QJsonObject counts{{"total", 0},       {"done", 0}, {"ready", 0},   {"in_review", 0},
                        {"in_progress", 0}, {"todo", 0}, {"blocked", 0}, {"archived", 0}};
     for (const auto& id : links) {
         const auto* task = team.task(id);
-        if (!task)
+        const auto state = task ? task->state : archivedState ? archivedState(id) : QString{};
+        if (!counts.contains(state) || state == "total" || state == "archived")
             continue;
-        const auto state = counts.contains(task->state) ? task->state : teams::state::todo;
         counts.insert(state, counts.value(state).toInt() + 1);
         counts.insert("total", counts.value("total").toInt() + 1);
+        if (!task)
+            counts.insert("archived", counts.value("archived").toInt() + 1);
     }
     return counts;
 }
@@ -126,7 +129,7 @@ QString gapMessage(const QJsonValue& reason) {
     return QStringLiteral("Missing delivery evidence.");
 }
 
-QJsonArray gapsOf(const QJsonObject& record) {
+QJsonArray gapsOf(const Team& team, const QJsonObject& record, const ArchivedState& archivedState) {
     const auto links = record.value("task_links").toObject();
     const auto convergence = record.value("convergence").toObject();
     QJsonArray gaps;
@@ -142,8 +145,14 @@ QJsonArray gapsOf(const QJsonObject& record) {
             if (!identifier(id))
                 continue;
             QJsonObject gap{{"id", id}, {"reason", gapMessage(entry.value("reason"))}};
-            if (identifier(taskId))
-                gap.insert("task_id", taskId);
+            if (identifier(taskId)) {
+                const auto* task = team.task(taskId);
+                const bool archived = !task && archivedState && !archivedState(taskId).isEmpty();
+                if (task || archived)
+                    gap.insert("task_id", taskId);
+                if (archived)
+                    gap.insert("archived", true);
+            }
             if (!gaps.contains(gap))
                 gaps.append(gap);
         }
@@ -199,7 +208,8 @@ Progress progress(const QJsonObject& record, bool spec, bool hasPr, int total) {
     return {"writing", "write_plan", "leader", "now", spec ? "waiting" : "now"};
 }
 
-QJsonObject view(const Team& team, qint64 round, const QJsonObject& record, bool onlyDocuments) {
+QJsonObject view(const Team& team, qint64 round, const QJsonObject& record, bool onlyDocuments,
+                 const ArchivedState& archivedState) {
     auto result = identity(round, record);
     const auto format = result.value("format").toInt();
     const auto docs = format ? documents(record, format) : Documents{};
@@ -212,7 +222,7 @@ QJsonObject view(const Team& team, qint64 round, const QJsonObject& record, bool
     const auto pr = pullRequest(record.value("pull_request"));
     if (!pr.isEmpty())
         result.insert("pull_request", pr);
-    const auto counts = taskCounts(team, linkedTasks(record));
+    const auto counts = taskCounts(team, linkedTasks(record), archivedState);
     const auto total = counts.value("total").toInt();
     const auto state = progress(record, format != 0, !pr.isEmpty(), total);
     result.insert("stage", state.stage);
@@ -241,7 +251,7 @@ QJsonObject view(const Team& team, qint64 round, const QJsonObject& record, bool
                         record.value("convergence").toObject().value("evidence").toArray().size());
     }
     if (state.stage == "gaps") {
-        const auto gaps = gapsOf(record);
+        const auto gaps = gapsOf(team, record, archivedState);
         delivery.insert("issues", gaps.size());
         result.insert("gaps", gaps);
     }
@@ -283,7 +293,8 @@ QJsonArray revisions(const QJsonObject& record) {
     return result;
 }
 
-QJsonObject history(const Team& team, const Rounds& rounds, qint64 before, int limit) {
+QJsonObject history(const Team& team, const Rounds& rounds, qint64 before, int limit,
+                    const ArchivedState& archivedState) {
     QJsonArray page;
     qint64 oldest = 0;
     bool more = false;
@@ -294,7 +305,7 @@ QJsonObject history(const Team& team, const Rounds& rounds, qint64 before, int l
             more = true;
             break;
         }
-        const auto full = view(team, it.key(), it.value(), false);
+        const auto full = view(team, it.key(), it.value(), false, archivedState);
         auto item = identity(it.key(), it.value());
         item.remove("revision");
         item.insert("stage", full.value("stage"));
@@ -326,7 +337,8 @@ bool isRead(const QString& command) {
            command == "team.planning.round.get";
 }
 
-QJsonObject read(const Team* team, const QString& command, const QJsonObject& request) {
+QJsonObject read(const Team* team, const QString& command, const QJsonObject& request,
+                 const ArchivedState& archivedState) {
     const bool isHistory = command == "team.planning.history";
     const bool isRound = command == "team.planning.round.get";
     const auto invalid = [] {
@@ -349,12 +361,14 @@ QJsonObject read(const Team* team, const QString& command, const QJsonObject& re
         const auto limit = request.value("limit").toInteger(20);
         if (limit > 50)
             return invalid();
-        return history(*team, rounds, request.value("before").toInteger(), static_cast<int>(limit));
+        return history(*team, rounds, request.value("before").toInteger(), static_cast<int>(limit),
+                       archivedState);
     }
     if (!isRound) {
         const QJsonValue latest =
-            rounds.isEmpty() ? QJsonValue(QJsonValue::Null)
-                             : QJsonValue(view(*team, rounds.lastKey(), rounds.last(), false));
+            rounds.isEmpty()
+                ? QJsonValue(QJsonValue::Null)
+                : QJsonValue(view(*team, rounds.lastKey(), rounds.last(), false, archivedState));
         return bounded({{"ok", true}, {"planning", latest}});
     }
     const auto number = request.value("round").toInteger();
@@ -374,26 +388,26 @@ QJsonObject read(const Team* team, const QString& command, const QJsonObject& re
         check.insert(planning::sddVersionKey, planning::sddVersion(record));
         record = check;
     }
-    return bounded({{"ok", true}, {"planning", view(*team, number, record, older)}});
+    return bounded({{"ok", true}, {"planning", view(*team, number, record, older, archivedState)}});
 }
 
-QJsonValue summary(const Team& team) {
+QJsonValue summary(const Team& team, const ArchivedState& archivedState) {
     const auto rounds = roundsOf(team);
     if (rounds.isEmpty())
         return QJsonValue::Null;
     const auto& record = rounds.last();
-    const auto count = taskCounts(team, linkedTasks(record)).value("total").toInt();
+    const auto count = taskCounts(team, linkedTasks(record), archivedState).value("total").toInt();
     const auto state = progress(record, formatOf(record) > 0,
                                 !pullRequest(record.value("pull_request")).isEmpty(), count);
     return QJsonObject{{"round", rounds.lastKey()}, {"stage", state.stage}};
 }
 
-QHash<QString, qint64> taskRounds(const Team& team) {
+QHash<QString, qint64> taskRounds(const Team& team, const ArchivedState& archivedState) {
     QHash<QString, qint64> result;
     const auto rounds = roundsOf(team);
     for (auto it = rounds.cbegin(); it != rounds.cend(); ++it)
         for (const auto& id : linkedTasks(it.value()))
-            if (team.task(id))
+            if (team.task(id) || (archivedState && !archivedState(id).isEmpty()))
                 result.insert(id, it.key());
     return result;
 }
