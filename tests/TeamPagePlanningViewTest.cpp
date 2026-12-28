@@ -676,7 +676,10 @@ class TeamPagePlanningViewTest final : public QObject {
                                               {"before_dependencies", QJsonArray{"Data"}},
                                               {"after_dependencies", QJsonArray{"Index"}}},
                                   QJsonObject{{"id", "Legacy"}, {"change", "removed"}}}}}}}}};
-        team.insert("plan_sdd", record);
+        auto projection = record;
+        projection.remove("amendment");
+        projection.insert("amendment_preview", true);
+        team.insert("plan_sdd", projection);
         team.insert("plan_pull_request", QJsonObject{{"number", view.value("round")}});
         auto page = show(team, answerOf("owner-turn"), true, {{"ok", true}, {"sdd", record}});
         const auto find = [&] { return page->findChild<QWidget*>("teamSddProgress"); };

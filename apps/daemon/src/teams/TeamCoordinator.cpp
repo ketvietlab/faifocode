@@ -315,6 +315,8 @@ QJsonObject TeamCoordinator::teamJson(const Team& team) const {
             projection.remove("convergence");
             projection.remove("convergence_manifest");
             projection.remove("handoff");
+            if (!projection.take("amendment").toObject().value("preview").toObject().isEmpty())
+                projection.insert("amendment_preview", true);
             if (const auto request = approvedSddHandoffRequest(team); !request.isEmpty()) {
                 projection.insert("handoff_request",
                                   QJsonObject{{"state", request.value("state")}});
