@@ -14,6 +14,7 @@
 #include <QString>
 #include <QStringList>
 
+#include <algorithm>
 #include <functional>
 #include <optional>
 
@@ -440,6 +441,8 @@ struct ReviewSlot final {
     std::optional<KeptVerdict> posting;
 };
 
+inline constexpr qsizetype maximumSharedRulesBytes = 2048;
+
 struct Team final {
     qint64 id{0};
     QString repository;
@@ -448,6 +451,8 @@ struct Team final {
     std::optional<QString> sidebarRepository;
     QString name;
     QString goal;
+    QString sharedRules;
+    qint64 sharedRulesRevision{0};
     QString integrationBranch;
     QString mergePolicy{role::leader};
     // What the leader and the developers may do without asking: a conversation's execution
@@ -541,6 +546,17 @@ struct Team final {
                 dependency && dependency->state != state::done)
                 return false;
         return true;
+    }
+    [[nodiscard]] bool assignableTodo(const Task& task) const {
+        return task.state == state::todo && task.owner.isEmpty() && !task.assignmentHeld &&
+               !planningHolds(task) && !planningRequiresRelease(task) && dependenciesDone(task);
+    }
+    [[nodiscard]] bool developerHasWork(const QString& session) const {
+        return std::any_of(tasks.cbegin(), tasks.cend(), [&](const Task& task) {
+            return task.owner == session &&
+                   (task.state == state::todo || task.state == state::inProgress ||
+                    task.state == state::blocked);
+        });
     }
     bool paused{false};
     QString pausedReason;

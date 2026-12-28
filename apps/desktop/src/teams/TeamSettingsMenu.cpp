@@ -11,6 +11,7 @@
 #include "teams/TeamRefreshDialogs.h"
 #include "teams/TeamRepositorySettings.h"
 #include "teams/TeamReviewSettings.h"
+#include "teams/TeamSharedRules.h"
 #include "teams/TeamTurnBudget.h"
 
 #include <QAction>
@@ -46,6 +47,8 @@ TeamSettingsMenu::TeamSettingsMenu(QMenu& menu, TeamDirectory* teams, const QJso
     review_ = entry(menu, tr("Review…"), u"eye", "teamPageReview");
     context_ = entry(menu, tr("Context…"), u"layers", "teamPageContext");
     faifo::Style::setDescription(context_, team_context::summary(team));
+    if (team.contains(QStringLiteral("shared_rules_revision")))
+        rules_ = entry(menu, tr("Shared rules…"), {}, "teamPageSharedRules");
     // T-90: where the team works; started tasks keep theirs.
     repository_ = entry(menu, tr("Repository…"), u"folder", "teamPageRepositorySettings");
     // T-3: every member, or the ones left checked, moves to another provider.
@@ -146,6 +149,8 @@ bool TeamSettingsMenu::run(QAction* chosen, QWidget* context, const Requests& re
         later([context, teams, team] { (void)teamReviewSettings(context, teams, team); });
     } else if (chosen == context_) {
         later([context, teams, team] { (void)teamContextSettings(context, teams, team); });
+    } else if (chosen == rules_) {
+        later([context, teams, team] { (void)teamSharedRules(context, teams, team); });
     } else if (chosen == repository_) {
         later([context, teams, team] { (void)teamRepositorySettings(context, teams, team); });
     } else if (chosen == provider_) {

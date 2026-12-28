@@ -457,6 +457,23 @@ integration branch onward always stays with the user.
 - A handover changes the owner and needs a reason; the worktree, branch and history
   move with the task. There is never a second owner, also when a handover fails.
 
+### Shared rules
+
+An owner can edit or clear shared rules in the Team settings. The local
+`team.rules.update` command takes `team_id`, `expected_rules_revision` and
+`shared_rules`. The text is limited to 2,048 UTF-8 bytes. An empty string
+clears the rules. The revision starts at zero and advances on each actual
+change, including a clear. An unrelated Team or task update leaves it alone.
+The daemon stores the setting and a routine update in one journal transaction.
+
+Members can read the text and revision with `team_get`. A leader can use
+`team_decision_raise` to propose wording to the owner. A decision answer leaves
+the save to the owner in Team settings. The daemon supplies the current version
+when it prepares each provider turn, including after a context reset or a
+provider change. Team rules are working instructions within existing execution
+permissions, approved acceptance criteria and review requirements. Updating
+them starts no turns and writes no task changes.
+
 ### 7. What wakes whom
 
 | Event | Starts a turn of |
@@ -637,6 +654,29 @@ because an idle developer with nothing to hand out no longer needs the leader. W
 not change since the wait was set and is not quiesced, the first expiry only moves
 the wait by its own length; the next expiry wakes the leader as before. Waits of
 developers and the stall watchdog are unchanged.
+
+The daemon rechecks assignment eligibility when delivering a digest. An unassigned
+todo held by a dependency or Planning does not make an idle-developer update
+actionable. The transition that clears the last dependency records an assignment
+opportunity for a todo the leader can hand out. That opportunity is delivered once
+and expires if the task is assigned or held again. The watchdog leaves
+dependency-only todos out of its stall report.
+
+The broker saves each modern digest's update range with the message and advances
+the Team's cursor in the same journal transaction. Before a model receives the
+digest, including after a restart or while attaching it to a user turn, the
+broker renders that range against the current board. A range with no actionable
+updates expires without starting a turn. An older journal message without a
+range retains its original text. The inbox stores the refreshed body when the
+digest is delivered. Worktree reminders are selected from the current board,
+including work merged before the digest's range, and counted after delivery.
+A completed task's merge and close
+instructions are filtered out. Merge observations name the automatic close and
+keep their actionability when there is newly available work, a final review of the
+team's result, or worktree cleanup to do. Identical actionable items use the newest
+occurrence in the digest and keep all occurrences in Updates. Dependency release
+records its own assignment opportunity or owner resume. An old merge observation
+can still wake the leader for pending worktree cleanup or final integration checks.
 
 A merge conflict reaches the leader when the developer reports it as a blocked
 task with a reason. A new report reopens the team and an already digested reason

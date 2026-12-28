@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QString>
+#include <QStringList>
 
 namespace faifocode::daemon {
 
@@ -32,6 +33,10 @@ struct AgentMessageRecord final {
     QString createdAt;
     QString deliveredAt;
     QString expiresAt;
+    qint64 digestFirst{0};
+    qint64 digestThrough{0};
+    // Filled only for the current broker delivery attempt.
+    QStringList digestReminders;
 };
 
 } // namespace faifocode::daemon

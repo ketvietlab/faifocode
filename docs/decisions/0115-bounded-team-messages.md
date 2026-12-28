@@ -98,6 +98,11 @@ one frame, because history, Updates and decisions only grow.
 
 ## Consequences
 
+Shared Team rules occupy at most 2,048 UTF-8 bytes in the local Team projection.
+Their independent revision changes only when the owner saves or clears the text.
+Directory updates reuse the same bounded projection and the provider receives the
+version in its turn context. The rules are never copied into task or update history.
+
 - One heavy team cannot break the connection, the sidebar or the other teams. At worst,
   a request too large to answer fails on its own and the page says so.
 - The worst case is covered by a test (`TeamPayloadTest`). The team has 200 tasks, each
