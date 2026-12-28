@@ -218,6 +218,45 @@ class NewTeamFormTest final : public QObject {
         QCOMPARE(form.agent("reviewer"), reviewing);
     }
 
+    // T-67 review: an open chooser follows the role's new default, not a choice made in it.
+    void anOpenChooserFollowsTheModelList() {
+        QVariantMap claude = models.at(0).toMap();
+        claude.insert("supportedReasoningEfforts",
+                      QVariantList{QVariantMap{{"reasoningEffort", "medium"}},
+                                   QVariantMap{{"reasoningEffort", "high"}}});
+        const QVariantList claudeOnly{claude};
+        const QVariantList both{claude, models.at(1)};
+        NewTeamForm form(teams_.get(), "/repo", claudeOnly);
+        const auto open = [&form] {
+            form.agentButton("developer")->click();
+            auto* dialog = form.findChildren<faifo::Dialog*>("teamAgentDialog").last();
+            return std::pair{dialog, dialog->findChild<TeamAgentChooser*>()};
+        };
+        auto [untouched, following] = open();
+        QCOMPARE(following->agent().provider, QStringLiteral("claude"));
+        form.setModels(both);
+        QCOMPARE(form.agent("developer").provider, QStringLiteral("codex"));
+        QCOMPARE(following->agent(), form.agent("developer"));
+        untouched->reject();
+
+        form.setModels(claudeOnly);
+        auto [touched, keeping] = open();
+        auto* effort = keeping->findChild<faifo::Select*>("teamAgentEffort");
+        effort->setCurrentIndex(effort->findData("high"));
+        const TeamAgent pending = keeping->agent();
+        form.setModels(both);
+        QCOMPARE(keeping->agent(), pending);
+        touched->reject();
+
+        // A role chosen before the chooser opened stays through the new list too.
+        form.setAgent("developer", pending);
+        auto [chosen, staying] = open();
+        form.setModels(claudeOnly);
+        form.setModels(both);
+        QCOMPARE(staying->agent(), pending);
+        chosen->reject();
+    }
+
     void planningWorkflowRequiresBothCapabilitiesAndPlanning() {
         NewTeamForm form(teams_.get(), "/repo", models);
         form.nameField()->setText("Shop");

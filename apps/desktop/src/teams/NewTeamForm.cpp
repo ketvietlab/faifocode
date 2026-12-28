@@ -327,8 +327,11 @@ void NewTeamForm::chooseAgent(const QString& role) {
         role == leader      ? TeamAgentRole::leader
         : role == developer ? TeamAgentRole::developer
                             : TeamAgentRole::reviewer);
-    connect(this, &NewTeamForm::modelsChanged, dialog->findChild<TeamAgentChooser*>(),
-            qOverload<const QVariantList&>(&TeamAgentChooser::setModels));
+    auto* chooser = dialog->findChild<TeamAgentChooser*>();
+    connect(this, &NewTeamForm::modelsChanged, chooser,
+            [this, chooser, role](const QVariantList& models) {
+                chooser->followModels(models, agents_.value(role));
+            });
 }
 
 void NewTeamForm::describeMerges() {

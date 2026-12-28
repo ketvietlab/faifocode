@@ -75,6 +75,8 @@ class TeamAgentChooser final : public QWidget {
     // A newer model list: the choice stays when the list still has it.
     void setModels(const QVariantList& models);
     void setModels(const QVariantList& models, const TeamAgent& current);
+    // An open chooser follows the form's agent until a choice is made in it.
+    void followModels(const QVariantList& models, const TeamAgent& formAgent);
     // Whether any provider offered can be chosen.
     [[nodiscard]] bool hasChoice() const;
 
@@ -103,6 +105,8 @@ class TeamAgentChooser final : public QWidget {
     faifo::Select* providers_;
     faifo::Select* models_;
     faifo::Select* efforts_;
+    // The user changed a select here.
+    bool touched_{false};
 };
 
 } // namespace faifocode

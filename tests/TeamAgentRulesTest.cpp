@@ -103,6 +103,33 @@ class TeamAgentRulesTest final : public QObject {
                  QStringLiteral("codex gpt-6.3-astra medium"));
     }
 
+    // Only "-fast" efforts: a role names none, Change provider keeps the list's own.
+    void aRoleNeverStartsOnAFastEffort() {
+        const auto model = [](const QString& id, const QStringList& efforts) {
+            QVariantList supported;
+            for (const QString& effort : efforts)
+                supported.append(QVariantMap{{"reasoningEffort", effort}});
+            return QVariantMap{{"provider", "codex"},
+                               {"model", id},
+                               {"defaultReasoningEffort", efforts.first()},
+                               {"supportedReasoningEfforts", supported}};
+        };
+        const QVariantList models{model("gpt-6-terra", {"low-fast", "high-fast"}),
+                                  model("gpt-6-sol", {"low-fast", "high"})};
+        TeamAgentChooser chooser(models, {}, AgentChoice::member, nullptr,
+                                 TeamAgentRole::developer);
+        QCOMPARE(text(chooser.agent()), QStringLiteral("codex gpt-6-terra "));
+        chooser.modelSelect()->setCurrentIndex(chooser.modelSelect()->findData("gpt-6-sol"));
+        QCOMPARE(text(chooser.agent()), QStringLiteral("codex gpt-6-sol high"));
+        chooser.modelSelect()->setCurrentIndex(chooser.modelSelect()->findData("gpt-6-terra"));
+        QCOMPARE(text(chooser.agent()), QStringLiteral("codex gpt-6-terra "));
+        chooser.setModels(models);
+        QCOMPARE(text(chooser.agent()), QStringLiteral("codex gpt-6-terra "));
+
+        TeamAgentChooser change(models, {"codex", "gpt-6-terra", ""}, AgentChoice::team);
+        QCOMPARE(text(change.agent()), QStringLiteral("codex gpt-6-terra low-fast"));
+    }
+
     // A chosen model that left the list gives way to the role's model of the same provider.
     void aChosenModelThatLeftTakesTheRolesModel() {
         const QVariantList models = modelsNamed("claude and codex");

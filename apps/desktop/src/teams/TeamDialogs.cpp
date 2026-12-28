@@ -143,8 +143,11 @@ AddMemberForm::AddMemberForm(TeamDirectory* teams, const QJsonObject& team,
                     alive->setAgent(agent);
             },
             role_ == reviewer ? TeamAgentRole::reviewer : TeamAgentRole::developer);
-        connect(this, &AddMemberForm::modelsChanged, dialog->findChild<TeamAgentChooser*>(),
-                qOverload<const QVariantList&>(&TeamAgentChooser::setModels));
+        auto* chooser = dialog->findChild<TeamAgentChooser*>();
+        connect(this, &AddMemberForm::modelsChanged, chooser,
+                [this, chooser, role = role_](const QVariantList& models) {
+                    chooser->followModels(models, agents_.value(role));
+                });
     });
     name_->setObjectName(QStringLiteral("developerNameField"));
     nameRow_ = new faifo::FieldRow(

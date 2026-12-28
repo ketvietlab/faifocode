@@ -134,8 +134,13 @@ TeamAgentChooser::TeamAgentChooser(const QVariantList& models, const TeamAgent& 
         const TeamAgent start = startingAgent(providers_->currentData().toString());
         fillModels(start.model);
         fillEfforts(role_ ? start.effort : QString{});
+        touched_ = true;
     });
-    connect(models_, &QComboBox::currentIndexChanged, this, [this] { fillEfforts({}); });
+    connect(models_, &QComboBox::currentIndexChanged, this, [this] {
+        fillEfforts({});
+        touched_ = true;
+    });
+    connect(efforts_, &QComboBox::currentIndexChanged, this, [this] { touched_ = true; });
 }
 
 void TeamAgentChooser::fillProviders() {
@@ -219,6 +224,13 @@ void TeamAgentChooser::setModels(const QVariantList& models) {
     setModels(models, next);
 }
 
+void TeamAgentChooser::followModels(const QVariantList& models, const TeamAgent& formAgent) {
+    if (touched_)
+        setModels(models);
+    else
+        setModels(models, formAgent);
+}
+
 void TeamAgentChooser::setModels(const QVariantList& models, const TeamAgent& current) {
     entries_ = models;
     fillProviders();
@@ -241,6 +253,7 @@ void TeamAgentChooser::fillModels(const QString& model) {
 }
 
 void TeamAgentChooser::fillEfforts(const QString& effort) {
+    const QSignalBlocker block(efforts_);
     efforts_->clear();
     const QVariantMap model = entry(
         entries_, {providers_->currentData().toString(), models_->currentData().toString(), {}});
@@ -253,8 +266,20 @@ void TeamAgentChooser::fillEfforts(const QString& effort) {
     const QString wanted = effort.isEmpty()
                                ? model.value(QStringLiteral("defaultReasoningEffort")).toString()
                                : effort;
-    const int index = efforts_->findData(wanted);
-    efforts_->setCurrentIndex(index >= 0 ? index : 0);
+    int index = qMax(0, efforts_->findData(wanted));
+    // T-67: a role never starts on a "-fast" variant by itself; with no other, it names none.
+    const auto fast = [this](const int at) {
+        return efforts_->itemData(at).toString().endsWith(QLatin1String("-fast"));
+    };
+    if (role_ && effort.isEmpty() && fast(index)) {
+        for (index = 0; index < efforts_->count() && fast(index);)
+            ++index;
+        if (index == efforts_->count()) {
+            efforts_->insertItem(0, tr("Default"), QString{});
+            index = 0;
+        }
+    }
+    efforts_->setCurrentIndex(index);
     efforts_->setEnabled(efforts_->count() > 1);
 }
 
