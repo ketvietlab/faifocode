@@ -685,7 +685,15 @@ class TeamCoordinator : public QObject {
     TeamResult releasePlanningTask(qint64 teamId, const QJsonObject& payload, const QString& actor);
     TeamResult savePlanDocument(qint64 teamId, qint64 expectedRevision, const QString& markdown,
                                 const QString& actor);
-    std::optional<TeamError> remove(qint64 teamId);
+    std::optional<TeamError> remove(qint64 teamId,
+                                    const QList<QPair<QString, qint64>>& conversations = {});
+    // T-69 (TeamCoordinatorDelete.cpp): the team while its members are stopped before it is
+    // deleted with their conversations. It starts no turn, sends no digest, asks the user
+    // nothing and records no decision; what it would send is held, and sent if it stays.
+    [[nodiscard]] std::optional<TeamError> deletionRefusal(qint64 teamId) const;
+    void beginDeletion(qint64 teamId);
+    void endDeletion(qint64 teamId);
+    [[nodiscard]] bool isDeleting(qint64 teamId) const { return deleting_.contains(teamId); }
     // ADR 0114, open point 2 (TeamCoordinatorSettings.cpp): what a new team starts from,
     // kept in the journal. Only `turn_budget` for now; changing it changes no team.
     [[nodiscard]] QJsonObject teamSettings() const;
@@ -1013,7 +1021,16 @@ class TeamCoordinator : public QObject {
     // also uses is kept.
     using DeleteAnswer =
         std::function<void(const std::optional<TeamError>&, const QJsonObject& worktrees)>;
-    void removeWithWorktrees(qint64 teamId, DeleteAnswer done);
+    // A member whose work did not stop: the worktree it is in, and those of the tasks it owns
+    // or reviews, are kept.
+    struct Unstopped {
+        QString session;
+        QString title;
+        QString worktree;
+    };
+    void removeWithWorktrees(qint64 teamId, DeleteAnswer done,
+                             const QList<QPair<QString, qint64>>& conversations = {},
+                             const QList<Unstopped>& unstopped = {});
 
     // A deleted conversation leaves its team (ADR 0114, open point 4).
     void conversationDeleted(const QString& sessionId);
@@ -1348,6 +1365,7 @@ class TeamCoordinator : public QObject {
     LocalJournal* journal_{nullptr};
     TeamHostPort* host_{nullptr};
     QHash<qint64, Team> teams_;
+    QSet<qint64> deleting_; // T-69
     // Checks whose question to git is open, and those asked for again meanwhile: a team id
     // for the merge check, "<team>/<developer>" for the lane check.
     // Reviewers whose next review waits for git to read its diff, as "<team>/<session>".

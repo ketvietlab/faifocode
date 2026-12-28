@@ -30,6 +30,10 @@ enclosing Team revision.
 | `team.planning.history` | `team_id`, `before?`, `limit?` | `ok`, `rounds`, `has_more`, `next_before?` |
 | `team.planning.round.get` | `team_id`, `round`, `revision?` | `ok`, `planning` |
 
+While team deletion is in progress, overview and history return `team_deleting`.
+Round lookup remains available to authorized local and paired clients under the
+same `.get` rule as other Team reads.
+
 History is newest first. `before` excludes that round and every newer round.
 `limit` defaults to 20 and accepts 1–50. When more records exist,
 `next_before` is the last returned round number. Each entry includes

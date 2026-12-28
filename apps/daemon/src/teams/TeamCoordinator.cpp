@@ -544,6 +544,9 @@ std::optional<TeamError> TeamCoordinator::commit(Team& team, const Team& before,
     // Preserve the last persisted placement of legacy teams before execution scope changes.
     // A caller cannot relocate an already known sidebar placement through settings updates.
     team.sidebarRepository = before.sidebarRepository.value_or(before.repository);
+    // T-69: a team being deleted asks the user nothing more.
+    if (deleting_.contains(team.id))
+        team.decisions = before.decisions;
     const auto routine = [](const Update& update) {
         return update.kind == QStringLiteral("idle_developer") ||
                update.kind == QStringLiteral("goal_reached") ||
@@ -1168,12 +1171,11 @@ bool TeamCoordinator::startLeader(const qint64 teamId) {
     return true;
 }
 
-std::optional<TeamError> TeamCoordinator::remove(const qint64 teamId) {
+std::optional<TeamError>
+TeamCoordinator::remove(const qint64 teamId, const QList<QPair<QString, qint64>>& conversations) {
+    if (const auto refused = deletionRefusal(teamId))
+        return refused;
     const Team* team = this->team(teamId);
-    if (!team)
-        return notFound();
-    if (planningMergeSubmissions_.contains(teamId))
-        return TeamError{"planning_conflict", "Wait for the Planning merge to finish."};
     QList<ScheduleRecord> removedSchedules;
     if (const auto rows = journal_->schedules(ScheduleFilter{.teamId = QString::number(teamId)})) {
         for (const ScheduleRecord& row : *rows)
@@ -1184,7 +1186,7 @@ std::optional<TeamError> TeamCoordinator::remove(const qint64 teamId) {
         return journalError(journal_->errorString());
     }
     QString error;
-    if (!journal_->deleteTeam(teamId, &error))
+    if (!journal_->deleteTeam(teamId, &error, conversations))
         return journalError(error);
     if (host_)
         host_->schedulesDeleted(removedSchedules);
@@ -1194,6 +1196,7 @@ std::optional<TeamError> TeamCoordinator::remove(const qint64 teamId) {
         teamBySession_.remove(session);
     }
     teams_.remove(teamId);
+    deleting_.remove(teamId);
     delete digestTimers_.take(teamId);
     delete stallTimers_.take(teamId);
     stalls_.remove(teamId);

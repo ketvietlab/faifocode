@@ -52,6 +52,14 @@ class TeamDirectory final : public QObject {
     // teams.refresh/1: Refresh team… and Past rounds…; an older engine shows neither.
     void setRefreshSupported(bool supported) { refreshSupported_ = supported; }
     [[nodiscard]] bool refreshSupported() const noexcept { return refreshSupported_; }
+    // team.worktrees.list, and team.delete takes the worktrees to remove.
+    void setWorktreeChoiceSupported(bool supported) { choosesWorktrees_ = supported; }
+    [[nodiscard]] bool worktreeChoiceSupported() const noexcept { return choosesWorktrees_; }
+    // team.delete can stop the members' conversations and delete them (delete_conversations).
+    void setConversationDeletionSupported(bool supported) { deletesConversations_ = supported; }
+    [[nodiscard]] bool conversationDeletionSupported() const noexcept {
+        return deletesConversations_;
+    }
     void setPlanningSupported(bool supported);
     [[nodiscard]] bool planningSupported() const noexcept { return planningSupported_; }
     void setPlanDocumentSupported(bool supported);
@@ -179,6 +187,8 @@ class TeamDirectory final : public QObject {
     bool unsupported_{false};
     bool cleanupAvailable_{false};
     bool refreshSupported_{false};
+    bool deletesConversations_{false};
+    bool choosesWorktrees_{false};
     bool planningSupported_{false};
     bool planDocumentSupported_{false};
     bool planPullRequestSupported_{false};

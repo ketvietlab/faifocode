@@ -650,6 +650,92 @@ class HeadlessDaemonTest final : public QObject {
         QVERIFY(journal.sessions().isEmpty());
     }
 
+    // The sidebar lists a folder outside Git for the team that works in it. Such a folder may
+    // hold checkouts, which are repositories of their own and must be left alone.
+    void removingAPlainFolderKeepsTheRepositoriesInIt() {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        const QDir root(QFileInfo(directory.path()).canonicalFilePath());
+        const auto folder = root.filePath("folder");
+        const auto nested = root.filePath("folder/nested");
+        const auto linked = root.filePath("folder/nested-linked");
+        QVERIFY(QDir().mkpath(nested));
+        QVERIFY(initializeGit(nested));
+        QVERIFY(git(nested, {"commit", "-q", "--allow-empty", "-m", "fixture"}));
+        QVERIFY(git(nested, {"worktree", "add", "-q", "-b", "linked", linked}));
+        LocalJournal journal(directory.filePath("journal.db"));
+        const auto add = [&](const QString& id, const QString& path,
+                             const std::optional<QString>& placement) {
+            StoredSession session;
+            session.id = id;
+            session.worktreePath = path;
+            session.sidebarRepository = placement;
+            session.adapter = "codex";
+            session.state = "ready";
+            return journal.upsertSession(session);
+        };
+        QVERIFY(add("member", linked, nested));
+        // Recorded before placements were: the sidebar lists it under the folder it ran in.
+        QVERIFY(add("unplaced", folder, std::nullopt));
+        QVERIFY(add("other", folder, QStringLiteral("")));
+        QVERIFY(add("nested", nested, nested));
+        QVERIFY(add("nested-unplaced", linked, std::nullopt));
+        teams::Team team;
+        team.name = "Plain folder";
+        team.repository = folder;
+        team.sidebarRepository = folder;
+        team.paused = true;
+        team.members = {{.sessionId = "member", .role = teams::role::leader, .name = "Lead"}};
+        QVERIFY(journal.insertTeam(folder, teams::toJson(team), team.memberSessions()));
+        CodexAdapter adapter("/nonexistent/faifocode-test-codex");
+        SessionHost host(&journal, &adapter);
+
+        const auto preview =
+            repositoryCommand(host, command("workspace.repository.preview", folder));
+        QVERIFY2(preview.value("ok").toBool(),
+                 qPrintable(preview.value("error_message").toString()));
+        QCOMPARE(preview.value("team_count").toInt(), 1);
+        QCOMPARE(preview.value("conversation_count").toInt(), 2);
+        QVERIFY(preview.value("remove_worktrees").toArray().isEmpty());
+        const auto kept = preview.value("keep_worktrees").toArray();
+        QCOMPARE(kept.size(), 1);
+        QCOMPARE(kept.first().toObject().value("path").toString(), folder);
+        QVERIFY(
+            kept.first().toObject().value("reason").toString().contains("not a Git repository"));
+
+        const auto removed = repositoryCommand(host, removal(folder, preview));
+        QVERIFY2(removed.value("ok").toBool(),
+                 qPrintable(removed.value("error_message").toString()));
+        QVERIFY(removed.value("removed_worktrees").toArray().isEmpty());
+        QVERIFY(removed.value("warning").toString().isEmpty());
+        QVERIFY(journal.teamDocuments().isEmpty());
+        QStringList remaining;
+        for (const auto& session : journal.sessions())
+            remaining.append(session.id);
+        remaining.sort();
+        QCOMPARE(remaining, (QStringList{"nested", "nested-unplaced", "other"}));
+        QVERIFY(QFileInfo(nested + "/.git").isDir());
+        QVERIFY(QFileInfo(linked + "/.git").isFile());
+    }
+
+    // Git may only be unable to read it now, so its worktrees are unknown rather than none.
+    void removingAFolderWithADamagedGitIsRefused() {
+        QTemporaryDir directory;
+        QVERIFY(directory.isValid());
+        const QDir root(QFileInfo(directory.path()).canonicalFilePath());
+        const auto damaged = root.filePath("damaged");
+        QVERIFY(QDir().mkpath(damaged));
+        QFile pointer(damaged + "/.git");
+        QVERIFY(pointer.open(QIODevice::WriteOnly) && pointer.write("damaged") > 0);
+        pointer.close();
+        LocalJournal journal(directory.filePath("journal.db"));
+        CodexAdapter adapter("/nonexistent/faifocode-test-codex");
+        SessionHost host(&journal, &adapter);
+        const auto preview =
+            repositoryCommand(host, command("workspace.repository.preview", damaged));
+        QCOMPARE(preview.value("error_code").toString(), QStringLiteral("invalid_repository"));
+    }
+
     // The sidebar lists such a team in the repository it works in, so removing the missing
     // folder must leave the team and its members alone, and removing that repository takes them.
     void removingAMissingFolderKeepsTheTeamThatMovedOn() {

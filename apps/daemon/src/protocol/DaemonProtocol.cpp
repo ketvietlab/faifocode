@@ -135,6 +135,12 @@ QJsonArray features(const int minor) {
             QStringLiteral("teams.review_unlimited/1"),
             // team.refresh and the rounds it closes (ADR 2026-12-28).
             QStringLiteral("teams.refresh/1"), QStringLiteral("workspace.repository_remove/1"),
+            // team.delete takes delete_conversations: the engine stops the members' work and
+            // deletes their conversations with the team (T-69).
+            QStringLiteral("teams.delete_conversations/1"),
+            // team.worktrees.list reads what the team's worktrees hold; team.delete takes the
+            // ones to remove, as {path, mark} (T-69).
+            QStringLiteral("teams.delete_worktrees/1"),
             // ADR 0144 phase 3: fs.list, fs.stat, fs.read, fs.write, fs.rename, fs.remove and
             // fs.mkdir for the owner's machine window.
             QStringLiteral("fs/1"), QStringLiteral("git/1"),

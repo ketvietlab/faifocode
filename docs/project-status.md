@@ -202,6 +202,12 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
   The `teams/1` protocol (#456) lists, reads, creates, changes and deletes teams for
   local clients; `team.create` starts every member as a named conversation (no turn),
   all or nothing, and `team.changed` / `team.removed` reach every local client.
+  Delete team… also deletes the members' conversations by default, stopping the running
+  ones first (`teams.delete_conversations/1`, ADR 0114); unticked, they stay. It also lists
+  every worktree the team leaves, with size, uncommitted files and unpushed commits
+  (`teams.delete_worktrees/1`): those that lose nothing are ticked, those with local work
+  are not, and those that cannot go now are locked with the reason. Each ticked one is read
+  again before it goes, one that changed stays, and branches are never deleted.
   Tasks (`teams.tasks/1`, #457): `T-n` ids, one owner, the state table of ADR 0114 §6,
   criteria only the leader or the user writes, an append-only history, dependencies,
   and a handover that moves the task's own worktree and branch to the new owner.
@@ -1331,6 +1337,10 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
   the turn reports stopped (see [daemon architecture](daemon-architecture.md)). A stopped Claude
   turn is now stored as interrupted rather than ready, so a client opened later shows it as
   Stopped instead of an unread finished result (all platforms).
+  Still not tried with real Claude on Windows: the Stop button after that change, and running a
+  turn with a Claude the user installed. The build above still carried the Claude Agent SDK;
+  packages have since stopped carrying Claude, and the app runs the SDK and Claude Code pair the
+  user installs under `~/.faifocode/claude/`.
   Not tried with a live provider: closing and reopening the app in the middle of a turn, Check again
   after a sign-in failure, the in-app terminal, the editor's code font, the MSIX package, a signed-in
   Faifo account and providers other than Claude.

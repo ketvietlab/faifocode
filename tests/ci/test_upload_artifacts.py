@@ -22,6 +22,7 @@ ALLOWED = [
     ("build-*", {"build-tree.tar"}, 1),
     ("msix-ci-test-not-a-release-*", {"build/*.msix"}, 1),
     ("msix-smoke-evidence-*", {"msix-evidence"}, 14),
+    ("walkthrough-evidence-*", {"walkthrough-evidence"}, 14),
     ("test-costs-*", {"build/Testing/Temporary/CTestCostData.txt"}, 14),
 ]
 

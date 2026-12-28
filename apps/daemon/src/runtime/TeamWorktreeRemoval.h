@@ -47,4 +47,27 @@ void removeInBackground(QThreadPool& pool, QObject* receiver, const QString& rep
                         const faifocode::git::VerifiedMergedHead& merged = {},
                         bool reconcileMissing = false);
 
+// T-69: what deleting a team's worktree would lose, as the delete dialog lists it.
+struct WorktreeFacts {
+    QString branch; // empty: detached
+    int uncommitted{0};
+    int unpushed{0};
+    qint64 sizeBytes{0};
+    QString blocked; // why it cannot be deleted now, or empty
+    QString mark;    // changes with HEAD, the status and the changed files
+};
+
+// Reads the linked checkout at `worktree` (canonical) of `repository`. What cannot be read blocks
+// it. `processes` is null for a folder the team's own conversations stand in: their processes end
+// before the removal, which looks again. Run off the event loop.
+[[nodiscard]] WorktreeFacts readWorktree(const QString& repository, const QString& worktree,
+                                         const faifocode::git::ProcessFolders* processes);
+// Removes the checkout the user ticked, if it still is what `mark` says they saw; uncommitted
+// files and unpushed commits go only then. The branch stays. The error in words, or empty.
+[[nodiscard]] QString removeMarkedWorktree(const QString& repository, const QString& worktree,
+                                           const QString& mark);
+void removeMarkedInBackground(QThreadPool& pool, QObject* receiver, const QString& repository,
+                              const QString& worktree, const QString& mark,
+                              std::function<void(const QString&)> done);
+
 } // namespace faifocode::daemon::team_git

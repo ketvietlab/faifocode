@@ -165,6 +165,8 @@ QJsonObject SessionHost::teamCommand(const QString& type, const QJsonObject& req
     if (!teams_->isLoaded())
         return failure(QStringLiteral("teams_unavailable"),
                        QStringLiteral("The teams could not be read. Try again."));
+    if (const auto closing = teamClosingRefusal(type, payload))
+        return *closing;
     if (teams::planning_view::isRead(type))
         return teams::planning_view::read(
             teams_->team(teamId), type, payload,
