@@ -3365,6 +3365,10 @@ The draft PR fixtures exercise delayed app-specific check runs, app-authored
 commit statuses with and without a same-name check run, ruleset-required workflows
 with absent PR association, and background resume and notify delivery. Use fake
 CLI and provider fixtures without live provider opt-ins.
+Run `faifocode_team_github_failures_tests` for the failed jobs such a wait names: the
+failed step and IDs, hostile names, the limit, links to another repository, an older
+attempt, a jobs read that fails, and no read while nothing failed or a required check
+is missing.
 
 ## Evidence-gated team routing (ADR 0129)
 
