@@ -117,11 +117,11 @@ class TeamDialogsTest final : public QObject {
         NewTeamForm form(teams_.get(), "/repo", bothProviders);
         QCOMPARE(form.agent("leader").provider, QStringLiteral("claude"));
         QCOMPARE(form.agent("leader").model, QStringLiteral("opus"));
-        QCOMPARE(form.agent("leader").effort, QStringLiteral("medium"));
+        QCOMPARE(form.agent("leader").effort, QStringLiteral("high"));
         QCOMPARE(form.agent("developer").provider, QStringLiteral("codex"));
         QCOMPARE(form.agent("reviewer").provider, QStringLiteral("claude"));
         QCOMPARE(form.memberCount(), 4);
-        QCOMPARE(form.agentButton("leader")->text(), QStringLiteral("Claude · Opus · medium  ▾"));
+        QCOMPARE(form.agentButton("leader")->text(), QStringLiteral("Claude · Opus · high  ▾"));
         QVERIFY(form.hint().isEmpty());
         QCOMPARE(form.findChild<faifo::SegmentedControl*>("teamMerges")->currentIndex(), 0);
         QVERIFY(form.findChild<faifo::Checkbox*>("teamLeaderWritesRequirements")->isChecked());

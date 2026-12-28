@@ -22,7 +22,9 @@
 
 #include <QApplication>
 #include <QDir>
+#include <QFile>
 #include <QJsonArray>
+#include <QJsonDocument>
 #include <QLabel>
 #include <QPointer>
 #include <QScrollArea>
@@ -189,6 +191,70 @@ class NewTeamFormTest final : public QObject {
         QCOMPARE(form.agent("reviewer").provider, QStringLiteral("claude"));
         QCOMPARE(form.agent("developer"), chosen);
         QVERIFY(form.hint() != advice);
+    }
+
+    // T-67: Full access decides who reviews without Claude; a chosen agent stays through it.
+    void permissionsMoveOnlyUntouchedRoles() {
+        const QVariantList codexOnly{models.at(1)};
+        NewTeamForm form(teams_.get(), "/repo", codexOnly);
+        auto* permissions = form.findChild<faifo::Select*>("teamPermissions");
+        QVERIFY(permissions);
+        QVERIFY(form.agent("reviewer").isEmpty());
+        TeamAgent chosen = form.agent("developer");
+        chosen.effort = QStringLiteral("low");
+        form.setAgent("developer", chosen);
+        permissions->setCurrentIndex(permissions->findData("full"));
+        QCOMPARE(form.agent("reviewer").provider, QStringLiteral("codex"));
+        QVERIFY(form.agentButton("reviewer")->text().contains("GPT-5"));
+        QCOMPARE(form.agent("developer"), chosen);
+        permissions->setCurrentIndex(permissions->findData("ask"));
+        QVERIFY(form.agent("reviewer").isEmpty());
+        QCOMPARE(form.agent("developer"), chosen);
+        // A reviewer the user chose stays too, and Create says why it cannot review.
+        permissions->setCurrentIndex(permissions->findData("full"));
+        const TeamAgent reviewing = form.agent("reviewer");
+        form.setAgent("reviewer", reviewing);
+        permissions->setCurrentIndex(permissions->findData("ask"));
+        QCOMPARE(form.agent("reviewer"), reviewing);
+    }
+
+    // T-67 review: an open chooser follows the role's new default, not a choice made in it.
+    void anOpenChooserFollowsTheModelList() {
+        QVariantMap claude = models.at(0).toMap();
+        claude.insert("supportedReasoningEfforts",
+                      QVariantList{QVariantMap{{"reasoningEffort", "medium"}},
+                                   QVariantMap{{"reasoningEffort", "high"}}});
+        const QVariantList claudeOnly{claude};
+        const QVariantList both{claude, models.at(1)};
+        NewTeamForm form(teams_.get(), "/repo", claudeOnly);
+        const auto open = [&form] {
+            form.agentButton("developer")->click();
+            auto* dialog = form.findChildren<faifo::Dialog*>("teamAgentDialog").last();
+            return std::pair{dialog, dialog->findChild<TeamAgentChooser*>()};
+        };
+        auto [untouched, following] = open();
+        QCOMPARE(following->agent().provider, QStringLiteral("claude"));
+        form.setModels(both);
+        QCOMPARE(form.agent("developer").provider, QStringLiteral("codex"));
+        QCOMPARE(following->agent(), form.agent("developer"));
+        untouched->reject();
+
+        form.setModels(claudeOnly);
+        auto [touched, keeping] = open();
+        auto* effort = keeping->findChild<faifo::Select*>("teamAgentEffort");
+        effort->setCurrentIndex(effort->findData("high"));
+        const TeamAgent pending = keeping->agent();
+        form.setModels(both);
+        QCOMPARE(keeping->agent(), pending);
+        touched->reject();
+
+        // A role chosen before the chooser opened stays through the new list too.
+        form.setAgent("developer", pending);
+        auto [chosen, staying] = open();
+        form.setModels(claudeOnly);
+        form.setModels(both);
+        QCOMPARE(staying->agent(), pending);
+        chosen->reject();
     }
 
     void planningWorkflowRequiresBothCapabilitiesAndPlanning() {
@@ -588,6 +654,46 @@ class NewTeamFormTest final : public QObject {
 
     // With FAIFOCODE_TEAM_CONTEXT_CAPTURE set to a folder, saves the form's states beside the
     // mock's `new-team-*` captures (mockups/qt/evidence/team-context).
+    // The roles' agents with several providers and with one, from the shared fixture.
+    void captureRoleAgentsForReview() {
+        const QString folder = qEnvironmentVariable("FAIFOCODE_TEAM_AGENTS_CAPTURE");
+        if (folder.isEmpty())
+            QSKIP("FAIFOCODE_TEAM_AGENTS_CAPTURE is not set.");
+        QFile file(QStringLiteral(FAIFOCODE_SOURCE_DIR "/tests/fixtures/team-role-agents-v1.json"));
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        const QJsonArray cases =
+            QJsonDocument::fromJson(file.readAll()).object().value("cases").toArray();
+        ThemeManager theme(*qApp);
+        QWidget window;
+        window.resize(1440, 1160);
+        window.show();
+        int shots = 0;
+        for (const QJsonValue& value : cases) {
+            const QString name = value.toObject().value("name").toString();
+            const QString kind = name == "claude and codex" ? QStringLiteral("providers")
+                                 : name == "claude alone"   ? QStringLiteral("one-provider")
+                                                            : QString{};
+            if (kind.isEmpty())
+                continue;
+            for (const bool dark : {false, true}) {
+                theme.setMode(dark ? ThemeManager::Mode::Dark : ThemeManager::Mode::Light);
+                faifo::Appearance::instance().setMode(dark ? faifo::Appearance::Mode::Dark
+                                                           : faifo::Appearance::Mode::Light);
+                auto* dialog = NewTeamForm::present(
+                    &window, teams_.get(), "/work/shop",
+                    value.toObject().value("models").toArray().toVariantList());
+                QTest::qWait(300);
+                QVERIFY(window.grab().save(QDir(folder).filePath(
+                    QStringLiteral("t67-%1-%2.png").arg(kind, dark ? "dark" : "light"))));
+                ++shots;
+                dialog->reject();
+                delete dialog;
+            }
+        }
+        theme.setMode(ThemeManager::Mode::Light);
+        QCOMPARE(shots, 4);
+    }
+
     void captureForReview() {
         const QString folder = qEnvironmentVariable("FAIFOCODE_TEAM_CONTEXT_CAPTURE");
         if (folder.isEmpty())

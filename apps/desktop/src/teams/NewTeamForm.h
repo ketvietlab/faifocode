@@ -7,6 +7,7 @@
 #include <QHash>
 #include <QJsonObject>
 #include <QPointer>
+#include <QSet>
 #include <QVariantList>
 #include <QWidget>
 
@@ -81,6 +82,9 @@ class NewTeamForm final : public QWidget {
     TeamField* addField(const QString& key, TeamField* field);
     QWidget* settings();
     void chooseAgent(const QString& role);
+    [[nodiscard]] bool fullAccess() const;
+    // The roles the user has not chosen take the defaults of the list and the permissions.
+    void followDefaults();
     // Shows `message` where `key` says: a field, a role's row, or "" for the whole form.
     void setError(const QString& key, const QString& message);
     void clearErrors();
@@ -119,6 +123,8 @@ class NewTeamForm final : public QWidget {
     QLabel* error_;
     bool singleProvider_{false};
     QHash<QString, TeamAgent> agents_;
+    // The roles whose agent the user chose; the others follow the defaults.
+    QSet<QString> chosen_;
     // By what they send: "name", "goal", "turn_budget", "permissions", "merges".
     QHash<QString, TeamField*> fields_;
     // By field, by role, or "" for the whole form.

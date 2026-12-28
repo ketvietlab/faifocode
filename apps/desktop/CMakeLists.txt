@@ -169,6 +169,8 @@ add_library(faifocode_desktop_support STATIC
     src/teams/NewTeamForm.cpp
     src/teams/NewTeamForm.h
     src/teams/TeamAgentDialog.cpp
+    src/teams/TeamAgentRules.cpp
+    src/teams/TeamAgentRules.h
     src/teams/TeamProviderDialog.cpp
     src/teams/TeamProviderDialog.h
     src/teams/TeamAgentDialog.h
