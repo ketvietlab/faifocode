@@ -241,7 +241,7 @@ settings, chosen in New team and changed in the team's Review settings (`team.cr
 `team.update` take `max_rounds`, `review_place` and, since 2026-12-23 for `team.create`,
 `developer_fixes_minor`):
 
-- `max_rounds` is **1 to 5**, default 2 (T-53, 2026-11-12: the user asked for "Max
+- `max_rounds` is **1 to 5, or 0 for Unlimited** (below), default 2 (T-53, 2026-11-12: the user asked for "Max
   review passes per PR" as a team setting; it was 1 or 2 under T-40). Any other value
   is refused with `invalid_payload` ("A team reviews a task in one to five passes
   before the leader decides."). A stored team with a value outside 1 to 5 reads as
@@ -262,6 +262,16 @@ settings, chosen in New team and changed in the team's Review settings (`team.cr
   it is blocked, and the leader hands it to review once more to get the voided pass
   again. A team stored with `max_rounds: 3` before T-53, when three was out of range
   and read as two, now reads as three.
+- **Unlimited** (2026-12-28, the user asked for it) is `max_rounds: 0`, offered where the
+  engine advertises `teams.review_unlimited/1`. Findings that block always go back to the
+  developer and are reviewed again: no pass is the last, nothing is `blocked` with
+  `round_limit` and no `review_pass` decision is raised. The automatic turn budget still
+  pauses the team. With no last pass, the leader may `accept_findings` for p2 and nit once
+  a task had two passes; p0 and p1 stay the reviewer's. A pass that starts under Unlimited
+  records `round_limit` and `pass_limit` -1 (0 stays "not recorded"), so a change of the
+  setting in either direction applies from the next request. The phone's contract takes
+  one to five, so it reads Unlimited as five. An engine from before reads a stored 0 as
+  two.
 - `review_place` is `board` (default) or `pull_request`; anything else is refused in
   words.
 - `developer_fixes_minor` (2026-12-21, on unless set to `false`; a team stored without it
