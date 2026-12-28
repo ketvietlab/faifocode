@@ -40,9 +40,25 @@ std::optional<TeamError> TeamCoordinator::changePullRequestPlanning(Team& team, 
                                         "branch.")};
     team.planningByPullRequest = true;
     team.planning = true;
+    if (team.planNumber > 0 && team.planSdd.isEmpty()) {
+        QJsonObject prior{{"number", team.planNumber}, {"standard", true}};
+        if (team.tracksStandardPlan) {
+            prior.insert("tracked", true);
+            prior.insert("standard_tasks", QJsonArray::fromStringList(team.standardPlanTasks));
+        }
+        if (!team.planPullRequest.isEmpty())
+            prior.insert("pull_request", team.planPullRequest);
+        if (!team.planMergeCommit.isEmpty())
+            prior.insert("merge_commit", team.planMergeCommit);
+        team.standardPlanHistory.append(prior);
+    }
+    team.tracksStandardPlan = true;
+    team.standardPlanTasks.clear();
     if (!team.planSdd.isEmpty()) {
         auto prior = team.planSdd;
         prior.insert("number", team.planNumber);
+        if (!team.planPullRequest.isEmpty())
+            prior.insert("pull_request", team.planPullRequest);
         team.planSddHistory.append(prior);
         team.planSdd = {};
     }
@@ -96,10 +112,9 @@ QString TeamCoordinator::planningInstructions(const Team& team) {
 QString TeamCoordinator::planningTurnNote(const Team& team) {
     return team.planningPullRequestOpen()
                ? QStringLiteral(
-                     "Team planning: open. The plan goes on branch %1 (no product code), "
-                     "in a pull request into %2. Run team_planning_pr_preflight before opening "
-                     "it. team_task_create is refused until it "
-                     "merges.")
+                     "Team planning: open. Plan on %1 (no product code). Run "
+                     "team_planning_pr_preflight before PR to %2. team_task_create is refused "
+                     "until merge.")
                      .arg(team.planBranch(), team.integrationBranch)
                : QStringLiteral("Team planning: closed. Plans are merged pull requests in %1; "
                                 "tasks can be created.")
@@ -227,6 +242,18 @@ bool TeamCoordinator::applyPlanFact(Team& team, const PullRequestFact& fact,
             team.planSdd.insert(field.key(), field.value());
         team.planSdd.insert("state", "approved");
         team.planSdd.remove("merge_problem");
+        if (planning::sddVersion(team.planSdd) == 2) {
+            team.planSdd.insert(
+                "handoff_request",
+                QJsonObject{
+                    {"number", team.planNumber},
+                    {"expected_revision", team.planSdd.value("revision")},
+                    {"merge_commit", team.planMergeCommit},
+                    {"repository_id", team.planSdd.value("repository_id")},
+                    {"integration_branch", team.integrationBranch},
+                    {planning::sddVersionKey, 2},
+                    {"state", team.leaderWritesRequirements ? "pending" : "owner_required"}});
+        }
     }
     updates.append(
         {.kind = QStringLiteral("planning_ended"),
@@ -241,24 +268,18 @@ bool TeamCoordinator::applyPlanFact(Team& team, const PullRequestFact& fact,
 
 void TeamCoordinator::planMerged(const qint64 teamId) {
     const Team* team = this->team(teamId);
+    if (!team)
+        return;
+    if (team->planSdd.value("handoff_request").toObject().value("state") == "pending")
+        emit approvedSddHandoffReady(teamId);
     const Member* leader = team ? team->memberWithRole(role::leader) : nullptr;
     if (!leader)
         return;
     // The leader's next turn runs in its copy of the integration branch again, which now has
     // the plan.
     emit leaderIntegrationChanged(leader->sessionId);
-    if (team->leaderStarted && planning::sddVersion(team->planSdd) == 2) {
-        wake(*team,
-             {.teamId = teamId,
-              .teamName = team->name,
-              .toSession = leader->sessionId,
-              .kind = QStringLiteral("team"),
-              .body =
-                  QStringLiteral("Spec Kit Planning merged. The verified snapshot "
-                                 "for %1 is recorded at %2. Use team_planning_sdd_handoff "
-                                 "with planning_sdd_version=2 when empowered to write "
-                                 "requirements; otherwise wait for owner confirmation.")
-                      .arg(team->planSdd.value("feature_id").toString(), team->planMergeCommit)});
+    if (planning::sddVersion(team->planSdd) == 2) {
+        return;
     } else if (team->leaderStarted && !team->planSdd.isEmpty()) {
         wake(*team, {.teamId = teamId,
                      .teamName = team->name,

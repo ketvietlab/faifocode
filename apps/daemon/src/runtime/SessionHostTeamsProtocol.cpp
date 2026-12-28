@@ -1,5 +1,6 @@
 // ADR 0114: the team.* requests of the teams/1 feature, for trusted local clients.
 #include "runtime/SessionHost.h"
+#include "teams/TeamPlanningView.h"
 #include "teams/TeamRules.h"
 #include "teams/TeamStart.h"
 
@@ -166,6 +167,10 @@ QJsonObject SessionHost::teamCommand(const QString& type, const QJsonObject& req
                        QStringLiteral("The teams could not be read. Try again."));
     if (const auto closing = teamClosingRefusal(type, payload))
         return *closing;
+    if (teams::planning_view::isRead(type))
+        return teams::planning_view::read(
+            teams_->team(teamId), type, payload,
+            [this, teamId](const QString& id) { return teams_->archivedTaskState(teamId, id); });
     // ADR 2026-12-28: an archived task is read only. team.task.get reads it from its round.
     if (type != QStringLiteral("team.task.get")) {
         QStringList named{payload.value(QStringLiteral("task_id")).toString(),
@@ -207,7 +212,16 @@ QJsonObject SessionHost::teamCommand(const QString& type, const QJsonObject& req
         record = teams::planning::sddRecordAt(record, expected);
         if (record.isEmpty())
             return failure("stale_revision", "That Spec-driven revision is unavailable.");
-        return {{"ok", true}, {"sdd", teams::planning::sddDetails(record, round)}};
+        auto detail = teams::planning::sddDetails(record, round);
+        if (team && round == team->planNumber &&
+            record.value("revision") == team->planSdd.value("revision")) {
+            if (teams::TeamCoordinator::approvedSddHandoffRequest(*team).isEmpty())
+                detail.remove("handoff_request");
+            if (const auto queued = teams::TeamCoordinator::sddDispatchQueue(*team);
+                !queued.isEmpty())
+                detail.insert("dispatch_queue", queued);
+        }
+        return {{"ok", true}, {"sdd", detail}};
     }
 
     // ADR 0116 §4: a change drawn from an older revision of the part it acts on is refused,
@@ -544,6 +558,7 @@ QJsonObject SessionHost::createTeam(const QJsonObject& payload) {
             draft.planning = false;
         } else {
             draft.planNumber = 1;
+            draft.tracksStandardPlan = draft.planSdd.isEmpty();
         }
     }
     if (draft.planning && planningMode.toString() == QStringLiteral("rounds")) {

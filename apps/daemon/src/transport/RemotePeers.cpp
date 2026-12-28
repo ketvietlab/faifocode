@@ -214,6 +214,7 @@ void RemotePeers::receive(const QString& id, Channel channel, const QByteArray& 
         if (granted.contains(QStringLiteral("teams.read")) ||
             granted.contains(QStringLiteral("teams.write"))) {
             offered.append(QStringLiteral("teams.remote/1"));
+            offered.append(QStringLiteral("teams.planning_view/1"));
             offered.append(QStringLiteral("teams.refresh/1"));
         }
         send(id, {{"type", "welcome"},

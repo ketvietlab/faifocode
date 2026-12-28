@@ -35,11 +35,14 @@ bool TeamCoordinator::enqueueDependencyResumes(Team& team, const Team& before,
             team.planningHolds(task) || team.planningRequiresRelease(task))
             continue;
 
-        const auto pending = [&task](const QJsonValue& value) {
+        const auto pending = [this, &task](const QJsonValue& value) {
             const auto message = value.toObject();
-            return message.value("kind") == "dependency_resume" &&
+            return (message.value("kind") == "dependency_resume" ||
+                    message.value("kind") == "assignment") &&
                    message.value("task_id") == task.id && message.value("to") == task.owner &&
-                   message.value("point_at") == task.worktree;
+                   message.value("point_at") == task.worktree &&
+                   messageAwaitsDelivery(message.value("id").toString(),
+                                         message.value("planning_assignment").toBool());
         };
         if (std::any_of(team.outbox.cbegin(), team.outbox.cend(), pending) ||
             std::any_of(team.held.cbegin(), team.held.cend(), pending))

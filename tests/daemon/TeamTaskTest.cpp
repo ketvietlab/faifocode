@@ -333,7 +333,7 @@ class TeamTaskTest final : public QObject {
                 [](const TeamMessage& m) { return m.kind == "dependency_resume"; });
         };
         const auto queued = teams_->team(team_)->outbox.first().toObject().value("id").toString();
-        QVERIFY(teams_->dependencyResumeWaitsForTask("dev2", queued));
+        QVERIFY(teams_->assignmentWaitsForLaneTask("dev2", queued));
         QCoreApplication::processEvents();
         QCOMPARE(resumed(), 0);
         QVERIFY(
@@ -1572,7 +1572,7 @@ class TeamTaskProtocolTest final : public QObject {
         QTRY_VERIFY_WITH_TIMEOUT(!fixture.journal->agentMessagesOf(developer, 1, 10).isEmpty(),
                                  5000);
         const auto message = fixture.journal->agentMessagesOf(developer, 1, 10).first();
-        QCOMPARE(message.kind, QStringLiteral("assignment"));
+        QCOMPARE(message.kind, QStringLiteral("planning_assignment"));
         QVERIFY(message.body.contains("Adds an item"));
         // Uncommitted work is refused with the worktree named.
         QVERIFY(command("team.task.move",

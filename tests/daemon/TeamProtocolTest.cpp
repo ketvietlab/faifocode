@@ -7,6 +7,7 @@
 #include "teams/Team.h"
 #include "teams/TeamCompletionPolicy.h"
 #include "teams/TeamContextReset.h"
+#include "teams/TeamPlanningView.h"
 #include "teams/TeamSddConvergence.h"
 
 #include <QCoreApplication>
@@ -25,6 +26,7 @@
 #include <QTemporaryDir>
 #include <QTest>
 
+#include <algorithm>
 #include <memory>
 
 using namespace agent_test;
@@ -417,6 +419,8 @@ class TeamProtocolTest final : public QObject {
         QCOMPARE(team.value("plan_sdd").toObject().value("planning_sdd_version"),
                  specKit ? QJsonValue(2) : QJsonValue(QJsonValue::Undefined));
         QVERIFY(protocol::features(1).contains("teams.planning_sdd/1"));
+        QVERIFY(protocol::features(1).contains("teams.planning_view/1"));
+        QVERIFY(!protocol::features(0).contains("teams.planning_view/1"));
         QVERIFY(protocol::features(1).contains("teams.planning_sdd/2"));
         QVERIFY(!protocol::features(0).contains("teams.planning_sdd/2"));
         QString leader;
@@ -626,11 +630,14 @@ class TeamProtocolTest final : public QObject {
         QTest::addColumn<bool>("specKit");
         QTest::addColumn<bool>("overLimit");
         QTest::addColumn<bool>("largeBriefing");
-        QTest::newRow("handoff") << false << false << false << false;
-        QTest::newRow("archive") << true << false << false << false;
-        QTest::newRow("spec-kit") << false << true << false << false;
-        QTest::newRow("spec-kit-large-briefing") << false << true << false << true;
-        QTest::newRow("spec-kit-over-limit") << false << true << true << false;
+        QTest::addColumn<bool>("automaticRecovery");
+        QTest::newRow("handoff") << false << false << false << false << false;
+        QTest::newRow("archive") << true << false << false << false << false;
+        QTest::newRow("spec-kit") << false << true << false << false << false;
+        QTest::newRow("spec-kit-large-briefing") << false << true << false << true << false;
+        QTest::newRow("spec-kit-over-limit") << false << true << true << false << false;
+        QTest::newRow("spec-kit-automatic-recovery") << false << true << false << false << true;
+        QTest::newRow("spec-kit-21-groups-partial-retry") << false << true << false << true << true;
     }
 
     void approvedSddHandoffSurvivesStaleIntegrationAndRejectsDrift() {
@@ -639,6 +646,8 @@ class TeamProtocolTest final : public QObject {
         QFETCH(bool, specKit);
         QFETCH(bool, overLimit);
         QFETCH(bool, largeBriefing);
+        QFETCH(bool, automaticRecovery);
+        const bool largeDispatch = automaticRecovery && largeBriefing;
         Fixture fixture;
         QVERIFY(fixture.open());
         const auto repo = fixture.directory.filePath("repo");
@@ -670,7 +679,7 @@ class TeamProtocolTest final : public QObject {
             repo + (specKit ? "/specs/001-task-filter/" : "/openspec/changes/task-filter/");
         const auto specPath = specKit ? "spec.md" : "specs/task-filter/spec.md";
         if (specKit) {
-            writeSpecKitFilter(repo, root, overLimit, largeBriefing);
+            writeSpecKitFilter(repo, root, overLimit, largeBriefing, largeDispatch ? 19 : 0);
         } else {
             QFile contract(QFINDTESTDATA("../../tasks/team-sdd/artifacts.md"));
             QVERIFY(contract.open(QIODevice::ReadOnly));
@@ -739,7 +748,7 @@ class TeamProtocolTest final : public QObject {
                     : team_git::readSddSnapshot(stored, merge, "task-filter");
         QVERIFY2(inspection.valid != overLimit, qPrintable(text(inspection.status)));
         stored.planning = false;
-        stored.leaderWritesRequirements = false;
+        stored.leaderWritesRequirements = automaticRecovery;
         stored.planMergeCommit = merge;
         stored.planSdd = {
             {"state", "approved"},
@@ -754,11 +763,107 @@ class TeamProtocolTest final : public QObject {
             {"baselines", inspection.baselines}};
         if (specKit)
             stored.planSdd.insert("planning_sdd_version", 2);
+        if (automaticRecovery) {
+            auto request = input;
+            request.remove("team_id");
+            request.insert("repository_id", stored.planSdd.value("repository_id"));
+            request.insert("integration_branch", stored.integrationBranch);
+            request.insert("state", "pending");
+            stored.planSdd.insert("handoff_request", request);
+        }
         QVERIFY(fixture.journal->saveTeam(stored.id, stored.revision, teams::toJson(stored),
                                           stored.memberSessions()));
         const auto leader = stored.memberWithRole(teams::role::leader)->sessionId;
         const auto developer = stored.memberWithRole(teams::role::developer)->sessionId;
+        const auto connection = QStringLiteral("v2-automatic-handoff-interruption");
+        const auto rejectTask = [&](bool reject) {
+            auto db = QSqlDatabase::addDatabase("QSQLITE", connection);
+            db.setDatabaseName(fixture.directory.filePath("journal.sqlite3"));
+            if (!db.open())
+                return false;
+            QSqlQuery sql(db);
+            return sql.exec(reject ? "CREATE TRIGGER reject_automatic_task BEFORE INSERT ON "
+                                     "team_updates WHEN NEW.kind = 'task_created' AND "
+                                     "NEW.task_id = 'T-9' BEGIN SELECT RAISE(ABORT, 'retry'); END"
+                                   : "DROP TRIGGER reject_automatic_task");
+        };
+        if (largeDispatch) {
+            QVERIFY(rejectTask(true));
+            QSqlDatabase::removeDatabase(connection);
+        }
         fixture.restart();
+        if (automaticRecovery) {
+            const auto recorded = [&] {
+                return teams::teamFromJson(fixture.journal->teamDocuments().first());
+            };
+            const auto status = [](const teams::Team& team) {
+                return team.planSdd.value("handoff_request").toObject().value("state").toString();
+            };
+            if (!largeDispatch) {
+                auto* coordinator = fixture.host->findChild<teams::TeamCoordinator*>();
+                QVERIFY(coordinator);
+                // Startup has asked Git. Queue another wake like the approval signal and
+                // begin deletion before either callback can apply the handoff.
+                emit coordinator->approvedSddHandoffReady(stored.id);
+                coordinator->beginDeletion(stored.id);
+                QTest::qWait(500);
+                QVERIFY(recorded().tasks.isEmpty());
+                QCOMPARE(status(recorded()), QStringLiteral("pending"));
+                {
+                    auto db = QSqlDatabase::addDatabase("QSQLITE", connection);
+                    db.setDatabaseName(fixture.directory.filePath("journal.sqlite3"));
+                    QVERIFY(db.open());
+                    QSqlQuery sql(db);
+                    QVERIFY(sql.exec("CREATE TRIGGER reject_team_delete BEFORE DELETE ON teams "
+                                     "BEGIN SELECT RAISE(ABORT, 'retry'); END"));
+                    QVERIFY(coordinator->remove(stored.id).has_value());
+                    QVERIFY(sql.exec("DROP TRIGGER reject_team_delete"));
+                }
+                QSqlDatabase::removeDatabase(connection);
+                coordinator->endDeletion(stored.id);
+            }
+            QVERIFY(QTest::qWaitFor([&] { return status(recorded()) != "pending"; }, 15000));
+            if (largeDispatch) {
+                const auto partial = recorded();
+                QCOMPARE(status(partial), QStringLiteral("retry"));
+                QCOMPARE(partial.tasks.size(), 8);
+                const auto partialLinks = partial.planSdd.value("task_links").toObject();
+                QCOMPARE(partialLinks.size(), 8);
+                QVERIFY(rejectTask(false));
+                QSqlDatabase::removeDatabase(connection);
+                fixture.restart();
+                QCOMPARE(recorded().tasks.size(), 8);
+                auto stale = input;
+                stale.insert("expected_revision", 0);
+                QCOMPARE(owner(stale)->value("error_code"), QJsonValue("stale_revision"));
+                const auto resumed = owner(input);
+                QVERIFY(QTest::qWaitFor([&] { return !resumed->isEmpty(); }, 30000));
+                QVERIFY2(resumed->value("ok").toBool(), qPrintable(text(*resumed)));
+                const auto allLinks = resumed->value("task_links").toObject();
+                for (auto link = partialLinks.constBegin(); link != partialLinks.constEnd(); ++link)
+                    QCOMPARE(allLinks.value(link.key()), link.value());
+                QCOMPARE(allLinks.size(), 21);
+                const auto pending = teams::TeamCoordinator::sddDispatchQueue(recorded());
+                QCOMPARE(std::count_if(pending.cbegin(), pending.cend(),
+                                       [](const auto& entry) {
+                                           return entry.toObject().value("reason") ==
+                                                  "dependencies";
+                                       }),
+                         20);
+            }
+            const auto dispatched = recorded();
+            QCOMPARE(status(dispatched), QStringLiteral("complete"));
+            const auto links = dispatched.planSdd.value("task_links").toObject();
+            QVERIFY(links.size() > 1);
+            QCOMPARE(dispatched.tasks.size(), links.size());
+            const auto since = owner(input);
+            QVERIFY(QTest::qWaitFor([&] { return !since->isEmpty(); }, 15000));
+            QVERIFY2(since->value("ok").toBool(), qPrintable(text(*since)));
+            fixture.restart();
+            QCOMPARE(recorded().planSdd.value("task_links").toObject(), links);
+            QCOMPARE(recorded().tasks.size(), dispatched.tasks.size());
+            return;
+        }
         QCOMPARE(
             archiveRequest("team.planning.sdd.archive.create", archiveInput).value("error_code"),
             QJsonValue(specKit ? "stale_revision" : "sdd_archive_not_ready"));
@@ -867,6 +972,14 @@ class TeamProtocolTest final : public QObject {
                 QCOMPARE(partial.tasks.size(), 1);
                 QCOMPARE(partial.planSdd.value("task_links").toObject().size(), 1);
                 QVERIFY(partial.task("T-1")->owner.isEmpty());
+                const auto planningView =
+                    command(fixture, "team.planning.overview", {{"team_id", id}})
+                        .value("planning")
+                        .toObject();
+                QCOMPARE(planningView.value("next").toObject().value("code"),
+                         QJsonValue("create_tasks"));
+                QCOMPARE(planningView.value("steps").toArray().at(2).toObject().value("state"),
+                         QJsonValue("now"));
                 if (largeBriefing) {
                     QFile changed(root + "tasks.md");
                     QVERIFY(changed.open(QIODevice::Append));
@@ -1127,6 +1240,14 @@ class TeamProtocolTest final : public QObject {
         QCOMPARE(logic->toObject().value("reason"), QJsonValue("criteria_unmet"));
         QCOMPARE(logic->toObject().value("source_ids"),
                  QJsonValue(QJsonArray{"FR-001/AS-001", "T001"}));
+        const auto projectedGaps = teams::planning_view::read(&team, "team.planning.overview", {})
+                                       .value("planning")
+                                       .toObject()
+                                       .value("gaps")
+                                       .toArray();
+        QVERIFY(std::ranges::any_of(projectedGaps, [](const QJsonValue& gap) {
+            return gap.toObject().value("id") == "FR-001/AS-001";
+        }));
 
         team = recovered;
         auto manifest = team.planSdd.value("convergence_manifest").toObject();
@@ -1149,10 +1270,77 @@ class TeamProtocolTest final : public QObject {
         const auto empty = read().value("convergence").toObject();
         QCOMPARE(empty.value("state"), QJsonValue("gaps"));
         QCOMPARE(empty.value("gaps").toArray().size(), 2);
+
+        // Exercise Refresh with verified evidence and real archive rows. The fake host's
+        // cleanup is modeled by clearing the already finished tasks' checkout records.
+        team = recovered;
+        const auto savedRevision =
+            teams::teamFromJson(fixture.journal->teamDocuments().first()).revision;
+        for (auto& task : team.tasks) {
+            task.worktree.clear();
+            task.workplaces = {};
+        }
+        // Keep the saved queues. On restart the coordinator moves outbox entries through
+        // the broker, and Refresh checks both the Team queues and the broker journal.
+        persist(savedRevision);
+        const auto teamId = detail.value("team_id");
+        const auto snapshot = [&] { return command(fixture, "team.get", {{"team_id", teamId}}); };
+        const auto teamSender = QStringLiteral("Team %1").arg(team.name);
+        const auto readyToRefresh = [&] {
+            // Restart can queue more reconciliation notices from the preceding drift checks.
+            // Retire them as the fixture advances to a later, idle point on the board.
+            for (const auto& session : fixture.journal->sessions()) {
+                if (!team.member(session.id))
+                    continue;
+                auto notices = fixture.journal->agentMessagesTo(session.id, session.generation,
+                                                                {"queued", "held", "releasing"});
+                for (auto& notice : notices) {
+                    if (!notice.fromSession.isEmpty() || notice.fromTitle != teamSender)
+                        continue;
+                    notice.state = "failed";
+                    notice.error = "Retired reconciliation notice in the fixture.";
+                    if (!fixture.journal->updateAgentMessage(notice))
+                        return false;
+                }
+            }
+            return snapshot().value("refresh").toObject().value("available").toBool();
+        };
+        QTRY_VERIFY2(readyToRefresh(), qPrintable(text(snapshot())));
+        const auto boardRevision =
+            snapshot().value("team").toObject().value("revision").toInteger();
+        const auto refreshed = command(fixture, "team.refresh",
+                                       {{"team_id", teamId}, {"expected_revision", boardRevision}});
+        QVERIFY2(refreshed["ok"].toBool(), qPrintable(text(refreshed)));
+        QCOMPARE(refreshed["archived_tasks"].toInt(), 2);
+        fixture.restart();
+        QCOMPARE(read().value("convergence"), QJsonValue(verified));
+        const auto updated = snapshot().value("team").toObject();
+        QVERIFY(updated.value("revision").toInteger() > boardRevision);
+        QCOMPARE(updated.value("planning_view").toObject().value("stage"), QJsonValue("delivered"));
+        const auto overview = command(fixture, "team.planning.overview", {{"team_id", teamId}});
+        const auto view = overview.value("planning").toObject();
+        QCOMPARE(view.value("stage"), QJsonValue("delivered"));
+        QCOMPARE(view.value("tasks").toObject().value("archived"), QJsonValue(2));
+        QCOMPARE(view.value("tasks").toObject().value("done"), QJsonValue(2));
+        const auto archived =
+            command(fixture, "team.task.get", {{"team_id", teamId}, {"task_id", "T-2"}})
+                .value("task")
+                .toObject();
+        QCOMPARE(archived.value("planning_round"), QJsonValue(team.planNumber));
+        QCOMPARE(archived.value("archived_round"), refreshed.value("round"));
+        const auto rows =
+            command(
+                fixture, "team.round.get",
+                {{"team_id", teamId}, {"round", refreshed.value("round")}, {"section", "tasks"}})
+                .value("tasks")
+                .toArray();
+        QCOMPARE(rows.size(), 2);
+        for (const auto& row : rows)
+            QCOMPARE(row.toObject().value("planning_round"), QJsonValue(team.planNumber));
     }
 
     static void writeSpecKitFilter(const QString& repo, const QString& root, bool overLimit,
-                                   bool largeBriefing) {
+                                   bool largeBriefing, int additionalGroups = 0) {
         const auto write = [](const QString& path, const QByteArray& bytes) {
             QFile file(path);
             QVERIFY(QDir().mkpath(QFileInfo(file).absolutePath()));
@@ -1233,6 +1421,17 @@ Test independently with a board containing mixed states.
                           QByteArray("FR-017/AS-017, ") +
                               coverage.left(coverage.lastIndexOf(", ")));
             spec += outcomes;
+        }
+        for (int index = 1; index <= additionalGroups; ++index) {
+            const auto group = QByteArray("extra-") + QByteArray::number(index);
+            const auto item = QByteArray::number(index + 20).rightJustified(3, '0');
+            const auto lane = index % 2 == 0 ? "Web" : "Api";
+            tasks += "\n## Follow-up " + QByteArray::number(index) + "\n<!-- team id=" + group +
+                     " lane=\"" + lane + "\" depends_on=board -->\n\n- [ ] T" + item +
+                     " [US1] Check the released filter.\n"
+                     "  Covers: FR-002/AS-002\n"
+                     "  Accept: Clearing the control restores all rows.\n"
+                     "  Verify: Clear using the keyboard.\n";
         }
         write(root + "spec.md", spec);
         write(root + "tasks.md", tasks);

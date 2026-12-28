@@ -1,6 +1,7 @@
 // ADR 0114 §6: the task side of teams in the session runtime — the task's worktree, the
 // owner's conversation, team messages, and the teams.tasks/1 requests.
 #include "runtime/SessionHost.h"
+#include "teams/TeamPlanningView.h"
 
 #include "runtime/TeamSddSnapshot.h"
 #include "runtime/WorkspacePullRequests.h"
@@ -178,7 +179,7 @@ QString SessionHost::pointConversationAt(const QString& sessionId, const QString
 // T-28: the checks that need no git run here, git runs on the team's git thread, and the
 // switch is checked again and stored here once git answers: the session may have changed.
 void SessionHost::askPointConversationAt(const QString& sessionId, const QString& worktree,
-                                         teams::PointDone done) {
+                                         teams::PointDone done, std::function<bool()> canSwitch) {
     const auto it = sessions_.constFind(sessionId);
     if (it == sessions_.cend()) {
         done(QStringLiteral("The conversation no longer exists."));
@@ -197,11 +198,16 @@ void SessionHost::askPointConversationAt(const QString& sessionId, const QString
         return;
     }
     teamGit_.start([guard = QPointer<SessionHost>(this), sessionId, worktree, target,
-                    done = std::move(done)]() mutable {
+                    done = std::move(done), canSwitch = std::move(canSwitch)]() mutable {
         WorktreeFacts facts = worktreeFacts(target);
         QMetaObject::invokeMethod(
             guard,
-            [guard, sessionId, worktree, target, facts = std::move(facts), done = std::move(done)] {
+            [guard, sessionId, worktree, target, facts = std::move(facts), done = std::move(done),
+             canSwitch = std::move(canSwitch)] {
+                if (canSwitch && !canSwitch()) {
+                    done(QStringLiteral("The team assignment can no longer move its checkout."));
+                    return;
+                }
                 if (!guard->sessions_.contains(sessionId)) {
                     done(QStringLiteral("The conversation no longer exists."));
                     return;
@@ -578,12 +584,17 @@ const teams::Task* SessionHost::planningDeliveryTask(const AgentMessageRecord& m
 bool SessionHost::teamAssignmentWaitsForCheckout(const AgentMessageRecord& message) const {
     if (!managedPlanningAssignment(message))
         return false;
-    if (teams_ && teams_->dependencyResumeWaitsForTask(message.toSession, message.id))
+    if (teamAssignmentWaitsForLane(message))
         return true;
     const auto* task = planningDeliveryTask(message);
     const auto session = sessions_.constFind(message.toSession);
     return task && session != sessions_.cend() && !task->worktree.isEmpty() &&
            QDir::cleanPath(task->worktree) != QDir::cleanPath(session->stored.worktreePath);
+}
+
+bool SessionHost::teamAssignmentWaitsForLane(const AgentMessageRecord& message) const {
+    return managedPlanningAssignment(message) && teams_ &&
+           teams_->assignmentWaitsForLaneTask(message.toSession, message.id);
 }
 
 void SessionHost::checkTeamAssignmentBranch(const AgentMessageRecord& message,
@@ -727,12 +738,15 @@ QJsonObject SessionHost::teamTaskCommand(const QString& type, const QJsonObject&
                            QStringLiteral("There is no task %1.").arg(taskId));
         // ADR 0115: one page of history, newest last; history_before reads the page before.
         const QJsonValue before = payload.value(QStringLiteral("history_before"));
-        QJsonObject page = teams::taskPageJson(
+        auto detail = teams::taskPageJson(
             *task, payload.value(QStringLiteral("history_limit")).toInt(teams::defaultPage),
             before.isDouble() ? before.toInteger() : -1);
+        const auto round = teams::planning_view::taskRound(*team, task->id);
+        if (round > 0)
+            detail.insert("planning_round", round);
         if (archived)
-            page.insert(QStringLiteral("archived_round"), archived->second);
-        return {{QStringLiteral("ok"), true}, {QStringLiteral("task"), page}};
+            detail.insert("archived_round", archived->second);
+        return {{"ok", true}, {"task", detail}};
     }
     if (type == QStringLiteral("team.task.create")) {
         QString created;

@@ -9,6 +9,7 @@
 #include <QFileInfo>
 #include <QJsonArray>
 #include <QPointer>
+#include <QTimer>
 
 namespace faifocode::daemon {
 namespace {
@@ -200,9 +201,41 @@ void SessionHost::sddPlanningTool(const QString& sessionId, qint64 generation,
     });
 }
 
+void SessionHost::dispatchApprovedSdd(qint64 teamId) {
+    const auto* team = teams_ ? teams_->team(teamId) : nullptr;
+    if (!team || teams_->isDeleting(teamId))
+        return;
+    const auto request = teams::TeamCoordinator::approvedSddHandoffRequest(*team);
+    if (request.value("state") != "pending")
+        return;
+    if (planningOperations_.contains(teamId)) {
+        QTimer::singleShot(1000, this, [this, teamId] { dispatchApprovedSdd(teamId); });
+        return;
+    }
+    if (!team->leaderWritesRequirements) {
+        teams_->recordApprovedSddHandoffResult(
+            teamId, request,
+            refused("owner_required", "The owner must confirm the approved handoff."));
+        return;
+    }
+    const auto* leader = team->memberWithRole(teams::role::leader);
+    const auto conversation = leader ? teamConversation(leader->sessionId) : std::nullopt;
+    if (!conversation) {
+        teams_->recordApprovedSddHandoffResult(
+            teamId, request, refused("leader_unavailable", "The Planning leader is unavailable."));
+        return;
+    }
+    sddHandoff(teamId, conversation->sessionId, conversation->generation, request,
+               [this, teamId, request](const QJsonObject& result) {
+                   teams_->recordApprovedSddHandoffResult(teamId, request, result);
+               });
+}
+
 void SessionHost::sddHandoff(qint64 teamId, const QString& actor, qint64 generation,
                              const QJsonObject& payload, CommandCallback done) {
     const auto* team = teams_ ? teams_->team(teamId) : nullptr;
+    if (team && teams_->isDeleting(teamId))
+        return done(refused("team_deleting", "This team is being deleted."));
     if (!team || team->planning || team->planSdd.value("state") != "approved" ||
         team->planNumber != payload.value("number").toInteger(-1) ||
         team->planSdd.value("revision").toInteger() !=
@@ -274,6 +307,8 @@ void SessionHost::sddHandoff(qint64 teamId, const QString& actor, qint64 generat
                 if (!guard)
                     return;
                 guard->planningOperations_.remove(snapshot.id);
+                if (guard->teams_->isDeleting(snapshot.id))
+                    return done(refused("team_deleting", "This team is being deleted."));
                 if (actor != "user") {
                     const auto session = guard->sessions_.constFind(actor);
                     const auto* live = guard->teams_->team(snapshot.id);
@@ -329,6 +364,9 @@ void SessionHost::sddHandoff(qint64 teamId, const QString& actor, qint64 generat
                         return drift(result.error->code, result.error->message);
                     return done(refused(result.error->code, result.error->message));
                 }
+                guard->teams_->recordApprovedSddHandoffResult(
+                    snapshot.id, teams::TeamCoordinator::approvedSddHandoffRequest(snapshot),
+                    {{"ok", true}});
                 done({{"ok", true},
                       {"task_links",
                        guard->teams_->team(snapshot.id)->planSdd.value("task_links")}});

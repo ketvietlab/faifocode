@@ -7,6 +7,7 @@
 
 #include <QCryptographicHash>
 #include <QDir>
+#include <QRegularExpression>
 
 #include <algorithm>
 #include <utility>
@@ -168,6 +169,16 @@ TeamResult TeamCoordinator::createTaskWithSddLink(const qint64 teamId, const Tas
                                task.integrationBranch.isEmpty() ? QStringLiteral("HEAD")
                                                                 : task.integrationBranch)) +
                    (unchecked ? uncheckedBranchText(team->language) : QString()));
+    if (!team->planning && team->planSdd.isEmpty() && team->tracksStandardPlan &&
+        !team->planMergeCommit.isEmpty() && role == role::leader &&
+        !team->planPullRequest.isEmpty() &&
+        task.description.split(QRegularExpression(QStringLiteral(R"(\s+)")))
+            .contains(team->planPullRequest)) {
+        const auto scope = taskScope(*team, task);
+        if (scope.repository == team->repository &&
+            scope.integrationBranch == team->integrationBranch)
+            team->standardPlanTasks.append(task.id);
+    }
     team->tasks.append(task);
     if (archiveRound) {
         link.insert("task_id", task.id);
@@ -797,11 +808,13 @@ void TeamCoordinator::deliverAssignment(const Team& storedTeam, const Task& stor
                         .taskId = task.id,
                         .body =
                             assignmentText(team, task, actorName(team, from), handover, reason)};
-    // T-28: with the outbox, the owner is pointed at the worktree when the message is sent,
-    // after the command is answered: that move asks git.
-    if (deferSending_) {
-        message.pointAt = task.worktree;
-        wake(team, message);
+    // First-plan approval releases legacy held assignments through this entry point.
+    if (deferSending_ || assignmentWakeWaits(team, message)) {
+        auto* live = mutableTeam(team.id);
+        const Team before = *live;
+        enqueuePlanningAssignment(*live, task, from, handover, reason);
+        if (!commit(*live, before, "daemon", {}, true))
+            scheduleOutbox();
         return;
     }
     if (const QString error = host_->pointConversationAt(task.owner, task.worktree);

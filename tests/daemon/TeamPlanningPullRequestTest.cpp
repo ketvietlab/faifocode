@@ -8,9 +8,11 @@
 #include "teams/TeamCompletionPolicy.h"
 #include "teams/TeamContextReset.h"
 #include "teams/TeamPlanning.h"
+#include "teams/TeamPlanningView.h"
 #include "teams/sdd/Artifacts.h"
 
 #include <QJsonObject>
+#include <QSignalSpy>
 #include <QSqlDatabase>
 #include <QSqlQuery>
 #include <QStandardPaths>
@@ -107,6 +109,26 @@ class TeamPlanningPullRequestTest final : public QObject {
 
     // The owner opens planning: work already started goes on, new work waits, and the leader
     // creates no task until the plan merges.
+    void openingPlanningKeepsKnownFieldsOfALegacyStandardRound() {
+        Team stored = team();
+        stored.planNumber = 3;
+        stored.planning = false;
+        stored.planningByPullRequest = true;
+        stored.tracksStandardPlan = false;
+        stored.planPullRequest = planUrl;
+        QVERIFY(
+            journal_->saveTeam(team_, stored.revision, toJson(stored), stored.memberSessions()));
+        teams_.reset();
+        open();
+        setPlanning(true);
+        const auto result =
+            teams::planning_view::read(&team(), "team.planning.round.get", {{"round", 3}});
+        const auto prior = result.value("planning").toObject();
+        QCOMPARE(prior.value("workflow"), QJsonValue("standard"));
+        QCOMPARE(prior.value("pull_request").toObject().value("url"), QJsonValue(planUrl));
+        QVERIFY(!prior.contains("tasks"));
+    }
+
     void openingPlanningHoldsOnlyUnstartedWork() {
         const QString running = task("Cart");
         const QString waiting = task("Checkout");
@@ -225,6 +247,62 @@ class TeamPlanningPullRequestTest final : public QObject {
         teams_->checkPullRequests(team_);
         QVERIFY(!team().planning);
         QCOMPARE(team().planMergeCommit, mergeCommit);
+    }
+
+    void switchingStandardPlanningKeepsHistoryAndTaskLinksAcrossRestart() {
+        setPlanning(true);
+        const auto approvedRound = team().planNumber;
+        host_.branchPullRequests.insert(team().planBranch(), planUrl);
+        teams_->checkPullRequests(team_);
+        answerPlan("merged");
+        teams_->checkPullRequests(team_);
+        QCOMPARE(team().planMergeCommit, mergeCommit);
+        QString linked;
+        QVERIFY(teams_
+                    ->createTask(team_, {.title = "Linked work", .description = planUrl}, "lead",
+                                 &linked)
+                    .ok());
+        QCOMPARE(teams::planning_view::taskRound(team(), linked), approvedRound);
+
+        setPlanning(true);
+        const auto sourceRound = team().planNumber;
+        const PlanningRepositoryCheckout destination{.repository = "/destination",
+                                                     .integrationBranch = "integration",
+                                                     .worktree = "/destination-plan",
+                                                     .source = "/source-plan"};
+        QVERIFY(teams_
+                    ->update(team_,
+                             {{"repository", destination.repository},
+                              {"planning_switch", true},
+                              {"expected_revision", team().revision}},
+                             "user", &destination)
+                    .ok());
+        teams_.reset();
+        open();
+
+        QCOMPARE(team().repository, destination.repository);
+        QCOMPARE(team().planSwitchWorktree, destination.worktree);
+        QCOMPARE(team().planSwitchSource, destination.source);
+        QCOMPARE(team().planNumber, sourceRound + 1);
+        QVERIFY(team().planningPullRequestOpen());
+        QVERIFY(team().planPullRequest.isEmpty());
+        QVERIFY(team().planHead.isEmpty());
+        QVERIFY(team().planMergeCommit.isEmpty());
+        QVERIFY(team().planSdd.isEmpty());
+        QVERIFY(team().tracksStandardPlan);
+        QVERIFY(team().standardPlanTasks.isEmpty());
+        QCOMPARE(teams::planning_view::taskRound(team(), linked), approvedRound);
+        const auto history = teams::planning_view::read(&team(), "team.planning.history", {})
+                                 .value("rounds")
+                                 .toArray();
+        QCOMPARE(history.size(), 3);
+        QCOMPARE(history.at(0).toObject().value("stage"), QJsonValue("writing"));
+        QCOMPARE(history.at(1).toObject().value("round").toInteger(), sourceRound);
+        QCOMPARE(history.at(1).toObject().value("stage"), QJsonValue("ended"));
+        QCOMPARE(history.at(2).toObject().value("round").toInteger(), approvedRound);
+        QCOMPARE(history.at(2).toObject().value("tasks_total"), QJsonValue(1));
+        QCOMPARE(history.at(2).toObject().value("pull_request").toObject().value("url"),
+                 QJsonValue(planUrl));
     }
 
     void switchingSpecDrivenPlanningKeepsItsFormat_data() {
@@ -395,14 +473,17 @@ class TeamPlanningPullRequestTest final : public QObject {
     void specDrivenRequiresACheckedMergeAndReplaysAtomically_data() {
         QTest::addColumn<bool>("archive");
         QTest::addColumn<bool>("specKit");
-        QTest::newRow("handoff") << false << false;
-        QTest::newRow("archive") << true << false;
-        QTest::newRow("spec-kit-approval") << false << true;
+        QTest::addColumn<bool>("ownerOnly");
+        QTest::newRow("handoff") << false << false << false;
+        QTest::newRow("archive") << true << false << false;
+        QTest::newRow("spec-kit-approval") << false << true << false;
+        QTest::newRow("spec-kit-owner-approval") << false << true << true;
     }
 
     void specDrivenRequiresACheckedMergeAndReplaysAtomically() {
         QFETCH(bool, archive);
         QFETCH(bool, specKit);
+        QFETCH(bool, ownerOnly);
         const QJsonObject opening{{"planning", true}, {"planning_workflow", "spec_driven"}};
         const QString feature = specKit ? "001-task-filter" : "task-filter";
         const QString artifact =
@@ -478,6 +559,34 @@ class TeamPlanningPullRequestTest final : public QObject {
         blocked("wrong_repository", false);
         answer.draft = true;
         blocked("draft", false);
+        answer.state = "open";
+        answer.headCommit = mergeCommit;
+        const auto seen = team().revision;
+        const auto settings = team().settingsRevision;
+        const auto members = team().membersRevision;
+        teams_->checkPullRequests(team_);
+        QCOMPARE(team().planSdd.value("merge_problem"), QJsonValue("wrong_head"));
+        QCOMPARE(team().revision, seen + 1);
+        QCOMPARE(team().settingsRevision, settings);
+        QCOMPARE(team().membersRevision, members);
+        QCOMPARE(teams::planning_view::summary(team()).toObject().value("stage"),
+                 QJsonValue("needs_check"));
+        teams_->checkPullRequests(team_);
+        QCOMPARE(team().revision, seen + 1);
+        answer.headCommit.clear();
+        teams_->checkPullRequests(team_);
+        QCOMPARE(team().planSdd.value("merge_problem"), QJsonValue("wrong_head"));
+        answer.fromFork = std::nullopt;
+        answer.headCommit = planHead;
+        teams_->checkPullRequests(team_);
+        QCOMPARE(team().planSdd.value("merge_problem"), QJsonValue("wrong_head"));
+        answer.fromFork = false;
+        answer.headCommit = planHead;
+        teams_->checkPullRequests(team_);
+        QVERIFY(!team().planSdd.contains("merge_problem"));
+        QCOMPARE(teams::planning_view::summary(team()).toObject().value("stage"),
+                 QJsonValue("waiting_owner"));
+        answer.state = "merged";
         answer.headCommit = mergeCommit;
         teams_->checkPullRequests(team_);
         QCOMPARE(team().planSdd.value("merge_problem"), QJsonValue("wrong_head"));
@@ -508,6 +617,8 @@ class TeamPlanningPullRequestTest final : public QObject {
             QVERIFY(team().planning);
             answer.state = "merged";
         }
+        if (ownerOnly)
+            QVERIFY(teams_->update(team_, {{"leader_writes_requirements", false}}, "user").ok());
         const auto connection = QStringLiteral("sdd-test-write-failure");
         {
             auto db = QSqlDatabase::addDatabase("QSQLITE", connection);
@@ -520,11 +631,15 @@ class TeamPlanningPullRequestTest final : public QObject {
             teams_->checkPullRequests(team_);
             QVERIFY(team().planning);
             QVERIFY(!team().planSdd.contains("artifacts"));
+            QVERIFY(TeamCoordinator::approvedSddHandoffRequest(team()).isEmpty());
             QVERIFY(sql.exec("DROP TRIGGER reject_sdd_merge"));
         }
         QSqlDatabase::removeDatabase(connection);
-        teams_.reset();
-        open();
+        if (!specKit) {
+            teams_.reset();
+            open();
+        }
+        QSignalSpy dispatch(teams_.get(), &TeamCoordinator::approvedSddHandoffReady);
         teams_->checkPullRequests(team_);
         QVERIFY(!team().planning);
         QCOMPARE(team().planSdd.value("state"), QJsonValue("approved"));
@@ -534,8 +649,22 @@ class TeamPlanningPullRequestTest final : public QObject {
 
         if (specKit) {
             QVERIFY(team().tasks.isEmpty());
+            const auto request = TeamCoordinator::approvedSddHandoffRequest(team());
+            QCOMPARE(request.value("state"), QJsonValue(ownerOnly ? "owner_required" : "pending"));
+            QCOMPARE(request.value("merge_commit"), QJsonValue(mergeCommit));
+            QCOMPARE(dispatch.size(), ownerOnly ? 0 : 1);
+            teams_->checkPullRequests(team_);
+            QCOMPARE(dispatch.size(), ownerOnly ? 0 : 1);
+            teams_.reset();
+            open();
+            QCOMPARE(TeamCoordinator::approvedSddHandoffRequest(team()), request);
+            auto wrong = request;
+            wrong.insert("expected_revision", -1);
+            teams_->recordApprovedSddHandoffResult(team_, wrong, {{"ok", true}});
+            QCOMPARE(TeamCoordinator::approvedSddHandoffRequest(team()), request);
             return;
         }
+        QVERIFY(TeamCoordinator::approvedSddHandoffRequest(team()).isEmpty());
 
         const sdd::Source source{"openspec/changes/task-filter/specs/task-filter/spec.md", 7};
         sdd::Validation validation;
@@ -619,7 +748,7 @@ class TeamPlanningPullRequestTest final : public QObject {
                     tasks.append(message.taskId);
             return tasks;
         };
-        const QStringList expectedDeliveries{"T-1", "T-2"};
+        const QStringList expectedDeliveries{"T-1"};
         QTRY_COMPARE(deliveries(), expectedDeliveries);
         QVERIFY(teams_->handoffSdd(team(), "user", validation).ok());
         QCoreApplication::processEvents();

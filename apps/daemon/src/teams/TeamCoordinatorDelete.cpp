@@ -62,6 +62,10 @@ void TeamCoordinator::endDeletion(const qint64 teamId) {
     if (!deleting_.remove(teamId) || !team(teamId))
         return;
     releaseHeld(teamId);
+    scheduleOutbox();
+    if (const auto* current = team(teamId);
+        current && approvedSddHandoffRequest(*current).value("state") == "pending")
+        emit approvedSddHandoffReady(teamId);
     scheduleDigest(teamId);
     watchForStall(teamId);
 }
