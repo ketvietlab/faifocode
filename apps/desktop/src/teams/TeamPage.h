@@ -138,6 +138,27 @@ class TeamPage final : public QWidget {
     void buildHeading(const QJsonObject& team);
     void buildBanners(const QJsonObject& team);
     void buildPlanning(const QJsonObject& team);
+    // TeamPagePlanningCard.cpp: the card of an engine that computes the planning view.
+    [[nodiscard]] bool usesPlanningView(const QJsonObject& team) const;
+    [[nodiscard]] QString planningViewKey(const QJsonObject& team) const;
+    void buildPlanningCard(const QJsonObject& team);
+    void readPlanningView();
+    void retryPlanningView();
+    void newPlanning();
+    void addPlanningUnavailable(QVBoxLayout* body, bool online);
+    void addPlanningLine(QVBoxLayout* body, const QJsonObject& view, const QString& title,
+                         const QString& detail, bool canStart, bool history,
+                         const QJsonObject& team);
+    void addClosedRound(QVBoxLayout* body, const QJsonObject& team, const QJsonObject& view);
+    void addOpenRound(QVBoxLayout* body, const QJsonObject& team, const QJsonObject& view);
+    void addPlanningDocuments(QVBoxLayout* body, const QJsonObject& view);
+    [[nodiscard]] QWidget* earlierPlanButton(QWidget* parent);
+    // Shows one planning round on the Tasks board: by its number, or by the id and revision of
+    // an engine without the planning view.
+    void showPlanRound(qint64 round, const QString& legacyId, qint64 legacyRevision);
+    void clearPlanRound();
+    [[nodiscard]] bool inPlanFilter(const QJsonObject& task) const;
+    void addPlanFilterChip();
     void buildPlanDocument();
     // TeamPagePlanPullRequest.cpp: planning by the leader's pull request.
     void buildPullRequestPlanning(const QJsonObject& team);
@@ -231,6 +252,22 @@ class TeamPage final : public QWidget {
     bool roomy_{false};
     // The goal stays open across rebuilds once the user opened it.
     bool goalExpanded_{false};
+    // What team.planning.overview last answered, the team revision it was read for, and the
+    // one being read.
+    QJsonObject planningView_;
+    QString planningViewKey_;
+    QString planningViewReading_;
+    bool planningViewFailed_{false};
+    // The round whose documents the user unfolded.
+    qint64 planningDocumentsRound_{0};
+    // The Tasks board shows one planning round; none while the round and the id are empty.
+    struct PlanFilter {
+        qint64 round{0};
+        QString legacyId;
+        qint64 legacyRevision{-1};
+        [[nodiscard]] bool active() const { return round > 0 || !legacyId.isEmpty(); }
+    };
+    PlanFilter planFilter_;
     // T-55: the written answers being typed, by decision id, and the one to focus once built.
     // The cursor and the selection are kept with the text: a rebuild makes a new field.
     struct DecisionDraft {

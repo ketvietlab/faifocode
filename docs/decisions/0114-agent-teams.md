@@ -1379,6 +1379,40 @@ developer-to-reviewer routing. It does not change the existing handoff/reviewer
 engine or expose an agent/UI method yet; the default evidence adapter grants no
 exception. Merge, completion and user approval remain separate.
 
+### The agent each role starts on (28 December 2026)
+
+New team and Add a developer or reviewer start each role on an agent chosen by role from the
+models the computer lists, instead of each provider's default model. The leader and the
+reviewer take a middle model, at effort `xhigh` and `high`; developers take one tier below, at
+`medium`. A team's cost is mostly its developers, while planning and review decide its result.
+
+| Provider | Middle | One below |
+| --- | --- | --- |
+| Claude | Opus | Sonnet |
+| Codex | Sol | Terra |
+| Antigravity | Hydrogen | Helium |
+| Cursor, Copilot | Opus, Sol, Hydrogen, Grok, in that order | Sonnet, Terra, Helium, Composer |
+| Grok Build | newest Grok | the same model at lower effort |
+
+Cursor is retired (ADR 2026-12-25) and is never offered, so its row applies to Copilot today.
+
+- **Model.** A line name matches a whole part of the model id (split at `-`, `.`, spaces and
+  brackets). Hidden models are left out; a name without a version comes first, else the highest
+  version compared as numbers (release dates do not count), then the plainest id. With no model
+  of the role's lines, the provider's default model.
+- **Effort.** The role's effort, else the highest the model has below it, else its lowest; empty
+  when the model has none. `extra-high` is `xhigh`, and a `-fast` effort is never chosen.
+- **Provider.** Claude leads and reviews. Developers take another ready provider (Codex, Cursor,
+  Copilot, Antigravity, Grok Build), else the leader's. Without Claude the leader takes the
+  first of Codex, Antigravity, Cursor, Grok Build and Copilot, and a reviewer exists only with
+  Full access, on a provider that may review, other than the developers' where possible.
+- A role the user has not chosen follows a newer model list and a change of permissions; a
+  chosen one stays. Choosing another provider for a role fills that role's model and effort.
+  Change provider, of a team or a conversation, still takes the provider's default.
+
+The rules live in `apps/desktop/src/teams/TeamAgentRules.{h,cpp}`; other clients check theirs
+against `tests/fixtures/team-role-agents-v1.json`.
+
 ### Related tests per task, the full suite once (28 December 2026)
 
 Members and reviewers run only the tests related to their change. The full suite runs when the
