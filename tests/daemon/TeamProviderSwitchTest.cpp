@@ -4,6 +4,8 @@
 
 #include <QDir>
 #include <QFileInfo>
+#include <QJsonDocument>
+#include <QScopeGuard>
 #include <QStandardPaths>
 #include <QTest>
 
@@ -109,6 +111,14 @@ class TeamProviderSwitchTest final : public QObject {
     // Codex -> Claude for the whole team, then Claude -> Codex for one developer. Each next
     // turn runs on the new provider in a fresh native context, pointed at the transcript.
     void theWholeTeamMovesAndBack() {
+        const auto oldInputLog = qgetenv("FAIFOCODE_FAKE_CODEX_LOG_INPUT");
+        qputenv("FAIFOCODE_FAKE_CODEX_LOG_INPUT", "1");
+        const auto restoreLog = qScopeGuard([oldInputLog] {
+            if (oldInputLog.isNull())
+                qunsetenv("FAIFOCODE_FAKE_CODEX_LOG_INPUT");
+            else
+                qputenv("FAIFOCODE_FAKE_CODEX_LOG_INPUT", oldInputLog);
+        });
         Fixture fixture;
         QVERIFY(fixture.open());
         const QJsonObject created = create(fixture).value("team").toObject();
@@ -210,8 +220,18 @@ class TeamProviderSwitchTest final : public QObject {
         QCOMPARE(stored(fixture, developer).model, QStringLiteral("gpt-5"));
         QCOMPARE(fixture.count(developer, "session.provider_changed"), 2);
         QCOMPARE(logText(fixture.codexLog).count("turn:"), codexTurns + 1);
-        QVERIFY(logText(fixture.codexLog).contains("FaifoCode shared Team rules for this turn"));
-        QVERIFY(!logText(fixture.codexLog).contains("Check with the fake provider only."));
+        QJsonArray lastInput;
+        for (const auto& line : logText(fixture.codexLog).split('\n'))
+            if (line.startsWith("input:"))
+                lastInput = QJsonDocument::fromJson(line.mid(6)).array();
+        QVERIFY(std::any_of(lastInput.cbegin(), lastInput.cend(), [](const QJsonValue& block) {
+            const QString input = block.toObject().value("text").toString();
+            if (!input.startsWith("FaifoCode shared Team rules for this turn"))
+                return false;
+            const auto rules = QJsonDocument::fromJson(input.section(u'\n', 1).toUtf8()).object();
+            return rules.value("rules") == QJsonValue(QStringLiteral("")) &&
+                   rules.value("version").toInteger() == 2;
+        }));
     }
 
     // T-59: what the user chooses in the member's conversation after a team-wide change wins.
