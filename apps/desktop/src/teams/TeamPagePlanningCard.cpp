@@ -318,10 +318,9 @@ void TeamPage::addOpenRound(QVBoxLayout* body, const QJsonObject& team, const QJ
 
     const auto code =
         view.value(QStringLiteral("next")).toObject().value(QStringLiteral("code")).toString();
-    const auto gaps = view.value(QStringLiteral("gaps")).toArray();
-    // "none" without gaps asks nothing of anyone: the badge and the steps already say where
-    // the round stands.
-    if (code != QStringLiteral("none") || !gaps.isEmpty()) {
+    // "none" asks nothing of anyone, and for "close_gaps" the badge and the steps already count
+    // what is not proven.
+    if (code != QStringLiteral("none") && code != QStringLiteral("close_gaps")) {
         const auto next = team_planning::nextLine(
             view, team.value(QStringLiteral("integration_branch")).toString());
         auto* callout = new team_planning::Callout(next.warning ? QStringLiteral("warning")
@@ -399,33 +398,6 @@ void TeamPage::addOpenRound(QVBoxLayout* body, const QJsonObject& team, const QJ
             delete buttons;
         calloutBox->addWidget(sentence);
 
-        if (!gaps.isEmpty()) {
-            auto* chips = new QWidget(callout);
-            auto* chipFlow = new team_page::Flow(chips, px(6), px(6));
-            for (const auto& value : gaps) {
-                const auto gap = value.toObject();
-                const auto id = gap.value(QStringLiteral("id")).toString();
-                const auto task = gap.value(QStringLiteral("task_id")).toString();
-                const auto reason = gap.value(QStringLiteral("reason")).toString();
-                if (task.isEmpty()) {
-                    auto* label = new Text(id, chips);
-                    label->setObjectName(QStringLiteral("teamPlanningGapLabel"));
-                    label->setType(12, QFont::Normal, true);
-                    label->setToolTip(reason);
-                    chipFlow->addWidget(label);
-                    continue;
-                }
-                const bool archived = gap.value(QStringLiteral("archived")).toBool();
-                auto* chip = cardButton(
-                    archived ? tr("%1 · %2 · Archived").arg(id, task) : tr("%1 · %2").arg(id, task),
-                    QStringLiteral("teamPlanningGap"), faifo::ButtonVariant::Secondary, chips);
-                chip->setToolTip(reason);
-                chip->setAccessibleName(tr("Open %1 for %2. %3").arg(task, id, reason));
-                connect(chip, &QAbstractButton::clicked, this, [this, task] { openTask(task); });
-                chipFlow->addWidget(chip);
-            }
-            calloutBox->addWidget(chips);
-        }
         body->addWidget(callout);
     }
     if (planning && stage != QStringLiteral("needs_check"))
