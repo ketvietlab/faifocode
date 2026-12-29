@@ -17,6 +17,9 @@ Kit.FaifoQuestionCard {
     readonly property bool editable: actionsEnabled && (decisionStatus === "open" || decisionStatus === "error")
     label: teamDecisionId.length > 0 ? qsTr("Team decision %1").arg(teamDecisionId) : qsTr("Reply requested")
     question: decision.summary || ""
+    // The engine's own link of a pull request the decision is about, never text of an agent.
+    readonly property string pullRequestUrl: /^https:\/\/[^\s]+\/pull\/\d+$/.test(decision.pull_request_url || "")
+                                             ? decision.pull_request_url : ""
 
     Text {
         objectName: "decisionContext"
@@ -29,6 +32,17 @@ Kit.FaifoQuestionCard {
         font.family: Kit.FaifoTheme.fontFamily
         font.pixelSize: Kit.FaifoTheme.px(13, Kit.FaifoTheme.zoom)
         lineHeight: 1.2
+    }
+
+    Kit.FaifoButton {
+        objectName: "decisionPullRequest"
+        visible: root.pullRequestUrl.length > 0
+        text: qsTr("Open pull request")
+        Accessible.description: root.pullRequestUrl
+        activeFocusOnTab: true
+        variant: Kit.FaifoTheme.ButtonVariant.Ghost
+        controlSize: Kit.FaifoTheme.ControlSize.Small
+        onClicked: Qt.openUrlExternally(root.pullRequestUrl)
     }
 
     Flow {

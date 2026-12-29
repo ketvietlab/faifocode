@@ -422,6 +422,13 @@ const PlanReview* Team::planReviewOf(const QString& message) const {
     return nullptr;
 }
 
+QString Team::pullRequestOfDecision(const QString& decisionId) const {
+    for (const PlanReview& review : planReviews)
+        if (review.decisionId == decisionId)
+            return review.url;
+    return {};
+}
+
 bool Team::reviewingPlan(const QString& reviewer) const {
     for (const PlanReview& review : planReviews)
         if (review.state == plan_review::reviewing && review.reviewer == reviewer)

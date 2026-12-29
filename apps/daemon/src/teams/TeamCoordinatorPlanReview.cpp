@@ -172,6 +172,7 @@ void TeamCoordinator::planReviewAnswered(Team& team, const QString& decisionId,
 
 void TeamCoordinator::cancelPlanReview(Team& team, PlanReview& review, const QString& reason,
                                        QList<Update>& updates) {
+    dropQueuedMessage(team, review.message);
     review.state = plan_review::cancelled;
     review.reviewer.clear();
     review.message.clear();
@@ -203,6 +204,7 @@ void TeamCoordinator::reconcilePlanReviews(Team& team, QList<Update>& updates) {
                 updates);
         else if (review.state == plan_review::reviewing && !team.member(review.reviewer)) {
             // Its reviewer left: another one takes it from the start.
+            dropQueuedMessage(team, review.message);
             review.state = plan_review::queued;
             review.reviewer.clear();
             review.message.clear();
@@ -211,15 +213,25 @@ void TeamCoordinator::reconcilePlanReviews(Team& team, QList<Update>& updates) {
 }
 
 void TeamCoordinator::planHeadMoved(Team& team, const QString& head, QList<Update>& updates) {
+    bool moved = false;
     for (PlanReview& review : team.planReviews) {
         if (review.number != team.planNumber)
             continue;
-        review.superseded = review.head != head;
-        if (review.pending() && review.superseded)
+        const bool superseded = review.head != head;
+        moved = moved || superseded != review.superseded || (superseded && review.pending());
+        review.superseded = superseded;
+        if (review.pending() && superseded)
             cancelPlanReview(team, review,
                              say(team.language, QT_TRANSLATE_NOOP("Team", "The plan moved on.")),
                              updates);
     }
+    // Stored only with an update: without one a restart would bring the old review back.
+    if (moved)
+        updates.append(
+            {.kind = QStringLiteral("planning_pull_request"),
+             .text = say(team.language, QT_TRANSLATE_NOOP("Team", "The plan's head is now %1."))
+                         .arg(head.left(12)),
+             .actor = QStringLiteral("daemon")});
 }
 
 QString TeamCoordinator::planReviewText(const Team& team, const PlanReview& review) {
@@ -288,20 +300,22 @@ void TeamCoordinator::startPlanReview(const qint64 teamId) {
     review.state = plan_review::reviewing;
     review.reviewer = reviewer;
     review.message = QUuid::createUuid().toString(QUuid::WithoutBraces);
-    const TeamMessage request{.teamId = teamId,
-                              .teamName = team->name,
-                              .toSession = reviewer,
-                              .kind = QStringLiteral("review"),
-                              .body = planReviewText(*team, review),
-                              .expectReply = true,
-                              .id = review.message};
-    const QList<Update> updates{
+    QList<Update> updates{
         {.kind = QStringLiteral("review_requested"),
          .text = say(team->language, QT_TRANSLATE_NOOP("Team", "Plan %1 is in review."))
                      .arg(review.number),
          .actor = QStringLiteral("daemon")}};
+    queueWithState(*team,
+                   {.teamId = teamId,
+                    .teamName = team->name,
+                    .toSession = reviewer,
+                    .kind = QStringLiteral("review"),
+                    .body = planReviewText(*team, review),
+                    .expectReply = true,
+                    .id = review.message},
+                   updates);
     if (!commit(*team, before, QStringLiteral("daemon"), updates))
-        wake(*team, request);
+        scheduleOutbox();
 }
 
 bool TeamCoordinator::planReviewFinished(const QString& reviewerSession, const QString& messageId,
@@ -354,23 +368,22 @@ bool TeamCoordinator::planReviewFinished(const QString& reviewerSession, const Q
                                     "the new head with team_planning_review_offer.\n\n%4")
                          .arg(reviewerName, QString::number(review.number), shortHead, review.text);
     }
-    const Member* leader = team->memberWithRole(role::leader);
-    const QString leaderSession = leader ? leader->sessionId : QString{};
-    const qint64 teamId = team->id;
     QList<Update> updates;
-    if (!told.isEmpty())
+    if (!told.isEmpty()) {
         updates.append({.kind = QStringLiteral("verdict"),
                         .text = told.section(QLatin1Char('\n'), 0, 0),
                         .actor = QStringLiteral("daemon")});
-    if (commit(*team, before, QStringLiteral("daemon"), updates))
-        return true;
-    const Team* current = this->team(teamId);
-    if (!told.isEmpty() && current && current->member(leaderSession))
-        wake(*current, {.teamId = teamId,
-                        .teamName = current->name,
-                        .toSession = leaderSession,
-                        .kind = QStringLiteral("team"),
-                        .body = told});
+        if (const Member* leader = team->memberWithRole(role::leader))
+            queueWithState(*team,
+                           {.teamId = team->id,
+                            .teamName = team->name,
+                            .toSession = leader->sessionId,
+                            .kind = QStringLiteral("team"),
+                            .body = told},
+                           updates);
+    }
+    if (!commit(*team, before, QStringLiteral("daemon"), updates))
+        scheduleOutbox();
     return true;
 }
 

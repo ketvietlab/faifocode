@@ -1217,6 +1217,10 @@ class TeamCoordinator : public QObject {
     // Cancels what the planning no longer backs, before a change of the team is stored.
     static void reconcilePlanReviews(Team& team, QList<Update>& updates);
     // The pull request moved on: what was offered or asked for another head is cancelled.
+    [[nodiscard]] bool isOpenPlanPullRequest(const Team& team, const PullRequestFact& fact) const;
+    // TeamCoordinatorFlow.cpp: a message stored with the state change that asks for it.
+    void queueWithState(Team& team, TeamMessage message, QList<Update>& updates);
+    static void dropQueuedMessage(Team& team, const QString& id);
     static void planHeadMoved(Team& team, const QString& head, QList<Update>& updates);
     static void cancelPlanReview(Team& team, PlanReview& review, const QString& reason,
                                  QList<Update>& updates);

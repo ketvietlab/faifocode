@@ -1832,6 +1832,10 @@ Head: %2</source>
 Head: %2</translation>
         </message>
         <message>
+            <source>The plan's head is now %1.</source>
+            <translation>Head của kế hoạch giờ là %1.</translation>
+        </message>
+        <message>
             <source>The plan moved on.</source>
             <translation>Kế hoạch đã đổi.</translation>
         </message>

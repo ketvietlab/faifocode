@@ -75,7 +75,22 @@ class TeamPlanReviewTest final : public QObject {
             team_, id, std::as_const(team()).decision(id)->choices.at(choice), "user");
         return result.ok() ? QString{} : result.error->code;
     }
-    QList<TeamMessage> reviews() const { return host_.of(QStringLiteral("review")); }
+    // Sent from the outbox, on the next turn of the event loop.
+    QList<TeamMessage> sent(const QString& kind) const {
+        for (int turn = 0; turn < 5; ++turn)
+            QCoreApplication::processEvents();
+        return host_.of(kind);
+    }
+    QList<TeamMessage> reviews() const { return sent(QStringLiteral("review")); }
+    qsizetype reports(const QString& words) const {
+        return std::ranges::count_if(sent(QStringLiteral("team")), [&](const TeamMessage& message) {
+            return message.toSession == "lead" && message.body.contains(words);
+        });
+    }
+    void restart() {
+        teams_.reset();
+        open();
+    }
     QString stateOf(const QString& head = headA) {
         QString state;
         for (const PlanReview& review : team().planReviews)
@@ -254,6 +269,79 @@ class TeamPlanReviewTest final : public QObject {
         QVERIFY(std::ranges::any_of(blockers, [](const QJsonValue& blocker) {
             return blocker.toObject().value("kind") == "plan_merging";
         }));
+    }
+
+    // F1
+    void specDrivenPlanningStillEndsTheReviewOfAnOldHead() {
+        start();
+        Team stored = team();
+        stored.planSdd = {{"revision", 1}, {"state", "checked"}, {"head", headA}};
+        QVERIFY(
+            journal_->saveTeam(team_, stored.revision, toJson(stored), stored.memberSessions()));
+        restart();
+        const QString id = offer();
+        answerPlan(QStringLiteral("open"), headB);
+        host_.pullRequests[planUrl].sddRound = team().planNumber;
+        host_.pullRequests[planUrl].sddRevision = 1;
+        teams_->checkPullRequests(team_);
+        QCOMPARE(team().decision(id)->state, QStringLiteral("withdrawn"));
+        QCOMPARE(stateOf(), QStringLiteral("cancelled"));
+    }
+
+    // F2: the answered review has no open decision to withdraw.
+    void aMovedHeadStaysMovedAfterARestart() {
+        start();
+        answer(offer(), 1);
+        answerPlan(QStringLiteral("open"), headB);
+        teams_->checkPullRequests(team_);
+        restart();
+        QVERIFY(team().planReviews.last().superseded);
+    }
+
+    // F3: a stop before anything is sent loses neither the request nor the report.
+    void aStopBeforeSendingLosesNothing() {
+        start();
+        answer(offer(), 0);
+        restart();
+        QCOMPARE(reviews().size(), 1);
+        teams_->reviewFinished("rev", reviews().first().id, "Verdict: no findings", true, {});
+        restart();
+        QCOMPARE(reports("no findings"), 1);
+        restart();
+        QCOMPARE(reports("no findings"), 1);
+        QCOMPARE(reviews().size(), 1);
+    }
+
+    // F4
+    void aCancelledRequestIsNeverSent() {
+        start();
+        answer(offer(), 0);
+        answerPlan(QStringLiteral("open"), headB);
+        teams_->checkPullRequests(team_);
+        QCOMPARE(stateOf(), QStringLiteral("cancelled"));
+        QVERIFY(reviews().isEmpty());
+    }
+
+    // F5: only the engine's record names the link of a decision.
+    void theDecisionNamesThePlansPullRequest() {
+        start();
+        const QString id = offer();
+        QCOMPARE(team().pullRequestOfDecision(id), planUrl);
+        QCOMPARE(team().pullRequestOfDecision(QStringLiteral("D-99")), QString{});
+    }
+
+    // F6
+    void aRequestThatCannotBeSentFreesTheReviewer() {
+        start();
+        host_.postError = QStringLiteral("journal_refused");
+        host_.postErrorKind = QStringLiteral("review");
+        answer(offer(), 0);
+        QVERIFY(reviews().isEmpty());
+        QCOMPARE(stateOf(), QStringLiteral("failed"));
+        QVERIFY(!team().reviewingPlan("rev"));
+        QCOMPARE(reports("journal_refused"), 0);
+        host_.postError.clear();
+        QCOMPARE(sent("team").size(), 0);
     }
 
     void aLateResultOfACancelledReviewIsIgnored() {

@@ -100,6 +100,8 @@ bool TeamCoordinator::severitiesStillComing(const Team& team, const ReviewSlot& 
 
 void TeamCoordinator::severitiesRequestFailed(const QString& reviewerSession,
                                               const QString& messageId, const QString& reason) {
+    if (planReviewFinished(reviewerSession, messageId, {}, false, reason))
+        return;
     const Team* team = teamOf(reviewerSession);
     const ReviewSlot* slot = team ? team->reviewSlot(reviewerSession) : nullptr;
     if (slot && slot->ungraded && !messageId.isEmpty() && slot->message == messageId)

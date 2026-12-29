@@ -192,8 +192,21 @@ void TeamCoordinator::linkPlanPullRequest(Team& team, const PullRequestLink& lin
          .actor = QStringLiteral("daemon")});
 }
 
+bool TeamCoordinator::isOpenPlanPullRequest(const Team& team, const PullRequestFact& fact) const {
+    const Task plan{.id = QStringLiteral("plan"), .branch = team.planBranch()};
+    return team.planningPullRequestOpen() && !team.planPullRequest.isEmpty() &&
+           fact.error.isEmpty() && fact.originId && !fact.originId->isEmpty() &&
+           fact.originRepository == taskScope(team, plan).repository &&
+           fact.fromFork != std::optional(true) && fact.repositoryId == *fact.originId &&
+           fact.headBranch == team.planBranch() && fact.baseBranch == team.integrationBranch;
+}
+
 bool TeamCoordinator::applyPlanFact(Team& team, const PullRequestFact& fact,
                                     QList<Update>& updates) {
+    // A new head ends the review of the old one whatever Spec-driven Planning says of it.
+    if (fact.state == QStringLiteral("open") && isCommitId(fact.headCommit) &&
+        isOpenPlanPullRequest(team, fact))
+        planHeadMoved(team, fact.headCommit, updates);
     if (!team.planSdd.isEmpty() && !applySddPlanFact(team, fact, updates))
         return false;
     // `fact` is the answer for the plan's pull request URL.
@@ -237,8 +250,6 @@ bool TeamCoordinator::applyPlanFact(Team& team, const PullRequestFact& fact,
         team.planPullRequest.clear();
         return false;
     }
-    if (fact.state == QStringLiteral("open") && isCommitId(fact.headCommit))
-        planHeadMoved(team, fact.headCommit, updates);
     if (fact.state != QStringLiteral("merged"))
         return false;
     if (!fact.fromFork || !isCommitId(fact.mergeCommit) || !isCommitId(fact.headCommit)) {

@@ -132,6 +132,28 @@ void TeamCoordinator::wake(const Team& snapshot, const TeamMessage& sent) {
     scheduleOutbox();
 }
 
+// The message is stored by the same commit as the state that asks for it, so a stop between the
+// two loses neither. The caller commits and then calls scheduleOutbox().
+void TeamCoordinator::queueWithState(Team& team, TeamMessage message, QList<Update>& updates) {
+    if (message.id.isEmpty())
+        message.id = QUuid::createUuid().toString(QUuid::WithoutBraces);
+    bool hold = deleting_.contains(team.id) || (team.startWaiting && !team.leaderStarted);
+    if (!hold) {
+        pauseIfBudgetUsed(team, updates);
+        hold = team.paused;
+    }
+    (hold ? team.held : team.outbox).append(heldJson(message));
+}
+
+void TeamCoordinator::dropQueuedMessage(Team& team, const QString& id) {
+    if (id.isEmpty())
+        return;
+    for (QJsonArray* queue : {&team.outbox, &team.held})
+        for (qsizetype index = queue->size() - 1; index >= 0; --index)
+            if (queue->at(index).toObject().value(QStringLiteral("id")) == id)
+                queue->removeAt(index);
+}
+
 void TeamCoordinator::pauseIfBudgetUsed(Team& team, QList<Update>& updates) {
     if (team.paused || !team.turnBudgetUsed())
         return;
@@ -496,6 +518,12 @@ bool TeamCoordinator::stillDelivers(const qint64 teamId, const TeamMessage& mess
     const Team* current = team(teamId);
     if (!current || !current->member(message.toSession) ||
         !messageAwaitsDelivery(message.id, message.planningAssignment))
+        return false;
+    // A plan's review request has no task: it goes only while its record still asks for it.
+    if (message.kind == "review" && message.taskId.isEmpty() &&
+        std::ranges::none_of(current->planReviews, [&](const PlanReview& review) {
+            return review.state == plan_review::reviewing && review.message == message.id;
+        }))
         return false;
     if (message.kind == "planning_review" || (current->planningDocument && message.kind == "team" &&
                                               current->planningRoundById(message.id)))

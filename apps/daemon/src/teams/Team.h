@@ -692,6 +692,8 @@ struct Team final {
     // A reviewer reviews something now, or has something queued.
     [[nodiscard]] bool reviewsWaiting() const;
     // The record of this planning round and head, or the one a request is bound to.
+    // The plan's pull request that a decision offers to review; empty for any other decision.
+    [[nodiscard]] QString pullRequestOfDecision(const QString& decisionId) const;
     [[nodiscard]] PlanReview* planReview(qint64 number, const QString& head);
     [[nodiscard]] const PlanReview* planReviewOf(const QString& message) const;
     [[nodiscard]] bool reviewingPlan(const QString& reviewer) const;

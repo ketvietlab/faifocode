@@ -14,7 +14,7 @@ namespace faifocode {
 void AgentSessionManager::withdrawQuestionChoices(const SessionPtr& session) {
     bool withdrawn = false;
     for (const char* key : {"context", "choices", "request_id", "revision", "team_decision_id",
-                            "expected_context_revision"})
+                            "pull_request_url", "expected_context_revision"})
         withdrawn = session->openQuestion.remove(QLatin1String(key)) > 0 || withdrawn;
     if (withdrawn)
         emit conversationsChanged(session->path, conversations(session->path));

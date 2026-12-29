@@ -42,8 +42,8 @@ QJsonObject openQuestionOf(const QJsonObject& completed, const qint64 turn, cons
     QJsonObject question{{"turn_sequence", turn}, {"asked_at", askedAt}};
     const auto decision =
         active ? completed.value(QStringLiteral("decision_request")).toObject() : QJsonObject{};
-    for (const char* key :
-         {"summary", "context", "choices", "request_id", "revision", "team_decision_id"})
+    for (const char* key : {"summary", "context", "choices", "request_id", "revision",
+                            "team_decision_id", "pull_request_url"})
         if (const auto value = decision.value(QLatin1String(key)); !value.isUndefined())
             question.insert(QLatin1String(key), value);
     if (!decision.isEmpty())
