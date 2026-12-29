@@ -10,6 +10,8 @@ namespace faifocode::daemon::teams::handover {
 // Why a handover was asked for. A user's comes from the leader's menu.
 inline const QString fromUser = QStringLiteral("user");
 inline const QString fromTeamRefresh = QStringLiteral("team_refresh");
+// A compaction left more than the team's handover limit.
+inline const QString fromCompaction = QStringLiteral("compaction");
 
 // Waits for the leader to be free.
 inline const QString requested = QStringLiteral("requested");

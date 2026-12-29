@@ -1,0 +1,238 @@
+// ADR 2026-12-29: the team's handover limit, looked at only after a compaction of the leader's
+// context. Scripted fake providers only.
+#include "AgentTestFixture.h"
+#include "storage/LocalJournal.h"
+#include "teams/LeaderHandover.h"
+
+#include <QStandardPaths>
+#include <QTest>
+
+#include <memory>
+
+using namespace faifocode::daemon;
+namespace handover = faifocode::daemon::teams::handover;
+
+class TeamHandoverLimitTest final : public QObject {
+    Q_OBJECT
+
+  private:
+    std::unique_ptr<agent_test::Fixture> fixture_;
+    QString teamId_;
+    QString leader_;
+
+    QJsonObject command(const QString& type, const QJsonObject& payload) {
+        return fixture_->host->handleCommand(agent_test::request(type, payload), "desktop-test");
+    }
+    QJsonObject team() {
+        return command("team.get", {{"team_id", teamId_}}).value("team").toObject();
+    }
+    QString state() { return team().value("leader_handover").toObject().value("state").toString(); }
+    QJsonObject update(QJsonObject changes) {
+        changes.insert("team_id", teamId_);
+        return command("team.update", changes);
+    }
+    void change(const QJsonObject& changes) {
+        const QJsonObject result = update(changes);
+        QVERIFY2(result.value("ok").toBool(), qPrintable(agent_test::text(result)));
+    }
+    QJsonObject record() const {
+        return fixture_->journal->teamDocuments().first().value("leader_compaction").toObject();
+    }
+    bool ready() const {
+        for (const StoredSession& session : fixture_->journal->sessions())
+            if (session.id == leader_)
+                return session.state == QStringLiteral("ready");
+        return false;
+    }
+    void touch(const QString& suffix, const QByteArray& content = {}) {
+        QFile file(fixture_->claudeLog + suffix);
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        file.write(content);
+    }
+    // One turn of the leader's, waited for to its end.
+    void turn(const QString& prompt) {
+        const int turns = fixture_->count(leader_, "turn.completed");
+        QVERIFY(!fixture_->start("claude", prompt, leader_).isEmpty());
+        QTRY_VERIFY_WITH_TIMEOUT(fixture_->count(leader_, "turn.completed") > turns, 8000);
+        QTRY_VERIFY_WITH_TIMEOUT(ready(), 8000);
+    }
+    // A turn during which the provider compacted by itself; its size is told before that.
+    void compacting() { turn("post-turn 90000 native"); }
+    void expectsNone() {
+        // Long enough for the handover timer to have run.
+        QTest::qWait(300);
+        QCOMPARE(state(), QString());
+    }
+    void expectsOne() {
+        QTRY_COMPARE_WITH_TIMEOUT(state(), handover::writing, 8000);
+        QCOMPARE(team().value("leader_handover").toObject().value("source").toString(),
+                 handover::fromCompaction);
+        QVERIFY(record().isEmpty());
+    }
+
+  private slots:
+    void initTestCase() { QStandardPaths::setTestModeEnabled(true); }
+
+    void init() {
+        fixture_ = std::make_unique<agent_test::Fixture>();
+        QVERIFY(fixture_->open());
+        touch(".hold-handover");
+        const QJsonObject created = command(
+            "team.create",
+            {{"repository", fixture_->directory.path()},
+             {"name", "Limit"},
+             {"goal", "Ship it"},
+             {"integration_branch", "integration"},
+             {"plan", QJsonObject{{"leader", QJsonObject{{"provider", "claude"}}},
+                                  {"developers", QJsonObject{{"count", 1}, {"provider", "claude"}}},
+                                  {"reviewer", QJsonObject{{"provider", "claude"}}}}}});
+        QVERIFY2(created.value("ok").toBool(), qPrintable(agent_test::text(created)));
+        teamId_ = created["team"]["id"].toString();
+        leader_ = created["team"]["members"][0]["session_id"].toString();
+        // A client that does not send the field leaves it off.
+        QCOMPARE(created["team"]["leader_handover_tokens"].toInt(-1), 0);
+        QTRY_VERIFY_WITH_TIMEOUT(fixture_->count(leader_, "turn.completed") >= 1, 8000);
+        QTRY_VERIFY_WITH_TIMEOUT(ready(), 8000);
+    }
+
+    void cleanup() { fixture_.reset(); }
+
+    void theLimitIsValidatedAndKept() {
+        for (const int bad : {1, 49999, 1000001, 150000, 200000})
+            QCOMPARE(update({{"leader_handover_tokens", bad}}).value("error_code").toString(),
+                     QStringLiteral("invalid_payload"));
+        change({{"leader_handover_tokens", 120000}});
+        // Lowering the context limit alone to it or below is refused too.
+        QVERIFY(!update({{"leader_compact_tokens", 120000}}).value("ok").toBool());
+        QCOMPARE(team().value("leader_compact_tokens").toInt(), 150000);
+        // With a Native leader there is no context limit to stay below.
+        change({{"leader_compact_tokens", 0}, {"leader_handover_tokens", 200000}});
+        fixture_->restart();
+        QCOMPARE(team().value("leader_handover_tokens").toInt(), 200000);
+        QVERIFY(!team().contains("leader_compaction"));
+    }
+
+    void withoutACompactionNothingHappens() {
+        change({{"leader_handover_tokens", 80000}});
+        turn("post-turn 140000 plain");
+        expectsNone();
+        QVERIFY(record().isEmpty());
+    }
+
+    void offIgnoresCompactions() {
+        compacting();
+        QVERIFY(record().isEmpty());
+        turn("post-turn 140000 plain");
+        expectsNone();
+    }
+
+    void theFirstSizeAfterACompactionDecides_data() {
+        QTest::addColumn<int>("size");
+        QTest::addColumn<bool>("handsOver");
+        QTest::newRow("below") << 70000 << false;
+        QTest::newRow("equal") << 80000 << false;
+        QTest::newRow("above") << 80001 << true;
+    }
+    void theFirstSizeAfterACompactionDecides() {
+        QFETCH(int, size);
+        QFETCH(bool, handsOver);
+        change({{"leader_handover_tokens", 80000}});
+        compacting();
+        // The size told before the compaction decides nothing.
+        expectsNone();
+        QVERIFY(!record().isEmpty());
+        turn(QStringLiteral("post-turn %1 plain").arg(size));
+        if (handsOver)
+            expectsOne();
+        else
+            expectsNone();
+        QVERIFY(record().isEmpty());
+    }
+
+    void theEnginesAndTheUsersCompactionsCount_data() {
+        QTest::addColumn<bool>("byUser");
+        QTest::newRow("context limit") << false;
+        QTest::newRow("by the user") << true;
+    }
+    void theEnginesAndTheUsersCompactionsCount() {
+        QFETCH(bool, byUser);
+        change({{"leader_handover_tokens", 80000}});
+        touch(".compact-size", "90000");
+        if (byUser) {
+            const QJsonObject asked = fixture_->host->handleCommand(
+                agent_test::request("session.compact", {}, leader_, 1), "desktop-test");
+            QVERIFY2(asked.value("ok").toBool(), qPrintable(agent_test::text(asked)));
+        } else {
+            QVERIFY(!fixture_->start("claude", "post-turn 160000 plain", leader_).isEmpty());
+        }
+        expectsOne();
+    }
+
+    void aFailedHandoverWaitsForTheNextCompaction() {
+        change({{"leader_handover_tokens", 80000}});
+        compacting();
+        turn("post-turn 90000 plain");
+        expectsOne();
+        touch(".end-handover", "failed");
+        QTRY_COMPARE_WITH_TIMEOUT(state(), handover::failed, 8000);
+        QVERIFY(!team()["leader_handover"]["error"].toString().isEmpty());
+        QTRY_VERIFY_WITH_TIMEOUT(ready(), 8000);
+        fixture_->restart();
+        turn("post-turn 90000 plain");
+        QTest::qWait(300);
+        QCOMPARE(state(), handover::failed);
+        // By hand it can still be asked.
+        QVERIFY(command("team.leader_handover", {{"team_id", teamId_}}).value("ok").toBool());
+    }
+
+    void aPausedTeamHandsOverAfterwards_data() {
+        QTest::addColumn<int>("limitThen");
+        QTest::addColumn<bool>("handsOver");
+        QTest::newRow("kept") << 80000 << true;
+        QTest::newRow("turned off") << 0 << false;
+        QTest::newRow("raised") << 100000 << false;
+    }
+    void aPausedTeamHandsOverAfterwards() {
+        QFETCH(int, limitThen);
+        QFETCH(bool, handsOver);
+        change({{"leader_handover_tokens", 80000}});
+        compacting();
+        change({{"paused", true}});
+        turn("post-turn 90000 plain");
+        expectsNone();
+        // Once per compaction also across a restart.
+        fixture_->restart();
+        expectsNone();
+        QCOMPARE(record().value("tokens").toInt(), 90000);
+        change({{"leader_handover_tokens", limitThen}});
+        change({{"paused", false}});
+        if (handsOver) {
+            expectsOne();
+        } else {
+            QTRY_VERIFY_WITH_TIMEOUT(record().isEmpty(), 8000);
+            expectsNone();
+        }
+    }
+
+    void aRestartBeforeTheSizeStillDecides() {
+        change({{"leader_handover_tokens", 80000}});
+        compacting();
+        fixture_->restart();
+        turn("post-turn 90000 plain");
+        expectsOne();
+    }
+
+    void aLeaderAwaitingAReplyHandsOverAfterIt() {
+        change({{"leader_handover_tokens", 80000}});
+        compacting();
+        // Its turn ends with a question, at 85000 tokens.
+        turn("ask-approval");
+        expectsNone();
+        QCOMPARE(record().value("tokens").toInt(), 85000);
+        turn("post-turn 85000 plain");
+        expectsOne();
+    }
+};
+
+QTEST_GUILESS_MAIN(TeamHandoverLimitTest)
+#include "TeamHandoverLimitTest.moc"

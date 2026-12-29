@@ -3443,8 +3443,18 @@ bool SessionHost::journalEvent(Session& session, const QString& type, const QJso
     if (!alive.isNull() && agents_ != nullptr)
         agents_->noteEvent(sessionId, generation, type, contextualPayload);
     // Before the hooks below may start the leader's next turn.
-    if (!alive.isNull() && teams_)
+    if (!alive.isNull() && teams_) {
         noteHandoverEvent(sessionId, type, payload);
+        if (const auto told = sessions_.constFind(sessionId); told != sessions_.cend()) {
+            if (type == QStringLiteral("item.completed") &&
+                compacted(payload.value(QStringLiteral("item")).toObject()))
+                teams_->leaderCompacted(sessionId, told->stored.threadId);
+            else if (type == QStringLiteral("usage.context") &&
+                     teams_->leaderContextMeasured(sessionId, told->stored.threadId,
+                                                   told->contextTokens))
+                scheduleLeaderHandover();
+        }
+    }
     // ADR 0114 §7: the leader's digest waits for the end of its turn.
     if (!alive.isNull() && teams_ && (type == "turn.completed" || type == "runtime.stopped"))
         // Only a turn's end says whether the user stopped it; a worker that exits after

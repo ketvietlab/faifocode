@@ -610,6 +610,17 @@ class TeamCoordinator : public QObject {
     // After a restart: a turn that ran while the daemon stopped is over.
     void recoverHandovers();
 
+    // TeamCoordinatorHandoverLimit.cpp: a handover asked for by the team's handover limit. It is
+    // looked at only after a compaction of the leader's native thread `thread`: the first size
+    // the provider reports after it, when above the limit, waits until the leader is free.
+    void leaderCompacted(const QString& sessionId, const QString& thread);
+    // True when a handover now waits for the leader to be free.
+    bool leaderContextMeasured(const QString& sessionId, const QString& thread, qint64 tokens);
+    [[nodiscard]] bool handoverAfterCompactionDue(const QString& sessionId) const;
+    // Asks for the handover that is due, unless its reason has gone. False when the team or the
+    // store cannot take it yet.
+    bool requestHandoverAfterCompaction(const QString& sessionId, const QString& thread);
+
     // T-1 (TeamCoordinatorContextReset.cpp): a turn the team starts for `sessionId` on native
     // thread `thread` (empty: none yet), after `turnSequence` turns of the conversation, and
     // the task its message named, if any. A plan says the turn starts a fresh context, why,

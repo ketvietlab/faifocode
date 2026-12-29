@@ -108,9 +108,14 @@ def compact(session_id, turn_id, thread_id):
             'sessionId': session_id, 'type': 'item.completed',
             'payload': {'turn_id': turn_id, 'item_id': item['id'],
                         'item_type': 'contextCompaction', 'item': item}}})
+    # A test may say what size the compaction leaves.
+    size = 20000
+    if os.path.exists(log_path + '.compact-size'):
+        with open(log_path + '.compact-size', encoding='utf-8') as source:
+            size = int(source.read())
     emit({'method': 'event', 'params': {
         'sessionId': session_id, 'type': 'usage.context',
-        'payload': {'tokenUsage': {'last': {'totalTokens': 20000},
+        'payload': {'tokenUsage': {'last': {'totalTokens': size},
                                    'modelContextWindow': 1000000}}}})
     emit({'method': 'event', 'params': {
         'sessionId': session_id, 'type': 'turn.completed',

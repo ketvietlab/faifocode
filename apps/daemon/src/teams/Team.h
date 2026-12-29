@@ -159,6 +159,9 @@ inline constexpr int defaultReviewerTokens = 0;
 inline constexpr int storedContextTokens = 150000;
 inline constexpr int minimumContextTokens = 100000;
 inline constexpr int maximumContextTokens = 1000000;
+// ADR 2026-12-29: the range of the leader's handover limit (leader_handover_tokens), 0 off.
+inline constexpr int minimumHandoverTokens = 50000;
+inline constexpr int maximumHandoverTokens = 1000000;
 // context_reset_tokens took any number up to this one; a value saved then still counts.
 inline constexpr int maximumStoredTokens = 10000000;
 inline constexpr int defaultTurns = 12;
@@ -603,6 +606,9 @@ struct Team final {
     // The leader's handover to a new context the user asked for (LeaderHandover.h). Empty when
     // none was asked for.
     QJsonObject leaderHandover;
+    // The leader's latest compaction not yet acted on: "session_id", "thread" and, once
+    // measured above the handover limit, "tokens". Bookkeeping, never sent to clients.
+    QJsonObject leaderCompaction;
     // Whether the next automatic turn has to wait for the user.
     [[nodiscard]] bool turnBudgetUsed() const {
         return turnBudget != unlimitedTurnBudget && automaticTurns >= turnBudget;
@@ -613,6 +619,8 @@ struct Team final {
     int contextResetIdleMinutes{context_reset::defaultIdleMinutes};
     int leaderCompactTokens{context_reset::defaultLeaderTokens};
     int reviewerCompactTokens{context_reset::defaultReviewerTokens};
+    // The leader hands over when a compaction leaves more than this; 0 for never.
+    int leaderHandoverTokens{0};
     // The size above which the role compacts after its turn (ADR 0139); 0 for never. While any
     // kind of planning is open the leader is Native, so the discussion stays in its context;
     // the saved limit applies again from the first turn that ends after planning.
