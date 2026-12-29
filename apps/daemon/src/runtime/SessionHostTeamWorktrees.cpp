@@ -117,9 +117,9 @@ void SessionHost::teamWorktreesCommand(const qint64 teamId, const bool forRefres
              {QStringLiteral("error_message"), QStringLiteral("The team no longer exists.")}});
     QList<LeftWorktree> entries = forRefresh ? refreshWorktrees(teamId) : leftWorktrees(teamId);
     // Counted here, where the board is: the workers below know only the disk.
-    QList<int> freed;
+    QList<QStringList> freed;
     for (const LeftWorktree& entry : std::as_const(entries))
-        freed.append(forRefresh ? teams_->tasksFreedByRemoving(teamId, entry.path) : 0);
+        freed.append(forRefresh ? teams_->tasksFreedByRemoving(teamId, entry.path) : QStringList{});
     const QStringList members = teams_->team(teamId)->memberSessions();
     // The idle provider processes of the team's own conversations end before a removal.
     QStringList ownProcesses;
@@ -163,7 +163,8 @@ void SessionHost::teamWorktreesCommand(const qint64 teamId, const bool forRefres
                 {QStringLiteral("blocked"), entry.blocked.isEmpty() ? read.blocked : entry.blocked},
                 {QStringLiteral("mark"), read.mark}};
             if (forRefresh)
-                row.insert(QStringLiteral("frees_tasks"), freed.at(i));
+                row.insert(QStringLiteral("frees_task_ids"),
+                           QJsonArray::fromStringList(freed.at(i)));
             worktrees.append(row);
         }
         QMetaObject::invokeMethod(

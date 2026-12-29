@@ -1515,7 +1515,9 @@
         "unpushed": 0,
         "blocked": "",
         "mark": "example-mark",
-        "frees_tasks": 1
+        "frees_task_ids": [
+          "T-1"
+        ]
       }
     },
     "refresh": {

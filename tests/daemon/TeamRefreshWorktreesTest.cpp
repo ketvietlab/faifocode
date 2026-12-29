@@ -196,7 +196,7 @@ class TeamRefreshWorktreesTest final : public QObject {
                     .value("ok")
                     .toBool());
         QTRY_VERIFY_WITH_TIMEOUT(!fixture_->host->hasActiveSessions(), 15000);
-        QCOMPARE(listed().value(done).value("frees_tasks").toInt(), 0);
+        QCOMPARE(listed().value(done).value("frees_task_ids").toArray(), QJsonArray{});
         QVERIFY(cleanTemporaryFolder("T-1"));
         const auto rows = listed();
         qWarning().noquote()
@@ -204,7 +204,7 @@ class TeamRefreshWorktreesTest final : public QObject {
                    team().value("tasks").toArray().first().toObject().value("workplaces").toArray())
                    .toJson();
         QCOMPARE(rows.value(done).value("blocked").toString(), QString{});
-        QCOMPARE(rows.value(done).value("frees_tasks").toInt(), 1);
+        QCOMPARE(rows.value(done).value("frees_task_ids").toArray(), QJsonArray{"T-1"});
         QVERIFY2(rows.value(open).value("blocked").toString().contains("not done"),
                  qPrintable(text(rows.value(open))));
         const QString branch = rows.value(done).value("branch").toString();

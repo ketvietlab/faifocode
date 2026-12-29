@@ -79,6 +79,8 @@ void MainWindow::setupTeams() {
             teams_->setRefreshSupported(daemon->hasFeature(QStringLiteral("teams.refresh/1")));
             teams_->setRefreshDraftSupported(
                 daemon->hasFeature(QStringLiteral("teams.refresh_handover/1")));
+            teams_->setRefreshWorktreesSupported(
+                daemon->hasFeature(QStringLiteral("teams.refresh_worktrees/1")));
             teams_->setLeaderHandoverSupported(
                 daemon->hasFeature(QStringLiteral("teams.leader_handover/1")));
             teams_->setConversationDeletionSupported(

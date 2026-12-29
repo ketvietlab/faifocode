@@ -639,7 +639,7 @@ class TeamCoordinator : public QObject {
     void forgetRemovedWorktree(qint64 teamId, QStringList taskIds, const QString& path,
                                std::function<void()> done);
     // How many more done tasks a refresh archives once this folder is gone.
-    [[nodiscard]] int tasksFreedByRemoving(qint64 teamId, const QString& path) const;
+    [[nodiscard]] QStringList tasksFreedByRemoving(qint64 teamId, const QString& path) const;
     // Whether the user saw the team as it is, apart from changes of its draft.
     [[nodiscard]] static bool sawTeam(const Team& team, qint64 expectedRevision);
     // TeamCoordinatorHandoverLimit.cpp: a handover asked for by the team's handover limit. It is

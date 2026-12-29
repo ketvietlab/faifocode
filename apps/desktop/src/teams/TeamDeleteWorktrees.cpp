@@ -102,6 +102,8 @@ void TeamDeleteWorktrees::setRows(const QJsonArray& rows) {
         emit changed();
         return;
     }
+    failed_->hide();
+    show();
     scroll_->show();
     branches_->show();
     rebuild();

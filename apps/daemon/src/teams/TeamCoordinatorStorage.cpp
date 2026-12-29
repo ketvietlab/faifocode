@@ -281,10 +281,10 @@ void TeamCoordinator::forgetRemovedWorktree(const qint64 teamId, QStringList tas
                     });
 }
 
-int TeamCoordinator::tasksFreedByRemoving(const qint64 teamId, const QString& path) const {
+QStringList TeamCoordinator::tasksFreedByRemoving(const qint64 teamId, const QString& path) const {
     const Team* team = this->team(teamId);
     if (!team)
-        return 0;
+        return {};
     Team without = *team;
     for (Task& task : without.tasks)
         if (!task.worktree.isEmpty() && canonical(task.worktree) == path) {
@@ -292,8 +292,13 @@ int TeamCoordinator::tasksFreedByRemoving(const qint64 teamId, const QString& pa
             task.worktree.clear();
             workplaces::worktreeRemoved(task, worktree, QStringLiteral("user"));
         }
-    return static_cast<int>(rounds::split(without).tasks.size() -
-                            rounds::split(*team).tasks.size());
+    QStringList freed;
+    const auto stayed = rounds::split(*team).stayingTasks;
+    const auto stays = rounds::split(without).stayingTasks;
+    for (const auto& [id, reason] : stayed)
+        if (std::ranges::none_of(stays, [&id](const auto& row) { return row.first == id; }))
+            freed.append(id);
+    return freed;
 }
 
 // The folder is gone. An idle conversation still in it, such as the developer of the team's

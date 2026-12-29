@@ -5,6 +5,7 @@
 #include "FaifoDialog.h"
 #include "FaifoToggle.h"
 #include "teams/TeamCommands.h"
+#include "teams/TeamDeleteWorktrees.h"
 #include "teams/TeamDialogBody.h"
 #include "teams/TeamDirectory.h"
 #include "teams/TeamMenus.h"
@@ -18,6 +19,7 @@
 #include <QJsonDocument>
 #include <QPointer>
 #include <QScrollArea>
+#include <QSet>
 #include <QTimer>
 #include <QVBoxLayout>
 
@@ -104,6 +106,12 @@ struct View {
     Text* warning{nullptr};
     faifo::Checkbox* deleteHistory{nullptr};
     faifo::Button* confirm{nullptr};
+    // Null for an engine without teams.refresh_worktrees/1.
+    TeamDeleteWorktrees* worktrees{nullptr};
+    QWidget* start{nullptr};
+    // The team's revision the worktrees were listed at, and whether a list is on its way.
+    QJsonValue listedAt;
+    bool listing{false};
     // Null for an engine without teams.refresh_handover/1.
     TeamRefreshDraft* draft{nullptr};
     // The last answer of team.get: the team and `refresh` the dialog shows.
@@ -114,30 +122,44 @@ struct View {
 
     void enable() {
         confirm->setEnabled(state.value(QStringLiteral("available")).toBool() &&
-                            !teams->commands()->isPending(key) && (!draft || draft->current()));
+                            !teams->commands()->isPending(key) && (!draft || draft->current()) &&
+                            (!worktrees || !worktrees->loading()));
     }
 
-    void show() {
-        const QJsonArray blockers = state.value(QStringLiteral("blockers")).toArray();
-        QStringList lines;
-        for (const QJsonValue& blocker : blockers)
-            lines.append(blockerLine(team, blocker.toObject()));
-        lines.removeDuplicates();
-        blocked->setMessage(lines.join(QLatin1Char('\n')));
-        blocked->setVisible(!lines.isEmpty());
+    void style() {
+        bool loses = false;
+        for (const QJsonValue& row : worktrees ? worktrees->chosenRows() : QJsonArray{})
+            loses = loses || row.toObject().value(QStringLiteral("uncommitted")).toInt() > 0;
+        confirm->setVariant(deleteHistory->isChecked() || loses ? faifo::ButtonVariant::Danger
+                                                                : faifo::ButtonVariant::Primary);
+    }
 
+    // What moves and what stays, with the ticked worktrees gone.
+    void count() {
+        if (state.isEmpty())
+            return;
+        QSet<QString> freed;
+        for (const QJsonValue& row : worktrees ? worktrees->chosenRows() : QJsonArray{})
+            for (const QJsonValue& id :
+                 row.toObject().value(QStringLiteral("frees_task_ids")).toArray())
+                freed.insert(id.toString());
         const QJsonObject moving = state.value(QStringLiteral("archive")).toObject();
         archive->setText(
             tr("%1, %2 and the team's Updates up to now move to a past round. Nothing there is "
                "deleted, and task and decision numbers go on.")
-                .arg(counted(moving.value(QStringLiteral("tasks")).toInt(), "1 done task",
-                             "%1 done tasks"),
+                .arg(counted(moving.value(QStringLiteral("tasks")).toInt() +
+                                 static_cast<int>(freed.size()),
+                             "1 done task", "%1 done tasks"),
                      counted(moving.value(QStringLiteral("decisions")).toInt(), "1 closed decision",
                              "%1 closed decisions")));
 
         const QJsonObject stay = state.value(QStringLiteral("stay")).toObject();
-        const QJsonArray tasks = stay.value(QStringLiteral("tasks")).toArray();
-        const int total = stay.value(QStringLiteral("tasks_total")).toInt();
+        QJsonArray tasks;
+        for (const QJsonValue& task : stay.value(QStringLiteral("tasks")).toArray())
+            if (!freed.contains(task.toObject().value(QStringLiteral("id")).toString()))
+                tasks.append(task);
+        const int total = qMax(0, stay.value(QStringLiteral("tasks_total")).toInt() -
+                                      static_cast<int>(freed.size()));
         QStringList kept{tr("%1 and %2 stay on the board.")
                              .arg(counted(total, "1 task", "%1 tasks"),
                                   counted(stay.value(QStringLiteral("decisions")).toInt(),
@@ -152,6 +174,18 @@ struct View {
             rest > 0 && total > 0)
             kept.append(tr("and %1 more").arg(rest));
         staying->setText(kept.join(QLatin1Char('\n')));
+    }
+
+    void show() {
+        const QJsonArray blockers = state.value(QStringLiteral("blockers")).toArray();
+        QStringList lines;
+        for (const QJsonValue& blocker : blockers)
+            lines.append(blockerLine(team, blocker.toObject()));
+        lines.removeDuplicates();
+        blocked->setMessage(lines.join(QLatin1Char('\n')));
+        blocked->setVisible(!lines.isEmpty());
+
+        count();
 
         const QJsonArray draining = state.value(QStringLiteral("history_deletion"))
                                         .toObject()
@@ -172,6 +206,26 @@ struct View {
     }
 };
 
+void listWorktrees(const std::shared_ptr<View>& view) {
+    if (!view->dialog || view->listing)
+        return;
+    view->listing = true;
+    view->listedAt = view->team.value(QStringLiteral("revision"));
+    view->teams->request(QStringLiteral("team.worktrees.list"),
+                         {{QStringLiteral("team_id"), view->teamId},
+                          {QStringLiteral("purpose"), QStringLiteral("refresh")}},
+                         [view](const QJsonObject& result, const QString& error) {
+                             view->listing = false;
+                             if (!view->dialog)
+                                 return;
+                             if (error.isEmpty())
+                                 view->worktrees->setRows(
+                                     result.value(QStringLiteral("worktrees")).toArray());
+                             else
+                                 view->worktrees->setError(error);
+                         });
+}
+
 void read(const std::shared_ptr<View>& view) {
     if (!view->dialog || view->reading)
         return;
@@ -185,6 +239,10 @@ void read(const std::shared_ptr<View>& view) {
                              view->team = result.value(QStringLiteral("team")).toObject();
                              view->state = result.value(QStringLiteral("refresh")).toObject();
                              view->show();
+                             // Only while the user can see what a new list ticks.
+                             if (view->worktrees && view->start->isVisible() &&
+                                 view->listedAt != view->team.value(QStringLiteral("revision")))
+                                 listWorktrees(view);
                          });
 }
 
@@ -266,6 +324,12 @@ faifo::Dialog* teamRefreshDialog(QWidget* anchor, TeamDirectory* teams, const QJ
     view->deleting->setObjectName(QStringLiteral("teamRefreshDeleting"));
     view->deleting->hide();
     first->addWidget(view->deleting);
+    view->start = start;
+    view->team = team;
+    if (teams->refreshWorktreesSupported()) {
+        view->worktrees = new TeamDeleteWorktrees(team, start);
+        first->addWidget(view->worktrees);
+    }
     view->deleteHistory = new faifo::Checkbox(
         tr("Also delete the old chat history of the developers and reviewers"), start);
     view->deleteHistory->setObjectName(QStringLiteral("teamRefreshDeleteHistory"));
@@ -297,37 +361,68 @@ faifo::Dialog* teamRefreshDialog(QWidget* anchor, TeamDirectory* teams, const QJ
     View* shown = view.get();
     QObject::connect(view->deleteHistory, &QAbstractButton::toggled, dialog, [shown](bool on) {
         shown->warning->setVisible(on);
-        shown->confirm->setVariant(on ? faifo::ButtonVariant::Danger
-                                      : faifo::ButtonVariant::Primary);
+        shown->style();
     });
-    QObject::connect(view->confirm, &QAbstractButton::clicked, dialog, [view] {
-        if (!view->state.value(QStringLiteral("available")).toBool() ||
-            view->teams->commands()->isPending(view->key))
-            return;
-        view->refusal->hide();
-        QJsonObject payload{
-            {QStringLiteral("team_id"), view->teamId},
-            {QStringLiteral("delete_history"), view->deleteHistory->isChecked()},
-            {QStringLiteral("expected_revision"), view->team.value(QStringLiteral("revision"))}};
-        if (const QJsonObject draft = view->draft ? view->draft->chosen() : QJsonObject{};
-            !draft.isEmpty())
-            payload.insert(QStringLiteral("handover"), draft);
-        view->teams->commands()->send(
-            view->key, {}, QStringLiteral("team.refresh"), payload,
-            [view](const QJsonObject& result, const QString& failure) {
-                if (!view->dialog || !view->dialog->isOpen())
-                    return;
-                if (failure.isEmpty()) {
-                    view->dialog->accept();
-                    return;
-                }
-                const QString message = result.value(QStringLiteral("error_message")).toString();
-                view->refusal->setMessage(message.isEmpty() ? failure : message);
-                view->refusal->show();
-                // The team moved or became busy: show it as it is now.
-                QTimer::singleShot(0, view->dialog, [view] { read(view); });
-            });
-    });
+    if (view->worktrees)
+        QObject::connect(view->worktrees, &TeamDeleteWorktrees::changed, dialog,
+                         [shown, dialog, scroll, form] {
+                             shown->count();
+                             shown->style();
+                             shown->enable();
+                             team_dialogs::fitBody(dialog, scroll, form);
+                         });
+    const QString name = team.value(QStringLiteral("name")).toString();
+    QObject::connect(
+        view->confirm, &QAbstractButton::clicked, dialog,
+        [view, name, window = QPointer<QWidget>(anchor)] {
+            if (!view->state.value(QStringLiteral("available")).toBool() ||
+                view->teams->commands()->isPending(view->key))
+                return;
+            view->refusal->hide();
+            QJsonObject payload{
+                {QStringLiteral("team_id"), view->teamId},
+                {QStringLiteral("delete_history"), view->deleteHistory->isChecked()},
+                {QStringLiteral("expected_revision"),
+                 view->team.value(QStringLiteral("revision"))}};
+            if (const QJsonObject draft = view->draft ? view->draft->chosen() : QJsonObject{};
+                !draft.isEmpty())
+                payload.insert(QStringLiteral("handover"), draft);
+            const QJsonArray chosenRows =
+                view->worktrees ? view->worktrees->chosenRows() : QJsonArray{};
+            if (!chosenRows.isEmpty()) {
+                payload.insert(QStringLiteral("worktrees"), view->worktrees->chosen());
+                view->worktrees->setEnabled(false);
+            }
+            view->teams->commands()->send(
+                view->key, {}, QStringLiteral("team.refresh"), payload,
+                [view, name, window, chosenRows](const QJsonObject& result,
+                                                 const QString& failure) {
+                    // Said even when the dialog was closed while the worktrees went.
+                    if (window && !chosenRows.isEmpty())
+                        if (auto* kept = teamKeptWorktrees(window, result, chosenRows, name, true))
+                            kept->open();
+                    if (!view->dialog || !view->dialog->isOpen())
+                        return;
+                    if (failure.isEmpty()) {
+                        view->dialog->accept();
+                        return;
+                    }
+                    QString message = result.value(QStringLiteral("error_message")).toString();
+                    if (message.isEmpty())
+                        message = failure;
+                    if (result.value(QStringLiteral("worktrees")).isObject())
+                        message += QLatin1Char(' ') + teamWorktreesSummary(result);
+                    view->refusal->setMessage(message);
+                    view->refusal->show();
+                    // Some may be gone and others changed: list them again.
+                    if (view->worktrees) {
+                        view->worktrees->setEnabled(true);
+                        listWorktrees(view);
+                    }
+                    // The team moved or became busy: show it as it is now.
+                    QTimer::singleShot(0, view->dialog, [view] { read(view); });
+                });
+        });
     // Read again when the team changes, and while something blocks.
     QObject::connect(teams, &TeamDirectory::changed, dialog, [view] {
         const auto team = view->teams->team(view->teamId);
@@ -367,6 +462,8 @@ faifo::Dialog* teamRefreshDialog(QWidget* anchor, TeamDirectory* teams, const QJ
         // Until team.get answers: the first page.
         view->draft->update(team, {});
     }
+    if (view->worktrees)
+        listWorktrees(view);
     read(view);
     return dialog;
 }

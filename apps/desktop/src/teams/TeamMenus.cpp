@@ -443,7 +443,8 @@ QString teamWorktreesSummary(const QJsonObject& answer) {
 }
 
 faifo::Dialog* teamKeptWorktrees(QWidget* anchor, const QJsonObject& answer,
-                                 const QJsonArray& chosen, const QString& team) {
+                                 const QJsonArray& chosen, const QString& team,
+                                 const bool refreshed) {
     const QJsonObject worktrees = answer.value(QStringLiteral("worktrees")).toObject();
     const QJsonArray kept = worktrees.value(QStringLiteral("kept")).toArray();
     const QJsonArray notes = worktrees.value(QStringLiteral("notes")).toArray();
@@ -462,7 +463,7 @@ faifo::Dialog* teamKeptWorktrees(QWidget* anchor, const QJsonObject& answer,
         qint64 freed = 0;
         for (const QJsonValue& path : removed)
             freed += listed(path.toString()).value(QStringLiteral("size_bytes")).toInteger();
-        QString head = tr("%1 is deleted.").arg(team);
+        QString head = (refreshed ? tr("%1 is refreshed.") : tr("%1 is deleted.")).arg(team);
         if (removed.size() > 0)
             head += QLatin1Char(' ') +
                     (removed.size() == 1

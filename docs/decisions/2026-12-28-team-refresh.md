@@ -200,7 +200,7 @@ choice: `worktrees` from them is refused `invalid_payload`, and nothing is remov
 **`team.worktrees.list`** `{team_id, purpose: "refresh"}` answers the list `team.delete`
 shows, with more rows locked (`blocked`), because the team lives on: the worktree of a task
 that is not done, a member's own checkout and a folder the leader works in. Each row also has
-`frees_tasks`, the number of tasks that leave the board when that worktree goes. A done task
+`frees_task_ids`, the tasks that leave the board when that worktree goes. A done task
 with another place still to be cleaned, such as its temporary folder, is not counted and
 stays with reason `worktree`.
 
