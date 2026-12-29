@@ -217,8 +217,15 @@ class TeamPageTest final : public QObject {
         QVERIFY(page.findChild<QAbstractButton*>("teamHandoverHeldOpen"));
         const QString folder = qEnvironmentVariable("FAIFOCODE_TEAM_REFRESH_CAPTURE");
         if (!folder.isEmpty()) {
-            QTest::qWait(250);
-            QVERIFY(page.grab().save(QDir(folder).filePath("held-banner.png")));
+            ThemeManager theme(*qApp);
+            for (const bool dark : {false, true}) {
+                theme.setMode(dark ? ThemeManager::Mode::Dark : ThemeManager::Mode::Light);
+                faifo::Appearance::instance().setMode(dark ? faifo::Appearance::Mode::Dark
+                                                           : faifo::Appearance::Mode::Light);
+                QTest::qWait(400);
+                QVERIFY(page.grab().save(QDir(folder).filePath(dark ? "held-banner-dark.png"
+                                                                    : "held-banner-light.png")));
+            }
         }
     }
 

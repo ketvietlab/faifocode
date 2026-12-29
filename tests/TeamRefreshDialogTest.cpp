@@ -147,6 +147,10 @@ class TeamRefreshDialogTest final : public QObject {
                 row = {{"id", 5}, {"text", "T-2 is done."}, {"at", "2026-12-23T09:00:00.000Z"}};
             QJsonObject result{{"ok", true},
                                {"round", roundHeader},
+                               {"handover", QJsonObject{{"note", "Rules\n- Merge only"},
+                                                        {"written_by", "leader"},
+                                                        {"edited", false},
+                                                        {"board", QJsonObject{}}}},
                                {"section", section},
                                {section, QJsonArray{row}},
                                {"has_more", section == "tasks" && first}};
@@ -400,6 +404,7 @@ class TeamRefreshDialogTest final : public QObject {
         child<faifo::Button>("teamRoundOpen1")->click();
         QTRY_VERIFY(child<faifo::Button>("teamRoundTaskT-2"));
         QVERIFY(shows("teamRoundSummary", "chat history deleted"));
+        QVERIFY(child<QWidget>("teamHandoverView"));
         child<faifo::Button>("teamRoundMore")->click();
         QTRY_VERIFY(child<faifo::Button>("teamRoundTaskT-1"));
         QCOMPARE(last("team.round.get").value("before").toInt(), 2);

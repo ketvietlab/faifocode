@@ -189,8 +189,14 @@ void AgentWorkspaceViewTest::roundStartReadsItsHandover() {
     QTRY_COMPARE(text->property("text").toString(), QStringLiteral("Rules\n- Merge only"));
     const QString folder = qEnvironmentVariable("FAIFOCODE_TEAM_REFRESH_CAPTURE");
     if (!folder.isEmpty()) {
-        QTest::qWait(250);
-        QVERIFY(view.quickView()->grabWindow().save(QDir(folder).filePath("chat-card.png")));
+        ThemeManager theme(*qApp);
+        for (const bool dark : {false, true}) {
+            theme.setMode(dark ? ThemeManager::Mode::Dark : ThemeManager::Mode::Light);
+            view.applyTheme(testPalette());
+            QTest::qWait(400);
+            QVERIFY(view.quickView()->grabWindow().save(
+                QDir(folder).filePath(dark ? "chat-card-dark.png" : "chat-card-light.png")));
+        }
     }
 }
 
