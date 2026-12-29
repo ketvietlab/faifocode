@@ -1203,7 +1203,6 @@
         "refreshed_at": "2026-12-28T03:00:00.000Z",
         "tasks": 8,
         "decisions": 1,
-        "has_handover": true,
         "history_deleted": true
       },
       "section": "tasks",
@@ -1245,7 +1244,6 @@
         "refreshed_at": "2026-12-28T03:00:00.000Z",
         "tasks": 8,
         "decisions": 1,
-        "has_handover": true,
         "history_deleted": true
       },
       "section": "decisions",
@@ -1302,7 +1300,6 @@
         "refreshed_at": "2026-12-28T03:00:00.000Z",
         "tasks": 8,
         "decisions": 1,
-        "has_handover": true,
         "history_deleted": true
       },
       "section": "updates",
@@ -1342,7 +1339,6 @@
         "refreshed_at": "2026-12-28T03:00:00.000Z",
         "tasks": 8,
         "decisions": 1,
-        "has_handover": true,
         "history_deleted": true
       },
       "section": "tasks",

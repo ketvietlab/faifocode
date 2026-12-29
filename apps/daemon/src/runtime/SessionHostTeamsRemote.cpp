@@ -369,7 +369,11 @@ std::optional<QJsonObject> payloadRefusal(const QString& type, const QJsonObject
     if (type != QStringLiteral("team.list") && type != QStringLiteral("team.create") &&
         !payload.value(QStringLiteral("team_id")).isString())
         return invalid(QStringLiteral("Name the team."));
-    if (!SessionHost::isRemoteTeamRead(type) && type != QStringLiteral("team.create") &&
+    // A saved or discarded draft is named by its own id, not by the team revision.
+    const bool namesDraft = type == QStringLiteral("team.refresh_handover.save") ||
+                            type == QStringLiteral("team.refresh_handover.discard");
+    if (!namesDraft && !SessionHost::isRemoteTeamRead(type) &&
+        type != QStringLiteral("team.create") &&
         (!payload.value(QStringLiteral("expected_revision")).isDouble() ||
          payload.value(QStringLiteral("expected_revision")).toInteger() < 1))
         return invalid(QStringLiteral("A change names the team revision it was drawn from."));
