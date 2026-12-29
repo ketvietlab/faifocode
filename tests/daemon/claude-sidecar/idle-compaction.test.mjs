@@ -10,7 +10,7 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
-import { cacheTtlOf, compactionOutcome } from '../../../apps/daemon/providers/claude-sidecar/compaction.mjs';
+import { cacheTtlOf, compactionOutcome, compactionReadings } from '../../../apps/daemon/providers/claude-sidecar/compaction.mjs';
 
 async function fixture(t) {
   const dir = await mkdtemp(path.join(tmpdir(), 'kp-idle-compaction-'));
@@ -22,7 +22,7 @@ async function fixture(t) {
   // As Claude Code answers /compact: a boundary, a status, and a result with no text.
   await writeFile(path.join(sdk, 'index.mjs'), `
     export function query({prompt}) {
-      return (async function* () {
+      const stream = (async function* () {
         const first = (await prompt[Symbol.asyncIterator]().next()).value;
         const content = first.message.content;
         const text = typeof content === 'string' ? content : content.find(block => block.type === 'text')?.text;
@@ -37,6 +37,13 @@ async function fixture(t) {
           yield {type:'system', subtype:'status', status:null, compact_result:'failed',
                  compact_error:'too small', session_id:'sdk-session'};
           yield {type:'result', subtype:'success', result:'', is_error:false, session_id:'sdk-session'};
+        } else if (text === 'status-only') {
+          yield {type:'system', subtype:'status', status:'compacting', session_id:'sdk-session'};
+          yield {type:'system', subtype:'status', status:null, compact_result:'success', session_id:'sdk-session'};
+          yield {type:'result', subtype:'success', result:'ok', is_error:false, session_id:'sdk-session'};
+        } else if (text === 'boundary-only') {
+          yield {type:'system', subtype:'compact_boundary', session_id:'sdk-session'};
+          yield {type:'result', subtype:'success', result:'ok', is_error:false, session_id:'sdk-session'};
         } else {
           yield {type:'assistant', session_id:'sdk-session', parent_tool_use_id:null,
                  message:{model:'claude', content:[{type:'text', text:'hi'}],
@@ -44,6 +51,9 @@ async function fixture(t) {
           yield {type:'result', subtype:'success', result:'hi', is_error:false, session_id:'sdk-session'};
         }
       })();
+      // The same size before and after, so only the mark tells the two readings apart.
+      stream.getContextUsage = async () => ({ totalTokens: 90000, maxTokens: 200000 });
+      return stream;
     }
   `);
   const child = spawn(process.execPath, [path.join(dir, 'index.mjs')], { stdio: ['pipe', 'pipe', 'pipe'] });
@@ -98,4 +108,66 @@ test('cache lifetime and compaction outcome are read from SDK messages', () => {
   assert.equal(compactionOutcome({ type: 'system', subtype: 'compact_boundary' }), 'success');
   assert.equal(compactionOutcome({ type: 'system', subtype: 'status', compact_result: 'failed' }), 'failed');
   assert.equal(compactionOutcome({ type: 'system', subtype: 'status', status: 'compacting' }), '');
+});
+
+test('the size read after a compaction is told and marked even when it did not change', async t => {
+  const f = await fixture(t);
+  const readings = () => f.events.filter(e => e.params?.type === 'usage.context');
+  f.send({ id: 1, method: 'turn/start', params: { sessionId: 's', cwd: f.dir, prompt: 'hello' } });
+  await completion(f);
+  assert.equal(readings().length, 1);
+  assert.equal(readings()[0].params.payload.after_compaction, undefined);
+  f.send({ id: 2, method: 'turn/start', params: { sessionId: 's', cwd: f.dir, prompt: '/compact', compact: true, resume: 'sdk-session' } });
+  await f.wait(e => e.params?.type === 'usage.context' && e.params.payload.after_compaction === true);
+  assert.equal(readings().length, 2);
+});
+
+test('a probe started before a compaction does not count as a reading after it', () => {
+  const readings = compactionReadings();
+  const early = readings.started('s');
+  readings.compacted('s');
+  const late = readings.started('s');
+  assert.equal(early(), false);
+  assert.equal(late(), true);
+  assert.equal(readings.started('s')(), false);
+});
+
+test('a compaction confirmed by its status alone still marks the size read after it', async t => {
+  const f = await fixture(t);
+  f.send({ id: 1, method: 'turn/start', params: { sessionId: 's', cwd: f.dir, prompt: 'status-only' } });
+  await completion(f);
+  assert.ok(f.events.some(e => e.params?.type === 'usage.context' && e.params.payload.after_compaction === true));
+});
+
+test('a boundary and a successful status mark one compaction, in either order', () => {
+  const compacting = { type: 'system', subtype: 'status', status: 'compacting' };
+  const boundary = { type: 'system', subtype: 'compact_boundary' };
+  const success = { type: 'system', subtype: 'status', status: null, compact_result: 'success' };
+  const failed = { ...success, compact_result: 'failed' };
+  const readings = compactionReadings();
+  for (const [first, second] of [[boundary, success], [success, boundary]]) {
+    assert.equal(readings.observe('s', compacting), false);
+    assert.equal(readings.observe('s', first), true);
+    assert.equal(readings.started('s')(), true);
+    assert.equal(readings.observe('s', second), false);
+    assert.equal(readings.started('s')(), false);
+  }
+  for (const alone of [boundary, boundary, success, success]) {
+    readings.observe('s', compacting);
+    assert.equal(readings.observe('s', alone), true);
+  }
+  readings.started('s')();
+  assert.equal(readings.observe('s', failed), false);
+  assert.equal(readings.started('s')(), false);
+});
+
+test('compactions of two turns are not taken as one, whichever message confirms each', async t => {
+  const f = await fixture(t);
+  const marked = () => f.events.filter(e => e.params?.type === 'usage.context' && e.params.payload.after_compaction === true);
+  const completions = () => f.events.filter(e => e.params?.type === 'turn.completed');
+  for (const [index, prompt] of ['status-only', 'boundary-only', 'status-only'].entries()) {
+    f.send({ id: index + 1, method: 'turn/start', params: { sessionId: 's', cwd: f.dir, prompt, resume: 'sdk-session' } });
+    await f.wait(() => completions().length === index + 1);
+    assert.equal(marked().length, index + 1, prompt);
+  }
 });

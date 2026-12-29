@@ -370,6 +370,7 @@ set(FAIFOCODE_DAEMON_CORE_SOURCES
     src/teams/TeamCoordinatorSettings.cpp
     src/teams/TeamCoordinatorContextReset.cpp
     src/teams/TeamCoordinatorHandover.cpp
+    src/teams/TeamCoordinatorHandoverLimit.cpp
     src/teams/LeaderHandover.h
     src/teams/TeamContextReset.cpp
     src/teams/TeamContextReset.h

@@ -634,6 +634,7 @@ QJsonObject toJson(const Team& team) {
         {QStringLiteral("context_reset_idle_minutes"), team.contextResetIdleMinutes},
         {QStringLiteral("leader_compact_tokens"), team.leaderCompactTokens},
         {QStringLiteral("reviewer_compact_tokens"), team.reviewerCompactTokens},
+        {QStringLiteral("leader_handover_tokens"), team.leaderHandoverTokens},
         {QStringLiteral("contexts"), contexts},
         {QStringLiteral("plan_approved"), team.planApproved},
         {QStringLiteral("leader_started"), team.leaderStarted},
@@ -677,6 +678,8 @@ QJsonObject toJson(const Team& team) {
     json.insert("planning_document_mode", team.planningDocument);
     if (!team.leaderHandover.isEmpty())
         json.insert(QStringLiteral("leader_handover"), team.leaderHandover);
+    if (!team.leaderCompaction.isEmpty())
+        json.insert(QStringLiteral("leader_compaction"), team.leaderCompaction);
     if (team.planningDocument) {
         json.insert("draft_plan_at_start", team.draftPlanAtStart);
         json.insert("plan_revision", team.planRevision);
@@ -807,6 +810,12 @@ Team teamFromJson(const QJsonObject& json) {
     team.turnBudget = json.value(QStringLiteral("turn_budget")).toInt(defaultTurnBudget);
     team.automaticTurns = json.value(QStringLiteral("automatic_turns")).toInt();
     team.leaderHandover = json.value(QStringLiteral("leader_handover")).toObject();
+    team.leaderCompaction = json.value(QStringLiteral("leader_compaction")).toObject();
+    const int handoverTokens = json.value(QStringLiteral("leader_handover_tokens")).toInt();
+    team.leaderHandoverTokens = handoverTokens >= context_reset::minimumHandoverTokens &&
+                                        handoverTokens <= context_reset::maximumHandoverTokens
+                                    ? handoverTokens
+                                    : 0;
     // A saved value outside the choices or the range is not a team's choice: the default.
     const QString reset = json.value(QStringLiteral("context_reset")).toString();
     team.contextReset = reset == context_reset::threshold || reset == context_reset::never

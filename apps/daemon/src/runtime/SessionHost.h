@@ -372,6 +372,11 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
         QString compactionSource;
         qint64 turnContextTokens{-1};
         bool nativeCompactedThisTurn{false};
+        // A compaction Codex reports twice, as a marker event and as a completed item: the
+        // markers of this turn not yet matched by an item (negative: items by a marker).
+        int unpairedCompactionMarkers{0};
+        // Claude compacted and its sidecar has not yet told a size read after that.
+        bool awaitsCompactedSize{false};
         // The item.started of a context compaction that has not ended yet.
         QJsonObject openCompaction;
         qint64 postTurnCompactionCursor{0};

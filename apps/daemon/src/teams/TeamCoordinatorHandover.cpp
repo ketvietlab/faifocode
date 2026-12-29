@@ -46,6 +46,8 @@ bool TeamCoordinator::stageLeaderHandover(Team& team, const QString& source) con
         {QStringLiteral("source"), source},
         {QStringLiteral("session_id"), leader->sessionId},
         {QStringLiteral("requested_at"), QDateTime::currentDateTimeUtc().toString(Qt::ISODate)}};
+    // Whoever asked, this handover answers a compaction still waiting to be acted on.
+    team.leaderCompaction = {};
     return true;
 }
 

@@ -86,6 +86,8 @@ void MainWindow::setupTeams() {
             teams_->setCleanupAvailable(daemon->hasFeature(QStringLiteral("teams.cleanup/1")));
             teams_->setContextLimitsSupported(
                 daemon->hasFeature(QStringLiteral("teams.context_limits/1")));
+            teams_->setHandoverLimitSupported(
+                daemon->hasFeature(QStringLiteral("teams.leader_handover_limit/1")));
             teams_->setLeaderAfterPlanningSupported(
                 daemon->hasFeature(QStringLiteral("teams.leader_limit_after_planning/1")));
             teams_->setReviewUnlimitedSupported(
