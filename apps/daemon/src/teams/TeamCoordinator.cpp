@@ -289,6 +289,12 @@ QJsonObject TeamCoordinator::teamJson(const Team& team) const {
     json.remove(QStringLiteral("plan_sdd_history"));
     json.remove(QStringLiteral("plan_switch_worktree"));
     json.remove(QStringLiteral("plan_switch_source"));
+    // The handover note is for the leader's next context: clients see only where it stands.
+    if (!team.leaderHandover.isEmpty()) {
+        QJsonObject handover = team.leaderHandover;
+        handover.remove(QStringLiteral("note"));
+        json.insert(QStringLiteral("leader_handover"), handover);
+    }
     json.remove(QStringLiteral("plan_sdd"));
     json.remove("standard_plan_history");
     json.remove("tracks_standard_plan");

@@ -367,6 +367,11 @@ QJsonObject SessionHost::teamOperation(const QString& sessionId, const QString& 
     }
     if (role != teams::role::leader)
         return onlyFor(QStringLiteral("leader"), operation);
+    if (operation == QStringLiteral("team_leader_handover")) {
+        const auto result =
+            teams_->writeHandoverNote(sessionId, payload.value(QStringLiteral("note")).toString());
+        return answer(result, QString());
+    }
     if (operation == QStringLiteral("team_task_create")) {
         QString created;
         const auto result = teams_->createTask(

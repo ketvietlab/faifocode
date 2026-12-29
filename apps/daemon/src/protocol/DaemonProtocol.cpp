@@ -136,7 +136,8 @@ QJsonArray features(const int minor) {
             // team.create and team.update take max_rounds 0, Unlimited review passes.
             QStringLiteral("teams.review_unlimited/1"),
             // team.refresh and the rounds it closes (ADR 2026-12-28).
-            QStringLiteral("teams.refresh/1"), QStringLiteral("workspace.repository_remove/1"),
+            QStringLiteral("teams.refresh/1"), QStringLiteral("teams.leader_handover/1"),
+            QStringLiteral("workspace.repository_remove/1"),
             // team.delete takes delete_conversations: the engine stops the members' work and
             // deletes their conversations with the team (T-69).
             QStringLiteral("teams.delete_conversations/1"),

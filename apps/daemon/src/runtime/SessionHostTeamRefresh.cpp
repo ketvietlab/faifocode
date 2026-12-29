@@ -128,7 +128,8 @@ QJsonObject SessionHost::refreshTeam(const QString& messageId, const QJsonObject
         return failure;
     }
     for (const QString& member : refreshed.members)
-        closeMemberContext(member, deleteHistory);
+        closeMemberContext(member, deleteHistory, QStringLiteral("team_refresh"));
+    scheduleLeaderHandover();
     if (deleteHistory) {
         scheduleHistoryPurge(0);
         scheduleDeletionWork();
@@ -137,7 +138,8 @@ QJsonObject SessionHost::refreshTeam(const QString& messageId, const QJsonObject
 }
 
 // The next turn of this member starts a new native thread with nothing from before.
-void SessionHost::closeMemberContext(const QString& sessionId, const bool historyDeleted) {
+void SessionHost::closeMemberContext(const QString& sessionId, const bool historyDeleted,
+                                     const QString& reason) {
     const auto it = sessions_.find(sessionId);
     if (it == sessions_.end())
         return;
@@ -161,10 +163,10 @@ void SessionHost::closeMemberContext(const QString& sessionId, const bool histor
         [&](const auto& entry) { return entry.value().sessionId == sessionId; });
     QString failure;
     if (!appendEvent(session, QStringLiteral("session.context_reset"),
-                     {{QStringLiteral("reason"), QStringLiteral("team_refresh")},
+                     {{QStringLiteral("reason"), reason},
                       {QStringLiteral("provider"), session.stored.adapter}},
                      &failure))
-        qWarning("Unable to mark the new round in %s: %s", qUtf8Printable(sessionId),
+        qWarning("Unable to mark the new context in %s: %s", qUtf8Printable(sessionId),
                  qUtf8Printable(failure));
 }
 

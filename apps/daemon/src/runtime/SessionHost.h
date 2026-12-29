@@ -263,6 +263,9 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
                                                   qint64 generation) const;
     [[nodiscard]] bool workHeld() const override { return updateHeld_; }
     [[nodiscard]] bool conversationClosing(const QString& sessionId) const override;
+    // SessionHostLeaderHandover.cpp
+    [[nodiscard]] bool conversationHandingOver(const QString& sessionId) const override;
+    [[nodiscard]] bool holdsContext(const QString& sessionId) const override;
     // Refuses a remote request while held, and notes that one arrived.
     [[nodiscard]] std::optional<QJsonObject> remoteRequestRefusal();
     bool updateHeld_{false};
@@ -902,7 +905,7 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     [[nodiscard]] QJsonObject refreshTeam(const QString& messageId, const QJsonObject& payload,
                                           const RefreshPresenter& present = {});
     [[nodiscard]] QJsonObject teamRoundsCommand(const QString& type, const QJsonObject& payload);
-    void closeMemberContext(const QString& sessionId, bool historyDeleted);
+    void closeMemberContext(const QString& sessionId, bool historyDeleted, const QString& reason);
     // ADR 0126, in SessionHostSchedules.cpp. Parses with the shared schedule contract,
     // then reads and writes LocalJournal. schedule.runNow calls the runner.
     [[nodiscard]] QJsonObject scheduleCommand(const QString& type, const QJsonObject& request);
@@ -1215,6 +1218,17 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     // The transcript of what the conversation still carries: "" when a team refresh closed all
     // of it, nothing with *error when it cannot be written.
     std::optional<QString> writeContextTranscript(const Session& session, QString* error);
+    // SessionHostLeaderHandover.cpp: moves every handover on as far as its leader allows, and
+    // looks again later while one waits.
+    void scheduleLeaderHandover(int delayMs = 0);
+    void advanceLeaderHandovers();
+    bool finishLeaderHandover(Session& session);
+    QJsonObject requestLeaderHandover(qint64 teamId);
+    void noteHandoverEvent(const QString& sessionId, const QString& type,
+                           const QJsonObject& payload);
+    // The provider took the turn: what was kept for this one is delivered.
+    void noteTurnContextAccepted(Session& session);
+    QTimer handoverTimer_;
     std::optional<FreshContextUndo> startFreshContext(Session& session, const QString& adapter,
                                                       QString* transcript, QString* error);
     void undoFreshContext(Session& session, const FreshContextUndo& undo);

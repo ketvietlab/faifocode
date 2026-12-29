@@ -180,6 +180,8 @@ QJsonObject SessionHost::teamCommand(const QString& type, const QJsonObject& req
         if (const auto archived = teams_->archivedRefusal(teamId, named))
             return failure(*archived);
     }
+    if (type == QStringLiteral("team.leader_handover"))
+        return requestLeaderHandover(teamId);
     if (type == QStringLiteral("team.refresh"))
         return refreshTeam(request.value(QStringLiteral("message_id")).toString(), payload);
     if (type == QStringLiteral("team.rounds.list") || type == QStringLiteral("team.round.get"))
