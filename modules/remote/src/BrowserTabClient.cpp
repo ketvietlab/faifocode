@@ -69,10 +69,9 @@ bool BrowserTabClient::isAvailable() const {
 
 void BrowserTabClient::onReady() {
     if (!isAvailable()) {
-        const auto sessions = conversations_.keys();
+        // Not a page that is over: there are no pages to show at all.
         conversations_.clear();
-        for (const QString& sessionId : sessions)
-            emit conversationChanged(sessionId);
+        emit supportLost();
         return;
     }
     daemon_->call(

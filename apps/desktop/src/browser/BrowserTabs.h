@@ -76,6 +76,10 @@ class BrowserTabs final : public QObject {
     void reconcile(const QString& sessionId);
     BrowserPageView* addView(Shown& shown, const remote::BrowserTabClient::Page& page,
                              bool selected);
+    // The daemon that answers now has no page tabs: every conversation's tabs go.
+    void removeAll();
+    // A view is gone without this object removing it, as when its window closes.
+    void forget(BrowserPageView* view);
     void removeView(Shown& shown, BrowserPageView* view, bool selected);
     void insertTab(BrowserPageView* view);
     void label(BrowserPageView* view);

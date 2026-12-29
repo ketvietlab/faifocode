@@ -373,6 +373,94 @@ class BrowserTabsTest final : public QObject {
         QVERIFY(!first->hasPicture());
     }
 
+    void onlyTheTabInFrontStaysForPagesThatAreOver() {
+        FakeDaemon daemon(socket_);
+        daemon.conversations = {pages("one", "a", {page("a", "First"), page("b", "Second")})};
+        faifocode::remote::DaemonClient client;
+        Window window(&client);
+        client.call("remote.status", {}, {}, -1, {});
+        QTRY_COMPARE(window.views().size(), 2);
+        auto* first = window.view("a");
+        auto* second = window.view("b");
+        const QString data = picture();
+        int watch = 0;
+        for (auto* view : {second, first}) {
+            window.tabs->setCurrentWidget(view);
+            ++watch;
+            QTRY_COMPARE(daemon.count("browser_tab.watch"), watch);
+            QTest::qWait(50);
+            daemon.send("browser_tab.frame", {{"watch_id", QStringLiteral("watch-%1").arg(watch)},
+                                              {"page_id", view->pageId()},
+                                              {"frame", 1},
+                                              {"data", data}});
+            QTRY_VERIFY(view->hasPicture());
+        }
+
+        const QJsonObject firstClosed{{"page_id", "a"}, {"reason", "closed"}};
+        daemon.send("browser_tab.pages", pages("one", "b", {page("b", "Second")}, {firstClosed}));
+        QTRY_VERIFY(first->isOver());
+        QCOMPARE(window.views().size(), 2);
+
+        window.tabs->setCurrentWidget(second);
+        daemon.send("browser_tab.pages",
+                    pages("one", {}, {},
+                          {firstClosed, QJsonObject{{"page_id", "b"}, {"reason", "closed"}}}));
+        QTRY_COMPARE(window.views().size(), 1);
+        QCOMPARE(window.views().constFirst(), second);
+        QVERIFY(second->isOver());
+        QCOMPARE(window.tabs->currentWidget(), second);
+    }
+
+    void aDaemonWithoutTheFeatureAfterAReconnectLeavesNoPageTab() {
+        FakeDaemon daemon(socket_);
+        daemon.conversations = {pages("one", "a", {page("a", "First")}),
+                                pages("two", "z", {page("z", "Other")})};
+        faifocode::remote::DaemonClient client;
+        Window window(&client);
+        client.call("remote.status", {}, {}, -1, {});
+        QTRY_COMPARE(window.views().size(), 1);
+        auto* first = window.view("a");
+        window.tabs->setCurrentWidget(first);
+        QTRY_COMPARE(daemon.count("browser_tab.watch"), 1);
+        QTest::qWait(50);
+        daemon.send("browser_tab.frame",
+                    {{"watch_id", "watch-1"}, {"page_id", "a"}, {"frame", 1}, {"data", picture()}});
+        QTRY_VERIFY(first->hasPicture());
+
+        daemon.features = {};
+        daemon.socket->disconnectFromServer();
+        QTRY_VERIFY(!client.isReady());
+        // A lost connection alone takes no tab away.
+        QCOMPARE(window.views().size(), 1);
+        client.call("remote.status", {}, {}, -1, {});
+        QTRY_VERIFY(client.isReady());
+        QTRY_VERIFY(window.views().isEmpty());
+        QCOMPARE(window.tabs->count(), 1);
+        QVERIFY(!window.browser->isOffered());
+        window.session = "two";
+        window.browser->selectionChanged();
+        QVERIFY(window.views().isEmpty());
+    }
+
+    // A closing window destroys the pane, with its tabs, before the object that filled it.
+    void closingTheWindowWithPageTabsIsSafe() {
+        FakeDaemon daemon(socket_);
+        daemon.conversations = {pages("one", "a", {page("a", "First"), page("b", "Second")}),
+                                pages("two", "z", {page("z", "Other")})};
+        faifocode::remote::DaemonClient client;
+        Window window(&client);
+        client.call("remote.status", {}, {}, -1, {});
+        QTRY_COMPARE(window.views().size(), 2);
+        window.session = "two";
+        window.browser->selectionChanged();
+        window.session = "one";
+        window.browser->selectionChanged();
+        QPointer<BrowserPageView> view = window.view("a");
+        delete std::exchange(window.tabs, nullptr);
+        QVERIFY(view.isNull());
+        window.browser.reset();
+    }
+
     void closingTheLastTabHoldsUntilTheNextTurnOrShowBrowser() {
         FakeDaemon daemon(socket_);
         daemon.conversations = {pages("one", "a", {page("a", "First")})};

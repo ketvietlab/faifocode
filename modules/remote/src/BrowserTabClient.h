@@ -61,6 +61,8 @@ class BrowserTabClient final : public QObject {
 
   signals:
     void availabilityChanged();
+    // The daemon that answers now does not have the feature; the pages are forgotten.
+    void supportLost();
     void conversationChanged(const QString& sessionId);
     void frameReceived(const QString& sessionId, const QString& pageId, qint64 frame,
                        const QImage& picture);

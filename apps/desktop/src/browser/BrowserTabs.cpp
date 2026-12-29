@@ -37,6 +37,7 @@ BrowserTabs::BrowserTabs(remote::DaemonClient* daemon, Window window, QObject* p
       aside_(std::make_unique<QWidget>()) {
     connect(&client_, &remote::BrowserTabClient::conversationChanged, this,
             &BrowserTabs::reconcile);
+    connect(&client_, &remote::BrowserTabClient::supportLost, this, &BrowserTabs::removeAll);
     connect(&client_, &remote::BrowserTabClient::availabilityChanged, this,
             &BrowserTabs::refreshLater);
     connect(&client_, &remote::BrowserTabClient::frameReceived, this,
@@ -63,7 +64,8 @@ BrowserTabs::BrowserTabs(remote::DaemonClient* daemon, Window window, QObject* p
 }
 
 BrowserTabs::~BrowserTabs() {
-    // The pane's tabs outlive this object for a moment; the views must not call back into it.
+    // Views still in the pane's tabs outlive this object for a moment; they must not call back.
+    // A view that the closing window destroyed first is no longer listed.
     for (const Shown& shown : std::as_const(shown_))
         for (auto* view : shown.views)
             view->disconnect(this);
@@ -116,9 +118,28 @@ BrowserPageView* BrowserTabs::addView(Shown& shown, const remote::BrowserTabClie
     connect(view, &BrowserPageView::framePainted, this,
             [this, view](const qint64 frame) { client_.next(selected_, view->pageId(), frame); });
     shown.views.append(view);
+    connect(view, &QObject::destroyed, this, [this, view] { forget(view); });
     if (selected)
         insertTab(view);
     return view;
+}
+
+void BrowserTabs::forget(BrowserPageView* view) {
+    // Only the pointer's value is used: the view is already destroyed.
+    for (Shown& shown : shown_) {
+        shown.views.removeOne(view);
+        if (shown.front == view)
+            shown.front = nullptr;
+    }
+}
+
+void BrowserTabs::removeAll() {
+    const KeepFocus focus;
+    for (auto iterator = shown_.begin(); iterator != shown_.end(); ++iterator)
+        for (auto* view : QList<BrowserPageView*>(iterator->views))
+            removeView(*iterator, view, iterator.key() == selected_);
+    shown_.clear();
+    refresh();
 }
 
 void BrowserTabs::removeView(Shown& shown, BrowserPageView* view, const bool selected) {
@@ -155,6 +176,12 @@ void BrowserTabs::reconcile(const QString& sessionId) {
                 removeView(shown, view, selected);
         }
     }
+
+    // One tab stays for the pages that are over, the one in front.
+    if (front && front->isOver())
+        for (auto* view : QList<BrowserPageView*>(shown.views))
+            if (view != front && view->isOver())
+                removeView(shown, view, selected);
 
     const bool dismissed = shown.dismissed && shown.dismissedTurn == window_.turn(sessionId);
     for (const auto& page : conversation.pages) {
