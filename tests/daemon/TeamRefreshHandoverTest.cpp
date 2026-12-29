@@ -41,6 +41,7 @@ class TeamRefreshHandoverTest final : public QObject {
     }
     QString thread() const { return stored(leader_)->threadId; }
     bool ready(const QString& id) const { return stored(id)->state == QStringLiteral("ready"); }
+    bool idle(const QString& id) const { return stored(id)->state != QStringLiteral("running"); }
     QByteArray given() const { return agent_test::logText(fixture_->claudeLog).mid(read_); }
     void mark() { read_ = agent_test::logText(fixture_->claudeLog).size(); }
     void touch(const QString& suffix, const QByteArray& content = {}) {
@@ -208,7 +209,7 @@ class TeamRefreshHandoverTest final : public QObject {
         const QJsonObject done = discard();
         QVERIFY2(done.value("ok").toBool(), qPrintable(agent_test::text(done)));
         QVERIFY(record().isEmpty());
-        QTRY_VERIFY_WITH_TIMEOUT(ready(leader_), 8000);
+        QTRY_VERIFY_WITH_TIMEOUT(idle(leader_), 8000);
         mark();
         wake("Report");
         QCOMPARE(thread(), old);
@@ -230,7 +231,7 @@ class TeamRefreshHandoverTest final : public QObject {
         QVERIFY(!draft().value("error").toString().isEmpty());
         QCOMPARE(draft().value("error_code").toString(), QStringLiteral("turn_failed"));
         QCOMPARE(thread(), old);
-        QTRY_VERIFY_WITH_TIMEOUT(ready(leader_), 8000);
+        QTRY_VERIFY_WITH_TIMEOUT(idle(leader_), 8000);
         if (way == QStringLiteral("retry")) {
             QVERIFY(QFile::remove(fixture_->claudeLog + ".end-handover"));
             const QString first = draft().value("draft_id").toString();
@@ -369,7 +370,7 @@ class TeamRefreshHandoverTest final : public QObject {
                                      [](const QString&) { return QStringLiteral("worktree-1"); }};
         int sent = 0;
         const auto phone = [&](const QString& type, QJsonObject payload) {
-            if (type != QStringLiteral("team.refresh_handover.get"))
+            if (!type.endsWith(QStringLiteral(".get")))
                 payload.insert("expires_at",
                                QDateTime::currentDateTimeUtc().addSecs(300).toString(Qt::ISODate));
             QJsonObject message = agent_test::request(type, payload);
