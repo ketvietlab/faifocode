@@ -71,13 +71,13 @@ export class Screencast {
   }
 
   painted(data) {
-    if (this.stopped) return;
+    // The same bytes again are the same picture, such as what a capture of a resting page causes.
+    if (this.stopped || data === this.lastCast) return;
+    this.lastCast = data;
     if (this.capturing) {
       this.missed = true;
       return;
     }
-    if (data === this.lastCast) return;
-    this.lastCast = data;
     // An oversized picture is skipped; the capture at rest reduces the last one.
     this.offer(imageBytes(data) <= MAX_IMAGE_BYTES ? data : null);
     this.restLater();
@@ -92,11 +92,9 @@ export class Screencast {
   async rest() {
     if (this.stopped || this.capturing || !this.cdp) return;
     this.capturing = true;
-    let changed = false;
     try {
       const still = await this.capture(QUALITY);
-      changed = still !== this.lastStill;
-      if (changed) {
+      if (still !== this.lastStill) {
         this.lastStill = still;
         this.offer(await this.fit(still));
       }
@@ -106,9 +104,9 @@ export class Screencast {
     } finally {
       this.capturing = false;
     }
-    // What was painted meanwhile may be newer than the capture. A page at rest captures the same
-    // picture again, which ends this.
-    if (this.missed && changed) this.restLater();
+    // What was painted meanwhile may be newer than the capture. A page at rest paints the same
+    // picture for the next capture, which ends this.
+    if (this.missed) this.restLater();
     this.missed = false;
   }
 
