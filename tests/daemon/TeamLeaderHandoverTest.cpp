@@ -129,8 +129,12 @@ class TeamLeaderHandoverTest final : public QObject {
         const int turns = fixture_->count(leader_, "turn.completed");
         touch(".end-handover", end);
         QTRY_VERIFY_WITH_TIMEOUT(fixture_->count(leader_, "turn.completed") > turns, 8000);
+        // The old context takes nothing more while the end of its turn is not stored.
+        mark();
+        QVERIFY(fixture_->start("claude", "one more", leader_).isEmpty());
         // Long enough for a retry that fails too.
         QTest::qWait(2500);
+        QVERIFY(!given().contains("one more"));
         QCOMPARE(state(), handover::writing);
         QCOMPARE(thread(), old);
         sql("DROP TRIGGER stuck_team");

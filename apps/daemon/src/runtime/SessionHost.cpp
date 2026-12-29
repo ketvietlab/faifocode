@@ -1455,9 +1455,12 @@ QJsonObject SessionHost::startTurn(const QJsonObject& request, bool localClient,
     auto it = sessions_.find(sessionId);
     const bool handoverTurn =
         agentOrigin.value(QStringLiteral("kind")).toString() == QStringLiteral("leader_handover");
-    // A handover whose turn ended leaves the old thread before anything else starts.
+    // A handover whose turn ended leaves the old thread before anything else starts, also when
+    // what that turn decided still waits to be stored.
     if (!handoverTurn && teams_ && it != sessions_.end() &&
-        teams_->handoverState(sessionId) == teams::handover::ready && !finishLeaderHandover(*it))
+        ((teams_->handoverUnstored(sessionId) && !teams_->storePendingHandover(sessionId)) ||
+         (teams_->handoverState(sessionId) == teams::handover::ready &&
+          !finishLeaderHandover(*it))))
         return error(QStringLiteral("session_busy"),
                      QStringLiteral("The leader is moving to its new context. Send this again "
                                     "in a moment."));
