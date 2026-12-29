@@ -360,6 +360,8 @@ faifo::Dialog* teamRefreshDialog(QWidget* anchor, TeamDirectory* teams, const QJ
                          });
         QObject::connect(view->draft, &TeamRefreshDraft::stale, dialog,
                          [view] { QTimer::singleShot(0, view->dialog, [view] { read(view); }); });
+        QObject::connect(view->draft, &TeamRefreshDraft::readChanged, dialog,
+                         [view] { view->enable(); });
         QObject::connect(view->draft, &TeamRefreshDraft::resized, dialog,
                          [dialog, scroll, form] { team_dialogs::fitBody(dialog, scroll, form); });
         // Until team.get answers: the first page.

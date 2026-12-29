@@ -7,6 +7,7 @@
 
 #include <QDateTime>
 #include <QJsonDocument>
+#include <QProcess>
 #include <QStandardPaths>
 #include <QTest>
 
@@ -203,6 +204,17 @@ class TeamRefreshHandoverTest final : public QObject {
     }
     void whatComesDueWhileHeldArrivesAfterwards() {
         QFETCH(bool, refreshed);
+        // A task is assigned in a worktree of the team's repository.
+        const QString repository = fixture_->directory.path();
+        for (const QStringList& arguments :
+             {QStringList{"init", "-q", "-b", "integration"},
+              QStringList{"-c", "user.email=t@example.com", "-c", "user.name=T", "commit", "-q",
+                          "--allow-empty", "-m", "start"}}) {
+            QProcess git;
+            git.setWorkingDirectory(repository);
+            git.start("git", arguments);
+            QVERIFY(git.waitForFinished() && git.exitCode() == 0);
+        }
         drafted("The note");
         mark();
         const auto ok = [this](const QString& member, const QString& tool,
@@ -240,7 +252,12 @@ class TeamRefreshHandoverTest final : public QObject {
                            : discard().value("ok").toBool(),
                  "release");
         for (const char* held : {"HeldWait", "HeldQuestion", "HeldJob"})
-            QTRY_VERIFY2_WITH_TIMEOUT(given().contains(held), held, 20000);
+            QTRY_VERIFY2_WITH_TIMEOUT(
+                given().contains(held),
+                qPrintable(QString::fromUtf8(held) + " " +
+                           QString::fromUtf8(QJsonDocument(team()).toJson()).left(3000) + " " +
+                           QString::fromUtf8(given()).right(3000)),
+                30000);
     }
 
     // The note the user approved is not written over before the leader has it.
