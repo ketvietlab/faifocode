@@ -64,7 +64,7 @@ the phone. Embedding is compared under "Alternatives considered".
 
 | Step | The user gets | Needs |
 | --- | --- | --- |
-| 1. Watch | A tab with the live page, the agent's pointer and Stop | A channel from the worker to the daemon and from there to the desktop |
+| 1. Watch | A tab for each page with its live picture, and the agent's own pointer | A channel from the worker to the daemon and from there to the desktop |
 | 2. Keep | Pages that stay after the turn | The daemon starts the browser and closes it |
 | 3. Act | Clicking, typing and signing in | Step 2; one input order for the user and the agent |
 | 4. Elsewhere | A Linux machine's window, then the phone | Bandwidth measurements; the phone needs its own ADR |
@@ -100,22 +100,30 @@ because most conversations never open a browser. It reports pages and sends fram
 - Frames wait while the connection has much unsent data, as terminal output does, so a frame never
   makes the daemon drop its client.
 
-**The tab.**
+**The tabs.**
 
-- There is one tab for each conversation. It follows the page the agent used last, until the user
-  picks another from its page list.
-- The tab appears when the agent opens a page. It does not take the focus, and it does not open a
-  pane that the user has hidden. "Show Browser" on the transcript's browser row does.
+- Each page is one tab, and the user opens and closes it like any other. The tab holds only the
+  picture: no header, no page list and no button. It is named by the page's title. Its tooltip has
+  the whole title and, on a line of its own, the address.
+- The pane has the pages of the selected conversation. Another conversation brings its own.
+- A tab appears when the agent opens a page. It takes neither the focus nor the place of the current
+  tab, and it does not open a pane that the user has hidden. After the user closes the last of these
+  tabs, none appears by itself until the next turn. "Show Browser" on the transcript's browser row
+  opens a tab for every open page, with the one the agent used last in front.
 - The picture is scaled to fit. The tab never resizes the page, because the agent's viewport is part
   of its visual comparisons.
-- The agent's pointer is drawn over the picture, with the name of the action ("Click", "Type"),
-  never the typed text. The agent does not wait for its movement.
-- When the page closes, the tab keeps the last picture, dimmed, and says why the page closed.
-- It is built from Két kit widgets and tokens, and mocked in light and dark before it is built.
+- The agent has its own pointer, drawn over the picture, and it never looks like the user's. It is a
+  dart in Faifo Design's accent colour with the provider's name and the action ("Claude · Click"),
+  never the typed text, and a ring where it presses. The agent does not wait for its movement.
+- When a page is over, the tab in front keeps the last picture, dimmed, and says why. The tabs of
+  other pages that are over go. The next page takes the place of the tab that stayed.
+- They use Két kit widgets and tokens, and are mocked in light and dark before they are built.
 
-**Stop** in the tab stops the turn, like Stop in the conversation. The daemon also tells the worker:
-operations in progress end with `TURN_STOPPED` and no new press starts, but a button or key that is
-down is still released.
+The later steps still name controls in the tab: Keep, Pause, an address to type and a turn stopped
+from the tab. Where these go is decided with their step.
+
+**Stop** is the one in the conversation. The daemon also tells the worker: operations in progress
+end with `TURN_STOPPED` and no new press starts, but a button or key that is down is still released.
 
 ### 4. Step 2: the daemon owns the browser
 
@@ -356,7 +364,8 @@ sign-in beyond its session.
   such a field stays redacted until its document closes. `inspection.mjs` and `observation.mjs` keep
   separate lists today, so both change.
 - **Page text is untrusted.** Titles are plain text of at most 256 characters, without control
-  characters or bidirectional overrides. The tab shows the origin apart from the title.
+  characters or bidirectional overrides. The address is apart from the title, in the tab's tooltip.
+  From step 3, when the user types into the page, it stays in sight.
 - **The browser is no weaker.** Its sandbox stays on, its profile stays temporary, and no debugging
   port is opened.
 
