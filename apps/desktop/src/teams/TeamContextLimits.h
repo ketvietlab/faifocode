@@ -14,10 +14,13 @@ namespace faifocode::team_context {
 // context on a later wake; a developer also does that by turns and by rest.
 //
 // 0 is a role's Native: the team sets no limit, and each conversation's own Auto-compact, as its
-// provider runs it, is the only one. For turns and rest 0 is Off, since nothing else counts them.
-enum class Kind { Leader, Reviewer, Developer, Turns, Idle };
-inline constexpr std::array order{Kind::Leader, Kind::Reviewer, Kind::Developer, Kind::Turns,
-                                  Kind::Idle};
+// provider runs it, is the only one. For turns, rest and the handover 0 is Off.
+//
+// Handover (ADR 2026-12-29) is the leader's second size: after a compaction that leaves more than
+// it, the leader continues in a new context. It is below the leader's limit when both are on.
+enum class Kind { Leader, Reviewer, Developer, Turns, Idle, Handover };
+inline constexpr std::array order{Kind::Leader, Kind::Reviewer, Kind::Developer,
+                                  Kind::Turns,  Kind::Idle,     Kind::Handover};
 
 struct Rules {
     // The field of team.create, team.update and the team's read model.

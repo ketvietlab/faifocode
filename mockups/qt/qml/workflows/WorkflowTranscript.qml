@@ -12,16 +12,29 @@ Item {
     readonly property var attention: window.flows.attention
     readonly property var fact: attention.cardFor(window.repository, conversation.number)
     readonly property var answers: attention.answersOf(window.repository, conversation.number)
+    readonly property bool browsing: window.flows.browser.owner !== "" && window.flows.browser.owner === conversation.number
+    property bool browserOffered: false
+    signal browserRequested()
     signal grew()
     onBatchesChanged: if (batches.length) grew()
     function px(v) { return FaifoTheme.px(v, FaifoTheme.zoom) }
 
-    implicitHeight: batches.length || fact || answers.length ? column.implicitHeight + px(24) : 0
+    implicitHeight: browsing || batches.length || fact || answers.length ? column.implicitHeight + px(24) : 0
     Column {
         id: column
         x: (block.width - width) / 2
         width: Math.min(block.width - block.px(48), block.px(760))
         spacing: block.px(18)
+        Loader {
+            width: parent.width
+            active: block.browsing
+            visible: active
+            sourceComponent: BrowserActivity {
+                window: block.window
+                offered: block.browserOffered
+                onRequested: block.browserRequested()
+            }
+        }
         Loader {
             width: parent.width
             active: !!block.fact

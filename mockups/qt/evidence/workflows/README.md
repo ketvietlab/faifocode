@@ -14,6 +14,7 @@ The concept flows of the mock (see "Review and worktree flows" in the
 | Builds on Runners | [waiting for a Runner](build-waiting-light.png), [another Runner sets up again](build-moved-narrow-dark.png) | [setup failed](build-failed-dark.png), [a failure beside a build for another label](build-labels-light.png), [the same failure in Attention](attention-build-failed-light.png) |
 | Worktrees | [selection](worktrees-light.png) | [a machine offline](worktrees-offline-narrow-dark.png), [mixed results](cleanup-results-dark.png) |
 | Turn history | [preview](rewind-preview-light.png), [done](rewind-done-dark.png) | [failed](rewind-failed-narrow-light.png) |
+| The agent's browser | [live](browser-light.png), [live in dark](browser-dark.png), [a new tab behind the current one](browser-appeared-light.png), [two pages](browser-pages-dark.png) | [the turn ended](browser-ended-light.png), [the browser stopped](browser-crashed-dark.png), [a website that is not allowed](browser-refused-narrow-dark.png) |
 
 ```sh
 FaifoCodeMock --screen=workspace --state=review-drafts --light --screenshot=review-drafts-light.png

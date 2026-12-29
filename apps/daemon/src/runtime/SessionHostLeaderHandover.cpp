@@ -14,7 +14,7 @@ namespace {
 constexpr int handoverRetryMs = 2000;
 
 const auto instruction = QStringLiteral(
-    "FaifoCode hands this conversation over to a new context at the user's request. Your chat, "
+    "FaifoCode hands this conversation over to a new context %1. Your chat, "
     "team and tasks stay, but the new context remembers nothing of this one. Call "
     "team_leader_handover once with what it needs: the user's goals and constraints, decisions "
     "and their reasons, work half done, who or what you are waiting for, and the next step. Do "
@@ -81,7 +81,8 @@ void SessionHost::advanceLeaderHandovers() {
     QStringList leaders;
     for (const teams::Team* team : teams_->teams())
         if (const teams::Member* leader = team->memberWithRole(teams::role::leader);
-            leader && teams::handover::underWay(teams_->handoverState(leader->sessionId)))
+            leader && (teams::handover::underWay(teams_->handoverState(leader->sessionId)) ||
+                       teams_->handoverAfterCompactionDue(leader->sessionId)))
             leaders.append(leader->sessionId);
     bool waiting = false;
     for (const QString& sessionId : std::as_const(leaders)) {
@@ -98,7 +99,18 @@ void SessionHost::advanceLeaderHandovers() {
             waiting = true; // The next look acts on what is now stored.
             continue;
         }
+        // A compaction left too much: asked for only when the turn could start at once.
+        if (teams_->handoverAfterCompactionDue(sessionId)) {
+            if (updateHeld_ || conversationClosing(sessionId) || it->stored.awaitingReply ||
+                !agentConversationOf(*it).idle ||
+                !teams_->requestHandoverAfterCompaction(sessionId, it->stored.threadId)) {
+                waiting = true;
+                continue;
+            }
+        }
         const QString state = teams_->handoverState(sessionId);
+        if (!teams::handover::underWay(state))
+            continue;
         if (state == teams::handover::ready) {
             if (finishLeaderHandover(*it))
                 agents_->resume();
@@ -113,12 +125,17 @@ void SessionHost::advanceLeaderHandovers() {
             waiting = true;
             continue;
         }
+        const QString why =
+            teams_->teamOf(sessionId)->leaderHandover.value(QStringLiteral("source")).toString() ==
+                    teams::handover::fromCompaction
+                ? QStringLiteral("because compaction left it above the handover limit the user set")
+                : QStringLiteral("at the user's request");
         const qint64 generation = it->stored.generation;
         const qint64 revision = it->stored.contextRevision;
         const teams::Team* asked = teams_->teamOf(sessionId);
         const QString prompt = asked && teams::handover::isDraft(asked->leaderHandover)
-                                   ? instruction + draftForm
-                                   : instruction;
+                                   ? instruction.arg(why) + draftForm
+                                   : instruction.arg(why);
         if (!teams_->handoverStarting(sessionId, it->stored.currentTurnSequence + 1)) {
             waiting = true;
             continue;

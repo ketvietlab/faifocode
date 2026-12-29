@@ -11,6 +11,8 @@ namespace faifocode::daemon::teams::handover {
 // Why a handover was asked for. A user's comes from the leader's menu.
 inline const QString fromUser = QStringLiteral("user");
 inline const QString fromTeamRefresh = QStringLiteral("team_refresh");
+// A compaction left more than the team's handover limit.
+inline const QString fromCompaction = QStringLiteral("compaction");
 // A draft the user reads before a refresh (ADR 2026-12-29, refresh handover draft). While the
 // record has this source and has not reached "deliver", the team is held.
 inline const QString fromRefreshDraft = QStringLiteral("refresh_draft");

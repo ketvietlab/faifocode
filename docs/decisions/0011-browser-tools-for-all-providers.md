@@ -3,6 +3,11 @@
 Status: accepted
 Date: 2026-09-19
 
+A later record, [the agent's browser tab](2026-12-28-agent-browser-tab.md), changes two points in
+steps: a local protocol between the browser worker and the daemon (step 1, accepted), and the daemon
+instead of the provider as owner of the browser (step 2, proposed). This record holds for each step
+until that step is accepted.
+
 ## Context
 
 ADR 0008 limited automatic browser tools to Codex. ADR 0009 made the same

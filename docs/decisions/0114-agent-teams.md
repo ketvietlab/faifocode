@@ -386,6 +386,21 @@ individually with `team.decision.answer`. Batch submission for paired devices is
 separate follow-up. If several budget or stall answers are submitted together, a
 pause answer takes precedence over a resume answer regardless of their order.
 
+*Amended (2026-12-29)*: the answer to a leader's question about a task that is in progress, or
+goes back to it with the answer, starts a turn of that task's developer only. The developer
+acts on it. The leader gets no turn: it reads the answer, and what came of it, in its next
+digest. Before, both were woken, and one answer led to several turns. The leader still gets
+the answers it must act on: a question without a task or without a developer, a task that is
+Ready or in review, and every decision the daemon raises. A batch is split the same way.
+
+The leader may name one choice as `close_choice` on `team_decision_raise`. Choosing it lets the
+task's developer close the task without a merge: `team_task_close` with the decision id as the
+evidence, once the rest of the answer is done. The card's context says so in the daemon's own
+words, so the user sees what the choice allows. The daemon refuses it when the user answered
+anything else, also in free text, when a newer question about the task is open or answered,
+and while the worktree has uncommitted work. The worktree and the branch stay. The leader hears
+that the task is done in one digest. See ADR 0134.
+
 *Amended (2026-12-13)*: the leader asks the user about a team decision in its own
 conversation as that decision, not as a copy. `request_user_decision` takes
 `team_decision_id` (`D-N`, at most 32 characters of `[A-Za-z0-9_-]`) with no choices; a
@@ -395,8 +410,8 @@ card then carries the board's question as its summary, its context, and every ch
 full with the recommendation. Answering the card answers the board's decision through the
 same path as `team.decision.answer` (actor `user`), even while the leader's turn runs, and
 sends no chat reply: the leader learns the answer once, from the team's `decision`
-message. The answer comes back as a receipt `{source: "team", request_id, choice_id,
-label, sent_at}`; a second answer gets `decision_already_answered` with the first one's
+message or, for a task in progress, from its next digest. The answer comes back as a
+receipt `{source: "team", request_id, choice_id, label, sent_at}`; a second answer gets `decision_already_answered` with the first one's
 receipt, and a withdrawn decision `stale_decision`. A linked card is not bound to the
 leader's checkout: after a worktree switch raises the context revision it stays answerable
 and listed as the open question. The answer still has to name the request as recorded
@@ -500,7 +515,8 @@ them starts no turns and writes no task changes.
 | review with findings | the owner (`review` reply) |
 | a verdict kept while its severities are asked for | the reviewer (`review`), once |
 | a verdict without findings, or at the round limit | the leader, in its next `digest` (T-75) |
-| decision answered | the leader and the blocked owner (`decision`) |
+| decision answered, its task in progress | the task's developer (`decision`) |
+| decision answered, anything else | the leader, and the owner of the task it names (`decision`) |
 | actionable updates | the leader, once, as a `digest` |
 | a member's work left open, or the whole team idle with work left (§8) | that member (`nudge`), then the leader (`stall`) |
 | anything else | nobody |

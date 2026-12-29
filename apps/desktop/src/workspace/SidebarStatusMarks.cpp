@@ -251,7 +251,6 @@ void SidebarStatusMarks::paintEvent(QPaintEvent*) {
 }
 
 SidebarTaskCount::SidebarTaskCount(QWidget* parent) : QWidget(parent) {
-    setSizePolicy(QSizePolicy::Maximum, QSizePolicy::Fixed);
     auto& appearance = faifo::Appearance::instance();
     connect(&appearance, &faifo::Appearance::zoomChanged, this, &SidebarTaskCount::present);
     connect(&appearance, &faifo::Appearance::themeChanged, this, qOverload<>(&QWidget::update));
@@ -259,7 +258,7 @@ SidebarTaskCount::SidebarTaskCount(QWidget* parent) : QWidget(parent) {
 }
 
 void SidebarTaskCount::setCount(const int done, const int total, const bool last) {
-    number_ = total <= 0 ? QString() : QStringLiteral("%1/%2").arg(done).arg(total);
+    text_ = total <= 0 ? QString() : QStringLiteral("%1/%2").arg(done).arg(total);
     const QString words = total <= 0 ? QString()
                                      : QCoreApplication::translate("faifocode::SidebarTaskCount",
                                                                    "%1 of %2 tasks done")
@@ -271,31 +270,6 @@ void SidebarTaskCount::setCount(const int done, const int total, const bool last
     present();
 }
 
-void SidebarTaskCount::setCompact(const bool compact) {
-    if (compact_ == compact)
-        return;
-    compact_ = compact;
-    present();
-}
-
-QString SidebarTaskCount::withWord() const {
-    return QCoreApplication::translate("faifocode::SidebarTaskCount", "%1 done").arg(number_);
-}
-
-int SidebarTaskCount::widthOf(const QString& text) const {
-    const qreal after =
-        last_ ? faifo::sidebarTeamRecipe(false, false, {}, faifo::Appearance::instance().theme())
-                    .trailingEnd
-              : kMarkGap;
-    return qCeil(QFontMetricsF(textFont()).horizontalAdvance(text) + scaled(after));
-}
-
-int SidebarTaskCount::wordWidth() const { return number_.isEmpty() ? 0 : widthOf(withWord()); }
-
-QSize SidebarTaskCount::sizeHint() const {
-    return {widthOf(text_), qRound(scaled(rowRecipe().height))};
-}
-
 QFont SidebarTaskCount::textFont() const {
     const auto section = faifo::sidebarSectionRecipe(faifo::Appearance::instance().theme());
     QFont font = this->font();
@@ -305,12 +279,15 @@ QFont SidebarTaskCount::textFont() const {
 }
 
 void SidebarTaskCount::present() {
-    text_ = number_.isEmpty() || compact_ ? number_ : withWord();
-    setMinimumWidth(number_.isEmpty() ? 0 : widthOf(number_));
-    setFixedHeight(sizeHint().height());
-    updateGeometry();
+    const qreal after =
+        last_ ? faifo::sidebarTeamRecipe(false, false, {}, faifo::Appearance::instance().theme())
+                    .trailingEnd
+              : kMarkGap;
+    const qreal words = QFontMetricsF(textFont()).horizontalAdvance(text_);
+    setFixedSize(text_.isEmpty() ? 0 : qCeil(words + scaled(after)),
+                 qRound(scaled(rowRecipe().height)));
     update();
-    setVisible(!number_.isEmpty());
+    setVisible(!text_.isEmpty());
 }
 
 void SidebarTaskCount::paintEvent(QPaintEvent*) {

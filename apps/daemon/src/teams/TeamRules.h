@@ -87,7 +87,9 @@ inline constexpr qsizetype maximumMentionTitleCharacters = 80;
 // context_reset_idle_minutes, and the size limit of each role (context_reset_tokens for the
 // developers, leader_compact_tokens, reviewer_compact_tokens), which is 0 (Native), a whole
 // number from context_reset::minimumContextTokens to maximumContextTokens, or the value the
-// team already has. Sets those present on `team`; after a refusal some may be set.
+// team already has; and leader_handover_tokens, 0 (off) or a whole number in the handover
+// range that is below the leader's limit. Sets those present on `team`; after a refusal some
+// may be set.
 [[nodiscard]] std::optional<TeamError> readContextLimits(const QJsonObject& payload, Team& team);
 // T-56: a team's language is one team_language supports.
 [[nodiscard]] std::optional<TeamError> validLanguage(const QString& language);

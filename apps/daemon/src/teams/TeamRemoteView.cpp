@@ -313,7 +313,21 @@ QJsonObject phoneDecision(const QJsonObject& local, const QJsonObject& team) {
                           {QStringLiteral("number"),
                            raiser.value(QStringLiteral("number")).toString()}}
             : QJsonObject{{QStringLiteral("role"), QStringLiteral("daemon")}};
-    // Where the answer goes: the leader, and the owner of the task the decision blocks.
+    // Where the answer goes, as TeamCoordinator::answerDecisions sends it: only the owner of a
+    // task that goes on with it, or else the leader and the owner of the task.
+    const QString taskId = local.value(QStringLiteral("task_id")).toString();
+    const QJsonObject about = taskId.isEmpty() ? QJsonObject{} : task(team, taskId);
+    const QJsonObject owner = about.isEmpty()
+                                  ? QJsonObject{}
+                                  : member(team, about.value(QStringLiteral("owner")).toString());
+    const QString taskState = about.value(QStringLiteral("state")).toString();
+    const QString resumes = about.value(QStringLiteral("resume_state")).toString();
+    const bool onlyOwner =
+        local.value(QStringLiteral("kind")).toString() == QStringLiteral("question") &&
+        !owner.value(QStringLiteral("session_id")).toString().isEmpty() &&
+        owner.value(QStringLiteral("role")).toString() != role::leader &&
+        (taskState == state::inProgress ||
+         (taskState == state::blocked && (resumes.isEmpty() || resumes == state::inProgress)));
     QJsonArray deliversTo;
     QSet<QString> named;
     const auto deliver = [&](const QJsonObject& entry) {
@@ -327,11 +341,9 @@ QJsonObject phoneDecision(const QJsonObject& local, const QJsonObject& team) {
             {QStringLiteral("number"), entry.value(QStringLiteral("number")).toString()}});
     };
     for (const QJsonValue& value : team.value(QStringLiteral("members")).toArray())
-        if (value.toObject().value(QStringLiteral("role")).toString() == role::leader)
+        if (!onlyOwner && value.toObject().value(QStringLiteral("role")).toString() == role::leader)
             deliver(value.toObject());
-    const QString taskId = local.value(QStringLiteral("task_id")).toString();
-    if (!taskId.isEmpty())
-        deliver(member(team, task(team, taskId).value(QStringLiteral("owner")).toString()));
+    deliver(owner);
     const QString recommended = local.value(QStringLiteral("recommended")).toString();
     return {
         {QStringLiteral("id"), local.value(QStringLiteral("id"))},

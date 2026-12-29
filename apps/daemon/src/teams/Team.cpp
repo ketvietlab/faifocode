@@ -149,6 +149,7 @@ Decision decisionFromJson(const QJsonObject& json) {
             .context = json.value(QStringLiteral("context")).toString(),
             .choices = stringList(json.value(QStringLiteral("choices"))),
             .recommended = json.value(QStringLiteral("recommended")).toString(),
+            .closeChoice = json.value(QStringLiteral("close_choice")).toString(),
             .taskId = json.value(QStringLiteral("task_id")).toString(),
             .raisedBy = json.value(QStringLiteral("raised_by")).toString(),
             .raisedAt = json.value(QStringLiteral("raised_at")).toString(),
@@ -531,20 +532,23 @@ QJsonObject toJson(const Task& task, const bool withHistory) {
 }
 
 QJsonObject toJson(const Decision& decision) {
-    return {{QStringLiteral("id"), decision.id},
-            {QStringLiteral("kind"), decision.kind},
-            {QStringLiteral("question"), decision.question},
-            {QStringLiteral("context"), decision.context},
-            {QStringLiteral("choices"), strings(decision.choices)},
-            {QStringLiteral("recommended"), decision.recommended},
-            {QStringLiteral("task_id"), decision.taskId},
-            {QStringLiteral("raised_by"), decision.raisedBy},
-            {QStringLiteral("raised_at"), decision.raisedAt},
-            {QStringLiteral("state"), decision.state},
-            {QStringLiteral("answer"), decision.answer},
-            {QStringLiteral("answered_at"), decision.answeredAt},
-            {QStringLiteral("reason"), decision.reason},
-            {QStringLiteral("changed_revision"), decision.changedRevision}};
+    QJsonObject json{{QStringLiteral("id"), decision.id},
+                     {QStringLiteral("kind"), decision.kind},
+                     {QStringLiteral("question"), decision.question},
+                     {QStringLiteral("context"), decision.context},
+                     {QStringLiteral("choices"), strings(decision.choices)},
+                     {QStringLiteral("recommended"), decision.recommended},
+                     {QStringLiteral("task_id"), decision.taskId},
+                     {QStringLiteral("raised_by"), decision.raisedBy},
+                     {QStringLiteral("raised_at"), decision.raisedAt},
+                     {QStringLiteral("state"), decision.state},
+                     {QStringLiteral("answer"), decision.answer},
+                     {QStringLiteral("answered_at"), decision.answeredAt},
+                     {QStringLiteral("reason"), decision.reason},
+                     {QStringLiteral("changed_revision"), decision.changedRevision}};
+    if (!decision.closeChoice.isEmpty())
+        json.insert(QStringLiteral("close_choice"), decision.closeChoice);
+    return json;
 }
 
 QJsonObject toJson(const Team& team) {
@@ -630,6 +634,7 @@ QJsonObject toJson(const Team& team) {
         {QStringLiteral("context_reset_idle_minutes"), team.contextResetIdleMinutes},
         {QStringLiteral("leader_compact_tokens"), team.leaderCompactTokens},
         {QStringLiteral("reviewer_compact_tokens"), team.reviewerCompactTokens},
+        {QStringLiteral("leader_handover_tokens"), team.leaderHandoverTokens},
         {QStringLiteral("contexts"), contexts},
         {QStringLiteral("plan_approved"), team.planApproved},
         {QStringLiteral("leader_started"), team.leaderStarted},
@@ -673,6 +678,8 @@ QJsonObject toJson(const Team& team) {
     json.insert("planning_document_mode", team.planningDocument);
     if (!team.leaderHandover.isEmpty())
         json.insert(QStringLiteral("leader_handover"), team.leaderHandover);
+    if (!team.leaderCompaction.isEmpty())
+        json.insert(QStringLiteral("leader_compaction"), team.leaderCompaction);
     if (team.planningDocument) {
         json.insert("draft_plan_at_start", team.draftPlanAtStart);
         json.insert("plan_revision", team.planRevision);
@@ -803,6 +810,12 @@ Team teamFromJson(const QJsonObject& json) {
     team.turnBudget = json.value(QStringLiteral("turn_budget")).toInt(defaultTurnBudget);
     team.automaticTurns = json.value(QStringLiteral("automatic_turns")).toInt();
     team.leaderHandover = json.value(QStringLiteral("leader_handover")).toObject();
+    team.leaderCompaction = json.value(QStringLiteral("leader_compaction")).toObject();
+    const int handoverTokens = json.value(QStringLiteral("leader_handover_tokens")).toInt();
+    team.leaderHandoverTokens = handoverTokens >= context_reset::minimumHandoverTokens &&
+                                        handoverTokens <= context_reset::maximumHandoverTokens
+                                    ? handoverTokens
+                                    : 0;
     // A saved value outside the choices or the range is not a team's choice: the default.
     const QString reset = json.value(QStringLiteral("context_reset")).toString();
     team.contextReset = reset == context_reset::threshold || reset == context_reset::never

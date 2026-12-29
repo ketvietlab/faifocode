@@ -106,7 +106,8 @@ With `teams.planning_view/1` (and `teams.planning_pr/1`) the desktop draws the
 Planning section from what the engine computed
 ([ADR](decisions/2026-12-28-planning-view-v1.md)): `planning_view` of the local
 team says which round and stage there is, `team.planning.overview` answers the
-card (four steps, one next step, documents, merged issues, gaps),
+card (four steps, one next step, documents, merged issues, gaps; the desktop
+draws no next step for `close_gaps` and lists no gaps),
 `team.planning.history` and `team.planning.round.get` fill **History**. The
 desktop words the engine's codes and never derives a stage itself.
 
@@ -114,8 +115,8 @@ desktop words the engine's codes and never derives a stage itself.
   line; a team that never planned makes no request.
 - The accent box and the primary button appear only when the next step is the
   user's (`next.who` is `owner`). **Open plan PR** opens only a valid `https`
-  URL. A gap opens its task; a task that a team refresh archived is read with
-  `team.task.get` and shown read-only.
+  URL. The badge and the Delivery step count what is not proven. A task that a
+  team refresh archived is read with `team.task.get` and shown read-only.
 - **Show on board** filters the Tasks table to the tasks whose
   `planning_round` is the card's round. It combines with the state filter and
   the chip below the heading clears it.

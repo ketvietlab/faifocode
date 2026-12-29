@@ -159,6 +159,13 @@ void TeamDirectory::setContextLimitsSupported(const bool supported) {
     emit contextLimitsSupportChanged();
 }
 
+void TeamDirectory::setHandoverLimitSupported(const bool supported) {
+    if (handoverLimitSupported_ == supported)
+        return;
+    handoverLimitSupported_ = supported;
+    emit contextLimitsSupportChanged();
+}
+
 void TeamDirectory::setLeaderAfterPlanningSupported(const bool supported) {
     if (leaderAfterPlanningSupported_ == supported)
         return;

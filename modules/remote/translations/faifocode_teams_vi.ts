@@ -4,6 +4,10 @@
     <context>
         <name>Team</name>
         <message>
+            <source>Choosing &quot;%1&quot; lets %2 be closed without a merge.</source>
+            <translation>Chọn &quot;%1&quot; cho phép đóng %2 mà không merge.</translation>
+        </message>
+        <message>
             <source>Planning moved to %1. Its previous draft is kept in %2.</source>
             <translation>Planning đã chuyển sang %1. Bản nháp trước vẫn nằm trong %2.</translation>
         </message>

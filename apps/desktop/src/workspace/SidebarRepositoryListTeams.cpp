@@ -38,10 +38,7 @@ void applyAddRefusal(faifo::SidebarTeamBranch* branch, const QString& refusal) {
                         : refusal);
 }
 
-// In design pixels. "done" shows while every team line keeps this much for its name beside it:
-// one choice for the whole list, so the lines never differ.
-constexpr int kNameRoomBesideWord = 104;
-// On a narrower sidebar a line with a count lets its name shrink to this, never cutting the
+// In design pixels. A line with a task count lets its name shrink to this, never cutting the
 // number or the mark.
 constexpr int kNameFloorBesideCount = 72;
 
@@ -249,8 +246,11 @@ void SidebarRepositoryList::presentTeamHeader(QWidget* folder, const SidebarTeam
     auto* tasks = static_cast<SidebarTaskCount*>(folder->findChild<QWidget*>(
         QStringLiteral("productTeamTasks"), Qt::FindDirectChildrenOnly));
     // After the mark is chosen: whether one follows decides the room after the number.
-    const auto presentTasks = [&team, tasks, mark] {
+    const auto presentTasks = [&team, branch, tasks, mark] {
         tasks->setCount(team.tasksDone, team.tasksTotal, mark->isHidden());
+        const int natural = branch->minimumSizeHint().width();
+        const int floor = qRound(faifo::Appearance::instance().scaled(kNameFloorBesideCount));
+        branch->setMinimumWidth(team.tasksTotal > 0 ? std::min(natural, floor) : natural);
     };
     if (!folded) {
         branch->setDecisionCount(team.openDecisions);
@@ -288,32 +288,6 @@ void SidebarRepositoryList::presentTeamHeader(QWidget* folder, const SidebarTeam
     branch->nameButton()->setToolTip(said.isEmpty() ? open : open + QLatin1Char('\n') + said);
     branch->nameButton()->setAccessibleDescription(said);
     presentTasks();
-}
-
-void SidebarRepositoryList::presentTaskCounts() {
-    const auto folders = findChildren<QWidget*>(QStringLiteral("productTeamFolder"));
-    const auto countOf = [](const QWidget* folder) {
-        return static_cast<SidebarTaskCount*>(folder->findChild<QWidget*>(
-            QStringLiteral("productTeamTasks"), Qt::FindDirectChildrenOnly));
-    };
-    const auto& appearance = faifo::Appearance::instance();
-    int needed = 0;
-    for (QWidget* folder : folders) {
-        const auto* mark = folder->findChild<QWidget*>(QStringLiteral("productTeamStatus"),
-                                                       Qt::FindDirectChildrenOnly);
-        auto* branch = branchOf(folder);
-        const int word = countOf(folder)->wordWidth();
-        const int natural = branch->minimumSizeHint().width();
-        branch->setMinimumWidth(
-            word > 0 ? std::min(natural, qRound(appearance.scaled(kNameFloorBesideCount)))
-                     : natural);
-        if (word > 0)
-            needed = std::max(needed, folder->mapTo(this, QPoint()).x() +
-                                          qRound(appearance.scaled(kNameRoomBesideWord)) + word +
-                                          (mark->isHidden() ? 0 : mark->minimumWidth()));
-    }
-    for (QWidget* folder : folders)
-        countOf(folder)->setCompact(width() < needed);
 }
 
 void SidebarRepositoryList::presentTeamFolders(QWidget* group) {

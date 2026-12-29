@@ -60,6 +60,24 @@ TestCase {
         session.open("plan", "conversation-plan", "Plan", "")
         compare(session.tabs.length, 1)
     }
+    function test_added_document_leaves_the_current_tab() {
+        session.add("browser", "one", "One")
+        compare(session.current.path, "one")
+        session.open("changes", "conversation-changes", "Changes", "")
+        session.add("browser", "two", "Two")
+        compare(session.tabs.length, 3)
+        compare(session.current.kind, "changes")
+    }
+    function test_replaced_document_keeps_the_tab_s_place() {
+        session.add("browser", "one", "One")
+        session.open("changes", "conversation-changes", "Changes", "")
+        session.replace("browser:one", "browser", "two", "Two")
+        compare(session.tabs.map(t => t.path), ["two", "conversation-changes"])
+        compare(session.current.kind, "changes")
+        session.select("browser:two")
+        session.replace("browser:two", "browser", "one", "One")
+        compare(session.current.title, "One")
+    }
     function test_conversations_keep_independent_open_tabs() {
         const store = createTemporaryObject(storeFactory, this)
         const first = store.get("4821")

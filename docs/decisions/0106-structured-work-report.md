@@ -100,6 +100,13 @@ cannot count it, filter it or show it anywhere else.
   - When the tool is unavailable or fails, the agent ends with the matrix as before. A
     session without the server keeps the old guidance unchanged.
   - Agent-started turns neither add a matrix nor call `work_report` (ADR 0027).
+  - **Team members (2026-12-29).** Only a team's leader and conversations outside a team
+    keep a report. A developer's or reviewer's tasks are already on the team board, and a
+    second record of them went out of date. Those two roles are not offered `work_report`
+    or `work_report_read`, and the daemon refuses both with `role_forbidden`. They end with
+    a short summary, with no matrix. Their Report tab is empty, also when the conversation
+    had a report before it joined the team; the stored ledger is kept and shows again if
+    the conversation leaves the team.
 - **App.** The app renders the turn's last report as a card at the end of the turn and
   shows the whole ledger in the Report document tab. It computes every count and the
   progress itself.

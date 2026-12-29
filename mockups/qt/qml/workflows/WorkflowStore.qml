@@ -10,6 +10,7 @@ QtObject {
     id: store
 
     property DiffReviewModel review: DiffReviewModel {}
+    property BrowserWatchModel browser: BrowserWatchModel {}
     property AttentionModel attention: AttentionModel {
         pulls: store.pulls
         builds: store.builds
@@ -166,7 +167,7 @@ QtObject {
     // Puts every flow back to its start, then opens the asked state of one of them.
     function load(flow, state) {
         leave("", "")
-        for (const model of [review, attention, pulls, setup, builds, resources, rewind])
+        for (const model of [review, attention, pulls, setup, builds, resources, rewind, browser])
             model.load("")
         const model = ({ review: review, attention: attention, setup: setup, builds: builds, resources: resources, rewind: rewind })[flow]
         if (model && state)

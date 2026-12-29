@@ -655,6 +655,7 @@ faifocode_add_daemon_test(faifocode_team_leader_handover_tests TeamLeaderHandove
 faifocode_add_daemon_test(faifocode_team_refresh_handover_tests TeamRefreshHandoverTest.cpp)
 target_compile_definitions(faifocode_team_refresh_handover_tests PRIVATE
     FAIFOCODE_TEAM_HANDOVER_FIXTURE="${CMAKE_CURRENT_SOURCE_DIR}/fixtures/team-refresh-handover-v1.json")
+faifocode_add_daemon_test(faifocode_team_handover_limit_tests TeamHandoverLimitTest.cpp)
 target_compile_definitions(faifocode_team_context_reset_tests PRIVATE
     FAIFOCODE_TEST_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/fixtures")
 # ADR 0139: a resting conversation or leader compacts before its prompt cache expires.
@@ -910,6 +911,7 @@ if(FAIFOCODE_SIDECAR_TEST_NODE)
         "${FAIFOCODE_SIDECAR_TESTS}/background-tasks.test.mjs"
         "${FAIFOCODE_SIDECAR_TESTS}/managed-background.test.mjs"
         "${FAIFOCODE_SIDECAR_TESTS}/model-catalog.test.mjs"
+        "${FAIFOCODE_SIDECAR_TESTS}/real-claude-trap.test.mjs"
         "${FAIFOCODE_SIDECAR_DAEMON_TESTS}/browser.test.mjs"
         "${FAIFOCODE_SIDECAR_DAEMON_TESTS}/review-guard.test.mjs"
         "${FAIFOCODE_SIDECAR_DAEMON_TESTS}/review-profile.test.mjs")
