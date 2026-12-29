@@ -625,6 +625,9 @@ class AgentWorkspaceView final : public QWidget {
     Q_INVOKABLE void requestShowBrowser() { emit showBrowserRequested(); }
     // The header's Changes: the details pane's Changes tab for the active worktree.
     Q_INVOKABLE void requestChanges() { emit changesRequested(); }
+    // ADR 2026-12-29: the handover the shown team leader started a round with, read by
+    // teamHandoverRequested and answered through teamHandoverRead.
+    Q_INVOKABLE void readTeamHandover(int round);
     // A section such as "storage" opens on it; none opens Settings where it was.
     Q_INVOKABLE void requestSettings(const QString& section = {}) {
         emit settingsRequested(section);
@@ -765,6 +768,8 @@ class AgentWorkspaceView final : public QWidget {
   signals:
     void scheduleBridgeChanged();
     void teamRolesChanged();
+    void teamHandoverRequested(const QString& teamId, int round);
+    void teamHandoverRead(int round, const QString& text);
     void teamTaskRequested(const QString& teamId, const QString& taskId);
     void ownerPlanningRequested(const QString& action, const QString& teamId,
                                 const QString& roundId, qint64 revision, const QString& taskId);

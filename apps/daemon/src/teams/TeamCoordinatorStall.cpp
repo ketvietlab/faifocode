@@ -3,6 +3,7 @@
 // with its task in progress, a leader that ends its turn to wait.
 // Some time after a turn ends the watchdog looks at the team and moves it on, each step
 // counted against the budget of automatic turns.
+#include "teams/LeaderHandover.h"
 #include "teams/TeamCoordinator.h"
 
 #include "storage/LocalJournal.h"
@@ -48,7 +49,7 @@ void TeamCoordinator::checkStall(const qint64 teamId) {
     const Team* team = this->team(teamId);
     // A paused team and a team that waits for the user's answer stand still on purpose.
     if (!team || deleting_.contains(teamId) || team->paused || !team->quiescedReason.isEmpty() ||
-        team->openDecisions() > 0 || !hasWorkLeft(*team))
+        team->openDecisions() > 0 || !hasWorkLeft(*team) || handover::isDraft(team->leaderHandover))
         return;
     // ADR 2026-12-28: a board a refresh emptied waits for new work, not for the leader.
     if (team->tasks.isEmpty() && !journal_->teamRounds(teamId, 0, 1).isEmpty())

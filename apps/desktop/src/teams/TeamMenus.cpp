@@ -74,13 +74,16 @@ faifo::Dialog* confirmation(QWidget* anchor, const QString& title, const QString
 QAction* handOverEntry(QMenu& menu, const QJsonObject& team) {
     const QJsonObject handover = team.value(QStringLiteral("leader_handover")).toObject();
     const QString state = handover.value(QStringLiteral("state")).toString();
-    const bool underWay = TeamDirectory::leaderHandoverUnderWay(state);
+    // A refresh draft, failed or not, is finished or dropped in the refresh dialog.
+    const bool underWay =
+        TeamDirectory::leaderHandoverUnderWay(state) ||
+        handover.value(QStringLiteral("source")) == QStringLiteral("refresh_draft");
     auto* action = entry(
         menu, underWay ? tr("Handing over to a new context…") : tr("Hand over to a new context…"),
         u"refresh", "handOverLeaderAction");
     action->setData(team.value(QStringLiteral("id")).toString());
     action->setEnabled(!underWay);
-    if (state == QStringLiteral("failed")) {
+    if (!underWay && state == QStringLiteral("failed")) {
         menu.setToolTipsVisible(true);
         action->setToolTip(tr("The last handover did not finish: %1")
                                .arg(handover.value(QStringLiteral("error")).toString()));

@@ -639,6 +639,10 @@ class LocalJournal final {
                         QString* error);
     bool saveTeamRoundItem(const TeamRoundItem& item, QString* error = nullptr);
     // Newest first, below `before` when it is positive.
+    // ADR 2026-12-29: the leader's handover a round was closed with.
+    bool writeTeamRoundHandover(qint64 teamId, qint64 round, const QJsonObject& document,
+                                QString* error);
+    [[nodiscard]] std::optional<QJsonObject> teamRoundHandover(qint64 teamId, qint64 round) const;
     [[nodiscard]] QList<TeamRoundRecord> teamRounds(qint64 teamId, qint64 before, int limit) const;
     [[nodiscard]] std::optional<TeamRoundRecord> teamRound(qint64 teamId, qint64 round) const;
     [[nodiscard]] QList<TeamRoundItem> teamRoundItems(qint64 teamId, qint64 round,

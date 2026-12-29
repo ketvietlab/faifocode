@@ -22,6 +22,21 @@ void AgentWorkspaceView::requestTeamTask(const QString& teamName, const QString&
         emit teamTaskRequested(teamId, taskId);
 }
 
+void AgentWorkspaceView::readTeamHandover(const int round) {
+    for (const QVariant& value : std::as_const(conversations_)) {
+        const QVariantMap conversation = value.toMap();
+        if (!conversation.value(QStringLiteral("active")).toBool())
+            continue;
+        const QString teamId =
+            teamRoles_.value(conversation.value(QStringLiteral("sessionId")).toString())
+                .toMap()
+                .value(QStringLiteral("team_id"))
+                .toString();
+        if (!teamId.isEmpty())
+            emit teamHandoverRequested(teamId, round);
+    }
+}
+
 void AgentWorkspaceView::requestOwnerPlanning(const QString& action, const QString& teamId,
                                               const QString& roundId, const qint64 revision,
                                               const QString& taskId) {

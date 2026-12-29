@@ -66,6 +66,10 @@ bool TeamCoordinator::requestHandoverAfterCompaction(const QString& sessionId,
     Team* team = mutableTeamOf(sessionId);
     if (!team || !handoverAfterCompactionDue(sessionId))
         return true;
+    // A draft the user has yet to read or drop holds the team, also one that failed and could be
+    // written over. The compaction waits for it: a refresh answers it, a discard does not.
+    if (handover::isDraft(team->leaderHandover))
+        return true;
     const Team before = *team;
     const qint64 tokens = team->leaderCompaction.value(QStringLiteral("tokens")).toInteger();
     // The thread was left since; a change of the limit drops the record itself.

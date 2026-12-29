@@ -6,6 +6,7 @@
 
 #include <QAccessible>
 #include <QApplication>
+#include <QDir>
 #include <QQuickView>
 #include <QScopeGuard>
 #include <QSignalSpy>
@@ -154,6 +155,52 @@ void AgentWorkspaceViewTest::headerKeepsTitleAndBranchOnly() {
 }
 
 // T-2: a team's provider switch shows in the member's composer as soon as the team records it.
+// ADR 2026-12-29: the line that starts a round opens the handover the round was started with.
+void AgentWorkspaceViewTest::roundStartReadsItsHandover() {
+    faifocode::AgentWorkspaceView view;
+    view.applyTheme(testPalette());
+    view.setAgentAvailable(true);
+    view.setActivePath(QDir::tempPath());
+    view.resize(1200, 700);
+    view.show();
+    QVERIFY(QTest::qWaitForWindowExposed(view.quickView()));
+    auto* root = view.quickView()->rootObject();
+    view.setConversations({conversation("s-lead")});
+    view.setTeamRoles({{"s-lead", leaderRole()}});
+    view.resetMessages(
+        {QVariantMap{{"kind", "tool"},
+                     {"itemId", "round"},
+                     {"body", "Round 4 started. The leader no longer sees the chat above."},
+                     {"category", "system"},
+                     {"subtype", "roundStart"},
+                     {"title", "Started a fresh context"},
+                     {"trimmedDetail", "3"}}});
+    QTRY_VERIFY(findVisualItem(root, "transcriptHandoverToggle"));
+
+    QSignalSpy asked(&view, &faifocode::AgentWorkspaceView::teamHandoverRequested);
+    QVERIFY(QMetaObject::invokeMethod(findVisualItem(root, "transcriptHandoverToggle"), "click"));
+    QCOMPARE(asked.size(), 1);
+    QCOMPARE(asked.first().at(0).toString(), QStringLiteral("7"));
+    QCOMPARE(asked.first().at(1).toInt(), 3);
+    emit view.teamHandoverRead(3, "Rules\n- Merge only");
+    auto* text = findVisualItem(root, "transcriptHandoverText");
+    QVERIFY(text);
+    QTRY_VERIFY(text->isVisible());
+    QTRY_COMPARE(text->property("text").toString(), QStringLiteral("Rules\n- Merge only"));
+    const QString folder = qEnvironmentVariable("FAIFOCODE_TEAM_REFRESH_CAPTURE");
+    if (!folder.isEmpty()) {
+        faifocode::ThemeManager theme(*qApp);
+        for (const bool dark : {false, true}) {
+            theme.setMode(dark ? faifocode::ThemeManager::Mode::Dark
+                               : faifocode::ThemeManager::Mode::Light);
+            view.applyTheme(testPalette());
+            QTest::qWait(400);
+            QVERIFY(view.quickView()->grabWindow().save(
+                QDir(folder).filePath(dark ? "chat-card-dark.png" : "chat-card-light.png")));
+        }
+    }
+}
+
 // An idle member's next turn runs on the new agent, so the composer names it; a working member
 // keeps its agent for this turn, and the composer says the new one comes after it.
 void AgentWorkspaceViewTest::composerNamesTheTeamsProviderSwitch() {

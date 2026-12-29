@@ -534,6 +534,16 @@ Item {
                 actionText: kind === "error" && shell.retryableFailure && shell.retryableFailure.key === messageDelegate.messageKey ? (capacity ? "Switch model" : "Retry") : ""
                 onActionTriggered: capacity ? shell.openModelPicker() : shell.retryFailedTurn(messageDelegate.messageKey)
             }
+            // ADR 2026-12-29: under the line that starts a round, the leader's handover.
+            Loader {
+                width: parent.width
+                active: messageDelegate.subtype === "roundStart"
+                visible: active
+                sourceComponent: TranscriptHandoverCard {
+                    round: parseInt(messageDelegate.trimmedDetail) || 0
+                    host: messageDelegate.host
+                }
+            }
             Loader {
                 objectName: "transcriptProviderSetup"
                 active: !!messageDelegate.providerSetup

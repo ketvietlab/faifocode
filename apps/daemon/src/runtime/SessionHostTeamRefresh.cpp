@@ -1,8 +1,10 @@
 // ADR 2026-12-28: team.refresh and the reads of the rounds it closed, for trusted local
 // clients. The developers' and reviewers' conversations leave their native threads here.
+#include "agents/AgentBroker.h"
 #include "runtime/ProviderHandoff.h"
 #include "runtime/SessionHost.h"
 #include "storage/LocalJournal.h"
+#include "teams/LeaderHandover.h"
 
 #include <QDateTime>
 #include <QDir>
@@ -10,6 +12,7 @@
 
 #include <QJsonArray>
 #include <QJsonDocument>
+#include <QTimer>
 
 namespace faifocode::daemon {
 namespace {
@@ -77,6 +80,11 @@ QJsonObject SessionHost::refreshTeam(const QString& messageId, const QJsonObject
     if (const QJsonValue value = payload.value(QStringLiteral("delete_history"));
         !value.isUndefined() && !value.isBool())
         return invalid(QStringLiteral("delete_history is true or false."));
+    const QJsonValue chosen = payload.value(QStringLiteral("handover"));
+    if (!chosen.isUndefined() && !chosen.isObject())
+        return invalid(QStringLiteral("handover names a draft_id and a revision."));
+    // The leader whose draft this refresh uses, and leaves its context for.
+    QString reviewed;
     const QString cutAt = QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs);
     QJsonObject answer;
     const auto writes = [&](const teams::Team& next, const qint64 round, const int tasks,
@@ -102,6 +110,24 @@ QJsonObject SessionHost::refreshTeam(const QString& messageId, const QJsonObject
                 return false;
             }
         }
+        const QJsonObject& record = next.leaderHandover;
+        reviewed.clear();
+        if (record.value(QStringLiteral("source")).toString() ==
+                teams::handover::fromRefreshDraft &&
+            record.value(QStringLiteral("state")).toString() == teams::handover::deliver) {
+            reviewed = record.value(QStringLiteral("session_id")).toString();
+            if (const auto it = sessions_.constFind(reviewed); it != sessions_.cend()) {
+                const StoredSession stored = withoutThread(it->stored);
+                if (!journal_->writeContextFloor(
+                        reviewed, stored.generation,
+                        {.cursor = stored.lastCursor, .adapter = stored.adapter}, error))
+                    return false;
+                if (!journal_->upsertSession(stored)) {
+                    *error = journal_->errorString();
+                    return false;
+                }
+            }
+        }
         answer = {{QStringLiteral("ok"), true},
                   {QStringLiteral("team"), teams_->teamJson(next)},
                   {QStringLiteral("round"), round},
@@ -116,8 +142,8 @@ QJsonObject SessionHost::refreshTeam(const QString& messageId, const QJsonObject
         }
         return true;
     };
-    const auto refreshed =
-        teams_->refresh(teamId, expected, QStringLiteral("user"), deleteHistory, writes);
+    const auto refreshed = teams_->refresh(teamId, expected, QStringLiteral("user"), deleteHistory,
+                                           writes, chosen.toObject());
     if (!refreshed.result.ok()) {
         QJsonObject failure =
             refused(refreshed.result.error->code, refreshed.result.error->message);
@@ -129,6 +155,11 @@ QJsonObject SessionHost::refreshTeam(const QString& messageId, const QJsonObject
     }
     for (const QString& member : refreshed.members)
         closeMemberContext(member, deleteHistory, QStringLiteral("team_refresh"));
+    if (!reviewed.isEmpty()) {
+        closeMemberContext(reviewed, false, QStringLiteral("leader_handover"), refreshed.round);
+        // What the draft kept queued is for the new round.
+        QTimer::singleShot(0, agents_, &AgentBroker::resume);
+    }
     scheduleLeaderHandover();
     if (deleteHistory) {
         scheduleHistoryPurge(0);
@@ -139,7 +170,7 @@ QJsonObject SessionHost::refreshTeam(const QString& messageId, const QJsonObject
 
 // The next turn of this member starts a new native thread with nothing from before.
 void SessionHost::closeMemberContext(const QString& sessionId, const bool historyDeleted,
-                                     const QString& reason) {
+                                     const QString& reason, const qint64 round) {
     const auto it = sessions_.find(sessionId);
     if (it == sessions_.end())
         return;
@@ -162,10 +193,12 @@ void SessionHost::closeMemberContext(const QString& sessionId, const bool histor
     teamWakeTasks_.removeIf(
         [&](const auto& entry) { return entry.value().sessionId == sessionId; });
     QString failure;
-    if (!appendEvent(session, QStringLiteral("session.context_reset"),
-                     {{QStringLiteral("reason"), reason},
-                      {QStringLiteral("provider"), session.stored.adapter}},
-                     &failure))
+    QJsonObject mark{{QStringLiteral("reason"), reason},
+                     {QStringLiteral("provider"), session.stored.adapter}};
+    // Where a client draws the round's line and reads its handover.
+    if (round > 0)
+        mark.insert(QStringLiteral("round"), round);
+    if (!appendEvent(session, QStringLiteral("session.context_reset"), mark, &failure))
         qWarning("Unable to mark the new context in %s: %s", qUtf8Printable(sessionId),
                  qUtf8Printable(failure));
 }

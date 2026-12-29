@@ -200,6 +200,10 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
   a new one, from its sidebar menu or with a team refresh. Local clients only. A team can
   also set a handover limit (`teams.leader_handover_limit/1`, New team form and context
   settings) that asks for it when a compaction leaves more than that; Codex and Claude only.
+- Reading the handover before a refresh (ADR 2026-12-29, `teams.refresh_handover/1`):
+  implemented in the daemon and the desktop, pending review. The user reads and edits the
+  leader's note before the round closes, and each past round keeps it. Paired devices have the
+  commands and a shared fixture; their screens are built outside this repository.
 - Agent teams, store (ADR 0114, #455): the daemon keeps teams in the journal
   (`teams`, `team_members`, `team_updates`) and enforces the membership rules with
   their error codes; a member cannot be archived, its own Reviewer setting is refused

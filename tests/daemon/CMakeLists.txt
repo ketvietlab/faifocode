@@ -654,6 +654,9 @@ faifocode_add_daemon_test(faifocode_team_budget_tests TeamBudgetTest.cpp)
 # T-1: a fresh native context for turns a team starts, and the briefing it begins with.
 faifocode_add_daemon_test(faifocode_team_context_reset_tests TeamContextResetTest.cpp)
 faifocode_add_daemon_test(faifocode_team_leader_handover_tests TeamLeaderHandoverTest.cpp)
+faifocode_add_daemon_test(faifocode_team_refresh_handover_tests TeamRefreshHandoverTest.cpp)
+target_compile_definitions(faifocode_team_refresh_handover_tests PRIVATE
+    FAIFOCODE_TEAM_HANDOVER_FIXTURE="${CMAKE_CURRENT_SOURCE_DIR}/fixtures/team-refresh-handover-v1.json")
 faifocode_add_daemon_test(faifocode_team_handover_limit_tests TeamHandoverLimitTest.cpp)
 target_compile_definitions(faifocode_team_context_reset_tests PRIVATE
     FAIFOCODE_TEST_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/fixtures")

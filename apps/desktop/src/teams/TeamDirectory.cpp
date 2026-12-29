@@ -252,7 +252,7 @@ void TeamDirectory::refresh() {
 
 bool TeamDirectory::leaderHandoverUnderWay(const QString& state) {
     return state == QStringLiteral("requested") || state == QStringLiteral("writing") ||
-           state == QStringLiteral("ready");
+           state == QStringLiteral("drafted") || state == QStringLiteral("ready");
 }
 
 void TeamDirectory::store(const QJsonObject& received) {
@@ -289,7 +289,11 @@ void TeamDirectory::store(const QJsonObject& received) {
             .toString();
     };
     const bool failed =
-        leaderHandoverUnderWay(state(teams_.value(id))) && state(team) == QStringLiteral("failed");
+        leaderHandoverUnderWay(state(teams_.value(id))) &&
+        state(team) == QStringLiteral("failed") &&
+        // A refresh draft says so in its own dialog.
+        team.value(QStringLiteral("leader_handover")).toObject().value(QStringLiteral("source")) !=
+            QStringLiteral("refresh_draft");
     teams_.insert(id, team);
     emit changed();
     if (failed)

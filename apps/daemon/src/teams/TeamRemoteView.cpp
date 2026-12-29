@@ -1,4 +1,5 @@
 #include "teams/TeamRemoteView.h"
+#include "teams/LeaderHandover.h"
 
 #include "SidebarRepository.h"
 #include "teams/Team.h"
@@ -467,6 +468,10 @@ QJsonObject summary(const QJsonObject& team, const Ids& ids) {
                 record.insert(key, QString{});
         json.insert(QStringLiteral("last_routing_decision"), record);
     }
+    // ADR 2026-12-29: that a draft is open, never its text.
+    if (const QJsonObject record = team.value(QStringLiteral("leader_handover")).toObject();
+        handover::isDraft(record))
+        json.insert(QStringLiteral("refresh_handover"), handover::draftView(record));
     json.remove(QStringLiteral("members"));
     // The summary's members carry their state themselves.
     json.remove(QStringLiteral("working"));

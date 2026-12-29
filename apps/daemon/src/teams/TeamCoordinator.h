@@ -599,9 +599,10 @@ class TeamCoordinator : public QObject {
     [[nodiscard]] bool handoverUnstored(const QString& sessionId) const;
     bool storePendingHandover(const QString& sessionId);
     [[nodiscard]] TeamResult writeHandoverNote(const QString& sessionId, const QString& note);
-    void handoverTurnEnded(const QString& sessionId, bool succeeded, const QString& failure);
-    // Keeps the old context and says why.
-    void handoverFailed(const QString& sessionId, const QString& failure);
+    void handoverTurnEnded(const QString& sessionId, bool succeeded, const QString& failure,
+                           const QString& code = {});
+    // Keeps the old context and says why. `code` is kept for a draft only.
+    void handoverFailed(const QString& sessionId, const QString& failure, const QString& code = {});
     // The leader left its thread: `writes` stores that in the same transaction.
     bool completeHandover(const QString& sessionId, const std::function<bool(QString*)>& writes);
     // What opens the new context's first turn; empty when nothing waits to be told.
@@ -610,6 +611,23 @@ class TeamCoordinator : public QObject {
     // After a restart: a turn that ran while the daemon stopped is over.
     void recoverHandovers();
 
+    // TeamCoordinatorHandoverDraft.cpp: the note a user reads before a refresh.
+    struct DraftResult final {
+        TeamResult result;
+        QJsonArray blockers;
+        // The leader's turn that was writing when the draft was discarded.
+        QString stopped;
+    };
+    DraftResult prepareDraft(qint64 teamId, qint64 expectedRevision);
+    // The answer of team.refresh_handover.get; nothing without a draft.
+    [[nodiscard]] std::optional<QJsonObject> draftJson(qint64 teamId) const;
+    DraftResult saveDraft(qint64 teamId, const QString& draftId, qint64 revision,
+                          const QString& note);
+    DraftResult discardDraft(qint64 teamId, const QString& draftId);
+    // Whether the conversation's team takes no work because a draft is open.
+    [[nodiscard]] bool heldForDraft(const QString& sessionId) const;
+    // Whether the user saw the team as it is, apart from changes of its draft.
+    [[nodiscard]] static bool sawTeam(const Team& team, qint64 expectedRevision);
     // TeamCoordinatorHandoverLimit.cpp: a handover asked for by the team's handover limit. It is
     // looked at only after a compaction of the leader's native thread `thread`: the first size
     // the provider reports after it, when above the limit, waits until the leader is free.
@@ -1073,7 +1091,8 @@ class TeamCoordinator : public QObject {
     using RefreshWrites = std::function<bool(const Team& next, qint64 round, int tasks,
                                              const QStringList& members, QString* error)>;
     Refreshed refresh(qint64 teamId, qint64 expectedRevision, const QString& actor,
-                      bool deleteHistory, const RefreshWrites& writes);
+                      bool deleteHistory, const RefreshWrites& writes,
+                      const QJsonObject& chosen = {});
     [[nodiscard]] QJsonObject roundsJson(qint64 teamId, qint64 before, int limit) const;
     // Nothing when the team has no such round.
     [[nodiscard]] std::optional<QJsonObject>
@@ -1119,6 +1138,14 @@ class TeamCoordinator : public QObject {
     void teamRemoved(const QString& teamId, const QString& repository);
 
   protected:
+    // The record once its note stands.
+    [[nodiscard]] static QJsonObject finishedNote(QJsonObject record);
+    // Remembers since which revision only the draft changed.
+    static void stampDraft(Team& team, const Team& before);
+    [[nodiscard]] QJsonObject boardPreview(const Team& team) const;
+    [[nodiscard]] QJsonObject roundHandover(const Team& team, const QString& note,
+                                            const QString& writtenBy, bool edited) const;
+
     [[nodiscard]] static QString questionKey(const QString& question);
     [[nodiscard]] static QString quiescenceReason(const Team& team);
 

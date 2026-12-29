@@ -1173,6 +1173,7 @@
           "refreshed_at": "2026-12-28T03:00:00.000Z",
           "tasks": 8,
           "decisions": 1,
+          "has_handover": true,
           "history_deleted": true
         },
         {
@@ -1181,6 +1182,7 @@
           "refreshed_at": "2026-12-24T09:00:00.000Z",
           "tasks": 12,
           "decisions": 4,
+          "has_handover": true,
           "history_deleted": false
         }
       ],

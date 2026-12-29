@@ -376,6 +376,7 @@ set(FAIFOCODE_DAEMON_CORE_SOURCES
     src/teams/TeamCoordinatorSettings.cpp
     src/teams/TeamCoordinatorContextReset.cpp
     src/teams/TeamCoordinatorHandover.cpp
+    src/teams/TeamCoordinatorHandoverDraft.cpp
     src/teams/TeamCoordinatorHandoverLimit.cpp
     src/teams/LeaderHandover.h
     src/teams/TeamContextReset.cpp
@@ -467,6 +468,7 @@ set(FAIFOCODE_DAEMON_CORE_SOURCES
     src/runtime/SessionHostTeamInterrupt.cpp
     src/runtime/SessionHostContextReset.cpp
     src/runtime/SessionHostLeaderHandover.cpp
+    src/runtime/SessionHostHandoverDraft.cpp
     src/runtime/SessionHostIdleCompaction.cpp
     src/runtime/SessionHostReadMarker.cpp
     src/runtime/SessionHostManualCompaction.cpp

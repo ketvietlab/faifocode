@@ -77,6 +77,8 @@ void MainWindow::setupTeams() {
             teams_->setPlanningSddV2Supported(daemon->hasFeature("teams.planning_sdd/2"));
             teams_->setPlanningViewSupported(daemon->hasFeature("teams.planning_view/1"));
             teams_->setRefreshSupported(daemon->hasFeature(QStringLiteral("teams.refresh/1")));
+            teams_->setRefreshDraftSupported(
+                daemon->hasFeature(QStringLiteral("teams.refresh_handover/1")));
             teams_->setLeaderHandoverSupported(
                 daemon->hasFeature(QStringLiteral("teams.leader_handover/1")));
             teams_->setConversationDeletionSupported(

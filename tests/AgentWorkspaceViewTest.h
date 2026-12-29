@@ -229,6 +229,7 @@ class AgentWorkspaceViewTest final : public QObject {
     void hiddenConversationReferenceTakesNoKeyFocus();
     void agentMentionsCompleteConversations();
     void teamMemberHeaderHasNoRole();
+    void roundStartReadsItsHandover();
     void usageNamesTheTeamMembersLimit_data();
     void usageNamesTheTeamMembersLimit();
     void usageFollowsTheTeamsLimit_data();

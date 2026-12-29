@@ -58,6 +58,9 @@ bool LocalJournal::initializeTeamRounds() {
                        "NULL DEFAULT 0, PRIMARY KEY (team_id, kind, number))"),
         QStringLiteral("CREATE INDEX IF NOT EXISTS team_round_items_round ON "
                        "team_round_items(team_id, round, kind, number)"),
+        QStringLiteral("CREATE TABLE IF NOT EXISTS team_round_handovers (team_id INTEGER NOT "
+                       "NULL, round INTEGER NOT NULL, document TEXT NOT NULL, PRIMARY KEY "
+                       "(team_id, round))"),
         QStringLiteral("CREATE TABLE IF NOT EXISTS team_round_notes (session_id TEXT PRIMARY "
                        "KEY, team_id INTEGER NOT NULL, note TEXT NOT NULL)")};
     QSqlQuery query(database_);
@@ -105,6 +108,32 @@ bool LocalJournal::writeTeamRound(const TeamRoundRecord& round, const QList<Team
         }
     }
     return true;
+}
+
+bool LocalJournal::writeTeamRoundHandover(const qint64 teamId, const qint64 round,
+                                          const QJsonObject& document, QString* error) {
+    QSqlQuery query(database_);
+    query.prepare(QStringLiteral("INSERT OR REPLACE INTO team_round_handovers (team_id, round, "
+                                 "document) VALUES (?, ?, ?)"));
+    query.addBindValue(teamId);
+    query.addBindValue(round);
+    query.addBindValue(compact(document));
+    if (query.exec())
+        return true;
+    *error = query.lastError().text();
+    return false;
+}
+
+std::optional<QJsonObject> LocalJournal::teamRoundHandover(const qint64 teamId,
+                                                           const qint64 round) const {
+    QSqlQuery query(database_);
+    query.prepare(QStringLiteral("SELECT document FROM team_round_handovers WHERE team_id = ? AND "
+                                 "round = ?"));
+    query.addBindValue(teamId);
+    query.addBindValue(round);
+    if (!query.exec() || !query.next())
+        return std::nullopt;
+    return QJsonDocument::fromJson(query.value(0).toString().toUtf8()).object();
 }
 
 bool LocalJournal::saveTeamRoundItem(const TeamRoundItem& item, QString* error) {
