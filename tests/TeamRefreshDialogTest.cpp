@@ -612,7 +612,7 @@ class TeamRefreshDialogTest final : public QObject {
         for (const QLabel* label :
              child<QWidget>("teamKeptWorktreesDialog")->findChildren<QLabel*>())
             said += label->text() + '\n';
-        QVERIFY2(said.contains("Checkout is refreshed."), qPrintable(said));
+        QVERIFY2(said.contains("Shop is refreshed."), qPrintable(said));
         QVERIFY2(said.contains(keeps_), qPrintable(said));
     }
 
