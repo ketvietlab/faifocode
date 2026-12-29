@@ -444,8 +444,7 @@ function liveUsage(sessionId, query) {
   return (message) => {
     const now = Date.now();
     const stepEnded = message.type === "assistant" && !message.parent_tool_use_id;
-    const compacted = message.type === "system" && message.subtype === "compact_boundary";
-    if (compacted) readings.compacted(sessionId);
+    const compacted = readings.observe(sessionId, message);
     const wantContext = compacted || (stepEnded && now - last.context >= contextProbeEveryMs);
     const wantLimits = message.type === "rate_limit_event" || (stepEnded && now - last.limits >= limitsProbeEveryMs);
     if (busy || (!wantContext && !wantLimits)) return;

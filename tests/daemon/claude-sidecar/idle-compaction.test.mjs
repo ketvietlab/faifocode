@@ -36,6 +36,10 @@ async function fixture(t) {
           yield {type:'system', subtype:'status', status:null, compact_result:'failed',
                  compact_error:'too small', session_id:'sdk-session'};
           yield {type:'result', subtype:'success', result:'', is_error:false, session_id:'sdk-session'};
+        } else if (text === 'status-only') {
+          yield {type:'system', subtype:'status', status:'compacting', session_id:'sdk-session'};
+          yield {type:'system', subtype:'status', status:null, compact_result:'success', session_id:'sdk-session'};
+          yield {type:'result', subtype:'success', result:'ok', is_error:false, session_id:'sdk-session'};
         } else {
           yield {type:'assistant', session_id:'sdk-session', parent_tool_use_id:null,
                  message:{model:'claude', content:[{type:'text', text:'hi'}],
@@ -121,5 +125,34 @@ test('a probe started before a compaction does not count as a reading after it',
   const late = readings.started('s');
   assert.equal(early(), false);
   assert.equal(late(), true);
+  assert.equal(readings.started('s')(), false);
+});
+
+test('a compaction confirmed by its status alone still marks the size read after it', async t => {
+  const f = await fixture(t);
+  f.send({ id: 1, method: 'turn/start', params: { sessionId: 's', cwd: f.dir, prompt: 'status-only' } });
+  await completion(f);
+  assert.ok(f.events.some(e => e.params?.type === 'usage.context' && e.params.payload.after_compaction === true));
+});
+
+test('a boundary and a successful status mark one compaction, in either order', () => {
+  const compacting = { type: 'system', subtype: 'status', status: 'compacting' };
+  const boundary = { type: 'system', subtype: 'compact_boundary' };
+  const success = { type: 'system', subtype: 'status', status: null, compact_result: 'success' };
+  const failed = { ...success, compact_result: 'failed' };
+  const readings = compactionReadings();
+  for (const [first, second] of [[boundary, success], [success, boundary]]) {
+    assert.equal(readings.observe('s', compacting), false);
+    assert.equal(readings.observe('s', first), true);
+    assert.equal(readings.started('s')(), true);
+    assert.equal(readings.observe('s', second), false);
+    assert.equal(readings.started('s')(), false);
+  }
+  for (const alone of [boundary, boundary, success, success]) {
+    readings.observe('s', compacting);
+    assert.equal(readings.observe('s', alone), true);
+  }
+  readings.started('s')();
+  assert.equal(readings.observe('s', failed), false);
   assert.equal(readings.started('s')(), false);
 });
