@@ -4,6 +4,7 @@ import path from "node:path";
 import { createHash, randomUUID } from "node:crypto";
 import { createRequire } from "node:module";
 import { launchBrowser } from "./browser-run.mjs";
+import { BrowserTab } from "./browser-tab.mjs";
 import { loadPart } from "./load-part.mjs";
 import { readNativeCapture } from "./native-capture.mjs";
 import { BrowserApiError, assertApi, toApiError } from "./errors.mjs";
@@ -95,6 +96,8 @@ export class BrowserService {
     engine = {},
     // How long the browser stays open for another session after the last one closed.
     idleCloseMs = 15_000,
+    // { socketPath, token, timing } of the daemon's browser tab channel, if the host gave one.
+    tab = null,
   } = {}) {
     this.artifactsDir = path.resolve(artifactsDir);
     this.nativeCaptureRoot = path.resolve(nativeCaptureRoot);
@@ -119,6 +122,11 @@ export class BrowserService {
     // Browsers that have not ended yet, each as a promise of its end.
     this.runningBrowsers = new Set();
     this.turn = new TurnGate();
+    this.tab = tab && new BrowserTab({
+      ...tab,
+      turn: this.turn,
+      isAllowed: (session, record) => this.isPageAllowed(session, record),
+    });
     this.snapshots = new Map();
     this.captures = new Map();
     this.diffs = new Map();
@@ -256,6 +264,7 @@ export class BrowserService {
       { limit: LIMITS.maxSessions },
     );
     this.startingSessions += 1;
+    this.tab?.start();
     clearTimeout(this.idleTimer);
     try {
       const created = await this.startSession(options);
@@ -292,6 +301,8 @@ export class BrowserService {
       proxy: null,
       pages: new Map(),
       openingPages: 0,
+      // Calls of openPage under way, whose pages are reported once they have loaded.
+      opening: 0,
       pageByHandle: new WeakMap(),
       blockedRequests: [],
       blockedRequestCount: 0,
@@ -353,6 +364,7 @@ export class BrowserService {
   getPage(session, pageId) {
     const record = session.pages.get(pageId);
     assertApi(record && !record.page.isClosed(), "PAGE_NOT_FOUND", `Unknown browser page: ${pageId}`);
+    this.tab?.use(pageId);
     return record;
   }
 
@@ -402,7 +414,13 @@ export class BrowserService {
       record.dialogsDismissed += 1;
       dialog.dismiss().catch(() => {});
     });
+    if (this.tab) {
+      page.on("crash", () => this.tab.gone(record, "crashed"));
+      // A popup; a page that openPage is loading waits for it.
+      if (session.opening === 0) this.tab.add(session, record);
+    }
     page.on("close", () => {
+      this.tab?.gone(record, null, session.browser);
       this.invalidate(record);
       record.diagnostics.close().catch(() => {});
       if (session.pages.get(record.pageId) === record) session.pages.delete(record.pageId);
@@ -431,7 +449,10 @@ export class BrowserService {
       const { signal } = this.turn;
       const halt = () => record.diagnostics.stopLoading();
       signal.addEventListener("abort", halt, { once: true });
-      return operation(session, record).finally(() => signal.removeEventListener("abort", halt));
+      return operation(session, record).finally(() => {
+        signal.removeEventListener("abort", halt);
+        this.tab?.changed(record);
+      });
     });
     record.queue = run.then(() => {}, () => {});
     return run;
@@ -516,6 +537,17 @@ export class BrowserService {
   async openPage({ sessionId, url, waitUntil = "domcontentloaded", timeoutMs = 15_000 }) {
     const session = this.getSession(sessionId);
     session.policy.require(url);
+    session.opening += 1;
+    try {
+      return await this.loadPage(session, { sessionId, url, waitUntil, timeoutMs });
+    } finally {
+      session.opening -= 1;
+      // Popups that appeared while pages were loading.
+      if (session.opening === 0) for (const record of session.pages.values()) this.tab?.add(session, record);
+    }
+  }
+
+  async loadPage(session, { sessionId, url, waitUntil, timeoutMs }) {
     const pageLimit = () =>
       new BrowserApiError(
         "LIMIT_REACHED",
@@ -537,6 +569,8 @@ export class BrowserService {
     // Concurrent opens or popups may have taken the last slot meanwhile.
     const record = this.admitPage(session, page);
     if (!record) throw pageLimit();
+    // Not reported while loading, so a failed open never shows a tab.
+    record.loading = true;
     await record.diagnostics.ready;
     if (this.turn.stopped) await page.close().catch(() => {});
     this.turn.check();
@@ -552,6 +586,9 @@ export class BrowserService {
         await page.close().catch(() => {});
         throw new BrowserApiError("NAVIGATION_DENIED", "Navigation left the session origin policy", { url: finalUrl });
       }
+      record.loading = false;
+      this.tab?.add(session, record);
+      this.tab?.activity(record.pageId, "navigate");
       return {
         sessionId,
         pageId: record.pageId,
@@ -580,6 +617,7 @@ export class BrowserService {
 
   async closePage({ sessionId, pageId }) {
     return this.withPage(sessionId, pageId, async (session, record) => {
+      this.tab?.gone(record, "closed");
       await record.page.close().catch(() => {});
       session.pages.delete(pageId);
       return { outcome: "closed", sessionId, pageId };
@@ -781,6 +819,7 @@ export class BrowserService {
     record.actionSequence += 1;
     if (handle) await this.verifyFingerprint(handle, fingerprint, nodeRef);
     this.turn.check();
+    const tracked = this.tab?.track(record, action.type, handle, session.environment.viewport);
     switch (action.type) {
       case "click":
         await handle.click(options);
@@ -830,6 +869,7 @@ export class BrowserService {
       default:
         throw new BrowserApiError("UNSUPPORTED_ACTION", `Unsupported action: ${action.type}`);
     }
+    tracked?.();
     if (!this.isPageAllowed(session, record)) {
       throw new BrowserApiError("NAVIGATION_DENIED", "Navigation left the session origin policy", {
         url: safeUrl(page.url()),
@@ -1152,11 +1192,14 @@ export class BrowserService {
     }
   }
 
-  async closeSession({ sessionId }) {
+  async closeSession({ sessionId }, reason = "closed") {
     const session = this.sessions.get(sessionId);
     assertApi(session, "SESSION_NOT_FOUND", `Unknown browser session: ${sessionId}`);
     this.sessions.delete(sessionId);
-    for (const record of session.pages.values()) this.invalidate(record);
+    for (const record of session.pages.values()) {
+      this.tab?.gone(record, reason);
+      this.invalidate(record);
+    }
     await session.context?.close().catch(() => {});
     await session.proxy?.close().catch(() => {});
     await this.purgeSessionEvidence(sessionId);
@@ -1169,7 +1212,7 @@ export class BrowserService {
     const closed = [];
     for (const [sessionId, session] of [...this.sessions]) {
       if (session.createdAt >= createdBefore) continue;
-      await this.closeSession({ sessionId }).catch(() => {});
+      await this.closeSession({ sessionId }, "turn_ended").catch(() => {});
       closed.push(sessionId);
     }
     return { outcome: "closed", sessionIds: closed };
@@ -1206,6 +1249,7 @@ export class BrowserService {
 
   async close() {
     await this.closeAllSessions();
+    await this.tab?.close();
     const browser = this.browser ?? (this.browserPromise ? await this.browserPromise.catch(() => null) : null);
     clearTimeout(this.idleTimer);
     this.browser = null;
