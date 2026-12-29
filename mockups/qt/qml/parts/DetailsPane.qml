@@ -28,7 +28,7 @@ Rectangle {
     signal planRequested()
     function px(n) { return FaifoTheme.px(n, FaifoTheme.zoom) }
     function icon(kind) {
-        return ({ terminal: "terminal", plan: "check-all", report: "view-list", pullRequests: "pull-request", requestDiff: "compare", rewind: "restore", build: "package", diff: "compare", changes: "compare", atlas: "layers", file: "file-code" })[kind] || "file-text"
+        return ({ terminal: "terminal", plan: "check-all", report: "view-list", pullRequests: "pull-request", requestDiff: "compare", rewind: "restore", build: "package", browser: "globe", diff: "compare", changes: "compare", atlas: "layers", file: "file-code" })[kind] || "file-text"
     }
     // A file of the worktree; `path` is its folder (Fixtures.explorer), src/trails by default.
     function openFile(name, path) {
@@ -89,19 +89,28 @@ Rectangle {
                     FaifoTabButton {
                         id: documentTab
                         required property var modelData
-                        text: modelData.title
+                        // The agent's pages have one tab each, named by the page.
+                        readonly property var page: modelData.kind === "browser" ? pane.window.flows.browser.page(modelData.path) : null
+                        objectName: "contentTab-" + modelData.kind + (page ? "-" + modelData.path : "")
+                        text: page && modelData.title.length > 24 ? modelData.title.slice(0, 23).trim() + "…" : modelData.title
                         iconName: pane.icon(modelData.kind)
                         closable: true
                         width: implicitWidth
                         onClicked: pane.session.select(modelData.id)
                         onCloseRequested: {
-                            pane.session.close(modelData.id)
-                            if (pane.pullRequestsOnly && pane.tabCount === 0)
-                                pane.closeRequested()
+                            // Closing destroys this tab, and with it the names around it.
+                            const owner = pane
+                            const tab = modelData
+                            owner.session.close(tab.id)
+                            if (tab.kind === "browser")
+                                owner.window.flows.browser.closedByUser(tab.path, owner.session.tabs.filter(t => t.kind === "browser").length)
+                            if (owner.pullRequestsOnly && owner.tabCount === 0)
+                                owner.closeRequested()
                         }
                         Keys.onLeftPressed: event => { documentTabs.selectRelative(-1); event.accepted = true }
                         Keys.onRightPressed: event => { documentTabs.selectRelative(1); event.accepted = true }
-                        FaifoToolTip { visible: documentTab.hovered; text: ["terminal", "pullRequests", "requestDiff"].includes(modelData.kind) ? modelData.title : modelData.path }
+                        FaifoToolTip { visible: documentTab.hovered; text: documentTab.page ? (documentTab.page.title ? documentTab.page.title + "\n" : "") + documentTab.page.origin + documentTab.page.path
+                                            : ["terminal", "pullRequests", "requestDiff"].includes(modelData.kind) ? modelData.title : modelData.path }
                     }
                 }
             }
@@ -259,6 +268,13 @@ Rectangle {
             Layout.fillWidth: true
             Layout.fillHeight: true
             sourceComponent: RewindPane { window: pane.window; number: pane.window.conversation.number }
+        }
+        Loader {
+            active: pane.tab === "browser"
+            visible: active
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            sourceComponent: BrowserPane { window: pane.window; pageId: pane.document ? pane.document.path : ""; agentName: pane.window.providerName(pane.window.conversation.providerId || "claude") }
         }
         Item {
             visible: !pane.document

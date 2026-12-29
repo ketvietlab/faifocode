@@ -136,6 +136,12 @@ QtObject {
         { type: "commentary", text: "I’ll fix the reconnect case and the accessible label." },
         { type: "answer", status: "", markdown: "Both fixes are in #418. T-6 is **In review** again." }
     ]
+    // A turn that checks the app in a browser; its calls follow (workflows/BrowserActivity).
+    readonly property var browser: [
+        { type: "day", text: "Today" },
+        { type: "user", text: "Check the trail picker in the app. Filter the list, then open a trail." },
+        { type: "commentary", text: "The app runs on port 5173. I’ll go through the picker in the browser." }
+    ]
     // The stall watchdog (ADR 0114 §8): a developer whose turn ended with its task in progress.
     readonly property var teamNudge: [
         { type: "day", text: "Today" },

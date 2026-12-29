@@ -12,6 +12,7 @@ import "../schedules/ScheduleRules.js" as Rules
 // Model & context; the ring opens its panel in place.
 Item {
     id: bar
+    objectName: "composerBar"
 
     required property var window
     property var scheduleDrafts: ({})

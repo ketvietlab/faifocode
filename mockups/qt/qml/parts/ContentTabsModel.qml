@@ -15,6 +15,19 @@ QtObject {
         currentId = id
         return id
     }
+    // Adds a document without taking the current tab, for content the user did not ask for.
+    function add(kind, path, title) {
+        const now = currentId
+        open(kind, path, title, "")
+        if (now) currentId = now
+    }
+    // Puts another document in a tab's place.
+    function replace(id, kind, path, title) {
+        const next = kind + ":" + path
+        const front = currentId === id
+        tabs = tabs.map(t => t.id === id ? { id: next, kind: kind, path: path, title: title, body: "", draft: "" } : t)
+        if (front) currentId = next
+    }
     function newTerminal() {
         ++terminalSerial
         return open("terminal", String(terminalSerial), "Terminal " + terminalSerial,
