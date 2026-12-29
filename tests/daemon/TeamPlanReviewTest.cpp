@@ -432,6 +432,37 @@ class TeamPlanReviewTest final : public QObject {
         QCOMPARE(stateOf(), QStringLiteral("reviewing"));
     }
 
+    // F10: a report that waited is not sent once its head is gone.
+    void aReportOfAnOldHeadIsNotSent_data() {
+        QTest::addColumn<bool>("paused");
+        QTest::newRow("retry") << false;
+        QTest::newRow("resume") << true;
+    }
+    void aReportOfAnOldHeadIsNotSent() {
+        QFETCH(bool, paused);
+        start();
+        answer(offer(), 0);
+        const QString request = reviews().first().id;
+        if (paused) {
+            QVERIFY(teams_->update(team_, {{"paused", true}}, "user").ok());
+        } else {
+            host_.postError = QStringLiteral("journal_refused");
+            host_.postErrorKind = QStringLiteral("team");
+        }
+        teams_->reviewFinished("rev", request, "Verdict: no findings", true, {});
+        QCOMPARE(reports("no findings"), 0);
+        answerPlan(QStringLiteral("open"), headB);
+        teams_->checkPullRequests(team_);
+        host_.postError.clear();
+        if (paused)
+            QVERIFY(teams_->update(team_, {{"paused", false}}, "user").ok());
+        else
+            restart();
+        QCOMPARE(reports("no findings"), 0);
+        QVERIFY(team().outbox.isEmpty());
+        QVERIFY(team().held.isEmpty());
+    }
+
     void aLateResultOfACancelledReviewIsIgnored() {
         start();
         QCOMPARE(answer(offer(), 0), QString{});

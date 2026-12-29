@@ -529,6 +529,14 @@ bool TeamCoordinator::stillDelivers(const qint64 teamId, const TeamMessage& mess
             return review.state == plan_review::reviewing && review.message == message.id;
         }))
         return false;
+    // Its report tells the leader what to do about one head: not after the plan moved on.
+    if (message.withState && message.kind == "team" &&
+        std::ranges::none_of(current->planReviews, [&](const PlanReview& review) {
+            return review.report == message.id && !review.superseded &&
+                   current->planningPullRequestOpen() && review.number == current->planNumber &&
+                   review.url == current->planPullRequest;
+        }))
+        return false;
     if (message.kind == "planning_review" || (current->planningDocument && message.kind == "team" &&
                                               current->planningRoundById(message.id)))
         return false; // A legacy Planning review or merge handoff may still be queued.

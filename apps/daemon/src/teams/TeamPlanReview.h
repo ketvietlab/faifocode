@@ -34,6 +34,8 @@ struct PlanReview final {
     // The reviewer and the request its review is bound to, while it is reviewing.
     QString reviewer;
     QString message;
+    // The message that tells the leader how it ended.
+    QString report;
     bool noFindings{false};
     // How many findings the reply graded; -1 when it did not say in a readable way.
     int findings{-1};
@@ -63,6 +65,8 @@ inline QJsonObject toJson(const PlanReview& review) {
         json.insert(QStringLiteral("reviewer"), review.reviewer);
     if (!review.message.isEmpty())
         json.insert(QStringLiteral("message"), review.message);
+    if (!review.report.isEmpty())
+        json.insert(QStringLiteral("report"), review.report);
     if (review.state == plan_review::reviewed) {
         json.insert(QStringLiteral("verdict"),
                     review.noFindings ? QStringLiteral("no_findings") : QStringLiteral("findings"));
@@ -84,6 +88,7 @@ inline PlanReview planReviewFromJson(const QJsonObject& json) {
             .decisionId = json.value(QStringLiteral("decision_id")).toString(),
             .reviewer = json.value(QStringLiteral("reviewer")).toString(),
             .message = json.value(QStringLiteral("message")).toString(),
+            .report = json.value(QStringLiteral("report")).toString(),
             .noFindings =
                 json.value(QStringLiteral("verdict")).toString() == QStringLiteral("no_findings"),
             .findings = json.value(QStringLiteral("findings")).toInt(-1),

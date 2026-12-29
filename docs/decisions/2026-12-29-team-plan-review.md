@@ -38,7 +38,9 @@ tasks, so a plan got no second pair of eyes.
 - The request to the reviewer and the report to the leader are stored in the outbox by the
   same write that records the review, so a stop cannot keep one without the other. A
   cancelled request leaves the queues and is checked once more before it is sent. A request
-  that cannot be sent ends the review as `failed` and frees the reviewer.
+  that cannot be sent ends the review as `failed` and frees the reviewer. A report that
+  cannot be sent is kept and retried, and is dropped once the plan's head or pull request
+  moves on.
 - A leader's card for a `plan_review` decision carries `pull_request_url`, taken from the
   team's record. An agent cannot set it, the question and context stay plain text, and the
   card opens the link from its own button.

@@ -373,14 +373,17 @@ bool TeamCoordinator::planReviewFinished(const QString& reviewerSession, const Q
         updates.append({.kind = QStringLiteral("verdict"),
                         .text = told.section(QLatin1Char('\n'), 0, 0),
                         .actor = QStringLiteral("daemon")});
-        if (const Member* leader = team->memberWithRole(role::leader))
+        if (const Member* leader = team->memberWithRole(role::leader)) {
+            review.report = QUuid::createUuid().toString(QUuid::WithoutBraces);
             queueWithState(*team,
                            {.teamId = team->id,
                             .teamName = team->name,
                             .toSession = leader->sessionId,
                             .kind = QStringLiteral("team"),
-                            .body = told},
+                            .body = told,
+                            .id = review.report},
                            updates);
+        }
     }
     if (!commit(*team, before, QStringLiteral("daemon"), updates))
         scheduleOutbox();
