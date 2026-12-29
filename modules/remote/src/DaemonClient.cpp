@@ -56,7 +56,10 @@ bool isNotice(const QString& type) {
         QStringLiteral("workspace.repository.changed"), QStringLiteral("workspace.git.changed"),
         QStringLiteral("pull_requests.changed"), QStringLiteral("session.compact_support"),
         // ADR 0144: only the connection that sent fs.watch gets these.
-        QStringLiteral("fs.changed"), QStringLiteral("fs.watch.state")};
+        QStringLiteral("fs.changed"), QStringLiteral("fs.watch.state"),
+        // BrowserTabClient.
+        QStringLiteral("browser_tab.pages"), QStringLiteral("browser_tab.activity"),
+        QStringLiteral("browser_tab.frame"), QStringLiteral("browser_tab.watch_ended")};
     return notices.contains(type);
 }
 

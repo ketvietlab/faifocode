@@ -77,6 +77,10 @@ class AgentSessionManager final : public QObject {
     [[nodiscard]] QSet<QString> completedPaths() const;
     [[nodiscard]] QSet<QString> conversationPaths() const;
     [[nodiscard]] QString activeConversationId(const QString& worktreePath) const;
+    // The engine's session of the active conversation; empty before it has one.
+    [[nodiscard]] QString activeSessionId(const QString& worktreePath) const;
+    // The running turn of the engine's session; empty between turns.
+    [[nodiscard]] QString runningTurnId(const QString& sessionId) const;
     [[nodiscard]] QVariantMap conversationConfiguration(const QString& worktreePath) const;
     [[nodiscard]] QVariantMap usageSnapshot(const QString& worktreePath) const;
     [[nodiscard]] QVariantList backgroundTasks(const QString& worktreePath) const;

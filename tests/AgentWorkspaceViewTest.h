@@ -57,6 +57,7 @@ class AgentWorkspaceViewTest final : public QObject {
     void daemonGroupScreenshotsOpenTheLightbox();
     void daemonGroupStepsKeepTheirRowsAsTheGroupGrows();
     void browserStepsCollapseAroundEvidence();
+    void showBrowserSitsOnTheLatestBrowserRow();
     void fileChangesStayCompactInsideExpandedGroup();
     void fileStepsOpenTheirDiffInline();
     void claudeEditOpensItsDiffInline();

@@ -679,6 +679,9 @@ Flickable {
     }
     property string cacheScope: ""
     property var messageModel: null
+    // The row that offers Show Browser: the latest browser step, or the group that holds it. Read
+    // only while it is offered, as the model looks from the end for it.
+    readonly property string browserRowKey: agentHost.browserOffered && messageModel ? (messageModel.sourceRevision, messageModel.count, messageModel.latestBrowserKey()) : ""
     property alias wheelController: transcriptWheel
     property alias verticalScrollBar: transcriptScrollBar
     property bool followTail: true

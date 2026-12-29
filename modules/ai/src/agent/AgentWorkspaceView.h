@@ -66,6 +66,7 @@ class AgentWorkspaceView final : public QWidget {
     // The running line: "Working · <latest reasoning heading>" while one is known (#385).
     Q_PROPERTY(QString runStatus READ runStatus NOTIFY sessionChanged)
     Q_PROPERTY(bool sessionRunning READ sessionRunning NOTIFY sessionChanged)
+    Q_PROPERTY(bool browserOffered READ browserOffered NOTIFY browserOfferedChanged)
     // ADR 0106: the running turn's latest work report; empty until the turn reports.
     Q_PROPERTY(QVariantMap turnWorkReport READ turnWorkReport NOTIFY turnWorkReportChanged)
     Q_PROPERTY(int atlasRunningCount READ atlasRunningCount NOTIFY atlasRunningCountChanged)
@@ -613,6 +614,15 @@ class AgentWorkspaceView final : public QWidget {
         turnWorkReport_ = report;
         emit turnWorkReportChanged();
     }
+    // The transcript's browser row offers Show Browser while the agent's page is not in view.
+    [[nodiscard]] bool browserOffered() const noexcept { return browserOffered_; }
+    void setBrowserOffered(const bool offered) {
+        if (offered == browserOffered_)
+            return;
+        browserOffered_ = offered;
+        emit browserOfferedChanged();
+    }
+    Q_INVOKABLE void requestShowBrowser() { emit showBrowserRequested(); }
     // The header's Changes: the details pane's Changes tab for the active worktree.
     Q_INVOKABLE void requestChanges() { emit changesRequested(); }
     // A section such as "storage" opens on it; none opens Settings where it was.
@@ -826,6 +836,8 @@ class AgentWorkspaceView final : public QWidget {
     void monoFontFamilyChanged();
     void documentStyleChanged();
     void sessionChanged();
+    void browserOfferedChanged();
+    void showBrowserRequested();
     void agentAvailableChanged();
     void restoringChanged();
     void presentationStateChanged();
@@ -1041,6 +1053,7 @@ class AgentWorkspaceView final : public QWidget {
     QString sessionStatus_{QStringLiteral("Ready")};
     QString workingDetail_;
     bool sessionRunning_{false};
+    bool browserOffered_{false};
     QVariantMap turnWorkReport_;
     int atlasRunningCount_{0};
     bool hasOpenPullRequests_{false};
