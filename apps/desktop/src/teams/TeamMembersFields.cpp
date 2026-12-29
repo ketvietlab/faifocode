@@ -252,7 +252,9 @@ QJsonObject TeamMembersFields::limits() const {
 void TeamMembersFields::refresh() {
     // Setting up the rows comes here before the handover exists.
     if (rows_.size() == 3) {
-        handover_->setCeiling(qMax(0, rows_.first().limit->value()));
+        // A limit that is itself wrong is said at its own field only.
+        const TeamContextLimitField* limit = rows_.first().limit;
+        handover_->setCeiling(limit->isValid() ? qMax(0, limit->value()) : 0);
         const QString wrong = handover_->error();
         styleTeamFormText(handoverNote_,
                           wrong.isEmpty() ? TeamFormText::Caption : TeamFormText::Error);
@@ -379,7 +381,7 @@ int TeamMembersFields::place(const int width, const bool apply) const {
     }
     int y = header + px(kRowGap);
     for (const Row& row : rows_) {
-        const int height = row.agent->sizeHint().height();
+        const int height = row.limit->besideSizeHint().height();
         const bool leads = row.role == leader;
         // Compact fields are taller with a typed number.
         const auto fieldHeight = [three, height](const TeamContextLimitField* field) {
