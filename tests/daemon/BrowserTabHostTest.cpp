@@ -22,6 +22,7 @@
 
 #ifdef Q_OS_UNIX
 #include <sys/socket.h>
+#include <unistd.h>
 #endif
 
 using namespace faifocode::daemon;
@@ -517,22 +518,41 @@ class BrowserTabHostTest final : public QObject {
         Peer watching(*daemon.server);
         Peer other(*daemon.server);
         QVERIFY(watching.owner() && other.owner());
-        const auto wide = [&daemon] {
-            int found = 0;
-            for (const auto* accepted : daemon.server->findChildren<QLocalSocket*>()) {
-                int bytes = 0;
-                socklen_t length = sizeof bytes;
-                if (::getsockopt(static_cast<int>(accepted->socketDescriptor()), SOL_SOCKET,
-                                 SO_SNDBUF, &bytes, &length) == 0 &&
-                    bytes >= 256 * 1024)
-                    ++found;
-            }
+        const auto sendBuffer = [](const int descriptor) {
+            int bytes = -1;
+            socklen_t length = sizeof bytes;
+            (void)::getsockopt(descriptor, SOL_SOCKET, SO_SNDBUF, &bytes, &length);
+            return bytes;
+        };
+        // What this system gives a local socket that asks: it may give less, or refuse.
+        int probe[2];
+        QCOMPARE(::socketpair(AF_UNIX, SOCK_STREAM, 0, probe), 0);
+        const int fresh = sendBuffer(probe[0]);
+        const int asked = 256 * 1024;
+        (void)::setsockopt(probe[0], SOL_SOCKET, SO_SNDBUF, &asked, sizeof asked);
+        const int granted = sendBuffer(probe[0]);
+        ::close(probe[0]);
+        ::close(probe[1]);
+        const auto buffers = [&] {
+            QHash<const QLocalSocket*, int> found;
+            for (const auto* accepted : daemon.server->findChildren<QLocalSocket*>())
+                found.insert(accepted, sendBuffer(static_cast<int>(accepted->socketDescriptor())));
             return found;
         };
-        QCOMPARE(wide(), 0);
+        const auto before = buffers();
         QVERIFY(watching.call("browser_tab.watch", {{"session_id", id}, {"page_id", "p1"}})
                     .contains("watch_id"));
-        QCOMPARE(wide(), 1);
+        const auto after = buffers();
+        QCOMPARE(after.size(), before.size());
+        int changed = 0;
+        for (auto it = after.cbegin(); it != after.cend(); ++it) {
+            QVERIFY(before.contains(it.key()));
+            if (it.value() == before.value(it.key()))
+                continue;
+            QCOMPARE(it.value(), granted);
+            ++changed;
+        }
+        QCOMPARE(changed, granted == fresh ? 0 : 1);
 #endif
     }
 

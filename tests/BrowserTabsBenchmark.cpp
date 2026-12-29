@@ -149,29 +149,38 @@ struct Usage {
 Usage usage(const qint64 daemonPid) {
     const auto all = processes();
     Usage sum;
-    QList<qint64> workers;
     for (const auto& process : all) {
         if (process.pid == daemonPid)
             sum.daemon = process.seconds;
         else if (process.pid == QCoreApplication::applicationPid())
             sum.desktop = process.seconds;
-        else if (process.command.contains(QStringLiteral("mcp.mjs")))
-            workers.append(process.pid);
     }
-    // The browser is everything under the worker of this run.
-    QList<qint64> tree;
-    for (const qint64 worker : std::as_const(workers))
-        for (const auto& process : all)
-            if (process.pid == worker) {
-                sum.worker += process.seconds;
-                tree.append(worker);
-            }
-    for (qsizetype index = 0; index < tree.size(); ++index)
-        for (const auto& process : all)
-            if (process.parent == tree[index] && !tree.contains(process.pid)) {
-                tree.append(process.pid);
+    // Only what this daemon started counts, as other workers may run on the same computer. The
+    // provider that starts the worker names its script in its own arguments too, so the worker is
+    // the last process that does, and the browser is everything under it.
+    const auto names = [](const Process& process) {
+        return process.command.contains(QStringLiteral("mcp.mjs"));
+    };
+    QList<std::pair<qint64, bool>> tree{{daemonPid, false}}; // pid, and whether a worker is above
+    for (qsizetype index = 0; index < tree.size(); ++index) {
+        const auto [parent, underWorker] = tree[index];
+        for (const auto& process : all) {
+            const bool seen = std::any_of(tree.cbegin(), tree.cend(), [&](const auto& node) {
+                return node.first == process.pid;
+            });
+            if (process.parent != parent || seen)
+                continue;
+            const bool worker = !underWorker && names(process) &&
+                                std::none_of(all.cbegin(), all.cend(), [&](const auto& child) {
+                                    return child.parent == process.pid && names(child);
+                                });
+            if (underWorker)
                 sum.browser += process.seconds;
-            }
+            else if (worker)
+                sum.worker += process.seconds;
+            tree.append({process.pid, underWorker || worker});
+        }
+    }
     return sum;
 }
 
@@ -234,6 +243,13 @@ int main(int argc, char** argv) {
     if (!agent)
         return 1;
     const QString session = agent->tool("browser_create_session", {}).value("sessionId").toString();
+    // A run that lacks a picture or a time has measured nothing, and must not look as if it had.
+    const auto fail = [&](const QString& why) {
+        std::fprintf(stderr, "%s\n", qPrintable(why));
+        path.endTurn(agent);
+        path.close();
+        return 1;
+    };
 
     std::printf("system: %s, %s, %d logical CPUs; Qt %s on %s\n",
                 qPrintable(QSysInfo::prettyProductName()),
@@ -291,10 +307,8 @@ int main(int argc, char** argv) {
                 return view != nullptr;
             },
             patience);
-        if (!shown) {
-            std::fprintf(stderr, "No tab for the %s page.\n", scenario);
-            return 1;
-        }
+        if (!shown)
+            return fail(QStringLiteral("No tab for the %1 page.").arg(name));
         for (QWidget* widget = view->parentWidget(); widget; widget = widget->parentWidget())
             if (auto* pane = qobject_cast<QTabWidget*>(widget)) {
                 pane->setCurrentWidget(view);
@@ -324,7 +338,8 @@ int main(int argc, char** argv) {
                 const qint64 now = QDateTime::currentMSecsSinceEpoch() % period;
                 latencies.append(double((now - stamp + period) % period));
             });
-        QTest::qWaitFor([&] { return view->hasPicture(); }, patience);
+        if (!QTest::qWaitFor([&] { return view->hasPicture(); }, patience))
+            return fail(QStringLiteral("No picture of the %1 page.").arg(name));
         QTest::qWait(3000);
         stamps.clear();
         latencies.clear();
@@ -343,6 +358,9 @@ int main(int argc, char** argv) {
         };
         // A page at rest changes nothing, so it has no latency.
         const bool still = name == QStringLiteral("rest");
+        if (!still && latencies.isEmpty())
+            return fail(
+                QStringLiteral("No time was read from the pictures of the %1 page.").arg(name));
         std::printf("%-10s %7.1f %7.0f %7.0f %8d %9.0f %9.0f %7.1f%% %7.1f%% %7.1f%% %7.1f%%\n",
                     scenario, frames / elapsed, still ? -1 : percentile(latencies, 0.5),
                     still ? -1 : percentile(latencies, 0.95), int(latencies.size()),
