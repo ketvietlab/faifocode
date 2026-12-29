@@ -3461,7 +3461,7 @@ bool SessionHost::journalEvent(Session& session, const QString& type, const QJso
                 noted->awaitsCompactedSize = false;
             if (type == QStringLiteral("item.completed") &&
                 compacted(payload.value(QStringLiteral("item")).toObject())) {
-                noted->awaitsCompactedSize = noted->stored.provider == QStringLiteral("claude");
+                noted->awaitsCompactedSize = noted->stored.adapter == QStringLiteral("claude");
                 // Not the second report of a compaction its marker told already.
                 if (noted->unpairedCompactionMarkers-- <= 0)
                     teams_->leaderCompacted(sessionId, noted->stored.threadId);
