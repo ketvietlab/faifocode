@@ -12,6 +12,13 @@
 using namespace faifocode::daemon;
 using namespace team_test;
 
+// Opens the board to a test that needs a state only a review gives.
+class OpenCoordinator final : public TeamCoordinator {
+  public:
+    using TeamCoordinator::mutableTeam;
+    using TeamCoordinator::TeamCoordinator;
+};
+
 class TeamDecisionTest final : public QObject {
     Q_OBJECT
 
@@ -19,7 +26,7 @@ class TeamDecisionTest final : public QObject {
     QTemporaryDir directory_;
     FakeHost host_;
     std::unique_ptr<LocalJournal> journal_;
-    std::unique_ptr<TeamCoordinator> teams_;
+    std::unique_ptr<OpenCoordinator> teams_;
     qint64 team_{0};
 
     void start(const bool planApproved = true, const int budget = defaultTurnBudget) {
@@ -74,7 +81,7 @@ class TeamDecisionTest final : public QObject {
             host_.add(id);
         host_.add("rev", "claude");
         journal_ = std::make_unique<LocalJournal>(directory_.filePath("journal.sqlite3"));
-        teams_ = std::make_unique<TeamCoordinator>(journal_.get(), &host_);
+        teams_ = std::make_unique<OpenCoordinator>(journal_.get(), &host_);
         teams_->setQuietPeriod(60 * 60 * 1000);
         teams_->load();
     }
@@ -109,13 +116,13 @@ class TeamDecisionTest final : public QObject {
         QVERIFY(host_.messages.isEmpty());
     }
 
-    void theAnswerReachesTheLeaderAndTheBlockedOwnerOnce_data() {
+    void theAnswerReachesOnlyTheOwnerWhoGoesOn_data() {
         QTest::addColumn<bool>("batch");
         QTest::newRow("legacy") << false;
         QTest::newRow("batch") << true;
     }
 
-    void theAnswerReachesTheLeaderAndTheBlockedOwnerOnce() {
+    void theAnswerReachesOnlyTheOwnerWhoGoesOn() {
         QFETCH(bool, batch);
         start();
         const QString id = task("Cart");
@@ -133,7 +140,9 @@ class TeamDecisionTest final : public QObject {
         QCOMPARE(decision(raised).answer, QStringLiteral("EUR"));
         QCOMPARE(team().task(id)->state, state::inProgress);
         QVERIFY(team().task(id)->question.isEmpty());
-        QCOMPARE(recipients("decision"), (QStringList{"lead", "dev1"}));
+        QCOMPARE(recipients("decision"), QStringList{"dev1"});
+        QVERIFY(host_.of("decision").first().body.contains("Only you were sent this answer"));
+        QVERIFY(!host_.of("decision").first().body.contains("team_task_close"));
         QVERIFY(host_.of("decision").first().body.contains("Answer: EUR"));
         if (batch) {
             QVERIFY(host_.of("decision")
@@ -153,7 +162,127 @@ class TeamDecisionTest final : public QObject {
         QCOMPARE(
             teams_->answerDecision(team_, raised, "USD", "user").error.value_or(TeamError{}).code,
             QStringLiteral("decision_closed"));
+        QCOMPARE(host_.of("decision").size(), 1);
+        // The leader has no turn for it: the answer waits for the next digest.
+        bool recorded = false;
+        for (const auto& update : journal_->teamUpdates(team_, false, 50))
+            recorded = recorded || (update.kind == "decision_answered" && !update.actionable);
+        QVERIFY(recorded);
+        QVERIFY(host_.of("digest").isEmpty());
+    }
+
+    // A task in review gives its owner nothing to go on with: the leader acts.
+    void anAnswerAboutWorkOutOfTheOwnersHandsStillReachesTheLeader() {
+        start();
+        const QString id = task("Cart");
+        QVERIFY(teams_->assignTask(team_, id, "dev1", "lead").ok());
+        QVERIFY(teams_->moveTask(team_, id, state::inProgress, "dev1").ok());
+        teams_->mutableTeam(team_)->task(id)->state = state::inReview;
+        const QString raised = raise(id);
+        host_.messages.clear();
+        QVERIFY(submit(raised, "EUR", true).ok());
+        QVERIFY(recipients("decision").contains("lead"));
+    }
+
+    // One submit: the leader gets only the answer that is its own.
+    void aBatchSplitsTheAnswersBetweenTheOwnerAndTheLeader() {
+        start();
+        const QString id = task("Cart");
+        QVERIFY(teams_->assignTask(team_, id, "dev1", "lead").ok());
+        QVERIFY(teams_->moveTask(team_, id, state::inProgress, "dev1").ok());
+        const QString about = raise(id);
+        const QString general = raise();
+        host_.messages.clear();
+        QVERIFY(teams_
+                    ->answerDecisions(team_,
+                                      {QJsonObject{{"decision_id", about}, {"answer", "EUR"}},
+                                       QJsonObject{{"decision_id", general}, {"answer", "USD"}}},
+                                      "user", nullptr, nullptr)
+                    .ok());
         QCOMPARE(host_.of("decision").size(), 2);
+        for (const TeamMessage& message : host_.of("decision")) {
+            const bool leader = message.toSession == "lead";
+            QCOMPARE(message.body.contains("Answer: USD"), leader);
+            QCOMPARE(message.body.contains("Answer: EUR"), !leader);
+        }
+    }
+
+    // The T-40 case: the user ends a parked task, its developer finishes and closes it, and the
+    // leader hears of it once, in a digest.
+    void theOwnerClosesTheTaskWhenTheUserChoseThat() {
+        start();
+        const QString id = task("Cart");
+        const QString other = task("Search");
+        QVERIFY(teams_->assignTask(team_, id, "dev1", "lead").ok());
+        QVERIFY(teams_->assignTask(team_, other, "dev2", "lead").ok());
+        QVERIFY(teams_->moveTask(team_, id, state::inProgress, "dev1").ok());
+        QVERIFY(teams_->moveTask(team_, id, state::blocked, "dev1", "Still wanted?").ok());
+        const auto ask = [&](const QString& taskId, const QString& closes, QString* raised) {
+            return teams_->raiseQuestion(team_,
+                                         {{"question", "Still wanted?"},
+                                          {"choices", QJsonArray{"Close it", "Keep it"}},
+                                          {"close_choice", closes},
+                                          {"task_id", taskId}},
+                                         "lead", raised);
+        };
+        const auto close = [&](const QString& decisionId, const QString& actor,
+                               const QString& note = "Closed the draft.") {
+            return teams_->closeTask(team_, id, decisionId, note, actor)
+                .error.value_or(TeamError{})
+                .code;
+        };
+        QCOMPARE(ask(id, "Drop it", nullptr).error->code, QStringLiteral("invalid_payload"));
+        QCOMPARE(ask({}, "Close it", nullptr).error->code, QStringLiteral("invalid_payload"));
+        QString first;
+        QVERIFY(ask(id, "Close it", &first).ok());
+        // The user sees what the choice allows.
+        QVERIFY(decision(first).context.contains("closed without a merge"));
+        QCOMPARE(close(first, "dev1"), QStringLiteral("unverified_completion"));
+        QVERIFY(submit(first, "Keep it", true).ok());
+        QCOMPARE(close(first, "dev1"), QStringLiteral("unverified_completion"));
+
+        // An answer to a question that offers no close allows none.
+        const QString plain = raise(id);
+        QVERIFY(submit(plain, "EUR", true).ok());
+        QCOMPARE(close(plain, "dev1"), QStringLiteral("unverified_completion"));
+
+        QString chosen;
+        QVERIFY(ask(id, "Close it", &chosen).ok());
+        host_.messages.clear();
+        QVERIFY(submit(chosen, "Close it", true).ok());
+        QCOMPARE(recipients("decision"), QStringList{"dev1"});
+        QVERIFY(host_.of("decision").first().body.contains("team_task_close"));
+        // It survives a restart of the engine.
+        teams_->load();
+        QCOMPARE(decision(chosen).closeChoice, QStringLiteral("Close it"));
+        QCOMPARE(close(chosen, "dev2"), QStringLiteral("role_forbidden"));
+        QCOMPARE(close(chosen, "rev"), QStringLiteral("role_forbidden"));
+        QCOMPARE(close(chosen, "dev1", " "), QStringLiteral("invalid_payload"));
+        QCOMPARE(teams_->closeTask(team_, other, chosen, "Mine too.", "dev2").error->code,
+                 QStringLiteral("unverified_completion"));
+        const QString worktree = team().task(id)->worktree;
+        QVERIFY(!worktree.isEmpty());
+        host_.dirty.insert(worktree);
+        QCOMPARE(close(chosen, "dev1"), QStringLiteral("uncommitted_work"));
+        host_.dirty.remove(worktree);
+        // A newer open question about the task stops it.
+        const QString newer = raise(id);
+        QCOMPARE(close(chosen, "dev1"), QStringLiteral("stale_revision"));
+        QVERIFY(teams_->withdrawDecision(team_, newer, "Not needed.", "lead").ok());
+
+        teams_->setQuietPeriod(1);
+        host_.messages.clear();
+        QCOMPARE(close(chosen, "dev1"), QString{});
+        QCOMPARE(team().task(id)->state, state::done);
+        const HistoryEntry closed = team().task(id)->history.last();
+        QCOMPARE(closed.kind, QStringLiteral("user_completion_override"));
+        QCOMPARE(closed.data.value("decision_id").toString(), chosen);
+        QCOMPARE(closed.data.value("verified_merge").toBool(true), false);
+        QCOMPARE(close(chosen, "dev1"), QStringLiteral("invalid_transition"));
+        QTRY_COMPARE(host_.of("digest").size(), 1);
+        QCOMPARE(recipients("digest"), QStringList{"lead"});
+        QVERIFY(host_.of("digest").first().body.contains("Closed the draft."));
+        QVERIFY(host_.of("decision").isEmpty());
     }
 
     void aFreeTextAnswerWithoutATaskReachesOnlyTheLeader() {

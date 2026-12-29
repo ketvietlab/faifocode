@@ -149,6 +149,7 @@ Decision decisionFromJson(const QJsonObject& json) {
             .context = json.value(QStringLiteral("context")).toString(),
             .choices = stringList(json.value(QStringLiteral("choices"))),
             .recommended = json.value(QStringLiteral("recommended")).toString(),
+            .closeChoice = json.value(QStringLiteral("close_choice")).toString(),
             .taskId = json.value(QStringLiteral("task_id")).toString(),
             .raisedBy = json.value(QStringLiteral("raised_by")).toString(),
             .raisedAt = json.value(QStringLiteral("raised_at")).toString(),
@@ -531,20 +532,23 @@ QJsonObject toJson(const Task& task, const bool withHistory) {
 }
 
 QJsonObject toJson(const Decision& decision) {
-    return {{QStringLiteral("id"), decision.id},
-            {QStringLiteral("kind"), decision.kind},
-            {QStringLiteral("question"), decision.question},
-            {QStringLiteral("context"), decision.context},
-            {QStringLiteral("choices"), strings(decision.choices)},
-            {QStringLiteral("recommended"), decision.recommended},
-            {QStringLiteral("task_id"), decision.taskId},
-            {QStringLiteral("raised_by"), decision.raisedBy},
-            {QStringLiteral("raised_at"), decision.raisedAt},
-            {QStringLiteral("state"), decision.state},
-            {QStringLiteral("answer"), decision.answer},
-            {QStringLiteral("answered_at"), decision.answeredAt},
-            {QStringLiteral("reason"), decision.reason},
-            {QStringLiteral("changed_revision"), decision.changedRevision}};
+    QJsonObject json{{QStringLiteral("id"), decision.id},
+                     {QStringLiteral("kind"), decision.kind},
+                     {QStringLiteral("question"), decision.question},
+                     {QStringLiteral("context"), decision.context},
+                     {QStringLiteral("choices"), strings(decision.choices)},
+                     {QStringLiteral("recommended"), decision.recommended},
+                     {QStringLiteral("task_id"), decision.taskId},
+                     {QStringLiteral("raised_by"), decision.raisedBy},
+                     {QStringLiteral("raised_at"), decision.raisedAt},
+                     {QStringLiteral("state"), decision.state},
+                     {QStringLiteral("answer"), decision.answer},
+                     {QStringLiteral("answered_at"), decision.answeredAt},
+                     {QStringLiteral("reason"), decision.reason},
+                     {QStringLiteral("changed_revision"), decision.changedRevision}};
+    if (!decision.closeChoice.isEmpty())
+        json.insert(QStringLiteral("close_choice"), decision.closeChoice);
+    return json;
 }
 
 QJsonObject toJson(const Team& team) {

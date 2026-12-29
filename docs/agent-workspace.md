@@ -1718,8 +1718,9 @@ three **reviewers** (Claude conversations; with none, the leader reviews). A con
   the owner with the findings → merged by the leader or by the user, as the team is set
   → `done` once its head is in the integration branch.
 - **What wakes whom.** An assignment or handover starts a turn of the new owner; a task
-  entering review, the reviewer; findings, the owner; an answered decision, the leader
-  and the blocked owner; actionable updates, one leader digest. Notes, met marks and
+  entering review, the reviewer; findings, the owner; an answered decision, the
+  developer whose task goes on with it, or else the leader; actionable updates, one
+  leader digest. Notes, met marks and
   other state changes start nothing.
 - **Waiting for builds.** A member runs a long build or test as a managed background job
   (`background_task_start`). It continues on an inline result or ends its turn on a

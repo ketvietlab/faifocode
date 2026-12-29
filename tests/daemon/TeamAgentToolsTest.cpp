@@ -1532,6 +1532,10 @@ class TeamAgentToolsTest final : public QObject {
         QVERIFY(member.contains("team_decision_raise"));
         QVERIFY(member.contains("team_task_close"));
         QVERIFY(member.contains("team_task_cleanup"));
+        QVERIFY(
+            listWith({{"team", QJsonObject{{"role", "developer"}}}}).contains("team_task_close"));
+        QVERIFY(
+            !listWith({{"team", QJsonObject{{"role", "reviewer"}}}}).contains("team_task_close"));
         QVERIFY(member.contains("team_task_places"));
         QVERIFY(member.contains("team_review_void"));
         QVERIFY(member.contains("team_review_decide"));

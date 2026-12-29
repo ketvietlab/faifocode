@@ -464,14 +464,15 @@ QJsonArray teamTools() {
               {QStringLiteral("into"), text(QStringLiteral("The task that takes it as a step."))}},
              {QStringLiteral("task_id"), QStringLiteral("into")}),
         tool(QStringLiteral("team_task_close"),
-             QStringLiteral("Leader: request a trusted completion check for an accepted Ready "
-                            "task. Name its exact accepted head or recorded PR. A caller URL/hash "
-                            "is not merge proof; offline/unknown facts leave it unfinished. "
-                            "Required review cannot be bypassed. No user override is granted."),
+             QStringLiteral("Leader: request a completion check for an accepted Ready "
+                            "task. Name its accepted head or recorded PR. A caller URL/hash is "
+                            "not merge proof; unknown facts leave it unfinished. Required review "
+                            "cannot be bypassed, except with a decision id whose "
+                            "close_choice the user chose."),
              {{QStringLiteral("task_id"), taskId},
               {QStringLiteral("evidence"),
-               text(QStringLiteral("The exact accepted head or recorded PR to verify."))},
-              {QStringLiteral("note"), text(QStringLiteral("Why completion should be checked."))}},
+               text(QStringLiteral("The accepted head, recorded PR or decision id."))},
+              {QStringLiteral("note"), text(QStringLiteral("Why it is complete."))}},
              {QStringLiteral("task_id"), QStringLiteral("evidence"), QStringLiteral("note")}),
         tool(QStringLiteral("team_task_cleanup"),
              QStringLiteral(
@@ -564,21 +565,24 @@ QJsonArray teamTools() {
             QStringLiteral("team_decision_raise"),
             QStringLiteral("Leader: ask the user a question about the product or propose a "
                            "shared rules change, with two "
-                           "to four choices and your recommendation. Shown on the team page. To "
+                           "to four choices and your recommendation. To "
                            "ask it in your conversation too, call request_user_decision with its "
                            "team_decision_id; never restate it with choices of your own. For a "
                            "rules proposal give the current version and proposed text. The owner "
-                           "saves any change separately in Team settings."),
+                           "saves it in Team settings. An answer about a task in progress goes "
+                           "to its developer."),
             {{QStringLiteral("question"), text(QStringLiteral("The question."))},
              {QStringLiteral("context"), text(QStringLiteral("A short context."))},
              {QStringLiteral("choices"), list(QStringLiteral("Two to four choices."))},
              {QStringLiteral("recommended"), text(QStringLiteral("The choice you recommend."))},
-             {QStringLiteral("task_id"), text(QStringLiteral("The task it blocks, if any."))}},
+             {QStringLiteral("task_id"), text(QStringLiteral("The task it blocks, if any."))},
+             {QStringLiteral("close_choice"),
+              text(QStringLiteral("The choice that lets the task's developer close it "
+                                  "without a merge."))}},
             {QStringLiteral("question"), QStringLiteral("choices"), QStringLiteral("recommended")}),
         tool(
             QStringLiteral("team_decision_withdraw"),
-            QStringLiteral("Leader: withdraw a decision you raised that is no longer needed, "
-                           "with the reason."),
+            QStringLiteral("Leader: withdraw a decision you raised, with the reason."),
             {{QStringLiteral("decision_id"), text(QStringLiteral("The decision id, such as D-2."))},
              {QStringLiteral("reason"), text(QStringLiteral("Why it is no longer needed."))}},
             {QStringLiteral("decision_id"), QStringLiteral("reason")}),
@@ -632,6 +636,17 @@ QJsonObject forRole(QJsonObject tool, const QString& role) {
                          "On your own task: move it (in_progress, in_review once committed, "
                          "blocked with a question), add a note, mark criteria or set the pull "
                          "request."));
+    }
+    if (name == QStringLiteral("team_task_close") && !leader) {
+        tool.insert(QStringLiteral("description"),
+                    QStringLiteral("Close your task without a merge when the user's decision "
+                                   "allows it."));
+        QJsonObject schema = tool.value(QStringLiteral("inputSchema")).toObject();
+        QJsonObject properties = schema.value(QStringLiteral("properties")).toObject();
+        properties.insert(QStringLiteral("evidence"), text(QStringLiteral("Decision id.")));
+        properties.insert(QStringLiteral("note"), text(QStringLiteral("What was done.")));
+        schema.insert(QStringLiteral("properties"), properties);
+        tool.insert(QStringLiteral("inputSchema"), schema);
     }
     if (refused.isEmpty())
         return tool;

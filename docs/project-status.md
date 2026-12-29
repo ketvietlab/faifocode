@@ -341,8 +341,11 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
   Decisions (#462): the leader raises a question with two to four choices
   (`team_decision_raise`, `team_decision_withdraw`); only the user answers through
   `team.decisions.answer_batch` or the legacy `team.decision.answer`. The desktop shows
-  the answers as given before the engine replies. A submit
-  reaches the leader once and unblocks the affected tasks. The leader's first plan waits as "Start these N tasks?", and the
+  the answers as given before the engine replies. An answer
+  unblocks its task and starts only the developer's turn, or the leader's when no work in
+  progress waits for it. A choice marked `close_choice` lets the developer close the task
+  without a merge; the leader reads both in its digest. The leader's first plan waits as
+  "Start these N tasks?", and the
   budget's decision continues or stops the team.
   Merging (#463): a Ready task whose dependencies are done is offered once — to the
   leader's digest under `mergePolicy` `leader`, as a "Merge T-n?" decision under

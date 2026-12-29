@@ -927,9 +927,14 @@ class TeamCoordinator : public QObject {
                                                                 const QString& readHead,
                                                                 const QString& reportedHead);
     void setPullRequestPeriod(int periodMs, int minimumGapMs);
-    // The leader closes a task by hand: `evidence` is a pull request URL or a commit.
+    // The leader closes a task by hand: `evidence` is a pull request URL or a commit. With a
+    // decision id as the evidence, closeByDecision.
     TeamResult closeTask(qint64 teamId, const QString& taskId, const QString& evidence,
                          const QString& note, const QString& actor);
+    // The task's owner (or the leader) closes it without a merge, because the user chose the
+    // decision's choice that says so.
+    TeamResult closeByDecision(qint64 teamId, const QString& taskId, const QString& decisionId,
+                               const QString& note, const QString& actor);
     // Whether a merge check, a review's diff or a prepared command is still with git.
     [[nodiscard]] bool checksOpen() const {
         return !mergeChecks_.isEmpty() || !pullRequestChecks_.isEmpty() ||

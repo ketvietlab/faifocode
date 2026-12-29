@@ -530,7 +530,8 @@ QJsonObject handleMessage(const QJsonObject& message, const DaemonCall& call,
                     name == "team_get" || name == "team_tasks" || name == "team_status";
                 const bool member = name == "team_task_places";
                 const bool developer = name == "team_task_update" || name == "team_wait" ||
-                                       name == "team_task_route_verify";
+                                       name == "team_task_route_verify" ||
+                                       name == "team_task_close";
                 const bool planning = name == "team_planning_sdd_handoff"
                                           ? team.value("spec_driven_handoff").toBool()
                                       : name.startsWith("team_planning_sdd_")
