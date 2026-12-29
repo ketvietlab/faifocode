@@ -8,6 +8,10 @@ A team that runs for long fills its one JSON document with finished tasks, and i
 developers and reviewers carry context and chat history they no longer need. The owner
 wants to keep the team and clear the desk. The leader keeps its context.
 
+Amended 2026-12-29: a refresh also asks the leader to hand over to a new context
+([decision](2026-12-29-leader-context-handover.md)). Where this ADR says the leader keeps
+its context, that holds until the handover completes, and when it fails.
+
 ## Decision
 
 ### 1. What stays and what moves

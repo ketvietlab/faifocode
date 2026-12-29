@@ -43,7 +43,8 @@ QString name(const QJsonObject& team) { return team.value(QStringLiteral("name")
 
 faifo::Dialog* confirmation(QWidget* anchor, const QString& title, const QString& text,
                             const QString& confirm, const char* objectName,
-                            QWidget* option = nullptr) {
+                            QWidget* option = nullptr,
+                            const faifo::ButtonVariant variant = faifo::ButtonVariant::Danger) {
     auto* dialog = new faifo::Dialog(title, anchor);
     dialog->setObjectName(QLatin1String(objectName));
     // The kit's dialog hides when it finishes; kept, it holds the window's buffers.
@@ -63,10 +64,28 @@ faifo::Dialog* confirmation(QWidget* anchor, const QString& title, const QString
     dialog->setCardWidth(420);
     auto* cancel = dialog->addButton(tr("Cancel"));
     QObject::connect(cancel, &QAbstractButton::clicked, dialog, &faifo::Dialog::reject);
-    auto* accept = dialog->addButton(confirm, faifo::ButtonVariant::Danger);
+    auto* accept = dialog->addButton(confirm, variant);
     accept->setObjectName(QStringLiteral("teamConfirmationAccept"));
     QObject::connect(accept, &QAbstractButton::clicked, dialog, &faifo::Dialog::accept);
     return dialog;
+}
+
+// Disabled while one is under way; after one that failed it says why.
+QAction* handOverEntry(QMenu& menu, const QJsonObject& team) {
+    const QJsonObject handover = team.value(QStringLiteral("leader_handover")).toObject();
+    const QString state = handover.value(QStringLiteral("state")).toString();
+    const bool underWay = TeamDirectory::leaderHandoverUnderWay(state);
+    auto* action = entry(
+        menu, underWay ? tr("Handing over to a new context…") : tr("Hand over to a new context…"),
+        u"refresh", "handOverLeaderAction");
+    action->setData(team.value(QStringLiteral("id")).toString());
+    action->setEnabled(!underWay);
+    if (state == QStringLiteral("failed")) {
+        menu.setToolTipsVisible(true);
+        action->setToolTip(tr("The last handover did not finish: %1")
+                               .arg(handover.value(QStringLiteral("error")).toString()));
+    }
+    return action;
 }
 
 // Names what a team deletion left behind, one paragraph each.
@@ -243,7 +262,7 @@ QString leaveRefusal(const QJsonObject& team, const QString& sessionId) {
 }
 
 ConversationTeamActions addConversationTeamActions(QMenu& menu, const QList<QJsonObject>& teams,
-                                                   const QString& sessionId) {
+                                                   const QString& sessionId, const bool handsOver) {
     ConversationTeamActions actions;
     if (teams.isEmpty())
         return actions;
@@ -255,6 +274,10 @@ ConversationTeamActions addConversationTeamActions(QMenu& menu, const QList<QJso
             entry(menu, tr("Remove from %1…").arg(name(team)), u"users", "leaveTeamAction");
         actions.leave->setData(team.value(QStringLiteral("id")).toString());
         refuse(actions.leave, leaveRefusal(team, sessionId));
+        if (handsOver &&
+            TeamDirectory::member(team, sessionId).value(QStringLiteral("role")).toString() ==
+                QStringLiteral("leader"))
+            actions.handOver = handOverEntry(menu, team);
         return actions;
     }
     for (const QJsonObject& team : teams) {
@@ -479,6 +502,15 @@ faifo::Dialog* teamKeptConversations(QWidget* anchor, const QJsonObject& answer)
     }
     return keptDialog(anchor, tr("Some conversations stay"), lines, "teamKeptConversationsDialog",
                       "teamKeptConversationsText");
+}
+
+faifo::Dialog* teamHandoverConfirmation(QWidget* anchor, const QJsonObject& team) {
+    return confirmation(
+        anchor, tr("Hand over to a new context?"),
+        tr("The leader of %1 writes a handover note, then continues with a new context, "
+           "once its current turn ends. The chat, the team and its tasks stay.")
+            .arg(name(team)),
+        tr("Hand over"), "teamHandoverDialog", nullptr, faifo::ButtonVariant::Primary);
 }
 
 faifo::Dialog* teamLeaveConfirmation(QWidget* anchor, const QJsonObject& team,

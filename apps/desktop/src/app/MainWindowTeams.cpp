@@ -77,6 +77,8 @@ void MainWindow::setupTeams() {
             teams_->setPlanningSddV2Supported(daemon->hasFeature("teams.planning_sdd/2"));
             teams_->setPlanningViewSupported(daemon->hasFeature("teams.planning_view/1"));
             teams_->setRefreshSupported(daemon->hasFeature(QStringLiteral("teams.refresh/1")));
+            teams_->setLeaderHandoverSupported(
+                daemon->hasFeature(QStringLiteral("teams.leader_handover/1")));
             teams_->setConversationDeletionSupported(
                 daemon->hasFeature(QStringLiteral("teams.delete_conversations/1")));
             teams_->setWorktreeChoiceSupported(
@@ -100,6 +102,11 @@ void MainWindow::setupTeams() {
     connect(daemon, &remote::DaemonClient::teamEventReceived, teams_, &TeamDirectory::applyEvent);
     connect(teams_, &TeamDirectory::changed, this, [this] { scheduleSidebarRefresh(); });
     connect(teams_, &TeamDirectory::planningSupportChanged, this, &MainWindow::updateTeamRoles);
+    connect(teams_, &TeamDirectory::leaderHandoverFailed, this,
+            [this](const QString& team, const QString& reason) {
+                statusBar()->showMessage(tr("%1's leader kept its context: %2").arg(team, reason),
+                                         15000);
+            });
     connect(teams_, &TeamDirectory::contextLimitsSupportChanged, this,
             &MainWindow::updateTeamRoles);
     connect(teams_->commands(), &TeamCommands::pendingChanged, this, [this](const QString& key) {
@@ -490,6 +497,27 @@ void MainWindow::leaveTeam(const QString& teamId, const QString& sessionId) {
     dialog->open();
 }
 
+void MainWindow::handOverTeamLeader(const QString& teamId) {
+    if (refuseTeamChange())
+        return;
+    const auto team = teams_ ? teams_->team(teamId) : std::nullopt;
+    if (!team)
+        return;
+    auto* dialog = teamHandoverConfirmation(this, *team);
+    connect(dialog, &faifo::Dialog::accepted, this, [this, teamId] {
+        if (refuseTeamChange()) // the machine may have gone away meanwhile
+            return;
+        teams_->commands()->send(TeamCommands::key(teamId, QStringLiteral("leader-handover")), {},
+                                 QStringLiteral("team.leader_handover"),
+                                 {{QStringLiteral("team_id"), teamId}},
+                                 [this](const QJsonObject&, const QString& error) {
+                                     if (!error.isEmpty())
+                                         statusBar()->showMessage(error, 7000);
+                                 });
+    });
+    dialog->open();
+}
+
 void MainWindow::deleteTeam(const QString& teamId) {
     if (refuseTeamChange())
         return;
@@ -580,6 +608,10 @@ bool MainWindow::handleConversationTeamAction(QAction* chosen, const QString& se
         return false;
     if (chosen->objectName() == QStringLiteral("joinTeamAction")) {
         joinTeam(chosen->data().toString(), sessionId);
+        return true;
+    }
+    if (chosen->objectName() == QStringLiteral("handOverLeaderAction")) {
+        handOverTeamLeader(chosen->data().toString());
         return true;
     }
     if (chosen->objectName() == QStringLiteral("leaveTeamAction")) {

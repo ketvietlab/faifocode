@@ -1,5 +1,7 @@
 #pragma once
 
+#include "teams/LeaderHandover.h"
+
 #include "agents/ReviewIntegrity.h"
 #include "storage/ScheduleRecord.h"
 #include "teams/Team.h"
@@ -447,6 +449,8 @@ class TeamHostPort : public places::Host {
     virtual void releaseTeamHeldMessages(const QStringList& sessionIds) { (void)sessionIds; }
     // A team_start schedule was stored, replaced or removed. The schedule runner re-arms.
     virtual void schedulesChanged() {}
+    // Whether the conversation holds a native context a handover could leave.
+    [[nodiscard]] virtual bool holdsContext(const QString&) const { return true; }
     // A paused team that is still waiting for its start was resumed. `teamId` is decimal.
     virtual void scheduledTeamMayStart(qint64 teamId) { (void)teamId; }
     // Shows a line in the conversation without starting a turn.
@@ -576,6 +580,36 @@ class TeamCoordinator : public QObject {
     // the turn's end has nothing left to start a second turn for. The posted message's id;
     // empty when no digest is due or the conversation is not a leader's.
     QString postDigestForTurn(const QString& sessionId);
+    // TeamCoordinatorHandover.cpp: the leader's handover to a new context, asked for by
+    // `source` (handover::fromUser and the like). The leader writes a note on its old context,
+    // leaves that thread when the turn ends, and the note opens the first turn of the new one. Each
+    // step is stored with the team, so a restart continues where it was.
+    [[nodiscard]] TeamResult requestLeaderHandover(qint64 teamId, const QString& source);
+    // Marks `team` to hand over, unless one is already under way; true when it did.
+    bool stageLeaderHandover(Team& team, const QString& source) const;
+    // handover::requested and the like of the team's leader, empty for anyone else.
+    [[nodiscard]] QString handoverState(const QString& sessionId) const;
+    // The turn that writes, or wrote, the note.
+    [[nodiscard]] qint64 handoverTurn(const QString& sessionId) const;
+    bool handoverStarting(const QString& sessionId, qint64 turnSequence);
+    // The handover turn was refused for now: asked again later.
+    void handoverDeferred(const QString& sessionId);
+    // A step whose turn is over could not be stored. Nothing else brings it back, so the host
+    // stores it again; false while it still cannot be.
+    [[nodiscard]] bool handoverUnstored(const QString& sessionId) const;
+    bool storePendingHandover(const QString& sessionId);
+    [[nodiscard]] TeamResult writeHandoverNote(const QString& sessionId, const QString& note);
+    void handoverTurnEnded(const QString& sessionId, bool succeeded, const QString& failure);
+    // Keeps the old context and says why.
+    void handoverFailed(const QString& sessionId, const QString& failure);
+    // The leader left its thread: `writes` stores that in the same transaction.
+    bool completeHandover(const QString& sessionId, const std::function<bool(QString*)>& writes);
+    // What opens the new context's first turn; empty when nothing waits to be told.
+    [[nodiscard]] QString handoverOpening(const QString& sessionId) const;
+    void handoverDelivered(const QString& sessionId);
+    // After a restart: a turn that ran while the daemon stopped is over.
+    void recoverHandovers();
+
     // T-1 (TeamCoordinatorContextReset.cpp): a turn the team starts for `sessionId` on native
     // thread `thread` (empty: none yet), after `turnSequence` turns of the conversation, and
     // the task its message named, if any. A plan says the turn starts a fresh context, why,
@@ -1556,6 +1590,8 @@ class TeamCoordinator : public QObject {
     void watchForStall(qint64 teamId);
     QHash<qint64, QTimer*> stallTimers_;
     QHash<qint64, Stall> stalls_;
+    bool storeHandover(Team& team, const QJsonObject& next);
+    QHash<qint64, QJsonObject> unstoredHandovers_;
     int stallPeriod_{defaultStallPeriodMs};
 
     struct Wait final {

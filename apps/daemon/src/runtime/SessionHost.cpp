@@ -442,8 +442,9 @@ SessionHost::SessionHost(LocalJournal* journal, CodexAdapter* adapter,
                     .isEmpty();
             if (interruptedDecision || journal_->hasOpenTurn(stored.id, stored.generation)) {
                 inserted->compactionSource = prompt.value("compaction").toString();
-                (void)appendEvent(*inserted, QStringLiteral("turn.completed"),
-                                  turnCompletion(*inserted, QStringLiteral("interrupted")));
+                QJsonObject completed = turnCompletion(*inserted, QStringLiteral("interrupted"));
+                completed.insert(QStringLiteral("engine_restart"), true);
+                (void)appendEvent(*inserted, QStringLiteral("turn.completed"), completed);
             }
         }
         // Older builds could persist an entire pasted handoff as a provider title.
@@ -1452,6 +1453,17 @@ QJsonObject SessionHost::startTurn(const QJsonObject& request, bool localClient,
                      QStringLiteral("This conversation is being deleted with its team."));
 
     auto it = sessions_.find(sessionId);
+    const bool handoverTurn =
+        agentOrigin.value(QStringLiteral("kind")).toString() == QStringLiteral("leader_handover");
+    // A handover whose turn ended leaves the old thread before anything else starts, also when
+    // what that turn decided still waits to be stored.
+    if (!handoverTurn && teams_ && it != sessions_.end() &&
+        ((teams_->handoverUnstored(sessionId) && !teams_->storePendingHandover(sessionId)) ||
+         (teams_->handoverState(sessionId) == teams::handover::ready &&
+          !finishLeaderHandover(*it))))
+        return error(QStringLiteral("session_busy"),
+                     QStringLiteral("The leader is moving to its new context. Send this again "
+                                    "in a moment."));
     const bool desktopRetry = localClient && payload.value("desktop_retry").toBool();
     if (desktopRetry &&
         (it == sessions_.end() || payload.value("desktop_retry_adapter") != it->stored.adapter))
@@ -1760,9 +1772,15 @@ QJsonObject SessionHost::startTurn(const QJsonObject& request, bool localClient,
         input.prepend(QJsonObject{{QStringLiteral("type"), QStringLiteral("text")},
                                   {QStringLiteral("text"), it->contextResetNote}});
     // ADR 2026-12-28: the note of a team's new round, kept until the provider takes a turn.
-    if (const QString note = journal_->teamRoundNote(sessionId); !note.isEmpty())
+    // The turn that writes a handover leaves it, and the handover, for the new context.
+    if (const QString note = journal_->teamRoundNote(sessionId); !handoverTurn && !note.isEmpty())
         input.prepend(QJsonObject{{QStringLiteral("type"), QStringLiteral("text")},
                                   {QStringLiteral("text"), note}});
+    if (const QString opening =
+            !handoverTurn && teams_ ? teams_->handoverOpening(sessionId) : QString();
+        !opening.isEmpty())
+        input.prepend(QJsonObject{{QStringLiteral("type"), QStringLiteral("text")},
+                                  {QStringLiteral("text"), opening}});
     const StoredSession previous = it->stored;
     if (localClient && !desktopRetry && options.contains("permission")) {
         const auto permission = options.value("permission").toString();
@@ -2140,6 +2158,10 @@ QJsonObject SessionHost::steer(const QJsonObject& request, CommandCallback outco
         return error(QStringLiteral("turn_changed"),
                      QStringLiteral("The turn this was written for ended and another one is "
                                     "running"));
+    if (teams_ && teams_->handoverState(session->stored.id) == teams::handover::writing)
+        return error(QStringLiteral("session_busy"),
+                     QStringLiteral("The leader is writing its handover. Send this again when it "
+                                    "finishes."));
     // ADR 0139: the compaction is the provider's own command, which takes no other input.
     if (!session->compactionSource.isEmpty())
         return error(QStringLiteral("session_busy"),
@@ -3420,6 +3442,9 @@ bool SessionHost::journalEvent(Session& session, const QString& type, const QJso
         approvals_->expireAssistantQuestions(sessionId, generation);
     if (!alive.isNull() && agents_ != nullptr)
         agents_->noteEvent(sessionId, generation, type, contextualPayload);
+    // Before the hooks below may start the leader's next turn.
+    if (!alive.isNull() && teams_)
+        noteHandoverEvent(sessionId, type, payload);
     // ADR 0114 §7: the leader's digest waits for the end of its turn.
     if (!alive.isNull() && teams_ && (type == "turn.completed" || type == "runtime.stopped"))
         // Only a turn's end says whether the user stopped it; a worker that exits after

@@ -104,6 +104,7 @@ const QStringList& names() {
                                    QStringLiteral("team_task_route_decide"),
                                    QStringLiteral("team_task_update"),
                                    QStringLiteral("team_wait"),
+                                   QStringLiteral("team_leader_handover"),
                                    QStringLiteral("team_task_create"),
                                    QStringLiteral("team_task_assign"),
                                    QStringLiteral("team_task_handover"),
@@ -338,6 +339,15 @@ QJsonArray teamTools() {
                             QStringLiteral("Leader: the task ids this task waits for; replaces "
                                            "the list.")}}}},
              {QStringLiteral("task_id")}),
+        tool(QStringLiteral("team_leader_handover"),
+             QStringLiteral(
+                 "Leader, only in the turn FaifoCode asks for it: write the handover for your "
+                 "next context. Include the user's goals and constraints, decisions and why, "
+                 "work half done, who or what you wait for, and the next step. Leave out the "
+                 "board, which the next context reads with the team tools. At most 16 KiB; "
+                 "calling again replaces it."),
+             {{QStringLiteral("note"), text(QStringLiteral("The handover, in your own words."))}},
+             {QStringLiteral("note")}),
         tool(QStringLiteral("team_wait"),
              QStringLiteral("Leader and developers: record what you wait for. Developers can "
                             "notify the leader by setting waiting_on to leader. This starts your "

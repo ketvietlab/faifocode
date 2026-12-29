@@ -68,13 +68,16 @@ void afterMenuCloses(QObject* context, std::function<void()> action);
 
 // The conversation menu's team entries: "Add to <team>" for each team of its repository while
 // it is on none, or "Remove from <team>…" while it is on one. Each action carries the team id
-// as its data. `sessionId` is the conversation's daemon session.
+// as its data. `sessionId` is the conversation's daemon session. With `handsOver`
+// (teams.leader_handover/1) the leader's menu also has "Hand over to a new context…".
 struct ConversationTeamActions {
     QList<QAction*> join;
     QAction* leave = nullptr;
+    QAction* handOver = nullptr;
 };
 ConversationTeamActions addConversationTeamActions(QMenu& menu, const QList<QJsonObject>& teams,
-                                                   const QString& sessionId);
+                                                   const QString& sessionId,
+                                                   bool handsOver = false);
 
 // Why `sessionId` cannot join `team`, or empty when it can.
 [[nodiscard]] QString joinRefusal(const QJsonObject& team, const QString& sessionId);
@@ -122,6 +125,8 @@ faifo::Dialog* teamKeptWorktrees(QWidget* anchor, const QJsonObject& answer,
 // The members' conversations team.delete could not delete, each with the engine's reason (null
 // when none stayed).
 faifo::Dialog* teamKeptConversations(QWidget* anchor, const QJsonObject& answer);
+// Says what a leader's handover changes and what stays.
+faifo::Dialog* teamHandoverConfirmation(QWidget* anchor, const QJsonObject& team);
 faifo::Dialog* teamLeaveConfirmation(QWidget* anchor, const QJsonObject& team,
                                      const QString& memberName);
 

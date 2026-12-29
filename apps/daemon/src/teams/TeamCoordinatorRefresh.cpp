@@ -1,5 +1,5 @@
 // ADR 2026-12-28: a team refresh closes a round. Done work moves off the board, developers
-// and reviewers start new contexts, and the leader keeps its own.
+// and reviewers start new contexts, and the leader hands over to one (ADR 2026-12-29).
 #include "teams/TeamCoordinator.h"
 #include "teams/TeamPlanningView.h"
 #include "teams/TeamRounds.h"
@@ -242,6 +242,8 @@ TeamCoordinator::Refreshed TeamCoordinator::refresh(const qint64 teamId,
         }
     }
 
+    // The leader hands over to a new context with the new round, in the same transaction.
+    stageLeaderHandover(split.next, handover::fromTeamRefresh);
     *team = split.next;
     const QList<Update> updates{
         {.kind = QStringLiteral("refreshed"),

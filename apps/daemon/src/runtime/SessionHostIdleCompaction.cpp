@@ -124,7 +124,8 @@ void SessionHost::dispatchPostTurnCompaction(const StoredSession& completed, con
     if (current.currentTurnSequence != completed.currentTurnSequence ||
         current.threadId != completed.threadId || current.adapter != completed.adapter ||
         current.contextRevision != completed.contextRevision || !it->handoffFrom.isEmpty() ||
-        !it->contextResetNote.isEmpty() || it->contextWorktreePending)
+        !it->contextResetNote.isEmpty() || it->contextWorktreePending ||
+        (teams_ && teams::handover::underWay(teams_->handoverState(current.id))))
         return skip("context_changed");
     if (it->startingTurn || it->interruptPending || current.state != "ready" ||
         current.awaitingReply || !current.archivedAt.isEmpty() || !it->deferredJournal.isEmpty())

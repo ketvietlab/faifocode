@@ -222,6 +222,7 @@ void ManagedTaskBridge::dispatchWakes() {
             updateHold({});
             if (wakes &&
                 (activeWakes_.contains(owner.sessionId) || current->startingTurn ||
+                 host_->conversationHandingOver(owner.sessionId) ||
                  current->stored.state == "starting" || current->stored.state == "running" ||
                  current->stored.state == "waiting_for_input" ||
                  current->stored.state == "stopping" ||

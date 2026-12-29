@@ -186,6 +186,9 @@ void SessionHost::loadTeams() {
         (void)branchTaken(team->repository, QString());
     for (const teams::Team* team : teams_->teams())
         dispatchApprovedSdd(team->id);
+    replayHandoverEnds();
+    teams_->recoverHandovers();
+    scheduleLeaderHandover();
     // T-26: earlier builds titled a member from its first agent message, so the conversation
     // read "[FaifoCode agent message]". Only that shape is repaired; a user's rename stays.
     for (const teams::Team* team : teams_->teams()) {
@@ -205,6 +208,8 @@ void SessionHost::loadTeams() {
 }
 
 void SessionHost::startTeams() {
+    handoverTimer_.setSingleShot(true);
+    connect(&handoverTimer_, &QTimer::timeout, this, &SessionHost::advanceLeaderHandovers);
     teams_ = new teams::TeamCoordinator(journal_, static_cast<teams::TeamHostPort*>(this), this);
     connect(teams_, &teams::TeamCoordinator::approvedSddHandoffReady, this,
             &SessionHost::dispatchApprovedSdd, Qt::QueuedConnection);

@@ -183,6 +183,9 @@ AgentConversation SessionHost::agentConversationOf(const Session& session) const
     conversation.steerable = state == QStringLiteral("running") && !stopping &&
                              !stored.turnId.isEmpty() && (claude || !stored.threadId.isEmpty()) &&
                              providerSupports(stored.adapter, compat::capability::turnSteer);
+    // What would be steered into a handover's turn waits for the new context.
+    if (teams_ && teams_->handoverState(stored.id) == teams::handover::writing)
+        conversation.steerable = false;
     if (!conversation.idle && !conversation.steerable)
         conversation.waitingOn =
             stopping ? QStringLiteral("its turn to stop")

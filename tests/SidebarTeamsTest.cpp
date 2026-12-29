@@ -3,10 +3,12 @@
 // feature, against a fake daemon. Run with QT_QPA_PLATFORM=offscreen.
 #include "FaifoAppearance.h"
 #include "FaifoButton.h"
+#include "FaifoDialog.h"
 #include "FaifoProfile.h"
 #include "FaifoSegmentedControl.h"
 #include "FaifoSidebarTree.h"
 #include "FaifoStyle.h"
+#include "app/ConversationMenu.h"
 #include "daemon/TestSettings.h"
 #include "teams/TeamDirectory.h"
 #include "teams/TeamMenus.h"
@@ -806,6 +808,87 @@ class SidebarTeamsTest final : public QObject {
         QMenu none;
         addConversationTeamActions(none, {}, "s-other");
         QVERIFY(none.actions().isEmpty());
+    }
+
+    void onlyTheLeaderCanHandOver() {
+        const auto handOver = [](const QJsonObject& on, const QString& session, bool supported) {
+            auto menu = std::make_unique<QMenu>();
+            const auto actions = addConversationTeamActions(*menu, {on}, session, supported);
+            return std::pair{std::move(menu), actions.handOver};
+        };
+        const QJsonObject idle = team("7", 2);
+        const auto [menu, action] = handOver(idle, "s-lead", true);
+        QVERIFY(action);
+        QCOMPARE(action->text(), QStringLiteral("Hand over to a new context…"));
+        QCOMPARE(action->data().toString(), QStringLiteral("7"));
+        QVERIFY(action->isEnabled());
+        // Nothing for other members, another conversation or an engine without the command.
+        QVERIFY(!handOver(idle, "s-dev1", true).second);
+        QVERIFY(!handOver(idle, "s-rev", true).second);
+        QVERIFY(!handOver(idle, "s-other", true).second);
+        QVERIFY(!handOver(idle, "s-lead", false).second);
+        for (const char* state : {"requested", "writing", "ready"}) {
+            QJsonObject pending = idle;
+            pending.insert("leader_handover", QJsonObject{{"state", state}});
+            const auto [held, entry] = handOver(pending, "s-lead", true);
+            QVERIFY(!entry->isEnabled());
+            QCOMPARE(entry->text(), QStringLiteral("Handing over to a new context…"));
+        }
+        QJsonObject failed = idle;
+        failed.insert("leader_handover",
+                      QJsonObject{{"state", "failed"}, {"error", "No note was written."}});
+        const auto [held, entry] = handOver(failed, "s-lead", true);
+        QVERIFY(entry->isEnabled());
+        QVERIFY(entry->toolTip().contains("No note was written."));
+    }
+
+    void aHandoverThatFailsIsSaidOnce() {
+        TeamDirectory teams;
+        FakeDaemon daemon;
+        daemon.answers.insert("team.list", {{"ok", true}, {"teams", QJsonArray{team("7", 1)}}});
+        teams.setTransport(daemon.transport());
+        teams.setAvailable(true);
+        QSignalSpy failed(&teams, &TeamDirectory::leaderHandoverFailed);
+        const auto change = [&](const QString& state, const int revision) {
+            QJsonObject next = team("7", 1, revision);
+            next.insert("leader_handover", QJsonObject{{"state", state}, {"error", "Stopped."}});
+            teams.applyEvent("team.changed", {{"team", next}});
+        };
+        change("writing", 2);
+        change("failed", 3);
+        change("failed", 4);
+        QCOMPARE(failed.size(), 1);
+        QCOMPARE(failed.at(0).at(0).toString(), QStringLiteral("Shop"));
+        QCOMPARE(failed.at(0).at(1).toString(), QStringLiteral("Stopped."));
+    }
+
+    void captureHandoverForReview() {
+        const QString folder = qEnvironmentVariable("FAIFOCODE_HANDOVER_CAPTURE");
+        if (folder.isEmpty())
+            QSKIP("FAIFOCODE_HANDOVER_CAPTURE is not set.");
+        ThemeManager theme(*qApp);
+        for (const bool dark : {false, true}) {
+            theme.setMode(dark ? ThemeManager::Mode::Dark : ThemeManager::Mode::Light);
+            const QString suffix = dark ? "-dark.png" : "-light.png";
+            for (const bool pending : {false, true}) {
+                QJsonObject shop = team("7", 2);
+                if (pending)
+                    shop.insert("leader_handover", QJsonObject{{"state", "writing"}});
+                QMenu menu;
+                addConversationMenuActions(menu, true, false, "@agent/8120");
+                addConversationTeamActions(menu, {shop}, "s-lead", true);
+                menu.popup(QPoint(10, 10));
+                QTest::qWait(200);
+                QVERIFY(menu.grab().save(folder + (pending ? "/menu-pending" : "/menu") + suffix));
+            }
+            QWidget window;
+            window.resize(900, 560);
+            window.show();
+            auto* dialog = teamHandoverConfirmation(&window, team("7", 2));
+            dialog->open();
+            QTest::qWait(300);
+            QVERIFY(window.grab().save(folder + "/handover" + suffix));
+        }
     }
 
     // A drop on a folder of its own repository joins; another repository, a full team or a

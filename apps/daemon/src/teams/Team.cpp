@@ -671,6 +671,8 @@ QJsonObject toJson(const Team& team) {
     if (team.sidebarRepository)
         json.insert(QStringLiteral("sidebar_repository"), *team.sidebarRepository);
     json.insert("planning_document_mode", team.planningDocument);
+    if (!team.leaderHandover.isEmpty())
+        json.insert(QStringLiteral("leader_handover"), team.leaderHandover);
     if (team.planningDocument) {
         json.insert("draft_plan_at_start", team.draftPlanAtStart);
         json.insert("plan_revision", team.planRevision);
@@ -800,6 +802,7 @@ Team teamFromJson(const QJsonObject& json) {
     team.developerFixesMinor = json.value(QStringLiteral("developer_fixes_minor")).toBool(true);
     team.turnBudget = json.value(QStringLiteral("turn_budget")).toInt(defaultTurnBudget);
     team.automaticTurns = json.value(QStringLiteral("automatic_turns")).toInt();
+    team.leaderHandover = json.value(QStringLiteral("leader_handover")).toObject();
     // A saved value outside the choices or the range is not a team's choice: the default.
     const QString reset = json.value(QStringLiteral("context_reset")).toString();
     team.contextReset = reset == context_reset::threshold || reset == context_reset::never

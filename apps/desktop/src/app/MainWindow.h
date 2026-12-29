@@ -380,6 +380,7 @@ class MainWindow final : public QMainWindow {
     void openTeamTask(const QString& teamId, const QString& taskId);
     void joinTeam(const QString& teamId, const QString& sessionId);
     void leaveTeam(const QString& teamId, const QString& sessionId);
+    void handOverTeamLeader(const QString& teamId);
     void deleteTeam(const QString& teamId);
     // Change Agent, Archive and Delete on a sidebar selection of two or more
     // (MainWindowBulkActions.cpp).

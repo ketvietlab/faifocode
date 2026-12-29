@@ -278,11 +278,30 @@ class TeamRefreshTest final : public QObject {
         QVERIFY(!rest["has_more"].toBool());
     }
 
+    // The handover is stored with the round: a refresh whose writes fail asks for none.
+    void aRefreshAsksTheLeaderToHandOverOnlyWhenItSucceeds() {
+        const auto failed = refresh([](const Team&, qint64, int, const QStringList&, QString* why) {
+            *why = "no";
+            return false;
+        });
+        QVERIFY(!failed.result.ok());
+        QVERIFY(team().leaderHandover.isEmpty());
+        load();
+        QVERIFY(team().leaderHandover.isEmpty());
+        QVERIFY(refresh().result.ok());
+        load();
+        QCOMPARE(team().leaderHandover.value("state").toString(), QStringLiteral("requested"));
+        QCOMPARE(team().leaderHandover.value("source").toString(), QStringLiteral("team_refresh"));
+    }
+
     // Through the daemon: a developer's next turn runs on a new thread with no transcript, the
-    // leader's thread is untouched, and each hears of the new round once.
-    void developersStartAgainAndTheLeaderCarriesOn() {
+    // leader hands over to one, and each hears of the new round once.
+    void developersStartAgainAndTheLeaderHandsOver() {
         agent_test::Fixture fixture;
         QVERIFY(fixture.open());
+        QFile hold(fixture.claudeLog + ".hold-handover");
+        QVERIFY(hold.open(QIODevice::WriteOnly));
+        hold.close();
         const auto command = [&](const QJsonObject& request) {
             return fixture.host->handleCommand(request, "desktop-test");
         };
@@ -338,8 +357,18 @@ class TeamRefreshTest final : public QObject {
                      .size(),
                  1);
         QVERIFY(storedSession(*fixture.journal, developer)->threadId.isEmpty());
+        // The leader writes its handover on the old context, without the round's note.
+        QTRY_VERIFY_WITH_TIMEOUT(given().contains("hands this conversation over"), 8000);
         QCOMPARE(storedSession(*fixture.journal, leader)->threadId, leaderThread);
-        QCOMPARE(fixture.count(leader, "session.context_reset"), 0);
+        QVERIFY(!given().contains("The team's board moved to round"));
+        QVERIFY(fixture.agents(leader, "agents.team_leader_handover", {{"note", "Carry on"}})
+                    .value("ok")
+                    .toBool());
+        QFile end(fixture.claudeLog + ".end-handover");
+        QVERIFY(end.open(QIODevice::WriteOnly));
+        end.write("completed");
+        end.close();
+        QTRY_VERIFY_WITH_TIMEOUT(storedSession(*fixture.journal, leader)->threadId.isEmpty(), 8000);
 
         // A daemon that restarts here still starts the developer fresh.
         fixture.restart();
@@ -358,7 +387,8 @@ class TeamRefreshTest final : public QObject {
 
         mark();
         wake(developer, leader, "Report");
-        QCOMPARE(storedSession(*fixture.journal, leader)->threadId, leaderThread);
+        QVERIFY(storedSession(*fixture.journal, leader)->threadId != leaderThread);
+        QVERIFY(given().contains("Carry on"));
         QVERIFY(given().contains("The team's board moved to round 2"));
         QVERIFY(!QFileInfo::exists(
             QDir(fixture.directory.filePath("handoff/" + leader)).filePath("transcript.md")));

@@ -194,6 +194,25 @@ for line in sys.stdin:
                     'payload': {'status': 'failed', 'thread_id': thread_id, 'turn_id': turn_id}}})
             else:
                 compact(session_id, turn_id, thread_id)
+        elif ('hands this conversation over' in params.get('prompt', '') and
+              os.path.exists(log_path + '.hold-handover')):
+            # A leader's handover turn runs until the test says how it ends, or it is stopped.
+            hanging[session_id] = turn_id
+            emit({'method': 'event', 'params': {
+                'sessionId': session_id, 'type': 'turn.started',
+                'payload': {'turn_id': turn_id, 'thread_id': thread_id}}})
+            def held_handover(session_id=session_id, turn_id=turn_id, thread_id=thread_id):
+                end = log_path + '.end-handover'
+                while not os.path.exists(end):
+                    if hanging.get(session_id) != turn_id:
+                        return
+                    time.sleep(0.01)
+                with open(end, encoding='utf-8') as source:
+                    status = source.read()
+                os.remove(end)
+                hanging.pop(session_id, None)
+                finish(session_id, turn_id, thread_id, status=status)
+            threading.Thread(target=held_handover, daemon=True).start()
         elif params.get('prompt') == 'fixture-file-link':
             finish(session_id, turn_id, thread_id, '[File](./README.md:2)')
         elif params.get('prompt', '').startswith('post-turn '):

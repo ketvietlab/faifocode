@@ -1759,13 +1759,22 @@ three **reviewers** (Claude conversations; with none, the leader reviews). A con
   the same budget; ADR 0027's loop guard applies only to messages leaving the team. **Pause** holds every team
   message until Resume.
 
+**Leader handover** ([ADR 2026-12-29](decisions/2026-12-29-leader-context-handover.md),
+`teams.leader_handover/1`). The leader's menu in the sidebar has **Hand over to a new
+context…**, and Refresh team asks for the same. Once the leader is idle it writes a handover
+note on its old context; its next turn starts a new native thread with that note and a short
+board briefing. Messages, background results and waits that arrive meanwhile reach the new
+context. The chat, team and tasks stay. A failed or stopped turn, or one without a note,
+keeps the old context and shows why.
+
 **Refresh team** ([ADR 2026-12-28](decisions/2026-12-28-team-refresh.md), `teams.refresh/1`).
 A long-running team starts a new round without losing its number, members, conversation
 numbers, roles, lanes or settings. Done tasks, answered or withdrawn decisions and the Updates
 move into a past round that stays readable; `T-n` and `D-n` numbering continues. Open tasks,
 open decisions and done tasks that still have a worktree stay. A busy team is refused with the
 reasons. Developers and reviewers start a new native thread with no transcript and no parked
-context; the leader keeps its context and is told of the new round once. **Also delete the old
+context. The leader is told of the new round once, after it has handed over to a new context
+of its own (below). **Also delete the old
 chat history of the developers and reviewers** is off unless ticked and never touches the
 leader. The team page's settings menu has **Refresh team…** and **Past rounds…**. A paired
 device sends the same commands: `team.refresh` with `expires_at` and, to delete history,

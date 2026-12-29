@@ -27,6 +27,9 @@ Amends [ADR 0114](0114-agent-teams.md) §11 (context reset) and
 
 ### 1. The leader is never reset (amends ADR 0114 §11)
 
+Amended 2026-12-29: never automatically. A user can have it hand over to a new context
+([decision](2026-12-29-leader-context-handover.md)).
+
 - `context_reset::decide` returns no reason for a member whose role is `leader`, under every
   policy, including `cache_cold` and `context_size`. Developers and reviewers keep the
   rules of §11 unchanged: task change, turn threshold, size, cold cache.

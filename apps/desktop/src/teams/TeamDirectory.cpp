@@ -243,6 +243,11 @@ void TeamDirectory::refresh() {
                });
 }
 
+bool TeamDirectory::leaderHandoverUnderWay(const QString& state) {
+    return state == QStringLiteral("requested") || state == QStringLiteral("writing") ||
+           state == QStringLiteral("ready");
+}
+
 void TeamDirectory::store(const QJsonObject& received) {
     const QString id = received.value(QStringLiteral("id")).toString();
     if (id.isEmpty())
@@ -269,8 +274,23 @@ void TeamDirectory::store(const QJsonObject& received) {
         (content(*it) == content(team) || it->value(QStringLiteral("revision")).toInteger() >
                                               team.value(QStringLiteral("revision")).toInteger()))
         return;
+    // Said once, as it happens: a failure already there when the team is first read is not news.
+    const auto state = [](const QJsonObject& json) {
+        return json.value(QStringLiteral("leader_handover"))
+            .toObject()
+            .value(QStringLiteral("state"))
+            .toString();
+    };
+    const bool failed =
+        leaderHandoverUnderWay(state(teams_.value(id))) && state(team) == QStringLiteral("failed");
     teams_.insert(id, team);
     emit changed();
+    if (failed)
+        emit leaderHandoverFailed(team.value(QStringLiteral("name")).toString(),
+                                  team.value(QStringLiteral("leader_handover"))
+                                      .toObject()
+                                      .value(QStringLiteral("error"))
+                                      .toString());
 }
 
 void TeamDirectory::applyEvent(const QString& type, const QJsonObject& payload) {

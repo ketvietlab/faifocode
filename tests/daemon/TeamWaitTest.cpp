@@ -66,6 +66,16 @@ class TeamWaitTest final : public QObject {
         QVERIFY(team_ > 0);
     }
 
+    void anExpiredWaitReachesALeaderThatHandsOver() {
+        QVERIFY(teams_->wait(team_, "lead", 1, "the release build").ok());
+        QVERIFY(teams_->requestLeaderHandover(team_, "user").ok());
+        QVERIFY(teams_->handoverStarting("lead", 1));
+        host_.setIdle("lead", false);
+        QTRY_COMPARE(host_.of("wait").size(), 1);
+        QCOMPARE(host_.of("wait").first().toSession, QStringLiteral("lead"));
+        QVERIFY(host_.of("wait").first().body.contains("the release build"));
+    }
+
     void waitTargetIsValidated() {
         QCOMPARE(refused(teams_->wait(team_, "dev1", 5, "CI", {}, "other")),
                  QStringLiteral("invalid_payload"));

@@ -375,9 +375,7 @@ void SessionHost::beginClaudeTurn(const QString& sessionId, const qint64 generat
                      if (!acknowledgeManagedTaskOrigin(*current, epoch, result))
                          return;
                      // The provider has the turn, and with it the handoff note.
-                     current->handoffFrom.clear();
-                     current->contextResetNote.clear();
-                     journal_->forgetTeamRoundNote(current->stored.id);
+                     noteTurnContextAccepted(*current);
                      const QString threadId = result.value(QStringLiteral("thread"))
                                                   .toObject()
                                                   .value(QStringLiteral("id"))
@@ -466,9 +464,7 @@ void SessionHost::beginAcpTurn(const QString& sessionId, const qint64 generation
                      if (!acknowledgeManagedTaskOrigin(*current, epoch, result))
                          return;
                      // The provider has the turn, and with it the handoff note.
-                     current->handoffFrom.clear();
-                     current->contextResetNote.clear();
-                     journal_->forgetTeamRoundNote(current->stored.id);
+                     noteTurnContextAccepted(*current);
                      const QString threadId = result.value(QStringLiteral("thread"))
                                                   .toObject()
                                                   .value(QStringLiteral("id"))
@@ -547,9 +543,7 @@ void SessionHost::beginTurn(const QString& sessionId, const qint64 generation,
                            return;
                        }
                        // The provider has the turn, and with it the handoff note.
-                       current->handoffFrom.clear();
-                       current->contextResetNote.clear();
-                       journal_->forgetTeamRoundNote(current->stored.id);
+                       noteTurnContextAccepted(*current);
                        // turn/completed or a provider exit can arrive before this reply. Only a
                        // turn that is still starting may become running; otherwise the session
                        // would stay busy forever.

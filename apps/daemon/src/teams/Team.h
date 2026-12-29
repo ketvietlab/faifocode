@@ -600,6 +600,9 @@ struct Team final {
     bool developerFixesMinor{true};
     int turnBudget{defaultTurnBudget};
     int automaticTurns{0};
+    // The leader's handover to a new context the user asked for (LeaderHandover.h). Empty when
+    // none was asked for.
+    QJsonObject leaderHandover;
     // Whether the next automatic turn has to wait for the user.
     [[nodiscard]] bool turnBudgetUsed() const {
         return turnBudget != unlimitedTurnBudget && automaticTurns >= turnBudget;
