@@ -275,6 +275,10 @@ test("pages report popups, navigation, refusal and why they closed", async (t) =
   // The page itself leaves the origin policy.
   await page.evaluate(() => { location.href = "http://example.com/"; });
   await until(() => pages()[0].state === "refused", "not refused");
+  daemon.send("watch", { page_id: pageId });
+  await sleep(800);
+  assert.equal(daemon.of("frame").length, 0, "a picture of a refused page");
+  daemon.send("unwatch", { page_id: pageId });
 
   // An open that fails never shows a page.
   const known = daemon.of("state").flatMap((state) => state.pages.map((entry) => entry.page_id));

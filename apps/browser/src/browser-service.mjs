@@ -131,6 +131,7 @@ export class BrowserService {
     this.captures = new Map();
     this.diffs = new Map();
     this.sequence = 0;
+    this.openedPageCount = 0;
   }
 
   capabilities() {
@@ -384,6 +385,8 @@ export class BrowserService {
     if (existing) return existing;
     const record = {
       pageId: `page-${randomUUID()}`,
+      // Where the page stands among all pages in the order they were opened.
+      order: ++this.openedPageCount,
       page,
       documentRevision: 0,
       actionSequence: 0,

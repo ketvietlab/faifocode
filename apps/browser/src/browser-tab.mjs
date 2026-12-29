@@ -52,7 +52,7 @@ export class BrowserTab {
   constructor({ socketPath, token, timing, turn, isAllowed }) {
     this.turn = turn;
     this.isAllowed = isAllowed;
-    // In the order they were opened, by page id.
+    // By page id, in the order they were reported.
     this.pages = new Map();
     // The pages the agent used, the last one last.
     this.used = [];
@@ -156,7 +156,8 @@ export class BrowserTab {
   }
 
   state() {
-    const pages = [...this.pages.values()].slice(-MAX_PAGES).map((entry) => {
+    const opened = [...this.pages.values()].sort((left, right) => left.record.order - right.record.order);
+    const pages = opened.slice(-MAX_PAGES).map((entry) => {
       const { page, pageId } = entry.record;
       const url = page.url();
       const { width, height } = entry.session.environment.viewport;
