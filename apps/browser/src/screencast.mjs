@@ -33,10 +33,15 @@ export function jpegSize(data) {
 
 export class Screencast {
   // `send` gets a picture without its number and answers with the number it left with, or null.
-  constructor({ page, scale, send }) {
+  // `allows` says whether a document at an address may be shown.
+  constructor({ page, scale, allows, send }) {
     this.page = page;
     this.scale = scale;
+    this.allows = allows;
     this.send = send;
+    this.url = "";
+    // Pictures of an earlier generation are of a document that is gone or may not be shown.
+    this.generation = 0;
     this.cdp = null;
     this.stopped = false;
     this.pending = null;
@@ -54,6 +59,13 @@ export class Screencast {
     const cdp = await this.page.context().newCDPSession(this.page);
     if (this.stopped) return cdp.detach().catch(() => {});
     this.cdp = cdp;
+    cdp.on("Page.frameNavigated", ({ frame }) => {
+      if (frame.parentId) return;
+      this.url = frame.url;
+      this.drop();
+    });
+    await cdp.send("Page.enable");
+    this.url = (await cdp.send("Page.getFrameTree")).frameTree.frame.url;
     cdp.on("Page.screencastFrame", ({ data, sessionId }) => {
       // Chromium holds the next picture until this one is acknowledged, which bounds the rate.
       setTimeout(() => cdp.send("Page.screencastFrameAck", { sessionId }).catch(() => {}), FRAME_INTERVAL_MS).unref();
@@ -70,7 +82,18 @@ export class Screencast {
     await this.rest();
   }
 
+  // Nothing painted or captured before now is sent; the page is captured again once at rest.
+  drop() {
+    this.generation += 1;
+    this.pending = null;
+    this.lastCast = null;
+    this.lastStill = null;
+    this.restLater();
+  }
+
   painted(data) {
+    if (!this.stopped && !this.allows(this.url)) return this.drop();
+
     // The same bytes again are the same picture, such as what a capture of a resting page causes.
     if (this.stopped || data === this.lastCast) return;
     this.lastCast = data;
@@ -78,6 +101,8 @@ export class Screencast {
       this.missed = true;
       return;
     }
+    // The page changed, so the next resting picture is news even if it repeats an earlier one.
+    this.lastStill = null;
     // An oversized picture is skipped; the capture at rest reduces the last one.
     this.offer(imageBytes(data) <= MAX_IMAGE_BYTES ? data : null);
     this.restLater();
@@ -90,13 +115,17 @@ export class Screencast {
   }
 
   async rest() {
-    if (this.stopped || this.capturing || !this.cdp) return;
+    if (this.stopped || this.capturing || !this.cdp || !this.allows(this.url)) return;
     this.capturing = true;
+    const generation = this.generation;
     try {
       const still = await this.capture(QUALITY);
-      if (still !== this.lastStill) {
-        this.lastStill = still;
-        this.offer(await this.fit(still));
+      if (generation === this.generation && still !== this.lastStill) {
+        const fitted = await this.fit(still);
+        if (generation === this.generation) {
+          this.lastStill = still;
+          this.offer(fitted);
+        }
       }
       await sleep(ECHO_MS, undefined, { ref: false });
     } catch {
@@ -106,7 +135,7 @@ export class Screencast {
     }
     // What was painted meanwhile may be newer than the capture. A page at rest paints the same
     // picture for the next capture, which ends this.
-    if (this.missed) this.restLater();
+    if (this.missed || generation !== this.generation) this.restLater();
     this.missed = false;
   }
 

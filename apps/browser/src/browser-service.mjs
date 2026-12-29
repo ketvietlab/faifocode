@@ -125,7 +125,7 @@ export class BrowserService {
     this.tab = tab && new BrowserTab({
       ...tab,
       turn: this.turn,
-      isAllowed: (session, record) => this.isPageAllowed(session, record),
+      isAllowed: (session, url) => this.isAddressAllowed(session, url),
     });
     this.snapshots = new Map();
     this.captures = new Map();
@@ -462,7 +462,10 @@ export class BrowserService {
   }
 
   isPageAllowed(session, record) {
-    const url = record.page.url();
+    return this.isAddressAllowed(session, record.page.url());
+  }
+
+  isAddressAllowed(session, url) {
     return url === "about:blank" || session.policy.allows(url);
   }
 

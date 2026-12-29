@@ -157,7 +157,12 @@ export class BrowserTab {
 
   state() {
     const opened = [...this.pages.values()].sort((left, right) => left.record.order - right.record.order);
-    const pages = opened.slice(-MAX_PAGES).map((entry) => {
+    const latest = this.used.findLast((id) => this.pages.has(id));
+    const listed = opened.slice(-MAX_PAGES);
+    // The page the agent used last is listed however old it is.
+    const used = this.pages.get(latest);
+    if (used && !listed.includes(used)) listed.splice(0, 1, used);
+    const pages = listed.map((entry) => {
       const { page, pageId } = entry.record;
       const url = page.url();
       const { width, height } = entry.session.environment.viewport;
@@ -168,11 +173,10 @@ export class BrowserTab {
         address: safeUrl(url).slice(0, MAX_ADDRESS_CHARS),
         width,
         height,
-        state: this.isAllowed(entry.session, entry.record) ? "open" : "refused",
+        state: this.isAllowed(entry.session, page.url()) ? "open" : "refused",
       };
     });
-    const active = this.used.findLast((id) => this.pages.has(id)) ?? pages.at(-1)?.page_id ?? "";
-    return { active_page_id: active, pages, closed: [...this.closed] };
+    return { active_page_id: latest ?? pages.at(-1)?.page_id ?? "", pages, closed: [...this.closed] };
   }
 
   scheduleState() {
@@ -202,8 +206,9 @@ export class BrowserTab {
     const cast = new Screencast({
       page: entry.record.page,
       scale: entry.session.environment.deviceScaleFactor,
+      allows: (url) => this.isAllowed(entry.session, url),
       send: (picture) => {
-        if (!this.isAllowed(entry.session, entry.record)) return null;
+        if (!this.isAllowed(entry.session, entry.record.page.url())) return null;
         const frame = entry.frames + 1;
         if (!this.link.send("browser_tab.worker.frame", { page_id: payload.page_id, frame, ...picture })) return null;
         entry.frames = frame;
