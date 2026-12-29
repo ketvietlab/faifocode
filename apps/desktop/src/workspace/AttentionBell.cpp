@@ -118,8 +118,8 @@ void AttentionBell::paintEvent(QPaintEvent*) {
     const qreal gap = text().isEmpty() ? 0 : appearance.scaled(r.spacing);
     qreal x = (width() - side - gap - (text().isEmpty() ? 0 : chip.width())) / 2.0;
     // The kit draws a box between its masters at the smaller one (18 px shows the 16 px bell), so
-    // ask for a larger master at the ratio that fills this box with it.
-    const int master = faifo::Icons::masterSize(side * 10.0 / 9);
+    // ask for the master one step down (16 px at 100%) at the ratio that fills this box.
+    const int master = faifo::Icons::masterSize(side * 8.0 / 9);
     QPixmap bell =
         faifo::Icons::pixmap(u"bell", master, devicePixelRatioF() * side / master, r.text);
     bell.setDevicePixelRatio(devicePixelRatioF());
