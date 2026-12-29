@@ -66,6 +66,8 @@ merely reaches the limit is left alone.
    quiesced, the daemon records the handover with source `compaction` and removes the record in
    one transaction. So one compaction leads to at most one handover, also across restarts. A
    changed thread or a limit since turned off or raised drops it instead.
+   A handover asked for in any other way clears the record too, and a compaction while one is
+   under way records nothing: no second handover is queued behind it.
 4. From there the handover is the one above. A failed one keeps the compacted context and says
    why; the next compaction may ask again, and the user may ask at any time.
 
