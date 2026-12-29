@@ -108,6 +108,7 @@ class Host final : public QObject {
     void deliver(const QString& watchId);
     void askForMore(const QString& sessionId, const QString& pageId);
     void tellWorker(const QString& sessionId, const QString& type, const QJsonObject& payload);
+    void tellTurn(const QString& sessionId, const QString& state);
 
     std::function<bool(const QString&, qint64)> current_;
     std::function<bool(quint64)> room_;

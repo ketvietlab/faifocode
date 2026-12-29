@@ -58,24 +58,15 @@ counts as `running`.
 
 ## Desktop connection
 
-`daemon.hello` lists `browser_tab.view/1` in `features`, never in `capabilities`,
-for owner connections that authenticated with the local token, under the same
-conditions as `pty/1` (protocol minor 1 or later). Every other route answers
-`forbidden`.
+`daemon.hello` lists `browser_tab.view/1` for owner connections that
+authenticated with the local token. Every other route answers `forbidden`.
 
 | Request | Payload | Answer |
 | --- | --- | --- |
-| `browser_tab.subscribe` | None | `conversations` |
+| `browser_tab.subscribe` | None | The state of every conversation that has pages |
 | `browser_tab.watch` | `session_id`, `page_id` | `watch_id`, or `not_found` or `limit_reached` |
 | `browser_tab.next` | `watch_id`, `frame` | None |
 | `browser_tab.unwatch` | `watch_id` | None |
-
-- `conversations` holds the state of every conversation that has pages, each
-  element the same as the payload of `browser_tab.pages`. It is empty when none
-  has.
-- `not_found` and `limit_reached` are error codes of a failed answer, as are the
-  other errors of the protocol. `next` and `unwatch` of an unknown watch answer
-  `not_found`.
 
 | Event | Payload | Sent to |
 | --- | --- | --- |

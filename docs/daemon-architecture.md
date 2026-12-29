@@ -1196,7 +1196,14 @@ the owner's app ([decision](decisions/2026-12-28-agent-browser-tab.md); messages
   it ends with its conversation or generation. Codex receives one dotted config key per variable, so
   the launch environment with the origin policy stays.
 - **Owner only.** Watching needs the local owner token; agent, browser, Control v2 and peer routes
-  answer `forbidden`.
+  answer `forbidden`. `daemon.hello` lists `browser_tab.view/1` in `features` only, never in
+  `capabilities`, under the same conditions as `pty/1` (protocol minor 1 or later).
+- **Answers.** `browser_tab.subscribe` answers `{conversations: [...]}`: every conversation that has
+  pages, each element the same as the payload of `browser_tab.pages`, and an empty list when none
+  has. `not_found` and `limit_reached` are error codes of a failed answer; `next` and `unwatch` of
+  an unknown watch answer `not_found`.
+- **Replaced worker.** The newest worker speaks for its conversation. The watches on the earlier
+  one's pages end, and it is told `unwatch` while it is still connected.
 - **Nothing recorded.** Titles, addresses and pictures stay in memory. They never enter the journal,
   a session event or a log, and errors do not repeat a payload.
 - **Bounded.** At most 64 pages per conversation and 2 watches per page; titles are cleaned again.

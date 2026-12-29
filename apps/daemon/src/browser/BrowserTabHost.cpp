@@ -97,6 +97,18 @@ void Host::workerConnected(const quint64 connection, const QString& token) {
     if (owner.sessionId.isEmpty())
         return;
     workers_.insert(connection, owner);
+    // An earlier worker that is still connected must stop its screencasts. Its watches end below,
+    // when its pages are no longer there to tell it.
+    const quint64 previous = conversations_.value(owner.sessionId).worker;
+    if (previous != 0) {
+        QSet<QString> watched;
+        for (auto it = watches_.cbegin(); it != watches_.cend(); ++it)
+            if (it->sessionId == owner.sessionId)
+                watched.insert(it->pageId);
+        for (const QString& pageId : std::as_const(watched))
+            emit outgoing(previous, QStringLiteral("browser_tab.worker.unwatch"),
+                          {{QStringLiteral("page_id"), pageId}});
+    }
     // The newest worker speaks for the conversation: what an earlier one reported is gone.
     closeConversation(owner.sessionId, QStringLiteral("browser_exited"));
     conversations_[owner.sessionId].worker = connection;
@@ -332,20 +344,21 @@ void Host::connectionClosed(const quint64 connection) {
 
 void Host::turnStopped(const QString& sessionId) {
     stopped_.insert(sessionId);
-    for (auto it = workers_.cbegin(); it != workers_.cend(); ++it)
-        if (it->sessionId == sessionId)
-            emit outgoing(it.key(), QStringLiteral("browser_tab.worker.turn"),
-                          {{QStringLiteral("state"), QStringLiteral("stopped")}});
+    tellTurn(sessionId, QStringLiteral("stopped"));
 }
 
 void Host::turnStarting(const QString& sessionId) {
-    if (!stopped_.remove(sessionId))
-        return;
-    // Every worker of the conversation: a replaced one must not stay stopped.
+    if (stopped_.remove(sessionId))
+        tellTurn(sessionId, QStringLiteral("running"));
+}
+
+// Every worker of the conversation: a replaced one must not stay stopped.
+void Host::tellTurn(const QString& sessionId, const QString& state) {
+    // A send may drop its worker, which changes the map.
     for (const quint64 connection : workers_.keys())
         if (workers_.value(connection).sessionId == sessionId)
             emit outgoing(connection, QStringLiteral("browser_tab.worker.turn"),
-                          {{QStringLiteral("state"), QStringLiteral("running")}});
+                          {{QStringLiteral("state"), state}});
 }
 
 std::optional<QJsonObject> Host::page(const QString& sessionId, const QString& pageId) const {

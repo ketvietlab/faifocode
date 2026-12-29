@@ -358,6 +358,55 @@ class BrowserTabHostTest final : public QObject {
                  (QJsonObject{{"watch_id", last}, {"reason", "browser_exited"}}));
     }
 
+    void aReplacedWorkerStopsItsScreencasts() {
+        Daemon daemon;
+        QVERIFY(daemon.open());
+        const QString id = daemon.conversation();
+        auto earlier = daemon.worker(id);
+        QVERIFY(earlier);
+        earlier->send("browser_tab.worker.state", report({page("p1")}, "p1"));
+        earlier->settle();
+        Peer first(*daemon.server);
+        Peer second(*daemon.server);
+        QVERIFY(first.owner() && second.owner());
+        for (Peer* desktop : {&first, &second})
+            QVERIFY(desktop->call("browser_tab.watch", {{"session_id", id}, {"page_id", "p1"}})
+                        .contains("watch_id"));
+
+        auto later = daemon.worker(id);
+        QVERIFY(later);
+        QCOMPARE(earlier->event("browser_tab.worker.unwatch").value("page_id").toString(), "p1");
+        for (Peer* desktop : {&first, &second})
+            QCOMPARE(desktop->event("browser_tab.watch_ended").value("reason").toString(),
+                     "browser_exited");
+        earlier->settle();
+        QCOMPARE(earlier->events("browser_tab.worker.unwatch").size(), 1); // Once for each page.
+        later->settle();
+        QCOMPARE(later->events("browser_tab.worker.unwatch").size(), 0);
+    }
+
+    void aWorkerThatDropsDuringStopDoesNotHideTheOthers() {
+        Host tabs([](const QString&, qint64) { return true; });
+        const QString token = tabs.tokenFor("session", 1);
+        QList<quint64> told;
+        // A send to a full socket aborts it, which reaches the host before the send returns.
+        connect(&tabs, &Host::outgoing, &tabs,
+                [&](const quint64 connection, const QString& type, const QJsonObject&) {
+                    if (type != "browser_tab.worker.turn")
+                        return;
+                    told.append(connection);
+                    tabs.connectionClosed(connection);
+                });
+        QList<quint64> connections;
+        for (quint64 connection = 1; connection <= 40; ++connection) {
+            tabs.workerConnected(connection, token);
+            connections.append(connection);
+        }
+        tabs.turnStopped("session");
+        std::sort(told.begin(), told.end());
+        QCOMPARE(told, connections);
+    }
+
     void eachWatcherGetsNewerPicturesAtItsOwnPace() {
         Daemon daemon;
         QVERIFY(daemon.open());
