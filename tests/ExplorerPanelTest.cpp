@@ -27,6 +27,7 @@
 #include <QLineEdit>
 #include <QMenu>
 #include <QMetaObject>
+#include <QPainterPath>
 #include <QPointer>
 #include <QProgressBar>
 #include <QScopeGuard>
@@ -488,15 +489,15 @@ void ExplorerPanelTest::bellOutweighsItsCount() {
             QVERIFY2(chip.left() >= icon + gap, at.constData());
             // The digits stand in the middle of the chip.
             QRect digits;
-            const QRect inside = chip.adjusted(2, 2, -2, -2);
-            for (int y = inside.top(); y <= inside.bottom(); ++y)
-                for (int x = inside.left(); x <= inside.right(); ++x) {
-                    const QColor pixel = image.pixelColor(x, y);
-                    const QColor ink = faifo::Tokens::color(u"on-accent", theme);
-                    if (qAbs(pixel.lightness() - ink.lightness()) < 40 &&
-                        qAbs(x - chip.center().x()) < chip.width() / 2 - 2)
+            const QColor ink = faifo::Tokens::color(u"on-accent", theme);
+            const QRectF inside = QRectF(chip).adjusted(2, 2, -2, -2);
+            QPainterPath pill; // The round ends leave the page, as light as the ink, outside.
+            pill.addRoundedRect(inside, inside.height() / 2, inside.height() / 2);
+            for (int y = chip.top(); y <= chip.bottom(); ++y)
+                for (int x = chip.left(); x <= chip.right(); ++x)
+                    if (pill.contains(QPointF(x + 0.5, y + 0.5)) &&
+                        qAbs(image.pixelColor(x, y).lightness() - ink.lightness()) < 40)
                         digits |= QRect(x, y, 1, 1);
-                }
             QVERIFY2(!digits.isNull(), at.constData());
             QVERIFY2(qAbs(digits.center().y() - chip.center().y()) <= 1.5 * ratio, at.constData());
             QVERIFY2(qAbs(digits.center().x() - chip.center().x()) <= 1.5 * ratio, at.constData());
