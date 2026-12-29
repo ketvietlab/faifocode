@@ -185,6 +185,14 @@ class TeamRefreshRemoteTest final : public QObject {
         const QJsonObject refreshed = phone(fixture, "team.refresh", payload, "refresh-1");
         QVERIFY2(refreshed["ok"].toBool(), qPrintable(agent_test::text(refreshed)));
         refreshShape(refreshed, expected("refresh"), "refresh");
+        // A paired device's refresh asks the leader to hand over too.
+        QCOMPARE(fixture.journal->teamDocuments()
+                     .first()
+                     .value("leader_handover")
+                     .toObject()
+                     .value("source")
+                     .toString(),
+                 QStringLiteral("team_refresh"));
         const QJsonObject draining = phone(fixture, "team.get", {{"team_id", id}});
         sameShape(draining.value("refresh").toObject().value("history_deletion"),
                   expected("teamGetHistoryDraining")

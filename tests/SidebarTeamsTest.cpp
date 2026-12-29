@@ -3,10 +3,12 @@
 // feature, against a fake daemon. Run with QT_QPA_PLATFORM=offscreen.
 #include "FaifoAppearance.h"
 #include "FaifoButton.h"
+#include "FaifoDialog.h"
 #include "FaifoProfile.h"
 #include "FaifoSegmentedControl.h"
 #include "FaifoSidebarTree.h"
 #include "FaifoStyle.h"
+#include "app/ConversationMenu.h"
 #include "daemon/TestSettings.h"
 #include "teams/TeamDirectory.h"
 #include "teams/TeamMenus.h"
@@ -858,6 +860,35 @@ class SidebarTeamsTest final : public QObject {
         QCOMPARE(failed.size(), 1);
         QCOMPARE(failed.at(0).at(0).toString(), QStringLiteral("Shop"));
         QCOMPARE(failed.at(0).at(1).toString(), QStringLiteral("Stopped."));
+    }
+
+    void captureHandoverForReview() {
+        const QString folder = qEnvironmentVariable("FAIFOCODE_HANDOVER_CAPTURE");
+        if (folder.isEmpty())
+            QSKIP("FAIFOCODE_HANDOVER_CAPTURE is not set.");
+        ThemeManager theme(*qApp);
+        for (const bool dark : {false, true}) {
+            theme.setMode(dark ? ThemeManager::Mode::Dark : ThemeManager::Mode::Light);
+            const QString suffix = dark ? "-dark.png" : "-light.png";
+            for (const bool pending : {false, true}) {
+                QJsonObject shop = team("7", 2);
+                if (pending)
+                    shop.insert("leader_handover", QJsonObject{{"state", "writing"}});
+                QMenu menu;
+                addConversationMenuActions(menu, true, false, "@agent/8120");
+                addConversationTeamActions(menu, {shop}, "s-lead", true);
+                menu.popup(QPoint(10, 10));
+                QTest::qWait(200);
+                QVERIFY(menu.grab().save(folder + (pending ? "/menu-pending" : "/menu") + suffix));
+            }
+            QWidget window;
+            window.resize(900, 560);
+            window.show();
+            auto* dialog = teamHandoverConfirmation(&window, team("7", 2));
+            dialog->open();
+            QTest::qWait(300);
+            QVERIFY(window.grab().save(folder + "/handover" + suffix));
+        }
     }
 
     // A drop on a folder of its own repository joins; another repository, a full team or a
