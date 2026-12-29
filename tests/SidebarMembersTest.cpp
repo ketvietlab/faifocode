@@ -489,18 +489,18 @@ class SidebarMembersTest final : public QObject {
         const QPointer<QWidget> folder = list.findChild<QWidget*>("productTeamFolder");
 
         list.setRepositories({counted(5, 8)});
-        QCOMPARE(tasks->text(), QStringLiteral("5/8 done"));
+        QCOMPARE(tasks->text(), QStringLiteral("5/8"));
         QCOMPARE(tasks->accessibleName(), QStringLiteral("5 of 8 tasks done"));
         QCOMPARE(tasks->toolTip(), tasks->accessibleName());
         // A new count changes the line in place.
         list.setRepositories({counted(6, 9)});
-        QCOMPARE(tasks->text(), QStringLiteral("6/9 done"));
+        QCOMPARE(tasks->text(), QStringLiteral("6/9"));
         QVERIFY(!folder.isNull());
         foldTeam(&list);
-        QCOMPARE(tasks->text(), QStringLiteral("6/9 done"));
+        QCOMPARE(tasks->text(), QStringLiteral("6/9"));
         QVERIFY(tasks->isVisible());
 
-        // A narrow sidebar drops the word; the number stays whole, beside the name and mark.
+        // The number stays whole beside the name and mark at every width.
         // A new name rebuilds the group, so the widgets are looked up again.
         // The default sidebar's list keeps the whole line in view, folded too.
         const auto lineFits = [&list] {
@@ -520,18 +520,20 @@ class SidebarMembersTest final : public QObject {
         QCOMPARE(count()->accessibleName(), QStringLiteral("128 of 254 tasks done"));
         QVERIFY(lineFits());
 
-        // Given room it comes back, the line still in one piece.
+        const int narrowName = branch(&list)->width();
+
+        // Room goes to the name; the count stays the bare number.
         list.resize(320, 800);
-        list.setRepositories({counted(5, 8, "A team with a very long name indeed")});
+        list.setRepositories({counted(128, 254, "A team with a very long name indeed")});
         QCoreApplication::processEvents();
-        QCOMPARE(count()->text(), QStringLiteral("5/8 done"));
+        QCOMPARE(count()->text(), QStringLiteral("128/254"));
+        QVERIFY(branch(&list)->width() > narrowName);
         QVERIFY(lineFits());
 
-        // The word never holds the sidebar wide: it goes as the list narrows again.
         list.resize(160, 800);
         QCoreApplication::processEvents();
         QCOMPARE(list.width(), 160);
-        QCOMPARE(count()->text(), QStringLiteral("5/8"));
+        QCOMPARE(count()->text(), QStringLiteral("128/254"));
         QVERIFY(lineFits());
     }
 };
