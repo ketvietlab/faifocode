@@ -1813,5 +1813,39 @@ Lane nào cũng được: %2</translation>
             <source>–</source>
             <translation>–</translation>
         </message>
+        <message>
+            <source>Request review</source>
+            <translation>Yêu cầu review</translation>
+        </message>
+        <message>
+            <source>I&apos;ll review it myself</source>
+            <translation>Tôi tự review</translation>
+        </message>
+        <message>
+            <source>Do you want the reviewer to review plan %1 before you merge it?</source>
+            <translation>Bạn có muốn Reviewer review kế hoạch %1 trước khi merge không?</translation>
+        </message>
+        <message>
+            <source>Pull request: %1
+Head: %2</source>
+            <translation>Pull request: %1
+Head: %2</translation>
+        </message>
+        <message>
+            <source>The plan's head is now %1.</source>
+            <translation>Head của kế hoạch giờ là %1.</translation>
+        </message>
+        <message>
+            <source>The plan moved on.</source>
+            <translation>Kế hoạch đã đổi.</translation>
+        </message>
+        <message>
+            <source>The team has no reviewer.</source>
+            <translation>Team không có Reviewer.</translation>
+        </message>
+        <message>
+            <source>Plan %1 is in review.</source>
+            <translation>Kế hoạch %1 đang được review.</translation>
+        </message>
     </context>
 </TS>

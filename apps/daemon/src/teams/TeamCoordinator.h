@@ -99,6 +99,9 @@ struct TeamMessage final {
     // An assignment: the worktree its receiver is pointed at before the message is sent.
     QString pointAt;
     bool planningAssignment{false};
+    // Stored by the commit that changed the state it tells of (queueWithState): nothing
+    // else would send it again.
+    bool withState{false};
     qint64 digestFirst{0};
     qint64 digestThrough{0};
 };
@@ -976,6 +979,13 @@ class TeamCoordinator : public QObject {
                          const QString& note, const QString& actor);
     // The task's owner (or the leader) closes it without a merge, because the user chose the
     // decision's choice that says so.
+    // TeamCoordinatorPlanReview.cpp. The leader invites the owner to have the plan's pull
+    // request reviewed at `head`: GitHub is read first, then one "plan_review" decision is
+    // raised for the round and head, and `done` gets its id.
+    using PlanReviewOffered =
+        std::function<void(const std::optional<TeamError>&, const QString& decisionId)>;
+    void offerPlanReview(const QString& leaderSession, qint64 number, const QString& head,
+                         PlanReviewOffered done);
     TeamResult closeByDecision(qint64 teamId, const QString& taskId, const QString& decisionId,
                                const QString& note, const QString& actor);
     // Whether a merge check, a review's diff or a prepared command is still with git.
@@ -1201,6 +1211,30 @@ class TeamCoordinator : public QObject {
     std::optional<TeamError> changePlanning(Team& team, const QJsonObject& changes,
                                             const QString& actor, QList<Update>& updates) const;
     void planningEnded(qint64 teamId);
+    // TeamCoordinatorPlanReview.cpp.
+    [[nodiscard]] std::optional<TeamError>
+    planReviewRefusal(const QString& leaderSession, qint64 number, const QString& head) const;
+    void raisePlanReview(const QString& leaderSession, qint64 number, const QString& head,
+                         const PullRequestFact& fact, const PlanReviewOffered& done);
+    void planReviewAnswered(Team& team, const QString& decisionId, bool requested);
+    // Cancels what the planning no longer backs, before a change of the team is stored.
+    static void reconcilePlanReviews(Team& team, QList<Update>& updates);
+    // The pull request moved on: what was offered or asked for another head is cancelled.
+    [[nodiscard]] bool isOpenPlanPullRequest(const Team& team, const PullRequestFact& fact) const;
+    // TeamCoordinatorFlow.cpp: a message stored with the state change that asks for it.
+    void queueWithState(Team& team, TeamMessage message, QList<Update>& updates);
+    static void dropQueuedMessage(Team& team, const QString& id);
+    static void planHeadMoved(Team& team, const QString& head, QList<Update>& updates);
+    static void cancelPlanReview(Team& team, PlanReview& review, const QString& reason,
+                                 QList<Update>& updates);
+    void startPlanReview(qint64 teamId);
+    [[nodiscard]] bool planReviewFinished(const QString& reviewerSession, const QString& messageId,
+                                          const QString& text, bool noFindings,
+                                          const QString& failure);
+    void requeueInterruptedPlanReviews(qint64 teamId);
+    [[nodiscard]] static review_integrity::Scope planReviewScope(const Team& team,
+                                                                 const PlanReview& review);
+    [[nodiscard]] static QString planReviewText(const Team& team, const PlanReview& review);
     // TeamCoordinatorPlanningPullRequest.cpp: planning by pull request.
     std::optional<TeamError> changePullRequestPlanning(Team& team, bool planning, bool cancelled,
                                                        QList<Update>& updates) const;
@@ -1387,6 +1421,7 @@ class TeamCoordinator : public QObject {
     // read through the host first, which may answer later; nothing of the team changes until
     // then, so a restart meanwhile leaves the task queued.
     void pumpReviews(qint64 teamId);
+    [[nodiscard]] bool reviewDiffPending(qint64 teamId, const QString& reviewer) const;
     // Starts the review the diff was read for, if that task is still the next one of that
     // reviewer as it was.
     void startReview(qint64 teamId, const QString& reviewerSession, const Task& asked,

@@ -178,7 +178,7 @@ class FakeHost : public TeamHostPort {
     // Without a broker, each posted message starts one turn, which the budget counts when it
     // starts (ADR 0114 §2).
     QString postTeamMessage(const TeamMessage& message) override {
-        if (!postError.isEmpty())
+        if (!postError.isEmpty() && (postErrorKind.isEmpty() || message.kind == postErrorKind))
             return postError;
         messages.append(message);
         if (coordinator_ && countPostedTurns)
@@ -187,6 +187,8 @@ class FakeHost : public TeamHostPort {
     }
     // Set: no message is stored, as when the journal refuses the write.
     QString postError;
+    // Set: only messages of this kind are refused.
+    QString postErrorKind;
     void noteInConversation(const QString& sessionId, const QJsonObject& note) override {
         notes.append({sessionId, note});
     }

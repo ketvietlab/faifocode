@@ -108,6 +108,7 @@ receipts keep their digest and stay as strict as before.
 | Decisions | No | An answer that changes the work does so through the fields above |
 | Spec-driven workflow preference, round record and round history, Standard Planning tracking, task associations and round history | No | These records capture Planning provenance. A running task retains its own requirements and acceptance. |
 | Planning repository switch checkout and source | No | These locate the draft. Task acceptance binds the task's own repository scope. |
+| Plan reviews (`plan_reviews`) | No | What a reviewer said about a plan before its merge. No task is accepted by it. |
 | Spec Kit follow-up source and folded source records | No | These trace why work was created. The task requirements, steps and execution scope remain bound. |
 
 | Event on a Ready task | Acceptance |

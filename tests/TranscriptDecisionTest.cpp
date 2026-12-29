@@ -236,4 +236,13 @@ void AgentWorkspaceViewTest::teamDecisionCardShowsTheBoardDecision() {
                  ->property("text")
                  .toString()
                  .startsWith("✓"));
+    // The pull request has its own link, only the engine's; the context stays plain text.
+    QVERIFY(!findVisibleItem(root, "decisionPullRequest"));
+    auto row = answered;
+    auto data = row.value("decisionData").toMap();
+    data.insert("context", "see https://example.invalid/pull/99");
+    data.insert("pull_request_url", "https://example.invalid/pull/12");
+    row.insert("decisionData", data);
+    view.updateMessage(0, row);
+    QTRY_VERIFY(findVisibleItem(root, "decisionPullRequest"));
 }

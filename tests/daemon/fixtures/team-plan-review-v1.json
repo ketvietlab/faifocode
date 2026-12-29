@@ -1,0 +1,27 @@
+{
+  "capability": "teams.plan_review/1",
+  "offer": {
+    "request": {"number": 1, "head_commit": "89abcdef0123456789abcdef0123456789abcdef"},
+    "reply": {"ok": true, "team_id": "1", "decision_id": "D-1"}
+  },
+  "decision": {
+    "id": "D-1",
+    "kind": "plan_review",
+    "choices": ["Request review", "I'll review it myself"],
+    "recommended": "Request review",
+    "state": "open"
+  },
+  "plan_reviews": [
+    {
+      "number": 1,
+      "head_commit": "89abcdef0123456789abcdef0123456789abcdef",
+      "pull_request": "https://example.invalid/team/shop/pull/12",
+      "state": "reviewed",
+      "decision_id": "D-1",
+      "reviewer": "rev",
+      "verdict": "findings",
+      "findings": 1,
+      "text": "Verdict: findings"
+    }
+  ]
+}

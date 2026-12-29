@@ -330,6 +330,7 @@ set(FAIFOCODE_DAEMON_CORE_SOURCES
     src/teams/TeamCoordinator.cpp
     src/teams/TeamCoordinator.h
     src/teams/TeamCoordinatorPlanning.cpp
+    src/teams/TeamCoordinatorPlanReview.cpp
     src/teams/TeamCoordinatorPlanningPullRequest.cpp
     src/teams/TeamCoordinatorPlanningReview.cpp
     src/teams/TeamPlanning.cpp

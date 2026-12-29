@@ -247,8 +247,9 @@ QJsonObject SessionHost::recordUserDecision(const QString& sessionId, const qint
         teamDecisionId = lead.match(payload.value("summary").toString()).captured(1);
     }
     const teams::Decision* linked = nullptr;
+    const teams::Team* linkedTeam = nullptr;
     if (!teamDecisionId.isEmpty()) {
-        linked = leaderTeamDecision(sessionId, teamDecisionId, nullptr);
+        linked = leaderTeamDecision(sessionId, teamDecisionId, &linkedTeam);
         if (!linked || linked->state != QStringLiteral("open")) {
             if (named)
                 return failure(
@@ -297,6 +298,8 @@ QJsonObject SessionHost::recordUserDecision(const QString& sessionId, const qint
             decision.insert("team_decision_id", linked->id);
             if (!linked->context.isEmpty())
                 decision.insert("context", linked->context);
+            if (const QString url = linkedTeam->pullRequestOfDecision(linked->id); !url.isEmpty())
+                decision.insert("pull_request_url", url);
         }
     }
     result.insert("request_id", decision.value("request_id"));
@@ -352,8 +355,8 @@ QJsonObject SessionHost::openQuestion(const Session& session) const {
             question.insert("summary", summary);
         return question;
     }
-    for (const char* key :
-         {"summary", "context", "choices", "request_id", "revision", "team_decision_id"})
+    for (const char* key : {"summary", "context", "choices", "request_id", "revision",
+                            "team_decision_id", "pull_request_url"})
         if (const auto value = decision.value(QLatin1String(key)); !value.isUndefined())
             question.insert(QLatin1String(key), value);
     question.insert("expected_context_revision", decision.value("context_revision"));

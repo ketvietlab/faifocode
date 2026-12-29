@@ -15,15 +15,17 @@
 namespace faifocode::daemon::teams {
 namespace {
 
-// What a reviewer has to do: the review in flight and the queue.
-qsizetype reviewLoad(const ReviewSlot& slot) {
-    return slot.queue.size() + (slot.reviewing.isEmpty() ? 0 : 1);
+// What a reviewer has to do: the review in flight, a plan's among them, and the queue.
+qsizetype reviewLoad(const Team& team, const ReviewSlot& slot) {
+    return slot.queue.size() + (slot.reviewing.isEmpty() ? 0 : 1) +
+           (team.reviewingPlan(slot.reviewer) ? 1 : 0);
 }
 
 ReviewSlot* leastLoaded(Team& team, const QString& except = {}) {
     ReviewSlot* chosen = nullptr;
     for (ReviewSlot& slot : team.reviews)
-        if (slot.reviewer != except && (!chosen || reviewLoad(slot) < reviewLoad(*chosen)))
+        if (slot.reviewer != except &&
+            (!chosen || reviewLoad(team, slot) < reviewLoad(team, *chosen)))
             chosen = &slot;
     return chosen;
 }
@@ -132,8 +134,9 @@ bool TeamCoordinator::rebalanceReviewQueues(Team& team) {
     const auto& reviews = std::as_const(team.reviews);
     if (reviews.size() < 2)
         return false;
-    const auto idle = std::find_if(reviews.cbegin(), reviews.cend(),
-                                   [](const ReviewSlot& slot) { return reviewLoad(slot) == 0; });
+    const auto idle = std::find_if(reviews.cbegin(), reviews.cend(), [&](const ReviewSlot& slot) {
+        return reviewLoad(std::as_const(team), slot) == 0;
+    });
     if (idle == reviews.cend())
         return false;
     const qsizetype idleIndex = idle - reviews.cbegin();
@@ -143,7 +146,8 @@ bool TeamCoordinator::rebalanceReviewQueues(Team& team) {
         if (index != idleIndex)
             sources.append(index);
     std::stable_sort(sources.begin(), sources.end(), [&](qsizetype left, qsizetype right) {
-        return reviewLoad(reviews.at(left)) > reviewLoad(reviews.at(right));
+        return reviewLoad(std::as_const(team), reviews.at(left)) >
+               reviewLoad(std::as_const(team), reviews.at(right));
     });
     for (const qsizetype sourceIndex : std::as_const(sources))
         if (moveQueuedReview(team, sourceIndex, idleIndex))

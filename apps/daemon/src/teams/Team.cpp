@@ -408,7 +408,38 @@ bool Team::reviewPending(const QString& taskId) const {
     return reviewQueue.contains(taskId) || reviewSlotOf(taskId);
 }
 
+PlanReview* Team::planReview(const qint64 number, const QString& head) {
+    for (auto it = planReviews.rbegin(); it != planReviews.rend(); ++it)
+        if (it->number == number && it->head == head)
+            return &*it;
+    return nullptr;
+}
+
+const PlanReview* Team::planReviewOf(const QString& message) const {
+    for (const PlanReview& review : planReviews)
+        if (!message.isEmpty() && review.message == message)
+            return &review;
+    return nullptr;
+}
+
+QString Team::pullRequestOfDecision(const QString& decisionId) const {
+    for (const PlanReview& review : planReviews)
+        if (review.decisionId == decisionId)
+            return review.url;
+    return {};
+}
+
+bool Team::reviewingPlan(const QString& reviewer) const {
+    for (const PlanReview& review : planReviews)
+        if (review.state == plan_review::reviewing && review.reviewer == reviewer)
+            return true;
+    return false;
+}
+
 bool Team::reviewsWaiting() const {
+    for (const PlanReview& review : planReviews)
+        if (review.state == plan_review::queued)
+            return true;
     for (const ReviewSlot& slot : reviews)
         if (!slot.reviewing.isEmpty() || !slot.queue.isEmpty())
             return true;
@@ -702,6 +733,12 @@ QJsonObject toJson(const Team& team) {
         json.insert("plan_switch_worktree", team.planSwitchWorktree);
     if (!team.planSwitchSource.isEmpty())
         json.insert("plan_switch_source", team.planSwitchSource);
+    if (!team.planReviews.isEmpty()) {
+        QJsonArray planReviews;
+        for (const PlanReview& review : team.planReviews)
+            planReviews.append(toJson(review));
+        json.insert("plan_reviews", planReviews);
+    }
     if (team.planningByPullRequest)
         json.insert("plan_pull_request", QJsonObject{{"number", team.planNumber},
                                                      {"branch", team.planBranch()},
@@ -886,6 +923,8 @@ Team teamFromJson(const QJsonObject& json) {
             task.routingDecision.reset();
     for (const auto& value : json.value(QStringLiteral("decisions")).toArray())
         team.decisions.append(decisionFromJson(value.toObject()));
+    for (const auto& value : json.value(QStringLiteral("plan_reviews")).toArray())
+        team.planReviews.append(planReviewFromJson(value.toObject()));
     team.held = json.value(QStringLiteral("held")).toArray();
     team.outbox = json.value(QStringLiteral("outbox")).toArray();
     if (json.contains(QStringLiteral("reviews"))) {

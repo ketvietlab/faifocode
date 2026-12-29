@@ -85,14 +85,28 @@ QString TeamCoordinator::planningInstructions(const Team& team) {
             "goes to the developers until it merges. Your checkout is on the plan branch %1, "
             "made from %2. Discuss the goal with the user, then write the plan there: "
             "documents, decision records (ADRs), mocks and images, whatever the plan needs, "
-            "but no product code. When the user agrees, commit the draft and call "
+            "but no product code. When the plan is ready, commit it and call "
             "team_planning_pr_preflight with round %3, the intended HTTPS repository URL, "
             "head %1 and base %2. After it succeeds, push to origin and open the pull request "
-            "with those explicit repository, head and base values. The user reviews and merges it. "
+            "with those explicit repository, head and base values. Open it as soon as the plan "
+            "is ready to read: opening it asks for nothing, and only the user's merge approves "
+            "it. "
             "FaifoCode finds the pull "
             "request and tells you when it merges; then you split the merged plan into tasks. "
             "Until then team_task_create is refused.")
             .arg(team.planBranch(), team.integrationBranch, QString::number(team.planNumber));
+    if (team.count(role::reviewer) > 0)
+        instructions +=
+            QStringLiteral(
+                " The team has a reviewer. After the pull request is open, and after each new "
+                "head you push, call team_planning_review_offer with round %1 and that head "
+                "commit, then call request_user_decision with the team_decision_id it returns "
+                "and end your turn. The user chooses: never answer it or ask it in your own "
+                "words. FaifoCode sends the review and returns its verdict to you. With "
+                "findings, fix them or say why not, commit, push, tell the user and offer "
+                "again; with none, tell the user the plan is ready to merge. A review never "
+                "blocks the merge.")
+                .arg(team.planNumber);
     if (planning::sddVersion(team.planSdd) == 2)
         instructions += QStringLiteral(
             " This round uses Spec Kit V2. Supply planning_sdd_version=2 to the Spec-driven "
@@ -178,8 +192,21 @@ void TeamCoordinator::linkPlanPullRequest(Team& team, const PullRequestLink& lin
          .actor = QStringLiteral("daemon")});
 }
 
+bool TeamCoordinator::isOpenPlanPullRequest(const Team& team, const PullRequestFact& fact) const {
+    const Task plan{.id = QStringLiteral("plan"), .branch = team.planBranch()};
+    return team.planningPullRequestOpen() && !team.planPullRequest.isEmpty() &&
+           fact.error.isEmpty() && fact.originId && !fact.originId->isEmpty() &&
+           fact.originRepository == taskScope(team, plan).repository &&
+           fact.fromFork != std::optional(true) && fact.repositoryId == *fact.originId &&
+           fact.headBranch == team.planBranch() && fact.baseBranch == team.integrationBranch;
+}
+
 bool TeamCoordinator::applyPlanFact(Team& team, const PullRequestFact& fact,
                                     QList<Update>& updates) {
+    // A new head ends the review of the old one whatever Spec-driven Planning says of it.
+    if (fact.state == QStringLiteral("open") && isCommitId(fact.headCommit) &&
+        isOpenPlanPullRequest(team, fact))
+        planHeadMoved(team, fact.headCommit, updates);
     if (!team.planSdd.isEmpty() && !applySddPlanFact(team, fact, updates))
         return false;
     // `fact` is the answer for the plan's pull request URL.

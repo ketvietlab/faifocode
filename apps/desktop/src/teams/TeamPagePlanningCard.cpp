@@ -29,6 +29,33 @@ namespace {
 using team_page::px;
 using team_page::Text;
 
+// How the reviewer stands with the plan at its current head (teams.plan_review/1). Empty when
+// nothing was asked, the user reads it alone, or the engine does not send it.
+QString planReviewLine(const QJsonObject& team, const qint64 round) {
+    const auto reviews = team.value(QStringLiteral("plan_reviews")).toArray();
+    for (auto at = reviews.size() - 1; at >= 0; --at) {
+        const auto review = reviews.at(at).toObject();
+        if (review.value(QStringLiteral("number")).toInteger() != round ||
+            review.value(QStringLiteral("superseded")).toBool())
+            continue;
+        const auto state = review.value(QStringLiteral("state")).toString();
+        const auto head = review.value(QStringLiteral("head_commit")).toString().left(12);
+        if (state == QStringLiteral("queued"))
+            return TeamPage::tr("Plan review: waiting for the reviewer (%1)").arg(head);
+        if (state == QStringLiteral("reviewing"))
+            return TeamPage::tr("Plan review: the reviewer is reading it (%1)").arg(head);
+        if (state != QStringLiteral("reviewed"))
+            return {};
+        const int findings = review.value(QStringLiteral("findings")).toInt(-1);
+        if (review.value(QStringLiteral("verdict")) == QStringLiteral("no_findings"))
+            return TeamPage::tr("Plan review: no findings (%1)").arg(head);
+        if (findings < 0)
+            return TeamPage::tr("Plan review: has findings (%1)").arg(head);
+        return TeamPage::tr("Plan review: %n finding(s) (%1)", nullptr, findings).arg(head);
+    }
+    return {};
+}
+
 QString leaderSession(const QJsonObject& team) {
     for (const auto& value : team.value(QStringLiteral("members")).toArray())
         if (value.toObject().value(QStringLiteral("role")) == QStringLiteral("leader"))
@@ -315,6 +342,15 @@ void TeamPage::addOpenRound(QVBoxLayout* body, const QJsonObject& team, const QJ
     steps->setObjectName(QStringLiteral("teamPlanningSteps"));
     body->addSpacing(px(4));
     body->addWidget(steps);
+
+    if (const auto review = planReviewLine(team, round); !review.isEmpty()) {
+        auto* line = new Text(review, panel);
+        line->setObjectName(QStringLiteral("teamPlanningReview"));
+        line->setAccessibleName(review);
+        line->setType(13);
+        line->setTone(QStringLiteral("text-secondary"));
+        body->addWidget(line);
+    }
 
     const auto code =
         view.value(QStringLiteral("next")).toObject().value(QStringLiteral("code")).toString();

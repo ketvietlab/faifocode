@@ -65,6 +65,15 @@ The shared Markdown plan of earlier engines is read-only. `team.plan.get` and
 gets planning by pull request, without a document. When the team has
 no repository, the document request creates the team without planning.
 
+## Plan review before the merge
+
+With a reviewer on the team, the leader calls `team_planning_review_offer` for the pushed
+head of the plan's pull request and shows the `plan_review` decision it returns. The owner
+chooses **Request review** or **I'll review it myself**. A review is optional, never blocks
+the merge, and its state is in the team's `plan_reviews` (`teams.plan_review/1`). See
+[the decision](decisions/2026-12-29-team-plan-review.md) and the
+[wire fixture](../tests/daemon/fixtures/team-plan-review-v1.json).
+
 ## Spec-driven PR Planning
 
 The PR Planning contract accepts optional `planning_workflow` values `standard`

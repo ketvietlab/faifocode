@@ -1,6 +1,7 @@
 #pragma once
 
 #include "TeamLanguage.h"
+#include "teams/TeamPlanReview.h"
 #include "teams/TeamPlanning.h"
 #include "teams/TeamReviewPolicy.h"
 #include "teams/TeamRiskPolicy.h"
@@ -646,6 +647,8 @@ struct Team final {
     QList<Member> members;
     QList<Task> tasks;
     QList<Decision> decisions;
+    // Newest last (TeamPlanReview.h).
+    QList<PlanReview> planReviews;
     // Automatic turns held while the team is paused, oldest first (ADR 0114, open point 2):
     // {to, from, kind, task_id, body, expect_reply}.
     QJsonArray held;
@@ -688,6 +691,12 @@ struct Team final {
     [[nodiscard]] bool reviewPending(const QString& taskId) const;
     // A reviewer reviews something now, or has something queued.
     [[nodiscard]] bool reviewsWaiting() const;
+    // The record of this planning round and head, or the one a request is bound to.
+    // The plan's pull request that a decision offers to review; empty for any other decision.
+    [[nodiscard]] QString pullRequestOfDecision(const QString& decisionId) const;
+    [[nodiscard]] PlanReview* planReview(qint64 number, const QString& head);
+    [[nodiscard]] const PlanReview* planReviewOf(const QString& message) const;
+    [[nodiscard]] bool reviewingPlan(const QString& reviewer) const;
 };
 
 // The document stored in the journal and sent to clients (without the client-only fields

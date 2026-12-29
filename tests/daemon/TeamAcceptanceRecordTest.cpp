@@ -119,6 +119,7 @@ const QHash<QString, Bound>& teamKeys() {
         {"plan_revision", Dropped},
         {"plan_markdown", Dropped},
         {"plan_pull_request", Dropped},
+        {"plan_reviews", Dropped},
         {"planning_workflow_preference", Dropped},
         {"plan_sdd", Dropped},
         {"plan_sdd_history", Dropped},
