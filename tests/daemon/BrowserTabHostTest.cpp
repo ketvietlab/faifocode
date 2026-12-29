@@ -256,8 +256,8 @@ class BrowserTabHostTest final : public QObject {
 
         auto worker = daemon.worker(id);
         QVERIFY(worker);
-        const QString title =
-            QString("a\nb") + QChar(0x202e) + QChar(0x2066) + "c" + QString(400, 'x');
+        const QString title = QString("a\nb") + QChar(0x202e) + QChar(0x2066) + QChar(0x061c) +
+                              QChar(0x200e) + QChar(0x200f) + "c" + QString(400, 'x');
         worker->send("browser_tab.worker.state",
                      report({page("p1", title), page("p2", "Second", "refused")}, "p1"));
         auto pages = desktop.event("browser_tab.pages");

@@ -22,7 +22,8 @@ QString plainText(const QJsonValue& value, const int limit) {
     clean.reserve(qMin<qsizetype>(text.size(), limit));
     for (const QChar c : text) {
         const char16_t code = c.unicode();
-        if (c.category() == QChar::Other_Control || code == 0x2028 || code == 0x2029 ||
+        if (c.category() == QChar::Other_Control || code == 0x061c || code == 0x200e ||
+            code == 0x200f || code == 0x2028 || code == 0x2029 ||
             (code >= 0x202a && code <= 0x202e) || (code >= 0x2066 && code <= 0x2069))
             continue;
         if (clean.size() >= limit)
