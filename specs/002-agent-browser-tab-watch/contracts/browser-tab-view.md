@@ -94,4 +94,6 @@ authenticated with the local token. Every other route answers `forbidden`.
 | Watches for a page | 2 |
 | Pages in a state message | 64 |
 
-They are provisional until T016 has measured them.
+T016 measured the path and confirmed the rate, the image size and the one outstanding frame; the
+numbers are in the [decision record](../../../docs/decisions/2026-12-28-agent-browser-tab.md#step-1-measurements).
+The number of watches and of pages are bounds that tests hold, not measured results.

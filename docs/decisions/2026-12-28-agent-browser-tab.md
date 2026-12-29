@@ -371,7 +371,9 @@ sign-in beyond its session.
 
 ### 8. Limits
 
-These are provisional until the measurements in section 9 exist.
+The first two rows and the number of connections are built in step 1. The frame limits are
+confirmed by the step 1 measurements below. The other rows belong to later steps and stay
+provisional.
 
 | What | Limit |
 | --- | --- |
@@ -382,8 +384,47 @@ These are provisional until the measurements in section 9 exist.
 | Kept with nobody watching or using it | 2 hours |
 | Text in one input message | 64 KiB |
 
-At 20 frames a second, a page that animates all the time costs about 3 MiB/s on the local socket,
-from the measured frame size and with base64.
+#### Step 1 measurements
+
+Debug builds, 30 seconds for each scenario, CPU in percent of one core. The local page was a
+screen of text under a row of bars that encode the time, scrolled or with moving boxes. "No tab" is
+a running turn with no page open. "Changes" changes the page twice a second; all 60 changes of a run
+with the wider buffer were shown. "Before" is without the wider send buffer described in the
+[daemon architecture](../daemon-architecture.md#the-agents-browser-tab).
+
+| System | Scenario | Frames/s | p50 ms | p95 ms | Daemon | Desktop | Worker | Browser |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| macOS 27, arm64, 12 CPUs, real window | no tab | - | - | - | 0 | 15 | 0 | 1 |
+| | rest | 0 | - | - | 0 | 16 | 0 | 1 |
+| | changes | 4.0 | 50 | 64 | 2 | 19 | 6 | 15 |
+| | scrolling | 19.3 | 42 | 62 | 4 | 16 | 12 | 33 |
+| | animating | 19.3 | 56 | 79 | 3 | 15 | 11 | 34 |
+| The same, before | changes | 1.3 | 991 | 1200 | 1 | 15 | 3 | 10 |
+| | scrolling | 1.4 | 771 | 822 | 1 | 9 | 13 | 42 |
+| | animating | 1.5 | 684 | 734 | 1 | 8 | 12 | 43 |
+| Linux, x86_64, 28 CPUs, container with a virtual X server | no tab | - | - | - | 0 | 385 | 2 | 0 |
+| | rest | 0 | - | - | 0 | 274 | 0 | 0 |
+| | changes | 4.0 | 125 | 140 | 3 | 253 | 14 | 41 |
+| | scrolling | 18.5 | 134 | 166 | 13 | 161 | 55 | 235 |
+| | animating | 18.7 | 139 | 170 | 12 | 163 | 44 | 230 |
+| Windows 10, x86_64, 16 CPUs, no display (Qt offscreen) | no tab | - | - | - | 0 | 14 | 1 | 0 |
+| | rest | 0 | - | - | 0 | 14 | 0 | 0 |
+| | changes | 4.0 | 98 | 106 | 9 | 38 | 7 | 18 |
+| | scrolling | 12.8 | 132 | 173 | 28 | 77 | 33 | 141 |
+| | animating | 14.6 | 118 | 149 | 25 | 74 | 22 | 115 |
+
+macOS ran Chrome for Testing and Linux installed Chrome; Windows ran Chrome for Testing. The load
+average was 1.4 to 4.2 on macOS and 3.7 to 7.6 on Linux, and was not recorded on Windows.
+
+- **20 frames a second** is kept. macOS reaches it and is bounded by it; Linux is close. Without a
+  display, Windows reaches 13 to 15; a real window there was not measured.
+- **One picture not yet drawn** is kept: pictures do not pile up behind a slow client.
+- **512 KiB** is kept: the largest picture measured was 382 KiB.
+- A page that animates all the time costs about 8 MiB/s on the local socket at 19 frames a second
+  and pictures of about 320 KiB, with base64.
+- The desktop's CPU with a tab at rest is what it is with no tab. It was high under the virtual X
+  server, with or without a tab, which draws in software.
+- No result makes the tab unusable.
 
 ### 9. How it is checked
 
@@ -421,6 +462,11 @@ No test needs provider quota: they use fake providers and local pages.
 - **Step 3, input.** Vietnamese composition, a `<select>`, a date field and a dialog. A lost
   connection with a button held.
 - **All steps.** macOS, Windows and Linux, with installed Chrome and with Chrome for Testing.
+
+Step 1 ran the whole path on Windows with both browsers, on macOS with Chrome for Testing and on
+Linux with installed Chrome. Not run: installed Chrome on macOS, where the test machine has none,
+and Chrome for Testing on Linux, whose sandbox cannot start on a host that restricts unprivileged
+user namespaces, so the worker reports no browser. Windows ran without a display.
 
 **Performance** is measured once a step's parts have merged into `integration` and before the step
 is promoted from there, as p50 and p95, and the limits in section 8 are set again from the results.
