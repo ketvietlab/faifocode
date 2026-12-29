@@ -213,6 +213,20 @@ void SessionHost::planningTool(const QString& sessionId, const qint64 generation
         sddPlanningTool(sessionId, generation, action.sliced(4), payload, std::move(done));
         return;
     }
+    if (action == "review_offer") {
+        const qint64 teamId = team->id;
+        teams_->offerPlanReview(
+            sessionId, payload.value("number").toInteger(-1),
+            payload.value("head_commit").toString(),
+            [teamId, done = std::move(done)](const std::optional<teams::TeamError>& error,
+                                             const QString& decisionId) {
+                done(error ? refused(error->code, error->message)
+                           : QJsonObject{{"ok", true},
+                                         {"team_id", QString::number(teamId)},
+                                         {"decision_id", decisionId}});
+            });
+        return;
+    }
     if (action == "pr_preflight") {
         if (!team->planningPullRequestOpen() ||
             team->member(sessionId)->role != teams::role::leader) {

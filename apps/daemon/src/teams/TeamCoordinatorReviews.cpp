@@ -231,14 +231,24 @@ QString TeamCoordinator::reviewText(const Team& team, const Task& task,
     return lines.join(QLatin1Char('\n'));
 }
 
+bool TeamCoordinator::reviewDiffPending(const qint64 teamId, const QString& reviewer) const {
+    return reviewDiffs_.contains(diffKey(teamId, reviewer));
+}
+
 void TeamCoordinator::pumpReviews(const qint64 teamId) {
     Team* team = mutableTeam(teamId);
+    if (!team)
+        return;
+    // A plan the owner waits on goes before the queued tasks, never into a running review.
+    startPlanReview(teamId);
+    team = mutableTeam(teamId);
     if (!team)
         return;
     // T-23: each idle reviewer takes the next task of its own queue.
     QStringList idle;
     for (const ReviewSlot& slot : std::as_const(team->reviews))
         if (slot.reviewing.isEmpty() && !slot.queue.isEmpty() &&
+            !team->reviewingPlan(slot.reviewer) &&
             !reviewDiffs_.contains(diffKey(teamId, slot.reviewer)))
             idle.append(slot.reviewer);
     for (const QString& reviewer : std::as_const(idle)) {
@@ -278,8 +288,9 @@ void TeamCoordinator::startReview(const qint64 teamId, const QString& reviewerSe
     const ReviewSlot* slot = team ? team->reviewSlot(reviewerSession) : nullptr;
     const Member* reviewer = team ? team->member(reviewerSession) : nullptr;
     // The reviewer left, or took another review, while its diff was read.
-    if (!slot || !reviewer || !slot->reviewing.isEmpty() || slot->queue.isEmpty()) {
-        if (team)
+    if (!slot || !reviewer || !slot->reviewing.isEmpty() || slot->queue.isEmpty() ||
+        team->reviewingPlan(reviewerSession)) {
+        if (team && !team->reviewingPlan(reviewerSession))
             pumpReviews(teamId);
         return;
     }
@@ -373,6 +384,8 @@ void TeamCoordinator::startReview(const qint64 teamId, const QString& reviewerSe
 void TeamCoordinator::reviewFinished(const QString& reviewerSession, const QString& messageId,
                                      const QString& text, const bool noFindings,
                                      const QString& failure) {
+    if (planReviewFinished(reviewerSession, messageId, text, noFindings, failure))
+        return;
     // T-40: a verdict of a round on the pull request is posted there first, with the review
     // still bound, so a stale answer meanwhile is ignored as before.
     const Team* team = teamOf(reviewerSession);

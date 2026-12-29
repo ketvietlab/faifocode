@@ -98,6 +98,7 @@ const QStringList& names() {
                                    QStringLiteral("team_planning_sdd_status"),
                                    QStringLiteral("team_planning_sdd_check"),
                                    QStringLiteral("team_planning_pr_preflight"),
+                                   QStringLiteral("team_planning_review_offer"),
                                    QStringLiteral("team_planning_sdd_handoff"),
                                    QStringLiteral("team_tasks"),
                                    QStringLiteral("team_task_route_verify"),
@@ -268,6 +269,12 @@ QJsonArray teamTools() {
               {"head", text("The exact source branch.")},
               {"base", text("The exact target branch.")}},
              {"number", "repository", "head", "base"}),
+        tool("team_planning_review_offer",
+             "Invite the user to have the plan reviewed before merging it. Returns decision_id; "
+             "show it with request_user_decision and team_decision_id.",
+             {{"number", number("The Planning round number from team_get.", 1)},
+              {"head_commit", text("The pushed head of the plan's pull request, 40 characters.")}},
+             {"number", "head_commit"}),
         tool(QStringLiteral("team_tasks"),
              QStringLiteral(
                  "Without task_id: one short row per task, with the question of a blocked one. "

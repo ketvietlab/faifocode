@@ -176,6 +176,8 @@ TeamResult TeamCoordinator::answerDecisions(const qint64 teamId, const QJsonArra
                               QStringLiteral("%1 is %2.").arg(decisionId, decision->state));
         else if (text.isEmpty())
             invalid = refusal("invalid_payload", "Choose one of the choices or write an answer.");
+        else if (decision->kind == plan_review::decisionKind && !decision->choices.contains(text))
+            invalid = refusal("invalid_choice", "Choose one of the two choices.");
         else if (batch && raw.size() > 4000)
             invalid = refusal("invalid_payload", "Answers may use at most 4,000 characters.");
         if (invalid) {
@@ -204,6 +206,12 @@ TeamResult TeamCoordinator::answerDecisions(const qint64 teamId, const QJsonArra
                                     .arg(decisionId, text),
                         .taskId = taskId,
                         .data = {{QStringLiteral("decision_id"), decisionId}}});
+        // The daemon acts on this one itself: nobody is sent it and no turn starts for it.
+        if (kind == plan_review::decisionKind) {
+            planReviewAnswered(*team, decisionId, chose(0));
+            applied.append(decisionId);
+            continue;
+        }
         if (kind == QStringLiteral("budget")) {
             // "Continue (N more turns)", the first choice, resumes; anything else leaves the team
             // paused by the user.

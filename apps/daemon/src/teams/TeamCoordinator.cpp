@@ -169,6 +169,8 @@ void TeamCoordinator::load() {
         restoreDocumentPlanning(id);
     // The broker's in-memory turn origins are gone after restart. A delivered request
     // cannot finish, so release its slot through the normal interrupted-review path.
+    for (const qint64 id : ids)
+        requeueInterruptedPlanReviews(id);
     for (const qint64 id : ids) {
         const auto savedReviews = this->team(id)->reviews;
         for (const ReviewSlot& slot : savedReviews) {
@@ -482,6 +484,17 @@ QJsonObject TeamCoordinator::directoryJson(const Team& team) const {
     QJsonObject json = teamJson(team);
     json.remove(QStringLiteral("tasks"));
     json.remove(QStringLiteral("decisions"));
+    // The directory says how a plan's review stands; the findings stay with the team.
+    if (QJsonArray reviews = json.value(QStringLiteral("plan_reviews")).toArray();
+        !reviews.isEmpty()) {
+        for (auto entry : reviews) {
+            QJsonObject review = entry.toObject();
+            review.remove(QStringLiteral("text"));
+            review.remove(QStringLiteral("message"));
+            entry = review;
+        }
+        json.insert(QStringLiteral("plan_reviews"), reviews);
+    }
     json.insert(QStringLiteral("tasks_total"), team.tasks.size());
     json.insert(QStringLiteral("directory"), true);
     return json;
@@ -606,6 +619,7 @@ std::optional<TeamError> TeamCoordinator::commit(Team& team, const Team& before,
     refreshSddConvergence(team, [&](const QString& task) {
         return archiving.contains(task) || archivedTaskState(team.id, task) == state::done;
     });
+    reconcilePlanReviews(team, committedUpdates);
     rebalanceReviewQueues(team);
     stampChanges(team, before);
     bool actionable = false;

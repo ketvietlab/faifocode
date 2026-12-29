@@ -129,6 +129,8 @@ QJsonArray features(const int minor) {
             QStringLiteral("teams.plan_document/1"), QStringLiteral("teams.planning_pr/1"),
             QStringLiteral("teams.planning_sdd/1"), QStringLiteral("teams.planning_sdd/2"),
             QStringLiteral("teams.sdd_follow_up/1"), QStringLiteral("teams.planning_view/1"),
+            // The leader can offer a plan review and `plan_reviews` says how it went.
+            QStringLiteral("teams.plan_review/1"),
             // team.create and team.update take the context limits by role (ADR 0114 §11).
             QStringLiteral("teams.context_limits/1"),
             // The leader's context limit is off while the team is planning (ADR 0114 §11).

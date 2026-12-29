@@ -532,13 +532,13 @@ QJsonObject handleMessage(const QJsonObject& message, const DaemonCall& call,
                 const bool developer = name == "team_task_update" || name == "team_wait" ||
                                        name == "team_task_route_verify" ||
                                        name == "team_task_close";
-                const bool planning = name == "team_planning_sdd_handoff"
-                                          ? team.value("spec_driven_handoff").toBool()
-                                      : name.startsWith("team_planning_sdd_")
-                                          ? team.value("spec_driven_planning").toBool()
-                                      : name == "team_planning_pr_preflight"
-                                          ? team.value("planning_by_pull_request").toBool()
-                                          : !name.startsWith("team_planning_") || legacyPlanning;
+                const bool planning =
+                    name == "team_planning_sdd_handoff" ? team.value("spec_driven_handoff").toBool()
+                    : name.startsWith("team_planning_sdd_")
+                        ? team.value("spec_driven_planning").toBool()
+                    : (name == "team_planning_pr_preflight" || name == "team_planning_review_offer")
+                        ? team.value("planning_by_pull_request").toBool()
+                        : !name.startsWith("team_planning_") || legacyPlanning;
                 const bool leader =
                     role == "leader" && planning && (name != "team_plan_read" || planDocument);
                 if (read || member || leader || (role == "developer" && developer))

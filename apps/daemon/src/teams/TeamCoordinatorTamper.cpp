@@ -15,6 +15,9 @@ namespace faifocode::daemon::teams {
 std::optional<review_integrity::Scope>
 TeamCoordinator::reviewScope(const QString& reviewerSession, const QString& messageId) const {
     const Team* team = teamOf(reviewerSession);
+    if (const PlanReview* plan = team ? team->planReviewOf(messageId) : nullptr;
+        plan && plan->reviewer == reviewerSession)
+        return planReviewScope(*team, *plan);
     const ReviewSlot* slot = team ? team->reviewSlot(reviewerSession) : nullptr;
     if (!slot || slot->reviewing.isEmpty() || slot->message != messageId)
         return std::nullopt;
@@ -32,6 +35,10 @@ TeamCoordinator::reviewScope(const QString& reviewerSession, const QString& mess
 
 void TeamCoordinator::reviewTampered(const QString& reviewerSession, const QString& messageId,
                                      const QJsonArray& changes) {
+    // A plan's review whose reviewer changed its own checkout is not a verdict.
+    if (planReviewFinished(reviewerSession, messageId, {}, false,
+                           QStringLiteral("review_tampered")))
+        return;
     Team* team = mutableTeamOf(reviewerSession);
     ReviewSlot* slot = team ? team->reviewSlot(reviewerSession) : nullptr;
     if (!slot || slot->reviewing.isEmpty() || slot->message != messageId)

@@ -256,6 +256,48 @@ class TeamPagePlanningViewTest final : public QObject {
         grab([&]() -> QWidget* { return card(*page); }, name);
     }
 
+    void thePlanReviewOfTheRoundIsOneLine() {
+        const auto view = viewOf("owner-turn");
+        const auto round = view.value("round").toInteger();
+        auto team = teamFor(view);
+        const auto record = [round](const QString& state, const QString& verdict, int findings) {
+            QJsonObject json{
+                {"number", round}, {"head_commit", QString(40, 'a')}, {"state", state}};
+            if (!verdict.isEmpty())
+                json.insert("verdict", verdict);
+            if (findings >= 0)
+                json.insert("findings", findings);
+            return json;
+        };
+        const auto lineOf = [](TeamPage& page) {
+            const auto* line = card(page)->findChild<QLabel*>("teamPlanningReview");
+            return line ? line->text() : QString{};
+        };
+        const QList<std::pair<QJsonObject, QString>> cases{
+            {record("queued", {}, -1), "waiting for the reviewer"},
+            {record("reviewing", {}, -1), "is reading it"},
+            {record("reviewed", "no_findings", 0), "no findings"},
+            {record("reviewed", "findings", 2), "2 finding"}};
+        int index = 0;
+        for (const auto& [review, expected] : cases) {
+            team.insert("plan_reviews", QJsonArray{review});
+            auto page = show(team, answerOf("owner-turn"));
+            QTRY_VERIFY(card(*page) && lineOf(*page).contains(expected));
+            QVERIFY(lineOf(*page).contains(QString(12, 'a')));
+            settle();
+            grab([&]() -> QWidget* { return card(*page); },
+                 QStringLiteral("plan-review-%1").arg(index++));
+        }
+        // A review of a head the plan has moved on from is not the plan's review.
+        auto old = record("reviewed", "findings", 2);
+        old.insert("superseded", true);
+        team.insert("plan_reviews", QJsonArray{old});
+        auto page = show(team, answerOf("owner-turn"));
+        QTRY_VERIFY(card(*page) && !card(*page)->findChild<QWidget*>("teamPlanningLoading"));
+        settle();
+        QVERIFY(lineOf(*page).isEmpty());
+    }
+
     void aRowWithoutAPathShowsItsStateAndNoFile() {
         const auto view = viewOf("writing-v2");
         auto page = show(teamFor(view), answerOf("writing-v2"));

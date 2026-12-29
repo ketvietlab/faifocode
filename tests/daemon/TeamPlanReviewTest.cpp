@@ -1,0 +1,276 @@
+// The owner's optional review of a plan before merging it
+// (docs/decisions/2026-12-29-team-plan-review.md). A fake runtime and a fake remote; no network.
+#include "TeamFakeHost.h"
+#include "storage/LocalJournal.h"
+
+#include <QFile>
+#include <QJsonDocument>
+#include <QStandardPaths>
+#include <QTemporaryDir>
+#include <QTest>
+
+#include <memory>
+
+using namespace faifocode::daemon;
+using namespace team_test;
+
+namespace {
+
+const QString planUrl = QStringLiteral("https://example.invalid/team/shop/pull/12");
+const QString headA = QStringLiteral("89abcdef0123456789abcdef0123456789abcdef");
+const QString headB = QStringLiteral("0123456789abcdef0123456789abcdef01234567");
+const QString findingsReply = QStringLiteral(
+    "plan.md:3 p2 the criteria are missing.\n\n```faifocode-findings-v1\n"
+    "{\"version\":1,\"findings\":[{\"id\":\"f1\",\"severity\":\"p2\",\"impact\":\"preference\","
+    "\"scope\":\"task\",\"close_when\":\"done\",\"mandatory_rule\":false}]}\n```\n"
+    "Verdict: findings");
+
+} // namespace
+
+class TeamPlanReviewTest final : public QObject {
+    Q_OBJECT
+
+  private:
+    QTemporaryDir directory_;
+    FakeHost host_;
+    std::unique_ptr<LocalJournal> journal_;
+    std::unique_ptr<TeamCoordinator> teams_;
+    qint64 team_{0};
+
+    void open() {
+        teams_ = std::make_unique<TeamCoordinator>(journal_.get(), &host_);
+        teams_->setQuietPeriod(60 * 60 * 1000);
+        teams_->setPullRequestPeriod(60 * 60 * 1000, 0);
+        teams_->load();
+    }
+    const Team& team() { return *teams_->team(team_); }
+    void answerPlan(const QString& state, const QString& head = headA) {
+        host_.pullRequests.insert(
+            planUrl, {.state = state,
+                      .error = {},
+                      .headCommit = head,
+                      .headBranch = team().planBranch(),
+                      .baseBranch = QStringLiteral("integration"),
+                      .url = planUrl,
+                      .repositoryId = host_.completionRepository(team(), {}).value_or(QString{}),
+                      .fromFork = false});
+    }
+    void openPlanning() {
+        QVERIFY(teams_->update(team_, {{"planning", true}}, "user").ok());
+        host_.branchPullRequests.insert(team().planBranch(), planUrl);
+        answerPlan(QStringLiteral("open"));
+    }
+    // The error code, or the decision's id.
+    QString offer(const QString& head = headA, const QString& session = QStringLiteral("lead")) {
+        QString result;
+        teams_->offerPlanReview(
+            session, team().planNumber, head,
+            [&result](const std::optional<TeamError>& error, const QString& id) {
+                result = error ? error->code : id;
+            });
+        return result;
+    }
+    QString answer(const QString& id, const int choice) {
+        const auto result = teams_->answerDecision(
+            team_, id, std::as_const(team()).decision(id)->choices.at(choice), "user");
+        return result.ok() ? QString{} : result.error->code;
+    }
+    QList<TeamMessage> reviews() const { return host_.of(QStringLiteral("review")); }
+    QString stateOf(const QString& head = headA) {
+        QString state;
+        for (const PlanReview& review : team().planReviews)
+            if (review.head == head)
+                state = review.state;
+        return state;
+    }
+    void start(const bool withReviewer = true) {
+        Team draft = standardTeam();
+        if (!withReviewer)
+            draft.members.removeIf([](const Member& m) { return m.role == role::reviewer; });
+        draft.planningDocument = true;
+        draft.planningByPullRequest = true;
+        team_ = teams_->create(draft, "user").teamId;
+        QVERIFY(team_ > 0);
+        openPlanning();
+    }
+
+  private slots:
+    void initTestCase() { QStandardPaths::setTestModeEnabled(true); }
+
+    void init() {
+        teams_.reset();
+        journal_.reset();
+        QFile::remove(directory_.filePath("journal.sqlite3"));
+        host_ = {};
+        for (const QString& id : {"lead", "dev1", "dev2"})
+            host_.add(id);
+        host_.add("rev", "claude");
+        journal_ = std::make_unique<LocalJournal>(directory_.filePath("journal.sqlite3"));
+        open();
+    }
+
+    void oneDecisionPerHeadWithTwoChoices() {
+        start();
+        QCOMPARE(offer(headA, "dev1"), QStringLiteral("role_forbidden"));
+        QCOMPARE(offer(headB), QStringLiteral("stale_head"));
+        const QString id = offer();
+        QVERIFY2(id.startsWith("D-"), qPrintable(id));
+        QCOMPARE(offer(), id);
+        const Decision* decision = team().decision(id);
+        QCOMPARE(decision->choices, QStringList({"Request review", "I'll review it myself"}));
+        QCOMPARE(decision->recommended, QStringLiteral("Request review"));
+        QVERIFY(decision->context.contains(planUrl));
+        QVERIFY(decision->context.contains(headA.left(12)));
+    }
+
+    void theWireFixtureMatches() {
+        QFile file(QFINDTESTDATA("fixtures/team-plan-review-v1.json"));
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        const auto fixture = QJsonDocument::fromJson(file.readAll()).object();
+        QCOMPARE(fixture.value("capability").toString(), plan_review::capability);
+        start();
+        const QString id = offer();
+        const auto wanted = fixture.value("decision").toObject();
+        const auto decision = toJson(*team().decision(id));
+        for (const QString& key : wanted.keys())
+            QCOMPARE(decision.value(key), wanted.value(key));
+        const auto record = fixture.value("plan_reviews").toArray().first().toObject();
+        QCOMPARE(toJson(planReviewFromJson(record)), record);
+    }
+
+    void noReviewerNoDecision() {
+        host_.add("lead", "claude");
+        start(false);
+        QCOMPARE(offer(), QStringLiteral("no_reviewer"));
+        QVERIFY(team().decisions.isEmpty());
+    }
+
+    void onlyTheUserAnswersWithOneOfTheChoices() {
+        start();
+        const QString id = offer();
+        for (const QString& actor : {"lead", "dev1", "rev"})
+            QCOMPARE(teams_->answerDecision(team_, id, "Request review", actor).error->code,
+                     QStringLiteral("role_forbidden"));
+        QCOMPARE(teams_->answerDecision(team_, id, "Sure", "user").error->code,
+                 QStringLiteral("invalid_choice"));
+        QCOMPARE(teams_->withdrawDecision(team_, id, "no", "lead").error->code,
+                 QStringLiteral("role_forbidden"));
+    }
+
+    void reviewingItMyselfStartsNothing() {
+        start();
+        const QString id = offer();
+        const qsizetype sent = host_.messages.size();
+        QCOMPARE(answer(id, 1), QString{});
+        QCOMPARE(host_.messages.size(), sent);
+        QCOMPARE(stateOf(), QStringLiteral("declined"));
+        QCOMPARE(offer(), QStringLiteral("already_offered"));
+    }
+
+    void requestReviewSendsOneAndReturnsTheFindingsOnce() {
+        start();
+        QCOMPARE(answer(offer(), 0), QString{});
+        QCOMPARE(reviews().size(), 1);
+        const TeamMessage request = reviews().first();
+        QCOMPARE(request.toSession, QStringLiteral("rev"));
+        QVERIFY(request.expectReply);
+        QVERIFY(request.body.contains(planUrl));
+        QVERIFY(request.body.contains(headA));
+        QVERIFY(request.body.contains(team().planBranch()));
+        QVERIFY(teams_->reviewScope("rev", request.id));
+        const qsizetype before = host_.messages.size();
+        teams_->reviewFinished("rev", request.id, findingsReply, false, {});
+        teams_->reviewFinished("rev", request.id, findingsReply, false, {});
+        QCOMPARE(host_.messages.size(), before + 1);
+        QCOMPARE(host_.messages.last().toSession, QStringLiteral("lead"));
+        QVERIFY(host_.messages.last().body.contains("criteria are missing"));
+        QCOMPARE(team().planReviews.last().findings, 1);
+        QCOMPARE(stateOf(), QStringLiteral("reviewed"));
+        // A new head is offered again; the engine starts no round by itself.
+        answerPlan(QStringLiteral("open"), headB);
+        QCOMPARE(reviews().size(), 1);
+        QVERIFY(offer(headB).startsWith("D-"));
+    }
+
+    void aReplyWithoutVerdictIsAskedAgainThenReported() {
+        start();
+        QCOMPARE(answer(offer(), 0), QString{});
+        teams_->reviewFinished("rev", reviews().last().id, "Looks fine.", false, {});
+        QCOMPARE(reviews().size(), 2);
+        teams_->reviewFinished("rev", reviews().last().id, "Looks fine.", false, {});
+        QCOMPARE(reviews().size(), 2);
+        QCOMPARE(stateOf(), QStringLiteral("no_verdict"));
+        QCOMPARE(host_.messages.last().toSession, QStringLiteral("lead"));
+    }
+
+    void aBusyReviewerTakesThePlanAfterTheTaskReview() {
+        start();
+        QVERIFY(teams_->update(team_, {{"planning", false}}, "user").ok());
+        QString task;
+        (void)teams_->createTask(team_, {.title = "Cart", .lane = "Web"}, "lead", &task);
+        QVERIFY(teams_->assignTask(team_, task, "dev1", "lead").ok());
+        QVERIFY(teams_->moveTask(team_, task, state::inProgress, "dev1").ok());
+        QVERIFY(teams_->moveTask(team_, task, state::inReview, "dev1").ok());
+        QCOMPARE(reviews().size(), 1);
+        openPlanning();
+        QCOMPARE(answer(offer(), 0), QString{});
+        QCOMPARE(reviews().size(), 1);
+        QCOMPARE(stateOf(), QStringLiteral("queued"));
+        teams_->reviewFinished("rev", reviews().first().id, "Verdict: no findings", true, {});
+        QCOMPARE(reviews().size(), 2);
+        QVERIFY(reviews().last().body.contains(headA));
+        QCOMPARE(stateOf(), QStringLiteral("reviewing"));
+    }
+
+    void whatMovesThePlanOnCancelsTheReview_data() {
+        QTest::addColumn<QString>("change");
+        for (const char* change : {"head", "closed", "ended", "reviewer"})
+            QTest::newRow(change) << QString::fromLatin1(change);
+    }
+    void whatMovesThePlanOnCancelsTheReview() {
+        QFETCH(QString, change);
+        host_.add("lead", "claude");
+        start();
+        const QString id = offer();
+        if (change == "head") {
+            answerPlan(QStringLiteral("open"), headB);
+            teams_->checkPullRequests(team_);
+        } else if (change == "closed") {
+            answerPlan(QStringLiteral("closed"));
+            teams_->checkPullRequests(team_);
+        } else if (change == "ended") {
+            QVERIFY(teams_->update(team_, {{"planning", false}}, "user").ok());
+        } else {
+            QVERIFY(teams_->removeMember(team_, "rev", "user").ok());
+        }
+        QCOMPARE(team().decision(id)->state, QStringLiteral("withdrawn"));
+        QCOMPARE(stateOf(), QStringLiteral("cancelled"));
+    }
+
+    void aLateResultOfACancelledReviewIsIgnored() {
+        start();
+        QCOMPARE(answer(offer(), 0), QString{});
+        const QString request = reviews().last().id;
+        QVERIFY(teams_->update(team_, {{"planning", false}}, "user").ok());
+        const qsizetype sent = host_.messages.size();
+        teams_->reviewFinished("rev", request, findingsReply, false, {});
+        QCOMPARE(host_.messages.size(), sent);
+        QCOMPARE(stateOf(), QStringLiteral("cancelled"));
+    }
+
+    void aRestartKeepsTheReviewAndSendsNoSecondOne() {
+        start();
+        QCOMPARE(answer(offer(), 0), QString{});
+        const QString request = reviews().last().id;
+        teams_.reset();
+        open();
+        QCOMPARE(reviews().size(), 1);
+        QCOMPARE(stateOf(), QStringLiteral("reviewing"));
+        teams_->reviewFinished("rev", request, "Verdict: no findings", true, {});
+        QCOMPARE(stateOf(), QStringLiteral("reviewed"));
+        QCOMPARE(team().planReviews.last().findings, 0);
+    }
+};
+
+QTEST_GUILESS_MAIN(TeamPlanReviewTest)
+#include "TeamPlanReviewTest.moc"

@@ -687,6 +687,7 @@ faifocode_add_daemon_test(faifocode_team_pull_request_reads_tests TeamPullReques
 faifocode_add_daemon_test(faifocode_team_github_failures_tests TeamGitHubFailuresTest.cpp)
 # Planning by the leader's pull request; its merge ends planning.
 faifocode_add_daemon_test(faifocode_team_planning_pull_request_tests TeamPlanningPullRequestTest.cpp)
+faifocode_add_daemon_test(faifocode_team_plan_review_tests TeamPlanReviewTest.cpp)
 faifocode_add_daemon_test(faifocode_team_sdd_artifacts_tests TeamSddArtifactsTest.cpp)
 target_compile_definitions(faifocode_team_sdd_artifacts_tests PRIVATE
     FAIFOCODE_SDD_CONTRACT="${PROJECT_SOURCE_DIR}/tasks/team-sdd/artifacts.md")
