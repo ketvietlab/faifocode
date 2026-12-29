@@ -364,9 +364,11 @@ class TeamRefreshDialogTest final : public QObject {
                                  [](const QJsonObject&, const QString&) {});
         QTRY_VERIFY(held_);
         QVERIFY(!button("teamRefreshConfirm")->isEnabled());
+        QVERIFY(!button("teamDraftEdit")->isEnabled());
         hold_.clear();
         held_();
         QTRY_VERIFY(button("teamRefreshConfirm")->isEnabled());
+        QVERIFY(button("teamDraftEdit")->isEnabled());
         button("teamRefreshConfirm")->click();
         QCOMPARE(last("team.refresh").value("handover").toObject().value("revision").toInt(), 2);
     }
@@ -409,6 +411,25 @@ class TeamRefreshDialogTest final : public QObject {
         hold_.clear();
         held_();
         QTRY_COMPARE(note_, QStringLiteral("Second"));
+    }
+
+    void doneStoresWhatWasTypedWhileItWaited() {
+        draft_ = {
+            {"source", "refresh_draft"}, {"state", "drafted"}, {"draft_id", "d1"}, {"revision", 1}};
+        note_ = "Old";
+        (void)openDraftDialog();
+        QTRY_VERIFY(button("teamDraftEdit")->isVisible());
+        button("teamDraftEdit")->click();
+        auto* editor = child<faifo::TextArea>("teamDraftText");
+        editor->editor()->setPlainText("First");
+        hold_ = "refresh_handover.save";
+        button("teamDraftDone")->click();
+        QTRY_VERIFY(held_);
+        editor->editor()->setPlainText("Second");
+        hold_.clear();
+        held_();
+        QTRY_VERIFY(button("teamRefreshConfirm")->isVisible());
+        QCOMPARE(note_, QStringLiteral("Second"));
     }
 
     void anotherHandoverDisablesWriting() {

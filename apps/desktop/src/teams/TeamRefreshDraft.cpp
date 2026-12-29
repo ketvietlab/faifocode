@@ -236,6 +236,8 @@ TeamRefreshDraft::TeamRefreshDraft(faifo::Dialog* dialog, TeamDirectory* teams,
     connect(write_, &QAbstractButton::clicked, this, &TeamRefreshDraft::prepare);
     connect(retry_, &QAbstractButton::clicked, this, &TeamRefreshDraft::prepare);
     connect(stop_, &QAbstractButton::clicked, this, [this] { discard(false); });
+    // Text that was not read yet cannot be edited: saving over it would lose it.
+    connect(this, &TeamRefreshDraft::readChanged, this, [this] { edit_->setEnabled(current()); });
     connect(edit_, &QAbstractButton::clicked, this, [this] {
         editing_ = true;
         show(Step::Edit);
@@ -444,7 +446,12 @@ void TeamRefreshDraft::save(const QString& note, std::function<void()> done) {
              // The text now stored is the one on screen.
              content_.insert(QStringLiteral("draft"), draft_);
              emit readChanged();
-             if (done)
+             if (!done)
+                 return;
+             // Typed while this save was on its way: stored before Done does its part.
+             if (typing && dirty_)
+                 save(typed_, done);
+             else
                  done();
          });
 }
