@@ -311,8 +311,26 @@ class TeamHandoverLimitTest final : public QObject {
         }
     }
 
-    // A failed draft holds the team until the user drops it; the limit does not write over it.
+    // A draft holds the team until the user answers it. In none of its states does the limit
+    // ask for a second handover or write over it.
+    void aCompactionWaitsForTheDraftTheUserHasNotAnswered_data() {
+        QTest::addColumn<QString>("end");
+        QTest::addColumn<bool>("refreshed");
+        QTest::newRow("writing, discarded") << QString() << false;
+        QTest::newRow("drafted, discarded") << QStringLiteral("completed") << false;
+        QTest::newRow("failed, discarded") << QStringLiteral("failed") << false;
+        QTest::newRow("drafted, refreshed") << QStringLiteral("completed") << true;
+    }
     void aCompactionWaitsForTheDraftTheUserHasNotAnswered() {
+        QFETCH(QString, end);
+        QFETCH(bool, refreshed);
+        const auto draft = [this] { return team().value("leader_handover").toObject(); };
+        const auto waits = [&](const QString& at) {
+            QTest::qWait(300);
+            QCOMPARE(state(), at);
+            QCOMPARE(draft().value("source").toString(), handover::fromRefreshDraft);
+            QCOMPARE(record().value("tokens").toInt(), 90000);
+        };
         change({{"leader_handover_tokens", 80000}});
         compacting();
         change({{"paused", true}});
@@ -321,21 +339,45 @@ class TeamHandoverLimitTest final : public QObject {
             command("team.refresh_handover.prepare",
                     {{"team_id", teamId_}, {"expected_revision", team().value("revision")}});
         QVERIFY2(asked.value("ok").toBool(), qPrintable(agent_test::text(asked)));
+        waits(handover::requested);
         change({{"paused", false}});
         QTRY_COMPARE_WITH_TIMEOUT(state(), handover::writing, 8000);
-        touch(".end-handover", "failed");
-        QTRY_COMPARE_WITH_TIMEOUT(state(), handover::failed, 8000);
-        QTest::qWait(300);
-        const QJsonObject draft = team().value("leader_handover").toObject();
-        QCOMPARE(draft.value("source").toString(), handover::fromRefreshDraft);
-        QCOMPARE(state(), handover::failed);
-        QCOMPARE(record().value("tokens").toInt(), 90000);
-        QFile::remove(fixture_->claudeLog + ".end-handover");
-        const QJsonObject dropped =
-            command("team.refresh_handover.discard",
-                    {{"team_id", teamId_}, {"draft_id", draft.value("draft_id")}});
-        QVERIFY2(dropped.value("ok").toBool(), qPrintable(agent_test::text(dropped)));
-        expectsOne();
+        waits(handover::writing);
+        if (!end.isEmpty()) {
+            if (end == QStringLiteral("completed"))
+                QVERIFY(
+                    fixture_->agents(leader_, "agents.team_leader_handover", {{"note", "Rules"}})
+                        .value("ok")
+                        .toBool());
+            touch(".end-handover", end.toUtf8());
+            const QString at =
+                end == QStringLiteral("completed") ? handover::drafted : handover::failed;
+            QTRY_COMPARE_WITH_TIMEOUT(state(), at, 8000);
+            QTRY_VERIFY_WITH_TIMEOUT(ready(), 8000);
+            waits(at);
+            QFile::remove(fixture_->claudeLog + ".end-handover");
+        }
+        if (refreshed) {
+            const QJsonObject done =
+                command("team.refresh",
+                        {{"team_id", teamId_},
+                         {"expected_revision", team().value("revision")},
+                         {"handover", QJsonObject{{"draft_id", draft().value("draft_id")},
+                                                  {"revision", draft().value("revision")}}}});
+            QVERIFY2(done.value("ok").toBool(), qPrintable(agent_test::text(done)));
+            QTRY_VERIFY_WITH_TIMEOUT(record().isEmpty(), 8000);
+            // The new context is not handed over for what the old one held.
+            turn("post-turn 40000 plain");
+            QTest::qWait(300);
+            QVERIFY(state() != handover::requested && state() != handover::writing);
+            QVERIFY(draft().value("source").toString() != handover::fromCompaction);
+        } else {
+            const QJsonObject dropped =
+                command("team.refresh_handover.discard",
+                        {{"team_id", teamId_}, {"draft_id", draft().value("draft_id")}});
+            QVERIFY2(dropped.value("ok").toBool(), qPrintable(agent_test::text(dropped)));
+            expectsOne();
+        }
     }
 
     void aRestartBeforeTheSizeStillDecides() {
