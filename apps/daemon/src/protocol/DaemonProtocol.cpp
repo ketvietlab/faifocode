@@ -137,7 +137,7 @@ QJsonArray features(const int minor) {
             QStringLiteral("teams.review_unlimited/1"),
             // team.refresh and the rounds it closes (ADR 2026-12-28).
             QStringLiteral("teams.refresh/1"), QStringLiteral("teams.leader_handover/1"),
-            QStringLiteral("teams.refresh_handover/1"),
+            QStringLiteral("teams.refresh_handover/1"), QStringLiteral("teams.refresh_worktrees/1"),
             // team.create and team.update take leader_handover_tokens.
             QStringLiteral("teams.leader_handover_limit/1"),
             QStringLiteral("workspace.repository_remove/1"),

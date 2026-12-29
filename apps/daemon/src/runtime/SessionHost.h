@@ -833,7 +833,7 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
         QString blocked;      // why nothing may remove it now, or empty
     };
     [[nodiscard]] QList<LeftWorktree> leftWorktrees(qint64 teamId) const;
-    void teamWorktreesCommand(qint64 teamId, CommandCallback done);
+    void teamWorktreesCommand(qint64 teamId, bool forRefresh, CommandCallback done);
     // T-69 (SessionHostTeamDeletion.cpp).
     struct TeamDeletion;
     void removeSelectedWorktrees(const std::shared_ptr<TeamDeletion>& deletion);
@@ -912,6 +912,16 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     // stored with the refresh, so a command delivered again gets the same form.
     using RefreshPresenter =
         std::function<QJsonObject(const teams::Team& team, const QJsonObject& answer)>;
+    // teams.refresh_worktrees/1 (SessionHostTeamRefreshWorktrees.cpp).
+    struct RefreshRun;
+    void refreshTeamRemovingWorktrees(const QJsonObject& request, CommandCallback done);
+    [[nodiscard]] QList<LeftWorktree> refreshWorktrees(qint64 teamId) const;
+    void removeForRefresh(const std::shared_ptr<RefreshRun>& run);
+    void finishRefreshRun(const std::shared_ptr<RefreshRun>& run);
+    QHash<qint64, std::shared_ptr<RefreshRun>> refreshRuns_;
+    [[nodiscard]] QJsonObject refreshRefusal(const QJsonObject& payload) const;
+    [[nodiscard]] QJsonObject
+    refreshFailure(qint64 teamId, const teams::TeamCoordinator::Refreshed& refreshed) const;
     [[nodiscard]] QJsonObject refreshTeam(const QString& messageId, const QJsonObject& payload,
                                           const RefreshPresenter& present = {});
     [[nodiscard]] QJsonObject teamRoundsCommand(const QString& type, const QJsonObject& payload);

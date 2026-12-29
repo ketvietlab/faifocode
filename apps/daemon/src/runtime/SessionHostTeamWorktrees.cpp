@@ -108,13 +108,18 @@ QList<SessionHost::LeftWorktree> SessionHost::leftWorktrees(const qint64 teamId)
     return found;
 }
 
-void SessionHost::teamWorktreesCommand(const qint64 teamId, CommandCallback done) {
+void SessionHost::teamWorktreesCommand(const qint64 teamId, const bool forRefresh,
+                                       CommandCallback done) {
     if (!teams_ || !teams_->team(teamId))
         return done(
             {{QStringLiteral("ok"), false},
              {QStringLiteral("error_code"), QStringLiteral("team_not_found")},
              {QStringLiteral("error_message"), QStringLiteral("The team no longer exists.")}});
-    QList<LeftWorktree> entries = leftWorktrees(teamId);
+    QList<LeftWorktree> entries = forRefresh ? refreshWorktrees(teamId) : leftWorktrees(teamId);
+    // Counted here, where the board is: the workers below know only the disk.
+    QList<int> freed;
+    for (const LeftWorktree& entry : std::as_const(entries))
+        freed.append(forRefresh ? teams_->tasksFreedByRemoving(teamId, entry.path) : 0);
     const QStringList members = teams_->team(teamId)->memberSessions();
     // The idle provider processes of the team's own conversations end before a removal.
     QStringList ownProcesses;
@@ -126,7 +131,8 @@ void SessionHost::teamWorktreesCommand(const qint64 teamId, CommandCallback done
                     ownProcesses.append(entry.path);
     }
     QThreadPool::globalInstance()->start([guard = QPointer<SessionHost>(this), entries,
-                                          ownProcesses, done = std::move(done)]() mutable {
+                                          ownProcesses, freed, forRefresh,
+                                          done = std::move(done)]() mutable {
         const auto processes = faifocode::git::processFolders();
         QList<team_git::WorktreeFacts> facts(entries.size());
         // Each one waits on git and walks its folder: a few at once.
@@ -144,7 +150,7 @@ void SessionHost::teamWorktreesCommand(const qint64 teamId, CommandCallback done
         for (qsizetype i = 0; i < entries.size(); ++i) {
             const LeftWorktree& entry = entries.at(i);
             const team_git::WorktreeFacts& read = facts.at(i);
-            worktrees.append(QJsonObject{
+            QJsonObject row{
                 {QStringLiteral("path"), entry.path},
                 {QStringLiteral("branch"), read.branch.isEmpty() ? entry.branch : read.branch},
                 {QStringLiteral("task_id"), entry.taskId},
@@ -155,7 +161,10 @@ void SessionHost::teamWorktreesCommand(const qint64 teamId, CommandCallback done
                 {QStringLiteral("uncommitted"), read.uncommitted},
                 {QStringLiteral("unpushed"), read.unpushed},
                 {QStringLiteral("blocked"), entry.blocked.isEmpty() ? read.blocked : entry.blocked},
-                {QStringLiteral("mark"), read.mark}});
+                {QStringLiteral("mark"), read.mark}};
+            if (forRefresh)
+                row.insert(QStringLiteral("frees_tasks"), freed.at(i));
+            worktrees.append(row);
         }
         QMetaObject::invokeMethod(
             guard,

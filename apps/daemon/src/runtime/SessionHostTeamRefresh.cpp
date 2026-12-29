@@ -70,19 +70,46 @@ bool SessionHost::planMergeRunning(const qint64 teamId) const {
     return planningOperations_.contains(teamId);
 }
 
-QJsonObject SessionHost::refreshTeam(const QString& messageId, const QJsonObject& payload,
-                                     const RefreshPresenter& present) {
+// What refuses a refresh, asked without changing anything; empty when nothing does.
+QJsonObject SessionHost::refreshRefusal(const QJsonObject& payload) const {
     const qint64 teamId = payload.value(QStringLiteral("team_id")).toString().toLongLong();
     const qint64 expected = payload.value(QStringLiteral("expected_revision")).toInteger(-1);
     if (expected < 0)
         return invalid(QStringLiteral("team.refresh needs the team's expected_revision."));
-    const bool deleteHistory = payload.value(QStringLiteral("delete_history")).toBool();
     if (const QJsonValue value = payload.value(QStringLiteral("delete_history"));
         !value.isUndefined() && !value.isBool())
         return invalid(QStringLiteral("delete_history is true or false."));
     const QJsonValue chosen = payload.value(QStringLiteral("handover"));
     if (!chosen.isUndefined() && !chosen.isObject())
         return invalid(QStringLiteral("handover names a draft_id and a revision."));
+    return refreshFailure(teamId, teams_->refreshRefusal(teamId, expected, chosen.toObject()));
+}
+
+QJsonObject SessionHost::refreshFailure(const qint64 teamId,
+                                        const teams::TeamCoordinator::Refreshed& refreshed) const {
+    if (refreshed.result.ok())
+        return {};
+    QJsonObject failure = refused(refreshed.result.error->code, refreshed.result.error->message);
+    if (const teams::Team* team = teams_->team(teamId))
+        failure.insert(QStringLiteral("team"), teams_->teamJson(*team));
+    if (!refreshed.blockers.isEmpty())
+        failure.insert(QStringLiteral("blockers"), refreshed.blockers);
+    return failure;
+}
+
+QJsonObject SessionHost::refreshTeam(const QString& messageId, const QJsonObject& payload,
+                                     const RefreshPresenter& present) {
+    const qint64 teamId = payload.value(QStringLiteral("team_id")).toString().toLongLong();
+    // Only the run that removes them may close this round; it sends none of them on.
+    if (payload.contains(QStringLiteral("worktrees")))
+        return invalid(QStringLiteral("Worktrees are chosen on the computer that has them."));
+    if (refreshRuns_.contains(teamId))
+        return refused(QStringLiteral("team_busy"), QStringLiteral("The team is being refreshed."));
+    if (const QJsonObject failure = refreshRefusal(payload); !failure.isEmpty())
+        return failure;
+    const qint64 expected = payload.value(QStringLiteral("expected_revision")).toInteger(-1);
+    const bool deleteHistory = payload.value(QStringLiteral("delete_history")).toBool();
+    const QJsonValue chosen = payload.value(QStringLiteral("handover"));
     // The leader whose draft this refresh uses, and leaves its context for.
     QString reviewed;
     const QString cutAt = QDateTime::currentDateTimeUtc().toString(Qt::ISODateWithMs);
@@ -144,15 +171,8 @@ QJsonObject SessionHost::refreshTeam(const QString& messageId, const QJsonObject
     };
     const auto refreshed = teams_->refresh(teamId, expected, QStringLiteral("user"), deleteHistory,
                                            writes, chosen.toObject());
-    if (!refreshed.result.ok()) {
-        QJsonObject failure =
-            refused(refreshed.result.error->code, refreshed.result.error->message);
-        if (const teams::Team* team = teams_->team(teamId))
-            failure.insert(QStringLiteral("team"), teams_->teamJson(*team));
-        if (!refreshed.blockers.isEmpty())
-            failure.insert(QStringLiteral("blockers"), refreshed.blockers);
-        return failure;
-    }
+    if (!refreshed.result.ok())
+        return refreshFailure(teamId, refreshed);
     for (const QString& member : refreshed.members)
         closeMemberContext(member, deleteHistory, QStringLiteral("team_refresh"));
     if (!reviewed.isEmpty()) {

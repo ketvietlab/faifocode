@@ -64,8 +64,14 @@ bool SessionHost::conversationClosing(const QString& sessionId) const {
 std::optional<QJsonObject> SessionHost::teamClosingRefusal(const QString& type,
                                                            const QJsonObject& payload) const {
     const qint64 teamId = payload.value(QStringLiteral("team_id")).toString().toLongLong();
-    if (!teams_ || !teams_->isDeleting(teamId) || !type.startsWith(QStringLiteral("team.")) ||
+    if (!teams_ || !type.startsWith(QStringLiteral("team.")) ||
         type.endsWith(QStringLiteral(".get")) || type.endsWith(QStringLiteral(".list")))
+        return std::nullopt;
+    // Nothing else changes a team while a refresh removes its worktrees.
+    if (refreshRuns_.contains(teamId))
+        return refusedDeletion(
+            {QStringLiteral("team_busy"), QStringLiteral("The team is being refreshed.")});
+    if (!teams_->isDeleting(teamId))
         return std::nullopt;
     return refusedDeletion(
         {QStringLiteral("team_deleting"), QStringLiteral("This team is being deleted.")});

@@ -404,6 +404,7 @@ set(FAIFOCODE_DAEMON_CORE_SOURCES
     src/runtime/SessionHostTeamMembers.cpp
     src/runtime/SessionHostTeamProvider.cpp
     src/runtime/SessionHostTeamRefresh.cpp
+    src/runtime/SessionHostTeamRefreshWorktrees.cpp
     src/runtime/SessionHostTeamsProtocol.cpp
     src/runtime/SessionHostTeamsRemote.cpp
     src/runtime/SessionHostTeamDeletion.cpp
