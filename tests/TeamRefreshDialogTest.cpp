@@ -561,19 +561,6 @@ class TeamRefreshDialogTest final : public QObject {
         worktreeBox("dirty")->click();
         QVERIFY(child<QWidget>("teamDeleteWorktreeLoses")->isVisible());
 
-        if (const QString folder = qEnvironmentVariable("FAIFOCODE_TEAM_REFRESH_CAPTURE");
-            !folder.isEmpty()) {
-            ThemeManager theme(*qApp);
-            for (const bool dark : {false, true}) {
-                theme.setMode(dark ? ThemeManager::Mode::Dark : ThemeManager::Mode::Light);
-                faifo::Appearance::instance().setMode(dark ? faifo::Appearance::Mode::Dark
-                                                           : faifo::Appearance::Mode::Light);
-                QTest::qWait(250);
-                QVERIFY(window_->grab().save(QDir(folder).filePath(
-                    dark ? "refresh-worktrees-dark.png" : "refresh-worktrees-light.png")));
-            }
-        }
-
         child<faifo::Button>("teamRefreshConfirm")->click();
         const QJsonArray sent = last("team.refresh").value("worktrees").toArray();
         QCOMPARE(sent.size(), 2);
@@ -713,6 +700,12 @@ class TeamRefreshDialogTest final : public QObject {
             child<faifo::Checkbox>("teamRefreshDeleteHistory")->click();
             shoot("refresh");
             delete dialog.data();
+            rows_ = threeGroups();
+            dialog = openWorktreeDialog();
+            worktreeBox("dirty")->click();
+            shoot("refresh-worktrees");
+            delete dialog.data();
+            teams_->setRefreshWorktreesSupported(false);
             // Every step of the handover, as the mock draws them.
             const auto step = [&](const QString& name, const QJsonObject& draft,
                                   const char* click = nullptr) {
