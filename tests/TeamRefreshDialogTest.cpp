@@ -68,7 +68,8 @@ class TeamRefreshDialogTest final : public QObject {
     // The handover draft of the fake engine; empty without one.
     QJsonObject draft_;
     QString note_;
-    // A request ending in this is answered only when `held_` is called.
+    // Requests ending in this are not answered; `held_` answers the last one once `hold_`
+    // is cleared.
     QString hold_;
     std::function<void()> held_;
     // The engine refuses to store a note with this code.
@@ -136,7 +137,6 @@ class TeamRefreshDialogTest final : public QObject {
     void answer(const QString& type, const QJsonObject& payload,
                 const TeamDirectory::Reply& reply) {
         if (!hold_.isEmpty() && type.endsWith(hold_)) {
-            hold_.clear();
             held_ = [this, type, payload, reply] { answer(type, payload, reply); };
             return;
         }
@@ -364,6 +364,7 @@ class TeamRefreshDialogTest final : public QObject {
                                  [](const QJsonObject&, const QString&) {});
         QTRY_VERIFY(held_);
         QVERIFY(!button("teamRefreshConfirm")->isEnabled());
+        hold_.clear();
         held_();
         QTRY_VERIFY(button("teamRefreshConfirm")->isEnabled());
         button("teamRefreshConfirm")->click();
@@ -405,6 +406,7 @@ class TeamRefreshDialogTest final : public QObject {
         editor->editor()->setPlainText("Second");
         dialog->reject();
         QTRY_VERIFY(!dialog);
+        hold_.clear();
         held_();
         QTRY_COMPARE(note_, QStringLiteral("Second"));
     }
