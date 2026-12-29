@@ -1,6 +1,7 @@
 // ADR 0139: the daemon's /compact ends as a completed turn without an answer, a failed
 // compaction fails it, and a turn reports the lifetime of the cache its requests wrote.
 // The sidecar runs against a fake SDK; no provider is called.
+import './no-real-claude.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtemp, mkdir, copyFile, writeFile, rm } from 'node:fs/promises';

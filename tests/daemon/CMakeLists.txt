@@ -907,6 +907,7 @@ if(FAIFOCODE_SIDECAR_TEST_NODE)
         "${FAIFOCODE_SIDECAR_TESTS}/background-tasks.test.mjs"
         "${FAIFOCODE_SIDECAR_TESTS}/managed-background.test.mjs"
         "${FAIFOCODE_SIDECAR_TESTS}/model-catalog.test.mjs"
+        "${FAIFOCODE_SIDECAR_TESTS}/real-claude-trap.test.mjs"
         "${FAIFOCODE_SIDECAR_DAEMON_TESTS}/browser.test.mjs"
         "${FAIFOCODE_SIDECAR_DAEMON_TESTS}/review-guard.test.mjs"
         "${FAIFOCODE_SIDECAR_DAEMON_TESTS}/review-profile.test.mjs")
