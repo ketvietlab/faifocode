@@ -181,7 +181,7 @@ QString AcpAdapter::sendPrompt(const TurnState& turn, const QJsonObject& params,
     const bool agentTools = agentSessions_.contains(turn.faifocodeSessionId);
     if (agentTools && !agentInstructions_.value(turn.faifocodeSessionId).isEmpty())
         hostText += QStringLiteral("\n\n") + agentInstructions_.value(turn.faifocodeSessionId);
-    hostText = withResponseGuidance(hostText, agentTools, params.value("teamRole") == "reviewer");
+    hostText = withResponseGuidance(hostText, agentTools, params.value("teamRole").toString());
     const auto guidanceKey = qMakePair(turn.faifocodeSessionId, turn.acpSessionId);
     const auto digest = QCryptographicHash::hash(hostText.toUtf8(), QCryptographicHash::Sha256);
     const bool sendGuidance =

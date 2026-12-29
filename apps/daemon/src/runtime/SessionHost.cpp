@@ -1931,11 +1931,11 @@ QJsonObject SessionHost::startTurn(const QJsonObject& request, bool localClient,
             teams_->userMessageReceived(sessionId);
         addAgentContext(*it, displayText, input, true);
     } else {
-        input.append(
-            QJsonObject{{QStringLiteral("type"), QStringLiteral("text")},
-                        {QStringLiteral("text"),
-                         agent_messaging::automaticTurnGuidance(
-                             agentOrigin.value(QStringLiteral("agent_messages")).toArray())}});
+        input.append(QJsonObject{{QStringLiteral("type"), QStringLiteral("text")},
+                                 {QStringLiteral("text"),
+                                  agent_messaging::automaticTurnGuidance(
+                                      agentOrigin.value(QStringLiteral("agent_messages")).toArray(),
+                                      keepsWorkReport(sessionId))}});
     }
     prepareTurn(sessionId, it->stored.generation, input, turnOptions, retryScope);
     return ok(

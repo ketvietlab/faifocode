@@ -1028,7 +1028,8 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
   The guidance asks for Vietnamese self-address "tui", light playful
   tone, accurate 🟢/🟡/🔴 progress and concrete next actions. The longer flirt-comedy
   prompt is removed. With the faifocode_agents tools (ADR 0106), each user-started
-  turn records its work with the `work_report` tool instead of a markdown matrix:
+  turn records its work with the `work_report` tool instead of a markdown matrix.
+  A team's developer or reviewer does neither, because the team board records its tasks:
   - the daemon merges items by key into the conversation's ledger, so unfinished work
     carries forward and implementation, verification and delivery stay separate checks;
   - report calls persist pending ledger data; only the actual terminal event closes

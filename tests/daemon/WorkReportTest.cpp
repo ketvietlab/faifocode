@@ -800,6 +800,16 @@ class WorkReportTest final : public QObject {
         QVERIFY(report.endsWith("\n</faifocode_response_preferences>"));
         QCOMPARE(withResponseGuidance({}), matrix);
         QCOMPARE(withResponseGuidance("Host", true), QStringLiteral("Host\n\n") + report);
+        // The team board stands in for both with a team's developer or reviewer.
+        for (const QString& role : {"developer", "reviewer"}) {
+            const QString member = responseGuidance(true, role);
+            QVERIFY(member.contains("The team board records your tasks"));
+            QVERIFY(!member.contains("work_report"));
+            QVERIFY(!member.contains("work report"));
+            QVERIFY(!member.contains("Task | Status"));
+        }
+        QCOMPARE(responseGuidance(true, "leader"), report);
+        QVERIFY(!agent_messaging::automaticTurnGuidance({}, false).contains("work_report"));
         // Agent-started turns keep their single reply.
         QVERIFY(agent_messaging::automaticTurnGuidance({}).contains(
             "Do not add a progress matrix or call work_report"));
