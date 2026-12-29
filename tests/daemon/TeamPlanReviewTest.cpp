@@ -247,6 +247,15 @@ class TeamPlanReviewTest final : public QObject {
         QCOMPARE(stateOf(), QStringLiteral("cancelled"));
     }
 
+    void refreshTeamIsRefusedWhileAPlanIsReviewed() {
+        start();
+        answer(offer(), 0);
+        const auto blockers = teams_->refreshState(team_).value("blockers").toArray();
+        QVERIFY(std::ranges::any_of(blockers, [](const QJsonValue& blocker) {
+            return blocker.toObject().value("kind") == "plan_merging";
+        }));
+    }
+
     void aLateResultOfACancelledReviewIsIgnored() {
         start();
         QCOMPARE(answer(offer(), 0), QString{});

@@ -42,3 +42,6 @@ the team directory omits `text`. A client that does not know the field shows the
 before. A paired device sees the decision as any other open decision of the team, with its
 question, context and two choices, and answers it through the existing decision command; it
 shows no review state. A free-text answer to it is refused with `invalid_choice`.
+
+Refresh team is refused as busy (`plan_merging`) for as long as a plan is planned by pull
+request, so it never runs under a queued or running plan review.
