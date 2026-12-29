@@ -10,6 +10,7 @@
 #include "CodexLaunchReloader.h"
 #include "ToolLocations.h"
 #include "agents/AgentToolLaunch.h"
+#include "browser/BrowserTabLaunch.h"
 #include "providers/compat/ProviderVersionProbe.h"
 #include "runtime/ResponseGuidance.h"
 
@@ -436,6 +437,7 @@ void CodexAdapter::sendCall(const QString& method, const QJsonObject& params, Ca
     }
     QJsonObject providerParams = browser_tools::withCodexBrowserInstructions(
         method, params, !launchedBrowserArguments_.isEmpty());
+    browser_tab::applyCodexChannel(providerParams, !launchedBrowserArguments_.isEmpty());
     if (method == QStringLiteral("thread/start") || method == QStringLiteral("thread/resume")) {
         // ADR 0106: the work report needs the thread's faifocode_agents server.
         const bool workReport = providerParams.value(QStringLiteral("config"))

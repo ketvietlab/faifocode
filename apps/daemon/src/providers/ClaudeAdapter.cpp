@@ -4,6 +4,7 @@
 #include "BundledBrowserRuntime.h"
 #include "ComputerAgentInstructions.h"
 #include "ComputerToolLaunch.h"
+#include "browser/BrowserTabLaunch.h"
 #include "platform/ChildProcessJobs.h"
 #include "platform/ProcessTree.h"
 #include "providers/ClaudeCredentials.h"
@@ -563,8 +564,10 @@ void ClaudeAdapter::sendCall(const QString& method, const QJsonObject& params, C
         // Ending the CLI leaves its commands running here; the sidecar asks for a job per CLI.
         providerParams.insert(QStringLiteral("cliProcessTree"), true);
 #endif
-        const auto launch =
+        auto launch =
             browser_tools::browserLaunchFromUserSettings(QCoreApplication::applicationDirPath());
+        browser_tab::addEnvironment(
+            launch, providerParams.take(QLatin1String(browser_tab::channelParameter)).toObject());
         // ADR 0030: the computer front is per conversation; the agent app enforces access.
         const auto computer = computer_tools::launchFromUserSettings(
             params.value(QStringLiteral("sessionId")).toString(),

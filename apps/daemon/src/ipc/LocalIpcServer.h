@@ -30,6 +30,9 @@ class OwnerWorkspaceWatch;
 namespace terminal {
 class TerminalHost;
 }
+namespace browser_tab {
+class Host;
+}
 
 class LocalIpcServer final : public QObject {
     Q_OBJECT
@@ -92,6 +95,12 @@ class LocalIpcServer final : public QObject {
         // ADR 0027: a faifocode_agents MCP server, authenticated by a conversation token. It may
         // only call agents.* operations and never receives session events.
         QString agentToken;
+        // A browser worker (browser_tab.view/1), authenticated by a conversation's browser token.
+        bool browser{false};
+        // The machine's owner: events and pictures go here, never to agents or browser workers.
+        [[nodiscard]] bool owner() const {
+            return authenticated && agentToken.isEmpty() && !browser;
+        }
         // ADR 0144: what this machine window watches; a child of the socket, gone with it.
         QPointer<OwnerWorkspaceWatch> watch;
         // How many bytes were read, and when those still unread arrived.
@@ -136,7 +145,12 @@ class LocalIpcServer final : public QObject {
     [[nodiscard]] OwnerWorkspaceWatch* workspaceWatch(QLocalSocket* socket);
     void watchWorkspace(QLocalSocket* socket, const QJsonObject& request);
     void broadcastNotice(const QString& type, const QJsonObject& payload);
-    void sendTerminalEvent(quint64 connection, const QString& type, const QJsonObject& payload);
+    void sendConnectionEvent(quint64 connection, const QString& type, const QJsonObject& payload);
+    [[nodiscard]] browser_tab::Host* browserTabs() const;
+    void connectBrowserTabs();
+    void greetBrowser(QLocalSocket* socket, const QJsonObject& request);
+    // Answers a browser worker, or an owner's browser_tab request; false for anything else.
+    bool answerBrowserTab(QLocalSocket* socket, const QJsonObject& request, const QString& type);
     [[nodiscard]] QLocalSocket* socketOf(quint64 connection) const;
     // daemon.stop_for_update, daemon.finish_update and daemon.release_update_hold; false for any
     // other message.
