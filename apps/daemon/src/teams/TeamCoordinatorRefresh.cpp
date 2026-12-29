@@ -1,5 +1,6 @@
 // ADR 2026-12-28: a team refresh closes a round. Done work moves off the board, developers
 // and reviewers start new contexts, and the leader hands over to one (ADR 2026-12-29).
+#include "teams/LeaderHandover.h"
 #include "teams/TeamCoordinator.h"
 #include "teams/TeamPlanningView.h"
 #include "teams/TeamRounds.h"
@@ -90,8 +91,10 @@ QJsonArray TeamCoordinator::refreshBlockers(const qint64 teamId) const {
         else if (task.state == state::inReview)
             blockers.append(blocker(QStringLiteral("task_in_review"), task.id));
     }
-    bool pending = !team->held.isEmpty() || !team->outbox.isEmpty();
-    if (pending)
+    // What an open draft itself keeps queued waits for the new round (ADR 2026-12-29).
+    const bool holding = handover::isDraft(team->leaderHandover);
+    bool pending = holding || !team->held.isEmpty() || !team->outbox.isEmpty();
+    if (pending && !holding)
         blockers.append(blocker(QStringLiteral("messages_pending")));
     for (const Member& member : team->members) {
         const auto conversation = host_->teamConversation(member.sessionId);
@@ -178,19 +181,42 @@ QJsonObject TeamCoordinator::refreshState(const qint64 teamId) const {
 TeamCoordinator::Refreshed TeamCoordinator::refresh(const qint64 teamId,
                                                     const qint64 expectedRevision,
                                                     const QString& actor, const bool deleteHistory,
-                                                    const RefreshWrites& writes) {
+                                                    const RefreshWrites& writes,
+                                                    const QJsonObject& chosen) {
     Team* team = mutableTeam(teamId);
     if (!team)
         return {.result = {.error = TeamError{QStringLiteral("team_not_found"),
                                               QStringLiteral("The team no longer exists.")}}};
-    if (team->revision != expectedRevision)
+    if (!sawTeam(*team, expectedRevision))
         return {.result = {.error = TeamError{QStringLiteral("stale_team"),
                                               QStringLiteral("The team changed meanwhile. Look "
                                                              "at it again.")}}};
-    if (const QJsonArray blockers = refreshBlockers(teamId); !blockers.isEmpty())
+    const bool draft = handover::isDraft(team->leaderHandover);
+    const QString draftState = team->leaderHandover.value(QStringLiteral("state")).toString();
+    QJsonArray blockers = refreshBlockers(teamId);
+    if (draft && (draftState == handover::requested || draftState == handover::writing))
+        blockers.append(
+            blocker(QStringLiteral("handover_writing"), {},
+                    team->leaderHandover.value(QStringLiteral("session_id")).toString()));
+    if (!blockers.isEmpty())
         return {.result = {.error = TeamError{QStringLiteral("team_busy"),
                                               QStringLiteral("The team is still working.")}},
                 .blockers = blockers};
+    const bool drafted = draft && draftState == handover::drafted;
+    if (!chosen.isEmpty()) {
+        if (!draft)
+            return {
+                .result = {.error = TeamError{QStringLiteral("draft_not_found"),
+                                              QStringLiteral("There is no such handover draft.")}}};
+        if (!drafted ||
+            chosen.value(QStringLiteral("draft_id")).toString() !=
+                team->leaderHandover.value(QStringLiteral("draft_id")).toString() ||
+            chosen.value(QStringLiteral("revision")).toInteger(-1) !=
+                team->leaderHandover.value(QStringLiteral("revision")).toInteger())
+            return {.result = {.error = TeamError{
+                                   QStringLiteral("stale_draft"),
+                                   QStringLiteral("The handover changed. Read it again.")}}};
+    }
 
     const Team before = *team;
     rounds::Split split = rounds::split(before);
@@ -242,8 +268,24 @@ TeamCoordinator::Refreshed TeamCoordinator::refresh(const qint64 teamId,
         }
     }
 
-    // The leader hands over to a new context with the new round, in the same transaction.
-    stageLeaderHandover(split.next, handover::fromTeamRefresh);
+    // The leader goes to a new context with the new round, in the same transaction: with the
+    // note the user read, or by writing one after it.
+    QJsonObject reviewed;
+    if (drafted) {
+        reviewed = roundHandover(
+            split.next, before.leaderHandover.value(QStringLiteral("note")).toString(),
+            before.leaderHandover.value(QStringLiteral("written_by")).toString(),
+            before.leaderHandover.value(QStringLiteral("edited")).toBool());
+        split.next.leaderHandover.insert(QStringLiteral("state"), handover::deliver);
+        split.next.leaderHandover.insert(QStringLiteral("round"), round.round);
+        split.next.leaderHandover.remove(QStringLiteral("turn"));
+    } else {
+        // A failed draft gives way to the handover after the refresh.
+        if (draft)
+            split.next.leaderHandover = {};
+        if (stageLeaderHandover(split.next, handover::fromTeamRefresh))
+            split.next.leaderHandover.insert(QStringLiteral("round"), round.round);
+    }
     *team = split.next;
     const QList<Update> updates{
         {.kind = QStringLiteral("refreshed"),
@@ -264,6 +306,8 @@ TeamCoordinator::Refreshed TeamCoordinator::refresh(const qint64 teamId,
         for (auto note = notes.cbegin(); note != notes.cend(); ++note)
             if (!journal_->writeTeamRoundNote(teamId, note.key(), note.value(), error))
                 return false;
+        if (drafted && !journal_->writeTeamRoundHandover(teamId, round.round, reviewed, error))
+            return false;
         return !writes || writes(*team, round.round, round.tasks, fresh, error);
     };
     if (auto refused = commit(*team, before, actor, updates, false, within, split.tasks))
@@ -285,8 +329,12 @@ QJsonObject TeamCoordinator::roundsJson(const qint64 teamId, const qint64 before
     if (more)
         found.removeLast();
     QJsonArray list;
-    for (const TeamRoundRecord& round : std::as_const(found))
-        list.append(header(round));
+    for (const TeamRoundRecord& round : std::as_const(found)) {
+        QJsonObject entry = header(round);
+        entry.insert(QStringLiteral("has_handover"),
+                     journal_->teamRoundHandover(teamId, round.round).has_value());
+        list.append(entry);
+    }
     return {{QStringLiteral("rounds"), list}, {QStringLiteral("has_more"), more}};
 }
 
@@ -298,6 +346,8 @@ std::optional<QJsonObject> TeamCoordinator::roundJson(const qint64 teamId, const
         return std::nullopt;
     QJsonObject answer{{QStringLiteral("round"), header(*round)},
                        {QStringLiteral("section"), section}};
+    if (const auto handover = journal_->teamRoundHandover(teamId, number))
+        answer.insert(QStringLiteral("handover"), *handover);
     Page page(limit);
     if (section == QStringLiteral("updates")) {
         const auto previous = journal_->teamRound(teamId, number - 1);

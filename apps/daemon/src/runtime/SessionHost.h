@@ -905,7 +905,8 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     [[nodiscard]] QJsonObject refreshTeam(const QString& messageId, const QJsonObject& payload,
                                           const RefreshPresenter& present = {});
     [[nodiscard]] QJsonObject teamRoundsCommand(const QString& type, const QJsonObject& payload);
-    void closeMemberContext(const QString& sessionId, bool historyDeleted, const QString& reason);
+    void closeMemberContext(const QString& sessionId, bool historyDeleted, const QString& reason,
+                            qint64 round = 0);
     // ADR 0126, in SessionHostSchedules.cpp. Parses with the shared schedule contract,
     // then reads and writes LocalJournal. schedule.runNow calls the runner.
     [[nodiscard]] QJsonObject scheduleCommand(const QString& type, const QJsonObject& request);
@@ -1224,6 +1225,8 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     void advanceLeaderHandovers();
     bool finishLeaderHandover(Session& session);
     QJsonObject requestLeaderHandover(qint64 teamId);
+    // team.refresh_handover.* (SessionHostHandoverDraft.cpp).
+    QJsonObject handoverDraftCommand(const QString& type, const QJsonObject& payload);
     void replayHandoverEnds();
     void noteHandoverEvent(const QString& sessionId, const QString& type,
                            const QJsonObject& payload);

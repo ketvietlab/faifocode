@@ -184,7 +184,8 @@ AgentConversation SessionHost::agentConversationOf(const Session& session) const
                              !stored.turnId.isEmpty() && (claude || !stored.threadId.isEmpty()) &&
                              providerSupports(stored.adapter, compat::capability::turnSteer);
     // What would be steered into a handover's turn waits for the new context.
-    if (teams_ && teams_->handoverState(stored.id) == teams::handover::writing)
+    if (teams_ && (teams_->handoverState(stored.id) == teams::handover::writing ||
+                   teams_->heldForDraft(stored.id)))
         conversation.steerable = false;
     if (!conversation.idle && !conversation.steerable)
         conversation.waitingOn =

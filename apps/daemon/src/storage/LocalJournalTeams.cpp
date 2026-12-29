@@ -228,6 +228,7 @@ bool LocalJournal::deleteTeam(const qint64 teamId, QString* error,
           QStringLiteral("DELETE FROM team_history_texts WHERE team_id = ?"),
           QStringLiteral("DELETE FROM team_rounds WHERE team_id = ?"),
           QStringLiteral("DELETE FROM team_round_items WHERE team_id = ?"),
+          QStringLiteral("DELETE FROM team_round_handovers WHERE team_id = ?"),
           QStringLiteral("DELETE FROM team_round_notes WHERE team_id = ?"),
           QStringLiteral("DELETE FROM team_members WHERE team_id = ?"),
           QStringLiteral("DELETE FROM teams WHERE id = ?")}) {

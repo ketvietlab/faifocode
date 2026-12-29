@@ -180,6 +180,8 @@ QJsonObject SessionHost::teamCommand(const QString& type, const QJsonObject& req
         if (const auto archived = teams_->archivedRefusal(teamId, named))
             return failure(*archived);
     }
+    if (type.startsWith(QStringLiteral("team.refresh_handover.")))
+        return handoverDraftCommand(type, payload);
     if (type == QStringLiteral("team.leader_handover"))
         return requestLeaderHandover(teamId);
     if (type == QStringLiteral("team.refresh"))

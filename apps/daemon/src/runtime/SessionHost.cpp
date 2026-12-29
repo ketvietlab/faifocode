@@ -1455,6 +1455,16 @@ QJsonObject SessionHost::startTurn(const QJsonObject& request, bool localClient,
     auto it = sessions_.find(sessionId);
     const bool handoverTurn =
         agentOrigin.value(QStringLiteral("kind")).toString() == QStringLiteral("leader_handover");
+    // ADR 2026-12-29: a team whose handover draft is open takes no turn but the one that writes
+    // it. A schedule tries again, as for a busy conversation.
+    if (!handoverTurn && teams_ && teams_->heldForDraft(sessionId))
+        return request.value(QStringLiteral("payload"))
+                       .toObject()
+                       .contains(QStringLiteral("schedule_id"))
+                   ? error(QStringLiteral("session_busy"),
+                           QStringLiteral("The team waits for its handover to be read."))
+                   : error(QStringLiteral("handover_draft_held"),
+                           QStringLiteral("The team waits for you to read the handover."));
     // A handover whose turn ended leaves the old thread before anything else starts, also when
     // what that turn decided still waits to be stored.
     if (!handoverTurn && teams_ && it != sessions_.end() &&
@@ -2158,6 +2168,9 @@ QJsonObject SessionHost::steer(const QJsonObject& request, CommandCallback outco
         return error(QStringLiteral("turn_changed"),
                      QStringLiteral("The turn this was written for ended and another one is "
                                     "running"));
+    if (teams_ && teams_->heldForDraft(session->stored.id))
+        return error(QStringLiteral("handover_draft_held"),
+                     QStringLiteral("The team waits for you to read the handover."));
     if (teams_ && teams_->handoverState(session->stored.id) == teams::handover::writing)
         return error(QStringLiteral("session_busy"),
                      QStringLiteral("The leader is writing its handover. Send this again when it "

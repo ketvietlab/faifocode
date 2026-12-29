@@ -21,6 +21,13 @@ const auto instruction = QStringLiteral(
     "not copy the board; the new context reads it with the team tools. Do nothing else, then "
     "end your turn.");
 
+// A draft is read by the user, so it asks for a form both can read.
+const auto draftForm = QStringLiteral(
+    " The user reads and may edit the note before it is used: write it in the user's language, "
+    "as short headings, each followed by lines that start with \"- \". Start with what waits "
+    "for the user, then the rules they set, agreements with others, and what is left to clean "
+    "up.");
+
 // Refusals that pass by themselves: the handover is asked again.
 bool passes(const QString& code) {
     return code == QStringLiteral("session_busy") ||
@@ -38,6 +45,9 @@ bool SessionHost::holdsContext(const QString& sessionId) const {
 }
 
 bool SessionHost::conversationHandingOver(const QString& sessionId) const {
+    // A team that waits for its draft to be read takes no work (ADR 2026-12-29).
+    if (teams_ && teams_->heldForDraft(sessionId))
+        return true;
     const QString state = teams_ ? teams_->handoverState(sessionId) : QString();
     if (state == teams::handover::writing || state == teams::handover::ready)
         return true;
@@ -96,8 +106,8 @@ void SessionHost::advanceLeaderHandovers() {
                 waiting = true;
             continue;
         }
-        if (state == teams::handover::writing)
-            continue; // Its turn's end moves it on.
+        if (state == teams::handover::writing || state == teams::handover::drafted)
+            continue; // Its turn's end, or the user's refresh, moves it on.
         if (updateHeld_ || conversationClosing(sessionId) || it->stored.awaitingReply ||
             !agentConversationOf(*it).idle || !prepareAgentTurnCheckout(sessionId)) {
             waiting = true;
@@ -105,6 +115,10 @@ void SessionHost::advanceLeaderHandovers() {
         }
         const qint64 generation = it->stored.generation;
         const qint64 revision = it->stored.contextRevision;
+        const teams::Team* asked = teams_->teamOf(sessionId);
+        const QString prompt = asked && teams::handover::isDraft(asked->leaderHandover)
+                                   ? instruction + draftForm
+                                   : instruction;
         if (!teams_->handoverStarting(sessionId, it->stored.currentTurnSequence + 1)) {
             waiting = true;
             continue;
@@ -118,7 +132,7 @@ void SessionHost::advanceLeaderHandovers() {
              {QStringLiteral("session_generation"), generation},
              {QStringLiteral("payload"),
               QJsonObject{
-                  {QStringLiteral("prompt"), instruction},
+                  {QStringLiteral("prompt"), prompt},
                   {QStringLiteral("display_text"), QStringLiteral("Hand over to a new context.")},
                   {QStringLiteral("expected_context_revision"), revision}}}},
             true, {{QStringLiteral("kind"), QStringLiteral("leader_handover")}});
@@ -163,7 +177,9 @@ bool SessionHost::finishLeaderHandover(Session& session) {
     };
     if (!teams_->completeHandover(sessionId, writes))
         return false;
-    closeMemberContext(sessionId, false, QStringLiteral("leader_handover"));
+    const teams::Team* team = teams_->teamOf(sessionId);
+    closeMemberContext(sessionId, false, QStringLiteral("leader_handover"),
+                       team ? team->leaderHandover.value(QStringLiteral("round")).toInteger() : 0);
     return true;
 }
 
@@ -216,7 +232,8 @@ void SessionHost::noteHandoverEvent(const QString& sessionId, const QString& typ
                                   completed && !stopped && status != QStringLiteral("failed"),
                                   stopped ? QStringLiteral("The handover turn was stopped.")
                                   : message.isEmpty() ? QStringLiteral("The handover turn failed.")
-                                                      : message);
+                                                      : message,
+                                  stopped ? QStringLiteral("turn_stopped") : QString());
         // What waited for the handover is delivered whichever way it ended.
         QTimer::singleShot(0, agents_, &AgentBroker::resume);
     }

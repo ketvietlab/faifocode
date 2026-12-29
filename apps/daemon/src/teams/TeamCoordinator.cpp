@@ -292,7 +292,8 @@ QJsonObject TeamCoordinator::teamJson(const Team& team) const {
     // The handover note is for the leader's next context: clients see only where it stands.
     if (!team.leaderHandover.isEmpty()) {
         QJsonObject handover = team.leaderHandover;
-        handover.remove(QStringLiteral("note"));
+        for (const char* key : {"note", "written_note", "quiet_since", "quiet_to"})
+            handover.remove(QLatin1String(key));
         json.insert(QStringLiteral("leader_handover"), handover);
     }
     json.remove(QStringLiteral("plan_sdd"));
@@ -585,6 +586,7 @@ std::optional<TeamError> TeamCoordinator::commit(Team& team, const Team& before,
     }
     team.revision = before.revision + 1;
     team.changedAt = nowIso();
+    stampDraft(team, before);
     // A commit that changes what a Ready task was accepted for withdraws that acceptance.
     QList<Update> committedUpdates = updates;
     const bool resumesQueued = enqueueDependencyResumes(team, before, committedUpdates);
