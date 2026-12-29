@@ -59,6 +59,7 @@ const words = 'The agent reads the page, presses a button and waits for what com
 document.querySelector('#text').innerHTML = Array.from({length: 400}, (_, row) =>
   '<div>' + row + ' ' + words.repeat(2) + '</div>').join('');
 stamp();
+// Two changes a second.
 if (mode === 'changes') setInterval(stamp, 500);
 if (mode === 'scrolling') (function step() {
   scrollTo(0, (Date.now() / 3) % 6000);
@@ -261,6 +262,23 @@ int main(int argc, char** argv) {
                                               1024);
                          });
 
+    // The same window with the turn running and no page open: what the CPU is without a tab.
+    {
+        QTest::qWait(3000);
+        const Usage before = usage(path.daemonPid());
+        QElapsedTimer timer;
+        timer.start();
+        QTest::qWait(seconds * 1000);
+        const double elapsed = timer.elapsed() / 1000.0;
+        const Usage after = usage(path.daemonPid());
+        std::printf("%-10s %7s %7s %7s %8s %9s %9s %7.1f%% %7.1f%% %7.1f%% %7.1f%%\n", "no tab",
+                    "-", "-", "-", "-", "-", "-", (after.daemon - before.daemon) / elapsed * 100,
+                    (after.desktop - before.desktop) / elapsed * 100,
+                    (after.worker - before.worker) / elapsed * 100,
+                    (after.browser - before.browser) / elapsed * 100);
+        std::fflush(stdout);
+    }
+
     for (const char* scenario : {"rest", "changes", "scrolling", "animating"}) {
         const QString name = QLatin1String(scenario);
         const QString page = agent->open(session, path.url(name));
@@ -298,7 +316,11 @@ int main(int argc, char** argv) {
                 ++painted;
                 if (stamp < 0 || stamp == lastStamp)
                     return;
+                // The first one seen may show a change from before the measurement began.
+                const bool first = lastStamp < 0;
                 lastStamp = stamp;
+                if (first)
+                    return;
                 const qint64 now = QDateTime::currentMSecsSinceEpoch() % period;
                 latencies.append(double((now - stamp + period) % period));
             });

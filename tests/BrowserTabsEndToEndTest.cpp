@@ -111,6 +111,8 @@ class BrowserTabsEndToEndTest final : public QObject {
         QVERIFY(!session.isEmpty());
 
         // AS-001: a tab named by the page, with the live picture; the keyboard stays where it was.
+        QWidget* const typing = QApplication::focusWidget();
+        QVERIFY(typing != nullptr);
         path.agentView()->requestChanges();
         QTabWidget* tabs = nullptr;
         QTRY_VERIFY_WITH_TIMEOUT(
@@ -118,7 +120,10 @@ class BrowserTabsEndToEndTest final : public QObject {
                 tabs->count() == 1,
             patience);
         QWidget* const changes = tabs->currentWidget();
-        QWidget* const typing = QApplication::focusWidget();
+        // The Changes view takes the keyboard once when it loads: wait for that, then type again.
+        QTest::qWait(2000);
+        typing->setFocus();
+        QTRY_COMPARE(QApplication::focusWidget(), typing);
         const QString first = agent->open(session, path.url("first"));
         QVERIFY(!first.isEmpty());
         QTRY_COMPARE_WITH_TIMEOUT(views(window).size(), 1, patience);
