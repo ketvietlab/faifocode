@@ -139,6 +139,29 @@ std::optional<TeamError> readContextLimits(const QJsonObject& payload, Team& tea
                                .arg(context_reset::maximumContextTokens));
         *tokens = static_cast<int>(number);
     }
+    const QJsonValue handover = payload.value(QStringLiteral("leader_handover_tokens"));
+    if (!handover.isUndefined()) {
+        const double number = handover.toDouble(-1);
+        if (!handover.isDouble() || number != std::floor(number) ||
+            (number != 0 && (number < context_reset::minimumHandoverTokens ||
+                             number > context_reset::maximumHandoverTokens)))
+            return refusal(QStringLiteral("invalid_payload"),
+                           QStringLiteral("leader_handover_tokens is 0 (off) or a whole number "
+                                          "from %1 to %2.")
+                               .arg(context_reset::minimumHandoverTokens)
+                               .arg(context_reset::maximumHandoverTokens));
+        // A new limit applies from the next compaction: what waits from before is dropped.
+        if (team.leaderHandoverTokens != static_cast<int>(number))
+            team.leaderCompaction = {};
+        team.leaderHandoverTokens = static_cast<int>(number);
+    }
+    // Checked whichever of the two changed: the handover is looked at after a compaction.
+    if ((!handover.isUndefined() ||
+         !payload.value(QStringLiteral("leader_compact_tokens")).isUndefined()) &&
+        team.leaderCompactTokens > 0 && team.leaderHandoverTokens >= team.leaderCompactTokens)
+        return refusal(QStringLiteral("invalid_payload"),
+                       QStringLiteral("The leader's handover limit must be below its context "
+                                      "limit."));
     return std::nullopt;
 }
 

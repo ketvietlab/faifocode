@@ -150,6 +150,11 @@ std::optional<TeamError> TeamCoordinator::changeContextReset(Team& team, const Q
          [](const QString& mode) { return mode; });
     note(QStringLiteral("leader"), QStringLiteral("leader_tokens"), before.leaderCompactTokens,
          team.leaderCompactTokens, tokens);
+    // Said only when it changes: 0 is off, not the conversation's own limit.
+    if (before.leaderHandoverTokens != team.leaderHandoverTokens)
+        note(QStringLiteral("leader handover"), QStringLiteral("leader_handover_tokens"),
+             before.leaderHandoverTokens, team.leaderHandoverTokens,
+             [&](const int value) { return value == 0 ? QStringLiteral("off") : tokens(value); });
     note(QStringLiteral("developers"), QStringLiteral("tokens"), before.contextResetTokens,
          team.contextResetTokens, tokens);
     note(QStringLiteral("reviewers"), QStringLiteral("reviewer_tokens"),

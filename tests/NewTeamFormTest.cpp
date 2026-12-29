@@ -403,6 +403,31 @@ class NewTeamFormTest final : public QObject {
         QCOMPARE(form.payload().value("leader_compact_tokens"), QJsonValue(150'000));
     }
 
+    // Sent only to an engine that keeps it, 75,000 for a new team, and below the context limit.
+    void theLeadersHandover() {
+        {
+            NewTeamForm form(teams_.get(), "/repo", models);
+            QVERIFY(!form.payload().contains("leader_handover_tokens"));
+        }
+        teams_->setHandoverLimitSupported(true);
+        NewTeamForm form(teams_.get(), "/repo", models);
+        form.nameField()->setText("Shop");
+        auto* members = form.findChild<TeamMembersFields*>();
+        QCOMPARE(form.payload().value("leader_handover_tokens"), QJsonValue(75'000));
+        type(members->handover(), "150000");
+        form.submit({});
+        QVERIFY(sent_.isEmpty());
+        QCOMPARE(form.findChild<QLabel*>("teamHandoverNote")->text(),
+                 QStringLiteral("Must be below the context limit (150,000)."));
+        choose(members->limit("leader"), "Native");
+        form.submit({});
+        QCOMPARE(sent_.size(), 1);
+        QCOMPARE(sent_.first().value("leader_handover_tokens"), QJsonValue(150'000));
+        choose(members->handover(), "Off");
+        QCOMPARE(form.payload().value("leader_handover_tokens"), QJsonValue(0));
+        teams_->setHandoverLimitSupported(false);
+    }
+
     void columnsFollowTheWindow_data() {
         QTest::addColumn<QSize>("size");
         QTest::addColumn<QString>("language");
@@ -738,6 +763,7 @@ class NewTeamFormTest final : public QObject {
             bar->setValue(bar->maximum());
         };
         const QSize tall(1440, 1160);
+        teams_->setHandoverLimitSupported(true);
         for (const auto& [mode, suffix] :
              {std::pair(faifo::Appearance::Mode::Light, QStringLiteral("light")),
               std::pair(faifo::Appearance::Mode::Dark, QStringLiteral("dark"))}) {

@@ -445,7 +445,7 @@ bool isDeliveryText(const QString& text) {
     return text.trimmed().startsWith(QStringLiteral("[FaifoCode agent message]"));
 }
 
-QString automaticTurnGuidance(const QJsonArray& messages) {
+QString automaticTurnGuidance(const QJsonArray& messages, const bool keepsWorkReport) {
     const bool replyExpected = std::any_of(messages.begin(), messages.end(), [](const auto& value) {
         return value.toObject().value(QStringLiteral("expect_reply")).toBool();
     });
@@ -459,8 +459,9 @@ QString automaticTurnGuidance(const QJsonArray& messages) {
                                  "sender; FaifoCode forwards it as the reply to the request.")
                 : QStringLiteral("No reply is expected: FaifoCode does not forward your final "
                                  "message; use agents_send for anything the sender asked back.")) +
-           QStringLiteral(" Do not add a progress matrix or call work_report."
-                          "</faifocode_agent_turn>");
+           (keepsWorkReport ? QStringLiteral(" Do not add a progress matrix or call work_report.")
+                            : QStringLiteral(" Do not add a progress matrix.")) +
+           QStringLiteral("</faifocode_agent_turn>");
 }
 
 QString executionContextText(const QJsonObject& context, const bool changed) {

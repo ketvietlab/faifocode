@@ -197,8 +197,9 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
   the commands and shared fixtures; their screens are built outside this repository.
 - Leader handover (ADR 2026-12-29, `teams.leader_handover/1`): implemented in the daemon and
   the desktop, pending review. The leader writes a note on its old context and continues on
-  a new one, from its sidebar menu or with a team refresh. Local clients only; never
-  automatic.
+  a new one, from its sidebar menu or with a team refresh. Local clients only. A team can
+  also set a handover limit (`teams.leader_handover_limit/1`, New team form and context
+  settings) that asks for it when a compaction leaves more than that; Codex and Claude only.
 - Agent teams, store (ADR 0114, #455): the daemon keeps teams in the journal
   (`teams`, `team_members`, `team_updates`) and enforces the membership rules with
   their error codes; a member cannot be archived, its own Reviewer setting is refused
@@ -341,8 +342,11 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
   Decisions (#462): the leader raises a question with two to four choices
   (`team_decision_raise`, `team_decision_withdraw`); only the user answers through
   `team.decisions.answer_batch` or the legacy `team.decision.answer`. The desktop shows
-  the answers as given before the engine replies. A submit
-  reaches the leader once and unblocks the affected tasks. The leader's first plan waits as "Start these N tasks?", and the
+  the answers as given before the engine replies. An answer
+  unblocks its task and starts only the developer's turn, or the leader's when no work in
+  progress waits for it. A choice marked `close_choice` lets the developer close the task
+  without a merge; the leader reads both in its digest. The leader's first plan waits as
+  "Start these N tasks?", and the
   budget's decision continues or stops the team.
   Merging (#463): a Ready task whose dependencies are done is offered once — to the
   leader's digest under `mergePolicy` `leader`, as a "Merge T-n?" decision under
@@ -1028,7 +1032,8 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
   The guidance asks for Vietnamese self-address "tui", light playful
   tone, accurate 🟢/🟡/🔴 progress and concrete next actions. The longer flirt-comedy
   prompt is removed. With the faifocode_agents tools (ADR 0106), each user-started
-  turn records its work with the `work_report` tool instead of a markdown matrix:
+  turn records its work with the `work_report` tool instead of a markdown matrix.
+  A team's developer or reviewer does neither, because the team board records its tasks:
   - the daemon merges items by key into the conversation's ledger, so unfinished work
     carries forward and implementation, verification and delivery stay separate checks;
   - report calls persist pending ledger data; only the actual terminal event closes

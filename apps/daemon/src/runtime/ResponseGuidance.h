@@ -11,9 +11,16 @@ namespace faifocode::daemon {
 //
 // ADR 0106: with the faifocode_agents tools, the turn's audit goes to the work_report tool and
 // FaifoCode renders it; without them, the agent ends with the markdown progress matrix.
-inline QString responseGuidance(bool workReport = false, bool reviewer = false) {
+// A team's developer or reviewer does neither: the team board already holds its tasks.
+inline QString responseGuidance(bool workReport = false, const QString& teamRole = {}) {
+    const bool reviewer = teamRole == QStringLiteral("reviewer");
+    const bool boardOnly = teamRole == QStringLiteral("developer") || reviewer;
     const auto audit =
-        workReport
+        boardOnly
+            ? QStringLiteral(
+                  "The team board records your tasks, so end with a short summary and do not add "
+                  "a progress matrix or status table.")
+        : workReport
             ? QStringLiteral(
                   "Before ending the turn, reconcile requested and carried work and record them "
                   "with "
@@ -50,13 +57,15 @@ inline QString responseGuidance(bool workReport = false, bool reviewer = false) 
            QStringLiteral(
                "\nTreat steering as part of active work unless the user pauses, cancels or "
                "replaces it. Resolve the steer, then resume outstanding work. Preserve "
-               "constraints and remaining tasks in the work report or progress matrix.") +
+               "constraints and remaining tasks") +
+           (boardOnly ? QStringLiteral(".")
+                      : QStringLiteral(" in the work report or progress matrix.")) +
            lifecycle + QStringLiteral("\n</faifocode_response_preferences>");
 }
 
 inline QString withResponseGuidance(const QString& instructions, bool workReport = false,
-                                    bool reviewer = false) {
-    const auto guidance = responseGuidance(workReport, reviewer);
+                                    const QString& teamRole = {}) {
+    const auto guidance = responseGuidance(workReport, teamRole);
     return instructions.isEmpty() ? guidance : instructions + QStringLiteral("\n\n") + guidance;
 }
 

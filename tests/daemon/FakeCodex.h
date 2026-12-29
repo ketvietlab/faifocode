@@ -317,6 +317,20 @@ for line in sys.stdin:
             if behavior == 'native':
                 emit({'method': 'item/completed', 'params': {'threadId': thread_id,
                     'turnId': turn_id, 'item': {'id': 'native-' + turn_id, 'type': 'contextCompaction'}}})
+            marker = {'method': 'codex/event/context_compacted',
+                      'params': {'threadId': thread_id, 'turnId': turn_id}}
+            if behavior == 'marker':
+                emit(marker)
+            if behavior == 'marker-both':
+                # One compaction: the marker, the size it left, then its completed item.
+                emit(marker)
+                emit({'method': 'thread/tokenUsage/updated', 'params': {
+                    'threadId': thread_id, 'turnId': turn_id,
+                    'tokenUsage': {'last': {'totalTokens': 70000},
+                                   'modelContextWindow': 1000000}}})
+                emit({'method': 'item/completed', 'params': {'threadId': thread_id,
+                    'turnId': turn_id, 'item': {'id': 'both-' + turn_id,
+                                                'type': 'contextCompaction'}}})
             if behavior == 'native-previous':
                 # The compaction of the turn before is told while this one runs.
                 emit({'method': 'item/completed', 'params': {'threadId': thread_id,

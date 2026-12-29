@@ -1,5 +1,6 @@
 // ADR 0114 §2: a team's review round runs under the verify profile; ADR 0067's turn review keeps
 // the read profile. Runs the real sidecar against a fake SDK; never calls an authenticated provider.
+import '../../../../../tests/daemon/claude-sidecar/no-real-claude.mjs';
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import fs from "node:fs/promises";

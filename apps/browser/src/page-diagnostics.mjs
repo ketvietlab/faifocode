@@ -282,14 +282,20 @@ export class PageDiagnostics {
     await this.cdp?.send("Page.getFrameTree").catch(() => {});
   }
 
+  stopLoading() {
+    this.cdp?.send("Page.stopLoading").catch(() => {});
+  }
+
   // Playwright's reload has no cache control; CDP's Page.reload does.
-  async reloadIgnoringCache({ waitUntil, timeout }) {
+  async reloadIgnoringCache({ waitUntil, timeout, signal }) {
     if (!this.cdp) throw new BrowserApiError("ACTION_FAILED", "The page cannot be reloaded without its cache");
     const page = this.page;
-    const committed = page.waitForEvent("framenavigated", { predicate: (frame) => frame === page.mainFrame(), timeout });
+    const committed = page.waitForEvent("framenavigated", { predicate: (frame) => frame === page.mainFrame(), timeout, signal });
+    // Nobody waits for it when the reload itself fails.
+    committed.catch(() => {});
     await this.cdp.send("Page.reload", { ignoreCache: true });
     await committed;
-    await page.waitForLoadState(waitUntil, { timeout });
+    await page.waitForLoadState(waitUntil, { timeout, signal });
   }
 
   async close() {

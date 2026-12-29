@@ -1,5 +1,6 @@
 // Stop on Windows (`cliProcessTree`): the sidecar asks FaifoEngine to end the CLI's job and
 // reports the turn stopped only after the answer. A stand-in engine and SDK, any platform.
+import './no-real-claude.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';

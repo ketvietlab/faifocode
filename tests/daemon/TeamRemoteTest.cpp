@@ -1025,6 +1025,44 @@ class TeamRemoteTest final : public QObject {
         QCOMPARE(row.value("sidebar_repository_id").toString(), QStringLiteral("shown:origin"));
     }
 
+    // The card names who gets the answer, as the coordinator sends it.
+    void aQuestionAboutWorkInProgressGoesOnlyToItsOwner_data() {
+        QTest::addColumn<QString>("kind");
+        QTest::addColumn<QString>("state");
+        QTest::addColumn<QString>("resumes");
+        QTest::addColumn<QStringList>("expected");
+        const QStringList owner{"dev"};
+        const QStringList both{"lead", "dev"};
+        QTest::newRow("in progress") << "question" << "in_progress" << "" << owner;
+        QTest::newRow("blocked") << "question" << "blocked" << "in_progress" << owner;
+        QTest::newRow("blocked in review") << "question" << "blocked" << "in_review" << both;
+        QTest::newRow("ready") << "question" << "ready" << "" << both;
+        QTest::newRow("raised by the engine") << "stalled" << "in_progress" << "" << both;
+    }
+
+    void aQuestionAboutWorkInProgressGoesOnlyToItsOwner() {
+        QFETCH(QString, kind);
+        QFETCH(QString, state);
+        QFETCH(QString, resumes);
+        QFETCH(QStringList, expected);
+        const QJsonObject team{
+            {"id", "1"},
+            {"members", QJsonArray{QJsonObject{{"role", "leader"}, {"session_id", "lead"}},
+                                   QJsonObject{{"role", "developer"}, {"session_id", "dev"}}}},
+            {"tasks",
+             QJsonArray{QJsonObject{
+                 {"id", "T-1"}, {"state", state}, {"resume_state", resumes}, {"owner", "dev"}}}},
+            {"decisions",
+             QJsonArray{QJsonObject{
+                 {"id", "D-1"}, {"kind", kind}, {"state", "open"}, {"task_id", "T-1"}}}}};
+        QStringList delivered;
+        const QJsonArray decisions = remote::decisions(team.value("decisions").toArray(), team);
+        QCOMPARE(decisions.size(), 1);
+        for (const QJsonValue& to : decisions.first().toObject().value("delivers_to").toArray())
+            delivered.append(to.toObject().value("session_id").toString());
+        QCOMPARE(delivered, expected);
+    }
+
     void theReadModelHasTheContractsShape() {
         const QJsonObject fixtureJson = contract();
         QVERIFY(!fixtureJson.isEmpty());

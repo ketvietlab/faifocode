@@ -610,6 +610,17 @@ class TeamCoordinator : public QObject {
     // After a restart: a turn that ran while the daemon stopped is over.
     void recoverHandovers();
 
+    // TeamCoordinatorHandoverLimit.cpp: a handover asked for by the team's handover limit. It is
+    // looked at only after a compaction of the leader's native thread `thread`: the first size
+    // the provider reports after it, when above the limit, waits until the leader is free.
+    void leaderCompacted(const QString& sessionId, const QString& thread);
+    // True when a handover now waits for the leader to be free.
+    bool leaderContextMeasured(const QString& sessionId, const QString& thread, qint64 tokens);
+    [[nodiscard]] bool handoverAfterCompactionDue(const QString& sessionId) const;
+    // Asks for the handover that is due, unless its reason has gone. False when the team or the
+    // store cannot take it yet.
+    bool requestHandoverAfterCompaction(const QString& sessionId, const QString& thread);
+
     // T-1 (TeamCoordinatorContextReset.cpp): a turn the team starts for `sessionId` on native
     // thread `thread` (empty: none yet), after `turnSequence` turns of the conversation, and
     // the task its message named, if any. A plan says the turn starts a fresh context, why,
@@ -927,9 +938,14 @@ class TeamCoordinator : public QObject {
                                                                 const QString& readHead,
                                                                 const QString& reportedHead);
     void setPullRequestPeriod(int periodMs, int minimumGapMs);
-    // The leader closes a task by hand: `evidence` is a pull request URL or a commit.
+    // The leader closes a task by hand: `evidence` is a pull request URL or a commit. With a
+    // decision id as the evidence, closeByDecision.
     TeamResult closeTask(qint64 teamId, const QString& taskId, const QString& evidence,
                          const QString& note, const QString& actor);
+    // The task's owner (or the leader) closes it without a merge, because the user chose the
+    // decision's choice that says so.
+    TeamResult closeByDecision(qint64 teamId, const QString& taskId, const QString& decisionId,
+                               const QString& note, const QString& actor);
     // Whether a merge check, a review's diff or a prepared command is still with git.
     [[nodiscard]] bool checksOpen() const {
         return !mergeChecks_.isEmpty() || !pullRequestChecks_.isEmpty() ||

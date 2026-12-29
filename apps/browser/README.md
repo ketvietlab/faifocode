@@ -225,6 +225,26 @@ are modified. See [ADR 0011](../../docs/decisions/0011-browser-tools-for-all-pro
 engine selection without launching or downloading a browser. An available result
 with `downloadRequired: true` means first use still needs a successful download.
 
+## Stop and the browser tab
+
+The daemon may give a conversation's server `FAIFOCODE_BROWSER_TAB_SOCKET` and
+`FAIFOCODE_BROWSER_TAB_TOKEN`, so that the desktop can show the agent's pages
+(`browser_tab.view/1`, [contract](../../specs/002-agent-browser-tab-watch/contracts/browser-tab-view.md)).
+`src/mcp.mjs` takes both out of its environment at start, so the browser never inherits them, and
+connects at the first browser session. Without them nothing changes. A missing, refusing or lost
+daemon never fails or delays a browser call, and the token is never logged or returned.
+
+Over that connection the server reports its pages with why they closed, the agent's actions with
+the point but never a value, key or text, and pictures of the pages that are watched
+(`src/screencast.mjs`): at most 20 a second and 512 KiB each, the newest only, and none before a
+watch or after it. A page refused by the origin policy sends none.
+
+The daemon also sends Stop. While the turn is stopped every call ends or fails with `TURN_STOPPED`,
+except closing pages and sessions (`src/turn-gate.mjs`). The turn's abort signal goes into every
+Playwright action, navigation and wait, so an action still waiting for its element never presses
+it; a key or button already down is released. A server without a connection counts the turn as
+running.
+
 ## Origin policy
 
 The host sets the origin ceiling with `FAIFOCODE_BROWSER_ALLOWED_ORIGINS`

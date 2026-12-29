@@ -17,7 +17,7 @@ constexpr int kUsualTokens = 150000;
 
 QString amount(const Kind kind, const int value) {
     if (value == 0)
-        return sized(kind) ? tr("Native") : tr("Off");
+        return sized(kind) && kind != Kind::Handover ? tr("Native") : tr("Off");
     const QString number = grouped(value);
     return kind == Kind::Turns  ? tr("%1 turns").arg(number)
            : kind == Kind::Idle ? tr("%1 minutes").arg(number)
@@ -43,6 +43,12 @@ const Rules& rules(const Kind kind) {
               sizes},
         Rules{QStringLiteral("context_reset_turns"), 12, 12, 4, 100, {8, 12, 20, 40, 0}},
         Rules{QStringLiteral("context_reset_idle_minutes"), 60, 60, 5, 1440, {30, 60, 120, 240, 0}},
+        Rules{QStringLiteral("leader_handover_tokens"),
+              75000,
+              75000,
+              50000,
+              kMostTokens,
+              {0, 75000, 100000, 150000}},
     };
     return all[static_cast<std::size_t>(kind)];
 }

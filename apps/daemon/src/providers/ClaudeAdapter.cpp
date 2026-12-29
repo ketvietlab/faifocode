@@ -587,7 +587,7 @@ void ClaudeAdapter::sendCall(const QString& method, const QJsonObject& params, C
         providerParams.insert(QStringLiteral("mcpServers"), servers);
         providerParams.insert(QStringLiteral("browserInstructions"),
                               withResponseGuidance(instructions, !agentServer.isEmpty(),
-                                                   params.value("teamRole") == "reviewer"));
+                                                   params.value("teamRole").toString()));
     }
     if (beforeDispatch) {
         const auto error = process_->state() != QProcess::Running

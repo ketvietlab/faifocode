@@ -39,6 +39,16 @@ class TeamContextLimitField final : public QWidget {
     // Whether the engine keeps this limit; without it the control says so and cannot be used.
     void setAvailable(bool available);
     [[nodiscard]] bool isAvailable() const { return available_; }
+    // The draft has to stay below `ceiling`; 0 for none. Said at once, unlike a number's range.
+    void setCeiling(int ceiling);
+    // A typed number goes under the choice, for a narrow column.
+    void setCompact(bool compact);
+    // The width of the choice alone, what a compact field takes.
+    [[nodiscard]] int choiceWidthHint() const;
+    // The size with the number beside the choice, and the height with it under, whichever way
+    // the field is laid out now.
+    [[nodiscard]] QSize besideSizeHint() const;
+    [[nodiscard]] int compactHeight() const;
 
     [[nodiscard]] faifo::Select* choice() const { return choice_; }
     [[nodiscard]] faifo::TextField* field() const { return field_; }
@@ -58,6 +68,7 @@ class TeamContextLimitField final : public QWidget {
     void chosen();
     void refresh();
     void applyMetrics();
+    [[nodiscard]] bool overCeiling() const;
 
     team_context::Kind kind_;
     QString name_;
@@ -70,6 +81,8 @@ class TeamContextLimitField final : public QWidget {
     bool checked_{false};
     bool available_{true};
     bool fromList_{false};
+    int ceiling_{0};
+    bool compact_{false};
 };
 
 } // namespace faifocode

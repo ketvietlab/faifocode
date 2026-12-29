@@ -227,15 +227,6 @@ NextLine nextLine(const QJsonObject& view, const QString& integrationBranch) {
                                 : Tr::tr("%1. %2").arg(parts.join(QStringLiteral(", ")), rest),
                 owner, false};
     }
-    if (code == QStringLiteral("close_gaps")) {
-        const int gaps = gapCount(view);
-        return {gaps == 1  ? Tr::tr("1 requirement is not proven yet")
-                : gaps > 1 ? Tr::tr("%1 requirements are not proven yet").arg(gaps)
-                           : Tr::tr("Some requirements are not proven yet"),
-                Tr::tr("Ask the leader to finish them, or plan the rest as a new round. The "
-                       "approved plan stays unchanged."),
-                owner, true};
-    }
     return {stageLabel(view.value(QStringLiteral("stage")).toString(), view), {}, owner, false};
 }
 

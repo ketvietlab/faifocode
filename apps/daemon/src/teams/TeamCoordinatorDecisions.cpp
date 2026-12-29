@@ -1,7 +1,9 @@
 // ADR 0114 §3 and open points 2 and 5: decisions, the one place where a team waits for the
 // user. The leader raises questions; the daemon raises its own. Only the user answers, and the
-// answer reaches the leader and the owner of the blocked task once.
+// answer reaches, once, the owner of the task it lets go on, or else the leader.
 #include "teams/TeamCoordinator.h"
+
+#include <QDir>
 
 namespace faifocode::daemon::teams {
 namespace {
@@ -55,13 +57,28 @@ TeamResult TeamCoordinator::raiseQuestion(const qint64 teamId, const QJsonObject
     if (!recommended.isEmpty() && !choices.contains(recommended))
         return {.error = refusal(QStringLiteral("invalid_payload"),
                                  QStringLiteral("The recommendation is one of the choices."))};
+    const QString closeChoice =
+        draft.value(QStringLiteral("close_choice")).toString().trimmed().left(200);
+    if (!closeChoice.isEmpty() && (!choices.contains(closeChoice) || taskId.isEmpty()))
+        return {.error = refusal(QStringLiteral("invalid_payload"),
+                                 QStringLiteral("close_choice is one of the choices and needs "
+                                                "the task_id it closes."))};
     if (!taskId.isEmpty() && !team->task(taskId))
         return {.error = refusal(QStringLiteral("task_not_found"),
                                  QStringLiteral("There is no task %1.").arg(taskId))};
-    const Decision& decision =
-        raiseDecision(*team, QStringLiteral("question"), question.left(1000),
-                      draft.value(QStringLiteral("context")).toString().trimmed().left(4000),
-                      choices, recommended, taskId, actor);
+    QString context = draft.value(QStringLiteral("context")).toString().trimmed().left(4000);
+    if (!closeChoice.isEmpty()) {
+        // The user must see what the choice allows, however the leader worded it.
+        const QString effect =
+            say(team->language,
+                QT_TRANSLATE_NOOP("Team", "Choosing \"%1\" lets %2 be closed without a merge."))
+                .arg(closeChoice, taskId);
+        context = context.left(4000 - effect.size() - 1).trimmed();
+        context = context.isEmpty() ? effect : context + QLatin1Char('\n') + effect;
+    }
+    Decision& decision = raiseDecision(*team, QStringLiteral("question"), question.left(1000),
+                                       context, choices, recommended, taskId, actor);
+    decision.closeChoice = closeChoice;
     const QString id = decision.id;
     if (auto failed = commit(
             *team, before, actor,
@@ -177,6 +194,7 @@ TeamResult TeamCoordinator::answerDecisions(const qint64 teamId, const QJsonArra
         const QString taskId = decision->taskId;
         // T-56: a fixed choice is known by its place, in whichever language it was raised.
         const QStringList choices = decision->choices;
+        const QString closeChoice = decision->closeChoice;
         QString mergeWaits;
         const auto chose = [&](const qsizetype index) {
             return index < choices.size() && text == choices.at(index);
@@ -267,12 +285,29 @@ TeamResult TeamCoordinator::answerDecisions(const qint64 teamId, const QJsonArra
                     : say(language, QT_TRANSLATE_NOOP("Team", "Task %1 can go on.")).arg(taskId)}
                 .join(QLatin1Char('\n'))
                 .trimmed();
-        leaderBodies.append(body);
-        leaderTask = taskId;
-        if (task && !task->owner.isEmpty() && task->owner != leaderSession && kind != "merge" &&
-            kind != decision_kind::reviewPass) {
-            ownerBodies[task->owner].append(body);
+        const bool toOwner = task && !task->owner.isEmpty() && task->owner != leaderSession &&
+                             kind != "merge" && kind != decision_kind::reviewPass;
+        // The answer to a question about work in progress is the developer's to act on. The
+        // leader reads it, and what came of it, in its next digest. A task that is Ready or in
+        // review has nothing for its owner to go on with, so the leader still hears there.
+        const bool onlyOwner = toOwner && kind == QStringLiteral("question") &&
+                               task->state == state::inProgress && team->member(task->owner);
+        QStringList next;
+        if (!closeChoice.isEmpty() && text == closeChoice)
+            next << QStringLiteral("Do what the answer still asks for, then close %1 yourself "
+                                   "with team_task_close and the evidence %2.")
+                        .arg(taskId, decisionId);
+        if (onlyOwner)
+            next << QStringLiteral("Only you were sent this answer; the leader reads it in its "
+                                   "next digest. Message the leader only if it must act.");
+        next.prepend(body);
+        if (toOwner) {
+            ownerBodies[task->owner].append(next.join(QLatin1Char('\n')));
             ownerTasks.insert(task->owner, taskId);
+        }
+        if (!onlyOwner) {
+            leaderBodies.append(toOwner ? body : next.join(QLatin1Char('\n')));
+            leaderTask = taskId;
         }
         applied.append(decisionId);
     }
@@ -285,7 +320,9 @@ TeamResult TeamCoordinator::answerDecisions(const qint64 teamId, const QJsonArra
         team->pausedReason = QStringLiteral("user");
     team->automaticTurns = 0;
     team->quiescedReason.clear();
-    if (batch) {
+    if (batch && !leaderBodies.isEmpty()) {
+        if (leaderBodies.size() != 1)
+            leaderTask.clear();
         QStringList stillOpen;
         for (const auto& decision : std::as_const(team->decisions))
             if (decision.state == "open")
@@ -294,8 +331,6 @@ TeamResult TeamCoordinator::answerDecisions(const qint64 teamId, const QJsonArra
             leaderBodies.append(QStringLiteral("Still open, with no answer submitted. "
                                                "Do not ask these questions again yet:\n%1")
                                     .arg(stillOpen.join(QLatin1Char('\n'))));
-        if (applied.size() != 1)
-            leaderTask.clear();
     }
     // A Ready task that waited for a task closed here keeps its review, so it is offered now.
     if (finished)
@@ -325,7 +360,8 @@ TeamResult TeamCoordinator::answerDecisions(const qint64 teamId, const QJsonArra
                             .taskId = taskId,
                             .body = bodies.join(QStringLiteral("\n\n"))});
     };
-    notify(leaderSession, leaderTask, leaderBodies);
+    if (!leaderBodies.isEmpty())
+        notify(leaderSession, leaderTask, leaderBodies);
     for (auto it = ownerBodies.cbegin(); it != ownerBodies.cend(); ++it)
         notify(it.key(), ownerTasks.value(it.key()), it.value());
     for (const QString& id : released) {
@@ -333,6 +369,70 @@ TeamResult TeamCoordinator::answerDecisions(const qint64 teamId, const QJsonArra
         if (const Task* held = current ? current->task(id) : nullptr)
             deliverAssignment(*current, *held, leaderSession, false);
     }
+    return {.teamId = teamId};
+}
+
+TeamResult TeamCoordinator::closeByDecision(const qint64 teamId, const QString& taskId,
+                                            const QString& decisionId, const QString& note,
+                                            const QString& actor) {
+    Team* team = mutableTeam(teamId);
+    if (!team)
+        return {.error = refusal("team_not_found", "No such team.")};
+    const Team before = *team;
+    Task* task = team->task(taskId);
+    if (!task)
+        return {.error = refusal("task_not_found",
+                                 QStringLiteral("The team has no task %1.").arg(taskId))};
+    if (task->owner != actor && actorRole(*team, actor) != role::leader)
+        return {.error = refusal("role_forbidden",
+                                 QStringLiteral("Only the owner of %1 or the leader closes it by "
+                                                "the user's decision.")
+                                     .arg(taskId))};
+    if (task->state == state::done)
+        return {.error = refusal("invalid_transition",
+                                 QStringLiteral("%1 is done already.").arg(taskId))};
+    if (note.trimmed().isEmpty())
+        return {.error = refusal("invalid_payload", "Say in a note what was done.")};
+    const Decision* decision = team->decision(decisionId);
+    if (!decision || decision->kind != QStringLiteral("question") || decision->taskId != taskId ||
+        decision->state != QStringLiteral("answered") || decision->closeChoice.isEmpty() ||
+        decision->answer != decision->closeChoice)
+        return {.error = refusal("unverified_completion",
+                                 QStringLiteral("%1 is not an answer of the user that lets %2 be "
+                                                "closed without a merge.")
+                                     .arg(decisionId, taskId))};
+    // A later question about the task means the plan for it changed again.
+    bool later = false;
+    for (const Decision& other : std::as_const(team->decisions)) {
+        if (other.taskId == taskId && other.kind != QStringLiteral("merge") &&
+            (other.state == QStringLiteral("open") ||
+             (later && other.state == QStringLiteral("answered"))))
+            return {.error = refusal("stale_revision",
+                                     QStringLiteral("%1 about %2 is newer or still open; follow "
+                                                    "that one.")
+                                         .arg(other.id, taskId))};
+        later = later || other.id == decisionId;
+    }
+    // Nothing removes the worktree, but uncommitted work there would be forgotten.
+    if (!task->worktree.isEmpty() &&
+        host_->hasUncommittedWork(task->worktree).value_or(QDir(task->worktree).exists()))
+        return {.error = refusal("uncommitted_work",
+                                 QStringLiteral("Commit or discard the work in %1 before closing "
+                                                "%2.")
+                                     .arg(task->worktree, taskId))};
+    QList<Update> updates;
+    finishTask(*team, *task, actor,
+               QStringLiteral("%1 (%2)").arg(note.trimmed().left(1000), decisionId),
+               QStringLiteral("user_completion_override"),
+               {{QStringLiteral("authority"), QStringLiteral("user_decision")},
+                {QStringLiteral("verified_merge"), false},
+                {QStringLiteral("reviewer_verdict"), false},
+                {QStringLiteral("decision_id"), decisionId}},
+               updates);
+    // A Ready task that waited for this one keeps its review, so it is offered now.
+    offerMerges(*team, updates);
+    if (auto failed = commit(*team, before, actor, updates))
+        return {.error = failed};
     return {.teamId = teamId};
 }
 

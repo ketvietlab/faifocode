@@ -1723,7 +1723,8 @@ when none is live, so a phone shows a turn that ended with a job still running
 as waiting on that job, as the desktop sidebar does, rather than done.
 
 The work report (ADR 0106) travels the same authenticated path:
-- the faifocode_agents server's `work_report` tool calls `agents.work_report`;
+- the faifocode_agents server's `work_report` tool calls `agents.work_report`; a team's
+  developer or reviewer is not offered it and is refused with `role_forbidden`;
 - `WorkReport.cpp` validates, redacts and caps the items and merges them by key into
   the conversation's ledger;
 - `SessionHostWorkReports.cpp` stores the ledger in `work_reports` (one row per

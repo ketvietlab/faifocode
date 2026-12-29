@@ -7,8 +7,8 @@
 #include "teams/TeamPageParts.h"
 
 #include <QAbstractItemView>
+#include <QBoxLayout>
 #include <QEvent>
-#include <QHBoxLayout>
 #include <QSignalBlocker>
 #include <QTimer>
 
@@ -35,7 +35,7 @@ TeamContextLimitField::TeamContextLimitField(const team_context::Kind kind, cons
     : QWidget(parent), kind_(kind), name_(name), saved_(team_context::rules(kind).standard),
       choice_(new faifo::Select(this)), field_(new faifo::TextField(this)),
       pause_(new QTimer(this)) {
-    auto* row = new QHBoxLayout(this);
+    auto* row = new QBoxLayout(QBoxLayout::LeftToRight, this);
     row->setContentsMargins(0, 0, 0, 0);
     choice_->setObjectName(QStringLiteral("teamContextChoice"));
     choice_->setAccessibleName(name_);
@@ -107,7 +107,32 @@ int TeamContextLimitField::value() const {
                       : team_context::rules(kind_).choices.value(choice_->currentIndex());
 }
 
-bool TeamContextLimitField::isValid() const { return team_context::valid(kind_, value(), saved_); }
+bool TeamContextLimitField::isValid() const {
+    return team_context::valid(kind_, value(), saved_) && !overCeiling();
+}
+
+bool TeamContextLimitField::overCeiling() const {
+    return available_ && ceiling_ > 0 && value() >= ceiling_;
+}
+
+void TeamContextLimitField::setCeiling(const int ceiling) {
+    if (ceiling_ == ceiling)
+        return;
+    ceiling_ = ceiling;
+    refresh();
+}
+
+void TeamContextLimitField::setCompact(const bool compact) {
+    if (compact_ == compact)
+        return;
+    compact_ = compact;
+    auto* box = static_cast<QBoxLayout*>(layout());
+    box->setDirection(compact ? QBoxLayout::TopToBottom : QBoxLayout::LeftToRight);
+    box->setAlignment(field_, compact ? Qt::AlignLeft : Qt::Alignment{});
+    updateGeometry();
+}
+
+int TeamContextLimitField::choiceWidthHint() const { return choice_->maximumWidth(); }
 
 bool TeamContextLimitField::isCustom() const {
     return available_ && choice_->currentIndex() == team_context::rules(kind_).choices.size();
@@ -120,6 +145,8 @@ bool TeamContextLimitField::check() {
 }
 
 QString TeamContextLimitField::error() const {
+    if (overCeiling() && team_context::valid(kind_, value(), saved_))
+        return tr("Must be below the context limit (%1).").arg(team_context::grouped(ceiling_));
     return checked_ && !isValid() ? team_context::error(kind_) : QString{};
 }
 
@@ -145,8 +172,17 @@ void TeamContextLimitField::setAvailable(const bool available) {
 }
 
 QSize TeamContextLimitField::sizeHint() const {
+    return compact_ ? QSize{choiceWidthHint(), compactHeight()} : besideSizeHint();
+}
+
+QSize TeamContextLimitField::besideSizeHint() const {
     return {choice_->maximumWidth() + team_page::px(kGap) + field_->width(),
             choice_->sizeHint().height()};
+}
+
+int TeamContextLimitField::compactHeight() const {
+    const int typed = isCustom() ? team_page::px(kGap) + field_->sizeHint().height() : 0;
+    return choice_->sizeHint().height() + typed;
 }
 
 // Choosing Custom… from the open list goes on to the number. Arrow keys on the closed control
@@ -184,6 +220,8 @@ void TeamContextLimitField::refresh() {
         checked_ = false;
     const QString wrong = error();
     field_->setVisible(isCustom());
+    if (compact_)
+        updateGeometry();
     field_->setInvalid(!wrong.isEmpty());
     field_->setAccessibleDescription(wrong.isEmpty() ? range() : wrong);
     emit changed();
