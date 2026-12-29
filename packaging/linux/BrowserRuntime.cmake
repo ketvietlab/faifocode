@@ -52,9 +52,7 @@ include(\"${PROJECT_SOURCE_DIR}/cmake/FaifoCodeBrowserRuntime.cmake\")
 faifocode_browser_check_runtime(\"${faifocode_linux_browser_app}\" \"${faifocode_linux_browser_stage}\" FALSE)
 faifocode_browser_check_runtime_manifest(\"${faifocode_linux_browser_app}\"
     \"${faifocode_linux_browser_stage}\" \"${faifocode_linux_browser_platform}\")
-if(NOT EXISTS \"${faifocode_linux_browser_stage}/bin/node\")
-    message(FATAL_ERROR \"The browser runtime has no bin/node: ${faifocode_linux_browser_stage}\")
-endif()
+faifocode_browser_check_runtime_files(\"${faifocode_linux_browser_app}\" \"${faifocode_linux_browser_stage}\")
 file(REMOVE_RECURSE \"\$ENV{DESTDIR}\${CMAKE_INSTALL_PREFIX}/lib/faifocode/faifocode-browser\")
 " COMPONENT Runtime)
 install(DIRECTORY "${faifocode_linux_browser_stage}/"

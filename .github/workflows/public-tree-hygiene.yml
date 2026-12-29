@@ -22,6 +22,7 @@ jobs:
       - run: python3 tests/packaging/test_build_recipes.py
       # What stops a package without a complete SBOM; packages are not built here either.
       - run: python3 tests/packaging/test_component_sbom.py
+      - run: python3 tests/packaging/test_browser_runtime_install.py
       # The build workflow's test sharding; needs no build tree.
       - run: python3 tests/ci/test_shard_tests.py
       - run: python3 tests/ci/test_prune_caches.py
