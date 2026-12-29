@@ -399,6 +399,23 @@ Item {
         color: messageDelegate.userBubble ? userRecipe.background : fileCard ? FaifoTheme.t.surfaceRaised : "transparent"
         border.color: fileCard ? FaifoTheme.t.panelBorder : "transparent"
 
+        // Show Browser, at the end of the line of the latest browser step: it brings the page the
+        // agent works on to the front, also after the user closed its tab or hid the pane.
+        Loader {
+            active: messageDelegate.messageKey === messageDelegate.view.browserRowKey
+            visible: active
+            z: 1
+            anchors.right: parent.right
+            y: messageColumn.y + (messageDelegate.groupLeader && !messageDelegate.groupExpanded ? 0 : transcriptActivityLoader.y)
+            sourceComponent: Kit.FaifoButton {
+                objectName: "transcriptShowBrowser"
+                text: "Show Browser"
+                variant: Kit.FaifoTheme.ButtonVariant.Ghost
+                controlSize: Kit.FaifoTheme.ControlSize.Small
+                activeFocusOnTab: true
+                onClicked: agentHost.requestShowBrowser()
+            }
+        }
         Column {
             id: messageColumn
             anchors.left: parent.left
