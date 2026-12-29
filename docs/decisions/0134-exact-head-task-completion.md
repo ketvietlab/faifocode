@@ -69,7 +69,11 @@ Automatic completion requires current acceptance and independent host facts:
 Only a trusted local user command can deliberately override completion:
 `team.task.move` with `state: done`, boolean `user_override: true` and a nonempty
 note. It records `user_completion_override`, explicitly without claiming a
-verified merge or reviewer verdict. Agent tools do not expose this authority.
+verified merge or reviewer verdict. Agent tools do not expose this command.
+Since 2026-12-29 the user can also give it for one task by answering a decision: when the
+answer is the choice the leader marked `close_choice`, the task's owner or the leader closes it
+with `team_task_close` and the decision id. The authority is the stored answer of the user, not
+the tool call, and the history records `authority: user_decision` with the decision id.
 The existing paired command allowlist is unchanged; no new paired override UI
 is implied. Ordinary user merge decisions and merge policy remain separate.
 

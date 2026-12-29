@@ -114,7 +114,7 @@ class TeamTranscriptContractTest final : public QObject {
                 needsYou = needsYou || line.toMap().value("needsYou").toBool();
         QVERIFY(needsYou);
 
-        // An answered decision reaches the leader and the blocked owner.
+        // An answered decision reaches the developer whose work goes on.
         QString decision;
         QVERIFY(teams_
                     ->raiseQuestion(team_,
@@ -126,7 +126,7 @@ class TeamTranscriptContractTest final : public QObject {
                     .ok());
         host_.messages.clear();
         QVERIFY(teams_->answerDecision(team_, decision, "EUR", "user").ok());
-        QCOMPARE(host_.of("decision").size(), 2);
+        QCOMPARE(host_.of("decision").size(), 1);
         for (const TeamMessage& message : host_.of("decision")) {
             const QVariantMap answered = blockOf(message);
             QCOMPARE(answered.value("kind").toString(), QStringLiteral("decision"));

@@ -408,6 +408,8 @@ struct Decision final {
     QString context;
     QStringList choices;
     QString recommended;
+    // The choice that lets the task's owner close it without a merge; empty when none does.
+    QString closeChoice;
     QString taskId;
     QString raisedBy;
     QString raisedAt;

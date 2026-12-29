@@ -394,11 +394,14 @@ class LeaderContextBudgetTest final : public QObject {
     // 2,150 and 1,200 bytes. The leader had 630 bytes of room left and a reviewer 830, so those
     // two bounds went up by 2,000 and 500; a developer's did not have to. ADR 0106 later took the
     // work report from both members, which lowered their bounds.
+    //
+    // A developer got team_task_close (ADR 0134, 2026-12-29), about 1,000 bytes, so its bound went
+    // up by 1,000.
     void toolSchemas_data() {
         QTest::addColumn<QString>("role");
         QTest::addColumn<int>("bound");
         QTest::newRow("leader") << "leader" << 36000;
-        QTest::newRow("developer") << "developer" << 18000;
+        QTest::newRow("developer") << "developer" << 19000;
         QTest::newRow("reviewer") << "reviewer" << 15500;
         QTest::newRow("no team") << "" << 15500;
     }

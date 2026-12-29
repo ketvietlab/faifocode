@@ -501,7 +501,8 @@ refusal.
   - `raised_by`: `{role: "leader", number}` or `{role: "daemon"}`.
   - `raised_at`, `state` (`open`, `answered` or `withdrawn`), `answer`, `answered_at`.
   - `delivers_to`: where the answer goes, computed by the daemon. Each entry is
-    `{role, session_id, number}`, for the leader and for the owner of the blocked task.
+    `{role, session_id, number}`: only the task's owner for a question whose task goes on
+    with the answer, otherwise the leader and the owner of the task (ADR 0114 §3).
   - `changed_revision`.
 - **Updates**: the newest 20. Each update has these fields:
   - `id`, `kind` (the daemon's update kind), `at`;

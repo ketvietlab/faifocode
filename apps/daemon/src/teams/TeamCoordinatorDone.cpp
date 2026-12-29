@@ -482,9 +482,13 @@ TeamResult TeamCoordinator::closeTask(const qint64 teamId, const QString& taskId
         return {.error = TeamError{QStringLiteral("team_not_found"),
                                    QStringLiteral("The team no longer exists.")},
                 .teamId = teamId};
+    static const QRegularExpression decisionId(QStringLiteral("^D-[0-9]+$"));
+    if (decisionId.match(evidence.trimmed()).hasMatch())
+        return closeByDecision(teamId, taskId, evidence.trimmed(), note, actor);
     if (actorRole(*team, actor) != role::leader)
         return {.error = TeamError{QStringLiteral("role_forbidden"),
-                                   QStringLiteral("Only the team's leader closes a task.")},
+                                   QStringLiteral("Only the team's leader closes a task, unless "
+                                                  "the user's decision lets its owner do it.")},
                 .teamId = teamId};
     const Task* found = std::as_const(*team).task(taskId);
     if (!found)
