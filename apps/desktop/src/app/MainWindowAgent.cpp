@@ -25,6 +25,8 @@
 #include "git/GitDiffView.h"
 #include "git/GitService.h"
 #include "preview/MarkdownPreviewPane.h"
+#include "teams/TeamDirectory.h"
+#include "teams/TeamRefreshDraft.h"
 #include "terminal/TerminalPanel.h"
 #include "ui/FindReplaceBar.h"
 #include "ui/Theme.h"
