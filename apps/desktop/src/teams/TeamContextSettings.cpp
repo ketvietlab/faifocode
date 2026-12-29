@@ -137,7 +137,9 @@ TeamContextForm::TeamContextForm(const QJsonObject& team, const bool leaderAfter
         describe(kind);
     }
     const auto ceiling = [this] {
-        limits_.value(Kind::Handover)->setCeiling(qMax(0, limits_.value(Kind::Leader)->value()));
+        // A limit that is itself wrong is said at its own field only.
+        const TeamContextLimitField* leader = limits_.value(Kind::Leader);
+        limits_.value(Kind::Handover)->setCeiling(leader->isValid() ? qMax(0, leader->value()) : 0);
     };
     connect(limits_.value(Kind::Leader), &TeamContextLimitField::changed, this, ceiling);
     ceiling();
