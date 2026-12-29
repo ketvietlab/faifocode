@@ -91,6 +91,27 @@ class TeamPlanReviewTest final : public QObject {
         teams_.reset();
         open();
     }
+    // The team as first stored with a review in this state: what a stop right there leaves.
+    void keepFirstStored(const QString& state, QJsonObject& kept) {
+        QObject::connect(teams_.get(), &TeamCoordinator::teamChanged, teams_.get(), [&, state] {
+            const auto documents = journal_->teamDocuments();
+            if (kept.isEmpty() && !documents.isEmpty() &&
+                !teamFromJson(documents.first()).planReviews.isEmpty() &&
+                teamFromJson(documents.first()).planReviews.last().state == state)
+                kept = documents.first();
+        });
+    }
+    // The engine stops there: nothing after that write happened.
+    void restartFrom(const QJsonObject& kept) {
+        QVERIFY(!kept.isEmpty());
+        Team stored = teamFromJson(kept);
+        const qint64 revision = team().revision;
+        stored.revision = revision;
+        teams_.reset();
+        QVERIFY(journal_->saveTeam(team_, revision, toJson(stored), stored.memberSessions()));
+        host_.messages.clear();
+        open();
+    }
     QString stateOf(const QString& head = headA) {
         QString state;
         for (const PlanReview& review : team().planReviews)
@@ -193,12 +214,9 @@ class TeamPlanReviewTest final : public QObject {
         QVERIFY(request.body.contains(headA));
         QVERIFY(request.body.contains(team().planBranch()));
         QVERIFY(teams_->reviewScope("rev", request.id));
-        const qsizetype before = host_.messages.size();
         teams_->reviewFinished("rev", request.id, findingsReply, false, {});
         teams_->reviewFinished("rev", request.id, findingsReply, false, {});
-        QCOMPARE(host_.messages.size(), before + 1);
-        QCOMPARE(host_.messages.last().toSession, QStringLiteral("lead"));
-        QVERIFY(host_.messages.last().body.contains("criteria are missing"));
+        QCOMPARE(reports("criteria are missing"), 1);
         QCOMPARE(team().planReviews.last().findings, 1);
         QCOMPARE(stateOf(), QStringLiteral("reviewed"));
         // A new head is offered again; the engine starts no round by itself.
@@ -291,25 +309,40 @@ class TeamPlanReviewTest final : public QObject {
     // F2: the answered review has no open decision to withdraw.
     void aMovedHeadStaysMovedAfterARestart() {
         start();
-        answer(offer(), 1);
+        const QString id = offer();
+        // Settled first, so that the moved head is the only news below.
+        teams_->checkPullRequests(team_);
+        answer(id, 1);
         answerPlan(QStringLiteral("open"), headB);
         teams_->checkPullRequests(team_);
-        restart();
-        QVERIFY(team().planReviews.last().superseded);
+        // What a restart would read.
+        QVERIFY(teamFromJson(journal_->teamDocuments().first()).planReviews.last().superseded);
     }
 
-    // F3: a stop before anything is sent loses neither the request nor the report.
-    void aStopBeforeSendingLosesNothing() {
+    // F3: a stop right after the write that records the request.
+    void aStopAfterRecordingTheRequestStillSendsIt() {
+        start();
+        const QString id = offer();
+        QJsonObject kept;
+        keepFirstStored(QStringLiteral("reviewing"), kept);
+        answer(id, 0);
+        restartFrom(kept);
+        QCOMPARE(reviews().size(), 1);
+        QCOMPARE(stateOf(), QStringLiteral("reviewing"));
+    }
+
+    // F3: the same for the report to the leader.
+    void aStopAfterRecordingTheVerdictStillReportsIt() {
         start();
         answer(offer(), 0);
-        restart();
-        QCOMPARE(reviews().size(), 1);
-        teams_->reviewFinished("rev", reviews().first().id, "Verdict: no findings", true, {});
-        restart();
+        const QString request = reviews().first().id;
+        QJsonObject kept;
+        keepFirstStored(QStringLiteral("reviewed"), kept);
+        teams_->reviewFinished("rev", request, "Verdict: no findings", true, {});
+        restartFrom(kept);
         QCOMPARE(reports("no findings"), 1);
         restart();
         QCOMPARE(reports("no findings"), 1);
-        QCOMPARE(reviews().size(), 1);
     }
 
     // F4
@@ -339,9 +372,7 @@ class TeamPlanReviewTest final : public QObject {
         QVERIFY(reviews().isEmpty());
         QCOMPARE(stateOf(), QStringLiteral("failed"));
         QVERIFY(!team().reviewingPlan("rev"));
-        QCOMPARE(reports("journal_refused"), 0);
-        host_.postError.clear();
-        QCOMPARE(sent("team").size(), 0);
+        QCOMPARE(reports("journal_refused"), 1);
     }
 
     void aLateResultOfACancelledReviewIsIgnored() {

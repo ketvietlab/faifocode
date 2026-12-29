@@ -35,6 +35,14 @@ tasks, so a plan got no second pair of eyes.
 - The review's read-only check covers the reviewer's own checkout, not the plan branch,
   which the leader may keep committing to.
 
+- The request to the reviewer and the report to the leader are stored in the outbox by the
+  same write that records the review, so a stop cannot keep one without the other. A
+  cancelled request leaves the queues and is checked once more before it is sent. A request
+  that cannot be sent ends the review as `failed` and frees the reviewer.
+- A leader's card for a `plan_review` decision carries `pull_request_url`, taken from the
+  team's record. An agent cannot set it, the question and context stay plain text, and the
+  card opens the link from its own button.
+
 ## Clients
 
 The daemon advertises `teams.plan_review/1`. `plan_reviews` is optional in the team JSON;
