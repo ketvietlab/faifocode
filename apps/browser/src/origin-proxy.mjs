@@ -76,12 +76,42 @@ function pinnedConnection(addresses) {
   };
 }
 
+// Longer than any reachable server needs to accept, shorter than the default navigation timeout.
+const CONNECT_TIMEOUT_MS = 10_000;
+
+const CAUSES = {
+  ECONNREFUSED: "connection refused",
+  ECONNRESET: "connection reset",
+  ETIMEDOUT: "connection timed out",
+  EHOSTUNREACH: "host unreachable",
+  ENETUNREACH: "network unreachable",
+};
+const UNRESOLVED = "the name could not be resolved";
+
+function connectCause(error) {
+  const code = error?.code ?? error?.errors?.[0]?.code;
+  return CAUSES[code] ?? (code ? `connection failed: ${code}` : "connection failed");
+}
+
+// Destroys `target` with ETIMEDOUT unless `socket` connects in time.
+function limitConnect(socket, timeoutMs, target = socket) {
+  const timer = setTimeout(() => {
+    target.destroy(Object.assign(new Error("connect timed out"), { code: "ETIMEDOUT" }));
+  }, timeoutMs);
+  const clear = () => clearTimeout(timer);
+  socket.once("connect", clear);
+  socket.once("close", clear);
+}
+
 export async function startOriginProxy({
   allowsUrl,
   allowsAuthority,
   allowsAddress = () => false,
   allowsAuthorityAddress = () => false,
   onBlocked = () => {},
+  // A permitted address where no server could be reached, never one that answered.
+  onUnreachable = () => {},
+  connectTimeoutMs = CONNECT_TIMEOUT_MS,
   lookup = undefined,
 }) {
   const refuseSocket = (socket, status) => {
@@ -111,6 +141,7 @@ export async function startOriginProxy({
     );
     if (!target.addresses.length) {
       if (target.unresolved) {
+        onUnreachable(url.href, UNRESOLVED);
         response.writeHead(502);
         response.end();
         request.resume();
@@ -127,6 +158,11 @@ export async function startOriginProxy({
       path: `${url.pathname}${url.search}`,
       headers: forwardHeaders(request.rawHeaders, url.host),
     });
+    let connected = false;
+    upstream.on("socket", (socket) => {
+      socket.once("connect", () => (connected = true));
+      limitConnect(socket, connectTimeoutMs, upstream);
+    });
     upstream.on("response", (upstreamResponse) => {
       const headers = [];
       for (let index = 0; index < upstreamResponse.rawHeaders.length; index += 2) {
@@ -138,7 +174,9 @@ export async function startOriginProxy({
       upstreamResponse.on("error", () => response.destroy());
       upstreamResponse.pipe(response);
     });
-    upstream.on("error", () => {
+    upstream.on("error", (error) => {
+      // A client that went away also ends the request; that says nothing about the server.
+      if (!connected && !response.destroyed) onUnreachable(url.href, connectCause(error));
       if (!response.headersSent) response.writeHead(502);
       response.end();
     });
@@ -160,22 +198,30 @@ export async function startOriginProxy({
       lookup,
     );
     if (!resolved.addresses.length) {
-      if (!resolved.unresolved) onBlocked(target.origin);
+      if (resolved.unresolved) onUnreachable(target.origin, UNRESOLVED);
+      else onBlocked(target.origin);
       refuseSocket(clientSocket, resolved.unresolved ? 502 : 403);
       return;
     }
     const port = Number(request.url.slice(request.url.lastIndexOf(":") + 1)) || 443;
+    let connected = false;
     const upstream = net.connect({
       ...pinnedConnection(resolved.addresses),
       host: target.hostname.replace(/^\[|\]$/g, ""),
       port,
     }, () => {
+      connected = true;
       clientSocket.write("HTTP/1.1 200 Connection Established\r\n\r\n");
       if (head.length) upstream.write(head);
       upstream.pipe(clientSocket);
       clientSocket.pipe(upstream);
     });
-    upstream.on("error", () => clientSocket.destroy());
+    limitConnect(upstream, connectTimeoutMs);
+    upstream.on("error", (error) => {
+      if (connected || clientSocket.destroyed) return clientSocket.destroy();
+      onUnreachable(target.origin, connectCause(error));
+      refuseSocket(clientSocket, 502);
+    });
     clientSocket.on("error", () => upstream.destroy());
     clientSocket.on("close", () => upstream.destroy());
   });

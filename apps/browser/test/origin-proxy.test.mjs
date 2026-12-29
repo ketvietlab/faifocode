@@ -206,3 +206,57 @@ test("a hop falls back to the next permitted address", { timeout: 5000 }, async 
   );
   assert.match(text, /^HTTP\/1\.1 200 Connection Established/);
 });
+
+async function closedPort() {
+  const server = net.createServer();
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  const { port } = server.address();
+  await new Promise((resolve) => server.close(resolve));
+  return port;
+}
+
+function recordingProxy(t, unreachable) {
+  return startOriginProxy({
+    allowsUrl: () => true,
+    allowsAuthority: () => true,
+    allowsAddress: () => true,
+    allowsAuthorityAddress: () => true,
+    lookup: async () => {
+      throw Object.assign(new Error("getaddrinfo ENOTFOUND"), { code: "ENOTFOUND" });
+    },
+    onUnreachable: (url, cause) => unreachable.push([url, cause]),
+  }).then((proxy) => {
+    t.after(() => proxy.close());
+    return proxy;
+  });
+}
+
+const connectText = (authority) => `CONNECT ${authority} HTTP/1.1\r\nHost: ${authority}\r\n\r\n`;
+
+test("an address with no server or no name is reported with its cause, over http and CONNECT", { timeout: 5000 }, async (t) => {
+  const unreachable = [];
+  const proxy = await recordingProxy(t, unreachable);
+  const port = await closedPort();
+  assert.equal((await proxyGet(proxy, `http://127.0.0.1:${port}/x`)).status, 502);
+  assert.match((await rawProxyRequest(t, proxy, connectText(`127.0.0.1:${port}`))).text, /^HTTP\/1\.1 502/);
+  assert.equal((await proxyGet(proxy, "http://no-such-name.test/")).status, 502);
+  assert.match((await rawProxyRequest(t, proxy, connectText("no-such-name.test:443"))).text, /^HTTP\/1\.1 502/);
+  assert.deepEqual(unreachable, [
+    [`http://127.0.0.1:${port}/x`, "connection refused"],
+    [`https://127.0.0.1:${port}`, "connection refused"],
+    ["http://no-such-name.test/", "the name could not be resolved"],
+    ["https://no-such-name.test", "the name could not be resolved"],
+  ]);
+});
+
+test("a 502 sent by a server is not reported as no server", { timeout: 5000 }, async (t) => {
+  const unreachable = [];
+  const upstream = http.createServer((_request, response) => response.writeHead(502).end());
+  upstream.listen(0, "127.0.0.1");
+  await once(upstream, "listening");
+  t.after(() => upstream.close());
+  const proxy = await recordingProxy(t, unreachable);
+  assert.equal((await proxyGet(proxy, `http://127.0.0.1:${upstream.address().port}/`)).status, 502);
+  assert.deepEqual(unreachable, []);
+});
