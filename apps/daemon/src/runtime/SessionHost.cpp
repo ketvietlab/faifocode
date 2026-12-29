@@ -1463,8 +1463,7 @@ QJsonObject SessionHost::startTurn(const QJsonObject& request, bool localClient,
                        .contains(QStringLiteral("schedule_id"))
                    ? error(QStringLiteral("session_busy"),
                            QStringLiteral("The team waits for its handover to be read."))
-                   : error(QStringLiteral("handover_draft_held"),
-                           QStringLiteral("The team waits for you to read the handover."));
+                   : error(QStringLiteral("handover_draft_held"), teams::handover::heldMessage);
     // A handover whose turn ended leaves the old thread before anything else starts, also when
     // what that turn decided still waits to be stored.
     if (!handoverTurn && teams_ && it != sessions_.end() &&
@@ -2169,8 +2168,7 @@ QJsonObject SessionHost::steer(const QJsonObject& request, CommandCallback outco
                      QStringLiteral("The turn this was written for ended and another one is "
                                     "running"));
     if (teams_ && teams_->heldForDraft(session->stored.id))
-        return error(QStringLiteral("handover_draft_held"),
-                     QStringLiteral("The team waits for you to read the handover."));
+        return error(QStringLiteral("handover_draft_held"), teams::handover::heldMessage);
     if (teams_ && teams_->handoverState(session->stored.id) == teams::handover::writing)
         return error(QStringLiteral("session_busy"),
                      QStringLiteral("The leader is writing its handover. Send this again when it "

@@ -8,6 +8,7 @@
 #include "FaifoProfile.h"
 #include "FaifoSegmentedControl.h"
 #include "FaifoStyle.h"
+#include "FaifoTextArea.h"
 #include "FaifoToggle.h"
 #include "teams/TeamDirectory.h"
 #include "teams/TeamRefreshDialogs.h"
@@ -20,6 +21,7 @@
 #include <QMenu>
 #include <QPointer>
 #include <QStandardPaths>
+#include <QTextEdit>
 #include <QtTest>
 
 using namespace faifocode;
@@ -62,15 +64,72 @@ class TeamRefreshDialogTest final : public QObject {
     QList<QPair<QString, QJsonObject>> sent_;
     QJsonArray blockers_;
     QString refusal_;
+    // The handover draft of the fake engine; empty without one.
+    QJsonObject draft_;
+    QString note_;
+
+    QJsonObject drafting() const {
+        QJsonObject shown = team();
+        if (!draft_.isEmpty())
+            shown.insert("leader_handover", draft_);
+        return shown;
+    }
+    void draftState(const QString& state) {
+        draft_.insert("state", state);
+        draft_.insert("revision", draft_.value("revision").toInt() + 1);
+    }
+    bool answerDraft(const QString& type, const QJsonObject& payload,
+                     const TeamDirectory::Reply& reply) {
+        if (!type.startsWith("team.refresh_handover."))
+            return false;
+        if (type.endsWith("prepare")) {
+            draft_ = {{"source", "refresh_draft"},
+                      {"state", "writing"},
+                      {"draft_id", "d1"},
+                      {"revision", 0},
+                      {"started_at", QDateTime::currentDateTimeUtc().toString(Qt::ISODate)}};
+        } else if (type.endsWith("save") &&
+                   payload.value("revision").toInt() != draft_.value("revision").toInt()) {
+            reply({{"ok", false}, {"error_code", "stale_draft"}, {"error_message", "Changed."}},
+                  "Changed.");
+            return true;
+        } else if (type.endsWith("save")) {
+            note_ = payload.value("note").toString();
+            draftState("drafted");
+        } else if (type.endsWith("discard")) {
+            draft_ = {};
+        }
+        QJsonObject result{{"ok", true}, {"team", drafting()}};
+        if (!draft_.isEmpty())
+            result.insert("draft", draft_);
+        if (type.endsWith(".get"))
+            result = {{"ok", true},
+                      {"draft", draft_},
+                      {"note", note_},
+                      {"written_note", "Rules\n- Merge only"},
+                      {"board", QJsonObject{{"tasks", QJsonArray{QJsonObject{{"id", "T-13"},
+                                                                             {"title", "Refund"}}}},
+                                            {"tasks_total", 1}}},
+                      {"leader_context_tokens", 84000}};
+        reply(result, {});
+        return true;
+    }
+    faifo::Button* button(const char* name) const { return child<faifo::Button>(name); }
+    faifo::Dialog* openDraftDialog() {
+        teams_->setRefreshDraftSupported(true);
+        return teamRefreshDialog(window_.get(), teams_.get(), team());
+    }
     std::unique_ptr<TeamDirectory> teams_;
     std::unique_ptr<QWidget> window_;
 
     void answer(const QString& type, const QJsonObject& payload,
                 const TeamDirectory::Reply& reply) {
+        if (answerDraft(type, payload, reply))
+            return;
         if (type == "team.list") {
             reply({{"ok", true}, {"teams", QJsonArray{team()}}}, {});
         } else if (type == "team.get") {
-            reply({{"ok", true}, {"team", team()}, {"refresh", refreshState(blockers_)}}, {});
+            reply({{"ok", true}, {"team", drafting()}, {"refresh", refreshState(blockers_)}}, {});
         } else if (type == "team.refresh") {
             if (refusal_.isEmpty())
                 reply({{"ok", true}, {"team", team()}, {"round", 2}}, {});
@@ -135,6 +194,8 @@ class TeamRefreshDialogTest final : public QObject {
         sent_.clear();
         blockers_ = {};
         refusal_.clear();
+        draft_ = {};
+        note_.clear();
         window_ = std::make_unique<QWidget>();
         window_->resize(1280, 900);
         window_->show();
@@ -185,6 +246,97 @@ class TeamRefreshDialogTest final : public QObject {
         QTRY_VERIFY_WITH_TIMEOUT(confirm->isEnabled(), 6000);
         QVERIFY(!banner->isVisible());
         QVERIFY(last("team.refresh").isEmpty());
+    }
+
+    void theUserReadsAndEditsBeforeTheRefresh() {
+        QPointer<faifo::Dialog> dialog = openDraftDialog();
+        auto* write = button("teamDraftWrite");
+        QVERIFY(write && write->isVisible() && write->isEnabled());
+        QVERIFY(!button("teamRefreshConfirm")->isVisible());
+        write->click();
+        QCOMPARE(last("team.refresh_handover.prepare").value("expected_revision").toInt(), 4);
+        QTRY_VERIFY(button("teamDraftStop")->isVisible());
+        QVERIFY(shows("teamDraftElapsed", "Leader is writing, "));
+
+        // Closing keeps the draft; opening again shows where it is.
+        dialog->reject();
+        QTRY_VERIFY(!dialog);
+        note_ = "Rules\n- Merge only";
+        draftState("drafted");
+        dialog = openDraftDialog();
+        QTRY_VERIFY(button("teamRefreshConfirm")->isVisible());
+        QCOMPARE(dialog->title(), QStringLiteral("Read the handover"));
+        QVERIFY(last("team.refresh_handover.discard").isEmpty());
+
+        button("teamDraftEdit")->click();
+        auto* editor = child<faifo::TextArea>("teamDraftText");
+        QVERIFY(editor);
+        editor->editor()->setPlainText("Rules\n- Show a mock");
+        button("teamDraftDone")->click();
+        QCOMPARE(last("team.refresh_handover.save").value("note").toString(),
+                 QStringLiteral("Rules\n- Show a mock"));
+        QTRY_VERIFY(button("teamRefreshConfirm")->isVisible());
+        QTRY_VERIFY(button("teamRefreshConfirm")->isEnabled());
+        button("teamRefreshConfirm")->click();
+        const QJsonObject handover = last("team.refresh").value("handover").toObject();
+        QCOMPARE(handover.value("draft_id").toString(), QStringLiteral("d1"));
+        QCOMPARE(handover.value("revision").toInt(), draft_.value("revision").toInt());
+    }
+
+    void aFailedHandoverOffersThreeWaysOn() {
+        draft_ = {{"source", "refresh_draft"},
+                  {"state", "failed"},
+                  {"draft_id", "d1"},
+                  {"revision", 0},
+                  {"error", "Its provider reached the usage limit."}};
+        (void)openDraftDialog();
+        QTRY_VERIFY(button("teamDraftRetry")->isVisible());
+        QVERIFY(button("teamDraftOwn")->isVisible());
+        QVERIFY(button("teamDraftBoardOnly")->isVisible());
+        QVERIFY(child<faifo::Banner>("teamDraftFailure"));
+        button("teamDraftOwn")->click();
+        QTRY_VERIFY(button("teamDraftDone")->isVisible());
+        QVERIFY(last("team.refresh_handover.save")
+                    .value("note")
+                    .toString()
+                    .startsWith("Waiting for the owner"));
+    }
+
+    void aTextChangedElsewhereLeavesTheChoiceToTheUser() {
+        draft_ = {
+            {"source", "refresh_draft"}, {"state", "drafted"}, {"draft_id", "d1"}, {"revision", 1}};
+        note_ = "Theirs";
+        (void)openDraftDialog();
+        QTRY_VERIFY(button("teamDraftEdit")->isVisible());
+        button("teamDraftEdit")->click();
+        auto* editor = child<faifo::TextArea>("teamDraftText");
+        editor->editor()->setPlainText("Mine");
+        // Saved by another device meanwhile.
+        draftState("drafted");
+        note_ = "Theirs, newer";
+        button("teamDraftDone")->click();
+        QTRY_VERIFY(button("teamDraftKeepMine")->isVisible());
+        QCOMPARE(editor->text(), QStringLiteral("Mine"));
+        QCOMPARE(note_, QStringLiteral("Theirs, newer"));
+        button("teamDraftKeepMine")->click();
+        QTRY_COMPARE(note_, QStringLiteral("Mine"));
+    }
+
+    void anotherHandoverDisablesWriting() {
+        draft_ = {{"source", "user"}, {"state", "writing"}};
+        (void)openDraftDialog();
+        QTRY_VERIFY(child<faifo::Banner>("teamDraftHandingOver")->isVisible());
+        QVERIFY(!button("teamDraftWrite")->isEnabled());
+    }
+
+    void stoppingDropsTheDraft() {
+        (void)openDraftDialog();
+        button("teamDraftWrite")->click();
+        QTRY_VERIFY(button("teamDraftStop")->isVisible());
+        button("teamDraftStop")->click();
+        QCOMPARE(last("team.refresh_handover.discard").value("draft_id").toString(),
+                 QStringLiteral("d1"));
+        QTRY_VERIFY(button("teamDraftWrite")->isVisible());
     }
 
     void theIntroSaysWhatThisEngineDoesToTheLeader_data() {
@@ -305,6 +457,38 @@ class TeamRefreshDialogTest final : public QObject {
             child<faifo::Checkbox>("teamRefreshDeleteHistory")->click();
             shoot("refresh");
             delete dialog.data();
+            // Every step of the handover, as the mock draws them.
+            const auto step = [&](const QString& name, const QJsonObject& draft,
+                                  const char* click = nullptr) {
+                draft_ = draft;
+                note_ = draft.value("state") == "drafted"
+                            ? "Waiting for the owner\n- Coupon rounding\n\nRules\n- Merge only"
+                            : QString();
+                QPointer<faifo::Dialog> shown = openDraftDialog();
+                if (click)
+                    button(click)->click();
+                shoot(name);
+                delete shown.data();
+                teams_->setRefreshDraftSupported(false);
+            };
+            const auto draft = [](const QString& state) {
+                return QJsonObject{
+                    {"source", "refresh_draft"},
+                    {"state", state},
+                    {"draft_id", "d1"},
+                    {"revision", 1},
+                    {"error", "Its provider reached the usage limit."},
+                    {"started_at", QDateTime::currentDateTimeUtc().toString(Qt::ISODate)}};
+            };
+            step("start", {});
+            blockers_ = {QJsonObject{{"kind", "member_running"}, {"session_id", "dev"}}};
+            step("busy", {});
+            blockers_ = {};
+            step("writing", draft("writing"));
+            step("read", draft("drafted"));
+            step("edit", draft("drafted"), "teamDraftEdit");
+            step("failed", draft("failed"));
+            draft_ = {};
             blockers_ = {QJsonObject{{"kind", "member_running"}, {"session_id", "dev"}}};
             dialog = teamRefreshDialog(window_.get(), teams_.get(), team());
             shoot("refresh-busy");

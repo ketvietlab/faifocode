@@ -8,7 +8,9 @@
     "The note is only in the answer of get. Read it again when draft.revision changes.",
     "An unknown draft state is shown as writing; an unknown error_code of a draft as turn_failed; an unknown refusal shows error_message.",
     "While refresh_handover is present the team is held: say so and offer to open the draft.",
-    "Never put a note into a field that is not sealed."
+    "Never put a note into a field that is not sealed.",
+        "On stale_draft keep the typed text, say the draft changed elsewhere and let the user choose; never overwrite or drop it by itself.",
+        "handover_pending without refresh_handover means the leader hands over by itself: there is no draft to open."
   ],
   "prepare": {
     "payload": {
@@ -252,7 +254,7 @@
     "held": {
       "ok": false,
       "error_code": "handover_draft_held",
-      "error_message": "The team waits for you to read the handover."
+      "error_message": "This team is on hold until its leader's handover is read. Refresh the team or discard the handover to continue."
     }
   }
 }

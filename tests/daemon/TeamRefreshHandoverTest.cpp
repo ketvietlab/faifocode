@@ -290,6 +290,62 @@ class TeamRefreshHandoverTest final : public QObject {
         QVERIFY(record().isEmpty());
     }
 
+    void aSaveSentAgainReturnsItsFirstResultAndKeepsNewerText() {
+        drafted("First");
+        const QJsonObject current = draft();
+        const QJsonObject message = agent_test::request("team.refresh_handover.save",
+                                                        {{"team_id", teamId_},
+                                                         {"draft_id", current.value("draft_id")},
+                                                         {"revision", current.value("revision")},
+                                                         {"note", "Older"}});
+        const QJsonObject first = fixture_->host->handleCommand(message, "desktop-test");
+        QVERIFY2(first.value("ok").toBool(), qPrintable(agent_test::text(first)));
+        QVERIFY(save("Newer").value("ok").toBool());
+        QCOMPARE(fixture_->host->handleCommand(message, "desktop-test"), first);
+        fixture_->restart();
+        QCOMPARE(fixture_->host->handleCommand(message, "desktop-test"), first);
+        QCOMPARE(get().value("note").toString(), QStringLiteral("Newer"));
+    }
+
+    // ADR 0116 §6: the largest answer and the largest save.
+    void theLargestDraftFitsItsFrames() {
+        drafted("x");
+        const QString note = QStringLiteral("\"\n").repeated(handover::maximumNoteBytes / 2);
+        QVERIFY(save(note).value("ok").toBool());
+        QJsonObject answer = get();
+        answer.insert("written_note", note);
+        const QString title = QString(200, QChar(0x1ec7));
+        QJsonArray tasks;
+        QJsonArray decisions;
+        for (int row = 0; row < 40; ++row) {
+            tasks.append(QJsonObject{{"id", "T-10000"},
+                                     {"title", title},
+                                     {"state", "in_progress"},
+                                     {"owner", QString(80, QChar(0x1ec7))}});
+            decisions.append(QJsonObject{{"id", "D-10000"}, {"title", title}});
+        }
+        answer.insert("board", QJsonObject{{"tasks", tasks},
+                                           {"decisions", decisions},
+                                           {"tasks_total", 10000},
+                                           {"decisions_total", 10000}});
+        QVERIFY(QJsonDocument(answer).toJson(QJsonDocument::Compact).size() < 384 * 1024);
+        const QByteArray payload =
+            QJsonDocument(QJsonObject{{"team_id", teamId_},
+                                      {"draft_id", draft().value("draft_id")},
+                                      {"revision", 2},
+                                      {"note", note},
+                                      {"expires_at", "2026-12-29T08:09:00Z"}})
+                .toJson(QJsonDocument::Compact);
+        // Sealed: an authentication tag, then base64.
+        QVERIFY((payload.size() + 64) * 4 / 3 < 64 * 1024);
+    }
+
+    void anotherHandoverUnderWayLeavesNoDraftToOpen() {
+        QVERIFY(command("team.leader_handover", {{"team_id", teamId_}}).value("ok").toBool());
+        QCOMPARE(code(prepare()), QStringLiteral("handover_pending"));
+        QCOMPARE(code(get()), QStringLiteral("draft_not_found"));
+    }
+
     void aClientWithoutTheDraftStepRefreshesAsBefore() {
         const qint64 before = revision();
         drafted("Read by nobody");

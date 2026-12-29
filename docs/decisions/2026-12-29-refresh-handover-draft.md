@@ -35,7 +35,10 @@ paired device also needs `teams.remote/1` and `teams.refresh/1`.
 
 `get` is a read (`teams.read`); the others are writes (`teams.write`). `expires_at` follows the
 rule of `team.refresh`. A command id of `prepare`, `save`, `discard` or `refresh` that already
-ran returns its first result.
+ran returns its first result for 7 days, as for `teams.refresh/1`, also after an engine restart.
+A `save` sent again therefore never replaces newer text. An engine that stops between storing a
+text and storing that result answers the repeat with `stale_draft`, which changes nothing
+either.
 
 `draft` is `{draft_id, state, revision, started_at, written_by, edited, error_code?, error?}`.
 
@@ -48,7 +51,9 @@ ran returns its first result.
   with `- ` is a list item, another non-empty line is a heading.
 - `board` is what the engine would add now: `{tasks: [{id, title, state, owner}],
   decisions: [{id, title}], tasks_total, decisions_total}`, at most 40 rows each. It is read
-  again at the refresh and cannot be edited.
+  again at the refresh and cannot be edited. A task title or a decision question is cut to 200
+  characters and an owner name to 80, so the largest `get` answer stays under the 384 KiB of
+  plaintext of ADR 0116 §6. A `save` of a full note stays under 64 KiB sealed.
 
 The text of a draft is only in the answer of `get`. It is not in `save`'s answer, in the team
 document a client receives, in `team.changed`, in session metadata or in an event. A client
@@ -90,6 +95,10 @@ after the refresh or the discard. A turn or steer a client sends to a member is 
 can prepare a draft.
 
 A draft ends only with a refresh, a discard, or the deletion of the team or its leader.
+
+The writing turn may compact its own context. An automatic handover (a compaction threshold that
+asks the leader to hand over) neither creates nor replaces a request while the team has a
+`leader_handover` record, a `drafted` or `failed` draft included.
 
 ### 4. Refresh
 
@@ -139,16 +148,17 @@ transaction, so a round is never closed twice.
 | `invalid_payload` | a field is missing or wrong | show |
 | `stale_team` | `expected_revision` is behind (carries `team`) | reload, ask again |
 | `team_busy` | `prepare` or `refresh` while busy (carries `team`, `blockers`) | show blockers |
-| `handover_pending` | `prepare` while a draft is `requested`, `writing` or `drafted`, or while another handover is under way; `team.leader_handover` while a draft exists | read the team, open the draft |
+| `handover_pending` | `prepare` while a draft is `requested`, `writing` or `drafted`, or while another handover is under way; `team.leader_handover` while a draft exists | read the team. With `refresh_handover`, open the draft. Without it the leader is handing over by itself (its menu, or an automatic threshold): there is no draft to open, say so and wait |
 | `draft_not_found` | no draft with this id | reload |
-| `stale_draft` | `revision` or `draft_id` is behind | read it again with `get` |
+| `stale_draft` | `revision` or `draft_id` is behind | keep what the user is typing, say the draft changed elsewhere, read it with `get` and let the user choose which text to keep; never overwrite or drop either by itself |
 | `draft_writing` | `save` while `requested` or `writing` | wait or discard |
 | `note_too_large` | `note` over 16 KiB of UTF-8 | shorten |
 | `handover_draft_held` | a turn or steer to a member of a held team | keep the text, open the draft |
 | `request_expired` | past `expires_at` | ask again |
 | `team_scope_forbidden`, `unknown_operation`, `teams_unavailable` | as for every team command | |
 
-A client shows `error_message` for a code it does not know.
+A client shows `error_message` for a code it does not know. The message of
+`handover_draft_held` stands on its own, for a client that does not know the draft: "This team is on hold until its leader's handover is read. Refresh the team or discard the handover to continue."
 
 ### 8. Protection on the way to a paired device
 

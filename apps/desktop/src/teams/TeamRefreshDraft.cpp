@@ -17,6 +17,7 @@
 #include <QDateTime>
 #include <QFrame>
 #include <QHBoxLayout>
+#include <QHash>
 #include <QJsonArray>
 #include <QRegularExpression>
 #include <QTextEdit>
@@ -50,6 +51,12 @@ int words(const QString& note) {
 QString wordCount(const QString& note) {
     const int count = words(note);
     return count == 1 ? tr("1 word") : tr("%1 words").arg(count);
+}
+
+// What was typed and not saved when the dialog closed on a conflict, by team, for this run.
+QHash<QString, QString>& unsaved() {
+    static QHash<QString, QString> texts;
+    return texts;
 }
 
 QString ownTemplate() { return tr("Waiting for the owner\n- \n\nRules the owner set\n- "); }
@@ -168,6 +175,13 @@ TeamRefreshDraft::TeamRefreshDraft(faifo::Dialog* dialog, TeamDirectory* teams,
     done_ = button(tr("Done"), "teamDraftDone", faifo::ButtonVariant::Primary);
     move(refresh_);
 
+    handingOver_ =
+        team_dialogs::banner(faifo::BannerTone::Warning, tr("The leader is handing over"),
+                             tr("Write the handover here once that has finished."), start_);
+    handingOver_->setObjectName(QStringLiteral("teamDraftHandingOver"));
+    handingOver_->hide();
+    qobject_cast<QVBoxLayout*>(start_->layout())->insertWidget(1, handingOver_);
+
     connect(write_, &QAbstractButton::clicked, this, &TeamRefreshDraft::prepare);
     connect(retry_, &QAbstractButton::clicked, this, &TeamRefreshDraft::prepare);
     connect(stop_, &QAbstractButton::clicked, this, [this] { discard(false); });
@@ -207,7 +221,9 @@ TeamRefreshDraft::TeamRefreshDraft(faifo::Dialog* dialog, TeamDirectory* teams,
     });
     // Closing keeps the draft, and what was typed.
     connect(dialog_, &faifo::Dialog::finished, this, [this] {
-        if (dirty_ && step_ == Step::Edit)
+        if (conflicted_)
+            unsaved().insert(teamId_, typed_);
+        else if (dirty_ && step_ == Step::Edit)
             save(typed_);
     });
     autosave_->setSingleShot(true);
@@ -241,7 +257,12 @@ void TeamRefreshDraft::update(const QJsonObject& team, const QJsonObject& refres
         record.value(QStringLiteral("state")) != QStringLiteral("deliver");
     draft_ = isDraft ? record : QJsonObject{};
     const QString state = draft_.value(QStringLiteral("state")).toString();
+    // A handover the leader's menu or a threshold asked for leaves no draft to open.
+    handingOver_->setVisible(!isDraft && TeamDirectory::leaderHandoverUnderWay(
+                                             record.value(QStringLiteral("state")).toString()));
     if (!isDraft) {
+        unsaved().remove(teamId_);
+        conflicted_ = false;
         editing_ = false;
         show(Step::Start);
         return;
@@ -263,7 +284,7 @@ void TeamRefreshDraft::fetch() {
     const QString wanted = draft_.value(QStringLiteral("draft_id")).toString() +
                            QString::number(draft_.value(QStringLiteral("revision")).toInteger());
     if (wanted == fetched_ && !content_.isEmpty()) {
-        show(editing_ ? Step::Edit : Step::Read);
+        show(editing_ || unsaved().contains(teamId_) ? Step::Edit : Step::Read);
         return;
     }
     teams_->request(
@@ -273,9 +294,19 @@ void TeamRefreshDraft::fetch() {
                 return;
             guard->content_ = result;
             guard->fetched_ = wanted;
-            // What the user is typing is not replaced under them.
-            if (guard->step_ != Step::Edit)
+            const qint64 revision = guard->draft_.value(QStringLiteral("revision")).toInteger();
+            if (guard->step_ != Step::Edit) {
+                guard->editing_ = guard->editing_ || unsaved().contains(guard->teamId_);
                 guard->show(guard->editing_ ? Step::Edit : Step::Read);
+            } else if (revision != guard->base_) {
+                // What the user is typing is not replaced under them.
+                if (guard->dirty_ || guard->conflicted_) {
+                    guard->conflict();
+                } else {
+                    guard->rebuildPage();
+                    emit guard->resized();
+                }
+            }
         });
 }
 
@@ -289,6 +320,14 @@ void TeamRefreshDraft::send(const QString& command, QJsonObject payload,
             if (!guard)
                 return;
             if (!failure.isEmpty()) {
+                if (guard->step_ == Step::Edit &&
+                    result.value(QStringLiteral("error_code")) == QStringLiteral("stale_draft")) {
+                    // Read the other text; the typed one stays in the editor.
+                    guard->conflict();
+                    guard->fetched_.clear();
+                    emit guard->stale();
+                    return;
+                }
                 const QString message = result.value(QStringLiteral("error_message")).toString();
                 emit guard->refused(message.isEmpty() ? failure : message);
                 emit guard->stale();
@@ -307,14 +346,57 @@ void TeamRefreshDraft::send(const QString& command, QJsonObject payload,
 }
 
 void TeamRefreshDraft::save(const QString& note, std::function<void()> done) {
+    if (conflicted_)
+        return;
+    if (teams_->commands()->isPending(key_)) {
+        autosave_->start();
+        return;
+    }
     autosave_->stop();
     dirty_ = false;
-    content_.insert(QStringLiteral("note"), note);
+    const bool typing = step_ == Step::Edit;
+    if (!typing)
+        content_.insert(QStringLiteral("note"), note);
+    // What was typed is saved against the text it started from, never over a newer one.
     send(QStringLiteral("team.refresh_handover.save"),
          {{QStringLiteral("draft_id"), draft_.value(QStringLiteral("draft_id"))},
-          {QStringLiteral("revision"), draft_.value(QStringLiteral("revision"))},
+          {QStringLiteral("revision"),
+           typing ? QJsonValue(base_) : draft_.value(QStringLiteral("revision"))},
           {QStringLiteral("note"), note}},
-         std::move(done));
+         [this, note, typing, done = std::move(done)] {
+             if (typing) {
+                 base_ = draft_.value(QStringLiteral("revision")).toInteger();
+                 content_.insert(QStringLiteral("note"), note);
+             }
+             if (done)
+                 done();
+         });
+}
+
+void TeamRefreshDraft::conflict() {
+    conflicted_ = true;
+    dirty_ = true;
+    autosave_->stop();
+    done_->setEnabled(false);
+    if (conflictRow_)
+        conflictRow_->show();
+    emit resized();
+}
+
+void TeamRefreshDraft::resolve(const bool keepMine) {
+    conflicted_ = false;
+    done_->setEnabled(true);
+    unsaved().remove(teamId_);
+    if (conflictRow_)
+        conflictRow_->hide();
+    base_ = draft_.value(QStringLiteral("revision")).toInteger();
+    if (keepMine) {
+        save(typed_);
+    } else {
+        dirty_ = false;
+        rebuildPage();
+    }
+    emit resized();
 }
 
 void TeamRefreshDraft::prepare() {
@@ -342,7 +424,8 @@ void TeamRefreshDraft::show(const Step step) {
     const bool start = step == Step::Start;
     start_->setVisible(start);
     write_->setVisible(start);
-    write_->setEnabled(available_ && !teams_->commands()->isPending(key_));
+    write_->setEnabled(available_ && !handingOver_->isVisibleTo(start_) &&
+                       !teams_->commands()->isPending(key_));
     cancel_->setVisible(start || step == Step::Read);
     edit_->setVisible(step == Step::Read);
     refresh_->setVisible(step == Step::Read);
@@ -430,12 +513,43 @@ void TeamRefreshDraft::rebuildPage() {
                           page_, layout, QStringLiteral("text-muted"));
         typed_ = note;
         dirty_ = false;
+        base_ = draft_.value(QStringLiteral("revision")).toInteger();
+        auto* row = new QWidget(page_);
+        auto* choose = new QVBoxLayout(row);
+        choose->setContentsMargins(0, 0, 0, 0);
+        auto* changedElsewhere = team_dialogs::banner(
+            faifo::BannerTone::Warning, tr("The handover changed somewhere else"),
+            tr("Your text is kept here. Choose which one to keep."), row);
+        changedElsewhere->setObjectName(QStringLiteral("teamDraftConflict"));
+        choose->addWidget(changedElsewhere);
+        auto* buttons = new QHBoxLayout;
+        auto* mine = new faifo::Button(tr("Keep my text"), faifo::ButtonVariant::Secondary, row);
+        mine->setObjectName(QStringLiteral("teamDraftKeepMine"));
+        auto* theirs =
+            new faifo::Button(tr("Use the other text"), faifo::ButtonVariant::Secondary, row);
+        theirs->setObjectName(QStringLiteral("teamDraftUseOther"));
+        buttons->addWidget(mine);
+        buttons->addWidget(theirs);
+        buttons->addStretch();
+        choose->addLayout(buttons);
+        layout->addWidget(row);
+        row->hide();
+        conflictRow_ = row;
+        connect(mine, &QAbstractButton::clicked, this, [this] { resolve(true); });
+        connect(theirs, &QAbstractButton::clicked, this, [this] { resolve(false); });
+        // Text left unsaved on a conflict comes back with the choice still open.
+        if (unsaved().contains(teamId_)) {
+            editor->setText(unsaved().value(teamId_));
+            typed_ = unsaved().value(teamId_);
+            conflict();
+        }
         connect(editor->editor(), &QTextEdit::textChanged, this, [this, meta] {
             if (!editor_)
                 return;
             typed_ = editor_->text();
             dirty_ = true;
-            autosave_->start();
+            if (!conflicted_)
+                autosave_->start();
             meta->setText(wordCount(typed_) + QStringLiteral("    ·    ") +
                           tr("Open tasks and decisions are added from the board"));
         });

@@ -41,6 +41,11 @@ inline constexpr qsizetype maximumNoteBytes = 16 * 1024;
            record.value(QLatin1String("state")).toString() != deliver;
 }
 
+// What a held team answers; it stands on its own for a client that does not know drafts.
+inline const QString heldMessage = QStringLiteral(
+    "This team is on hold until its leader's handover is read. Refresh the team or discard the "
+    "handover to continue.");
+
 // What a client may see of a draft.
 [[nodiscard]] inline QJsonObject draftView(const QJsonObject& record) {
     QJsonObject view;

@@ -11,6 +11,7 @@ class QVBoxLayout;
 class QWidget;
 
 namespace faifo {
+class Banner;
 class Button;
 class Dialog;
 class TextArea;
@@ -65,6 +66,9 @@ class TeamRefreshDraft final : public QObject {
     void discard(bool close);
     void rebuildPage();
     void tick();
+    // The draft was saved elsewhere while the user typed: they choose which text stays.
+    void conflict();
+    void resolve(bool keepMine);
 
     QPointer<faifo::Dialog> dialog_;
     TeamDirectory* teams_;
@@ -100,6 +104,11 @@ class TeamRefreshDraft final : public QObject {
     // What the editor holds and the engine has not stored.
     QString typed_;
     bool dirty_{false};
+    // The draft revision the editor's text started from.
+    qint64 base_{0};
+    bool conflicted_{false};
+    faifo::Banner* handingOver_{nullptr};
+    QPointer<QWidget> conflictRow_;
 };
 
 } // namespace faifocode

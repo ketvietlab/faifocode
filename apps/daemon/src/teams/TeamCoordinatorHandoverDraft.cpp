@@ -14,6 +14,17 @@ namespace faifocode::daemon::teams {
 namespace {
 
 constexpr int maximumBoardRows = 40;
+constexpr qsizetype maximumBoardTitle = 200;
+constexpr qsizetype maximumBoardOwner = 80;
+
+// Cut between characters, so the answers stay within their sizes.
+QString cut(const QString& text, qsizetype length) {
+    if (text.size() <= length)
+        return text;
+    if (text.at(length - 1).isHighSurrogate())
+        --length;
+    return text.left(length);
+}
 
 QString field(const QJsonObject& record, const char* name) {
     return record.value(QLatin1String(name)).toString();
@@ -67,16 +78,18 @@ QJsonObject TeamCoordinator::boardPreview(const Team& team) const {
         if (task.state == state::done || ++openTasks > maximumBoardRows)
             continue;
         const Member* owner = team.member(task.owner);
-        tasks.append(QJsonObject{{QStringLiteral("id"), task.id},
-                                 {QStringLiteral("title"), task.title},
-                                 {QStringLiteral("state"), task.state},
-                                 {QStringLiteral("owner"), owner ? owner->name : QString()}});
+        tasks.append(QJsonObject{
+            {QStringLiteral("id"), task.id},
+            {QStringLiteral("title"), cut(task.title, maximumBoardTitle)},
+            {QStringLiteral("state"), task.state},
+            {QStringLiteral("owner"), owner ? cut(owner->name, maximumBoardOwner) : QString()}});
     }
     for (const Decision& decision : team.decisions) {
         if (decision.state != QStringLiteral("open") || ++openDecisions > maximumBoardRows)
             continue;
-        decisions.append(QJsonObject{{QStringLiteral("id"), decision.id},
-                                     {QStringLiteral("title"), decision.question}});
+        decisions.append(
+            QJsonObject{{QStringLiteral("id"), decision.id},
+                        {QStringLiteral("title"), cut(decision.question, maximumBoardTitle)}});
     }
     return {{QStringLiteral("tasks"), tasks},
             {QStringLiteral("decisions"), decisions},
