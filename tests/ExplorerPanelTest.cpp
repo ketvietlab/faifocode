@@ -3,6 +3,7 @@
 #include "FaifoAvatar.h"
 #include "FaifoBanner.h"
 #include "FaifoButton.h"
+#include "FaifoIcons.h"
 #include "FaifoProfile.h"
 #include "FaifoSidebarTree.h"
 #include "FaifoTokens.h"
@@ -27,6 +28,7 @@
 #include <QLineEdit>
 #include <QMenu>
 #include <QMetaObject>
+#include <QPainter>
 #include <QPainterPath>
 #include <QPointer>
 #include <QProgressBar>
@@ -487,6 +489,30 @@ void ExplorerPanelTest::bellOutweighsItsCount() {
             const qreal gap = faifo::Appearance::scale(4, factor) * ratio;
             QVERIFY2(chip.right() < image.width() - 1, at.constData());
             QVERIFY2(chip.left() >= icon + gap, at.constData());
+            // The bell drawn, not only its box, is larger than the 16 px one it replaces.
+            const QColor page = image.pixelColor(1, image.height() / 2);
+            const auto inkOf = [page](const QImage& drawn, int right) {
+                QRect ink;
+                for (int y = 0; y < drawn.height(); ++y)
+                    for (int x = 0; x < right; ++x)
+                        if (qAbs(drawn.pixelColor(x, y).lightness() - page.lightness()) > 40)
+                            ink |= QRect(x, y, 1, 1);
+                return ink;
+            };
+            const int former = qRound(faifo::Appearance::scale(16, factor));
+            QImage reference(image.size(), image.format());
+            reference.setDevicePixelRatio(ratio);
+            reference.fill(page);
+            QPainter(&reference)
+                .drawPixmap(QPointF(1, 1),
+                            faifo::Icons::pixmap(u"bell", former, ratio, bell.recipe().text));
+            const QRect drawn = inkOf(image, chip.left() - 1);
+            const QRect before = inkOf(reference, reference.width());
+            qInfo() << at << "bell ink" << drawn.size() << "at 16 px" << before.size();
+            if (zoom >= 100) {
+                QVERIFY2(drawn.width() > before.width(), at.constData());
+                QVERIFY2(drawn.height() > before.height(), at.constData());
+            }
             // The digits stand in the middle of the chip.
             QRect digits;
             const QColor ink = faifo::Tokens::color(u"on-accent", theme);
