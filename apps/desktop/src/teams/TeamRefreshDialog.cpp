@@ -120,7 +120,7 @@ struct View {
     // The first page's layout, the whole body's, and where on the first page what moved was.
     QVBoxLayout* first{nullptr};
     QVBoxLayout* body{nullptr};
-    int slots[3]{};
+    int places[3]{};
     bool refreshed{false};
     // The team's revision the worktrees were listed at, and whether a list is on its way.
     QJsonValue listedAt;
@@ -146,13 +146,13 @@ struct View {
         QWidget* const moved[] = {archive, staying, worktrees};
         if (reading)
             for (int index = 0; index < 3; ++index)
-                slots[index] = first->indexOf(moved[index]);
+                places[index] = first->indexOf(moved[index]);
         for (int index = 0; index < 3; ++index) {
             const bool hidden = moved[index]->isHidden();
             if (reading)
                 body->insertWidget(index, moved[index]);
             else
-                first->insertWidget(slots[index], moved[index]);
+                first->insertWidget(places[index], moved[index]);
             moved[index]->setVisible(!hidden);
         }
     }
