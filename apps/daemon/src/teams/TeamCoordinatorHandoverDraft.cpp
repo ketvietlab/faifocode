@@ -62,6 +62,8 @@ void TeamCoordinator::stampDraft(Team& team, const Team& before) {
 
 bool TeamCoordinator::heldForDraft(const QString& sessionId) const {
     const Team* team = teamOf(sessionId);
+    if (team && refreshing_.contains(team->id))
+        return true;
     if (!team || !handover::isDraft(team->leaderHandover))
         return false;
     // A draft of a leader that is gone holds nothing.

@@ -92,7 +92,7 @@ QJsonArray TeamCoordinator::refreshBlockers(const qint64 teamId) const {
             blockers.append(blocker(QStringLiteral("task_in_review"), task.id));
     }
     // What an open draft itself keeps queued waits for the new round (ADR 2026-12-29).
-    const bool holding = handover::isDraft(team->leaderHandover);
+    const bool holding = handover::isDraft(team->leaderHandover) || refreshing_.contains(teamId);
     bool pending = holding || !team->held.isEmpty() || !team->outbox.isEmpty();
     if (pending && !holding)
         blockers.append(blocker(QStringLiteral("messages_pending")));
@@ -178,12 +178,10 @@ QJsonObject TeamCoordinator::refreshState(const qint64 teamId) const {
     return state;
 }
 
-TeamCoordinator::Refreshed TeamCoordinator::refresh(const qint64 teamId,
-                                                    const qint64 expectedRevision,
-                                                    const QString& actor, const bool deleteHistory,
-                                                    const RefreshWrites& writes,
-                                                    const QJsonObject& chosen) {
-    Team* team = mutableTeam(teamId);
+TeamCoordinator::Refreshed TeamCoordinator::refreshRefusal(const qint64 teamId,
+                                                           const qint64 expectedRevision,
+                                                           const QJsonObject& chosen) const {
+    const Team* team = this->team(teamId);
     if (!team)
         return {.result = {.error = TeamError{QStringLiteral("team_not_found"),
                                               QStringLiteral("The team no longer exists.")}}};
@@ -217,6 +215,20 @@ TeamCoordinator::Refreshed TeamCoordinator::refresh(const qint64 teamId,
                                    QStringLiteral("stale_draft"),
                                    QStringLiteral("The handover changed. Read it again.")}}};
     }
+    return {.result = {.error = std::nullopt, .teamId = teamId}};
+}
+
+TeamCoordinator::Refreshed TeamCoordinator::refresh(const qint64 teamId,
+                                                    const qint64 expectedRevision,
+                                                    const QString& actor, const bool deleteHistory,
+                                                    const RefreshWrites& writes,
+                                                    const QJsonObject& chosen) {
+    if (auto refused = refreshRefusal(teamId, expectedRevision, chosen); !refused.result.ok())
+        return refused;
+    Team* team = mutableTeam(teamId);
+    const bool draft = handover::isDraft(team->leaderHandover);
+    const bool drafted = draft && team->leaderHandover.value(QStringLiteral("state")).toString() ==
+                                      handover::drafted;
 
     const Team before = *team;
     rounds::Split split = rounds::split(before);

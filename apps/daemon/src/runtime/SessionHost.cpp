@@ -2502,6 +2502,10 @@ void SessionHost::handleCommandDeferred(const QJsonObject& incoming, const QStri
         const bool withWorktrees = type == QStringLiteral("team.delete") &&
                                    (asked.value(QStringLiteral("remove_worktrees")).toBool() ||
                                     asked.contains(QStringLiteral("worktrees")));
+        if (type == QStringLiteral("team.refresh") && asked.contains(QStringLiteral("worktrees"))) {
+            refreshTeamRemovingWorktrees(request, std::move(done));
+            return;
+        }
         const bool withConversations = type == QStringLiteral("team.delete") &&
                                        request.value(QStringLiteral("payload"))
                                            .toObject()

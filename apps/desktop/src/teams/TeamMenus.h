@@ -121,7 +121,8 @@ void showTeamWorktrees(faifo::Dialog* dialog, const QJsonArray& rows, const QStr
 [[nodiscard]] QString teamWorktreesSummary(const QJsonObject& answer);
 // `chosen` (chosenTeamWorktreeRows) and the team's name say it as the choice was made.
 faifo::Dialog* teamKeptWorktrees(QWidget* anchor, const QJsonObject& answer,
-                                 const QJsonArray& chosen = {}, const QString& team = {});
+                                 const QJsonArray& chosen = {}, const QString& team = {},
+                                 bool refreshed = false);
 // The members' conversations team.delete could not delete, each with the engine's reason (null
 // when none stayed).
 faifo::Dialog* teamKeptConversations(QWidget* anchor, const QJsonObject& answer);

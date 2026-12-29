@@ -60,6 +60,7 @@ set(FAIFOCODE_WINDOWS_SCRIPT_FIXTURE_TESTS
     faifocode_team_done_tests
     faifocode_team_storage_tests
     faifocode_team_deletion_tests
+    faifocode_team_refresh_worktrees_tests
     faifocode_worktree_removal_host_tests
     faifocode_work_report_tests
     faifocode_awaiting_reply_tests
@@ -700,6 +701,9 @@ target_compile_definitions(faifocode_team_refresh_remote_tests PRIVATE
     FAIFOCODE_TEST_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/fixtures")
 # ADR 0114 §10: the disk warning and the removal of a done task's worktree.
 faifocode_add_daemon_test(faifocode_team_deletion_tests TeamDeletionTest.cpp)
+faifocode_add_daemon_test(faifocode_team_refresh_worktrees_tests TeamRefreshWorktreesTest.cpp)
+target_compile_definitions(faifocode_team_refresh_worktrees_tests PRIVATE
+    FAIFOCODE_TEST_FIXTURES="${CMAKE_CURRENT_SOURCE_DIR}/fixtures")
 faifocode_add_daemon_test(faifocode_team_storage_tests TeamStorageTest.cpp)
 target_include_directories(faifocode_team_storage_tests PRIVATE "${PROJECT_SOURCE_DIR}/core/tests")
 # ADR 0140: the removal of a worktree against live provider processes and jobs.

@@ -3,6 +3,7 @@
 // work alone, through team_task_cleanup (ADR 0140). Nothing here pauses a team or removes a
 // worktree on its own.
 #include "teams/TeamCoordinator.h"
+#include "teams/TeamRounds.h"
 #include "teams/TeamWorkplaces.h"
 
 #include <QDateTime>
@@ -250,6 +251,54 @@ void TeamCoordinator::removeWorktree(const qint64 teamId, const QString& taskId,
         host_->askRemoveVerifiedWorktree(repository, path, request, std::move(onRemoved));
     } else
         host_->askRemoveWorktree(repository, path, std::move(onRemoved));
+}
+
+QStringList TeamCoordinator::tasksWorkingIn(const qint64 teamId, const QString& path) const {
+    QStringList found;
+    if (const Team* team = this->team(teamId))
+        for (const Task& task : team->tasks)
+            if (!task.worktree.isEmpty() && canonical(task.worktree) == path)
+                found.append(task.id);
+    return found;
+}
+
+void TeamCoordinator::forgetRemovedWorktree(const qint64 teamId, QStringList taskIds,
+                                            const QString& path, std::function<void()> done) {
+    const QString taskId = taskIds.isEmpty() ? QString{} : taskIds.takeFirst();
+    const Team* team = this->team(teamId);
+    const Task* task = team && !taskId.isEmpty() ? team->task(taskId) : nullptr;
+    // As the task and its conversations name it, which the removed folder no longer resolves.
+    worktreeRemoved(teamId, taskId, task ? task->worktree : path, QStringLiteral("user"),
+                    [guard = QPointer<TeamCoordinator>(this), teamId, taskIds, path,
+                     done = std::move(done)](const TeamResult&, const QString&) {
+                        if (!guard)
+                            return;
+                        // Another task may have worked in the same folder.
+                        if (!taskIds.isEmpty())
+                            guard->forgetRemovedWorktree(teamId, taskIds, path, done);
+                        else
+                            done();
+                    });
+}
+
+QStringList TeamCoordinator::tasksFreedByRemoving(const qint64 teamId, const QString& path) const {
+    const Team* team = this->team(teamId);
+    if (!team)
+        return {};
+    Team without = *team;
+    for (Task& task : without.tasks)
+        if (!task.worktree.isEmpty() && canonical(task.worktree) == path) {
+            const QString worktree = task.worktree;
+            task.worktree.clear();
+            workplaces::worktreeRemoved(task, worktree, QStringLiteral("user"));
+        }
+    QStringList freed;
+    const auto stayed = rounds::split(*team).stayingTasks;
+    const auto stays = rounds::split(without).stayingTasks;
+    for (const auto& [id, reason] : stayed)
+        if (std::ranges::none_of(stays, [&id](const auto& row) { return row.first == id; }))
+            freed.append(id);
+    return freed;
 }
 
 // The folder is gone. An idle conversation still in it, such as the developer of the team's

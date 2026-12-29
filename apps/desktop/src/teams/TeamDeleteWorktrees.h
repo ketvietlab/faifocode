@@ -4,6 +4,7 @@
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QList>
+#include <QStringList>
 #include <QWidget>
 
 class QLabel;
@@ -38,6 +39,9 @@ class TeamDeleteWorktrees final : public QWidget {
     [[nodiscard]] bool loading() const { return loading_; }
     // The ticked ones as team.delete takes them, {path, mark}.
     [[nodiscard]] QJsonArray chosen() const;
+    // The paths the user unticked, and the same ones given back to a list opened again.
+    [[nodiscard]] QStringList kept() const;
+    void keep(const QStringList& paths);
     // Their whole rows, for what the app says afterwards.
     [[nodiscard]] QJsonArray chosenRows() const;
 
@@ -47,6 +51,11 @@ class TeamDeleteWorktrees final : public QWidget {
 
   private:
     enum class Group { Safe, Work, Locked };
+    struct Choice {
+        bool on{false};
+        // The mark it was made on: a tick does not carry over to a worktree that changed.
+        QJsonValue mark;
+    };
     struct Entry {
         QJsonObject row;
         faifo::Checkbox* box{nullptr};
@@ -63,7 +72,7 @@ class TeamDeleteWorktrees final : public QWidget {
     QJsonObject team_;
     QJsonArray rows_;
     QList<Entry> entries_;
-    QHash<QString, bool> chosen_; // what the user ticked or unticked, by path
+    QHash<QString, Choice> chosen_; // what the user ticked or unticked, by path
     bool deletesConversations_{true};
     bool loading_{true};
     team_page::Text* summary_;

@@ -102,6 +102,8 @@ void TeamDeleteWorktrees::setRows(const QJsonArray& rows) {
         emit changed();
         return;
     }
+    failed_->hide();
+    show();
     scroll_->show();
     branches_->show();
     rebuild();
@@ -110,6 +112,16 @@ void TeamDeleteWorktrees::setRows(const QJsonArray& rows) {
 void TeamDeleteWorktrees::setError(const QString& error) {
     loading_ = false;
     status_->hide();
+    // Nothing of an earlier list is shown or sent any more.
+    rows_ = {};
+    entries_.clear();
+    all_ = nullptr;
+    delete scroll_->takeWidget();
+    scroll_->hide();
+    loses_->hide();
+    branches_->hide();
+    summary_->clear();
+    show();
     failed_->setMessage(tr("%1 Every worktree stays.").arg(error));
     failed_->show();
     emit changed();
@@ -133,7 +145,27 @@ TeamDeleteWorktrees::Group TeamDeleteWorktrees::group(const QJsonObject& row) co
 
 bool TeamDeleteWorktrees::ticked(const QJsonObject& row) const {
     const Group which = group(row);
-    return which != Group::Locked && chosen_.value(pathOf(row), which == Group::Safe);
+    if (which == Group::Locked)
+        return false;
+    const auto found = chosen_.constFind(pathOf(row));
+    // Keeping never loses anything, so an untick holds whatever changed.
+    if (found != chosen_.constEnd() &&
+        (!found->on || found->mark == row.value(QStringLiteral("mark"))))
+        return found->on;
+    return which == Group::Safe;
+}
+
+QStringList TeamDeleteWorktrees::kept() const {
+    QStringList paths;
+    for (auto it = chosen_.constBegin(); it != chosen_.constEnd(); ++it)
+        if (!it->on)
+            paths.append(it.key());
+    return paths;
+}
+
+void TeamDeleteWorktrees::keep(const QStringList& paths) {
+    for (const QString& path : paths)
+        chosen_.insert(path, {});
 }
 
 QJsonArray TeamDeleteWorktrees::chosen() const {
@@ -262,8 +294,8 @@ void TeamDeleteWorktrees::addGroup(QVBoxLayout* list, const Group which) {
                        which == Group::Locked ? "text-secondary" : "warning"));
         list->addWidget(item);
         entries_.append({row, box, state});
-        connect(box, &QAbstractButton::toggled, this, [this, path = pathOf(row)](const bool on) {
-            chosen_.insert(path, on);
+        connect(box, &QAbstractButton::toggled, this, [this, row](const bool on) {
+            chosen_.insert(pathOf(row), {on, row.value(QStringLiteral("mark"))});
             refresh();
         });
     }
