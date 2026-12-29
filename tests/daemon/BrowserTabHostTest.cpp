@@ -497,10 +497,13 @@ class BrowserTabHostTest final : public QObject {
         const QString id = daemon.conversation(provider, "hello");
         auto worker = daemon.worker(id);
         QVERIFY(worker);
+        // The changes of state. A stop of a turn that is still starting is made again when the
+        // provider has it, so `stopped` may repeat.
         const auto states = [&] {
             QStringList seen;
             for (const auto& turn : worker->events("browser_tab.worker.turn"))
-                seen.append(turn.value("state").toString());
+                if (seen.isEmpty() || seen.last() != turn.value("state").toString())
+                    seen.append(turn.value("state").toString());
             return seen;
         };
         qsizetype atRunning = -1;
@@ -536,9 +539,7 @@ class BrowserTabHostTest final : public QObject {
         // Stop while the turn is still starting.
         QCOMPARE(daemon.fixture.start(provider, prompt, id), id);
         QVERIFY(interrupt().value("ok").toBool());
-        (void)QTest::qWaitFor([&] { return states().size() >= 3; }, 5000);
-        QTest::qWait(500);
-        QCOMPARE(states().join(','), "stopped,running,stopped");
+        QTRY_COMPARE(states(), (QStringList{"stopped", "running", "stopped"}));
         QTRY_COMPARE_WITH_TIMEOUT(daemon.fixture.count(id, "turn.completed"), 4, 10'000);
         QCOMPARE(states().last(), "stopped");
     }
