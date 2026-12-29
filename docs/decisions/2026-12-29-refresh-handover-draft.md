@@ -148,7 +148,7 @@ transaction, so a round is never closed twice.
 | `invalid_payload` | a field is missing or wrong | show |
 | `stale_team` | `expected_revision` is behind (carries `team`) | reload, ask again |
 | `team_busy` | `prepare` or `refresh` while busy (carries `team`, `blockers`) | show blockers |
-| `handover_pending` | `prepare` while a draft is `requested`, `writing` or `drafted`, or while another handover is under way; `team.leader_handover` while a draft exists | read the team. With `refresh_handover`, open the draft. Without it the leader is handing over by itself (its menu, or an automatic threshold): there is no draft to open, say so and wait |
+| `handover_pending` | `prepare` while a draft is `requested`, `writing` or `drafted`, or while another handover is under way, or before the leader received the note of the last refresh; `team.leader_handover` while a draft exists | read the team. With `refresh_handover`, open the draft. Without it the leader is handing over by itself (its menu, or an automatic threshold): there is no draft to open, say so and wait |
 | `draft_not_found` | no draft with this id | reload |
 | `stale_draft` | `revision` or `draft_id` is behind | keep what the user is typing, say the draft changed elsewhere, read it with `get` and let the user choose which text to keep; never overwrite or drop either by itself |
 | `draft_writing` | `save` while `requested` or `writing` | wait or discard |

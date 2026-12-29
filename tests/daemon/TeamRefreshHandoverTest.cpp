@@ -194,6 +194,65 @@ class TeamRefreshHandoverTest final : public QObject {
         QVERIFY(given().contains("The note"));
     }
 
+    // A digest, a finished job and a team_wait that come due while the team is held reach
+    // their members once it is released.
+    void whatComesDueWhileHeldArrivesAfterwards_data() {
+        QTest::addColumn<bool>("refreshed");
+        QTest::newRow("refreshed") << true;
+        QTest::newRow("discarded") << false;
+    }
+    void whatComesDueWhileHeldArrivesAfterwards() {
+        QFETCH(bool, refreshed);
+        drafted("The note");
+        mark();
+        const auto ok = [this](const QString& member, const QString& tool,
+                               const QJsonObject& arguments) {
+            const QJsonObject answer = fixture_->agents(member, tool, arguments);
+            QVERIFY2(answer.value("ok").toBool(), qPrintable(agent_test::text(answer)));
+        };
+        ok(developer_, "agents.team_wait", {{"reason", "HeldWait"}, {"minutes", 1}});
+        ok(leader_, "agents.team_task_create", {{"title", "Cart"}});
+        ok(leader_, "agents.team_task_assign",
+           {{"task_id", "T-1"}, {"owner", "#" + fixture_->number(developer_)}});
+        ok(developer_, "agents.team_task_update", {{"task_id", "T-1"}, {"state", "in_progress"}});
+        ok(developer_, "agents.team_task_update",
+           {{"task_id", "T-1"}, {"state", "blocked"}, {"question", "HeldQuestion"}});
+        QJsonObject job;
+        fixture_->host->handleCommandDeferred(
+            agent_test::request(
+                "session.task.start",
+                {{"client_request_id", "held-job"},
+                 {"kind", "process"},
+                 {"title", "HeldJob"},
+                 {"timeout_ms", 10000},
+                 {"execution_spec", QJsonObject{{"argv", QJsonArray{"/bin/echo", "done"}},
+                                                {"cwd", stored(leader_)->worktreePath},
+                                                {"env_delta", QJsonObject{}}}}},
+                leader_, static_cast<int>(stored(leader_)->generation)),
+            "desktop-test", [&job](const QJsonObject& reply) { job = reply; });
+        QTRY_VERIFY_WITH_TIMEOUT(!job.isEmpty(), 8000);
+        QVERIFY2(job.value("ok").toBool(), qPrintable(agent_test::text(job)));
+        // Past the wait's minute.
+        QTest::qWait(63000);
+        for (const char* held : {"HeldWait", "HeldQuestion", "HeldJob"})
+            QVERIFY2(!given().contains(held), held);
+        QVERIFY2(refreshed ? refresh(chosen()).value("ok").toBool()
+                           : discard().value("ok").toBool(),
+                 "release");
+        for (const char* held : {"HeldWait", "HeldQuestion", "HeldJob"})
+            QTRY_VERIFY2_WITH_TIMEOUT(given().contains(held), held, 20000);
+    }
+
+    // The note the user approved is not written over before the leader has it.
+    void anApprovedNoteWaitsForTheLeader() {
+        drafted("Approved note");
+        QVERIFY(refresh(chosen()).value("ok").toBool());
+        QCOMPARE(code(prepare()), QStringLiteral("handover_pending"));
+        mark();
+        wake("Report");
+        QVERIFY(given().contains("Approved note"));
+    }
+
     void discardReleasesTheTeam_data() {
         QTest::addColumn<bool>("whileWriting");
         QTest::newRow("writing") << true;

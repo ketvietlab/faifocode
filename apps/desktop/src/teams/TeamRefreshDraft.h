@@ -46,6 +46,8 @@ class TeamRefreshDraft final : public QObject {
     void update(const QJsonObject& team, const QJsonObject& refresh);
     // The draft team.refresh uses; empty without one.
     [[nodiscard]] QJsonObject chosen() const;
+    // Whether the draft team.refresh would use is the text that was read.
+    [[nodiscard]] bool current() const;
 
   signals:
     // The engine refused; `message` is its text.
@@ -54,6 +56,8 @@ class TeamRefreshDraft final : public QObject {
     void stale();
     // A step changed the height of the dialog's body.
     void resized();
+    // current() may have changed.
+    void readChanged();
 
   private:
     enum class Step { Start, Writing, Read, Edit, Failed };
@@ -104,6 +108,9 @@ class TeamRefreshDraft final : public QObject {
     // What the editor holds and the engine has not stored.
     QString typed_;
     bool dirty_{false};
+    // The note of the last save sent, and what Done does once a save on its way is over.
+    QString sending_;
+    std::function<void()> after_;
     // The draft revision the editor's text started from.
     qint64 base_{0};
     bool conflicted_{false};

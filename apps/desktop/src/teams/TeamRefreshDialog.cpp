@@ -114,7 +114,7 @@ struct View {
 
     void enable() {
         confirm->setEnabled(state.value(QStringLiteral("available")).toBool() &&
-                            !teams->commands()->isPending(key));
+                            !teams->commands()->isPending(key) && (!draft || draft->current()));
     }
 
     void show() {

@@ -31,6 +31,7 @@ using team_page::px;
 using team_page::Text;
 
 constexpr int autosaveMs = 1500;
+constexpr int closeRetryMs = 50;
 
 QString tr(const char* text) { return QCoreApplication::translate("TeamRefreshDialog", text); }
 
@@ -60,6 +61,50 @@ QHash<QString, QString>& unsaved() {
 }
 
 QString ownTemplate() { return tr("Waiting for the owner\n- \n\nRules the owner set\n- "); }
+
+// Stores what was typed after its dialog closed, once a save on its way is over. `inFlight` is
+// that save's note; null without one. A text that cannot be stored comes back on reopening.
+void storeAfterClose(TeamDirectory* teams, const QString& key, const QString& teamId,
+                     const QString& draftId, const qint64 base, const QString& text,
+                     const QString& inFlight) {
+    if (teams->commands()->isPending(key)) {
+        QTimer::singleShot(closeRetryMs, teams, [=] {
+            storeAfterClose(teams, key, teamId, draftId, base, text, inFlight);
+        });
+        return;
+    }
+    const auto save = [=](const qint64 revision) {
+        teams->commands()->send(key, {}, QStringLiteral("team.refresh_handover.save"),
+                                {{QStringLiteral("team_id"), teamId},
+                                 {QStringLiteral("draft_id"), draftId},
+                                 {QStringLiteral("revision"), revision},
+                                 {QStringLiteral("note"), text}},
+                                [teamId, text](const QJsonObject&, const QString& failure) {
+                                    if (!failure.isEmpty())
+                                        unsaved().insert(teamId, text);
+                                });
+    };
+    if (inFlight.isNull()) {
+        save(base);
+        return;
+    }
+    // Only the save that was on its way may have moved the revision.
+    teams->request(QStringLiteral("team.refresh_handover.get"),
+                   {{QStringLiteral("team_id"), teamId}},
+                   [=](const QJsonObject& result, const QString& error) {
+                       const QString stored = result.value(QStringLiteral("note")).toString();
+                       const qint64 revision = result.value(QStringLiteral("draft"))
+                                                   .toObject()
+                                                   .value(QStringLiteral("revision"))
+                                                   .toInteger(-1);
+                       if (error.isEmpty() && stored == text)
+                           return;
+                       if (error.isEmpty() && (stored == inFlight || revision == base))
+                           save(revision);
+                       else
+                           unsaved().insert(teamId, text);
+                   });
+}
 
 } // namespace
 
@@ -212,7 +257,7 @@ TeamRefreshDraft::TeamRefreshDraft(faifo::Dialog* dialog, TeamDirectory* teams,
             editing_ = false;
             show(Step::Read);
         };
-        if (dirty_)
+        if (dirty_ || teams_->commands()->isPending(key_))
             save(typed_, back);
         else
             back();
@@ -230,17 +275,21 @@ TeamRefreshDraft::TeamRefreshDraft(faifo::Dialog* dialog, TeamDirectory* teams,
         if (conflicted_)
             unsaved().insert(teamId_, typed_);
         else if (dirty_ && step_ == Step::Edit)
-            save(typed_);
+            storeAfterClose(teams_, key_, teamId_,
+                            draft_.value(QStringLiteral("draft_id")).toString(), base_, typed_,
+                            teams_->commands()->isPending(key_) ? sending_ : QString());
     });
     autosave_->setSingleShot(true);
     autosave_->setInterval(autosaveMs);
     connect(autosave_, &QTimer::timeout, this, [this] {
-        if (dirty_ && step_ == Step::Edit) {
-            if (teams_->commands()->isPending(key_))
-                autosave_->start();
-            else
-                save(typed_);
-        }
+        if (step_ != Step::Edit)
+            return;
+        if (teams_->commands()->isPending(key_))
+            autosave_->start();
+        else if (dirty_)
+            save(typed_, std::exchange(after_, {}));
+        else if (auto done = std::exchange(after_, {}))
+            done();
     });
     connect(clock_, &QTimer::timeout, this, &TeamRefreshDraft::tick);
     for (faifo::Button* bound : {write_, retry_, stop_, own_, boardOnly_})
@@ -251,7 +300,16 @@ QJsonObject TeamRefreshDraft::chosen() const {
     if (draft_.isEmpty())
         return {};
     return {{QStringLiteral("draft_id"), draft_.value(QStringLiteral("draft_id"))},
-            {QStringLiteral("revision"), draft_.value(QStringLiteral("revision"))}};
+            {QStringLiteral("revision"),
+             content_.value(QStringLiteral("draft")).toObject().value(QStringLiteral("revision"))}};
+}
+
+bool TeamRefreshDraft::current() const {
+    if (draft_.isEmpty())
+        return true;
+    const QJsonObject read = content_.value(QStringLiteral("draft")).toObject();
+    return read.value(QStringLiteral("draft_id")) == draft_.value(QStringLiteral("draft_id")) &&
+           read.value(QStringLiteral("revision")) == draft_.value(QStringLiteral("revision"));
 }
 
 void TeamRefreshDraft::update(const QJsonObject& team, const QJsonObject& refresh) {
@@ -262,6 +320,7 @@ void TeamRefreshDraft::update(const QJsonObject& team, const QJsonObject& refres
         record.value(QStringLiteral("source")) == QStringLiteral("refresh_draft") &&
         record.value(QStringLiteral("state")) != QStringLiteral("deliver");
     draft_ = isDraft ? record : QJsonObject{};
+    emit readChanged();
     const QString state = draft_.value(QStringLiteral("state")).toString();
     // A handover the leader's menu or a threshold asked for leaves no draft to open.
     handingOver_->setVisible(!isDraft && TeamDirectory::leaderHandoverUnderWay(
@@ -298,8 +357,12 @@ void TeamRefreshDraft::fetch() {
         [guard = QPointer(this), wanted](const QJsonObject& result, const QString& error) {
             if (!guard || !error.isEmpty() || guard->draft_.isEmpty())
                 return;
+            // A save on its way moves the revision itself; its answer asks again.
+            if (guard->step_ == Step::Edit && guard->teams_->commands()->isPending(guard->key_))
+                return;
             guard->content_ = result;
             guard->fetched_ = wanted;
+            emit guard->readChanged();
             const qint64 revision = guard->draft_.value(QStringLiteral("revision")).toInteger();
             if (guard->step_ != Step::Edit) {
                 guard->editing_ = guard->editing_ || unsaved().contains(guard->teamId_);
@@ -355,11 +418,13 @@ void TeamRefreshDraft::save(const QString& note, std::function<void()> done) {
     if (conflicted_)
         return;
     if (teams_->commands()->isPending(key_)) {
+        after_ = std::move(done);
         autosave_->start();
         return;
     }
     autosave_->stop();
-    dirty_ = false;
+    after_ = {};
+    sending_ = note;
     const bool typing = step_ == Step::Edit;
     if (!typing)
         content_.insert(QStringLiteral("note"), note);
@@ -373,7 +438,12 @@ void TeamRefreshDraft::save(const QString& note, std::function<void()> done) {
              if (typing) {
                  base_ = draft_.value(QStringLiteral("revision")).toInteger();
                  content_.insert(QStringLiteral("note"), note);
+                 if (typed_ == note)
+                     dirty_ = false;
              }
+             // The text now stored is the one on screen.
+             content_.insert(QStringLiteral("draft"), draft_);
+             emit readChanged();
              if (done)
                  done();
          });

@@ -117,6 +117,9 @@ TeamCoordinator::DraftResult TeamCoordinator::prepareDraft(const qint64 teamId,
     // Only a draft that failed is asked again.
     if (handover::underWay(current))
         return refused("handover_pending", "The leader is already handing over.");
+    // The note of the last refresh waits for the leader's first turn of this round.
+    if (current == handover::deliver)
+        return refused("handover_pending", "The leader has not received the last handover yet.");
     const Member* leader = team->memberWithRole(role::leader);
     if (!leader)
         return refused("team_not_found", "The team has no leader.");

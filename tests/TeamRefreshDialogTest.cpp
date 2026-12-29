@@ -67,6 +67,11 @@ class TeamRefreshDialogTest final : public QObject {
     // The handover draft of the fake engine; empty without one.
     QJsonObject draft_;
     QString note_;
+    // A request ending in this is answered only when `held_` is called.
+    QString hold_;
+    std::function<void()> held_;
+    // The engine refuses to store a note with this code.
+    QString saveError_;
 
     QJsonObject drafting() const {
         QJsonObject shown = team();
@@ -82,6 +87,11 @@ class TeamRefreshDialogTest final : public QObject {
                      const TeamDirectory::Reply& reply) {
         if (!type.startsWith("team.refresh_handover."))
             return false;
+        if (type.endsWith("save") && !saveError_.isEmpty()) {
+            reply({{"ok", false}, {"error_code", saveError_}, {"error_message", "Too long."}},
+                  "Too long.");
+            return true;
+        }
         if (type.endsWith("prepare")) {
             draft_ = {{"source", "refresh_draft"},
                       {"state", "writing"},
@@ -124,6 +134,16 @@ class TeamRefreshDialogTest final : public QObject {
 
     void answer(const QString& type, const QJsonObject& payload,
                 const TeamDirectory::Reply& reply) {
+        if (!hold_.isEmpty() && type.endsWith(hold_)) {
+            hold_.clear();
+            held_ = [this, type, payload, reply] { answer(type, payload, reply); };
+            return;
+        }
+        // Stands for a change of the team that the dialog hears of.
+        if (type == "team.touch") {
+            reply({{"ok", true}, {"team", drafting()}}, {});
+            return;
+        }
         if (answerDraft(type, payload, reply))
             return;
         if (type == "team.list") {
@@ -200,6 +220,9 @@ class TeamRefreshDialogTest final : public QObject {
         refusal_.clear();
         draft_ = {};
         note_.clear();
+        hold_.clear();
+        held_ = nullptr;
+        saveError_.clear();
         window_ = std::make_unique<QWidget>();
         window_->resize(1280, 900);
         window_->show();
@@ -324,6 +347,65 @@ class TeamRefreshDialogTest final : public QObject {
         QCOMPARE(note_, QStringLiteral("Theirs, newer"));
         button("teamDraftKeepMine")->click();
         QTRY_COMPARE(note_, QStringLiteral("Mine"));
+    }
+
+    void refreshWaitsForTheTextThatIsShown() {
+        draft_ = {
+            {"source", "refresh_draft"}, {"state", "drafted"}, {"draft_id", "d1"}, {"revision", 1}};
+        note_ = "Read";
+        (void)openDraftDialog();
+        QTRY_VERIFY(button("teamRefreshConfirm")->isEnabled());
+        // Saved by another device; its text is still on the way.
+        draftState("drafted");
+        note_ = "Unread";
+        hold_ = "refresh_handover.get";
+        teams_->commands()->send("touch", {}, "team.touch", {},
+                                 [](const QJsonObject&, const QString&) {});
+        QTRY_VERIFY(held_);
+        QVERIFY(!button("teamRefreshConfirm")->isEnabled());
+        held_();
+        QTRY_VERIFY(button("teamRefreshConfirm")->isEnabled());
+        button("teamRefreshConfirm")->click();
+        QCOMPARE(last("team.refresh").value("handover").toObject().value("revision").toInt(), 2);
+    }
+
+    void aRefusedSaveKeepsTheText() {
+        draft_ = {
+            {"source", "refresh_draft"}, {"state", "drafted"}, {"draft_id", "d1"}, {"revision", 1}};
+        note_ = "Old";
+        (void)openDraftDialog();
+        QTRY_VERIFY(button("teamDraftEdit")->isVisible());
+        button("teamDraftEdit")->click();
+        auto* editor = child<faifo::TextArea>("teamDraftText");
+        editor->editor()->setPlainText("Mine");
+        saveError_ = "note_too_large";
+        button("teamDraftDone")->click();
+        button("teamDraftDone")->click();
+        // Still editing: nothing was taken for stored.
+        QVERIFY(button("teamDraftDone")->isVisible());
+        QCOMPARE(editor->text(), QStringLiteral("Mine"));
+        saveError_.clear();
+        button("teamDraftDone")->click();
+        QTRY_VERIFY(button("teamRefreshConfirm")->isVisible());
+        QCOMPARE(note_, QStringLiteral("Mine"));
+    }
+
+    void closingDuringASaveKeepsWhatWasTypedSince() {
+        draft_ = {
+            {"source", "refresh_draft"}, {"state", "drafted"}, {"draft_id", "d1"}, {"revision", 1}};
+        note_ = "Old";
+        QPointer<faifo::Dialog> dialog = openDraftDialog();
+        QTRY_VERIFY(button("teamDraftEdit")->isVisible());
+        button("teamDraftEdit")->click();
+        auto* editor = child<faifo::TextArea>("teamDraftText");
+        hold_ = "refresh_handover.save";
+        editor->editor()->setPlainText("First");
+        QTRY_VERIFY(held_);
+        editor->editor()->setPlainText("Second");
+        dialog->reject();
+        QTRY_VERIFY(!dialog);
+        held_();
+        QTRY_COMPARE(note_, QStringLiteral("Second"));
     }
 
     void anotherHandoverDisablesWriting() {
