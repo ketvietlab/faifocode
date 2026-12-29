@@ -478,7 +478,7 @@ class BrowserTabHostTest final : public QObject {
         QTest::addColumn<QString>("prompt");
         QTest::newRow("claude") << "claude" << "please hang";
         QTest::newRow("acp") << "cursor" << "hang";
-        QTest::newRow("codex") << "codex" << "hang";
+        QTest::newRow("codex") << "codex" << "hang-until-stopped";
     }
 
     void everyStopReachesTheWorkerAndTheNextTurnLiftsIt() {
@@ -489,7 +489,9 @@ class BrowserTabHostTest final : public QObject {
         const QString log = provider == "claude"   ? daemon.fixture.claudeLog
                             : provider == "cursor" ? daemon.fixture.cursorLog
                                                    : daemon.fixture.codexLog;
-        const QByteArray turnLine = provider == "codex" ? "turn-start:" : "turn:";
+        const QByteArray turnLine = provider == "codex"    ? "turn-start:"
+                                    : provider == "cursor" ? "\nprompt:"
+                                                           : "turn:";
         const auto turnsAtProvider = [&] { return logText(log).count(turnLine); };
 
         const QString id = daemon.conversation(provider, "hello");
@@ -534,7 +536,9 @@ class BrowserTabHostTest final : public QObject {
         // Stop while the turn is still starting.
         QCOMPARE(daemon.fixture.start(provider, prompt, id), id);
         QVERIFY(interrupt().value("ok").toBool());
-        QTRY_COMPARE(states(), (QStringList{"stopped", "running", "stopped"}));
+        (void)QTest::qWaitFor([&] { return states().size() >= 3; }, 5000);
+        QTest::qWait(500);
+        QCOMPARE(states().join(','), "stopped,running,stopped");
         QTRY_COMPARE_WITH_TIMEOUT(daemon.fixture.count(id, "turn.completed"), 4, 10'000);
         QCOMPARE(states().last(), "stopped");
     }
