@@ -127,8 +127,10 @@ class BrowserTabsEndToEndTest final : public QObject {
         const QString first = agent->open(session, path.url("first"));
         QVERIFY(!first.isEmpty());
         QTRY_COMPARE_WITH_TIMEOUT(views(window).size(), 1, patience);
-        BrowserPageView* one = view(window, QStringLiteral("marker-title first"));
-        QVERIFY(one != nullptr);
+        BrowserPageView* one = nullptr;
+        // The tab can be there before the page's title is.
+        QTRY_VERIFY_WITH_TIMEOUT(
+            (one = view(window, QStringLiteral("marker-title first"))) != nullptr, patience);
         QCOMPARE(tabsOf(one), tabs);
         QCOMPARE(tabs->currentWidget(), changes);
         QVERIFY(tabs->tabText(tabs->indexOf(one)).startsWith(QStringLiteral("marker-title")));
@@ -181,8 +183,10 @@ class BrowserTabsEndToEndTest final : public QObject {
         const QString second = agent->open(session, path.url("second"));
         QVERIFY(!second.isEmpty());
         QTRY_COMPARE_WITH_TIMEOUT(views(window).size(), 2, patience);
-        BrowserPageView* two = view(window, QStringLiteral("marker-title second"));
-        QVERIFY(two != nullptr);
+        BrowserPageView* two = nullptr;
+        // The tab can be there before the page's title is.
+        QTRY_VERIFY_WITH_TIMEOUT(
+            (two = view(window, QStringLiteral("marker-title second"))) != nullptr, patience);
         QCOMPARE(tabs->currentWidget(), one);
         QTRY_VERIFY_WITH_TIMEOUT(path.transcriptItem("transcriptShowBrowser") != nullptr, patience);
         capture(window, QStringLiteral("offered"));

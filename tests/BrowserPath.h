@@ -225,7 +225,11 @@ class Path final {
         theme_.reset();
         if (daemon_.state() == QProcess::NotRunning)
             return true;
+#if defined(Q_OS_WIN)
+        daemon_.kill(); // terminate() posts WM_CLOSE, which a console process never reads.
+#else
         daemon_.terminate();
+#endif
         if (!daemon_.waitForFinished(15'000)) {
             daemon_.kill();
             daemon_.waitForFinished(5000);
@@ -291,16 +295,31 @@ class Path final {
     // Clicks the transcript's Show Browser, once it is there.
     bool showBrowser() {
         QQuickItem* button = nullptr;
+        QPoint at;
         if (!QTest::qWaitFor(
                 [&] {
                     button = transcriptItem(QStringLiteral("transcriptShowBrowser"));
-                    return button != nullptr && button->width() > 0;
+                    if (button == nullptr || button->width() <= 0)
+                        return false;
+                    const QPointF centre(button->width() / 2, button->height() / 2);
+                    at = button->mapToScene(centre).toPoint();
+                    auto* view = agentView()->quickView();
+                    if (QRect(QPoint(), view->size()).contains(at))
+                        return true;
+                    // In a small window it has scrolled away: scroll back, as a user would.
+                    for (auto* item = button->parentItem(); item; item = item->parentItem())
+                        if (const QVariant top = item->property("contentY");
+                            top.isValid() &&
+                            item->property("contentHeight").toReal() > item->height()) {
+                            item->setProperty("contentY",
+                                              top.toReal() + at.y() - view->height() / 2);
+                            break;
+                        }
+                    return false;
                 },
                 patience))
             return false;
-        const QPointF centre(button->width() / 2, button->height() / 2);
-        QTest::mouseClick(agentView()->quickView(), Qt::LeftButton, Qt::NoModifier,
-                          button->mapToScene(centre).toPoint());
+        QTest::mouseClick(agentView()->quickView(), Qt::LeftButton, Qt::NoModifier, at);
         return true;
     }
 
