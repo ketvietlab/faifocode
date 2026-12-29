@@ -39,8 +39,11 @@ history stays a developer and reviewer choice.
 ### States and restart
 
 `requested` → `writing` → `ready` → `deliver` → removed, or `failed`. All are stored, so a
-restart finds them: `writing` with a note becomes `ready`, `writing` without one is asked
-again, and `ready` removes the thread once, in one transaction with the move to `deliver`.
+restart finds them. A `writing` turn whose end is in the journal counts as it ended, so a
+failed or stopped turn keeps the old context even with a note. One the restart cut short
+becomes `ready` with a note and is asked again without one. `ready` removes the thread once,
+in one transaction with the move to `deliver`. A step that cannot be stored is stored again
+while the engine runs.
 
 ### Clients
 
