@@ -103,6 +103,26 @@ target_link_libraries(faifocode_machine_terminal_send_tests PRIVATE Qt6::Test fa
 faifocode_add_gui_test(faifocode_browser_tabs_tests BrowserTabsTest.cpp)
 target_link_libraries(faifocode_browser_tabs_tests PRIVATE Qt6::Test faifocode_desktop_shell)
 
+# The whole path: a real daemon, a fake provider with the real browser worker, a local page and the
+# window. It skips without Node.js or `npm ci` in apps/browser.
+find_program(FAIFOCODE_PATH_TEST_NODE node)
+set(faifocode_path_definitions
+    FAIFOCODE_TEST_DAEMON="$<TARGET_FILE:faifocode_fixture_daemon>"
+    FAIFOCODE_TEST_NODE="${FAIFOCODE_PATH_TEST_NODE}"
+    FAIFOCODE_TEST_BROWSER_APP="${PROJECT_SOURCE_DIR}/apps/browser")
+faifocode_add_gui_test(faifocode_browser_tabs_path_tests BrowserTabsEndToEndTest.cpp)
+target_link_libraries(faifocode_browser_tabs_path_tests PRIVATE Qt6::Test Qt6::Quick
+                      faifocode_desktop_shell)
+target_compile_definitions(faifocode_browser_tabs_path_tests PRIVATE ${faifocode_path_definitions})
+add_dependencies(faifocode_browser_tabs_path_tests faifocode_fixture_daemon)
+set_tests_properties(faifocode_browser_tabs_path_tests PROPERTIES TIMEOUT 600)
+# Its measurements (docs/testing.md). Built only on request, and never run by ctest.
+qt_add_executable(faifocode_browser_tabs_benchmark EXCLUDE_FROM_ALL BrowserTabsBenchmark.cpp)
+faifocode_enable_warnings(faifocode_browser_tabs_benchmark)
+target_link_libraries(faifocode_browser_tabs_benchmark PRIVATE Qt6::Test faifocode_desktop_shell)
+target_compile_definitions(faifocode_browser_tabs_benchmark PRIVATE ${faifocode_path_definitions})
+add_dependencies(faifocode_browser_tabs_benchmark faifocode_fixture_daemon)
+
 faifocode_add_gui_test(faifocode_repository_metadata_tests RepositoryMetadataTest.cpp)
 target_link_libraries(faifocode_repository_metadata_tests PRIVATE Qt6::Test faifocode_desktop_support)
 

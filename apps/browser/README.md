@@ -237,7 +237,9 @@ daemon never fails or delays a browser call, and the token is never logged or re
 Over that connection the server reports its pages with why they closed, the agent's actions with
 the point but never a value, key or text, and pictures of the pages that are watched
 (`src/screencast.mjs`): at most 20 a second and 512 KiB each, the newest only, and none before a
-watch or after it. A page refused by the origin policy sends none.
+watch or after it. A page refused by the origin policy sends none. The desktop shows these pages as
+tabs; [the testing map](../../docs/testing.md) names the test of the whole path and the benchmark,
+whose results are in the [decision record](../../docs/decisions/2026-12-28-agent-browser-tab.md).
 
 The daemon also sends Stop. While the turn is stopped every call ends or fails with `TURN_STOPPED`,
 except closing pages and sessions (`src/turn-gate.mjs`). The turn's abort signal goes into every

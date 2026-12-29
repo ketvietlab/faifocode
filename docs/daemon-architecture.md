@@ -1210,6 +1210,12 @@ the owner's app ([decision](decisions/2026-12-28-agent-browser-tab.md); messages
   A watch has one picture outstanding and the daemon keeps only the newest one of a watched page, so
   a slow client is paced instead of filling its connection. The last watch that ends stops the
   screencast.
+- **Send buffer.** On macOS and Linux, a connection that sends `browser_tab.watch` gets a 256 KiB
+  socket send buffer, best effort. macOS gives a local socket 8 KiB and the desktop takes one such
+  piece in each pass of its event loop, so a picture took about a third of a second. No other
+  connection changes, and Windows pipes are left as they are. The daemon's limits on unsent bytes
+  do not see what the kernel holds, which grows by at most that buffer (Linux doubles the number
+  asked for) on a watching connection.
 - **Stop.** Every accepted `session.interrupt` tells the worker `stopped`; the next turn tells it
   `running` before the provider gets it.
 

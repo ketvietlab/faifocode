@@ -14,8 +14,10 @@ inline bool writeFakeCodex(const QString& path, const QString& logPath) {
     escapedLog.replace('\\', "\\\\");
     escapedLog.replace('\'', "\\'");
     // MSVC rejects a literal over 16380 bytes (C2026): keep each piece under 12000.
-    const QString source = QString::fromUtf8(R"PY(#!/usr/bin/env python3
-import json, os, shlex, subprocess, sys, threading, time
+    const QString source =
+        QString::fromUtf8(
+            R"PY(#!/usr/bin/env python3
+import json, os, re, shlex, socket, subprocess, sys, threading, time
 
 # ADR 0015 version probe: answer before logging so launch counts stay unchanged.
 if sys.argv[1:] == ['--version']:
@@ -107,7 +109,54 @@ def keep_agent_server(thread_id, params):
         agent_servers[thread_id] = [config.get(prefix + field)
                                     for field in ('command', 'args', 'env')]
 
-def use_tools(thread_id, text):
+)PY"
+            R"PY(# The faifocode_browser server each thread was given: the launch arguments hold the command
+# and the origin policy, the thread's config the variables of this conversation.
+browser_servers = {}
+
+def keep_browser_server(thread_id, params):
+    prefix = 'mcp_servers.faifocode_browser.'
+    launch = {}
+    for argument in sys.argv[1:]:
+        if argument.startswith(prefix):
+            key, _, value = argument[len(prefix):].partition('=')
+            launch[key] = value
+    if 'command' not in launch:
+        return
+    env = {name: json.loads('"' + value + '"') for name, value in
+           re.findall(r'([A-Z0-9_]+)="((?:\\.|[^"\\])*)"', launch.get('env', ''))}
+    for key, value in params.get('config', {}).items():
+        if key.startswith(prefix + 'env.'):
+            env[key[len(prefix + 'env.'):]] = value
+    browser_servers[thread_id] = [json.loads(launch['command']),
+                                  json.loads(launch.get('args', '[]')), env]
+
+def drive_browser(thread_id, text):
+    # 'drive-browser:' and a port: the test on that port is the worker's MCP client, so that it
+    # chooses each step. The turn lasts until the test closes the connection.
+    port = int(text.split('drive-browser:', 1)[1].split()[0])
+    command, args, env = browser_servers[thread_id]
+    server = subprocess.Popen([command] + args, env=dict(os.environ, **env),
+                              stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+    link = socket.create_connection(('127.0.0.1', port))
+
+    def forward():
+        for line in link.makefile('rb'):
+            server.stdin.write(line)
+            server.stdin.flush()
+        server.stdin.close()
+
+    threading.Thread(target=forward, daemon=True).start()
+    for line in server.stdout:
+        link.sendall(line)
+    log('browser-exit:' + str(server.wait(30)))
+    try:
+        link.shutdown(socket.SHUT_RDWR)
+    except OSError:
+        pass  # The test closed it first.
+
+)PY"
+            R"PY(def use_tools(thread_id, text):
     # 'use-tools:' and a JSON list of [tool, arguments]: calls them as the model would.
     import subprocess
     calls, _ = json.JSONDecoder().raw_decode(text.split('use-tools:', 1)[1])
@@ -169,6 +218,7 @@ for line in sys.stdin:
         if message['params'].get('config',{}).get('mcp_servers.faifocode_agents.env',{}).get('FAIFOCODE_AGENT_TRANSPORT_EPOCH'):
             thread_id = 'thread-' + str(os.getpid()) + '-' + str(threads)
         keep_agent_server(thread_id, message['params'])
+        keep_browser_server(thread_id, message['params'])
         emit({'id': message_id, 'result': {'thread': {'id': thread_id}}})
     elif method == 'thread/fork':
         log('fork:' + json.dumps(message['params'], sort_keys=True))
@@ -182,6 +232,7 @@ for line in sys.stdin:
         log('setup:' + json.dumps(safe_setup(message['params'])))
         thread_id = message['params']['threadId']
         keep_agent_server(thread_id, message['params'])
+        keep_browser_server(thread_id, message['params'])
         emit({'id': message_id, 'result': {'thread': {'id': thread_id}}})
     elif method == 'thread/backgroundTerminals/list':
         running = [str(item.pid) for item in background if item.poll() is None]
@@ -255,7 +306,7 @@ for line in sys.stdin:
         if text == 'limit-final':
             # #170: the weekly limit, as Codex reports it; the rate limits read then shows it.
 )PY"
-                                             R"PY(
+            R"PY(
             limit_used = True
             emit({'id': message_id, 'result': {'turn': {'id': turn_id}}})
             emit({'method': 'turn/started', 'params': {
@@ -282,6 +333,20 @@ for line in sys.stdin:
             (helpers if text == 'leave-helper' else background).append(subprocess.Popen(
                 ['cat'], cwd=message['params']['cwd'], stdin=subprocess.PIPE))
         if text == 'hang':
+            continue
+        if 'drive-browser:' in text:
+            # The browser row of the transcript, which carries Show Browser.
+            for phase, status in (('item/started', 'inProgress'), ('item/completed', 'completed')):
+                emit({'method': phase, 'params': {'threadId': thread_id, 'item': {
+                    'id': 'tool-' + turn_id, 'type': 'mcpToolCall', 'server': 'faifocode_browser',
+                    'tool': 'browser_open', 'arguments': {}, 'status': status}}})
+            def run_browser(thread_id=thread_id, turn_id=turn_id, text=text):
+                try:
+                    drive_browser(thread_id, text)
+                except Exception as error:
+                    log('tool-error:' + repr(error))
+                finish(thread_id, turn_id)
+            threading.Thread(target=run_browser).start()
             continue
         if 'use-tools:' in text:
             def run_tools(thread_id=thread_id, turn_id=turn_id, text=text):
@@ -406,7 +471,7 @@ for line in sys.stdin:
                 'items': [{'text': big}]}}})
             continue
 )PY"
-                                             R"PY(
+            R"PY(
         if text in ('approve', 'approve-started'):
             if text == 'approve-started':
                 emit({'method': 'item/started', 'params': {
@@ -418,7 +483,7 @@ for line in sys.stdin:
                   'params': {'threadId': thread_id, 'itemId': 'command-' + turn_id,
                              'command': ['echo', 'approved'], 'reason': 'test'}})
 )PY"
-                                             R"PY(        elif text == 'mcp-requests':
+            R"PY(        elif text == 'mcp-requests':
             # Browser tool approval, an unsupported request, then another server's approval.
             # The turn finishes once the other server's approval is answered.
             base = 800 + turns * 10
@@ -603,7 +668,7 @@ for line in sys.stdin:
             log('approval:' + result.get('decision', ''))
         finish(thread_id, turn_id)
 )PY")
-                               .arg(escapedLog);
+            .arg(escapedLog);
     const QByteArray encoded = source.toUtf8();
     if (script.write(encoded) != encoded.size()) {
         return false;

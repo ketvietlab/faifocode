@@ -20,6 +20,11 @@
 #include <algorithm>
 #include <memory>
 
+#ifdef Q_OS_UNIX
+#include <sys/socket.h>
+#include <unistd.h>
+#endif
+
 using namespace faifocode::daemon;
 using namespace agent_test;
 namespace browser = faifocode::browser_tools;
@@ -84,9 +89,18 @@ class Peer final {
     QList<QJsonObject> messages;
     QHash<QString, QJsonObject> answers;
     bool connected{false};
+    // False: what arrives stays unread, until Qt's buffer and then the kernel's are full.
+    bool reading{true};
+    void resume() {
+        reading = true;
+        socket.setReadBufferSize(0);
+        read();
+    }
 
   private:
     void read() {
+        if (!reading)
+            return;
         buffer_ += socket.readAll();
         while (buffer_.size() >= 4) {
             const auto length = qsizetype(qFromBigEndian<quint32>(buffer_.constData()));
@@ -467,6 +481,7 @@ class BrowserTabHostTest final : public QObject {
             QVERIFY(desktop.call("browser_tab.watch", {{"session_id", id}, {"page_id", name}})
                         .contains("watch_id"));
         // It stops reading as well, while pictures of the largest size keep coming.
+        desktop.reading = false;
         desktop.socket.setReadBufferSize(1024);
         const QString data(600 * 1024, 'A');
         for (int number = 1; number <= 12; ++number)
@@ -475,7 +490,10 @@ class BrowserTabHostTest final : public QObject {
                 worker->settle();
             }
         QCOMPARE(desktop.socket.state(), QLocalSocket::ConnectedState);
-        desktop.socket.setReadBufferSize(0);
+        // No older pictures wait in the daemon: at most the one of each watch is still unsent.
+        for (const auto* accepted : daemon.server->findChildren<QLocalSocket*>())
+            QVERIFY(accepted->bytesToWrite() <= 2 * (data.size() + 4096));
+        desktop.resume();
         const QString clock = desktop.send("daemon.clock");
         const QString session = daemon.conversation("claude", "meanwhile");
         QVERIFY(!session.isEmpty());
@@ -484,6 +502,58 @@ class BrowserTabHostTest final : public QObject {
         desktop.settle();
         // One picture for each watch, and no more until it asks.
         QCOMPARE(desktop.events("browser_tab.frame").size(), 2);
+    }
+
+    void onlyAConnectionThatWatchesGetsAWiderSendBuffer() {
+#ifndef Q_OS_UNIX
+        QSKIP("A Windows pipe keeps its buffer.");
+#else
+        Daemon daemon;
+        QVERIFY(daemon.open());
+        const QString id = daemon.conversation();
+        auto worker = daemon.worker(id);
+        QVERIFY(worker);
+        worker->send("browser_tab.worker.state", report({page("p1")}, "p1"));
+        worker->settle();
+        Peer watching(*daemon.server);
+        Peer other(*daemon.server);
+        QVERIFY(watching.owner() && other.owner());
+        const auto sendBuffer = [](const int descriptor) {
+            int bytes = -1;
+            socklen_t length = sizeof bytes;
+            (void)::getsockopt(descriptor, SOL_SOCKET, SO_SNDBUF, &bytes, &length);
+            return bytes;
+        };
+        // What this system gives a local socket that asks: it may give less, or refuse.
+        int probe[2];
+        QCOMPARE(::socketpair(AF_UNIX, SOCK_STREAM, 0, probe), 0);
+        const int fresh = sendBuffer(probe[0]);
+        const int asked = 256 * 1024;
+        (void)::setsockopt(probe[0], SOL_SOCKET, SO_SNDBUF, &asked, sizeof asked);
+        const int granted = sendBuffer(probe[0]);
+        ::close(probe[0]);
+        ::close(probe[1]);
+        const auto buffers = [&] {
+            QHash<const QLocalSocket*, int> found;
+            for (const auto* accepted : daemon.server->findChildren<QLocalSocket*>())
+                found.insert(accepted, sendBuffer(static_cast<int>(accepted->socketDescriptor())));
+            return found;
+        };
+        const auto before = buffers();
+        QVERIFY(watching.call("browser_tab.watch", {{"session_id", id}, {"page_id", "p1"}})
+                    .contains("watch_id"));
+        const auto after = buffers();
+        QCOMPARE(after.size(), before.size());
+        int changed = 0;
+        for (auto it = after.cbegin(); it != after.cend(); ++it) {
+            QVERIFY(before.contains(it.key()));
+            if (it.value() == before.value(it.key()))
+                continue;
+            QCOMPARE(it.value(), granted);
+            ++changed;
+        }
+        QCOMPARE(changed, granted == fresh ? 0 : 1);
+#endif
     }
 
     void titlesAddressesAndPicturesAreNeverRecorded() {

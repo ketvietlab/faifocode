@@ -9,11 +9,27 @@
 #include <QPointer>
 #include <QUuid>
 
+#ifdef Q_OS_UNIX
+#include <sys/socket.h>
+#endif
+
 namespace faifocode::daemon {
 namespace {
 
 // A picture is queued only behind little else, so that answers and events still arrive.
 constexpr qint64 pictureBacklogBytes = 192 * 1024;
+
+// What the kernel may hold for a connection that watches a tab. macOS gives a local socket 8 KiB,
+// and the client takes one such piece in each pass of its event loop, so a picture of a few hundred
+// KiB took a third of a second. Windows pipes are left as they are. Best effort: a refusal leaves
+// the connection as it was, only slower.
+void widenForPictures([[maybe_unused]] const QLocalSocket* socket) {
+#ifdef Q_OS_UNIX
+    constexpr int bytes = 256 * 1024;
+    (void)::setsockopt(static_cast<int>(socket->socketDescriptor()), SOL_SOCKET, SO_SNDBUF, &bytes,
+                       sizeof bytes);
+#endif
+}
 
 } // namespace
 
@@ -93,6 +109,8 @@ bool LocalIpcServer::answerBrowserTab(QLocalSocket* socket, const QJsonObject& r
         return true;
     }
     answer.insert(QStringLiteral("ok"), true);
+    if (type == QStringLiteral("browser_tab.watch"))
+        widenForPictures(socket);
     send(socket, protocol::response(request, answer));
     // A new watch's first picture, after the answer that names it.
     if (guarded && connections_.contains(socket))
