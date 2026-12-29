@@ -22,7 +22,7 @@ struct Step {
 struct NextLine {
     QString title;
     QString detail;
-    // Only the owner's turn is accented; a plan the check no longer covers, or gaps, warn.
+    // Only the owner's turn is accented; a plan the check no longer covers, warns.
     bool owner{false};
     bool warning{false};
 };

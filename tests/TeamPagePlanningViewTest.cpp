@@ -367,7 +367,8 @@ class TeamPagePlanningViewTest final : public QObject {
         QTest::addColumn<bool>("gaps");
         QTest::addColumn<bool>("shown");
         QTest::newRow("none") << "none" << false << false;
-        QTest::newRow("none with a gap") << "none" << true << true;
+        QTest::newRow("none with a gap") << "none" << true << false;
+        QTest::newRow("gaps to close") << "close_gaps" << true << false;
         QTest::newRow("a code this app does not know") << "later_step" << false << true;
     }
 
@@ -377,7 +378,7 @@ class TeamPagePlanningViewTest final : public QObject {
         QFETCH(bool, shown);
         auto answer = answerOf("standard-owner-turn");
         auto view = answer.value("planning").toObject();
-        view.insert("stage", "in_progress");
+        view.insert("stage", code == "close_gaps" ? "gaps" : "in_progress");
         view.insert("next", QJsonObject{{"code", code}, {"who", "none"}});
         view.insert("steps", QJsonArray{QJsonObject{{"id", "approval"}, {"state", "done"}},
                                         QJsonObject{{"id", "tasks"}, {"state", "done"}},
@@ -396,11 +397,10 @@ class TeamPagePlanningViewTest final : public QObject {
              QStringLiteral("standard-in-progress-") + code + (gaps ? "-gap" : ""));
         settle();
         auto* panel = card(*page);
-        QVERIFY(said(panel).contains("In progress"));
+        QVERIFY(said(panel).contains(code == "close_gaps" ? "1 gap" : "In progress"));
         QCOMPARE(panel->findChild<QWidget*>("teamPlanningNext") != nullptr, shown);
         QCOMPARE(panel->findChild<QAbstractButton*>("teamPlanningOpenConversation") != nullptr,
                  shown);
-        QCOMPARE(panel->findChild<QAbstractButton*>("teamPlanningGap") != nullptr, gaps);
         if (!shown) {
             // The documents follow the steps with no room kept for the missing box.
             auto* steps = panel->findChild<QWidget*>("teamPlanningSteps");
@@ -408,13 +408,9 @@ class TeamPagePlanningViewTest final : public QObject {
             const int after = body->indexOf(steps) + 1;
             QVERIFY(after == body->count() || body->itemAt(after)->widget());
         }
-        if (gaps) {
-            panel->findChild<QAbstractButton*>("teamPlanningGap")->click();
-            QVERIFY(page->findChild<faifo::Dialog*>("teamTaskDialog"));
-        }
     }
 
-    void aGapOpensItsArchivedTask() {
+    void anArchivedTaskOpensReadOnly() {
         auto page = show(teamFor(viewOf("delivery-gap-after-refresh")),
                          answerOf("delivery-gap-after-refresh"));
         daemon_.answers.insert("team.task.get", {{"ok", true},
@@ -422,9 +418,8 @@ class TeamPagePlanningViewTest final : public QObject {
                                                                       {"title", "Refund totals"},
                                                                       {"state", "done"},
                                                                       {"archived_round", 3}}}});
-        QTRY_VERIFY(page->findChild<QAbstractButton*>("teamPlanningGap"));
-        page->findChild<QAbstractButton*>("teamPlanningGap")->click();
-        auto* dialog = page->findChild<faifo::Dialog*>("teamTaskDialog");
+        QTRY_VERIFY(page->findChild<QWidget*>("teamPlanningSteps"));
+        auto* dialog = page->openTask("T-23");
         QVERIFY(dialog);
         QTRY_VERIFY(dialog->findChild<QWidget*>("teamTaskArchived"));
         settle();
@@ -619,7 +614,7 @@ class TeamPagePlanningViewTest final : public QObject {
     void theCardFitsANarrowAndAZoomedWindow() {
         auto page = show(teamFor(viewOf("delivery-gap-after-refresh")),
                          answerOf("delivery-gap-after-refresh"));
-        QTRY_VERIFY(page->findChild<QWidget*>("teamPlanningNext"));
+        QTRY_VERIFY(page->findChild<QWidget*>("teamPlanningSteps"));
         for (const auto& [width, zoom] : {std::pair{420, 1.0}, std::pair{1024, 1.25}}) {
             faifo::Appearance::instance().setZoom(zoom);
             page->resize(width, 1100);
