@@ -6,6 +6,7 @@ import { McpServer } from "@modelcontextprotocol/server";
 import { serveStdio } from "@modelcontextprotocol/server/stdio";
 import { removeStaleRuns } from "./browser-run.mjs";
 import { BrowserService } from "./browser-service.mjs";
+import { takeBrowserTabEnv } from "./browser-tab.mjs";
 import { toApiError } from "./errors.mjs";
 import { SERVER_INSTRUCTIONS } from "./instructions.mjs";
 import { parseOriginList } from "./origin-policy.mjs";
@@ -21,6 +22,7 @@ const service = new BrowserService({
     process.env.FAIFOCODE_BROWSER_ARTIFACTS || path.join(os.tmpdir(), `faifocode-browser-mcp-${process.pid}`),
   allowedOrigins: parseOriginList(process.env.FAIFOCODE_BROWSER_ALLOWED_ORIGINS),
   exposeArtifactPaths: true,
+  tab: takeBrowserTabEnv(process.env),
 });
 
 // Results that carry text the website controls. The marker precedes that text in the

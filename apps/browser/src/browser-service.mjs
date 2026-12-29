@@ -4,6 +4,7 @@ import path from "node:path";
 import { createHash, randomUUID } from "node:crypto";
 import { createRequire } from "node:module";
 import { launchBrowser } from "./browser-run.mjs";
+import { BrowserTab } from "./browser-tab.mjs";
 import { loadPart } from "./load-part.mjs";
 import { readNativeCapture } from "./native-capture.mjs";
 import { BrowserApiError, assertApi, toApiError } from "./errors.mjs";
@@ -13,6 +14,7 @@ import { assertValidSelector, descriptorScript, disposeHandles, observePage } fr
 import { PageDiagnostics } from "./page-diagnostics.mjs";
 import { inspectHandle, inspectLocator, inspectionOptions } from "./inspection.mjs";
 import { compareRaster, compareSnapshots } from "./comparator.mjs";
+import { TurnGate, releaseKeys } from "./turn-gate.mjs";
 import { LIMITS, METHODS, PROTOCOL_VERSION, parseParams, protocolSchema } from "./protocol.mjs";
 
 const require = createRequire(import.meta.url);
@@ -22,6 +24,14 @@ const digest = (bytes) => createHash("sha256").update(bytes).digest("hex");
 const sanitizeLabel = (label) => String(label || "capture").replace(/[^a-zA-Z0-9_-]+/g, "-").slice(0, 60);
 const clip = (value, maxLength) => String(value ?? "").slice(0, maxLength);
 const pngSize = (bytes) => ({ width: bytes.readUInt32BE(16), height: bytes.readUInt32BE(20) });
+
+// Allowed while the turn is stopped: closing what is open, and what only describes this server.
+const WHILE_STOPPED = new Set([
+  "browser.capabilities",
+  "browser.protocol.schema",
+  "browser.page.close",
+  "browser.session.close",
+]);
 
 const FORBIDDEN_REQUEST_HEADERS = new Set([
   "connection",
@@ -86,6 +96,8 @@ export class BrowserService {
     engine = {},
     // How long the browser stays open for another session after the last one closed.
     idleCloseMs = 15_000,
+    // { socketPath, token, timing } of the daemon's browser tab channel, if the host gave one.
+    tab = null,
   } = {}) {
     this.artifactsDir = path.resolve(artifactsDir);
     this.nativeCaptureRoot = path.resolve(nativeCaptureRoot);
@@ -109,10 +121,17 @@ export class BrowserService {
     this.idleTimer = null;
     // Browsers that have not ended yet, each as a promise of its end.
     this.runningBrowsers = new Set();
+    this.turn = new TurnGate();
+    this.tab = tab && new BrowserTab({
+      ...tab,
+      turn: this.turn,
+      isAllowed: (session, url) => this.isAddressAllowed(session, url),
+    });
     this.snapshots = new Map();
     this.captures = new Map();
     this.diffs = new Map();
     this.sequence = 0;
+    this.openedPageCount = 0;
   }
 
   capabilities() {
@@ -246,9 +265,14 @@ export class BrowserService {
       { limit: LIMITS.maxSessions },
     );
     this.startingSessions += 1;
+    this.tab?.start();
     clearTimeout(this.idleTimer);
     try {
-      return await this.startSession(options);
+      const created = await this.startSession(options);
+      // A session whose call was already answered with TURN_STOPPED has no one to close it.
+      if (this.turn.stopped) await this.closeSession(created).catch(() => {});
+      this.turn.check();
+      return created;
     } finally {
       this.startingSessions -= 1;
       this.closeWhenIdle();
@@ -278,6 +302,8 @@ export class BrowserService {
       proxy: null,
       pages: new Map(),
       openingPages: 0,
+      // Calls of openPage under way, whose pages are reported once they have loaded.
+      opening: 0,
       pageByHandle: new WeakMap(),
       blockedRequests: [],
       blockedRequestCount: 0,
@@ -339,6 +365,7 @@ export class BrowserService {
   getPage(session, pageId) {
     const record = session.pages.get(pageId);
     assertApi(record && !record.page.isClosed(), "PAGE_NOT_FOUND", `Unknown browser page: ${pageId}`);
+    this.tab?.use(pageId);
     return record;
   }
 
@@ -358,6 +385,8 @@ export class BrowserService {
     if (existing) return existing;
     const record = {
       pageId: `page-${randomUUID()}`,
+      // Where the page stands among all pages in the order they were opened.
+      order: ++this.openedPageCount,
       page,
       documentRevision: 0,
       actionSequence: 0,
@@ -388,7 +417,13 @@ export class BrowserService {
       record.dialogsDismissed += 1;
       dialog.dismiss().catch(() => {});
     });
+    if (this.tab) {
+      page.on("crash", () => this.tab.gone(record, "crashed"));
+      // A popup; a page that openPage is loading waits for it.
+      if (session.opening === 0) this.tab.add(session, record);
+    }
     page.on("close", () => {
+      this.tab?.gone(record, null, session.browser);
       this.invalidate(record);
       record.diagnostics.close().catch(() => {});
       if (session.pages.get(record.pageId) === record) session.pages.delete(record.pageId);
@@ -406,19 +441,31 @@ export class BrowserService {
 
   // Serializes state-changing operations per page so fencing checks and the
   // invalidation they guard cannot interleave.
-  withPage(sessionId, pageId, operation) {
+  withPage(sessionId, pageId, operation, { whileStopped = false } = {}) {
     const session = this.getSession(sessionId);
     const record = this.getPage(session, pageId);
     const run = record.queue.then(() => {
+      if (!whileStopped) this.turn.check();
       this.getPage(this.getSession(sessionId), pageId);
-      return operation(session, record);
+      if (whileStopped) return operation(session, record);
+      // Giving up a navigation does not stop the browser's, which would hold the page.
+      const { signal } = this.turn;
+      const halt = () => record.diagnostics.stopLoading();
+      signal.addEventListener("abort", halt, { once: true });
+      return operation(session, record).finally(() => {
+        signal.removeEventListener("abort", halt);
+        this.tab?.changed(record);
+      });
     });
     record.queue = run.then(() => {}, () => {});
     return run;
   }
 
   isPageAllowed(session, record) {
-    const url = record.page.url();
+    return this.isAddressAllowed(session, record.page.url());
+  }
+
+  isAddressAllowed(session, url) {
     return url === "about:blank" || session.policy.allows(url);
   }
 
@@ -453,6 +500,7 @@ export class BrowserService {
         headers,
         ...(json === undefined ? {} : { data: json }),
         timeout: timeoutMs,
+        signal: this.turn.signal,
         maxRedirects: 0,
         failOnStatusCode: false,
       });
@@ -495,6 +543,17 @@ export class BrowserService {
   async openPage({ sessionId, url, waitUntil = "domcontentloaded", timeoutMs = 15_000 }) {
     const session = this.getSession(sessionId);
     session.policy.require(url);
+    session.opening += 1;
+    try {
+      return await this.loadPage(session, { sessionId, url, waitUntil, timeoutMs });
+    } finally {
+      session.opening -= 1;
+      // Popups that appeared while pages were loading.
+      if (session.opening === 0) for (const record of session.pages.values()) this.tab?.add(session, record);
+    }
+  }
+
+  async loadPage(session, { sessionId, url, waitUntil, timeoutMs }) {
     const pageLimit = () =>
       new BrowserApiError(
         "LIMIT_REACHED",
@@ -516,10 +575,14 @@ export class BrowserService {
     // Concurrent opens or popups may have taken the last slot meanwhile.
     const record = this.admitPage(session, page);
     if (!record) throw pageLimit();
+    // Not reported while loading, so a failed open never shows a tab.
+    record.loading = true;
     await record.diagnostics.ready;
+    if (this.turn.stopped) await page.close().catch(() => {});
+    this.turn.check();
     return this.withPage(sessionId, record.pageId, async () => {
       try {
-        await page.goto(url, { waitUntil, timeout: timeoutMs });
+        await page.goto(url, { waitUntil, timeout: timeoutMs, signal: this.turn.signal });
       } catch (error) {
         await page.close().catch(() => {});
         throw toApiError(error, "NAVIGATION_FAILED");
@@ -529,6 +592,9 @@ export class BrowserService {
         await page.close().catch(() => {});
         throw new BrowserApiError("NAVIGATION_DENIED", "Navigation left the session origin policy", { url: finalUrl });
       }
+      record.loading = false;
+      this.tab?.add(session, record);
+      this.tab?.activity(record.pageId, "navigate");
       return {
         sessionId,
         pageId: record.pageId,
@@ -557,10 +623,11 @@ export class BrowserService {
 
   async closePage({ sessionId, pageId }) {
     return this.withPage(sessionId, pageId, async (session, record) => {
+      this.tab?.gone(record, "closed");
       await record.page.close().catch(() => {});
       session.pages.delete(pageId);
       return { outcome: "closed", sessionId, pageId };
-    });
+    }, { whileStopped: true });
   }
 
   async observe({
@@ -752,56 +819,63 @@ export class BrowserService {
   async performAction(session, record, { action, nodeRef, handle, fingerprint }, settle) {
     const page = record.page;
     const timeout = action.timeoutMs ?? 10_000;
+    const { signal } = this.turn;
+    const options = { timeout, signal };
+    const navigation = { waitUntil: action.waitUntil ?? "domcontentloaded", timeout, signal };
     record.actionSequence += 1;
     if (handle) await this.verifyFingerprint(handle, fingerprint, nodeRef);
+    this.turn.check();
+    const tracked = this.tab?.track(record, action.type, handle, session.environment.viewport);
     switch (action.type) {
       case "click":
-        await handle.click({ timeout });
+        await handle.click(options);
         break;
       case "fill":
-        await handle.fill(action.value, { timeout });
+        await handle.fill(action.value, options);
         break;
       case "press":
-        await handle.press(action.key, { timeout });
+        try {
+          await handle.press(action.key, options);
+        } catch (error) {
+          if (signal.aborted) await releaseKeys(page.keyboard, action.key);
+          throw error;
+        }
         break;
       case "hover":
-        await handle.hover({ timeout });
+        await handle.hover(options);
         break;
       case "check":
-        await handle.setChecked(action.checked ?? true, { timeout });
+        await handle.setChecked(action.checked ?? true, options);
         break;
       case "select":
-        await handle.selectOption(action.values ?? action.value, { timeout });
+        await handle.selectOption(action.values ?? action.value, options);
         break;
       case "scroll":
         if (handle) {
-          await handle.hover({ timeout });
+          await handle.hover(options);
         } else {
           const { width, height } = session.environment.viewport;
           await page.mouse.move(width / 2, height / 2);
         }
+        this.turn.check();
         await page.mouse.wheel(action.deltaX ?? 0, action.deltaY ?? 0);
         break;
       case "navigate":
-        await page.goto(action.url, { waitUntil: action.waitUntil ?? "domcontentloaded", timeout });
+        await page.goto(action.url, navigation);
         break;
-      case "history": {
-        const options = { waitUntil: action.waitUntil ?? "domcontentloaded", timeout };
+      case "history":
         // A same-document entry (pushState) resolves without a response and fires popstate.
-        if (action.direction === "back") await page.goBack(options);
-        else await page.goForward(options);
+        if (action.direction === "back") await page.goBack(navigation);
+        else await page.goForward(navigation);
         break;
-      }
       case "reload":
-        if (action.ignoreCache) {
-          await record.diagnostics.reloadIgnoringCache({ waitUntil: action.waitUntil ?? "domcontentloaded", timeout });
-        } else {
-          await page.reload({ waitUntil: action.waitUntil ?? "domcontentloaded", timeout });
-        }
+        if (action.ignoreCache) await record.diagnostics.reloadIgnoringCache(navigation);
+        else await page.reload(navigation);
         break;
       default:
         throw new BrowserApiError("UNSUPPORTED_ACTION", `Unsupported action: ${action.type}`);
     }
+    tracked?.();
     if (!this.isPageAllowed(session, record)) {
       throw new BrowserApiError("NAVIGATION_DENIED", "Navigation left the session origin policy", {
         url: safeUrl(page.url()),
@@ -872,6 +946,7 @@ export class BrowserService {
       let stopped = null;
       try {
         for (const [index, step] of prepared.entries()) {
+          this.turn.check();
           if (record.diagnostics.navigationSince(before) === "full-load") {
             stopped = { code: "STALE_SNAPSHOT", message: "A new document loaded before the remaining actions" };
             break;
@@ -880,6 +955,7 @@ export class BrowserService {
           try {
             await this.performAction(session, record, step, settle);
           } catch (error) {
+            this.turn.check();
             const apiError = toApiError(error, "ACTION_FAILED");
             // Leaving the origin policy is refused outright, as for a single action.
             if (apiError.code === "NAVIGATION_DENIED") throw apiError;
@@ -907,12 +983,13 @@ export class BrowserService {
     try {
       switch (condition.type) {
         case "load":
-          await page.waitForLoadState(condition.state ?? "domcontentloaded", { timeout: timeoutMs });
+          await page.waitForLoadState(condition.state ?? "domcontentloaded", { timeout: timeoutMs, signal: this.turn.signal });
           break;
         case "text":
           await page.getByText(condition.text, { exact: condition.exact ?? false }).first().waitFor({
             state: condition.state ?? "visible",
             timeout: timeoutMs,
+            signal: this.turn.signal,
           });
           break;
         case "url": {
@@ -925,7 +1002,7 @@ export class BrowserService {
           const expected = equals === undefined ? null : new URL(equals).href;
           await page.waitForURL(
             (url) => (expected === null ? url.href.startsWith(startsWith) : url.href === expected),
-            { timeout: timeoutMs, waitUntil: "commit" },
+            { timeout: timeoutMs, waitUntil: "commit", signal: this.turn.signal },
           );
           break;
         }
@@ -1121,11 +1198,14 @@ export class BrowserService {
     }
   }
 
-  async closeSession({ sessionId }) {
+  async closeSession({ sessionId }, reason = "closed") {
     const session = this.sessions.get(sessionId);
     assertApi(session, "SESSION_NOT_FOUND", `Unknown browser session: ${sessionId}`);
     this.sessions.delete(sessionId);
-    for (const record of session.pages.values()) this.invalidate(record);
+    for (const record of session.pages.values()) {
+      this.tab?.gone(record, reason);
+      this.invalidate(record);
+    }
     await session.context?.close().catch(() => {});
     await session.proxy?.close().catch(() => {});
     await this.purgeSessionEvidence(sessionId);
@@ -1138,7 +1218,7 @@ export class BrowserService {
     const closed = [];
     for (const [sessionId, session] of [...this.sessions]) {
       if (session.createdAt >= createdBefore) continue;
-      await this.closeSession({ sessionId }).catch(() => {});
+      await this.closeSession({ sessionId }, "turn_ended").catch(() => {});
       closed.push(sessionId);
     }
     return { outcome: "closed", sessionIds: closed };
@@ -1146,6 +1226,11 @@ export class BrowserService {
 
   async dispatch(method, params = {}) {
     const input = parseParams(method, params);
+    if (WHILE_STOPPED.has(method)) return this.route(method, input);
+    return this.turn.run(() => this.route(method, input));
+  }
+
+  async route(method, input) {
     switch (method) {
       case "browser.capabilities": return this.capabilities();
       case "browser.protocol.schema": return protocolSchema();
@@ -1170,6 +1255,7 @@ export class BrowserService {
 
   async close() {
     await this.closeAllSessions();
+    await this.tab?.close();
     const browser = this.browser ?? (this.browserPromise ? await this.browserPromise.catch(() => null) : null);
     clearTimeout(this.idleTimer);
     this.browser = null;
