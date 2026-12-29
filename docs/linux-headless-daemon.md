@@ -21,7 +21,10 @@ Use CMake 3.24+, Ninja, a C++20 compiler, OpenSSL 3 and Qt 6.11+ Core, Concurren
 Gui, Network, DBus, Sql and WebSockets. Gui supplies image decoding; Widgets, QML,
 WebView, `core/` and an X server are not needed for the headless
 target. Tests additionally require Qt Test. Node stages the Claude sidecar, FaifoCode's own
-files only; no network is needed. `-DFAIFOCODE_BUNDLE_CLAUDE=ON` adds the Claude Agent SDK and
+files only, and the browser runtime. Staging the browser runtime needs a build-host Node 22+
+and network (the pinned Node.js archive from nodejs.org and the npm packages); it is on by
+default for a Release build and off otherwise. `-DFAIFOCODE_BUNDLE_BROWSER_RUNTIME=OFF`
+leaves it out, and the build then needs no network. `-DFAIFOCODE_BUNDLE_CLAUDE=ON` adds the Claude Agent SDK and
 Claude Code to a development build, which cannot be packaged.
 
 At run time the Claude sidecar needs **Node 22 or later**: `FAIFOCODE_CLAUDE_NODE`, or `node`
@@ -50,14 +53,21 @@ cpack --config build/daemon/CPackConfig.cmake -B build/packages
 builder for x86_64 or ARM64 (`--platform` selects the architecture). Use a native
 Linux runner for releases; emulated builds are slower and
 do not establish native performance. The package contains both executables,
-Qt libraries/plugins, the Claude sidecar, agent skills, notices and a systemd
-user unit. Test the installed tree in a clean runtime without the Qt SDK.
+Qt libraries/plugins, the Claude sidecar, agent skills, the browser runtime, notices and a
+systemd user unit. Test the installed tree in a clean runtime without the Qt SDK.
 Qt 6.11's default QPA plugins are explicitly excluded; the acceptance helper
 also rejects a staged `plugins/platforms` directory.
 `--check-runtime` verifies the SQLite plugin; `faifoctl doctor` separately
 checks provider availability. Node and provider CLIs are external runtime
-dependencies. Optional agent browser tools require a separately staged canonical
-browser runtime; it is not included in this daemon package.
+dependencies.
+
+The agents' browser tools (`faifocode_browser`) come with the package: the browser runtime in
+`lib/faifocode/faifocode-browser` holds its own pinned Node.js, the server and its skill.
+`cmake --install` fails when that runtime is missing or was staged from other sources.
+No browser is bundled. Install Google Chrome on the machine from Google's official `.deb`
+or `.rpm` package. Without it the runtime downloads Chrome for Testing on first need, which
+Ubuntu's restriction on unprivileged user namespaces stops from starting its sandbox;
+FaifoCode never runs a browser without one. A headless machine needs no display server.
 
 On a clean Ubuntu 24.04 runtime, install the system libraries used by Qt image
 decoding/networking, plus Git and trusted root certificates:

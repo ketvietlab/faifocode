@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import fs from "node:fs/promises";
 import http from "node:http";
+import net from "node:net";
+import { once } from "node:events";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -377,4 +379,40 @@ test("opens with a snapshot and runs a form's actions in one call", async (t) =>
   assert.equal(left.steps[0].outcome, "applied");
   assert.notEqual(left.steps[1].outcome, "applied");
   assert.equal(left.then, undefined);
+});
+
+test("an address no server answers at is named with the cause; a server's 502 is not", async (t) => {
+  const listen = async (server) => {
+    server.listen(0, "127.0.0.1");
+    await once(server, "listening");
+    return server.address().port;
+  };
+  const closed = net.createServer();
+  const refused = `127.0.0.1:${await listen(closed)}`;
+  await new Promise((resolve) => closed.close(resolve));
+  const gateway = http.createServer((request, response) => {
+    if (request.url === "/moved") return void response.writeHead(302, { location: `http://${refused}/` }).end();
+    response.writeHead(502).end();
+  });
+  const origin = `http://127.0.0.1:${await listen(gateway)}`;
+  const artifactsDir = await fs.mkdtemp(path.join(os.tmpdir(), "faifocode-browser-unreachable-"));
+  const service = new BrowserService({ artifactsDir });
+  t.after(async () => {
+    await service.close();
+    gateway.close();
+    await fs.rm(artifactsDir, { recursive: true, force: true });
+  });
+  const { sessionId } = await service.createSession({ allowedOrigins: [origin, `http://${refused}`, `https://${refused}`] });
+  for (const url of [`http://${refused}/`, `https://${refused}/`, `${origin}/moved`]) {
+    await assert.rejects(service.open({ sessionId, url }), (error) => {
+      assert.equal(error.code, "NAVIGATION_FAILED", url);
+      assert.match(error.message, /No server answered at https?:\/\/127\.0\.0\.1:\d+ \(connection refused\)/, url);
+      return true;
+    });
+  }
+  await assert.rejects(service.open({ sessionId, url: `${origin}/` }), (error) => {
+    assert.equal(error.code, "NAVIGATION_FAILED");
+    assert.doesNotMatch(error.message, /No server answered/);
+    return true;
+  });
 });

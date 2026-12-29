@@ -341,4 +341,5 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     install(SCRIPT "${faifocode_job_deploy}" COMPONENT Runtime)
     install(FILES "${PROJECT_SOURCE_DIR}/packaging/linux/faifoengine.service"
         DESTINATION share/systemd/user COMPONENT Runtime)
+    include("${PROJECT_SOURCE_DIR}/packaging/linux/BrowserRuntime.cmake")
 endif()

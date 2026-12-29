@@ -307,6 +307,9 @@ export class BrowserService {
       pageByHandle: new WeakMap(),
       blockedRequests: [],
       blockedRequestCount: 0,
+      // Origins the proxy could not reach, the latest failure of each, in order of failing.
+      unreachable: new Map(),
+      unreachableCount: 0,
       evidenceContext: structuredClone(evidenceContext),
       environment: {
         viewport: { width: viewport.width, height: viewport.height },
@@ -328,6 +331,10 @@ export class BrowserService {
       onBlocked: (url) => {
         session.blockedRequestCount += 1;
         if (session.blockedRequests.length < 50) session.blockedRequests.push(safeUrl(url));
+      },
+      onUnreachable: (url, cause) => {
+        session.unreachableCount += 1;
+        session.unreachable.set(new URL(url).origin, { cause, at: session.unreachableCount });
       },
     });
     try {
@@ -553,6 +560,31 @@ export class BrowserService {
     }
   }
 
+  // page.goto, naming the address that no server answered at. The browser only sees the
+  // proxy's 502, which a server may send too, so the proxy's own record decides.
+  async navigate(session, page, url, options) {
+    const before = session.unreachableCount;
+    // The last address asked for, which a redirect may have moved.
+    let target = url;
+    const track = (request) => {
+      if (request.isNavigationRequest() && request.frame() === page.mainFrame()) target = request.url();
+    };
+    page.on("request", track);
+    try {
+      await page.goto(url, options);
+    } catch (error) {
+      const failure = session.unreachable.get(new URL(target).origin);
+      if (!failure || failure.at <= before) throw error;
+      const address = new URL(target).origin;
+      throw new BrowserApiError("NAVIGATION_FAILED", `No server answered at ${address} (${failure.cause})`, {
+        url: safeUrl(target),
+        cause: failure.cause,
+      });
+    } finally {
+      page.off("request", track);
+    }
+  }
+
   async loadPage(session, { sessionId, url, waitUntil, timeoutMs }) {
     const pageLimit = () =>
       new BrowserApiError(
@@ -582,7 +614,7 @@ export class BrowserService {
     this.turn.check();
     return this.withPage(sessionId, record.pageId, async () => {
       try {
-        await page.goto(url, { waitUntil, timeout: timeoutMs, signal: this.turn.signal });
+        await this.navigate(session, page, url, { waitUntil, timeout: timeoutMs, signal: this.turn.signal });
       } catch (error) {
         await page.close().catch(() => {});
         throw toApiError(error, "NAVIGATION_FAILED");
@@ -861,7 +893,7 @@ export class BrowserService {
         await page.mouse.wheel(action.deltaX ?? 0, action.deltaY ?? 0);
         break;
       case "navigate":
-        await page.goto(action.url, navigation);
+        await this.navigate(session, page, action.url, navigation);
         break;
       case "history":
         // A same-document entry (pushState) resolves without a response and fires popstate.

@@ -39,6 +39,56 @@ function(faifocode_browser_check_runtime app_dir runtime_dir allow_stale)
     endif()
 endfunction()
 
+# Fails unless everything the runtime needs is in runtime_dir: Node.js, the server, the skill and
+# package files as app_dir has them, the production dependencies and the licence files. A
+# runtime.json with the right digest says what was staged, not what is still there.
+function(faifocode_browser_check_runtime_files app_dir runtime_dir)
+    set(faifocode_incomplete "The browser runtime ${runtime_dir} is incomplete")
+    foreach(faifocode_file bin/node src/mcp.mjs package.json package-lock.json
+            .claude/skills/faifocode-browser/SKILL.md THIRD_PARTY_NOTICES.md licenses/Node.js-LICENSE)
+        if(NOT EXISTS "${runtime_dir}/${faifocode_file}")
+            message(FATAL_ERROR "${faifocode_incomplete}: it has no ${faifocode_file}")
+        endif()
+    endforeach()
+
+    faifocode_browser_source_digest("${app_dir}" faifocode_checkout_source)
+    faifocode_browser_source_digest("${runtime_dir}" faifocode_staged_source)
+    if(NOT faifocode_staged_source STREQUAL faifocode_checkout_source)
+        message(FATAL_ERROR "${faifocode_incomplete}: its src, skill or package files differ from "
+            "${app_dir}")
+    endif()
+
+    # Every package npm ci --omit=dev installs on every platform.
+    file(READ "${app_dir}/package-lock.json" faifocode_lock_json)
+    string(JSON faifocode_count LENGTH "${faifocode_lock_json}" packages)
+    math(EXPR faifocode_last "${faifocode_count} - 1")
+    foreach(faifocode_index RANGE ${faifocode_last})
+        string(JSON faifocode_package MEMBER "${faifocode_lock_json}" packages ${faifocode_index})
+        if(faifocode_package STREQUAL "")
+            continue()
+        endif()
+        set(faifocode_skipped FALSE)
+        foreach(faifocode_flag dev optional devOptional peer)
+            string(JSON faifocode_value ERROR_VARIABLE faifocode_json_error
+                GET "${faifocode_lock_json}" packages "${faifocode_package}" ${faifocode_flag})
+            if(NOT faifocode_json_error AND faifocode_value)
+                set(faifocode_skipped TRUE)
+            endif()
+        endforeach()
+        if(NOT faifocode_skipped AND NOT EXISTS "${runtime_dir}/${faifocode_package}/package.json")
+            message(FATAL_ERROR "${faifocode_incomplete}: it has no ${faifocode_package}")
+        endif()
+    endforeach()
+
+    file(READ "${runtime_dir}/THIRD_PARTY_NOTICES.md" faifocode_notices)
+    string(REGEX MATCHALL "licenses/[A-Za-z0-9.@_-]+" faifocode_licences "${faifocode_notices}")
+    foreach(faifocode_licence IN LISTS faifocode_licences)
+        if(NOT EXISTS "${runtime_dir}/${faifocode_licence}")
+            message(FATAL_ERROR "${faifocode_incomplete}: it has no ${faifocode_licence}")
+        endif()
+    endforeach()
+endfunction()
+
 # Fails unless a prebuilt runtime is the faifocode-browser runtime for this platform and the Node.js
 # version pinned in apps/browser/runtime/node-runtime.json. platform is "darwin-arm64",
 # "win32-x64", ... as package-runtime.mjs writes it.

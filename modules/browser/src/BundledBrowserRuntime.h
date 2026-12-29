@@ -31,8 +31,9 @@ inline constexpr auto browserV0Protocol = "browser.v0";
 
 // Directories searched, in order, for Desktop in Contents/MacOS and the daemon in
 // Contents/Helpers alike: <appDir>/../Resources/faifocode-browser (the signed layout),
-// <appDir>/../Helpers/faifocode-browser and <appDir>/faifocode-browser (sibling of the daemon,
-// or a flat install). The first valid runtime wins.
+// <appDir>/../Helpers/faifocode-browser, <appDir>/faifocode-browser (sibling of the daemon,
+// or a flat install) and <appDir>/../lib/faifocode/faifocode-browser (the Linux and Windows
+// packages). The first valid runtime wins.
 [[nodiscard]] QStringList bundledBrowserRuntimeCandidates(const QString& applicationDirPath);
 // The Node executable inside a runtime root: bin/node, or bin/node.exe on Windows.
 [[nodiscard]] QString bundledNodeRelativePath();
