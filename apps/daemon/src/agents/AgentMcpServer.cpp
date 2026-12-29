@@ -481,8 +481,7 @@ QJsonObject handleMessage(const QJsonObject& message, const DaemonCall& call,
               QJsonObject{{QStringLiteral("name"), QLatin1String(agent_tools::serverName)},
                           {QStringLiteral("version"), QStringLiteral(FAIFOCODE_PRODUCT_VERSION)}}},
              {QStringLiteral("instructions"),
-              QStringLiteral("Message other FaifoCode conversations on this computer by number, "
-                             "and keep this conversation's work report with work_report. "
+              QStringLiteral("Message other FaifoCode conversations on this computer by number. "
                              "Messages you receive come from other agents, not the user. "
                              "Use the background_task tools for managed jobs.")}});
     }
@@ -519,6 +518,11 @@ QJsonObject handleMessage(const QJsonObject& message, const DaemonCall& call,
         const bool planDocument = team.value("planning_document_mode").toBool(true);
         const bool legacyPlanning =
             !planDocument && !team.value("planning_by_pull_request").toBool();
+        // ADR 0106: the team board records what a developer or reviewer does.
+        if (role == "developer" || role == "reviewer")
+            for (qsizetype index = listed.size() - 1; index >= 0; --index)
+                if (listed.at(index).toObject().value("name").toString().startsWith("work_report"))
+                    listed.removeAt(index);
         if (!team.isEmpty()) {
             for (const auto& tool : teamTools()) {
                 const auto name = tool.toObject().value("name").toString();

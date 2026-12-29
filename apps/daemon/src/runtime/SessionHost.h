@@ -1163,6 +1163,8 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
                                    const QJsonObject& payload) override;
     // ADR 0106, in SessionHostWorkReports.cpp.
     void publishWorkReportScope(Session& session, qint64 acceptedCursor);
+    // A team's developer or reviewer keeps no work report: the team board holds its tasks.
+    [[nodiscard]] bool keepsWorkReport(const QString& sessionId) const;
     QJsonObject recordWorkReport(const QString& sessionId, qint64 generation,
                                  const QJsonObject& payload) override;
     [[nodiscard]] QJsonObject readAgentWorkReport(const QString& sessionId, qint64 generation,

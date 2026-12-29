@@ -13,6 +13,12 @@ QJsonObject failure(const QString& code, const QString& message) {
             {QStringLiteral("error_message"), message}};
 }
 
+QJsonObject noReportForMember() {
+    return failure(QStringLiteral("role_forbidden"),
+                   QStringLiteral("A team's developer or reviewer keeps no work report; the team "
+                                  "board records its tasks."));
+}
+
 QJsonObject publishedReport(LocalJournal& journal, const QString& id, const qint64 generation) {
     auto report = journal.publishedWorkReport(id, generation);
     const auto pending = journal.workReport(id, generation);
@@ -28,9 +34,16 @@ QJsonObject publishedReport(LocalJournal& journal, const QString& id, const qint
 
 } // namespace
 
+bool SessionHost::keepsWorkReport(const QString& sessionId) const {
+    const QString role = teamMembership(sessionId).value(QStringLiteral("role")).toString();
+    return role != QStringLiteral("developer") && role != QStringLiteral("reviewer");
+}
+
 // Called only after accepted input events have committed and been delivered. Use the
 // ordinary durable report event so an already-open Report pane refreshes without a tool call.
 void SessionHost::publishWorkReportScope(Session& session, const qint64 acceptedCursor) {
+    if (!keepsWorkReport(session.stored.id))
+        return;
     const auto ledger = journal_->workReport(session.stored.id, session.stored.generation);
     if (!ledger.contains(QStringLiteral("items")) ||
         ledger.value(QStringLiteral("request_id")).toInteger(-1) != acceptedCursor)
@@ -48,6 +61,8 @@ QJsonObject SessionHost::recordWorkReport(const QString& sessionId, const qint64
     if (it == sessions_.end() || it->stored.generation != generation)
         return failure(QStringLiteral("session_not_found"),
                        QStringLiteral("This conversation no longer exists."));
+    if (!keepsWorkReport(sessionId))
+        return noReportForMember();
     const QJsonObject current = journal_->workReport(sessionId, generation);
     const work_report::Merge merged =
         work_report::merge(current, payload, it->stored.currentTurnSequence);
@@ -68,6 +83,8 @@ QJsonObject SessionHost::readAgentWorkReport(const QString& sessionId, const qin
     if (session == sessions_.cend() || session->stored.generation != generation)
         return failure(QStringLiteral("session_not_found"),
                        QStringLiteral("This conversation no longer exists."));
+    if (!keepsWorkReport(sessionId))
+        return noReportForMember();
     const QJsonObject report =
         work_report::currentRequest(journal_->workReport(sessionId, generation));
     const QJsonArray items = report.value("items").toArray();
@@ -109,6 +126,9 @@ QJsonObject SessionHost::readWorkReport(const QJsonObject& request) {
     Session* session = nullptr;
     if (const auto checked = checkedSession(request, &session); !checked.isEmpty())
         return checked;
+    // A report from before the conversation joined its team would stay as it was for good.
+    if (!keepsWorkReport(session->stored.id))
+        return {{QStringLiteral("ok"), true}, {QStringLiteral("report"), QJsonObject{}}};
     return {{QStringLiteral("ok"), true},
             {QStringLiteral("report"),
              publishedReport(*journal_, session->stored.id, session->stored.generation)}};

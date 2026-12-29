@@ -927,7 +927,43 @@ class TeamAgentToolsTest final : public QObject {
         }
         eagerNames.sort();
         QCOMPARE(eagerNames, (QStringList{"agents_inbox", "agents_send", "team_task_update",
-                                          "team_tasks", "team_wait", "work_report"}));
+                                          "team_tasks", "team_wait"}));
+    }
+
+    // ADR 0106: the team board records a developer's and a reviewer's tasks, so only the leader
+    // keeps a work report.
+    void onlyTheLeaderKeepsAWorkReport() {
+        Fixture fixture;
+        QVERIFY(fixture.open());
+        const Team team = create(fixture);
+        QVERIFY(!team.id.isEmpty());
+        const QJsonObject report{
+            {"items", QJsonArray{QJsonObject{
+                          {"key", "a"}, {"title", "A"}, {"group", "G"}, {"status", "active"}}}}};
+        for (const QString& member : {team.leader, team.developer, team.reviewer}) {
+            const bool keeps = member == team.leader;
+            const auto written = fixture.agents(member, "agents.work_report", report);
+            const auto read = fixture.agents(member, "agents.work_report_read");
+            QCOMPARE(written.value("ok").toBool(), keeps);
+            QCOMPARE(read.value("ok").toBool(), keeps);
+            if (!keeps) {
+                QCOMPARE(written.value("error_code").toString(), QStringLiteral("role_forbidden"));
+                QCOMPARE(read.value("error_code").toString(), QStringLiteral("role_forbidden"));
+                QVERIFY(fixture.journal->workReport(member, 1).isEmpty());
+            }
+        }
+        for (const QString& role : {"leader", "developer", "reviewer"}) {
+            const auto response = agent_mcp::handleMessage(
+                {{"jsonrpc", "2.0"}, {"id", 1}, {"method", "tools/list"}},
+                [&role](const QString&, const QJsonObject&) {
+                    return QJsonObject{{"team", QJsonObject{{"role", role}}}};
+                },
+                false, true);
+            int found = 0;
+            for (const auto& tool : response.value("result").toObject().value("tools").toArray())
+                found += tool.toObject().value("name").toString().startsWith("work_report");
+            QCOMPARE(found, role == "leader" ? 2 : 0);
+        }
     }
 
     // ADR 0114 §11: only the leader interrupts, and only a member of a running team.

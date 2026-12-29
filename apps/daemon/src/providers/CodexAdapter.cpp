@@ -446,7 +446,7 @@ void CodexAdapter::sendCall(const QString& method, const QJsonObject& params, Ca
             QStringLiteral("developerInstructions"),
             withResponseGuidance(
                 providerParams.value(QStringLiteral("developerInstructions")).toString(),
-                workReport, params.value("teamRole") == "reviewer"));
+                workReport, params.value("teamRole").toString()));
     }
     if (beforeDispatch) {
         const auto error = process_->state() != QProcess::Running
