@@ -93,6 +93,9 @@ class TeamDirectory final : public QObject {
     // drops the limits of team.create without a word, so New team does not offer them there.
     void setContextLimitsSupported(bool supported);
     [[nodiscard]] bool contextLimitsSupported() const noexcept { return contextLimitsSupported_; }
+    // team.create takes leader_handover_tokens (teams.leader_handover_limit/1).
+    void setHandoverLimitSupported(bool supported);
+    [[nodiscard]] bool handoverLimitSupported() const noexcept { return handoverLimitSupported_; }
     // The engine holds the leader to its limit only once planning is over
     // (teams.leader_limit_after_planning/1).
     void setLeaderAfterPlanningSupported(bool supported);
@@ -212,6 +215,7 @@ class TeamDirectory final : public QObject {
     bool planningSddV2Supported_{false};
     bool sddFollowUpSupported_{false};
     bool contextLimitsSupported_{false};
+    bool handoverLimitSupported_{false};
     bool reviewUnlimitedSupported_{false};
     bool leaderAfterPlanningSupported_{false};
     QHash<QString, qint64> dismissedCleanups_;

@@ -234,17 +234,26 @@ class TeamFormFieldsTest final : public QObject {
     void membersFit_data() {
         QTest::addColumn<int>("width");
         QTest::addColumn<qreal>("zoom");
-        QTest::newRow("wide") << 852 << 1.0;
-        QTest::newRow("medium") << 560 << 1.0;
-        QTest::newRow("narrow") << 340 << 1.0;
-        QTest::newRow("large") << 852 << 1.5;
-        QTest::newRow("narrow, large") << 560 << 1.5;
+        QTest::addColumn<bool>("handover");
+        QTest::newRow("handover, wide") << 852 << 1.0 << true;
+        QTest::newRow("handover, medium") << 660 << 1.0 << true;
+        QTest::newRow("handover, narrow") << 340 << 1.0 << true;
+        QTest::newRow("handover, large") << 852 << 1.5 << true;
+        QTest::newRow("wide") << 852 << 1.0 << false;
+        QTest::newRow("medium") << 560 << 1.0 << false;
+        QTest::newRow("narrow") << 340 << 1.0 << false;
+        QTest::newRow("large") << 852 << 1.5 << false;
+        QTest::newRow("narrow, large") << 560 << 1.5 << false;
     }
     void membersFit() {
         QFETCH(int, width);
         QFETCH(qreal, zoom);
+        QFETCH(bool, handover);
         faifo::Appearance::instance().setZoom(zoom);
         TeamMembersFields members;
+        members.setHandoverSupported(handover);
+        if (handover)
+            type(members.handover(), QStringLiteral("5"));
         for (const char* role : {"leader", "developer", "reviewer"}) {
             members.setAgentText(role, QStringLiteral("Claude Opus 5.6 · Extra high"));
             type(members.limit(role), QStringLiteral("5"));

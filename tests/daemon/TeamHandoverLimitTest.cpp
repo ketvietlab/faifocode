@@ -175,7 +175,7 @@ class TeamHandoverLimitTest final : public QObject {
         expectsOne();
         touch(".end-handover", "failed");
         QTRY_COMPARE_WITH_TIMEOUT(state(), handover::failed, 8000);
-        QVERIFY(!team()["leader_handover"]["error"].toString().isEmpty());
+        QVERIFY(!team().value("leader_handover").toObject().value("error").toString().isEmpty());
         QTRY_VERIFY_WITH_TIMEOUT(ready(), 8000);
         fixture_->restart();
         turn("post-turn 90000 plain");

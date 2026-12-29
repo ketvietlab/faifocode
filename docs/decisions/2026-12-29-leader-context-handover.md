@@ -1,4 +1,4 @@
-# ADR: A team leader hands over to a new context when the user asks
+# ADR: A team leader hands over to a new context when the user asks or compaction is not enough
 
 Status: accepted (2026-12-29). Amends ADR 2026-11-25 (batched delivery, decision 1) and
 ADR 2026-12-28 (team refresh, §3).
@@ -12,8 +12,9 @@ grows until compaction no longer brings it down, also across a team refresh.
 ## Decision
 
 A user can have the leader hand over: from the leader's menu in the sidebar, or with a team
-refresh, which asks for it in the same transaction as the new round. Nothing else does;
-automatic resets still never apply to the leader.
+refresh, which asks for it in the same transaction as the new round. A team can also set a
+handover limit, which asks for it after a compaction that was not enough (below). Nothing else
+does: the automatic resets of developers and reviewers still never apply to the leader.
 
 1. The daemon records the request in the team document (`leader_handover`) with its source
    (`user` or `team_refresh`), through one function for every source. A refused or
@@ -45,12 +46,42 @@ becomes `ready` with a note and is asked again without one. `ready` removes the 
 in one transaction with the move to `deliver`. A step that cannot be stored is stored again
 while the engine runs.
 
+### After compaction: the handover limit
+
+A team's `leader_handover_tokens` is 0 (Off) or 50,000 to 1,000,000, and below
+`leader_compact_tokens` when both are on; `team.create` and `team.update` refuse anything else,
+also when only one of the two changes. A team made from the New team form starts with 75,000.
+An existing team, and a client that sends nothing, have Off.
+
+The limit is looked at only after the leader's context was compacted, whatever compacted it: the
+team's context limit, the conversation's or provider's Auto-compact, or the user. A context that
+merely reaches the limit is left alone.
+
+1. A confirmed compaction (`item.completed` of a `contextCompaction` that neither failed nor was
+   interrupted) is recorded in the team document (`leader_compaction`), in the leader's thread.
+2. The first context size measured after it decides. At or below the limit, the record is
+   removed and the compacted context goes on. Above it, the size is stored with the record. A
+   size measured before the compaction, or an estimate, is never used.
+3. Once the leader is idle, waits for no answer, and the team is neither planning, paused nor
+   quiesced, the daemon records the handover with source `compaction` and removes the record in
+   one transaction. So one compaction leads to at most one handover, also across restarts. A
+   changed thread or a limit since turned off or raised drops it instead.
+4. From there the handover is the one above. A failed one keeps the compacted context and says
+   why; the next compaction may ask again, and the user may ask at any time.
+
+The first measurement comes from Codex and Claude. Cursor, Copilot, Grok and Antigravity report
+no confirmed compaction, so the limit does nothing for a leader on them.
+
 ### Clients
 
 `team.leader_handover` `{team_id}`, feature `teams.leader_handover/1`, on the local
 connection only. Teams carry `leader_handover` with `state`, `error` and `turn`, never the
 note. A refresh sent from a paired device asks for the handover too; the
 `teams.refresh/1` messages do not change.
+
+Feature `teams.leader_handover_limit/1` says the engine takes `leader_handover_tokens` in
+`team.create` and `team.update`; a team carries it. The desktop offers it on the New team
+form and in the team's context settings, and not to an engine without it.
 
 ## Consequences
 

@@ -61,6 +61,7 @@ QJsonObject team(const QJsonObject& limits = {}, const bool reviewed = true) {
                        {"turn_budget", 60},
                        {"automatic_turns", 0},
                        {"leader_compact_tokens", 150000},
+                       {"leader_handover_tokens", 75000},
                        {"reviewer_compact_tokens", 150000},
                        {"context_reset_tokens", 150000},
                        {"context_reset_turns", 12},
@@ -482,6 +483,57 @@ class TeamContextSettingsTest final : public QObject {
         QVERIFY(!button(dialog, "teamContextSave")->isEnabled());
         limit(dialog, Kind::Turns)->choice()->setCurrentIndex(0);
         QVERIFY(button(dialog, "teamContextSave")->isEnabled());
+    }
+
+    void setsTheLeadersHandover() {
+        // An old team reads as Off.
+        start(team({{"leader_handover_tokens", 0}}));
+        QPointer<faifo::Dialog> dialog = open();
+        QCOMPARE(limit(dialog, Kind::Handover)->choice()->currentText(), QStringLiteral("Off"));
+        limit(dialog, Kind::Handover)->choice()->setCurrentIndex(2);
+        button(dialog, "teamContextSave")->click();
+        QTRY_VERIFY(!dialog);
+        QCOMPARE(updates().first(),
+                 (QJsonObject{{"team_id", "7"}, {"leader_handover_tokens", 100000}}));
+        dialog = open();
+        QCOMPARE(limit(dialog, Kind::Handover)->value(), 100000);
+        type(limit(dialog, Kind::Handover), "60000");
+        QVERIFY(button(dialog, "teamContextSave")->isEnabled());
+        type(limit(dialog, Kind::Handover), "5000");
+        QVERIFY(!button(dialog, "teamContextSave")->isEnabled());
+        limit(dialog, Kind::Handover)->choice()->setCurrentIndex(0);
+        button(dialog, "teamContextSave")->click();
+        QTRY_VERIFY(!dialog);
+        QCOMPARE(updates().last(), (QJsonObject{{"team_id", "7"}, {"leader_handover_tokens", 0}}));
+    }
+
+    // Said at the field whichever of the two was edited.
+    void keepsTheHandoverBelowTheContextLimit() {
+        QPointer<faifo::Dialog> dialog = open();
+        type(limit(dialog, Kind::Handover), "150000");
+        QCOMPARE(note(dialog, Kind::Handover),
+                 QStringLiteral("Must be below the context limit (150,000)."));
+        QVERIFY(!button(dialog, "teamContextSave")->isEnabled());
+        type(limit(dialog, Kind::Leader), "200000");
+        QVERIFY(button(dialog, "teamContextSave")->isEnabled());
+        limit(dialog, Kind::Handover)->choice()->setCurrentIndex(3);
+        type(limit(dialog, Kind::Leader), "120000");
+        QVERIFY(!button(dialog, "teamContextSave")->isEnabled());
+        // Native leaves the handover alone.
+        limit(dialog, Kind::Leader)->choice()->setCurrentIndex(0);
+        QCOMPARE(limit(dialog, Kind::Leader)->value(), 0);
+        QVERIFY(button(dialog, "teamContextSave")->isEnabled());
+    }
+
+    void anEngineWithoutTheHandoverShowsNone() {
+        start(without(team(), {"leader_handover_tokens"}));
+        QPointer<faifo::Dialog> dialog = open();
+        QVERIFY(!limit(dialog, Kind::Handover)->isVisible());
+        QVERIFY(!dialog->findChild<faifo::Banner*>("teamContextUnsupported"));
+        limit(dialog, Kind::Turns)->choice()->setCurrentIndex(3);
+        button(dialog, "teamContextSave")->click();
+        QTRY_VERIFY(!dialog);
+        QCOMPARE(updates().first(), (QJsonObject{{"team_id", "7"}, {"context_reset_turns", 40}}));
     }
 
     void restoresTheDefaultsOfANewTeam() {

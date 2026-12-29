@@ -34,6 +34,8 @@ constexpr int kLabelGap = 8;
 constexpr int kRowGap = 6;
 constexpr int kNoteGap = 4;
 constexpr int kInfoGap = 6;
+// The least the agent keeps when the handover has a column.
+constexpr int kHandoverAgentWidth = 180;
 
 const QString leader = QStringLiteral("leader");
 const QString developer = QStringLiteral("developer");
@@ -118,6 +120,24 @@ TeamMembersFields::TeamMembersFields(QWidget* parent) : QWidget(parent) {
         row.note = text({}, TeamFormText::Caption, this);
         row.note->setObjectName(QStringLiteral("teamMemberNote_") + role);
         rows_.append(row);
+        if (role == leader) {
+            // Read after the leader's limit.
+            handoverHeading_ = text(tr("Handover"), TeamFormText::Caption, this);
+            handoverHeading_->setWordWrap(false);
+            handoverInfo_ = teamInfoButton(tr("About handover"), {}, this);
+            handoverInfo_->setObjectName(QStringLiteral("teamHandoverInfo"));
+            setTeamInfo(handoverInfo_,
+                        tr("Looked at only after a compaction: when more than this is left, the "
+                           "leader writes a note and continues in a new context that remembers "
+                           "only the note. Compaction summarizes the same context. On Codex and "
+                           "Claude."));
+            handover_ = new TeamContextLimitField(team_context::Kind::Handover,
+                                                  tr("Handover: %1").arg(name), this);
+            handover_->setObjectName(QStringLiteral("teamHandoverLimit"));
+            connect(handover_, &TeamContextLimitField::changed, this, &TeamMembersFields::refresh);
+            handoverNote_ = text({}, TeamFormText::Caption, this);
+            handoverNote_->setObjectName(QStringLiteral("teamHandoverNote"));
+        }
     }
     afterPlanning_ = team_dialogs::banner(
         faifo::BannerTone::Info, tr("The leader's limit applies after planning"),
@@ -141,6 +161,7 @@ TeamMembersFields::TeamMembersFields(QWidget* parent) : QWidget(parent) {
 TeamMembersFields::~TeamMembersFields() {
     for (const Row& row : std::as_const(rows_))
         row.limit->disconnect(this);
+    handover_->disconnect(this);
 }
 
 int TeamMembersFields::developers() const { return developers_->currentData().toInt(); }
@@ -188,6 +209,13 @@ void TeamMembersFields::setLimitsSupported(const bool supported) {
     refresh();
 }
 
+void TeamMembersFields::setHandoverSupported(const bool supported) {
+    if (handoverSupported_ == supported)
+        return;
+    handoverSupported_ = supported;
+    refresh();
+}
+
 void TeamMembersFields::setLeaderAfterPlanning(const bool supported) {
     if (leaderAfterPlanning_ == supported)
         return;
@@ -200,6 +228,8 @@ bool TeamMembersFields::checkLimits() {
     for (const Row& row : std::as_const(rows_))
         if (row.limit->isEnabled() && !row.limit->check() && !wrong)
             wrong = row.limit;
+    if (offersHandover() && !handover_->check() && !wrong)
+        wrong = handover_;
     if (wrong)
         wrong->field()->setFocus();
     return !wrong;
@@ -214,10 +244,23 @@ QJsonObject TeamMembersFields::limits() const {
         payload.insert(rule.key, row.role == reviewer && reviewers() == 0 ? rule.standard
                                                                           : row.limit->value());
     }
+    if (offersHandover())
+        payload.insert(team_context::rules(team_context::Kind::Handover).key, handover_->value());
     return payload;
 }
 
 void TeamMembersFields::refresh() {
+    // Setting up the rows comes here before the handover exists.
+    if (rows_.size() == 3) {
+        handover_->setCeiling(qMax(0, rows_.first().limit->value()));
+        const QString wrong = handover_->error();
+        styleTeamFormText(handoverNote_,
+                          wrong.isEmpty() ? TeamFormText::Caption : TeamFormText::Error);
+        handoverNote_->setText(!wrong.isEmpty()         ? wrong
+                               : handover_->isCustom()  ? handover_->range()
+                               : handover_->value() > 0 ? tr("Checked after compaction.")
+                                                        : QString{});
+    }
     bool native = false;
     for (const Row& row : std::as_const(rows_)) {
         const bool used = row.role != reviewer || reviewers() > 0;
@@ -257,18 +300,38 @@ void TeamMembersFields::relayout() {
         place(width(), true);
 }
 
+bool TeamMembersFields::beside(const int width) const {
+    return offersHandover() && width >= px(kAgentX + kHandoverAgentWidth + 2 * kColumnGap) +
+                                            2 * handover_->choiceWidthHint();
+}
+
 bool TeamMembersFields::wide(const int width) const {
-    return width >=
-           px(kAgentX) + px(kAgentWidth) + px(kColumnGap) + rows_.first().limit->sizeHint().width();
+    if (beside(width))
+        return true;
+    return width >= px(kAgentX) + px(kAgentWidth) + px(kColumnGap) +
+                        rows_.first().limit->besideSizeHint().width();
 }
 
 // Returns the height the table needs in `width`; with `apply`, also places it.
 int TeamMembersFields::place(const int width, const bool apply) const {
     const bool column = wide(width);
-    const int limitWidth = rows_.first().limit->sizeHint().width();
-    const int limitX = column                              ? px(kAgentX + kAgentWidth + kColumnGap)
+    const bool three = beside(width);
+    if (apply) {
+        for (const Row& row : rows_)
+            row.limit->setCompact(three);
+        handover_->setCompact(three);
+    }
+    const int choice = handover_->choiceWidthHint();
+    // Three columns leave the agent what two choices do not take.
+    const int agentWidth =
+        three ? qMin(px(kAgentWidth), width - px(kAgentX + 2 * kColumnGap) - 2 * choice)
+              : px(kAgentWidth);
+    const int limitWidth = three ? choice : rows_.first().limit->besideSizeHint().width();
+    const int limitX = three                               ? px(kAgentX + kColumnGap) + agentWidth
+                       : column                            ? px(kAgentX + kAgentWidth + kColumnGap)
                        : width - px(kCountX) >= limitWidth ? px(kCountX)
                                                            : 0;
+    const int handoverX = three ? limitX + choice + px(kColumnGap) : limitX;
     const auto put = [apply](QWidget* widget, const int x, const int y, const int w, const int h) {
         if (apply)
             widget->setGeometry(x, y, w, h);
@@ -289,7 +352,17 @@ int TeamMembersFields::place(const int width, const bool apply) const {
     const int afterLimit = one(limitHeading_, limitX);
     put(limitInfo_, afterLimit, (header - limitInfo_->height()) / 2, limitInfo_->width(),
         limitInfo_->height());
+    if (three) {
+        const int after = one(handoverHeading_, handoverX);
+        put(handoverInfo_, after, (header - handoverInfo_->height()) / 2, handoverInfo_->width(),
+            handoverInfo_->height());
+    }
     if (apply) {
+        handover_->setVisible(offersHandover());
+        handoverNote_->setVisible(offersHandover() && !handoverNote_->text().isEmpty());
+        // Under the limit, its help stays beside its label.
+        handoverHeading_->setVisible(offersHandover());
+        handoverInfo_->setVisible(offersHandover());
         for (QWidget* only : {static_cast<QWidget*>(agentHeading_),
                               static_cast<QWidget*>(limitHeading_), limitInfo_})
             only->setVisible(column);
@@ -306,7 +379,12 @@ int TeamMembersFields::place(const int width, const bool apply) const {
     }
     int y = header + px(kRowGap);
     for (const Row& row : rows_) {
-        const int height = row.limit->sizeHint().height();
+        const int height = row.agent->sizeHint().height();
+        const bool leads = row.role == leader;
+        // Compact fields are taller with a typed number.
+        const auto fieldHeight = [three, height](const TeamContextLimitField* field) {
+            return three ? qMax(height, field->compactHeight()) : height;
+        };
         const auto centered = [&](QLabel* label, const int x, const int top, const int w) {
             put(label, x, top, w, height);
         };
@@ -320,21 +398,44 @@ int TeamMembersFields::place(const int width, const bool apply) const {
         const int agentX = under ? 0 : px(kAgentX);
         if (under)
             y += height + px(kRowGap);
-        put(row.agent, agentX, y, qMin(px(kAgentWidth), width - agentX), height);
+        put(row.agent, agentX, y, qMin(agentWidth, width - agentX), height);
         if (!column)
             y += height + px(kRowGap);
         if (apply)
             row.limitLabel->setVisible(!column && limitX > 0);
         centered(row.limitLabel, 0, y, px(kCountX - kLabelGap));
-        put(row.limit, limitX, y, qMin(limitWidth, width - limitX), height);
-        y += height;
-        if (!row.note->isHidden()) {
-            y += px(kNoteGap);
-            const int noteHeight = row.note->heightForWidth(width - limitX);
-            put(row.note, limitX, y, width - limitX, noteHeight);
-            y += noteHeight;
+        // A field with what is said under it, from `top`; returns where that ends.
+        const auto stack = [&](TeamContextLimitField* field, QLabel* note, const bool said,
+                               const int x, const int top, const int w) {
+            const int tall = fieldHeight(field);
+            put(field, x, top, qMin(limitWidth, w), tall);
+            int end = top + tall;
+            if (said) {
+                const int noteHeight = note->heightForWidth(w);
+                put(note, x, end + px(kNoteGap), w, noteHeight);
+                end += px(kNoteGap) + noteHeight;
+            }
+            return end;
+        };
+        const bool hand = leads && offersHandover();
+        const bool handSaid = hand && !handoverNote_->text().isEmpty();
+        int end = stack(row.limit, row.note, !row.note->isHidden(), limitX, y,
+                        three ? choice : width - limitX);
+        if (hand && three) {
+            end = qMax(end,
+                       stack(handover_, handoverNote_, handSaid, handoverX, y, width - handoverX));
+        } else if (hand) {
+            end += px(kRowGap);
+            // Its own line, named where the columns have no heading for it.
+            const int after = px(kInfoGap) + handoverHeading_->sizeHint().width();
+            put(handoverHeading_, 0, end, handoverHeading_->sizeHint().width(), height);
+            put(handoverInfo_, after, end + (height - handoverInfo_->height()) / 2,
+                handoverInfo_->width(), handoverInfo_->height());
+            const int x = limitX > 0 ? limitX : 0;
+            const int top = limitX > 0 ? end : end + height;
+            end = stack(handover_, handoverNote_, handSaid, x, top, width - x);
         }
-        y += px(kRowGap);
+        y = qMax(y + height, end) + px(kRowGap);
     }
     if (!afterPlanning_->isHidden()) {
         const int wanted = afterPlanning_->heightForWidth(width);
@@ -351,7 +452,7 @@ int TeamMembersFields::heightForWidth(const int width) const { return place(widt
 
 QSize TeamMembersFields::sizeHint() const {
     const int width =
-        px(kAgentX + kAgentWidth + kColumnGap) + rows_.first().limit->sizeHint().width();
+        px(kAgentX + kAgentWidth + kColumnGap) + rows_.first().limit->besideSizeHint().width();
     return {width, heightForWidth(width)};
 }
 

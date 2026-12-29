@@ -126,6 +126,7 @@ NewTeamForm::NewTeamForm(TeamDirectory* teams, const QString& repository,
         members_->setAgentText(role, team_agents::label(models_, agents_.value(role)));
     const auto limits = [this] {
         members_->setLimitsSupported(teams_->contextLimitsSupported());
+        members_->setHandoverSupported(teams_->handoverLimitSupported());
         members_->setLeaderAfterPlanning(teams_->leaderAfterPlanningSupported());
     };
     limits();

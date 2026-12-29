@@ -1767,6 +1767,13 @@ board briefing. Messages, background results and waits that arrive meanwhile rea
 context. The chat, team and tasks stay. A failed or stopped turn, or one without a note,
 keeps the old context and shows why.
 
+A team can also set **Handover** for its leader (`teams.leader_handover_limit/1`): on the New
+team form beside Context limit (75,000 for a new team), and later in the team's Context…
+settings (Off for existing teams). It is looked at only after the leader's context was compacted:
+when more than it is left, the leader hands over as above; otherwise the compacted context goes
+on. It is below the context limit when both are on, and does nothing on Cursor, Copilot, Grok or
+Antigravity, which report no confirmed compaction.
+
 **Refresh team** ([ADR 2026-12-28](decisions/2026-12-28-team-refresh.md), `teams.refresh/1`).
 A long-running team starts a new round without losing its number, members, conversation
 numbers, roles, lanes or settings. Done tasks, answered or withdrawn decisions and the Updates

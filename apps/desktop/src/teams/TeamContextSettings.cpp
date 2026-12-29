@@ -84,9 +84,11 @@ TeamContextForm::TeamContextForm(const QJsonObject& team, const bool leaderAfter
     setObjectName(QStringLiteral("teamContextForm"));
     auto* rows = new QVBoxLayout(this);
     rows->setContentsMargins(0, 0, 0, 0);
-    const bool all =
-        std::all_of(team_context::order.begin(), team_context::order.end(),
-                    [&team](const Kind kind) { return team_context::supported(team, kind); });
+    const bool all = std::all_of(
+        team_context::order.begin(), team_context::order.end(), [&team](const Kind kind) {
+            // The handover is hidden, not listed, where the engine has none.
+            return kind == Kind::Handover || team_context::supported(team, kind);
+        });
     if (!all) {
         auto* old = team_dialogs::banner(
             faifo::BannerTone::Info, tr("Update FaifoEngine to set every limit"),
@@ -101,6 +103,7 @@ TeamContextForm::TeamContextForm(const QJsonObject& team, const bool leaderAfter
                 tr("With a limit, they compact after a successful turn that ends above it, on "
                    "Codex and Claude: the conversation goes on from a summary.")));
     add(Kind::Leader, tr("Leader"), tr("Context limit: %1").arg(tr("Leader")));
+    add(Kind::Handover, tr("Leader handover"), tr("Handover: %1").arg(tr("Leader")));
     add(Kind::Reviewer, tr("Reviewers"), tr("Context limit: %1").arg(tr("Reviewers")));
     rows->addWidget(new Rule(this));
     rows->addWidget(section(tr("Developers"), developersCaption(reset_)));
@@ -127,10 +130,17 @@ TeamContextForm::TeamContextForm(const QJsonObject& team, const bool leaderAfter
             field->setSaved(saved_[kind]);
         else
             field->setAvailable(false);
+        if (kind == Kind::Handover && !field->isAvailable())
+            rows_.value(kind)->hide();
         if (kind == Kind::Reviewer && !reviewed_)
             field->setEnabled(false);
         describe(kind);
     }
+    const auto ceiling = [this] {
+        limits_.value(Kind::Handover)->setCeiling(qMax(0, limits_.value(Kind::Leader)->value()));
+    };
+    connect(limits_.value(Kind::Leader), &TeamContextLimitField::changed, this, ceiling);
+    ceiling();
     connect(&faifo::Appearance::instance(), &faifo::Appearance::zoomChanged, this,
             &TeamContextForm::applyType);
     applyType();
@@ -188,6 +198,9 @@ void TeamContextForm::describe(const Kind kind) {
                    ? withRange(field, tr("Only while the task it reviews is unfinished."))
                    : withRange(field, tr("Only while the task it reviews is unfinished. "
                                          "Each task keeps its own context."));
+    } else if (kind == Kind::Handover) {
+        help = withRange(field, tr("Only after a compaction: when more than this is left, the "
+                                   "leader continues in a new context. Codex and Claude."));
     } else if (kind == Kind::Developer) {
         help = !none                    ? field->range()
                : reset_ == Reset::Never ? native()
