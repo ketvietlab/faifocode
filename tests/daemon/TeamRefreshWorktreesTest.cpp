@@ -110,6 +110,15 @@ class TeamRefreshWorktreesTest final : public QObject {
             rows.insert(value.toObject().value("path").toString(), value.toObject());
         return rows;
     }
+    static QJsonObject shared() {
+        QFile file(QStringLiteral(FAIFOCODE_TEST_FIXTURES "/team-refresh-v1.json"));
+        if (!file.open(QIODevice::ReadOnly))
+            return {};
+        return QJsonDocument::fromJson(file.readAll())
+            .object()
+            .value("localRefreshWorktrees")
+            .toObject();
+    }
     static QJsonObject choice(const QHash<QString, QJsonObject>& rows, const QString& path) {
         return {{"path", path}, {"mark", rows.value(path).value("mark")}};
     }
@@ -199,6 +208,9 @@ class TeamRefreshWorktreesTest final : public QObject {
         QVERIFY2(rows.value(open).value("blocked").toString().contains("not done"),
                  qPrintable(text(rows.value(open))));
         const QString branch = rows.value(done).value("branch").toString();
+        // The shared JSON names the fields a client reads.
+        QCOMPARE(rows.value(done).keys(),
+                 shared().value("list").toObject().value("row").toObject().keys());
 
         const QJsonObject message =
             refreshRequest({choice(rows, done), choice(rows, open),
@@ -220,6 +232,8 @@ class TeamRefreshWorktreesTest final : public QObject {
         QCOMPARE(reply.value("worktrees").toObject().value("removed").toArray(), QJsonArray{done});
         QCOMPARE(reply.value("worktrees").toObject().value("kept").toArray().size(), 2);
         QVERIFY(!reasonFor(reply, open).isEmpty());
+        QCOMPARE(reply.value("worktrees").toObject().keys(),
+                 shared().value("refresh").toObject().value("resultWorktrees").toObject().keys());
         QCOMPARE(reply.value("archived_tasks").toInt(), 1);
         QVERIFY(!QFileInfo::exists(done));
         QVERIFY(QDir(open).exists());

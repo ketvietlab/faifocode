@@ -1492,5 +1492,54 @@
     "sessionId": "session-dev-1",
     "sessionKeySeed": "faifocode public test key v1/machine-synthetic/session",
     "workspaceId": "workspace-synthetic"
+  },
+  "localRefreshWorktrees": {
+    "capability": "teams.refresh_worktrees/1",
+    "clientRules": [
+      "Local clients only. A paired device sends no `worktrees`: it is refused invalid_payload."
+    ],
+    "list": {
+      "payload": {
+        "team_id": "3",
+        "purpose": "refresh"
+      },
+      "row": {
+        "path": "/repositories/app-feat-t1",
+        "branch": "feat/sidebar-t1",
+        "task_id": "T-1",
+        "task_state": "done",
+        "title": "Sidebar",
+        "session_ids": [],
+        "size_bytes": 1048576,
+        "uncommitted": 0,
+        "unpushed": 0,
+        "blocked": "",
+        "mark": "example-mark",
+        "frees_tasks": 1
+      }
+    },
+    "refresh": {
+      "payload": {
+        "team_id": "3",
+        "expected_revision": 11,
+        "worktrees": [
+          {
+            "path": "/repositories/app-feat-t1",
+            "mark": "example-mark"
+          }
+        ]
+      },
+      "resultWorktrees": {
+        "removed": [
+          "/repositories/app-feat-t1"
+        ],
+        "kept": [
+          {
+            "path": "/repositories/app-feat-t2",
+            "reason": "T-2 is not done; its worktree stays."
+          }
+        ]
+      }
+    }
   }
 }
