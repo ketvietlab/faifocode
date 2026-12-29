@@ -69,7 +69,7 @@ class SidebarStatusMarks final : public QWidget {
     bool spinning_{false};
 };
 
-// A team's "5/8 done" at the end of its line, before the state mark. Hidden without tasks.
+// A team's "5/8" tasks done at the end of its line, before the state mark. Hidden without tasks.
 class SidebarTaskCount final : public QWidget {
   public:
     explicit SidebarTaskCount(QWidget* parent);
@@ -77,13 +77,7 @@ class SidebarTaskCount final : public QWidget {
     // `last` keeps the number off the sidebar's edge when no mark follows it. The tooltip and
     // the accessible name always say it in full.
     void setCount(int done, int total, bool last);
-    // Drops "done". The list decides it for every line together.
-    void setCompact(bool compact);
     [[nodiscard]] QString text() const { return text_; }
-    // The room the count takes with "done"; 0 without tasks.
-    [[nodiscard]] int wordWidth() const;
-    // The layout may give it no less than the bare number, so "done" never widens the sidebar.
-    [[nodiscard]] QSize sizeHint() const override;
 
   protected:
     void paintEvent(QPaintEvent* event) override;
@@ -91,12 +85,8 @@ class SidebarTaskCount final : public QWidget {
   private:
     void present();
     [[nodiscard]] QFont textFont() const;
-    [[nodiscard]] int widthOf(const QString& text) const;
-    [[nodiscard]] QString withWord() const;
 
-    QString number_;
     QString text_;
-    bool compact_{false};
     bool last_{false};
 };
 
