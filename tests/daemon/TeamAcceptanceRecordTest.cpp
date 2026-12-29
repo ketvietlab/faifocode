@@ -100,6 +100,7 @@ const QHash<QString, Bound>& teamKeys() {
         {"developer_fixes_minor", Checked},
         {"members", Checked}, // The developer of a developer_verified_fix.
         {"last_routing_decision", Dropped},
+        {"leader_handover", Dropped},
         {"name", Dropped},
         {"goal", Dropped},
         {"merge_policy", Dropped},

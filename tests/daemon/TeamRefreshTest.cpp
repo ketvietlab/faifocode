@@ -361,7 +361,7 @@ class TeamRefreshTest final : public QObject {
         QTRY_VERIFY_WITH_TIMEOUT(given().contains("hands this conversation over"), 8000);
         QCOMPARE(storedSession(*fixture.journal, leader)->threadId, leaderThread);
         QVERIFY(!given().contains("The team's board moved to round"));
-        QVERIFY(fixture.agents(leader, "team_leader_handover", {{"note", "Carry on"}})
+        QVERIFY(fixture.agents(leader, "agents.team_leader_handover", {{"note", "Carry on"}})
                     .value("ok")
                     .toBool());
         QFile end(fixture.claudeLog + ".end-handover");

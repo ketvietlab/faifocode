@@ -48,7 +48,7 @@ class TeamLeaderHandoverTest final : public QObject {
     }
     QJsonObject ask() { return command("team.leader_handover", {{"team_id", teamId_}}); }
     QJsonObject write(const QString& session, const QString& note) {
-        return fixture_->agents(session, "team_leader_handover", {{"note", note}});
+        return fixture_->agents(session, "agents.team_leader_handover", {{"note", note}});
     }
     void send(const QString& from, const QString& to, const QString& text) {
         const QJsonObject sent =
@@ -135,7 +135,7 @@ class TeamLeaderHandoverTest final : public QObject {
         QCOMPARE(state(), handover::requested);
         QVERIFY(!given().contains("hands this conversation over"));
         QVERIFY(fixture_->host
-                    ->handleCommand(agent_test::request("session.interrupt_turn", {}, leader_, 1),
+                    ->handleCommand(agent_test::request("session.interrupt", {}, leader_, 1),
                                     "desktop-test")
                     .value("ok")
                     .toBool());
