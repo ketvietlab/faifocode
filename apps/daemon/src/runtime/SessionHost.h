@@ -46,6 +46,9 @@ class TeamRepositoryOrigins;
 namespace team_pull_requests {
 class WorkflowRunMemory;
 }
+namespace browser_tab {
+class Host;
+}
 
 class ApprovalBroker;
 class ClaudeAdapter;
