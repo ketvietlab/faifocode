@@ -1,0 +1,259 @@
+// SPDX-License-Identifier: MPL-2.0
+// The whole path of browser_tab.view/1: a real faifoengine, a fake Codex that starts the real
+// browser worker, a local page and the desktop's window. The test is the worker's MCP client, so
+// it chooses what the agent does and when. AS numbers are those of
+// specs/002-agent-browser-tab-watch/spec.md. It needs no provider quota.
+#include "BrowserPath.h"
+
+#include "browser/BrowserPageView.h"
+#include "browser/BrowserPageWidgets.h"
+
+#include "FaifoAppearance.h"
+
+#include <QAbstractButton>
+#include <QLabel>
+#include <QPainter>
+#include <QQuickView>
+#include <QTabBar>
+#include <QTabWidget>
+#include <QtTest>
+
+using faifocode::browser::AgentPointer;
+using faifocode::browser::BrowserPageView;
+using namespace browser_path;
+
+namespace {
+
+const char* const typedText = "typed-secret-4f1c";
+
+QList<BrowserPageView*> views(const faifocode::MainWindow& window) {
+    return window.findChildren<BrowserPageView*>();
+}
+
+BrowserPageView* view(const faifocode::MainWindow& window, const QString& title) {
+    for (auto* candidate : views(window))
+        if (candidate->page().title == title)
+            return candidate;
+    return nullptr;
+}
+
+QTabWidget* tabsOf(const BrowserPageView* page) {
+    for (QWidget* widget = page->parentWidget(); widget != nullptr; widget = widget->parentWidget())
+        if (auto* tabs = qobject_cast<QTabWidget*>(widget))
+            return tabs;
+    return nullptr;
+}
+
+// The colour the tab shows at a point of the page.
+QColor shown(BrowserPageView* page, const int x, const int y) {
+    const QRect drawn = page->pictureRect();
+    if (drawn.isEmpty() || page->page().viewport.width() <= 0)
+        return {};
+    const qreal scale = qreal(drawn.width()) / page->page().viewport.width();
+    const QImage grabbed = page->grab().toImage();
+    const qreal density = grabbed.devicePixelRatio();
+    const QPoint point = (QPointF(drawn.topLeft()) + QPointF(x, y) * scale).toPoint() * density;
+    return grabbed.rect().contains(point) ? grabbed.pixelColor(point) : QColor();
+}
+
+bool isNear(const QColor& colour, const QColor& expected) {
+    return colour.isValid() && qAbs(colour.red() - expected.red()) < 40 &&
+           qAbs(colour.green() - expected.green()) < 40 &&
+           qAbs(colour.blue() - expected.blue()) < 40;
+}
+
+// The whole window in light and dark, to lay beside the mock.
+void capture(faifocode::MainWindow& window, const QString& state) {
+    const QString folder = qEnvironmentVariable("FAIFOCODE_BROWSER_TAB_CAPTURE_DIR");
+    if (folder.isEmpty())
+        return;
+    auto& appearance = faifo::Appearance::instance();
+    const auto mode = appearance.mode();
+    for (const auto theme : {faifo::Appearance::Mode::Light, faifo::Appearance::Mode::Dark}) {
+        appearance.setMode(theme);
+        QTest::qWait(600);
+        const bool dark = theme == faifo::Appearance::Mode::Dark;
+        // grab() leaves out the Qt Quick content, which is drawn over it.
+        QPixmap picture = window.grab();
+        auto* agent = window.findChild<faifocode::AgentWorkspaceView*>();
+        if (agent != nullptr && agent->quickView() != nullptr && agent->isVisible()) {
+            QPainter painter(&picture);
+            painter.drawImage(QRect(agent->mapTo(&window, QPoint()), agent->size()),
+                              agent->quickView()->grabWindow());
+        }
+        QVERIFY(picture.save(
+            QStringLiteral("%1/window-%2-%3.png").arg(folder, state, dark ? "dark" : "light")));
+    }
+    appearance.setMode(mode);
+}
+
+} // namespace
+
+class BrowserTabsEndToEndTest final : public QObject {
+    Q_OBJECT
+
+  private slots:
+    void initTestCase() {
+        const QString missing = Path::unavailable();
+        if (!missing.isEmpty())
+            QSKIP(qPrintable(missing));
+    }
+
+    void theAgentsPagesReachTheWindow() {
+        Path path;
+        QVERIFY(path.open());
+        auto& window = *path.window;
+
+        auto agent = path.startTurn();
+        QVERIFY(agent != nullptr);
+        const QString session =
+            agent->tool("browser_create_session", {}).value("sessionId").toString();
+        QVERIFY(!session.isEmpty());
+
+        // AS-001: a tab named by the page, with the live picture; the keyboard stays where it was.
+        path.agentView()->requestChanges();
+        QTabWidget* tabs = nullptr;
+        QTRY_VERIFY_WITH_TIMEOUT(
+            (tabs = window.findChild<QTabWidget*>(QStringLiteral("agentDetailTabs"))) != nullptr &&
+                tabs->count() == 1,
+            patience);
+        QWidget* const changes = tabs->currentWidget();
+        QWidget* const typing = QApplication::focusWidget();
+        const QString first = agent->open(session, path.url("first"));
+        QVERIFY(!first.isEmpty());
+        QTRY_COMPARE_WITH_TIMEOUT(views(window).size(), 1, patience);
+        BrowserPageView* one = view(window, QStringLiteral("marker-title first"));
+        QVERIFY(one != nullptr);
+        QCOMPARE(tabsOf(one), tabs);
+        QCOMPARE(tabs->currentWidget(), changes);
+        QVERIFY(tabs->tabText(tabs->indexOf(one)).startsWith(QStringLiteral("marker-title")));
+        QVERIFY(tabs->tabToolTip(tabs->indexOf(one)).contains(path.url("first")));
+        QCOMPARE(QApplication::focusWidget(), typing);
+        // AS-012: the tab is behind another one, so nothing is watched until it is in front.
+        QTest::qWait(500);
+        QVERIFY(!one->hasPicture());
+        tabs->setCurrentWidget(one);
+        QTRY_VERIFY_WITH_TIMEOUT(one->hasPicture(), patience);
+
+        // AS-002: a change is shown, and the last picture is the page's final state.
+        QTRY_VERIFY_WITH_TIMEOUT(isNear(shown(one, 900, 500), Qt::red), patience);
+
+        // AS-003: the agent's own pointer, with the provider's name and the action, never the text.
+        const QJsonObject observed = agent->tool(
+            "browser_observe", {{"sessionId", session}, {"pageId", first}, {"detail", "full"}});
+        const QString button = nodeRef(observed, "button");
+        const QString field = nodeRef(observed, "textbox");
+        QVERIFY(!button.isEmpty() && !field.isEmpty());
+        auto* pointer = static_cast<AgentPointer*>(one->findChild<QWidget*>("browserPointer"));
+        QVERIFY(pointer != nullptr);
+        agent->tool("browser_act",
+                    {{"sessionId", session},
+                     {"pageId", first},
+                     {"expectedSnapshotId", observed.value("snapshotId")},
+                     {"action", QJsonObject{{"type", "click"},
+                                            {"target", QJsonObject{{"nodeRef", button}}}}}});
+        QTRY_COMPARE_WITH_TIMEOUT(pointer->text(), QStringLiteral("Codex · Click"), patience);
+        QVERIFY(pointer->isVisible());
+        QTRY_VERIFY_WITH_TIMEOUT(isNear(shown(one, 900, 500), Qt::green), patience);
+        capture(window, QStringLiteral("live"));
+        const QJsonObject again = agent->tool(
+            "browser_observe", {{"sessionId", session}, {"pageId", first}, {"detail", "full"}});
+        agent->tool(
+            "browser_act",
+            {{"sessionId", session},
+             {"pageId", first},
+             {"expectedSnapshotId", again.value("snapshotId")},
+             {"action", QJsonObject{{"type", "fill"},
+                                    {"target", QJsonObject{{"nodeRef", nodeRef(again, "textbox")}}},
+                                    {"value", typedText}}}});
+        QTRY_COMPARE_WITH_TIMEOUT(pointer->text(), QStringLiteral("Codex · Type"), patience);
+        for (const auto* label : window.findChildren<QLabel*>())
+            QVERIFY(!label->text().contains(typedText) &&
+                    !label->accessibleName().contains(typedText));
+
+        // AS-004: a second page has its own tab; the current tab stays, and Show Browser is
+        // offered.
+        const QString second = agent->open(session, path.url("second"));
+        QVERIFY(!second.isEmpty());
+        QTRY_COMPARE_WITH_TIMEOUT(views(window).size(), 2, patience);
+        BrowserPageView* two = view(window, QStringLiteral("marker-title second"));
+        QVERIFY(two != nullptr);
+        QCOMPARE(tabs->currentWidget(), one);
+        QTRY_VERIFY_WITH_TIMEOUT(path.transcriptItem("transcriptShowBrowser") != nullptr, patience);
+        capture(window, QStringLiteral("offered"));
+        QVERIFY(path.showBrowser());
+        QTRY_COMPARE_WITH_TIMEOUT(tabs->currentWidget(), static_cast<QWidget*>(two), patience);
+        QTRY_VERIFY_WITH_TIMEOUT(two->hasPicture(), patience);
+
+        // AS-005: a page that closes leaves the tab in front with its last picture and the reason;
+        // the next page takes its place.
+        agent->tool("browser_close_page", {{"sessionId", session}, {"pageId", second}});
+        QTRY_VERIFY_WITH_TIMEOUT(two->isOver(), patience);
+        QVERIFY(two->hasPicture());
+        QCOMPARE(tabs->currentWidget(), two);
+        const QString third = agent->open(session, path.url("third"));
+        QTRY_COMPARE_WITH_TIMEOUT(two->page().id, third, patience);
+        QVERIFY(!two->isOver());
+        QCOMPARE(views(window).size(), 2);
+        // The turn's pages end: the tab in front stays, the other one goes.
+        QTRY_VERIFY_WITH_TIMEOUT(two->hasPicture(), patience);
+        agent->tool("browser_close_all_sessions", {});
+        QTRY_VERIFY_WITH_TIMEOUT(two->isOver(), patience);
+        QTRY_COMPARE_WITH_TIMEOUT(views(window).size(), 1, patience);
+        capture(window, QStringLiteral("over"));
+
+        // The browser exits: the same for a page it still had.
+        const QString session2 =
+            agent->tool("browser_create_session", {}).value("sessionId").toString();
+        const QString fourth = agent->open(session2, path.url("fourth"));
+        QTRY_COMPARE_WITH_TIMEOUT(two->page().id, fourth, patience);
+        QTRY_VERIFY_WITH_TIMEOUT(two->hasPicture(), patience);
+        QVERIFY(path.endTurn(agent));
+        QTRY_VERIFY_WITH_TIMEOUT(two->isOver(), patience);
+
+        // AS-006: the user closes the last tab; no page of that turn brings one back, Show
+        // Browser does.
+        agent = path.startTurn();
+        QVERIFY(agent != nullptr);
+        const QString session3 =
+            agent->tool("browser_create_session", {}).value("sessionId").toString();
+        const QString fifth = agent->open(session3, path.url("fifth"));
+        QTRY_COMPARE_WITH_TIMEOUT(two->page().id, fifth, patience);
+        emit tabs->tabCloseRequested(tabs->indexOf(two));
+        QTRY_COMPARE_WITH_TIMEOUT(views(window).size(), 0, patience);
+        const QString sixth = agent->open(session3, path.url("sixth"));
+        QVERIFY(!sixth.isEmpty());
+        QTRY_VERIFY_WITH_TIMEOUT(path.agentView()->browserOffered(), patience);
+        QTest::qWait(500);
+        QCOMPARE(views(window).size(), 0);
+        QVERIFY(path.showBrowser());
+        QTRY_COMPARE_WITH_TIMEOUT(views(window).size(), 2, patience);
+
+        // AS-006, the hidden pane: a new page does not open it, Show Browser does.
+        tabs = tabsOf(views(window).constFirst());
+        auto* hide = window.findChild<QAbstractButton*>(QStringLiteral("agentDetailHidePane"));
+        QVERIFY(tabs != nullptr && hide != nullptr);
+        hide->click();
+        QTRY_VERIFY_WITH_TIMEOUT(!tabs->isVisible(), patience);
+        QVERIFY(!agent->open(session3, path.url("seventh")).isEmpty());
+        QTest::qWait(500);
+        QVERIFY(!tabs->isVisible());
+        QVERIFY(path.showBrowser());
+        QTRY_VERIFY_WITH_TIMEOUT(tabs->isVisible(), patience);
+        QTRY_COMPARE_WITH_TIMEOUT(views(window).size(), 3, patience);
+
+        QVERIFY(path.endTurn(agent));
+        // SC-003 and nothing left behind.
+        QVERIFY(path.close());
+        QVERIFY2(path.foundInDaemonFiles(
+                         {"marker-title", "marker-address", "marker-content", typedText, "/9j/"})
+                     .isEmpty(),
+                 qPrintable(path.foundInDaemonFiles(
+                     {"marker-title", "marker-address", "marker-content", typedText, "/9j/"})));
+        QTRY_VERIFY2_WITH_TIMEOUT(path.leftovers().isEmpty(), qPrintable(path.leftovers()),
+                                  patience);
+    }
+};
+
+QTEST_MAIN(BrowserTabsEndToEndTest)
+#include "BrowserTabsEndToEndTest.moc"
