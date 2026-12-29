@@ -1,5 +1,6 @@
 #include "teams/TeamPage.h"
 #include "app/PullRequestsPane.h"
+#include "teams/TeamRefreshDialogs.h"
 
 #include "FaifoAppearance.h"
 #include "FaifoBanner.h"
@@ -702,6 +703,20 @@ void TeamPage::buildBanners(const QJsonObject& team) {
             tr("Showing the team as it was last known. Changes work again once it reconnects."),
             column_);
         banner->setObjectName(QStringLiteral("teamReadOnlyBanner"));
+        layout_->addWidget(banner);
+    }
+    // ADR 2026-12-29: a team held for its handover says so, with the way back to it.
+    if (const QJsonObject handover = team.value(QStringLiteral("leader_handover")).toObject();
+        handover.value(QStringLiteral("source")) == QStringLiteral("refresh_draft") &&
+        handover.value(QStringLiteral("state")) != QStringLiteral("deliver")) {
+        auto* banner = new faifo::Banner(
+            faifo::BannerTone::Warning, tr("The team waits for its handover"),
+            tr("It takes no new work until you refresh the team or drop the handover."), column_);
+        banner->setObjectName(QStringLiteral("teamHandoverHeldBanner"));
+        QAbstractButton* reopen = banner->setAction(tr("Open handover"));
+        reopen->setObjectName(QStringLiteral("teamHandoverHeldOpen"));
+        connect(reopen, &QAbstractButton::clicked, this,
+                [this, team] { (void)teamRefreshDialog(this, teams_, team); });
         layout_->addWidget(banner);
     }
     if (team.value(QStringLiteral("paused")).toBool()) {

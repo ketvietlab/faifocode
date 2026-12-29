@@ -237,6 +237,8 @@ add_library(faifocode_desktop_support STATIC
     src/teams/TeamRepositorySettings.cpp
     src/teams/TeamRefreshDialog.cpp
     src/teams/TeamRefreshDialogs.h
+    src/teams/TeamRefreshDraft.cpp
+    src/teams/TeamRefreshDraft.h
     src/teams/TeamRoundsDialog.cpp
     src/teams/TeamRepositorySettings.h
     src/teams/TeamReviewSettings.cpp

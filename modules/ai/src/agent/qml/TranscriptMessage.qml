@@ -408,6 +408,16 @@ Item {
             anchors.verticalCenter: parent.verticalCenter
             spacing: kind === "file" ? FaifoTheme.px(4, FaifoTheme.zoom) : FaifoTheme.px(7, FaifoTheme.zoom)
 
+            // ADR 2026-12-29: under the line that starts a round, the leader's handover.
+            Loader {
+                width: parent.width
+                active: messageDelegate.subtype === "roundStart"
+                visible: active
+                sourceComponent: TranscriptHandoverCard {
+                    round: parseInt(messageDelegate.trimmedDetail) || 0
+                    host: messageDelegate.host
+                }
+            }
             TranscriptTrimmedDetail {
                 width: parent.width
                 visible: messageDelegate.subtype === "turnEnd" && messageDelegate.trimmedDetail.length > 0

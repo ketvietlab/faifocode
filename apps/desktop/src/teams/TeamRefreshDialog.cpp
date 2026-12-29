@@ -9,6 +9,7 @@
 #include "teams/TeamDirectory.h"
 #include "teams/TeamMenus.h"
 #include "teams/TeamPageParts.h"
+#include "teams/TeamRefreshDraft.h"
 
 #include <QAbstractButton>
 #include <QCoreApplication>
@@ -103,6 +104,8 @@ struct View {
     Text* warning{nullptr};
     faifo::Checkbox* deleteHistory{nullptr};
     faifo::Button* confirm{nullptr};
+    // Null for an engine without teams.refresh_handover/1.
+    TeamRefreshDraft* draft{nullptr};
     // The last answer of team.get: the team and `refresh` the dialog shows.
     QJsonObject team;
     QJsonObject state;
@@ -164,6 +167,8 @@ struct View {
                                  : tr("The history of the last refresh is still being deleted."));
         deleting->setVisible(!draining.isEmpty());
         enable();
+        if (draft)
+            draft->update(team, state);
     }
 };
 
@@ -214,12 +219,18 @@ faifo::Dialog* teamRefreshDialog(QWidget* anchor, TeamDirectory* teams, const QJ
     QWidget* form = nullptr;
     QVBoxLayout* layout = nullptr;
     QScrollArea* scroll = team_refresh::scrollBody(form, layout);
-    const auto text = [form, layout](const QString& value, const char* name,
+    auto* start = new QWidget(form);
+    auto* first = new QVBoxLayout(start);
+    first->setContentsMargins(0, 0, 0, 0);
+    first->setSpacing(px(10));
+    layout->addWidget(start);
+    const bool drafts = teams->refreshDraftSupported();
+    const auto text = [start, first](const QString& value, const char* name,
                                      const QString& tone = QStringLiteral("text-main")) {
-        auto* line = new Text(value, form);
+        auto* line = new Text(value, start);
         line->setObjectName(QString::fromLatin1(name));
         line->setTone(tone);
-        layout->addWidget(line);
+        first->addWidget(line);
         return line;
     };
     // An engine without the handover leaves the leader's context as it is.
@@ -228,28 +239,38 @@ faifo::Dialog* teamRefreshDialog(QWidget* anchor, TeamDirectory* teams, const QJ
             ? tr("The leader writes a handover note and then continues with a new context too; "
                  "its chat stays.")
             : tr("The leader keeps its context and chat.");
-    text(tr("Start a new round with the same team. Developers and reviewers begin their next turn "
-            "with a new context. %1 Members, conversation numbers, lanes, settings and schedules "
-            "stay.")
-             .arg(leader),
-         "teamRefreshIntro");
+    if (drafts) {
+        text(tr("Start a new round with the same team. Members, conversation numbers, lanes, "
+                "settings and schedules stay."),
+             "teamRefreshIntro");
+        text(tr("Leader — Writes a handover, then starts a new context from it. Its chat stays."),
+             "teamRefreshLeader");
+        text(tr("Developers, reviewers — Start their next turn with a new context."),
+             "teamRefreshMembers");
+    } else {
+        text(tr("Start a new round with the same team. Developers and reviewers begin their next "
+                "turn with a new context. %1 Members, conversation numbers, lanes, settings and "
+                "schedules stay.")
+                 .arg(leader),
+             "teamRefreshIntro");
+    }
     view->blocked = team_dialogs::banner(faifo::BannerTone::Warning, tr("The team is busy"),
-                                         QStringLiteral(" "), form);
+                                         QStringLiteral(" "), start);
     view->blocked->setObjectName(QStringLiteral("teamRefreshBlockers"));
     view->blocked->hide();
-    layout->addWidget(view->blocked);
+    first->addWidget(view->blocked);
     view->archive = text(tr("Reading the team…"), "teamRefreshArchive");
     view->staying = text({}, "teamRefreshStaying", QStringLiteral("text-muted"));
     view->deleting = team_dialogs::banner(faifo::BannerTone::Info, tr("History deletion"),
-                                          QStringLiteral(" "), form);
+                                          QStringLiteral(" "), start);
     view->deleting->setObjectName(QStringLiteral("teamRefreshDeleting"));
     view->deleting->hide();
-    layout->addWidget(view->deleting);
+    first->addWidget(view->deleting);
     view->deleteHistory = new faifo::Checkbox(
-        tr("Also delete the old chat history of the developers and reviewers"), form);
+        tr("Also delete the old chat history of the developers and reviewers"), start);
     view->deleteHistory->setObjectName(QStringLiteral("teamRefreshDeleteHistory"));
     view->deleteHistory->setWordWrap(true);
-    layout->addWidget(view->deleteHistory);
+    first->addWidget(view->deleteHistory);
     view->warning =
         text(tr("Removes their history from before this refresh on this computer, their provider "
                 "threads where the provider supports it, and the copies on devices that support "
@@ -284,10 +305,13 @@ faifo::Dialog* teamRefreshDialog(QWidget* anchor, TeamDirectory* teams, const QJ
             view->teams->commands()->isPending(view->key))
             return;
         view->refusal->hide();
-        const QJsonObject payload{
+        QJsonObject payload{
             {QStringLiteral("team_id"), view->teamId},
             {QStringLiteral("delete_history"), view->deleteHistory->isChecked()},
             {QStringLiteral("expected_revision"), view->team.value(QStringLiteral("revision"))}};
+        if (const QJsonObject draft = view->draft ? view->draft->chosen() : QJsonObject{};
+            !draft.isEmpty())
+            payload.insert(QStringLiteral("handover"), draft);
         view->teams->commands()->send(
             view->key, {}, QStringLiteral("team.refresh"), payload,
             [view](const QJsonObject& result, const QString& failure) {
@@ -325,6 +349,22 @@ faifo::Dialog* teamRefreshDialog(QWidget* anchor, TeamDirectory* teams, const QJ
     dialog->open();
     team_dialogs::keepFitted(dialog, scroll, form);
     cancel->setFocus();
+    if (drafts) {
+        view->confirm->hide();
+        view->draft =
+            new TeamRefreshDraft(dialog, teams, view->teamId, start, layout, cancel, view->confirm);
+        QObject::connect(view->draft, &TeamRefreshDraft::refused, dialog,
+                         [shown](const QString& message) {
+                             shown->refusal->setMessage(message);
+                             shown->refusal->show();
+                         });
+        QObject::connect(view->draft, &TeamRefreshDraft::stale, dialog,
+                         [view] { QTimer::singleShot(0, view->dialog, [view] { read(view); }); });
+        QObject::connect(view->draft, &TeamRefreshDraft::resized, dialog,
+                         [dialog, scroll, form] { team_dialogs::fitBody(dialog, scroll, form); });
+        // Until team.get answers: the first page.
+        view->draft->update(team, {});
+    }
     read(view);
     return dialog;
 }

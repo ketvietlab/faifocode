@@ -301,10 +301,23 @@ QVariantMap daemonEventNotice(const QString& type, const QJsonObject& data, cons
         // provider that cannot resume in another worktree begins one after a move.
         title = "Started a fresh context";
         const QString reason = data.value("reason").toString();
+        if (const int closed = data.value("round").toInt();
+            reason == QLatin1String("leader_handover") && closed > 0) {
+            auto entry = providerNoticeMessage(
+                {}, itemId,
+                QStringLiteral("Round %1 started. The leader no longer sees the chat above.")
+                    .arg(closed + 1));
+            entry.insert("subtype", QStringLiteral("roundStart"));
+            entry.insert("eventType", type);
+            // The closed round, for the card that reads its handover.
+            entry.insert("trimmedDetail", QString::number(closed));
+            return entry;
+        }
         detail = (reason == QLatin1String("task_changed") ? QStringLiteral("New task")
                   : reason == QLatin1String("worktree_changed")
                       ? QStringLiteral("Moved to another worktree")
                   : reason == QLatin1String("context_size") ? QStringLiteral("Context size reached")
+                  : reason == QLatin1String("leader_handover") ? QStringLiteral("Handed over")
                   : reason == QLatin1String("cache_cold")
                       ? QStringLiteral("The provider's cache went cold")
                       : QStringLiteral("Turn threshold reached")) +

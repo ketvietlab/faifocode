@@ -52,6 +52,9 @@ class TeamDirectory final : public QObject {
     // teams.refresh/1: Refresh team… and Past rounds…; an older engine shows neither.
     void setRefreshSupported(bool supported) { refreshSupported_ = supported; }
     [[nodiscard]] bool refreshSupported() const noexcept { return refreshSupported_; }
+    // teams.refresh_handover/1: the refresh dialog has the user read the handover first.
+    void setRefreshDraftSupported(bool supported) { refreshDraftSupported_ = supported; }
+    [[nodiscard]] bool refreshDraftSupported() const noexcept { return refreshDraftSupported_; }
     // teams.leader_handover/1: the leader's "Hand over to a new context…".
     [[nodiscard]] static bool leaderHandoverUnderWay(const QString& state);
     void setLeaderHandoverSupported(bool supported) { leaderHandoverSupported_ = supported; }
@@ -201,6 +204,7 @@ class TeamDirectory final : public QObject {
     bool unsupported_{false};
     bool cleanupAvailable_{false};
     bool refreshSupported_{false};
+    bool refreshDraftSupported_{false};
     bool leaderHandoverSupported_{false};
     bool deletesConversations_{false};
     bool choosesWorktrees_{false};

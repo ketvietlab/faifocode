@@ -156,6 +156,22 @@ void MainWindow::ensureAgentWorkspace() {
             &MainWindow::chooseFolder);
     connect(agentWorkspace_, &AgentWorkspaceView::teamTaskRequested, this,
             &MainWindow::openTeamTask);
+    // ADR 2026-12-29: the leader chat's card reads the handover a round was closed with.
+    connect(agentWorkspace_, &AgentWorkspaceView::teamHandoverRequested, this,
+            [this](const QString& teamId, const int round) {
+                teams_->request(QStringLiteral("team.round.get"),
+                                {{QStringLiteral("team_id"), teamId},
+                                 {QStringLiteral("round"), round},
+                                 {QStringLiteral("section"), QStringLiteral("decisions")},
+                                 {QStringLiteral("limit"), 1}},
+                                [this, round](const QJsonObject& result, const QString& error) {
+                                    const QJsonObject handover =
+                                        result.value(QStringLiteral("handover")).toObject();
+                                    emit agentWorkspace_->teamHandoverRead(
+                                        round,
+                                        !error.isEmpty() ? error : teamHandoverText(handover));
+                                });
+            });
     connect(agentWorkspace_, &AgentWorkspaceView::ownerPlanningRequested, this,
             &MainWindow::actOnOwnerPlanning);
     auto updateRepositoryName = [this, lastPath = QString()]() mutable {

@@ -1,6 +1,7 @@
 // Past rounds of a team (teams.refresh/1): the list, one round's sections and one archived task.
 // Everything here is read; nothing changes a round.
 #include "teams/TeamRefreshDialogs.h"
+#include "teams/TeamRefreshDraft.h"
 
 #include "FaifoButton.h"
 #include "FaifoDialog.h"
@@ -66,6 +67,7 @@ struct View {
     QJsonArray rounds;
     bool moreRounds{false};
     QJsonObject round;
+    QJsonObject handover;
     int section{0};
     QJsonArray rows;
     bool moreRows{false};
@@ -198,6 +200,7 @@ void readRound(const ViewPtr& view) {
     request(
         view, QStringLiteral("team.round.get"), payload,
         [view](const QJsonObject& result) {
+            view->handover = result.value(QStringLiteral("handover")).toObject();
             for (const QJsonValue& row :
                  result.value(QString::fromLatin1(sections[view->section])).toArray())
                 view->rows.append(row);
@@ -256,6 +259,7 @@ void showRounds(const ViewPtr& view) {
                                    .arg(round.value(QStringLiteral("round")).toInt()));
             QObject::connect(open, &QAbstractButton::clicked, view->dialog, [view, round] {
                 view->round = round;
+                view->handover = {};
                 toTop(*view);
                 openSection(view, 0);
             });
@@ -278,6 +282,10 @@ void showRound(const ViewPtr& view) {
                      });
     line(*view, title(view->round), "teamRoundTitle");
     line(*view, summary(view->round), "teamRoundSummary", QStringLiteral("text-muted"));
+    if (!view->handover.isEmpty())
+        view->layout->addWidget(teamHandoverView(
+            view->handover.value(QStringLiteral("note")).toString(),
+            view->handover.value(QStringLiteral("board")).toObject(), view->form, true));
     auto* tabs =
         new faifo::SegmentedControl({tr("Tasks"), tr("Decisions"), tr("Updates")}, view->form);
     tabs->setObjectName(QStringLiteral("teamRoundSections"));
