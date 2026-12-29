@@ -50,7 +50,7 @@ bool SessionHost::conversationHandingOver(const QString& sessionId) const {
 }
 
 QJsonObject SessionHost::requestLeaderHandover(const qint64 teamId) {
-    const auto result = teams_->requestLeaderHandover(teamId);
+    const auto result = teams_->requestLeaderHandover(teamId, teams::handover::fromUser);
     if (!result.ok())
         return {{QStringLiteral("ok"), false},
                 {QStringLiteral("error_code"), result.error->code},

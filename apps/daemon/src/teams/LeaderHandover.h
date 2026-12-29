@@ -1,11 +1,15 @@
 // ADR 2026-12-29: where the handover of a team leader to a new native context stands. The
-// record is Team::leaderHandover: "state", "session_id", "turn" (the turn that writes the
-// note), "note", "error" and "requested_at".
+// record is Team::leaderHandover: "state", "source", "session_id", "turn" (the turn that
+// writes the note), "note", "error" and "requested_at".
 #pragma once
 
 #include <QString>
 
 namespace faifocode::daemon::teams::handover {
+
+// Why a handover was asked for. A user's comes from the leader's menu.
+inline const QString fromUser = QStringLiteral("user");
+inline const QString fromTeamRefresh = QStringLiteral("team_refresh");
 
 // Waits for the leader to be free.
 inline const QString requested = QStringLiteral("requested");

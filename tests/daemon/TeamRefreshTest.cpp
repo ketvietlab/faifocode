@@ -291,6 +291,7 @@ class TeamRefreshTest final : public QObject {
         QVERIFY(refresh().result.ok());
         load();
         QCOMPARE(team().leaderHandover.value("state").toString(), QStringLiteral("requested"));
+        QCOMPARE(team().leaderHandover.value("source").toString(), QStringLiteral("team_refresh"));
     }
 
     // Through the daemon: a developer's next turn runs on a new thread with no transcript, the

@@ -243,7 +243,7 @@ TeamCoordinator::Refreshed TeamCoordinator::refresh(const qint64 teamId,
     }
 
     // The leader hands over to a new context with the new round, in the same transaction.
-    stageLeaderHandover(split.next);
+    stageLeaderHandover(split.next, handover::fromTeamRefresh);
     *team = split.next;
     const QList<Update> updates{
         {.kind = QStringLiteral("refreshed"),

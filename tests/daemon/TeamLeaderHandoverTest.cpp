@@ -103,6 +103,7 @@ class TeamLeaderHandoverTest final : public QObject {
         QCOMPARE(write(leader_, "too early").value("error_code").toString(),
                  QStringLiteral("no_handover"));
         writing();
+        QCOMPARE(record().value("source").toString(), handover::fromUser);
         QCOMPARE(ask().value("error_code").toString(), QStringLiteral("handover_pending"));
         QVERIFY(!write(developer_, "mine").value("ok").toBool());
         QVERIFY(write(leader_, "Waiting for T-7 from Developer 1.").value("ok").toBool());

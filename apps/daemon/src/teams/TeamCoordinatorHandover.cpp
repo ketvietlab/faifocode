@@ -1,5 +1,6 @@
-// ADR 2026-12-29: the leader hands over to a new context when the user asks, by itself or with
-// a team refresh. Automatic context resets still never touch the leader (ADR 2026-11-25).
+// ADR 2026-12-29: the leader hands over to a new context when a handover is requested: by the
+// user, or with a team refresh. Automatic context resets still never touch the leader (ADR
+// 2026-11-25).
 #include "teams/LeaderHandover.h"
 #include "teams/TeamCoordinator.h"
 
@@ -35,19 +36,20 @@ QString cutToBytes(const QString& note) {
 
 } // namespace
 
-bool TeamCoordinator::stageLeaderHandover(Team& team) const {
+bool TeamCoordinator::stageLeaderHandover(Team& team, const QString& source) const {
     const Member* leader = team.memberWithRole(role::leader);
     if (!leader || !host_->holdsContext(leader->sessionId) ||
         handover::underWay(field(team, "state")))
         return false;
     team.leaderHandover = {
         {QStringLiteral("state"), handover::requested},
+        {QStringLiteral("source"), source},
         {QStringLiteral("session_id"), leader->sessionId},
         {QStringLiteral("requested_at"), QDateTime::currentDateTimeUtc().toString(Qt::ISODate)}};
     return true;
 }
 
-TeamResult TeamCoordinator::requestLeaderHandover(const qint64 teamId) {
+TeamResult TeamCoordinator::requestLeaderHandover(const qint64 teamId, const QString& source) {
     const auto refused = [](const char* code, const char* message) {
         return TeamResult{.error =
                               TeamError{QString::fromLatin1(code), QString::fromLatin1(message)}};
@@ -58,9 +60,11 @@ TeamResult TeamCoordinator::requestLeaderHandover(const qint64 teamId) {
     if (handover::underWay(field(*team, "state")))
         return refused("handover_pending", "The leader is already handing over.");
     const Team before = *team;
-    if (!stageLeaderHandover(*team))
+    if (!stageLeaderHandover(*team, source))
         return refused("no_context", "The leader has no context to hand over yet.");
-    if (auto failure = commit(*team, before, QStringLiteral("user"), {}))
+    if (auto failure = commit(
+            *team, before,
+            source == handover::fromUser ? QStringLiteral("user") : QStringLiteral("daemon"), {}))
         return {.error = failure};
     return {.teamId = teamId};
 }

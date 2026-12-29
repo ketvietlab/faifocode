@@ -15,7 +15,8 @@ A user can have the leader hand over: from the leader's menu in the sidebar, or 
 refresh, which asks for it in the same transaction as the new round. Nothing else does;
 automatic resets still never apply to the leader.
 
-1. The daemon records the request in the team document (`leader_handover`). A refused or
+1. The daemon records the request in the team document (`leader_handover`) with its source
+   (`user` or `team_refresh`), through one function for every source. A refused or
    failed refresh records none. A second request while one is under way is refused
    (`handover_pending`), as is one for a leader with no native context (`no_context`).
 2. When the leader is idle and waits for no answer, the daemon opens a turn on the **old**

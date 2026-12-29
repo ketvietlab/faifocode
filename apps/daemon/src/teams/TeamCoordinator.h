@@ -580,13 +580,13 @@ class TeamCoordinator : public QObject {
     // the turn's end has nothing left to start a second turn for. The posted message's id;
     // empty when no digest is due or the conversation is not a leader's.
     QString postDigestForTurn(const QString& sessionId);
-    // TeamCoordinatorHandover.cpp: the leader's handover to a new context, asked for by the
-    // user. The leader writes a note on its old context, leaves that thread when the turn ends,
-    // and the note opens the first turn of the new one. Each step is stored with the team, so a
-    // restart continues where it was.
-    [[nodiscard]] TeamResult requestLeaderHandover(qint64 teamId);
+    // TeamCoordinatorHandover.cpp: the leader's handover to a new context, asked for by
+    // `source` (handover::fromUser and the like). The leader writes a note on its old context,
+    // leaves that thread when the turn ends, and the note opens the first turn of the new one. Each
+    // step is stored with the team, so a restart continues where it was.
+    [[nodiscard]] TeamResult requestLeaderHandover(qint64 teamId, const QString& source);
     // Marks `team` to hand over, unless one is already under way; true when it did.
-    bool stageLeaderHandover(Team& team) const;
+    bool stageLeaderHandover(Team& team, const QString& source) const;
     // handover::requested and the like of the team's leader, empty for anyone else.
     [[nodiscard]] QString handoverState(const QString& sessionId) const;
     // The turn that writes, or wrote, the note.
