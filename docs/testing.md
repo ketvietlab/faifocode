@@ -381,6 +381,15 @@ It does not cover: the file you upload (it builds its own), the Store's signatur
 and delivery, updates, an upgrade or uninstall over user data, a GPU, display
 scaling, or a turn with a real agent.
 
+### Sidecar tests never reach the installed Claude
+
+FaifoEngine names the user's installed pair in `FAIFOCODE_CLAUDE_PAIR` and
+`FAIFOCODE_CLAUDE_EXECUTABLE`, so a shell an agent opens can carry them. A test that starts the
+sidecar with a fake SDK imports `tests/daemon/claude-sidecar/no-real-claude.mjs`, which removes
+both. `real-claude-trap.test.mjs` runs the other sidecar tests with a trap pair in those
+variables and fails if one loads it. The sidecar also removes them from its own environment
+once read, so Claude and its commands do not inherit them.
+
 ### Claude pair with the real packages
 
 `tests/daemon/claude-real-pair` runs the sidecar with a real Claude Agent SDK and Claude Code

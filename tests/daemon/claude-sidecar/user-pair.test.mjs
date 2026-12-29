@@ -1,5 +1,6 @@
 // The sidecar with the SDK and Claude Code pair a user installed: the SDK comes from the pair's folder,
 // outside the sidecar's own, and runs the pair's executable.
+import './no-real-claude.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtemp, mkdir, copyFile, readdir, writeFile, rm } from 'node:fs/promises';
@@ -14,7 +15,9 @@ const stubSdk = label => `
   export function query({ options }) {
     return {
       async supportedModels() {
-        return [{value: '${label}', displayName: options.pathToClaudeCodeExecutable || 'sdk default'}];
+        // The CLI and its shells must not inherit the pair's names.
+        const leaked = Object.keys(process.env).filter(name => /^FAIFOCODE_CLAUDE_(PAIR|EXECUTABLE)$/.test(name));
+        return [{value: leaked.length ? 'leaked ' + leaked : '${label}', displayName: options.pathToClaudeCodeExecutable || 'sdk default'}];
       },
       close() {},
       async *[Symbol.asyncIterator]() {},
@@ -42,8 +45,6 @@ async function listedModel(t, withPair) {
   await installSdk(sidecar, 'packaged');
   await installSdk(pair, 'user');
   const env = { ...process.env };
-  delete env.FAIFOCODE_CLAUDE_PAIR;
-  delete env.FAIFOCODE_CLAUDE_EXECUTABLE;
   if (withPair) {
     env.FAIFOCODE_CLAUDE_PAIR = pair;
     env.FAIFOCODE_CLAUDE_EXECUTABLE = path.join(pair, 'claude');

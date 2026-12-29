@@ -27,6 +27,9 @@ const pairDirectory = process.env.FAIFOCODE_CLAUDE_PAIR;
 const pairExecutable = pairDirectory
   ? { pathToClaudeCodeExecutable: process.env.FAIFOCODE_CLAUDE_EXECUTABLE }
   : {};
+// Claude and the commands it runs inherit this environment: a test one of them starts must not.
+delete process.env.FAIFOCODE_CLAUDE_PAIR;
+delete process.env.FAIFOCODE_CLAUDE_EXECUTABLE;
 
 const teamDefaultSkills = [
   "faifocodedev", "ketvietdev", "faifocode-browser",
