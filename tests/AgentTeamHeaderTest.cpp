@@ -350,8 +350,8 @@ void AgentWorkspaceViewTest::usageFollowsTheTeamsLimit() {
     faifocode::ThemeManager theme(*qobject_cast<QApplication*>(QCoreApplication::instance()));
     const auto mode = theme.mode();
     const auto restoreMode = qScopeGuard([&theme, mode] { theme.setMode(mode); });
-    theme.setMode(dark ? faifocode::faifocode::ThemeManager::Mode::Dark
-                       : faifocode::faifocode::ThemeManager::Mode::Light);
+    theme.setMode(dark ? faifocode::ThemeManager::Mode::Dark
+                       : faifocode::ThemeManager::Mode::Light);
     const auto zoom = faifo::Appearance::instance().zoom();
     const auto restore = qScopeGuard([zoom] { faifo::Appearance::instance().setZoom(zoom); });
     faifocode::AgentWorkspaceView view;
