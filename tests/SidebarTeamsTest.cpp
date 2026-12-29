@@ -808,6 +808,58 @@ class SidebarTeamsTest final : public QObject {
         QVERIFY(none.actions().isEmpty());
     }
 
+    void onlyTheLeaderCanHandOver() {
+        const auto handOver = [](const QJsonObject& on, const QString& session, bool supported) {
+            auto menu = std::make_unique<QMenu>();
+            const auto actions = addConversationTeamActions(*menu, {on}, session, supported);
+            return std::pair{std::move(menu), actions.handOver};
+        };
+        const QJsonObject idle = team("7", 2);
+        const auto [menu, action] = handOver(idle, "s-lead", true);
+        QVERIFY(action);
+        QCOMPARE(action->text(), QStringLiteral("Hand over to a new context…"));
+        QCOMPARE(action->data().toString(), QStringLiteral("7"));
+        QVERIFY(action->isEnabled());
+        // Nothing for other members, another conversation or an engine without the command.
+        QVERIFY(!handOver(idle, "s-dev1", true).second);
+        QVERIFY(!handOver(idle, "s-rev", true).second);
+        QVERIFY(!handOver(idle, "s-other", true).second);
+        QVERIFY(!handOver(idle, "s-lead", false).second);
+        for (const char* state : {"requested", "writing", "ready"}) {
+            QJsonObject pending = idle;
+            pending.insert("leader_handover", QJsonObject{{"state", state}});
+            const auto [held, entry] = handOver(pending, "s-lead", true);
+            QVERIFY(!entry->isEnabled());
+            QCOMPARE(entry->text(), QStringLiteral("Handing over to a new context…"));
+        }
+        QJsonObject failed = idle;
+        failed.insert("leader_handover",
+                      QJsonObject{{"state", "failed"}, {"error", "No note was written."}});
+        const auto [held, entry] = handOver(failed, "s-lead", true);
+        QVERIFY(entry->isEnabled());
+        QVERIFY(entry->toolTip().contains("No note was written."));
+    }
+
+    void aHandoverThatFailsIsSaidOnce() {
+        TeamDirectory teams;
+        FakeDaemon daemon;
+        daemon.answers.insert("team.list", {{"ok", true}, {"teams", QJsonArray{team("7", 1)}}});
+        teams.setTransport(daemon.transport());
+        teams.setAvailable(true);
+        QSignalSpy failed(&teams, &TeamDirectory::leaderHandoverFailed);
+        const auto change = [&](const QString& state, const int revision) {
+            QJsonObject next = team("7", 1, revision);
+            next.insert("leader_handover", QJsonObject{{"state", state}, {"error", "Stopped."}});
+            teams.applyEvent("team.changed", {{"team", next}});
+        };
+        change("writing", 2);
+        change("failed", 3);
+        change("failed", 4);
+        QCOMPARE(failed.size(), 1);
+        QCOMPARE(failed.at(0).at(0).toString(), QStringLiteral("Shop"));
+        QCOMPARE(failed.at(0).at(1).toString(), QStringLiteral("Stopped."));
+    }
+
     // A drop on a folder of its own repository joins; another repository, a full team or a
     // conversation already on a team is not accepted.
     void aDropJoinsOnlyWhereItCan() {

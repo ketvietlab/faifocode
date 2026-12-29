@@ -52,6 +52,10 @@ class TeamDirectory final : public QObject {
     // teams.refresh/1: Refresh team… and Past rounds…; an older engine shows neither.
     void setRefreshSupported(bool supported) { refreshSupported_ = supported; }
     [[nodiscard]] bool refreshSupported() const noexcept { return refreshSupported_; }
+    // teams.leader_handover/1: the leader's "Hand over to a new context…".
+    [[nodiscard]] static bool leaderHandoverUnderWay(const QString& state);
+    void setLeaderHandoverSupported(bool supported) { leaderHandoverSupported_ = supported; }
+    [[nodiscard]] bool leaderHandoverSupported() const noexcept { return leaderHandoverSupported_; }
     // team.worktrees.list, and team.delete takes the worktrees to remove.
     void setWorktreeChoiceSupported(bool supported) { choosesWorktrees_ = supported; }
     [[nodiscard]] bool worktreeChoiceSupported() const noexcept { return choosesWorktrees_; }
@@ -168,6 +172,8 @@ class TeamDirectory final : public QObject {
     void reviewUnlimitedSupportChanged();
     // T-23: the daemon says a team's cleanup of worktrees moved on; its storage is read again.
     void storageChanged(const QString& teamId);
+    // A handover that was under way ended without one; the leader kept its context.
+    void leaderHandoverFailed(const QString& teamName, const QString& reason);
 
   private:
     void checkPlanningDelivery();
@@ -195,6 +201,7 @@ class TeamDirectory final : public QObject {
     bool unsupported_{false};
     bool cleanupAvailable_{false};
     bool refreshSupported_{false};
+    bool leaderHandoverSupported_{false};
     bool deletesConversations_{false};
     bool choosesWorktrees_{false};
     bool planningSupported_{false};

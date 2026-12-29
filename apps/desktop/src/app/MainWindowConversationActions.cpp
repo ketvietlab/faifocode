@@ -106,7 +106,7 @@ void MainWindow::showAgentConversationContextMenu(const QString& worktreePath,
     const QString sessionId = conversationSessionId(path, conversationId);
     if (teams_ != nullptr && teams_->isAvailable())
         addConversationTeamActions(menu, teams_->teams(sidebarRepositoryForPath(executionPath)),
-                                   sessionId);
+                                   sessionId, teams_->leaderHandoverSupported());
     QAction* selected = menu.exec(QCursor::pos());
     if (handleConversationTeamAction(selected, sessionId))
         return;

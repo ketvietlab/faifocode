@@ -198,7 +198,7 @@ class TeamRefreshDialogTest final : public QObject {
         QVERIFY(shows("teamRefreshArchive", "12 done tasks, 4 closed decisions"));
         QVERIFY(shows("teamRefreshStaying", "1 task and 0 decisions stay"));
         QVERIFY(shows("teamRefreshStaying", "T-13 · not done"));
-        QVERIFY(shows("teamRefreshIntro", "The leader keeps its context"));
+        QVERIFY(shows("teamRefreshIntro", "The leader writes a handover note"));
         auto* box = child<faifo::Checkbox>("teamRefreshDeleteHistory");
         QVERIFY(!box->isChecked());
         QVERIFY(!child<QLabel>("teamRefreshDeleteWarning")->isVisible());

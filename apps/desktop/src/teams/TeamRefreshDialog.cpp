@@ -223,8 +223,9 @@ faifo::Dialog* teamRefreshDialog(QWidget* anchor, TeamDirectory* teams, const QJ
         return line;
     };
     text(tr("Start a new round with the same team. Developers and reviewers begin their next turn "
-            "with a new context. The leader keeps its context and chat. Members, conversation "
-            "numbers, lanes, settings and schedules stay."),
+            "with a new context. The leader writes a handover note and then continues with a new "
+            "context too; its chat stays. Members, conversation numbers, lanes, settings and "
+            "schedules stay."),
          "teamRefreshIntro");
     view->blocked = team_dialogs::banner(faifo::BannerTone::Warning, tr("The team is busy"),
                                          QStringLiteral(" "), form);
