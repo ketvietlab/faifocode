@@ -7,6 +7,7 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QJsonDocument>
 #include <QProcess>
 #include <QStandardPaths>
 #include <QTest>
@@ -80,6 +81,21 @@ class TeamRefreshWorktreesTest final : public QObject {
             if (row.toObject().value("id").toString() == task)
                 return QFileInfo(row.toObject().value("worktree").toString()).canonicalFilePath();
         return {};
+    }
+    // The task's temporary folder, as the leader's cleanup after a merge removes it: while
+    // it is there the task stays on the board whatever happens to its worktree.
+    bool cleanTemporaryFolder(const QString& task) {
+        for (const QJsonValue& row : team().value("tasks").toArray()) {
+            if (row.toObject().value("id").toString() != task)
+                continue;
+            for (const QJsonValue& place : row.toObject().value("workplaces").toArray()) {
+                const QString path = place.toObject().value("path").toString();
+                if (place.toObject().value("kind") == "temp" && path.startsWith('/') &&
+                    path.contains("/.faifocode-tasks/"))
+                    return QDir(path).removeRecursively();
+            }
+        }
+        return false;
     }
     // team.worktrees.list as the refresh dialog asks it, by path.
     QHash<QString, QJsonObject> listed() {
@@ -164,7 +180,13 @@ class TeamRefreshWorktreesTest final : public QObject {
         const QString done = taskWorktree(0, "T-1", true);
         const QString open = taskWorktree(1, "T-2", false);
         QVERIFY(!done.isEmpty() && !open.isEmpty());
+        QCOMPARE(listed().value(done).value("frees_tasks").toInt(), 0);
+        QVERIFY(cleanTemporaryFolder("T-1"));
         const auto rows = listed();
+        qWarning().noquote()
+            << QJsonDocument(
+                   team().value("tasks").toArray().first().toObject().value("workplaces").toArray())
+                   .toJson();
         QCOMPARE(rows.value(done).value("blocked").toString(), QString{});
         QCOMPARE(rows.value(done).value("frees_tasks").toInt(), 1);
         QVERIFY2(rows.value(open).value("blocked").toString().contains("not done"),
@@ -222,8 +244,8 @@ class TeamRefreshWorktreesTest final : public QObject {
         QCOMPARE(refused(refreshRequest(ticked, 0)), QStringLiteral("stale_team"));
         QCOMPARE(refused(refreshRequest({QJsonObject{{"path", done}}})),
                  QStringLiteral("invalid_payload"));
-        QVERIFY(!fixture_->start("claude", "hang", developers_.at(1)).isEmpty());
-        QTRY_VERIFY(fixture_->host->hasActiveSessions());
+        // A task somebody is working on.
+        QVERIFY(!taskWorktree(1, "T-2", false).isEmpty());
         QCOMPARE(refused(refreshRequest(ticked)), QStringLiteral("team_busy"));
         QVERIFY(QDir(done).exists());
         QCOMPARE(rounds(), 0);
