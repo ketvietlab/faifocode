@@ -426,7 +426,12 @@ export class BrowserService {
     const run = record.queue.then(() => {
       if (!whileStopped) this.turn.check();
       this.getPage(this.getSession(sessionId), pageId);
-      return operation(session, record);
+      if (whileStopped) return operation(session, record);
+      // Giving up a navigation does not stop the browser's, which would hold the page.
+      const { signal } = this.turn;
+      const halt = () => record.diagnostics.stopLoading();
+      signal.addEventListener("abort", halt, { once: true });
+      return operation(session, record).finally(() => signal.removeEventListener("abort", halt));
     });
     record.queue = run.then(() => {}, () => {});
     return run;

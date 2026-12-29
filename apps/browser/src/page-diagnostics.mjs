@@ -282,6 +282,10 @@ export class PageDiagnostics {
     await this.cdp?.send("Page.getFrameTree").catch(() => {});
   }
 
+  stopLoading() {
+    this.cdp?.send("Page.stopLoading").catch(() => {});
+  }
+
   // Playwright's reload has no cache control; CDP's Page.reload does.
   async reloadIgnoringCache({ waitUntil, timeout, signal }) {
     if (!this.cdp) throw new BrowserApiError("ACTION_FAILED", "The page cannot be reloaded without its cache");
