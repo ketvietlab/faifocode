@@ -10,6 +10,7 @@
 #include "FaifoStyle.h"
 #include "FaifoTextArea.h"
 #include "FaifoToggle.h"
+#include "teams/TeamCommands.h"
 #include "teams/TeamDirectory.h"
 #include "teams/TeamRefreshDialogs.h"
 #include "teams/TeamSettingsMenu.h"
