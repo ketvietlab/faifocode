@@ -51,6 +51,7 @@ class ExplorerPanelTest final : public QObject {
     void togglesFoldersFromTheTree();
     void switchesActivityModes();
     void countsWaitingBesideTheBell();
+    void bellOutweighsItsCount();
     void bellAnswersTheKeyboardAndKeepsFocus();
     void bellFitsTheNarrowestSidebar();
     void identityNamesTheSignedInAccount();
@@ -441,6 +442,65 @@ void ExplorerPanelTest::countsWaitingBesideTheBell() {
             QVERIFY(filled() > 100);
         }
         bar.setAttentionShown(false);
+    }
+}
+
+void ExplorerPanelTest::bellOutweighsItsCount() {
+    const auto reset = qScopeGuard([] {
+        faifo::Appearance::instance().setZoom(1.0);
+        faifo::Appearance::instance().setMode(faifo::Appearance::Mode::System);
+    });
+    faifo::Appearance::instance().setMode(faifo::Appearance::Mode::Light);
+    faifocode::AttentionBell bell;
+    for (const int zoom : {80, 90, 100, 125, 150, 200}) {
+        const qreal factor = faifocode::InterfaceZoomMetrics::factor(zoom);
+        faifo::Appearance::instance().setZoom(factor);
+        QCOMPARE(bell.recipe().iconSize, 18);
+        QCOMPARE(bell.recipe().fontPixels, 10);
+        const auto theme = faifo::Appearance::instance().theme();
+        const QColor accent = faifo::Tokens::color(u"accent", theme);
+        for (const int count : {1, 12, 100}) {
+            bell.setCount(count);
+            bell.resize(bell.sizeHint());
+            const QImage image = bell.grab().toImage();
+            const qreal ratio = image.devicePixelRatio();
+            QRect chip;
+            for (int y = 0; y < image.height(); ++y)
+                for (int x = 0; x < image.width(); ++x)
+                    if (image.pixelColor(x, y) == accent)
+                        chip |= QRect(x, y, 1, 1);
+            const QByteArray at = QStringLiteral("zoom %1, count %2, chip %3x%4")
+                                      .arg(zoom)
+                                      .arg(count)
+                                      .arg(chip.width())
+                                      .arg(chip.height())
+                                      .toUtf8();
+            const qreal height = qRound(faifo::Appearance::scale(15, factor)) * ratio;
+            QVERIFY2(qAbs(chip.height() - height) <= 2, at.constData());
+            if (count == 1)
+                QVERIFY2(qAbs(chip.width() - chip.height()) <= 2, at.constData());
+            else
+                QVERIFY2(chip.width() > chip.height(), at.constData());
+            // Whole, beside the bell and not over it.
+            const qreal icon = qRound(faifo::Appearance::scale(18, factor)) * ratio;
+            const qreal gap = faifo::Appearance::scale(4, factor) * ratio;
+            QVERIFY2(chip.right() < image.width() - 1, at.constData());
+            QVERIFY2(chip.left() >= icon + gap, at.constData());
+            // The digits stand in the middle of the chip.
+            QRect digits;
+            const QRect inside = chip.adjusted(2, 2, -2, -2);
+            for (int y = inside.top(); y <= inside.bottom(); ++y)
+                for (int x = inside.left(); x <= inside.right(); ++x) {
+                    const QColor pixel = image.pixelColor(x, y);
+                    const QColor ink = faifo::Tokens::color(u"on-accent", theme);
+                    if (qAbs(pixel.lightness() - ink.lightness()) < 40 &&
+                        qAbs(x - chip.center().x()) < chip.width() / 2 - 2)
+                        digits |= QRect(x, y, 1, 1);
+                }
+            QVERIFY2(!digits.isNull(), at.constData());
+            QVERIFY2(qAbs(digits.center().y() - chip.center().y()) <= 1.5 * ratio, at.constData());
+            QVERIFY2(qAbs(digits.center().x() - chip.center().x()) <= 1.5 * ratio, at.constData());
+        }
     }
 }
 

@@ -13,6 +13,13 @@
 
 namespace faifocode {
 
+namespace {
+// Logical pixels at 100%; the kit has no token for these. The bell reads first, the number second.
+constexpr int kBellIcon = 18;
+constexpr int kChipHeight = 15;
+constexpr int kCountPixels = 10;
+} // namespace
+
 AttentionBell::AttentionBell(QWidget* parent)
     : faifo::Button({}, faifo::ButtonVariant::Ghost, parent) {
     setIcon(faifo::Icons::icon(u"bell"));
@@ -42,10 +49,10 @@ void AttentionBell::setCount(const int total) {
 
 faifo::ButtonRecipe AttentionBell::recipe() const {
     const auto theme = faifo::Appearance::instance().theme();
-    const auto selected = faifo::segmentRecipe(true, {}, theme);
     // An icon button's colours, as the sidebar toggle has them, with room for a number.
     auto recipe = faifo::iconButtonRecipe(faifo::ControlSize::Medium, interactionState(), theme);
-    recipe.iconSize = selected.iconSize;
+    recipe.iconSize = kBellIcon;
+    recipe.fontPixels = kCountPixels;
     recipe.paddingInline = faifo::Tokens::px(u"space-1");
     recipe.spacing = faifo::Tokens::px(u"space-1");
     recipe.fontWeight = qRound(faifo::Tokens::number(u"weight-semibold"));
@@ -65,7 +72,9 @@ QFont AttentionBell::countFont() const {
 // A pill, round for one digit.
 QSizeF AttentionBell::chipSize(const QString& count) const {
     const auto& appearance = faifo::Appearance::instance();
-    const qreal height = qRound(appearance.scaled(18));
+    const qreal height = qRound(appearance.scaled(kChipHeight));
+    if (count.size() == 1)
+        return {height, height};
     const qreal text = qCeil(QFontMetricsF(countFont()).horizontalAdvance(count));
     return {qMax(height, text + 2 * appearance.scaled(faifo::Tokens::px(u"space-1"))), height};
 }
@@ -117,9 +126,15 @@ void AttentionBell::paintEvent(QPaintEvent*) {
     painter.setPen(Qt::NoPen);
     painter.setBrush(faifo::Tokens::color(u"accent", appearance.theme()));
     painter.drawRoundedRect(box, box.height() / 2, box.height() / 2);
-    painter.setFont(countFont());
+    const QFont font = countFont();
+    const QFontMetricsF metrics(font);
+    painter.setFont(font);
     painter.setPen(faifo::Tokens::color(u"on-accent", appearance.theme()));
-    painter.drawText(box, Qt::AlignCenter, text());
+    // Centred on the digits' own height: the line box leaves them off the middle.
+    const qreal digits = metrics.tightBoundingRect(QStringLiteral("0")).height();
+    painter.drawText(QPointF(box.center().x() - metrics.horizontalAdvance(text()) / 2,
+                             box.center().y() + digits / 2),
+                     text());
 }
 
 // A button answers Space by itself; Enter only inside a dialog.
