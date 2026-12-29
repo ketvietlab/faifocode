@@ -1,6 +1,8 @@
 #include "runtime/SessionHost.h"
+
 #include "AttachmentQuote.h"
 #include "ThisMachine.h"
+#include "browser/BrowserTabHost.h"
 #include "core/PathLinks.h"
 #include "teams/TeamContextReset.h"
 #include "workspace/OwnerAtlasBundles.h"
@@ -469,6 +471,13 @@ SessionHost::SessionHost(LocalJournal* journal, CodexAdapter* adapter,
     mediaStore_.retainSessions(liveSessions);
     // ADR 0027: every conversation has a number; older journals are backfilled once.
     agents_ = new AgentBroker(journal_, static_cast<AgentHostPort*>(this), this);
+    browserTabs_ = new browser_tab::Host(
+        [this](const QString& sessionId, const qint64 generation) {
+            // A fork's token is made before its conversation; it works once that exists.
+            const auto it = sessions_.constFind(sessionId);
+            return it != sessions_.cend() && it->stored.generation == generation;
+        },
+        this);
     startTeams();
     // ADR 0114 §2: scratch of reviewers deleted, gone from their team, or between reviews
     // while no daemon ran. A review still in flight is asked again and keeps its own.
@@ -607,6 +616,9 @@ QJsonObject SessionHost::handleCommand(const QJsonObject& incoming, const QStrin
         return localClient(clientId)
                    ? error("async_required", "Atlas requires deferred dispatch.")
                    : error("forbidden", "Atlas requires the machine's local socket.");
+    // The local socket answers these itself for the machine's owner (BrowserTabHost).
+    if (type.startsWith("browser_tab."))
+        return error("forbidden", "The browser's tabs require the machine's local socket.");
     // The local socket answers these itself (TerminalHost); no other route has terminals.
     if (type.startsWith("pty."))
         return localClient(clientId)
@@ -2085,6 +2097,7 @@ QJsonObject SessionHost::deleteSession(const QJsonObject& request, ThreadOwnersh
     deferredJournalCount_ -= session->deferredJournal.size();
     sessions_.remove(sessionId);
     agents_->forget(sessionId);
+    browserTabs_->forget(sessionId);
     teams_->conversationDeleted(sessionId);
     mediaStore_.releaseSession(sessionId);
     emit eventReady(
@@ -2525,7 +2538,7 @@ void SessionHost::handleCommandDeferred(const QJsonObject& incoming, const QStri
     }
 }
 
-QJsonObject SessionHost::interrupt(const QJsonObject& request) {
+QJsonObject SessionHost::interruptTurn(const QJsonObject& request) {
     Session* session = nullptr;
     const QJsonObject failure = checkedSession(request, &session);
     if (!failure.isEmpty()) {

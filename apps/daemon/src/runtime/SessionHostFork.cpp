@@ -134,6 +134,8 @@ void SessionHost::forkConversation(const QString& sourceId, const qint64 sourceG
     }
     if (!config.isEmpty())
         codexParams.insert(QStringLiteral("config"), config);
+    // And its own browser token.
+    addBrowserTabChannel(codexParams, forkId, 1);
     codexParams.insert(QStringLiteral("ephemeral"), false);
     // History is copied from our journal; returning all provider turns can exceed
     // the shared transport limit and interrupt unrelated active conversations.

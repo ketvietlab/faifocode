@@ -1,5 +1,7 @@
 #include "runtime/SessionHost.h"
 
+#include "browser/BrowserTabHost.h"
+
 #include "agents/ReviewerPolicy.h"
 #include "agents/WorkReport.h"
 #include "providers/ClaudeAdapter.h"
@@ -106,6 +108,7 @@ void SessionHost::addCodexAgentTools(Session& session, QJsonObject& params, QJso
         teamMembership(session.stored.id).value(QStringLiteral("role")).toString();
     if (!teamRole.isEmpty())
         params.insert(QStringLiteral("teamRole"), teamRole);
+    addBrowserTabChannel(params, session.stored.id, session.stored.generation);
     if (const auto launch = agentLaunch(session.stored.id, session.stored.generation)) {
         if (!launch->transportEpoch.isEmpty()) {
             params.insert("managedSessionId", session.stored.id);
@@ -155,6 +158,9 @@ void SessionHost::prepareTurn(const QString& sessionId, const qint64 generation,
         return;
     }
     const qint64 decisionTurn = it->decisionLaunchPending ? it->stored.currentTurnSequence : 0;
+    // Before the provider has the turn. One stopped while it started stays stopped.
+    if (!it->stopRequested)
+        browserTabs_->turnStarting(sessionId);
     noteProviderRuntime(sessionId, generation);
     prepareManagedTaskOrigin(*it, options);
     const qint64 compactWindow = options.value(QStringLiteral("compactWindow")).toInteger();
@@ -346,6 +352,7 @@ void SessionHost::beginClaudeTurn(const QString& sessionId, const qint64 generat
     if (!it->stored.threadId.isEmpty())
         params.insert(QStringLiteral("resume"), it->stored.threadId);
     const QString teamRole = teamMembership(sessionId).value(QStringLiteral("role")).toString();
+    addBrowserTabChannel(params, sessionId, generation);
     if (const auto launch = agentLaunch(sessionId, generation)) {
         params.insert(QStringLiteral("agentMcpServer"),
                       agent_tools::claudeServer(*launch, !teamRole.isEmpty()));
@@ -436,6 +443,7 @@ void SessionHost::beginAcpTurn(const QString& sessionId, const qint64 generation
         params.insert(QStringLiteral("resume"), it->stored.threadId);
     if (options.contains(QStringLiteral("compaction")))
         params.insert(QStringLiteral("compact"), true);
+    addBrowserTabChannel(params, sessionId, generation);
     if (const auto launch = agentLaunch(sessionId, generation)) {
         params.insert(QStringLiteral("agentMcpServer"), agent_tools::acpServer(*launch));
         params.insert(QStringLiteral("managedTransportEpoch"), launch->transportEpoch);

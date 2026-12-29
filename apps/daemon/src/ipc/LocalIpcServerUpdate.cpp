@@ -51,9 +51,8 @@ void LocalIpcServer::finishUpdate() {
 }
 
 int LocalIpcServer::ownerConnectionCount() const {
-    return int(std::count_if(connections_.cbegin(), connections_.cend(), [](const Connection& it) {
-        return it.authenticated && it.agentToken.isEmpty();
-    }));
+    return int(std::count_if(connections_.cbegin(), connections_.cend(),
+                             [](const Connection& it) { return it.owner(); }));
 }
 
 bool LocalIpcServer::handleUpdate(QLocalSocket* socket, const QJsonObject& request,

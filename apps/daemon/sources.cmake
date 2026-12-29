@@ -186,6 +186,12 @@ set(FAIFOCODE_DAEMON_CORE_SOURCES
     src/ipc/LocalIpcServer.cpp
     src/ipc/LocalIpcServerUpdate.cpp
     src/ipc/LocalIpcServer.h
+    src/ipc/LocalIpcServerBrowserTabs.cpp
+    src/browser/BrowserTabHost.cpp
+    src/browser/BrowserTabHost.h
+    src/browser/BrowserTabLaunch.cpp
+    src/browser/BrowserTabLaunch.h
+    src/runtime/SessionHostBrowserTabs.cpp
     src/ipc/RequestArrivals.cpp
     src/ipc/RequestArrivals.h
     src/ipc/SentClock.cpp
