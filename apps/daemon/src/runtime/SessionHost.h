@@ -46,6 +46,9 @@ class TeamRepositoryOrigins;
 namespace team_pull_requests {
 class WorkflowRunMemory;
 }
+namespace browser_tab {
+class Host;
+}
 
 class ApprovalBroker;
 class ClaudeAdapter;
@@ -232,6 +235,8 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     void handleAgentCommandDeferred(const QString& token, const QString& type,
                                     const QJsonObject& payload, CommandCallback done);
     [[nodiscard]] QString agentToken(const QString& sessionId);
+    // The tabs of the agents' browser pages (browser_tab.view/1); always present.
+    [[nodiscard]] browser_tab::Host* browserTabs() const { return browserTabs_; }
     // True while the schedule runner is waiting for its next fire.
     [[nodiscard]] bool scheduleAlarmArmed() const;
     void setRemoteJobs(runner::entry::RemoteJobPort* port);
@@ -1186,6 +1191,11 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     // Provider instructions naming the conversation's number; empty without an endpoint.
     [[nodiscard]] QString agentInstructions(const Session& session) const;
     void addCodexAgentTools(Session& session, QJsonObject& params, QJsonObject config);
+    // What a conversation's browser server needs to reach this daemon; empty without an endpoint.
+    // A fork asks before its conversation exists.
+    [[nodiscard]] QJsonObject browserTabChannel(const QString& sessionId, qint64 generation);
+    void addBrowserTabChannel(QJsonObject& params, const QString& sessionId, qint64 generation);
+    [[nodiscard]] QJsonObject interruptTurn(const QJsonObject& request);
     // Prepends queued agent messages and appends `#NNNN` references to a user turn's input.
     void addAgentContext(Session& session, const QString& userText, QJsonArray& input,
                          bool userTurn);
@@ -1328,6 +1338,7 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     // Paths git did not answer for, until the event loop turns: one command asks once.
     mutable QSet<QString> failedRepositoryLookups_;
     QString agentSocket_;
+    browser_tab::Host* browserTabs_{nullptr}; // A child of this.
     QString agentExecutable_;
     // Previews decode on their own small pool and queue: one decode may hold a 64-megapixel
     // image, and a phone asks for a screen of previews at once (#68).

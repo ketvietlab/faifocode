@@ -1103,6 +1103,9 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
   reject these internal submissions as stale. Delivery errors include the daemon's
   error code and message.
 
+- The daemon carries the agent's browser tab channel (`browser_tab.view/1`) between a browser
+  worker and the owner's app: its own per-conversation token, live state and pictures that are never
+  journaled. It is step 1 of the browser tab; see the decision record for what is still planned.
 - Standalone browser worker under `apps/browser`, bundled as an external runtime
   on macOS Release builds. Its JSON-RPC/MCP API accepts caller-supplied URLs and
   compares semantic, accessibility, geometry, style, and raster snapshots.

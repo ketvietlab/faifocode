@@ -1182,6 +1182,37 @@ on another system answers `unsupported`.
 - **Privacy.** The shell's environment is built from an allowlist. Input, output
   and environment are never logged or written to disk.
 
+## The agent's browser tab
+
+`browser_tab.view/1` carries the state and pictures of the agent's pages from the browser worker to
+the owner's app ([decision](decisions/2026-12-28-agent-browser-tab.md); messages and limits in the
+[contract](../specs/002-agent-browser-tab-watch/contracts/browser-tab-view.md)). The daemon side is
+`browser_tab::Host`, owned by `SessionHost`; `LocalIpcServer` is its only route in and out.
+
+- **A credential of its own.** Each Claude, ACP and Codex browser worker gets the socket and a
+  random token of its conversation and generation in `FAIFOCODE_BROWSER_TAB_SOCKET` and
+  `FAIFOCODE_BROWSER_TAB_TOKEN`. A `browser_token` connection may send only `browser_tab.worker.*`
+  reports. It is not an agent or owner connection, neither credential is accepted for the other, and
+  it ends with its conversation or generation. Codex receives one dotted config key per variable, so
+  the launch environment with the origin policy stays.
+- **Owner only.** Watching needs the local owner token; agent, browser, Control v2 and peer routes
+  answer `forbidden`. `daemon.hello` lists `browser_tab.view/1` in `features` only, never in
+  `capabilities`, under the same conditions as `pty/1` (protocol minor 1 or later).
+- **Answers.** `browser_tab.subscribe` answers `{conversations: [...]}`: every conversation that has
+  pages, each element the same as the payload of `browser_tab.pages`, and an empty list when none
+  has. `not_found` and `limit_reached` are error codes of a failed answer; `next` and `unwatch` of
+  an unknown watch answer `not_found`.
+- **Replaced worker.** The newest worker speaks for its conversation. The watches on the earlier
+  one's pages end, and it is told `unwatch` while it is still connected.
+- **Nothing recorded.** Titles, addresses and pictures stay in memory. They never enter the journal,
+  a session event or a log, and errors do not repeat a payload.
+- **Bounded.** At most 64 pages per conversation and 2 watches per page; titles are cleaned again.
+  A watch has one picture outstanding and the daemon keeps only the newest one of a watched page, so
+  a slow client is paced instead of filling its connection. The last watch that ends stops the
+  screencast.
+- **Stop.** Every accepted `session.interrupt` tells the worker `stopped`; the next turn tells it
+  `running` before the provider gets it.
+
 ## Target structure
 
 ```text

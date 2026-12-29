@@ -46,6 +46,7 @@ add_library(faifocode_ai STATIC
     src/agent/AgentSessionManager.cpp
     src/agent/AgentSessionArchive.cpp
     src/agent/AgentSessionAttention.cpp
+    src/agent/AgentBrowserViews.cpp
     src/agent/AgentSessionWorkReports.cpp
     src/agent/AgentSessionConfiguration.cpp
     src/agent/AgentSessionManager.h

@@ -15,6 +15,7 @@
 #include <QPainter>
 #include <QQuickTextDocument>
 #include <QQuickView>
+#include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTextBlock>
 #include <QTextDocument>
@@ -1599,4 +1600,51 @@ void AgentWorkspaceViewTest::retainedFileDiffNoticeRemainsVisible() {
         QVERIFY(accessible);
         QVERIFY(accessible->text(QAccessible::Name).contains("Diff trimmed"));
     }
+}
+
+// Show Browser (browser_tab.view/1) is on the latest browser row only, and only while the window
+// offers it. A closed group carries it for its steps; the keyboard reaches it.
+void AgentWorkspaceViewTest::showBrowserSitsOnTheLatestBrowserRow() {
+    const auto step = [](const QString& id, const QString& tool) {
+        auto row = faifocode::agent_message::activityMessage(
+            {{"id", id}, {"type", "mcpToolCall"}, {"server", "faifocode_browser"}, {"tool", tool}},
+            true);
+        row.insert("messageKey", id);
+        row.insert("turnId", "browser-turn");
+        return row;
+    };
+    faifocode::AgentWorkspaceView view;
+    view.applyTheme(testPalette());
+    view.resize(900, 700);
+    view.show();
+    view.resetMessages({step("open", "browser_open"), step("observe", "browser_observe")},
+                       "browser-rows");
+    auto* model = view.messageModel();
+    QTRY_COMPARE(model->rowCount(), 1);
+    auto* root = view.quickView()->rootObject();
+    QSignalSpy requested(&view, &faifocode::AgentWorkspaceView::showBrowserRequested);
+    QTest::qWait(50);
+    QVERIFY(!findVisibleItem(root, "transcriptShowBrowser"));
+
+    view.setBrowserOffered(true);
+    QTRY_VERIFY(findVisibleItem(root, "transcriptShowBrowser"));
+    QCOMPARE(model->latestBrowserKey(), QStringLiteral("open"));
+    auto* button = findVisibleItem(root, "transcriptShowBrowser");
+    QCOMPARE(button->property("text").toString(), QStringLiteral("Show Browser"));
+    QVERIFY(button->activeFocusOnTab());
+    view.quickView()->requestActivate();
+    QTest::qWait(50);
+    button->forceActiveFocus(Qt::TabFocusReason);
+    QTRY_VERIFY(button->hasActiveFocus());
+    QTest::keyClick(view.quickView(), Qt::Key_Space);
+    QTRY_COMPARE(requested.size(), 1);
+
+    // Open, the group's last browser step has it.
+    model->setGroupExpanded("open", true);
+    QTRY_COMPARE(model->rowCount(), 2);
+    QCOMPARE(model->latestBrowserKey(), QStringLiteral("observe"));
+    QTRY_VERIFY(findVisibleItem(root, "transcriptShowBrowser"));
+
+    view.setBrowserOffered(false);
+    QTRY_VERIFY(!findVisibleItem(root, "transcriptShowBrowser"));
 }

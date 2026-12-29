@@ -1,5 +1,6 @@
 #include "BrowserToolLaunch.h"
 #include "ComputerToolLaunch.h"
+#include "browser/BrowserTabLaunch.h"
 #include "providers/acp/AcpAdapter.h"
 
 #include <QCoreApplication>
@@ -11,6 +12,7 @@ void AcpAdapter::ensureAcpSession(const QString& faifocodeSessionId, const QStri
                                   Callback callback) {
     auto launch =
         browser_tools::browserLaunchFromUserSettings(QCoreApplication::applicationDirPath());
+    browser_tab::addEnvironment(launch, browserTabChannels_.value(faifocodeSessionId));
     QString turnEndFile;
     if (launch) {
         // The agent keeps this server across turns; finishTurn signals it to close what the

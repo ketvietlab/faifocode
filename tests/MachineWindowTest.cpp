@@ -9,6 +9,7 @@
 #include "app/MachineWindows.h"
 #include "app/MainWindow.h"
 #include "app/RepositoryRouter.h"
+#include "browser/BrowserTabs.h"
 #include "control/ControlV2Client.h"
 #include "daemon/FakeSshLink.h"
 #include "machine/MachineCatalog.h"
@@ -254,6 +255,8 @@ class MachineWindowTest final : public QObject {
         QVERIFY(shown(window.findChild<AgentWorkspaceView*>("agentWorkspaceView")));
         QTRY_VERIFY(!sidebarTitles(window).contains("Fix the build"));
         QCOMPARE(ssh.closed, (QStringList{"linux-1"}));
+        // This Mac's agent workspace brings the tabs for its agent's pages (browser_tab.view/1).
+        QVERIFY(window.findChild<faifocode::browser::BrowserTabs*>() != nullptr);
     }
 
     // Git on the machine fails for a moment: the slot says so at once, and the window asks again
@@ -261,6 +264,9 @@ class MachineWindowTest final : public QObject {
     void theWorktreeIsAskedForUntilItIsKnown() {
         AskedWindow asked("worktree_unavailable");
         QVERIFY(asked.start());
+        // A machine's window has its agent workspace and no page tabs: it shows no Show Browser
+        // and asks nothing about browser_tab.
+        QVERIFY(asked.window->findChild<faifocode::browser::BrowserTabs*>() == nullptr);
         const auto first = asked.questions();
         QTRY_VERIFY(asked.questions() >= first + 2);
         QVERIFY(asked.saysWhy());

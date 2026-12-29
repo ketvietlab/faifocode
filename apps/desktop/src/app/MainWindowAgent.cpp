@@ -541,6 +541,7 @@ void MainWindow::ensureAgentWorkspace() {
         openAgentTerminalTab();
     });
     connectAgentWorkReport();
+    connectAgentBrowserTabs();
     connect(agentWorkspace_, &AgentWorkspaceView::pullRequestsRequested, this,
             &MainWindow::openAgentPullRequestsTab);
     connect(agentWorkspace_, &AgentWorkspaceView::activePathChanged, this,

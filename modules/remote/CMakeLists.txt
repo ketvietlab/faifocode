@@ -1,6 +1,8 @@
 add_library(faifocode_remote STATIC
     src/AttachmentQuote.cpp
     src/AttachmentQuote.h
+    src/BrowserTabClient.cpp
+    src/BrowserTabClient.h
     src/DaemonCredentialFile.cpp
     src/DaemonCredentialFile.h
     src/DaemonPaths.cpp
@@ -36,7 +38,8 @@ add_library(faifocode_remote STATIC
 )
 target_compile_definitions(faifocode_remote PRIVATE
     FAIFOCODE_AUTO_UPGRADE_DAEMON=$<BOOL:${FAIFOCODE_AUTO_UPGRADE_DAEMON}>)
-target_link_libraries(faifocode_remote PUBLIC Qt6::Core Qt6::Network faifocode_product_version)
+# Gui for the QImage of a browser page's picture (BrowserTabClient).
+target_link_libraries(faifocode_remote PUBLIC Qt6::Core Qt6::Gui Qt6::Network faifocode_product_version)
 target_link_libraries(faifocode_remote PRIVATE FaifoCodeCM::core faifocode_tool_locations)
 if(WIN32)
     target_link_libraries(faifocode_remote PRIVATE advapi32)

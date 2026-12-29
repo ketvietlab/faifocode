@@ -213,6 +213,8 @@ class AcpAdapter : public ProviderAdapter {
     // ADR 0027: each conversation's faifocode_agents server and routing as SessionHost supplied
     // them, and the sessions whose ACP session received that server.
     QHash<QString, QJsonObject> agentServers_;
+    // The browser tab's channel of each conversation, for its browser server.
+    QHash<QString, QJsonObject> browserTabChannels_;
     QHash<QString, QString> agentInstructions_;
     QHash<QPair<QString, QString>, QByteArray> sentHostGuidance_;
     // A replacement worker can load the same native history on the next turn.

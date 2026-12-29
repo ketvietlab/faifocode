@@ -1,6 +1,7 @@
 #include "BrowserAgentInstructions.h"
 #include "BrowserToolLaunch.h"
 #include "ComputerAgentInstructions.h"
+#include "browser/BrowserTabLaunch.h"
 #include "providers/acp/AcpAdapter.h"
 #include "providers/acp/AcpToolItem.h"
 #include "runtime/ResponseGuidance.h"
@@ -84,6 +85,8 @@ void AcpAdapter::startTurn(const QJsonObject& params, Callback callback,
         return;
     }
     startingSessions_.insert(sessionId);
+    browserTabChannels_.insert(
+        sessionId, params.value(QLatin1String(browser_tab::channelParameter)).toObject());
     permissionBySession_.insert(sessionId, params.value(QStringLiteral("permission")).toString());
     if (const QJsonObject server = params.value(QStringLiteral("agentMcpServer")).toObject();
         server.isEmpty()) {

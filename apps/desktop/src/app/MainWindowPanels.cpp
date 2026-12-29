@@ -3,6 +3,8 @@
 #include "app/RepositoryRouter.h"
 #include "app/SpotlightDialog.h"
 #include "atlas/AtlasTab.h"
+#include "browser/BrowserPageView.h"
+#include "browser/BrowserTabs.h"
 #include "workspace/AtlasIndex.h"
 
 #include "agent/AgentSessionManager.h"
@@ -232,6 +234,8 @@ void MainWindow::closeAgentDetailTab(const int index) {
     // A shell of another machine would go on without its tab.
     if (auto* terminal = qobject_cast<TerminalPanel*>(tab))
         terminal->stop();
+    if (auto* page = qobject_cast<browser::BrowserPageView*>(tab); page && browserTabs_)
+        browserTabs_->closedByUser(page);
     agentDetailTabs_->removeTab(index);
     tab->deleteLater();
     updateAgentDetailTabs();
@@ -311,6 +315,8 @@ void MainWindow::showAgentDetailTabContextMenu(const QPoint& position) {
 
 void MainWindow::updateAgentDetailTabs() {
     updateAtlasActivity();
+    if (browserTabs_ != nullptr)
+        browserTabs_->refreshLater();
     if (agentDetailTabs_ == nullptr) {
         return;
     }

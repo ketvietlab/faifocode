@@ -2,6 +2,9 @@
 #include "ipc/SentClock.h"
 #include "providers/ClaudeCredentials.h"
 
+#include "browser/BrowserTabHost.h"
+#include "browser/BrowserTabLaunch.h"
+
 #include "cloud/CloudControlClient.h"
 #include "protocol/DaemonProtocol.h"
 #include "runner/RunnerService.h"
@@ -92,6 +95,7 @@ LocalIpcServer::LocalIpcServer(SessionHost* host, const QString& serverName,
                 [this](const QJsonObject& payload) {
                     broadcastNotice(QStringLiteral("runner.pairing.changed"), payload);
                 });
+    connectBrowserTabs();
 }
 
 LocalIpcServer::~LocalIpcServer() { close(); }
@@ -200,6 +204,11 @@ void LocalIpcServer::acceptConnections() {
                     answerWaiting(writing);
                 if (writing && writing->bytesAvailable() > 0)
                     readClient(writing);
+                if (browserTabs() != nullptr && writing) {
+                    const auto it = connections_.constFind(writing.data());
+                    if (it != connections_.cend() && it->owner())
+                        browserTabs()->connectionDrained(it->id);
+                }
                 if (terminals_ != nullptr && writing &&
                     writing->bytesToWrite() <= readPauseBytes / 2) {
                     const auto it = connections_.constFind(writing.data());
@@ -215,6 +224,8 @@ void LocalIpcServer::acceptConnections() {
                 host_->connectionClosed(id);
             if (terminals_ != nullptr)
                 terminals_->connectionClosed(id);
+            if (browserTabs() != nullptr)
+                browserTabs()->connectionClosed(id);
             if (id != 0 && id == updateHolder_)
                 releaseUpdateHold();
         });
@@ -362,6 +373,10 @@ void LocalIpcServer::consumeFrame(QLocalSocket* socket, const QByteArray& frame,
                        QStringLiteral(FAIFOCODE_PRODUCT_VERSION)}}));
             return;
         }
+        if (payload.contains(QStringLiteral("browser_token"))) {
+            greetBrowser(socket, request);
+            return;
+        }
         if (!tokenMatches(payload.value(QStringLiteral("token")).toString().toUtf8())) {
             send(socket, protocol::failure(request, QStringLiteral("authentication_failed"),
                                            QStringLiteral("The local credential is invalid.")));
@@ -386,6 +401,8 @@ void LocalIpcServer::consumeFrame(QLocalSocket* socket, const QByteArray& frame,
             // pty/1 did not check.
             features.append(QStringLiteral("pty.close_checked/1"));
         }
+        if (minor >= 1 && browserTabs() != nullptr && host_->isLocalClient(it->clientId))
+            features.append(QLatin1String(browser_tab::feature));
         QJsonObject hello{
             {QStringLiteral("ok"), true},
             {QStringLiteral("protocol_version"), protocol::currentVersion},
@@ -442,8 +459,8 @@ bool LocalIpcServer::mustWait(const QLocalSocket* socket, const Connection& conn
                               const QString& type) const {
     // Input, Ctrl-C first of all, and acknowledgements. A new terminal can need a folder that a
     // waiting request registers.
-    if (terminals_ != nullptr && connection.agentToken.isEmpty() &&
-        terminal::TerminalHost::handles(type) && type != QStringLiteral("pty.open"))
+    if (terminals_ != nullptr && connection.owner() && terminal::TerminalHost::handles(type) &&
+        type != QStringLiteral("pty.open"))
         return false;
     return !connection.waiting.isEmpty() ||
            socket->bytesToWrite() + connection.heldBytes > readPauseBytes;
@@ -479,6 +496,9 @@ void LocalIpcServer::answerRequest(QLocalSocket* socket, const QJsonObject& requ
                                QStringLiteral("FaifoEngine is restarting for an upgrade.")));
         return;
     }
+    if ((it->browser || type.startsWith(QStringLiteral("browser_tab."))) &&
+        answerBrowserTab(socket, request, type))
+        return;
     if (!it->agentToken.isEmpty()) {
         if (!AgentBroker::isOperation(type) && !SessionHost::isManagedTaskCommand(type)) {
             send(socket, protocol::failure(request, QStringLiteral("forbidden"),
@@ -708,8 +728,7 @@ void LocalIpcServer::answerRequest(QLocalSocket* socket, const QJsonObject& requ
 
 QByteArray LocalIpcServer::frameFor(QLocalSocket* socket, const QJsonObject& envelope) const {
     const auto client = connections_.constFind(socket);
-    const bool owner =
-        client != connections_.cend() && client->authenticated && client->agentToken.isEmpty();
+    const bool owner = client != connections_.cend() && client->owner();
     // An answer kept back shows the clock of when it was ready. That is still between the request
     // and its arrival, which is all the client relies on (DaemonClock).
     const QByteArray frame = owner && envelope.contains(QStringLiteral("correlation_id"))
@@ -809,7 +828,7 @@ void LocalIpcServer::broadcastTeamEvent(const QString& type, const QJsonObject& 
     const QList<QLocalSocket*> sockets = connections_.keys();
     for (QLocalSocket* socket : sockets) {
         const auto it = connections_.constFind(socket);
-        if (it != connections_.cend() && it->authenticated && it->agentToken.isEmpty())
+        if (it != connections_.cend() && it->owner())
             send(socket, envelope);
     }
 }
@@ -834,7 +853,7 @@ void LocalIpcServer::broadcastEvent(const QJsonObject& journaled) {
     const QList<QLocalSocket*> sockets = connections_.keys();
     for (QLocalSocket* socket : sockets) {
         const auto it = connections_.constFind(socket);
-        if (it != connections_.cend() && it->authenticated && it->agentToken.isEmpty()) {
+        if (it != connections_.cend() && it->owner()) {
             auto outgoing = envelope;
             if (it->activityGroups) {
                 const auto projected = host_->activitySummaryEvent(event);
@@ -878,7 +897,7 @@ void LocalIpcServer::broadcastNotice(const QString& type, const QJsonObject& pay
     const QList<QLocalSocket*> sockets = connections_.keys();
     for (QLocalSocket* socket : sockets) {
         const auto it = connections_.constFind(socket);
-        if (it != connections_.cend() && it->authenticated && it->agentToken.isEmpty())
+        if (it != connections_.cend() && it->owner())
             send(socket, envelope);
     }
 }
@@ -886,7 +905,7 @@ void LocalIpcServer::broadcastNotice(const QString& type, const QJsonObject& pay
 void LocalIpcServer::setTerminals(terminal::TerminalHost* terminals) {
     terminals_ = terminals;
     connect(terminals_, &terminal::TerminalHost::outgoing, this,
-            &LocalIpcServer::sendTerminalEvent);
+            &LocalIpcServer::sendConnectionEvent);
     terminals_->setConnectionRoom([this](const quint64 connection) -> qint64 {
         QLocalSocket* socket = socketOf(connection);
         if (socket == nullptr)
@@ -910,9 +929,9 @@ QLocalSocket* LocalIpcServer::socketOf(const quint64 connection) const {
     return nullptr;
 }
 
-// To the attached connection only, never broadcast.
-void LocalIpcServer::sendTerminalEvent(const quint64 connection, const QString& type,
-                                       const QJsonObject& payload) {
+// To the one connection it concerns, never broadcast.
+void LocalIpcServer::sendConnectionEvent(const quint64 connection, const QString& type,
+                                         const QJsonObject& payload) {
     if (QLocalSocket* socket = socketOf(connection))
         send(socket,
              {{QStringLiteral("protocol_version"), protocol::currentVersion},

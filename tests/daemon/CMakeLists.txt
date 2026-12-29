@@ -86,6 +86,7 @@ set(FAIFOCODE_WINDOWS_SCRIPT_FIXTURE_TESTS
     faifocode_managed_task_remote_host_tests
     faifocode_managed_task_remote_jobs_tests
     faifocode_browser_provider_integration_tests
+    faifocode_browser_tab_host_tests
     faifocode_daemon_copilot_adapter_tests
     faifocode_daemon_grok_adapter_tests
     faifocode_daemon_antigravity_adapter_tests
@@ -529,6 +530,7 @@ target_link_libraries(faifocode_desktop_start_retention_tests PRIVATE faifocode_
     faifocode_add_daemon_test(faifocode_browser_provider_integration_tests BrowserProviderIntegrationTest.cpp)
     target_link_libraries(faifocode_browser_provider_integration_tests PRIVATE faifocode_ai)
 endif()
+faifocode_add_daemon_test(faifocode_browser_tab_host_tests BrowserTabHostTest.cpp)
 faifocode_add_daemon_test(faifocode_provider_skill_policy_tests ProviderSkillPolicyTest.cpp)
 # Give only this executable a synthetic installed skill directory.
 set_target_properties(faifocode_provider_skill_policy_tests PROPERTIES

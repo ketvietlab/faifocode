@@ -77,6 +77,9 @@ class ImageView;
 class LspDefinitionClient;
 class SymbolIndex;
 class AgentWorktreeCreator;
+namespace browser {
+class BrowserTabs;
+} // namespace browser
 class AgentSessionManager;
 class AgentWorkspaceView;
 class TitleBand;
@@ -432,6 +435,9 @@ class MainWindow final : public QMainWindow {
     [[nodiscard]] bool machineIsOffline() const;
     // ADR 0106: one Report tab that follows the active conversation (MainWindowWorkReport.cpp).
     void connectAgentWorkReport();
+    // MainWindowBrowserTabs.cpp: a tab for each page of the selected conversation's agent. Never
+    // in a machine window.
+    void connectAgentBrowserTabs();
     void openAgentWorkReportTab();
     void openAgentPullRequestsTab();
     void syncPullRequestScope();
@@ -642,6 +648,7 @@ class MainWindow final : public QMainWindow {
     // Holds agentDetailTabs_ and, while one of its editors is searched, the find bar.
     QWidget* agentDetailPane_{nullptr};
     QTabWidget* agentDetailTabs_{nullptr};
+    browser::BrowserTabs* browserTabs_{nullptr};
     // Hide content pane keeps its tabs; the next opener shows it again.
     bool agentDetailPaneHidden_{false};
     // Whether the pane was last laid out as shown, and its share of the workspace width; the
