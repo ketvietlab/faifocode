@@ -289,7 +289,9 @@ void SessionHost::teamStorageCommand(const QJsonObject& request, CommandCallback
         return;
     }
     if (type == QStringLiteral("team.worktrees.list")) {
-        teamWorktreesCommand(teamId, std::move(done));
+        teamWorktreesCommand(teamId,
+                             payload.value(QStringLiteral("purpose")) == QStringLiteral("refresh"),
+                             std::move(done));
         return;
     }
     if (type == QStringLiteral("team.delete")) {

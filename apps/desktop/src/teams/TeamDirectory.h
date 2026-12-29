@@ -55,6 +55,9 @@ class TeamDirectory final : public QObject {
     // teams.refresh_handover/1: the refresh dialog has the user read the handover first.
     void setRefreshDraftSupported(bool supported) { refreshDraftSupported_ = supported; }
     [[nodiscard]] bool refreshDraftSupported() const noexcept { return refreshDraftSupported_; }
+    // teams.refresh_worktrees/1: Refresh team… lists the worktrees it may remove.
+    void setRefreshWorktreesSupported(bool supported) { refreshWorktrees_ = supported; }
+    [[nodiscard]] bool refreshWorktreesSupported() const noexcept { return refreshWorktrees_; }
     // teams.leader_handover/1: the leader's "Hand over to a new context…".
     [[nodiscard]] static bool leaderHandoverUnderWay(const QString& state);
     void setLeaderHandoverSupported(bool supported) { leaderHandoverSupported_ = supported; }
@@ -211,6 +214,7 @@ class TeamDirectory final : public QObject {
     bool leaderHandoverSupported_{false};
     bool deletesConversations_{false};
     bool choosesWorktrees_{false};
+    bool refreshWorktrees_{false};
     bool planningSupported_{false};
     bool planDocumentSupported_{false};
     bool planPullRequestSupported_{false};

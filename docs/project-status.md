@@ -195,6 +195,9 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
   rounds, developers and reviewers start with a new context, the leader hands over to one, and
   deleting the others' old chat history is optional and off by default. Paired devices have
   the commands and shared fixtures; their screens are built outside this repository.
+- Removing worktrees with a refresh (`teams.refresh_worktrees/1`): implemented in the daemon
+  and the desktop, pending review. The refresh dialog lists the team's worktrees and removes
+  the ticked ones before the round closes. Local clients only.
 - Leader handover (ADR 2026-12-29, `teams.leader_handover/1`): implemented in the daemon and
   the desktop, pending review. The leader writes a note on its old context and continues on
   a new one, from its sidebar menu or with a team refresh. Local clients only. A team can

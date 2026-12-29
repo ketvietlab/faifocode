@@ -192,6 +192,34 @@ Refusals: `team_busy`, `stale_team`, `request_expired`, `confirmation_required`,
 `round_not_found`, `team_not_found`, `invalid_payload`, and `task_archived` from a command
 that would change an archived task, which names the round in `error_message` only.
 
+### Removing worktrees with a refresh (`teams.refresh_worktrees/1`)
+
+Added 2026-12-29, for local clients only. A paired device and a peer link have no such
+choice: `worktrees` from them is refused `invalid_payload`, and nothing is removed.
+
+**`team.worktrees.list`** `{team_id, purpose: "refresh"}` answers the list `team.delete`
+shows, with more rows locked (`blocked`), because the team lives on: the worktree of a task
+that is not done, a member's own checkout and a folder the leader works in. Each row also has
+`frees_task_ids`, the tasks that leave the board when that worktree goes. A done task
+with another place still to be cleaned, such as its temporary folder, is not counted and
+stays with reason `worktree`.
+
+**`team.refresh`** takes `worktrees: [{path, mark}]`, the ticked rows as they were listed.
+Without it nothing is removed.
+
+1. Everything that would refuse the refresh (§4, `stale_team`, the payload) is asked first.
+   A refused refresh removes nothing.
+2. The team then takes no new work: queued turns wait, and other `team.*` changes are
+   refused `team_busy`. The same command id again waits for this run; another one is refused.
+3. Each worktree is read again and removed only if it is still the one seen and nothing locks
+   it. The main checkout and folders outside the team are never removed; branches are kept.
+4. The board is split after that, so a task freed now moves to the round being closed. A
+   worktree that could not be removed keeps its task and the refresh still completes.
+
+The answer adds `worktrees: {removed: [path], kept: [{path, reason}]}`, also to a refresh
+refused after removals began. An engine that stops during step 3 leaves no hold behind: what
+was removed is recorded on the board, no round was closed, and the user refreshes again.
+
 `tests/daemon/fixtures/team-refresh-v1.json` holds the JSON that every client shares. The engine's
 tests read it and compare it with real answers, so it cannot drift from the code.
 Its `sealedSessionMetadata` is `sessionMetadataPlaintext` sealed as the daemon seals session

@@ -626,6 +626,20 @@ class TeamCoordinator : public QObject {
     DraftResult discardDraft(qint64 teamId, const QString& draftId);
     // Whether the conversation's team takes no work because a draft is open.
     [[nodiscard]] bool heldForDraft(const QString& sessionId) const;
+    // While a refresh removes worktrees the team takes no new work either.
+    void holdForRefresh(qint64 teamId, bool held) {
+        if (held)
+            refreshing_.insert(teamId);
+        else
+            refreshing_.remove(teamId);
+    }
+    // A refresh removed the folder: the conversations in it move to the main checkout and the
+    // done tasks that worked there forget it.
+    [[nodiscard]] QStringList tasksWorkingIn(qint64 teamId, const QString& path) const;
+    void forgetRemovedWorktree(qint64 teamId, QStringList taskIds, const QString& path,
+                               std::function<void()> done);
+    // How many more done tasks a refresh archives once this folder is gone.
+    [[nodiscard]] QStringList tasksFreedByRemoving(qint64 teamId, const QString& path) const;
     // Whether the user saw the team as it is, apart from changes of its draft.
     [[nodiscard]] static bool sawTeam(const Team& team, qint64 expectedRevision);
     // TeamCoordinatorHandoverLimit.cpp: a handover asked for by the team's handover limit. It is
@@ -1097,6 +1111,9 @@ class TeamCoordinator : public QObject {
     // The runtime's part of the refresh, inside the same journal transaction.
     using RefreshWrites = std::function<bool(const Team& next, qint64 round, int tasks,
                                              const QStringList& members, QString* error)>;
+    // What refresh would refuse with, asked without changing anything.
+    [[nodiscard]] Refreshed refreshRefusal(qint64 teamId, qint64 expectedRevision,
+                                           const QJsonObject& chosen) const;
     Refreshed refresh(qint64 teamId, qint64 expectedRevision, const QString& actor,
                       bool deleteHistory, const RefreshWrites& writes,
                       const QJsonObject& chosen = {});
@@ -1618,6 +1635,7 @@ class TeamCoordinator : public QObject {
     QStringList addWorktreeReminder(TeamMessage& digest) const;
     struct DeleteRun;
     void continueDelete(qint64 teamId, const std::shared_ptr<DeleteRun>& run);
+    QSet<qint64> refreshing_;
     void worktreeRemoved(qint64 teamId, const QString& taskId, const QString& path,
                          const QString& actor, RemovalAnswer done);
     void recordWorktreeRemoval(qint64 teamId, const QString& taskId, const QString& path,
