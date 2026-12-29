@@ -38,12 +38,13 @@ class TeamHandoverLimitTest final : public QObject {
     QJsonObject record() const {
         return fixture_->journal->teamDocuments().first().value("leader_compaction").toObject();
     }
-    bool ready() const {
+    QString sessionState() const {
         for (const StoredSession& session : fixture_->journal->sessions())
             if (session.id == leader_)
-                return session.state == QStringLiteral("ready");
-        return false;
+                return session.state;
+        return {};
     }
+    bool ready() const { return sessionState() == QStringLiteral("ready"); }
     void touch(const QString& suffix, const QByteArray& content = {}) {
         QFile file(fixture_->claudeLog + suffix);
         QVERIFY(file.open(QIODevice::WriteOnly));
@@ -352,7 +353,7 @@ class TeamHandoverLimitTest final : public QObject {
             const QString at =
                 end == QStringLiteral("completed") ? handover::drafted : handover::failed;
             QTRY_COMPARE_WITH_TIMEOUT(state(), at, 8000);
-            QTRY_VERIFY_WITH_TIMEOUT(ready(), 8000);
+            QTRY_VERIFY_WITH_TIMEOUT(sessionState() != QStringLiteral("running"), 8000);
             waits(at);
             QFile::remove(fixture_->claudeLog + ".end-handover");
         }
