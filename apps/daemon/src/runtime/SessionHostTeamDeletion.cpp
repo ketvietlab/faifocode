@@ -67,8 +67,9 @@ std::optional<QJsonObject> SessionHost::teamClosingRefusal(const QString& type,
     if (!teams_ || !type.startsWith(QStringLiteral("team.")) ||
         type.endsWith(QStringLiteral(".get")) || type.endsWith(QStringLiteral(".list")))
         return std::nullopt;
-    // Nothing else changes a team while a refresh removes its worktrees.
-    if (refreshRuns_.contains(teamId))
+    // Nothing else changes a team while a refresh removes its worktrees. team.refresh
+    // answers for itself: the same message again waits for the run it started.
+    if (refreshRuns_.contains(teamId) && type != QStringLiteral("team.refresh"))
         return refusedDeletion(
             {QStringLiteral("team_busy"), QStringLiteral("The team is being refreshed.")});
     if (!teams_->isDeleting(teamId))
