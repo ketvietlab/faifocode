@@ -1161,7 +1161,8 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
   replaces it with the newest three turns in one read.
   Cold inactive conversations are metadata-only;
   older daemons retain compatibility compact replay.
-- Independent Linux headless daemon build and versioned runtime packaging
+- Independent Linux headless daemon build and versioned runtime packaging, with the agent browser
+  runtime included (no browser: Google Chrome is installed on the machine)
   (0.1.29), systemd user unit, authenticated `faifoctl`, browser-approved
   device authorization and a durable zero-session workspace catalog. ADR 0119
   records the remote composition (one `MachineBackend` for the local socket,

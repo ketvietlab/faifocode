@@ -117,6 +117,11 @@ test("Edge is used only without Chrome, and a refusal then leads to Chrome", { s
 
 test("the advice on Linux names a browser that can use its sandbox there", () => {
   for (const name of ["bundled", "msedge", "playwright"]) assert.match(sandboxUnavailable({ name }, "linux").message, /Install Google Chrome/);
+  // Without Google Chrome, the agent is told which package to install, never to drop the sandbox.
+  const bundled = sandboxUnavailable({ name: "bundled" }, "linux").message;
+  assert.match(bundled, /Chrome for Testing could not start its sandbox/);
+  assert.match(bundled, /Install Google Chrome from Google's official package/);
+  assert.doesNotMatch(bundled, /no-sandbox|chromiumSandbox|without sandbox|disable/i);
   assert.doesNotMatch(sandboxUnavailable({ name: "chrome" }, "linux").message, /Install/);
   assert.doesNotMatch(sandboxUnavailable({ name: "bundled" }, "darwin").message, /Install|namespaces/);
 });

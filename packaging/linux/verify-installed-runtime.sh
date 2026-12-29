@@ -8,6 +8,16 @@ runtime_prefix=${1:?Pass the installed runtime prefix}
 test ! -d "$runtime_prefix/plugins/platforms"
 env -u LD_LIBRARY_PATH -u QT_PLUGIN_PATH "$runtime_prefix/bin/faifoengine" --check-runtime
 "$runtime_prefix/bin/faifoengine" --build-info
+# The browser runtime the engine finds beside itself, with its own Node.js.
+browser_runtime="$runtime_prefix/lib/faifocode/faifocode-browser"
+test -f "$browser_runtime/runtime.json"
+test -f "$browser_runtime/src/mcp.mjs"
+test -f "$browser_runtime/.claude/skills/faifocode-browser/SKILL.md"
+test -d "$browser_runtime/node_modules/playwright-core"
+test -f "$browser_runtime/THIRD_PARTY_NOTICES.md"
+node_version=$("$browser_runtime/bin/node" --version)
+grep -Eq "\"nodeVersion\": *\"$node_version\"" "$browser_runtime/runtime.json"
+printf 'Browser runtime passed: node %s\n' "$node_version"
 smoke_root=$(mktemp -d /tmp/faifocode-runtime-smoke.XXXXXX)
 daemon_pid=
 cleanup() {

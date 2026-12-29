@@ -9,30 +9,8 @@ endif()
 
 find_package(Python3 REQUIRED COMPONENTS Interpreter)
 include("${PROJECT_SOURCE_DIR}/packaging/linux/RuntimePlugins.cmake")
-find_program(faifocode_linux_node NAMES node REQUIRED)
-set(faifocode_linux_browser_app "${PROJECT_SOURCE_DIR}/apps/browser")
-set(faifocode_linux_browser_stage "${CMAKE_CURRENT_BINARY_DIR}/linux-browser-runtime")
-file(GLOB_RECURSE faifocode_linux_browser_sources CONFIGURE_DEPENDS
-    "${faifocode_linux_browser_app}/src/*"
-    "${faifocode_linux_browser_app}/scripts/*"
-    "${faifocode_linux_browser_app}/.claude/skills/faifocode-browser/*")
-add_custom_command(OUTPUT "${faifocode_linux_browser_stage}/runtime.json"
-    COMMAND "${faifocode_linux_node}" "${faifocode_linux_browser_app}/scripts/package-runtime.mjs"
-        --out "${faifocode_linux_browser_stage}"
-    DEPENDS ${faifocode_linux_browser_sources}
-        "${faifocode_linux_browser_app}/package.json"
-        "${faifocode_linux_browser_app}/package-lock.json"
-        "${faifocode_linux_browser_app}/runtime/node-runtime.json"
-    VERBATIM)
-add_custom_target(faifocode_bundle_browser_runtime ALL
-    DEPENDS "${faifocode_linux_browser_stage}/runtime.json")
+# The browser runtime is staged and installed by BrowserRuntime.cmake, from apps/daemon.
 add_dependencies(faifocode_pro faifocode_bundle_browser_runtime)
-install(CODE "
-include(\"${PROJECT_SOURCE_DIR}/cmake/FaifoCodeBrowserRuntime.cmake\")
-faifocode_browser_check_runtime(\"${faifocode_linux_browser_app}\" \"${faifocode_linux_browser_stage}\" FALSE)
-" COMPONENT Runtime)
-install(DIRECTORY "${faifocode_linux_browser_stage}/"
-    DESTINATION lib/faifocode/faifocode-browser USE_SOURCE_PERMISSIONS COMPONENT Runtime)
 install(PROGRAMS "${PROJECT_SOURCE_DIR}/packaging/linux/run-desktop.sh"
     DESTINATION . RENAME faifocode-pro COMPONENT Runtime)
 

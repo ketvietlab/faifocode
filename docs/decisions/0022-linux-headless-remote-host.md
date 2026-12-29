@@ -32,7 +32,10 @@ has opened a repository.
   Android's v1 preview requires a separate v2 application migration.
 - Install/archive a complete versioned runtime, with a relative Qt library path,
   SQLite plugin, sidecar, skills, notices and a user service unit. Node/provider
-  CLIs and the optional browser runtime remain explicit external dependencies.
+  CLIs remain explicit external dependencies. The package carries the browser runtime
+  (pinned Node.js, the browser server and its skill) in `lib/faifocode/faifocode-browser`,
+  so agents can use `faifocode_browser`; it carries no browser, and Google Chrome is
+  installed on the machine by its administrator.
 
 ## Consequences
 

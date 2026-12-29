@@ -81,7 +81,7 @@ jobs:
       - name: Install headless build dependencies
         run: sudo apt-get update && sudo apt-get install -y ninja-build libssl-dev libgl1-mesa-dev patchelf
       - name: Configure independent daemon
-        run: cmake -S . -B build/daemon -G Ninja -DCMAKE_BUILD_TYPE=Release -DFAIFOCODE_PRODUCTION_RELEASE=ON -DFAIFOCODE_EDITION=pro -DFAIFOCODE_BUILD_DESKTOP=OFF -DFAIFOCODE_BUILD_TESTS=ON
+        run: cmake -S . -B build/daemon -G Ninja -DCMAKE_BUILD_TYPE=Release -DFAIFOCODE_PRODUCTION_RELEASE=ON -DFAIFOCODE_EDITION=pro -DFAIFOCODE_BUILD_DESKTOP=OFF -DFAIFOCODE_BUILD_TESTS=ON -DFAIFOCODE_BUNDLE_BROWSER_RUNTIME=${{ matrix.shard == 1 && !inputs.compile-only && 'ON' || 'OFF' }}
       # Job containment needs unprivileged user namespaces, which Ubuntu 24.04 restricts through
       # AppArmor (EACCES); a Linux build node allows them.
       - name: Allow unprivileged user namespaces
