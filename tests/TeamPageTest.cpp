@@ -29,6 +29,7 @@
 #include "ui/InterfaceZoom.h"
 #include "ui/Theme.h"
 
+#include <QAbstractButton>
 #include <QApplication>
 #include <QDesktopServices>
 #include <QDir>
@@ -199,6 +200,26 @@ class TeamPageTest final : public QObject {
         QStandardPaths::setTestModeEnabled(true);
         isolateTestSettings("TeamPageTest");
         faifo::Style::install(*qApp);
+    }
+
+    // ADR 2026-12-29: a team held for its handover says so, with the way back to it.
+    void aTeamHeldForItsHandoverOffersToOpenIt() {
+        auto data = fixture();
+        data.insert("leader_handover", QJsonObject{{"source", "refresh_draft"},
+                                                   {"state", "drafted"},
+                                                   {"draft_id", "d1"},
+                                                   {"revision", 1}});
+        start(data);
+        TeamPage page(teams_.get(), "7", "/work/shop");
+        page.resize(1024, 640);
+        page.show();
+        QTRY_VERIFY(page.findChild<faifo::Banner*>("teamHandoverHeldBanner"));
+        QVERIFY(page.findChild<QAbstractButton*>("teamHandoverHeldOpen"));
+        const QString folder = qEnvironmentVariable("FAIFOCODE_TEAM_REFRESH_CAPTURE");
+        if (!folder.isEmpty()) {
+            QTest::qWait(250);
+            QVERIFY(page.grab().save(QDir(folder).filePath("held-banner.png")));
+        }
     }
 
     void everySectionShowsFromTheTeam() {
