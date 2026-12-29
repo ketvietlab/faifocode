@@ -186,6 +186,7 @@ void SessionHost::loadTeams() {
         (void)branchTaken(team->repository, QString());
     for (const teams::Team* team : teams_->teams())
         dispatchApprovedSdd(team->id);
+    replayHandoverEnds();
     teams_->recoverHandovers();
     scheduleLeaderHandover();
     // T-26: earlier builds titled a member from its first agent message, so the conversation

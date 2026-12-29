@@ -227,7 +227,8 @@ void TeamCoordinator::handoverDelivered(const QString& sessionId) {
 void TeamCoordinator::recoverHandovers() {
     QList<qint64> writing;
     for (const Team* team : teams())
-        if (field(*team, "state") == handover::writing)
+        // A step still waiting to be stored already says what comes next.
+        if (field(*team, "state") == handover::writing && !unstoredHandovers_.contains(team->id))
             writing.append(team->id);
     for (const qint64 id : std::as_const(writing)) {
         Team* team = mutableTeam(id);

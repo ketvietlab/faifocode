@@ -1224,6 +1224,7 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     void advanceLeaderHandovers();
     bool finishLeaderHandover(Session& session);
     QJsonObject requestLeaderHandover(qint64 teamId);
+    void replayHandoverEnds();
     void noteHandoverEvent(const QString& sessionId, const QString& type,
                            const QJsonObject& payload);
     // The provider took the turn: what was kept for this one is delivered.

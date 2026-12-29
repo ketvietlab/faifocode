@@ -138,6 +138,45 @@ class TeamLeaderHandoverTest final : public QObject {
         QCOMPARE(thread().isEmpty(), stored == handover::deliver);
     }
 
+    // The engine restarts before the failure could be stored: the note must not apply.
+    void aRestartDoesNotApplyTheNoteOfAFailedTurn_data() {
+        QTest::addColumn<QByteArray>("end");
+        QTest::newRow("failed") << QByteArray("failed");
+        QTest::newRow("stopped") << QByteArray("interrupted");
+    }
+    void aRestartDoesNotApplyTheNoteOfAFailedTurn() {
+        QFETCH(QByteArray, end);
+        const QString old = thread();
+        writing();
+        QVERIFY(write(leader_, "Must not apply").value("ok").toBool());
+        sql("CREATE TRIGGER stuck_team BEFORE UPDATE ON teams BEGIN "
+            "SELECT RAISE(ABORT, 'stuck'); END");
+        const int turns = fixture_->count(leader_, "turn.completed");
+        touch(".end-handover", end);
+        QTRY_VERIFY_WITH_TIMEOUT(fixture_->count(leader_, "turn.completed") > turns, 8000);
+        fixture_->restart();
+        sql("DROP TRIGGER stuck_team");
+        QTRY_COMPARE_WITH_TIMEOUT(state(), handover::failed, 8000);
+        QCOMPARE(thread(), old);
+        QCOMPARE(fixture_->count(leader_, "session.context_reset"), 0);
+    }
+
+    void aRefusedTurnWhoseFailureCannotBeStoredIsStoredLater() {
+        const QString old = thread();
+        sql("CREATE TRIGGER stuck_turn BEFORE INSERT ON replay_events WHEN "
+            "NEW.event_type = 'user.message' BEGIN SELECT RAISE(ABORT, 'no turn'); END");
+        sql("CREATE TRIGGER stuck_failed BEFORE UPDATE ON teams WHEN "
+            "instr(NEW.document, '\"state\":\"failed\"') > 0 BEGIN "
+            "SELECT RAISE(ABORT, 'stuck'); END");
+        QVERIFY(ask().value("ok").toBool());
+        QTRY_COMPARE_WITH_TIMEOUT(state(), handover::writing, 8000);
+        QTest::qWait(2500);
+        QCOMPARE(state(), handover::writing);
+        sql("DROP TRIGGER stuck_failed");
+        QTRY_COMPARE_WITH_TIMEOUT(state(), handover::failed, 8000);
+        QCOMPARE(thread(), old);
+    }
+
     void theNoteOpensTheNewContext() {
         const QString old = thread();
         QCOMPARE(write(leader_, "too early").value("error_code").toString(),

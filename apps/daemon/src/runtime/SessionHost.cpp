@@ -442,8 +442,9 @@ SessionHost::SessionHost(LocalJournal* journal, CodexAdapter* adapter,
                     .isEmpty();
             if (interruptedDecision || journal_->hasOpenTurn(stored.id, stored.generation)) {
                 inserted->compactionSource = prompt.value("compaction").toString();
-                (void)appendEvent(*inserted, QStringLiteral("turn.completed"),
-                                  turnCompletion(*inserted, QStringLiteral("interrupted")));
+                QJsonObject completed = turnCompletion(*inserted, QStringLiteral("interrupted"));
+                completed.insert(QStringLiteral("engine_restart"), true);
+                (void)appendEvent(*inserted, QStringLiteral("turn.completed"), completed);
             }
         }
         // Older builds could persist an entire pasted handoff as a provider title.

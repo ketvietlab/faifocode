@@ -79,6 +79,7 @@ void SessionHost::advanceLeaderHandovers() {
         if (it == sessions_.end()) {
             teams_->handoverFailed(sessionId,
                                    QStringLiteral("The leader's conversation no longer exists."));
+            waiting = waiting || teams_->handoverUnstored(sessionId);
             continue;
         }
         if (teams_->handoverUnstored(sessionId)) {
@@ -129,6 +130,7 @@ void SessionHost::advanceLeaderHandovers() {
         } else {
             teams_->handoverFailed(sessionId,
                                    result.value(QStringLiteral("error_message")).toString());
+            waiting = waiting || teams_->handoverUnstored(sessionId);
             agents_->resume();
         }
     }
@@ -163,6 +165,35 @@ bool SessionHost::finishLeaderHandover(Session& session) {
         return false;
     closeMemberContext(sessionId, false, QStringLiteral("leader_handover"));
     return true;
+}
+
+// A restart can find a handover turn that ended while what it decided could not be stored. The
+// journal has that end: it counts as it did then, so a note never outlives a failed or stopped
+// turn. A turn the restart itself cut short decided nothing, and its note stands.
+void SessionHost::replayHandoverEnds() {
+    for (const teams::Team* team : teams_->teams()) {
+        const teams::Member* leader = team->memberWithRole(teams::role::leader);
+        if (!leader || teams_->handoverState(leader->sessionId) != teams::handover::writing)
+            continue;
+        const QString sessionId = leader->sessionId;
+        const auto it = sessions_.constFind(sessionId);
+        if (it == sessions_.cend())
+            continue;
+        const qint64 turn = teams_->handoverTurn(sessionId);
+        for (const QString& type :
+             {QStringLiteral("turn.completed"), QStringLiteral("runtime.stopped"),
+              QStringLiteral("runtime.error")}) {
+            const QJsonObject event =
+                journal_->decisionTurnEvent(sessionId, it->stored.generation, turn, type);
+            const QJsonObject payload = event.value(QStringLiteral("payload")).toObject();
+            if (event.isEmpty() || payload.value(QStringLiteral("engine_restart")).toBool() ||
+                (type == QStringLiteral("runtime.error") &&
+                 !payload.value(QStringLiteral("turn_start_failed")).toBool()))
+                continue;
+            noteHandoverEvent(sessionId, type, payload);
+            break;
+        }
+    }
 }
 
 void SessionHost::noteHandoverEvent(const QString& sessionId, const QString& type,
