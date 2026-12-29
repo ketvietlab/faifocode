@@ -1789,6 +1789,14 @@ device sends the same commands: `team.refresh` with `expires_at` and, to delete 
 `confirmation` `DELETE`; `team.rounds.list`, `team.round.get` and `team.task.get` with `round`.
 `team.get` answers with `refresh`, also when the team is unchanged.
 
+With `teams.refresh_worktrees/1` the dialog also lists the team's worktrees, in the three
+groups of Delete team…: nothing to lose (ticked), work only on this computer (not ticked) and
+locked with the reason. Locked here are also the worktree of a task that is not done, a
+member's own checkout and a folder the leader works in. The counts of tasks that move and stay
+follow the ticks. The ticked worktrees are removed only when the user chooses **Refresh team**,
+before the round closes; branches stay. A worktree that could not be removed is reported
+afterwards and its task stays on the board. Local clients only.
+
 **Reading the handover first**
 ([ADR 2026-12-29](decisions/2026-12-29-refresh-handover-draft.md),
 `teams.refresh_handover/1`). With an engine that offers it, Refresh team begins with **Write
