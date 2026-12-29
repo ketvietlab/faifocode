@@ -50,9 +50,9 @@ class TeamHandoverLimitTest final : public QObject {
         file.write(content);
     }
     // One turn of the leader's, waited for to its end; a handover it leads to may start at once.
-    void turn(const QString& prompt) {
+    void turn(const QString& prompt, const QString& provider = QStringLiteral("claude")) {
         const int turns = fixture_->count(leader_, "turn.completed");
-        QVERIFY(!fixture_->start("claude", prompt, leader_).isEmpty());
+        QVERIFY(!fixture_->start(provider, prompt, leader_).isEmpty());
         QTRY_VERIFY_WITH_TIMEOUT(fixture_->count(leader_, "turn.completed") > turns, 8000);
         QTRY_VERIFY_WITH_TIMEOUT(ready() || state() == handover::writing, 8000);
     }
@@ -70,20 +70,14 @@ class TeamHandoverLimitTest final : public QObject {
         QVERIFY(record().isEmpty());
     }
 
-  private slots:
-    void initTestCase() { QStandardPaths::setTestModeEnabled(true); }
-
-    void init() {
-        fixture_ = std::make_unique<agent_test::Fixture>();
-        QVERIFY(fixture_->open());
-        touch(".hold-handover");
+    void createTeam(const QString& leader) {
         const QJsonObject created = command(
             "team.create",
             {{"repository", fixture_->directory.path()},
              {"name", "Limit"},
              {"goal", "Ship it"},
              {"integration_branch", "integration"},
-             {"plan", QJsonObject{{"leader", QJsonObject{{"provider", "claude"}}},
+             {"plan", QJsonObject{{"leader", QJsonObject{{"provider", leader}}},
                                   {"developers", QJsonObject{{"count", 1}, {"provider", "claude"}}},
                                   {"reviewer", QJsonObject{{"provider", "claude"}}}}}});
         QVERIFY2(created.value("ok").toBool(), qPrintable(agent_test::text(created)));
@@ -93,6 +87,16 @@ class TeamHandoverLimitTest final : public QObject {
         QCOMPARE(created["team"]["leader_handover_tokens"].toInt(-1), 0);
         QTRY_VERIFY_WITH_TIMEOUT(fixture_->count(leader_, "turn.completed") >= 1, 8000);
         QTRY_VERIFY_WITH_TIMEOUT(ready(), 8000);
+    }
+
+  private slots:
+    void initTestCase() { QStandardPaths::setTestModeEnabled(true); }
+
+    void init() {
+        fixture_ = std::make_unique<agent_test::Fixture>();
+        QVERIFY(fixture_->open());
+        touch(".hold-handover");
+        createTeam("claude");
     }
 
     void cleanup() { fixture_.reset(); }
@@ -195,6 +199,77 @@ class TeamHandoverLimitTest final : public QObject {
         QTest::qWait(300);
         QVERIFY(record().isEmpty());
         QCOMPARE(state(), handover::writing);
+    }
+
+    void aLimitChangedBeforeTheSizeWaitsForTheNextCompaction_data() {
+        QTest::addColumn<bool>("offAndOn");
+        QTest::newRow("lowered") << false;
+        QTest::newRow("off and on again") << true;
+    }
+    void aLimitChangedBeforeTheSizeWaitsForTheNextCompaction() {
+        QFETCH(bool, offAndOn);
+        change({{"leader_handover_tokens", 100000}});
+        compacting();
+        if (offAndOn)
+            change({{"leader_handover_tokens", 0}});
+        change({{"leader_handover_tokens", 75000}});
+        QVERIFY(record().isEmpty());
+        turn("post-turn 90000 plain");
+        expectsNone();
+        compacting();
+        turn("post-turn 90000 plain");
+        expectsOne();
+    }
+
+    void aReadingStartedBeforeTheCompactionDoesNotDecide() {
+        change({{"leader_handover_tokens", 80000}});
+        compacting();
+        touch(".stale-reading");
+        turn("post-turn 140000 plain");
+        expectsNone();
+        QVERIFY(!record().isEmpty());
+        QFile::remove(fixture_->claudeLog + ".stale-reading");
+        turn("post-turn 90000 plain");
+        expectsOne();
+    }
+
+    void aPlanningTeamHandsOverAfterwards() {
+        change({{"leader_handover_tokens", 80000}});
+        compacting();
+        change({{"planning", true}});
+        turn("post-turn 90000 plain");
+        expectsNone();
+        QCOMPARE(record().value("tokens").toInt(), 90000);
+        change({{"planning", false}});
+        expectsOne();
+    }
+
+    void codexTellsACompactionByItsMarker_data() {
+        QTest::addColumn<QString>("behavior");
+        QTest::addColumn<bool>("decidedInTheTurn");
+        QTest::newRow("marker alone") << "marker" << false;
+        QTest::newRow("marker and item") << "marker-both" << true;
+    }
+    void codexTellsACompactionByItsMarker() {
+        QFETCH(QString, behavior);
+        QFETCH(bool, decidedInTheTurn);
+        fixture_ = std::make_unique<agent_test::Fixture>();
+        QVERIFY(fixture_->open());
+        createTeam("codex");
+        change({{"leader_handover_tokens", 80000}});
+        turn("post-turn 90000 " + behavior, "codex");
+        if (decidedInTheTurn) {
+            // The size after the marker was below, and the item is not a second compaction.
+            QVERIFY(record().isEmpty());
+            turn("post-turn 90000 plain", "codex");
+            expectsNone();
+        } else {
+            QVERIFY(!record().isEmpty());
+            QVERIFY(!fixture_->start("codex", "post-turn 90000 plain", leader_).isEmpty());
+            QTRY_COMPARE_WITH_TIMEOUT(
+                team().value("leader_handover").toObject().value("source").toString(),
+                handover::fromCompaction, 8000);
+        }
     }
 
     void aHandoverByHandAnswersTheCompactionThatWaits() {

@@ -150,6 +150,9 @@ std::optional<TeamError> readContextLimits(const QJsonObject& payload, Team& tea
                                           "from %1 to %2.")
                                .arg(context_reset::minimumHandoverTokens)
                                .arg(context_reset::maximumHandoverTokens));
+        // A new limit applies from the next compaction: what waits from before is dropped.
+        if (team.leaderHandoverTokens != static_cast<int>(number))
+            team.leaderCompaction = {};
         team.leaderHandoverTokens = static_cast<int>(number);
     }
     // Checked whichever of the two changed: the handover is looked at after a compaction.

@@ -2832,6 +2832,14 @@ void SessionHost::handleProviderNotification(const QString& method, const QJsonO
         return;
     if (method == "codex/event/context_compacted") {
         noteNativeCompaction(*session, eventTurnId);
+        // The completed item of the same compaction may have told the team already.
+        if (session->unpairedCompactionMarkers < 0)
+            ++session->unpairedCompactionMarkers;
+        else {
+            ++session->unpairedCompactionMarkers;
+            if (teams_)
+                teams_->leaderCompacted(session->stored.id, session->stored.threadId);
+        }
         return;
     }
     if (method == QStringLiteral("turn/started")) {
@@ -3446,13 +3454,27 @@ bool SessionHost::journalEvent(Session& session, const QString& type, const QJso
     if (!alive.isNull() && teams_) {
         noteHandoverEvent(sessionId, type, payload);
         if (const auto told = sessions_.constFind(sessionId); told != sessions_.cend()) {
+            const auto noted = sessions_.find(sessionId);
+            if (type == QStringLiteral("turn.started") || type == QStringLiteral("user.message"))
+                noted->unpairedCompactionMarkers = 0;
+            else if (type == QStringLiteral("runtime.stopped"))
+                noted->awaitsCompactedSize = false;
             if (type == QStringLiteral("item.completed") &&
-                compacted(payload.value(QStringLiteral("item")).toObject()))
-                teams_->leaderCompacted(sessionId, told->stored.threadId);
-            else if (type == QStringLiteral("usage.context") &&
-                     teams_->leaderContextMeasured(sessionId, told->stored.threadId,
-                                                   told->contextTokens))
-                scheduleLeaderHandover();
+                compacted(payload.value(QStringLiteral("item")).toObject())) {
+                noted->awaitsCompactedSize = noted->stored.provider == QStringLiteral("claude");
+                // Not the second report of a compaction its marker told already.
+                if (noted->unpairedCompactionMarkers-- <= 0)
+                    teams_->leaderCompacted(sessionId, noted->stored.threadId);
+            } else if (type == QStringLiteral("usage.context")) {
+                // Claude's sidecar reads the size on its own time: only a reading it marks as
+                // taken after the compaction counts. A sidecar started since reads afresh.
+                if (payload.value(QStringLiteral("after_compaction")).toBool())
+                    noted->awaitsCompactedSize = false;
+                if (!noted->awaitsCompactedSize &&
+                    teams_->leaderContextMeasured(sessionId, noted->stored.threadId,
+                                                  noted->contextTokens))
+                    scheduleLeaderHandover();
+            }
         }
     }
     // ADR 0114 §7: the leader's digest waits for the end of its turn.
@@ -3597,8 +3619,10 @@ void SessionHost::handleCanonicalEvent(const QString& provider, const QString& s
     if (type == QStringLiteral("usage.context")) {
         const QJsonObject usage = occupancyTokenUsage(payload);
         if (!usage.isEmpty()) {
-            appendEvent(*it, QStringLiteral("usage.context"),
-                        {{QStringLiteral("tokenUsage"), usage}});
+            QJsonObject reading{{QStringLiteral("tokenUsage"), usage}};
+            if (payload.value(QStringLiteral("after_compaction")).toBool())
+                reading.insert(QStringLiteral("after_compaction"), true);
+            appendEvent(*it, QStringLiteral("usage.context"), reading);
         }
         return;
     }

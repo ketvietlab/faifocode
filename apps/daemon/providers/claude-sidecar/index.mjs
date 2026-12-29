@@ -4,7 +4,7 @@ import { deleteSessionCopies } from "./session-delete.mjs";
 import { authenticationOptions, authenticationChangedWhileBusy, redact } from "./authentication.mjs";
 import { ClaudeTranscript } from "./transcript.mjs";
 import { TurnInput, userMessage } from "./input.mjs";
-import { cacheTtlOf, compactionOutcome } from "./compaction.mjs";
+import { cacheTtlOf, compactionOutcome, compactionReadings } from "./compaction.mjs";
 import { CliTree, EngineRequests, ProcessBarrier, refreshWithin, stopLimits } from "./process-barrier.mjs";
 import { BackgroundTasks } from "./tasks.mjs";
 import { ensureResumable } from "./resume.mjs";
@@ -348,6 +348,8 @@ function probe(promise) {
   ]);
 }
 
+const readings = compactionReadings();
+
 // The last usage each session reported: the daemon journals every event, so an
 // unchanged reading is not sent again.
 const lastUsage = new Map();
@@ -362,8 +364,13 @@ function emitUsageEvent(sessionId, type, payload) {
 
 async function emitContextUsage(sessionId, query) {
   if (!query || typeof query.getContextUsage !== "function") return;
+  const afterCompaction = readings.started(sessionId);
   const tokenUsage = occupancyTokenUsage(await probe(query.getContextUsage()));
-  if (tokenUsage) emitUsageEvent(sessionId, "usage.context", { tokenUsage });
+  if (tokenUsage && afterCompaction()) {
+    // Sent even when it equals the size before: the daemon waits for this one.
+    lastUsage.set(`${sessionId}\nusage.context`, JSON.stringify({ tokenUsage }));
+    emitEvent(sessionId, "usage.context", { tokenUsage, after_compaction: true });
+  } else if (tokenUsage) emitUsageEvent(sessionId, "usage.context", { tokenUsage });
   return tokenUsage?.last.totalTokens;
 }
 
@@ -438,7 +445,8 @@ function liveUsage(sessionId, query) {
     const now = Date.now();
     const stepEnded = message.type === "assistant" && !message.parent_tool_use_id;
     const compacted = message.type === "system" && message.subtype === "compact_boundary";
-    const wantContext = (stepEnded || compacted) && now - last.context >= contextProbeEveryMs;
+    if (compacted) readings.compacted(sessionId);
+    const wantContext = compacted || (stepEnded && now - last.context >= contextProbeEveryMs);
     const wantLimits = message.type === "rate_limit_event" || (stepEnded && now - last.limits >= limitsProbeEveryMs);
     if (busy || (!wantContext && !wantLimits)) return;
     busy = true;

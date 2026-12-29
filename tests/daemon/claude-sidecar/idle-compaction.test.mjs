@@ -9,7 +9,7 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
-import { cacheTtlOf, compactionOutcome } from '../../../apps/daemon/providers/claude-sidecar/compaction.mjs';
+import { cacheTtlOf, compactionOutcome, compactionReadings } from '../../../apps/daemon/providers/claude-sidecar/compaction.mjs';
 
 async function fixture(t) {
   const dir = await mkdtemp(path.join(tmpdir(), 'kp-idle-compaction-'));
@@ -21,7 +21,7 @@ async function fixture(t) {
   // As Claude Code answers /compact: a boundary, a status, and a result with no text.
   await writeFile(path.join(sdk, 'index.mjs'), `
     export function query({prompt}) {
-      return (async function* () {
+      const stream = (async function* () {
         const first = (await prompt[Symbol.asyncIterator]().next()).value;
         const content = first.message.content;
         const text = typeof content === 'string' ? content : content.find(block => block.type === 'text')?.text;
@@ -43,6 +43,9 @@ async function fixture(t) {
           yield {type:'result', subtype:'success', result:'hi', is_error:false, session_id:'sdk-session'};
         }
       })();
+      // The same size before and after, so only the mark tells the two readings apart.
+      stream.getContextUsage = async () => ({ totalTokens: 90000, maxTokens: 200000 });
+      return stream;
     }
   `);
   const child = spawn(process.execPath, [path.join(dir, 'index.mjs')], { stdio: ['pipe', 'pipe', 'pipe'] });
@@ -97,4 +100,26 @@ test('cache lifetime and compaction outcome are read from SDK messages', () => {
   assert.equal(compactionOutcome({ type: 'system', subtype: 'compact_boundary' }), 'success');
   assert.equal(compactionOutcome({ type: 'system', subtype: 'status', compact_result: 'failed' }), 'failed');
   assert.equal(compactionOutcome({ type: 'system', subtype: 'status', status: 'compacting' }), '');
+});
+
+test('the size read after a compaction is told and marked even when it did not change', async t => {
+  const f = await fixture(t);
+  const readings = () => f.events.filter(e => e.params?.type === 'usage.context');
+  f.send({ id: 1, method: 'turn/start', params: { sessionId: 's', cwd: f.dir, prompt: 'hello' } });
+  await completion(f);
+  assert.equal(readings().length, 1);
+  assert.equal(readings()[0].params.payload.after_compaction, undefined);
+  f.send({ id: 2, method: 'turn/start', params: { sessionId: 's', cwd: f.dir, prompt: '/compact', compact: true, resume: 'sdk-session' } });
+  await f.wait(e => e.params?.type === 'usage.context' && e.params.payload.after_compaction === true);
+  assert.equal(readings().length, 2);
+});
+
+test('a probe started before a compaction does not count as a reading after it', () => {
+  const readings = compactionReadings();
+  const early = readings.started('s');
+  readings.compacted('s');
+  const late = readings.started('s');
+  assert.equal(early(), false);
+  assert.equal(late(), true);
+  assert.equal(readings.started('s')(), false);
 });

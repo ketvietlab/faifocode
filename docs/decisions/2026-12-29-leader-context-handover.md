@@ -59,13 +59,18 @@ merely reaches the limit is left alone.
 
 1. A confirmed compaction (`item.completed` of a `contextCompaction` that neither failed nor was
    interrupted) is recorded in the team document (`leader_compaction`), in the leader's thread.
+   Codex may tell it by its `context_compacted` marker alone; a marker and an item of one turn
+   are one compaction.
 2. The first context size measured after it decides. At or below the limit, the record is
    removed and the compacted context goes on. Above it, the size is stored with the record. A
-   size measured before the compaction, or an estimate, is never used.
+   size measured before the compaction, or an estimate, is never used. Claude's sidecar reads
+   the size on its own time, so it marks the reading of a probe started after the compaction
+   (`after_compaction`) and sends it even when the size did not change; only that one decides.
 3. Once the leader is idle, waits for no answer, and the team is neither planning, paused nor
    quiesced, the daemon records the handover with source `compaction` and removes the record in
    one transaction. So one compaction leads to at most one handover, also across restarts. A
-   changed thread or a limit since turned off or raised drops it instead.
+   changed thread drops it instead. Changing the limit drops the record at once, so a new limit
+   applies from the next compaction.
    A handover asked for in any other way clears the record too, and a compaction while one is
    under way records nothing: no second handover is queued behind it.
 4. From there the handover is the one above. A failed one keeps the compacted context and says

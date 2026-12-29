@@ -68,7 +68,7 @@ bool TeamCoordinator::requestHandoverAfterCompaction(const QString& sessionId,
         return true;
     const Team before = *team;
     const qint64 tokens = team->leaderCompaction.value(QStringLiteral("tokens")).toInteger();
-    // The thread was left, or the user raised the limit or turned it off since.
+    // The thread was left since; a change of the limit drops the record itself.
     const bool wanted = isAbout(team, sessionId, thread) && team->leaderHandoverTokens > 0 &&
                         tokens > team->leaderHandoverTokens;
     if (wanted && (team->planning || team->paused || !team->quiescedReason.isEmpty()))

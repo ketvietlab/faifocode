@@ -43,6 +43,17 @@ if os.environ.get('FAIFOCODE_CLAUDE_PAIR'):
     log('pair:' + os.environ['FAIFOCODE_CLAUDE_PAIR'])
     log('program:' + os.environ.get('FAIFOCODE_CLAUDE_EXECUTABLE', ''))
 
+# Sessions whose next size the sidecar would mark as read after a compaction.
+compacted_sessions = set()
+
+def usage_payload(session_id, tokens, window):
+    payload = {'tokenUsage': {'last': {'totalTokens': tokens}, 'modelContextWindow': window}}
+    # A test may have a probe started before the compaction answer after it.
+    if session_id in compacted_sessions and not os.path.exists(log_path + '.stale-reading'):
+        compacted_sessions.remove(session_id)
+        payload['after_compaction'] = True
+    return payload
+
 def finish(session_id, turn_id, thread_id, text='finished', context=85000, cache_ttl=None,
            terminal_usage=False, native=False, status='completed', background=False):
     item_id = 'claude-answer-' + turn_id
@@ -68,8 +79,7 @@ def finish(session_id, turn_id, thread_id, text='finished', context=85000, cache
                     'inputTokens': 200, 'outputTokens': -1, 'raw_private': 'must-not-journal'}}})
     emit({'method': 'event', 'params': {
         'sessionId': session_id, 'type': 'usage.context',
-        'payload': {'tokenUsage': {'last': {'totalTokens': context},
-                                   'modelContextWindow': 200000}}}})
+        'payload': usage_payload(session_id, context, 200000)}})
     emit({'method': 'event', 'params': {
         'sessionId': session_id, 'type': 'usage.limits',
         'payload': {'limits': [
@@ -78,6 +88,7 @@ def finish(session_id, turn_id, thread_id, text='finished', context=85000, cache
             {'id': '', 'label': 'Nameless', 'usedPercent': 5, 'resetsAt': 1790000000},
             {'id': 'unknown', 'label': 'Unknown', 'usedPercent': None, 'resetsAt': 1790000000}]}}})
     if native:
+        compacted_sessions.add(session_id)
         item = {'id': turn_id + '-native', 'type': 'contextCompaction'}
         emit({'method': 'event', 'params': {'sessionId': session_id, 'type': 'item.completed',
             'payload': {'turn_id': turn_id, 'item_id': item['id'], 'item': item}}})
@@ -103,6 +114,7 @@ def compact(session_id, turn_id, thread_id):
         return
     # A history with nothing to compact succeeds without a compact boundary.
     if not os.path.exists(log_path + '.noop-compact'):
+        compacted_sessions.add(session_id)
         item = {'id': turn_id + '-compact', 'type': 'contextCompaction'}
         emit({'method': 'event', 'params': {
             'sessionId': session_id, 'type': 'item.completed',
@@ -115,8 +127,7 @@ def compact(session_id, turn_id, thread_id):
             size = int(source.read())
     emit({'method': 'event', 'params': {
         'sessionId': session_id, 'type': 'usage.context',
-        'payload': {'tokenUsage': {'last': {'totalTokens': size},
-                                   'modelContextWindow': 1000000}}}})
+        'payload': usage_payload(session_id, size, 1000000)}})
     emit({'method': 'event', 'params': {
         'sessionId': session_id, 'type': 'turn.completed',
         'payload': {'status': 'completed', 'thread_id': thread_id}}})
