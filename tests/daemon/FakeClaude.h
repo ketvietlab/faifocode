@@ -201,6 +201,18 @@ for line in sys.stdin:
                 compact(session_id, turn_id, thread_id)
         elif ('hands this conversation over' in params.get('prompt', '') and
               os.path.exists(log_path + '.hold-handover')):
+            # A test may have the provider compact during the turn that writes the note.
+            if os.path.exists(log_path + '.compact-handover'):
+                emit({'method': 'event', 'params': {
+                    'sessionId': session_id, 'type': 'item.completed',
+                    'payload': {'turn_id': turn_id, 'item_id': turn_id + '-compact',
+                                'item_type': 'contextCompaction',
+                                'item': {'id': turn_id + '-compact',
+                                         'type': 'contextCompaction'}}}})
+                emit({'method': 'event', 'params': {
+                    'sessionId': session_id, 'type': 'usage.context',
+                    'payload': {'tokenUsage': {'last': {'totalTokens': 90000},
+                                               'modelContextWindow': 1000000}}}})
             # A leader's handover turn runs until the test says how it ends, or it is stopped.
             hanging[session_id] = turn_id
             emit({'method': 'event', 'params': {

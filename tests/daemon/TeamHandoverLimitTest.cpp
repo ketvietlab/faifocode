@@ -185,6 +185,28 @@ class TeamHandoverLimitTest final : public QObject {
         QVERIFY(command("team.leader_handover", {{"team_id", teamId_}}).value("ok").toBool());
     }
 
+    // No second handover is queued behind the one that is writing.
+    void aCompactionWhileTheNoteIsWrittenAsksNothing() {
+        change({{"leader_handover_tokens", 80000}});
+        touch(".compact-handover");
+        compacting();
+        turn("post-turn 90000 plain");
+        expectsOne();
+        QTest::qWait(300);
+        QVERIFY(record().isEmpty());
+        QCOMPARE(state(), handover::writing);
+    }
+
+    void aHandoverByHandAnswersTheCompactionThatWaits() {
+        change({{"leader_handover_tokens", 80000}});
+        compacting();
+        change({{"paused", true}});
+        turn("post-turn 90000 plain");
+        QCOMPARE(record().value("tokens").toInt(), 90000);
+        QVERIFY(command("team.leader_handover", {{"team_id", teamId_}}).value("ok").toBool());
+        QVERIFY(record().isEmpty());
+    }
+
     void aPausedTeamHandsOverAfterwards_data() {
         QTest::addColumn<int>("limitThen");
         QTest::addColumn<bool>("handsOver");
