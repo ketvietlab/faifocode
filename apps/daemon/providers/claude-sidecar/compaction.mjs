@@ -15,11 +15,15 @@ export function cacheTtlOf(message) {
 // compaction may answer after it, so a reading says which side it is on by when it started.
 export function compactionReadings() {
   const unread = new Map();
-  // Which message confirmed the last compaction, to take its other one as the same.
+  // Which message confirmed this turn's last compaction, to take its other one as the same.
   const confirmedBy = new Map();
   const mark = (sessionId) => unread.set(sessionId, Symbol("compaction"));
   return {
     compacted: mark,
+    // Both messages of one compaction arrive in its turn, so a pair never spans two.
+    turnStarted(sessionId) {
+      confirmedBy.delete(sessionId);
+    },
     // A boundary and a successful status each confirm a compaction, alone or as a pair in
     // either order. True when this message marked a new one.
     observe(sessionId, message) {

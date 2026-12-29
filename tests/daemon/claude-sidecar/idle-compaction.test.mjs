@@ -40,6 +40,9 @@ async function fixture(t) {
           yield {type:'system', subtype:'status', status:'compacting', session_id:'sdk-session'};
           yield {type:'system', subtype:'status', status:null, compact_result:'success', session_id:'sdk-session'};
           yield {type:'result', subtype:'success', result:'ok', is_error:false, session_id:'sdk-session'};
+        } else if (text === 'boundary-only') {
+          yield {type:'system', subtype:'compact_boundary', session_id:'sdk-session'};
+          yield {type:'result', subtype:'success', result:'ok', is_error:false, session_id:'sdk-session'};
         } else {
           yield {type:'assistant', session_id:'sdk-session', parent_tool_use_id:null,
                  message:{model:'claude', content:[{type:'text', text:'hi'}],
@@ -155,4 +158,15 @@ test('a boundary and a successful status mark one compaction, in either order', 
   readings.started('s')();
   assert.equal(readings.observe('s', failed), false);
   assert.equal(readings.started('s')(), false);
+});
+
+test('compactions of two turns are not taken as one, whichever message confirms each', async t => {
+  const f = await fixture(t);
+  const marked = () => f.events.filter(e => e.params?.type === 'usage.context' && e.params.payload.after_compaction === true);
+  const completions = () => f.events.filter(e => e.params?.type === 'turn.completed');
+  for (const [index, prompt] of ['status-only', 'boundary-only', 'status-only'].entries()) {
+    f.send({ id: index + 1, method: 'turn/start', params: { sessionId: 's', cwd: f.dir, prompt, resume: 'sdk-session' } });
+    await f.wait(() => completions().length === index + 1);
+    assert.equal(marked().length, index + 1, prompt);
+  }
 });

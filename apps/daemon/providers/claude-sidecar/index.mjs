@@ -517,6 +517,7 @@ function stopRun(run) {
 function beginTurn(run, messageId, epoch = "", compact = false) {
   clearTimeout(run.idleTimer);
   const turnId = `claude-turn-${Date.now()}`;
+  readings.turnStarted(run.sessionId);
   run.current = {
     turnId,
     interrupted: false,
