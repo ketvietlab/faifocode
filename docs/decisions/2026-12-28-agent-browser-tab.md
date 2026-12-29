@@ -1,6 +1,6 @@
 # The agent's browser is a tab the user can watch and use
 
-Status: proposed
+Status: accepted for step 1; steps 2 to 4 proposed
 Date: 2026-12-28
 
 Changes [ADR 0011](0011-browser-tools-for-all-providers.md) in two points. From step 1, the browser
@@ -413,11 +413,12 @@ No test needs provider quota: they use fake providers and local pages.
   connection with a button held.
 - **All steps.** macOS, Windows and Linux, with installed Chrome and with Chrome for Testing.
 
-**Performance** is measured before a step merges, as p50 and p95, and the limits in section 8 are set
-again from the results. Step 1: from a change in the page to the frame painted in Qt, and the CPU of
-the daemon, the desktop and the browser with a page at rest, scrolling and animating. Step 3: from an
-input event in Qt, through the daemon, to the frame that shows it painted in Qt. The numbers under
-"Context" are only the browser's part of that path.
+**Performance** is measured once a step's parts have merged into `integration` and before the step
+is promoted from there, as p50 and p95, and the limits in section 8 are set again from the results.
+Step 1: from a change in the page to the frame painted in Qt, and the CPU of the daemon, the desktop
+and the browser with a page at rest, scrolling and animating. Step 3: from an input event in Qt,
+through the daemon, to the frame that shows it painted in Qt. The numbers under "Context" are only
+the browser's part of that path.
 
 ## Consequences
 
@@ -437,10 +438,11 @@ input event in Qt, through the daemon, to the frame that shows it painted in Qt.
 
 ## To settle while building
 
-1. **Codex and the token (step 1).** Codex gets its browser server for the whole process, which
-   several conversations can share, and `faifocode_agents` for each thread. Whether a thread's
-   configuration can add the token to the process-wide server entry is not verified. If it cannot,
-   the whole entry moves to the thread.
+1. **Codex and the token (step 1): settled.** Codex gets its browser server for the whole process,
+   which several conversations can share. A thread's configuration can add the token to that entry
+   with one dotted key for each variable, `mcp_servers.faifocode_browser.env.NAME`. The process's own
+   variables stay, and each thread starts its own server. An `env` object would replace them, the
+   origin policy included, so it must not be used. Checked with codex-cli 0.180.0; a test keeps it so.
 2. **Sharpness (step 1).** Whether one still picture at the screen's scale, taken after the page
    comes to rest, looks better without disturbing the page.
 3. **Copy and paste, and file choosers (step 3).** Neither is proven in a headless browser yet.
