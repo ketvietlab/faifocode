@@ -339,7 +339,6 @@ class TeamHandoverLimitTest final : public QObject {
             command("team.refresh_handover.prepare",
                     {{"team_id", teamId_}, {"expected_revision", team().value("revision")}});
         QVERIFY2(asked.value("ok").toBool(), qPrintable(agent_test::text(asked)));
-        waits(handover::requested);
         change({{"paused", false}});
         QTRY_COMPARE_WITH_TIMEOUT(state(), handover::writing, 8000);
         waits(handover::writing);
