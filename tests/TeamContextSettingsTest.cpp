@@ -804,7 +804,7 @@ class TeamContextSettingsTest final : public QObject {
 
     // As tall as its content from the start when the window has room, with nothing to scroll.
     void opensAsTallAsItsContent() {
-        window_->resize(1440, 900);
+        window_->resize(1440, 1000);
         start(team({{"reviewer_compact_tokens", 0}, {"context_reset_tokens", 0}}));
         QPointer<faifo::Dialog> dialog = open();
         const auto* paints = new CutPaints(dialog->card());

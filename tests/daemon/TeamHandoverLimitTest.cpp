@@ -49,12 +49,12 @@ class TeamHandoverLimitTest final : public QObject {
         QVERIFY(file.open(QIODevice::WriteOnly));
         file.write(content);
     }
-    // One turn of the leader's, waited for to its end.
+    // One turn of the leader's, waited for to its end; a handover it leads to may start at once.
     void turn(const QString& prompt) {
         const int turns = fixture_->count(leader_, "turn.completed");
         QVERIFY(!fixture_->start("claude", prompt, leader_).isEmpty());
         QTRY_VERIFY_WITH_TIMEOUT(fixture_->count(leader_, "turn.completed") > turns, 8000);
-        QTRY_VERIFY_WITH_TIMEOUT(ready(), 8000);
+        QTRY_VERIFY_WITH_TIMEOUT(ready() || state() == handover::writing, 8000);
     }
     // A turn during which the provider compacted by itself; its size is told before that.
     void compacting() { turn("post-turn 90000 native"); }
