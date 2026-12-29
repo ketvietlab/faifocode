@@ -117,10 +117,10 @@ struct View {
     // Null for an engine without teams.refresh_worktrees/1.
     TeamDeleteWorktrees* worktrees{nullptr};
     QWidget* start{nullptr};
-    // The first page's layout, the whole body's, and where the worktrees sit on the first page.
+    // The first page's layout, the whole body's, and where on the first page what moved was.
     QVBoxLayout* first{nullptr};
     QVBoxLayout* body{nullptr};
-    int slot{0};
+    int slots[3]{};
     bool refreshed{false};
     // The team's revision the worktrees were listed at, and whether a list is on its way.
     QJsonValue listedAt;
@@ -133,20 +133,28 @@ struct View {
     QByteArray seen;
     bool reading{false};
 
-    // The Refresh button of the handover is on the read step, so the worktrees show there too,
-    // above the handover: nothing is removed that was not on screen with the button.
+    // The Refresh button of the handover is on the read step, so the worktrees and the counts
+    // their ticks change show there too, above the handover: nothing is removed that was not on
+    // screen with the button.
     void placeWorktrees() {
         if (!worktrees || !draft)
             return;
         const bool reading = draft->reading();
         if (reading == (worktrees->parentWidget() != start))
             return;
-        const bool hidden = worktrees->isHidden();
+        // In the order of the first page, so each returns to where it was.
+        QWidget* const moved[] = {archive, staying, worktrees};
         if (reading)
-            body->insertWidget(0, worktrees);
-        else
-            first->insertWidget(slot, worktrees);
-        worktrees->setVisible(!hidden);
+            for (int index = 0; index < 3; ++index)
+                slots[index] = first->indexOf(moved[index]);
+        for (int index = 0; index < 3; ++index) {
+            const bool hidden = moved[index]->isHidden();
+            if (reading)
+                body->insertWidget(index, moved[index]);
+            else
+                first->insertWidget(slots[index], moved[index]);
+            moved[index]->setVisible(!hidden);
+        }
     }
 
     void enable() {
@@ -359,7 +367,6 @@ faifo::Dialog* teamRefreshDialog(QWidget* anchor, TeamDirectory* teams, const QJ
         view->worktrees = new TeamDeleteWorktrees(team, start);
         view->first = first;
         view->body = layout;
-        view->slot = first->count();
         first->addWidget(view->worktrees);
         view->worktrees->keep(keptWorktrees().value(view->teamId));
         QObject::connect(dialog, &faifo::Dialog::finished, view->worktrees,

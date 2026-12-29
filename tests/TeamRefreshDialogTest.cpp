@@ -587,8 +587,14 @@ class TeamRefreshDialogTest final : public QObject {
         QTRY_VERIFY(button("teamRefreshConfirm")->isEnabled());
         QVERIFY(worktreeBox("clean")->isVisible());
         QVERIFY(worktreeBox("clean")->isChecked());
+        // The counts are there too and follow a tick made on this step.
+        QVERIFY(child<QWidget>("teamRefreshArchive")->isVisible());
+        QVERIFY(child<QWidget>("teamRefreshStaying")->isVisible());
+        QVERIFY(shows("teamRefreshArchive", "13 done tasks"));
         // Unticked there, it stays unticked through Edit and another opening.
         worktreeBox("clean")->click();
+        QVERIFY(shows("teamRefreshArchive", "12 done tasks"));
+        QVERIFY(shows("teamRefreshStaying", "T-13 · not done"));
         button("teamDraftEdit")->click();
         QVERIFY(!worktreeBox("clean")->isVisible());
         button("teamDraftDone")->click();
