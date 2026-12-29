@@ -582,11 +582,61 @@ class TeamRefreshDialogTest final : public QObject {
         teams_->request("team.touch", {}, {});
         dialog->reject();
         QTRY_VERIFY(!dialog);
-        // Opened again the list is read again, with the safe one ticked.
+        // Opened again on the read step the list is there to see, with the safe one ticked.
         dialog = openDraftDialog();
         QTRY_VERIFY(button("teamRefreshConfirm")->isEnabled());
+        QVERIFY(worktreeBox("clean")->isVisible());
+        QVERIFY(worktreeBox("clean")->isChecked());
+        // Unticked there, it stays unticked through Edit and another opening.
+        worktreeBox("clean")->click();
+        button("teamDraftEdit")->click();
+        QVERIFY(!worktreeBox("clean")->isVisible());
+        button("teamDraftDone")->click();
+        QTRY_VERIFY(worktreeBox("clean")->isVisible());
+        dialog->reject();
+        QTRY_VERIFY(!dialog);
+        dialog = openDraftDialog();
+        QTRY_VERIFY(button("teamRefreshConfirm")->isEnabled());
+        QVERIFY(worktreeBox("clean")->isVisible());
+        QVERIFY(!worktreeBox("clean")->isChecked());
         button("teamRefreshConfirm")->click();
-        QCOMPARE(last("team.refresh").value("worktrees").toArray().size(), 1);
+        QVERIFY(!last("team.refresh").contains("worktrees"));
+    }
+
+    void aListReadAgainThatFailsForgetsTheOldOne() {
+        rows_ = threeGroups();
+        refusal_ = "The team changed; look again.";
+        QPointer<faifo::Dialog> dialog = openWorktreeDialog();
+        worktreeBox("dirty")->click();
+        listError_ = "Git did not answer.";
+        auto* confirm = child<faifo::Button>("teamRefreshConfirm");
+        confirm->click();
+        QCOMPARE(last("team.refresh").value("worktrees").toArray().size(), 2);
+        QTRY_VERIFY(child<QWidget>("teamDeleteWorktreeError")->isVisible());
+        QTRY_VERIFY(!worktreeBox("dirty"));
+        QVERIFY(!child<QWidget>("teamDeleteWorktreeLoses")->isVisible());
+        QTRY_VERIFY(confirm->isEnabled());
+        confirm->click();
+        QVERIFY(!last("team.refresh").contains("worktrees"));
+    }
+
+    void aTickDoesNotFollowAWorktreeThatChanged() {
+        rows_ = threeGroups();
+        refusal_ = "The team changed; look again.";
+        QPointer<faifo::Dialog> dialog = openWorktreeDialog();
+        worktreeBox("dirty")->click();
+        QJsonObject changed = rows_.at(1).toObject();
+        changed.insert("mark", "dirty-mark-2");
+        changed.insert("uncommitted", 3);
+        rows_.replace(1, changed);
+        auto* confirm = child<faifo::Button>("teamRefreshConfirm");
+        confirm->click();
+        QTRY_VERIFY(worktreeBox("dirty") && !worktreeBox("dirty")->isChecked());
+        QTRY_VERIFY(confirm->isEnabled());
+        confirm->click();
+        const QJsonArray sent = last("team.refresh").value("worktrees").toArray();
+        QCOMPARE(sent.size(), 1);
+        QCOMPARE(sent.first().toObject().value("mark").toString(), "clean-mark");
     }
 
     void aWorktreeThatStaysIsSaidAfterwards() {

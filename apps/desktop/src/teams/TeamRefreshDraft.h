@@ -48,6 +48,8 @@ class TeamRefreshDraft final : public QObject {
     [[nodiscard]] QJsonObject chosen() const;
     // Whether the draft team.refresh would use is the text that was read.
     [[nodiscard]] bool current() const;
+    // On the step that shows the handover above the Refresh button.
+    [[nodiscard]] bool reading() const { return shown_ && step_ == Step::Read; }
 
   signals:
     // The engine refused; `message` is its text.

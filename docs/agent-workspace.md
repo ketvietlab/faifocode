@@ -1795,7 +1795,10 @@ locked with the reason. Locked here are also the worktree of a task that is not 
 member's own checkout and a folder the leader works in. The counts of tasks that move and stay
 follow the ticks. The ticked worktrees are removed only when the user chooses **Refresh team**,
 before the round closes; branches stay. A worktree that could not be removed is reported
-afterwards and its task stays on the board. Local clients only.
+afterwards and its task stays on the board. Local clients only. With a handover draft the list
+also shows above the handover on the read step, next to its **Refresh team**. A worktree the user
+unticked stays unticked when the dialog is opened again; a tick made on a worktree that has
+changed since is dropped, and a list that cannot be read again is cleared.
 
 **Reading the handover first**
 ([ADR 2026-12-29](decisions/2026-12-29-refresh-handover-draft.md),

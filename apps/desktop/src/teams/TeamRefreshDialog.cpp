@@ -15,6 +15,7 @@
 #include <QAbstractButton>
 #include <QCoreApplication>
 #include <QFrame>
+#include <QHash>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QPointer>
@@ -93,6 +94,13 @@ QString stayReason(const QString& reason) {
     return tr("stays");
 }
 
+// The worktrees the user unticked, by team, while the app runs: a dialog opened again (to read
+// the handover) does not tick them back.
+QHash<QString, QStringList>& keptWorktrees() {
+    static QHash<QString, QStringList> kept;
+    return kept;
+}
+
 struct View {
     TeamDirectory* teams{nullptr};
     QString teamId;
@@ -109,6 +117,11 @@ struct View {
     // Null for an engine without teams.refresh_worktrees/1.
     TeamDeleteWorktrees* worktrees{nullptr};
     QWidget* start{nullptr};
+    // The first page's layout, the whole body's, and where the worktrees sit on the first page.
+    QVBoxLayout* first{nullptr};
+    QVBoxLayout* body{nullptr};
+    int slot{0};
+    bool refreshed{false};
     // The team's revision the worktrees were listed at, and whether a list is on its way.
     QJsonValue listedAt;
     bool listing{false};
@@ -119,6 +132,22 @@ struct View {
     QJsonObject state;
     QByteArray seen;
     bool reading{false};
+
+    // The Refresh button of the handover is on the read step, so the worktrees show there too,
+    // above the handover: nothing is removed that was not on screen with the button.
+    void placeWorktrees() {
+        if (!worktrees || !draft)
+            return;
+        const bool reading = draft->reading();
+        if (reading == (worktrees->parentWidget() != start))
+            return;
+        const bool hidden = worktrees->isHidden();
+        if (reading)
+            body->insertWidget(0, worktrees);
+        else
+            first->insertWidget(slot, worktrees);
+        worktrees->setVisible(!hidden);
+    }
 
     void enable() {
         confirm->setEnabled(state.value(QStringLiteral("available")).toBool() &&
@@ -240,7 +269,7 @@ void read(const std::shared_ptr<View>& view) {
                              view->state = result.value(QStringLiteral("refresh")).toObject();
                              view->show();
                              // Only while the user can see what a new list ticks.
-                             if (view->worktrees && view->start->isVisible() &&
+                             if (view->worktrees && view->worktrees->parentWidget()->isVisible() &&
                                  view->listedAt != view->team.value(QStringLiteral("revision")))
                                  listWorktrees(view);
                          });
@@ -328,7 +357,19 @@ faifo::Dialog* teamRefreshDialog(QWidget* anchor, TeamDirectory* teams, const QJ
     view->team = team;
     if (teams->refreshWorktreesSupported()) {
         view->worktrees = new TeamDeleteWorktrees(team, start);
+        view->first = first;
+        view->body = layout;
+        view->slot = first->count();
         first->addWidget(view->worktrees);
+        view->worktrees->keep(keptWorktrees().value(view->teamId));
+        QObject::connect(dialog, &faifo::Dialog::finished, view->worktrees,
+                         [shown = view.get(), id = view->teamId] {
+                             // The next round's choice starts afresh.
+                             if (shown->refreshed)
+                                 keptWorktrees().remove(id);
+                             else
+                                 keptWorktrees().insert(id, shown->worktrees->kept());
+                         });
     }
     view->deleteHistory = new faifo::Checkbox(
         tr("Also delete the old chat history of the developers and reviewers"), start);
@@ -401,6 +442,10 @@ faifo::Dialog* teamRefreshDialog(QWidget* anchor, TeamDirectory* teams, const QJ
                     if (window && !chosenRows.isEmpty())
                         if (auto* kept = teamKeptWorktrees(window, result, chosenRows, name, true))
                             kept->open();
+                    if (failure.isEmpty()) {
+                        view->refreshed = true;
+                        keptWorktrees().remove(view->teamId);
+                    }
                     if (!view->dialog || !view->dialog->isOpen())
                         return;
                     if (failure.isEmpty()) {
@@ -458,7 +503,10 @@ faifo::Dialog* teamRefreshDialog(QWidget* anchor, TeamDirectory* teams, const QJ
         QObject::connect(view->draft, &TeamRefreshDraft::readChanged, dialog,
                          [view] { view->enable(); });
         QObject::connect(view->draft, &TeamRefreshDraft::resized, dialog,
-                         [dialog, scroll, form] { team_dialogs::fitBody(dialog, scroll, form); });
+                         [shown, dialog, scroll, form] {
+                             shown->placeWorktrees();
+                             team_dialogs::fitBody(dialog, scroll, form);
+                         });
         // Until team.get answers: the first page.
         view->draft->update(team, {});
     }
