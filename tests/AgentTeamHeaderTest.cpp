@@ -189,9 +189,10 @@ void AgentWorkspaceViewTest::roundStartReadsItsHandover() {
     QTRY_COMPARE(text->property("text").toString(), QStringLiteral("Rules\n- Merge only"));
     const QString folder = qEnvironmentVariable("FAIFOCODE_TEAM_REFRESH_CAPTURE");
     if (!folder.isEmpty()) {
-        ThemeManager theme(*qApp);
+        faifocode::ThemeManager theme(*qApp);
         for (const bool dark : {false, true}) {
-            theme.setMode(dark ? ThemeManager::Mode::Dark : ThemeManager::Mode::Light);
+            theme.setMode(dark ? faifocode::ThemeManager::Mode::Dark
+                               : faifocode::ThemeManager::Mode::Light);
             view.applyTheme(testPalette());
             QTest::qWait(400);
             QVERIFY(view.quickView()->grabWindow().save(
@@ -349,8 +350,8 @@ void AgentWorkspaceViewTest::usageFollowsTheTeamsLimit() {
     faifocode::ThemeManager theme(*qobject_cast<QApplication*>(QCoreApplication::instance()));
     const auto mode = theme.mode();
     const auto restoreMode = qScopeGuard([&theme, mode] { theme.setMode(mode); });
-    theme.setMode(dark ? faifocode::ThemeManager::Mode::Dark
-                       : faifocode::ThemeManager::Mode::Light);
+    theme.setMode(dark ? faifocode::faifocode::ThemeManager::Mode::Dark
+                       : faifocode::faifocode::ThemeManager::Mode::Light);
     const auto zoom = faifo::Appearance::instance().zoom();
     const auto restore = qScopeGuard([zoom] { faifo::Appearance::instance().setZoom(zoom); });
     faifocode::AgentWorkspaceView view;
