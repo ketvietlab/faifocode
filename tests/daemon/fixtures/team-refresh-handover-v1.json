@@ -1,0 +1,258 @@
+{
+  "version": 1,
+  "capability": "teams.refresh_handover/1",
+  "description": "ADR 2026-12-29 refresh handover draft. Payloads and results are the plaintext inside sealed team commands. All ids and times are examples.",
+  "clientRules": [
+    "Without the capability, keep the earlier refresh flow.",
+    "`team` is cut to the fields this contract adds; a real answer carries the whole team summary.",
+    "The note is only in the answer of get. Read it again when draft.revision changes.",
+    "An unknown draft state is shown as writing; an unknown error_code of a draft as turn_failed; an unknown refusal shows error_message.",
+    "While refresh_handover is present the team is held: say so and offer to open the draft.",
+    "Never put a note into a field that is not sealed."
+  ],
+  "prepare": {
+    "payload": {
+      "team_id": "3",
+      "expected_revision": 11,
+      "expires_at": "2026-12-29T08:09:00Z"
+    },
+    "result": {
+      "ok": true,
+      "team": {
+        "id": "3",
+        "revision": 12,
+        "refresh_handover": {
+          "draft_id": "draft-1",
+          "state": "requested",
+          "revision": 0,
+          "started_at": "2026-12-29T08:00:00Z",
+          "written_by": "none",
+          "edited": false
+        }
+      },
+      "draft": {
+        "draft_id": "draft-1",
+        "state": "requested",
+        "revision": 0,
+        "started_at": "2026-12-29T08:00:00Z",
+        "written_by": "none",
+        "edited": false
+      }
+    }
+  },
+  "prepareNoContext": {
+    "payload": {
+      "team_id": "3",
+      "expected_revision": 11,
+      "expires_at": "2026-12-29T08:09:00Z"
+    },
+    "result": {
+      "ok": true,
+      "team": {
+        "id": "3",
+        "revision": 12,
+        "refresh_handover": {
+          "draft_id": "draft-1",
+          "state": "failed",
+          "revision": 0,
+          "started_at": "2026-12-29T08:00:00Z",
+          "written_by": "none",
+          "edited": false,
+          "error_code": "no_context",
+          "error": "The leader has no context to hand over yet."
+        }
+      },
+      "draft": {
+        "draft_id": "draft-1",
+        "state": "failed",
+        "revision": 0,
+        "started_at": "2026-12-29T08:00:00Z",
+        "written_by": "none",
+        "edited": false,
+        "error_code": "no_context",
+        "error": "The leader has no context to hand over yet."
+      }
+    }
+  },
+  "draftFailed": {
+    "draft_id": "draft-1",
+    "state": "failed",
+    "revision": 0,
+    "started_at": "2026-12-29T08:00:00Z",
+    "written_by": "none",
+    "edited": false,
+    "error_code": "turn_failed",
+    "error": "The provider reached its usage limit. It resets at 14:00."
+  },
+  "get": {
+    "payload": {
+      "team_id": "3"
+    },
+    "result": {
+      "ok": true,
+      "draft": {
+        "draft_id": "draft-1",
+        "state": "drafted",
+        "revision": 1,
+        "started_at": "2026-12-29T08:00:00Z",
+        "written_by": "leader",
+        "edited": false
+      },
+      "note": "Waiting for the owner\n- Coupon rounding: per line or per order?\n\nRules the owner set\n- Merge into integration only.",
+      "written_note": "Waiting for the owner\n- Coupon rounding: per line or per order?\n\nRules the owner set\n- Merge into integration only.",
+      "board": {
+        "tasks": [
+          {
+            "id": "T-13",
+            "title": "Refund flow",
+            "state": "todo",
+            "owner": "Developer 2"
+          }
+        ],
+        "decisions": [
+          {
+            "id": "D-5",
+            "title": "Which tax table to use"
+          }
+        ],
+        "tasks_total": 1,
+        "decisions_total": 1
+      },
+      "leader_context_tokens": 84000
+    }
+  },
+  "save": {
+    "payload": {
+      "team_id": "3",
+      "draft_id": "draft-1",
+      "revision": 1,
+      "note": "Waiting for the owner\n- Coupon rounding: per line or per order?\n\nRules the owner set\n- Merge into integration only.\n- Show a mock before changing a screen.",
+      "expires_at": "2026-12-29T08:09:00Z"
+    },
+    "result": {
+      "ok": true,
+      "team": {
+        "id": "3",
+        "revision": 15,
+        "refresh_handover": {
+          "draft_id": "draft-1",
+          "state": "drafted",
+          "revision": 2,
+          "started_at": "2026-12-29T08:00:00Z",
+          "written_by": "leader",
+          "edited": true
+        }
+      },
+      "draft": {
+        "draft_id": "draft-1",
+        "state": "drafted",
+        "revision": 2,
+        "started_at": "2026-12-29T08:00:00Z",
+        "written_by": "leader",
+        "edited": true
+      }
+    }
+  },
+  "discard": {
+    "payload": {
+      "team_id": "3",
+      "draft_id": "draft-1",
+      "expires_at": "2026-12-29T08:09:00Z"
+    },
+    "result": {
+      "ok": true,
+      "team": {
+        "id": "3",
+        "revision": 16
+      }
+    }
+  },
+  "refresh": {
+    "payload": {
+      "team_id": "3",
+      "expected_revision": 15,
+      "expires_at": "2026-12-29T08:09:00Z",
+      "handover": {
+        "draft_id": "draft-1",
+        "revision": 2
+      }
+    }
+  },
+  "roundHandover": {
+    "note": "Waiting for the owner\n- Coupon rounding: per line or per order?\n\nRules the owner set\n- Merge into integration only.\n- Show a mock before changing a screen.",
+    "written_by": "leader",
+    "edited": true,
+    "board": {
+      "tasks": [
+        {
+          "id": "T-13",
+          "title": "Refund flow",
+          "state": "todo",
+          "owner": "Developer 2"
+        }
+      ],
+      "decisions": [
+        {
+          "id": "D-5",
+          "title": "Which tax table to use"
+        }
+      ],
+      "tasks_total": 1,
+      "decisions_total": 1
+    }
+  },
+  "refusals": {
+    "busy": {
+      "ok": false,
+      "error_code": "team_busy",
+      "error_message": "The team is busy.",
+      "blockers": [
+        {
+          "kind": "member_running",
+          "session_id": "session-developer"
+        }
+      ]
+    },
+    "writing": {
+      "ok": false,
+      "error_code": "team_busy",
+      "error_message": "The team is busy.",
+      "blockers": [
+        {
+          "kind": "handover_writing",
+          "session_id": "session-leader"
+        }
+      ]
+    },
+    "pending": {
+      "ok": false,
+      "error_code": "handover_pending",
+      "error_message": "The leader is already handing over."
+    },
+    "staleDraft": {
+      "ok": false,
+      "error_code": "stale_draft",
+      "error_message": "The handover changed. Read it again."
+    },
+    "draftNotFound": {
+      "ok": false,
+      "error_code": "draft_not_found",
+      "error_message": "There is no such handover draft."
+    },
+    "draftWriting": {
+      "ok": false,
+      "error_code": "draft_writing",
+      "error_message": "The leader is still writing."
+    },
+    "noteTooLarge": {
+      "ok": false,
+      "error_code": "note_too_large",
+      "error_message": "The handover is longer than 16 KiB."
+    },
+    "held": {
+      "ok": false,
+      "error_code": "handover_draft_held",
+      "error_message": "The team waits for you to read the handover."
+    }
+  }
+}
