@@ -249,7 +249,8 @@ class TeamPagePlanningViewTest final : public QObject {
         const auto* next = panel->findChild<QWidget*>("teamPlanningNext");
         const auto stage = view.value("stage").toString();
         const bool closed = stage == "delivered" || stage == "ended" || stage == "archived";
-        QCOMPARE(next == nullptr, closed);
+        const bool toClose = view.value("next").toObject().value("code") == "close_gaps";
+        QCOMPARE(next == nullptr, closed || toClose);
         if (next)
             QCOMPARE(next->property("kind").toString() == "owner", mine);
         grab([&]() -> QWidget* { return card(*page); }, name);
