@@ -94,11 +94,12 @@ void TeamCoordinator::handoverDeferred(const QString& sessionId) {
     Team* team = mutableTeamOf(sessionId);
     if (!isAbout(team, sessionId) || field(*team, "state") != handover::writing)
         return;
-    const Team before = *team;
-    team->leaderHandover.insert(QStringLiteral("state"), handover::requested);
-    team->leaderHandover.remove(QStringLiteral("turn"));
-    if (commit(*team, before, QStringLiteral("daemon"), {}))
-        qWarning("Unable to store that a leader's handover waits.");
+    if (unstoredHandovers_.contains(team->id))
+        return;
+    QJsonObject next = team->leaderHandover;
+    next.insert(QStringLiteral("state"), handover::requested);
+    next.remove(QStringLiteral("turn"));
+    storeHandover(*team, next);
 }
 
 TeamResult TeamCoordinator::writeHandoverNote(const QString& sessionId, const QString& note) {
@@ -121,7 +122,9 @@ TeamResult TeamCoordinator::writeHandoverNote(const QString& sessionId, const QS
 void TeamCoordinator::handoverTurnEnded(const QString& sessionId, const bool succeeded,
                                         const QString& failure) {
     Team* team = mutableTeamOf(sessionId);
-    if (!isAbout(team, sessionId) || field(*team, "state") != handover::writing)
+    // A turn ends once: what it decided stays while it cannot be stored.
+    if (!isAbout(team, sessionId) || field(*team, "state") != handover::writing ||
+        unstoredHandovers_.contains(team->id))
         return;
     if (!succeeded) {
         handoverFailed(sessionId, failure);
@@ -132,10 +135,9 @@ void TeamCoordinator::handoverTurnEnded(const QString& sessionId, const bool suc
                                                  "handover."));
         return;
     }
-    const Team before = *team;
-    team->leaderHandover.insert(QStringLiteral("state"), handover::ready);
-    if (commit(*team, before, QStringLiteral("daemon"), {}))
-        qWarning("Unable to store a leader's handover.");
+    QJsonObject next = team->leaderHandover;
+    next.insert(QStringLiteral("state"), handover::ready);
+    storeHandover(*team, next);
 }
 
 void TeamCoordinator::handoverFailed(const QString& sessionId, const QString& failure) {
@@ -143,12 +145,37 @@ void TeamCoordinator::handoverFailed(const QString& sessionId, const QString& fa
     if (!team || field(*team, "session_id") != sessionId ||
         !handover::underWay(field(*team, "state")))
         return;
-    const Team before = *team;
-    team->leaderHandover.insert(QStringLiteral("state"), handover::failed);
-    team->leaderHandover.insert(QStringLiteral("error"), boundedText(failure));
-    team->leaderHandover.remove(QStringLiteral("note"));
-    if (commit(*team, before, QStringLiteral("daemon"), {}))
-        qWarning("Unable to store that a leader's handover failed.");
+    if (unstoredHandovers_.contains(team->id))
+        return;
+    QJsonObject next = team->leaderHandover;
+    next.insert(QStringLiteral("state"), handover::failed);
+    next.insert(QStringLiteral("error"), boundedText(failure));
+    next.remove(QStringLiteral("note"));
+    storeHandover(*team, next);
+}
+
+bool TeamCoordinator::storeHandover(Team& team, const QJsonObject& next) {
+    const qint64 teamId = team.id;
+    const Team before = team;
+    team.leaderHandover = next;
+    if (commit(team, before, QStringLiteral("daemon"), {})) {
+        qWarning("Unable to store a step of a leader's handover.");
+        unstoredHandovers_.insert(teamId, next);
+        return false;
+    }
+    unstoredHandovers_.remove(teamId);
+    return true;
+}
+
+bool TeamCoordinator::handoverUnstored(const QString& sessionId) const {
+    const Team* team = teamOf(sessionId);
+    return isAbout(team, sessionId) && unstoredHandovers_.contains(team->id);
+}
+
+bool TeamCoordinator::storePendingHandover(const QString& sessionId) {
+    Team* team = mutableTeamOf(sessionId);
+    return handoverUnstored(sessionId) && team &&
+           storeHandover(*team, unstoredHandovers_.value(team->id));
 }
 
 bool TeamCoordinator::completeHandover(const QString& sessionId,
@@ -206,13 +233,11 @@ void TeamCoordinator::recoverHandovers() {
         Team* team = mutableTeam(id);
         if (!team)
             continue;
-        const Team before = *team;
         // A note is stored whole. Without one the turn is asked again.
-        team->leaderHandover.insert(QStringLiteral("state"), field(*team, "note").isEmpty()
-                                                                 ? handover::requested
-                                                                 : handover::ready);
-        if (commit(*team, before, QStringLiteral("daemon"), {}))
-            qWarning("Unable to recover a leader's handover.");
+        QJsonObject next = team->leaderHandover;
+        next.insert(QStringLiteral("state"),
+                    field(*team, "note").isEmpty() ? handover::requested : handover::ready);
+        storeHandover(*team, next);
     }
 }
 

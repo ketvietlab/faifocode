@@ -594,6 +594,10 @@ class TeamCoordinator : public QObject {
     bool handoverStarting(const QString& sessionId, qint64 turnSequence);
     // The handover turn was refused for now: asked again later.
     void handoverDeferred(const QString& sessionId);
+    // A step whose turn is over could not be stored. Nothing else brings it back, so the host
+    // stores it again; false while it still cannot be.
+    [[nodiscard]] bool handoverUnstored(const QString& sessionId) const;
+    bool storePendingHandover(const QString& sessionId);
     [[nodiscard]] TeamResult writeHandoverNote(const QString& sessionId, const QString& note);
     void handoverTurnEnded(const QString& sessionId, bool succeeded, const QString& failure);
     // Keeps the old context and says why.
@@ -1586,6 +1590,8 @@ class TeamCoordinator : public QObject {
     void watchForStall(qint64 teamId);
     QHash<qint64, QTimer*> stallTimers_;
     QHash<qint64, Stall> stalls_;
+    bool storeHandover(Team& team, const QJsonObject& next);
+    QHash<qint64, QJsonObject> unstoredHandovers_;
     int stallPeriod_{defaultStallPeriodMs};
 
     struct Wait final {

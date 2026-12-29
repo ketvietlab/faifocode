@@ -81,6 +81,12 @@ void SessionHost::advanceLeaderHandovers() {
                                    QStringLiteral("The leader's conversation no longer exists."));
             continue;
         }
+        if (teams_->handoverUnstored(sessionId)) {
+            if (teams_->storePendingHandover(sessionId))
+                agents_->resume();
+            waiting = true; // The next look acts on what is now stored.
+            continue;
+        }
         const QString state = teams_->handoverState(sessionId);
         if (state == teams::handover::ready) {
             if (finishLeaderHandover(*it))

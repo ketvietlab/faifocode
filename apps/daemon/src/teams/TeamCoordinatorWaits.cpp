@@ -2,6 +2,7 @@
 // a deployment or another conversation says so with team_wait and is woken to check again; a
 // message it sent outside the team that failed is reported back to it. Both are turns the team
 // starts, counted against the budget of automatic turns and held while it is paused.
+#include "teams/LeaderHandover.h"
 #include "teams/TeamCoordinator.h"
 
 #include <QTimer>
@@ -168,7 +169,11 @@ void TeamCoordinator::waitEnded(const QString& sessionId) {
     const qint64 teamId = team->id;
     watchForStall(teamId);
     const auto conversation = host_->teamConversation(sessionId);
-    if (!conversation || !conversation->idle)
+    // A leader that hands over is busy with its old context: the reminder is queued for the new
+    // one, which knows nothing of the wait otherwise.
+    const QString handingOver = handoverState(sessionId);
+    const bool leaving = !handingOver.isEmpty() && handingOver != handover::failed;
+    if (!conversation || (!conversation->idle && !leaving))
         return;
     wake(*team,
          {.teamId = team->id,

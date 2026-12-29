@@ -5,6 +5,9 @@
 #include "teams/LeaderHandover.h"
 
 #include <QScopeGuard>
+#include <QSqlDatabase>
+#include <QSqlError>
+#include <QSqlQuery>
 #include <QStandardPaths>
 #include <QTest>
 
@@ -38,6 +41,17 @@ class TeamLeaderHandoverTest final : public QObject {
         return std::nullopt;
     }
     QString thread() const { return stored(leader_)->threadId; }
+    // A second connection, to make the engine's writes fail.
+    void sql(const QString& statement) {
+        {
+            auto database = QSqlDatabase::addDatabase("QSQLITE", "probe");
+            database.setDatabaseName(fixture_->directory.filePath("journal.sqlite3"));
+            QVERIFY(database.open());
+            QSqlQuery query(database);
+            QVERIFY2(query.exec(statement), qPrintable(query.lastError().text()));
+        }
+        QSqlDatabase::removeDatabase("probe");
+    }
     bool ready(const QString& id) const { return stored(id)->state == QStringLiteral("ready"); }
     QByteArray given() const { return agent_test::logText(fixture_->claudeLog).mid(read_); }
     void mark() { read_ = agent_test::logText(fixture_->claudeLog).size(); }
@@ -97,6 +111,32 @@ class TeamLeaderHandoverTest final : public QObject {
     }
 
     void cleanup() { fixture_.reset(); }
+
+    void aStepThatCannotBeStoredIsStoredLater_data() {
+        QTest::addColumn<QByteArray>("end");
+        QTest::addColumn<QString>("stored");
+        QTest::newRow("ready") << QByteArray("completed") << QString(handover::deliver);
+        QTest::newRow("failed") << QByteArray("failed") << QString(handover::failed);
+    }
+    void aStepThatCannotBeStoredIsStoredLater() {
+        QFETCH(QByteArray, end);
+        QFETCH(QString, stored);
+        const QString old = thread();
+        writing();
+        QVERIFY(write(leader_, "Waiting for T-7.").value("ok").toBool());
+        sql("CREATE TRIGGER stuck_team BEFORE UPDATE ON teams BEGIN "
+            "SELECT RAISE(ABORT, 'stuck'); END");
+        const int turns = fixture_->count(leader_, "turn.completed");
+        touch(".end-handover", end);
+        QTRY_VERIFY_WITH_TIMEOUT(fixture_->count(leader_, "turn.completed") > turns, 8000);
+        // Long enough for a retry that fails too.
+        QTest::qWait(2500);
+        QCOMPARE(state(), handover::writing);
+        QCOMPARE(thread(), old);
+        sql("DROP TRIGGER stuck_team");
+        QTRY_COMPARE_WITH_TIMEOUT(state(), stored, 8000);
+        QCOMPARE(thread().isEmpty(), stored == handover::deliver);
+    }
 
     void theNoteOpensTheNewContext() {
         const QString old = thread();
