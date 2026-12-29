@@ -99,6 +99,9 @@ struct TeamMessage final {
     // An assignment: the worktree its receiver is pointed at before the message is sent.
     QString pointAt;
     bool planningAssignment{false};
+    // Stored by the commit that changed the state it tells of (queueWithState): nothing
+    // else would send it again.
+    bool withState{false};
     qint64 digestFirst{0};
     qint64 digestThrough{0};
 };

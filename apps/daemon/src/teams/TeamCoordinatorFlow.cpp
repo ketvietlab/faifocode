@@ -24,6 +24,8 @@ QJsonObject heldJson(const TeamMessage& message) {
                        {QStringLiteral("point_at"), message.pointAt}};
     if (message.planningAssignment)
         result.insert(QStringLiteral("planning_assignment"), true);
+    if (message.withState)
+        result.insert(QStringLiteral("with_state"), true);
     if (message.digestThrough > 0)
         result.insert(QStringLiteral("digest_through"), message.digestThrough);
     return result;
@@ -41,6 +43,7 @@ TeamMessage heldMessage(const Team& team, const QJsonObject& json) {
             .id = json.value(QStringLiteral("id")).toString(),
             .pointAt = json.value(QStringLiteral("point_at")).toString(),
             .planningAssignment = json.value(QStringLiteral("planning_assignment")).toBool(),
+            .withState = json.value(QStringLiteral("with_state")).toBool(),
             .digestThrough = json.value(QStringLiteral("digest_through")).toInteger()};
 }
 
@@ -137,6 +140,7 @@ void TeamCoordinator::wake(const Team& snapshot, const TeamMessage& sent) {
 void TeamCoordinator::queueWithState(Team& team, TeamMessage message, QList<Update>& updates) {
     if (message.id.isEmpty())
         message.id = QUuid::createUuid().toString(QUuid::WithoutBraces);
+    message.withState = true;
     bool hold = deleting_.contains(team.id) || (team.startWaiting && !team.leaderStarted);
     if (!hold) {
         pauseIfBudgetUsed(team, updates);
@@ -641,12 +645,16 @@ void TeamCoordinator::finishOutboxEntry(const qint64 teamId, const QJsonObject& 
     if (const Team* team = this->team(teamId); team && deliver && digestThrough <= 0) {
         TeamMessage message = heldMessage(*team, entry);
         message.body += outboxPrepared_.value(message.id).value_or(QString());
-        const bool posted = message.planningAssignment && host_->teamMessagePosted(message.id);
+        const bool posted = (message.planningAssignment || message.withState) &&
+                            host_->teamMessagePosted(message.id);
         if (const QString error = posted ? QString{} : host_->postTeamMessage(message);
             !error.isEmpty()) {
             qWarning("Unable to send the team's %s to %s: %s", qUtf8Printable(message.kind),
                      qUtf8Printable(message.toSession), qUtf8Printable(error));
-            if (message.planningAssignment) {
+            // A review request that cannot be sent ends its review instead (below); a
+            // report has no other way to reach the leader.
+            const bool report = message.withState && message.kind == QStringLiteral("team");
+            if (message.planningAssignment || report) {
                 // This is the only durable delivery intent until the broker acknowledges it.
                 // Back off for this recipient without blocking unrelated members or teams.
                 retryOutboxEntry(message.id);
@@ -705,19 +713,24 @@ void TeamCoordinator::releaseHeld(const qint64 teamId) {
     const Team before = *team;
     const QJsonArray held = team->held;
     team->held = {};
-    bool queuedPlanning = false;
+    // These move in the same commit: a stop before wake() stored them again would lose them.
+    const auto moves = [](const QJsonValue& value) {
+        const QJsonObject entry = value.toObject();
+        return entry.value("planning_assignment").toBool() || entry.value("with_state").toBool();
+    };
+    bool queued = false;
     for (const auto& value : held) {
-        if (value.toObject().value("planning_assignment").toBool()) {
+        if (moves(value)) {
             team->outbox.append(value);
-            queuedPlanning = true;
+            queued = true;
         }
     }
     if (commit(*team, before, QStringLiteral("daemon"), {}))
         return;
-    if (queuedPlanning)
+    if (queued)
         scheduleOutbox();
     for (const auto& value : held) {
-        if (value.toObject().value("planning_assignment").toBool())
+        if (moves(value))
             continue;
         const Team* current = this->team(teamId);
         if (!current)

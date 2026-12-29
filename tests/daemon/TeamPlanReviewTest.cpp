@@ -375,6 +375,63 @@ class TeamPlanReviewTest final : public QObject {
         QCOMPARE(reports("journal_refused"), 1);
     }
 
+    // F7
+    void aReportThatCannotBeSentIsKeptAndSentLater() {
+        start();
+        answer(offer(), 0);
+        const QString request = reviews().first().id;
+        host_.postError = QStringLiteral("journal_refused");
+        host_.postErrorKind = QStringLiteral("team");
+        teams_->reviewFinished("rev", request, "Verdict: no findings", true, {});
+        QCOMPARE(reports("no findings"), 0);
+        QCOMPARE(team().outbox.size(), 1);
+        const QString id = team().outbox.first().toObject().value("id").toString();
+        host_.postError.clear();
+        restart();
+        QCOMPARE(reports("no findings"), 1);
+        QCOMPARE(host_.of(QStringLiteral("team")).last().id, id);
+    }
+
+    // F8: a stop right after the write that releases what a pause held.
+    void aStopWhileResumingKeepsTheRequest() {
+        start();
+        const QString id = offer();
+        QVERIFY(teams_->update(team_, {{"paused", true}}, "user").ok());
+        answer(id, 0);
+        QVERIFY(reviews().isEmpty());
+        QCOMPARE(team().held.size(), 1);
+        QJsonObject kept;
+        QObject::connect(teams_.get(), &TeamCoordinator::teamChanged, teams_.get(), [&] {
+            const auto documents = journal_->teamDocuments();
+            if (kept.isEmpty() && !documents.isEmpty() &&
+                teamFromJson(documents.first()).held.isEmpty())
+                kept = documents.first();
+        });
+        QVERIFY(teams_->update(team_, {{"paused", false}}, "user").ok());
+        restartFrom(kept);
+        QCOMPARE(reviews().size(), 1);
+    }
+
+    // F9: a start that marked the delivered request and stopped before storing the review.
+    void aSecondStopWhileRecoveringStillRequeuesTheReview() {
+        start();
+        answer(offer(), 0);
+        const QString id = reviews().first().id;
+        AgentMessageRecord record;
+        record.id = id;
+        record.toSession = QStringLiteral("rev");
+        record.kind = QStringLiteral("review");
+        record.body = QStringLiteral("review");
+        record.state = QStringLiteral("failed");
+        record.error = QStringLiteral("daemon_restart");
+        QVERIFY(journal_->insertAgentMessage(record));
+        host_.messages.clear();
+        restart();
+        QCOMPARE(reviews().size(), 1);
+        QVERIFY(reviews().first().id != id);
+        QCOMPARE(stateOf(), QStringLiteral("reviewing"));
+    }
+
     void aLateResultOfACancelledReviewIsIgnored() {
         start();
         QCOMPARE(answer(offer(), 0), QString{});

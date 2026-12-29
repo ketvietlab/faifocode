@@ -400,8 +400,10 @@ void TeamCoordinator::requeueInterruptedPlanReviews(const qint64 teamId) {
         if (review.state != plan_review::reviewing)
             continue;
         const auto request = journal_->agentMessage(review.message);
+        // Failed: an earlier start marked it and stopped before storing the review.
         if (!request || (request->state != QStringLiteral("delivered") &&
-                         request->state != QStringLiteral("answered")))
+                         request->state != QStringLiteral("answered") &&
+                         request->state != QStringLiteral("failed")))
             continue;
         interrupted.append(review.message);
         PlanReview& waiting = team->planReviews[index];
