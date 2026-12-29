@@ -153,7 +153,7 @@ if(BUILD_TESTING)
     set_tests_properties(mock_atlas_offline_flow PROPERTIES
                          ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 30)
     foreach(suite ContentTabsModel PlanRunModel ScheduleRules TeamContext TeamPlanning DiffReview RequestDiff Attention PrStatus
-                  WorktreeSetup Builds WorktreeResources Rewind WorkflowStore)
+                  WorktreeSetup Builds WorktreeResources Rewind BrowserWatch WorkflowStore)
         add_test(NAME mock_${suite}
                  COMMAND "${FAIFOCODE_MOCK_QMLTESTRUNNER}" -input
                          "${CMAKE_CURRENT_SOURCE_DIR}/tests/tst_${suite}.qml")
@@ -219,6 +219,8 @@ if(BUILD_TESTING)
     add_flow_test(worktrees_narrow --screen=worktrees ${narrow})
     add_flow_test(rewind_light --screen=workspace --state=rewind --light)
     add_flow_test(rewind_narrow --screen=workspace --state=rewind ${narrow})
+    add_flow_test(browser_light --screen=workspace --state=browser --light)
+    add_flow_test(browser_narrow --screen=workspace --state=browser ${narrow})
     # Context limits: the settings dialog and New team by keyboard, a failed save and its retry,
     # and every state without clipped or overflowing text.
     foreach(panel team-context new-team-context team-review)

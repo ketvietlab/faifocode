@@ -29,6 +29,7 @@ Item {
         ? TranscriptFixtures.teamPlanning(conversation.planningContext)
         : ({ claude: TranscriptFixtures.claude, codex: TranscriptFixtures.codex,
                                      cursor: TranscriptFixtures.cursor,
+                                     browser: TranscriptFixtures.browser,
                                      "turn-report": TranscriptFixtures.turnReport,
                                      "team-assignment": TranscriptFixtures.teamAssignment,
                                      "team-digest": TranscriptFixtures.teamDigest,

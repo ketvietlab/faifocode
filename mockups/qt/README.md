@@ -253,7 +253,7 @@ switch and the header against the toggle at each zoom (`Main.sidebarChecks`).
 
 ## Review and worktree flows
 
-Concept: eight flows that share one fixture (`qml/workflows/`). `WorkflowData.js` holds
+Concept: nine flows that share one fixture (`qml/workflows/`). `WorkflowData.js` holds
 the data, one model per flow holds the rules, and `WorkflowStore.qml` links them. The story is
 `@agent/8215` working on T-6 in the worktree `feat/pending-sync`, with pull request #418.
 Every send, setup, build, cleanup and rewind is simulated: the mock runs no command and changes
@@ -269,8 +269,9 @@ no file. "Mock events" in a flow plays the events and failures that a user canno
 | Builds on Runners | Open content → Build and test, "Set up or test…" on a new worktree | `workspace`: `build`, `build-waiting`, `build-unavailable`, `build-running`, `build-failed`, `build-labels`, `build-reused`, `build-moved` |
 | Worktrees | View menu, a repository's menu, Settings → Storage | `worktrees`: none, `selected`, `preview`, `results`, `offline` |
 | Turn history (rewind) | Open content, a conversation's menu | `workspace`: `rewind`, `rewind-ready`, `rewind-preview`, `rewind-failed`, `rewind-done` |
+| The agent's browser | Show Browser in the transcript of `@agent/4583` | `workspace`: `browser`, `browser-appeared`, `browser-hidden`, `browser-waiting`, `browser-pages`, `browser-closed`, `browser-ended`, `browser-crashed`, `browser-refused` |
 
-Quick search (⌘K) opens all but the two diff reviews. Rules the models keep, each with a QtTest:
+Quick search (⌘K) opens all but the two diff reviews and the agent's browser. Rules the models keep, each with a QtTest:
 
 - **Diff review**: notes wait as drafts for one conversation. A note whose lines changed blocks the
   batch until the user selects lines again. A failed send keeps the drafts, and a retry has the
@@ -317,6 +318,11 @@ Quick search (⌘K) opens all but the two diff reviews. Rules the models keep, e
 - **Turn history**: files that the user changed stay. The other files all change or none
   do, and the rewind can be undone. Undoing it leaves what was edited after it, and that keeps the
   worktree. Once the worktree is cleaned up there is nothing to go back to.
+- **The agent's browser**: each page the agent opens is a tab with only the page's picture in it. A
+  new tab never takes the focus, the current tab or a hidden pane, and Show Browser in the transcript
+  brings the agent's page to the front. When a page is over, the tab in front keeps the last picture
+  until the next page takes its place. The agent's pointer is a dart in the accent colour with the
+  provider's name, so nobody takes it for their own. The picture takes no input.
 
 To walk through the whole story in one window, start without a state so nothing resets:
 
@@ -332,8 +338,9 @@ FaifoCodeMock --screen=workspace --state=review                # one flow, from 
 FaifoCodeMock --screen=workspace --state=request               # two pull requests of one Developer
 FaifoCodeMock --screen=attention --state=pull-requests-team
 FaifoCodeMock --screen=workspace --state=build                 # two teams, one pool of Runners
+FaifoCodeMock --screen=workspace --state=browser               # then Mock events in the transcript
 FaifoCodeMock --screen=worktrees --state=results --dark
-QT_QPA_PLATFORM=offscreen ctest --test-dir build/mock -R 'mock_flow_|DiffReview|RequestDiff|Attention|PrStatus|Worktree|Builds|Rewind|WorkflowStore'
+QT_QPA_PLATFORM=offscreen ctest --test-dir build/mock -R 'mock_flow_|DiffReview|RequestDiff|Attention|PrStatus|Worktree|Builds|Rewind|BrowserWatch|WorkflowStore'
 ```
 
 `mock_flow_*` drive the flows with mouse and keyboard, in light at 1440 × 900 and in dark

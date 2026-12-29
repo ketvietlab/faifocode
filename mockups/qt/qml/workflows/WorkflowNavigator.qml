@@ -13,7 +13,7 @@ QtObject {
     required property var teams
 
     // Workspace states, "<flow>" or "<flow>-<step>".
-    readonly property var workspaceFlows: ["review", "request", "worktree", "build", "rewind"]
+    readonly property var workspaceFlows: ["review", "request", "worktree", "build", "rewind", "browser"]
     readonly property var screenIds: [
         "workspace/review", "workspace/review-drafts", "workspace/review-changed", "workspace/review-failed",
         "workspace/review-unconfirmed", "workspace/review-sent",
@@ -26,7 +26,9 @@ QtObject {
         "worktrees", "worktrees/selected", "worktrees/preview", "worktrees/results", "worktrees/offline",
         "workspace/build", "workspace/build-waiting", "workspace/build-unavailable", "workspace/build-running", "workspace/build-failed", "workspace/build-labels",
         "workspace/build-reused", "workspace/build-moved",
-        "workspace/rewind", "workspace/rewind-ready", "workspace/rewind-preview", "workspace/rewind-failed", "workspace/rewind-done"
+        "workspace/rewind", "workspace/rewind-ready", "workspace/rewind-preview", "workspace/rewind-failed", "workspace/rewind-done",
+        "workspace/browser", "workspace/browser-appeared", "workspace/browser-hidden", "workspace/browser-waiting", "workspace/browser-pages",
+        "workspace/browser-closed", "workspace/browser-ended", "workspace/browser-crashed", "workspace/browser-refused"
     ]
     function showFlow(state) {
         const parts = state.split("-")
@@ -49,6 +51,11 @@ QtObject {
         if (flow === "rewind") {
             openAgent(Data.storyAgent)
             openHistory()
+        }
+        if (flow === "browser") {
+            openAgent(Data.browserAgent)
+            workspace.setViewMode("chat")
+            workspace.showBrowserFlow(step)
         }
         if (flow === "request") {
             openAgent(Data.storyAgent)

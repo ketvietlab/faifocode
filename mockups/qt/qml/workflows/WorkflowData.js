@@ -10,6 +10,8 @@ var linux = "Linux · cinder-build"
 var storyWorktree = "feat/pending-sync"
 var storyRequest = 418
 var storyAgent = "8215"
+// The conversation whose agent checks the app in a browser.
+var browserAgent = "4583"
 
 // Diff review -------------------------------------------------------------------------------
 

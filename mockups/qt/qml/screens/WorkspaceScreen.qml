@@ -65,8 +65,11 @@ Item {
     ContentTabsStore { id: contentStore }
     readonly property var conversation: window.conversation
     property string decisionFixture: ""
-    readonly property string kind: conversation.transcript
-    readonly property bool running: kind === "running"
+    readonly property string kind: browsing ? "browser" : conversation.transcript
+    // Whose agent uses the browser (workflows/BrowserWatchModel): Stop there ends this turn.
+    readonly property var browser: window.flows.browser
+    readonly property bool browsing: browser.owner !== "" && browser.owner === conversation.number
+    readonly property bool running: browsing ? browser.running : kind === "running"
     readonly property string providerId: (conversation && conversation.providerId) || "claude"
     // The provider cannot start a turn (Fixtures.providerSetup, blocking): its guide sits above
     // the composer, which keeps the draft instead of sending it.
@@ -78,7 +81,7 @@ Item {
     readonly property var providerSetup: Fixtures.providerSetup[window.providerIssues[providerId] || ""] || null
     // A job the conversation still owns after its turn (Main.jobFor) keeps the task bar up.
     readonly property var job: window.jobFor ? window.jobFor(conversation.number) : null
-    property bool showTasks: running || !!job
+    property bool showTasks: (running && !browsing) || !!job
     // That job's details, opened from its task bar row or the turn's Show job.
     property bool jobOpen: false
     onJobChanged: if (!job) jobOpen = false
@@ -131,6 +134,41 @@ Item {
     }
     // Whether a conversation has this pull request's diff open.
     function readsRequest(number) { return Object.values(contentStore.sessions).some(s => s.tabs.some(t => t.id === "requestDiff:" + number)) }
+    // The agent's pages come and go as tabs (workflows/BrowserWatchModel), one for each. A new one is
+    // there without the focus, the current tab or a pane that the user has hidden. When a page is
+    // over, only the tab in front stays, with the last picture, until the next page takes its place.
+    readonly property var browserTabs: contentSession ? contentSession.tabs.filter(t => t.kind === "browser") : []
+    // Show Browser is offered unless the page that the agent uses is in view.
+    readonly property bool browserOffered: browsing && (browser.openPages.length > 0 || browserTabs.length > 0)
+        && !(paneVisible && detailsTab === "browser" && (!browser.agentPage || contentSession.current.path === browser.agentPage))
+    Connections {
+        target: screen.browser
+        function onOpened(id) {
+            const session = contentStore.get(screen.browser.owner)
+            const tabs = session.tabs.filter(t => t.kind === "browser")
+            const over = tabs.find(t => t.path === id) || tabs.find(t => !screen.browser.isOpen(t.path))
+            if (over) session.replace(over.id, "browser", id, screen.browser.nameOf(id))
+            else if (!screen.browser.dismissed) session.add("browser", id, screen.browser.nameOf(id))
+        }
+        function onFinished(id) {
+            const session = contentStore.get(screen.browser.owner)
+            if (session.currentId !== "browser:" + id || !screen.browser.seen[id]) session.close("browser:" + id)
+        }
+    }
+    // Show Browser, on the transcript's browser row: a tab for every open page, the agent's in front.
+    function showBrowser() {
+        browser.dismissed = false
+        browser.openPages.forEach(p => contentSession.add("browser", p.id, browser.nameOf(p.id)))
+        contentSession.select(browser.agentPage ? "browser:" + browser.agentPage : browserTabs[0].id)
+        detailsOpen = true
+    }
+    function showBrowserFlow(step) {
+        contentSession.tabs = []; contentSession.currentId = ""
+        detailsOpen = step !== "hidden"
+        if (step === "appeared") openContent("changes")
+        browser.start(conversation.number, step)
+        showTranscriptEnd()
+    }
     function showTranscriptEnd() { showEnd.restart() }
     readonly property alias composer: composerBar
     function showAllPullRequests() { detailsPane.showAllPullRequests() }
@@ -321,6 +359,8 @@ Item {
                     width: parent.width
                     window: screen.window
                     conversation: screen.conversation
+                    browserOffered: screen.browserOffered
+                    onBrowserRequested: screen.showBrowser()
                     // What the user just sent or opened is at the end; show it.
                     onGrew: showEnd.restart()
                 }
@@ -429,7 +469,10 @@ Item {
                 window: screen.window
                 busy: screen.running || (!!screen.planRun && screen.planRun.presented && screen.planRun.active)
                 onMessageSubmitted: text => transcript.replyToDecision(text)
-                onStopRequested: { if (screen.planRun && screen.planRun.presented) screen.planRun.stop() }
+                onStopRequested: {
+                    if (screen.planRun && screen.planRun.presented) screen.planRun.stop()
+                    if (screen.browsing) screen.browser.stop()
+                }
                 // The conversation's provider and model, when its fixture names them.
                 provider: screen.providerId
                 blocked: screen.setupId !== ""

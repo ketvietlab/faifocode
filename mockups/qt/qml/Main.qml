@@ -186,9 +186,18 @@ Basic.ApplicationWindow {
         number: m.number, title: m.title, transcript: "welcome", status: FaifoTheme.ConversationStatus.NotStarted, hasPlan: false
     }))) })
     property int startedCount: 0
+    function providerName(id) {
+        const provider = Fixtures.providers.find(p => p.id === id)
+        return provider ? provider.label : ""
+    }
     function conversationsOf(repository) {
         const fixture = Fixtures.repositories.find(r => r.name === repository)
-        return flows.placed(repository, (fixture ? fixture.conversations : []).concat(started[repository] || []))
+        const all = flows.placed(repository, (fixture ? fixture.conversations : []).concat(started[repository] || []))
+        // The turn that uses the browser ends or stops there (workflows/BrowserWatchModel).
+        const browser = flows.browser
+        const Status = FaifoTheme.ConversationStatus
+        return !browser.owner ? all : all.map(c => c.number !== browser.owner ? c : Object.assign({}, c, {
+            status: browser.running ? Status.Working : browser.stopped ? Status.Stopped : Status.Completed }))
     }
     // The fixtures' repositories, then others where a conversation was started.
     readonly property var repositoryNames: Array.from(new Set(Fixtures.repositories.map(r => r.name).concat(Object.keys(started))))

@@ -26,7 +26,8 @@ FaifoButton {
                 objectName: "mockEvent" + modelData.text.replace(/[^A-Za-z]/g, "")
                 text: modelData.text
                 enabled: modelData.enabled !== false
-                onTriggered: modelData.run()
+                // An event can change `events`, which replaces this item before the menu closes itself.
+                onTriggered: { menu.close(); modelData.run() }
             }
             onObjectAdded: (index, object) => menu.insertItem(index, object)
             onObjectRemoved: (index, object) => menu.removeItem(object)

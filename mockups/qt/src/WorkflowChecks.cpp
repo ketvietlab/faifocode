@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MPL-2.0
 #include "WorkflowChecks.h"
 
+#include <QAccessible>
 #include <QJSValue>
 #include <QPointer>
 #include <QQmlEngine>
@@ -57,7 +58,8 @@ class Driver {
         if (passed())
             clickAt(item, {item->width() / 2, item->height() / 2}, {});
     }
-    // Clicks the button with this text inside a named item, such as a banner's action.
+    // Clicks the button with this text or accessible name inside a named item, such as a banner's
+    // action.
     void clickButton(const char* container, const char* text) {
         waitFor(container);
         const auto button = [&]() -> QQuickItem* {
@@ -70,6 +72,17 @@ class Driver {
         reveal(button());
         const auto* item = button();
         clickAt(item, {item->width() / 2, item->height() / 2}, {});
+    }
+    // The close glyph of a document tab, which has no name of its own.
+    void closeTab(const char* tab) {
+        waitFor(tab);
+        if (!passed())
+            return;
+        reveal(find(tab));
+        for (const auto* area : find(tab)->findChildren<QQuickItem*>())
+            if (area->inherits("QQuickMouseArea") && area->isVisible())
+                return clickAt(area, {area->width() / 2, area->height() / 2}, {});
+        require(false, tab);
     }
     bool enabled(const char* name) const {
         const auto* item = find(name);
@@ -142,10 +155,15 @@ class Driver {
     QString repository() const { return m_window->property("repository").toString(); }
 
   private:
+    static QString accessibleName(QQuickItem* item) {
+        const auto* interface = QAccessible::queryAccessibleInterface(item);
+        return interface ? interface->text(QAccessible::Name) : QString();
+    }
     static QQuickItem* findButton(QQuickItem* root, const QString& text) {
         if (!root->isVisible())
             return nullptr;
-        if (root->inherits("QQuickAbstractButton") && root->property("text").toString() == text)
+        if (root->inherits("QQuickAbstractButton") &&
+            (root->property("text").toString() == text || accessibleName(root) == text))
             return root;
         for (auto* child : root->childItems())
             if (auto* match = findButton(child, text))
@@ -788,6 +806,109 @@ void checkRewind(Driver& d) {
     d.require(!d.find("rewindOpen") && !d.find("rewindResult"), "nothing to go back to");
 }
 
+// The agent's pages: one tab each, only the picture in it, and tabs that come by themselves without
+// taking the current tab, the focus or a hidden pane.
+void checkBrowser(Driver& d) {
+    const auto event = [&d](const char* name) {
+        d.click("browserEvents");
+        d.click(name);
+        // The menu covers what the next click needs until it has closed.
+        d.waitFor(name, false);
+    };
+    const auto page = [&d] {
+        const auto* sample = d.find("browserSample");
+        return sample ? sample->property("sample").toString() : QString();
+    };
+    const auto shows = [&](const char* id, const char* step) {
+        d.waitUntil([&] { return page() == QString::fromUtf8(id); }, step);
+    };
+    const auto tabs = [&d](std::initializer_list<const char*> open, const char* step) {
+        for (const char* id : {"trails", "ridge", "tiles"}) {
+            const bool expected = std::any_of(open.begin(), open.end(), [&](const char* other) {
+                return qstrcmp(id, other) == 0;
+            });
+            const QByteArray name = QByteArray("contentTab-browser-") + id;
+            d.waitUntil([&] { return (d.find(name.constData()) != nullptr) == expected; }, step);
+        }
+    };
+    d.waitFor("browserPicture");
+    d.waitFor("browserPointer");
+    tabs({"trails"}, "one tab for one page");
+    d.require(d.text("contentTab-browser-trails").startsWith(QStringLiteral("Trails")) &&
+                  !d.find("browserShow"),
+              "the tab is named by its page");
+
+    event("mockEventTheagentopensasecondpage");
+    tabs({"trails", "ridge"}, "a second page has its own tab");
+    d.require(page() == QStringLiteral("trails") && !d.find("browserPointer"),
+              "the current tab stays, without the pointer");
+    d.click("browserShow");
+    shows("ridge", "Show Browser brings the agent's page");
+    d.waitFor("browserShow", false);
+    // By keyboard, because a narrow strip has scrolled the first tab away.
+    d.focus("contentTab-browser-ridge");
+    d.key(Qt::Key_Left);
+    shows("trails", "a page is selected like any tab");
+    event("mockEventTheagentclosesthepage");
+    tabs({"trails"}, "the tab of a page that is over goes");
+    event("mockEventTheagentclosesthepage");
+    d.waitFor("browserEnded");
+    tabs({"trails"}, "the tab in front keeps the last picture");
+    event("mockEventTheagentopensasecondpage");
+    tabs({"ridge"}, "the next page takes its place");
+    shows("ridge", "the next page is in front");
+    d.waitFor("browserEnded", false);
+
+    d.clickButton("composerBar", "Stop turn");
+    d.waitFor("browserEnded");
+    d.require(page() == QStringLiteral("ridge") && d.ask("browser", "it.stopped").toBool(),
+              "Stop ends the turn and the last picture stays");
+
+    // The next turn, with another tab current and the user in the composer.
+    const auto current = [&d] { return d.find("browserPane") != nullptr; };
+    d.click("openContentButton");
+    d.click("openWorkReportItem");
+    d.require(!current(), "another tab is current");
+    event("mockEventThenextturnstarts");
+    d.focus("composerInput");
+    const auto* focus = d.window()->activeFocusItem();
+    d.require(focus && focus->objectName() == QStringLiteral("composerInput"),
+              "the composer has the focus");
+    d.ask("browser", "it.open('trails')");
+    QTest::qWait(1100);
+    tabs({"trails"}, "the page has a tab");
+    d.require(!current() && d.window()->activeFocusItem() == focus, "the tab takes nothing");
+    d.click("browserShow");
+    d.waitFor("browserPane");
+
+    // After the user closes the last one no tab comes by itself, and Show Browser opens every page.
+    d.closeTab("contentTab-browser-trails");
+    d.waitFor("browserPane", false);
+    event("mockEventTheagentopensasecondpage");
+    tabs({}, "a closed tab stays closed");
+    d.click("browserShow");
+    tabs({"trails", "ridge"}, "Show Browser opens every page");
+    shows("ridge", "the agent's page is in front");
+
+    // A hidden pane stays hidden, also in the next turn.
+    event("mockEventTheturnends");
+    d.clickButton("workspaceDetailsPane", "Hide content pane");
+    d.waitFor("workspaceDetailsPane", false);
+    event("mockEventThenextturnstarts");
+    event("mockEventTheagentopensapage");
+    QTest::qWait(1100);
+    d.require(!d.find("workspaceDetailsPane"), "a hidden pane stays hidden");
+    d.click("browserShow");
+    d.waitFor("browserPane");
+    shows("trails", "the page of the next turn");
+
+    event("mockEventTheagentclosesthepage");
+    d.waitFor("browserEnded");
+    event("mockEventTheagentasksforawebsitethatisnotallowed");
+    d.waitFor("browserRefused");
+    d.require(!d.find("browserPicture"), "no picture of a refused page");
+}
+
 // Every visible text under the item is whole and inside it, and so is every control.
 bool textFits(const QQuickItem* root, const QQuickItem* item) {
     if (!item->isVisible())
@@ -1302,6 +1423,7 @@ bool checkWorkflow(QQuickWindow* window, const QString& screen, const QString& s
         {QStringLiteral("workspace/build"), checkBuild},
         {QStringLiteral("worktrees/"), checkWorktrees},
         {QStringLiteral("workspace/rewind"), checkRewind},
+        {QStringLiteral("workspace/browser"), checkBrowser},
         {QStringLiteral("teams/team-context"), checkTeamContext},
         {QStringLiteral("teams/new-team-context"), checkNewTeamContext},
         {QStringLiteral("teams/team-review"), checkTeamReview},
