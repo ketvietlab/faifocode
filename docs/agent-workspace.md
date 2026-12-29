@@ -1780,3 +1780,15 @@ leader. The team page's settings menu has **Refresh teamâ€¦** and **Past roundsâ
 device sends the same commands: `team.refresh` with `expires_at` and, to delete history,
 `confirmation` `DELETE`; `team.rounds.list`, `team.round.get` and `team.task.get` with `round`.
 `team.get` answers with `refresh`, also when the team is unchanged.
+
+**Reading the handover first**
+([ADR 2026-12-29](decisions/2026-12-29-refresh-handover-draft.md),
+`teams.refresh_handover/1`). With an engine that offers it, Refresh team begins with **Write
+handover**: the leader writes one turn on its old context, the user reads and edits the note
+and only then chooses **Refresh team**. Until that, the board, the round and every context stay
+as they are. While a draft exists the team starts no other turn; messages and wakes stay
+queued until the refresh or the discard. Closing the dialog keeps the draft and typed text,
+and the team page offers **Open handover**. A failed writing turn offers **Try again**,
+**Write it myself** and **Use the board only**. A text changed on another device is never
+overwritten without asking. The note is kept with the closed round, shown in Past rounds and
+behind the round line in the leader's chat. Without the feature the dialog refreshes as above.

@@ -159,8 +159,14 @@ TeamRefreshDraft::TeamRefreshDraft(faifo::Dialog* dialog, TeamDirectory* teams,
     undo_ = button(tr("Undo my edits"), "teamDraftUndo", faifo::ButtonVariant::Ghost);
     // The mock's footer order, with the three above at its left end.
     auto* footer = qobject_cast<QBoxLayout*>(undo_->parentWidget()->layout());
-    if (footer)
-        footer->insertStretch(footer->indexOf(undo_) + 1, 1);
+    // The dialog's footer starts with its stretch: these three go before it.
+    int leading = 0;
+    for (faifo::Button* moved : {edit_, boardOnly_, undo_}) {
+        if (!footer)
+            break;
+        footer->removeWidget(moved);
+        footer->insertWidget(leading++, moved);
+    }
     const auto move = [footer](faifo::Button* moved) {
         if (!footer)
             return;
