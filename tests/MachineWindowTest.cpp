@@ -135,7 +135,7 @@ struct AskedWindow {
         if (!QTest::qWaitFor([&] { return !id().isEmpty(); }))
             return false;
         const QString conversation = id();
-        emit window->findChild<ActivityBar*>()->conversationRequested(path, conversation);
+        emit window->findChild<ActivityBar*>()->conversationRequested(path, conversation, "local");
         if (!QTest::qWaitFor([&] {
                 const auto history = manager->historyState(path);
                 return view().activePath() == path &&
@@ -225,7 +225,7 @@ class MachineWindowTest final : public QObject {
         QVERIFY(!shown(window.findChild<AgentWorkspaceView*>("agentWorkspaceView")));
 
         // A sidebar row opens on the machine; its transcript is the machine's.
-        emit bar->conversationRequested("/home/dev/app-fix", "linux-1");
+        emit bar->conversationRequested("/home/dev/app-fix", "linux-1", "local");
         QTRY_COMPARE(transcriptRows(*view), (QStringList{"Build it", "Built on Linux."}));
         QCOMPARE(ssh.calls("transcriptWindow").size(), 1);
 

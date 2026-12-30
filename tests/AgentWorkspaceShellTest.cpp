@@ -786,7 +786,7 @@ class AgentWorkspaceShellTest final : public QObject {
         QTRY_VERIFY_WITH_TIMEOUT(view->hasOpenPullRequests(), 12000);
         QTRY_VERIFY(pane->findChild<QAbstractButton*>("pullRequestGitHub"));
 
-        emit sidebar->conversationRequested(otherPath, "desktop-other");
+        emit sidebar->conversationRequested(otherPath, "desktop-other", "local");
         QCOMPARE(manager->activeConversationId(otherPath), QStringLiteral("desktop-other"));
         QTRY_VERIFY(!view->hasOpenPullRequests());
         const auto showsEmpty = [pane] {
@@ -798,7 +798,7 @@ class AgentWorkspaceShellTest final : public QObject {
             return false;
         };
         QTRY_VERIFY_WITH_TIMEOUT(showsEmpty(), 12000);
-        emit sidebar->conversationRequested(path, "desktop-docs");
+        emit sidebar->conversationRequested(path, "desktop-docs", "local");
         QTRY_VERIFY(view->hasOpenPullRequests());
 #endif
     }
@@ -1396,7 +1396,7 @@ class AgentWorkspaceShellTest final : public QObject {
         const QString conversationId = manager->activeConversationId(second);
         QVERIFY(!conversationId.isEmpty());
 
-        emit sidebar->conversationRequested(second, conversationId);
+        emit sidebar->conversationRequested(second, conversationId, "local");
         QTRY_COMPARE(view->activePath(), second);
         QTest::qWait(200);
         QVERIFY(view->isVisible());
@@ -1424,11 +1424,11 @@ class AgentWorkspaceShellTest final : public QObject {
         view->requestNewSession();
         QTRY_VERIFY(manager->activeConversationId(path) != first);
         QSignalSpy resets(manager, &faifocode::AgentSessionManager::messagesReset);
-        emit sidebar->conversationRequested(path, first);
+        emit sidebar->conversationRequested(path, first, "local");
         QCOMPARE(manager->activeConversationId(path), first);
         QCOMPARE(resets.size(), 1);
         resets.clear();
-        emit sidebar->conversationRequested(path, first);
+        emit sidebar->conversationRequested(path, first, "local");
         QCOMPARE(resets.size(), 0);
     }
 
@@ -1495,7 +1495,7 @@ class AgentWorkspaceShellTest final : public QObject {
                     if (path == linkedPath)
                         published.append(manager->activeConversationId(path));
                 });
-        emit sidebar->conversationRequested(linkedPath, earlier);
+        emit sidebar->conversationRequested(linkedPath, earlier, "local");
         QCOMPARE(view->activePath(), linkedPath);
         QCOMPARE(manager->activeConversationId(linkedPath), earlier);
         // Only the requested conversation reaches the transcript: the worktree's current one is
@@ -1540,7 +1540,7 @@ class AgentWorkspaceShellTest final : public QObject {
             return QString();
         };
         const auto openRename = [&]() -> faifo::Dialog* {
-            emit sidebar->conversationRenameRequested(path, id);
+            emit sidebar->conversationRenameRequested(path, id, "local");
             faifo::Dialog* dialog = nullptr;
             QTest::qWaitFor(
                 [&] {
@@ -2086,7 +2086,7 @@ class AgentWorkspaceShellTest final : public QObject {
         QCOMPARE(view->activePath(), missing);
         auto* sidebar = window.findChild<faifocode::ActivityBar*>("activityBar");
         QVERIFY(sidebar);
-        emit sidebar->conversationRequested(currentPath, currentId);
+        emit sidebar->conversationRequested(currentPath, currentId, "local");
         QCOMPARE(view->activePath(), currentPath);
         QCOMPARE(manager->activeConversationId(currentPath), currentId);
         QCOMPARE(view->sessionTitle(), QStringLiteral("Current conversation"));

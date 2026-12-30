@@ -223,7 +223,7 @@ ActivityBar::ActivityBar(QWidget* parent) : QWidget(parent) {
     repositoryFilter_ = new SidebarFilterField(this);
     repositoryFilter_->setObjectName(QStringLiteral("sidebarFilterField"));
     connect(repositoryFilter_, &SidebarFilterField::filterTextChanged, this,
-            [this](const QString& text) { repositoryList_->setFilterText(text); });
+            [this](const QString& text) { sections_->setFilterText(text); });
     layout->addWidget(repositoryFilter_);
     chrome_geometry::addSpacing(layout, 8);
 
@@ -269,6 +269,7 @@ ActivityBar::ActivityBar(QWidget* parent) : QWidget(parent) {
     // Repositories are the top level; each lists its conversations, and a conversation
     // carries the worktree it runs in. Worktrees are not a separate sidebar level.
     auto* machineRow = new QWidget(context);
+    machineRow_ = machineRow;
     auto* machineLayout = new QHBoxLayout(machineRow);
     chrome_geometry::margins(machineLayout, 8, 0, 8, 0);
     chrome_geometry::spacing(machineLayout, 4);
@@ -300,7 +301,8 @@ ActivityBar::ActivityBar(QWidget* parent) : QWidget(parent) {
     machineLayout->addWidget(repositoryAction_);
     contextLayout->addWidget(machineRow);
     repositoryAction_->setObjectName(QStringLiteral("productAddRepositoryButton"));
-    connect(repositoryAction_, &QAbstractButton::clicked, this, &ActivityBar::repositoryRequested);
+    connect(repositoryAction_, &QAbstractButton::clicked, this,
+            [this] { emit repositoryRequested(machineSelect_->currentData().toString()); });
     machineNotice_ = new QLabel(context);
     machineNotice_->setObjectName(QStringLiteral("productMachineNotice"));
     machineNotice_->setWordWrap(true);
@@ -313,24 +315,18 @@ ActivityBar::ActivityBar(QWidget* parent) : QWidget(parent) {
     machineNotice_->hide();
     contextLayout->addWidget(machineNotice_);
     chrome_geometry::addSpacing(contextLayout, 2);
-    repositoryList_ = new SidebarRepositoryList(context);
-    repositoryList_->setObjectName(QStringLiteral("productRepositoryList"));
-    connect(repositoryList_, &SidebarRepositoryList::iconPresentationChanged, this,
-            &ActivityBar::refreshIcons);
-    connect(repositoryList_, &SidebarRepositoryList::repositoryRequested, this,
-            &ActivityBar::repositoryActivationRequested);
-    connect(repositoryList_, &SidebarRepositoryList::newConversationRequested, this,
-            &ActivityBar::newConversationRequested);
-    connect(repositoryList_, &SidebarRepositoryList::conversationRequested, this,
-            &ActivityBar::conversationRequested);
-    connect(repositoryList_, &SidebarRepositoryList::conversationContextMenuRequested, this,
-            &ActivityBar::conversationContextMenuRequested);
-    connect(repositoryList_, &SidebarRepositoryList::conversationRenameRequested, this,
-            &ActivityBar::conversationRenameRequested);
-    // Queued: what else opening it changed in the sidebar is laid out first.
-    connect(repositoryList_, &SidebarRepositoryList::revealReady, this,
-            &ActivityBar::scrollToRevealed, Qt::QueuedConnection);
-    contextLayout->addWidget(repositoryList_);
+    sections_ = new SidebarSections(context);
+    sections_->setObjectName(QStringLiteral("productSidebarSections"));
+    connect(sections_, &SidebarSections::listAdded, this, &ActivityBar::connectList);
+    connectList(sections_->primaryList());
+    connect(sections_, &SidebarSections::addRepositoryRequested, this,
+            &ActivityBar::repositoryRequested);
+    connect(sections_, &SidebarSections::connectionsRequested, this,
+            [this] { emit modeRequested(Mode::Remote); });
+    connect(sections_, &SidebarSections::connectionDetailsRequested, this,
+            [this] { emit modeRequested(Mode::Remote); });
+    contextLayout->addWidget(sections_);
+    refreshMachineRow();
     contextLayout->addStretch();
     contextScroll->setWidget(context);
     // setWidget fills the body with the palette's window colour; the sidebar's shows through.
@@ -584,6 +580,35 @@ bool ActivityBar::eventFilter(QObject* watched, QEvent* event) {
     return QWidget::eventFilter(watched, event);
 }
 
+void ActivityBar::connectList(SidebarRepositoryList* list) {
+    connect(list, &SidebarRepositoryList::iconPresentationChanged, this,
+            &ActivityBar::refreshIcons);
+    connect(list, &SidebarRepositoryList::repositoryRequested, this,
+            &ActivityBar::repositoryActivationRequested);
+    connect(list, &SidebarRepositoryList::newConversationRequested, this,
+            &ActivityBar::newConversationRequested);
+    connect(list, &SidebarRepositoryList::conversationRequested, this,
+            &ActivityBar::conversationRequested);
+    connect(list, &SidebarRepositoryList::conversationContextMenuRequested, this,
+            &ActivityBar::conversationContextMenuRequested);
+    connect(list, &SidebarRepositoryList::conversationRenameRequested, this,
+            &ActivityBar::conversationRenameRequested);
+    // Queued: what else opening it changed in the sidebar is laid out first.
+    connect(
+        list, &SidebarRepositoryList::revealReady, this,
+        [this, list] {
+            revealing_ = list;
+            scrollToRevealed();
+        },
+        Qt::QueuedConnection);
+}
+
+void ActivityBar::refreshMachineRow() {
+    const bool choice = machineSelect_->count() > 1 && sections_->sections().size() == 1;
+    machineRow_->setVisible(choice);
+    sections_->setSoleHeadingShown(!choice);
+}
+
 void ActivityBar::setSidebarWidth(const int unscaledWidth) {
     const int bounded = qBound(kMinWidth, unscaledWidth, kMaxWidth);
     if (bounded == sidebarWidth_)
@@ -681,6 +706,7 @@ void ActivityBar::setMachines(const QStringList& ids, const QStringList& names,
     }
     const int selected = machineSelect_->findData(selectedId);
     machineSelect_->setCurrentIndex(selected >= 0 ? selected : 0);
+    refreshMachineRow();
     refreshWidth();
 }
 
@@ -731,7 +757,7 @@ void ActivityBar::setAttentionShown(const bool shown) {
 }
 
 void ActivityBar::setRepositories(const QVector<SidebarRepository>& repositories) {
-    repositoryList_->setRepositories(repositories);
+    sections_->setRepositories(sections_->sections().first().id, repositories);
     repositoryCount_ = static_cast<int>(repositories.size());
     refreshMachineNotice();
 }
