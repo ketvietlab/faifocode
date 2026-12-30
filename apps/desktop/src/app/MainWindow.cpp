@@ -1,4 +1,5 @@
 #include "app/MainWindow.h"
+#include "DaemonClient.h"
 #include "app/WorkbenchHost.h"
 
 #include "app/MachineSearch.h"
@@ -703,7 +704,10 @@ void MainWindow::machineChanged(const QString& machineId, const QString& name) {
     machine_.id = machineId;
     machine_.name = name;
     host_->setMachineId(this, machine_.id);
-    updateWindowTitle();
+    const QString folder = QFileInfo(workspaceRoot_).fileName();
+    host_->setTitle(this, folder.isEmpty()
+                              ? QStringLiteral("%1 — FaifoCode").arg(machine_.name)
+                              : QStringLiteral("%1 — %2 — FaifoCode").arg(folder, machine_.name));
     scheduleSidebarRefresh(true);
 }
 
