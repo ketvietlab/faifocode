@@ -144,6 +144,75 @@ class AttentionPageTest final : public QObject {
         QTRY_COMPARE(cards(page), 2);
     }
 
+    // Show in Attention can be pressed before the machine's engine has listed anything.
+    void aMachineNotYetListedIsWaitedFor() {
+        reviews({{"/work/shop", {conflicting(7, "a")}}, {"/work/api", {conflicting(8, "b")}}});
+        board_->publish(window_.get(), local(), {});
+        board_->pullRequests()->step();
+        Page page(*board_);
+        show(page);
+        QVERIFY(cards(page) + rows(page) > 0);
+
+        const Page::Filter wanted{.machineId = "kv", .repository = "/work/shop"};
+        page.setFilter(wanted);
+        QCOMPARE(page.filter(), wanted);
+        QCOMPARE(cards(page), 0);
+        QCOMPARE(rows(page), 0);
+        QVERIFY(page.findChild<QWidget*>("attentionAwaited"));
+        QVERIFY(page.findChild<QWidget*>("attentionClearFilters"));
+        capture(page, "awaited");
+
+        board_->publish(linux_.get(), remote(), {});
+        QTRY_COMPARE(cards(page), 1);
+        QCOMPARE(rows(page), 0);
+        QCOMPARE(page.filter(), wanted);
+        QVERIFY(!page.findChild<QWidget*>("attentionAwaited"));
+
+        // Listed once, it now leaves like any other machine.
+        board_->forget(linux_.get(), "kv");
+        QTRY_VERIFY(page.filter().machineId.isEmpty());
+        QVERIFY(page.filter().repository.isEmpty());
+        QVERIFY(cards(page) + rows(page) > 0);
+    }
+
+    // The machine can leave again before the page is built for its arrival.
+    void aMachineGoneBeforeTheRebuildTakesItsFilters() {
+        Page page(*board_);
+        show(page);
+        page.setFilter({.machineId = "kv", .repository = "/work/shop"});
+        board_->publish(linux_.get(), remote(), {});
+        board_->forget(linux_.get(), "kv");
+        QTRY_VERIFY(page.filter().machineId.isEmpty());
+        QVERIFY(page.filter().repository.isEmpty());
+        QVERIFY(!page.findChild<QWidget*>("attentionAwaited"));
+    }
+
+    // The same when it leaves right after it was chosen on the page.
+    void aMachineGoneRightAfterItsChoiceTakesItsFilters() {
+        fill();
+        Page page(*board_);
+        show(page);
+        auto* machines = page.findChild<QComboBox*>("attentionMachines");
+        QVERIFY(machines);
+        choose(machines, machines->findData("kv"));
+        board_->forget(linux_.get(), "kv");
+        QTRY_VERIFY(page.filter().machineId.isEmpty());
+        QVERIFY(!page.findChild<QWidget*>("attentionAwaited"));
+    }
+
+    void theWaitForAMachineCanBeGivenUp() {
+        Page page(*board_);
+        show(page);
+        page.setFilter({.machineId = "kv", .repository = "/work/shop"});
+        auto* clear = page.findChild<QAbstractButton*>("attentionClearFilters");
+        QVERIFY(clear);
+        clear->click();
+        QTRY_VERIFY(!page.findChild<QWidget*>("attentionAwaited"));
+        QCOMPARE(page.filter(), Page::Filter{});
+        fill();
+        QTRY_COMPARE(cards(page), 2);
+    }
+
     // Naming a repository also picks its machine, which alone must not bring up a chooser.
     void oneMachineNeverShowsTheMachineChooser() {
         fill();
