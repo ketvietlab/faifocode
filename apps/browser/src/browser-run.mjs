@@ -18,6 +18,7 @@ import os from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
 import { BrowserApiError } from "./errors.mjs";
+import { BrowserWindow } from "./browser-window.mjs";
 import { loadPart } from "./load-part.mjs";
 
 const PREFIX = "faifocode-browser-run-";
@@ -208,8 +209,9 @@ function withTempDir(directory, operation) {
 
 // Everything a browser is started with, apart from its path. The sandbox is always on: without
 // this option Playwright turns it off.
-const launchOptions = () => ({
-  headless: true,
+const launchOptions = (headed) => ({
+  headless: !headed,
+  ...(headed && { timeout: 15_000 }),
   chromiumSandbox: true,
   // The servers close the browser on these signals themselves. A second close from
   // Playwright kills it, and a killed Chrome leaves its temporary folders behind.
@@ -229,7 +231,7 @@ const SANDBOX_FAILURE =
 const BLANK_PAGE_MS = 30_000;
 
 // A browser whose sandbox fails can start all the same and lose every page: macOS does that.
-async function openBlankPage(browser) {
+async function openBlankPage(browser, window) {
   let timer;
   const timeout = new Promise((_, reject) => {
     timer = setTimeout(() => reject(new Error("The first page did not open in time")), BLANK_PAGE_MS);
@@ -237,7 +239,12 @@ async function openBlankPage(browser) {
   try {
     const page = browser.newPage();
     page.catch(() => {}); // It can still fail after the timeout.
-    await (await Promise.race([page, timeout])).close();
+    const opened = await Promise.race([page, timeout]);
+    try {
+      await window?.bounds(opened);
+    } finally {
+      await opened.close();
+    }
   } finally {
     clearTimeout(timer);
   }
@@ -246,11 +253,13 @@ async function openBlankPage(browser) {
 /**
  * Launches a browser in a folder of its own, with its sandbox on, and opens a page to see that it
  * works. `finished` resolves once the browser has ended and its folder is gone, or could not be
- * removed yet and is left to the next start. Without `executablePath` it is Playwright's own
- * browser. No other option is taken, so that no caller can turn the sandbox off.
+ * removed yet and is left to the next start. A headed launch requires a full browser executable.
+ * Without `executablePath` a headless launch uses Playwright's own browser. Callers cannot turn
+ * the sandbox off.
  */
-export async function launchBrowser({ executablePath, ...others } = {}, { root = TEMP } = {}) {
+export async function launchBrowser({ executablePath, headed = false, ...others } = {}, { root = TEMP } = {}) {
   if (Object.keys(others).length) throw new TypeError(`launchBrowser does not take ${Object.keys(others).join(", ")}`);
+  if (headed && !executablePath) throw new TypeError("A window requires a full Chrome or Edge executable");
   // Before a launch points TMPDIR at its own folder, which goes away with the browser.
   const { chromium } = await loadPart("Playwright", () => import("playwright-core"));
   const run = await fs.mkdtemp(path.join(root, PREFIX));
@@ -265,7 +274,7 @@ export async function launchBrowser({ executablePath, ...others } = {}, { root =
   let browser;
   try {
     await writeOwner(run, owner);
-    browser = await withTempDir(run, () => chromium.launch({ ...launchOptions(), executablePath }));
+    browser = await withTempDir(run, () => chromium.launch({ ...launchOptions(headed), executablePath }));
     const ended = new Promise((resolve) => {
       if (browser.isConnected()) browser.once("disconnected", resolve);
       else resolve();
@@ -276,12 +285,13 @@ export async function launchBrowser({ executablePath, ...others } = {}, { root =
     }
     // Playwright removes the profile of a crashed Chrome, and with it the only link to its socket.
     if (chrome) await writeOwner(run, { ...owner, ...chrome }).catch(() => {});
-    await openBlankPage(browser).catch((error) => {
+    const window = headed ? new BrowserWindow(browser) : null;
+    await openBlankPage(browser, window).catch((error) => {
       throw new BrowserApiError("BROWSER_UNAVAILABLE", "The browser started but could not open a page", {
         reason: /crash/i.test(error.message) ? "sandbox" : "no-page",
       });
     });
-    return { browser, finished: ended.then(finish) };
+    return { browser, window, finished: ended.then(finish) };
   } catch (error) {
     await browser?.close().catch(() => {});
     await finish();

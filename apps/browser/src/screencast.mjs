@@ -10,6 +10,7 @@ const REST_MS = 300;
 // The capture itself makes the screencast send a picture, which arrives about then.
 const ECHO_MS = 100;
 const QUALITY = 80;
+const WINDOW_STILL_MS = 1_500;
 // Lower quality first, then smaller, until a resting picture fits.
 const REDUCTIONS = [
   [60, 1], [40, 1], [25, 1], [40, 0.75], [40, 0.5], [30, 0.35], [25, 0.25], [15, 0.15],
@@ -34,11 +35,12 @@ export function jpegSize(data) {
 export class Screencast {
   // `send` gets a picture without its number and answers with the number it left with, or null.
   // `allows` says whether a document at an address may be shown.
-  constructor({ page, scale, allows, send }) {
+  constructor({ page, scale, allows, send, windowed = false }) {
     this.page = page;
     this.scale = scale;
     this.allows = allows;
     this.send = send;
+    this.windowed = windowed;
     this.url = "";
     // Pictures of an earlier generation are of a document that is gone or may not be shown.
     this.generation = 0;
@@ -119,15 +121,8 @@ export class Screencast {
     this.capturing = true;
     const generation = this.generation;
     try {
-      const still = await this.capture(QUALITY);
-      if (generation === this.generation && still !== this.lastStill) {
-        const fitted = await this.fit(still);
-        if (generation === this.generation) {
-          this.lastStill = still;
-          this.offer(fitted);
-        }
-      }
-      await sleep(ECHO_MS, undefined, { ref: false });
+      if (this.windowed) await this.sendWindowStill(generation);
+      else await this.sendStill(this.cdp, generation);
     } catch {
       // The page is closing or between documents; its next paint comes here again.
     } finally {
@@ -139,20 +134,52 @@ export class Screencast {
     this.missed = false;
   }
 
-  async capture(quality, scale) {
+  async sendWindowStill(generation) {
+    // A window can be minimized during a still capture. A separate, bounded CDP
+    // request keeps a pending screenshot from stalling the live screencast.
+    const client = await this.page.context().newCDPSession(this.page);
+    const deadline = new AbortController();
+    try {
+      const { bounds } = await client.send("Browser.getWindowForTarget");
+      if (bounds.windowState !== "minimized") {
+        await Promise.race([
+          this.sendStill(client, generation, deadline.signal),
+          sleep(WINDOW_STILL_MS, undefined, { signal: deadline.signal, ref: false }),
+        ]);
+      }
+    } finally {
+      deadline.abort();
+      await client.detach().catch(() => {});
+    }
+  }
+
+  async sendStill(client, generation, signal = undefined) {
+    const current = () => !signal?.aborted && !this.stopped && generation === this.generation;
+    const still = await this.capture(QUALITY, undefined, client);
+    if (current() && still !== this.lastStill) {
+      const fitted = await this.fit(still, client);
+      if (current()) {
+        this.lastStill = still;
+        this.offer(fitted);
+      }
+    }
+    await sleep(ECHO_MS, undefined, { ref: false });
+  }
+
+  async capture(quality, scale, client = this.cdp) {
     const params = { format: "jpeg", quality };
     if (scale !== undefined) {
-      const { cssVisualViewport } = await this.cdp.send("Page.getLayoutMetrics");
+      const { cssVisualViewport } = await client.send("Page.getLayoutMetrics");
       const { pageX: x, pageY: y, clientWidth: width, clientHeight: height } = cssVisualViewport;
       params.clip = { x, y, width, height, scale };
     }
-    return (await this.cdp.send("Page.captureScreenshot", params)).data;
+    return (await client.send("Page.captureScreenshot", params)).data;
   }
 
-  async fit(still) {
+  async fit(still, client) {
     if (imageBytes(still) <= MAX_IMAGE_BYTES) return still;
     for (const [quality, scale] of REDUCTIONS) {
-      const data = await this.capture(quality, scale);
+      const data = await this.capture(quality, scale, client);
       if (imageBytes(data) <= MAX_IMAGE_BYTES) return data;
     }
     return null;

@@ -107,17 +107,15 @@ because most conversations never open a browser. It reports pages and sends fram
   picture: no header, no page list and no button. It is named by the page's title. Its tooltip has
   the whole title and, on a line of its own, the address.
 - The pane has the pages of the selected conversation. Another conversation brings its own.
-- No tab appears until the user asks for it. A page that the agent opens makes no tab, no pane and
-  no request for pictures. "Show Browser" on the transcript's browser row opens a tab for every open
-  page, with the one the agent used last in front. While the conversation still has one of these
-  tabs, a new page gets its own: it takes neither the focus nor the place of the current tab, and it
-  does not open a pane that the user has hidden. When the last of them is gone, closed by the user or
-  with its page, the next tab waits for "Show Browser" again, also in a later turn. This is per
-  conversation and is not kept over a restart of the app.
-  Changed on 2026-12-30, after the first round of step 1: it replaces the rule that a tab appeared by
-  itself when the agent opened a page, held back only for the rest of the turn in which the user
-  closed the last tab. The approved specification in `specs/002-agent-browser-tab-watch/` still
-  describes that earlier rule.
+- Each click on "Show Browser" in the transcript opens or raises one tab for the page the agent
+  used last, or an open page if there is no active page. The action is offered again when that page
+  is not in front or the pane is hidden. Pages opened by the agent or site never add tabs on their
+  own, even if the conversation already has browser tabs or the agent starts another turn. A page
+  update leaves the keyboard focus, current tab and hidden pane alone. Tabs belong to a conversation,
+  keep their order when the user returns to it, and are not kept over an app restart.
+  Changed on 2026-12-30 after users still saw unexpected tabs. The earlier rule let one click open
+  every page and let later pages add tabs as long as one remained. The approved specification in
+  `specs/002-agent-browser-tab-watch/` records the original rules for step 1.
 - The picture is scaled to fit. The tab never resizes the page, because the agent's viewport is part
   of its visual comparisons.
 - The agent has its own pointer, drawn over the picture, and it never looks like the user's. It is a

@@ -1,4 +1,5 @@
 import { DaemonLink } from "./daemon-link.mjs";
+import { agentActivity } from "./agent-activity.mjs";
 import { safeUrl } from "./redaction.mjs";
 import { Screencast } from "./screencast.mjs";
 
@@ -11,18 +12,6 @@ const MAX_TITLE_CHARS = 256;
 const MAX_ADDRESS_CHARS = 2048;
 // A browser that exits closes its pages before it says that it disconnected.
 const EXIT_NOTICE_MS = 100;
-const ACTIONS = {
-  click: "click",
-  check: "click",
-  fill: "type",
-  press: "press",
-  hover: "hover",
-  select: "select",
-  scroll: "scroll",
-  navigate: "navigate",
-  history: "navigate",
-  reload: "navigate",
-};
 
 // Takes the daemon's variables out of the environment, so that no child process inherits them.
 export function takeBrowserTabEnv(env) {
@@ -58,6 +47,7 @@ export class BrowserTab {
     this.used = [];
     this.closed = [];
     this.stateScheduled = false;
+    this.windowMode = null;
     this.link = new DaemonLink({
       socketPath,
       token,
@@ -70,6 +60,11 @@ export class BrowserTab {
 
   start() {
     this.link.start();
+  }
+
+  setWindowMode(mode) {
+    this.windowMode = mode;
+    this.scheduleState();
   }
 
   add(session, record) {
@@ -127,32 +122,14 @@ export class BrowserTab {
     }, EXIT_NOTICE_MS).unref();
   }
 
-  // Call before the action and call what this returns after it succeeded. The point is where the
-  // node was; a node that had to be scrolled into view is read again afterwards. Neither read is
-  // waited for.
-  track(record, type, handle, viewport) {
-    const box = () => handle?.boundingBox().catch(() => null) ?? Promise.resolve(null);
-    const before = box();
-    return () => {
-      const after = box();
-      Promise.all([before, after]).then(([first, second]) => {
-        const center = (bounds) =>
-          bounds && { x: Math.round(bounds.x + bounds.width / 2), y: Math.round(bounds.y + bounds.height / 2) };
-        const inView = (point) =>
-          point && point.x >= 0 && point.y >= 0 && point.x < viewport.width && point.y < viewport.height;
-        let point = center(first);
-        if (!inView(point)) point = center(second);
-        if (!handle && type === "scroll") point = { x: viewport.width / 2, y: viewport.height / 2 };
-        this.activity(record.pageId, type, inView(point) ? point : null);
-      });
-    };
-  }
-
   activity(pageId, type, point = null) {
-    if (!this.pages.has(pageId) || !ACTIONS[type]) return;
+    const entry = this.pages.get(pageId);
+    if (!entry) return;
+    const action = agentActivity(type, Boolean(entry.session.window));
+    if (!action) return;
     // The state that introduces the page goes first.
     this.flushState();
-    this.link.send("browser_tab.worker.activity", { page_id: pageId, action: ACTIONS[type], ...point });
+    this.link.send("browser_tab.worker.activity", { page_id: pageId, action, ...point });
   }
 
   state() {
@@ -174,9 +151,15 @@ export class BrowserTab {
         width,
         height,
         state: this.isAllowed(entry.session, page.url()) ? "open" : "refused",
+        ...(entry.session.window && { windowed: true }),
       };
     });
-    return { active_page_id: latest ?? pages.at(-1)?.page_id ?? "", pages, closed: [...this.closed] };
+    return {
+      active_page_id: latest ?? pages.at(-1)?.page_id ?? "",
+      pages,
+      closed: [...this.closed],
+      ...(this.windowMode && { window: this.windowMode }),
+    };
   }
 
   scheduleState() {
@@ -198,6 +181,12 @@ export class BrowserTab {
     if (name === "turn") return this.turn.setState(payload.state);
     const entry = this.pages.get(payload.page_id);
     if (!entry) return;
+    if (name === "show_window") {
+      if (entry.session.window && this.isAllowed(entry.session, entry.record.page.url())) {
+        entry.record.page.bringToFront().catch(() => {});
+      }
+      return;
+    }
     if (name === "next") return entry.cast?.taken(payload.frame);
     if (name !== "watch" && name !== "unwatch") return;
     entry.cast?.stop();
@@ -206,6 +195,7 @@ export class BrowserTab {
     const cast = new Screencast({
       page: entry.record.page,
       scale: entry.session.environment.deviceScaleFactor,
+      windowed: Boolean(entry.session.window),
       allows: (url) => this.isAllowed(entry.session, url),
       send: (picture) => {
         if (!this.isAllowed(entry.session, entry.record.page.url())) return null;
