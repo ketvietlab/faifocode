@@ -499,11 +499,12 @@ Chrome to the foreground. Window manager behavior must be checked on each suppor
 
 **One page in two places.** **Show Browser** opens the in-app tab on request, as in section 3.
 **Show Chrome** sits next to it on the transcript's browser row when the agent has a live local
-window to show. Showing Chrome leaves the in-app tab selection alone. Both actions
-use the secondary button style and can wrap in a narrow transcript. The tab still contains only the
-page preview. Both views show the same page, at the agent's viewport, with a single agent pointer
-in each view. With a Chrome window, the pointer in its screencast comes from the page overlay, so
-Qt does not paint another one over it.
+window to show. Showing Chrome leaves the in-app tab selection alone. Both actions use the
+secondary button style. At 100% UI zoom each button is 22 px high with 12 px text and 8 px padding
+on each side. These dimensions scale with UI zoom, and the buttons can wrap in a narrow transcript.
+The tab still contains only the page preview. Both views show the same page, at the agent's
+viewport, with a single agent pointer in each view. With a Chrome window, the pointer in its
+screencast comes from the page overlay, so Qt does not paint another one over it.
 
 **Pointer.** The worker draws the same accent dart, provider and action label, and press ring in
 an isolated world with a closed shadow root. The overlay does not receive pointer events or expose

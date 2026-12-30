@@ -15,6 +15,15 @@ Column {
     signal requested()
     spacing: FaifoTheme.px(14, FaifoTheme.zoom)
 
+    component BrowserAction: FaifoButton {
+        variant: FaifoTheme.ButtonVariant.Secondary
+        controlSize: FaifoTheme.ControlSize.Small
+        implicitHeight: FaifoTheme.px(22, FaifoTheme.zoom)
+        font.pixelSize: FaifoTheme.px(12, FaifoTheme.zoom)
+        leftPadding: FaifoTheme.px(8, FaifoTheme.zoom)
+        rightPadding: leftPadding
+    }
+
     FaifoActivityGroup {
         width: parent.width
         visible: activity.steps.length > 0
@@ -45,21 +54,17 @@ Column {
                     Layout.preferredWidth: Math.min(naturalWidth, row.width)
                     spacing: row.columnSpacing
                     visible: row.latest && (activity.offered || activity.chromeOffered)
-                    FaifoButton {
+                    BrowserAction {
                         id: showBrowser
                         objectName: "browserShow"
                         text: "Show Browser"
-                        variant: FaifoTheme.ButtonVariant.Secondary
-                        controlSize: FaifoTheme.ControlSize.Small
                         onClicked: activity.requested()
                     }
-                    FaifoButton {
+                    BrowserAction {
                         id: showChrome
                         objectName: "browserShowChrome"
                         visible: activity.chromeOffered
                         text: "Show Chrome"
-                        variant: FaifoTheme.ButtonVariant.Secondary
-                        controlSize: FaifoTheme.ControlSize.Small
                         onClicked: activity.window.showChrome()
                     }
                 }
