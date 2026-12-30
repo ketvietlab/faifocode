@@ -1,6 +1,7 @@
 #include "app/ConversationRepository.h"
 #include "app/MainWindow.h"
 #include "app/SidebarSelection.h"
+#include "app/WorkbenchHost.h"
 #include "teams/TeamDirectory.h"
 
 #include "machine/MachineComposition.h"
