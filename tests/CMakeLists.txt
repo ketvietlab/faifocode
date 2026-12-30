@@ -580,6 +580,20 @@ target_link_libraries(faifocode_machine_sidebar_window_tests PRIVATE
     faifocode_desktop_shell
 )
 
+# specs/003 as a whole: one window over three real engines with a stand-in provider.
+faifocode_add_gui_test(faifocode_one_window_end_to_end_tests OneWindowEndToEndTest.cpp
+    daemon/FakeSshLink.h)
+target_include_directories(faifocode_one_window_end_to_end_tests PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR} ${CMAKE_CURRENT_SOURCE_DIR}/daemon)
+target_link_libraries(faifocode_one_window_end_to_end_tests PRIVATE
+    Qt6::Test
+    faifocode_desktop_shell
+    faifocode_remote_ssh_backend
+)
+target_compile_definitions(faifocode_one_window_end_to_end_tests PRIVATE
+    FAIFOCODE_TEST_DAEMON="$<TARGET_FILE:faifocode_fixture_daemon>")
+add_dependencies(faifocode_one_window_end_to_end_tests faifocode_fixture_daemon)
+
 faifocode_add_gui_test(faifocode_relay_machines_window_tests RelayMachinesWindowTest.cpp
     FakeMachineBackend.h daemon/FakeSshLink.h)
 target_include_directories(faifocode_relay_machines_window_tests PRIVATE
