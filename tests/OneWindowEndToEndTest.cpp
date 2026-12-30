@@ -188,8 +188,10 @@ class OneWindowEndToEndTest final : public QObject {
 #endif
         QSettings().clear();
         Engine engines[3];
-        for (Engine& engine : engines)
+        for (Engine& engine : engines) {
+            QVERIFY(engine.folder.watch());
             QVERIFY(engine.daemon.start());
+        }
         // One path, on every machine.
         QTemporaryDir shared;
         const QString repository = QFileInfo(shared.path()).canonicalFilePath();
