@@ -189,6 +189,20 @@ class SidebarSectionsTest final : public QObject {
         QCOMPARE(repositoryOrder(theirs).first(), QStringLiteral("/work/trail-tiles"));
         QCOMPARE(repositoryOrder(mine).first(), QStringLiteral("/work/cinder-trail"));
         QVERIFY(!QSettings().contains("sidebar/pinnedRepositories"));
+
+        // Rows are picked on one machine at a time.
+        const auto pick = [](SidebarRepositoryList* list, const QString& title) {
+            for (auto* row : list->findChildren<faifo::SidebarRow*>())
+                if (row->text() == title)
+                    QTest::mouseClick(row, Qt::LeftButton, Qt::ControlModifier);
+        };
+        pick(mine, QStringLiteral("Atlas Builder"));
+        QVERIFY(!mine->selectedKeys().isEmpty());
+        QVERIFY(theirs->selectedKeys().isEmpty());
+        repositoryHeader(theirs, 0)->click();
+        pick(theirs, QStringLiteral("Offline tests on ARM"));
+        QVERIFY(!theirs->selectedKeys().isEmpty());
+        QVERIFY(mine->selectedKeys().isEmpty());
     }
 
     void aDragCannotLeaveItsMachine() {
