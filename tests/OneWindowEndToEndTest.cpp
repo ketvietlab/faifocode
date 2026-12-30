@@ -22,7 +22,6 @@
 #include <QStandardPaths>
 #include <QTemporaryDir>
 #include <QtTest>
-#include <faifo/Sidebar.h>
 
 using namespace faifocode;
 using namespace faifocode::remote::ssh;
