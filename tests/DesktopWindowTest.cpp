@@ -306,7 +306,17 @@ class DesktopWindowTest final : public QObject {
             const int which = switched % 2 == 0 ? 1 : 0;
             window.showWorkbench(which == 1 ? second : first);
             QTest::qWait(50);
-            QCOMPARE(nativeMenuEntries(), entries);
+            const QStringList now = nativeMenuEntries();
+            if (now != entries) {
+                QStringList added = now;
+                QStringList gone = entries;
+                for (const QString& entry : entries)
+                    added.removeOne(entry);
+                for (const QString& entry : now)
+                    gone.removeOne(entry);
+                qWarning() << "switch" << switched << "added" << added << "gone" << gone;
+            }
+            QCOMPARE(now, entries);
             QVERIFY(nativeMenuPressCommand(letter));
             ++expected[which];
             QTRY_COMPARE(pressed[which], expected[which]);
