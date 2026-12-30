@@ -104,7 +104,7 @@ receipts keep their digest and stay as strict as before.
 | Pull request | No | [2026-12-08](2026-12-08-pr-report-keeps-acceptance.md) |
 | Lane, worktree | No | A label and a path. Completion reads the checkout itself |
 | Question, resume state, held assignment, review rounds, limits and place, reviewer, branch naming, planning ids, history, revisions, merge offer | No | Coordination, or bookkeeping of a finished round |
-| Members and their settings, team settings, shared agent rules and their revision, merge policy, plan, pause, turn budget | No | How the team runs, not what was reviewed |
+| Members and their settings, team settings, shared agent rules and their revision, merge policy, plan, pause, turn budget, how long updates are held for the leader | No | How the team runs, not what was reviewed |
 | Decisions | No | An answer that changes the work does so through the fields above |
 | Spec-driven workflow preference, round record and round history, Standard Planning tracking, task associations and round history | No | These records capture Planning provenance. A running task retains its own requirements and acceptance. |
 | Planning repository switch checkout and source | No | These locate the draft. Task acceptance binds the task's own repository scope. |

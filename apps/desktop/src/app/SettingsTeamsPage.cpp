@@ -3,6 +3,7 @@
 #include "FaifoAppearance.h"
 #include "FaifoRecipes.h"
 #include "FaifoTextField.h"
+#include "app/SettingsLeaderUpdates.h"
 #include "app/SettingsRows.h"
 #include "teams/TeamTurnBudget.h"
 
@@ -57,6 +58,8 @@ SettingsTeamsPage::SettingsTeamsPage(Requester requester, QWidget* parent)
                                     .arg(team_budget::most)
                                     .arg(team_budget::standard),
                                 QStringLiteral("settingsWorkspaceHelp"), this));
+    updates_ = new SettingsLeaderUpdates(requester_, this);
+    layout->addWidget(updates_);
     layout->addStretch(1);
     paintError();
     connect(&faifo::Appearance::instance(), &faifo::Appearance::themeChanged, this,
@@ -119,8 +122,9 @@ void SettingsTeamsPage::receive(const QJsonObject& result, const QString& error)
         showError(message.isEmpty() ? error : message);
         return;
     }
-    const QJsonValue value =
-        result.value(QStringLiteral("settings")).toObject().value(QStringLiteral("turn_budget"));
+    const QJsonObject settings = result.value(QStringLiteral("settings")).toObject();
+    updates_->load(settings);
+    const QJsonValue value = settings.value(QStringLiteral("turn_budget"));
     if (value.isDouble())
         saved_ = value.toInt();
     // The value the user left the field with while this was out is saved now, not replaced.

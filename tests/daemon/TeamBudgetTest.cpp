@@ -501,10 +501,14 @@ class TeamBudgetTest final : public QObject {
         QVERIFY(protocol::features(1).contains("teams.settings/1"));
         const QJsonObject initial = command("team.settings.get", {});
         QVERIFY(initial.value("ok").toBool());
-        QCOMPARE(initial.value("settings").toObject(), (QJsonObject{{"turn_budget", 40},
-                                                                    {"turn_budget_minimum", 5},
-                                                                    {"turn_budget_maximum", 200},
-                                                                    {"turn_budget_default", 40}}));
+        QJsonObject budget = initial.value("settings").toObject();
+        // Another setting of teams (TeamLeaderUpdatesTest).
+        budget.remove("leader_updates");
+        budget.remove("leader_updates_default");
+        QCOMPARE(budget, (QJsonObject{{"turn_budget", 40},
+                                      {"turn_budget_minimum", 5},
+                                      {"turn_budget_maximum", 200},
+                                      {"turn_budget_default", 40}}));
         for (const QJsonValue& bad : badBudgets()) {
             const QJsonObject refused = command("team.settings.update", {{"turn_budget", bad}});
             QCOMPARE(refused.value("error_code").toString(), QStringLiteral("invalid_payload"));

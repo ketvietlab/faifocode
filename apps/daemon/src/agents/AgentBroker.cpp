@@ -415,7 +415,9 @@ QJsonObject AgentBroker::send(const AgentConversation& caller, const QJsonObject
     }
     // T-39: an urgent message that cannot steer now says so, and what the receiver waits on.
     // Only a team leader's urgent message to a member of its team steers (ADR 0114 §11).
+    const bool waits = !recorded && receiver->idle && host_->leaderHoldMs(message) > 0;
     const QString delivery = recorded                ? QStringLiteral("recorded")
+                             : waits                 ? QStringLiteral("queued")
                              : receiver->idle        ? QStringLiteral("starting")
                              : !leaderSteer(message) ? QStringLiteral("queued")
                              : receiver->steerable   ? QStringLiteral("steering")
@@ -463,6 +465,10 @@ QJsonObject AgentBroker::send(const AgentConversation& caller, const QJsonObject
                            "steers its turn at the first point its provider allows, or starts a "
                            "turn when it is idle; do not send it again.")
                 .arg(receiver->number, waitingOn));
+    } else if (waits) {
+        receipt.insert(QStringLiteral("note"),
+                       QStringLiteral("Your team's leader reads it shortly, together with its "
+                                      "other updates. Do not send it again."));
     }
     return ok(receipt);
 }
@@ -628,7 +634,7 @@ void AgentBroker::deliverTo(const QString& sessionId, const QString& checkedAssi
     }
     // Idle: what was waiting is delivered in the turn this starts.
     urgentWaiting_.remove(sessionId);
-    if (deliveryHeld(sessionId))
+    if (deliveryHeld(sessionId) || heldForLeader(sessionId, queued))
         return;
     // An urgent message comes first in the batch; the rest keep their order.
     std::stable_partition(queued.begin(), queued.end(), [](const AgentMessageRecord& message) {
@@ -874,6 +880,8 @@ QString AgentBroker::takeForUserTurn(const QString& sessionId, const qint64 gene
     TurnOrigin origin;
     origin.chainId = newId();
     turns_.insert(sessionId, origin);
+    // What is held for a team's leader goes with the user's message.
+    (void)host_->teamMessagesForTurn(sessionId);
     QList<AgentMessageRecord> pending = journal_->agentMessagesTo(
         sessionId, generation, {QStringLiteral("queued"), QStringLiteral("held")});
     // Planning assignments need their bound checkout, and reviews need a read-only turn.
@@ -1124,6 +1132,7 @@ void AgentBroker::forget(const QString& sessionId) {
     pendingDeliveries_.remove(sessionId);
     delete checkoutRetries_.take(sessionId);
     heldDeliveries_.remove(sessionId);
+    delete leaderHolds_.take(sessionId);
     urgentWaiting_.remove(sessionId);
     toolCalls_.remove(sessionId);
     reviewSnapshots_.remove(sessionId);

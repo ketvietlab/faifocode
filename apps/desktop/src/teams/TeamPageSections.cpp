@@ -8,6 +8,7 @@
 #include "teams/TeamCommands.h"
 #include "teams/TeamDecisionView.h"
 #include "teams/TeamDirectory.h"
+#include "teams/TeamLeaderUpdates.h"
 #include "teams/TeamMenus.h"
 #include "teams/TeamPage.h"
 #include "teams/TeamPageParts.h"
@@ -189,9 +190,18 @@ void TeamPage::buildMembers(const QJsonObject& team) {
                 waiting = queued == 1 ? tr("1 more task waits for this reviewer.")
                                       : tr("%1 more tasks wait for this reviewer.").arg(queued);
         }
+        // ADR 2026-12-30: an idle leader whose next turn is held for more says so.
+        const LeaderGathering gathering =
+            role == QStringLiteral("leader") ? leaderGathering(team) : LeaderGathering{};
+        if (gathering.count > 0) {
+            doing = gathering.title();
+            waiting = gathering.explanation();
+        }
         auto* status = new Text(doing, row, Text::Fit::Elide);
         status->setObjectName(QStringLiteral("teamMemberStatus"));
-        status->setTone(busy ? QStringLiteral("accent-text") : QStringLiteral("text-muted"));
+        status->setTone(busy                  ? QStringLiteral("accent-text")
+                        : gathering.count > 0 ? QStringLiteral("text-secondary")
+                                              : QStringLiteral("text-muted"));
         status->setType(13, busy ? QFont::Medium : QFont::Normal);
         status->setFixedWidth(px(140));
         status->setToolTip(waiting);
