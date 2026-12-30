@@ -289,6 +289,10 @@ Finding kinds: `accessibility-tree` (`expectedSha256`, `actualSha256`, `firstDif
 | `SNAPSHOT_NOT_FOUND`, `CAPTURE_NOT_FOUND`, `EVIDENCE_MISMATCH`, `INVALID_RASTER_REGION`, `CAPTURE_DIMENSION_MISMATCH` | compare |
 | `ENGINE_ERROR`, `INTERNAL_ERROR` | unexpected; message is redacted to one line |
 
+For `browser.open` and the `navigate` action, a main-document HTTP 502 fails with
+`NAVIGATION_FAILED`. When the worker's proxy records that it could not reach the
+destination, the error names the origin and includes the connection cause.
+
 ## Transports and environment
 
 JSON-RPC (`node src/cli.mjs`): one JSON-RPC 2.0 message per line. Notifications get no response. Integer codes: `-32700` parse, `-32600` invalid request, `-32601` method not found, `-32602` invalid params/argument, `-32603` internal, `-32000` other browser errors; the string code is in `error.data.code`. `server.shutdown` drains in-flight requests, closes the browser and exits.

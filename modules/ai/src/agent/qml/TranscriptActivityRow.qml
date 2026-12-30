@@ -176,6 +176,7 @@ Column {
     // Room that the title line leaves at its end, and that line's height.
     property real trailingInset: 0
     readonly property real headerHeight: activityHeader.height
+    readonly property real titleDecorationsWidth: activityHeader.titleDecorationsWidth
     // Where the title starts; details and images line up under it.
     readonly property real contentInset: FaifoTheme.px(30, FaifoTheme.zoom)
 
