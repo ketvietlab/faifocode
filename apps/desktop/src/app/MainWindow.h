@@ -768,6 +768,8 @@ class MainWindow final : public QMainWindow {
     void forgetMachineDiff();
     void machineDiffFailed(const QString& reason);
     void machineDiffLost();
+    // A conversation of a machine that is away can be read but not changed (AS-014).
+    void updateAgentAvailable();
     void reloadMachineDiff();
     std::optional<MachineDiff> machineDiff_;
     // MainWindowMachineSearch.cpp: Search and Quick Open through the machine's daemon. The

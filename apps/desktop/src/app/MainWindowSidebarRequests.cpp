@@ -53,6 +53,7 @@ void MainWindow::connectSidebar() {
                    const QString& machineId) {
                 if (!ownsSidebarId(machineId))
                     return;
+                host_->show(this);
                 frontSidebarMachine(machineId);
                 if (selectedMachineId_ != QStringLiteral("local")) {
                     showMachineConversationMenu(machines_, conversationId, this);
@@ -62,12 +63,16 @@ void MainWindow::connectSidebar() {
                 showAgentConversationContextMenu(gitPathForWindow(worktreePath), conversationId);
             });
     connect(sidebarList(), &SidebarRepositoryList::selectionContextMenuRequested, this,
-            &MainWindow::showSidebarSelectionMenu);
+            [this](const QVariantList& conversations, const QStringList& teamIds) {
+                bringToFront();
+                showSidebarSelectionMenu(conversations, teamIds);
+            });
     connect(activityBar_, &ActivityBar::conversationRenameRequested, this,
             [this](const QString& worktreePath, const QString& conversationId,
                    const QString& machineId) {
                 if (!ownsSidebarId(machineId))
                     return;
+                host_->show(this);
                 frontSidebarMachine(machineId);
                 if (selectedMachineId_ != QStringLiteral("local")) {
                     renameMachineConversation(machines_, conversationId, this);

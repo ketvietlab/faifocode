@@ -50,7 +50,10 @@ void MainWindow::setupAttention() {
             typing->setFocus();
     });
     connect(sidebarList(), &SidebarRepositoryList::attentionRequested, this,
-            [this](const QString& repository) { showAttention(sidebarMachineId(), repository); });
+            [this](const QString& repository) {
+                bringToFront();
+                showAttention(sidebarMachineId(), repository);
+            });
     presentAttention();
 }
 

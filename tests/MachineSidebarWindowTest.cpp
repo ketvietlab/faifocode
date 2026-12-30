@@ -1,13 +1,23 @@
 // specs/003: the machines reached over SSH in the app's window — one section and one workbench
 // each, built behind the one in front. The machines are stand-ins on local sockets.
 // Run with QT_QPA_PLATFORM=offscreen.
+#include "DaemonClient.h"
 #include "MachineShell.h"
+#include "agent/AgentWorkspaceView.h"
 #include "daemon/FakeSshLink.h"
+#include "editor/EditorWidget.h"
+#include "git/GitChangesPanel.h"
 #include "ssh/SshMachineStore.h"
+#include "terminal/TerminalPanel.h"
 #include "ui/Theme.h"
+#include "workspace/SidebarMachineHeader.h"
 #include "workspace/SidebarSections.h"
 
+#include <QAbstractButton>
+#include <QAction>
 #include <QApplication>
+#include <QMessageBox>
+#include <QProcess>
 #include <QSettings>
 #include <QStandardPaths>
 #include <QTemporaryDir>
@@ -20,11 +30,13 @@ using faifocode::remote::ssh::testing::FakeLink;
 
 namespace {
 
-// Three saved machines, each with its own stand-in daemon and link.
+// Saved machines, three unless told otherwise, each with its own stand-in daemon and link.
 struct Machines {
-    Machines() {
+    explicit Machines(const int count = 3) {
         SshMachineStore saved(store.filePath("machines.json"));
-        for (const char* name : {"alpha", "bravo", "charlie"}) {
+        const char* names[] = {"alpha", "bravo", "charlie"};
+        for (int i = 0; i < count; ++i) {
+            const char* name = names[i];
             auto daemon =
                 std::make_unique<FakeDaemon>(QStringLiteral("faifocode-sidebar-%1-%2")
                                                  .arg(QLatin1String(name))
@@ -105,6 +117,76 @@ void screenshot(DesktopWindow& window, ThemeManager& theme) {
     theme.setMode(ThemeManager::Mode::Light);
 }
 
+QAction* actionNamed(const MainWindow* workbench, const QString& text) {
+    for (QAction* action : workbench->findChildren<QAction*>())
+        if (action->text() == text)
+            return action;
+    return nullptr;
+}
+
+EditorWidget* untitled(const MainWindow* workbench) {
+    for (EditorWidget* editor : workbench->findChildren<EditorWidget*>())
+        if (editor->document().isUntitled())
+            return editor;
+    return nullptr;
+}
+
+// A new tab with unsaved text, long enough to scroll; a machine's workbench opens no file here.
+EditorWidget* unsavedTab(MainWindow* workbench, const QByteArray& mark) {
+    QAction* newTab = actionNamed(workbench, QStringLiteral("&New Tab"));
+    if (newTab == nullptr)
+        return nullptr;
+    newTab->trigger();
+    EditorWidget* editor = untitled(workbench);
+    if (editor != nullptr) {
+        editor->replaceAllText((mark + "\n").repeated(400));
+        editor->goToLine(250);
+    }
+    return editor;
+}
+
+// What a workbench has to keep while another one is in front.
+QString stateOfWorkbench(const MainWindow* workbench) {
+    QStringList state;
+    for (EditorWidget* editor : workbench->findChildren<EditorWidget*>())
+        state << QStringLiteral("tab %1 modified=%2 line=%3 first=%4 bytes=%5")
+                     .arg(reinterpret_cast<quintptr>(editor))
+                     .arg(editor->document().isModified())
+                     .arg(editor->currentLine())
+                     .arg(editor->send(SCI_GETFIRSTVISIBLELINE))
+                     .arg(editor->send(SCI_GETLENGTH));
+    for (auto* agent : workbench->findChildren<AgentWorkspaceView*>())
+        state << QStringLiteral("chat hidden=%1 path=%2 scope=%3")
+                     .arg(agent->isHidden())
+                     .arg(agent->activePath(), agent->composerScope());
+    for (auto* terminal : workbench->findChildren<TerminalPanel*>())
+        state << QStringLiteral("terminal %1 hidden=%2")
+                     .arg(reinterpret_cast<quintptr>(terminal))
+                     .arg(terminal->isHidden());
+    return state.join(QLatin1Char('\n'));
+}
+
+// Answers the next questions in turn, noting each one.
+class Answers final : public QObject {
+  public:
+    explicit Answers(QList<QMessageBox::StandardButton> answers) : answers_(std::move(answers)) {
+        timer_.setInterval(20);
+        connect(&timer_, &QTimer::timeout, this, [this] {
+            auto* box = qobject_cast<QMessageBox*>(QApplication::activeModalWidget());
+            if (box == nullptr || answers_.isEmpty())
+                return;
+            ++asked;
+            box->button(answers_.takeFirst())->click();
+        });
+        timer_.start();
+    }
+    int asked{0};
+
+  private:
+    QList<QMessageBox::StandardButton> answers_;
+    QTimer timer_;
+};
+
 } // namespace
 
 class MachineSidebarWindowTest final : public QObject {
@@ -140,6 +222,27 @@ class MachineSidebarWindowTest final : public QObject {
         QCOMPARE(shells, 1);
     }
 
+    void aVerifiedHostKeyKeepsOneSectionAndItsFold() {
+        Machines fixture;
+        fixture.machines.start();
+        MainWindow* local = fixture.windows.showThisMac();
+        DesktopWindow* window = faifocode::testing::shellOf(*local);
+        SidebarSections* sections = window->sidebar()->sections();
+        QTRY_COMPARE(sections->sections().size(), 4);
+        const QString before = sections->sections().at(1).id;
+        sections->header(before)->findChild<QAbstractButton*>("productMachineFold")->click();
+        QVERIFY(sections->list(before)->isHidden());
+
+        fixture.connectAll();
+        QTRY_VERIFY(fixture.built());
+        const QString id = Machines::id("alpha");
+        QCOMPARE(sections->sections().size(), 4);
+        QCOMPARE(sections->sections().at(1).id, id);
+        QVERIFY(sections->list(before) == nullptr);
+        QVERIFY(sections->list(id)->isHidden());
+        QCOMPARE(window->workbenches().size(), 4);
+    }
+
     void anSshMachineNeverBringsThePickerOrTheConnectRow() {
         Machines fixture;
         fixture.machines.start();
@@ -168,7 +271,6 @@ class MachineSidebarWindowTest final : public QObject {
         }
         QTRY_VERIFY(fixture.built());
         QVERIFY(listOnly(*window)); // connected
-        screenshot(*window, fixture.theme);
 
         fixture.links[0]->autoConnect = false;
         fixture.links[0]->setTunnelState(SshTunnel::State::Offline);
@@ -190,6 +292,30 @@ class MachineSidebarWindowTest final : public QObject {
         QTRY_VERIFY(shownIn(*window, "productConnectMachine"));
     }
 
+    void oneSshMachineMakesAFlatListAndKeepsConnectionsReachable() {
+        Machines fixture(1);
+        fixture.machines.start();
+        MainWindow* local = fixture.windows.showThisMac();
+        DesktopWindow* window = faifocode::testing::shellOf(*local);
+        fixture.connectAll();
+        const QString id = Machines::id("alpha");
+        QTRY_VERIFY(fixture.windows.machineWindow(id) != nullptr);
+        QCOMPARE(window->sidebar()->sections()->sections().size(), 2);
+        QVERIFY(listOnly(*window));
+        screenshot(*window, fixture.theme);
+
+        auto* button = window->sidebar()->findChild<QAbstractButton*>("sidebarConnections");
+        QVERIFY(button != nullptr);
+        QVERIFY(button->isVisibleTo(window->sidebar()));
+        button->click();
+        QAction* menu = actionNamed(local, QStringLiteral("Connections"));
+        QVERIFY(menu != nullptr);
+        QTRY_VERIFY(menu->isChecked());
+        menu->setChecked(false);
+        menu->trigger();
+        QTRY_VERIFY(menu->isChecked());
+    }
+
     void switchingKeepsEveryWorkbench() {
         Machines fixture;
         fixture.machines.start();
@@ -203,15 +329,52 @@ class MachineSidebarWindowTest final : public QObject {
         QList<MainWindow*> first;
         for (const QString& id : ids)
             first.append(fixture.windows.machineWindow(id));
+        // Each machine gets its own unsaved text, scroll position, view and terminal.
+        QStringList kept;
+        for (int index = 0; index < 3; ++index) {
+            QVERIFY(fixture.windows.openMachine(ids[index]));
+            EditorWidget* editor = unsavedTab(first[index], ids[index].toUtf8());
+            QVERIFY(editor != nullptr);
+            if (index == 1) {
+                QAction* terminal = actionNamed(first[index], QStringLiteral("Terminal"));
+                QVERIFY(terminal != nullptr);
+                terminal->setChecked(true);
+            }
+        }
+        for (MainWindow* workbench : std::as_const(first))
+            kept.append(stateOfWorkbench(workbench));
+        QVERIFY(kept.at(0) != kept.at(1));
         for (int turn = 0; turn < 50; ++turn) {
             const int index = turn % 3;
             QVERIFY(fixture.windows.openMachine(ids[index]));
             QCOMPARE(window->front(), first[index]);
             QVERIFY(window->windowTitle().contains(first[index]->windowMachine().name));
+            QCOMPARE(stateOfWorkbench(first[index]), kept.at(index));
         }
         QCOMPARE(window->workbenches().size(), 4);
         for (const auto& daemon : fixture.daemons)
             QCOMPARE(daemon->hellos, 1);
+    }
+
+    void theSectionsOtherRowsBringTheirMachineForward() {
+        Machines fixture;
+        fixture.machines.start();
+        MainWindow* local = fixture.windows.showThisMac();
+        DesktopWindow* window = faifocode::testing::shellOf(*local);
+        fixture.connectAll();
+        QTRY_VERIFY(fixture.built());
+        const QString id = Machines::id("alpha");
+        MainWindow* machine = fixture.windows.machineWindow(id);
+        SidebarRepositoryList* list = window->sidebar()->sections()->list(id);
+        QVERIFY(list != nullptr);
+
+        QCOMPARE(window->front(), local);
+        emit list->teamRequested(QStringLiteral("team"), id);
+        QCOMPARE(window->front(), machine);
+
+        window->showWorkbench(local);
+        emit list->attentionRequested(QStringLiteral("/home/dev/app"), id);
+        QCOMPARE(window->front(), machine);
     }
 
     void oneMachineAwayLeavesTheOthers() {
@@ -229,6 +392,68 @@ class MachineSidebarWindowTest final : public QObject {
                     SidebarSection::State::Connected);
         QCOMPARE(sectionOf(*window, Machines::id("bravo")).state, SidebarSection::State::Connected);
         QCOMPARE(fixture.windows.machineWindow(Machines::id("alpha")), away.data());
+        QVERIFY(!sectionOf(*window, Machines::id("alpha")).reason.isEmpty());
+        auto* agent = away->findChild<AgentWorkspaceView*>(QStringLiteral("agentWorkspaceView"));
+        QVERIFY(agent != nullptr);
+        QTRY_VERIFY(!agent->agentAvailable());
+        QVERIFY(agent->composerHint().contains(QStringLiteral("not connected")));
+
+        // This computer saves a file and refreshes Git while the machine is away.
+        QTemporaryDir folder;
+        const auto git = [&folder](const QStringList& arguments) {
+            return QProcess::execute(QStringLiteral("git"),
+                                     QStringList{"-C", folder.path()} + arguments);
+        };
+        QCOMPARE(git({"init", "-q"}), 0);
+        const QString path = folder.filePath(QStringLiteral("notes.txt"));
+        QFile file(path);
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        file.write("one\n");
+        file.close();
+        const qsizetype sent = fixture.daemons[0]->requests.size();
+        local->openFolder(folder.path());
+        local->openFile(path);
+        EditorWidget* editor = nullptr;
+        for (EditorWidget* each : local->findChildren<EditorWidget*>())
+            if (each->document().filePath().endsWith(QStringLiteral("notes.txt")))
+                editor = each;
+        QVERIFY(editor != nullptr);
+        editor->replaceAllText("two\n");
+        QAction* save = actionNamed(local, QStringLiteral("&Save"));
+        QVERIFY(save != nullptr);
+        save->trigger();
+        QTRY_VERIFY(!editor->document().isModified());
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        QCOMPARE(file.readAll(), QByteArray("two\n"));
+        file.close();
+        QAction* changes = actionNamed(local, QStringLiteral("Source Control"));
+        QVERIFY(changes != nullptr);
+        QTRY_VERIFY(changes->isEnabled());
+        if (!changes->isChecked())
+            changes->trigger();
+        QTRY_VERIFY(local->findChild<GitChangesPanel*>() != nullptr);
+
+        // The second machine takes a turn, a save and a Git refresh.
+        MainWindow* bravo = fixture.windows.machineWindow(Machines::id("bravo"));
+        for (const char* operation : {"session.start_turn", "fs.write", "git.status"}) {
+            bool done = false;
+            QString failure;
+            bravo->windowMachine().daemon->call(QLatin1String(operation), {}, {}, -1,
+                                                [&](const QJsonObject&, const QString& error) {
+                                                    done = true;
+                                                    failure = error;
+                                                });
+            QTRY_VERIFY(done);
+            QVERIFY2(failure.isEmpty(), qPrintable(failure));
+            QVERIFY(fixture.daemons[1]->requests.contains(QLatin1String(operation)));
+        }
+        // Nothing reached the away machine, and it started no process and opened no file here.
+        QCOMPARE(fixture.daemons[0]->requests.size(), sent);
+        for (QProcess* process : away->findChildren<QProcess*>())
+            QCOMPARE(process->state(), QProcess::NotRunning);
+        for (EditorWidget* each : away->findChildren<EditorWidget*>())
+            QVERIFY(each->document().filePath().isEmpty());
+
         // Still opens, on its last rows.
         QVERIFY(fixture.windows.openMachine(Machines::id("alpha")));
         QCOMPARE(window->front(), away.data());
@@ -250,12 +475,31 @@ class MachineSidebarWindowTest final : public QObject {
         emit second->sidebar()->sections()->showWindowRequested(id);
         QCOMPARE(first->front(), fixture.windows.machineWindow(id));
 
-        QVERIFY(first->close());
+        QVERIFY(unsavedTab(fixture.windows.machineWindow(id), "mine") != nullptr);
+        const auto watches = [&fixture] {
+            qsizetype count = 0;
+            for (const QString& request : std::as_const(fixture.daemons[0]->requests))
+                count += request.contains(QStringLiteral("watch")) ? 1 : 0;
+            return count;
+        };
+        const qsizetype watched = watches();
+        {
+            Answers answers({QMessageBox::Cancel});
+            QVERIFY(!first->close());
+            QCOMPARE(answers.asked, 1);
+        }
+        QVERIFY(second->workbench(id) == nullptr);
+        {
+            Answers answers({QMessageBox::Discard});
+            QVERIFY(first->close());
+            QCOMPARE(answers.asked, 1);
+        }
         QTRY_VERIFY(second->workbench(id) != nullptr);
         QTRY_VERIFY(fixture.built());
         QCOMPARE(sectionOf(*second, id).state, SidebarSection::State::Connected);
         for (const auto& daemon : fixture.daemons)
             QCOMPARE(daemon->hellos, 1);
+        QCOMPARE(watches(), watched);
     }
 
     void aRemovedMachineLosesItsSectionAndWorkbench() {
@@ -269,10 +513,31 @@ class MachineSidebarWindowTest final : public QObject {
         const QPointer<MainWindow> workbench = fixture.windows.machineWindow(id);
         QVERIFY(fixture.windows.openMachine(id));
 
-        fixture.machines.model()->requestRemove(id);
+        QVERIFY(unsavedTab(workbench, "mine") != nullptr);
+        QPointer<QObject> backend = fixture.machines.sshBackend(id);
+        QVERIFY(backend != nullptr);
+        {
+            Answers answers({QMessageBox::Cancel});
+            fixture.machines.model()->requestRemove(id);
+            QTRY_COMPARE(answers.asked, 1);
+        }
+        QVERIFY(workbench != nullptr);
+        QVERIFY(fixture.machines.sshBackend(id) == backend);
+        QCOMPARE(sectionOf(*window, id).state, SidebarSection::State::Connected);
+
+        bool workbenchWentFirst = false;
+        connect(backend, &QObject::destroyed, this,
+                [&] { workbenchWentFirst = workbench == nullptr; });
+        {
+            Answers answers({QMessageBox::Discard});
+            fixture.machines.model()->requestRemove(id);
+            QTRY_COMPARE(answers.asked, 1);
+        }
+        QTRY_VERIFY(backend == nullptr);
+        QVERIFY(workbenchWentFirst);
         QTRY_VERIFY(workbench == nullptr);
         QCOMPARE(window->front(), local);
-        QVERIFY(window->sidebar()->sections()->list(id) == nullptr);
+        QTRY_VERIFY(window->sidebar()->sections()->list(id) == nullptr);
         QCOMPARE(window->workbenches().size(), 3);
     }
 
