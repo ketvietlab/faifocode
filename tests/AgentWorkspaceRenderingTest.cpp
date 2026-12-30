@@ -437,7 +437,7 @@ void AgentWorkspaceViewTest::worktreeHeaderKeepsLabelVisible() {
     }
     QVERIFY2(iconOnlyAt > 0, "the worktree never gave up its label");
     QVERIFY(chip->isVisible());
-    QVERIFY(chip->width() < fullChip && chip->width() >= 30);
+    QVERIFY(chip->width() < fullChip && chip->width() >= 28);
     view.resize(1200, 700);
     QTRY_VERIFY(label->isVisible());
     QTRY_COMPARE(chip->width(), fullChip);

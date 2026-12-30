@@ -431,6 +431,8 @@ void ComposerScheduleTest::composerRowFits() {
     view.setProductSidebarVisible(false);
     view.setScheduleBridge(&composer);
     view.setExecutionBranch(QStringLiteral("feat/customer-care-routine-workflow-everywhere"));
+    // As the shell does beside the Editor.
+    view.setMinimumWidth(qRound(240 * zoom));
     view.resize(1200, 780);
     view.show();
     QVERIFY(QTest::qWaitForWindowExposed(view.quickView()));

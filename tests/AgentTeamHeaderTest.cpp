@@ -153,7 +153,10 @@ void AgentWorkspaceViewTest::headerKeepsTitleAndBranchOnly() {
             chip->mapToItem(root, QPointF()).x());
     // Keyboard opens the same picker as the mouse.
     QSignalSpy choose(&view, &faifocode::AgentWorkspaceView::executionWorktreeRequested);
+    view.activateWindow();
+    view.quickView()->requestActivate();
     chip->forceActiveFocus(Qt::TabFocusReason);
+    QTRY_VERIFY(chip->hasActiveFocus());
     QTest::keyClick(view.quickView(), Qt::Key_Space);
     QCOMPARE(choose.size(), 1);
 }
