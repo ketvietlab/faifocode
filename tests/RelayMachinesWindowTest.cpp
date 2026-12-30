@@ -482,6 +482,24 @@ class RelayMachinesWindowTest final : public QObject {
         QVERIFY(local->findChild<attention::Page*>());
     }
 
+    // Another process asks for a folder while another machine is in front.
+    void aFolderOfThisComputerComesForwardFromBehindAnotherMachine() {
+        QTemporaryDir folder;
+        Fixture fixture;
+        fixture.machines.start();
+        MainWindow* local = fixture.windows.showThisMac();
+        DesktopWindow* window = faifocode::testing::shellOf(*local);
+        local->openFolder(folder.path());
+        for (const auto& row : fixture.machines.model()->machines())
+            fixture.machines.model()->requestConnect(row.id);
+        QTRY_VERIFY(fixture.windows.machineWindow("key-alpha"));
+        QVERIFY(fixture.windows.openMachine("key-alpha"));
+        QVERIFY(window->front() != local);
+
+        QVERIFY(fixture.windows.raiseFolder(folder.path()));
+        QCOMPARE(window->front(), local);
+    }
+
     void attentionOfThisComputerIgnoresTheOpenRelayConversation() {
         QTemporaryDir folder;
         // The page keeps a filter only for a machine the board knows.

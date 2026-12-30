@@ -1,6 +1,7 @@
 #include "SidebarDestinations.h"
 #include "TitleBandTestSupport.h"
 #include "agent/AgentWorkspaceView.h"
+#include "app/DesktopWindow.h"
 #include "app/MainWindow.h"
 #include "ui/AppMenu.h"
 #include "ui/CaptionButtons.h"
@@ -110,6 +111,32 @@ class WindowsTitleBarTest final : public QObject {
     void cleanupTestCase() {
         OneBandHeader::setStyle(std::nullopt);
         TitleBand::setMenuLayout(false);
+    }
+
+    void twoMachinesShareTheWindowButtons() {
+        ThemeManager theme(*qApp);
+        DesktopWindow window(theme);
+        MainWindow* first = window.front();
+        first->openFolder(repository_.path());
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        MainWindow* second =
+            window.addWorkbench({QStringLiteral("fp-second"), QStringLiteral("devbox"), {}});
+
+        const auto all = window.findChildren<CaptionButtons*>();
+        QCOMPARE(all.size(), 1);
+        CaptionButtons* buttons = all.constFirst();
+        const qreal zoom = faifo::Appearance::instance().zoom();
+        const QRect corner(window.width() - CaptionButtons::widthFor(zoom), 0,
+                           CaptionButtons::widthFor(zoom), TitleBand::bandHeight(zoom));
+        for (MainWindow* workbench : {second, first, second}) {
+            window.showWorkbench(workbench);
+            QTRY_COMPARE(buttons->geometry(), corner);
+            QVERIFY(buttons->isVisible());
+        }
+        // Close closes the window, not only the machine in front.
+        QTest::mouseClick(buttons->closeButton(), Qt::LeftButton);
+        QTRY_VERIFY(!window.isVisible());
     }
 
     void oneBandHoldsTheMenuButtonAndWindowButtons() {
