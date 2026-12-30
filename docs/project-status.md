@@ -1125,6 +1125,13 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
 - Standalone browser worker under `apps/browser`, bundled as an external runtime
   on macOS Release builds. Its JSON-RPC/MCP API accepts caller-supplied URLs and
   compares semantic, accessibility, geometry, style, and raster snapshots.
+- Settings → Browser can open new agent browsers in an isolated local Chrome window.
+  The option is off by default. If the machine cannot open a window, the worker
+  falls back to headless and Settings shows its reason. The transcript offers
+  **Show Chrome** for a live window alongside the existing **Show Browser** action.
+  Only **Show Chrome** asks the worker to raise its page. The native pointer is
+  carried in the live picture so the in-app preview shows it once. See [the browser
+  tab decision](decisions/2026-12-28-agent-browser-tab.md#10-optional-local-chrome-window).
 - Browser tools for Codex, Claude and Cursor (ADRs 0008, 0009, 0011): on by
   default, public websites and loopback allowed (never the local network or
   metadata addresses, checked on the resolved IP), isolated temporary profile. Every provider

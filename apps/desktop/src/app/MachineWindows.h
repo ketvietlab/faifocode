@@ -56,6 +56,8 @@ class MachineWindows final : public QObject {
         // Stays the same while the machine's id changes.
         QPointer<remote::ssh::SshMachineBackend> backend;
         QString id;
+        // The SSH target; what its conversations are saved under.
+        QString storageKey;
         QString name;
         QDateTime since;
         QPointer<DesktopWindow> holder;

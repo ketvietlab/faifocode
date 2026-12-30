@@ -46,6 +46,9 @@ class AgentSessionManager final : public QObject {
     // normalized lexically and never resolved or checked on this computer; whether a worktree
     // still exists is the host daemon's to say. Set before the first activation.
     void setRemoteHost(bool remote);
+    // Keeps another machine's conversation lists apart (agent_storage). Set before the first
+    // folder is opened; empty is this computer.
+    void setStorageScope(const QString& scope) { storageScope_ = scope; }
     [[nodiscard]] bool isRemoteHost() const noexcept { return remoteHost_; }
     // How long a message waits, once its images arrived, for what it still needs to know from the
     // machine. Exposed for tests.
@@ -576,6 +579,7 @@ class AgentSessionManager final : public QObject {
         return remoteHost_ ? mcp_media::Machine::Other : mcp_media::Machine::This;
     }
     bool remoteHost_{false};
+    QString storageScope_;
 
     CodexAppServer* server_{nullptr};
     // The server may outlive the manager (or, as its child, be destroyed after the members its

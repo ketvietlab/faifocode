@@ -30,6 +30,7 @@ inline constexpr qint64 maximumSettingsFileBytes = 64 * 1024;
 
 struct Settings final {
     bool enabled{true};
+    bool openChromeWindow{false};
     QString allowedOrigins{QStringLiteral("*")};
     QString browserAppPath; // empty: auto-detect from the source checkout
     QString nodePath;       // empty: auto-detect

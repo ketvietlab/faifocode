@@ -31,8 +31,8 @@ feature/fix -> test what you changed -> pull request into integration -> merge
   `integration` in this repository and points at the integration tip; the
   `promotion provenance` job refuses anything else. Merge a promotion with a
   merge commit, never squash or rebase: the next promotion recognizes the
-  previous one by its second parent. A failure on a promotion is fixed with a
-  new pull request into `integration`.
+  previous one by its second parent. A failed promotion is closed and
+  fixed through `integration` (see [Promotion](#promotion)).
 - `main` is production and moves only through a release.
 
 Each feature or fix has one pull request, into `integration`. Both editions
@@ -43,6 +43,22 @@ A hotfix also goes through `integration`. If an incident forces a direct change
 to `develop`, get explicit approval, run the affected tests and merge the same
 commit back into `integration` before the next promotion, or the promotion
 check refuses it.
+
+### Promotion
+
+The full suite runs here, not during development. When an agent team works on the repository,
+its leader starts a promotion once the team has no task left:
+
+1. Check that every finished task is merged into `integration`, then open a pull request with
+   head `integration` and base `develop`. Do not promote from a copy of the branch: the
+   `promotion provenance` job accepts only the `integration` tip.
+2. Hold merges into `integration` while the checks run. Each merge moves the head of the pull
+   request, and CI cancels the run and starts again.
+3. If every check passes, the promotion is ready to merge, with a merge commit.
+4. If a check fails, close the pull request and return to `integration`. Compare the failure
+   with the base (`docs/testing.md`, rule 3), fix it with a normal pull request into
+   `integration`, and run the failed and related tests only. Then open a new promotion pull
+   request.
 
 Branch protection: `integration` has no required checks but allows no
 force-push or deletion; `develop` requires `promotion provenance` and the

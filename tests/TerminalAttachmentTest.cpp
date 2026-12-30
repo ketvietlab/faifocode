@@ -437,6 +437,24 @@ class TerminalAttachmentTest final : public QObject {
         QVERIFY(!QFile::exists(kept));
     }
 
+    void anotherMachinesDraftKeepsItsFile() {
+        const QString path = conversationPath();
+        {
+            AgentWorkspaceView view;
+            view.setStorageScope(QStringLiteral("jay@alpha:22"));
+            QCOMPARE(view.attachTerminalText(path, QStringLiteral("c1"),
+                                             {QStringLiteral("body"), {}, {}}),
+                     QString());
+            openConversation(view, path, QStringLiteral("c1"));
+        }
+        terminal_attachment::removeOrphans();
+        AgentWorkspaceView restored;
+        restored.setStorageScope(QStringLiteral("jay@alpha:22"));
+        openConversation(restored, path, QStringLiteral("c1"));
+        QCOMPARE(restored.attachments().size(), 1);
+        restored.removeAttachment(0);
+    }
+
     void refusesMoreThanADraftKeeps() {
         AgentWorkspaceView view;
         const QString path = conversationPath();

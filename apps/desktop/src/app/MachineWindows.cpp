@@ -2,6 +2,7 @@
 
 #include "DaemonClient.h"
 #include "ThisMachine.h"
+#include "agent/AgentStorageScope.h"
 #include "app/DesktopWindow.h"
 #include "app/MainWindow.h"
 #include "app/RelayMachines.h"
@@ -13,6 +14,7 @@
 #include <QApplication>
 #include <QEvent>
 #include <QSet>
+#include <QTimer>
 
 #include <algorithm>
 
@@ -278,6 +280,7 @@ void MachineWindows::follow() {
                 window->sidebar()->sections()->changeMachineId(machine.id, row.id);
         }
         machine.id = row.id;
+        machine.storageKey = backend->targetKey();
         machine.name = name;
         if (machine.workbench != nullptr)
             machine.workbench->machineChanged(machine.id, machine.name);
@@ -302,6 +305,8 @@ void MachineWindows::follow() {
             gone.holder->removeWorkbench(gone.workbench);
         for (DesktopWindow* window : windows())
             window->sidebar()->sections()->removeMachine(gone.id);
+        // Queued after the workbench's deletion, whose manager saves as it goes.
+        QTimer::singleShot(0, qApp, [key = gone.storageKey] { agent_storage::remove(key); });
     }
     publish();
 }
@@ -352,6 +357,7 @@ void MachineWindows::build(Machine& machine, DesktopWindow& window) {
     of.id = machine.id;
     of.name = machine.name;
     of.daemon = machine.backend->daemonClient();
+    of.storageKey = machine.storageKey;
     auto* workbench = window.addWorkbench(of);
     machine.workbench = workbench;
     if (auto* local = window.workbench(kThisComputer))

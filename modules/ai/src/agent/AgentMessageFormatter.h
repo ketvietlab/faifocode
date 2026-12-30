@@ -15,7 +15,8 @@ namespace faifocode::agent_message {
 // its own height.
 [[nodiscard]] qreal mermaidFrameHeight(qreal availableWidth);
 
-QString persistedKey(const QString& path);
+// `scope` names another machine (agent_storage); empty is this computer.
+QString persistedKey(const QString& path, const QString& scope = {});
 QVariantMap message(QString kind, QString body, QString meta = {}, QString filePath = {},
                     QString itemId = {});
 QString firstLine(const QString& text, qsizetype maximum = 56);

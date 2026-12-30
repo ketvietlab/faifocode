@@ -31,6 +31,9 @@ std::optional<ToolLaunch> configuredBrowserLaunch(const Settings& settings,
     }
     launch->env.insert(QStringLiteral("FAIFOCODE_BROWSER_ALLOWED_ORIGINS"), origins);
     launch->env.insert(QStringLiteral("FAIFOCODE_BROWSER_ARTIFACTS"), artifactsDirectory);
+    // The shared Settings choice takes precedence over a provider's inherited environment.
+    launch->env.insert(QStringLiteral("FAIFOCODE_BROWSER_WINDOW"),
+                       settings.openChromeWindow ? QStringLiteral("1") : QStringLiteral("0"));
     return launch;
 }
 

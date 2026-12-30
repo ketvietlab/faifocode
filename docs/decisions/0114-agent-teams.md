@@ -1546,3 +1546,18 @@ the suite on every change. The reason is cost: a full run per task takes long, c
 build machines across members and repeats on each review round, while related tests per task
 and one run on the merged result check the same code. Affected builds, secret scans, required
 pull request CI, release gates and P0/P1 findings are unchanged.
+
+### The full suite on a promotion pull request (30 December 2026)
+
+This amends the previous section. A repository may already run its full suite in CI on a
+promotion pull request, from the integration branch into the next branch. When the
+repository's own instructions say so, the leader of a team that runs out of work follows that
+process and does not run the suite itself: it opens the pull request and waits for its checks.
+If one fails, it closes the pull request, new failures become tasks fixed through the
+integration branch, and a new promotion follows. The repository's instructions authorize opening
+and closing that pull request; merging it stays with the user. In every other repository the
+leader runs the suite once on the integration branch, as before.
+
+The leader reads this from the repository's instructions; there is no team setting and the
+daemon does not detect it. The role instructions and the goal-reached notice name both cases.
+A second local run would repeat what the promotion checks on more systems.

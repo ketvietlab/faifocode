@@ -3,6 +3,7 @@
 // Run with QT_QPA_PLATFORM=offscreen.
 #include "DaemonClient.h"
 #include "MachineShell.h"
+#include "agent/AgentMessageFormatter.h"
 #include "agent/AgentSessionManager.h"
 #include "agent/AgentWorkspaceView.h"
 #include "daemon/FakeSshLink.h"
@@ -808,6 +809,38 @@ class MachineSidebarWindowTest final : public QObject {
         QTest::qWait(500);
         QCOMPARE(lastWatch(alpha), QStringLiteral("fs.watch"));
         QCOMPARE(fixture.daemons[0]->hellos, 1);
+    }
+
+    // The same folder on two machines: each keeps its conversations under its SSH target,
+    // which a new host key does not change.
+    void aMachinesConversationsAreSavedApartAndGoWithIt() {
+        Machines fixture;
+        fixture.machines.start();
+        MainWindow* local = fixture.windows.showThisMac();
+        DesktopWindow* window = faifocode::testing::shellOf(*local);
+        fixture.connectAll();
+        QTRY_VERIFY(fixture.built());
+        const QString folder = QStringLiteral("/srv/repo");
+        QStringList keys;
+        for (const char* name : {"alpha", "bravo"}) {
+            const QString id = Machines::id(name);
+            MainWindow* workbench = fixture.windows.machineWindow(id);
+            workbench->openFolder(folder);
+            auto* manager = workbench->findChild<AgentSessionManager*>();
+            QVERIFY(manager != nullptr);
+            manager->newSession(folder);
+            keys.append(
+                agent_message::persistedKey(folder, fixture.machines.sshBackend(id)->targetKey()));
+            QTRY_VERIFY(QSettings().contains(keys.constLast()));
+        }
+        QVERIFY(keys.at(0) != keys.at(1));
+        QVERIFY(!QSettings().contains(agent_message::persistedKey(folder)));
+
+        const QString id = Machines::id("alpha");
+        fixture.machines.model()->requestRemove(id);
+        QTRY_VERIFY(window->sidebar()->sections()->list(id) == nullptr);
+        QTRY_VERIFY(!QSettings().contains(keys.at(0)));
+        QVERIFY(QSettings().contains(keys.at(1)));
     }
 
     void aRemovedMachineLosesItsSectionAndWorkbench() {

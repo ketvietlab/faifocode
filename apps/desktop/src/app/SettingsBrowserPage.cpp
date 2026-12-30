@@ -57,7 +57,8 @@ QString runtimeSourceFor(const browser_tools::Prerequisites& prerequisites,
 
 SettingsBrowserPage::SettingsBrowserPage(QString settingsPath, QString searchStart,
                                          browser_tools::Probes probes, QWidget* parent)
-    : QWidget(parent), settingsPath_(std::move(settingsPath)),
+    : QWidget(parent), settingsPath_(settingsPath.isEmpty() ? browser_tools::settingsFilePath()
+                                                            : std::move(settingsPath)),
       searchStart_(searchStart.isEmpty() ? QCoreApplication::applicationDirPath()
                                          : std::move(searchStart)),
       probes_(std::move(probes)), settings_(browser_tools::loadSettings(settingsPath_)) {
@@ -99,6 +100,17 @@ SettingsBrowserPage::SettingsBrowserPage(QString settingsPath, QString searchSta
     enabled_->setObjectName(QStringLiteral("browserToolsEnabled"));
     enabled_->setChecked(settings_.enabled);
     layout->addWidget(enabled_);
+    layout->addSpacing(14);
+    chromeWindow_ = new faifo::Choice(
+        tr("Open a Chrome window for agent sessions"),
+        tr("New browser sessions use a temporary profile with no existing sign-ins."),
+        faifo::ToggleKind::Checkbox, this);
+    chromeWindow_->setObjectName(QStringLiteral("browserChromeSetting"));
+    chromeWindow_->setChecked(settings_.openChromeWindow);
+    layout->addWidget(chromeWindow_);
+    windowFallback_ = textLabel({}, QStringLiteral("settingsWorkspaceHelp"), this);
+    layout->addWidget(windowFallback_);
+    windowFallback_->hide();
     layout->addSpacing(14);
     layout->addWidget(settings_rows::divider(this));
     layout->addSpacing(14);
@@ -146,6 +158,8 @@ SettingsBrowserPage::SettingsBrowserPage(QString settingsPath, QString searchSta
     layout->addStretch(1);
 
     connect(enabled_, &QAbstractButton::toggled, this, &SettingsBrowserPage::setEnabledByUser);
+    connect(chromeWindow_, &QAbstractButton::toggled, this,
+            &SettingsBrowserPage::setOpenChromeWindowByUser);
     connect(allOrigins_, &QAbstractButton::toggled, this,
             &SettingsBrowserPage::setAllOriginsByUser);
     connect(origins_, &QLineEdit::editingFinished, this, &SettingsBrowserPage::saveOriginsByUser);
@@ -187,6 +201,32 @@ void SettingsBrowserPage::setEnabledByUser(const bool enabled) {
         const QSignalBlocker blocker(enabled_);
         enabled_->setChecked(!enabled);
     }
+}
+
+void SettingsBrowserPage::setOpenChromeWindowByUser(const bool enabled) {
+    if (!saveFields([enabled](browser_tools::Settings& settings) {
+            settings.openChromeWindow = enabled;
+        })) {
+        const QSignalBlocker blocker(chromeWindow_);
+        chromeWindow_->setChecked(!enabled);
+        return;
+    }
+    setWindowFallbackReason(windowFallbackReason_);
+}
+
+void SettingsBrowserPage::setWindowFallbackReason(const QString& reason) {
+    windowFallbackReason_ = reason;
+    QString text;
+    if (reason == QStringLiteral("no-display"))
+        text = tr("This machine has no display. New browser sessions will run without a window.");
+    else if (reason == QStringLiteral("no-window-engine"))
+        text = tr("No browser with window support is available. Browser sessions will run without "
+                  "a window.");
+    else if (reason == QStringLiteral("window-launch-failed"))
+        text = tr("The browser could not open a window. The session is running without a window.");
+    chromeWindow_->setEnabled(reason != QStringLiteral("no-display"));
+    windowFallback_->setText(text);
+    windowFallback_->setVisible(chromeWindow_->isChecked() && !text.isEmpty());
 }
 
 void SettingsBrowserPage::setAllOriginsByUser(const bool all) {

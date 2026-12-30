@@ -3,6 +3,8 @@
 
 #include "agent/AgentSessionManager.h"
 #include "agent/AgentWorkspaceView.h"
+#include "app/SettingsBrowserPage.h"
+#include "app/SettingsWorkspacePage.h"
 #include "browser/BrowserTabs.h"
 
 #include <QTabWidget>
@@ -64,12 +66,27 @@ void MainWindow::connectAgentBrowserTabs() {
             &AgentWorkspaceView::setBrowserOffered);
     connect(agentWorkspace_, &AgentWorkspaceView::showBrowserRequested, browserTabs_,
             &browser::BrowserTabs::showPages);
+    connect(browserTabs_, &browser::BrowserTabs::chromePageChanged, agentWorkspace_,
+            &AgentWorkspaceView::setChromePageId);
+    connect(agentWorkspace_, &AgentWorkspaceView::showChromeRequested, browserTabs_,
+            &browser::BrowserTabs::showChrome);
     // Another conversation or worktree brings its own pages, and a new one gets its session with
     // its first message.
     const auto follow = [this] { browserTabs_->selectionChanged(); };
     connect(agentManager_, &AgentSessionManager::messagesReset, browserTabs_, follow);
     connect(agentManager_, &AgentSessionManager::sessionStateChanged, browserTabs_, follow);
     connect(agentWorkspace_, &AgentWorkspaceView::activePathChanged, browserTabs_, follow);
+}
+
+void MainWindow::connectBrowserWindowSettings() {
+    if (!browserTabs_ || !settingsWorkspace_)
+        return;
+    auto* browserPage = settingsWorkspace_->findChild<SettingsBrowserPage*>();
+    if (!browserPage)
+        return;
+    browserPage->setWindowFallbackReason(browserTabs_->windowFallbackReason());
+    connect(browserTabs_, &browser::BrowserTabs::windowFallbackReasonChanged, browserPage,
+            &SettingsBrowserPage::setWindowFallbackReason);
 }
 
 } // namespace faifocode

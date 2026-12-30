@@ -45,6 +45,7 @@
 #include <QJsonObject>
 #include <QTableView>
 #include <QThread>
+#include <algorithm>
 
 #include "app/PixelSelect.h"
 #include "app/ProviderSetupCard.h"
@@ -509,14 +510,31 @@ void MainWindowSettingsTest::browserPageDefaultsOnAndPersistsChoices() {
 
     faifocode::SettingsBrowserPage page(settingsPath, root.path(), probes);
     auto* enabled = page.findChild<QAbstractButton*>(QStringLiteral("browserToolsEnabled"));
+    auto* chromeWindow = page.findChild<QAbstractButton*>(QStringLiteral("browserChromeSetting"));
     auto* all = page.findChild<QAbstractButton*>(QStringLiteral("browserToolsAllOrigins"));
     auto* only = page.findChild<QAbstractButton*>(QStringLiteral("browserToolsOnlyOrigins"));
     auto* origins = page.findChild<QLineEdit*>(QStringLiteral("browserToolsOrigins"));
     auto* status = page.findChild<QLabel*>(QStringLiteral("browserToolsStatus"));
-    QVERIFY(enabled && all && only && origins && status);
+    QVERIFY(enabled && chromeWindow && all && only && origins && status);
     // Defaults: on, all websites, the origin list unused.
     QVERIFY(enabled->isChecked());
     QVERIFY(enabled->isEnabled());
+    QVERIFY(!chromeWindow->isChecked());
+    chromeWindow->click();
+    QVERIFY(faifocode::browser_tools::loadSettings(settingsPath).openChromeWindow);
+    page.setWindowFallbackReason(QStringLiteral("no-display"));
+    const auto labels = page.findChildren<QLabel*>();
+    const auto reason = std::find_if(labels.cbegin(), labels.cend(), [](const QLabel* label) {
+        return label->text().contains(QStringLiteral("has no display"));
+    });
+    QVERIFY(reason != labels.cend());
+    QVERIFY(!(*reason)->isHidden());
+    QVERIFY(!chromeWindow->isEnabled());
+    page.setWindowFallbackReason({});
+    QVERIFY(chromeWindow->isEnabled());
+    chromeWindow->click();
+    QVERIFY(!faifocode::browser_tools::loadSettings(settingsPath).openChromeWindow);
+    QVERIFY((*reason)->isHidden());
     QVERIFY(all->isChecked());
     QVERIFY(!origins->isEnabled());
     QTRY_VERIFY(status->text().contains(QStringLiteral("npm ci")));

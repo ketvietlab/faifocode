@@ -131,7 +131,7 @@ void BrowserPageView::setFrame(const qint64 frame, const QImage& picture) {
 
 void BrowserPageView::setActivity(const QString& action, const std::optional<QPointF>& point,
                                   const QString& agentName) {
-    if (over_ || page_.refused)
+    if (over_ || page_.refused || page_.windowed)
         return;
     const QHash<QString, QString> actions{
         {QStringLiteral("click"), tr("Click")},       {QStringLiteral("type"), tr("Type")},
@@ -231,7 +231,8 @@ void BrowserPageView::relayout() {
                      refused_->width()));
 
     pointer_->setGeometry(rect());
-    const bool shown = pointerAt_ && !over_ && !page_.refused && !picture_.isNull();
+    const bool shown =
+        pointerAt_ && !over_ && !page_.refused && !page_.windowed && !picture_.isNull();
     if (shown) {
         const QPointF target = QPointF(picture.topLeft()) + *pointerAt_ * pictureScale();
         // The same point again would cut its travel short.

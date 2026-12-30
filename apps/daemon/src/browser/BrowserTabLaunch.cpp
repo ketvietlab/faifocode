@@ -4,8 +4,10 @@
 
 namespace faifocode::daemon::browser_tab {
 
-QJsonObject channel(const QString& socket, const QString& token) {
-    return {{QLatin1String(socketVariable), socket}, {QLatin1String(tokenVariable), token}};
+QJsonObject channel(const QString& socket, const QString& token, const QString& provider) {
+    return {{QLatin1String(socketVariable), socket},
+            {QLatin1String(tokenVariable), token},
+            {QLatin1String(providerVariable), provider}};
 }
 
 void addEnvironment(std::optional<browser_tools::ToolLaunch>& launch, const QJsonObject& channel) {

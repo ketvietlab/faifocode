@@ -448,6 +448,95 @@ class BrowserTabsTest final : public QObject {
                  QString("watch-1"));
     }
 
+    void windowedPagesKeepTheirPicturesAndOnlyRaiseOnRequest() {
+        FakeDaemon daemon(socket_);
+        auto windowed = page("window", "Chrome");
+        windowed.insert("windowed", true);
+        daemon.conversations = {pages("one", "window", {windowed})};
+        faifocode::remote::DaemonClient client;
+        Window window(&client);
+        QSignalSpy chrome(window.browser.get(), &BrowserTabs::chromePageChanged);
+        client.call("remote.status", {}, {}, -1, {});
+        QTRY_COMPARE(chrome.size(), 1);
+        QCOMPARE(chrome.first().first().toString(), QStringLiteral("window"));
+
+        window.browser->showChrome("old-page");
+        window.browser->showPages();
+        auto* preview = window.view("window");
+        QVERIFY(preview && preview->page().windowed);
+        QTRY_COMPARE(daemon.count("browser_tab.watch"), 1);
+        QCOMPARE(daemon.count("browser_tab.show_window"), 0);
+
+        QImage picture(80, 60, QImage::Format_RGB32);
+        picture.fill(Qt::red);
+        preview->setFrame(1, picture);
+        QVERIFY(preview->hasPicture());
+        preview->setActivity("click", QPointF(20, 20), "Claude");
+        QVERIFY(!preview->findChild<QWidget*>("browserPointer")->isVisible());
+        window.browser->showChrome("window");
+        QTRY_COMPARE(daemon.count("browser_tab.show_window"), 1);
+        const auto request = daemon.last("browser_tab.show_window");
+        QCOMPARE(request.value("session_id").toString(), QStringLiteral("one"));
+        QCOMPARE(request.value("page_id").toString(), QStringLiteral("window"));
+        QCOMPARE(window.tabs->currentWidget(), preview);
+    }
+
+    void fallbackFollowsTheSelectedConversationAcrossReconnects() {
+        FakeDaemon daemon(socket_);
+        auto headless = pages("one", "a", {page("a", "First")});
+        headless.insert("window",
+                        QJsonObject{{"mode", "headless"}, {"fallback_reason", "no-display"}});
+        auto windowedPage = page("b", "Second");
+        windowedPage.insert("windowed", true);
+        auto windowed = pages("two", "b", {windowedPage});
+        windowed.insert("window", QJsonObject{{"mode", "window"}});
+        daemon.conversations = {headless};
+
+        faifocode::remote::DaemonClient client;
+        Window window(&client);
+        QSignalSpy reasons(window.browser.get(), &BrowserTabs::windowFallbackReasonChanged);
+        client.call("remote.status", {}, {}, -1, {});
+        QTRY_COMPARE(window.browser->windowFallbackReason(), QStringLiteral("no-display"));
+        QCOMPARE(reasons.size(), 1);
+        daemon.send("browser_tab.pages", windowed);
+        QTRY_VERIFY(window.browser->client().conversation("two").page("b") != nullptr);
+        QCOMPARE(window.browser->windowFallbackReason(), QStringLiteral("no-display"));
+        QCOMPARE(reasons.size(), 1);
+
+        window.session = "two";
+        window.browser->selectionChanged();
+        QVERIFY(window.browser->windowFallbackReason().isEmpty());
+        window.session = "one";
+        window.browser->selectionChanged();
+        QCOMPARE(window.browser->windowFallbackReason(), QStringLiteral("no-display"));
+
+        // A subscription can return the conversations in either order. Neither snapshot
+        // should change the reason for the selected conversation.
+        for (const auto& state : {QJsonArray{headless, windowed}, QJsonArray{windowed, headless}}) {
+            daemon.conversations = state;
+            const int subscriptions = daemon.count("browser_tab.subscribe");
+            daemon.socket->disconnectFromServer();
+            QTRY_VERIFY(!client.isReady());
+            QSignalSpy received(&window.browser->client(),
+                                &faifocode::remote::BrowserTabClient::conversationChanged);
+            client.call("remote.status", {}, {}, -1, {});
+            QTRY_COMPARE(daemon.count("browser_tab.subscribe"), subscriptions + 1);
+            QTRY_COMPARE(received.size(), 2);
+            QCOMPARE(window.browser->windowFallbackReason(), QStringLiteral("no-display"));
+            QCOMPARE(reasons.size(), 3);
+        }
+
+        daemon.send("browser_tab.pages",
+                    pages("one", {}, {}, {QJsonObject{{"page_id", "a"}, {"reason", "closed"}}}));
+        QTRY_VERIFY(window.browser->client().conversation("one").closed.contains("a"));
+        QCOMPARE(window.browser->windowFallbackReason(), QStringLiteral("no-display"));
+
+        windowed.insert("session_id", QStringLiteral("one"));
+        daemon.send("browser_tab.pages", windowed);
+        QTRY_COMPARE(reasons.size(), 4);
+        QVERIFY(window.browser->windowFallbackReason().isEmpty());
+    }
+
     void anOverPageStaysInFrontAndTheNextOneTakesItsPlace() {
         FakeDaemon daemon(socket_);
         daemon.conversations = {pages("one", "a", {page("a", "First"), page("b", "Second")})};

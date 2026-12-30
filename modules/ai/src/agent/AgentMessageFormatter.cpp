@@ -1,4 +1,5 @@
 #include "agent/AgentMessageFormatter.h"
+#include "agent/AgentStorageScope.h"
 #include "agent/FileChangeStatistics.h"
 #include "agent/McpToolResultMedia.h"
 #include "agent/TranscriptFileLocation.h"
@@ -165,10 +166,10 @@ QString firstStringForKeys(const QJsonValue& value, const QSet<QString>& keys) {
 
 } // namespace
 
-QString persistedKey(const QString& path) {
+QString persistedKey(const QString& path, const QString& scope) {
     const QByteArray digest =
         QCryptographicHash::hash(path.toUtf8(), QCryptographicHash::Sha256).toHex();
-    return QStringLiteral("agent/sessions/%1").arg(QString::fromLatin1(digest));
+    return agent_storage::key(scope, QStringLiteral("sessions/") + QString::fromLatin1(digest));
 }
 
 QVariantMap message(QString kind, QString body, QString meta, QString filePath, QString itemId) {
