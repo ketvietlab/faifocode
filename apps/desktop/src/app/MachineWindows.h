@@ -17,11 +17,14 @@ namespace faifocode {
 class DesktopWindow;
 class LinuxMachines;
 class MainWindow;
+class RelayMachines;
 
 // The app's one registry of which window has which machine (specs/003, ADR 2026-12-30). Every
 // window lists every Linux machine reached over SSH in its sidebar; each is open in exactly one
 // of them. Its workbench is built behind the one in front once the machine connects, one at a
-// time and never during a press or a drag, and it goes before its backend does.
+// time and never during a press or a drag, and it goes before its backend does. A machine reached
+// through the Relay has a section in every window and no workbench: its conversations open in
+// this computer's.
 class MachineWindows final : public QObject {
     Q_OBJECT
 
@@ -68,6 +71,10 @@ class MachineWindows final : public QObject {
     void publish();
     void publish(DesktopWindow& window);
     Machine* find(const QString& machineId);
+    [[nodiscard]] bool viaRelay(const QString& machineId) const;
+    // The Relay machines' rows, in one window or all of them.
+    void publishRelayRows(DesktopWindow& window);
+    void publishRelayRows();
     void build(Machine& machine, DesktopWindow& window);
     void release(DesktopWindow* window);
     // Removal is asked of the workbench first: false keeps the machine.
@@ -76,6 +83,7 @@ class MachineWindows final : public QObject {
     [[nodiscard]] QList<DesktopWindow*> windows() const;
 
     LinuxMachines& machines_;
+    RelayMachines* relay_;
     Factory create_;
     QList<Machine> list_;
     // The window used last first.

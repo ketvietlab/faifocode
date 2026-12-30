@@ -78,12 +78,9 @@ LinuxMachines::~LinuxMachines() {
 
 void LinuxMachines::publishMachines() {
     QStringList ids;
-    QStringList names;
-    for (const auto& machine : model_->machines()) {
+    for (const auto& machine : model_->machines())
         ids.append(machine.id);
-        names.append(LinuxMachineModel::pickerLabel(machine));
-    }
-    emit machinesChanged(ids, names);
+    emit machinesChanged(ids);
 }
 
 void LinuxMachines::syncEntitlement() {

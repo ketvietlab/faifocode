@@ -50,10 +50,28 @@ void MainWindow::setupAttention() {
             typing->setFocus();
     });
     connect(sidebarList(), &SidebarRepositoryList::attentionRequested, this,
-            [this](const QString& repository) {
+            [this](const QString& repository, const QString& machineId) {
+                // Over the Relay this list shows rows of the local workbench's catalog.
+                if (!ownsSidebarId(machine_.id))
+                    return;
                 bringToFront();
-                showAttention(sidebarMachineId(), repository);
+                // In the shared window the list is the row's own section, whatever
+                // conversation is open. A window without sections lists the picked machine.
+                showAttention(sidebarInWindow_ ? machineId : sidebarMachineId(), repository);
             });
+    // A Relay machine has no workbench of its own, so this computer's answers its rows.
+    if (!machine_.isRemote())
+        connect(activityBar_->sections(), &SidebarSections::listAdded, this,
+                [this](SidebarRepositoryList* list) {
+                    connect(list, &SidebarRepositoryList::attentionRequested, this,
+                            [this](const QString& repository, const QString& machineId) {
+                                if (!sectionViaRelay(machineId))
+                                    return;
+                                frontSidebarMachine(machineId);
+                                bringToFront();
+                                showAttention(machineId, repository);
+                            });
+                });
     presentAttention();
 }
 
@@ -187,7 +205,7 @@ void MainWindow::publishPickedMachine(const QVector<SidebarRepository>& reposito
     }
     board.publish(this,
                   {.machineId = selectedMachineId_,
-                   .machineName = activityBar_->machineName(selectedMachineId_),
+                   .machineName = activityBar_->sections()->machineName(selectedMachineId_),
                    .repositories = repositories},
                   [this](const Board::Destination& destination) { openAttention(destination); });
 }
@@ -271,7 +289,6 @@ void MainWindow::openAttentionSurface(const Board::Destination& destination) {
     const attention::Entry& entry = destination.entry;
     const QString& session = destination.sessionId;
     if (!machine_.isRemote() && entry.machineId != selectedMachineId_) {
-        activityBar_->showMachine(entry.machineId);
         selectMachine(entry.machineId);
     }
     if (entry.machineId != machine_.id) {

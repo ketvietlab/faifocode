@@ -97,7 +97,7 @@ class MachineTerminalEndToEndTest final : public QObject {
 
         machines_ = std::make_unique<LinuxMachines>();
         connect(machines_.get(), &LinuxMachines::machinesChanged, this,
-                [this](const QStringList& ids, const QStringList&) { listed_ = ids; });
+                [this](const QStringList& ids) { listed_ = ids; });
         machines_->attachSshBackend(
             fixture_->path("machines.json"), [this](const SshTarget& target) {
                 return std::make_unique<SshTunnelLink>(target, fixture_->options());

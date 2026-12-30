@@ -5,6 +5,7 @@
 #include "agent/AgentStorageScope.h"
 #include "app/DesktopWindow.h"
 #include "app/MainWindow.h"
+#include "app/RelayMachines.h"
 #include "app/RepositoryRouter.h"
 #include "remote/LinuxMachines.h"
 #include "ssh/SshMachineBackend.h"
@@ -65,7 +66,9 @@ void bringForward(QWidget& window) {
 } // namespace
 
 MachineWindows::MachineWindows(LinuxMachines& machines, Factory create, QObject* parent)
-    : QObject(parent), machines_(machines), create_(std::move(create)) {
+    : QObject(parent), machines_(machines), relay_(new RelayMachines(machines, this)),
+      create_(std::move(create)) {
+    connect(relay_, &RelayMachines::changed, this, [this] { publishRelayRows(); });
     timer_.setSingleShot(true);
     connect(&timer_, &QTimer::timeout, this, &MachineWindows::run);
     connect(&machines_, &LinuxMachines::machinesChanged, this, &MachineWindows::schedule);
@@ -82,6 +85,9 @@ void MachineWindows::adopt(DesktopWindow* window) {
     connect(window, &QObject::destroyed, this, [this] { schedule(); });
     for (MainWindow* workbench : window->workbenches())
         route(workbench);
+
+    connect(window, &DesktopWindow::frontChanged, this,
+            [this, window] { publishRelayRows(*window); });
 
     auto* sections = window->sidebar()->sections();
     connect(sections, &SidebarSections::connectRequested, this,
@@ -107,6 +113,8 @@ void MachineWindows::adopt(DesktopWindow* window) {
 }
 
 void MachineWindows::route(MainWindow* workbench) {
+    workbench->setRelayCatalogs([this](const QString& id) { return relay_->catalog(id); });
+    connect(workbench, &MainWindow::relayViewChanged, this, [this] { publishRelayRows(); });
     workbench->setMachineRouter(
         [this, from = QPointer<MainWindow>(workbench)](const QString& id) -> MainWindow* {
             if (id != kThisComputer)
@@ -122,7 +130,7 @@ void MachineWindows::route(MainWindow* workbench) {
 bool MachineWindows::openMachine(const QString& machineId) {
     follow();
     Machine* machine = find(machineId);
-    if (machine == nullptr)
+    if (machine == nullptr || viaRelay(machineId))
         return false;
     if (machine->workbench == nullptr) {
         const auto open = windows();
@@ -210,6 +218,27 @@ MachineWindows::Machine* MachineWindows::find(const QString& machineId) {
     return nullptr;
 }
 
+bool MachineWindows::viaRelay(const QString& machineId) const {
+    return relay_->catalog(machineId) != nullptr;
+}
+
+void MachineWindows::publishRelayRows(DesktopWindow& window) {
+    auto* local = window.workbench(kThisComputer);
+    if (local == nullptr)
+        return;
+    // What the workbench behind shows is not what is open in the window: no row is marked.
+    const bool front = window.front() == local;
+    for (const auto& machine : relay_->machines())
+        if (const auto rows =
+                relay_->rows(machine.id, front ? local->openRelaySession(machine.id) : QString{}))
+            window.sidebar()->sections()->setRepositories(machine.id, *rows);
+}
+
+void MachineWindows::publishRelayRows() {
+    for (DesktopWindow* window : windows())
+        publishRelayRows(*window);
+}
+
 void MachineWindows::schedule() {
     if (!timer_.isActive())
         timer_.start(0);
@@ -237,6 +266,10 @@ void MachineWindows::run() {
 }
 
 void MachineWindows::follow() {
+    const auto renamed = relay_->follow();
+    for (auto it = renamed.cbegin(); it != renamed.cend(); ++it)
+        for (DesktopWindow* window : windows())
+            window->sidebar()->sections()->changeMachineId(it.key(), it.value());
     QList<Machine> next;
     for (const LinuxMachine& row : machines_.model()->machines()) {
         auto* backend = machines_.sshBackend(row.id);
@@ -294,7 +327,7 @@ void MachineWindows::publish(DesktopWindow& window) {
     const auto current = sections->sections();
     QVector<SidebarSection> listed{current.constFirst()};
     for (const Machine& machine : std::as_const(list_)) {
-        if (machine.backend == nullptr)
+        if (machine.backend == nullptr || viaRelay(machine.id))
             continue;
         const bool elsewhere = machine.holder != nullptr && machine.holder != &window;
         SidebarSection section{.id = machine.id,
@@ -307,8 +340,19 @@ void MachineWindows::publish(DesktopWindow& window) {
         section.canAddRepository = section.state == SidebarSection::State::Connected;
         listed.append(section);
     }
+    for (const auto& machine : relay_->machines())
+        listed.append(machine.section);
+    std::sort(listed.begin() + 1, listed.end(),
+              [](const SidebarSection& left, const SidebarSection& right) {
+                  return left.name.localeAwareCompare(right.name) < 0;
+              });
     if (listed != current)
         sections->setSections(listed);
+    // While the Relay stands in, the SSH workbench's own rows stay out of the section.
+    for (const Machine& machine : std::as_const(list_))
+        if (machine.holder == &window && machine.workbench != nullptr)
+            window.setRowsHeld(machine.workbench, viaRelay(machine.id));
+    publishRelayRows(window);
 }
 
 void MachineWindows::build(Machine& machine, DesktopWindow& window) {
@@ -326,6 +370,7 @@ void MachineWindows::build(Machine& machine, DesktopWindow& window) {
         connect(workbench, &MainWindow::newWindowRequested, local, &MainWindow::newWindowRequested);
     workbench->useLinuxMachines(&machines_);
     route(workbench);
+    publish(window);
 }
 
 void MachineWindows::release(DesktopWindow* window) {

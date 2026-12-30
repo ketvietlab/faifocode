@@ -43,7 +43,7 @@ class RemoteControlView final : public QWidget {
     [[nodiscard]] LinuxMachinesSection* linuxMachines() const { return linuxMachines_; }
 
   signals:
-    void machinesChanged(const QStringList& ids, const QStringList& names);
+    void machinesChanged(const QStringList& ids);
     // The signed-in account name from remote.status; empty when this Mac is signed out.
     void accountChanged(const QString& name);
 

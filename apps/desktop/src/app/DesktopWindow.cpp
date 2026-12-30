@@ -118,6 +118,10 @@ void DesktopWindow::removeWorkbench(MainWindow* workbench) {
     workbench->deleteLater();
 }
 
+void DesktopWindow::setRowsHeld(const MainWindow* workbench, const bool held) {
+    frame_->setRowsHeld(workbench, held);
+}
+
 MainWindow* DesktopWindow::workbench(const QString& machineId) const {
     for (MainWindow* each : workbenches())
         if (each->windowMachine().id == machineId)
@@ -166,6 +170,10 @@ void DesktopWindow::showWorkbench(MainWindow* workbench) {
     workbench->frontChanged(true);
     syncSidebarFooter();
     syncMenus();
+    if (announcedFront_ != workbench) {
+        announcedFront_ = workbench;
+        emit frontChanged();
+    }
 }
 
 void DesktopWindow::syncSidebarFooter() {

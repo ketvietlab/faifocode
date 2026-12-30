@@ -27,9 +27,12 @@ class SidebarMachineHeader final : public QWidget {
     void present(const SidebarSection& section, bool expanded, bool alone, bool divided);
     // What waits for the user in the machine's repositories, shown while it is folded.
     void setWaiting(int count);
+    // The machine's name as the line draws it, cut in the middle where it does not fit.
+    [[nodiscard]] QString shownName() const;
     [[nodiscard]] bool isExpanded() const { return expanded_; }
     // What stands after the name: the route while connected, and what is wrong otherwise.
     [[nodiscard]] QString detailText() const;
+    [[nodiscard]] QString routeText() const;
     // The line under the name of a machine that needs a press; empty without one.
     [[nodiscard]] QString repairText() const;
     // The widgets Tab stops at, in order.

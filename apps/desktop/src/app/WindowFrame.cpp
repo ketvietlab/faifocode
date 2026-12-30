@@ -123,6 +123,14 @@ void WindowFrame::setSelection(const QWidget* workbench, const SidebarSelection&
     applyRows(workbench);
 }
 
+void WindowFrame::setRowsHeld(const QWidget* workbench, const bool held) {
+    Sidebar& sidebar = sidebars_[workbench];
+    if (sidebar.held == held)
+        return;
+    sidebar.held = held;
+    applyRows(workbench);
+}
+
 void WindowFrame::applyMode(const QWidget* workbench) {
     const Sidebar sidebar = sidebars_.value(workbench);
     if (sidebar.bar != nullptr && sidebar.mode && isInFront(workbench))
@@ -131,7 +139,7 @@ void WindowFrame::applyMode(const QWidget* workbench) {
 
 void WindowFrame::applyRows(const QWidget* workbench) {
     const Sidebar sidebar = sidebars_.value(workbench);
-    if (sidebar.bar == nullptr || !sidebar.repositories)
+    if (sidebar.bar == nullptr || !sidebar.repositories || sidebar.held)
         return;
     const bool front = isInFront(workbench);
     // Rows that already agree are passed on as they are.

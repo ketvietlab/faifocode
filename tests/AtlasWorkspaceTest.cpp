@@ -14,6 +14,7 @@
 #include "ui/Theme.h"
 #include "workspace/ActivityBar.h"
 #include "workspace/AtlasIndex.h"
+#include "workspace/SidebarSections.h"
 
 #include <QAbstractButton>
 #include <QAction>
@@ -309,41 +310,24 @@ class AtlasWorkspaceTest final : public QObject {
             QVERIFY2(qAbs(actualY - mockY) < mockY * 0.05,
                      qPrintable(name + QStringLiteral(" exceeds the 5% placement budget")));
         }
-        auto* machineSelect = bar->findChild<QComboBox*>(QStringLiteral("productMachineSelect"));
-        QVERIFY(machineSelect);
         auto* filter = bar->findChild<QWidget*>(QStringLiteral("sidebarFilterField"));
         QVERIFY(filter);
         auto* heading = bar->findChild<QWidget*>(QStringLiteral("productMachineHeader"));
-        QVERIFY(heading && !machineSelect->isVisible());
+        QVERIFY(heading);
         QVERIFY(filter->mapTo(bar, filter->rect().bottomLeft()).y() <
                 heading->mapTo(bar, QPoint()).y());
-        // The sidebar and its picker paint from the kit's tokens; no style sheet of their own.
+        // The sidebar paints from the kit's tokens; no style sheet of its own.
         QVERIFY(bar->styleSheet().isEmpty());
-        QVERIFY(machineSelect->styleSheet().isEmpty());
         // The user's own computer is named as its system names it.
-        QCOMPARE(machineSelect->itemText(0), faifocode::remote::thisMachineName());
+        const QString here = bar->sections()->machineName(QStringLiteral("local"));
+        QCOMPARE(here, faifocode::remote::thisMachineName());
 #if defined(Q_OS_MACOS)
-        QCOMPARE(machineSelect->itemText(0), QStringLiteral("This Mac"));
+        QCOMPARE(here, QStringLiteral("This Mac"));
 #elif defined(Q_OS_WIN)
-        QCOMPARE(machineSelect->itemText(0), QStringLiteral("This PC"));
+        QCOMPARE(here, QStringLiteral("This PC"));
 #else
-        QCOMPARE(machineSelect->itemText(0), QStringLiteral("This computer"));
+        QCOMPARE(here, QStringLiteral("This computer"));
 #endif
-        bar->setMachines({QStringLiteral("local"), QStringLiteral("linux-1")},
-                         {QStringLiteral("This Mac"), QStringLiteral("Linux lab")},
-                         QStringLiteral("linux-1"));
-        QCOMPARE(machineSelect->currentData().toString(), QStringLiteral("linux-1"));
-        // The picked machine lists no repositories yet: the notice says so.
-        bar->setRepositories({});
-        bar->setRemoteMachineSelected(true);
-        auto* notice = bar->findChild<QLabel*>(QStringLiteral("productMachineNotice"));
-        QVERIFY(notice->isVisible());
-        QVERIFY(!bar->findChild<QAbstractButton*>(QStringLiteral("productAddRepositoryButton"))
-                     ->isEnabled());
-        // Once its backend lists one, the sidebar shows it and the notice goes.
-        bar->setRepositories({faifocode::SidebarRepository{.path = QStringLiteral("/srv/faifocode"),
-                                                           .name = QStringLiteral("faifocode")}});
-        QVERIFY(!notice->isVisible());
     }
 
     void ownsSeparateTabs() {

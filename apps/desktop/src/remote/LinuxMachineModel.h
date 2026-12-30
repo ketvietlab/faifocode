@@ -174,8 +174,6 @@ class LinuxMachineModel : public QObject {
     // "Host online" or "Host offline, last seen 5 min ago" for a Relay machine; empty when its
     // presence is unknown or it is reached over SSH (Connected over SSH means the host answers).
     [[nodiscard]] static QString presenceText(const LinuxMachine& machine, const QDateTime& now);
-    // The activity bar's machine picker: the name with the same route and state as the row.
-    [[nodiscard]] static QString pickerLabel(const LinuxMachine& machine);
 
   signals:
     void machinesChanged();

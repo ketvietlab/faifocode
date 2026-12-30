@@ -1,5 +1,6 @@
 #include "remote/LinuxSshMachines.h"
 #include "FakeRelayLink.h"
+#include "MachineRowLabels.h"
 #include "daemon/FakeSshLink.h"
 #include "remote/LinuxMachineModel.h"
 #include "remote/LinuxMachinesSection.h"
@@ -362,10 +363,11 @@ class LinuxSshMachinesTest final : public QObject {
         section.attachSshBackend(fixture.storePath(), fixture.links());
         QSignalSpy picker(&section, &LinuxMachinesSection::machinesChanged);
         section.model()->requestSshConnect(QString::fromLatin1(host));
-        QTRY_VERIFY(!picker.isEmpty() &&
-                    picker.last().at(1).toStringList() ==
-                        QStringList{QStringLiteral("devbox · SSH · Connected")});
-        // The window's MachineSelection registers each picker id's backend from the section.
+        QTRY_VERIFY(
+            !picker.isEmpty() &&
+            faifocode::testing::rowLabels(*section.model(), picker.last().at(0).toStringList()) ==
+                QStringList{QStringLiteral("devbox · SSH · Connected")});
+        // The window's MachineSelection registers each listed id's backend from the section.
         const QString id = picker.last().at(0).toStringList().first();
         QVERIFY(section.machineBackend(id));
         QCOMPARE(section.machineBackend(id)->machineId(), id);

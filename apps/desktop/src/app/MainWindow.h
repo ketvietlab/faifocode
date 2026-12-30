@@ -85,6 +85,7 @@ class AgentWorkspaceView;
 class TitleBand;
 class OneBandHeader;
 class FindReplaceBar;
+class MachineCatalog;
 class MachineComposition;
 class ExplorerPanel;
 class GitChangesPanel;
@@ -151,6 +152,11 @@ class MainWindow final : public QMainWindow {
     // it; null for a machine without one. The app's registry sets it.
     using MachineRouter = std::function<MainWindow*(const QString& machineId)>;
     void setMachineRouter(MachineRouter router) { machineRouter_ = std::move(router); }
+    // specs/003: the catalogs the app's window lists its Relay machines from.
+    using RelayCatalogs = std::function<const MachineCatalog*(const QString& machineId)>;
+    void setRelayCatalogs(RelayCatalogs catalogs) { relayCatalogs_ = std::move(catalogs); }
+    // The conversation of `machineId` this workbench shows; empty when it shows none.
+    [[nodiscard]] QString openRelaySession(const QString& machineId) const;
     // Connections, as its button in the sidebar opens it.
     void showConnections() { setRemoteWorkspaceVisible(true); }
     // The machine has a new id or name and the connection is the same one.
@@ -179,6 +185,8 @@ class MainWindow final : public QMainWindow {
     void editSchedule(const QString& scheduleId);
 
   signals:
+    // What this workbench shows of a Relay machine may have changed.
+    void relayViewChanged();
     void newWindowRequested();
     void repositoryRequested(const QString& path);
     void repositoryFileRequested(const QString& filePath);
@@ -702,11 +710,11 @@ class MainWindow final : public QMainWindow {
     QString attentionPullRequest_;
     QString attentionPullRequestScope_;
     WorkspacePullRequestFeed* pullRequestFeed_{nullptr};
-    QStringList remoteMachineIds_;
     QString selectedMachineId_{QStringLiteral("local")};
     // ADR 0144: the machine this window belongs to, and how it opens another machine's window.
     WindowMachine machine_;
     MachineRouter machineRouter_;
+    RelayCatalogs relayCatalogs_;
     // The list of this workbench's machine in the sidebar, which a window may share with other
     // workbenches.
     [[nodiscard]] SidebarRepositoryList* sidebarList() const;
@@ -799,6 +807,7 @@ class MainWindow final : public QMainWindow {
     // A machine window's sidebar: its repositories from the machine's daemon (workspace.list),
     // grouped by repository_path, and the repository of each listed worktree.
     QStringList machineRepositories_;
+    bool machineRepositoriesRead_{false};
     QHash<QString, QString> machineRepositoryByWorktree_;
     // The same for repositories taken off the machine's list, which names their worktrees no more.
     QHash<QString, QString> removedMachineWorktrees_;
@@ -818,6 +827,9 @@ class MainWindow final : public QMainWindow {
     [[nodiscard]] attention::Board::Actions attentionActions();
     void answerAttentionDecision(const QString& teamId, const QString& decisionId,
                                  const QString& answer, attention::Board::Done done);
+    [[nodiscard]] bool sectionViaRelay(const QString& machineId) const;
+    // A row of this computer or of a Relay machine was used: this workbench shows that machine.
+    void frontSidebarMachine(const QString& machineId);
     void publishPickedMachine(const QVector<SidebarRepository>& repositories);
     void showAttention(const QString& machineId, const QString& repository);
     void hideAttention();

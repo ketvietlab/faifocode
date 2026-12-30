@@ -110,10 +110,8 @@ bool shownIn(const DesktopWindow& window, const char* name) {
     return part != nullptr && part->isVisibleTo(window.sidebar());
 }
 
-// The flat list alone: no machine picker, and no row asking for a first machine.
-bool listOnly(const DesktopWindow& window) {
-    return !shownIn(window, "productMachineSelect") && !shownIn(window, "productConnectMachine");
-}
+// The flat list alone: no row asking for a first machine.
+bool listOnly(const DesktopWindow& window) { return !shownIn(window, "productConnectMachine"); }
 
 // With FAIFOCODE_E2E_SCREENSHOTS set, what the sidebar looks like at its narrowest.
 void screenshot(DesktopWindow& window, ThemeManager& theme) {
@@ -506,7 +504,6 @@ class MachineSidebarWindowTest final : public QObject {
             fixture.machines.model()->requestRemove(Machines::id(name));
         QTRY_COMPARE(window->sidebar()->sections()->sections().size(), 1);
         QTRY_VERIFY(shownIn(*window, "productConnectMachine"));
-        QVERIFY(!shownIn(*window, "productMachineSelect"));
     }
 
     void oneSshMachineMakesAFlatListAndKeepsConnectionsReachable() {

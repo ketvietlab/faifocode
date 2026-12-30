@@ -51,7 +51,7 @@ class LinuxMachinesSection final : public QWidget {
   signals:
     // The machines for the activity bar's picker: their ids, and labels with the same route
     // and state as the rows.
-    void machinesChanged(const QStringList& ids, const QStringList& names);
+    void machinesChanged(const QStringList& ids);
     // The set's Relay client finished a browser sign-in.
     void relaySignedIn();
 

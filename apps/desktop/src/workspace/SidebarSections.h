@@ -32,8 +32,8 @@ class SidebarSections final : public QWidget {
     void changeMachineId(const QString& from, const QString& to);
     // The machine is gone, and its settings with it.
     void removeMachine(const QString& machineId);
-    // With one section only, whether it has a heading; with several they always do.
-    void setSoleHeadingShown(bool shown);
+    // The name a machine's heading shows; its id while it has no section.
+    [[nodiscard]] QString machineName(const QString& machineId) const;
     void setFilterText(const QString& text);
     void applyZoom(int zoomPercent);
 
@@ -63,6 +63,8 @@ class SidebarSections final : public QWidget {
         SidebarRepositoryList* list{nullptr};
         QVector<SidebarRepository> repositories;
         bool folded{false};
+        // Its list has been read: only then can it be said to be empty.
+        bool listed{false};
     };
     Entry* entry(const QString& machineId);
     [[nodiscard]] const Entry* entry(const QString& machineId) const;
@@ -77,7 +79,6 @@ class SidebarSections final : public QWidget {
     QAbstractButton* connectRow_;
     QString filterText_;
     int zoomPercent_{100};
-    bool soleHeading_{false};
 };
 
 } // namespace faifocode

@@ -16,7 +16,6 @@
 #include "FaifoIcons.h"
 #include "FaifoTokens.h"
 #include "FaifoUpdateCard.h"
-#include "ThisMachine.h"
 #include "ui/TypeScale.h"
 #include "workspace/SidebarChrome.h"
 #include "workspace/SidebarControls.h"
@@ -24,7 +23,6 @@
 
 #include <QAbstractButton>
 #include <QAction>
-#include <QComboBox>
 #include <QEvent>
 #include <QFrame>
 #include <QHBoxLayout>
@@ -47,63 +45,6 @@
 
 namespace faifocode {
 namespace {
-// Keep the popup name-first, but preserve the state in the narrow closed label.
-class MachineSelect final : public QComboBox {
-  public:
-    explicit MachineSelect(QWidget* parent) : QComboBox(parent) {
-        setAttribute(Qt::WA_Hover);
-        connect(&faifo::Appearance::instance(), &faifo::Appearance::themeChanged, this,
-                qOverload<>(&QWidget::update));
-    }
-
-    // The gap the mock keeps after the machine's name, before the chooser beside it, at the
-    // zoom the sidebar set as the "zoomPercent" property.
-    int padding() const {
-        const QVariant zoom = property("zoomPercent");
-        return InterfaceZoomMetrics::geometry(18, zoom.isValid() ? zoom.toInt() : 100);
-    }
-
-    // The width at which the closed picker shows each listed machine's state whole, the
-    // machine name after it eliding; 0 while only this Mac is listed.
-    int stateWidth() const {
-        int state = 0;
-        for (int i = 0; i < count(); ++i) {
-            const QString closed = itemData(i, Qt::UserRole + 1).toString();
-            // The state, then room for the separator and the ellipsis the rest elides to.
-            if (!closed.isEmpty())
-                state = qMax(state, fontMetrics().horizontalAdvance(
-                                        closed.section(QStringLiteral(" · "), 0, 0) +
-                                        QStringLiteral(" · ") + QChar(0x2026)));
-        }
-        return state == 0 ? 0 : state + padding();
-    }
-
-    // A combo box's minimum fits its longest item, measured again on every style change, so a
-    // long machine name made the sidebar's body wider than the sidebar after a zoom or theme
-    // switch and a row scrolled into view cut every name at the left. The closed picker elides.
-    QSize minimumSizeHint() const override {
-        return {fontMetrics().averageCharWidth() * 4 + padding(),
-                QComboBox::minimumSizeHint().height()};
-    }
-
-  protected:
-    // The closed picker is the machine's name alone, in text-secondary and text-main under the
-    // pointer; the list it opens is drawn by faifo::Style.
-    void paintEvent(QPaintEvent*) override {
-        QPainter painter(this);
-        const QRect text = rect().adjusted(0, 0, -padding(), 0);
-        const QString closed = currentData(Qt::UserRole + 1).toString();
-        painter.setPen(
-            sidebar_chrome::color(underMouse() || hasFocus() ? u"text-main" : u"text-secondary"));
-        painter.drawText(text, Qt::AlignLeft | Qt::AlignVCenter,
-                         fontMetrics().elidedText(closed.isEmpty() ? currentText() : closed,
-                                                  Qt::ElideRight, text.width()));
-        if (hasFocus()) {
-            painter.setPen(QPen(sidebar_chrome::color(u"accent-text"), 1));
-            painter.drawRect(rect().adjusted(0, 0, -1, -1));
-        }
-    }
-};
 
 // The sidebar's journal banner opens Settings → Storage when clicked, as in the mock; the
 // banner draws itself and lets the clicks through to this button.
@@ -268,52 +209,6 @@ ActivityBar::ActivityBar(QWidget* parent) : QWidget(parent) {
 
     // Repositories are the top level; each lists its conversations, and a conversation
     // carries the worktree it runs in. Worktrees are not a separate sidebar level.
-    auto* machineRow = new QWidget(context);
-    machineRow_ = machineRow;
-    auto* machineLayout = new QHBoxLayout(machineRow);
-    chrome_geometry::margins(machineLayout, 8, 0, 8, 0);
-    chrome_geometry::spacing(machineLayout, 4);
-    machineSelect_ = new MachineSelect(machineRow);
-    machineSelect_->setObjectName(QStringLiteral("productMachineSelect"));
-    machineSelect_->setAccessibleName(tr("Machine for repositories"));
-    machineSelect_->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
-    machineSelect_->addItem(faifocode::remote::thisMachineName(), QStringLiteral("local"));
-    chrome_geometry::fixedHeight(machineSelect_, 28);
-    connect(machineSelect_, &QComboBox::currentIndexChanged, this, [this](int index) {
-        if (index >= 0)
-            emit machineRequested(machineSelect_->itemData(index).toString());
-    });
-    machineLayout->addWidget(machineSelect_, 1);
-    machineSelect_->installEventFilter(this);
-    // The mock's chevron beside the machine name opens the machine list.
-    auto* machineChooser =
-        new faifo::IconButton(faifo::Icons::icon(faifo::Icons::codeForLucide(u"chevron-down")),
-                              tr("Choose machine"), machineRow);
-    machineChooser->setObjectName(QStringLiteral("productMachineChooser"));
-    machineChooser->setControlSize(faifo::ControlSize::Small);
-    connect(machineChooser, &QAbstractButton::clicked, machineSelect_, &QComboBox::showPopup);
-    machineLayout->addWidget(machineChooser);
-    auto* addRepository = new faifo::IconButton(
-        faifo::Icons::icon(faifo::Icons::codeForLucide(u"plus")), tr("Add repository"), machineRow);
-    addRepository->setControlSize(faifo::ControlSize::Small);
-    repositoryAction_ = addRepository;
-    repositoryAction_->setToolTip(tr("Add repository"));
-    machineLayout->addWidget(repositoryAction_);
-    contextLayout->addWidget(machineRow);
-    repositoryAction_->setObjectName(QStringLiteral("productAddRepositoryButton"));
-    connect(repositoryAction_, &QAbstractButton::clicked, this,
-            [this] { emit repositoryRequested(machineSelect_->currentData().toString()); });
-    machineNotice_ = new QLabel(context);
-    machineNotice_->setObjectName(QStringLiteral("productMachineNotice"));
-    machineNotice_->setWordWrap(true);
-    // A machine lists only the repositories its engine knows; a new engine knows none yet, and
-    // they are added on the machine itself.
-    machineNotice_->setText(tr("No repositories on this machine yet. Add one on the machine with "
-                               "faifoctl workspace add /path/to/repository, and it appears "
-                               "here."));
-    machineNotice_->setTextInteractionFlags(Qt::TextSelectableByMouse);
-    machineNotice_->hide();
-    contextLayout->addWidget(machineNotice_);
     chrome_geometry::addSpacing(contextLayout, 2);
     sections_ = new SidebarSections(context);
     sections_->setObjectName(QStringLiteral("productSidebarSections"));
@@ -326,7 +221,6 @@ ActivityBar::ActivityBar(QWidget* parent) : QWidget(parent) {
     connect(sections_, &SidebarSections::connectionDetailsRequested, this,
             [this] { emit modeRequested(Mode::Remote); });
     contextLayout->addWidget(sections_);
-    refreshMachineRow();
     contextLayout->addStretch();
     contextScroll->setWidget(context);
     // setWidget fills the body with the palette's window colour; the sidebar's shows through.
@@ -570,9 +464,6 @@ bool ActivityBar::eventFilter(QObject* watched, QEvent* event) {
             refreshWidth();
         }
     }
-    if (watched == machineSelect_ &&
-        (event->type() == QEvent::Resize || event->type() == QEvent::FontChange))
-        refreshWidth();
     if ((watched == identityButton_ || watched == identityName_ || watched == identitySubtitle_) &&
         (event->type() == QEvent::Resize || event->type() == QEvent::FontChange ||
          event->type() == QEvent::StyleChange))
@@ -603,12 +494,6 @@ void ActivityBar::connectList(SidebarRepositoryList* list) {
         Qt::QueuedConnection);
 }
 
-void ActivityBar::refreshMachineRow() {
-    const bool choice = machineSelect_->count() > 1;
-    machineRow_->setVisible(choice);
-    sections_->setSoleHeadingShown(!choice);
-}
-
 void ActivityBar::setSidebarWidth(const int unscaledWidth) {
     const int bounded = qBound(kMinWidth, unscaledWidth, kMaxWidth);
     if (bounded == sidebarWidth_)
@@ -636,13 +521,7 @@ void ActivityBar::refreshWidth() {
     // Nor so narrow that the FaifoCode lockup is squeezed: the brand row's minimum counts.
     brandLockup_->setMinimumWidth(brandLockup_->sizeHint().width());
     const int content = layout() ? layout()->minimumSize().width() : 0;
-    // Nor so narrow that the machine picker clips a machine's state. The picker sits in a scroll
-    // area, so its minimum does not reach this layout: everything beside it keeps a fixed width.
-    // It is measured once shown and laid out; its resizes bring the bar back here.
-    const int state = static_cast<const MachineSelect*>(machineSelect_)->stateWidth();
-    const int picker =
-        machineSelect_->isVisible() && state > 0 ? width() - machineSelect_->width() + state : 0;
-    floorWidth_ = qMax(band, qMax(content, picker));
+    floorWidth_ = qMax(band, content);
     setFixedWidth(qMax(preferred, floorWidth_));
     syncShownWidth();
 }
@@ -682,67 +561,6 @@ void ActivityBar::refreshDestination() {
     attentionBell_->setChecked(attentionShown_);
 }
 
-void ActivityBar::setMachines(const QStringList& ids, const QStringList& names,
-                              const QString& selectedId) {
-    if (ids.size() != names.size() || ids.isEmpty())
-        return;
-    const QSignalBlocker blocker(machineSelect_);
-    machineSelect_->clear();
-    for (int i = 0; i < ids.size(); ++i) {
-        const QString label = names.at(i);
-        machineSelect_->addItem(label, ids.at(i));
-        auto parts = label.split(QStringLiteral(" · "));
-        if (parts.size() >= 3) {
-            QString state = parts.takeLast();
-            while (state.endsWith(QLatin1Char('.')) || state.endsWith(QChar(0x2026)))
-                state.chop(1);
-            const QString route = parts.takeLast();
-            machineSelect_->setItemData(i,
-                                        state + QStringLiteral(" · ") + route +
-                                            QStringLiteral(" · ") +
-                                            parts.join(QStringLiteral(" · ")),
-                                        Qt::UserRole + 1);
-        }
-    }
-    const int selected = machineSelect_->findData(selectedId);
-    machineSelect_->setCurrentIndex(selected >= 0 ? selected : 0);
-    refreshMachineRow();
-    refreshWidth();
-}
-
-void ActivityBar::showMachine(const QString& machineId) {
-    const int index = machineSelect_->findData(machineId);
-    if (index < 0)
-        return;
-    const QSignalBlocker blocker(machineSelect_);
-    machineSelect_->setCurrentIndex(index);
-}
-
-QString ActivityBar::machineName(const QString& machineId) const {
-    const int index = machineSelect_->findData(machineId);
-    return index < 0 ? machineId : machineSelect_->itemText(index);
-}
-
-void ActivityBar::setRemoteMachineSelected(const bool selected) {
-    remoteMachineSelected_ = selected;
-    repositoryAction_->setEnabled(!selected || addsOnMachine_);
-    refreshMachineNotice();
-}
-
-void ActivityBar::setAddsOnMachine(const bool adds) {
-    addsOnMachine_ = adds;
-    if (adds)
-        machineNotice_->setText(
-            tr("No repositories on this machine yet. Add one with Add repository."));
-    setRemoteMachineSelected(remoteMachineSelected_);
-}
-
-void ActivityBar::refreshMachineNotice() {
-    // A remote machine's repositories list here once its backend answers (ADR 0119); until
-    // then, or while it has none, the notice says so.
-    machineNotice_->setVisible(remoteMachineSelected_ && repositoryCount_ == 0);
-}
-
 void ActivityBar::focusRepositoryFilter() { repositoryFilter_->focusFilter(); }
 
 void ActivityBar::setAttention(const int total) {
@@ -758,8 +576,6 @@ void ActivityBar::setAttentionShown(const bool shown) {
 
 void ActivityBar::setRepositories(const QVector<SidebarRepository>& repositories) {
     sections_->setRepositories(sections_->sections().first().id, repositories);
-    repositoryCount_ = static_cast<int>(repositories.size());
-    refreshMachineNotice();
 }
 
 } // namespace faifocode
