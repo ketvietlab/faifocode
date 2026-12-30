@@ -973,6 +973,52 @@ class TeamSidebarWindowTest final : public QObject {
             });
     }
 
+    // The gathering notice's Settings opens the leader updates of the team it names.
+    void theGatheringNoticesSettingsOpensTheTeamsLeaderUpdates() {
+        withSidebarWindow(
+            [](faifocode::MainWindow& window, ScriptedDaemon&, const QString&) {
+                QAbstractButton* lead = nullptr;
+                QTRY_VERIFY_WITH_TIMEOUT(
+                    [&] {
+                        for (auto* row : window.findChildren<QAbstractButton*>(
+                                 QStringLiteral("productConversationButton")))
+                            if (row->property("sessionId").toString() == "s-lead")
+                                lead = row;
+                        return lead != nullptr;
+                    }(),
+                    10000);
+                lead->click();
+                auto* agent = window.findChild<faifocode::AgentWorkspaceView*>();
+                QVERIFY(agent);
+                QQuickItem* notice = nullptr;
+                QTRY_VERIFY((notice = agent->quickView()->rootObject()->findChild<QQuickItem*>(
+                                 "agentGatheringNotice")) != nullptr &&
+                            notice->isVisible());
+                QVERIFY(!window.findChild<QWidget*>("teamLeaderUpdatesDialog"));
+                QVERIFY(QMetaObject::invokeMethod(notice, "actionTriggered"));
+                auto* dialog = window.findChild<faifo::Dialog*>("teamLeaderUpdatesDialog");
+                QVERIFY(dialog && dialog->isOpen());
+                dialog->reject();
+            },
+            false,
+            [](ScriptedDaemon& daemon, const QString& repository) {
+                daemon.setTeam(
+                    {{"leader_updates", QJsonValue::Null},
+                     {"leader_waiting",
+                      QJsonObject{{"count", 4},
+                                  {"due_at", QDateTime::currentDateTimeUtc().addSecs(80).toString(
+                                                 Qt::ISODateWithMs)}}}});
+                daemon.sessions = {QJsonObject{{"session_id", "s-lead"},
+                                               {"session_generation", 1},
+                                               {"conversation_path", repository},
+                                               {"worktree_path", repository},
+                                               {"adapter", "codex"},
+                                               {"state", "ready"},
+                                               {"title", "Lead"},
+                                               {"number", "1234"}}};
+            });
+    }
+
     // Dev 1 recorded #4 and moved on to another branch, so nothing at the checkout lists it. It
     // opens on the team's page, and its comment counts as read once that page lists it.
     void attentionOpensATeamsPullRequestWhereItIsListed() {

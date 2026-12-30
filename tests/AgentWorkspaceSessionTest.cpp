@@ -623,6 +623,12 @@ void AgentWorkspaceViewTest::leaderChatSaysItGathersUpdates() {
     QTRY_VERIFY(notice->isVisible());
     QVERIFY(notice->property("title").toString().contains("3 so far"));
     QVERIFY2(message().contains("in about 1 min 20 s"), qPrintable(message()));
+    // Settings asks for the holds of this leader's team.
+    QCOMPARE(notice->property("actionText").toString(), QStringLiteral("Settings"));
+    QSignalSpy asked(&view, &faifocode::AgentWorkspaceView::leaderUpdatesRequested);
+    QVERIFY(QMetaObject::invokeMethod(notice, "actionTriggered"));
+    QCOMPARE(asked.size(), 1);
+    QCOMPARE(asked.takeFirst().value(0).toString(), QStringLiteral("61"));
     if (const QString folder = qEnvironmentVariable("FAIFOCODE_LEADER_UPDATES_CAPTURE");
         !folder.isEmpty()) {
         QTest::qWait(300);
