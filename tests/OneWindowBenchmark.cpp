@@ -13,6 +13,7 @@
 #include <QApplication>
 #include <QElapsedTimer>
 #include <QJsonArray>
+#include <QQuickItem>
 #include <QQuickView>
 #include <QSettings>
 #include <QStandardPaths>
@@ -135,7 +136,20 @@ bool openConversation(DesktopWindow& window, MainWindow* bench, const QString& m
     }
     emit window.sidebar()->sections()->list(machine)->conversationRequested(kRepository, id,
                                                                             machine);
-    return QTest::qWaitFor([&] { return manager->activeConversationId(kRepository) == id; }, 15000);
+    if (!QTest::qWaitFor([&] { return manager->activeConversationId(kRepository) == id; }, 15000))
+        return false;
+    // The figures are for a long conversation: it has to be in the transcript.
+    int rows = 0;
+    const bool filled = QTest::qWaitFor(
+        [&] {
+            auto* root = agentOf(bench)->quickView()->rootObject();
+            const auto* transcript = root->findChild<QObject*>(QStringLiteral("agentTranscript"));
+            rows = transcript != nullptr ? transcript->property("count").toInt() : 0;
+            return rows > 20;
+        },
+        15000);
+    std::printf("transcript rows, %s: %d\n", qPrintable(machine), rows);
+    return filled;
 }
 
 } // namespace
