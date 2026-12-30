@@ -175,6 +175,31 @@ class AttentionPageTest final : public QObject {
         QVERIFY(cards(page) + rows(page) > 0);
     }
 
+    // The machine can leave again before the page is built for its arrival.
+    void aMachineGoneBeforeTheRebuildTakesItsFilters() {
+        Page page(*board_);
+        show(page);
+        page.setFilter({.machineId = "kv", .repository = "/work/shop"});
+        board_->publish(linux_.get(), remote(), {});
+        board_->forget(linux_.get(), "kv");
+        QTRY_VERIFY(page.filter().machineId.isEmpty());
+        QVERIFY(page.filter().repository.isEmpty());
+        QVERIFY(!page.findChild<QWidget*>("attentionAwaited"));
+    }
+
+    // The same when it leaves right after it was chosen on the page.
+    void aMachineGoneRightAfterItsChoiceTakesItsFilters() {
+        fill();
+        Page page(*board_);
+        show(page);
+        auto* machines = page.findChild<QComboBox*>("attentionMachines");
+        QVERIFY(machines);
+        choose(machines, machines->findData("kv"));
+        board_->forget(linux_.get(), "kv");
+        QTRY_VERIFY(page.filter().machineId.isEmpty());
+        QVERIFY(!page.findChild<QWidget*>("attentionAwaited"));
+    }
+
     void theWaitForAMachineCanBeGivenUp() {
         Page page(*board_);
         show(page);

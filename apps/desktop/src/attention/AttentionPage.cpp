@@ -168,13 +168,8 @@ void Page::rebuild() {
     reconcile(all);
     // A machine that left takes its filters along: its chooser may be gone with it. One that
     // has not reported yet keeps them, and the page waits for it.
-    const QList<Board::Machine> machines = board_.machines();
-    const bool listed =
-        std::any_of(machines.cbegin(), machines.cend(),
-                    [this](const Board::Machine& known) { return known.id == filter_.machineId; });
-    if (listed) {
-        seenMachine_ = filter_.machineId;
-    } else if (!filter_.machineId.isEmpty() && filter_.machineId == seenMachine_) {
+    const bool listed = noteMachine();
+    if (!listed && !filter_.machineId.isEmpty() && filter_.machineId == seenMachine_) {
         filter_.machineId.clear();
         filter_.repository.clear();
     }
@@ -359,7 +354,7 @@ void Page::buildControls(QVBoxLayout* column, const QList<Entry>& entries, const
         const QString key = repository->itemData(index).toString();
         filter_.repository = key.section(u'\n', 1);
         if (!filter_.repository.isEmpty())
-            filter_.machineId = key.section(u'\n', 0, 0);
+            filter_.machineId = seenMachine_ = key.section(u'\n', 0, 0);
         scheduleRebuild();
     });
     flow->addWidget(repository);
@@ -381,7 +376,7 @@ void Page::buildControls(QVBoxLayout* column, const QList<Entry>& entries, const
             const QString id = machine->itemData(index).toString();
             if (id == filter_.machineId)
                 return;
-            filter_.machineId = id;
+            filter_.machineId = seenMachine_ = id;
             filter_.repository.clear();
             scheduleRebuild();
         });
