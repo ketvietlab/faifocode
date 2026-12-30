@@ -8,6 +8,7 @@
 #include "agent/AgentSessionManager.h"
 #include "agent/AgentWorkspaceView.h"
 #include "agent/CodexAppServer.h"
+#include "app/WorkbenchHost.h"
 #include "app/WorkspacePullRequestFeed.h"
 #include "attention/AttentionBoard.h"
 #include "attention/AttentionPage.h"
