@@ -203,11 +203,11 @@ class WorktreePickerTest : public QObject {
         QCOMPARE(explorer->rootPath(), member);
         QTRY_COMPARE(service->snapshot().repositoryRoot, member);
 
-        emit sidebar->conversationRequested(canonicalB, "other-thread");
+        emit sidebar->conversationRequested(canonicalB, "other-thread", "local");
         QCOMPARE(manager->activeConversationId(canonicalB), QString("other-thread"));
         QTRY_COMPARE(service->snapshot().repositoryRoot, canonicalB);
 
-        emit sidebar->conversationRequested(anchor, "member-thread");
+        emit sidebar->conversationRequested(anchor, "member-thread", "local");
         QCOMPARE(agent->activePath(), anchor);
         QCOMPARE(manager->activeConversationId(anchor), QString("member-thread"));
         QCOMPARE(agent->executionPath(), member);

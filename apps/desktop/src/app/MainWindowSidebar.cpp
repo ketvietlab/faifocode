@@ -1,5 +1,6 @@
 #include "app/ConversationRepository.h"
 #include "app/MainWindow.h"
+#include "app/WorkbenchHost.h"
 #include "teams/TeamDirectory.h"
 
 #include "machine/MachineComposition.h"
@@ -151,7 +152,7 @@ void MainWindow::refreshSidebarRepositories() {
                                                   ? machines_->sidebarRepositories()
                                                   : QVector<SidebarRepository>{};
     if (!showsThisMac)
-        activityBar_->setRepositories(picked);
+        host_->setRepositories(this, picked);
     publishPickedMachine(picked);
     const QString activeRepository = activeSidebarRepository();
     if (sidebarRepositoriesStale_) {
@@ -304,7 +305,7 @@ void MainWindow::refreshSidebarRepositories() {
         // A team hidden while its deletion is asked is not gone: it keeps its folds.
         activityBar_->repositoryList()->setTeamsListed(teams_ != nullptr && teams_->isListed() &&
                                                        sidebarRemovals_.teams.isEmpty());
-        activityBar_->setRepositories(repositories);
+        host_->setRepositories(this, repositories);
         updateTeamRoles();
     }
     publishAttention(repositories);

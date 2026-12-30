@@ -5,6 +5,7 @@
 #include "app/AgentWorktreeDialog.h"
 #include "app/MainWindow.h"
 #include "app/SettingsWorkspacePage.h"
+#include "app/WorkbenchHost.h"
 #include "app/WorktreeSetupDialog.h"
 #include "editor/EditorWidget.h"
 #include "git/GitChangesPanel.h"
@@ -168,7 +169,7 @@ void MainWindow::showWorktreeMenu(const QString& path, const QPoint& globalPosit
     if (selected != remove || !canRemove())
         return;
     const auto confirmation = QMessageBox::warning(
-        this, tr("Delete worktree"),
+        host_->dialogParent(), tr("Delete worktree"),
         tr("Permanently delete this linked worktree directory?\n%1\n\nThe branch and archived "
            "conversation history will be kept. Worktrees in use or with uncommitted changes, "
            "untracked files, or unpushed commits are kept.")
@@ -288,7 +289,7 @@ QVariantList MainWindow::archivedWorktrees() const {
 void MainWindow::createConversationWorktree(const QString& repository, const qint64 revision) {
     if (agentManager_ == nullptr || agentWorkspace_ == nullptr || repository.isEmpty())
         return;
-    if (agentDialogOpen(this, QStringLiteral("agentWorktreeDialogCard")))
+    if (agentDialogOpen(host_->dialogParent(), QStringLiteral("agentWorktreeDialogCard")))
         return;
     const QString agentPath = agentWorkspace_->activePath();
     const QString conversation = agentManager_->activeConversationId(agentPath);
@@ -304,7 +305,7 @@ void MainWindow::createConversationWorktree(const QString& repository, const qin
         new AgentWorktreeDialog(repository, nullptr, AgentWorktreeDialog::Purpose::Worktree,
                                 primary, {}, machineBranchSource());
     form->useForThisConversation();
-    connect(form->present(this), &faifo::Dialog::accepted, this,
+    connect(form->present(host_->dialogParent()), &faifo::Dialog::accepted, this,
             [this, form, agentPath, conversation, revision, primary] {
                 // The reader can open another conversation while the card is open.
                 if (agentWorkspace_->activePath() != agentPath ||
@@ -325,7 +326,7 @@ void MainWindow::showWorktreeSetup(const QString& taskId) {
     const auto path = agentWorkspace_->activePath();
     const auto conversation = agentManager_->activeConversationId(path);
     showWorktreeSetupDialog(
-        this,
+        host_->dialogParent(),
         [this, path, conversation](const QString& type, const QJsonObject& payload, auto callback) {
             if (agentWorkspace_->activePath() != path ||
                 agentManager_->activeConversationId(path) != conversation) {

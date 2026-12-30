@@ -10,6 +10,7 @@
 #include <QApplication>
 #include <QJsonObject>
 #include <QList>
+#include <QMainWindow>
 #include <QWidget>
 
 #include <algorithm>
@@ -17,14 +18,7 @@
 namespace faifocode {
 namespace {
 
-QList<MainWindow*> mainWindows() {
-    QList<MainWindow*> windows;
-    for (QWidget* widget : QApplication::topLevelWidgets()) {
-        if (auto* window = qobject_cast<MainWindow*>(widget))
-            windows.append(window);
-    }
-    return windows;
-}
+QList<MainWindow*> mainWindows() { return MainWindow::all(); }
 
 // The connection that holds the engine: it lives as long as the application, so the hold ends
 // with it if the application dies.
@@ -74,7 +68,7 @@ void connectStoreUpdater() {
     };
     host.setInstalling = [](const bool installing) {
         for (MainWindow* window : mainWindows()) {
-            if (auto* content = window->centralWidget())
+            if (auto* content = qobject_cast<QMainWindow*>(window->window())->centralWidget())
                 content->setEnabled(!installing);
         }
     };
@@ -82,7 +76,7 @@ void connectStoreUpdater() {
         QWidget* window = QApplication::activeWindow();
         if (window == nullptr) {
             const auto windows = mainWindows();
-            window = windows.isEmpty() ? nullptr : windows.first();
+            window = windows.isEmpty() ? nullptr : windows.first()->window();
         }
         return window != nullptr ? static_cast<quintptr>(window->winId()) : 0;
     };

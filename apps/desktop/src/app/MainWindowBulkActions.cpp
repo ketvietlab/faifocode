@@ -3,6 +3,7 @@
 #include "LinkedWorktreeRemoval.h"
 #include "ThisMachine.h"
 #include "app/MainWindow.h"
+#include "app/WorkbenchHost.h"
 
 #include "FaifoDialog.h"
 #include "agent/AgentSessionManager.h"
@@ -76,7 +77,7 @@ AgentChangeSelection MainWindow::sidebarAgentChangeSelection(const QVariantList&
 void MainWindow::showSidebarAgentChange(const QVariantList& conversations,
                                         const QStringList& teamIds) {
     if (agentManager_ == nullptr ||
-        agentDialogOpen(this, QStringLiteral("sidebarAgentChangeDialog")))
+        agentDialogOpen(host_->dialogParent(), QStringLiteral("sidebarAgentChangeDialog")))
         return;
     AgentChangeSelection selection = sidebarAgentChangeSelection(conversations, teamIds);
     if (selection.rows.isEmpty() || (!selection.teams.isEmpty() && refuseTeamChange()))
@@ -97,8 +98,8 @@ void MainWindow::showSidebarAgentChange(const QVariantList& conversations,
                 agents->setConversationAgent(row.path, row.conversationId, agent.provider,
                                              agent.model, agent.effort, std::move(done));
             }};
-    auto* dialog = SidebarAgentChangeForm::present(this, std::move(services), std::move(selection),
-                                                   agentManager_->models());
+    auto* dialog = SidebarAgentChangeForm::present(host_->dialogParent(), std::move(services),
+                                                   std::move(selection), agentManager_->models());
     connect(dialog->findChild<SidebarAgentChangeForm*>(), &SidebarAgentChangeForm::resultsShown,
             this, [this] {
                 if (auto* list = activityBar_->repositoryList())
@@ -152,7 +153,7 @@ void MainWindow::showSidebarSelectionMenu(const QVariantList& conversations,
 void MainWindow::runSidebarBulkAction(const QVariantList& conversations, const QStringList& teamIds,
                                       const BulkAction action) {
     if (agentManager_ == nullptr ||
-        agentDialogOpen(this, QStringLiteral("sidebarBulkActionDialog")))
+        agentDialogOpen(host_->dialogParent(), QStringLiteral("sidebarBulkActionDialog")))
         return;
     if (refuseWhileMachineAway() || (!teamIds.isEmpty() && refuseTeamChange()))
         return;
@@ -177,7 +178,7 @@ void MainWindow::runSidebarBulkAction(const QVariantList& conversations, const Q
             for (const QString& path : paths)
                 worktrees.append({team.repository, path});
         }
-    auto* dialog = bulkActionConfirmation(this, action, plan, machine_.isRemote());
+    auto* dialog = bulkActionConfirmation(host_->dialogParent(), action, plan, machine_.isRemote());
     connect(dialog, &faifo::Dialog::accepted, this, [this, dialog, plan, worktrees, teamIds] {
         // The machine may have gone away while the dialog was open.
         if (refuseWhileMachineAway() || (!teamIds.isEmpty() && refuseTeamChange()))
@@ -277,15 +278,17 @@ void MainWindow::removeSidebarBulkWorktrees(const QList<BulkWorktree>& worktrees
         git_->scheduleRefresh(0);
         if (result.kept.isEmpty())
             return;
-        auto* notice = new QMessageBox(
-            QMessageBox::Warning, tr("Some worktrees were kept"),
-            tr("These worktrees have changes or are in use and were not deleted. Archive again "
-               "with \"Also delete worktrees with changes\" ticked to delete them:\n%1")
-                .arg(result.kept.join(QLatin1Char('\n'))),
-            QMessageBox::Ok, this);
-        notice->setObjectName(QStringLiteral("worktreeDeletionSkipped"));
-        notice->setAttribute(Qt::WA_DeleteOnClose);
-        notice->open();
+        ask([=, this] {
+            auto* notice = new QMessageBox(
+                QMessageBox::Warning, tr("Some worktrees were kept"),
+                tr("These worktrees have changes or are in use and were not deleted. Archive again "
+                   "with \"Also delete worktrees with changes\" ticked to delete them:\n%1")
+                    .arg(result.kept.join(QLatin1Char('\n'))),
+                QMessageBox::Ok, host_->dialogParent());
+            notice->setObjectName(QStringLiteral("worktreeDeletionSkipped"));
+            notice->setAttribute(Qt::WA_DeleteOnClose);
+            notice->open();
+        });
     });
     watcher->setFuture(
         QtConcurrent::run(removeWorktrees, worktrees,

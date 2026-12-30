@@ -111,6 +111,7 @@ class Page;
 }
 class WorkspacePullRequestFeed;
 class ScheduleWindows;
+class WorkbenchHost;
 class ComposerSchedule;
 struct AtlasDescriptor;
 
@@ -128,6 +129,20 @@ class MainWindow final : public QMainWindow {
     // shows the same workbench over that machine's daemon and never reads This Mac's disk,
     // processes or daemon; what has not moved to the machine yet is disabled with the reason.
     MainWindow(ThemeManager& theme, WindowMachine machine, QWidget* parent = nullptr);
+    // A workbench in another window, which it reaches only through `host`. `built` is called
+    // before the workbench asks its host for anything.
+    MainWindow(ThemeManager& theme, WindowMachine machine, WorkbenchHost& host, QWidget* parent,
+               const std::function<void(MainWindow*)>& built);
+    // Every workbench there is, in any window.
+    [[nodiscard]] static QList<MainWindow*> all();
+    // The workbench `widget` is in, or null.
+    [[nodiscard]] static MainWindow* containing(QWidget* widget);
+    [[nodiscard]] WorkbenchHost& host() const { return *host_; }
+    // Brings this workbench, and its window, to the front.
+    void bringToFront();
+    // From the window: whether this workbench is the one shown, and what the window's state was.
+    void frontChanged(bool inFront);
+    void windowStateChanged(Qt::WindowStates previous);
     [[nodiscard]] const WindowMachine& windowMachine() const { return machine_; }
     // The open folder, empty when there is none.
     [[nodiscard]] const QString& workspaceRoot() const { return workspaceRoot_; }
@@ -288,7 +303,15 @@ class MainWindow final : public QMainWindow {
     void setDistractionFree(bool enabled);
     void setCompactConversationWindow(bool enabled);
     // MainWindowChrome.cpp: the window without a title bar on macOS, and the sidebar toggle.
+    static QList<MainWindow*>& workbenches();
+    WorkbenchHost* host_{nullptr};
+    bool sidebarInWindow_{false};
+    MainWindow(ThemeManager& theme, WindowMachine machine, WorkbenchHost* host, QWidget* parent,
+               const std::function<void(MainWindow*)>& built);
     void setupWindowChrome();
+    // A dialog that follows work that ran on, or that nothing was pressed for: it waits until
+    // this workbench is in front (WorkbenchHost::ask).
+    void ask(std::function<void()> question);
     void setSidebarOpen(bool open);
     // Shows or hides the sidebar, the band over the screens and the header's room for the
     // window buttons from the sidebar toggle, the compact window and distraction-free mode.
@@ -552,6 +575,8 @@ class MainWindow final : public QMainWindow {
     AppearanceSettings appearanceSettings_;
     EditorViewOptions viewOptions_;
     ActivityBar* activityBar_{nullptr};
+    // The destination this workbench is on; the sidebar lights it only while in front.
+    ActivityBar::Mode shellMode_{ActivityBar::Mode::Explorer};
     QSplitter* mainSplit_{nullptr};
     QSplitter* workspaceSplit_{nullptr};
     QSplitter* editorSplit_{nullptr};
@@ -609,7 +634,6 @@ class MainWindow final : public QMainWindow {
     } distractionFreeRestore_;
     bool splitFocused_{false};
     bool distractionFree_{false};
-    bool maximizedBeforeFullScreen_{false};
     QuickOpenPopup* quickOpen_{nullptr};
     QuickOpenMode quickOpenMode_{QuickOpenMode::Commands};
     QAction* commandPaletteAction_{nullptr};
@@ -880,9 +904,6 @@ class MainWindow final : public QMainWindow {
     int agentTerminalSerial_{0};
     bool agentWorkspaceMode_{false};
     bool compactConversationWindow_{false};
-    QByteArray normalConversationGeometry_;
-    QSize normalConversationMinimum_;
-    QSize normalConversationSize_;
     bool compactStatusVisible_{false};
     bool compactDetailsVisible_{false};
     QAction* compactConversationAction_{nullptr};

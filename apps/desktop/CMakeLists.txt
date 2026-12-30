@@ -423,7 +423,13 @@ add_library(faifocode_desktop_shell STATIC
     src/browser/BrowserPageWidgets.cpp
     src/browser/BrowserTabs.cpp
     src/app/MainWindowPullRequests.cpp
+    src/app/DesktopWindow.cpp
+    src/app/DesktopWindow.h
     src/app/MachineWindows.cpp
+    src/app/SidebarSelection.cpp
+    src/app/WindowFrame.cpp
+    src/app/WindowFrame.h
+    src/app/WorkbenchHost.h
     src/app/MachineFileSystem.cpp
     src/app/MachineAtlasResults.cpp
     src/app/MachineTerminals.cpp

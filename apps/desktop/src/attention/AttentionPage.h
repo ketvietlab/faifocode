@@ -100,6 +100,7 @@ class Page final : public QWidget {
     void settle(const QString& key, const Board::Outcome& outcome, const QString& done);
     [[nodiscard]] Board::Done settling(const QString& key, const QString& done);
     void open(const Entry& entry, const Fact& fact, QWidget* from);
+    [[nodiscard]] QWidget* workbench();
     [[nodiscard]] bool roomy() const;
 
     Board& board_;

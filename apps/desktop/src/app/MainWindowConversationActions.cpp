@@ -1,5 +1,6 @@
 #include "LinkedWorktreeRemoval.h"
 #include "app/MainWindow.h"
+#include "app/WorkbenchHost.h"
 
 #include "agent/AgentSessionManager.h"
 #include "agent/AgentWorkspaceView.h"
@@ -38,7 +39,7 @@ void MainWindow::renameAgentConversation(const QString& worktreePath,
         if (conversation.value(QStringLiteral("id")).toString() != conversationId)
             continue;
         // The mock's Rename conversation dialog: a Name field, then Cancel and Rename.
-        auto* dialog = new faifo::Dialog(tr("Rename conversation"), this);
+        auto* dialog = new faifo::Dialog(tr("Rename conversation"), host_->dialogParent());
         dialog->setObjectName(QStringLiteral("renameConversationDialog"));
         connect(dialog, &faifo::Dialog::finished, dialog, &QObject::deleteLater);
         auto* field = new faifo::TextField;
@@ -150,7 +151,7 @@ void MainWindow::deleteAgentConversation(const QString& worktreePath,
                                          const QString& conversationId) {
     if (agentManager_ == nullptr || conversationId.isEmpty())
         return;
-    if (agentDialogOpen(this, QStringLiteral("conversationDeleteDialogCard")))
+    if (agentDialogOpen(host_->dialogParent(), QStringLiteral("conversationDeleteDialogCard")))
         return;
     const QString path = worktreePath;
     const QString id = conversationId;
@@ -182,20 +183,22 @@ void MainWindow::deleteAgentConversation(const QString& worktreePath,
     auto* form = new AgentConversationDeleteDialog(linkedPaths, reference);
     connect(form, &AgentConversationDeleteDialog::archiveRequested, this,
             [this, path, id] { archiveAgentConversation(path, id); });
-    connect(form->present(this), &faifo::Dialog::accepted, this,
+    connect(form->present(host_->dialogParent()), &faifo::Dialog::accepted, this,
             [this, form, path, id, linkedPaths, identities] {
                 if (agentManager_ == nullptr || refuseWhileMachineAway())
                     return;
                 clearPendingWorktreeDeletion();
                 if (form->deleteLinkedWorktree()) {
                     if (linkedPaths.isEmpty()) {
-                        auto* notice = new QMessageBox(
-                            QMessageBox::Warning, tr("Unable to delete worktree"),
-                            tr("This conversation is not linked to a dedicated worktree."),
-                            QMessageBox::Ok, this);
-                        notice->setObjectName(QStringLiteral("worktreeDeletionError"));
-                        notice->setAttribute(Qt::WA_DeleteOnClose);
-                        notice->open();
+                        ask([=, this] {
+                            auto* notice = new QMessageBox(
+                                QMessageBox::Warning, tr("Unable to delete worktree"),
+                                tr("This conversation is not linked to a dedicated worktree."),
+                                QMessageBox::Ok, host_->dialogParent());
+                            notice->setObjectName(QStringLiteral("worktreeDeletionError"));
+                            notice->setAttribute(Qt::WA_DeleteOnClose);
+                            notice->open();
+                        });
                         return;
                     }
                     pendingDeleteConversationPath_ = path;

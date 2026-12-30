@@ -254,11 +254,7 @@ void MainWindow::revealAttention(const Board::Destination& destination) {
 
 // Each kind opens the surface that already handles it. Nothing here answers, retries or writes.
 void MainWindow::openAttentionSurface(const Board::Destination& destination) {
-    if (isMinimized())
-        showNormal();
-    show();
-    raise();
-    activateWindow();
+    bringToFront();
     const attention::Entry& entry = destination.entry;
     const QString& session = destination.sessionId;
     if (!machine_.isRemote() && entry.machineId != selectedMachineId_) {

@@ -4,6 +4,7 @@
 #include "agent/AgentWorkspaceView.h"
 #include "app/MachineFileSystem.h"
 #include "app/MainWindow.h"
+#include "app/WorkbenchHost.h"
 #include "git/GitChangesPanel.h"
 #include "git/GitDiffView.h"
 #include "git/GitService.h"
@@ -273,8 +274,9 @@ void MainWindow::layoutConversationView() {
         agentDetailPane_ == nullptr || agentWorkspace_ == nullptr)
         return;
     const qreal zoom = faifo::Appearance::instance().zoom();
-    const auto geometry = conversation_view::layout(
-        conversationViewShown_, workspaceSplit_->width(), width(), zoom, conversationViewWidths_);
+    const auto geometry =
+        conversation_view::layout(conversationViewShown_, workspaceSplit_->width(), host_->width(),
+                                  zoom, conversationViewWidths_);
     QWidget* list = conversationViewShown_ == View::Editor ? static_cast<QWidget*>(explorer_)
                                                            : static_cast<QWidget*>(gitChanges_);
     if (list != nullptr)
