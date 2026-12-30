@@ -5,6 +5,7 @@
 #include "FaifoAppearance.h"
 #include "FaifoStyle.h"
 #include "agent/AgentWorkspaceView.h"
+#include "ui/InterfaceZoom.h"
 
 #include <QApplication>
 #include <QDateTime>
@@ -84,6 +85,8 @@ class ComposerScheduleTest final : public QObject {
     void markerNamesTheScheduleAndToastReportsAFailure();
     void composerRowFits_data();
     void composerRowFits();
+    void existingScheduleMenuFits_data();
+    void existingScheduleMenuFits();
     void captureLightAndDark();
 };
 
@@ -406,8 +409,8 @@ void ComposerScheduleTest::markerNamesTheScheduleAndToastReportsAFailure() {
 // Offscreen grabs of the production composer. Absent directory: the slot does nothing.
 void ComposerScheduleTest::composerRowFits_data() {
     QTest::addColumn<qreal>("zoom");
-    for (const qreal zoom : {0.8, 1.0, 1.25, 1.5})
-        QTest::newRow(qPrintable(QString::number(zoom))) << zoom;
+    for (const int percent : InterfaceZoomMetrics::steps())
+        QTest::newRow(qPrintable(QString::number(percent))) << percent / 100.0;
 }
 
 // Attachments, clock, permission, branch, then the model and the context ring: nothing overlaps
@@ -431,8 +434,8 @@ void ComposerScheduleTest::composerRowFits() {
     view.setProductSidebarVisible(false);
     view.setScheduleBridge(&composer);
     view.setExecutionBranch(QStringLiteral("feat/customer-care-routine-workflow-everywhere"));
-    // As the shell does beside the Editor.
-    view.setMinimumWidth(qRound(240 * zoom));
+    // The shell's least width beside the Editor; the compact window is 320 at every zoom.
+    view.setMinimumWidth(qMin(qRound(240 * zoom), 320));
     view.resize(1200, 780);
     view.show();
     QVERIFY(QTest::qWaitForWindowExposed(view.quickView()));
@@ -472,8 +475,7 @@ void ComposerScheduleTest::composerRowFits() {
                     .arg(x(item) + item->width() - footer->width());
         return QString{};
     };
-    for (const int width :
-         {qRound(240 * zoom), qRound(320 * zoom), qRound(480 * zoom), 720, 1200}) {
+    for (const int width : {qRound(240 * zoom), 320, qRound(480 * zoom), 720, 1200}) {
         view.resize(width, 780);
         QTRY_COMPARE(view.quickView()->width(), width);
         QTest::qWait(60);
@@ -502,6 +504,84 @@ void ComposerScheduleTest::composerRowFits() {
     }
     QVERIFY(label->isVisible());
     QVERIFY(branch->width() <= 200 * zoom + 1);
+}
+
+void ComposerScheduleTest::existingScheduleMenuFits_data() { composerRowFits_data(); }
+
+// The menu of an existing schedule opens from the clock by keyboard and by mouse, with all four
+// edges inside the window at the least sizes.
+void ComposerScheduleTest::existingScheduleMenuFits() {
+    QFETCH(qreal, zoom);
+    faifo::Style::install(*qApp);
+    auto& appearance = faifo::Appearance::instance();
+    const qreal previous = appearance.zoom();
+    appearance.setZoom(zoom);
+    const auto restore = qScopeGuard([&] { appearance.setZoom(previous); });
+
+    for (const int width : {qRound(240 * zoom), 320}) {
+        for (const bool keyboard : {true, false}) {
+            ScheduleClient client;
+            client.setTransport(
+                [](const QString&, const QJsonObject&, ScheduleClient::Reply reply) {
+                    reply({{QStringLiteral("schedules"), QJsonArray{morning()}}}, {});
+                });
+            client.setAvailable(true);
+            ComposerSchedule composer;
+            composer.setClient(&client);
+            AgentWorkspaceView view;
+            view.setProductSidebarVisible(false);
+            view.setScheduleBridge(&composer);
+            view.setMinimumWidth(width);
+            view.resize(width, 420);
+            view.show();
+            QVERIFY(QTest::qWaitForWindowExposed(view.quickView()));
+            auto* root = view.quickView()->rootObject();
+            view.setConversations(
+                {QVariantMap{{QStringLiteral("id"), QStringLiteral("sess-1")},
+                             {QStringLiteral("sessionId"), QStringLiteral("sess-1")},
+                             {QStringLiteral("active"), true},
+                             {QStringLiteral("title"), QStringLiteral("Morning")}}});
+            view.resetMessages(
+                {QVariantMap{{QStringLiteral("kind"), QStringLiteral("user")},
+                             {QStringLiteral("eventType"), QStringLiteral("user.message")},
+                             {QStringLiteral("body"), QStringLiteral("Say hello")},
+                             {QStringLiteral("messageKey"), QStringLiteral("plain")}}});
+            auto* clock = root->findChild<QQuickItem*>(QStringLiteral("composerScheduleClock"));
+            QVERIFY(clock);
+            QTRY_VERIFY(!composer.newConversation() && clock->isVisible());
+            QTRY_COMPARE(view.quickView()->width(), width);
+            QTest::qWait(60);
+
+            if (keyboard) {
+                view.activateWindow();
+                view.quickView()->requestActivate();
+                clock->forceActiveFocus(Qt::TabFocusReason);
+                QTRY_VERIFY(clock->hasActiveFocus());
+                QTest::keyClick(view.quickView(), Qt::Key_Space);
+            } else {
+                QTest::mouseClick(
+                    view.quickView(), Qt::LeftButton, {},
+                    clock->mapToScene(QPointF(clock->width() / 2, clock->height() / 2)).toPoint());
+            }
+            auto* menu = root->findChild<QObject*>(QStringLiteral("existingScheduleMenu"));
+            QVERIFY(menu);
+            QTRY_VERIFY(menu->property("opened").toBool());
+            const qreal left = menu->property("x").toReal();
+            const qreal top = menu->property("y").toReal();
+            const qreal menuWidth = menu->property("width").toReal();
+            const qreal menuHeight = menu->property("height").toReal();
+            QVERIFY(menuWidth > 0 && menuHeight > 0);
+            QVERIFY2(left >= 0 && top >= 0 && left + menuWidth <= view.quickView()->width() &&
+                         top + menuHeight <= view.quickView()->height(),
+                     qPrintable(QStringLiteral("%1x%2 at %3,%4 in %5x%6")
+                                    .arg(menuWidth)
+                                    .arg(menuHeight)
+                                    .arg(left)
+                                    .arg(top)
+                                    .arg(view.quickView()->width())
+                                    .arg(view.quickView()->height())));
+        }
+    }
 }
 
 void ComposerScheduleTest::captureLightAndDark() {
