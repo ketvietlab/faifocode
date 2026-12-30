@@ -779,6 +779,7 @@ if(TARGET faifocode_script_launcher)
     foreach(target IN ITEMS
             faifocode_agent_shell_tests
             faifocode_agent_tests
+            faifocode_browser_tabs_path_tests
             faifocode_conversation_attention_tests
             faifocode_machine_end_to_end_tests
             faifocode_managed_background_e2e_tests

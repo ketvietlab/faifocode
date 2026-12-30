@@ -169,127 +169,6 @@ class BrowserTabsEndToEndTest final : public QObject {
             QSKIP(qPrintable(missing));
     }
 
-    void chromeSettingReachesTheWorker_data() {
-        QTest::addColumn<bool>("window");
-        QTest::newRow("fallback") << false;
-        QTest::newRow("window") << true;
-    }
-
-    void chromeSettingReachesTheWorker() {
-        QFETCH(bool, window);
-        Path path;
-        QVERIFY(path.open(QSize(1140, 780), window ? QString{} : QStringLiteral("playwright")));
-        auto* modal = openBrowserSettings(*path.window);
-        QVERIFY(modal);
-        auto* chrome = modal->findChild<QAbstractButton*>(QStringLiteral("browserChromeSetting"));
-        QVERIFY(chrome && chrome->isVisible() && !chrome->isChecked());
-        if (window)
-            capture(*path.window, QStringLiteral("settings-chrome-off"));
-        QTest::mouseClick(chrome, Qt::LeftButton);
-        QVERIFY(faifocode::browser_tools::loadSettings().openChromeWindow);
-        if (window)
-            capture(*path.window, QStringLiteral("settings-chrome-on"));
-        const QPointer<faifo::Dialog> closedSettings(modal);
-        modal->reject();
-        QTRY_VERIFY(!closedSettings || !closedSettings->isVisible());
-
-        auto agent = path.startTurn();
-        QVERIFY(agent);
-        const auto session = agent->tool("browser_create_session", {});
-        const QString sessionId = session.value("sessionId").toString();
-        QVERIFY(!sessionId.isEmpty());
-        const auto mode = session.value("window").toObject();
-        if (window && mode.value("mode") != QJsonValue("window") &&
-            qEnvironmentVariableIsEmpty("FAIFOCODE_TEST_REQUIRE_BROWSER_WINDOW")) {
-            const QString reason = mode.value("fallback_reason").toString();
-            QSKIP(
-                qPrintable(QStringLiteral("This host could not open a native browser window (%1).")
-                               .arg(reason)));
-        }
-        QCOMPARE(mode.value("mode").toString(), window ? "window" : "headless");
-        const QString pageId = agent->open(sessionId, path.url("chrome"));
-        QVERIFY(!pageId.isEmpty());
-        QTRY_VERIFY_WITH_TIMEOUT(path.agentView()->browserOffered(), patience);
-
-        if (!window) {
-            QVERIFY(path.agentView()->chromePageId().isEmpty());
-            QVERIFY(path.transcriptItem("transcriptShowChrome") == nullptr);
-            modal = openBrowserSettings(*path.window);
-            QVERIFY(modal);
-            const QString reason = mode.value("fallback_reason").toString();
-            QVERIFY(reason == "no-window-engine" || reason == "no-display");
-            const auto hasReason = [modal] {
-                for (const auto* label : modal->findChildren<QLabel*>())
-                    if (label->isVisible() && label->text().contains("without a window"))
-                        return true;
-                return false;
-            };
-            QTRY_VERIFY(hasReason());
-            capture(*path.window, QStringLiteral("settings-chrome-fallback"));
-            modal->reject();
-            QVERIFY(path.endTurn(agent));
-            return;
-        }
-
-        QTRY_COMPARE_WITH_TIMEOUT(path.agentView()->chromePageId(), pageId, patience);
-        assertActionGeometry(path, 1.0, false);
-        if (QTest::currentTestFailed())
-            return;
-        capture(*path.window, QStringLiteral("offered-chrome"));
-
-        auto& appearance = faifo::Appearance::instance();
-        const auto oldMode = appearance.mode();
-        const int oldWidth = path.agentView()->conversationWidth();
-        appearance.setMode(faifo::Appearance::Mode::Dark);
-        appearance.setZoom(1.25);
-        path.agentView()->setConversationWidth(300);
-        assertActionGeometry(path, 1.25, true);
-        if (QTest::currentTestFailed())
-            return;
-        capture(*path.window, QStringLiteral("offered-chrome-narrow"));
-        path.agentView()->setConversationWidth(oldWidth);
-        appearance.setZoom(1.0);
-        appearance.setMode(oldMode);
-
-        QVERIFY(path.showBrowser());
-        BrowserPageView* pageView = nullptr;
-        QTRY_VERIFY_WITH_TIMEOUT(
-            (pageView = view(*path.window, QStringLiteral("marker-title chrome"))), patience);
-        QTRY_VERIFY_WITH_TIMEOUT(pageView->hasPicture(), patience);
-        QCOMPARE(pageView->page().id, pageId);
-        QVERIFY(pageView->page().windowed);
-        QTRY_VERIFY(!path.agentView()->browserOffered());
-        const auto observed = agent->tool(
-            "browser_observe", {{"sessionId", sessionId}, {"pageId", pageId}, {"detail", "full"}});
-        const QJsonObject actionResult = agent->tool(
-            "browser_act",
-            {{"sessionId", sessionId},
-             {"pageId", pageId},
-             {"expectedSnapshotId", observed.value("snapshotId")},
-             {"action",
-              QJsonObject{{"type", "click"},
-                          {"target", QJsonObject{{"nodeRef", nodeRef(observed, "button")}}}}}});
-        QVERIFY(!actionResult.isEmpty());
-        QTRY_VERIFY_WITH_TIMEOUT(isNear(shown(pageView, 900, 500), Qt::green), patience);
-        auto* pointer = pageView->findChild<QWidget*>("browserPointer");
-        QVERIFY(pointer && !pointer->isVisible());
-
-        QSignalSpy clicks(path.agentView(), &faifocode::AgentWorkspaceView::showChromeRequested);
-        auto* action = path.transcriptItem("transcriptShowChrome");
-        QVERIFY(action);
-        action->forceActiveFocus(Qt::TabFocusReason);
-        QTRY_VERIFY(action->hasActiveFocus());
-        QTest::keyClick(path.agentView()->quickView(), Qt::Key_Space);
-        QTRY_COMPARE(clicks.size(), 1);
-        QCOMPARE(clicks.first().first().toString(), pageId);
-        QCOMPARE(tabsOf(pageView)->currentWidget(), pageView);
-        QCOMPARE(views(*path.window).size(), 1);
-        agent->tool("browser_close_page", {{"sessionId", sessionId}, {"pageId", pageId}});
-        QTRY_VERIFY_WITH_TIMEOUT(path.agentView()->chromePageId().isEmpty(), patience);
-        QTRY_VERIFY(path.transcriptItem("transcriptShowChrome") == nullptr);
-        QVERIFY(path.endTurn(agent));
-    }
-
     void theAgentsPagesReachTheWindow() {
         Path path;
         QVERIFY(path.open());
@@ -473,6 +352,128 @@ class BrowserTabsEndToEndTest final : public QObject {
                      {"marker-title", "marker-address", "marker-content", typedText, "/9j/"})));
         QTRY_VERIFY2_WITH_TIMEOUT(path.leftovers().isEmpty(), qPrintable(path.leftovers()),
                                   patience);
+    }
+
+    void chromeSettingReachesTheWorker_data() {
+        QTest::addColumn<bool>("window");
+        QTest::newRow("fallback") << false;
+        QTest::newRow("window") << true;
+    }
+
+    void chromeSettingReachesTheWorker() {
+        QFETCH(bool, window);
+        Path path;
+        QVERIFY(path.open(QSize(1140, 780), window ? QString{} : QStringLiteral("playwright")));
+        auto* modal = openBrowserSettings(*path.window);
+        QVERIFY(modal);
+        auto* chrome = modal->findChild<QAbstractButton*>(QStringLiteral("browserChromeSetting"));
+        QVERIFY(chrome && chrome->isVisible() && !chrome->isChecked());
+        if (window)
+            capture(*path.window, QStringLiteral("settings-chrome-off"));
+        QTest::mouseClick(chrome, Qt::LeftButton);
+        QVERIFY(faifocode::browser_tools::loadSettings().openChromeWindow);
+        if (window)
+            capture(*path.window, QStringLiteral("settings-chrome-on"));
+        const QPointer<faifo::Dialog> closedSettings(modal);
+        modal->reject();
+        QTRY_VERIFY(!closedSettings || !closedSettings->isVisible());
+
+        auto agent = path.startTurn();
+        QVERIFY(agent);
+        const auto session = agent->tool("browser_create_session", {});
+        const QString sessionId = session.value("sessionId").toString();
+        QVERIFY(!sessionId.isEmpty());
+        const auto mode = session.value("window").toObject();
+        if (window && mode.value("mode") != QJsonValue("window") &&
+            qEnvironmentVariableIsEmpty("FAIFOCODE_TEST_REQUIRE_BROWSER_WINDOW")) {
+            const QString reason = mode.value("fallback_reason").toString();
+            QSKIP(
+                qPrintable(QStringLiteral("This host could not open a native browser window (%1).")
+                               .arg(reason)));
+        }
+        QCOMPARE(mode.value("mode").toString(), window ? "window" : "headless");
+        const QString pageId = agent->open(sessionId, path.url("chrome"));
+        QVERIFY(!pageId.isEmpty());
+        QTRY_VERIFY_WITH_TIMEOUT(path.agentView()->browserOffered(), patience);
+
+        if (!window) {
+            QVERIFY(path.agentView()->chromePageId().isEmpty());
+            QVERIFY(path.transcriptItem("transcriptShowChrome") == nullptr);
+            modal = openBrowserSettings(*path.window);
+            QVERIFY(modal);
+            const QString reason = mode.value("fallback_reason").toString();
+            QVERIFY(reason == "no-window-engine" || reason == "no-display");
+            const auto hasReason = [modal] {
+                for (const auto* label : modal->findChildren<QLabel*>())
+                    if (label->isVisible() && label->text().contains("without a window"))
+                        return true;
+                return false;
+            };
+            QTRY_VERIFY(hasReason());
+            capture(*path.window, QStringLiteral("settings-chrome-fallback"));
+            modal->reject();
+            QVERIFY(path.endTurn(agent));
+            return;
+        }
+
+        QTRY_COMPARE_WITH_TIMEOUT(path.agentView()->chromePageId(), pageId, patience);
+        assertActionGeometry(path, 1.0, false);
+        if (QTest::currentTestFailed())
+            return;
+        capture(*path.window, QStringLiteral("offered-chrome"));
+
+        auto& appearance = faifo::Appearance::instance();
+        const auto oldMode = appearance.mode();
+        const int oldWidth = path.agentView()->conversationWidth();
+        appearance.setMode(faifo::Appearance::Mode::Dark);
+        appearance.setZoom(1.25);
+        path.agentView()->setConversationWidth(300);
+        assertActionGeometry(path, 1.25, true);
+        if (QTest::currentTestFailed())
+            return;
+        capture(*path.window, QStringLiteral("offered-chrome-narrow"));
+        path.agentView()->setConversationWidth(oldWidth);
+        appearance.setZoom(1.0);
+        appearance.setMode(oldMode);
+
+        QVERIFY(path.showBrowser());
+        BrowserPageView* pageView = nullptr;
+        QTRY_VERIFY_WITH_TIMEOUT(
+            (pageView = view(*path.window, QStringLiteral("marker-title chrome"))), patience);
+        QTRY_VERIFY_WITH_TIMEOUT(pageView->hasPicture(), patience);
+        QCOMPARE(pageView->page().id, pageId);
+        QVERIFY(pageView->page().windowed);
+        QTRY_VERIFY(!path.agentView()->browserOffered());
+        const auto observed = agent->tool(
+            "browser_observe", {{"sessionId", sessionId}, {"pageId", pageId}, {"detail", "full"}});
+        const QJsonObject actionResult = agent->tool(
+            "browser_act",
+            {{"sessionId", sessionId},
+             {"pageId", pageId},
+             {"expectedSnapshotId", observed.value("snapshotId")},
+             {"action",
+              QJsonObject{{"type", "click"},
+                          {"target", QJsonObject{{"nodeRef", nodeRef(observed, "button")}}}}}});
+        QVERIFY(!actionResult.isEmpty());
+        QTRY_VERIFY_WITH_TIMEOUT(isNear(shown(pageView, 900, 500), Qt::green), patience);
+        auto* pointer = pageView->findChild<QWidget*>("browserPointer");
+        QVERIFY(pointer && !pointer->isVisible());
+        capture(*path.window, QStringLiteral("preview-chrome"));
+
+        QSignalSpy clicks(path.agentView(), &faifocode::AgentWorkspaceView::showChromeRequested);
+        auto* action = path.transcriptItem("transcriptShowChrome");
+        QVERIFY(action);
+        action->forceActiveFocus(Qt::TabFocusReason);
+        QTRY_VERIFY(action->hasActiveFocus());
+        QTest::keyClick(path.agentView()->quickView(), Qt::Key_Space);
+        QTRY_COMPARE(clicks.size(), 1);
+        QCOMPARE(clicks.first().first().toString(), pageId);
+        QCOMPARE(tabsOf(pageView)->currentWidget(), pageView);
+        QCOMPARE(views(*path.window).size(), 1);
+        agent->tool("browser_close_page", {{"sessionId", sessionId}, {"pageId", pageId}});
+        QTRY_VERIFY_WITH_TIMEOUT(path.agentView()->chromePageId().isEmpty(), patience);
+        QTRY_VERIFY(path.transcriptItem("transcriptShowChrome") == nullptr);
+        QVERIFY(path.endTurn(agent));
     }
 };
 

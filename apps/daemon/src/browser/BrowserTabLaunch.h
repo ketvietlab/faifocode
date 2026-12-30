@@ -14,9 +14,11 @@ namespace faifocode::daemon::browser_tab {
 inline constexpr auto channelParameter = "browserTabChannel";
 inline constexpr auto socketVariable = "FAIFOCODE_BROWSER_TAB_SOCKET";
 inline constexpr auto tokenVariable = "FAIFOCODE_BROWSER_TAB_TOKEN";
+inline constexpr auto providerVariable = "FAIFOCODE_BROWSER_PROVIDER";
 inline constexpr auto feature = "browser_tab.view/1";
 
-[[nodiscard]] QJsonObject channel(const QString& socket, const QString& token);
+[[nodiscard]] QJsonObject channel(const QString& socket, const QString& token,
+                                  const QString& provider);
 // Without a browser launch there is nothing to add to.
 void addEnvironment(std::optional<browser_tools::ToolLaunch>& launch, const QJsonObject& channel);
 // Takes the channel out of Codex thread parameters. With the browser server injected, each

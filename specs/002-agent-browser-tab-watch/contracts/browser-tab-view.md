@@ -10,6 +10,8 @@ The daemon adds two variables to the worker's environment:
 `FAIFOCODE_BROWSER_TAB_SOCKET` and `FAIFOCODE_BROWSER_TAB_TOKEN`. The token is
 random and belongs to one conversation and its generation. It is not the agent
 token. With either variable missing the worker behaves as today.
+The daemon also passes `FAIFOCODE_BROWSER_PROVIDER` so a windowed page's pointer
+can show the correct provider name.
 
 The worker connects at its first browser session. `daemon.hello` carries
 `{"browser_token": "..."}` and is answered with

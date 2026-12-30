@@ -734,6 +734,7 @@ class BrowserTabHostTest final : public QObject {
         settings.browserAppPath = app;
         settings.nodePath = node;
         settings.allowedOrigins = "http://127.0.0.1:3456";
+        settings.openChromeWindow = true;
         QVERIFY(browser::saveSettings(settings, browser::settingsFilePath()));
 
         Daemon daemon;
@@ -746,11 +747,12 @@ class BrowserTabHostTest final : public QObject {
                     found.append(QJsonDocument::fromJson(line.mid(prefix.size())).object());
             return found;
         };
-        const auto check = [&](const QJsonObject& env, const QString& id) {
+        const auto check = [&](const QJsonObject& env, const QString& id, const QString& provider) {
             QCOMPARE(env.value(browser_tab::socketVariable).toString(), socket);
             QCOMPARE(env.value(browser_tab::tokenVariable).toString(),
                      daemon.tabs().tokenFor(id, 1));
             QVERIFY(daemon.tabs().isToken(env.value(browser_tab::tokenVariable).toString()));
+            QCOMPARE(env.value(browser_tab::providerVariable).toString(), provider);
         };
 
         const auto claude = [&] {
@@ -773,12 +775,14 @@ class BrowserTabHostTest final : public QObject {
         };
         for (const QString provider : {"claude", "cursor"}) {
             const QString first = daemon.conversation(provider, "one");
-            check(provider == "claude" ? claude() : acp(), first);
+            check(provider == "claude" ? claude() : acp(), first, provider);
             QCOMPARE(daemon.fixture.start(provider, "resumed", first), first);
             QTRY_COMPARE_WITH_TIMEOUT(daemon.fixture.count(first, "turn.completed"), 2, 10'000);
-            check(provider == "claude" ? claude() : acp(), first);
+            check(provider == "claude" ? claude() : acp(), first, provider);
             const QString other = daemon.conversation(provider, "two");
-            check(provider == "claude" ? claude() : acp(), other);
+            check(provider == "claude" ? claude() : acp(), other, provider);
+            QCOMPARE((provider == "claude" ? claude() : acp()).value("FAIFOCODE_BROWSER_WINDOW"),
+                     QJsonValue("1"));
             QVERIFY(daemon.tabs().tokenFor(first, 1) != daemon.tabs().tokenFor(other, 1));
         }
         QVERIFY(!logText(daemon.fixture.claudeLog).contains(browser_tab::channelParameter));
@@ -795,8 +799,8 @@ class BrowserTabHostTest final : public QObject {
             for (auto it = config.constBegin(); it != config.constEnd(); ++it)
                 if (it.key().startsWith(prefixKey))
                     env.insert(it.key().mid(prefixKey.size()), it.value());
-            QCOMPARE(env.size(), 2);
-            check(env, id);
+            QCOMPARE(env.size(), 3);
+            check(env, id, QStringLiteral("codex"));
         };
         const QString thread = daemon.conversation("codex", "one");
         codex("setup:", thread);
@@ -823,7 +827,7 @@ class BrowserTabHostTest final : public QObject {
     }
 
     void withoutTheBrowserServerCodexGetsNoChannel() {
-        QJsonObject params{{browser_tab::channelParameter, browser_tab::channel("s", "t")},
+        QJsonObject params{{browser_tab::channelParameter, browser_tab::channel("s", "t", "codex")},
                            {"cwd", "/"}};
         browser_tab::applyCodexChannel(params, false);
         QCOMPARE(params, (QJsonObject{{"cwd", "/"}}));
