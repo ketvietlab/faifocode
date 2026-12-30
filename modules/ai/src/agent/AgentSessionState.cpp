@@ -455,14 +455,18 @@ void AgentSessionManager::notifyActivityChanged() {
         emit activityChanged();
 }
 
+void AgentSessionManager::writeDeferredWorkspaces() {
+    if (deferredWorkspaces_.isEmpty())
+        return;
+    // One settings object: each one writes the whole store when it goes.
+    QSettings settings;
+    for (const QString& path : std::exchange(deferredWorkspaces_, {}))
+        writeWorkspace(settings, path);
+}
+
 void AgentSessionManager::flushDeferredUpdates() {
     deferredFlushScheduled_ = false;
-    if (!deferredWorkspaces_.isEmpty()) {
-        // One settings object: each one writes the whole store when it goes.
-        QSettings settings;
-        for (const QString& path : std::exchange(deferredWorkspaces_, {}))
-            writeWorkspace(settings, path);
-    }
+    writeDeferredWorkspaces();
     for (const QString& path : std::exchange(deferredConversationPaths_, {}))
         emit conversationsChanged(path, conversations(path));
     if (std::exchange(deferredActivity_, false))
