@@ -641,6 +641,12 @@ sends sends what is left on its next start, once. A pause answered after a Start
 not hold what that Start released. Clients never see the `outbox`: the team JSON leaves
 it out.
 
+A receiver's entries keep their order, so one that waits holds those behind it. An
+assignment waits for its task to match the approved Spec-driven snapshot only while the
+task is unfinished and still the receiver's; otherwise it is dropped, as any assignment
+that no longer applies (2026-12-30: assignments of finished tasks held every later
+message to their developer).
+
 Settling a move out of a handed-over worktree also runs off the daemon's thread
 (T-32), wherever it happens: after a handover is answered, in an outbox entry, when the
 member's turn ends, and on the next start for moves stored before a stop. One

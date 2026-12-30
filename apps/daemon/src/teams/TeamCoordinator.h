@@ -875,6 +875,9 @@ class TeamCoordinator : public QObject {
     [[nodiscard]] static QString sddTaskContext(const Team& team, const Task& task,
                                                 QString* excerpts = nullptr);
     [[nodiscard]] static bool sddAssignmentMatches(const Team& team, const Task& task);
+    // A queued assignment waits for the spec only while its task is unfinished and still its
+    // receiver's; otherwise it is dropped like any other that no longer applies.
+    [[nodiscard]] static bool assignmentWaitsForSpec(const Team& team, const TeamMessage& message);
     // title, description, lane, depends_on (leader, user); pull_request and note (owner,
     // leader, user); met: [{index, met}] (owner, user).
     // Records a route only: no completion, reviewer verdict, merge or permission approval.
