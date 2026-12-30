@@ -20,8 +20,9 @@ namespace faifocode::browser {
 class BrowserPageView;
 
 // Which pages have a tab in the window's details pane: those of the selected conversation, one tab
-// each. A tab comes by itself without taking the focus, the current tab or a hidden pane, and
-// none comes after the user closed the last one, until the next turn.
+// each. None comes before the user asks with Show Browser. While the conversation has such a tab, a
+// new page gets its own without taking the focus, the current tab or a hidden pane; once the last
+// one is gone, the next tab waits for Show Browser again.
 class BrowserTabs final : public QObject {
     Q_OBJECT
 
@@ -37,7 +38,6 @@ class BrowserTabs final : public QObject {
         std::function<bool()> paneVisible;
         // The daemon's session id of the selected conversation; empty before it has one.
         std::function<QString()> session;
-        std::function<QString(const QString& sessionId)> turn;
         // The provider's name, as the composer says it.
         std::function<QString()> agentName;
         std::function<void()> openSettings;
@@ -69,8 +69,6 @@ class BrowserTabs final : public QObject {
         BrowserPageView* front{nullptr};
         // Pages that have had their chance of a tab.
         QSet<QString> known;
-        bool dismissed{false};
-        QString dismissedTurn;
     };
 
     void reconcile(const QString& sessionId);

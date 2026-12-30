@@ -173,6 +173,9 @@ Column {
     // Inside an expanded group: members read as a list under the group's rail, each with its
     // kind's icon as in the mock.
     property bool compact: false
+    // Room that the title line leaves at its end, and that line's height.
+    property real trailingInset: 0
+    readonly property real headerHeight: activityHeader.height
     // Where the title starts; details and images line up under it.
     readonly property real contentInset: FaifoTheme.px(30, FaifoTheme.zoom)
 
@@ -214,6 +217,7 @@ Column {
     spacing: FaifoTheme.px(7, FaifoTheme.zoom)
 
     TranscriptActivityHeader {
+        id: activityHeader
         visible: !root.fileSteps
         activity: root
         width: parent.width

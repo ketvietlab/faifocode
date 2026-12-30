@@ -19,6 +19,9 @@ Column {
         try { return JSON.parse(value || "{}"); } catch (_) { return {}; }
     }
     readonly property var groupItems: details.groupItems || []
+    // Room that the first step's title line leaves at its end, and that line's height.
+    property real trailingInset: 0
+    readonly property real headerHeight: stepRows.count > 0 && stepRows.itemAt(0) ? stepRows.itemAt(0).headerHeight : FaifoTheme.px(28, FaifoTheme.zoom)
     spacing: FaifoTheme.px(8, FaifoTheme.zoom)
 
     onGroupItemsChanged: syncSteps()
@@ -60,11 +63,14 @@ Column {
     }
 
     Repeater {
+        id: stepRows
         model: steps
         delegate: TranscriptActivityRow {
+            required property int index
             required property string stepData
             readonly property var modelData: JSON.parse(stepData)
             width: root.width
+            trailingInset: index === 0 ? root.trailingInset : 0
 
             host: root.host
             stateStore: root.view

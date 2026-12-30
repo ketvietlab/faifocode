@@ -159,11 +159,16 @@ struct Window {
         layout->addWidget(tabs, 1);
         BrowserTabs::Window window;
         window.tabs = [this] { return tabs; };
-        window.tabsKeepingPane = [this] { return tabs; };
-        window.showPane = [this] { tabs->show(); };
+        window.tabsKeepingPane = [this] {
+            ++paneNeeded;
+            return tabs;
+        };
+        window.showPane = [this] {
+            if (!paneHeld)
+                tabs->show();
+        };
         window.paneVisible = [this] { return tabs->isVisible(); };
         window.session = [this] { return session; };
-        window.turn = [this](const QString&) { return turn; };
         window.agentName = [] { return QStringLiteral("Claude"); };
         window.openSettings = [this] { ++settingsOpened; };
         browser = std::make_unique<BrowserTabs>(daemon, std::move(window), nullptr);
@@ -186,6 +191,16 @@ struct Window {
                 return candidate;
         return nullptr;
     }
+    // Show Browser, then back to the Report tab before any page has been in view.
+    void showBrowser() {
+        paneHeld = true;
+        tabs->hide();
+        browser->showPages();
+        tabs->setCurrentWidget(report);
+        paneHeld = false;
+        tabs->show();
+        composer->setFocus();
+    }
     void close(BrowserPageView* view) {
         browser->closedByUser(view);
         tabs->removeTab(tabs->indexOf(view));
@@ -197,8 +212,9 @@ struct Window {
     QTabWidget* tabs{nullptr};
     QWidget* report{nullptr};
     QString session{QStringLiteral("one")};
-    QString turn{QStringLiteral("turn-1")};
     int settingsOpened{0};
+    int paneNeeded{0};
+    bool paneHeld{false};
     std::unique_ptr<BrowserTabs> browser;
 };
 
@@ -245,6 +261,42 @@ class BrowserTabsTest final : public QObject {
         QCOMPARE(daemon.browserRequests(), 0);
     }
 
+    void noPageGetsATabBeforeShowBrowser() {
+        FakeDaemon daemon(socket_);
+        daemon.conversations = {pages("one", "a", {page("a", "First")}),
+                                pages("two", "z", {page("z", "Other")})};
+        faifocode::remote::DaemonClient client;
+        Window window(&client);
+        client.call("remote.status", {}, {}, -1, {});
+        QTRY_VERIFY(window.browser->isOffered());
+
+        daemon.send("browser_tab.pages",
+                    pages("one", "b", {page("a", "First"), page("b", "Second")}));
+        for (const auto* session : {"two", "one"}) {
+            window.session = session;
+            window.browser->selectionChanged();
+            QTest::qWait(100);
+            QVERIFY(window.views().isEmpty());
+            QVERIFY(window.browser->isOffered());
+        }
+        daemon.send(
+            "browser_tab.pages",
+            pages("one", "c", {page("a", "First"), page("b", "Second"), page("c", "Third")}));
+        QTest::qWait(100);
+        QVERIFY(window.views().isEmpty());
+        QCOMPARE(window.paneNeeded, 0);
+        QCOMPARE(daemon.count("browser_tab.watch"), 0);
+
+        // Every open page, the one the agent used last in front.
+        window.browser->showPages();
+        QCOMPARE(window.views().size(), 3);
+        QCOMPARE(window.tabs->currentWidget(), window.view("c"));
+        // The other conversation has not been asked for.
+        window.session = "two";
+        window.browser->selectionChanged();
+        QVERIFY(window.views().isEmpty());
+    }
+
     void aPageGetsATabThatTakesNothingFromTheUser() {
         FakeDaemon daemon(socket_);
         faifocode::remote::DaemonClient client;
@@ -252,6 +304,12 @@ class BrowserTabsTest final : public QObject {
         client.call("remote.status", {}, {}, -1, {});
         QTRY_COMPARE(daemon.count("browser_tab.subscribe"), 1);
         QTRY_VERIFY(window.composer->hasFocus());
+
+        daemon.send("browser_tab.pages", pages("one", "a", {page("a", "First")}));
+        QTRY_VERIFY(window.browser->isOffered());
+        window.showBrowser();
+        QTRY_VERIFY(window.composer->hasFocus());
+        QCOMPARE(window.views().size(), 1);
 
         const QString longTitle = "Orders & invoices of the northern warehouse <b>";
         daemon.send("browser_tab.pages",
@@ -284,7 +342,9 @@ class BrowserTabsTest final : public QObject {
         faifocode::remote::DaemonClient client;
         Window window(&client);
         client.call("remote.status", {}, {}, -1, {});
-        QTRY_COMPARE(window.views().size(), 2);
+        QTRY_VERIFY(window.browser->isOffered());
+        window.showBrowser();
+        QCOMPARE(window.views().size(), 2);
 
         auto* first = window.view("a");
         window.tabs->setCurrentWidget(first);
@@ -347,7 +407,9 @@ class BrowserTabsTest final : public QObject {
         faifocode::remote::DaemonClient client;
         Window window(&client);
         client.call("remote.status", {}, {}, -1, {});
-        QTRY_COMPARE(window.views().size(), 2);
+        QTRY_VERIFY(window.browser->isOffered());
+        window.showBrowser();
+        QCOMPARE(window.views().size(), 2);
         auto* first = window.view("a");
         window.tabs->setCurrentWidget(first);
         QTRY_COMPARE(daemon.count("browser_tab.watch"), 1);
@@ -379,7 +441,9 @@ class BrowserTabsTest final : public QObject {
         faifocode::remote::DaemonClient client;
         Window window(&client);
         client.call("remote.status", {}, {}, -1, {});
-        QTRY_COMPARE(window.views().size(), 2);
+        QTRY_VERIFY(window.browser->isOffered());
+        window.showBrowser();
+        QCOMPARE(window.views().size(), 2);
         auto* first = window.view("a");
         auto* second = window.view("b");
         const QString data = picture();
@@ -418,7 +482,9 @@ class BrowserTabsTest final : public QObject {
         faifocode::remote::DaemonClient client;
         Window window(&client);
         client.call("remote.status", {}, {}, -1, {});
-        QTRY_COMPARE(window.views().size(), 1);
+        QTRY_VERIFY(window.browser->isOffered());
+        window.showBrowser();
+        QCOMPARE(window.views().size(), 1);
         auto* first = window.view("a");
         window.tabs->setCurrentWidget(first);
         QTRY_COMPARE(daemon.count("browser_tab.watch"), 1);
@@ -450,9 +516,12 @@ class BrowserTabsTest final : public QObject {
         faifocode::remote::DaemonClient client;
         Window window(&client);
         client.call("remote.status", {}, {}, -1, {});
-        QTRY_COMPARE(window.views().size(), 2);
+        QTRY_VERIFY(window.browser->isOffered());
+        window.showBrowser();
+        QCOMPARE(window.views().size(), 2);
         window.session = "two";
         window.browser->selectionChanged();
+        window.showBrowser();
         window.session = "one";
         window.browser->selectionChanged();
         QPointer<BrowserPageView> view = window.view("a");
@@ -461,17 +530,18 @@ class BrowserTabsTest final : public QObject {
         window.browser.reset();
     }
 
-    void closingTheLastTabHoldsUntilTheNextTurnOrShowBrowser() {
+    void closingTheLastTabWaitsForShowBrowser() {
         FakeDaemon daemon(socket_);
         daemon.conversations = {pages("one", "a", {page("a", "First")})};
         faifocode::remote::DaemonClient client;
         Window window(&client);
         client.call("remote.status", {}, {}, -1, {});
-        QTRY_COMPARE(window.views().size(), 1);
+        QTRY_VERIFY(window.browser->isOffered());
+        window.showBrowser();
         window.close(window.view("a"));
 
         const QJsonArray two{page("a", "First"), page("b", "Second")};
-        daemon.send("browser_tab.pages", pages("one", "a", two));
+        daemon.send("browser_tab.pages", pages("one", "b", two));
         QTest::qWait(100);
         QVERIFY(window.views().isEmpty());
         QVERIFY(window.browser->isOffered());
@@ -480,14 +550,30 @@ class BrowserTabsTest final : public QObject {
         window.browser->showPages();
         QVERIFY(window.tabs->isVisible());
         QCOMPARE(window.views().size(), 2);
-        QCOMPARE(window.tabs->currentWidget(), window.view("a"));
+        QCOMPARE(window.tabs->currentWidget(), window.view("b"));
+    }
 
-        window.close(window.view("a"));
-        window.close(window.view("b"));
-        window.turn = "turn-2";
+    void aLastTabThatGoesWithItsPageWaitsForShowBrowser() {
+        FakeDaemon daemon(socket_);
+        daemon.conversations = {pages("one", "a", {page("a", "First")})};
+        faifocode::remote::DaemonClient client;
+        Window window(&client);
+        client.call("remote.status", {}, {}, -1, {});
+        QTRY_VERIFY(window.browser->isOffered());
+        window.showBrowser();
+        QCOMPARE(window.views().size(), 1);
+
+        // The page ends behind the Report tab, so its tab has nothing to keep.
         daemon.send("browser_tab.pages",
-                    pages("one", "c", {page("a", "First"), page("c", "Third")}));
-        QTRY_COMPARE(window.views().size(), 1);
+                    pages("one", {}, {}, {QJsonObject{{"page_id", "a"}, {"reason", "closed"}}}));
+        QTRY_VERIFY(window.views().isEmpty());
+        daemon.send("browser_tab.pages", pages("one", "c", {page("c", "Third")}));
+        QTRY_VERIFY(window.browser->isOffered());
+        QTest::qWait(100);
+        QVERIFY(window.views().isEmpty());
+
+        window.browser->showPages();
+        QCOMPARE(window.views().size(), 1);
         QCOMPARE(window.views().constFirst()->pageId(), QString("c"));
     }
 
@@ -498,11 +584,14 @@ class BrowserTabsTest final : public QObject {
         faifocode::remote::DaemonClient client;
         Window window(&client);
         client.call("remote.status", {}, {}, -1, {});
-        QTRY_COMPARE(window.views().size(), 2);
+        QTRY_VERIFY(window.browser->isOffered());
+        window.showBrowser();
+        QCOMPARE(window.views().size(), 2);
         window.tabs->setCurrentWidget(window.view("b"));
 
         window.session = "two";
         window.browser->selectionChanged();
+        window.browser->showPages();
         QCOMPARE(window.views().size(), 1);
         QCOMPARE(window.views().constFirst()->pageId(), QString("z"));
         QVERIFY(window.tabs->indexOf(window.report) >= 0);
@@ -519,7 +608,9 @@ class BrowserTabsTest final : public QObject {
         faifocode::remote::DaemonClient client;
         Window window(&client);
         client.call("remote.status", {}, {}, -1, {});
-        QTRY_COMPARE(window.views().size(), 1);
+        QTRY_VERIFY(window.browser->isOffered());
+        window.showBrowser();
+        QCOMPARE(window.views().size(), 1);
         auto* view = window.view("a");
         window.tabs->setCurrentWidget(view);
         auto* refused = view->findChild<QWidget*>("browserRefused");
@@ -577,7 +668,9 @@ class BrowserTabsTest final : public QObject {
         faifocode::remote::DaemonClient client;
         Window window(&client);
         client.call("remote.status", {}, {}, -1, {});
-        QTRY_COMPARE(window.views().size(), 3);
+        QTRY_VERIFY(window.browser->isOffered());
+        window.showBrowser();
+        QCOMPARE(window.views().size(), 3);
         auto* live = window.view("a");
         window.tabs->setCurrentWidget(live);
         QTRY_COMPARE(daemon.count("browser_tab.watch"), 1);

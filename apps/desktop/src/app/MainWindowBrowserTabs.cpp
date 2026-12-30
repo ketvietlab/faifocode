@@ -52,9 +52,6 @@ void MainWindow::connectAgentBrowserTabs() {
         return agentWorkspaceMode_ ? agentManager_->activeSessionId(agentWorkspace_->activePath())
                                    : QString{};
     };
-    window.turn = [this](const QString& sessionId) {
-        return agentManager_->runningTurnId(sessionId);
-    };
     window.agentName = [this] {
         return providerTitle(agentManager_->conversationConfiguration(agentWorkspace_->activePath())
                                  .value(QStringLiteral("provider"))
