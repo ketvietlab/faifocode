@@ -180,12 +180,6 @@ AgentWorkspaceView::AgentWorkspaceView(QWidget* parent)
     loadQmlView(view_, QUrl(QStringLiteral("qrc:/agent/AgentWorkspace.qml")));
     if (view_->rootObject())
         transcriptPolish_ = new TranscriptPolish(view_->rootObject());
-    renderCacheCleanupTimer_ = new QTimer(this);
-    renderCacheCleanupTimer_->setInterval(60'000);
-    renderCacheCleanupTimer_->setTimerType(Qt::VeryCoarseTimer);
-    connect(renderCacheCleanupTimer_, &QTimer::timeout, this,
-            &AgentWorkspaceView::pruneRenderTranscripts);
-    renderCacheCleanupTimer_->start();
     folderPresenceTimer_ = new QTimer(this);
     folderPresenceTimer_->setInterval(2'000);
     folderPresenceTimer_->setTimerType(Qt::CoarseTimer);
@@ -228,7 +222,6 @@ void AgentWorkspaceView::traceLayout(const QString& event, const QVariantMap& va
 }
 
 AgentWorkspaceView::~AgentWorkspaceView() {
-    removeRenderTranscripts(this);
     // Unload while the context object is still alive; otherwise bindings may run
     // once more against a destroyed agentHost during native-window teardown.
     stopToastAvoidance();

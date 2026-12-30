@@ -209,11 +209,18 @@ void AgentSessionManager::reopenConversation(const SessionPtr& session) {
     const bool current = session->historyLoaded && !session->historyDirty &&
                          !session->historyHasNewer && !session->historyResyncRequired &&
                          server_->isDaemonTranscriptWindowCurrent(session->threadId);
-    if (session->readyInProcess && session->historyLoaded && !current &&
-        server_->hasDaemonTranscriptWindow())
-        loadLatestWindow(session, true);
-    else
+    if (!session->readyInProcess || !session->historyLoaded || current || session->historyLoading ||
+        session->historyCatchingUp || !server_->hasDaemonTranscriptWindow()) {
         hydrateConversation(session);
+    } else if (!session->historyHasNewer && !session->historyResyncRequired &&
+               !session->messages.isEmpty() && server_->hasDaemonTranscriptAfterCursor()) {
+        // The rows are already on screen; read only what came after them.
+        session->historyDirty = true;
+        session->historyReopening = true;
+        catchUpDaemonHistory(session);
+    } else {
+        loadLatestWindow(session, true);
+    }
 }
 
 void AgentSessionManager::loadLatestWindow(const SessionPtr& session, const bool force) {
@@ -224,6 +231,7 @@ void AgentSessionManager::loadLatestWindow(const SessionPtr& session, const bool
     // Read a fresh initial window from the durable projection. The historical
     // window remains visible until the fully validated response replaces it.
     session->historyRefreshingLatest = force && session->historyLoaded;
+    session->historyReopening = false;
     if (force) {
         cancelDaemonHistoryCatchup(session);
         ++session->historyEpoch;

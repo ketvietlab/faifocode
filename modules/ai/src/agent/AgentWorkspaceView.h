@@ -4,6 +4,7 @@
 #include "agent/ProviderDisplay.h"
 #include "agent/ReasoningHeading.h"
 #include "agent/TerminalAttachment.h"
+#include "agent/TranscriptCacheBudget.h"
 #include "agent/TranscriptFileLinks.h"
 #include "git/GitTypes.h"
 #include "ui/Theme.h"
@@ -1035,7 +1036,11 @@ class AgentWorkspaceView final : public QWidget {
     QQuickView* view_{nullptr};
     bool sendingEditShortcut_{false};
     QWidget* container_{nullptr};
-    QTimer* renderCacheCleanupTimer_{nullptr};
+    QHash<QString, quint64> renderLastUsed_;
+    transcript_cache::Registration cacheRegistration_{
+        [this](std::vector<transcript_cache::Entry>& entries) {
+            collectRenderTranscripts(entries);
+        }};
     // Agents delete and recreate worktrees mid-turn; nothing else re-reads the folder, so
     // the missing-worktree notice and status follow the disk on this timer.
     QTimer* folderPresenceTimer_{nullptr};
@@ -1108,8 +1113,7 @@ class AgentWorkspaceView final : public QWidget {
 
     void touchRenderTranscript(const QString& scope);
     void releaseRenderTranscript(const QString& scope);
-    static void pruneRenderTranscripts();
-    static void removeRenderTranscripts(AgentWorkspaceView* owner);
+    void collectRenderTranscripts(std::vector<transcript_cache::Entry>& entries);
 };
 
 } // namespace faifocode

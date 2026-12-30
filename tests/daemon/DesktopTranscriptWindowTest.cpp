@@ -1,5 +1,6 @@
 #include "TranscriptWindowTestSupport.h"
 #include "agent/AgentTranscriptWindowBudget.h"
+#include "agent/TranscriptCacheBudget.h"
 
 #include <QStandardPaths>
 
@@ -792,8 +793,16 @@ class DesktopTranscriptWindowTest final : public QObject {
         }
         desktop.selectConversation(env.directory.path(), "session-0");
         QTRY_VERIFY(!desktop.historyState(env.directory.path()).value("loading").toBool());
-        QCOMPARE(desktop.messages(env.directory.path()).size(),
-                 9); // Evicted, reconstructed from newest window.
+        // Twelve small conversations fit the cache: no count limit released this one.
+        QCOMPARE(desktop.messages(env.directory.path()).size(), turns * 3);
+        // Past the budget it is released and rebuilt from the newest window.
+        transcript_cache::setLimitsForTesting(1, 0);
+        desktop.selectConversation(env.directory.path(), "session-1");
+        transcript_cache::setLimitsForTesting(transcript_cache::budgetBytes,
+                                              transcript_cache::lowWaterBytes);
+        desktop.selectConversation(env.directory.path(), "session-0");
+        QTRY_VERIFY(!desktop.historyState(env.directory.path()).value("loading").toBool());
+        QTRY_COMPARE(desktop.messages(env.directory.path()).size(), 9);
         desktop.loadOlderMessages(env.directory.path());
         desktop.selectConversation(env.directory.path(), "session-11");
         QTest::qWait(100);

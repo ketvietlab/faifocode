@@ -164,7 +164,7 @@ void AgentSessionManager::loadDaemonHistoryPage(const SessionPtr& session, const
     session->historyLoadingNewer = newer;
     session->historyError.clear();
     session->historyErrorNewer = false;
-    session->historyLastUsed = ++historyUseCounter_;
+    session->historyLastUsed = transcript_cache::nextUse();
     emitHistoryState(session);
     if (isActiveSession(session) && session->path == activePath_)
         updateRestoreState(session);
@@ -1243,47 +1243,44 @@ void AgentSessionManager::trimDaemonHistoryWindow(const SessionPtr& session,
 void AgentSessionManager::pruneDaemonHistory() {
     if (!server_->hasDaemonTranscriptWindow())
         return;
-    QVector<SessionPtr> cached;
-    qsizetype bytes = 0;
-    for (const auto& session : sessionsByThread_) {
-        if (session->messages.isEmpty())
-            continue;
-        cached.append(session);
-        for (const auto& entry : session->messages)
-            for (auto it = entry.cbegin(); it != entry.cend(); ++it)
-                if (it->metaType().id() == QMetaType::QString)
-                    bytes += it->toString().size() * 2;
-    }
     // Read-ahead pages only serve the conversation on screen.
     for (const auto& session : sessionsByThread_)
         if (!(isActiveSession(session) && session->path == activePath_) &&
             !session->historyPageCache.isEmpty())
             clearDaemonHistoryCache(*session);
-    std::sort(cached.begin(), cached.end(), [](const SessionPtr& a, const SessionPtr& b) {
-        return a->historyLastUsed < b->historyLastUsed;
-    });
-    qsizetype count = cached.size();
-    for (const auto& session : cached) {
-        if (count <= 8 && bytes <= 16 * 1024 * 1024)
-            break;
-        if ((isActiveSession(session) && session->path == activePath_) || session->historyLoading ||
-            session->copying || !session->pendingQuestionRequests.isEmpty())
+    transcript_cache::enforce();
+}
+
+void AgentSessionManager::collectCachedTranscripts(std::vector<transcript_cache::Entry>& entries) {
+    for (const auto& session : std::as_const(sessionsByThread_)) {
+        if (session->messages.isEmpty())
             continue;
-        for (const auto& entry : session->messages)
-            for (auto it = entry.cbegin(); it != entry.cend(); ++it)
-                if (it->metaType().id() == QMetaType::QString)
-                    bytes -= it->toString().size() * 2;
-        session->messages.clear();
-        session->messageIndexByItem.clear();
-        session->loadedIndexByItem.clear();
-        session->loadedTurns.clear();
-        session->historyLoaded = false;
-        session->historyCursor.clear();
-        session->historyHasNewer = false;
-        session->historyNewerCursor.clear();
-        session->historyTurnCursors.clear();
-        --count;
+        const bool onScreen = isActiveSession(session) && session->path == activePath_;
+        // The conversation on screen changes in place; the others only when reloaded.
+        if (onScreen || session->cachedBytesData != session->messages.constData() ||
+            session->cachedBytesRows != session->messages.size()) {
+            session->cachedBytes = transcript_cache::estimatedBytes(session->messages);
+            session->cachedBytesData = session->messages.constData();
+            session->cachedBytesRows = session->messages.size();
+        }
+        transcript_cache::Entry entry{session->historyLastUsed, session->cachedBytes, {}};
+        if (!onScreen && !session->historyLoading && !session->historyCatchingUp &&
+            !session->copying && session->pendingQuestionRequests.isEmpty())
+            entry.release = [session] { releaseCachedTranscript(*session); };
+        entries.push_back(std::move(entry));
     }
+}
+
+void AgentSessionManager::releaseCachedTranscript(Session& session) {
+    session.messages = {};
+    session.messageIndexByItem.clear();
+    session.loadedIndexByItem.clear();
+    session.loadedTurns.clear();
+    session.historyLoaded = false;
+    session.historyCursor.clear();
+    session.historyHasNewer = false;
+    session.historyNewerCursor.clear();
+    session.historyTurnCursors.clear();
 }
 
 void AgentSessionManager::copyDaemonHistoryPage(const SessionPtr& session, int generation) {

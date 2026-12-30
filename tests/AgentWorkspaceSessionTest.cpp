@@ -2,6 +2,7 @@
 #include "agent/AgentSessionManager.h"
 #include "agent/AgentWorkspaceView.h"
 #include "agent/CodexAppServer.h"
+#include "agent/TranscriptCacheBudget.h"
 #include "daemon/ScriptFixture.h"
 #include "ui/Theme.h"
 
@@ -861,6 +862,14 @@ void AgentWorkspaceViewTest::boundsWarmConversationRenderCache() {
     for (int index = 0; index < 5; ++index)
         secondView.resetMessages(message, QStringLiteral("second:%1").arg(index));
 
+    // No count limit: all ten fit the budget. Past it, only the two on screen stay.
+    QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+    QVERIFY(!oldestModel.isNull());
+    namespace tc = faifocode::transcript_cache;
+    const auto restore =
+        qScopeGuard([] { tc::setLimitsForTesting(tc::budgetBytes, tc::lowWaterBytes); });
+    tc::setLimitsForTesting(1, 0);
+    secondView.resetMessages(message, QStringLiteral("second:4"));
     QTRY_VERIFY(oldestModel.isNull());
     QTRY_COMPARE(renderCount(firstView) + renderCount(secondView), 2);
     QVERIFY(transcriptForScope(firstView, QStringLiteral("first:4")));

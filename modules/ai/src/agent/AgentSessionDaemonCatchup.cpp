@@ -20,6 +20,10 @@ void AgentSessionManager::catchUpDaemonHistory(const SessionPtr& session) {
     if (fence.isEmpty() || after <= 0 || snapshot < after) {
         if (!fence.isEmpty())
             server_->cancelDaemonTranscriptCatchup(session->threadId);
+        if (session->historyReopening) {
+            loadLatestWindow(session, true);
+            return;
+        }
         session->historyDirty = false;
         session->historyLoaded = false;
         loadDaemonHistoryPage(session);
@@ -45,6 +49,7 @@ void AgentSessionManager::cancelDaemonHistoryCatchup(const SessionPtr& session) 
         return;
     server_->cancelDaemonTranscriptCatchup(session->threadId);
     session->historyCatchingUp = false;
+    session->historyReopening = false;
     session->historyDirty = true;
     session->historyLoading = false;
     ++session->historyEpoch;
@@ -59,7 +64,12 @@ void AgentSessionManager::failDaemonHistoryCatchup(const SessionPtr& session,
         refenceDaemonHistory(session, true);
         return;
     }
+    const bool reopening = session->historyReopening;
     cancelDaemonHistoryCatchup(session);
+    if (reopening) {
+        loadLatestWindow(session, true);
+        return;
+    }
     if (page.value("error_code") == "snapshot_changed") {
         // A repeatedly changing fence cannot be joined reliably. Replace only
         // after a fresh page succeeds.
@@ -97,6 +107,7 @@ void AgentSessionManager::continueDaemonHistoryCatchup(const SessionPtr& session
                 return;
             }
             session->historyCatchingUp = false;
+            session->historyReopening = false;
             session->historyDirty = false;
             emitHistoryState(session);
             if (!transcriptScrolling_)
