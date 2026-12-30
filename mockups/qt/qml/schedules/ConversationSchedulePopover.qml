@@ -33,12 +33,12 @@ FaifoPopover {
     readonly property point anchorCorner: {
         if (!anchorItem || !parent) return Qt.point(0, 0)
         for (let item = anchorItem; item; item = item.parent) { item.x; item.y; item.width; item.height; item.scale; item.rotation }
-        return parent.mapFromItem(anchorItem, anchorItem.width, 0)
+        return parent.mapFromItem(anchorItem, 0, 0)
     }
     onAnchorCornerChanged: if (visible) place()
     function place() {
         if (!anchorItem || !parent) return
-        x = Math.max(FaifoTheme.px(8, FaifoTheme.zoom), Math.min(parent.width - width - FaifoTheme.px(8, FaifoTheme.zoom), anchorCorner.x - width))
+        x = Math.max(FaifoTheme.px(8, FaifoTheme.zoom), Math.min(parent.width - width - FaifoTheme.px(8, FaifoTheme.zoom), anchorCorner.x))
         y = Math.max(FaifoTheme.px(8, FaifoTheme.zoom), anchorCorner.y - height - recipe.offset)
     }
     function geometryVisible() { return visible && parent && x >= 0 && y >= 0 && x + width <= parent.width + 1 && y + height <= parent.height + 1 }

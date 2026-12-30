@@ -1,6 +1,7 @@
 # 0144: A Linux machine reached over SSH opens in its own window with the full workbench
 
-Status: accepted
+Status: accepted; "A window belongs to one machine" is replaced by
+[One window and one sidebar hold every machine](2026-12-30-one-window-for-every-machine.md)
 Date: 2026-12-16
 
 Amends [ADR 0119](0119-remote-machine-composition.md) "Binding to the selected

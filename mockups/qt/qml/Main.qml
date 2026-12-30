@@ -9,6 +9,7 @@ import FaifoCodeMock.Native
 import "parts/TerminalSamples.js" as TerminalSamples
 import "schedules/ScheduleRules.js" as ScheduleRules
 import "schedules/ScheduleSamples.js" as ScheduleSamples
+import "shell/MachineSamples.js" as MachineSamples
 
 // The FaifoCode Pro window: the sidebar and the current screen, with the app-wide overlays
 // (Quick search, the repository picker, dialogs and toasts).
@@ -38,6 +39,12 @@ Basic.ApplicationWindow {
         "workspace/team-nudge", "workspace/team-stall",
         // A member's turn ended on a managed job it still owns (Fixtures.jobStates, ADR 0127 §7a).
         "workspace/job-running", "workspace/job-queued", "workspace/job-attention", "workspace/job-woke",
+        // A team leader's branch, which cannot be chosen under the composer (specs/003).
+        "workspace/branch-locked",
+        // Every machine in one sidebar (specs/003, MachineSamples.js).
+        "workspace/machines", "workspace/machines-reconnecting", "workspace/machines-offline",
+        "workspace/machines-update", "workspace/machines-empty", "workspace/machines-folded", "workspace/machines-long",
+        "workspace/machines-relay", "workspace/machines-elsewhere",
         "connections", "connections/devices", "connections/machines", "connections/no-activity", "connections/signed-out",
         "connections/expired", "connections/sign-in", "settings", "settings/typography", "settings/account",
         "settings/browser", "settings/computer", "settings/providers", "settings/archived",
@@ -111,7 +118,18 @@ Basic.ApplicationWindow {
     property bool signInExpired: false
     property var conversation: Fixtures.repositories[0].conversations[0]
     property string repository: Fixtures.repositories[0].name
-    property string machine: Fixtures.machines[0]
+    // The machines whose repositories the sidebar lists: this one, then those reached over SSH
+    // (specs/003). `machineSample` is the review state, one of workspace/machines*.
+    property string machineSample: ""
+    readonly property var otherMachines: MachineSamples.machines(machineSample, FaifoTheme.ConversationStatus)
+    readonly property var machineList: [{ id: "local", name: "This Mac", route: "", status: "connected",
+                                          repositories: repositoryNames.map(name => ({ key: name, name: name })) }]
+        .concat(otherMachines.map(m => Object.assign({}, m, {
+            repositories: m.repositories.map(r => ({ key: m.id + "/" + r.name, name: r.name })) })))
+    // The machine that holds a repository, by the repository's key.
+    function machineOf(key) {
+        return machineList.find(m => m.repositories.some(r => r.key === key)) || machineList[0]
+    }
     property bool updateReady: true
     // The journal is over its size limit (settings/storage, workspace/storage-warning); the
     // sidebar warns until it is compacted.
@@ -191,7 +209,9 @@ Basic.ApplicationWindow {
         return provider ? provider.label : ""
     }
     function conversationsOf(repository) {
-        const fixture = Fixtures.repositories.find(r => r.name === repository)
+        const remote = otherMachines.find(m => repository.startsWith(m.id + "/"))
+        const fixture = remote ? remote.repositories.find(r => remote.id + "/" + r.name === repository)
+                               : Fixtures.repositories.find(r => r.name === repository)
         const all = flows.placed(repository, (fixture ? fixture.conversations : []).concat(started[repository] || []))
         // The turn that uses the browser ends or stops there (workflows/BrowserWatchModel).
         const browser = flows.browser
@@ -510,6 +530,25 @@ Basic.ApplicationWindow {
             setCompact(false)
             workspace.detailsOpen = false
             navigator.showFlow(state)
+            return
+        }
+        if (name === "workspace" && state)
+            machineSample = state.startsWith("machines") ? state : ""
+        if (machineSample && name === "workspace" && state) {
+            setCompact(false)
+            workspace.detailsOpen = false
+            updateReady = false
+            const key = "cinder-build/cinder-trail"
+            openConversation(key, conversationsOf(key)[0])
+            return
+        }
+        if (name === "workspace" && state === "branch-locked") {
+            setCompact(false)
+            workspace.detailsOpen = false
+            openConversation(Fixtures.repositories[0].name, Object.assign({}, Fixtures.repositories[0].conversations[0], {
+                worktree: "team/14/leader",
+                branchLock: "The team leader works on team/14/leader, its own copy of integration"
+            }))
             return
         }
         if (name === "attention")
