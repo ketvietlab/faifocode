@@ -1,6 +1,8 @@
 #include "agent/AgentMessageModel.h"
 #include "agent/TranscriptAtlasLinks.h"
 
+#include "agent/TranscriptCacheBudget.h"
+
 #include <utility>
 
 #include "agent/AgentMessageFormatter.h"
@@ -219,18 +221,13 @@ QStringList AgentMessageModel::activityGroupKeys() const {
     return keys;
 }
 
-qsizetype AgentMessageModel::estimatedTextBytes() const {
-    if (textBytes_ >= 0)
-        return textBytes_;
-    qsizetype bytes = 0;
-    for (const auto& value : sourceItems_) {
-        const auto entry = value.toMap();
-        for (auto it = entry.cbegin(); it != entry.cend(); ++it)
-            if (it->metaType().id() == QMetaType::QString)
-                bytes += it->toString().size() * 2;
+qsizetype AgentMessageModel::estimatedSourceBytes() const {
+    if (sourceBytes_ < 0) {
+        sourceBytes_ = 0;
+        for (const auto& value : sourceItems_)
+            sourceBytes_ += transcript_cache::estimatedBytes(value.toMap());
     }
-    textBytes_ = bytes;
-    return bytes;
+    return sourceBytes_;
 }
 
 void AgentMessageModel::clearPayloads() {
@@ -787,7 +784,7 @@ void AgentMessageModel::rebuildKeys() {
         if (!key.isEmpty() && !sourceIndexes_.contains(key))
             sourceIndexes_.insert(key, i);
     }
-    textBytes_ = -1;
+    sourceBytes_ = -1;
     // Every path that republishes rows ends here, so this is the one place that
     // keeps the geometry's row set identical to the one the view was told about.
     geometryPending_ = true;
@@ -1180,7 +1177,7 @@ void AgentMessageModel::set(int row, const QVariantMap& item) {
     if (old.value("messageKey").toString() != oldKey)
         sourceIndexes_.insert(oldKey, row);
     sourceItems_[row] = updated;
-    textBytes_ = -1;
+    sourceBytes_ = -1;
     const quint64 generation = ++materializationGeneration_;
     retainInvalidatedDeferredUpdates(generation);
     if (updated.value("kind") == QStringLiteral("assistant") &&

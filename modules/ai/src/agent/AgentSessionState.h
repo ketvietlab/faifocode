@@ -225,6 +225,13 @@ struct AgentSessionManager::Session final {
     // tell that its state is older than what the session already shows.
     quint64 stateSerial{0};
     quint64 historyLastUsed{0};
+    // Size of `messages` as last estimated, and the buffer it was estimated from.
+    qsizetype cachedBytes{0};
+    const void* cachedBytesData{nullptr};
+    qsizetype cachedBytesRows{0};
+    // Catching up because the conversation was reopened: fall back to a fresh window
+    // rather than report that the gap could not be joined.
+    bool historyReopening{false};
     qint64 daemonTurnSequence{0};
     qint64 daemonGeneration{0};
     // The agent the daemon last reported running this conversation; empty until it reports.

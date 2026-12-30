@@ -33,7 +33,8 @@ publishing over the reader or releasing the live buffer, since ordinary item
 completions can compact deltas and advance the projection revision. Already delivered live
 deltas are not read again. Live events arriving during catch-up stay buffered
 until the missing pages are installed, then current approvals and live delivery
-resume. Switching away cancels publication and retains the last installed edge,
+resume. A reselected conversation that cannot be joined this way (too much new
+history, a failed page, no usable cursor) reads a fresh newest window instead. Switching away cancels publication and retains the last installed edge,
 including the cursor of events buffered during that canceled load.
 
 Catch-up keeps the reader's rows within the temporary scrolling source limits.
@@ -131,54 +132,29 @@ A layout-fingerprint change (width, font, zoom) discards measurements but keeps
 the old heights as estimates until rows are measured again. Unrealized rows no
 longer collapse to the provisional height on every resize.
 
-Inactive session data and warm view models each have a soft eight-conversation /
-16 MiB **estimated text** budget. Active views, loading/copying sessions and pending
-questions are protected. Evicting a warm view also releases its message model;
-switching back reconstructs it from session data or a bounded daemon window.
-These are not heap/RSS limits: nested payloads, layout/GPU allocations and active
-history are not fully budgeted.
+Session rows and warm view models share one 512 MiB budget across every window,
+with no limit on the number of conversations or on their age. The size is
+estimated from the rows including nested values; a view model shares those
+strings and counts as half again. Past the budget the least recently used are
+released until 448 MiB remain. The conversation on screen, loading or copying
+ones and those with a pending question stay. Releasing a view model or session
+rows means the next selection rebuilds them or reads a bounded daemon window.
+The budget is not a heap or RSS limit: layout and GPU allocations are outside it.
 
-Cached offscreen text does not reparse on every body/media revision. The current
-reading anchor can also pin the displayed source of a live assistant message
-while tail-following is off, including through completion. The canonical model
-continues receiving all content. Latest or leaving that row releases the pin;
-explicit history-prefix loading is exempt. This prevents a late Markdown reference
-or fence closure from reflowing the text under a stationary reader. A row with
-selected text likewise holds its rendered document until the selection is cleared,
-so a streaming answer can be selected and copied.
+A few seconds after conversations are restored, the desktop reads ahead the five
+newest turns (bounded by the daemon's page limit) of those running, waiting for
+an answer, or among the twenty most recent. It reads one at a time, waits while
+the reader types or scrolls or the open conversation loads, and stops at 448 MiB.
+Each conversation is read ahead once; background rows are not kept live.
 
-The mobile/cloud `session.transcript_page` contract is unchanged. An older daemon
-without the advertised local capability retains the compatibility replay behavior
-below; upgrading the matching daemon is necessary to get bounded cold init.
-
-Mobile and remote clients use the canonical daemon transcript page rather than Codex-specific
-`thread/turns/list`: three newest turns on first render, then three older turns per upward page. The
-response includes a snapshot cursor so live replay starts after the exact history snapshot.
-
-## Shared behavior and legacy/direct-Codex compatibility
-
-- Resume attaches with `excludeTurns: true`, then requests 20 recent turns using
-  `thread/turns/list`, descending order and `itemsView: full`.
-- Older-daemon resume reconstructs the transcript from compact replay pages.
-  Completed assistant items use their final `item.completed` payload instead of
-  replaying every streaming delta; incomplete items retain their deltas. The
-  daemon materializes this compact projection as events arrive, avoiding a full
-  journal scan for every page. Pages are limited by count and encoded bytes and
-  yield between UI updates so restore does not monopolize the GUI thread.
-- In that older-daemon compatibility path, the selected conversation is restored first. Other cold conversations continue
-  in the background; selecting one reprioritizes its replay and shows a loading
-  state only over the chat pane, leaving navigation available.
-- Load older messages explicitly from the top boundary, with loading and retry
-  states. One page request per conversation is allowed at a time. Callbacks keep
-  their session identity; background loads update that conversation's cache only.
 - Pages are reversed into chronological order and overlapping turns are skipped.
   Live turns already owned by the session take precedence over page snapshots.
   Inserting a page adjusts live item indexes without resetting the transcript.
 - AgentMessageModel uses row insertions and emits only changed data roles. Each
   conversation keeps its own model, so unchanged warm switches do not reset the
   model. Message keys survive updates and prepends.
-- Per-conversation models are retained in an application-wide LRU with a soft
-  cap of eight and five-minute inactive expiry. The QML viewport is shared, so
+- Per-conversation models are retained within the shared cache budget above. The
+  QML viewport is shared, so
   switching models rebuilds delegates while restoring the saved reading position.
   `TranscriptWindowModel` serializes range changes raised by delegate signals:
   an insert/remove transaction completes before the latest requested range is

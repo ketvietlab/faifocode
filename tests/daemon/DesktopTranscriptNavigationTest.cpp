@@ -278,6 +278,36 @@ class DesktopTranscriptNavigationTest final : public QObject {
         QCOMPARE(requests.size(), 4);
     }
 
+    // The other recent conversation is read before it is opened, and opening it shows
+    // those rows without another first read.
+    void recentConversationsAreReadAhead() {
+        Environment env;
+        QVERIFY(writeToken(env.directory));
+        const QString path = QFileInfo(env.directory.path()).canonicalFilePath();
+        rememberConversation(path, "a");
+        QList<QJsonObject> requestsB;
+        FakeDaemon daemon(env.directory.filePath("daemon.sock"), [&](const QString& type,
+                                                                     const QJsonObject& envelope) {
+            if (type == "session.transcript_window" && envelope.value("session_id") == "b")
+                requestsB.append(envelope.value("payload").toObject());
+            return reply(type, envelope, path);
+        });
+        QVERIFY(daemon.listening);
+        CodexAppServer server;
+        AgentSessionManager desktop(&server);
+        desktop.activate(path);
+        QTRY_COMPARE_WITH_TIMEOUT(requestsB.size(), 1, 10000);
+        // This daemon advertises no larger page than the legacy three turns.
+        QCOMPARE(requestsB.first().value("turn_limit").toInt(), 3);
+        QTest::qWait(500);
+        QSignalSpy resets(&desktop, &AgentSessionManager::messagesReset);
+        desktop.selectConversation(path, "b");
+        QCOMPARE(desktop.messages(path).size(), 1);
+        QCOMPARE(desktop.messages(path).last().toMap().value("body"), "b");
+        QVERIFY(!desktop.historyState(path).value("loading").toBool());
+        QCOMPARE(requestsB.size(), 1);
+    }
+
     void switchingCancelsHistoryWaitingForIdle() {
         transcript_paging::setPageCounts({1, 1, false, false});
         Environment env;
