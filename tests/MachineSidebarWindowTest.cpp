@@ -3,24 +3,34 @@
 // Run with QT_QPA_PLATFORM=offscreen.
 #include "DaemonClient.h"
 #include "MachineShell.h"
+#include "agent/AgentSessionManager.h"
 #include "agent/AgentWorkspaceView.h"
 #include "daemon/FakeSshLink.h"
 #include "editor/EditorWidget.h"
 #include "git/GitChangesPanel.h"
 #include "ssh/SshMachineStore.h"
 #include "terminal/TerminalPanel.h"
+#include "terminal/TerminalSession.h"
 #include "ui/Theme.h"
 #include "workspace/SidebarMachineHeader.h"
+#include "workspace/SidebarRepositoryList.h"
 #include "workspace/SidebarSections.h"
 
 #include <QAbstractButton>
 #include <QAction>
 #include <QApplication>
+#include <QCryptographicHash>
+#include <QJsonArray>
+#include <QLocalSocket>
 #include <QMessageBox>
+#include <QMutex>
 #include <QProcess>
+#include <QScopeGuard>
 #include <QSettings>
 #include <QStandardPaths>
 #include <QTemporaryDir>
+#include <QtCore/private/qabstractfileengine_p.h>
+#include <QtCore/private/qfsfileengine_p.h>
 #include <QtTest>
 
 using namespace faifocode;
@@ -178,7 +188,10 @@ class Answers final : public QObject {
             if (box == nullptr || answers_.isEmpty())
                 return;
             ++asked;
-            box->button(answers_.takeFirst())->click();
+            if (auto* button = box->button(answers_.takeFirst()))
+                button->click();
+            else
+                box->reject();
         });
         timer_.start();
     }
@@ -188,6 +201,203 @@ class Answers final : public QObject {
     QList<QMessageBox::StandardButton> answers_;
     QTimer timer_;
 };
+
+// One listed conversation in `path`, as a stand-in engine names it.
+QJsonObject listing(const QString& session, const QString& number, const QString& path) {
+    return {{"ok", true},
+            {"transcript_window_version", 1},
+            {"sessions", QJsonArray{QJsonObject{{"session_id", session},
+                                                {"worktree_path", path},
+                                                {"conversation_path", path},
+                                                {"number", number},
+                                                {"title", "Conversation " + session},
+                                                {"session_generation", 1},
+                                                {"state", "completed"},
+                                                {"last_event_cursor", 1}}}}};
+}
+
+// The stored history of that conversation, empty: a turn waits until it has been read.
+QJsonObject history(const QString& session) {
+    return {{"ok", true},
+            {"transcript_window_version", 1},
+            {"session_id", session},
+            {"session_generation", 1},
+            {"events", QJsonArray{}},
+            {"has_more_before", false},
+            {"snapshot_cursor", 1},
+            {"projection_revision", 1},
+            {"current_turn_sequence", 0},
+            {"state", "ready"},
+            {"pending_approvals", QJsonArray{}}};
+}
+
+void serveRepository(FakeDaemon& daemon, const QString& path) {
+    daemon.takes = [path](QLocalSocket* socket, const QJsonObject& request) {
+        if (request.value("message_type").toString() != "workspace.list")
+            return false;
+        FakeDaemon::answer(
+            socket, request,
+            {{"ok", true},
+             {"workspaces", QJsonArray{QJsonObject{{"path", path}, {"available", true}}}}});
+        return true;
+    };
+}
+
+void allowTerminals(FakeDaemon& daemon) {
+    daemon.features += {"pty/1", "pty.close_checked/1"};
+    daemon.answers["pty.open"] = {
+        {"ok", true},  {"terminal_id", "t1"}, {"attachment_id", "a"}, {"input_offset", 0},
+        {"offset", 0}, {"live_offset", 0},    {"shell", "/bin/bash"}};
+    daemon.answers["pty.attach"] = daemon.answers["pty.open"];
+}
+
+void serveFile(FakeDaemon& daemon, const QByteArray& content) {
+    const auto digest =
+        QString::fromLatin1(QCryptographicHash::hash(content, QCryptographicHash::Sha256).toHex());
+    daemon.features += {"fs/1", "git/1"};
+    daemon.answers["fs.stat"] = {
+        {"ok", true}, {"exists", true}, {"size", content.size()}, {"sha256", digest}};
+    daemon.answers["fs.read"] = {{"ok", true},
+                                 {"content_base64", QString::fromLatin1(content.toBase64())},
+                                 {"sha256", digest}};
+    daemon.answers["fs.write"] = {{"ok", true}, {"sha256", digest}};
+    daemon.answers["git.run"] = {{"ok", true}, {"exit_code", 0}};
+}
+
+EditorWidget* editorOf(const MainWindow* workbench, const QString& path) {
+    for (EditorWidget* editor : workbench->findChildren<EditorWidget*>())
+        if (editor->document().filePath().endsWith(path))
+            return editor;
+    return nullptr;
+}
+
+// Opens the engine's listed conversation as its sidebar row does.
+bool openListed(DesktopWindow& window, MainWindow* workbench, const QString& machine,
+                const QString& path, const QString& session) {
+    auto* manager = workbench->findChild<AgentSessionManager*>();
+    if (manager == nullptr)
+        return false;
+    QString id;
+    if (!QTest::qWaitFor([&] {
+            for (const QVariant& each : manager->conversations(path))
+                if (each.toMap().value("sessionId").toString() == session)
+                    id = each.toMap().value("id").toString();
+            return !id.isEmpty();
+        }))
+        return false;
+    SidebarRepositoryList* list = window.sidebar()->sections()->list(machine);
+    if (list == nullptr)
+        return false;
+    emit list->conversationRequested(path, id, machine);
+    return QTest::qWaitFor([&] { return manager->activeConversationId(path) == id; });
+}
+
+// A turn the user sends from the open conversation, run to its end by the stand-in engine.
+bool finishTurn(MainWindow* workbench, FakeDaemon& daemon, const QString& session,
+                const QString& path) {
+    auto* view = workbench->findChild<AgentWorkspaceView*>(QStringLiteral("agentWorkspaceView"));
+    auto* manager = workbench->findChild<AgentSessionManager*>();
+    QPointer<QLocalSocket> socket;
+    const auto before = daemon.takes;
+    daemon.takes = [&socket](QLocalSocket* from, const QJsonObject& request) {
+        if (request.value("message_type").toString() == "session.start_turn")
+            socket = from;
+        return false;
+    };
+    view->submitConfiguredPrompt(QStringLiteral("Why?"), {});
+    const bool sent = QTest::qWaitFor([&] { return socket != nullptr; });
+    daemon.takes = before;
+    if (!sent)
+        return false;
+    const auto event = [&](const qint64 cursor, const char* type, const QJsonObject& data) {
+        const QByteArray body =
+            QJsonDocument(
+                QJsonObject{{"message_type", "session.event"},
+                            {"session_id", session},
+                            {"session_generation", 1},
+                            {"turn_sequence", 1},
+                            {"cursor", cursor},
+                            {"payload", QJsonObject{{"event_type", type}, {"data", data}}}})
+                .toJson(QJsonDocument::Compact);
+        QByteArray frame(4, Qt::Uninitialized);
+        for (int i = 0; i < 4; ++i)
+            frame[i] = char((quint32(body.size()) >> (24 - 8 * i)) & 0xffU);
+        socket->write(frame + body);
+        socket->flush();
+    };
+    event(2, "turn.started", {});
+    if (!QTest::qWaitFor([&] { return manager->isRunning(path); }))
+        return false;
+    event(3, "turn.completed", {{"status", "completed"}});
+    return QTest::qWaitFor([&] { return !manager->isRunning(path); });
+}
+
+// Every disk access of this process under a folder named `marker`, while it lives.
+class LocalAccess final : public QAbstractFileEngineHandler {
+  public:
+    explicit LocalAccess(QString marker) : marker_(std::move(marker)) {}
+
+    std::unique_ptr<QAbstractFileEngine> create(const QString& path) const override {
+        if (!path.contains(marker_))
+            return nullptr;
+        return std::make_unique<Engine>(path, *this);
+    }
+    [[nodiscard]] QStringList seen() const {
+        const QMutexLocker lock(&mutex_);
+        return seen_;
+    }
+
+  private:
+    void note(const QString& what) const {
+        const QMutexLocker lock(&mutex_);
+        seen_.append(what);
+    }
+    class Engine final : public QFSFileEngine {
+      public:
+        Engine(const QString& path, const LocalAccess& log)
+            : QFSFileEngine(path), path_(path), log_(log) {}
+        bool open(QIODevice::OpenMode mode,
+                  std::optional<QFile::Permissions> permissions) override {
+            log_.note("open " + path_);
+            return QFSFileEngine::open(mode, permissions);
+        }
+        FileFlags fileFlags(FileFlags type) const override {
+            log_.note("stat " + path_);
+            return QFSFileEngine::fileFlags(type);
+        }
+        IteratorUniquePtr beginEntryList(const QString& path, QDirListing::IteratorFlags flags,
+                                         const QStringList& filters) override {
+            log_.note("list " + path);
+            return QFSFileEngine::beginEntryList(path, flags, filters);
+        }
+
+      private:
+        QString path_;
+        const LocalAccess& log_;
+    };
+
+    QString marker_;
+    mutable QMutex mutex_;
+    mutable QStringList seen_;
+};
+
+QByteArray contentOf(const QString& path) {
+    QFile file(path);
+    return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray{};
+}
+
+bool writeFile(const QString& path, const QByteArray& content) {
+    QFile file(path);
+    return file.open(QIODevice::WriteOnly) && file.write(content) == content.size();
+}
+
+// The last thing the machine was asked about watching, on its one connection.
+QString lastWatch(const FakeDaemon& daemon) {
+    for (auto it = daemon.requests.crbegin(); it != daemon.requests.crend(); ++it)
+        if (it->startsWith(QStringLiteral("fs.watch")) || *it == QStringLiteral("fs.unwatch"))
+            return *it;
+    return {};
+}
 
 } // namespace
 
@@ -203,6 +413,9 @@ class MachineSidebarWindowTest final : public QObject {
         qputenv("FAIFOCODE_DAEMON_SOCKET", settings_.filePath("no-daemon").toUtf8());
         qputenv("FAIFOCODE_DISABLE_DAEMON_AUTOSTART", "1");
     }
+
+    // Saved conversations of one test must not show up in the next.
+    void init() { QSettings().clear(); }
 
     void connectingBuildsWorkbenchesBehindTheFrontOne() {
         Machines fixture;
@@ -321,6 +534,14 @@ class MachineSidebarWindowTest final : public QObject {
 
     void switchingKeepsEveryWorkbench() {
         Machines fixture;
+        const char* names[] = {"alpha", "bravo", "charlie"};
+        for (int index = 0; index < 3; ++index) {
+            allowTerminals(*fixture.daemons[index]);
+            const QString path = QStringLiteral("/home/dev/%1").arg(names[index]);
+            serveRepository(*fixture.daemons[index], path);
+            fixture.daemons[index]->answers["session.list"] = listing(
+                QStringLiteral("s-%1").arg(names[index]), QString::number(4821 + index), path);
+        }
         fixture.machines.start();
         MainWindow* local = fixture.windows.showThisMac();
         DesktopWindow* window = faifocode::testing::shellOf(*local);
@@ -329,34 +550,56 @@ class MachineSidebarWindowTest final : public QObject {
 
         const QStringList ids{Machines::id("alpha"), Machines::id("bravo"),
                               Machines::id("charlie")};
+        const QStringList paths{"/home/dev/alpha", "/home/dev/bravo", "/home/dev/charlie"};
         QList<MainWindow*> first;
         for (const QString& id : ids)
             first.append(fixture.windows.machineWindow(id));
-        // Each machine gets its own unsaved text, scroll position, view and terminal.
+        // Each machine gets its conversation, a running terminal and unsaved, scrolled text.
+        QList<TerminalSession*> sessions;
+        for (int index = 0; index < 3; ++index) {
+            QVERIFY(fixture.windows.openMachine(ids[index]));
+            QVERIFY(openListed(*window, first[index], ids[index], paths[index],
+                               QStringLiteral("s-%1").arg(names[index])));
+            auto* view = first[index]->findChild<AgentWorkspaceView*>("agentWorkspaceView");
+            emit view->terminalRequested();
+            TerminalPanel* terminal = nullptr;
+            QTRY_VERIFY(terminal = first[index]->findChild<TerminalPanel*>());
+            TerminalSession* session = nullptr;
+            QTRY_VERIFY(session = terminal->findChild<TerminalSession*>());
+            QTRY_VERIFY(session->isRunning());
+            sessions.append(session);
+            // The first machine stays on its conversation, the others on a tab of their own.
+            if (index > 0)
+                QVERIFY(unsavedTab(first[index], ids[index].toUtf8()) != nullptr);
+        }
+        const auto state = [&](const int index) {
+            auto* manager = first[index]->findChild<AgentSessionManager*>();
+            return stateOfWorkbench(first[index]) +
+                   QStringLiteral("\nconversation=%1 terminal=%2 running=%3")
+                       .arg(manager->activeConversationId(paths[index]))
+                       .arg(reinterpret_cast<quintptr>(sessions[index]))
+                       .arg(sessions[index]->isRunning());
+        };
         QStringList kept;
         for (int index = 0; index < 3; ++index) {
             QVERIFY(fixture.windows.openMachine(ids[index]));
-            EditorWidget* editor = unsavedTab(first[index], ids[index].toUtf8());
-            QVERIFY(editor != nullptr);
-            if (index == 1) {
-                QAction* terminal = actionNamed(first[index], QStringLiteral("Terminal"));
-                QVERIFY(terminal != nullptr);
-                terminal->setChecked(true);
-            }
+            QTest::qWait(100);
+            kept.append(state(index));
         }
-        for (MainWindow* workbench : std::as_const(first))
-            kept.append(stateOfWorkbench(workbench));
         QVERIFY(kept.at(0) != kept.at(1));
         for (int turn = 0; turn < 50; ++turn) {
             const int index = turn % 3;
             QVERIFY(fixture.windows.openMachine(ids[index]));
             QCOMPARE(window->front(), first[index]);
             QVERIFY(window->windowTitle().contains(first[index]->windowMachine().name));
-            QCOMPARE(stateOfWorkbench(first[index]), kept.at(index));
+            QCOMPARE(state(index), kept.at(index));
         }
         QCOMPARE(window->workbenches().size(), 4);
-        for (const auto& daemon : fixture.daemons)
+        for (const auto& daemon : fixture.daemons) {
             QCOMPARE(daemon->hellos, 1);
+            QCOMPARE(daemon->requests.count("pty.open"), 1);
+            QCOMPARE(daemon->requests.count("pty.close"), 0);
+        }
     }
 
     void theSectionsOtherRowsBringTheirMachineForward() {
@@ -381,14 +624,86 @@ class MachineSidebarWindowTest final : public QObject {
     }
 
     void oneMachineAwayLeavesTheOthers() {
+#ifndef Q_OS_UNIX
+        QSKIP("The Git recorder is a shell script.");
+#endif
+        // Folders here: this computer's repository, and one at the path the away machine names,
+        // so anything of that machine done on this computer would find it.
+        QTemporaryDir folder;
+        QTemporaryDir tools;
+        const QString root = QFileInfo(folder.path()).canonicalFilePath();
+        const QString here = root + "/here";
+        const QString decoy = root + "/away-repository";
+        const QString git = QStandardPaths::findExecutable("git");
+        for (const QString& repository : {here, decoy}) {
+            QVERIFY(QDir().mkpath(repository));
+            QCOMPARE(QProcess::execute(git, {"-C", repository, "init", "-q"}), 0);
+            QVERIFY(writeFile(repository + "/notes.txt", "one\n"));
+        }
+        // Every Git this process starts, with where it ran.
+        const QString log = tools.filePath("git.log");
+        QVERIFY(writeFile(tools.filePath("git"),
+                          QStringLiteral("#!/bin/sh\necho \"$PWD $*\" >>'%1'\nexec '%2' \"$@\"\n")
+                              .arg(log, git)
+                              .toUtf8()));
+        QVERIFY(QFile::setPermissions(tools.filePath("git"), QFileDevice::ReadOwner |
+                                                                 QFileDevice::WriteOwner |
+                                                                 QFileDevice::ExeOwner));
+        // This computer's engine is a stand-in too.
+        FakeDaemon engine(
+            QStringLiteral("faifocode-sidebar-local-%1").arg(QCoreApplication::applicationPid()));
+        engine.answers["session.list"] = listing("s-here", "1111", here);
+        engine.answers["session.transcript_window"] = history("s-here");
+        const QString token = tools.filePath("local.token");
+        QVERIFY(writeFile(token, faifocode::remote::ssh::testing::token));
+        QVERIFY(QFile::setPermissions(token, QFileDevice::ReadOwner | QFileDevice::WriteOwner));
+        QList<std::pair<QByteArray, QByteArray>> previous;
+        const auto set = [&previous](const char* name, const QByteArray& value) {
+            previous.append({name, qgetenv(name)});
+            qputenv(name, value);
+        };
+        const auto restore = qScopeGuard([&previous] {
+            for (const auto& [name, value] : std::as_const(previous))
+                value.isNull() ? qunsetenv(name) : qputenv(name, value);
+        });
+        set("PATH", tools.path().toUtf8() + ':' + qgetenv("PATH"));
+        set("FAIFOCODE_DAEMON_SOCKET", engine.server.fullServerName().toUtf8());
+        set("FAIFOCODE_DAEMON_TOKEN_FILE", token.toUtf8());
+        set("FAIFOCODE_DAEMON_EXECUTABLE", QCoreApplication::applicationFilePath().toUtf8());
+
         Machines fixture;
+        serveFile(*fixture.daemons[0], "one\n");
+        serveFile(*fixture.daemons[1], "one\n");
+        fixture.daemons[0]->takes = [&decoy](QLocalSocket* socket, const QJsonObject& request) {
+            if (request.value("message_type").toString() != "workspace.list")
+                return false;
+            FakeDaemon::answer(
+                socket, request,
+                {{"ok", true},
+                 {"workspaces", QJsonArray{QJsonObject{{"path", decoy}, {"available", true}}}}});
+            return true;
+        };
+        const QString theirPath = QStringLiteral("/home/dev/bravo");
+        serveRepository(*fixture.daemons[1], theirPath);
+        fixture.daemons[1]->answers["session.list"] = listing("s-bravo", "4822", theirPath);
+        fixture.daemons[1]->answers["session.transcript_window"] = history("s-bravo");
         fixture.machines.start();
         MainWindow* local = fixture.windows.showThisMac();
         DesktopWindow* window = faifocode::testing::shellOf(*local);
         fixture.connectAll();
         QTRY_VERIFY(fixture.built());
         const QPointer<MainWindow> away = fixture.windows.machineWindow(Machines::id("alpha"));
+        MainWindow* bravo = fixture.windows.machineWindow(Machines::id("bravo"));
 
+        // Alpha has a file of its own open and changed before the connection is lost.
+        QVERIFY(fixture.windows.openMachine(Machines::id("alpha")));
+        away->openFolder(decoy);
+        away->openFile(decoy + "/notes.txt");
+        EditorWidget* theirs = nullptr;
+        QTRY_VERIFY(theirs = editorOf(away, "notes.txt"));
+        theirs->replaceAllText("changed\n");
+
+        LocalAccess access(QStringLiteral("away-repository"));
         fixture.links[0]->autoConnect = false;
         fixture.links[0]->setTunnelState(SshTunnel::State::Offline);
         QTRY_VERIFY(sectionOf(*window, Machines::id("alpha")).state !=
@@ -400,70 +715,64 @@ class MachineSidebarWindowTest final : public QObject {
         QVERIFY(agent != nullptr);
         QTRY_VERIFY(!agent->agentAvailable());
         QVERIFY(agent->composerHint().contains(QStringLiteral("not connected")));
-
-        // This computer saves a file and refreshes Git while the machine is away.
-        QTemporaryDir folder;
-        const auto git = [&folder](const QStringList& arguments) {
-            return QProcess::execute(QStringLiteral("git"),
-                                     QStringList{"-C", folder.path()} + arguments);
-        };
-        QCOMPARE(git({"init", "-q"}), 0);
-        const QString path = folder.filePath(QStringLiteral("notes.txt"));
-        QFile file(path);
-        QVERIFY(file.open(QIODevice::WriteOnly));
-        file.write("one\n");
-        file.close();
         const qsizetype sent = fixture.daemons[0]->requests.size();
-        local->openFolder(folder.path());
-        local->openFile(path);
-        EditorWidget* editor = nullptr;
-        for (EditorWidget* each : local->findChildren<EditorWidget*>())
-            if (each->document().filePath().endsWith(QStringLiteral("notes.txt")))
-                editor = each;
-        QVERIFY(editor != nullptr);
-        editor->replaceAllText("two\n");
-        QAction* save = actionNamed(local, QStringLiteral("&Save"));
-        QVERIFY(save != nullptr);
-        save->trigger();
-        QTRY_VERIFY(!editor->document().isModified());
-        QVERIFY(file.open(QIODevice::ReadOnly));
-        QCOMPARE(file.readAll(), QByteArray("two\n"));
-        file.close();
-        QAction* changes = actionNamed(local, QStringLiteral("Source Control"));
-        QVERIFY(changes != nullptr);
-        QTRY_VERIFY(changes->isEnabled());
-        if (!changes->isChecked())
-            changes->trigger();
-        QTRY_VERIFY(local->findChild<GitChangesPanel*>() != nullptr);
-
-        // The second machine takes a turn, a save and a Git refresh.
-        MainWindow* bravo = fixture.windows.machineWindow(Machines::id("bravo"));
-        for (const char* operation : {"session.start_turn", "fs.write", "git.status"}) {
-            bool done = false;
-            QString failure;
-            bravo->windowMachine().daemon->call(QLatin1String(operation), {}, {}, -1,
-                                                [&](const QJsonObject&, const QString& error) {
-                                                    done = true;
-                                                    failure = error;
-                                                });
-            QTRY_VERIFY(done);
-            QVERIFY2(failure.isEmpty(), qPrintable(failure));
-            QVERIFY(fixture.daemons[1]->requests.contains(QLatin1String(operation)));
+        {
+            // Saving on the away machine fails and keeps the text.
+            Answers answers({QMessageBox::Ok});
+            QAction* save = actionNamed(away, QStringLiteral("&Save"));
+            QVERIFY(save != nullptr);
+            save->trigger();
+            QTest::qWait(300);
+            QVERIFY(theirs->document().isModified());
         }
-        // Nothing reached the away machine, and it started no process and opened no file here.
-        QCOMPARE(fixture.daemons[0]->requests.size(), sent);
-        for (QProcess* process : away->findChildren<QProcess*>())
-            QCOMPARE(process->state(), QProcess::NotRunning);
-        for (EditorWidget* each : away->findChildren<EditorWidget*>())
-            QVERIFY(each->document().filePath().isEmpty());
 
-        // Still opens, on its last rows.
+        // This computer: a turn, a save and a Git refresh.
+        QVERIFY(fixture.windows.openMachine(QStringLiteral("local")) ||
+                (window->showWorkbench(local), true));
+        local->openFolder(here);
+        QVERIFY(openListed(*window, local, QStringLiteral("local"), here, "s-here"));
+        QVERIFY(finishTurn(local, engine, "s-here", here));
+        local->openFile(here + "/notes.txt");
+        EditorWidget* mine = nullptr;
+        QTRY_VERIFY(mine = editorOf(local, "here/notes.txt"));
+        mine->replaceAllText("two\n");
+        const qsizetype logged = contentOf(log).size();
+        actionNamed(local, QStringLiteral("&Save"))->trigger();
+        QTRY_VERIFY(!mine->document().isModified());
+        QCOMPARE(contentOf(here + "/notes.txt"), QByteArray("two\n"));
+        QTRY_VERIFY(contentOf(log).mid(logged).contains("status"));
+
+        // The second machine: the same, on its own engine.
+        QVERIFY(fixture.windows.openMachine(Machines::id("bravo")));
+        QVERIFY(openListed(*window, bravo, Machines::id("bravo"), theirPath, "s-bravo"));
+        QVERIFY(finishTurn(bravo, *fixture.daemons[1], "s-bravo", theirPath));
+        bravo->openFile(theirPath + "/notes.txt");
+        EditorWidget* other = nullptr;
+        QTRY_VERIFY(other = editorOf(bravo, "notes.txt"));
+        other->replaceAllText("two\n");
+        const qsizetype refreshed = fixture.daemons[1]->requests.count("git.run");
+        actionNamed(bravo, QStringLiteral("&Save"))->trigger();
+        QTRY_COMPARE(fixture.daemons[1]->requests.count("fs.write"), 1);
+        QTRY_VERIFY(!other->document().isModified());
+        QTRY_VERIFY(fixture.daemons[1]->requests.count("git.run") > refreshed);
+
+        // Still opens, on its last rows, and nothing of it was done on this computer.
         QVERIFY(fixture.windows.openMachine(Machines::id("alpha")));
         QCOMPARE(window->front(), away.data());
+        QTest::qWait(300);
+        QCOMPARE(fixture.daemons[0]->requests.size(), sent);
+        QCOMPARE(access.seen(), QStringList{});
+        QVERIFY2(!contentOf(log).contains("away-repository"), contentOf(log).constData());
+        QCOMPARE(contentOf(decoy + "/notes.txt"), QByteArray("one\n"));
+        // The recorder does see an access, so its silence above means something.
+        QVERIFY(QFileInfo::exists(decoy + "/notes.txt"));
+        QVERIFY(!access.seen().isEmpty());
     }
 
     void aSecondWindowShowsTheHolderAndTakesOver() {
         Machines fixture;
+        for (const auto& daemon : fixture.daemons)
+            daemon->features += "fs.watch/1";
         fixture.machines.start();
         const QPointer<DesktopWindow> first =
             faifocode::testing::shellOf(*fixture.windows.showThisMac());
@@ -479,13 +788,8 @@ class MachineSidebarWindowTest final : public QObject {
         QCOMPARE(first->front(), fixture.windows.machineWindow(id));
 
         QVERIFY(unsavedTab(fixture.windows.machineWindow(id), "mine") != nullptr);
-        const auto watches = [&fixture] {
-            qsizetype count = 0;
-            for (const QString& request : std::as_const(fixture.daemons[0]->requests))
-                count += request.contains(QStringLiteral("watch")) ? 1 : 0;
-            return count;
-        };
-        const qsizetype watched = watches();
+        const FakeDaemon& alpha = *fixture.daemons[0];
+        QTRY_COMPARE(lastWatch(alpha), QStringLiteral("fs.watch"));
         {
             Answers answers({QMessageBox::Cancel});
             QVERIFY(!first->close());
@@ -502,7 +806,11 @@ class MachineSidebarWindowTest final : public QObject {
         QCOMPARE(sectionOf(*second, id).state, SidebarSection::State::Connected);
         for (const auto& daemon : fixture.daemons)
             QCOMPARE(daemon->hellos, 1);
-        QCOMPARE(watches(), watched);
+        // The closed window's watches are replaced by the new one's, not added to or lost.
+        QTRY_COMPARE(lastWatch(alpha), QStringLiteral("fs.watch"));
+        QTest::qWait(500);
+        QCOMPARE(lastWatch(alpha), QStringLiteral("fs.watch"));
+        QCOMPARE(fixture.daemons[0]->hellos, 1);
     }
 
     void aRemovedMachineLosesItsSectionAndWorkbench() {

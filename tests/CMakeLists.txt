@@ -572,7 +572,10 @@ faifocode_add_gui_test(faifocode_machine_sidebar_window_tests MachineSidebarWind
     daemon/FakeSshLink.h)
 target_include_directories(faifocode_machine_sidebar_window_tests PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR})
+# Records the test's own disk access through Qt's file engine.
+find_package(Qt6 QUIET OPTIONAL_COMPONENTS CorePrivate)
 target_link_libraries(faifocode_machine_sidebar_window_tests PRIVATE
+    Qt6::CorePrivate
     Qt6::Test
     faifocode_desktop_shell
 )
