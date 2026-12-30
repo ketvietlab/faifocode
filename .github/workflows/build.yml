@@ -43,14 +43,14 @@ jobs:
       architecture: ${{ matrix.architecture }}
       compile-only: ${{ inputs.compile-only == true }}
 
-  # Eight shards, each building the product and only its own test executables
-  # (tools/ci/shard_tests.py): one runner needs longer than the limit when the
-  # compiler cache is cold. Shard 1 also stages and packages the daemon.
+  # Each shard builds the product and only its own test executables
+  # (tools/ci/shard_tests.py). The last shard packages the daemon, leaving that
+  # work off the first shards where the longest tests are assigned.
   linux-daemon:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5, 6, 7, 8]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
     name: linux-daemon (${{ matrix.shard }}/${{ strategy.job-total }})
     runs-on: ubuntu-24.04
     timeout-minutes: 35
@@ -81,7 +81,7 @@ jobs:
       - name: Install headless build dependencies
         run: sudo apt-get update && sudo apt-get install -y ninja-build libssl-dev libgl1-mesa-dev patchelf
       - name: Configure independent daemon
-        run: cmake -S . -B build/daemon -G Ninja -DCMAKE_BUILD_TYPE=Release -DFAIFOCODE_PRODUCTION_RELEASE=ON -DFAIFOCODE_EDITION=pro -DFAIFOCODE_BUILD_DESKTOP=OFF -DFAIFOCODE_BUILD_TESTS=ON -DFAIFOCODE_BUNDLE_BROWSER_RUNTIME=${{ matrix.shard == 1 && !inputs.compile-only && 'ON' || 'OFF' }}
+        run: cmake -S . -B build/daemon -G Ninja -DCMAKE_BUILD_TYPE=Release -DFAIFOCODE_PRODUCTION_RELEASE=ON -DFAIFOCODE_EDITION=pro -DFAIFOCODE_BUILD_DESKTOP=OFF -DFAIFOCODE_BUILD_TESTS=ON -DFAIFOCODE_BUNDLE_BROWSER_RUNTIME=${{ matrix.shard == strategy.job-total && !inputs.compile-only && 'ON' || 'OFF' }}
       # Job containment needs unprivileged user namespaces, which Ubuntu 24.04 restricts through
       # AppArmor (EACCES); a Linux build node allows them.
       - name: Allow unprivileged user namespaces
@@ -112,14 +112,14 @@ jobs:
             --shards "$SHARDS" --index "$SHARD")"
           ctest --test-dir build/daemon --output-on-failure --parallel 2 -R "$regex"
       - name: Stage complete runtime and inspect build information
-        if: ${{ matrix.shard == 1 && !inputs.compile-only }}
+        if: ${{ matrix.shard == strategy.job-total && !inputs.compile-only }}
         run: |
           cmake --install build/daemon --prefix "$RUNNER_TEMP/faifoengine"
           env -u LD_LIBRARY_PATH "$RUNNER_TEMP/faifoengine/bin/faifoengine" --check-runtime
           "$RUNNER_TEMP/faifoengine/bin/faifoengine" --build-info
           cpack --config build/daemon/CPackConfig.cmake -B build/packages
       - name: Verify installed daemon and CLI in a clean Ubuntu runtime
-        if: ${{ matrix.shard == 1 && !inputs.compile-only }}
+        if: ${{ matrix.shard == strategy.job-total && !inputs.compile-only }}
         run: |
           docker build -f packaging/linux/Dockerfile.runtime-test -t faifoengine-runtime-test packaging/linux
           docker run --rm -v "$RUNNER_TEMP/faifoengine:/runtime:ro" faifoengine-runtime-test

@@ -473,16 +473,15 @@ python3 tests/ci/test_shard_tests.py
 The public-tree workflow runs `tests/ci/test_shard_tests.py` on every pull
 request.
 
-`linux-daemon` runs eight shards, and each one compiles only what its own tests
+`linux-daemon` runs ten shards, and each one compiles only what its own tests
 need: `shard_tests.py targets` prints every default Ninja target except the
 executables named after tests of other shards that no CTest entry of this shard
 names, so each shard builds the product and its share of the test executables.
-A test that runs another test's executable without naming it in its
-CTest entry therefore needs `add_dependencies`, or it fails in the shard that
-lacks it. Only shard 1 stages,
-checks and packages the daemon; the package is not uploaded. The limit is 35 minutes per shard; a
-single runner needed 33 to 46 minutes of building and testing in its slower
-runs.
+A test that runs another test's executable without naming it in its CTest entry
+therefore needs `add_dependencies` so that executable is built in its shard.
+Only the last shard stages, checks and packages the daemon. The limit is 35
+minutes per shard. On a single runner, slower runs needed 33 to 46 minutes to
+build and test.
 
 The FetchContent cache (`.cache/fetchcontent`, sources only, without the
 `*-build` directories) is keyed on the suite, OS, architecture, compiler
