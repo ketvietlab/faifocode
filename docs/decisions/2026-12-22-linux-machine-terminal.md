@@ -7,6 +7,9 @@ Settles "Terminal (later)" of [ADR 0144](0144-machine-windows.md) for the SSH ro
 daemon and its protocol. The machine window's terminal is a separate change; section 9 lists what
 it needs from `core/src/terminal`. The limits below are design choices, not measurements.
 
+A machine window here is now the machine's workbench in the one window
+([decision](2026-12-30-one-window-for-every-machine.md)).
+
 ## Context
 
 A machine window has Chat, Git and Editor on the Linux host. Its terminal is disabled, because the
