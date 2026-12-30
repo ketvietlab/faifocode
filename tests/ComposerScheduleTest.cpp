@@ -480,12 +480,18 @@ void ComposerScheduleTest::composerRowFits() {
                      qPrintable(QStringLiteral("%1: %2").arg(width).arg(problem())));
         QVERIFY(branch->isVisible());
 
-        // The popover opens by keyboard and stays inside the window.
-        view.activateWindow();
-        view.quickView()->requestActivate();
-        clock->forceActiveFocus(Qt::TabFocusReason);
-        QTRY_VERIFY(clock->hasActiveFocus());
-        QTest::keyClick(view.quickView(), Qt::Key_Space);
+        // Keyboard at the least width and the mouse elsewhere open the popover, inside the window.
+        if (width == qRound(240 * zoom)) {
+            view.activateWindow();
+            view.quickView()->requestActivate();
+            clock->forceActiveFocus(Qt::TabFocusReason);
+            QTRY_VERIFY(clock->hasActiveFocus());
+            QTest::keyClick(view.quickView(), Qt::Key_Space);
+        } else {
+            QTest::mouseClick(
+                view.quickView(), Qt::LeftButton, {},
+                clock->mapToScene(QPointF(clock->width() / 2, clock->height() / 2)).toPoint());
+        }
         auto* popover = root->findChild<QObject*>(QStringLiteral("scheduleFirstMessagePopover"));
         QTRY_VERIFY(popover->property("visible").toBool());
         QVERIFY(popover->property("x").toReal() >= 0);
