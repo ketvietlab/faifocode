@@ -49,8 +49,16 @@ RelayWakeups::RelayWakeups(const QUrl& controlBaseUrl, CredentialSource credenti
         timer->setSingleShot(true);
     connect(&retryTimer_, &QTimer::timeout, this, &RelayWakeups::connectNow);
     connect(&pingTimer_, &QTimer::timeout, this, [this] { probe(waits_.pong); });
-    // The ping went unanswered: the path is dead even if TCP has not noticed.
-    connect(&pongTimer_, &QTimer::timeout, this, [this] { abandon("ping unanswered"); });
+    connect(&pongTimer_, &QTimer::timeout, this, [this] {
+        if (pongDeadlineExpired_) {
+            abandon("ping unanswered");
+            return;
+        }
+        // After an event-loop stall, Qt can run an overdue timer before reading a buffered pong.
+        // Give socket notifications a turn before treating the path as dead.
+        pongDeadlineExpired_ = true;
+        pongTimer_.start(1);
+    });
     // Without this a handshake whose path died stayed the only attempt for as long as the engine
     // ran, while heartbeats kept the machine online: offers never arrived.
     connect(&handshakeTimer_, &QTimer::timeout, this, [this] { abandon("handshake timed out"); });
@@ -203,8 +211,11 @@ void RelayWakeups::probe(const int answerWithin) {
     if (!socket_ || !open_)
         return;
     // An earlier ping still waiting keeps its own deadline when that one is sooner.
-    if (!pongTimer_.isActive() || pongTimer_.remainingTime() > answerWithin)
+    if (!pongTimer_.isActive() ||
+        (!pongDeadlineExpired_ && pongTimer_.remainingTime() > answerWithin)) {
+        pongDeadlineExpired_ = false;
         pongTimer_.start(answerWithin);
+    }
     socket_->ping();
 }
 

@@ -11,7 +11,9 @@
 #include <QWebSocketServer>
 #include <QtTest>
 
+#include <functional>
 #include <memory>
+#include <utility>
 
 using namespace faifocode::daemon;
 
@@ -77,6 +79,7 @@ class Path final : public QTcpServer {
     }
     bool frozen{false};
     int connections{0};
+    std::function<void()> afterNextRelayWrite;
 
   protected:
     void incomingConnection(qintptr descriptor) override {
@@ -87,19 +90,24 @@ class Path final : public QTcpServer {
             return;
         auto* relay = new QTcpSocket(this);
         relay->connectToHost(relay_.host(), quint16(relay_.port()));
-        const auto pass = [this](QTcpSocket* from, QTcpSocket* to) {
-            connect(from, &QTcpSocket::readyRead, to, [this, from, to] {
+        const auto pass = [this](QTcpSocket* from, QTcpSocket* to, bool towardClient) {
+            connect(from, &QTcpSocket::readyRead, to, [this, from, to, towardClient] {
                 const QByteArray bytes = from->readAll();
-                if (!frozen)
-                    to->write(bytes);
+                if (frozen)
+                    return;
+                to->write(bytes);
+                if (towardClient && afterNextRelayWrite) {
+                    to->flush();
+                    std::exchange(afterNextRelayWrite, {})();
+                }
             });
             connect(from, &QTcpSocket::disconnected, to, [this, to] {
                 if (!frozen)
                     to->disconnectFromHost();
             });
         };
-        pass(client, relay);
-        pass(relay, client);
+        pass(client, relay, false);
+        pass(relay, client, true);
     }
 
   private:
@@ -217,13 +225,13 @@ class RelayWakeupsTest final : public QObject {
                                       {{"type", "something.else"}},
                                       {{"type", "commands"}},
                                       passed[3],
-                                      {{"kind", "job.changed"}}};
+                                      {{"kind", "job.changed"}},
+                                      {{"type", "commands"}}};
         for (const QJsonObject& message : sent)
             relay.last()->sendTextMessage(
                 QString::fromUtf8(QJsonDocument(message).toJson(QJsonDocument::Compact)));
-        QTRY_COMPARE(wake.size(), 3);
-        QTRY_COMPARE(messages.size(), passed.size());
-        QTest::qWait(50);
+        // The last wake is delivered after every frame under test.
+        QTRY_COMPARE(wake.size(), 4);
         QCOMPARE(messages.size(), passed.size());
         for (int i = 0; i < passed.size(); ++i)
             QCOMPARE(messages.at(i).first().toJsonObject(), passed.at(i));
@@ -293,23 +301,56 @@ class RelayWakeupsTest final : public QObject {
         QVERIFY(waits.maximumShortOpenRetry * 3 / 2 < waits.maximumRetry / 2);
     }
 
+    void aDeadPathThatKeepsTcpOpenIsReplaced_data() {
+        QTest::addColumn<bool>("stallAfterPong");
+        QTest::newRow("normal") << false;
+        QTest::newRow("pong-buffered-during-stall") << true;
+    }
+
     void aDeadPathThatKeepsTcpOpenIsReplaced() {
+        QFETCH(bool, stallAfterPong);
         FakeRelay relay;
         Path path(relay.baseUrl());
         RelayWakeups client(path.baseUrl(), always(QStringLiteral("token")));
-        client.setWaits(
-            {.initialRetry = 20, .maximumRetry = 100, .handshake = 200, .ping = 100, .pong = 200});
+        const RelayWakeups::Waits waits{.initialRetry = 20, .maximumRetry = 100, .ping = 100};
+        auto shortPongWaits = waits;
+        shortPongWaits.pong = 200;
         const auto restore = captureLog();
+        QSignalSpy open(&client, &RelayWakeups::openChanged);
+        if (stallAfterPong) {
+            connect(&client, &RelayWakeups::openChanged, &path, [&path](bool isOpen) {
+                if (isOpen && path.connections == 1) {
+                    path.afterNextRelayWrite = [] {
+                        // The pong is in TCP. Service the overdue timer before the socket read.
+                        QTest::qSleep(275);
+                        QCoreApplication::processEvents(QEventLoop::ExcludeSocketNotifiers);
+                    };
+                }
+            });
+        }
+        client.setWaits(stallAfterPong ? shortPongWaits : waits);
         client.start();
-        QTRY_VERIFY(client.isOpen());
-        QTest::qWait(500); // answered pings keep it
-        QVERIFY(client.isOpen());
+        auto* socket = client.findChild<QWebSocket*>();
+        QVERIFY(socket);
+        QSignalSpy pong(socket, &QWebSocket::pong);
+        QTRY_VERIFY(!pong.isEmpty() || open.size() > 1);
+        QVERIFY(!pong.isEmpty());
+        QCOMPARE(open.size(), 1);
         QCOMPARE(relay.sockets.size(), 1);
 
+        connect(&client, &RelayWakeups::openChanged, &path, [&](bool isOpen) {
+            if (!isOpen) {
+                path.frozen = false;
+                client.setWaits(waits);
+            }
+        });
         path.frozen = true;
-        QTRY_VERIFY_WITH_TIMEOUT(!client.isOpen(), 2'000);
-        path.frozen = false;
-        QTRY_VERIFY_WITH_TIMEOUT(client.isOpen(), 2'000);
+        client.setWaits(shortPongWaits);
+        QTRY_COMPARE(open.size(), 3);
+        QCOMPARE(open.at(1).first().toBool(), false);
+        QVERIFY(client.isOpen());
+        QCOMPARE(path.connections, 2);
+        QCOMPARE(relay.sockets.size(), 2);
         const QStringList ends = logged().filter(QStringLiteral("relay socket closed: "));
         QVERIFY(!ends.isEmpty());
         QVERIFY2(ends.first().startsWith(QStringLiteral("relay socket closed: ping unanswered, ")),
@@ -321,14 +362,23 @@ class RelayWakeupsTest final : public QObject {
         FakeRelay relay;
         Path path(relay.baseUrl());
         path.frozen = true;
-        RelayWakeups client(path.baseUrl(), always(QStringLiteral("token")));
-        client.setWaits({.initialRetry = 20, .maximumRetry = 100, .handshake = 200});
+        const RelayWakeups::Waits waits{.initialRetry = 20, .maximumRetry = 100};
+        bool firstAttempt = true;
+        RelayWakeups client(path.baseUrl(), [&](const auto& answer) {
+            if (!std::exchange(firstAttempt, false)) {
+                path.frozen = false;
+                client.setWaits(waits);
+            }
+            answer(QStringLiteral("token"));
+        });
+        auto firstWaits = waits;
+        firstWaits.handshake = 200;
+        client.setWaits(firstWaits);
         const auto restore = captureLog();
         client.start();
-        QTRY_VERIFY_WITH_TIMEOUT(path.connections >= 2, 3'000);
-        QVERIFY(!client.isOpen());
-        path.frozen = false;
-        QTRY_VERIFY_WITH_TIMEOUT(client.isOpen(), 3'000);
+        QTRY_VERIFY(client.isOpen());
+        QCOMPARE(path.connections, 2);
+        QCOMPARE(relay.sockets.size(), 1);
         QVERIFY2(logged().first().startsWith(
                      QStringLiteral("relay socket not opened: handshake timed out after ")),
                  qUtf8Printable(logged().first()));
@@ -433,6 +483,7 @@ class RelayWakeupsTest final : public QObject {
         RelayWakeups client(relay.baseUrl(), always(QStringLiteral("token")));
         client.setWaits({.initialRetry = 10, .maximumRetry = 60'000, .maximumShortOpenRetry = 10});
         client.start();
+        QTRY_VERIFY(!relay.sockets.isEmpty());
         QTest::qWait(1'500);
         client.stop();
         QVERIFY2(relay.sockets.size() <= 9, qUtf8Printable(QString::number(relay.sockets.size())));
