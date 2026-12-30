@@ -29,14 +29,18 @@ void ActivityBar::scrollToRevealed() {
         return;
     }
     QWidget* body = contextScroll_->widget();
-    // The list sits under its section: rows just unfolded get their place from the outside in.
+    // The list sits inside its section, so rows just unfolded grow one level at a time, from the
+    // inside out; the scroll area then makes the body as tall as they need.
     QCoreApplication::sendPostedEvents(nullptr, QEvent::LayoutRequest);
-    QList<QWidget*> chain;
-    for (QWidget* part = target; part != nullptr && part != body; part = part->parentWidget())
-        chain.prepend(part->parentWidget());
-    for (QWidget* part : std::as_const(chain))
-        if (QLayout* layout = part->layout())
+    for (QWidget* part = target->parentWidget(); part != nullptr; part = part->parentWidget()) {
+        if (QLayout* layout = part->layout()) {
+            layout->invalidate();
             layout->activate();
+        }
+        if (part == body)
+            break;
+    }
+    QCoreApplication::sendPostedEvents(nullptr, QEvent::LayoutRequest);
     const int margin = InterfaceZoomMetrics::geometry(24, chrome_geometry::zoomPercent(this));
     // An open conversation is marked on its row. A team's branch is not, so it goes to the top,
     // with its members under it.
