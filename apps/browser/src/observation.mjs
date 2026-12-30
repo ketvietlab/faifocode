@@ -275,7 +275,6 @@ export function descriptorScript(element) {
 // embedded into the collector's source here in Node. Nothing is evaluated from
 // strings inside the page, which keeps this working under strict page CSP.
 const COLLECT_NODES = new Function(
-  "root",
   "options",
   `const describe = ${descriptorScript.toString()};
   const elements = [];
@@ -346,23 +345,33 @@ const COLLECT_NODES = new Function(
     });
     return visible.right > visible.left && visible.bottom > visible.top;
   };
-  // Open shadow roots are included, matching the engine's CSS locator.
-  const visit = (scope) => {
-    for (const element of scope.querySelectorAll("*")) {
-      if (element.matches(options.selector)) {
-        const descriptor = describe(element);
-        if (descriptor && (!options.visibleOnly || inView(element, descriptor.bounds))) {
-          visibleNodeCount += 1;
-          if (elements.length < options.limit) {
-            elements.push(element);
-            descriptors.push(descriptor);
-          }
+  // Open shadow roots are included, matching the engine's CSS locator. A root is part of its
+  // own observation, and an excluded element takes its whole subtree with it.
+  const excluded = (element) => Boolean(options.exclude) && element.matches(options.exclude);
+  const insideExcluded = (element) => {
+    for (let current = element; current; current = current.parentElement ?? current.getRootNode()?.host ?? null) {
+      if (excluded(current)) return true;
+    }
+    return false;
+  };
+  const seen = new Set();
+  const visit = (element) => {
+    if (seen.has(element) || excluded(element)) return;
+    seen.add(element);
+    if (element.matches(options.selector)) {
+      const descriptor = describe(element);
+      if (descriptor && (!options.visibleOnly || inView(element, descriptor.bounds))) {
+        visibleNodeCount += 1;
+        if (elements.length < options.limit) {
+          elements.push(element);
+          descriptors.push(descriptor);
         }
       }
-      if (element.shadowRoot) visit(element.shadowRoot);
     }
+    for (const child of element.shadowRoot?.children ?? []) visit(child);
+    for (const child of element.children) visit(child);
   };
-  visit(root);
+  for (const root of options.roots) if (!insideExcluded(root)) visit(root);
   return { elements, descriptors, visibleNodeCount };`,
 );
 
@@ -406,19 +415,31 @@ export async function assertValidSelector(page, selector, name) {
   if (!valid) throw new BrowserApiError("INVALID_ARGUMENT", `${name} is not a valid CSS selector`);
 }
 
-export async function observePage(page, snapshotId, { maxNodes, maxAriaChars, rootSelector, visibleOnly = false } = {}) {
+// How many matches of rootSelector get an accessibility snapshot of their own.
+const MAX_ARIA_ROOTS = 20;
+
+export async function observePage(
+  page,
+  snapshotId,
+  { maxNodes, maxAriaChars, rootSelector, excludeSelector, visibleOnly = false, secretValues = [] } = {},
+) {
   if (rootSelector !== undefined) await assertValidSelector(page, rootSelector, "rootSelector");
-  const root = page.locator(`css=${rootSelector ?? "body"}`).first();
-  if ((await root.count()) === 0) {
+  if (excludeSelector !== undefined) await assertValidSelector(page, excludeSelector, "excludeSelector");
+  const locator = page.locator(`css=${rootSelector ?? "body"}`);
+  const roots = await locator.elementHandles();
+  if (roots.length === 0) {
     throw new BrowserApiError("OBSERVATION_ROOT_NOT_FOUND", "Observation root was not found", {
       rootSelector,
     });
   }
-  const rootBounds = await root.boundingBox();
+  // Bounds are relative to the root when there is one, else to the viewport.
+  const rootBounds = roots.length === 1 ? await roots[0].boundingBox() : null;
   // Matching, visibility filtering and the node limit run in one page call, so
   // the element list is consistent and only kept nodes receive handles.
-  const collectionHandle = await root.evaluateHandle(COLLECT_NODES, {
+  const collectionHandle = await page.evaluateHandle(COLLECT_NODES, {
+    roots,
     selector: INTERESTING_SELECTOR,
+    exclude: excludeSelector ?? null,
     limit: maxNodes,
     visibleOnly,
   });
@@ -448,8 +469,16 @@ export async function observePage(page, snapshotId, { maxNodes, maxAriaChars, ro
     fingerprints.set(ref, { tag: descriptor.tag, role: descriptor.role, name: descriptor.name });
   });
 
-  const secrets = await collectSecretValues(page);
-  const rawAria = await root.ariaSnapshot().catch(() => null);
+  const secrets = [...(await collectSecretValues(page)), ...secretValues];
+  // The engine's accessibility snapshot cannot leave parts out, so there is none with exclude.
+  let rawAria = null;
+  if (excludeSelector === undefined) {
+    const parts = await Promise.all(
+      roots.slice(0, MAX_ARIA_ROOTS).map((_, index) => locator.nth(index).ariaSnapshot().catch(() => null)),
+    );
+    rawAria = parts.every((part) => part === null) ? null : parts.filter(Boolean).join("\n");
+  }
+  await Promise.all(roots.map((root) => root.dispose().catch(() => {})));
   const ariaSnapshotFull = rawAria === null ? null : redactSecrets(rawAria, secrets);
   return {
     nodes,

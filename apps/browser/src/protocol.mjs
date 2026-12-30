@@ -74,6 +74,19 @@ const cssSelector = z
   .max(512)
   .refine((value) => !ENGINE_SELECTOR.test(value), "must be a standard CSS selector");
 const nodeTarget = z.object({ nodeRef: id }).strict();
+const cellIndex = z.union([z.number().int().positive().max(100_000), z.string().min(1).max(200)]);
+// A node of the latest snapshot, one element of a role and accessible name, or a table cell.
+// The last two need no snapshot; they are looked up when the action runs.
+const actionTarget = z.union([
+  nodeTarget,
+  z.object({
+    role: z.string().regex(/^[a-z]{1,32}$/),
+    name: z.string().max(500).optional(),
+    exact: z.boolean().optional(),
+    in: cssSelector.optional(),
+  }).strict(),
+  z.object({ cell: z.object({ row: cellIndex, column: cellIndex }).strict(), in: cssSelector.optional() }).strict(),
+]);
 const region = (minimumSize) =>
   z
     .object({
@@ -92,21 +105,23 @@ const evidenceContext = z
 const pageParams = { sessionId: id, pageId: id };
 
 export const ACTION_SCHEMA = z.discriminatedUnion("type", [
-  z.object({ type: z.literal("click"), target: nodeTarget, timeoutMs: timeoutMs.optional() }).strict(),
-  z.object({ type: z.literal("fill"), target: nodeTarget, value: z.string().max(100_000), timeoutMs: timeoutMs.optional() }).strict(),
-  z.object({ type: z.literal("press"), target: nodeTarget, key: z.string().min(1).max(64), timeoutMs: timeoutMs.optional() }).strict(),
-  z.object({ type: z.literal("hover"), target: nodeTarget, timeoutMs: timeoutMs.optional() }).strict(),
-  z.object({ type: z.literal("check"), target: nodeTarget, checked: z.boolean().optional(), timeoutMs: timeoutMs.optional() }).strict(),
+  z.object({ type: z.literal("click"), target: actionTarget, timeoutMs: timeoutMs.optional() }).strict(),
+  z.object({ type: z.literal("fill"), target: actionTarget, value: z.string().max(100_000).optional(), secret: z.string().min(1).max(64).optional(), timeoutMs: timeoutMs.optional() }).strict(),
+  z.object({ type: z.literal("press"), target: actionTarget.optional(), key: z.string().min(1).max(64), timeoutMs: timeoutMs.optional() }).strict(),
+  z.object({ type: z.literal("hover"), target: actionTarget, timeoutMs: timeoutMs.optional() }).strict(),
+  z.object({ type: z.literal("check"), target: actionTarget, checked: z.boolean().optional(), timeoutMs: timeoutMs.optional() }).strict(),
   z.object({
     type: z.literal("select"),
-    target: nodeTarget,
+    target: actionTarget,
     value: z.string().max(1000).optional(),
     values: z.array(z.string().max(1000)).max(100).optional(),
     timeoutMs: timeoutMs.optional(),
   }).strict(),
+  // Key by key into the focused element, after clicking target when one is given.
+  z.object({ type: z.literal("type"), target: actionTarget.optional(), text: z.string().min(1).max(5_000), timeoutMs: timeoutMs.optional() }).strict(),
   z.object({
     type: z.literal("scroll"),
-    target: nodeTarget.optional(),
+    target: actionTarget.optional(),
     deltaX: z.number().min(-100_000).max(100_000).optional(),
     deltaY: z.number().min(-100_000).max(100_000).optional(),
     timeoutMs: timeoutMs.optional(),
@@ -142,6 +157,18 @@ export const WAIT_CONDITION_SCHEMA = z.discriminatedUnion("type", [
   z.object({ type: z.literal("settled") }).strict(),
 ]);
 
+const observeOptions = z.union([
+  z.boolean(),
+  z.object({
+    rootSelector: cssSelector.optional(),
+    excludeSelector: cssSelector.optional(),
+    maxNodes: z.number().int().positive().max(LIMITS.maxNodes).optional(),
+    maxAriaChars: z.number().int().nonnegative().max(LIMITS.maxAriaChars).optional(),
+    visibleOnly: z.boolean().optional(),
+  }).strict(),
+]);
+const loginName = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/, "letters, digits, dot, dash and underscore");
+
 const comparePolicy = z.object({
   geometryTolerance: z.number().nonnegative().max(10_000).optional(),
   pixelThreshold: z.number().min(0).max(1).optional(),
@@ -171,7 +198,12 @@ export const PARAMS = Object.freeze({
     reducedMotion: z.enum(["reduce", "no-preference"]).optional(),
     allowedOrigins: z.array(z.string().min(1).max(512)).max(LIMITS.maxAllowedOrigins).optional(),
     evidenceContext: evidenceContext.optional(),
+    // Start signed in with what browser.login.save stored under this name.
+    login: loginName.optional(),
   }).strict(),
+  "browser.login.save": z.object({ sessionId: id, name: loginName }).strict(),
+  "browser.login.list": z.object({}).strict(),
+  "browser.login.forget": z.object({ name: loginName }).strict(),
   "browser.session.request": z.object({
     sessionId: id,
     url: httpUrl,
@@ -188,7 +220,7 @@ export const PARAMS = Object.freeze({
     waitUntil: waitUntil.optional(),
     timeoutMs: timeoutMs.optional(),
     // Return a summary snapshot of the opened page, as browser.observe would.
-    observe: z.boolean().optional(),
+    observe: observeOptions.optional(),
   }).strict(),
   "browser.page.close": z.object(pageParams).strict(),
   "browser.observe": z.object({
@@ -198,6 +230,7 @@ export const PARAMS = Object.freeze({
     includeScreenshot: z.boolean().optional(),
     label: label.optional(),
     rootSelector: cssSelector.optional(),
+    excludeSelector: cssSelector.optional(),
     detail: z.enum(["summary", "full"]).optional(),
     // Keep only nodes inside the viewport and inside the visible area of every clipping
     // (overflow) ancestor, such as rows of a scrolled grid.
@@ -212,14 +245,28 @@ export const PARAMS = Object.freeze({
     // Waited for after the actions, as browser.wait would.
     then: WAIT_CONDITION_SCHEMA.optional(),
     settle: z.boolean().optional(),
-    observe: z.boolean().optional(),
+    observe: observeOptions.optional(),
   }).strict(),
   "browser.wait": z.object({
     ...pageParams,
     condition: WAIT_CONDITION_SCHEMA,
     timeoutMs: timeoutMs.optional(),
   }).strict(),
-  "browser.capture": z.object({ ...pageParams, label: label.optional() }).strict(),
+  "browser.capture": z.object({
+    ...pageParams,
+    label: label.optional(),
+    // At most one of fullPage, selector and target (with expectedSnapshotId).
+    fullPage: z.boolean().optional(),
+    selector: cssSelector.optional(),
+    target: nodeTarget.optional(),
+    expectedSnapshotId: id.optional(),
+    mask: z.array(cssSelector).max(32).optional(),
+    annotate: z.array(z.object({ selector: cssSelector, label: label.optional() }).strict()).max(32).optional(),
+    saveAs: z.string().min(1).max(4096).optional(),
+    overwrite: z.boolean().optional(),
+    // false: do not send the picture back, only where it is.
+    image: z.boolean().optional(),
+  }).strict(),
   "browser.logs": z.object({
     ...pageParams,
     since: cursor.optional(),

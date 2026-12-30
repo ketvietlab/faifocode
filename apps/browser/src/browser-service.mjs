@@ -10,6 +10,9 @@ import { readNativeCapture } from "./native-capture.mjs";
 import { BrowserApiError, assertApi, toApiError } from "./errors.mjs";
 import { defaultBrowserCacheDir, enginePreference, sandboxUnavailable, selectEngine } from "./engine.mjs";
 import { OriginPolicy, safeUrl } from "./origin-policy.mjs";
+import { addDevelopmentOrigins } from "./redaction.mjs";
+import { isNamedTarget, resolveTarget, targetSummary } from "./targets.mjs";
+import { LoginStore, fillSecret, filterState, withoutSecrets } from "./login-store.mjs";
 import { assertValidSelector, descriptorScript, disposeHandles, observePage } from "./observation.mjs";
 import { PageDiagnostics } from "./page-diagnostics.mjs";
 import { inspectHandle, inspectLocator, inspectionOptions } from "./inspection.mjs";
@@ -31,6 +34,7 @@ const WHILE_STOPPED = new Set([
   "browser.protocol.schema",
   "browser.page.close",
   "browser.session.close",
+  "browser.login.forget",
 ]);
 
 const FORBIDDEN_REQUEST_HEADERS = new Set([
@@ -98,6 +102,8 @@ export class BrowserService {
     idleCloseMs = 15_000,
     // { socketPath, token, timing } of the daemon's browser tab channel, if the host gave one.
     tab = null,
+    // Where saved logins and the user's secrets.json live (FAIFOCODE_BROWSER_STATE_DIR).
+    stateDir = undefined,
   } = {}) {
     this.artifactsDir = path.resolve(artifactsDir);
     this.nativeCaptureRoot = path.resolve(nativeCaptureRoot);
@@ -110,6 +116,10 @@ export class BrowserService {
     this.engine = null;
     // The host ceiling. Sessions can only narrow it.
     this.hostPolicy = new OriginPolicy(allowedOrigins);
+    addDevelopmentOrigins(this.hostPolicy.entries);
+    this.logins = new LoginStore(stateDir);
+    // Secrets filled so far, kept out of every reply.
+    this.filledSecrets = new Set();
     this.exposeArtifactPaths = exposeArtifactPaths;
     this.retainArtifacts = retainArtifacts;
     this.browser = null;
@@ -151,7 +161,8 @@ export class BrowserService {
         isolatedProfile: true,
       },
       methods: METHODS,
-      actions: ["click", "fill", "press", "hover", "check", "select", "scroll", "navigate", "history", "reload"],
+      actions: ["click", "fill", "type", "press", "hover", "check", "select", "scroll", "navigate", "history", "reload"],
+      targets: ["nodeRef", "role", "cell"],
       waits: ["load", "text", "url", "settled"],
       limits: LIMITS,
       hostPolicy: { allowedOrigins: this.hostPolicy.entries },
@@ -178,7 +189,7 @@ export class BrowserService {
         "Chromium-family engines only (system Chrome or Edge, or FaifoCode-managed Chrome for Testing)",
         "Node references are valid only for the latest snapshot of a page and are re-verified by tag, role and name before acting",
         "Subframe content is not included in semantic nodes",
-        "Persistent authenticated profiles, downloads and service workers are disabled",
+        "Profiles, downloads and service workers are not kept; only a login saved by name outlives its session",
         "Session requests do not follow redirects or expose response bodies and headers",
         "Page network entries carry method, URL, status, encoded body size and timing, never headers or bodies",
         "Diagnostics cover the main frame's console and errors; worker and subframe consoles are not included",
@@ -287,8 +298,10 @@ export class BrowserService {
     reducedMotion = "reduce",
     allowedOrigins,
     evidenceContext = {},
+    login,
   } = {}) {
     const policy = this.hostPolicy.narrow(allowedOrigins);
+    const storageState = login === undefined ? undefined : filterState(await this.logins.load(login), policy);
     // Without its proxy a session could reach any origin, so none starts before it is loaded.
     const { startOriginProxy } = await loadPart("the origin proxy", () => import("./origin-proxy.mjs"));
     const browser = await this.ensureBrowser();
@@ -298,6 +311,7 @@ export class BrowserService {
       createdAt: Date.now(),
       browser,
       policy,
+      filledSecrets: this.filledSecrets,
       context: null,
       proxy: null,
       pages: new Map(),
@@ -348,6 +362,7 @@ export class BrowserService {
         proxy: { server: session.proxy.server, bypass: "<-loopback>" },
         acceptDownloads: false,
         serviceWorkers: "block",
+        ...(storageState ? { storageState } : {}),
       });
     } catch (error) {
       await session.proxy.close();
@@ -359,7 +374,23 @@ export class BrowserService {
       sessionId,
       environment: structuredClone(session.environment),
       allowedOrigins: policy.entries,
+      ...(login === undefined ? {} : { login }),
     };
+  }
+
+  async saveLogin({ sessionId, name }) {
+    const session = this.getSession(sessionId);
+    const state = filterState(await session.context.storageState({ indexedDB: true }), session.policy);
+    return { outcome: "saved", ...(await this.logins.save(name, state)) };
+  }
+
+  async listLogins() {
+    return { logins: await this.logins.list(), secrets: await this.logins.secretNames() };
+  }
+
+  async forgetLogin({ name }) {
+    await this.logins.forget(name);
+    return { outcome: "forgotten", name };
   }
 
   getSession(sessionId) {
@@ -532,9 +563,13 @@ export class BrowserService {
 
   // The snapshot a caller asked for together with an operation. The operation has already
   // happened, so a failed observation is reported, never thrown.
-  async observationAfter(sessionId, pageId) {
+  async observationAfter(sessionId, pageId, options = true) {
+    const chosen = options === true ? {} : options;
     try {
-      return await this.observe({ sessionId, pageId });
+      const snapshot = await this.observe({ sessionId, pageId, ...chosen });
+      // It repeats the nodes; a caller that wants it asks with maxAriaChars.
+      if (chosen.maxAriaChars === undefined) delete snapshot.ariaSnapshot;
+      return snapshot;
     } catch (error) {
       const apiError = toApiError(error, "OBSERVATION_FAILED");
       return { error: { code: apiError.code, message: apiError.message } };
@@ -544,7 +579,7 @@ export class BrowserService {
   async open({ observe = false, ...input }) {
     const opened = await this.openPage(input);
     if (!observe) return opened;
-    return { ...opened, observation: await this.observationAfter(input.sessionId, opened.pageId) };
+    return { ...opened, observation: await this.observationAfter(input.sessionId, opened.pageId, observe) };
   }
 
   async openPage({ sessionId, url, waitUntil = "domcontentloaded", timeoutMs = 15_000 }) {
@@ -670,6 +705,7 @@ export class BrowserService {
     includeScreenshot = false,
     label,
     rootSelector,
+    excludeSelector,
     detail = "summary",
     visibleOnly = false,
   }) {
@@ -684,7 +720,14 @@ export class BrowserService {
       const snapshotId = `snapshot-${++this.sequence}`;
       let observation;
       try {
-        observation = await observePage(record.page, snapshotId, { maxNodes, maxAriaChars, rootSelector, visibleOnly });
+        observation = await observePage(record.page, snapshotId, {
+          maxNodes,
+          maxAriaChars,
+          rootSelector,
+          excludeSelector,
+          visibleOnly,
+          secretValues: [...this.filledSecrets],
+        });
       } catch (error) {
         throw toApiError(error, "OBSERVATION_FAILED");
       }
@@ -709,6 +752,7 @@ export class BrowserService {
         environment: structuredClone(session.environment),
         evidenceContext: structuredClone(session.evidenceContext),
         rootSelector: rootSelector ?? "body",
+        ...(excludeSelector === undefined ? {} : { excludeSelector }),
         visibleOnly,
         ariaSnapshot: observation.ariaSnapshot,
         ariaSnapshotTruncated: observation.ariaSnapshotTruncated,
@@ -814,7 +858,7 @@ export class BrowserService {
       }
     }
     if (observe) {
-      result.observation = await this.observationAfter(sessionId, pageId);
+      result.observation = await this.observationAfter(sessionId, pageId, observe);
       result.requiresObservation = result.observation.error !== undefined;
     }
     return result;
@@ -827,14 +871,24 @@ export class BrowserService {
     if (action.type === "select") {
       assertApi(action.value !== undefined || action.values !== undefined, "INVALID_ARGUMENT", "select requires value or values");
     }
+    if (action.type === "fill") {
+      assertApi(
+        (action.value === undefined) !== (action.secret === undefined),
+        "INVALID_ARGUMENT",
+        "fill takes exactly one of value or secret",
+      );
+    }
     const nodeRef = action.target?.nodeRef;
-    const pageAction = ["navigate", "history", "reload"].includes(action.type);
-    const needsNode = !pageAction && (action.type !== "scroll" || nodeRef !== undefined);
+    const named = isNamedTarget(action.target);
+    // Actions that have a target unless left to the focused element or the window.
+    const needsNode =
+      !named &&
+      (nodeRef !== undefined || !["navigate", "history", "reload", "scroll", "press", "type"].includes(action.type));
     return {
       action,
       nodeRef,
       handle: needsNode ? this.requireFreshTarget(record, expectedSnapshotId, nodeRef) : null,
-      fingerprint: needsNode ? record.fingerprints.get(nodeRef) : null,
+      fingerprint: needsNode ? record.fingerprints.get(nodeRef) : named ? targetSummary(action.target) : null,
     };
   }
 
@@ -848,14 +902,18 @@ export class BrowserService {
     return handles;
   }
 
-  async performAction(session, record, { action, nodeRef, handle, fingerprint }, settle) {
+  async performAction(session, record, { action, nodeRef, handle: observed, fingerprint }, settle) {
     const page = record.page;
     const timeout = action.timeoutMs ?? 10_000;
     const { signal } = this.turn;
     const options = { timeout, signal };
     const navigation = { waitUntil: action.waitUntil ?? "domcontentloaded", timeout, signal };
     record.actionSequence += 1;
-    if (handle) await this.verifyFingerprint(handle, fingerprint, nodeRef);
+    if (observed) await this.verifyFingerprint(observed, fingerprint, nodeRef);
+    this.turn.check();
+    const handle = isNamedTarget(action.target)
+      ? await resolveTarget(page, action.target, action, options)
+      : observed;
     this.turn.check();
     const tracked = this.tab?.track(record, action.type, handle, session.environment.viewport);
     switch (action.type) {
@@ -863,11 +921,20 @@ export class BrowserService {
         await handle.click(options);
         break;
       case "fill":
-        await handle.fill(action.value, options);
+        if (action.secret === undefined) await handle.fill(action.value, options);
+        else await fillSecret(this.logins, session, page, handle, action.secret, options);
+        break;
+      case "type":
+        if (handle) await handle.click(options);
+        for (const character of action.text) {
+          this.turn.check();
+          await page.keyboard.type(character);
+        }
         break;
       case "press":
         try {
-          await handle.press(action.key, options);
+          if (handle) await handle.press(action.key, options);
+          else await page.keyboard.press(action.key);
         } catch (error) {
           if (signal.aborted) await releaseKeys(page.keyboard, action.key);
           throw error;
@@ -908,6 +975,8 @@ export class BrowserService {
         throw new BrowserApiError("UNSUPPORTED_ACTION", `Unsupported action: ${action.type}`);
     }
     tracked?.();
+    // Handles of snapshot nodes are disposed with their snapshot; these are this step's own.
+    if (handle && handle !== observed) handle.dispose().catch(() => {});
     if (!this.isPageAllowed(session, record)) {
       throw new BrowserApiError("NAVIGATION_DENIED", "Navigation left the session origin policy", {
         url: safeUrl(page.url()),
@@ -1009,6 +1078,7 @@ export class BrowserService {
   }
 
   async wait({ sessionId, pageId, condition, timeoutMs = 10_000 }) {
+    let pendingDataRequests = 0;
     const session = this.getSession(sessionId);
     const record = this.getPage(session, pageId);
     const page = record.page;
@@ -1039,16 +1109,25 @@ export class BrowserService {
           break;
         }
         case "settled":
+          // Data under way first, then the frames that draw it. Requests that outlast the
+          // timeout are reported rather than failing the call.
+          pendingDataRequests = await record.diagnostics.waitForData({ timeoutMs, signal: this.turn.signal });
           await this.settlePage(page, timeoutMs);
           break;
         default:
           throw new BrowserApiError("UNSUPPORTED_WAIT", `Unsupported wait condition: ${condition.type}`);
       }
     } catch (error) {
-      throw toApiError(error, "WAIT_FAILED");
+      const apiError = toApiError(error, "WAIT_FAILED");
+      // Where the page was, so a timeout needs no further call to understand.
+      if (apiError.code === "TIMEOUT") {
+        apiError.data = { ...apiError.data, url: safeUrl(page.url()), pendingDataRequests: record.diagnostics.dataRequests.size };
+      }
+      throw apiError;
     }
     return {
-      outcome: "satisfied",
+      outcome: pendingDataRequests ? "timed_out" : "satisfied",
+      ...(pendingDataRequests ? { pendingDataRequests } : {}),
       conditionType: condition.type,
       url: safeUrl(page.url()),
       documentRevision: record.documentRevision,
@@ -1094,20 +1173,37 @@ export class BrowserService {
     });
   }
 
-  async capture({ sessionId, pageId, label = "capture" }) {
+  async capture({ sessionId, pageId, label = "capture", image, saveAs, overwrite, ...shot }) {
+    assertApi(
+      [shot.fullPage || undefined, shot.selector, shot.target].filter((value) => value !== undefined).length <= 1,
+      "INVALID_ARGUMENT",
+      "Pass at most one of fullPage, selector or target",
+    );
     return this.withPage(sessionId, pageId, async (session, record) => {
       this.assertPageAllowed(session, record);
-      return this.captureLocked(session, record, { label, snapshotId: null });
+      let element = null;
+      if (shot.target) {
+        element = this.requireFreshTarget(record, shot.expectedSnapshotId, shot.target.nodeRef);
+        await this.verifyFingerprint(element, record.fingerprints.get(shot.target.nodeRef), shot.target.nodeRef);
+      } else if (shot.selector !== undefined) {
+        await assertValidSelector(record.page, shot.selector, "selector");
+        element = await record.page.locator(`css=${shot.selector}`).first().elementHandle({ timeout: 5_000 }).catch(() => null);
+        assertApi(element, "NODE_NOT_FOUND", `Nothing matches: ${shot.selector}`);
+      }
+      return this.captureLocked(session, record, { label, snapshotId: null, shot: { ...shot, element }, saveAs, overwrite });
     });
   }
 
-  async captureLocked(session, record, { label, snapshotId }) {
-    let bytes;
+  async captureLocked(session, record, { label, snapshotId, shot = {}, saveAs, overwrite }) {
+    const { takeScreenshot, saveCapture, isAltered } = await loadPart("capture", () => import("./capture.mjs"));
+    let taken;
     try {
-      bytes = await record.page.screenshot({ type: "png", animations: "disabled", caret: "hide" });
+      taken = await takeScreenshot(record.page, shot, session.environment, LIMITS.maxRasterPixels);
     } catch (error) {
       throw toApiError(error, "CAPTURE_FAILED");
     }
+    const { bytes, masked, annotations } = taken;
+    const savedAs = saveAs === undefined ? undefined : await saveCapture(bytes, saveAs, overwrite);
     const captureId = `capture-${++this.sequence}`;
     const directory = path.join(this.artifactsDir, session.sessionId);
     await fs.mkdir(directory, { recursive: true, mode: 0o700 });
@@ -1128,6 +1224,11 @@ export class BrowserService {
       environment: structuredClone(session.environment),
       evidenceContext: structuredClone(session.evidenceContext),
       recordedAt: new Date().toISOString(),
+      ...(masked.length ? { masked } : {}),
+      ...(annotations ? { annotations } : {}),
+      ...(savedAs === undefined ? {} : { savedAs }),
+      // Not the plain viewport, so not evidence for visual comparison.
+      ...(isAltered(shot) ? { altered: true } : {}),
     };
     this.captures.set(captureId, capture);
     return this.publicCapture(capture);
@@ -1143,6 +1244,7 @@ export class BrowserService {
     const capture = this.captures.get(reference.captureId);
     assertApi(stored, "SNAPSHOT_NOT_FOUND", `Unknown snapshot: ${reference.snapshotId}`);
     assertApi(capture, "CAPTURE_NOT_FOUND", `Unknown capture: ${reference.captureId}`);
+    assertApi(!capture.altered, "EVIDENCE_MISMATCH", `${side} capture is not a plain viewport capture`);
     assertApi(
       capture.sessionId === stored.sessionId &&
         capture.pageId === stored.pageId &&
@@ -1258,8 +1360,18 @@ export class BrowserService {
 
   async dispatch(method, params = {}) {
     const input = parseParams(method, params);
-    if (WHILE_STOPPED.has(method)) return this.route(method, input);
-    return this.turn.run(() => this.route(method, input));
+    try {
+      const result = WHILE_STOPPED.has(method)
+        ? await this.route(method, input)
+        : await this.turn.run(() => this.route(method, input));
+      return withoutSecrets(result, this.filledSecrets);
+    } catch (error) {
+      if (error instanceof BrowserApiError && this.filledSecrets.size) {
+        error.message = withoutSecrets(error.message, this.filledSecrets);
+        error.data = withoutSecrets(error.data, this.filledSecrets);
+      }
+      throw error;
+    }
   }
 
   async route(method, input) {
@@ -1269,6 +1381,9 @@ export class BrowserService {
       case "browser.session.create": return this.createSession(input);
       case "browser.session.request": return this.request(input);
       case "browser.session.close": return this.closeSession(input);
+      case "browser.login.save": return this.saveLogin(input);
+      case "browser.login.list": return this.listLogins();
+      case "browser.login.forget": return this.forgetLogin(input);
       case "browser.pages": return this.pages(input);
       case "browser.open": return this.open(input);
       case "browser.page.close": return this.closePage(input);
