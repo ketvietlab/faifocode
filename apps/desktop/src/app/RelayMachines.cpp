@@ -1,5 +1,6 @@
 #include "app/RelayMachines.h"
 
+#include "MachineBackend.h"
 #include "machine/MachineCatalog.h"
 #include "machine/MachineSidebar.h"
 #include "remote/LinuxMachines.h"
@@ -51,17 +52,21 @@ QHash<QString, QString> RelayMachines::follow() {
         const QDateTime since = state == SidebarSection::State::Connected ? QDateTime{}
                                 : machine.section.since.isValid() ? machine.section.since
                                                                   : QDateTime::currentDateTime();
-        machine.section = {
-            .id = row.id,
-            .name = row.name.isEmpty() ? row.id : row.name,
-            .route = SidebarSection::Route::Relay,
-            .state = state,
-            .reason = row.errorText.isEmpty()
-                          ? LinuxMachineModel::presenceText(row, QDateTime::currentDateTime())
-                          : row.errorText,
-            .since = since,
-            // A repository is added on the host itself, or over SSH.
-            .canAddRepository = false};
+        // The row keeps only a failure's text; while retrying, the route says why, as for SSH.
+        const auto* backend = machines_.machineBackend(row.id);
+        QString reason = row.errorText;
+        if (reason.isEmpty())
+            reason = LinuxMachineModel::presenceText(row, QDateTime::currentDateTime());
+        if (reason.isEmpty() && state != SidebarSection::State::Connected && backend != nullptr)
+            reason = backend->connectionReason();
+        machine.section = {.id = row.id,
+                           .name = row.name.isEmpty() ? row.id : row.name,
+                           .route = SidebarSection::Route::Relay,
+                           .state = state,
+                           .reason = reason,
+                           .since = since,
+                           // A repository is added on the host itself, or over SSH.
+                           .canAddRepository = false};
         next.append(machine);
     }
     for (const Machine& gone : std::as_const(list_))
