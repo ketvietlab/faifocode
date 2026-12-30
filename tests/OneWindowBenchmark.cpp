@@ -253,12 +253,17 @@ class OneWindowBenchmark final : public QObject {
                 QElapsedTimer timer;
                 timer.start();
                 window->showWorkbench(bench);
+                const double raised = static_cast<double>(timer.nsecsElapsed()) / 1e6;
                 window->repaint();
                 view->update();
                 while (!framed && timer.elapsed() < 1000)
                     QCoreApplication::processEvents(QEventLoop::AllEvents, 1);
                 times.append(static_cast<double>(timer.nsecsElapsed()) / 1e6);
                 disconnect(connection);
+                // A slow switch, so that its cause can be told apart from the machine's load.
+                if (times.constLast() > 60)
+                    std::printf("slow switch %d to %s: %.1f ms, %.1f ms of it showing\n", turn,
+                                qPrintable(ids[turn % benches.size()]), times.constLast(), raised);
                 QVERIFY2(framed, "No frame after a switch: run on a real, unlocked display.");
                 QTest::qWait(50);
             }
