@@ -45,6 +45,8 @@ class DesktopWindow final : public QMainWindow {
   signals:
     // The window agreed to close: its machines are free for another window.
     void closing();
+    // Another workbench came to the front.
+    void frontChanged();
 
   protected:
     void changeEvent(QEvent* event) override;
@@ -67,6 +69,8 @@ class DesktopWindow final : public QMainWindow {
     QStackedWidget* stack_{nullptr};
     Frame* frame_{nullptr};
     QList<QPointer<MainWindow>> entries_;
+    // The workbench frontChanged() last announced.
+    QPointer<MainWindow> announcedFront_;
     QPointer<ActivityBar> bar_;
     bool menuSyncQueued_{false};
 };

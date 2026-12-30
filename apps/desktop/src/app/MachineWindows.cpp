@@ -86,6 +86,9 @@ void MachineWindows::adopt(DesktopWindow* window) {
     for (MainWindow* workbench : window->workbenches())
         route(workbench);
 
+    connect(window, &DesktopWindow::frontChanged, this,
+            [this, window] { publishRelayRows(*window); });
+
     auto* sections = window->sidebar()->sections();
     connect(sections, &SidebarSections::connectRequested, this,
             [this](const QString& id) { machines_.model()->requestConnect(id); });
@@ -223,8 +226,11 @@ void MachineWindows::publishRelayRows(DesktopWindow& window) {
     auto* local = window.workbench(kThisComputer);
     if (local == nullptr)
         return;
+    // What the workbench behind shows is not what is open in the window: no row is marked.
+    const bool front = window.front() == local;
     for (const auto& machine : relay_->machines())
-        if (const auto rows = relay_->rows(machine.id, local->openRelaySession(machine.id)))
+        if (const auto rows =
+                relay_->rows(machine.id, front ? local->openRelaySession(machine.id) : QString{}))
             window.sidebar()->sections()->setRepositories(machine.id, *rows);
 }
 

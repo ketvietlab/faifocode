@@ -50,12 +50,14 @@ void MainWindow::setupAttention() {
             typing->setFocus();
     });
     connect(sidebarList(), &SidebarRepositoryList::attentionRequested, this,
-            [this](const QString& repository) {
+            [this](const QString& repository, const QString& machineId) {
                 // Over the Relay this list shows rows of the local workbench's catalog.
                 if (!ownsSidebarId(machine_.id))
                     return;
                 bringToFront();
-                showAttention(sidebarMachineId(), repository);
+                // In the shared window the list is the row's own section, whatever
+                // conversation is open. A window without sections lists the picked machine.
+                showAttention(sidebarInWindow_ ? machineId : sidebarMachineId(), repository);
             });
     // A Relay machine has no workbench of its own, so this computer's answers its rows.
     if (!machine_.isRemote())

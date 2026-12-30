@@ -170,6 +170,10 @@ void DesktopWindow::showWorkbench(MainWindow* workbench) {
     workbench->frontChanged(true);
     syncSidebarFooter();
     syncMenus();
+    if (announcedFront_ != workbench) {
+        announcedFront_ = workbench;
+        emit frontChanged();
+    }
 }
 
 void DesktopWindow::syncSidebarFooter() {

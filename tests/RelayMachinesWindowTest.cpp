@@ -3,6 +3,7 @@
 #include "FakeMachineBackend.h"
 #include "MachineHosts.h"
 #include "MachineShell.h"
+#include "agent/AgentSessionManager.h"
 #include "attention/AttentionPage.h"
 #include "daemon/FakeSshLink.h"
 #include "machine/MachineWorkspaceView.h"
@@ -14,9 +15,12 @@
 #include <QAbstractButton>
 #include <QApplication>
 #include <QDir>
+#include <QFile>
 #include <QJsonArray>
 #include <QLabel>
+#include <QLocalSocket>
 #include <QPlainTextEdit>
+#include <QScopeGuard>
 #include <QSettings>
 #include <QStandardPaths>
 #include <QTemporaryDir>
@@ -60,6 +64,70 @@ QStringList sectionIds(const DesktopWindow& window) {
     for (const SidebarSection& section : window.sidebar()->sections()->sections())
         ids.append(section.id);
     return ids;
+}
+
+// The machine of every row marked as the open conversation, across the whole sidebar.
+QStringList selectedRows(const DesktopWindow& window) {
+    QStringList machines;
+    for (const QString& id : sectionIds(window))
+        if (const auto* list = window.sidebar()->sections()->list(id))
+            for (const auto* row : list->findChildren<faifo::SidebarRow*>())
+                if (row->property("selectedConversation").toBool() && row->isVisibleTo(list))
+                    machines.append(id);
+    return machines;
+}
+
+// One listed conversation in `path` and its empty history, as a stand-in engine names them.
+void serveConversation(FakeDaemon& daemon, const QString& session, const QString& path) {
+    daemon.takes = [path](QLocalSocket* socket, const QJsonObject& request) {
+        if (request.value("message_type").toString() != "workspace.list")
+            return false;
+        FakeDaemon::answer(
+            socket, request,
+            {{"ok", true},
+             {"workspaces", QJsonArray{QJsonObject{{"path", path}, {"available", true}}}}});
+        return true;
+    };
+    daemon.answers["session.list"] = {
+        {"ok", true},
+        {"transcript_window_version", 1},
+        {"sessions", QJsonArray{QJsonObject{{"session_id", session},
+                                            {"worktree_path", path},
+                                            {"conversation_path", path},
+                                            {"number", "4822"},
+                                            {"title", "Conversation " + session},
+                                            {"session_generation", 1},
+                                            {"state", "completed"},
+                                            {"last_event_cursor", 1}}}}};
+    daemon.answers["session.transcript_window"] = {{"ok", true},
+                                                   {"transcript_window_version", 1},
+                                                   {"session_id", session},
+                                                   {"session_generation", 1},
+                                                   {"events", QJsonArray{}},
+                                                   {"has_more_before", false},
+                                                   {"snapshot_cursor", 1},
+                                                   {"projection_revision", 1},
+                                                   {"current_turn_sequence", 0},
+                                                   {"state", "ready"},
+                                                   {"pending_approvals", QJsonArray{}}};
+}
+
+// Uses the sidebar row of the engine's listed conversation.
+bool openRow(DesktopWindow& window, MainWindow* workbench, const QString& machine,
+             const QString& path, const QString& session) {
+    auto* manager = workbench->findChild<AgentSessionManager*>();
+    if (manager == nullptr)
+        return false;
+    QString id;
+    if (!QTest::qWaitFor([&] {
+            for (const QVariant& each : manager->conversations(path))
+                if (each.toMap().value("sessionId").toString() == session)
+                    id = each.toMap().value("id").toString();
+            return !id.isEmpty() && window.sidebar()->sections()->list(machine) != nullptr;
+        }))
+        return false;
+    emit window.sidebar()->sections()->list(machine)->conversationRequested(path, id, machine);
+    return true;
 }
 
 int rowsOf(const DesktopWindow& window, const QString& id) {
@@ -338,6 +406,85 @@ class RelayMachinesWindowTest final : public QObject {
                                                                                 "key-two");
         QCOMPARE(window->front(), local);
         QVERIFY(local->findChild<attention::Page*>());
+    }
+
+    void attentionOfThisComputerIgnoresTheOpenRelayConversation() {
+        Fixture fixture;
+        MainWindow* local = fixture.windows.showThisMac();
+        DesktopWindow* window = faifocode::testing::shellOf(*local);
+        list(fixture, {{"relay-1", "key-one", "one", {}}, {"relay-2", "key-two", "two", {}}});
+        QTRY_VERIFY(rowsOf(*window, "key-two") > 0);
+        openSecondMachine(fixture, local, window);
+        if (QTest::currentTestFailed())
+            return;
+
+        emit window->sidebar()->sections()->list("local")->attentionRequested("/repo", "local");
+        auto* page = local->findChild<attention::Page*>();
+        QVERIFY(page);
+        QCOMPARE(page->filter().machineId, QStringLiteral("local"));
+        QCOMPARE(page->filter().repository, QStringLiteral("/repo"));
+    }
+
+    void onlyTheConversationInFrontIsMarkedAcrossTheSidebar() {
+        QTemporaryDir folder;
+        const QString here = QFileInfo(folder.path()).canonicalFilePath();
+        // This computer's engine is a stand-in too.
+        FakeDaemon engine(
+            QStringLiteral("faifocode-relay-local-%1").arg(QCoreApplication::applicationPid()));
+        serveConversation(engine, "s-here", here);
+        const QString token = settings_.filePath("local.token");
+        {
+            QFile file(token);
+            QVERIFY(file.open(QIODevice::WriteOnly));
+            file.write(faifocode::remote::ssh::testing::token);
+        }
+        QVERIFY(QFile::setPermissions(token, QFileDevice::ReadOwner | QFileDevice::WriteOwner));
+        const QByteArray socket = qgetenv("FAIFOCODE_DAEMON_SOCKET");
+        const auto restore = qScopeGuard([&socket] {
+            qputenv("FAIFOCODE_DAEMON_SOCKET", socket);
+            qunsetenv("FAIFOCODE_DAEMON_TOKEN_FILE");
+            qunsetenv("FAIFOCODE_DAEMON_EXECUTABLE");
+        });
+        qputenv("FAIFOCODE_DAEMON_SOCKET", engine.server.fullServerName().toUtf8());
+        qputenv("FAIFOCODE_DAEMON_TOKEN_FILE", token.toUtf8());
+        qputenv("FAIFOCODE_DAEMON_EXECUTABLE", QCoreApplication::applicationFilePath().toUtf8());
+
+        Fixture fixture;
+        const QString theirs = QStringLiteral("/home/dev/app");
+        serveConversation(fixture.daemon, "s-alpha", theirs);
+        fixture.machines.start();
+        MainWindow* local = fixture.windows.showThisMac();
+        local->openFolder(here);
+        DesktopWindow* window = faifocode::testing::shellOf(*local);
+        for (const auto& row : fixture.machines.model()->machines())
+            fixture.machines.model()->requestConnect(row.id);
+        QTRY_VERIFY(fixture.windows.machineWindow("key-alpha"));
+        MainWindow* alpha = fixture.windows.machineWindow("key-alpha");
+        list(fixture, {{"relay-2", "key-two", "two", {}}});
+        QTRY_VERIFY(rowsOf(*window, "key-two") > 0);
+        const auto openRelay = [&] {
+            emit window->sidebar()->sections()->list("key-two")->conversationRequested(
+                "wt-main", "relay-1", "key-two");
+        };
+
+        openSecondMachine(fixture, local, window);
+        if (QTest::currentTestFailed())
+            return;
+        QTRY_COMPARE(selectedRows(*window), QStringList{"key-two"});
+
+        // Relay, then SSH.
+        QVERIFY(openRow(*window, alpha, "key-alpha", theirs, "s-alpha"));
+        QTRY_COMPARE(window->front(), alpha);
+        QTRY_COMPARE(selectedRows(*window), QStringList{"key-alpha"});
+
+        // SSH, then Relay.
+        openRelay();
+        QTRY_COMPARE(window->front(), local);
+        QTRY_COMPARE(selectedRows(*window), QStringList{"key-two"});
+
+        // Relay, then This Mac.
+        QVERIFY(openRow(*window, local, "local", here, "s-here"));
+        QTRY_COMPARE(selectedRows(*window), QStringList{"local"});
     }
 
   private:
