@@ -76,6 +76,7 @@ class RelayMachinesWindowTest final : public QObject {
                                       [this](const SshTarget&) -> std::unique_ptr<SshLink> {
                                           auto made = std::make_unique<FakeLink>(
                                               daemon.server.serverName());
+                                          made->autoConnect = sshReachable;
                                           link = made.get();
                                           return made;
                                       });
@@ -100,6 +101,7 @@ class RelayMachinesWindowTest final : public QObject {
         }
 
         bool verified{true};
+        bool sshReachable{true};
         QTemporaryDir store;
         FakeDaemon daemon{
             QStringLiteral("faifocode-relay-%1").arg(QCoreApplication::applicationPid())};
@@ -151,16 +153,25 @@ class RelayMachinesWindowTest final : public QObject {
 
     void aMachineWithBothRoutesKeepsOneSectionWhenTheRouteChanges() {
         Fixture fixture;
+        // Reached in an earlier run, so SSH and the Relay are known to be one machine.
+        SshMachineStore saved(fixture.store.filePath("machines.json"));
+        QVERIFY(saved.trustFirstIdentity(sshTargetKey({QStringLiteral("alpha"), {}, 0}),
+                                         QStringLiteral("key-alpha")));
+        fixture.sshReachable = false;
         fixture.machines.start();
         MainWindow* local = fixture.windows.showThisMac();
         DesktopWindow* window = faifocode::testing::shellOf(*local);
         for (const auto& row : fixture.machines.model()->machines())
             fixture.machines.model()->requestConnect(row.id);
-        QTRY_VERIFY(fixture.windows.machineWindow("key-alpha"));
+        QTRY_VERIFY(fixture.link);
+        fixture.link->setTunnelState(SshTunnel::State::Offline);
         list(fixture, {{"relay-1", "key-alpha", "alpha", {}}, {"relay-2", "key-two", "zulu", {}}});
+
+        // SSH cannot reach it: the Relay stands in, under one heading.
         QTRY_COMPARE(window->sidebar()->sections()->sections().size(), 3);
+        QTRY_COMPARE(sectionOf(*window, "key-alpha").route, SidebarSection::Route::Relay);
+        QVERIFY(!fixture.windows.openMachine("key-alpha"));
         const QStringList order = sectionIds(*window);
-        QCOMPARE(sectionOf(*window, "key-alpha").route, SidebarSection::Route::Ssh);
         auto* fold = window->sidebar()
                          ->sections()
                          ->header("key-alpha")
@@ -168,12 +179,11 @@ class RelayMachinesWindowTest final : public QObject {
         QVERIFY(fold);
         fold->click();
 
-        fixture.link->autoConnect = false;
-        fixture.link->setTunnelState(SshTunnel::State::Offline);
-        QTRY_COMPARE(sectionOf(*window, "key-alpha").route, SidebarSection::Route::Relay);
+        fixture.link->autoConnect = true;
+        fixture.machines.model()->requestSshRoute("key-alpha");
+        QTRY_COMPARE(sectionOf(*window, "key-alpha").route, SidebarSection::Route::Ssh);
         QCOMPARE(sectionIds(*window), order);
         QVERIFY(!window->sidebar()->sections()->list("key-alpha")->isVisibleTo(window));
-        QVERIFY(!fixture.windows.openMachine("key-alpha"));
     }
 
   private:

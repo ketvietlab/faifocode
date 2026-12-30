@@ -7,6 +7,7 @@
 #include "FaifoToast.h"
 #include "FaifoTokens.h"
 #include "SidebarDestinations.h"
+#include "ThisMachine.h"
 #include "agent/AgentMessageFormatter.h"
 #include "agent/AgentSessionManager.h"
 #include "agent/AgentWorkspaceView.h"
@@ -2548,7 +2549,8 @@ class AgentWorkspaceShellTest final : public QObject {
         // no duplicate picker in its 224 px context panel.
         auto* addRepository = window.findChild<QAbstractButton*>("productMachineAddRepository");
         QVERIFY(addRepository);
-        QCOMPARE(addRepository->toolTip(), QStringLiteral("Add repository"));
+        QCOMPARE(addRepository->toolTip(),
+                 QStringLiteral("Add repository on %1").arg(faifocode::remote::thisMachineName()));
         QVERIFY(!window.findChild<faifocode::SpotlightDialog*>());
         QVERIFY(sidebar_destinations::openAgentWorkspace(window));
 
