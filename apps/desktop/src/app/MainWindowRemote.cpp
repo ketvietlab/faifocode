@@ -148,8 +148,27 @@ void MainWindow::ensureRemoteControl() {
                                 choices[i] = machine_.id;
                 // ADR 0144: a machine window's picker always shows its own machine.
                 const QString shown = machine_.isRemote() ? machine_.id : selectedMachineId_;
-                activityBar_->setMachines(choices, labels, shown);
-                activityBar_->setRemoteMachineSelected(shown != QStringLiteral("local"));
+                if (!sidebarInWindow_) {
+                    activityBar_->setMachines(choices, labels, shown);
+                    activityBar_->setRemoteMachineSelected(shown != QStringLiteral("local"));
+                } else if (!machine_.isRemote()) {
+                    // A machine with a section of its own is not offered a second time.
+                    for (qsizetype i = choices.size() - 1; i > 0; --i)
+                        if (sharedLinuxMachines_ != nullptr &&
+                            sharedLinuxMachines_->sshBackend(choices.at(i)) != nullptr) {
+                            choices.removeAt(i);
+                            labels.removeAt(i);
+                        }
+                    // A machine picked over the Relay that now has a section leaves the picker.
+                    const bool moved = sharedLinuxMachines_ != nullptr &&
+                                       sharedLinuxMachines_->sshBackend(shown) != nullptr;
+                    activityBar_->setMachines(choices, labels,
+                                              moved ? QStringLiteral("local") : shown);
+                    if (moved)
+                        leavePickedMachine();
+                    else
+                        activityBar_->setRemoteMachineSelected(shown != QStringLiteral("local"));
+                }
                 refreshSidebarRepositories();
             });
     connect(remoteControl_, &RemoteControlView::accountChanged, activityBar_,

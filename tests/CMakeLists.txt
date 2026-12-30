@@ -567,6 +567,19 @@ target_link_libraries(faifocode_machine_queued_actions_tests PRIVATE
     faifocode_desktop_support
 )
 
+# specs/003: the app's window with several stand-in machines.
+faifocode_add_gui_test(faifocode_machine_sidebar_window_tests MachineSidebarWindowTest.cpp
+    daemon/FakeSshLink.h)
+target_include_directories(faifocode_machine_sidebar_window_tests PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR})
+# Records the test's own disk access through Qt's file engine.
+find_package(Qt6 QUIET OPTIONAL_COMPONENTS CorePrivate)
+target_link_libraries(faifocode_machine_sidebar_window_tests PRIVATE
+    Qt6::CorePrivate
+    Qt6::Test
+    faifocode_desktop_shell
+)
+
 faifocode_add_gui_test(faifocode_machine_window_tests MachineWindowTest.cpp FakeMachineBackend.h)
 target_include_directories(faifocode_machine_window_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(faifocode_machine_window_tests PRIVATE

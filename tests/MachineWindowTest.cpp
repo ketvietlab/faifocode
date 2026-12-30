@@ -6,6 +6,7 @@
 #include "agent/AgentSessionManager.h"
 #include "agent/AgentWorkspaceView.h"
 #include "agent/McpToolResultMedia.h"
+#include "app/DesktopWindow.h"
 #include "app/MachineWindows.h"
 #include "app/MainWindow.h"
 #include "app/RepositoryRouter.h"
@@ -715,55 +716,6 @@ class MachineWindowTest final : public QObject {
     }
 
     // What a second launch does with a folder, wired as main() wires it.
-    // A saved target that was never verified opens its window under the "ssh:" id; the daemon
-    // names itself later. The picker still shows that machine, and This Mac can still be picked.
-    void aWindowOpenedBeforeItsMachineNamedItselfStillShowsIt() {
-        QTemporaryDir store;
-        const QString socket =
-            QStringLiteral("faifocode-machine-early-%1").arg(QCoreApplication::applicationPid());
-        remote::ssh::testing::FakeDaemon daemon(socket);
-        remote::ssh::testing::FakeLink* link = nullptr;
-        QVERIFY(remote::ssh::SshMachineStore(store.filePath("machines.json"))
-                    .add({QStringLiteral("build-node-01"), {}, 0}));
-        LinuxMachines machines;
-        machines.attachSshBackend(
-            store.filePath("machines.json"),
-            [socket,
-             &link](const remote::ssh::SshTarget&) -> std::unique_ptr<remote::ssh::SshLink> {
-                auto held = std::make_unique<remote::ssh::testing::FakeLink>(socket);
-                held->autoConnect = false;
-                link = held.get();
-                return held;
-            });
-
-        ThemeManager theme(*qApp);
-        std::vector<std::unique_ptr<MainWindow>> opened;
-        MachineWindows windows(machines, [&](const WindowMachine& machine) {
-            opened.push_back(std::make_unique<MainWindow>(theme, machine));
-            opened.back()->useLinuxMachines(&machines);
-            return opened.back().get();
-        });
-        machines.start();
-        QTRY_VERIFY(!machines.model()->machines().isEmpty());
-        const QString early = machines.model()->machines().first().id;
-        QVERIFY(early.startsWith(QStringLiteral("ssh:")));
-        machines.model()->requestConnect(early);
-        QTRY_VERIFY(windows.openMachine(early));
-
-        QVERIFY(link != nullptr);
-        link->autoConnect = true;
-        link->open();
-        QTRY_COMPARE(machines.model()->machines().first().id, daemon.fingerprint);
-        auto* picker = opened.front()->findChild<QComboBox*>("productMachineSelect");
-        QVERIFY(picker != nullptr);
-        QTRY_COMPARE(picker->currentData().toString(), early);
-        QCOMPARE(picker->count(), 2);
-        QSignalSpy thisMac(opened.front().get(), &MainWindow::thisMacWindowRequested);
-        picker->setCurrentIndex(picker->findData(QStringLiteral("local")));
-        QCOMPARE(thisMac.size(), 1);
-        QCOMPARE(picker->currentData().toString(), early);
-    }
-
     void aLaunchedFolderOpensAsItself() {
         const QString root = RepositoryRouter::canonicalPath(workspace_.path()) + "/launched";
         const QString source = root + "/src";
@@ -773,22 +725,24 @@ class MachineWindowTest final : public QObject {
         ThemeManager theme(*qApp);
         LinuxMachines machines;
         RepositoryRouter repositories;
-        std::vector<std::unique_ptr<MainWindow>> opened;
-        MachineWindows windows(machines, [&](const WindowMachine& machine) {
-            opened.push_back(std::make_unique<MainWindow>(theme, machine));
-            auto* window = opened.back().get();
+        std::vector<std::unique_ptr<DesktopWindow>> shells;
+        std::vector<MainWindow*> opened;
+        const auto create = [&] {
+            shells.push_back(std::make_unique<DesktopWindow>(theme));
+            auto* window = shells.back()->front();
+            opened.push_back(window);
             connect(window, &MainWindow::repositoryOpened, &repositories,
                     [&repositories, window](const QString& path) {
                         repositories.registerWindow(path, window);
                     });
-            return window;
-        });
+            return shells.back().get();
+        };
+        MachineWindows windows(machines, create);
         connect(&repositories, &RepositoryRouter::openRequested, this, [&](const QString& path) {
-            opened.push_back(std::make_unique<MainWindow>(theme));
-            auto* window = opened.back().get();
-            windows.adopt(window);
-            window->openFolder(path);
-            window->show();
+            auto* shell = create();
+            windows.adopt(shell);
+            shell->front()->openFolder(path);
+            shell->show();
         });
         connect(&repositories, &RepositoryRouter::worktreeRequested, this,
                 [](QWidget* window, const QString& path) {

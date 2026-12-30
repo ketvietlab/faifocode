@@ -7,6 +7,7 @@
 #include "machine/MachineRichTranscript.h"
 #include "machine/MachineSelection.h"
 #include "machine/MachineWorkspaceView.h"
+#include "remote/LinuxMachines.h"
 #include "remote/RemoteControlView.h"
 #include "terminal/TerminalPanel.h"
 #include "workspace/ActivityBar.h"
@@ -58,21 +59,22 @@ MachineComposition* MainWindow::machineComposition() {
 }
 
 void MainWindow::selectMachine(const QString& machineId) {
-    // ADR 0144: a window belongs to one machine. A machine reached over SSH opens or raises
-    // its own window; a machine window sends every other pick to a This Mac window. The
-    // picker goes back to this window's machine either way.
+    // A machine reached over SSH has a workbench of its own: picking it brings that one
+    // forward, and the picker goes back to what it showed.
     if (machine_.isRemote()) {
-        activityBar_->showMachine(machine_.id);
-        if (machineId == machine_.id)
-            return;
-        if (machineId == QStringLiteral("local") || !machineWindowOpener_ ||
-            !machineWindowOpener_(machineId))
-            emit thisMacWindowRequested(machineId);
+        if (machineRouter_ && machineId != machine_.id)
+            machineRouter_(machineId);
         return;
     }
-    if (machineId != QStringLiteral("local") && machineWindowOpener_ &&
-        machineWindowOpener_(machineId)) {
+    if (machineId != QStringLiteral("local") && machineRouter_ && machineRouter_(machineId)) {
         activityBar_->showMachine(selectedMachineId_);
+        return;
+    }
+    // In the shared window an SSH machine is never picked here: it has a section of its own.
+    // One without a workbench yet is connected in Connections.
+    if (sidebarInWindow_ && sharedLinuxMachines_ != nullptr &&
+        sharedLinuxMachines_->sshBackend(machineId) != nullptr) {
+        setRemoteWorkspaceVisible(true);
         return;
     }
     if (machineId == selectedMachineId_)
@@ -97,6 +99,20 @@ void MainWindow::selectMachine(const QString& machineId) {
             machines_->awaitingBackend = selection->machineId() == machineId;
     } else {
         setMachineWorkspaceVisible(true);
+    }
+}
+
+void MainWindow::leavePickedMachine() {
+    selectedMachineId_ = QStringLiteral("local");
+    activityBar_->setRemoteMachineSelected(false);
+    MachineSelection* selection = machineComposition()->selection();
+    machines_->awaitingBackend = false;
+    selection->select(selectedMachineId_);
+    refreshSidebarRepositories();
+    // Connections stays in front: the user may be connecting that machine there.
+    if (machines_->shown()) {
+        setMachineWorkspaceVisible(false);
+        setAgentWorkspaceVisible(true);
     }
 }
 

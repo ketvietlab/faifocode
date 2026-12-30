@@ -104,6 +104,7 @@ class AtlasConversationPanel;
 class RemoteControlView;
 class SettingsDialog;
 class SettingsWorkspacePage;
+class SidebarRepositoryList;
 class TeamDirectory;
 class TeamPage;
 namespace attention {
@@ -146,14 +147,19 @@ class MainWindow final : public QMainWindow {
     [[nodiscard]] const WindowMachine& windowMachine() const { return machine_; }
     // The open folder, empty when there is none.
     [[nodiscard]] const QString& workspaceRoot() const { return workspaceRoot_; }
-    // Opens or raises the window of a machine reached over SSH; false leaves the pick to this
-    // window (no such machine, or no opener: the ADR 0119 composition). main() sets it.
-    void setMachineWindowOpener(std::function<bool(const QString& machineId)> opener) {
-        machineWindowOpener_ = std::move(opener);
-    }
+    // Brings the workbench of a machine to the front, in whichever window holds it, and returns
+    // it; null for a machine without one. The app's registry sets it.
+    using MachineRouter = std::function<MainWindow*(const QString& machineId)>;
+    void setMachineRouter(MachineRouter router) { machineRouter_ = std::move(router); }
+    // Connections, as its button in the sidebar opens it.
+    void showConnections() { setRemoteWorkspaceVisible(true); }
+    // The machine has a new id or name and the connection is the same one.
+    void machineChanged(const QString& machineId, const QString& name);
     // The picker's choice. ADR 0119: a remote machine is composed through its MachineBackend
-    // (MainWindowMachine); ADR 0144: one reached over SSH opens in its own window instead.
+    // (MainWindowMachine); one reached over SSH has a workbench of its own.
     void selectMachine(const QString& machineId);
+    // Back to This Mac, for a picked machine that moved to a section of its own.
+    void leavePickedMachine();
     ~MainWindow() override;
 
     void openFile(const QString& filePath);
@@ -174,9 +180,6 @@ class MainWindow final : public QMainWindow {
 
   signals:
     void newWindowRequested();
-    // A machine window's picker chose This Mac or a machine shown in a This Mac window (ADR
-    // 0144): raise one and select `machineId` there.
-    void thisMacWindowRequested(const QString& machineId);
     void repositoryRequested(const QString& path);
     void repositoryFileRequested(const QString& filePath);
     void repositoryFileDiffRequested(const QString& filePath);
@@ -306,6 +309,7 @@ class MainWindow final : public QMainWindow {
     static QList<MainWindow*>& workbenches();
     WorkbenchHost* host_{nullptr};
     bool sidebarInWindow_{false};
+    bool inFront_{false};
     MainWindow(ThemeManager& theme, WindowMachine machine, WorkbenchHost* host, QWidget* parent,
                const std::function<void(MainWindow*)>& built);
     void setupWindowChrome();
@@ -701,7 +705,19 @@ class MainWindow final : public QMainWindow {
     QString selectedMachineId_{QStringLiteral("local")};
     // ADR 0144: the machine this window belongs to, and how it opens another machine's window.
     WindowMachine machine_;
-    std::function<bool(const QString& machineId)> machineWindowOpener_;
+    MachineRouter machineRouter_;
+    // The list of this workbench's machine in the sidebar, which a window may share with other
+    // workbenches.
+    [[nodiscard]] SidebarRepositoryList* sidebarList() const;
+    // Whether a row or heading with this machine id is this workbench's to handle. A machine of
+    // the picker without a section of its own shows in this computer's.
+    [[nodiscard]] bool ownsSidebarId(const QString& machineId) const;
+    void connectSidebar();
+    void startSidebarConversation(const QString& repositoryPath);
+    void syncSidebarOpen();
+    [[nodiscard]] bool attentionShown() const;
+    // Reads the storage size again for the sidebar's banner, which shows one machine's.
+    std::function<void()> refreshStorageNotice_;
     // In a machine window, says that `surface` is not available there yet and returns true;
     // returns false in a This Mac window.
     void selectMachineGitWorktree(const QString& path);
@@ -744,6 +760,8 @@ class MainWindow final : public QMainWindow {
     void forgetMachineDiff();
     void machineDiffFailed(const QString& reason);
     void machineDiffLost();
+    // A conversation of a machine that is away can be read but not changed (AS-014).
+    void updateAgentAvailable();
     void reloadMachineDiff();
     std::optional<MachineDiff> machineDiff_;
     // MainWindowMachineSearch.cpp: Search and Quick Open through the machine's daemon. The

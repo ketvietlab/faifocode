@@ -1,5 +1,7 @@
 #include "app/WindowFrame.h"
 
+#include "workspace/SidebarSections.h"
+
 #include "ui/MacTitleBar.h"
 #include "ui/OneBandHeader.h"
 #include "ui/TitleBand.h"
@@ -95,6 +97,10 @@ void WindowFrame::setFilePath(const QWidget* workbench, const QString& path) {
         window_->setWindowFilePath(path);
 }
 
+void WindowFrame::setMachineId(const QWidget* workbench, const QString& machineId) {
+    sidebars_[workbench].machineId = machineId;
+}
+
 void WindowFrame::setMode(const QWidget* workbench, const ActivityBar::Mode mode) {
     sidebars_[workbench].mode = mode;
     applyMode(workbench);
@@ -129,11 +135,16 @@ void WindowFrame::applyRows(const QWidget* workbench) {
         return;
     const bool front = isInFront(workbench);
     // Rows that already agree are passed on as they are.
-    if (front && sidebar.selection == selectionOf(*sidebar.repositories))
-        sidebar.bar->setRepositories(*sidebar.repositories);
+    const auto rows =
+        front && sidebar.selection == selectionOf(*sidebar.repositories)
+            ? *sidebar.repositories
+            : withSelection(*sidebar.repositories, front ? &sidebar.selection : nullptr);
+    // A window of one machine has one section, whatever its id.
+    auto* list = sidebar.bar->sections()->list(sidebar.machineId);
+    if (list != nullptr && list != sidebar.bar->repositoryList())
+        sidebar.bar->sections()->setRepositories(sidebar.machineId, rows);
     else
-        sidebar.bar->setRepositories(
-            withSelection(*sidebar.repositories, front ? &sidebar.selection : nullptr));
+        sidebar.bar->setRepositories(rows);
 }
 
 bool WindowFrame::holdSidebar(QWidget* workbench, ActivityBar* sidebar) {

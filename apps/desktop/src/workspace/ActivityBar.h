@@ -56,7 +56,8 @@ class ActivityBar final : public QWidget {
     void focusRepositoryFilter();
     // Shows where a conversation, by its daemon session id, or a team where `sessionId` is empty,
     // is listed: what is folded or filtered away above it opens, and the sidebar scrolls to it.
-    void reveal(const QString& teamId, const QString& sessionId);
+    // `machineId` names the section it is in; this computer's, or the only one, without it.
+    void reveal(const QString& teamId, const QString& sessionId, const QString& machineId = {});
     void setSidebarWidth(int width);
     // Unscaled (Medium) width, persisted as `sidebar/width`.
     [[nodiscard]] int sidebarWidth() const noexcept { return sidebarWidth_; }

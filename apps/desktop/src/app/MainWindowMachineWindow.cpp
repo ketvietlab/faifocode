@@ -108,9 +108,12 @@ void MainWindow::setupMachineWindow() {
             [this] { git_->scheduleRefresh(); });
     setupMachineWatch();
     setupMachineTerminal();
-    activityBar_->showMachine(machine_.id);
-    activityBar_->setAddsOnMachine(true);
-    activityBar_->setRemoteMachineSelected(true);
+    // A window of this machine alone shows its picker; in a shared window it has a section.
+    if (!sidebarInWindow_) {
+        activityBar_->showMachine(machine_.id);
+        activityBar_->setAddsOnMachine(true);
+        activityBar_->setRemoteMachineSelected(true);
+    }
     auto* daemon = machine_.daemon.data();
     if (daemon == nullptr)
         return;
@@ -124,6 +127,7 @@ void MainWindow::setupMachineWindow() {
             window->machineDiffLost();
         window->git_->setWorkspacePath(ready ? path : QString{});
         window->updateGitActions();
+        window->updateAgentAvailable();
         if (ready) {
             window->refreshMachineRepositories();
             window->agentWorkspace_->retryMachineImages();
@@ -153,6 +157,16 @@ void MainWindow::setupMachineWindow() {
     if (daemon->isReady())
         refreshMachineRepositories();
     setAgentWorkspaceVisible(true);
+}
+
+void MainWindow::updateAgentAvailable() {
+    const bool away = machine_.isRemote() && (!machine_.daemon || !machine_.daemon->isReady());
+    agentWorkspace_->setAgentAvailable(!away && agentManager_->isAvailable());
+    if (machine_.isRemote())
+        agentWorkspace_->setComposerHint(
+            away ? tr("%1 is not connected. This conversation can be read, not changed.")
+                       .arg(machine_.name)
+                 : QString{});
 }
 
 void MainWindow::readExecutionCheckout(const QString& path) {
@@ -529,8 +543,8 @@ void MainWindow::refreshMachineSidebar() {
     }
     sortSidebarRepositories(repositories);
     // A team hidden while its deletion is asked is not gone: it keeps its folds.
-    activityBar_->repositoryList()->setTeamsListed(teams_ != nullptr && teams_->isListed() &&
-                                                   sidebarRemovals_.teams.isEmpty());
+    sidebarList()->setTeamsListed(teams_ != nullptr && teams_->isListed() &&
+                                  sidebarRemovals_.teams.isEmpty());
     host_->setRepositories(this, repositories);
     updateTeamRoles();
     publishAttention(repositories);

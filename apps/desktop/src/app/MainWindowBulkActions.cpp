@@ -102,7 +102,7 @@ void MainWindow::showSidebarAgentChange(const QVariantList& conversations,
                                                    std::move(selection), agentManager_->models());
     connect(dialog->findChild<SidebarAgentChangeForm*>(), &SidebarAgentChangeForm::resultsShown,
             this, [this] {
-                if (auto* list = activityBar_->repositoryList())
+                if (auto* list = sidebarList())
                     list->clearSelection();
             });
     team_dialogs::followModels<SidebarAgentChangeForm>(dialog, agentManager_);
@@ -184,7 +184,7 @@ void MainWindow::runSidebarBulkAction(const QVariantList& conversations, const Q
         if (refuseWhileMachineAway() || (!teamIds.isEmpty() && refuseTeamChange()))
             return;
         const bool discardChanges = discardsWorktreeChanges(dialog);
-        if (auto* list = activityBar_->repositoryList())
+        if (auto* list = sidebarList())
             list->clearSelection();
         applySidebarBulkPlan(plan, worktrees, discardChanges);
     });

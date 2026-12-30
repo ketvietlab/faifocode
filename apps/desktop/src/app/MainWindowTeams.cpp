@@ -62,7 +62,7 @@ void MainWindow::setupTeams() {
             });
     });
     // The daemon reports its disconnect while the window is torn down; the list may be gone.
-    const QPointer<SidebarRepositoryList> list(activityBar_->repositoryList());
+    const QPointer<SidebarRepositoryList> list(sidebarList());
     const auto update = [this, daemon, list] {
         if (!list || !daemon)
             return;
@@ -121,12 +121,30 @@ void MainWindow::setupTeams() {
         if (key.endsWith("/planning-action") || key.endsWith("/planning-open"))
             updateTeamRoles();
     });
-    connect(list, &SidebarRepositoryList::teamRequested, this, &MainWindow::openTeam);
-    connect(list, &SidebarRepositoryList::teamMenuRequested, this, &MainWindow::showTeamMenu);
+    // Each opens something of this machine, so its workbench comes forward first.
+    connect(list, &SidebarRepositoryList::teamRequested, this, [this](const QString& team) {
+        bringToFront();
+        openTeam(team);
+    });
+    connect(list, &SidebarRepositoryList::teamMenuRequested, this, [this](const QString& team) {
+        bringToFront();
+        showTeamMenu(team);
+    });
     connect(list, &SidebarRepositoryList::teamAddMemberRequested, this,
-            &MainWindow::showAddTeamMemberDialog);
-    connect(list, &SidebarRepositoryList::teamJoinRequested, this, &MainWindow::joinTeam);
-    connect(list, &SidebarRepositoryList::newTeamRequested, this, &MainWindow::showNewTeamDialog);
+            [this](const QString& team) {
+                bringToFront();
+                showAddTeamMemberDialog(team);
+            });
+    connect(list, &SidebarRepositoryList::teamJoinRequested, this,
+            [this](const QString& team, const QString& session) {
+                bringToFront();
+                joinTeam(team, session);
+            });
+    connect(list, &SidebarRepositoryList::newTeamRequested, this,
+            [this](const QString& repository) {
+                bringToFront();
+                showNewTeamDialog(repository);
+            });
     update();
 }
 
@@ -396,7 +414,7 @@ void MainWindow::openTeamMember(const QString& sessionId) {
             const QVariantMap conversation = value.toMap();
             if (conversation.value(QStringLiteral("sessionId")).toString() == sessionId) {
                 // Going there opens what hides its row, even as the first selection.
-                activityBar_->reveal({}, sessionId);
+                activityBar_->reveal({}, sessionId, machine_.id);
                 openSidebarConversation(path, conversation.value(QStringLiteral("id")).toString());
                 return;
             }

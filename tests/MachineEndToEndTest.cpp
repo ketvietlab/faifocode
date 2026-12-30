@@ -7,6 +7,7 @@
 #include "FaifoTextField.h"
 #include "FileEventHealth.h"
 #include "LoopbackDaemon.h"
+#include "MachineShell.h"
 #include "MachineTranscriptRows.h"
 #include "SshFixture.h"
 #include "SyntheticRelay.h"
@@ -47,6 +48,7 @@
 #include "workspace/ExplorerPanel.h"
 #include "workspace/SearchPanel.h"
 #include "workspace/SidebarRepositoryList.h"
+#include "workspace/SidebarSections.h"
 #include <QScopeGuard>
 
 #include <QAbstractButton>
@@ -99,6 +101,12 @@ namespace {
 
 QStringList sidebarTitles(const MainWindow& window) {
     QStringList titles;
+    // In the app's window the sidebar is beside the workbench, one section for each machine.
+    if (faifocode::testing::shellOf(window) != nullptr) {
+        for (const auto* row : faifocode::testing::sidebarRows(window))
+            titles.append(row->text());
+        return titles;
+    }
     for (const auto* row : window.findChildren<faifo::SidebarRow*>())
         if (row->isVisibleTo(&window))
             titles.append(row->text());
@@ -108,8 +116,16 @@ QStringList sidebarTitles(const MainWindow& window) {
 // The names of the team folders the sidebar shows; they are branches, not SidebarRows.
 QStringList sidebarTeams(const MainWindow& window) {
     QStringList names;
-    for (const auto* name : window.findChildren<QAbstractButton*>("productTeamFolderName"))
-        if (name->isVisibleTo(&window))
+    const QWidget* root = &window;
+    const QWidget* shell = &window;
+    if (faifocode::testing::shellOf(window) != nullptr) {
+        root = faifocode::testing::sidebarListOf(window);
+        shell = window.window();
+    }
+    if (root == nullptr)
+        return names;
+    for (const auto* name : root->findChildren<QAbstractButton*>("productTeamFolderName"))
+        if (name->isVisibleTo(shell))
             names.append(name->text());
     return names;
 }
@@ -574,17 +590,15 @@ class MachineEndToEndTest final : public QObject {
                 [&listed](const QStringList& ids, const QStringList&) { listed = ids; });
 
         ThemeManager theme(*qApp);
-        MachineWindows windows(machines, [&](const WindowMachine& machine) {
-            auto* window = new MainWindow(theme, machine);
-            window->setAttribute(Qt::WA_DeleteOnClose);
-            window->useLinuxMachines(&machines);
-            window->resize(1100, 760);
-            return window;
+        std::unique_ptr<MachineWindows> registry;
+        registry = std::make_unique<MachineWindows>(machines, [&] {
+            return faifocode::testing::makeShell(theme, machines, *registry, {1100, 760});
         });
+        MachineWindows& windows = *registry;
         const QPointer<MainWindow> mac = windows.showThisMac();
         QVERIFY(mac != nullptr);
         mac->openFolder(workspace_.path());
-        auto* macBar = mac->findChild<ActivityBar*>();
+        auto* macBar = faifocode::testing::shellOf(*mac)->sidebar();
 
         QCOMPARE(model.machines().size(), 1);
         model.requestConnect(model.machines().first().id);
@@ -626,17 +640,20 @@ class MachineEndToEndTest final : public QObject {
         };
         QTRY_COMPARE_WITH_TIMEOUT(seededState(), QStringLiteral("ready"), patience);
 
-        // The This Mac window's picker opens the machine's window and stays on This Mac.
-        QTRY_VERIFY(pick(macBar, machineId));
+        // The connected machine has its workbench in the same window, behind This Mac's, under its
+        // own section; the picker no longer lists it.
+        QTRY_VERIFY_WITH_TIMEOUT(windows.machineWindow(machineId) != nullptr, patience);
         const QPointer<MainWindow> remote = windows.machineWindow(machineId);
-        QVERIFY(remote != nullptr);
         QVERIFY(remote != mac);
-        QCOMPARE(machinePicker(macBar)->currentData().toString(), QStringLiteral("local"));
+        QCOMPARE(remote->window(), mac->window());
+        QCOMPARE(faifocode::testing::shellOf(*mac)->front(), mac.data());
+        QCOMPARE(machinePicker(macBar)->findData(machineId), -1);
+        QVERIFY(windows.openMachine(machineId));
+        QCOMPARE(faifocode::testing::shellOf(*mac)->front(), remote.data());
         QVERIFY(!shown(mac->findChild<MachineWorkspaceView*>()));
         QCOMPARE(remote->windowMachine().id, machineId);
-        QVERIFY(remote->windowTitle().contains(remote->windowMachine().name));
-        auto* remoteBar = remote->findChild<ActivityBar*>();
-        QTRY_COMPARE(machinePicker(remoteBar)->currentData().toString(), machineId);
+        QVERIFY(remote->window()->windowTitle().contains(remote->windowMachine().name));
+        auto* remoteBar = faifocode::testing::shellOf(*remote)->sidebar();
 
         // The machine window's Agent Workspace and sidebar are the machine's.
         auto* agent = remote->findChild<AgentWorkspaceView*>("agentWorkspaceView");
@@ -646,8 +663,8 @@ class MachineEndToEndTest final : public QObject {
         QTRY_VERIFY_WITH_TIMEOUT(sidebarTitles(*remote).contains(QStringLiteral("continue")),
                                  patience);
         faifo::SidebarRow* row = nullptr;
-        for (auto* candidate : remote->findChildren<faifo::SidebarRow*>())
-            if (candidate->isVisibleTo(remote) && candidate->text() == QStringLiteral("continue"))
+        for (auto* candidate : faifocode::testing::sidebarRows(*remote))
+            if (candidate->text() == QStringLiteral("continue"))
                 row = candidate;
         QVERIFY(row != nullptr);
         QTest::mouseClick(row, Qt::LeftButton);
@@ -673,7 +690,7 @@ class MachineEndToEndTest final : public QObject {
             return false;
         };
         QTRY_VERIFY2_WITH_TIMEOUT(send(), qPrintable(messages.join(" | ")), patience);
-        screenshot(remote, "ssh-machine-window");
+        screenshot(remote->window(), "ssh-machine-window");
 
         // An image from the composer reaches the machine's provider and leaves the draft empty.
         {
@@ -1138,7 +1155,7 @@ class MachineEndToEndTest final : public QObject {
         QCOMPARE(names(), QStringList({"found/a.txt", "found/b.txt", "found/c.log",
                                        "found/large.txt", "notes.md"}));
         QCOMPARE(search->resultMatchCount(), 6);
-        screenshot(remote, "ssh-machine-search");
+        screenshot(remote->window(), "ssh-machine-search");
         // notes.md is open in two tabs. The one with unsaved text counts, whichever it is.
         QCOMPARE(notesTabs().size(), 2);
         auto* otherNotes =
@@ -1310,7 +1327,7 @@ class MachineEndToEndTest final : public QObject {
         QVERIFY(spotlight != nullptr);
         spotlight->trigger();
         QPointer<SpotlightDialog> quickOpen =
-            remote->findChild<SpotlightDialog*>("spotlightDialog");
+            remote->window()->findChild<SpotlightDialog*>("spotlightDialog");
         QVERIFY(quickOpen != nullptr);
         const auto offers = [&worktree](SpotlightDialog* dialog, const QString& name) {
             dialog->setQuery(QFileInfo(name).fileName());
@@ -1338,10 +1355,10 @@ class MachineEndToEndTest final : public QObject {
         // A new conversation in a new worktree, cut from a branch the machine lists.
         emit remoteBar->modeRequested(ActivityBar::Mode::AgentWorkspace);
         QCOMPARE(repositoryGit({"branch", "machine-base"}), 0);
-        emit remoteBar->newConversationRequested(worktree, "local");
+        emit remoteBar->newConversationRequested(worktree, machineId);
         QPointer<AgentWorktreeDialog> form;
-        QTRY_VERIFY_WITH_TIMEOUT((form = remote->findChild<AgentWorktreeDialog*>()) != nullptr,
-                                 patience);
+        QTRY_VERIFY_WITH_TIMEOUT(
+            (form = remote->window()->findChild<AgentWorktreeDialog*>()) != nullptr, patience);
         form->findChild<QAbstractButton*>("createNewWorktreeRadio")->click();
         auto* bases = form->findChild<QComboBox*>("worktreeBaseBranch");
         QVERIFY(bases != nullptr);
@@ -1350,7 +1367,7 @@ class MachineEndToEndTest final : public QObject {
         QVERIFY(bases->findData("refs/heads/machine-base") >= 0);
         bases->setCurrentIndex(bases->findData("refs/heads/machine-base"));
         form->findChild<QLineEdit*>("worktreeBranchName")->setText("topic/ssh");
-        auto* start = remote->findChild<QAbstractButton*>("worktreeDialogConfirm");
+        auto* start = remote->window()->findChild<QAbstractButton*>("worktreeDialogConfirm");
         QVERIFY(start != nullptr);
         QTRY_VERIFY_WITH_TIMEOUT(start->isEnabled(), patience);
         start->click();
@@ -1364,9 +1381,8 @@ class MachineEndToEndTest final : public QObject {
         // An existing conversation, named by its last prompt, moves to it from the picker.
         row = nullptr;
         const auto conversationRow = [&] {
-            for (auto* candidate : remote->findChildren<faifo::SidebarRow*>())
-                if (candidate->isVisibleTo(remote) &&
-                    candidate->text() == QStringLiteral("match this image"))
+            for (auto* candidate : faifocode::testing::sidebarRows(*remote))
+                if (candidate->text() == QStringLiteral("match this image"))
                     row = candidate;
             return row != nullptr;
         };
@@ -1387,9 +1403,9 @@ class MachineEndToEndTest final : public QObject {
             return false;
         };
         emit agent->executionWorktreeRequested();
-        QTRY_VERIFY_WITH_TIMEOUT(
-            (picker = remote->findChild<faifo::Dialog*>("executionWorktreeDialog")) != nullptr,
-            patience);
+        QTRY_VERIFY_WITH_TIMEOUT((picker = remote->window()->findChild<faifo::Dialog*>(
+                                      "executionWorktreeDialog")) != nullptr,
+                                 patience);
         choices = picker->findChild<QListWidget*>("executionWorktreeList");
         auto* repositories = picker->findChild<QListWidget*>("executionRepositoryList");
         QVERIFY(choices != nullptr && repositories != nullptr);
@@ -1401,7 +1417,7 @@ class MachineEndToEndTest final : public QObject {
         QTRY_VERIFY_WITH_TIMEOUT(use->isEnabled(), patience);
         use->click();
         QTRY_COMPARE_WITH_TIMEOUT(agent->executionPath(), topic, patience);
-        screenshot(remote, "ssh-machine-worktree");
+        screenshot(remote->window(), "ssh-machine-worktree");
 
         // Search follows the conversation there: the other worktree's results are gone.
         QCOMPARE(search->resultPaths(), QStringList{});
@@ -1421,11 +1437,9 @@ class MachineEndToEndTest final : public QObject {
         git.setWorkingDirectory(second);
         git.start("git", {"init", "-q"});
         QVERIFY(git.waitForFinished(10'000) && git.exitCode() == 0);
-        auto* add = remoteBar->findChild<QAbstractButton*>("productAddRepositoryButton");
-        QVERIFY(add != nullptr && add->isEnabled());
-        add->click();
+        emit remoteBar->sections()->addRepositoryRequested(machineId);
         QPointer<faifo::Dialog> dialog =
-            remote->findChild<faifo::Dialog*>("machineRepositoryDialog");
+            remote->window()->findChild<faifo::Dialog*>("machineRepositoryDialog");
         QVERIFY(dialog != nullptr);
         auto* path = dialog->findChild<faifo::TextField*>("machineRepositoryPath");
         auto* confirm = dialog->findChild<QAbstractButton*>("machineRepositoryAdd");
@@ -1457,7 +1471,7 @@ class MachineEndToEndTest final : public QObject {
             if (!savedKeys.contains("sidebar/pinnedRepositories"))
                 QSettings().remove("sidebar/pinnedRepositories");
         });
-        auto* repositoryList = remote->findChild<SidebarRepositoryList*>();
+        auto* repositoryList = faifocode::testing::sidebarListOf(*remote);
         QVERIFY(repositoryList != nullptr);
         QPointer<QMenu> menu; // The window owns it and can close first.
         QAction* removeAction = nullptr;
@@ -1473,10 +1487,10 @@ class MachineEndToEndTest final : public QObject {
         QVERIFY(menu->findChild<QAction*>("productRepositoryPinAction") == nullptr);
         removeAction->trigger();
         QPointer<faifo::Dialog> removal;
-        QTRY_VERIFY_WITH_TIMEOUT(
-            (removal = remote->findChild<faifo::Dialog*>("repositoryRemovalDialog")) != nullptr &&
-                removal->isOpen(),
-            patience);
+        QTRY_VERIFY_WITH_TIMEOUT((removal = remote->window()->findChild<faifo::Dialog*>(
+                                      "repositoryRemovalDialog")) != nullptr &&
+                                     removal->isOpen(),
+                                 patience);
         const auto details = removal->findChild<QLabel*>("repositoryRemovalDetails")->text();
         QVERIFY2(details.contains("No file is deleted on"), qPrintable(details));
         removal->findChild<QAbstractButton*>("repositoryRemovalConfirm")->click();
@@ -1490,12 +1504,13 @@ class MachineEndToEndTest final : public QObject {
 
         const auto addRepository = [&](const QString& repository) {
             const auto closed = [&] {
-                return remote->findChild<faifo::Dialog*>("machineRepositoryDialog") == nullptr;
+                return remote->window()->findChild<faifo::Dialog*>("machineRepositoryDialog") ==
+                       nullptr;
             };
             if (!QTest::qWaitFor(closed, patience))
                 return false;
-            add->click();
-            dialog = remote->findChild<faifo::Dialog*>("machineRepositoryDialog");
+            emit remoteBar->sections()->addRepositoryRequested(machineId);
+            dialog = remote->window()->findChild<faifo::Dialog*>("machineRepositoryDialog");
             if (dialog == nullptr)
                 return false;
             dialog->findChild<faifo::TextField*>("machineRepositoryPath")->setText(repository);
@@ -1510,11 +1525,12 @@ class MachineEndToEndTest final : public QObject {
         // Quick Open go too.
         const auto removeFromList = [&](const QString& repository) {
             const auto asked = [&] {
-                removal = remote->findChild<faifo::Dialog*>("repositoryRemovalDialog");
+                removal = remote->window()->findChild<faifo::Dialog*>("repositoryRemovalDialog");
                 return removal != nullptr && removal->isOpen();
             };
             const auto gone = [&] {
-                return remote->findChild<faifo::Dialog*>("repositoryRemovalDialog") == nullptr;
+                return remote->window()->findChild<faifo::Dialog*>("repositoryRemovalDialog") ==
+                       nullptr;
             };
             if (!QTest::qWaitFor(gone, patience) || !removable(repository))
                 return false;
@@ -1550,7 +1566,7 @@ class MachineEndToEndTest final : public QObject {
         const auto openQuickOpen = [&] {
             delete quickOpen.data();
             spotlight->trigger();
-            quickOpen = remote->findChild<SpotlightDialog*>("spotlightDialog");
+            quickOpen = remote->window()->findChild<SpotlightDialog*>("spotlightDialog");
             return quickOpen != nullptr;
         };
         const auto quickOpenShows = [&](const QString& file) {
@@ -1675,8 +1691,8 @@ class MachineEndToEndTest final : public QObject {
         const auto openRow = [&](const QString& title) {
             return QTest::qWaitFor(
                 [&] {
-                    for (auto* candidate : remote->findChildren<faifo::SidebarRow*>()) {
-                        if (!candidate->isVisibleTo(remote) || candidate->text() != title)
+                    for (auto* candidate : faifocode::testing::sidebarRows(*remote)) {
+                        if (candidate->text() != title)
                             continue;
                         QTest::mouseClick(candidate, Qt::LeftButton);
                         return true;
@@ -1764,11 +1780,12 @@ class MachineEndToEndTest final : public QObject {
         QVERIFY(QFile::remove(secondPath));
         QVERIFY(QDir().rename(secondPath + "-moved", secondPath));
 
-        // Picking the machine again raises the same window; This Mac from there goes back.
+        // This Mac comes to the front, and the machine comes back with the same workbench.
+        QVERIFY(windows.showThisMac() == mac.data());
+        QCOMPARE(faifocode::testing::shellOf(*mac)->front(), mac.data());
         QVERIFY(windows.openMachine(machineId));
         QCOMPARE(windows.machineWindow(machineId), remote.data());
-        QVERIFY(pick(remoteBar, QStringLiteral("local")));
-        QCOMPARE(machinePicker(remoteBar)->currentData().toString(), machineId);
+        QCOMPARE(faifocode::testing::shellOf(*mac)->front(), remote.data());
 
         // The machine goes away after its last page, while a tab is still searched here: the
         // search ends as incomplete, and nothing the tab still holds is listed.
@@ -1811,8 +1828,26 @@ class MachineEndToEndTest final : public QObject {
         QTRY_VERIFY_WITH_TIMEOUT(refused(), patience);
         QCOMPARE(search->resultPaths(), QStringList{});
 
-        // Connections forgets the machine: its window closes before the backend goes away, and
+        // Connections forgets the machine: its workbench goes before the backend does, and
         // asks about the tabs left unsaved above.
+        // Cancel keeps the machine, its connection and its workbench.
+        int cancelled = 0;
+        QTimer cancels;
+        connect(&cancels, &QTimer::timeout, this, [&cancelled] {
+            auto* box = qobject_cast<QMessageBox*>(QApplication::activeModalWidget());
+            auto* cancel = box != nullptr ? box->button(QMessageBox::Cancel) : nullptr;
+            if (cancel == nullptr)
+                return;
+            ++cancelled;
+            cancel->click();
+        });
+        cancels.start(50);
+        model.requestRemove(machineId);
+        QTRY_COMPARE_WITH_TIMEOUT(cancelled, 1, patience);
+        cancels.stop();
+        QVERIFY(remote != nullptr);
+        QVERIFY(ssh.backend(machineId) != nullptr);
+
         int discarded = 0;
         QTimer discards;
         connect(&discards, &QTimer::timeout, this, [&discarded] {
@@ -1829,7 +1864,7 @@ class MachineEndToEndTest final : public QObject {
         discards.stop();
         QCOMPARE(discarded, 3);
         QVERIFY(mac != nullptr);
-        delete mac.data();
+        delete mac->window();
     }
 
     // T-12 (ADR 0144): the machine window's teams are its daemon's. A team is created there, its
@@ -1862,16 +1897,14 @@ class MachineEndToEndTest final : public QObject {
         connect(&machines, &LinuxMachines::machinesChanged, this,
                 [&listed](const QStringList& ids, const QStringList&) { listed = ids; });
         ThemeManager theme(*qApp);
-        MachineWindows windows(machines, [&](const WindowMachine& machine) {
-            auto* window = new MainWindow(theme, machine);
-            window->setAttribute(Qt::WA_DeleteOnClose);
-            window->useLinuxMachines(&machines);
-            window->resize(1280, 900);
-            return window;
+        std::unique_ptr<MachineWindows> registry;
+        registry = std::make_unique<MachineWindows>(machines, [&] {
+            return faifocode::testing::makeShell(theme, machines, *registry, {1280, 900});
         });
+        MachineWindows& windows = *registry;
         const QPointer<MainWindow> mac = windows.showThisMac();
         QVERIFY(mac != nullptr);
-        const auto closeWindows = qScopeGuard([&mac] { delete mac.data(); });
+        const auto closeWindows = qScopeGuard([&mac] { delete mac->window(); });
         LinuxMachineModel& model = *machines.model();
         model.requestConnect(model.machines().first().id);
         const auto backend = [&]() -> SshMachineBackend* {
@@ -1887,9 +1920,8 @@ class MachineEndToEndTest final : public QObject {
         QVERIFY(windows.openMachine(listed.first()));
         const QPointer<MainWindow> remote = windows.machineWindow(listed.first());
         QVERIFY(remote != nullptr);
-        const auto closeRemote = qScopeGuard([&remote] { delete remote.data(); });
         auto* teams = remote->findChild<TeamDirectory*>();
-        auto* list = remote->findChild<SidebarRepositoryList*>();
+        auto* list = faifocode::testing::sidebarListOf(*remote);
         QVERIFY(teams != nullptr && list != nullptr);
         QTRY_VERIFY_WITH_TIMEOUT(teams->isAvailable(), patience);
         QTRY_VERIFY_WITH_TIMEOUT(sidebarTitles(*remote).contains(QStringLiteral("continue")),
@@ -1899,7 +1931,7 @@ class MachineEndToEndTest final : public QObject {
         emit list->newTeamRequested(repository, "local");
         // A closed card can outlive its closing, as agentDialogOpen() knows.
         const auto teamDialog = [&remote]() -> faifo::Dialog* {
-            for (auto* card : remote->findChildren<faifo::Dialog*>("newTeamDialog"))
+            for (auto* card : remote->window()->findChildren<faifo::Dialog*>("newTeamDialog"))
                 if (card->isOpen())
                     return card;
             return nullptr;
@@ -1913,7 +1945,7 @@ class MachineEndToEndTest final : public QObject {
         // its sidecar, and prefers it for the leader.
         form->findChild<QAbstractButton*>("teamAgent_leader")->click();
         const auto agentDialog = [&remote]() -> faifo::Dialog* {
-            for (auto* card : remote->findChildren<faifo::Dialog*>("teamAgentDialog"))
+            for (auto* card : remote->window()->findChildren<faifo::Dialog*>("teamAgentDialog"))
                 if (card->isOpen())
                     return card;
             return nullptr;
@@ -1931,7 +1963,7 @@ class MachineEndToEndTest final : public QObject {
         QVERIFY(reviewers != nullptr && permissions != nullptr);
         reviewers->setCurrentIndex(0);
         permissions->setCurrentIndex(permissions->findData(QStringLiteral("full")));
-        screenshot(remote, "ssh-machine-new-team");
+        screenshot(remote->window(), "ssh-machine-new-team");
         teamDialog()->findChild<QAbstractButton*>("teamCreateButton")->click();
         const auto refusals = [&] {
             QStringList texts{QStringLiteral("%1 teams, available %2, dialog %3")
@@ -2069,7 +2101,7 @@ class MachineEndToEndTest final : public QObject {
         };
         QTRY_VERIFY_WITH_TIMEOUT(choice() != nullptr && choice()->isEnabled(), patience);
         QTest::qWait(300);
-        screenshot(remote, "ssh-machine-team-page");
+        screenshot(remote->window(), "ssh-machine-team-page");
 
         // Away: the page stays as last known and takes no change.
         const auto part = [&](const char* name) {
@@ -2085,7 +2117,7 @@ class MachineEndToEndTest final : public QObject {
         QVERIFY(sidebarTeams(*remote).contains(QStringLiteral("Shop")));
         emit list->newTeamRequested(repository, "local");
         QVERIFY(teamDialog() == nullptr);
-        screenshot(remote, "ssh-machine-team-offline");
+        screenshot(remote->window(), "ssh-machine-team-offline");
 
         // Back: the same page is live again, without opening it anew.
         QVERIFY(daemon.start());
@@ -2103,11 +2135,11 @@ class MachineEndToEndTest final : public QObject {
             QStringLiteral("USD"), patience);
         QCOMPARE(taskNow().value("title").toString(), QStringLiteral("Build the cart"));
         QTest::qWait(300);
-        screenshot(remote, "ssh-machine-team-answered");
+        screenshot(remote->window(), "ssh-machine-team-answered");
         QVERIFY(mac->findChild<TeamDirectory*>()->teams().isEmpty());
 
         auto* manager = remote->findChild<AgentSessionManager*>();
-        auto* bar = remote->findChild<ActivityBar*>();
+        auto* bar = faifocode::testing::shellOf(*remote)->sidebar();
         QVERIFY(manager != nullptr && bar != nullptr);
         const auto conversations = [&] {
             QList<QVariantMap> rows;
@@ -2157,7 +2189,8 @@ class MachineEndToEndTest final : public QObject {
             return paths;
         };
         QTRY_COMPARE_WITH_TIMEOUT(groups(), QStringList{repository}, patience);
-        emit bar->conversationRequested(worktree, linked().value("id").toString(), "local");
+        emit bar->conversationRequested(worktree, linked().value("id").toString(),
+                                        remote->windowMachine().id);
         QTRY_COMPARE_WITH_TIMEOUT(agent->activePath(), worktree, patience);
 
         const QString moved = repository + QStringLiteral("-moved");
@@ -2171,11 +2204,11 @@ class MachineEndToEndTest final : public QObject {
             });
             QVERIFY(QFile::link(moved, repository));
             // The repository of the conversation on screen is already open.
-            emit bar->repositoryActivationRequested(repository, "local");
+            emit bar->repositoryActivationRequested(repository, remote->windowMachine().id);
             afterActivation = agent->activePath();
             offered = inMenu([&] {
                 emit bar->conversationContextMenuRequested(path, loose->value("id").toString(),
-                                                           "local");
+                                                           remote->windowMachine().id);
             });
         }
         QCOMPARE(afterActivation, worktree);
@@ -2189,22 +2222,23 @@ class MachineEndToEndTest final : public QObject {
         inMenu(
             [&] {
                 emit bar->conversationContextMenuRequested(
-                    worktree, linked().value("id").toString(), "local");
+                    worktree, linked().value("id").toString(), remote->windowMachine().id);
             },
             QStringLiteral("deleteConversationAction"));
-        auto* deletion = remote->findChild<faifo::Dialog*>("conversationDeleteDialogCard");
+        auto* deletion =
+            remote->window()->findChild<faifo::Dialog*>("conversationDeleteDialogCard");
         QVERIFY(deletion != nullptr);
         QVERIFY(deletion->findChild<QLabel*>("linkedWorktreePaths") == nullptr);
         deletion->reject();
 
         // A new conversation asks where, on the worktree on screen as in a This Mac window, and
         // the machine says which worktrees the repository has.
-        emit bar->newConversationRequested(repository, "local");
+        emit bar->newConversationRequested(repository, remote->windowMachine().id);
         QPointer<AgentWorktreeDialog> place;
-        QTRY_VERIFY_WITH_TIMEOUT((place = remote->findChild<AgentWorktreeDialog*>()) != nullptr,
-                                 patience);
+        QTRY_VERIFY_WITH_TIMEOUT(
+            (place = remote->window()->findChild<AgentWorktreeDialog*>()) != nullptr, patience);
         QTRY_COMPARE_WITH_TIMEOUT(place->selectedWorktreePath(), worktree, patience);
-        auto* start = remote->findChild<QAbstractButton*>("worktreeDialogConfirm");
+        auto* start = remote->window()->findChild<QAbstractButton*>("worktreeDialogConfirm");
         QVERIFY(start != nullptr);
         QTRY_VERIFY_WITH_TIMEOUT(start->isEnabled(), patience);
         start->click();
@@ -2218,7 +2252,8 @@ class MachineEndToEndTest final : public QObject {
                            QStringLiteral("sessions"));
         };
         const auto bulkDialog = [&remote]() -> faifo::Dialog* {
-            for (auto* card : remote->findChildren<faifo::Dialog*>("sidebarBulkActionDialog"))
+            for (auto* card :
+                 remote->window()->findChildren<faifo::Dialog*>("sidebarBulkActionDialog"))
                 if (card->isOpen())
                     return card;
             return nullptr;

@@ -604,7 +604,7 @@ void ActivityBar::connectList(SidebarRepositoryList* list) {
 }
 
 void ActivityBar::refreshMachineRow() {
-    const bool choice = machineSelect_->count() > 1 && sections_->sections().size() == 1;
+    const bool choice = machineSelect_->count() > 1;
     machineRow_->setVisible(choice);
     sections_->setSoleHeadingShown(!choice);
 }

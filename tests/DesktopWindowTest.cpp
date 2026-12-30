@@ -12,6 +12,7 @@
 #include "ui/TitleBand.h"
 #include "workspace/ActivityBar.h"
 #include "workspace/SidebarRepositoryList.h"
+#include "workspace/SidebarSections.h"
 #ifdef Q_OS_MACOS
 #include "NativeMenuProbe.h"
 #endif
@@ -70,7 +71,7 @@ QList<QAction*> menuTree(const QList<QAction*>& actions) {
 }
 
 // The rows of a sidebar shown as open: its repository headers and conversations.
-QStringList openRows(const ActivityBar* bar) {
+QStringList openRows(const QWidget* bar) {
     QStringList open;
     for (const QWidget* widget : bar->findChildren<QWidget*>()) {
         if (widget->property("activeRepository").toBool())
@@ -191,16 +192,15 @@ class DesktopWindowTest final : public QObject {
         behind->openFolder(second_.path());
         QCOMPARE(window.windowTitle(), frontTitle);
         QVERIFY(sidebar->isVisible());
-        QCOMPARE(window.findChildren<ActivityBar*>().size(), 2);
-        for (const ActivityBar* each : window.findChildren<ActivityBar*>())
-            QCOMPARE(each->isVisible(), each == sidebar);
+        // The window has one sidebar, whatever it holds.
+        QCOMPARE(window.findChildren<ActivityBar*>(), QList<ActivityBar*>{sidebar});
         QTest::ignoreMessage(QtWarningMsg, "A workbench behind cannot change the window's state.");
         behind->host().setFullScreen(behind, true);
         QVERIFY(!window.isFullScreen());
 
         window.showWorkbench(behind);
         QVERIFY(window.windowTitle().startsWith(QFileInfo(second_.path()).fileName()));
-        QVERIFY(!sidebar->isVisible());
+        QVERIFY(sidebar->isVisible());
         window.showWorkbench(front);
         QCOMPARE(window.windowTitle(), frontTitle);
         QVERIFY(sidebar->isVisible());
@@ -474,14 +474,14 @@ class DesktopWindowTest final : public QObject {
         ThemeManager theme(*qApp);
         DesktopWindow window(theme);
         MainWindow* first = window.front();
-        MainWindow* second = window.addWorkbench({});
+        MainWindow* second =
+            window.addWorkbench({QStringLiteral("fp-second"), QStringLiteral("devbox"), {}});
         window.show();
         QVERIFY(QTest::qWaitForWindowExposed(&window));
-        ActivityBar* shown = nullptr;
-        ActivityBar* hidden = nullptr;
-        for (ActivityBar* bar : window.findChildren<ActivityBar*>())
-            (bar->isVisible() ? shown : hidden) = bar;
-        QVERIFY(shown && hidden);
+        ActivityBar* bar = window.sidebar();
+        QCOMPARE(window.findChildren<ActivityBar*>().size(), 1);
+        QWidget* machine = bar->sections()->list(QStringLiteral("fp-second"));
+        QVERIFY(machine != nullptr);
 
         first->host().setTitle(first, QStringLiteral("notes - FaifoCode"));
         second->host().setTitle(second, QString());
@@ -496,19 +496,20 @@ class DesktopWindowTest final : public QObject {
         second->host().setSelection(second, {path, QStringLiteral("one")});
         second->host().setMode(second, ActivityBar::Mode::Search);
         // The rows are there at once; no row is open and the destination waits.
-        QVERIFY(!hidden->findChildren<QAbstractButton*>(QStringLiteral("productConversationButton"))
-                     .isEmpty());
-        QVERIFY(openRows(hidden).isEmpty());
-        QVERIFY(hidden->mode() != ActivityBar::Mode::Search);
+        QVERIFY(
+            !machine->findChildren<QAbstractButton*>(QStringLiteral("productConversationButton"))
+                 .isEmpty());
+        QVERIFY(openRows(machine).isEmpty());
+        QVERIFY(bar->mode() != ActivityBar::Mode::Search);
 
         window.showWorkbench(second);
         QCOMPARE(window.windowTitle(), QStringLiteral("FaifoCode"));
-        QCOMPARE(openRows(hidden), (QStringList{"conversation", "repository"}));
-        QCOMPARE(hidden->mode(), ActivityBar::Mode::Search);
+        QCOMPARE(openRows(machine), (QStringList{"conversation", "repository"}));
+        QCOMPARE(bar->mode(), ActivityBar::Mode::Search);
 
         window.showWorkbench(first);
         QCOMPARE(window.windowTitle(), QStringLiteral("notes - FaifoCode"));
-        QVERIFY(openRows(hidden).isEmpty());
+        QVERIFY(openRows(machine).isEmpty());
     }
 
     // A workbench reaches its window through WorkbenchHost. Only these files may call a window.

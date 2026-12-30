@@ -357,7 +357,8 @@ void SidebarSections::present() {
     filterEmpty_->setMargin(px(8));
     filterEmpty_->setVisible(filtering && !any);
     connectRow_->setFixedHeight(px(34));
-    connectRow_->setVisible(!filtering);
+    // Only where this computer is the one machine: no other section and no picker.
+    connectRow_->setVisible(!filtering && sole && soleHeading_);
     connectRow_->update();
     orderFocusChain();
 }

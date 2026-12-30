@@ -3,6 +3,7 @@
 #include "app/MainWindow.h"
 #include "ui/OneBandHeader.h"
 #include "workspace/ActivityBar.h"
+#include "workspace/SidebarSections.h"
 
 #include <QAction>
 #include <QApplication>
@@ -28,16 +29,18 @@ class DesktopWindow::Frame final : public WindowFrame {
         WindowFrame::show(workbench);
     }
 
+    [[nodiscard]] ActivityBar* sharedSidebar() const override { return owner_.bar_; }
+
     bool holdSidebar(QWidget* workbench, ActivityBar* sidebar) override {
         // Left of the stack, over the window's whole height.
         WindowFrame::holdSidebar(workbench, sidebar);
+        if (owner_.bar_ == sidebar)
+            return true;
+        owner_.bar_ = sidebar;
         sidebar->setParent(owner_.side_);
         owner_.sideLayout_->insertWidget(0, sidebar, 1);
         sidebar->setVisible(false);
         sidebar->installEventFilter(&owner_);
-        for (Entry& entry : owner_.entries_)
-            if (entry.workbench == workbench)
-                entry.sidebar = sidebar;
         return true;
     }
 
@@ -73,26 +76,56 @@ DesktopWindow::DesktopWindow(ThemeManager& theme, WindowMachine machine, QWidget
 }
 
 DesktopWindow::~DesktopWindow() {
-    // Workbenches first: their destructors still use their sidebars.
-    for (const Entry& entry : std::as_const(entries_)) {
-        delete entry.workbench;
-        delete entry.sidebar;
-    }
+    // Workbenches first: their destructors still use the sidebar.
+    for (const auto& workbench : std::as_const(entries_))
+        delete workbench;
+    delete bar_;
 }
 
 MainWindow* DesktopWindow::addWorkbench(WindowMachine machine) {
-    // Listed before it is built: it hands over its sidebar while it builds.
-    entries_.append(Entry{});
-    const qsizetype index = entries_.size() - 1;
-    auto* workbench =
-        new MainWindow(theme_, std::move(machine), *frame_, stack_,
-                       [this, index](MainWindow* built) { entries_[index].workbench = built; });
+    // Its section exists before it does: it connects to the section's list while it builds.
+    if (bar_ != nullptr && bar_->sections()->list(machine.id) == nullptr) {
+        auto sections = bar_->sections()->sections();
+        sections.append({.id = machine.id,
+                         .name = machine.name,
+                         .route = SidebarSection::Route::Ssh,
+                         .canAddRepository = true});
+        bar_->sections()->setSections(sections);
+    }
+    auto* workbench = new MainWindow(theme_, std::move(machine), *frame_, stack_,
+                                     [this](MainWindow* built) { entries_.append(built); });
     stack_->addWidget(workbench);
     workbench->statusBar()->installEventFilter(this);
     workbench->menuBar()->installEventFilter(this);
     connect(workbench, &QObject::destroyed, this, [this, workbench] { frame_->forget(workbench); });
+    if (stack_->currentWidget() != workbench) {
+        workbench->frontChanged(false);
+        syncMenus();
+    }
     return workbench;
 }
+
+void DesktopWindow::removeWorkbench(MainWindow* workbench) {
+    if (workbench == nullptr || stack_->indexOf(workbench) < 0 || workbench == entries_.value(0))
+        return;
+    if (front() == workbench)
+        showWorkbench(entries_.value(0));
+    entries_.removeAll(workbench);
+    stack_->removeWidget(workbench);
+    workbench->hide();
+    frame_->forget(workbench);
+    // Its own signals may be what asked for this.
+    workbench->deleteLater();
+}
+
+MainWindow* DesktopWindow::workbench(const QString& machineId) const {
+    for (MainWindow* each : workbenches())
+        if (each->windowMachine().id == machineId)
+            return each;
+    return nullptr;
+}
+
+ActivityBar* DesktopWindow::sidebar() const { return bar_; }
 
 // Work that ends in a workbench behind may call setFocus(); the keys stay with the one in front.
 void DesktopWindow::keepFocusInFront(QWidget* before, QWidget* now) {
@@ -115,9 +148,9 @@ MainWindow* DesktopWindow::front() const {
 
 QList<MainWindow*> DesktopWindow::workbenches() const {
     QList<MainWindow*> all;
-    for (const Entry& entry : entries_)
-        if (entry.workbench != nullptr)
-            all.append(entry.workbench);
+    for (const auto& workbench : entries_)
+        if (workbench != nullptr)
+            all.append(workbench);
     return all;
 }
 
@@ -126,30 +159,25 @@ void DesktopWindow::showWorkbench(MainWindow* workbench) {
         return;
     stack_->setCurrentWidget(workbench);
     frame_->setFront(workbench);
-    for (const Entry& entry : std::as_const(entries_)) {
-        if (entry.workbench != nullptr)
-            entry.workbench->frontChanged(entry.workbench == workbench);
-    }
-    // The sidebar of the workbench behind goes before the one in front shows.
-    for (const Entry& entry : std::as_const(entries_))
-        if (entry.workbench != workbench && entry.sidebar != nullptr)
-            entry.sidebar->hide();
+    // Those behind first, so that the one in front has the last word on the shared sidebar.
+    for (MainWindow* each : workbenches())
+        if (each != workbench)
+            each->frontChanged(false);
+    workbench->frontChanged(true);
     syncSidebarFooter();
     syncMenus();
 }
 
 void DesktopWindow::syncSidebarFooter() {
     const MainWindow* workbench = front();
-    for (const Entry& entry : std::as_const(entries_)) {
-        if (workbench == nullptr || entry.workbench != workbench || entry.sidebar == nullptr)
-            continue;
-        const QStatusBar* bar = workbench->statusBar();
-        side_->setVisible(!entry.sidebar->isHidden());
-        sidebarFooter_->setFixedHeight(bar->isVisible() ? bar->height() : bar->sizeHint().height());
-        sidebarFooter_->setVisible(!bar->isHidden());
+    if (workbench == nullptr || bar_ == nullptr) {
+        side_->hide();
         return;
     }
-    side_->hide();
+    const QStatusBar* bar = workbench->statusBar();
+    side_->setVisible(!bar_->isHidden());
+    sidebarFooter_->setFixedHeight(bar->isVisible() ? bar->height() : bar->sizeHint().height());
+    sidebarFooter_->setVisible(!bar->isHidden());
 }
 
 // The window's menu bar has no menus of its own: it shows those of the workbench in front.
@@ -207,6 +235,7 @@ void DesktopWindow::closeEvent(QCloseEvent* event) {
         }
     }
     event->accept();
+    emit closing();
 }
 
 } // namespace faifocode

@@ -32,6 +32,11 @@ class WorkbenchHost {
     virtual void setModified(const QWidget* workbench, bool modified) = 0;
     virtual void setFilePath(const QWidget* workbench, const QString& path) = 0;
 
+    // The window's one sidebar once a workbench holds it; null before, and in a window of its own.
+    [[nodiscard]] virtual ActivityBar* sharedSidebar() const { return nullptr; }
+    // The machine the workbench belongs to: its rows go to that section of the sidebar.
+    virtual void setMachineId(const QWidget* workbench, const QString& machineId) = 0;
+
     // Which sidebar destination is lit. Kept, applied when in front.
     virtual void setMode(const QWidget* workbench, ActivityBar::Mode mode) = 0;
     // The rows of the workbench's section of the sidebar, its open row marked. Applied at once.

@@ -378,6 +378,9 @@ void LinuxSshMachines::remove(const QString& machineId) {
     const QString key = keyFor(machineId);
     if (installationBusy(key))
         return;
+    if (!backends_.value(key) || (removalGuard_ && !removalGuard_(machineId)))
+        return;
+    // Asking may have run an event loop.
     auto* machine = backends_.value(key);
     if (!machine)
         return;

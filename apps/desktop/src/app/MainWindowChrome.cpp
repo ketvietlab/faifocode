@@ -41,15 +41,24 @@ void MainWindow::setupWindowChrome() {
             activityBar_->titleBand()->refresh();
             productBand_->refresh();
         });
-        header_->addDragSurface(activityBar_);
+        // Once: the window's one sidebar is every workbench's.
+        if (!activityBar_->property("dragSurface").toBool()) {
+            activityBar_->setProperty("dragSurface", true);
+            header_->addDragSurface(activityBar_);
+        }
     }
     sidebarOpen_ = QSettings().value(kSidebarOpenSetting, true).toBool();
     for (TitleBand* band : {activityBar_->titleBand(), productBand_}) {
-        connect(band, &TitleBand::sidebarToggleClicked, sidebarAction_, &QAction::trigger);
+        connect(band, &TitleBand::sidebarToggleClicked, this, [this] {
+            if (host_->isInFront(this))
+                sidebarAction_->trigger();
+        });
         band->setLeadingControls(true);
         if (header_ != nullptr)
-            connect(band, &TitleBand::menuRequested, header_->appMenu(),
-                    qOverload<>(&AppMenu::open));
+            connect(band, &TitleBand::menuRequested, this, [this] {
+                if (host_->isInFront(this))
+                    header_->appMenu()->open();
+            });
     }
     // The toggles name the keys, also after they change.
     if (header_ != nullptr)
@@ -60,7 +69,8 @@ void MainWindow::setupWindowChrome() {
 }
 
 void MainWindow::updateTopBand() {
-    if (header_ == nullptr || productBand_ == nullptr)
+    // The title band is the window's: only the workbench in front arranges it.
+    if (header_ == nullptr || productBand_ == nullptr || !host_->isInFront(this))
         return;
     const bool shown = sidebarShown();
     const int reserved = header_->rightRoom();
@@ -110,6 +120,12 @@ void MainWindow::setSidebarOpen(const bool open) {
     applySidebarVisibility();
 }
 
+// Open or closed is the window's, and every window starts from the last choice.
+void MainWindow::syncSidebarOpen() {
+    if (sidebarInWindow_)
+        sidebarOpen_ = QSettings().value(kSidebarOpenSetting, true).toBool();
+}
+
 bool MainWindow::sidebarShown() const {
     return sidebarOpen_ && !compactConversationWindow_ && !distractionFree_;
 }
@@ -121,10 +137,13 @@ void MainWindow::applySidebarVisibility() {
     const bool toggleAvailable = !compactConversationWindow_ && !distractionFree_;
     // In full screen macOS hides the window buttons, and the toggle moves to where they were.
     const bool buttonsShown = !host_->isFullScreen();
-    // A sidebar the window holds is hidden while its workbench is behind.
-    activityBar_->setVisible(shown && (!sidebarInWindow_ || host_->isInFront(this)));
-    activityBar_->titleBand()->setSidebarOpen(sidebarOpen_);
-    activityBar_->titleBand()->setWindowButtonsShown(buttonsShown);
+    // A sidebar the window holds shows what the workbench in front wants of it.
+    const bool ownsSidebar = !sidebarInWindow_ || host_->isInFront(this);
+    if (ownsSidebar) {
+        activityBar_->setVisible(shown);
+        activityBar_->titleBand()->setSidebarOpen(sidebarOpen_);
+        activityBar_->titleBand()->setWindowButtonsShown(buttonsShown);
+    }
     if (productBand_ != nullptr) {
         productBand_->setSidebarOpen(sidebarOpen_);
         productBand_->setWindowButtonsShown(buttonsShown);
@@ -142,7 +161,8 @@ void MainWindow::applySidebarVisibility() {
         return;
     }
     const QString keys = toggleKeys(sidebarAction_);
-    activityBar_->titleBand()->setSidebarKeys(keys);
+    if (ownsSidebar)
+        activityBar_->titleBand()->setSidebarKeys(keys);
     if (productBand_ != nullptr)
         productBand_->setSidebarKeys(keys);
     // With the sidebar hidden the conversation sits at the window's left edge, under the window

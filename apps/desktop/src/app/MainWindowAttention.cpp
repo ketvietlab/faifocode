@@ -8,6 +8,7 @@
 #include "agent/AgentSessionManager.h"
 #include "agent/AgentWorkspaceView.h"
 #include "agent/CodexAppServer.h"
+#include "app/WorkbenchHost.h"
 #include "app/WorkspacePullRequestFeed.h"
 #include "attention/AttentionBoard.h"
 #include "attention/AttentionPage.h"
@@ -41,13 +42,18 @@ void MainWindow::setupAttention() {
     // A click on the bell leaves a sidebar field being typed in alone; the page takes the
     // keyboard from everywhere else.
     connect(activityBar_, &ActivityBar::attentionRequested, this, [this] {
+        if (!host_->isInFront(this))
+            return;
         const QPointer<QLineEdit> typing = qobject_cast<QLineEdit*>(focusWidget());
         showAttention({}, {});
         if (typing && activityBar_->isAncestorOf(typing) && typing->isVisible())
             typing->setFocus();
     });
-    connect(activityBar_->repositoryList(), &SidebarRepositoryList::attentionRequested, this,
-            [this](const QString& repository) { showAttention(sidebarMachineId(), repository); });
+    connect(sidebarList(), &SidebarRepositoryList::attentionRequested, this,
+            [this](const QString& repository) {
+                bringToFront();
+                showAttention(sidebarMachineId(), repository);
+            });
     presentAttention();
 }
 
@@ -231,6 +237,13 @@ void MainWindow::hideAttention() {
 }
 
 void MainWindow::openAttention(const Board::Destination& destination) {
+    // An entry of a machine with a workbench of its own opens there.
+    if (machineRouter_ && destination.entry.machineId != machine_.id) {
+        if (auto* target = machineRouter_(destination.entry.machineId)) {
+            target->openAttention(destination);
+            return;
+        }
+    }
     openAttentionSurface(destination);
     revealAttention(destination);
 }
@@ -245,11 +258,11 @@ void MainWindow::revealAttention(const Board::Destination& destination) {
         return;
     const auto kind = destination.fact.kind;
     if (here && kind == attention::Kind::Decision)
-        activityBar_->reveal(entry.teamId, {});
+        activityBar_->reveal(entry.teamId, {}, machine_.id);
     else if (here && kind == attention::Kind::PullRequest && !destination.fact.teamId.isEmpty())
-        activityBar_->reveal(destination.fact.teamId, {});
+        activityBar_->reveal(destination.fact.teamId, {}, machine_.id);
     else
-        activityBar_->reveal(entry.teamId, destination.sessionId);
+        activityBar_->reveal(entry.teamId, destination.sessionId, machine_.id);
 }
 
 // Each kind opens the surface that already handles it. Nothing here answers, retries or writes.
@@ -342,6 +355,10 @@ void MainWindow::settleAttentionPullRequest() {
                                      .arg(std::exchange(attentionPullRequest_, {})),
                                  5000);
     }
+}
+
+bool MainWindow::attentionShown() const {
+    return attentionPage_ != nullptr && !attentionPage_->isHidden();
 }
 
 } // namespace faifocode

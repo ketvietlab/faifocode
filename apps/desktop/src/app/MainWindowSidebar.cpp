@@ -303,8 +303,8 @@ void MainWindow::refreshSidebarRepositories() {
     markMissingSidebarRepositories(repositories);
     if (showsThisMac) {
         // A team hidden while its deletion is asked is not gone: it keeps its folds.
-        activityBar_->repositoryList()->setTeamsListed(teams_ != nullptr && teams_->isListed() &&
-                                                       sidebarRemovals_.teams.isEmpty());
+        sidebarList()->setTeamsListed(teams_ != nullptr && teams_->isListed() &&
+                                      sidebarRemovals_.teams.isEmpty());
         host_->setRepositories(this, repositories);
         updateTeamRoles();
     }

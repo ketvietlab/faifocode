@@ -13,6 +13,7 @@ class QVBoxLayout;
 
 namespace faifocode {
 
+class ActivityBar;
 class MainWindow;
 class ThemeManager;
 
@@ -28,9 +29,20 @@ class DesktopWindow final : public QMainWindow {
 
     // A further workbench, behind the one in front.
     MainWindow* addWorkbench(WindowMachine machine);
+    // Takes a workbench away; the one of this computer comes to the front in its place. The
+    // caller has settled its files.
+    void removeWorkbench(MainWindow* workbench);
+    // The workbench of a machine here, or null.
+    [[nodiscard]] MainWindow* workbench(const QString& machineId) const;
+    // The window's one sidebar, with a section for every machine.
+    [[nodiscard]] ActivityBar* sidebar() const;
     [[nodiscard]] MainWindow* front() const;
     [[nodiscard]] QList<MainWindow*> workbenches() const;
     void showWorkbench(MainWindow* workbench);
+
+  signals:
+    // The window agreed to close: its machines are free for another window.
+    void closing();
 
   protected:
     void changeEvent(QEvent* event) override;
@@ -39,10 +51,6 @@ class DesktopWindow final : public QMainWindow {
 
   private:
     class Frame;
-    struct Entry {
-        QPointer<MainWindow> workbench;
-        QPointer<QWidget> sidebar;
-    };
 
     void syncMenus();
     void syncSidebarFooter();
@@ -56,7 +64,8 @@ class DesktopWindow final : public QMainWindow {
     QStatusBar* sidebarFooter_{nullptr};
     QStackedWidget* stack_{nullptr};
     Frame* frame_{nullptr};
-    QList<Entry> entries_;
+    QList<QPointer<MainWindow>> entries_;
+    QPointer<ActivityBar> bar_;
     bool menuSyncQueued_{false};
 };
 
