@@ -43,6 +43,25 @@ and `-DFAIFOCODE_MOCK_PORTO_FAIFO_MONO_ARCHIVE=<path>/PFMono-1.3.0.zip`.
 
 ## Product screenshot scenes
 
+### Agent Chrome window
+
+Use `--screen=settings` with `--state=browser-window-off`, `browser-window-on`,
+or `browser-window-unavailable` for the three **Settings → Browser** review states.
+The last keeps the saved preference visible and explains the headless fallback.
+
+Use `--screen=workspace --state=browser-windowed` for the transcript after the
+user opened the page-only tab with **Show Browser**. **Show Chrome** raises a
+separate Qt window that stands in for Chrome, with the same Cinder Trail page and
+agent pointer. Closing it closes the fixture pages. Use `--state=browser-chrome`
+to capture that separate window directly.
+The mock uses a fixed page fixture and illustrates window placement and pointer
+appearance. Chrome focus, native page input and capture isolation are worker checks.
+
+Capture each scene with `--light` and `--dark`. Use `--size=1024x640` for the
+narrow Settings and transcript checks and `--size=1440x900` for the wide review.
+The standalone Chrome fixture starts at 1000 × 660 logical pixels.
+See the [light and dark captures](evidence/chrome-window/README.md).
+
 ### Pull requests
 
 Use `--screen=workspace --state=pull-requests-all` for the Agent Workspace

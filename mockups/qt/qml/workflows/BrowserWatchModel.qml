@@ -11,6 +11,7 @@ QtObject {
     property string owner: ""
     property bool running: false
     property bool stopped: false
+    property bool windowed: false
     // { id, title, origin, path, refused, picture, ended, filtered, opened }. `picture` is false until
     // the first one arrives. `ended` is "" while the page is open, then closed, turn_ended,
     // browser_exited or crashed. `filtered` and `opened` are what the sample page shows.
@@ -36,6 +37,11 @@ QtObject {
         tiles: { title: "", origin: "https://tiles.example.com", path: "/preview", refused: true }
     })
     readonly property var openPages: pages.filter(p => !p.ended)
+    readonly property var windowPage: {
+        if (!windowed) return null
+        const live = openPages.filter(p => !p.refused)
+        return live.find(p => p.id === agentPage) || live[live.length - 1] || null
+    }
     // The sample page the agent can type and click in.
     readonly property bool ready: openPages.some(p => p.id === "trails" && p.picture)
 
@@ -102,13 +108,14 @@ QtObject {
 
     function load(step) {
         arrival.stop()
-        owner = ""; running = false; stopped = false; pages = []; agentPage = ""
+        owner = ""; running = false; stopped = false; windowed = false; pages = []; agentPage = ""
         dismissed = false; seen = {}; pointer = null; steps = []; playing = false
     }
     // A review state: "" is a watched page with the agent at work in it.
-    function start(number, step) {
+    function start(number, step, windowedSession) {
         load("")
         owner = number
+        windowed = !!windowedSession
         nextTurn()
         if (step !== "idle") open(step === "refused" ? "tiles" : "trails")
         if (!["idle", "waiting", "refused"].includes(step)) {
