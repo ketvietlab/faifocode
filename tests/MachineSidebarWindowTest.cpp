@@ -82,6 +82,31 @@ SidebarSection sectionOf(const DesktopWindow& window, const QString& id) {
     return {};
 }
 
+bool shownIn(const DesktopWindow& window, const char* name) {
+    auto* part = window.sidebar()->findChild<QWidget*>(QLatin1String(name));
+    return part != nullptr && part->isVisibleTo(window.sidebar());
+}
+
+// The flat list alone: no machine picker, and no row asking for a first machine.
+bool listOnly(const DesktopWindow& window) {
+    return !shownIn(window, "productMachineSelect") && !shownIn(window, "productConnectMachine");
+}
+
+// With FAIFOCODE_E2E_SCREENSHOTS set, what the sidebar looks like at its narrowest.
+void screenshot(DesktopWindow& window, ThemeManager& theme) {
+    const QString folder = qEnvironmentVariable("FAIFOCODE_E2E_SCREENSHOTS");
+    if (folder.isEmpty())
+        return;
+    window.sidebar()->setSidebarWidth(window.sidebar()->narrowestSidebarWidth());
+    for (const bool dark : {false, true}) {
+        theme.setMode(dark ? ThemeManager::Mode::Dark : ThemeManager::Mode::Light);
+        QTest::qWait(300);
+        window.grab().save(
+            QDir(folder).filePath(dark ? "shared-sidebar-dark.png" : "shared-sidebar-light.png"));
+    }
+    theme.setMode(ThemeManager::Mode::Light);
+}
+
 } // namespace
 
 class MachineSidebarWindowTest final : public QObject {
@@ -115,6 +140,57 @@ class MachineSidebarWindowTest final : public QObject {
         for (QWidget* widget : QApplication::topLevelWidgets())
             shells += qobject_cast<DesktopWindow*>(widget) != nullptr ? 1 : 0;
         QCOMPARE(shells, 1);
+    }
+
+    void anSshMachineNeverBringsThePickerOrTheConnectRow() {
+        Machines fixture;
+        fixture.machines.start();
+        MainWindow* local = fixture.windows.showThisMac();
+        DesktopWindow* window = faifocode::testing::shellOf(*local);
+        const QString id = Machines::id("alpha");
+        // At launch, before any machine connected.
+        QTRY_COMPARE(window->sidebar()->sections()->sections().size(), 4);
+        QVERIFY(listOnly(*window));
+        // Picking one that has no workbench yet opens Connections and picks nothing.
+        local->selectMachine(window->sidebar()->sections()->sections().at(1).id);
+        QVERIFY(listOnly(*window));
+
+        for (FakeLink* link : fixture.links)
+            link->autoConnect = false;
+        fixture.connectAll();
+        for (FakeLink* link : fixture.links)
+            link->setTunnelState(SshTunnel::State::Connecting);
+        // Until the host key is verified a section goes by the saved target's id.
+        QTRY_COMPARE(window->sidebar()->sections()->sections().at(1).state,
+                     SidebarSection::State::Connecting);
+        QVERIFY(listOnly(*window)); // connecting
+        for (FakeLink* link : fixture.links) {
+            link->autoConnect = true;
+            link->open();
+        }
+        QTRY_VERIFY(fixture.built());
+        QVERIFY(listOnly(*window)); // connected
+        screenshot(*window, fixture.theme);
+
+        fixture.links[0]->autoConnect = false;
+        fixture.links[0]->setTunnelState(SshTunnel::State::Offline);
+        QTRY_VERIFY(sectionOf(*window, id).state != SidebarSection::State::Connected);
+        QVERIFY(listOnly(*window)); // lost
+
+        QList<LinuxMachine> rows = fixture.machines.model()->machines();
+        for (LinuxMachine& row : rows)
+            if (row.id == id)
+                row.name = QStringLiteral("renamed");
+        fixture.machines.model()->setMachines(rows);
+        QTRY_COMPARE(sectionOf(*window, id).name, QStringLiteral("renamed"));
+        QVERIFY(listOnly(*window));
+
+        // The last machine removed: the row comes back.
+        for (const char* name : {"alpha", "bravo", "charlie"})
+            fixture.machines.model()->requestRemove(Machines::id(name));
+        QTRY_COMPARE(window->sidebar()->sections()->sections().size(), 1);
+        QTRY_VERIFY(shownIn(*window, "productConnectMachine"));
+        QVERIFY(!shownIn(*window, "productMachineSelect"));
     }
 
     void switchingKeepsEveryWorkbench() {

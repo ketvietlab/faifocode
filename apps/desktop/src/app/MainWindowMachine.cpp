@@ -7,6 +7,7 @@
 #include "machine/MachineRichTranscript.h"
 #include "machine/MachineSelection.h"
 #include "machine/MachineWorkspaceView.h"
+#include "remote/LinuxMachines.h"
 #include "remote/RemoteControlView.h"
 #include "terminal/TerminalPanel.h"
 #include "workspace/ActivityBar.h"
@@ -69,6 +70,13 @@ void MainWindow::selectMachine(const QString& machineId) {
         activityBar_->showMachine(selectedMachineId_);
         return;
     }
+    // In the shared window an SSH machine is never picked here: it has a section of its own.
+    // One without a workbench yet is connected in Connections.
+    if (sidebarInWindow_ && sharedLinuxMachines_ != nullptr &&
+        sharedLinuxMachines_->sshBackend(machineId) != nullptr) {
+        setRemoteWorkspaceVisible(true);
+        return;
+    }
     if (machineId == selectedMachineId_)
         return;
     selectedMachineId_ = machineId;
@@ -91,6 +99,20 @@ void MainWindow::selectMachine(const QString& machineId) {
             machines_->awaitingBackend = selection->machineId() == machineId;
     } else {
         setMachineWorkspaceVisible(true);
+    }
+}
+
+void MainWindow::leavePickedMachine() {
+    selectedMachineId_ = QStringLiteral("local");
+    activityBar_->setRemoteMachineSelected(false);
+    MachineSelection* selection = machineComposition()->selection();
+    machines_->awaitingBackend = false;
+    selection->select(selectedMachineId_);
+    refreshSidebarRepositories();
+    // Connections stays in front: the user may be connecting that machine there.
+    if (machines_->shown()) {
+        setMachineWorkspaceVisible(false);
+        setAgentWorkspaceVisible(true);
     }
 }
 

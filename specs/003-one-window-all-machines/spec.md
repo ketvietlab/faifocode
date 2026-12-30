@@ -50,7 +50,7 @@ one of which holds a repository of the same name as this computer.
 - AS-004 I connect a machine in Connections. Its heading appears in this window with its repositories. What I was reading stays in front.
 - AS-005 Two machines have a repository of the same name and path. Folding, ordering or opening one changes nothing in the other. A repository cannot be dragged to another machine.
 - AS-006 I type in the sidebar's filter. Matches on every machine stay under their machine's heading, also where it was folded, and the keyboard moves through them in order.
-- AS-007 Only this computer is there. The sidebar looks as it does today, with this computer's name as heading and a row that opens Connections.
+- AS-007 Only this computer is there. The sidebar looks as it does today, with this computer's name as heading and a row that opens Connections. With another machine listed, the row is gone; Connections stays in the button beside the account and in the View menu.
 - AS-008 Four machines are connected and three are not in front. Switching feels immediate, and the machines that are not in front draw nothing.
 
 ### User Story 2 - Commands reach the machine I am looking at (Priority: P1)

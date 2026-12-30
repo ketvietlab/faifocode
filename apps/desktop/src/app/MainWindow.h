@@ -158,6 +158,8 @@ class MainWindow final : public QMainWindow {
     // The picker's choice. ADR 0119: a remote machine is composed through its MachineBackend
     // (MainWindowMachine); one reached over SSH has a workbench of its own.
     void selectMachine(const QString& machineId);
+    // Back to This Mac, for a picked machine that moved to a section of its own.
+    void leavePickedMachine();
     ~MainWindow() override;
 
     void openFile(const QString& filePath);
