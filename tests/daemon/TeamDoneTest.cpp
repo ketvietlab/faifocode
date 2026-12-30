@@ -171,9 +171,10 @@ class TeamDoneTest final : public QObject {
             for (const TeamUpdateRecord& update : journal_->teamUpdates(team_, false, 300)) {
                 if (update.kind != QStringLiteral("goal_reached"))
                     continue;
-                QVERIFY(update.text.contains("Run the full test suite once on"));
+                QVERIFY(update.text.contains("by the repository's promotion pull request if its "
+                                             "rules say so, else run it once on"));
                 QVERIFY(update.text.contains("only failed and related tests"));
-                QVERIFY(update.text.contains("give new failures to a member as a new task, then "
+                QVERIFY(update.text.contains("Give new failures to a member as a new task, then "
                                              "report to the user once"));
                 QVERIFY2(update.text.indexOf("merging it onward is the user's.") < 300,
                          qPrintable(update.text));
