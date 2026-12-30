@@ -30,7 +30,7 @@ QColor color(const QStringView token) {
     return faifo::Tokens::color(token, faifo::Appearance::instance().theme());
 }
 
-void style(QLabel* label) {
+void styleNotice(QLabel* label) {
     QPalette palette = label->palette();
     palette.setColor(QPalette::WindowText, color(u"text-secondary"));
     label->setPalette(palette);
@@ -345,10 +345,10 @@ void SidebarSections::present() {
         target.list->setVisible(expanded);
         target.empty->setVisible(!sole && !filtering && expanded && target.repositories.isEmpty() &&
                                  target.section.state != SidebarSection::State::Elsewhere);
-        style(target.empty);
+        styleNotice(target.empty);
         target.empty->setContentsMargins(px(26), 0, px(12), px(10));
     }
-    style(filterEmpty_);
+    styleNotice(filterEmpty_);
     filterEmpty_->setMargin(px(8));
     filterEmpty_->setVisible(filtering && !any);
     connectRow_->setFixedHeight(px(34));
