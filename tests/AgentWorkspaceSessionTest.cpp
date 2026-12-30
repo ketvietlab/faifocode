@@ -118,14 +118,19 @@ void AgentWorkspaceViewTest::keepsEachMachinesDeletionsAndSkillsApart() {
         view.setActivePath(path);
         view.toggleSkill(skillPath, true);
     }
+    // Whether the conversation is listed: an empty one takes the session over, so counts
+    // would not tell.
     const auto discovered = [&path, &stored](const QString& scope) {
         faifocode::CodexAppServer server(QStringLiteral("/nonexistent/fake-codex"));
         faifocode::AgentSessionManager manager(&server);
         manager.setStorageScope(scope);
         manager.activate(path);
-        const auto before = manager.conversations(path).size();
         emit server.daemonSessionDiscovered(stored);
-        return manager.conversations(path).size() - before;
+        for (const QVariant& value : manager.conversations(path)) {
+            if (value.toMap().value(QStringLiteral("sessionId")) == QStringLiteral("shared-id"))
+                return true;
+        }
+        return false;
     };
     const auto enabled = [&path, &skillPath](const QString& scope) {
         faifocode::AgentWorkspaceView view;
@@ -139,8 +144,8 @@ void AgentWorkspaceViewTest::keepsEachMachinesDeletionsAndSkillsApart() {
         return false;
     };
     // Restarted: deleted on alpha stays deleted there, and nowhere else.
-    QCOMPARE(discovered(alpha), 0);
-    QCOMPARE(discovered(bravo), 1);
+    QVERIFY(!discovered(alpha));
+    QVERIFY(discovered(bravo));
     QVERIFY(enabled(alpha));
     QVERIFY(!enabled(bravo));
     QVERIFY(!enabled(QString{}));
