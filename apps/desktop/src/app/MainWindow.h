@@ -307,6 +307,7 @@ class MainWindow final : public QMainWindow {
     static QList<MainWindow*>& workbenches();
     WorkbenchHost* host_{nullptr};
     bool sidebarInWindow_{false};
+    bool inFront_{false};
     MainWindow(ThemeManager& theme, WindowMachine machine, WorkbenchHost* host, QWidget* parent,
                const std::function<void(MainWindow*)>& built);
     void setupWindowChrome();

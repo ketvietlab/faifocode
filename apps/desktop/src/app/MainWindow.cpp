@@ -673,6 +673,9 @@ void MainWindow::bringToFront() { host_->show(this); }
 void MainWindow::ask(std::function<void()> question) { host_->ask(this, std::move(question)); }
 
 void MainWindow::frontChanged(const bool inFront) {
+    // Every press on the sidebar shows its workbench again; only a switch is a way back.
+    const bool cameToFront = inFront && !inFront_;
+    inFront_ = inFront;
     if (!inFront)
         return;
     // The sidebar may be another workbench's too: what it shows for one machine comes back.
@@ -684,7 +687,8 @@ void MainWindow::frontChanged(const bool inFront) {
         refreshStorageNotice_();
     }
     // A repository registered on the machine (faifoctl workspace add) sends no notice.
-    if (machine_.isRemote() && machine_.daemon != nullptr && machine_.daemon->isReady())
+    if (cameToFront && machine_.isRemote() && machine_.daemon != nullptr &&
+        machine_.daemon->isReady())
         refreshMachineRepositories();
 }
 
