@@ -60,7 +60,7 @@ async function matches(page, selector, name) {
 }
 
 // `element` is the handle of a nodeRef or selector capture, or null.
-export async function takeScreenshot(page, { element, fullPage = false, mask = [], annotate = [] }, environment, maxPixels) {
+export async function takeScreenshot(page, { element, fullPage = false, mask = [], annotate = [] }, environment, maxPixels, timeout) {
   const masks = [];
   const masked = [];
   for (const selector of mask) {
@@ -78,7 +78,7 @@ export async function takeScreenshot(page, { element, fullPage = false, mask = [
     }));
     assertApi(size.width * size.height * scale * scale <= maxPixels, "CAPTURE_TOO_LARGE", "The page is too large to capture whole", size);
   }
-  const options = { type: "png", animations: "disabled", caret: "hide", ...(masks.length ? { mask: masks } : {}) };
+  const options = { type: "png", animations: "disabled", caret: "hide", timeout, ...(masks.length ? { mask: masks } : {}) };
   let bytes = element ? await element.screenshot(options) : await page.screenshot({ ...options, fullPage });
   if (annotate.length === 0) return { bytes, masked };
 

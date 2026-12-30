@@ -3,12 +3,14 @@ import os from "node:os";
 import path from "node:path";
 import { createHash, randomUUID } from "node:crypto";
 import { createRequire } from "node:module";
-import { launchBrowser } from "./browser-run.mjs";
+import { trackActivity } from "./agent-activity.mjs";
+import { AgentCursor } from "./agent-cursor.mjs";
+import { launchSelectedBrowser } from "./browser-engine-launch.mjs";
 import { BrowserTab } from "./browser-tab.mjs";
 import { loadPart } from "./load-part.mjs";
 import { readNativeCapture } from "./native-capture.mjs";
 import { BrowserApiError, assertApi, toApiError } from "./errors.mjs";
-import { defaultBrowserCacheDir, enginePreference, sandboxUnavailable, selectEngine } from "./engine.mjs";
+import { defaultBrowserCacheDir, enginePreference } from "./engine.mjs";
 import { OriginPolicy, safeUrl } from "./origin-policy.mjs";
 import { addDevelopmentOrigins } from "./redaction.mjs";
 import { isNamedTarget, resolveTarget, targetSummary } from "./targets.mjs";
@@ -27,6 +29,23 @@ const digest = (bytes) => createHash("sha256").update(bytes).digest("hex");
 const sanitizeLabel = (label) => String(label || "capture").replace(/[^a-zA-Z0-9_-]+/g, "-").slice(0, 60);
 const clip = (value, maxLength) => String(value ?? "").slice(0, maxLength);
 const pngSize = (bytes) => ({ width: bytes.readUInt32BE(16), height: bytes.readUInt32BE(20) });
+const CLOSED_WINDOW_NOTICE_MS = 100;
+const WINDOW_SCREENSHOT_MS = 5_000;
+
+function rememberClosed(entries, id, reason, limit) {
+  entries.set(id, reason);
+  if (entries.size > limit) entries.delete(entries.keys().next().value);
+}
+
+function closedWindowError(reason) {
+  return reason === "browser_exited"
+    ? new BrowserApiError("BROWSER_DISCONNECTED", "Chrome exited during this browser session")
+    : new BrowserApiError("PAGE_CLOSED", "The Chrome window or tab was closed");
+}
+
+function minimizedCaptureError() {
+  return new BrowserApiError("WINDOW_MINIMIZED", "Chrome is minimized. Restore its window to capture the page.");
+}
 
 // Allowed while the turn is stopped: closing what is open, and what only describes this server.
 const WHILE_STOPPED = new Set([
@@ -98,6 +117,8 @@ export class BrowserService {
     // { preference, cacheDir, allowDownload, probes }; defaults come from
     // FAIFOCODE_BROWSER_ENGINE, FAIFOCODE_BROWSER_CACHE and FAIFOCODE_BROWSER_DOWNLOAD.
     engine = {},
+    windowRequested = process.env.FAIFOCODE_BROWSER_WINDOW === "1",
+    provider = process.env.FAIFOCODE_BROWSER_PROVIDER,
     // How long the browser stays open for another session after the last one closed.
     idleCloseMs = 15_000,
     // { socketPath, token, timing } of the daemon's browser tab channel, if the host gave one.
@@ -114,6 +135,9 @@ export class BrowserService {
       probes: engine.probes,
     };
     this.engine = null;
+    this.windowRequested = windowRequested;
+    this.provider = provider;
+    this.windowMode = null;
     // The host ceiling. Sessions can only narrow it.
     this.hostPolicy = new OriginPolicy(allowedOrigins);
     addDevelopmentOrigins(this.hostPolicy.entries);
@@ -125,6 +149,8 @@ export class BrowserService {
     this.browser = null;
     this.browserPromise = null;
     this.sessions = new Map();
+    this.closedWindowSessions = new Map();
+    this.windowCleanup = new Set();
     // Sessions still starting count against LIMITS.maxSessions too.
     this.startingSessions = 0;
     this.idleCloseMs = idleCloseMs;
@@ -147,6 +173,7 @@ export class BrowserService {
   capabilities() {
     return {
       protocolVersion: PROTOCOL_VERSION,
+      ...(this.windowMode && { window: this.windowMode }),
       engine: {
         adapter: "playwright",
         browser: "chromium",
@@ -206,32 +233,26 @@ export class BrowserService {
     }
   }
 
-  async launchEngine() {
-    const engine = await selectEngine({
-      ...this.engineOptions,
-      preference: enginePreference({ FAIFOCODE_BROWSER_ENGINE: this.engineOptions.preference }),
-      probes: this.engineOptions.probes ?? undefined,
-    });
-    try {
-      // Playwright gives every launch a temporary user data dir; never a personal profile.
-      const { browser, finished } = await launchBrowser({ executablePath: engine.executablePath ?? undefined });
-      this.runningBrowsers.add(finished);
-      finished.finally(() => this.runningBrowsers.delete(finished));
-      this.engine = engine;
-      return browser;
-    } catch (error) {
-      if (error?.data?.reason === "sandbox") throw sandboxUnavailable(engine);
-      if (engine.name === "playwright" && /Executable doesn't exist/.test(String(error?.message))) {
-        throw new BrowserApiError("BROWSER_UNAVAILABLE", "Playwright Chromium is not installed; run `npm run install:browser` or use FAIFOCODE_BROWSER_ENGINE=auto");
-      }
-      throw error;
-    }
+  launchEngine() {
+    return launchSelectedBrowser(this.engineOptions, this.windowRequested);
   }
 
   async ensureBrowser() {
     if (!this.browserPromise) {
       this.browserPromise = this.launchEngine().then(
-        (browser) => {
+        (launch) => {
+          const { browser, engine, finished, mode } = launch;
+          this.runningBrowsers.add(finished);
+          finished.finally(() => this.runningBrowsers.delete(finished));
+          if (!browser.isConnected()) {
+            this.browserPromise = null;
+            throw new BrowserApiError("BROWSER_DISCONNECTED", "The browser exited during launch");
+          }
+          this.engine = engine;
+          if (mode) {
+            this.windowMode = mode;
+            this.tab?.setWindowMode(mode);
+          }
           this.browser = browser;
           browser.on("disconnected", () => {
             if (this.browser === browser) {
@@ -239,10 +260,12 @@ export class BrowserService {
               this.browserPromise = null;
             }
             for (const session of this.sessions.values()) {
-              if (session.browser === browser) session.disconnected = true;
+              if (session.browser !== browser) continue;
+              session.disconnected = true;
+              if (session.window) this.endWindowSession(session, "browser_exited");
             }
           });
-          return browser;
+          return launch;
         },
         (error) => {
           this.browserPromise = null;
@@ -304,17 +327,19 @@ export class BrowserService {
     const storageState = login === undefined ? undefined : filterState(await this.logins.load(login), policy);
     // Without its proxy a session could reach any origin, so none starts before it is loaded.
     const { startOriginProxy } = await loadPart("the origin proxy", () => import("./origin-proxy.mjs"));
-    const browser = await this.ensureBrowser();
+    const { browser, window, mode, engine } = await this.ensureBrowser();
     const sessionId = `session-${randomUUID()}`;
     const session = {
       sessionId,
       createdAt: Date.now(),
       browser,
+      window,
       policy,
       filledSecrets: this.filledSecrets,
       context: null,
       proxy: null,
       pages: new Map(),
+      closedPages: window ? new Map() : null,
       openingPages: 0,
       // Calls of openPage under way, whose pages are reported once they have loaded.
       opening: 0,
@@ -331,7 +356,7 @@ export class BrowserService {
         theme,
         locale,
         reducedMotion,
-        browserEngine: this.engine?.name ?? null,
+        browserEngine: engine.name,
         browserVersion: browser.version(),
       },
       disconnected: false,
@@ -352,7 +377,7 @@ export class BrowserService {
       },
     });
     try {
-      session.context = await browser.newContext({
+      const options = {
         viewport: session.environment.viewport,
         deviceScaleFactor,
         colorScheme: theme,
@@ -363,7 +388,8 @@ export class BrowserService {
         acceptDownloads: false,
         serviceWorkers: "block",
         ...(storageState ? { storageState } : {}),
-      });
+      };
+      session.context = await browser.newContext(options);
     } catch (error) {
       await session.proxy.close();
       throw toApiError(error, "SESSION_CREATE_FAILED");
@@ -372,6 +398,7 @@ export class BrowserService {
     this.sessions.set(sessionId, session);
     return {
       sessionId,
+      ...(mode && { window: mode }),
       environment: structuredClone(session.environment),
       allowedOrigins: policy.entries,
       ...(login === undefined ? {} : { login }),
@@ -395,6 +422,8 @@ export class BrowserService {
 
   getSession(sessionId) {
     const session = this.sessions.get(sessionId);
+    const windowEnded = this.closedWindowSessions.get(sessionId);
+    if (windowEnded) throw closedWindowError(windowEnded);
     assertApi(session, "SESSION_NOT_FOUND", `Unknown browser session: ${sessionId}`);
     assertApi(!session.disconnected, "BROWSER_DISCONNECTED", "The browser process for this session has exited");
     return session;
@@ -402,6 +431,7 @@ export class BrowserService {
 
   getPage(session, pageId) {
     const record = session.pages.get(pageId);
+    if (session.closedPages?.has(pageId)) throw closedWindowError("closed");
     assertApi(record && !record.page.isClosed(), "PAGE_NOT_FOUND", `Unknown browser page: ${pageId}`);
     this.tab?.use(pageId);
     return record;
@@ -439,6 +469,9 @@ export class BrowserService {
     };
     session.pageByHandle.set(page, record);
     session.pages.set(record.pageId, record);
+    if (session.window) {
+      record.cursor = new AgentCursor({ page, provider: this.provider, allows: () => this.isPageAllowed(session, record) });
+    }
     page.opener().then(
       (opener) => {
         record.openerPageId = opener ? session.pageByHandle.get(opener)?.pageId ?? null : null;
@@ -465,6 +498,17 @@ export class BrowserService {
       this.invalidate(record);
       record.diagnostics.close().catch(() => {});
       if (session.pages.get(record.pageId) === record) session.pages.delete(record.pageId);
+      if (session.window && !record.closing && this.sessions.has(session.sessionId)) {
+        record.closedExternally = true;
+        rememberClosed(session.closedPages, record.pageId, "closed", LIMITS.maxPagesPerSession);
+        if (session.pages.size || session.openingPages) return;
+        // Chromium sends page close before disconnect. Give it a chance to report an app exit.
+        setTimeout(() => {
+          if (this.sessions.has(session.sessionId) && !session.pages.size && !session.openingPages) {
+            this.endWindowSession(session, session.browser.isConnected() ? "closed" : "browser_exited");
+          }
+        }, CLOSED_WINDOW_NOTICE_MS).unref();
+      }
     });
     return record;
   }
@@ -490,7 +534,11 @@ export class BrowserService {
       const { signal } = this.turn;
       const halt = () => record.diagnostics.stopLoading();
       signal.addEventListener("abort", halt, { once: true });
-      return operation(session, record).finally(() => {
+      return operation(session, record).catch((error) => {
+        if (session.window && !session.browser.isConnected()) throw closedWindowError("browser_exited");
+        if (record.closedExternally) throw closedWindowError("closed");
+        throw error;
+      }).finally(() => {
         signal.removeEventListener("abort", halt);
         this.tab?.changed(record);
       });
@@ -645,18 +693,18 @@ export class BrowserService {
     // Not reported while loading, so a failed open never shows a tab.
     record.loading = true;
     await record.diagnostics.ready;
-    if (this.turn.stopped) await page.close().catch(() => {});
+    if (this.turn.stopped) await this.closePageHandle(record);
     this.turn.check();
     return this.withPage(sessionId, record.pageId, async () => {
       try {
         await this.navigate(session, page, url, { waitUntil, timeout: timeoutMs, signal: this.turn.signal });
       } catch (error) {
-        await page.close().catch(() => {});
+        await this.closePageHandle(record);
         throw toApiError(error, "NAVIGATION_FAILED");
       }
       if (!this.isPageAllowed(session, record)) {
         const finalUrl = safeUrl(page.url());
-        await page.close().catch(() => {});
+        await this.closePageHandle(record);
         throw new BrowserApiError("NAVIGATION_DENIED", "Navigation left the session origin policy", { url: finalUrl });
       }
       record.loading = false;
@@ -691,10 +739,15 @@ export class BrowserService {
   async closePage({ sessionId, pageId }) {
     return this.withPage(sessionId, pageId, async (session, record) => {
       this.tab?.gone(record, "closed");
-      await record.page.close().catch(() => {});
+      await this.closePageHandle(record);
       session.pages.delete(pageId);
       return { outcome: "closed", sessionId, pageId };
     }, { whileStopped: true });
+  }
+
+  async closePageHandle(record) {
+    record.closing = true;
+    await record.page.close().catch(() => {});
   }
 
   async observe({
@@ -720,7 +773,7 @@ export class BrowserService {
       const snapshotId = `snapshot-${++this.sequence}`;
       let observation;
       try {
-        observation = await observePage(record.page, snapshotId, {
+        const collect = () => observePage(record.page, snapshotId, {
           maxNodes,
           maxAriaChars,
           rootSelector,
@@ -728,6 +781,7 @@ export class BrowserService {
           visibleOnly,
           secretValues: [...this.filledSecrets],
         });
+        observation = await (record.cursor ? record.cursor.withoutCursor(collect) : collect());
       } catch (error) {
         throw toApiError(error, "OBSERVATION_FAILED");
       }
@@ -915,7 +969,12 @@ export class BrowserService {
       ? await resolveTarget(page, action.target, action, options)
       : observed;
     this.turn.check();
-    const tracked = this.tab?.track(record, action.type, handle, session.environment.viewport);
+    const sequence = record.actionSequence;
+    const tracked = (this.tab || record.cursor) && trackActivity(action.type, handle, session.environment.viewport, (point) => {
+      // A window's frames already contain the cursor. Send the activity without a desktop point.
+      this.tab?.activity(record.pageId, action.type, record.cursor ? null : point);
+      record.cursor?.move(sequence, action.type, point);
+    });
     switch (action.type) {
       case "click":
         await handle.click(options);
@@ -1166,7 +1225,9 @@ export class BrowserService {
           return { sessionId, pageId, nodeRef: target.nodeRef, ...(await inspectHandle(handle, options)) };
         }
         await assertValidSelector(record.page, selector, "selector");
-        return { sessionId, pageId, selector, ...(await inspectLocator(record.page.locator(`css=${selector}`), options)) };
+        const inspect = () => inspectLocator(record.page.locator(`css=${selector}`), options);
+        const result = await (record.cursor ? record.cursor.withoutCursor(inspect) : inspect());
+        return { sessionId, pageId, selector, ...result };
       } catch (error) {
         throw toApiError(error, "INSPECTION_FAILED");
       }
@@ -1181,16 +1242,7 @@ export class BrowserService {
     );
     return this.withPage(sessionId, pageId, async (session, record) => {
       this.assertPageAllowed(session, record);
-      let element = null;
-      if (shot.target) {
-        element = this.requireFreshTarget(record, shot.expectedSnapshotId, shot.target.nodeRef);
-        await this.verifyFingerprint(element, record.fingerprints.get(shot.target.nodeRef), shot.target.nodeRef);
-      } else if (shot.selector !== undefined) {
-        await assertValidSelector(record.page, shot.selector, "selector");
-        element = await record.page.locator(`css=${shot.selector}`).first().elementHandle({ timeout: 5_000 }).catch(() => null);
-        assertApi(element, "NODE_NOT_FOUND", `Nothing matches: ${shot.selector}`);
-      }
-      return this.captureLocked(session, record, { label, snapshotId: null, shot: { ...shot, element }, saveAs, overwrite });
+      return this.captureLocked(session, record, { label, snapshotId: null, shot, saveAs, overwrite });
     });
   }
 
@@ -1198,8 +1250,29 @@ export class BrowserService {
     const { takeScreenshot, saveCapture, isAltered } = await loadPart("capture", () => import("./capture.mjs"));
     let taken;
     try {
-      taken = await takeScreenshot(record.page, shot, session.environment, LIMITS.maxRasterPixels);
+      const { page } = record;
+      const { window } = session;
+      if (window && (await window.bounds(page)).windowState === "minimized") throw minimizedCaptureError();
+      const screenshot = async () => {
+        let element = null;
+        if (shot.target) {
+          element = this.requireFreshTarget(record, shot.expectedSnapshotId, shot.target.nodeRef);
+          await this.verifyFingerprint(element, record.fingerprints.get(shot.target.nodeRef), shot.target.nodeRef);
+        } else if (shot.selector !== undefined) {
+          await assertValidSelector(page, shot.selector, "selector");
+          element = await page.locator(`css=${shot.selector}`).first().elementHandle({ timeout: 5_000 }).catch(() => null);
+          assertApi(element, "NODE_NOT_FOUND", `Nothing matches: ${shot.selector}`);
+        }
+        return takeScreenshot(page, { ...shot, element }, session.environment, LIMITS.maxRasterPixels,
+          window ? WINDOW_SCREENSHOT_MS : undefined);
+      };
+      taken = await (record.cursor ? record.cursor.withoutCursor(screenshot) : screenshot());
     } catch (error) {
+      // The window can be minimized while Chromium is producing the screenshot.
+      if (error.name === "TimeoutError" && session.window) {
+        const bounds = await session.window.bounds(record.page).catch(() => null);
+        if (bounds?.windowState === "minimized") throw minimizedCaptureError();
+      }
       throw toApiError(error, "CAPTURE_FAILED");
     }
     const { bytes, masked, annotations } = taken;
@@ -1347,6 +1420,14 @@ export class BrowserService {
     return { outcome: "closed", sessionId, blockedRequestCount: session.blockedRequestCount };
   }
 
+  endWindowSession(session, reason) {
+    const { sessionId } = session;
+    rememberClosed(this.closedWindowSessions, sessionId, reason, LIMITS.maxSessions * 2);
+    const cleanup = this.closeSession({ sessionId }, reason).catch(() => {});
+    this.windowCleanup.add(cleanup);
+    cleanup.finally(() => this.windowCleanup.delete(cleanup));
+  }
+
   /** Closes every session this service opened, or only those created before `createdBefore` (ms). */
   async closeAllSessions({ createdBefore = Infinity } = {}) {
     const closed = [];
@@ -1403,11 +1484,12 @@ export class BrowserService {
   async close() {
     await this.closeAllSessions();
     await this.tab?.close();
-    const browser = this.browser ?? (this.browserPromise ? await this.browserPromise.catch(() => null) : null);
+    const browser = this.browser ?? (await this.browserPromise?.catch(() => null))?.browser;
     clearTimeout(this.idleTimer);
     this.browser = null;
     this.browserPromise = null;
     await browser?.close().catch(() => {});
+    await Promise.all(this.windowCleanup);
     await Promise.all(this.runningBrowsers);
     if (!this.retainArtifacts) {
       // Remove only directories this service created, and only when empty.
