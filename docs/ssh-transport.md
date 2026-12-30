@@ -204,7 +204,7 @@ parts and adds no protocol of its own:
   `daemonCredential()`, read when the hello is sent and never stored.
 - `DaemonMachineBackend` maps the operations to the local request types.
 
-`daemonClient()` hands that client to the machine's own window (ADR 0144),
+`daemonClient()` hands that client to the machine's workbench (ADR 0144),
 whose Agent Workspace reads the same daemon session protocol as This Mac's
 over it, and whose Files, editor and Search use the owner-only `fs.*` and `search.*` operations
 (`docs/daemon-architecture.md`) over the same forwarded socket. The client is created with activity groups enabled, as This Mac's

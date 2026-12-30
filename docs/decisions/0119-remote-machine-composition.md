@@ -1,6 +1,7 @@
 # 0119: Remote machine composition and the machine-neutral backend
 
-Status: accepted
+Status: accepted; the machine picker is replaced by
+[One window and one sidebar hold every machine](2026-12-30-one-window-for-every-machine.md)
 Date: 2026-11-12
 
 Issue #419 scope item 1. Amends
