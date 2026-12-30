@@ -67,10 +67,15 @@ class RelayMachinesWindowTest final : public QObject {
     Q_OBJECT
 
     struct Fixture {
-        Fixture() {
+        // `remembered`: the identity an earlier run saved for the SSH machine.
+        explicit Fixture(const QString& remembered = {}) {
             SshMachineStore saved(store.filePath("machines.json"));
             if (!saved.add({QStringLiteral("alpha"), {}, 0}))
                 qFatal("The stand-in machine was not saved.");
+            if (!remembered.isEmpty() &&
+                !saved.trustFirstIdentity(sshTargetKey({QStringLiteral("alpha"), {}, 0}),
+                                          remembered))
+                qFatal("The stand-in machine's identity was not saved.");
             daemon.fingerprint = QStringLiteral("key-alpha");
             machines.attachSshBackend(store.filePath("machines.json"),
                                       [this](const SshTarget&) -> std::unique_ptr<SshLink> {
@@ -152,11 +157,8 @@ class RelayMachinesWindowTest final : public QObject {
     }
 
     void aMachineWithBothRoutesKeepsOneSectionWhenTheRouteChanges() {
-        Fixture fixture;
         // Reached in an earlier run, so SSH and the Relay are known to be one machine.
-        SshMachineStore saved(fixture.store.filePath("machines.json"));
-        QVERIFY(saved.trustFirstIdentity(sshTargetKey({QStringLiteral("alpha"), {}, 0}),
-                                         QStringLiteral("key-alpha")));
+        Fixture fixture(QStringLiteral("key-alpha"));
         fixture.sshReachable = false;
         fixture.machines.start();
         MainWindow* local = fixture.windows.showThisMac();
