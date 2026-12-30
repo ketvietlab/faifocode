@@ -492,8 +492,8 @@ class DesktopWindowTest final : public QObject {
             {.path = path,
              .name = QStringLiteral("sample"),
              .conversations = {QVariantMap{{"id", "one"}, {"path", path}, {"title", "One"}}}}};
-        second->host().setSelection(second, {path, QStringLiteral("one")});
         second->host().setRepositories(second, rows);
+        second->host().setSelection(second, {path, QStringLiteral("one")});
         second->host().setMode(second, ActivityBar::Mode::Search);
         // The rows are there at once; no row is open and the destination waits.
         QVERIFY(!hidden->findChildren<QAbstractButton*>(QStringLiteral("productConversationButton"))

@@ -127,8 +127,13 @@ void WindowFrame::applyRows(const QWidget* workbench) {
     const Sidebar sidebar = sidebars_.value(workbench);
     if (sidebar.bar == nullptr || !sidebar.repositories)
         return;
-    sidebar.bar->setRepositories(
-        withSelection(*sidebar.repositories, isInFront(workbench) ? &sidebar.selection : nullptr));
+    const bool front = isInFront(workbench);
+    // Rows that already agree are passed on as they are.
+    if (front && sidebar.selection == selectionOf(*sidebar.repositories))
+        sidebar.bar->setRepositories(*sidebar.repositories);
+    else
+        sidebar.bar->setRepositories(
+            withSelection(*sidebar.repositories, front ? &sidebar.selection : nullptr));
 }
 
 bool WindowFrame::holdSidebar(QWidget* workbench, ActivityBar* sidebar) {

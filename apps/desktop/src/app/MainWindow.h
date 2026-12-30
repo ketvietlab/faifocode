@@ -516,8 +516,6 @@ class MainWindow final : public QMainWindow {
     void forkAgentConversation(const QString& worktreePath, const QString& conversationId);
     void deleteAgentConversation(const QString& worktreePath, const QString& conversationId);
     void clearPendingWorktreeDeletion();
-    // Gives the sidebar this workbench's rows and which of them is open.
-    void publishSidebarRows(const QVector<SidebarRepository>& repositories);
     void removeNextPendingLinkedWorktree();
     // Empty when nothing in this window blocks removing the linked worktree `target`
     // (canonical); otherwise every reason, separated by "; ". Both deletion paths use it.

@@ -34,10 +34,10 @@ class WorkbenchHost {
 
     // Which sidebar destination is lit. Kept, applied when in front.
     virtual void setMode(const QWidget* workbench, ActivityBar::Mode mode) = 0;
-    // The rows of the workbench's section of the sidebar. Applied at once.
+    // The rows of the workbench's section of the sidebar, its open row marked. Applied at once.
     virtual void setRepositories(const QWidget* workbench,
                                  const QList<SidebarRepository>& repositories) = 0;
-    // The row that is open. Kept: only the workbench in front has a selected row.
+    // Changes the open row without new rows. Kept: only the workbench in front has a selected row.
     virtual void setSelection(const QWidget* workbench, const SidebarSelection& selection) = 0;
     // Closes the window, which asks every workbench first; this also quits.
     virtual void close() = 0;
