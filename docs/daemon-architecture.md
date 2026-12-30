@@ -960,7 +960,7 @@ an authenticated cold-fragment fetch before claiming cold large-item coverage.
 
 ### Owner file operations (ADR 0144 phase 3)
 
-A machine window's Explorer and editor read and write the machine's files with
+A machine's workbench's Explorer and editor read and write the machine's files with
 `fs.list`, `fs.stat`, `fs.read`, `fs.write`, `fs.rename`, `fs.remove` and
 `fs.mkdir`, advertised as the hello feature `fs/1` (`OwnerWorkspaceFiles`,
 apps/daemon/src/workspace). They are accepted only on the local socket, the one
@@ -1076,7 +1076,7 @@ replaced by a link meanwhile: one that leads out of the checkouts is not followe
 
 ### Owner search operations (ADR 0144 phase 3)
 
-A machine window's Search and Quick Open use `search.start`, `search.next` and
+A machine's workbench's Search and Quick Open use `search.start`, `search.next` and
 `search.cancel`, advertised as `search/1` (`OwnerWorkspaceSearch`,
 apps/daemon/src/workspace). Like `fs.*` they are for the local socket only.
 
@@ -1101,7 +1101,7 @@ apps/daemon/src/workspace). Like `fs.*` they are for the local socket only.
 
 ### Atlas bundles of a machine
 
-A machine window lists and copies `*.ketatlas` bundles with three requests, advertised as
+A machine's workbench lists and copies `*.ketatlas` bundles with three requests, advertised as
 `fs.bundles/1` (`OwnerAtlasBundles`, apps/daemon/src/workspace; see the
 [decision](decisions/2026-12-22-linux-machine-atlas.md)). Like the other `fs.*` they are for
 the local socket only. They read; nothing is written, installed or started on the host, and
@@ -1127,7 +1127,7 @@ the local socket only. They read; nothing is written, installed or started on th
 
 ### Terminals of a Linux machine
 
-The daemon of a Linux host runs shells for a machine window
+The daemon of a Linux host runs shells for a machine's workbench
 ([decision](decisions/2026-12-22-linux-machine-terminal.md)). `TerminalHost`
 (apps/daemon/src/terminal) owns the sessions, `HostShell` the PTY and the
 processes in it, and `TerminalHistory` the output that is kept. Hello offers
@@ -1600,7 +1600,7 @@ stays is never deleted, also when its own conversation was created in the remove
 repository: it is listed under its team.
 
 Both operations accept `keep_worktrees: true`, which keeps every linked worktree
-with its reason. A machine window always sends it (ADR 0144). The option is part of
+with its reason. A machine's workbench always sends it (ADR 0144). The option is part of
 the plan, so a preview made with it cannot confirm a removal without it.
 
 Every window stops after the preview when `team_ids` are not exactly the teams its

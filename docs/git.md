@@ -114,7 +114,7 @@ What you see differently:
 What the user asks for is not affected: staging, committing, discarding, creating and removing
 worktrees and every command in the terminal run the repository's hooks and filters as before. On a
 Linux machine over SSH, the stricter rules in
-[Linux machine windows over SSH](#linux-machine-windows-over-ssh) apply to those too.
+[Linux machines over SSH](#linux-machines-over-ssh) apply to those too.
 
 Two checks keep the repository's own filters, because the answer would be wrong without them. The
 other programs stay off:
@@ -185,7 +185,7 @@ open workspace and watches it:
 - Without Git, tabs keep their folder names. On macOS the reader checks for the command line tools
   before it runs `/usr/bin/git`, so changing folders never opens the system's offer to install them.
 
-## Linux machine windows over SSH
+## Linux machines over SSH
 
 The desktop sends GitService commands over the SSH-forwarded owner socket when
 hello advertises `git/1`. An older daemon needs a user-managed update. The hosted
@@ -315,7 +315,7 @@ overlap, in one window or in two, take all four. Further commands wait for a tur
   among them. At most 32 answers, of Git, search and Atlas together, are kept for one
   connection; one more closes it.
 - **One diff after another.** Going down the list of changes asks for a diff of each file.
-  A machine window has at most two of them on their way. Of the others it asks only for
+  A machine's workbench has at most two of them on their way. Of the others it asks only for
   the newest, once one of the two has been answered or has failed.
 - **A diff and a lost connection.** A diff that had not arrived when the connection was
   lost is asked for once more after the machine is back and its status has been read. The

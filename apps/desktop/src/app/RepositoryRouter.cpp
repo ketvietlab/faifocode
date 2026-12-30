@@ -73,15 +73,6 @@ constexpr qint64 maximumRequestBytes = 16 * 1024;
 // Longer than two Git lookups, shorter than the client's 5 s wait.
 constexpr int requestLifetimeMs = 4500;
 
-// `workbench` may be inside its window.
-void raiseWindow(QWidget* workbench) {
-    QWidget* window = workbench->window();
-    if (window->isMinimized())
-        window->showNormal();
-    window->show();
-    window->raise();
-    window->activateWindow();
-}
 } // namespace
 
 RepositoryRouter::RepositoryRouter(QObject* parent) : QObject(parent) {
@@ -168,6 +159,17 @@ void RepositoryRouter::remember(const QString& path) {
     paths.prepend(path);
     settings.setValue("spotlight/repositories", paths);
     settings.sync();
+}
+
+// `workbench` may be inside its window.
+void RepositoryRouter::raiseWindow(QWidget* workbench) {
+    QWidget* window = workbench->window();
+    if (window->isMinimized())
+        window->showNormal();
+    window->show();
+    window->raise();
+    window->activateWindow();
+    emit windowRaised(workbench);
 }
 
 void RepositoryRouter::registerWindow(const QString& path, QWidget* window) {

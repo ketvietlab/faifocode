@@ -3,7 +3,8 @@
 Status: accepted
 Date: 2026-12-22
 
-Settles how Atlas works in a machine window ([ADR 0144](0144-machine-windows.md)) for the SSH route.
+A machine window here is now the machine's workbench in the one window
+([decision](2026-12-30-one-window-for-every-machine.md)). Settles how Atlas works in a machine window ([ADR 0144](0144-machine-windows.md)) for the SSH route.
 It builds on `fs.watch/1` (watching a machine's files) and `fs.parts/1` (files up to 16 MiB). The
 limits are design choices, not measurements, unless the text says measured.
 

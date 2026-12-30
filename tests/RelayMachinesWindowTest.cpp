@@ -4,6 +4,12 @@
 #include "MachineHosts.h"
 #include "MachineShell.h"
 #include "agent/AgentSessionManager.h"
+#include "agent/AgentWorkspaceView.h"
+#include "editor/EditorWidget.h"
+#include "app/RepositoryRouter.h"
+#ifdef Q_OS_UNIX
+#include "app/AppInstance.h"
+#endif
 #include "attention/AttentionPage.h"
 #include "daemon/FakeSshLink.h"
 #include "machine/MachineWorkspaceView.h"
@@ -11,6 +17,8 @@
 #include "ui/Theme.h"
 #include "workspace/SidebarMachineHeader.h"
 #include "workspace/SidebarSections.h"
+#include <QQuickItem>
+#include <QQuickView>
 
 #include <QAbstractButton>
 #include <QApplication>
@@ -20,6 +28,7 @@
 #include <QLabel>
 #include <QLocalSocket>
 #include <QPlainTextEdit>
+#include <QProcess>
 #include <QSettings>
 #include <QStandardPaths>
 #include <QTemporaryDir>
@@ -188,6 +197,76 @@ void screenshot(DesktopWindow& window, ThemeManager& theme, const QString& name)
     theme.setMode(ThemeManager::Mode::Light);
 }
 
+// Runs this executable as another process of the app. "launch" is a second launch on Linux,
+// which hands its paths to the running app and exits. "activate" is another process asking for
+// a repository over the repository's own socket, which every system has; it prints "open" when
+// no process has the repository, so this one would open it itself.
+int otherProcess(const QStringList& arguments) {
+    QTextStream out(stdout);
+#ifdef Q_OS_UNIX
+    if (arguments.at(2) == QStringLiteral("launch")) {
+        AppInstance instance(arguments.at(3), QStringLiteral("two-machines"));
+        const auto role = instance.start({arguments.mid(4), {}});
+        out << (role == AppInstance::Role::Forwarded ? "forwarded" : "refused") << Qt::endl;
+        return 0;
+    }
+#endif
+    RepositoryRouter repositories;
+    QString result = QStringLiteral("answered");
+    QObject::connect(&repositories, &RepositoryRouter::openRequested, qApp, [&](const QString&) {
+        result = QStringLiteral("open");
+        qApp->quit();
+    });
+    QObject::connect(&repositories, &RepositoryRouter::activationFailed, qApp,
+                     [&](const QString& message) {
+                         result = message;
+                         qApp->quit();
+                     });
+    repositories.activate(arguments.at(3));
+    // The request's socket goes away once the running app has answered it.
+    QTimer poll;
+    QObject::connect(&poll, &QTimer::timeout, qApp, [&] {
+        if (repositories.findChildren<QLocalSocket*>().isEmpty())
+            qApp->quit();
+    });
+    poll.start(20);
+    QCoreApplication::exec();
+    out << result << Qt::endl;
+    return 0;
+}
+
+// What the other process printed, or empty when it did not end by itself. The running app is
+// this process, so its events keep being handled meanwhile.
+QString askFromOtherProcess(const QStringList& arguments) {
+    QProcess process;
+    process.start(QCoreApplication::applicationFilePath(),
+                  QStringList{QStringLiteral("--other-process")} + arguments);
+    if (!QTest::qWaitFor([&] { return process.state() == QProcess::NotRunning; }, 20'000) ||
+        process.exitStatus() != QProcess::NormalExit || process.exitCode() != 0)
+        return {};
+    return QString::fromUtf8(process.readAllStandardOutput()).trimmed();
+}
+
+// A checkout with a linked worktree beside it and one file.
+struct Checkout {
+    Checkout() {
+        root = RepositoryRouter::canonicalPath(folder.path()) + "/repo";
+        linked = RepositoryRouter::canonicalPath(folder.path()) + "/linked";
+        const QStringList git{"-C", root, "-c", "user.name=test", "-c", "user.email=test@invalid"};
+        if (!QDir().mkpath(root) || QProcess::execute("git", {"init", "-q", root}) != 0 ||
+            QProcess::execute("git", git + QStringList{"commit", "-q", "--allow-empty", "-m", "1",
+                                                       "--no-gpg-sign"}) != 0 ||
+            QProcess::execute("git", git + QStringList{"worktree", "add", "-q", linked}) != 0)
+            qFatal("The test repository was not made.");
+        QFile file(root + "/note.txt");
+        if (!file.open(QIODevice::WriteOnly) || file.write("note\n") < 0)
+            qFatal("The test file was not made.");
+    }
+    QTemporaryDir folder;
+    QString root;
+    QString linked;
+};
+
 } // namespace
 
 class RelayMachinesWindowTest final : public QObject {
@@ -258,6 +337,29 @@ class RelayMachinesWindowTest final : public QObject {
         fixture.machines.relay_->setEnabled(true);
     }
 
+    // This computer shows `root`, registered as main() registers it, and the SSH machine is in
+    // front of it.
+    static void openBehindAnotherMachine(Fixture& fixture, RepositoryRouter& repositories,
+                                         const QString& root, MainWindow*& local,
+                                         MainWindow*& other) {
+        local = fixture.windows.showThisMac();
+        connect(local, &MainWindow::repositoryOpened, &repositories,
+                [&repositories, local](const QString& path) {
+                    repositories.registerWindow(path, local);
+                });
+        connect(&repositories, &RepositoryRouter::worktreeRequested, local,
+                [local](QWidget*, const QString& path) { local->switchToWorktree(path); });
+        connect(&repositories, &RepositoryRouter::fileRequested, local,
+                [local](QWidget*, const QString& path) { local->openFile(path); });
+        fixture.windows.follow(repositories);
+        local->openFolder(root);
+        for (const auto& row : fixture.machines.model()->machines())
+            fixture.machines.model()->requestConnect(row.id);
+        QTRY_VERIFY(fixture.windows.machineWindow("key-alpha"));
+        other = fixture.windows.machineWindow("key-alpha");
+        QVERIFY(fixture.windows.openMachine("key-alpha"));
+    }
+
   private slots:
     void initTestCase() {
         QVERIFY(settings_.isValid());
@@ -322,6 +424,51 @@ class RelayMachinesWindowTest final : public QObject {
         QTRY_COMPARE(sectionOf(*window, "key-alpha").route, SidebarSection::Route::Ssh);
         QCOMPARE(sectionIds(*window), order);
         QVERIFY(!window->sidebar()->sections()->list("key-alpha")->isVisibleTo(window));
+    }
+
+    // The Relay standing in for a while is no removal: the machine's workbench, and what was
+    // half written in it, are there when SSH is back.
+    void aDraftSurvivesSshThenRelayThenSsh() {
+        Fixture fixture(QStringLiteral("key-alpha"));
+        const QString path = QStringLiteral("/home/dev/app");
+        serveConversation(fixture.daemon, "s-alpha", path);
+        fixture.machines.start();
+        MainWindow* local = fixture.windows.showThisMac();
+        DesktopWindow* window = faifocode::testing::shellOf(*local);
+        for (const auto& row : fixture.machines.model()->machines())
+            fixture.machines.model()->requestConnect(row.id);
+        QTRY_VERIFY(fixture.windows.machineWindow("key-alpha"));
+        const QPointer<MainWindow> alpha = fixture.windows.machineWindow("key-alpha");
+        QVERIFY(openRow(*window, alpha, "key-alpha", path, "s-alpha"));
+        QTRY_COMPARE(window->front(), alpha.data());
+        auto* agent = alpha->findChild<AgentWorkspaceView*>(QStringLiteral("agentWorkspaceView"));
+        QVERIFY(agent != nullptr && agent->quickView() != nullptr);
+        QObject* prompt = nullptr;
+        QTRY_VERIFY(agent->quickView()->rootObject() != nullptr &&
+                    (prompt = agent->quickView()->rootObject()->findChild<QObject*>(
+                         QStringLiteral("agentPrompt"))) != nullptr);
+        QTRY_VERIFY(!agent->composerScope().isEmpty());
+        const QString scope = agent->composerScope();
+        QVERIFY(prompt->setProperty("text", QStringLiteral("half written")));
+        QTRY_COMPARE(agent->composerDraft(scope), QStringLiteral("half written"));
+
+        list(fixture, {{"relay-1", "key-alpha", "alpha", {}}});
+        fixture.link->autoConnect = false;
+        // A dropped tunnel only retries; a refused one lets the Relay stand in.
+        fixture.link->setTunnelState(SshTunnel::State::DaemonTokenInsecure);
+        QTRY_COMPARE(sectionOf(*window, "key-alpha").route, SidebarSection::Route::Relay);
+        QVERIFY(alpha != nullptr);
+        QCOMPARE(agent->composerDraft(scope), QStringLiteral("half written"));
+
+        fixture.link->autoConnect = true;
+        fixture.machines.model()->requestSshRoute("key-alpha");
+        QTRY_COMPARE(sectionOf(*window, "key-alpha").route, SidebarSection::Route::Ssh);
+        QCOMPARE(fixture.windows.machineWindow("key-alpha"), alpha.data());
+        QVERIFY(openRow(*window, alpha, "key-alpha", path, "s-alpha"));
+        QTRY_COMPARE(window->front(), alpha.data());
+        QTRY_COMPARE(prompt->property("text").toString(), QStringLiteral("half written"));
+        QCOMPARE(agent->composerDraft(scope), QStringLiteral("half written"));
+        QTRY_COMPARE(selectedRows(*window), QStringList{"key-alpha"});
     }
 
     void anOpenRelayConversationUsesItsOwnMachinesComposerApprovalsAndWorktrees() {
@@ -434,9 +581,96 @@ class RelayMachinesWindowTest final : public QObject {
         QVERIFY(local->findChild<attention::Page*>());
     }
 
+    // Another process asks for a folder while another machine is in front.
+    void aFolderOfThisComputerComesForwardFromBehindAnotherMachine() {
+        QTemporaryDir folder;
+        Fixture fixture;
+        fixture.machines.start();
+        MainWindow* local = fixture.windows.showThisMac();
+        DesktopWindow* window = faifocode::testing::shellOf(*local);
+        local->openFolder(folder.path());
+        for (const auto& row : fixture.machines.model()->machines())
+            fixture.machines.model()->requestConnect(row.id);
+        QTRY_VERIFY(fixture.windows.machineWindow("key-alpha"));
+        QVERIFY(fixture.windows.openMachine("key-alpha"));
+        QVERIFY(window->front() != local);
+
+        QVERIFY(fixture.windows.raiseFolder(folder.path()));
+        QCOMPARE(window->front(), local);
+    }
+
+    void aSecondLaunchOpensOnThisComputerFromBehindAnotherMachine() {
+#ifndef Q_OS_UNIX
+        QSKIP("Only Linux hands a second launch to the running app.");
+#else
+        Checkout checkout;
+        RepositoryRouter repositories;
+        Fixture fixture;
+        fixture.machines.start();
+        MainWindow* local = nullptr;
+        MainWindow* other = nullptr;
+        openBehindAnotherMachine(fixture, repositories, checkout.root, local, other);
+        if (QTest::currentTestFailed())
+            return;
+        DesktopWindow* window = faifocode::testing::shellOf(*local);
+        const auto benches = window->workbenches();
+
+        QTemporaryDir runtime(QDir::tempPath() + "/fci-XXXXXX");
+        AppInstance app(runtime.path(), QStringLiteral("two-machines"));
+        QCOMPARE(app.start({}), AppInstance::Role::Primary);
+        app.setHandler([&](const LaunchRequest& request) {
+            fixture.windows.openLaunched(request.paths, repositories);
+        });
+        const auto launch = [&](const QString& path) {
+            QVERIFY(fixture.windows.openMachine("key-alpha"));
+            QCOMPARE(window->front(), other);
+            QCOMPARE(askFromOtherProcess({"launch", runtime.path(), path}),
+                     QStringLiteral("forwarded"));
+            QTRY_COMPARE(window->front(), local);
+            QCOMPARE(window->workbenches(), benches);
+        };
+        // The folder shown, another worktree of its repository, and a file.
+        launch(checkout.root);
+        QCOMPARE(local->workspaceRoot(), checkout.root);
+        launch(checkout.linked);
+        QCOMPARE(local->workspaceRoot(), checkout.linked);
+        launch(checkout.root + "/note.txt");
+        QVERIFY(local->findChild<EditorWidget*>());
+#endif
+    }
+
+    // The one cross-process way in that Windows has too.
+    void anotherProcessReachesARepositoryBehindAnotherMachine() {
+        Checkout checkout;
+        RepositoryRouter repositories;
+        Fixture fixture;
+        fixture.machines.start();
+        MainWindow* local = nullptr;
+        MainWindow* other = nullptr;
+        openBehindAnotherMachine(fixture, repositories, checkout.root, local, other);
+        if (QTest::currentTestFailed())
+            return;
+        DesktopWindow* window = faifocode::testing::shellOf(*local);
+        const auto benches = window->workbenches();
+
+        // A folder no process has: the asking process opens it itself, and this one stays.
+        QTemporaryDir unopened;
+        QCOMPARE(askFromOtherProcess({"activate", unopened.path()}), QStringLiteral("open"));
+        QCOMPARE(window->front(), other);
+        QCOMPARE(local->workspaceRoot(), checkout.root);
+
+        for (const QString& path : {checkout.root, checkout.linked}) {
+            QVERIFY(fixture.windows.openMachine("key-alpha"));
+            QCOMPARE(window->front(), other);
+            QCOMPARE(askFromOtherProcess({"activate", path}), QStringLiteral("answered"));
+            QTRY_COMPARE(window->front(), local);
+            QCOMPARE(local->workspaceRoot(), path);
+            QCOMPARE(window->workbenches(), benches);
+        }
+    }
+
     void attentionOfThisComputerIgnoresTheOpenRelayConversation() {
         QTemporaryDir folder;
-        // The page keeps a filter only for a machine the board knows.
         LocalEngine engine(settings_, QFileInfo(folder.path()).canonicalFilePath());
         Fixture fixture;
         MainWindow* local = fixture.windows.showThisMac();
@@ -446,7 +680,6 @@ class RelayMachinesWindowTest final : public QObject {
         openSecondMachine(fixture, local, window);
         if (QTest::currentTestFailed())
             return;
-
         emit window->sidebar()->sections()->list("local")->attentionRequested("/repo", "local");
         auto* page = local->findChild<attention::Page*>();
         QVERIFY(page);
@@ -503,6 +736,10 @@ class RelayMachinesWindowTest final : public QObject {
 
 int main(int argc, char** argv) {
     QApplication app(argc, argv);
+    if (app.arguments().value(1) == QStringLiteral("--other-process")) {
+        QStandardPaths::setTestModeEnabled(true);
+        return otherProcess(app.arguments());
+    }
     RelayMachinesWindowTest test;
     return QTest::qExec(&test, argc, argv);
 }

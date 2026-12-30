@@ -165,7 +165,7 @@ class FakeLink final : public SshLink {
     [[nodiscard]] QLocalSocket* connection() const override {
         return state_ == SshTunnel::State::Connected ? socket_.data() : nullptr;
     }
-    [[nodiscard]] QByteArray daemonCredential() const override { return token; }
+    [[nodiscard]] QByteArray daemonCredential() const override { return credential; }
     [[nodiscard]] QString knownHostsFile() const override { return knownHosts; }
     void setHostKeyPrompt(SshTunnel::HostKeyPrompt next) override { prompt = std::move(next); }
 
@@ -195,6 +195,8 @@ class FakeLink final : public SshLink {
     // The SSH host key the link reports as verified.
     QString hostKey{QStringLiteral("SHA256:sshkey")};
     int opens{0};
+    // What a real engine behind the link expects in place of the stand-in's token.
+    QByteArray credential{token};
     QString knownHosts;
     SshTunnel::HostKeyPrompt prompt;
 

@@ -471,7 +471,7 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
   team task is then set up by itself on this machine ([guide](worktree-setup.md)).
   Local commands have the account's access, without a sandbox. It has offline
   fixture tests; it has not run on a hosted Runner pool, and it is not offered in
-  remote-machine windows or on Windows machines.
+  remote-machine workbenches or on Windows machines.
   Connections follows the mock's signed-in page: a page up to 1000 px wide, one
   card per phone and per Linux machine, kit badge metrics, inset activity
   separators and the kit empty state and avatar. Its phone pairing dialog shows
@@ -509,9 +509,13 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
   route and state. On every `machinesChanged`, `MainWindowRemote.cpp` registers
   `LinuxMachinesSection::machineBackend(id)` in the window's `MachineSelection`
   through `syncBackends()`, so an opened Linux machine shows its own workspace.
-  ADR 0144 phase 1: in the app, a machine reached over SSH opens in its own
-  window instead (`MachineWindows`), with the Agent Workspace and sidebar over
-  that machine's daemon, Add repository on the machine and the Chat view.
+  In the app one window and one sidebar hold every machine, with a section each
+  and no dropdown; the branch button is under the composer
+  ([decision](decisions/2026-12-30-one-window-for-every-machine.md)). A machine
+  reached over SSH has its own workbench there (`MachineWindows`), with the Agent
+  Workspace over that machine's daemon, Add repository on the machine and the Chat
+  view (ADR 0144). `faifocode_one_window_end_to_end_tests` drives the window over
+  three real engines, and `faifocode_one_window_benchmark` measures it.
   Phase 3's first slice adds Files and the editor over the daemon's owner-only
   `fs.*` operations (`fs/1`). Source Control and Git View use the checkout's
   daemon over the same owner socket (`git/1`). Files up to 16 MiB open in parts
@@ -529,7 +533,7 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
   offers it. Closing its tab ends it. Shell
   integration is loaded there for bash, zsh and fish. "Type in Terminal" in
   Settings stays off, because its commands set up This Mac.
-  The Mac app's machine window has been accepted against a real Linux host over
+  The Mac app's machine's workbench has been accepted against a real Linux host over
   SSH with a fake provider and temporary repositories: files and editing, auto
   refresh, Git diff, stage and commit, Discard, images and links, Search and
   Quick Open, new worktree conversations, Teams, Schedules, Pull requests,
@@ -1614,7 +1618,7 @@ begin/chunk/commit result is confirmed; hosted service `queued` receipts wait fo
 `commandCompleted`. Ready attachment IDs accompany start/steer, and failures remain
 visible in the draft. Per-file limits match the local workspace; daemon draft quotas
 remain authoritative. A first message prepares its
-conversation before staging (ADR 0122). The Agent Workspace of a machine window
+conversation before staging (ADR 0122). The Agent Workspace of a machine's workbench
 (ADR 0144) stages a message's images when it is sent; see `docs/agent-workspace.md`. See ADR
 0119 for lifecycle and protocol details and ADR 0007 for staging limits.
 

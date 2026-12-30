@@ -136,6 +136,17 @@ struct SshFixture {
         watcher.waitForBytesWritten(5000);
     }
 
+    // Starts what stops the owned processes should the test die; start() does it itself.
+    bool watch() const {
+        QProcessEnvironment watched = QProcessEnvironment::systemEnvironment();
+        watched.insert("FAIFOCODE_FIXTURE_DIRECTORY", dir.path());
+        watcher.setProcessEnvironment(watched);
+        watcher.setStandardOutputFile(QProcess::nullDevice());
+        watcher.setStandardErrorFile(QProcess::nullDevice());
+        watcher.start("/bin/sh", {"-c", fixtureWatcher});
+        return watcher.waitForStarted(5000);
+    }
+
     bool start(bool authorized = true, bool listening = true) {
         user = qEnvironmentVariable("USER", qEnvironmentVariable("LOGNAME"));
         if (!dir.isValid() || user.isEmpty() || !QFile::exists("/usr/sbin/sshd")) {
@@ -206,13 +217,7 @@ struct SshFixture {
                 return false;
             }
         }
-        QProcessEnvironment watched = QProcessEnvironment::systemEnvironment();
-        watched.insert("FAIFOCODE_FIXTURE_DIRECTORY", dir.path());
-        watcher.setProcessEnvironment(watched);
-        watcher.setStandardOutputFile(QProcess::nullDevice());
-        watcher.setStandardErrorFile(QProcess::nullDevice());
-        watcher.start("/bin/sh", {"-c", fixtureWatcher});
-        if (!watcher.waitForStarted(5000)) {
+        if (!watch()) {
             skip = "/bin/sh is unavailable";
             return false;
         }

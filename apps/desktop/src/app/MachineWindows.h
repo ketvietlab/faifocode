@@ -18,6 +18,7 @@ class DesktopWindow;
 class LinuxMachines;
 class MainWindow;
 class RelayMachines;
+class RepositoryRouter;
 
 // The app's one registry of which window has which machine (specs/003, ADR 2026-12-30). Every
 // window lists every Linux machine reached over SSH in its sidebar; each is open in exactly one
@@ -43,6 +44,11 @@ class MachineWindows final : public QObject {
     MainWindow* showThisMac(const QString& machineId = QStringLiteral("local"));
     // Brings forward the window whose folder on this computer is exactly `path`.
     bool raiseFolder(const QString& path);
+    // A workbench the router raises for a request comes in front of its window's machines.
+    void follow(RepositoryRouter& repositories);
+    // What a later launch of the app asks for (Linux), on this computer: each folder as
+    // itself and each file in the window used last; without a path, that window comes forward.
+    void openLaunched(const QStringList& paths, RepositoryRouter& repositories);
     // Raises the window used last, whichever machine it shows.
     void raiseLastUsed();
     // The machine's workbench, in whichever window holds it.

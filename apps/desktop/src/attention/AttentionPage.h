@@ -13,6 +13,10 @@
 class QScrollArea;
 class QVBoxLayout;
 
+namespace faifo {
+class EmptyState;
+}
+
 namespace faifocode::attention {
 
 // Everything that waits for the user, on every machine a window shows: questions as cards that
@@ -78,6 +82,8 @@ class Page final : public QWidget {
     };
 
     void scheduleRebuild();
+    // Whether the board lists the filtered machine; remembers that it did.
+    bool noteMachine();
     void rebuild();
     [[nodiscard]] Focus focused() const;
     void restoreFocus(const Focus& focus, QWidget* content);
@@ -88,6 +94,8 @@ class Page final : public QWidget {
     void buildReviews(QVBoxLayout* column, const QList<Members>& members);
     void buildResults(QVBoxLayout* column, const QList<Members>& members);
     void buildEmpty(QVBoxLayout* column, bool nothing, bool filtered);
+    void buildAwaited(QVBoxLayout* column);
+    void addClearFilters(faifo::EmptyState* empty);
     [[nodiscard]] QWidget* reviewRow(const Members& member, bool ruled, QWidget* parent);
     [[nodiscard]] QWidget* reviewGroup(const Members& member, bool ruled, QWidget* parent);
     [[nodiscard]] QString where(const Entry& entry) const;
@@ -106,6 +114,8 @@ class Page final : public QWidget {
     Board& board_;
     QScrollArea* scroll_;
     Filter filter_;
+    // The filtered machine once the board has listed it: only then can it be said to have left.
+    QString seenMachine_;
     QHash<QString, Pending> pending_;
     QList<Finished> finished_;
     // Entries whose failures are listed one by one.

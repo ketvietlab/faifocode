@@ -1,6 +1,7 @@
 # Attention: one list of what waits for the user
 
-Status: accepted
+Status: accepted; its note about machines without a window is replaced by
+[One window and one sidebar hold every machine](2026-12-30-one-window-for-every-machine.md)
 Date: 2026-12-22
 
 ## Context
