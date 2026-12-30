@@ -86,11 +86,11 @@ Each group is one Team task and one PR. See the [plan](plan.md) and the
 ## E. Relay machines in the list
 <!-- team id=E lane="Developer 2" depends_on=D -->
 
-- [x] T018 [US5] Give each relay machine a section.
+- [ ] T018 [US5] Give each relay machine a section.
   Covers: FR-015/AS-021, FR-015/AS-022
   Accept: Every relay machine lists its repositories and conversations at the same time as the others, from its own catalog, and opens a conversation in today's view with its composer, approvals and worktree picker. Reconnecting and offline look as for an SSH machine.
   Accept: A machine with both routes has one section with the route in use. When the route changes, order, folds and heading stay.
-- [x] T019 [US1] Remove the dropdown and what only it needed.
+- [ ] T019 [US1] Remove the dropdown and what only it needed.
   Covers: FR-001/AS-001
   Accept: The machine picker, its notice, its icons and the code that selected a machine are gone, with the tests and selectors that only served them. Every machine that the picker could reach is in the list.
   Verify: Run the machine composition, machine conversation, machine catalog, sidebar and remote control view tests. Build the desktop, and search the desktop and its tests for the removed names.
