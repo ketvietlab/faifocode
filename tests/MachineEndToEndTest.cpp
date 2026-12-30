@@ -2174,7 +2174,8 @@ class MachineEndToEndTest final : public QObject {
             emit bar->repositoryActivationRequested(repository, "local");
             afterActivation = agent->activePath();
             offered = inMenu([&] {
-                emit bar->conversationContextMenuRequested(path, loose->value("id").toString(), "local");
+                emit bar->conversationContextMenuRequested(path, loose->value("id").toString(),
+                                                           "local");
             });
         }
         QCOMPARE(afterActivation, worktree);
@@ -2187,8 +2188,8 @@ class MachineEndToEndTest final : public QObject {
                  QStringList{});
         inMenu(
             [&] {
-                emit bar->conversationContextMenuRequested(worktree,
-                                                           linked().value("id").toString(), "local");
+                emit bar->conversationContextMenuRequested(
+                    worktree, linked().value("id").toString(), "local");
             },
             QStringLiteral("deleteConversationAction"));
         auto* deletion = remote->findChild<faifo::Dialog*>("conversationDeleteDialogCard");

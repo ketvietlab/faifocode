@@ -273,8 +273,8 @@ class SidebarRepositoryOrderTest final : public QObject {
         QVERIFY(selected->isChecked());
         selected->click();
         QCOMPARE(requested.size(), 1);
-        QCOMPARE(requested.first(),
-                 (QList<QVariant>{QStringLiteral("/work/z"), QStringLiteral("z"), QStringLiteral("local")}));
+        QCOMPARE(requested.first(), (QList<QVariant>{QStringLiteral("/work/z"), QStringLiteral("z"),
+                                                     QStringLiteral("local")}));
         QCOMPARE(shownOrder(list), expected);
 
         updated.insert("title", "Updated title");

@@ -332,10 +332,10 @@ void SidebarMachineHeader::refresh() {
 // The button takes a line of its own where the text beside it would be cut.
 bool SidebarMachineHeader::stacked() const {
     const QString text = repairText();
-    return !text.isEmpty() &&
-           px(kNameLeft) + QFontMetrics(repairLabel_->font()).horizontalAdvance(text) + px(kGap) +
-                   repairButton_->sizeHint().width() + px(kEnd) >
-               width();
+    return !text.isEmpty() && px(kNameLeft) +
+                                      QFontMetrics(repairLabel_->font()).horizontalAdvance(text) +
+                                      px(kGap) + repairButton_->sizeHint().width() + px(kEnd) >
+                                  width();
 }
 
 QSize SidebarMachineHeader::sizeHint() const {

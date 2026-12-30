@@ -2099,7 +2099,8 @@ class TeamSidebarWindowTest final : public QObject {
                 window.findChild<QAbstractButton*>("productTeamMembersFold")->click();
                 QTRY_VERIFY(shown(developer) && shown(reviewer));
 
-                emit window.findChild<faifocode::SidebarRepositoryList*>()->teamRequested("7", "local");
+                emit window.findChild<faifocode::SidebarRepositoryList*>()->teamRequested("7",
+                                                                                          "local");
                 QTRY_VERIFY(window.findChild<faifocode::TeamPage*>());
                 emit window.findChild<faifocode::TeamPage*>()->deleteRequested("7");
                 auto* dialog = window.findChild<faifo::Dialog*>("teamDeleteDialog");
@@ -2228,8 +2229,8 @@ class TeamSidebarWindowTest final : public QObject {
                 });
                 emit window.findChild<faifocode::SidebarRepositoryList*>()
                     ->selectionContextMenuRequested(
-                        {QVariantMap{{"path", path}, {"id", solo}, {"sessionId", "s-solo"}}},
-                        {"7"}, "local");
+                        {QVariantMap{{"path", path}, {"id", solo}, {"sessionId", "s-solo"}}}, {"7"},
+                        "local");
                 QCOMPARE(actions, (QStringList{"Change Agent for 4 Conversations…", "-",
                                                "Archive 2 Items", "Delete 2 Items…"}));
                 faifocode::SidebarAgentChangeForm* form = nullptr;

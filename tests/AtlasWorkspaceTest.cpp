@@ -278,8 +278,8 @@ class AtlasWorkspaceTest final : public QObject {
         QVERIFY(bar);
         // The mock's places, 35 px lower since the 44 px top band (window buttons, the sidebar
         // toggle and the Attention bell) sits above the
-        // brand, and 31 px higher since the Attention row left. The machine follows the filter: with
-        // this computer alone, its heading stands where the picker did.
+        // brand, and 31 px higher since the Attention row left. The machine follows the filter:
+        // with this computer alone, its heading stands where the picker did.
         const QList<QPair<QString, int>> landmarks = {
             {QStringLiteral("productMachineHeader"), 147},
         };
