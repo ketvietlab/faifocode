@@ -386,15 +386,19 @@ void SidebarMachineHeader::place() {
 
 bool SidebarMachineHeader::eventFilter(QObject* watched, QEvent* event) {
     // The actions show while something of the heading has the focus, so that Tab reaches them.
-    if (watched == fold_ && event->type() == QEvent::FocusIn)
-        sayFullName(static_cast<QFocusEvent*>(event)->reason());
     if (watched == fold_ && event->type() == QEvent::FocusOut)
         QToolTip::hideText();
-    if (event->type() == QEvent::FocusIn || event->type() == QEvent::FocusOut)
-        QTimer::singleShot(0, this, [this] {
+    if (event->type() == QEvent::FocusIn || event->type() == QEvent::FocusOut) {
+        // The tooltip comes after the focus change: Qt takes one away that is shown during it.
+        const bool named = watched == fold_ && event->type() == QEvent::FocusIn;
+        const Qt::FocusReason reason = static_cast<QFocusEvent*>(event)->reason();
+        QTimer::singleShot(0, this, [this, named, reason] {
             place();
             fold_->update();
+            if (named && fold_->hasFocus())
+                sayFullName(reason);
         });
+    }
     if (event->type() == QEvent::KeyPress && watched != fold_) {
         const int key = static_cast<QKeyEvent*>(event)->key();
         if (key == Qt::Key_Return || key == Qt::Key_Enter) {
