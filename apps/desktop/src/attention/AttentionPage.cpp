@@ -47,7 +47,10 @@ Page::Page(Board& board, QWidget* parent)
     scroll_->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     outer->addWidget(scroll_);
     setFocusProxy(scroll_);
-    connect(&board_, &Board::changed, this, &Page::scheduleRebuild);
+    connect(&board_, &Board::changed, this, [this] {
+        noteMachine();
+        scheduleRebuild();
+    });
     connect(&faifo::Appearance::instance(), &faifo::Appearance::zoomChanged, this,
             &Page::scheduleRebuild);
     connect(&faifo::Appearance::instance(), &faifo::Appearance::themeChanged, this,
@@ -59,6 +62,7 @@ void Page::setFilter(const Filter& filter) {
     if (filter_ == filter)
         return;
     filter_ = filter;
+    seenMachine_.clear();
     rebuild();
 }
 
@@ -145,6 +149,16 @@ void Page::restoreFocus(const Focus& focus, QWidget* content) {
     (target != nullptr ? target : static_cast<QWidget*>(scroll_))->setFocus(Qt::OtherFocusReason);
 }
 
+bool Page::noteMachine() {
+    const QList<Board::Machine> machines = board_.machines();
+    const bool listed =
+        std::any_of(machines.cbegin(), machines.cend(),
+                    [this](const Board::Machine& known) { return known.id == filter_.machineId; });
+    if (listed)
+        seenMachine_ = filter_.machineId;
+    return listed;
+}
+
 void Page::rebuild() {
     rebuildPending_ = false;
     roomy_ = roomy();
@@ -152,15 +166,14 @@ void Page::rebuild() {
     const Focus focus = focusNext_ ? *std::exchange(focusNext_, std::nullopt) : focused();
     const QList<Entry> all = board_.entries();
     reconcile(all);
-    // A machine that left takes its filters along: its chooser may be gone with it.
-    const QList<Board::Machine> machines = board_.machines();
-    if (!filter_.machineId.isEmpty() &&
-        std::none_of(machines.cbegin(), machines.cend(), [this](const Board::Machine& known) {
-            return known.id == filter_.machineId;
-        })) {
+    // A machine that left takes its filters along: its chooser may be gone with it. One that
+    // has not reported yet keeps them, and the page waits for it.
+    const bool listed = noteMachine();
+    if (!listed && !filter_.machineId.isEmpty() && filter_.machineId == seenMachine_) {
         filter_.machineId.clear();
         filter_.repository.clear();
     }
+    const bool awaited = !filter_.machineId.isEmpty() && !listed;
 
     QList<Members> replies;
     QList<Members> reviews;
@@ -224,7 +237,7 @@ void Page::rebuild() {
     column->addLayout(heading);
 
     const bool nothing = all.isEmpty() && finished_.isEmpty();
-    if (!nothing)
+    if (!nothing && !awaited)
         buildControls(column, all, cards, static_cast<int>(reviews.size()),
                       static_cast<int>(results.size()));
     buildOffline(column);
@@ -234,15 +247,20 @@ void Page::rebuild() {
     const bool anyReply = shows(Group::NeedsReply) && (!replies.isEmpty() || !finished_.isEmpty());
     const bool anyReview = shows(Group::NeedsReview) && !reviews.isEmpty();
     const bool anyResult = shows(Group::Results) && !results.isEmpty();
-    if (anyReply)
-        buildReplies(column, replies, cards);
-    if (anyReview)
-        buildReviews(column, reviews);
-    if (anyResult)
-        buildResults(column, results);
-    if (!anyReply && !anyReview && !anyResult)
-        buildEmpty(column, nothing,
-                   replies.isEmpty() && reviews.isEmpty() && results.isEmpty() && !all.isEmpty());
+    if (awaited) {
+        buildAwaited(column);
+    } else {
+        if (anyReply)
+            buildReplies(column, replies, cards);
+        if (anyReview)
+            buildReviews(column, reviews);
+        if (anyResult)
+            buildResults(column, results);
+        if (!anyReply && !anyReview && !anyResult)
+            buildEmpty(column, nothing,
+                       replies.isEmpty() && reviews.isEmpty() && results.isEmpty() &&
+                           !all.isEmpty());
+    }
     column->addStretch();
 
     scroll_->setWidget(content); // deletes the previous content
@@ -336,7 +354,7 @@ void Page::buildControls(QVBoxLayout* column, const QList<Entry>& entries, const
         const QString key = repository->itemData(index).toString();
         filter_.repository = key.section(u'\n', 1);
         if (!filter_.repository.isEmpty())
-            filter_.machineId = key.section(u'\n', 0, 0);
+            filter_.machineId = seenMachine_ = key.section(u'\n', 0, 0);
         scheduleRebuild();
     });
     flow->addWidget(repository);
@@ -358,7 +376,7 @@ void Page::buildControls(QVBoxLayout* column, const QList<Entry>& entries, const
             const QString id = machine->itemData(index).toString();
             if (id == filter_.machineId)
                 return;
-            filter_.machineId = id;
+            filter_.machineId = seenMachine_ = id;
             filter_.repository.clear();
             scheduleRebuild();
         });
@@ -398,16 +416,29 @@ void Page::buildEmpty(QVBoxLayout* column, const bool nothing, const bool filter
     auto* empty =
         new faifo::EmptyState(QStringLiteral("check"), title, message, column->parentWidget());
     empty->setObjectName(QStringLiteral("attentionEmpty"));
-    if (filtered) {
-        auto* clear = empty->setAction(tr("Clear filters"));
-        clear->setObjectName(QStringLiteral("attentionClearFilters"));
-        connect(clear, &QAbstractButton::clicked, this, [this] {
-            filter_ = {};
-            scheduleRebuild();
-        });
-    }
+    if (filtered)
+        addClearFilters(empty);
     column->addSpacing(px(24));
     column->addWidget(empty);
+}
+
+void Page::buildAwaited(QVBoxLayout* column) {
+    auto* empty = new faifo::EmptyState(QStringLiteral("check"), tr("Waiting for this machine"),
+                                        tr("Its entries show here once it is connected."),
+                                        column->parentWidget());
+    empty->setObjectName(QStringLiteral("attentionAwaited"));
+    addClearFilters(empty);
+    column->addSpacing(px(24));
+    column->addWidget(empty);
+}
+
+void Page::addClearFilters(faifo::EmptyState* empty) {
+    auto* clear = empty->setAction(tr("Clear filters"));
+    clear->setObjectName(QStringLiteral("attentionClearFilters"));
+    connect(clear, &QAbstractButton::clicked, this, [this] {
+        filter_ = {};
+        scheduleRebuild();
+    });
 }
 
 } // namespace faifocode::attention
