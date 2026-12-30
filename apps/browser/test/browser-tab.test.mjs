@@ -9,7 +9,9 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { Client } from "@modelcontextprotocol/client";
 import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
+import { PNG } from "pngjs";
 import { BrowserService } from "../src/browser-service.mjs";
+import { CURSOR_WORLD } from "../src/agent-cursor.mjs";
 import { cleanTitle, takeBrowserTabEnv } from "../src/browser-tab.mjs";
 import { encodeMessage, frameReader } from "../src/daemon-link.mjs";
 import { MAX_IMAGE_BYTES, jpegSize } from "../src/screencast.mjs";
@@ -84,6 +86,9 @@ const noise = (width, height, animate) => `<!doctype html><title>Noise</title><b
 </script>`;
 
 const PAGES = {
+  "/strict": `<!doctype html><title>Strict</title><button>Outside</button>
+    <dialog><button>Inside</button><label>Password <input type="password"></label>
+    <label>Confirmed <input type="checkbox"></label></dialog>`,
   "/": `<!doctype html><title>Home</title><main>
     <button onclick="window.open('/popup')">Popup</button>
     <button id="far" style="position:absolute;top:2000px;left:40px">Far</button>
@@ -98,7 +103,9 @@ const PAGES = {
 
 async function startSite(t) {
   const server = http.createServer((request, response) => {
-    response.writeHead(PAGES[request.url] ? 200 : 404, { "content-type": "text/html; charset=utf-8" });
+    const headers = { "content-type": "text/html; charset=utf-8" };
+    if (request.url === "/strict") headers["Content-Security-Policy"] = "default-src 'none'";
+    response.writeHead(PAGES[request.url] ? 200 : 404, headers);
     response.end(PAGES[request.url] ?? "missing");
   });
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
@@ -109,11 +116,13 @@ async function startSite(t) {
   return `http://127.0.0.1:${server.address().port}`;
 }
 
-async function setUp(t, { daemon, viewport, url = "/", open = true } = {}) {
+async function setUp(t, { daemon, viewport, url = "/", open = true, windowRequested, provider } = {}) {
   const origin = await startSite(t);
   const artifactsDir = await fs.mkdtemp(path.join(os.tmpdir(), "faifocode-browser-tab-"));
   const service = new BrowserService({
     artifactsDir,
+    windowRequested,
+    provider,
     tab: daemon && { socketPath: daemon.socketPath, token: TOKEN, timing: TIMING },
   });
   t.after(async () => {
@@ -123,7 +132,7 @@ async function setUp(t, { daemon, viewport, url = "/", open = true } = {}) {
   const call = (method, params) => service.dispatch(method, params);
   const session = await call("browser.session.create", viewport ? { viewport } : {});
   const { sessionId } = session;
-  const world = { service, origin, call, sessionId };
+  const world = { service, origin, call, sessionId, window: session.window };
   if (!open) return world;
   const opened = await call("browser.open", { sessionId, url: `${origin}${url}` });
   world.pageId = opened.pageId;
@@ -313,7 +322,7 @@ test("shutting down reports the turn's end", async (t) => {
 
 test("an activity carries the action and the point, and nothing that was entered", async (t) => {
   const daemon = await startDaemon(t);
-  const world = await setUp(t, { daemon });
+  const world = await setUp(t, { daemon, windowRequested: false });
   await until(() => daemon.socket, "not connected");
   const { pageId, page, call, ids } = world;
   const activities = () => daemon.of("activity");
@@ -340,7 +349,99 @@ test("an activity carries the action and the point, and nothing that was entered
     { page_id: pageId, action: "scroll", x: 720, y: 450 });
   assert.deepEqual(await next(() => call("browser.act", { ...ids, action: { type: "reload" } })),
     { page_id: pageId, action: "navigate" });
+  const beforeTyping = activities().length;
+  await call("browser.act", {
+    ...ids, action: { type: "type", target: { role: "textbox", name: "Name" }, text: "typed" },
+  });
+  assert.equal(await page.locator("input").inputValue(), "typed");
+  await world.act("Name", { type: "hover" });
+  await until(() => activities().slice(beforeTyping).some((entry) => entry.action === "hover"), "no activity after typing");
+  assert.deepEqual(activities().slice(beforeTyping).map((entry) => entry.action), ["hover"]);
   assert.ok(!JSON.stringify(activities()).includes("secret-value"));
+});
+
+test("the window cursor stays on top across navigation and CSP and stays out of evidence", async (t) => {
+  const daemon = await startDaemon(t);
+  const world = await setUp(t, { daemon, windowRequested: true, provider: "claude", viewport: { width: 720, height: 480 } });
+  if (["no-display", "no-window-engine"].includes(world.window?.fallback_reason)) return t.skip(world.window.fallback_reason);
+  assert.deepEqual(world.window, { mode: "window" });
+  const { call, page, pageId, ids, origin } = world;
+  const host = "html > [popover=manual][inert]";
+  const isDrawn = () => page.locator(`${host}:popover-open`).count();
+  const cdp = await page.context().newCDPSession(page);
+  const readCursor = async () => {
+    const { root } = await cdp.send("DOM.getDocument", { depth: -1, pierce: true });
+    const pending = [root];
+    while (pending.length) {
+      const node = pending.pop();
+      for (const shadow of node.shadowRoots ?? []) {
+        const labels = shadow.children?.filter((child) => child.nodeName === "SPAN");
+        const text = labels?.at(-1)?.children?.[0]?.nodeValue;
+        if (text?.startsWith("Claude · ")) return text;
+      }
+      pending.push(...(node.children ?? []));
+    }
+    return null;
+  };
+  await until(() => daemon.state()?.pages.some((entry) => entry.page_id === pageId && entry.windowed), "window state missing");
+  let raised = false;
+  const bringToFront = page.bringToFront;
+  page.bringToFront = async () => { raised = true; };
+  daemon.send("show_window", { page_id: pageId });
+  await until(() => raised, "show_window did not reach the page");
+  page.bringToFront = bringToFront;
+  await world.act("Name", { type: "fill", value: "do-not-put-this-in-the-cursor" });
+  await until(async () => (await readCursor()) === "Claude · Type", "type cursor missing");
+  assert.deepEqual(daemon.of("activity").at(-1), { page_id: pageId, action: "type" });
+  await world.act("Name", { type: "hover" });
+  await until(async () => (await readCursor()) === "Claude · Hover", "hover cursor missing");
+  const beforeTyping = daemon.of("activity").length;
+  await call("browser.act", {
+    ...ids, action: { type: "type", target: { role: "textbox", name: "Name" }, text: "typed" },
+  });
+  const typing = await until(() => daemon.of("activity")[beforeTyping], "no window activity for type");
+  assert.deepEqual(typing, { page_id: pageId, action: "type" });
+  await until(async () => (await readCursor()) === "Claude · Type", "typing cursor missing");
+  const { frameTree } = await cdp.send("Page.getFrameTree");
+  const { executionContextId } = await cdp.send("Page.createIsolatedWorld", { frameId: frameTree.frame.id, worldName: CURSOR_WORLD });
+  assert.equal(await page.evaluate(() => typeof globalThis.faifocodeAgentCursor), "undefined");
+  assert.equal((await cdp.send("Runtime.evaluate", {
+    contextId: executionContextId, expression: "typeof globalThis.faifocodeAgentCursor", returnByValue: true,
+  })).result.value, "object");
+
+  await call("browser.act", { ...ids, action: { type: "navigate", url: `${origin}/strict` } });
+  await until(isDrawn, "cursor lost after navigation to strict CSP");
+  await page.locator("dialog").evaluate((dialog) => dialog.showModal());
+  await world.act("Confirmed", { type: "check" });
+  assert.equal(await page.getByRole("checkbox").isChecked(), true);
+  await until(async () => (await readCursor()) === "Claude · Click", "click cursor missing in dialog");
+  assert.deepEqual(await page.locator(host).evaluate((element) => ({
+    shadow: element.shadowRoot, pointerEvents: getComputedStyle(element).pointerEvents,
+    top: document.elementFromPoint(element.getBoundingClientRect().x, element.getBoundingClientRect().y)?.tagName,
+  })), { shadow: null, pointerEvents: "none", top: "INPUT" });
+
+  const { x, y } = await page.locator(host).evaluate((element) => element.getBoundingClientRect().toJSON());
+  const accentPixels = (bytes) => {
+    const { data, width } = PNG.sync.read(bytes);
+    let total = 0;
+    for (let row = y; row < y + 20; row += 1) {
+      for (let column = x; column < x + 20; column += 1) {
+        const at = (row * width + column) * 4;
+        if (data[at] === 0x36 && data[at + 1] === 0x5f && data[at + 2] === 0xd6) total += 1;
+      }
+    }
+    return total;
+  };
+  const withCursor = await page.screenshot({ type: "png", animations: "disabled", caret: "hide" });
+  assert.ok(accentPixels(withCursor) > 10, "cursor should paint over the modal");
+  const observed = await call("browser.observe", { ...ids, includeScreenshot: true, detail: "full" });
+  const evidence = await fs.readFile(observed.capturePath);
+  assert.equal(accentPixels(evidence), 0, "browser evidence must omit the cursor");
+  const full = await call("browser.capture", { ...ids, fullPage: true });
+  assert.equal(accentPixels(await fs.readFile(full.path)), 0, "full-page evidence must omit the cursor");
+  assert.doesNotMatch(JSON.stringify(observed), /Claude · |do-not-put-this-in-the-cursor/);
+  assert.equal((await call("browser.inspect", { ...ids, selector: host, fields: ["bounds"] })).matchCount, 0);
+  await until(isDrawn, "the cursor was not restored after capture");
 });
 
 // The frames of one page, each taken unless `take` is false.

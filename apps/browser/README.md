@@ -75,6 +75,41 @@ naming what is missing. The user’s personal browser profile is never used.
 Tests use the same selection; run them against Playwright’s Chromium with
 `npm run install:browser` and `FAIFOCODE_BROWSER_ENGINE=playwright npm test`.
 
+### Chrome window
+
+Set `FAIFOCODE_BROWSER_WINDOW=1` to show the agent's browser in a Chrome, Edge, or
+Chrome for Testing window. The headless browser and the FaifoCode tab remain the
+default. Window mode uses the same temporary profile, per-session proxy and
+viewport settings. The development-only `playwright` engine runs headless.
+
+Opening a session or a page through the worker leaves the current app in front.
+When a website opens its own popup or new tab, Chromium can bring its window
+forward. Site-created tabs and popups remain available to the session.
+Playwright's Chromium page creation is adapted at its CDP connection, including
+the temporary pages it uses for saved logins. Verify this adapter when upgrading
+the pinned Playwright version.
+
+When requested, window mode reports `window.mode` (`window` or `headless`) in
+the session response, capabilities after launch, and `browser_tab.worker.state`.
+In headless fallback it also reports `window.fallback_reason` (`no-display`,
+`no-window-engine`, or `window-launch-failed`). The daemon state marks pages
+with native windows as `windowed: true`. The daemon can send
+`browser_tab.worker.show_window` with `{ "page_id": "..." }` to bring an allowed
+window's page forward on the user's request.
+
+Linux needs an X11 or Wayland display for window mode. On Windows it needs a
+desktop session, such as the user's sign-in or Remote Desktop session.
+
+On macOS, Chrome can keep processing input and painting to the FaifoCode tab
+when its window is covered or minimized. A minimized window can fail to produce
+a fresh screenshot. The worker reports `WINDOW_MINIMIZED` and leaves the window
+minimized. Restore it before requesting a new capture.
+
+The Chrome window draws the agent's cursor and action label. The host can name
+the provider with `FAIFOCODE_BROWSER_PROVIDER` using its provider ID. The label
+uses the action name only. Agent observations, captures and visual comparisons
+exclude the cursor. The FaifoCode tab's live picture includes it directly.
+
 ## The downloaded browser
 
 `src/chrome-for-testing.json` pins the revision of `playwright-core` and, for each platform, the size
