@@ -115,18 +115,24 @@ AgentWorkspaceView* agentOf(const MainWindow* workbench) {
 
 bool openConversation(DesktopWindow& window, MainWindow* bench, const QString& machine,
                       const QString& session) {
-    auto* manager = bench->findChild<AgentSessionManager*>();
+    AgentSessionManager* manager = nullptr;
     QString id;
-    if (manager == nullptr ||
-        !QTest::qWaitFor(
+    if (!QTest::qWaitFor(
             [&] {
+                manager = bench->findChild<AgentSessionManager*>();
+                if (manager == nullptr)
+                    return false;
                 for (const QVariant& each : manager->conversations(kRepository))
                     if (each.toMap().value("sessionId").toString() == session)
                         id = each.toMap().value("id").toString();
                 return !id.isEmpty() && window.sidebar()->sections()->list(machine) != nullptr;
             },
-            15000))
+            15000)) {
+        std::printf("no conversation for %s: manager %d, listed %d\n", qPrintable(machine),
+                    manager != nullptr, !id.isEmpty());
+        std::fflush(stdout);
         return false;
+    }
     emit window.sidebar()->sections()->list(machine)->conversationRequested(kRepository, id,
                                                                             machine);
     return QTest::qWaitFor([&] { return manager->activeConversationId(kRepository) == id; }, 15000);
