@@ -179,6 +179,8 @@ bool DesktopWindow::eventFilter(QObject* watched, QEvent* event) {
     case QEvent::ShowToParent:
     case QEvent::HideToParent:
     case QEvent::Resize:
+    // The first size of a status bar comes while it still counts as hidden.
+    case QEvent::Show:
         syncSidebarFooter();
         break;
     default:
