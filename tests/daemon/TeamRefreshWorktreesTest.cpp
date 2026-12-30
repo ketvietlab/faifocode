@@ -86,20 +86,19 @@ class TeamRefreshWorktreesTest final : public QObject {
                 return QFileInfo(row.toObject().value("worktree").toString()).canonicalFilePath();
         return {};
     }
-    // The task's temporary folder, as the leader's cleanup after a merge removes it: while
-    // it is there the task stays on the board whatever happens to its worktree.
-    bool cleanTemporaryFolder(const QString& task) {
+    QString temporaryFolder(const QString& task) {
         for (const QJsonValue& row : team().value("tasks").toArray()) {
             if (row.toObject().value("id").toString() != task)
                 continue;
-            for (const QJsonValue& place : row.toObject().value("workplaces").toArray()) {
-                const QString path = place.toObject().value("path").toString();
-                if (place.toObject().value("kind") == "temp" && path.startsWith('/') &&
-                    path.contains("/.faifocode-tasks/"))
-                    return QDir(path).removeRecursively();
+            for (const QJsonValue& value : row.toObject().value("workplaces").toArray()) {
+                const QJsonObject place = value.toObject();
+                const QString path = QDir::fromNativeSeparators(place.value("path").toString());
+                if (place.value("kind") == "temp" && place.value("machine") == "local" &&
+                    QDir::isAbsolutePath(path) && path.contains("/.faifocode-tasks/"))
+                    return path;
             }
         }
-        return false;
+        return {};
     }
     // team.worktrees.list as the refresh dialog asks it, by path.
     QHash<QString, QJsonObject> listed() {
@@ -193,19 +192,27 @@ class TeamRefreshWorktreesTest final : public QObject {
         const QString done = taskWorktree(0, "T-1", true);
         const QString open = taskWorktree(1, "T-2", false);
         QVERIFY(!done.isEmpty() && !open.isEmpty());
+#ifdef Q_OS_WIN
+        // The daemon provisions task folders only on Unix. Report a fixture folder on Windows.
+        const QString temp = fixture_->directory.filePath(".faifocode-tasks/T-1");
+        QVERIFY(QDir().mkpath(temp));
+        const auto reported = fixture_->agents(
+            developers_.at(0), "agents.team_task_places",
+            {{"task_id", "T-1"},
+             {"places", QJsonArray{QJsonObject{{"path", temp}, {"kind", "temp"}}}}});
+        QVERIFY2(reported.value("ok").toBool(), qPrintable(text(reported)));
+#endif
         // An unfinished task can stay on the board after a refresh.
         QVERIFY(fixture_
                     ->agents(developers_.at(1), "agents.team_task_update",
                              {{"task_id", "T-2"}, {"state", "blocked"}, {"question", "Which?"}})
                     .value("ok")
                     .toBool());
-        QCOMPARE(listed().value(done).value("frees_task_ids").toArray(), QJsonArray{});
-        QVERIFY(cleanTemporaryFolder("T-1"));
+        const QString taskTemp = temporaryFolder("T-1");
+        QVERIFY(QFileInfo(taskTemp).isDir());
+        QCOMPARE(listed().value(done).value("frees_task_ids"), QJsonValue(QJsonArray{}));
+        QVERIFY(QDir(taskTemp).removeRecursively());
         const auto rows = listed();
-        qWarning().noquote()
-            << QJsonDocument(
-                   team().value("tasks").toArray().first().toObject().value("workplaces").toArray())
-                   .toJson();
         QCOMPARE(rows.value(done).value("blocked").toString(), QString{});
         QCOMPARE(rows.value(done).value("frees_task_ids").toArray(), QJsonArray{"T-1"});
         QVERIFY2(rows.value(open).value("blocked").toString().contains("not done"),
