@@ -22,6 +22,7 @@
 #include "teams/TeamPage.h"
 #include "ui/Theme.h"
 #include "workspace/SidebarRepositoryList.h"
+#include "workspace/SidebarSections.h"
 
 #include <QAbstractButton>
 #include <QAction>
@@ -332,7 +333,7 @@ class MachineServicesEndToEndTest final : public QObject {
         QVERIFY(pullRequestsNotice(remote).contains(name));
         QVERIFY(pullRequestsNotice(remote).contains("gh auth login"));
         QVERIFY(QFile::exists(fixture.path("bin/calls")));
-        screenshot(&remote, "machine-pull-requests-signed-out");
+        screenshot(remote.window(), "machine-pull-requests-signed-out");
 
         // The connection drops, someone signs in on the machine, and it comes back.
         daemon.stop();
@@ -349,7 +350,7 @@ class MachineServicesEndToEndTest final : public QObject {
         QTRY_VERIFY2_WITH_TIMEOUT(readAgain(), qPrintable(words(pane)), patience);
         QVERIFY(words(pane).contains("Machine work"));
         QVERIFY(pullRequestsNotice(remote).isEmpty());
-        screenshot(&remote, "machine-pull-requests");
+        screenshot(remote.window(), "machine-pull-requests");
 
         // Gone again: the last rows stay and say they are not current.
         daemon.stop();
@@ -357,7 +358,7 @@ class MachineServicesEndToEndTest final : public QObject {
             pullRequestsNotice(remote).startsWith(QStringLiteral("%1 is not connected.").arg(name)),
             patience);
         QTRY_VERIFY2(words(pane).contains("octo/widgets #4"), qPrintable(words(pane)));
-        screenshot(&remote, "machine-pull-requests-disconnected");
+        screenshot(remote.window(), "machine-pull-requests-disconnected");
     }
 
     // A team's page shows the pull requests of its tasks, read with the machine's own gh.
@@ -454,7 +455,7 @@ class MachineServicesEndToEndTest final : public QObject {
                  QString{});
 
         QTRY_VERIFY_WITH_TIMEOUT(teams->team(teamId).has_value(), patience);
-        emit remote.findChild<SidebarRepositoryList*>()->teamRequested(teamId, "local");
+        emit faifocode::testing::sidebarListOf(remote)->teamRequested(teamId, "local");
         QTRY_VERIFY_WITH_TIMEOUT(remote.findChild<TeamPage*>("teamPage") != nullptr, patience);
         auto* page = remote.findChild<TeamPage*>("teamPage");
         const auto button = [page] {
@@ -471,7 +472,7 @@ class MachineServicesEndToEndTest final : public QObject {
         QFile calls(fixture.path("bin/calls"));
         QVERIFY(calls.open(QIODevice::ReadOnly) && calls.readAll().contains("pr view"));
         QVERIFY(opened.mac->findChild<TeamDirectory*>()->teams().isEmpty());
-        screenshot(&remote, "machine-team-pull-requests");
+        screenshot(remote.window(), "machine-team-pull-requests");
 
         // Away: the last rows stay, with the reason, and the button still opens them.
         daemon.stop();
@@ -482,9 +483,9 @@ class MachineServicesEndToEndTest final : public QObject {
         QVERIFY(button() != nullptr && button()->isEnabled());
     }
 
-    // A saved machine has no id of its own until its daemon answers. Its window, opened before
-    // that, stays its only one: two would replace each other's watches on the shared connection.
-    void aMachineKeepsItsWindowOnceItHasItsId() {
+    // A saved machine has no id of its own until its daemon answers. Its section and its one
+    // workbench go by that id: two would replace each other's watches on the shared connection.
+    void aMachineHasOneWorkbenchUnderItsId() {
         QTemporaryDir store;
         const QString socket =
             QStringLiteral("faifocode-machine-named-%1").arg(QCoreApplication::applicationPid());
@@ -500,18 +501,20 @@ class MachineServicesEndToEndTest final : public QObject {
         QTRY_COMPARE(opened.listed.size(), 1);
         const QString before = opened.listed.first();
         QVERIFY(before.startsWith("ssh:"));
-        QVERIFY(opened.windows.openMachine(before));
-        const QPointer<MainWindow> window = opened.windows.machineWindow(before);
-        QVERIFY(window != nullptr);
+        // Not connected yet: it has a section and no workbench.
+        QVERIFY(!opened.windows.openMachine(before));
+        auto* shell = faifocode::testing::shellOf(*opened.mac);
+        QVERIFY(shell->sidebar()->sections()->list(before) != nullptr);
 
         opened.machines.model()->requestConnect(before);
         QTRY_VERIFY(!opened.listed.first().startsWith("ssh:"));
         const QString named = opened.listed.first();
         QTRY_VERIFY(opened.open());
-        QCOMPARE(opened.remote.data(), window.data());
-        QCOMPARE(opened.windows.machineWindow(named), window.data());
         QCOMPARE(opened.windows.machineWindow(before), nullptr);
-        QVERIFY(window->isVisible());
+        QVERIFY(shell->sidebar()->sections()->list(before) == nullptr);
+        QVERIFY(shell->sidebar()->sections()->list(named) != nullptr);
+        QCOMPARE(shell->workbenches().size(), 2);
+        QVERIFY(opened.remote->isVisible());
     }
 
     // The machine's daemon has no gh: the window names that machine, never This Mac.

@@ -5,6 +5,7 @@
 #include "DaemonClient.h"
 #include "FaifoSidebarTree.h"
 #include "LoopbackDaemon.h"
+#include "MachineShell.h"
 #include "agent/AgentWorkspaceView.h"
 #include "app/MachineWindows.h"
 #include "app/MainWindow.h"
@@ -45,8 +46,8 @@ struct OpenedMachine {
         mac->openFolder(workspace);
     }
     ~OpenedMachine() {
-        delete remote.data();
-        delete mac.data();
+        if (mac != nullptr)
+            delete mac->window();
     }
     bool open() {
         if (listed.isEmpty() || !windows.openMachine(listed.first()))
@@ -58,13 +59,9 @@ struct OpenedMachine {
 
     ThemeManager theme{*qApp};
     LinuxMachines machines;
-    MachineWindows windows{machines, [this](const WindowMachine& machine) {
-                               auto* window = new MainWindow(theme, machine);
-                               window->setAttribute(Qt::WA_DeleteOnClose);
-                               window->useLinuxMachines(&machines);
-                               window->resize(1100, 760);
-                               return window;
-                           }};
+    MachineWindows windows{
+        machines,
+        [this] { return faifocode::testing::makeShell(theme, machines, windows, {1100, 760}); }};
     QStringList listed;
     QPointer<MainWindow> mac;
     QPointer<MainWindow> remote;
@@ -84,8 +81,8 @@ inline void openConversation(MainWindow& window, const QString& worktree,
     QTRY_VERIFY_WITH_TIMEOUT(done, patience);
     QVERIFY2(failure.isEmpty(), qPrintable(failure));
     const auto row = [&window, &prompt]() -> faifo::SidebarRow* {
-        for (auto* candidate : window.findChildren<faifo::SidebarRow*>())
-            if (candidate->isVisibleTo(&window) && candidate->text() == prompt)
+        for (auto* candidate : faifocode::testing::sidebarRows(window))
+            if (candidate->text() == prompt)
                 return candidate;
         return nullptr;
     };

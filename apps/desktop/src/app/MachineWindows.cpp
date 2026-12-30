@@ -268,9 +268,8 @@ void MachineWindows::follow() {
     list_ = next;
     for (const Machine& gone : before) {
         if (gone.backend != nullptr &&
-            std::any_of(next.cbegin(), next.cend(), [&gone](const Machine& each) {
-                return each.backend == gone.backend;
-            }))
+            std::any_of(next.cbegin(), next.cend(),
+                        [&gone](const Machine& each) { return each.backend == gone.backend; }))
             continue;
         if (gone.holder != nullptr && gone.workbench != nullptr)
             gone.holder->removeWorkbench(gone.workbench);
@@ -318,8 +317,7 @@ void MachineWindows::build(Machine& machine, DesktopWindow& window) {
     auto* workbench = window.addWorkbench(of);
     machine.workbench = workbench;
     if (auto* local = window.workbench(kThisComputer))
-        connect(workbench, &MainWindow::newWindowRequested, local,
-                &MainWindow::newWindowRequested);
+        connect(workbench, &MainWindow::newWindowRequested, local, &MainWindow::newWindowRequested);
     workbench->useLinuxMachines(&machines_);
     route(workbench);
 }

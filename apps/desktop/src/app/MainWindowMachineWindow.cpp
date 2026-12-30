@@ -533,7 +533,7 @@ void MainWindow::refreshMachineSidebar() {
     sortSidebarRepositories(repositories);
     // A team hidden while its deletion is asked is not gone: it keeps its folds.
     sidebarList()->setTeamsListed(teams_ != nullptr && teams_->isListed() &&
-                                                   sidebarRemovals_.teams.isEmpty());
+                                  sidebarRemovals_.teams.isEmpty());
     host_->setRepositories(this, repositories);
     updateTeamRoles();
     publishAttention(repositories);

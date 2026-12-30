@@ -160,9 +160,8 @@ int main(int argc, char* argv[]) {
     linuxMachines.start();
     std::function<faifocode::DesktopWindow*()> createShell;
     // Which window has which machine (specs/003): every window lists them all.
-    faifocode::MachineWindows machineWindows(linuxMachines, [&createShell] {
-        return createShell();
-    });
+    faifocode::MachineWindows machineWindows(linuxMachines,
+                                             [&createShell] { return createShell(); });
     std::function<faifocode::MainWindow*()> createWindow;
     createShell = [&app, &theme, &repositories, &createWindow, &linuxMachines, &machineWindows] {
         auto* shell = new faifocode::DesktopWindow(theme);

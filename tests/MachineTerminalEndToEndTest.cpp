@@ -3,6 +3,7 @@
 #include "FaifoAppearance.h"
 #include "FaifoChoice.h"
 #include "LoopbackDaemon.h"
+#include "MachineShell.h"
 #include "agent/AgentWorkspaceView.h"
 #include "app/MachineWindows.h"
 #include "app/MainWindow.h"
@@ -101,12 +102,8 @@ class MachineTerminalEndToEndTest final : public QObject {
             fixture_->path("machines.json"), [this](const SshTarget& target) {
                 return std::make_unique<SshTunnelLink>(target, fixture_->options());
             });
-        windows_ = std::make_unique<MachineWindows>(*machines_, [this](const WindowMachine& to) {
-            auto* window = new MainWindow(theme_, to);
-            window->setAttribute(Qt::WA_DeleteOnClose);
-            window->useLinuxMachines(machines_.get());
-            window->resize(1100, 760);
-            return window;
+        windows_ = std::make_unique<MachineWindows>(*machines_, [this] {
+            return faifocode::testing::makeShell(theme_, *machines_, *windows_, {1100, 760});
         });
         mac_ = windows_->showThisMac();
         machines_->model()->requestConnect(machines_->model()->machines().first().id);
@@ -114,8 +111,8 @@ class MachineTerminalEndToEndTest final : public QObject {
     }
 
     void cleanup() {
-        delete remote_.data();
-        delete mac_.data();
+        if (mac_ != nullptr)
+            delete mac_->window();
         windows_.reset();
         machines_.reset();
         daemon_.reset();
@@ -155,7 +152,7 @@ class MachineTerminalEndToEndTest final : public QObject {
         // Colours, a selection and a paste of two lines, which bash takes as one edit.
         run("clear; printf '\\033[31mred \\033[1;32mgreen\\033[0m plain\\n'");
         QTRY_VERIFY_WITH_TIMEOUT(shows("red green plain"), patience);
-        screenshot(remote_, "machine-terminal");
+        screenshot(remote_->window(), "machine-terminal");
         tab()->view()->selectAll();
         QVERIFY(tab()->view()->selectedText().contains("red green plain"));
         QGuiApplication::clipboard()->setText("echo pasted-$((1+1))");
@@ -175,7 +172,7 @@ class MachineTerminalEndToEndTest final : public QObject {
         auto* notice = tab()->findChild<QWidget*>("terminalNotice");
         QVERIFY(notice != nullptr);
         QTRY_VERIFY_WITH_TIMEOUT(notice->isVisible(), patience);
-        screenshot(remote_, "machine-terminal-reconnecting");
+        screenshot(remote_->window(), "machine-terminal-reconnecting");
         // Typed at a terminal that cannot take it: it must not run later.
         run("echo wrong-$((5+5))");
         QTest::qWait(2'500);
@@ -200,7 +197,8 @@ class MachineTerminalEndToEndTest final : public QObject {
         // The window closes, the shell does not: the next window offers it.
         run("clear; KEPT=still-here; echo kept-$((9+9))");
         QTRY_VERIFY_WITH_TIMEOUT(shows("kept-18"), patience);
-        delete remote_.data();
+        delete mac_->window();
+        mac_ = windows_->showThisMac();
         openWindow();
         if (QTest::currentTestFailed())
             return;
@@ -210,7 +208,7 @@ class MachineTerminalEndToEndTest final : public QObject {
         // All of it can be read without scrolling.
         QTRY_COMPARE(choice()->visibleRegion().boundingRect(), choice()->rect());
         QCOMPARE(choice()->height(), choice()->heightForWidth(choice()->width()));
-        screenshot(remote_, "machine-terminals-left-running");
+        screenshot(remote_->window(), "machine-terminals-left-running");
         openLeftShell();
         QTRY_VERIFY_WITH_TIMEOUT(shows("kept-18"), patience);
         run("echo $KEPT-$((6+7))");
@@ -283,17 +281,18 @@ class MachineTerminalEndToEndTest final : public QObject {
         QTRY_VERIFY_WITH_TIMEOUT(shows("two after the cut"), patience);
 
         // Another window has nothing of the screen: vim draws it again, in that window's size.
-        delete remote_.data();
+        delete mac_->window();
+        mac_ = windows_->showThisMac();
         openWindow();
         if (QTest::currentTestFailed())
             return;
-        remote_->resize(1400, 860);
+        remote_->window()->resize(1400, 860);
         toggleTerminal();
         openLeftShell();
         if (QTest::currentTestFailed())
             return;
         QTRY_VERIFY_WITH_TIMEOUT(shows("note 200") && shows("two after the cut"), patience);
-        screenshot(remote_, "machine-terminal-vim");
+        screenshot(remote_->window(), "machine-terminal-vim");
         type("othree in a new window\x1b");
         QTRY_VERIFY_WITH_TIMEOUT(shows("three in a new window"), patience);
         type(":w\r");

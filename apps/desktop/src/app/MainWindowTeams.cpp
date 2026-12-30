@@ -411,7 +411,8 @@ void MainWindow::openConversationNumber(const QString& number) {
         for (const QVariant& value : agentManager_->conversations(path)) {
             const QVariantMap conversation = value.toMap();
             if (conversation.value(QStringLiteral("number")).toString() == number) {
-                activityBar_->reveal({}, conversation.value(QStringLiteral("sessionId")).toString());
+                activityBar_->reveal({},
+                                     conversation.value(QStringLiteral("sessionId")).toString());
                 openSidebarConversation(path, conversation.value(QStringLiteral("id")).toString());
                 return;
             }

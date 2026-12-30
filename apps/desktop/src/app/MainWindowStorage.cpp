@@ -35,17 +35,17 @@ void MainWindow::setupSidebarStorage() {
         const auto generation = ++state->generation;
         deadline->start();
         const QPointer<QTimer> timer(deadline);
-        server->call(
-            QStringLiteral("daemon/storageSize/read"), {},
-            [state, generation, sidebar, timer, window = QPointer<MainWindow>(this)](
-                const QJsonObject& result, const QString& error) {
-                if (!sidebar || !timer || generation != state->generation)
-                    return;
-                timer->stop();
-                state->pending = false;
-                if (window && window->host_->isInFront(window))
-                    sidebar->setStorageStatus(error.isEmpty() ? result.toVariantMap() : QVariantMap{});
-            });
+        server->call(QStringLiteral("daemon/storageSize/read"), {},
+                     [state, generation, sidebar, timer, window = QPointer<MainWindow>(this)](
+                         const QJsonObject& result, const QString& error) {
+                         if (!sidebar || !timer || generation != state->generation)
+                             return;
+                         timer->stop();
+                         state->pending = false;
+                         if (window && window->host_->isInFront(window))
+                             sidebar->setStorageStatus(error.isEmpty() ? result.toVariantMap()
+                                                                       : QVariantMap{});
+                     });
     };
     connect(poll, &QTimer::timeout, this, refresh);
     connect(server, &CodexAppServer::readyChanged, this,
