@@ -643,8 +643,8 @@ export class BrowserService {
     }
   }
 
-  // page.goto, naming the address that no server answered at. The browser only sees the
-  // proxy's 502, which a server may send too, so the proxy's own record decides.
+  // An HTTP 502 may resolve page.goto, whereas a failed HTTPS tunnel rejects it.
+  // Only the proxy's connection record can explain whether a server answered.
   async navigate(session, page, url, options) {
     const before = session.unreachableCount;
     // The last address asked for, which a redirect may have moved.
@@ -653,18 +653,29 @@ export class BrowserService {
       if (request.isNavigationRequest() && request.frame() === page.mainFrame()) target = request.url();
     };
     page.on("request", track);
-    try {
-      await page.goto(url, options);
-    } catch (error) {
-      const failure = session.unreachable.get(new URL(target).origin);
-      if (!failure || failure.at <= before) throw error;
-      const address = new URL(target).origin;
-      throw new BrowserApiError("NAVIGATION_FAILED", `No server answered at ${address} (${failure.cause})`, {
-        url: safeUrl(target),
+    const unreachableError = (navigationUrl) => {
+      const address = new URL(navigationUrl).origin;
+      const failure = session.unreachable.get(address);
+      if (!failure || failure.at <= before) return null;
+      return new BrowserApiError("NAVIGATION_FAILED", `No server answered at ${address} (${failure.cause})`, {
+        url: safeUrl(navigationUrl),
         cause: failure.cause,
       });
+    };
+    let response;
+    try {
+      response = await page.goto(url, options);
+    } catch (error) {
+      throw unreachableError(target) ?? error;
     } finally {
       page.off("request", track);
+    }
+    if (response?.status() === 502) {
+      const finalUrl = response.url();
+      throw unreachableError(finalUrl) ??
+        new BrowserApiError("NAVIGATION_FAILED", "Navigation returned HTTP 502 (Bad Gateway)", {
+          url: safeUrl(finalUrl),
+        });
     }
   }
 
