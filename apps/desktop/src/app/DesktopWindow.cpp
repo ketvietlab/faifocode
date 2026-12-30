@@ -64,7 +64,7 @@ DesktopWindow::~DesktopWindow() {
 
 MainWindow* DesktopWindow::addWorkbench(WindowMachine machine) {
     // Listed before it is built: it hands over its sidebar while it builds.
-    entries_.append({});
+    entries_.append(Entry{});
     const qsizetype index = entries_.size() - 1;
     auto* workbench =
         new MainWindow(theme_, std::move(machine), *frame_, stack_,
