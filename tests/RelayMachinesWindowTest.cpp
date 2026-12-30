@@ -279,10 +279,18 @@ class RelayMachinesWindowTest final : public QObject {
         QTRY_VERIFY(composer->isEnabled());
         FakeMachineBackend* two = fixture.hosts.value("relay-2");
 
+        QTRY_COMPARE(rowsOf(*window, "key-two"), rows);
+        QTRY_COMPARE(sectionOf(*window, "key-two").state, SidebarSection::State::Connected);
         two->setState(test::State::Reconnecting, "Host unreachable.");
         QTRY_COMPARE(sectionOf(*window, "key-two").state, SidebarSection::State::Reconnecting);
         QVERIFY(!sectionOf(*window, "key-two").reason.isEmpty());
-        QCOMPARE(rowsOf(*window, "key-two"), rows);
+        QTRY_VERIFY2(
+            rowsOf(*window, "key-two") == rows,
+            qPrintable(
+                QStringLiteral("rows=%1/%2 visible=%3")
+                    .arg(rowsOf(*window, "key-two"))
+                    .arg(rows)
+                    .arg(window->sidebar()->sections()->list("key-two")->isVisibleTo(window))));
         QTRY_VERIFY(!composer->isEnabled());
         QVERIFY(banner->isVisibleTo(window));
         screenshot(*window, fixture.theme, QStringLiteral("relay-reconnecting"));
