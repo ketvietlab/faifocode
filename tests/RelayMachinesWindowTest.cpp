@@ -494,6 +494,8 @@ class RelayMachinesWindowTest final : public QObject {
         openSecondMachine(fixture, local, window);
         if (QTest::currentTestFailed())
             return;
+        // The board knows this computer once its engine has listed the conversation.
+        QTRY_VERIFY(rowsOf(*window, "local") > 0);
 
         emit window->sidebar()->sections()->list("local")->attentionRequested("/repo", "local");
         auto* page = local->findChild<attention::Page*>();
