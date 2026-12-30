@@ -163,7 +163,10 @@ struct Window {
             ++paneNeeded;
             return tabs;
         };
-        window.showPane = [this] { tabs->show(); };
+        window.showPane = [this] {
+            if (!paneHeld)
+                tabs->show();
+        };
         window.paneVisible = [this] { return tabs->isVisible(); };
         window.session = [this] { return session; };
         window.agentName = [] { return QStringLiteral("Claude"); };
@@ -190,11 +193,12 @@ struct Window {
     }
     // Show Browser, then back to the Report tab before any page has been in view.
     void showBrowser() {
-        widget.hide();
+        paneHeld = true;
+        tabs->hide();
         browser->showPages();
         tabs->setCurrentWidget(report);
-        widget.show();
-        widget.activateWindow();
+        paneHeld = false;
+        tabs->show();
         composer->setFocus();
     }
     void close(BrowserPageView* view) {
@@ -210,6 +214,7 @@ struct Window {
     QString session{QStringLiteral("one")};
     int settingsOpened{0};
     int paneNeeded{0};
+    bool paneHeld{false};
     std::unique_ptr<BrowserTabs> browser;
 };
 
