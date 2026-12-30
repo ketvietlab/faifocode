@@ -75,7 +75,9 @@ struct Fixture final {
         codex.reset();
     }
 
-    bool open(const bool endpoint = false) {
+    // Most tests are not about how long what can wait is held for a team's leader (ADR
+    // 2026-12-30), so it reaches the leader at once unless `leaderHolds` asks for the defaults.
+    bool open(const bool endpoint = false, const bool leaderHolds = false) {
         // Cursor is retired; the engine's behavior with it is still covered here.
         faifocode::retired_providers::list().clear();
         if (!directory.isValid())
@@ -92,6 +94,15 @@ struct Fixture final {
         claude = std::make_unique<ClaudeAdapter>(directory.filePath(fixtureName("fake-claude")));
         cursor = std::make_unique<CursorAdapter>(directory.filePath(fixtureName("fake-cursor")));
         restart(endpoint);
+        if (!leaderHolds &&
+            !host->handleCommand(request("team.settings.update",
+                                         {{"leader_updates", QJsonObject{{"hold_seconds", 0},
+                                                                         {"reply_hold_seconds", 0},
+                                                                         {"info_rides", false}}}}),
+                                 "desktop-test")
+                 .value("ok")
+                 .toBool())
+            return false;
         return journal->isOpen();
     }
 

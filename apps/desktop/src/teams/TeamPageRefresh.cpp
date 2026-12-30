@@ -88,7 +88,8 @@ QJsonValue TeamPage::sectionInput(const Section section, const QJsonObject& team
                             L("last_merged_plan"),
                             L("planning_handoff"),
                             L("tasks_total"),
-                            L("shared_paths")})
+                            L("shared_paths"),
+                            L("leader_waiting")})
             heading.remove(key);
         // How far the team is, and whether it has room for another member.
         heading.insert(L("tasks"), tasks(team, {L("state")}));
@@ -156,7 +157,8 @@ QJsonValue TeamPage::sectionInput(const Section section, const QJsonObject& team
                            {L("tasks"), tasks(team, {L("id"), L("owner"), L("state")})},
                            {L("reviews"), team.value(L("reviews"))},
                            {L("reviewing"), team.value(L("reviewing"))},
-                           {L("shared_paths"), team.value(L("shared_paths"))}};
+                           {L("shared_paths"), team.value(L("shared_paths"))},
+                           {L("leader_waiting"), team.value(L("leader_waiting"))}};
     case Section::Updates:
         return QJsonObject{{L("members"), names(team)}};
     }

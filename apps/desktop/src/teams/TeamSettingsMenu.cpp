@@ -7,6 +7,7 @@
 #include "teams/TeamContextLimits.h"
 #include "teams/TeamContextSettings.h"
 #include "teams/TeamDirectory.h"
+#include "teams/TeamLeaderUpdates.h"
 #include "teams/TeamMenus.h"
 #include "teams/TeamRefreshDialogs.h"
 #include "teams/TeamRepositorySettings.h"
@@ -44,6 +45,11 @@ TeamSettingsMenu::TeamSettingsMenu(QMenu& menu, TeamDirectory* teams, const QJso
     pause_ = entry(menu, paused_ ? tr("Resume automatic turns") : tr("Pause automatic turns"), {},
                    "teamPagePause");
     budget_ = entry(menu, tr("Automatic turns…"), u"clock", "teamPageTurnBudget");
+    // An older engine holds nothing for the leader.
+    if (holdsLeaderUpdates(team)) {
+        updates_ = entry(menu, tr("Leader updates…"), {}, "teamPageLeaderUpdates");
+        faifo::Style::setDescription(updates_, leaderUpdatesSummary(team));
+    }
     review_ = entry(menu, tr("Review…"), u"eye", "teamPageReview");
     context_ = entry(menu, tr("Context…"), u"layers", "teamPageContext");
     faifo::Style::setDescription(context_, team_context::summary(team));
@@ -88,6 +94,8 @@ TeamSettingsMenu::TeamSettingsMenu(QMenu& menu, TeamDirectory* teams, const QJso
     commands->bind(merges_, key("merge_policy"));
     commands->bind(pause_, key("paused"));
     commands->bind(budget_, key("turn_budget"));
+    if (updates_)
+        commands->bind(updates_, key("leader_updates"));
     commands->bind(review_, key("review"));
     commands->bind(context_, key("context"));
     commands->bind(repository_, key("repository"));
@@ -104,7 +112,7 @@ TeamSettingsMenu::TeamSettingsMenu(QMenu& menu, TeamDirectory* teams, const QJso
             action->setEnabled(false);
             action->setToolTip(teams_->unavailableReason());
         }
-        for (QAction* action : {refresh_, rounds_})
+        for (QAction* action : {updates_, refresh_, rounds_})
             if (action) {
                 action->setEnabled(false);
                 action->setToolTip(teams_->unavailableReason());
@@ -145,6 +153,8 @@ bool TeamSettingsMenu::run(QAction* chosen, QWidget* context, const Requests& re
              QStringLiteral("menu"));
     } else if (chosen == budget_) {
         later([context, teams, team] { TeamTurnBudgetForm::present(context, teams, team); });
+    } else if (chosen == updates_) {
+        later([context, teams, team] { (void)teamLeaderUpdates(context, teams, team); });
     } else if (chosen == review_) {
         later([context, teams, team] { (void)teamReviewSettings(context, teams, team); });
     } else if (chosen == context_) {

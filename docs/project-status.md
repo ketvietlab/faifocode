@@ -198,6 +198,10 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
 - Removing worktrees with a refresh (`teams.refresh_worktrees/1`): implemented in the daemon
   and the desktop, pending review. The refresh dialog lists the team's worktrees and removes
   the ticked ones before the round closes. Local clients only.
+- Leader updates (ADR 2026-12-30): implemented in the daemon and the desktop, pending review.
+  What can wait for an idle leader is held and read in one turn; Settings → Teams and each
+  team's menu set how long, and the chat, the team page and the sidebar say that it gathers.
+  Paired devices show none of it.
 - Leader handover (ADR 2026-12-29, `teams.leader_handover/1`): implemented in the daemon and
   the desktop, pending review. The leader writes a note on its old context and continues on
   a new one, from its sidebar menu or with a team refresh. Local clients only. A team can
@@ -242,8 +246,8 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
   a member's turn start or end changes, so a phone reads the directory again (ADR 0116 §3).
   Automatic turns (#459): only an assignment, a handover, a review and an answered
   decision start a member's turn; every other change waits in Updates for the leader's
-  digest, sent when its turn ends or at once while it is idle (no quiet period since
-  2026-12-09). Pause
+  digest, sent when its turn ends or, while it is idle, after the hold of Leader updates
+  (ADR 2026-12-30). Pause
   holds every team message in order until Resume, and the team's budget of automatic
   turns pauses it with one decision ("Continue (N more turns)"). The budget (ADR 0114
   open point 2, `teams.settings/1`): a global value the daemon keeps, 40 until changed in
@@ -270,8 +274,8 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
   A reviewer keeps one context per pull request (2026-12-09): no turn, size or cold-cache
   reset, every open task's context parked (32 at most) and resumed on return for the same
   provider. Idle compaction applies to the current reviewer's context while that task is
-  unfinished. Routine leader digests coalesce for up to three seconds; blockers can wake
-  the leader immediately.
+  unfinished. Routine leader digests are held as Settings → Teams says (ADR 2026-12-30);
+  blockers can wake the leader immediately.
   `context_reset` (`task_and_threshold`, `threshold`, `never`) changes through
   `team.update`; the desktop and the phone have no control for it yet.
   Each role has its own context limit (ADR 0114 §11, ADR 0139): `leader_compact_tokens`,

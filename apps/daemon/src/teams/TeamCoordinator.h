@@ -26,6 +26,7 @@ namespace faifocode::daemon {
 class WorktreeRemovalHostTest;
 
 class LocalJournal;
+struct AgentMessageRecord;
 struct TeamUpdateRecord;
 
 namespace teams {
@@ -447,6 +448,15 @@ class TeamHostPort : public places::Host {
         (void)sessionId;
         (void)hold;
     }
+    // How long a team's leader waits for messages changed (teams/LeaderUpdates.h): what is
+    // queued for it is looked at again.
+    virtual void leaderHoldsChanged(const QString& leaderSession) { (void)leaderSession; }
+    // The messages queued for a leader while all of them may still wait; nothing otherwise.
+    [[nodiscard]] virtual std::optional<LeaderWaiting>
+    messagesWaitingForLeader(const QString& leaderSession) const {
+        (void)leaderSession;
+        return std::nullopt;
+    }
     // ADR 0114 §2: the team continued; the messages its members' agents sent each other and
     // that waited for it are delivered.
     virtual void releaseTeamHeldMessages(const QStringList& sessionIds) { (void)sessionIds; }
@@ -785,10 +795,18 @@ class TeamCoordinator : public QObject {
     void beginDeletion(qint64 teamId);
     void endDeletion(qint64 teamId);
     [[nodiscard]] bool isDeleting(qint64 teamId) const { return deleting_.contains(teamId); }
-    // ADR 0114, open point 2 (TeamCoordinatorSettings.cpp): what a new team starts from,
-    // kept in the journal. Only `turn_budget` for now; changing it changes no team.
+    // ADR 0114, open point 2 (TeamCoordinatorSettings.cpp): the settings of all teams, kept in
+    // the journal. `turn_budget` is what a new team starts from; changing it changes no team.
+    // `leader_updates` (ADR 2026-12-30) is that of every team without its own, from then on.
     [[nodiscard]] QJsonObject teamSettings() const;
     [[nodiscard]] int turnBudgetSetting() const;
+    [[nodiscard]] LeaderHolds leaderHoldsSetting() const;
+    // How much longer a message a member sent its leader waits for the leader's other updates
+    // (TeamCoordinatorDigest.cpp); 0 when it starts the leader's turn now.
+    [[nodiscard]] qint64 leaderHoldMs(const AgentMessageRecord& message) const;
+    // What waits for the team's leader may have changed, or its turn started or ended: once the
+    // current step is over, the team's `leader_waiting` says how it stands.
+    void noteLeaderWaiting(qint64 teamId);
     std::optional<TeamError> updateTeamSettings(const QJsonObject& changes);
     TeamResult addMember(qint64 teamId, Member member, const QString& actor);
     // T-4: several members in one change, one revision and one update each; all or none.
@@ -1047,9 +1065,9 @@ class TeamCoordinator : public QObject {
     // How many times a reply without a verdict is answered by asking the reviewer again.
     static constexpr int verdictRetries = 1;
 
-    // The quiet period after which an idle leader receives the digest (ADR 0114 §7), and an
-    // idle member a burst of messages. Zero since ADR 2026-12-09: the leader is woken as soon
-    // as an update needs it, after the change that wrote it; tests set a longer one.
+    // The quiet period after which an idle member receives a burst of messages. Zero since
+    // ADR 2026-12-09. The leader's digest waits for as long as its updates may be held (ADR
+    // 2026-12-30); a quiet period tests set replaces every one of those holds.
     static constexpr int defaultQuietPeriodMs = 0;
     void setQuietPeriod(int milliseconds) { quietPeriod_ = milliseconds; }
 
@@ -1203,6 +1221,9 @@ class TeamCoordinator : public QObject {
                                     const QList<Update>& updates, bool atomicUpdates = false,
                                     const std::function<bool(QString*)>& within = {},
                                     const QList<Task>& newlyArchived = {});
+    // A team's own holds for its leader's updates, or null for those of the settings.
+    std::optional<TeamError> changeLeaderUpdates(Team& team, const QJsonValue& value,
+                                                 QList<Update>& updates);
     // A team's own budget, from team.update; a team paused by its budget runs again when the
     // new one leaves turns. The turns used stay counted.
     std::optional<TeamError> changeTurnBudget(Team& team, const QJsonValue& value,
@@ -1475,9 +1496,16 @@ class TeamCoordinator : public QObject {
                       const std::optional<ReviewComment>& replyComment);
     // The rounds a task in review has: those of the team when it entered review.
     [[nodiscard]] static int roundLimit(const Team& team, const Task& task);
-    // Restarts the quiet period of the team's digest.
-    void scheduleDigest(qint64 teamId, bool background = false);
-    // One digest of every update since the last one, when one of them is actionable.
+    // Sends the team's digest when the first of its updates has been held for long enough.
+    void scheduleDigest(qint64 teamId);
+    // The updates that need the leader and how long until then; nothing when none does.
+    [[nodiscard]] std::optional<LeaderWaiting> digestWaiting(qint64 teamId);
+    void refreshLeaderWaiting(qint64 teamId);
+    [[nodiscard]] LeaderHolds leaderHolds(const Team& team) const;
+    // The holds that apply to the team changed: what waits is timed again.
+    void leaderHoldsChanged(qint64 teamId);
+    // One digest of every update since the last one, when one of them is actionable and is not
+    // held any more.
     void sendDigest(qint64 teamId);
     // The digest the leader is due and the last update it covers, reading nothing; nothing
     // when no update since the last digest needs the leader, or the team is paused or at rest.
@@ -1668,6 +1696,17 @@ class TeamCoordinator : public QObject {
     // Conversations with a worktree switch running, and the switches waiting behind it.
     QHash<QString, QList<std::function<void()>>> conversationJobs_;
     QHash<qint64, QTimer*> digestTimers_;
+    // When each waiting "has no task left" update first needed the leader, by team and update: a
+    // developer may be idle long before there is a task to give it. Not stored.
+    QHash<qint64, QHash<qint64, qint64>> idleSince_;
+    // `leader_waiting` in the team's JSON: what an idle leader's turn waits with, and the time
+    // the turn starts (ms since the epoch). Not stored.
+    struct ShownWaiting final {
+        qsizetype count{0};
+        qint64 dueAt{0};
+    };
+    QHash<qint64, ShownWaiting> leaderWaiting_;
+    QSet<qint64> leaderWaitingNotes_;
     int quietPeriod_{defaultQuietPeriodMs};
     // Members whose burst of messages waits in the outbox until the time: session → release.
     QHash<QString, QDateTime> outboxQuiet_;

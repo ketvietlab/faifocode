@@ -58,7 +58,9 @@ void AgentWorkspaceViewTest::teamMemberHeaderHasNoRole() {
     view.setTeamRoles({});
     auto* scope = findVisualItem(root, "composerBranch");
     auto* label = findVisualItem(root, "composerBranchLabel");
-    QVERIFY(scope && label);
+    auto* chevron = findVisualItem(root, "composerBranchChevron");
+    QVERIFY(scope && label && chevron);
+    QTRY_VERIFY(chevron->isVisible());
     view.setExecutionBranch("main");
     QTRY_COMPARE(label->property("text").toString(), QStringLiteral("main"));
     QSignalSpy choose(&view, &faifocode::AgentWorkspaceView::executionWorktreeRequested);
@@ -75,6 +77,7 @@ void AgentWorkspaceViewTest::teamMemberHeaderHasNoRole() {
     auto* scopeAccess = QAccessible::queryAccessibleInterface(scope);
     QVERIFY(scopeAccess);
     QCOMPARE(scopeAccess->role(), QAccessible::StaticText);
+    QTRY_VERIFY(!chevron->isVisible());
     QVERIFY(scopeAccess->text(QAccessible::Description).contains("release/cart"));
     QVERIFY(scopeAccess->text(QAccessible::Description).contains("Current checkout: topic"));
     clickScope();
@@ -96,6 +99,7 @@ void AgentWorkspaceViewTest::teamMemberHeaderHasNoRole() {
     view.setTeamRoles({});
     view.setExecutionBranch("main");
     QTRY_COMPARE(label->property("text").toString(), QStringLiteral("main"));
+    QTRY_VERIFY(chevron->isVisible());
     clickScope();
     QCOMPARE(choose.size(), 1);
 }

@@ -3,6 +3,7 @@
 #include "teams/TeamCoordinator.h"
 
 #include "storage/LocalJournal.h"
+#include "teams/LeaderUpdates.h"
 
 namespace faifocode::daemon::teams {
 
@@ -62,7 +63,9 @@ QJsonObject TeamCoordinator::teamSettings() const {
     return {{QStringLiteral("turn_budget"), turnBudgetSetting()},
             {QStringLiteral("turn_budget_minimum"), minimumTurnBudget},
             {QStringLiteral("turn_budget_maximum"), maximumTurnBudget},
-            {QStringLiteral("turn_budget_default"), defaultTurnBudget}};
+            {QStringLiteral("turn_budget_default"), defaultTurnBudget},
+            {QStringLiteral("leader_updates"), leader_updates::toJson(leaderHoldsSetting())},
+            {QStringLiteral("leader_updates_default"), leader_updates::toJson({})}};
 }
 
 int TeamCoordinator::turnBudgetSetting() const {
@@ -76,7 +79,15 @@ int TeamCoordinator::turnBudgetSetting() const {
 
 std::optional<TeamError> TeamCoordinator::updateTeamSettings(const QJsonObject& changes) {
     QJsonObject settings = journal_->teamSettings();
+    const LeaderHolds before = leaderHoldsSetting();
     for (auto it = changes.constBegin(); it != changes.constEnd(); ++it) {
+        if (it.key() == QStringLiteral("leader_updates")) {
+            LeaderHolds holds;
+            if (auto invalid = leader_updates::read(it.value(), &holds))
+                return invalid;
+            settings.insert(it.key(), leader_updates::toJson(holds));
+            continue;
+        }
         if (it.key() != QStringLiteral("turn_budget"))
             return TeamError{QStringLiteral("invalid_payload"),
                              QStringLiteral("Teams have no setting %1.").arg(it.key())};
@@ -90,6 +101,39 @@ std::optional<TeamError> TeamCoordinator::updateTeamSettings(const QJsonObject& 
         return TeamError{QStringLiteral("journal_error"),
                          error.isEmpty() ? QStringLiteral("The journal refused the change.")
                                          : error};
+    // Unlike the budget, the holds are those of every team without its own, now.
+    if (leaderHoldsSetting() != before)
+        for (const Team* team : teams({}))
+            if (!team->leaderHolds)
+                leaderHoldsChanged(team->id);
+    return std::nullopt;
+}
+
+LeaderHolds TeamCoordinator::leaderHoldsSetting() const {
+    return leader_updates::fromStored(
+               journal_->teamSettings().value(QStringLiteral("leader_updates")))
+        .value_or(LeaderHolds{});
+}
+
+std::optional<TeamError> TeamCoordinator::changeLeaderUpdates(Team& team, const QJsonValue& value,
+                                                              QList<Update>& updates) {
+    std::optional<LeaderHolds> holds;
+    if (!value.isNull()) {
+        holds.emplace();
+        if (auto invalid = leader_updates::read(value, &*holds))
+            return invalid;
+    }
+    if (holds == team.leaderHolds)
+        return std::nullopt;
+    updates.append(
+        {.kind = QStringLiteral("leader_updates"),
+         .text = holds ? say(team.language,
+                             QT_TRANSLATE_NOOP("Team", "Leader updates: set for this team."))
+                       : say(team.language,
+                             QT_TRANSLATE_NOOP("Team", "Leader updates: as in Settings.")),
+         .data = {{QStringLiteral("from"), leader_updates::stored(team.leaderHolds)},
+                  {QStringLiteral("to"), leader_updates::stored(holds)}}});
+    team.leaderHolds = holds;
     return std::nullopt;
 }
 

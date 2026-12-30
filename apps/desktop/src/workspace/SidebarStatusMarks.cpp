@@ -71,7 +71,10 @@ void SidebarStatusSummary::add(const Status status) {
 }
 
 void SidebarStatusSummary::add(const QVariantMap& conversation) {
-    add(sidebar_list::conversationStatus(conversation));
+    const Status status = sidebar_list::conversationStatus(conversation);
+    if (status == Status::WaitingOnTask)
+        (sidebar_list::gatheringUpdates(conversation) ? gathering : onJob) = true;
+    add(status);
 }
 
 std::optional<Status> SidebarStatusSummary::worst() const {
@@ -102,6 +105,9 @@ QString SidebarStatusSummary::words() const {
         return attention.join(QStringLiteral(", "));
     switch (*rest) {
     case Status::WaitingOnTask:
+        if (gathering)
+            return onJob ? translated("Waiting on a job, leader gathering updates")
+                         : translated("Leader gathering updates");
         return translated("Waiting on a job");
     case Status::Completed:
         return translated("Completed");

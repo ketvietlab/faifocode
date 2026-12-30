@@ -85,6 +85,7 @@ Kit.FaifoButton {
             }
             FaifoIcon {
                 anchors.verticalCenter: parent.verticalCenter
+                objectName: "composerBranchChevron"
                 visible: control.chevron
                 width: control.glyph
                 height: control.glyph

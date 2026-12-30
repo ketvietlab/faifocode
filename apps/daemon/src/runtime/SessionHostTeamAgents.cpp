@@ -235,6 +235,7 @@ QJsonObject SessionHost::teamOperation(const QString& sessionId, const QString& 
         json.remove(QStringLiteral("tasks"));
         json.remove(QStringLiteral("decisions"));
         json.remove(QStringLiteral("contexts"));
+        json.remove(QStringLiteral("leader_waiting"));
         return {{QStringLiteral("ok"), true},
                 {QStringLiteral("team"), json},
                 {QStringLiteral("you"), teamMembership(sessionId)}};
