@@ -5,7 +5,6 @@
 // specs/002-agent-browser-tab-watch/spec.md. It needs no provider quota.
 #include "BrowserPath.h"
 
-#include "app/SettingsBrowserPage.h"
 #include "browser/BrowserPageView.h"
 #include "browser/BrowserPageWidgets.h"
 
@@ -13,6 +12,7 @@
 #include "FaifoDialog.h"
 
 #include <QAbstractButton>
+#include <QAction>
 #include <QLabel>
 #include <QListWidget>
 #include <QPainter>
@@ -95,7 +95,10 @@ void capture(faifocode::MainWindow& window, const QString& state) {
 }
 
 faifo::Dialog* openBrowserSettings(faifocode::MainWindow& window) {
-    window.showSettings();
+    auto* settings = window.findChild<QAction*>(QStringLiteral("productSettingsAction"));
+    if (!settings)
+        return nullptr;
+    settings->trigger();
     auto* modal = window.findChild<faifo::Dialog*>(QStringLiteral("settingsModal"));
     auto* navigation =
         modal ? modal->findChild<QListWidget*>(QStringLiteral("settingsWorkspaceNavigation"))
