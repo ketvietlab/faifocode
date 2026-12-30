@@ -22,7 +22,7 @@ Worker to daemon:
 
 | Type | Payload |
 | --- | --- |
-| `browser_tab.worker.state` | `active_page_id`, `pages` and `closed`. The full list each time, so a lost message repairs itself |
+| `browser_tab.worker.state` | `active_page_id`, `pages`, `closed` and optional `window`. The full list each time, so a lost message repairs itself |
 | `browser_tab.worker.activity` | `page_id`, `action`, `x`, `y`. The point is in CSS pixels of the viewport and absent when an action has none |
 | `browser_tab.worker.frame` | `page_id`, `frame`, `width`, `height`, `format`, `data` |
 
@@ -30,7 +30,11 @@ Worker to daemon:
   agent used last.
 - A page is `page_id`, `title`, `origin`, `address`, `width`, `height` and
   `state`, which is `open` or `refused`. A page that the origin policy refuses is
-  `refused` and sends no frames.
+  `refused` and sends no frames. A page with a native window has `windowed: true`.
+- A worker launched with the optional window setting reports `window.mode` as `window` or
+  `headless`. When it fell back to headless, `window.fallback_reason` is `no-display`,
+  `no-window-engine` or `window-launch-failed`. Omitted window fields mean the desktop offers
+  only the in-app view.
 - A closed page is `page_id` and `reason`: `closed`, `turn_ended`,
   `browser_exited` or `crashed`.
 - `title` is plain text of at most 256 characters without control characters or
@@ -48,6 +52,7 @@ Daemon to worker:
 | `browser_tab.worker.next` | `page_id`, `frame`. That frame was taken; send a newer one when there is one |
 | `browser_tab.worker.unwatch` | `page_id`. Stop the screencast |
 | `browser_tab.worker.turn` | `state`: `running` or `stopped` |
+| `browser_tab.worker.show_window` | `page_id`. Raise this page's window on the owner's explicit request |
 
 While the state is `stopped`, a call in progress ends with `TURN_STOPPED`, a new
 one fails with it, and no new press starts. A key or button that is down is
@@ -63,14 +68,15 @@ authenticated with the local token. Every other route answers `forbidden`.
 
 | Request | Payload | Answer |
 | --- | --- | --- |
-| `browser_tab.subscribe` | None | The state of every conversation that has pages |
+| `browser_tab.subscribe` | None | The state of every conversation that has pages or window status |
 | `browser_tab.watch` | `session_id`, `page_id` | `watch_id`, or `not_found` or `limit_reached` |
+| `browser_tab.show_window` | `session_id`, `page_id` | None, or `not_found` if the page has no live window |
 | `browser_tab.next` | `watch_id`, `frame` | None |
 | `browser_tab.unwatch` | `watch_id` | None |
 
 | Event | Payload | Sent to |
 | --- | --- | --- |
-| `browser_tab.pages` | `session_id`, `active_page_id`, `pages`, `closed` | Subscribed connections |
+| `browser_tab.pages` | `session_id`, `active_page_id`, `pages`, `closed`, optional `window` | Subscribed connections |
 | `browser_tab.activity` | `watch_id`, `page_id`, `action`, `x`, `y` | Connections that watch the page |
 | `browser_tab.frame` | `watch_id`, `page_id`, `frame`, `width`, `height`, `format`, `data` | One watching connection |
 | `browser_tab.watch_ended` | `watch_id`, `reason` | That connection |
