@@ -407,7 +407,8 @@ class JournalTaskSnapshotTest : public QObject {
         QVERIFY(acknowledge(journal, db, "a", lastCursor(db, "a")));
         QVERIFY(db.exec("CREATE TRIGGER refuse BEFORE DELETE ON replay_events WHEN OLD.cursor=5 "
                         "BEGIN SELECT RAISE(ABORT,'refused'); END"));
-        QVERIFY(!journal.pruneSupersededTaskSnapshots());
+        // The pass must reach the trigger after beginning to delete earlier rows.
+        QVERIFY(!unhurriedPass(journal));
         QVERIFY(journal.errorString().contains("refused"));
         QCOMPARE(db.scalar(snapshotRows), 6);
         // A failed pass costs no event: the conversation still records.
@@ -475,7 +476,9 @@ class JournalTaskSnapshotTest : public QObject {
         for (const qint64 stop : {4, 10}) {
             const auto first = journal.compactedEventsAfter("a", 1, 0, int(stop));
             QVERIFY(first.nextCursor > 0);
-            QVERIFY(journal.pruneSupersededTaskSnapshots(5));
+            const auto pass = unhurriedPass(journal, 5);
+            QVERIFY2(pass, qPrintable(journal.errorString()));
+            QCOMPARE(pass->rows, 5);
             const auto rest = replay(journal, "a", first.nextCursor);
             QStringList events;
             for (const auto& value : first.events)
