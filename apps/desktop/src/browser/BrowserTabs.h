@@ -19,10 +19,9 @@ namespace faifocode::browser {
 
 class BrowserPageView;
 
-// Which pages have a tab in the window's details pane: those of the selected conversation, one tab
-// each. None comes before the user asks with Show Browser. While the conversation has such a tab, a
-// new page gets its own without taking the focus, the current tab or a hidden pane; once the last
-// one is gone, the next tab waits for Show Browser again.
+// Browser tabs belong to the selected conversation. Each Show Browser click opens or raises one
+// tab. A new page can reuse a tab whose page has ended, leaving the focus, current tab and pane
+// visibility as they were.
 class BrowserTabs final : public QObject {
     Q_OBJECT
 
@@ -50,7 +49,7 @@ class BrowserTabs final : public QObject {
     void selectionChanged();
     // The user closed this page's tab; the caller removes it.
     void closedByUser(BrowserPageView* view);
-    // Show Browser: a tab for every open page, the one the agent used last in front.
+    // Show Browser: open or raise the tab for the page the agent used last.
     void showPages();
     // Show Browser is offered while the page that the agent used last is not in view.
     [[nodiscard]] bool isOffered() const;
@@ -67,13 +66,12 @@ class BrowserTabs final : public QObject {
         QList<BrowserPageView*> views;
         // The page's tab that was in front when this conversation was left, if one was.
         BrowserPageView* front{nullptr};
-        // Pages that have had their chance of a tab.
+        // Only a newly reported page can replace the page in an ended tab.
         QSet<QString> known;
     };
 
     void reconcile(const QString& sessionId);
-    BrowserPageView* addView(Shown& shown, const remote::BrowserTabClient::Page& page,
-                             bool selected);
+    BrowserPageView* addView(Shown& shown, const remote::BrowserTabClient::Page& page);
     // The daemon that answers now has no page tabs: every conversation's tabs go.
     void removeAll();
     // A view is gone without this object removing it, as when its window closes.

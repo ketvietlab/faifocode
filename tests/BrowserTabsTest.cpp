@@ -22,6 +22,7 @@
 #include <QPainter>
 #include <QScopeGuard>
 #include <QStandardPaths>
+#include <QTabBar>
 #include <QTabWidget>
 #include <QTemporaryDir>
 #include <QtEndian>
@@ -287,17 +288,38 @@ class BrowserTabsTest final : public QObject {
         QCOMPARE(window.paneNeeded, 0);
         QCOMPARE(daemon.count("browser_tab.watch"), 0);
 
-        // Every open page, the one the agent used last in front.
+        // The click opens only the page the agent used last.
+        window.browser->showPages();
+        QCOMPARE(window.views().size(), 1);
+        QCOMPARE(window.tabs->currentWidget(), window.view("c"));
+        QVERIFY(!window.browser->isOffered());
+
+        const QJsonArray all{page("a", "First"), page("b", "Second"), page("c", "Third")};
+        daemon.send("browser_tab.pages", pages("one", "b", all));
+        QTRY_VERIFY(window.browser->isOffered());
+        window.browser->showPages();
+        QCOMPARE(window.views().size(), 2);
+        QCOMPARE(window.tabs->currentWidget(), window.view("b"));
+        daemon.send("browser_tab.pages", pages("one", "c", all));
+        QTRY_VERIFY(window.browser->isOffered());
+        window.browser->showPages();
+        QCOMPARE(window.views().size(), 2);
+        QCOMPARE(window.tabs->currentWidget(), window.view("c"));
+
+        // Without an active page, offer and open an available page.
+        daemon.send("browser_tab.pages", pages("one", {}, all));
+        QTRY_VERIFY(window.browser->isOffered());
         window.browser->showPages();
         QCOMPARE(window.views().size(), 3);
-        QCOMPARE(window.tabs->currentWidget(), window.view("c"));
+        QCOMPARE(window.tabs->currentWidget(), window.view("a"));
+        QVERIFY(!window.browser->isOffered());
         // The other conversation has not been asked for.
         window.session = "two";
         window.browser->selectionChanged();
         QVERIFY(window.views().isEmpty());
     }
 
-    void aPageGetsATabThatTakesNothingFromTheUser() {
+    void newPagesNeverAddTabsEvenAfterShowBrowser() {
         FakeDaemon daemon(socket_);
         faifocode::remote::DaemonClient client;
         Window window(&client);
@@ -312,37 +334,62 @@ class BrowserTabsTest final : public QObject {
         QCOMPARE(window.views().size(), 1);
 
         const QString longTitle = "Orders & invoices of the northern warehouse <b>";
-        daemon.send("browser_tab.pages",
-                    pages("one", "b", {page("a", "First"), page("b", longTitle)}));
-        QTRY_COMPARE(window.views().size(), 2);
+        QJsonArray opened{page("a", "First"), page("b", longTitle)};
+        daemon.send("browser_tab.pages", pages("one", "b", opened));
+        QTRY_COMPARE(window.browser->client().conversation("one").activePageId, QString("b"));
+        QCOMPARE(window.views().size(), 1);
         QCOMPARE(window.tabs->currentWidget(), window.report);
         QVERIFY(window.composer->hasFocus());
-        const int index = window.tabs->indexOf(window.view("b"));
+        QVERIFY(window.browser->isOffered());
+
+        // A hidden pane stays hidden through an update and a conversation switch.
+        window.tabs->hide();
+        opened.append(page("c", "Third"));
+        daemon.send("browser_tab.pages", pages("one", "c", opened));
+        QTRY_COMPARE(window.browser->client().conversation("one").activePageId, QString("c"));
+        QCOMPARE(window.views().size(), 1);
+        QVERIFY(!window.tabs->isVisible());
+        window.session = "two";
+        window.browser->selectionChanged();
+        opened.append(page("d", "Fourth"));
+        daemon.send("browser_tab.pages", pages("one", "d", opened));
+        QTRY_COMPARE(window.browser->client().conversation("one").activePageId, QString("d"));
+        QVERIFY(window.views().isEmpty());
+        window.session = "one";
+        window.browser->selectionChanged();
+        QCOMPARE(window.views().size(), 1);
+        QCOMPARE(window.tabs->currentWidget(), window.report);
+        QVERIFY(!window.tabs->isVisible());
+        QCOMPARE(daemon.count("browser_tab.watch"), 0);
+
+        // The title is formatted when that page is explicitly requested.
+        daemon.send("browser_tab.pages", pages("one", "b", opened));
+        QTRY_COMPARE(window.browser->client().conversation("one").activePageId, QString("b"));
+        window.browser->showPages();
+        QCOMPARE(window.views().size(), 2);
+        auto* second = window.view("b");
+        QVERIFY(second != nullptr);
+        QCOMPARE(window.tabs->currentWidget(), second);
+        QVERIFY(window.tabs->isVisible());
+        const int index = window.tabs->indexOf(second);
         QVERIFY(window.tabs->tabText(index).size() < longTitle.size());
         QVERIFY(window.tabs->tabText(index).contains("&&"));
         QCOMPARE(
             window.tabs->tabToolTip(index),
             QStringLiteral("<qt>%1<br>https://example.test/b</qt>").arg(longTitle.toHtmlEscaped()));
-        QTest::qWait(50);
-        QCOMPARE(daemon.count("browser_tab.watch"), 0);
-        QVERIFY(window.browser->isOffered());
-
-        // A hidden pane stays hidden.
-        window.tabs->hide();
-        daemon.send(
-            "browser_tab.pages",
-            pages("one", "c", {page("a", "First"), page("b", longTitle), page("c", "Third")}));
-        QTRY_COMPARE(window.views().size(), 3);
-        QVERIFY(!window.tabs->isVisible());
     }
 
     void theVisiblePageIsWatchedAndAskedAfterPainting() {
         FakeDaemon daemon(socket_);
-        daemon.conversations = {pages("one", "a", {page("a", "First"), page("b", "Second")})};
+        const QJsonArray opened{page("a", "First"), page("b", "Second")};
+        daemon.conversations = {pages("one", "b", opened)};
         faifocode::remote::DaemonClient client;
         Window window(&client);
         client.call("remote.status", {}, {}, -1, {});
         QTRY_VERIFY(window.browser->isOffered());
+        window.showBrowser();
+        daemon.send("browser_tab.pages", pages("one", "a", opened));
+        QTRY_COMPARE(window.browser->client().conversation("one").activePageId, QString("a"));
         window.showBrowser();
         QCOMPARE(window.views().size(), 2);
 
@@ -409,7 +456,7 @@ class BrowserTabsTest final : public QObject {
         client.call("remote.status", {}, {}, -1, {});
         QTRY_VERIFY(window.browser->isOffered());
         window.showBrowser();
-        QCOMPARE(window.views().size(), 2);
+        QCOMPARE(window.views().size(), 1);
         auto* first = window.view("a");
         window.tabs->setCurrentWidget(first);
         QTRY_COMPARE(daemon.count("browser_tab.watch"), 1);
@@ -418,17 +465,16 @@ class BrowserTabsTest final : public QObject {
                     {{"watch_id", "watch-1"}, {"page_id", "a"}, {"frame", 1}, {"data", picture()}});
         QTRY_VERIFY(first->hasPicture());
 
-        daemon.send("browser_tab.pages",
-                    pages("one", {}, {},
-                          {QJsonObject{{"page_id", "a"}, {"reason", "closed"}},
-                           QJsonObject{{"page_id", "b"}, {"reason", "closed"}}}));
-        QTRY_COMPARE(window.views().size(), 1);
-        QVERIFY(first->isOver());
+        const QJsonArray closed{QJsonObject{{"page_id", "a"}, {"reason", "closed"}}};
+        daemon.send("browser_tab.pages", pages("one", "b", {page("b", "Second")}, closed));
+        QTRY_VERIFY(first->isOver());
+        QCOMPARE(window.views().size(), 1);
         QVERIFY(first->hasPicture());
         QCOMPARE(first->findChild<QLabel*>("browserEndedReason")->text(),
                  QStringLiteral("The agent closed this page"));
 
-        daemon.send("browser_tab.pages", pages("one", "c", {page("c", "Third")}));
+        daemon.send("browser_tab.pages",
+                    pages("one", "c", {page("b", "Second"), page("c", "Third")}, closed));
         QTRY_COMPARE(first->pageId(), QString("c"));
         QCOMPARE(window.views().size(), 1);
         QVERIFY(!first->isOver());
@@ -442,6 +488,10 @@ class BrowserTabsTest final : public QObject {
         Window window(&client);
         client.call("remote.status", {}, {}, -1, {});
         QTRY_VERIFY(window.browser->isOffered());
+        window.showBrowser();
+        daemon.send("browser_tab.pages",
+                    pages("one", "b", {page("a", "First"), page("b", "Second")}));
+        QTRY_COMPARE(window.browser->client().conversation("one").activePageId, QString("b"));
         window.showBrowser();
         QCOMPARE(window.views().size(), 2);
         auto* first = window.view("a");
@@ -518,7 +568,7 @@ class BrowserTabsTest final : public QObject {
         client.call("remote.status", {}, {}, -1, {});
         QTRY_VERIFY(window.browser->isOffered());
         window.showBrowser();
-        QCOMPARE(window.views().size(), 2);
+        QCOMPARE(window.views().size(), 1);
         window.session = "two";
         window.browser->selectionChanged();
         window.showBrowser();
@@ -549,7 +599,7 @@ class BrowserTabsTest final : public QObject {
         window.tabs->hide();
         window.browser->showPages();
         QVERIFY(window.tabs->isVisible());
-        QCOMPARE(window.views().size(), 2);
+        QCOMPARE(window.views().size(), 1);
         QCOMPARE(window.tabs->currentWidget(), window.view("b"));
     }
 
@@ -586,8 +636,15 @@ class BrowserTabsTest final : public QObject {
         client.call("remote.status", {}, {}, -1, {});
         QTRY_VERIFY(window.browser->isOffered());
         window.showBrowser();
+        daemon.send("browser_tab.pages",
+                    pages("one", "b", {page("a", "First"), page("b", "Second")}));
+        QTRY_COMPARE(window.browser->client().conversation("one").activePageId, QString("b"));
+        window.showBrowser();
         QCOMPARE(window.views().size(), 2);
         window.tabs->setCurrentWidget(window.view("b"));
+        window.tabs->tabBar()->moveTab(window.tabs->indexOf(window.view("b")),
+                                       window.tabs->indexOf(window.view("a")));
+        const auto order = window.views();
 
         window.session = "two";
         window.browser->selectionChanged();
@@ -598,7 +655,7 @@ class BrowserTabsTest final : public QObject {
 
         window.session = "one";
         window.browser->selectionChanged();
-        QCOMPARE(window.views().size(), 2);
+        QCOMPARE(window.views(), order);
         QCOMPARE(window.tabs->currentWidget(), window.view("b"));
     }
 
@@ -670,6 +727,14 @@ class BrowserTabsTest final : public QObject {
         client.call("remote.status", {}, {}, -1, {});
         QTRY_VERIFY(window.browser->isOffered());
         window.showBrowser();
+        const QJsonArray opened{page("a", "Orders"), page("b", "Waiting"),
+                                page("c", "", "refused")};
+        for (const auto* active : {"b", "c"}) {
+            daemon.send("browser_tab.pages", pages("one", active, opened));
+            QTRY_COMPARE(window.browser->client().conversation("one").activePageId,
+                         QString(active));
+            window.showBrowser();
+        }
         QCOMPARE(window.views().size(), 3);
         auto* live = window.view("a");
         window.tabs->setCurrentWidget(live);

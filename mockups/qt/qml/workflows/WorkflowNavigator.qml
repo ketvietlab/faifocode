@@ -28,7 +28,8 @@ QtObject {
         "workspace/build-reused", "workspace/build-moved",
         "workspace/rewind", "workspace/rewind-ready", "workspace/rewind-preview", "workspace/rewind-failed", "workspace/rewind-done",
         "workspace/browser", "workspace/browser-appeared", "workspace/browser-hidden", "workspace/browser-waiting", "workspace/browser-pages",
-        "workspace/browser-closed", "workspace/browser-ended", "workspace/browser-crashed", "workspace/browser-refused"
+        "workspace/browser-closed", "workspace/browser-ended", "workspace/browser-crashed", "workspace/browser-refused",
+        "workspace/browser-windowed", "workspace/browser-chrome"
     ]
     function showFlow(state) {
         const parts = state.split("-")
@@ -55,7 +56,12 @@ QtObject {
         if (flow === "browser") {
             openAgent(Data.browserAgent)
             workspace.setViewMode("chat")
-            workspace.showBrowserFlow(step)
+            const windowed = step === "windowed" || step === "chrome"
+            workspace.showBrowserFlow(windowed ? "" : step, windowed
+                || (app.chromeWindowEnabled && !app.chromeWindowUnavailable))
+            if (windowed) store.browser.click()
+            if (step === "windowed") workspace.showBrowser()
+            if (step === "chrome") Qt.callLater(() => app.showChrome())
         }
         if (flow === "request") {
             openAgent(Data.storyAgent)

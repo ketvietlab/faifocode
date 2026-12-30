@@ -1,6 +1,6 @@
 # The agent's browser is a tab the user can watch and use
 
-Status: accepted for step 1; steps 2 to 4 proposed
+Status: accepted for step 1; steps 2 to 4 and the optional Chrome window proposed
 Date: 2026-12-28
 
 Changes [ADR 0011](0011-browser-tools-for-all-providers.md) in two points. From step 1, the browser
@@ -54,8 +54,9 @@ Not measured: the daemon, Qt drawing, installed Chrome or Edge, Windows and Linu
 
 ### 1. Show pictures of the browser the tools drive
 
-The tab shows the screencast of the same page the agent works on. The browser stays headless and on
-the daemon's side. The desktop does not embed a browser engine.
+The tab shows the screencast of the same page the agent works on. The browser runs headless by
+default and the desktop does not embed a browser engine. A local desktop with a display can opt
+into a Chrome window for that same page (section 10).
 
 This keeps one browser for every case: the desktop closed, a Linux host without a screen, and later
 the phone. Embedding is compared under "Alternatives considered".
@@ -106,17 +107,15 @@ because most conversations never open a browser. It reports pages and sends fram
   picture: no header, no page list and no button. It is named by the page's title. Its tooltip has
   the whole title and, on a line of its own, the address.
 - The pane has the pages of the selected conversation. Another conversation brings its own.
-- No tab appears until the user asks for it. A page that the agent opens makes no tab, no pane and
-  no request for pictures. "Show Browser" on the transcript's browser row opens a tab for every open
-  page, with the one the agent used last in front. While the conversation still has one of these
-  tabs, a new page gets its own: it takes neither the focus nor the place of the current tab, and it
-  does not open a pane that the user has hidden. When the last of them is gone, closed by the user or
-  with its page, the next tab waits for "Show Browser" again, also in a later turn. This is per
-  conversation and is not kept over a restart of the app.
-  Changed on 2026-12-30, after the first round of step 1: it replaces the rule that a tab appeared by
-  itself when the agent opened a page, held back only for the rest of the turn in which the user
-  closed the last tab. The approved specification in `specs/002-agent-browser-tab-watch/` still
-  describes that earlier rule.
+- Each click on "Show Browser" in the transcript opens or raises one tab for the page the agent
+  used last, or an open page if there is no active page. The action is offered again when that page
+  is not in front or the pane is hidden. Pages opened by the agent or site never add tabs on their
+  own, even if the conversation already has browser tabs or the agent starts another turn. A page
+  update leaves the keyboard focus, current tab and hidden pane alone. Tabs belong to a conversation,
+  keep their order when the user returns to it, and are not kept over an app restart.
+  Changed on 2026-12-30 after users still saw unexpected tabs. The earlier rule let one click open
+  every page and let later pages add tabs as long as one remained. The approved specification in
+  `specs/002-agent-browser-tab-watch/` records the original rules for step 1.
 - The picture is scaled to fit. The tab never resizes the page, because the agent's viewport is part
   of its visual comparisons.
 - The agent has its own pointer, drawn over the picture, and it never looks like the user's. It is a
@@ -482,6 +481,53 @@ and the browser with a page at rest, scrolling and animating. Step 3: from an in
 through the daemon, to the frame that shows it painted in Qt. The numbers under "Context" are only
 the browser's part of that path.
 
+### 10. Optional local Chrome window
+
+**Settings → Browser.** **Open a Chrome window for agent sessions** is off by default. It applies
+to browsers launched after the change. A running headless browser cannot acquire a window, and a
+running window stays in its launch mode until it closes. The worker launches Chrome in its own
+temporary profile with no pre-existing sign-ins by default. An agent session can explicitly ask
+for a [saved agent login](2026-12-30-browser-saved-logins.md). The window needs no extension. On a
+headless Linux host or over SSH, the worker runs headless and reports why it could not show a
+window. The desktop presents the reason when it knows that the window is unavailable.
+
+**Opening and showing.** The worker requests background target creation with `Target.createTarget`
+(`newWindow` for the initial window, `background` for opening without activation). Opening a
+window or a new page should leave focus where it was. The worker calls `bringToFront` only when
+the owner explicitly clicks **Show Chrome**. A popup opened by the page itself can still bring
+Chrome to the foreground. Window manager behavior must be checked on each supported desktop.
+
+**One page in two places.** **Show Browser** opens the in-app tab on request, as in section 3.
+**Show Chrome** sits next to it on the transcript's browser row when the agent has a live local
+window to show. Showing Chrome leaves the in-app tab selection alone. Both actions use the
+secondary button style. At 100% UI zoom each button is 22 px high with 12 px text and 8 px padding
+on each side. These dimensions scale with UI zoom, and the buttons can wrap in a narrow transcript.
+The tab still contains only the page preview. Both views show the same page, at the agent's
+viewport, with a single agent pointer in each view. With a Chrome window, the pointer in its
+screencast comes from the page overlay, so Qt does not paint another one over it.
+
+**Pointer.** The worker draws the same accent dart, provider and action label, and press ring in
+an isolated world with a closed shadow root. The overlay does not receive pointer events or expose
+typed text. Page code can see the host element but cannot read the isolated world's objects or the
+closed shadow contents. The worker excludes the overlay and its host from agent observations and
+excludes the pointer from agent screenshots. The live preview is a separate output for the owner.
+
+**Input and lifetime.** The user can click and type in the native window. Step 3's input ordering,
+stale-view checks and pause do not yet apply to native input. A user can change a page between an
+agent's observation and its next action, or move focus while the agent is typing. Closing the window
+closes its pages for the agent and ends their live previews. With the current turn lifetime, open
+pages and the temporary profile are discarded when the turn ends. Only a login explicitly saved
+under the saved-login ADR may outlive the turn. The same origin checks and proxy apply to navigation
+from the window, and the worker still refuses downloads and handles dialogs as before. Section 7's
+sandbox, profile and connection restrictions apply in both modes.
+
+**Verification before enabling.** Check that startup and new pages preserve focus, that **Show
+Chrome** raises the right live window, and that closing it updates the transcript and tab. Exercise
+denied navigation and redirects from the window, download refusal and dialog dismissal, and check
+that the pointer appears once in the live preview and is absent from agent captures and observations.
+Check headless fallback with no display and over SSH. Screencast behavior with an occluded or
+minimized window and the CPU cost of windowed mode have not yet been measured.
+
 ## Consequences
 
 - The user can follow what an agent does in a page, correct it, and sign in for it.
@@ -523,8 +569,15 @@ the browser's part of that path.
   Homebrew's build, and it adds Chromium's licence set (`docs/licensing.md`). Agents without the
   desktop would still need the headless browser, so there would be two. Worth another look if
   passkeys or sharpness turn out to block real use.
-- **Show the browser's own window.** No frames, but it is not a tab, it takes the focus, and a
-  headless host has no screen for it.
+- **Always show the browser's own window.** A window alone loses the user's in-app tab and cannot
+  serve a host without a display. Section 10 keeps the tab and headless default, lets the owner
+  opt into a window, opens targets in the background, and falls back to headless without a display.
+- **Drive the user's everyday Chrome through an extension.** This would need an extension install
+  and grant the agent access to the user's existing profile and signed-in sites. A separate temporary
+  profile gives each agent session a clean start and can be discarded with the turn.
+- **Float a FaifoCode window around the live preview.** It would move the same streamed picture
+  into another desktop surface, with the same image quality and native UI missing from the frames.
+  A Chrome window gives the user the native page and controls directly.
 - **An exclusive "take control" and "hand back".** Simple to explain, but every small correction
   takes two extra clicks and the agent stands still. It is safer than the checks in section 5, which
   cannot rule out a change in the last moment. It remains for sign-ins, and is the way back if the

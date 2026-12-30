@@ -374,12 +374,36 @@ Item {
         id: browser
         Column {
             spacing: screen.px(14)
-            Row {
+            Flow {
+                width: parent.width
                 spacing: screen.px(12)
-                Body { width: implicitWidth; anchors.verticalCenter: parent.verticalCenter; text: "Ready · bundled browser runtime" }
-                FaifoButton { text: "Check again"; controlSize: FaifoTheme.ControlSize.Small; onClicked: screen.window.notify("Browser runtime is ready") }
+                Body {
+                    width: Math.min(implicitWidth, parent.width)
+                    height: Math.max(implicitHeight, recheck.implicitHeight)
+                    verticalAlignment: Text.AlignVCenter
+                    text: "Ready · bundled browser runtime"
+                }
+                FaifoButton {
+                    id: recheck
+                    text: "Check again"
+                    controlSize: FaifoTheme.ControlSize.Small
+                    onClicked: screen.window.notify("Browser runtime is ready")
+                }
             }
             FaifoChoice { width: parent.width; checked: true; text: "Let agents use a browser"; description: "Chromium in its own profile; pages, captures and visual comparison" }
+            FaifoChoice {
+                objectName: "browserChromeSetting"
+                width: parent.width
+                text: "Open a Chrome window for agent sessions"
+                description: "New browser sessions use a temporary profile with no existing sign-ins."
+                checked: screen.window.chromeWindowEnabled
+                enabled: !screen.window.chromeWindowUnavailable
+                onToggled: screen.window.chromeWindowEnabled = checked
+            }
+            Help {
+                visible: screen.window.chromeWindowUnavailable
+                text: "This machine has no display. New browser sessions will run without a window."
+            }
             Divider {}
             SubHeading { text: "Websites" }
             FaifoChoice { width: parent.width; kind: FaifoTheme.ToggleKind.Radio; text: "All websites" }

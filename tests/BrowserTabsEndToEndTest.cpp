@@ -180,20 +180,21 @@ class BrowserTabsEndToEndTest final : public QObject {
             QVERIFY(!label->text().contains(typedText) &&
                     !label->accessibleName().contains(typedText));
 
-        // AS-004: a second page has its own tab; the current tab stays, and Show Browser is
-        // offered.
+        // A second page offers Show Browser while the first tab and focus stay in place.
         const QString second = agent->open(session, path.url("second"));
         QVERIFY(!second.isEmpty());
-        QTRY_COMPARE_WITH_TIMEOUT(views(window).size(), 2, patience);
-        BrowserPageView* two = nullptr;
-        // The tab can be there before the page's title is.
-        QTRY_VERIFY_WITH_TIMEOUT(
-            (two = view(window, QStringLiteral("marker-title second"))) != nullptr, patience);
+        QTRY_VERIFY_WITH_TIMEOUT(path.agentView()->browserOffered(), patience);
+        QCOMPARE(views(window).size(), 1);
         QCOMPARE(tabs->currentWidget(), one);
         QCOMPARE(QApplication::focusWidget(), typing);
         QTRY_VERIFY_WITH_TIMEOUT(path.transcriptItem("transcriptShowBrowser") != nullptr, patience);
         capture(window, QStringLiteral("offered"));
         QVERIFY(path.showBrowser());
+        QTRY_COMPARE_WITH_TIMEOUT(views(window).size(), 2, patience);
+        BrowserPageView* two = nullptr;
+        // The tab can be there before the page's title is.
+        QTRY_VERIFY_WITH_TIMEOUT(
+            (two = view(window, QStringLiteral("marker-title second"))) != nullptr, patience);
         QTRY_COMPARE_WITH_TIMEOUT(tabs->currentWidget(), static_cast<QWidget*>(two), patience);
         QTRY_VERIFY_WITH_TIMEOUT(two->hasPicture(), patience);
 
@@ -231,6 +232,10 @@ class BrowserTabsEndToEndTest final : public QObject {
             agent->tool("browser_create_session", {}).value("sessionId").toString();
         const QString fifth = agent->open(session3, path.url("fifth"));
         QTRY_COMPARE_WITH_TIMEOUT(two->page().id, fifth, patience);
+        QVERIFY(!agent->open(session3, path.url("later-turn")).isEmpty());
+        QTRY_VERIFY_WITH_TIMEOUT(path.agentView()->browserOffered(), patience);
+        QCOMPARE(views(window).size(), 1);
+        QCOMPARE(tabs->currentWidget(), two);
         emit tabs->tabCloseRequested(tabs->indexOf(two));
         QTRY_COMPARE_WITH_TIMEOUT(views(window).size(), 0, patience);
         QVERIFY(path.endTurn(agent));
@@ -245,11 +250,13 @@ class BrowserTabsEndToEndTest final : public QObject {
         QTRY_VERIFY_WITH_TIMEOUT(path.agentView()->browserOffered(), patience);
         QTest::qWait(500);
         QCOMPARE(views(window).size(), 0);
-        QVERIFY(!agent->open(session4, path.url("seventh")).isEmpty());
+        const QString seventh = agent->open(session4, path.url("seventh"));
+        QVERIFY(!seventh.isEmpty());
         QTest::qWait(500);
         QCOMPARE(views(window).size(), 0);
         QVERIFY(path.showBrowser());
-        QTRY_COMPARE_WITH_TIMEOUT(views(window).size(), 2, patience);
+        QTRY_COMPARE_WITH_TIMEOUT(views(window).size(), 1, patience);
+        QCOMPARE(views(window).constFirst()->pageId(), seventh);
 
         // AS-006, the hidden pane: a new page does not open it, Show Browser does.
         tabs = tabsOf(views(window).constFirst());
@@ -260,9 +267,10 @@ class BrowserTabsEndToEndTest final : public QObject {
         QVERIFY(!agent->open(session4, path.url("eighth")).isEmpty());
         QTest::qWait(500);
         QVERIFY(!tabs->isVisible());
+        QCOMPARE(views(window).size(), 1);
         QVERIFY(path.showBrowser());
         QTRY_VERIFY_WITH_TIMEOUT(tabs->isVisible(), patience);
-        QTRY_COMPARE_WITH_TIMEOUT(views(window).size(), 3, patience);
+        QTRY_COMPARE_WITH_TIMEOUT(views(window).size(), 2, patience);
 
         QVERIFY(path.endTurn(agent));
         // SC-003 and nothing left behind.
