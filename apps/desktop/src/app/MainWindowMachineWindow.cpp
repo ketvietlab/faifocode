@@ -329,6 +329,7 @@ void MainWindow::refreshMachineRepositories() {
                 });
             window->removedSidebarRepositories_ = removed;
             window->machineRepositories_ = repositories;
+            window->machineRepositoriesRead_ = true;
             window->machineRepositoryByWorktree_ = byWorktree;
             const bool openRemoved = window->machineFolderRemoved(window->workspaceRoot_);
             const bool shownRemoved = window->machineFolderRemoved(window->fileContextRoot_);
@@ -539,7 +540,9 @@ void MainWindow::refreshMachineSidebar() {
     // A team hidden while its deletion is asked is not gone: it keeps its folds.
     sidebarList()->setTeamsListed(teams_ != nullptr && teams_->isListed() &&
                                   sidebarRemovals_.teams.isEmpty());
-    host_->setRepositories(this, repositories);
+    // Before the machine's list is read, nothing found is not the same as nothing there.
+    if (machineRepositoriesRead_ || !repositories.isEmpty())
+        host_->setRepositories(this, repositories);
     updateTeamRoles();
     publishAttention(repositories);
 }

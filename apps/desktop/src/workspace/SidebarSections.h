@@ -63,6 +63,8 @@ class SidebarSections final : public QWidget {
         SidebarRepositoryList* list{nullptr};
         QVector<SidebarRepository> repositories;
         bool folded{false};
+        // Its list has been read: only then can it be said to be empty.
+        bool listed{false};
     };
     Entry* entry(const QString& machineId);
     [[nodiscard]] const Entry* entry(const QString& machineId) const;

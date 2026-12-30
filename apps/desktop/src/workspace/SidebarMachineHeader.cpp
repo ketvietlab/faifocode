@@ -30,6 +30,8 @@ constexpr qreal kNameLeft = 26;
 constexpr qreal kGap = 6;
 constexpr qreal kEnd = 4;
 constexpr qreal kDetailMost = 100;
+// Below this a cut status word says nothing.
+constexpr qreal kDetailLeast = 36;
 
 int px(const qreal value) { return qRound(faifo::Appearance::instance().scaled(value)); }
 
@@ -56,17 +58,25 @@ class SidebarMachineHeader::Fold final : public QAbstractButton {
         setFocusPolicy(Qt::StrongFocus);
     }
 
+    // The name takes its room first; the status word has what is left.
     [[nodiscard]] QRect nameRect() const {
-        const QString detail = header_->detailText();
-        const int room = detail.isEmpty()
-                             ? 0
-                             : qMin(QFontMetrics(sized(font(), 12)).horizontalAdvance(detail) + 2,
-                                    px(kDetailMost)) +
-                                   px(kGap);
         const QFontMetrics metrics(sized(font(), 13, QFont::DemiBold));
         const int left = px(kNameLeft);
         const int wanted = metrics.horizontalAdvance(header_->section_.name) + 1;
-        return {left, 0, qMax(0, qMin(wanted, end_ - px(8) - left - room)), height()};
+        return {left, 0, qMax(0, qMin(wanted, end_ - px(8) - left)), height()};
+    }
+    // Empty where the status word has no room worth reading.
+    [[nodiscard]] QRect detailRect() const {
+        const QString detail = header_->detailText();
+        if (detail.isEmpty())
+            return {};
+        const QRect name = nameRect();
+        const int left = name.x() + name.width() + px(kGap);
+        const int wanted = QFontMetrics(sized(font(), 12)).horizontalAdvance(detail) + 2;
+        const int width = qMin(wanted, qMin(end_ - px(8) - left, px(kDetailMost)));
+        if (width < qMin(wanted, px(kDetailLeast)))
+            return {};
+        return {left, 0, width, height()};
     }
     // Where the trailing buttons start.
     void setEnd(const int end) {
@@ -105,19 +115,16 @@ class SidebarMachineHeader::Fold final : public QAbstractButton {
         const QFont strong = sized(font(), 13, QFont::DemiBold);
         painter.setFont(strong);
         painter.setPen(color(away ? u"text-secondary" : u"text-main"));
-        painter.drawText(
-            name, Qt::AlignLeft | Qt::AlignVCenter,
-            QFontMetrics(strong).elidedText(header_->section_.name, Qt::ElideMiddle, name.width()));
-        const QString detail = header_->detailText();
+        painter.drawText(name, Qt::AlignLeft | Qt::AlignVCenter, header_->shownName());
+        const QRect detail = detailRect();
         if (detail.isEmpty())
             return;
         const QFont small = sized(font(), 12);
-        const int left = name.x() + name.width() + px(kGap);
-        const int width = qMax(0, qMin(end_ - px(8) - left, px(kDetailMost)));
         painter.setFont(small);
         painter.setPen(color(away ? u"text-secondary" : u"text-muted"));
-        painter.drawText(QRect(left, 0, width, height()), Qt::AlignLeft | Qt::AlignVCenter,
-                         QFontMetrics(small).elidedText(detail, Qt::ElideRight, width));
+        painter.drawText(
+            detail, Qt::AlignLeft | Qt::AlignVCenter,
+            QFontMetrics(small).elidedText(header_->detailText(), Qt::ElideRight, detail.width()));
     }
     void keyPressEvent(QKeyEvent* event) override {
         if (event->key() == Qt::Key_Return || event->key() == Qt::Key_Enter) {
@@ -191,6 +198,11 @@ void SidebarMachineHeader::setWaiting(const int count) {
     refresh();
 }
 
+QString SidebarMachineHeader::shownName() const {
+    return QFontMetrics(sized(fold_->font(), 13, QFont::DemiBold))
+        .elidedText(section_.name, Qt::ElideMiddle, fold_->nameRect().width());
+}
+
 QString SidebarMachineHeader::stateText() const {
     switch (section_.state) {
     case SidebarSection::State::Connecting:
@@ -234,10 +246,14 @@ QString SidebarMachineHeader::repairText() const {
     return tr("Offline since %1").arg(when);
 }
 
+QString SidebarMachineHeader::routeText() const {
+    return section_.route == SidebarSection::Route::Ssh     ? QStringLiteral("SSH")
+           : section_.route == SidebarSection::Route::Relay ? tr("Relay")
+                                                            : QString();
+}
+
 QString SidebarMachineHeader::detailText() const {
-    const QString route = section_.route == SidebarSection::Route::Ssh     ? QStringLiteral("SSH")
-                          : section_.route == SidebarSection::Route::Relay ? tr("Relay")
-                                                                           : QString();
+    const QString route = routeText();
     if (!repairText().isEmpty())
         return route;
     if (section_.state != SidebarSection::State::Connected)
@@ -290,16 +306,12 @@ bool SidebarMachineHeader::hot() const {
 }
 
 void SidebarMachineHeader::refresh() {
-    const bool remote = section_.route != SidebarSection::Route::None;
-    const QString route = detailText();
     fold_->setEnabled(true);
     fold_->setFocusPolicy(alone_ ? Qt::NoFocus : Qt::StrongFocus);
-    fold_->setAccessibleName(remote && !route.isEmpty()
-                                 ? section_.name + QStringLiteral(", ") +
-                                       (section_.route == SidebarSection::Route::Ssh
-                                            ? QStringLiteral("SSH")
-                                            : tr("Relay"))
-                                 : section_.name);
+    // The line may cut or drop these words, so the name and tooltip say all of them.
+    QStringList status{routeText(), stateText()};
+    status.removeAll(QString());
+    fold_->setAccessibleName((QStringList{section_.name} + status).join(QStringLiteral(", ")));
     QStringList said{section_.state == SidebarSection::State::Connected ? tr("Connected")
                                                                         : stateText()};
     if (!alone_)
@@ -307,13 +319,23 @@ void SidebarMachineHeader::refresh() {
     if (!expanded_ && waiting_ > 0)
         said << tr("%n waiting for you", nullptr, waiting_);
     fold_->setAccessibleDescription(said.join(QStringLiteral(", ")));
-    const QString tip = section_.reason.isEmpty()
-                            ? section_.name
-                            : section_.name + QLatin1Char('\n') + section_.reason;
-    fold_->setToolTip(tip);
+    QStringList tip{section_.name};
+    if (!status.isEmpty())
+        tip << status.join(QStringLiteral(", "));
+    if (!section_.reason.isEmpty() && section_.reason != stateText())
+        tip << section_.reason;
+    fold_->setToolTip(tip.join(QLatin1Char('\n')));
     const QString addText = tr("Add repository on %1").arg(section_.name);
     add_->setAccessibleName(addText);
-    add_->setToolTip(addText);
+    // Shown but off: the machine is here, and repositories are not added from this window.
+    const QString addHelp =
+        section_.canAddRepository
+            ? QString()
+            : tr("To add a repository on %1, open FaifoCode on that computer or connect to it "
+                 "over SSH.")
+                  .arg(section_.name);
+    add_->setToolTip(addHelp.isEmpty() ? addText : addHelp);
+    add_->setAccessibleDescription(addHelp);
     more_->setAccessibleName(tr("Actions for %1").arg(section_.name));
     add_->setEnabled(section_.canAddRepository);
     waitingBadge_->setText(QString::number(waiting_));
@@ -415,7 +437,7 @@ void SidebarMachineHeader::sayFullName(const Qt::FocusReason reason) {
         reason != Qt::ShortcutFocusReason)
         return;
     const QFontMetrics metrics(sized(fold_->font(), 13, QFont::DemiBold));
-    if (section_.reason.isEmpty() &&
+    if (section_.reason.isEmpty() && stateText().isEmpty() &&
         metrics.horizontalAdvance(section_.name) <= fold_->nameRect().width())
         return;
     QToolTip::showText(fold_->mapToGlobal(QPoint(px(kNameLeft), fold_->height())), fold_->toolTip(),

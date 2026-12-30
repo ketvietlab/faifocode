@@ -806,6 +806,7 @@ class MainWindow final : public QMainWindow {
     // A machine window's sidebar: its repositories from the machine's daemon (workspace.list),
     // grouped by repository_path, and the repository of each listed worktree.
     QStringList machineRepositories_;
+    bool machineRepositoriesRead_{false};
     QHash<QString, QString> machineRepositoryByWorktree_;
     // The same for repositories taken off the machine's list, which names their worktrees no more.
     QHash<QString, QString> removedMachineWorktrees_;

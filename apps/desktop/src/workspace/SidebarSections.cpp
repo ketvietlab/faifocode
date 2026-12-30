@@ -286,6 +286,7 @@ void SidebarSections::setRepositories(const QString& machineId,
     if (found == nullptr)
         return;
     found->repositories = repositories;
+    found->listed = true;
     feed(*found);
     present();
 }
@@ -345,8 +346,11 @@ void SidebarSections::present() {
         target.header->present(target.section, expanded, sole, index > 0);
         target.header->setWaiting(waitingIn(target.repositories));
         target.list->setVisible(expanded);
-        target.empty->setVisible(!sole && !filtering && expanded && target.repositories.isEmpty() &&
-                                 target.section.state != SidebarSection::State::Elsewhere);
+        // It points at +, so + has to work, and the machine's list has to be known.
+        target.empty->setVisible(!sole && !filtering && expanded && target.listed &&
+                                 target.repositories.isEmpty() &&
+                                 target.section.state == SidebarSection::State::Connected &&
+                                 target.section.canAddRepository);
         styleNotice(target.empty);
         target.empty->setContentsMargins(px(26), 0, px(12), px(10));
     }

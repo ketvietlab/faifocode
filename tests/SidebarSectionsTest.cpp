@@ -277,6 +277,95 @@ class SidebarSectionsTest final : public QObject {
         QVERIFY(!QSettings().value(sidebar_machine::settingKey(kSsh, "machineFolded")).toBool());
     }
 
+    // The status word gives way first: a name is never cut down to an ellipsis.
+    void aNarrowHeadingKeepsTheNameBeforeTheStatusWord() {
+        using State = SidebarSection::State;
+        const QString first = QStringLiteral("build-server-behind-the-field-office-one");
+        const QString second = QStringLiteral("build-server-behind-the-field-office-two");
+        for (const int percent : InterfaceZoomMetrics::steps()) {
+            faifo::Appearance::instance().setZoom(InterfaceZoomMetrics::factor(percent));
+            SidebarSections* shown = open();
+            bar_->applyZoom(percent);
+            bar_->setSidebarWidth(ActivityBar::kMinWidth);
+            for (const auto route : {SidebarSection::Route::Ssh, SidebarSection::Route::Relay})
+                for (const State state : {State::Connected, State::Connecting, State::Reconnecting,
+                                          State::Offline, State::Update}) {
+                    auto changed = sections(state);
+                    changed[1].route = route;
+                    auto* fold = part<QAbstractButton>(shown->header(kSsh), "productMachineFold");
+                    // With the focus, the machine's actions take their room as well.
+                    for (const bool focused : {false, true}) {
+                        if (focused)
+                            fold->setFocus(Qt::TabFocusReason);
+                        else
+                            fold->clearFocus();
+                        changed[1].name = QStringLiteral("two");
+                        shown->setSections(changed);
+                        QCoreApplication::processEvents();
+                        QCOMPARE(shown->header(kSsh)->shownName(), QStringLiteral("two"));
+
+                        changed[1].name = first;
+                        shown->setSections(changed);
+                        const QString one = shown->header(kSsh)->shownName();
+                        changed[1].name = second;
+                        shown->setSections(changed);
+                        const QString other = shown->header(kSsh)->shownName();
+                        QVERIFY2(one.size() >= 5 && one.startsWith('b') && one.endsWith('e'),
+                                 qPrintable(QStringLiteral("%1% %2").arg(percent).arg(one)));
+                        QVERIFY2(other.endsWith('o'), qPrintable(other));
+                        QVERIFY(one != other);
+
+                        const QString road = route == SidebarSection::Route::Ssh
+                                                 ? QStringLiteral("SSH")
+                                                 : QStringLiteral("Relay");
+                        for (const QString& said : {fold->toolTip(), fold->accessibleName()}) {
+                            QVERIFY2(said.contains(second), qPrintable(said));
+                            QVERIFY2(said.contains(road), qPrintable(said));
+                            if (state == State::Reconnecting)
+                                QVERIFY2(said.contains(QStringLiteral("Reconnecting")),
+                                         qPrintable(said));
+                        }
+                    }
+                }
+            bar_.reset();
+        }
+    }
+
+    void anEmptyNoticeWaitsForAListItCanAddTo() {
+        bar_ = std::make_unique<ActivityBar>();
+        SidebarSections* shown = bar_->sections();
+        shown->setSections(sections(SidebarSection::State::Connecting));
+        shown->setRepositories("local", here());
+        bar_->show();
+        const auto notice = [&] {
+            return part<QLabel>(shown->header(kSsh)->parentWidget(), "productMachineEmpty")
+                ->isVisibleTo(bar_.get());
+        };
+        QVERIFY(!notice());
+        // Connected, and its list not read yet.
+        shown->setSections(sections());
+        QVERIFY(!notice());
+        shown->setRepositories(kSsh, {});
+        QVERIFY(notice());
+        for (const auto state :
+             {SidebarSection::State::Reconnecting, SidebarSection::State::Offline,
+              SidebarSection::State::Elsewhere}) {
+            shown->setSections(sections(state));
+            QVERIFY(!notice());
+        }
+        auto without = sections();
+        without[1].route = SidebarSection::Route::Relay;
+        without[1].canAddRepository = false;
+        shown->setSections(without);
+        QVERIFY(!notice());
+        // The + that is off says why, and how a repository is added.
+        auto* add = part<QAbstractButton>(shown->header(kSsh), "productMachineAddRepository");
+        QVERIFY(add->isVisibleTo(bar_.get()));
+        QVERIFY(!add->isEnabled());
+        QVERIFY2(add->toolTip().contains(QStringLiteral("over SSH")), qPrintable(add->toolTip()));
+        QCOMPARE(add->accessibleDescription(), add->toolTip());
+    }
+
     void theKeyboardReadsAHeadingsFullName() {
         SidebarSections* shown = open();
         QVERIFY(QTest::qWaitForWindowActive(bar_.get()));
@@ -288,7 +377,7 @@ class SidebarSectionsTest final : public QObject {
         QTRY_VERIFY(!QToolTip::isVisible());
         fold->setFocus(Qt::TabFocusReason);
         QTRY_VERIFY(QToolTip::isVisible());
-        QCOMPARE(QToolTip::text(), changed[1].name);
+        QCOMPARE(QToolTip::text(), changed[1].name + QStringLiteral("\nSSH"));
         fold->clearFocus();
         QTRY_VERIFY(!QToolTip::isVisible());
         fold->setFocus(Qt::MouseFocusReason);
