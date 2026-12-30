@@ -141,6 +141,15 @@ class RelayMachinesWindowTest final : public QObject {
         fixture.machines.relay_->setListed(listed);
     }
 
+    // Opens the second machine's conversation. Building Connections on the way reads the
+    // stand-in's signed-out account and ends the Relay links, so they are listed as entitled
+    // again, as a signed-in account would have them.
+    static void openSecondMachine(Fixture& fixture, MainWindow* local, DesktopWindow* window) {
+        emit window->sidebar()->conversationRequested("wt-main", "relay-1", "key-two");
+        QTRY_COMPARE(local->openRelaySession("key-two"), QStringLiteral("relay-1"));
+        fixture.machines.relay_->setEnabled(true);
+    }
+
   private slots:
     void initTestCase() {
         QVERIFY(settings_.isValid());
@@ -228,8 +237,9 @@ class RelayMachinesWindowTest final : public QObject {
                     base(call, result, error);
             };
 
-        emit window->sidebar()->conversationRequested("wt-main", "relay-1", "key-two");
-        QTRY_COMPARE(local->openRelaySession("key-two"), QStringLiteral("relay-1"));
+        openSecondMachine(fixture, local, window);
+        if (QTest::currentTestFailed())
+            return;
         auto* view = local->findChild<MachineWorkspaceView*>("machineWorkspace");
         QVERIFY(view);
         auto* composer = view->findChild<QPlainTextEdit*>("machineComposer");
@@ -258,8 +268,9 @@ class RelayMachinesWindowTest final : public QObject {
         list(fixture, {{"relay-1", "key-one", "one", {}}, {"relay-2", "key-two", "two", {}}});
         QTRY_VERIFY(rowsOf(*window, "key-two") > 0);
         const int rows = rowsOf(*window, "key-two");
-        emit window->sidebar()->conversationRequested("wt-main", "relay-1", "key-two");
-        QTRY_COMPARE(local->openRelaySession("key-two"), QStringLiteral("relay-1"));
+        openSecondMachine(fixture, local, window);
+        if (QTest::currentTestFailed())
+            return;
         auto* view = local->findChild<MachineWorkspaceView*>("machineWorkspace");
         QVERIFY(view);
         auto* composer = view->findChild<QPlainTextEdit*>("machineComposer");
