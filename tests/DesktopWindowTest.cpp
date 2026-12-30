@@ -5,7 +5,10 @@
 #include "editor/EditorWidget.h"
 #include "ssh/SshMachineBackend.h"
 #include "ssh/SshMachineStore.h"
+#include "ui/AppMenu.h"
+#include "ui/OneBandHeader.h"
 #include "ui/Theme.h"
+#include "ui/TitleBand.h"
 #include "workspace/ActivityBar.h"
 #ifdef Q_OS_MACOS
 #include "NativeMenuProbe.h"
@@ -235,6 +238,31 @@ class DesktopWindowTest final : public QObject {
             window.showWorkbench(next);
             QCOMPARE(window.menuBar()->actions(), next->menuBar()->actions());
             QVERIFY(!next->menuBar()->isVisible());
+        }
+    }
+
+    // Linux and Windows: the band's menu opens what the window's menu bar holds.
+    void bandMenuShowsTheMenusOfTheWorkbenchInFront() {
+        OneBandHeader::setStyle(HeaderStyle::MenuBand);
+        const auto restore = qScopeGuard([] {
+            OneBandHeader::setStyle(std::nullopt);
+            TitleBand::setMenuLayout(false);
+            TitleBand::setWindowButtonsRight(0);
+        });
+        ThemeManager theme(*qApp);
+        DesktopWindow window(theme);
+        MainWindow* first = window.front();
+        MainWindow* second = window.addWorkbench({});
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        auto* appMenu = window.findChild<AppMenu*>();
+        QVERIFY(appMenu);
+        for (MainWindow* next : {second, first}) {
+            window.showWorkbench(next);
+            appMenu->open();
+            QVERIFY(appMenu->menu());
+            QCOMPARE(appMenu->menu()->actions(), next->menuBar()->actions());
+            delete appMenu->menu();
         }
     }
 
