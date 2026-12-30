@@ -476,9 +476,14 @@ class BrowserTabsEndToEndTest final : public QObject {
         auto* transcript = path.agentView()->quickView();
         // Request focus only on the window that will receive the key. A separate activation of
         // the main window can arrive after the transcript has focus and cancel the button press.
+        QGuiApplication::sync();
         if (QGuiApplication::focusWindow() != transcript)
             transcript->requestActivate();
-        QTRY_COMPARE(QGuiApplication::focusWindow(), static_cast<QWindow*>(transcript));
+        const auto transcriptHasNativeFocus = [transcript] {
+            QGuiApplication::sync();
+            return QGuiApplication::focusWindow() == transcript;
+        };
+        QTRY_VERIFY(transcriptHasNativeFocus());
         const QPointer<QQuickItem> action = path.transcriptItem("transcriptShowChrome");
         QVERIFY(action);
         action->forceActiveFocus(Qt::TabFocusReason);
