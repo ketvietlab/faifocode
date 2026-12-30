@@ -15,6 +15,13 @@ namespace {
 
 constexpr int titleLength = 24;
 
+const remote::BrowserTabClient::Page*
+pageToShow(const remote::BrowserTabClient::Conversation& conversation) {
+    if (const auto* active = conversation.page(conversation.activePageId))
+        return active;
+    return conversation.pages.isEmpty() ? nullptr : &conversation.pages.constFirst();
+}
+
 // What the agent does must not move the keyboard: the composer keeps it while tabs come and go.
 class KeepFocus final {
   public:
@@ -109,8 +116,7 @@ void BrowserTabs::insertTab(BrowserPageView* view) {
     label(view);
 }
 
-BrowserPageView* BrowserTabs::addView(Shown& shown, const remote::BrowserTabClient::Page& page,
-                                      const bool selected) {
+BrowserPageView* BrowserTabs::addView(Shown& shown, const remote::BrowserTabClient::Page& page) {
     auto* view = new BrowserPageView(aside_.get());
     view->setPage(page);
     connect(view, &BrowserPageView::visibilityChanged, this, &BrowserTabs::refreshLater);
@@ -119,8 +125,7 @@ BrowserPageView* BrowserTabs::addView(Shown& shown, const remote::BrowserTabClie
             [this, view](const qint64 frame) { client_.next(selected_, view->pageId(), frame); });
     shown.views.append(view);
     connect(view, &QObject::destroyed, this, [this, view] { forget(view); });
-    if (selected)
-        insertTab(view);
+    insertTab(view);
     return view;
 }
 
@@ -198,9 +203,6 @@ void BrowserTabs::reconcile(const QString& sessionId) {
             over->setPage(page);
             if (selected)
                 label(over);
-        } else if (!shown.views.isEmpty()) {
-            // Only a conversation whose pages the user is viewing gets another tab.
-            addView(shown, page, selected);
         }
     }
     refresh();
@@ -257,15 +259,14 @@ void BrowserTabs::showPages() {
         return;
     const auto conversation = client_.conversation(selected_);
     Shown& shown = shown_[selected_];
-    window_.showPane();
-    for (const auto& page : conversation.pages) {
-        shown.known.insert(page.id);
-        if (!viewOf(shown, page.id))
-            addView(shown, page, true);
-    }
-    auto* front = viewOf(shown, conversation.activePageId);
-    if (!front && !shown.views.isEmpty())
+    BrowserPageView* front = nullptr;
+    if (const auto* page = pageToShow(conversation)) {
+        front = viewOf(shown, page->id);
+        if (!front)
+            front = addView(shown, *page);
+    } else if (!shown.views.isEmpty()) {
         front = shown.views.constFirst();
+    }
     if (front) {
         window_.tabs()->setCurrentWidget(front);
         window_.showPane();
@@ -280,8 +281,8 @@ bool BrowserTabs::isOffered() const {
     if (conversation.pages.isEmpty() && shown_.value(selected_).views.isEmpty())
         return false;
     const auto* view = currentView();
-    return !(window_.paneVisible() && view &&
-             (conversation.activePageId.isEmpty() || view->pageId() == conversation.activePageId));
+    const auto* page = pageToShow(conversation);
+    return !(window_.paneVisible() && view && (!page || view->pageId() == page->id));
 }
 
 void BrowserTabs::refreshLater() {
