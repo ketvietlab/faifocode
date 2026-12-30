@@ -13,7 +13,7 @@ import shard_tests  # noqa: E402
 class PartitionTest(unittest.TestCase):
     def test_every_test_runs_in_exactly_one_shard(self):
         tests = [("t%03d" % i, float(i % 7 + 1)) for i in range(250)]
-        for shards in (1, 2, 5, 16, 300):
+        for shards in (1, 2, 3, 5, 16, 300):
             split = shard_tests.partition(tests, shards)
             self.assertEqual(len(split), shards)
             flat = [name for shard in split for name in shard]

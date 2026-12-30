@@ -43,14 +43,14 @@ jobs:
       architecture: ${{ matrix.architecture }}
       compile-only: ${{ inputs.compile-only == true }}
 
-  # Three shards, each building the product and only its own test executables
+  # Five shards, each building the product and only its own test executables
   # (tools/ci/shard_tests.py): one runner needs longer than the limit when the
   # compiler cache is cold. Shard 1 also stages and packages the daemon.
   linux-daemon:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3]
+        shard: [1, 2, 3, 4, 5]
     name: linux-daemon (${{ matrix.shard }}/${{ strategy.job-total }})
     runs-on: ubuntu-24.04
     timeout-minutes: 35
@@ -87,10 +87,12 @@ jobs:
       - name: Allow unprivileged user namespaces
         run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       - name: Build the product and this shard's tests
+        shell: bash
         run: |
           targets="$(python3 -I tools/ci/shard_tests.py targets --test-dir build/daemon \
             --shards "$SHARDS" --index "$SHARD")"
-          cmake --build build/daemon --parallel 4 --target $targets
+          mapfile -t target_list <<< "$targets"
+          cmake --build build/daemon --parallel 4 --target "${target_list[@]}"
       - name: Pack compiler objects
         id: compiler-cache
         shell: bash

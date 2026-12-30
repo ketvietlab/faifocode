@@ -62,8 +62,9 @@ its leader starts a promotion once the team has no task left:
 
 Branch protection: `integration` has no required checks but allows no
 force-push or deletion; `develop` requires `promotion provenance` and the
-`build` workflow's jobs (including every `os-suite` build and test entry listed
-in `docs/testing.md`), including for administrators; `main` keeps its release rules.
+`build` workflow's jobs (including `linux-daemon (1/5)` through `linux-daemon (5/5)`
+and every `os-suite` build and test entry listed in `docs/testing.md`), including
+for administrators; `main` keeps its release rules.
 The `develop` rule is the intended configuration and must be set by a repository
 owner; until then (not configured as of 2026-11-09) a failing promotion check
 does not block the merge.
