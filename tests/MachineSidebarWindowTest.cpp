@@ -44,9 +44,13 @@ struct Machines {
             });
     }
     ~Machines() {
+        // Deleting a window takes other top levels with it: collect the windows first.
+        QList<QPointer<DesktopWindow>> open;
         for (QWidget* widget : QApplication::topLevelWidgets())
-            if (qobject_cast<DesktopWindow*>(widget) != nullptr)
-                delete widget;
+            if (auto* window = qobject_cast<DesktopWindow*>(widget))
+                open.append(window);
+        for (const auto& window : open)
+            delete window.data();
     }
     DesktopWindow* open() {
         return faifocode::testing::makeShell(theme, machines, windows, {1100, 760});

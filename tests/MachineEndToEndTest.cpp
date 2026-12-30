@@ -1327,7 +1327,7 @@ class MachineEndToEndTest final : public QObject {
         QVERIFY(spotlight != nullptr);
         spotlight->trigger();
         QPointer<SpotlightDialog> quickOpen =
-            remote->findChild<SpotlightDialog*>("spotlightDialog");
+            remote->window()->findChild<SpotlightDialog*>("spotlightDialog");
         QVERIFY(quickOpen != nullptr);
         const auto offers = [&worktree](SpotlightDialog* dialog, const QString& name) {
             dialog->setQuery(QFileInfo(name).fileName());
@@ -1404,9 +1404,9 @@ class MachineEndToEndTest final : public QObject {
             return false;
         };
         emit agent->executionWorktreeRequested();
-        QTRY_VERIFY_WITH_TIMEOUT(
-            (picker = remote->findChild<faifo::Dialog*>("executionWorktreeDialog")) != nullptr,
-            patience);
+        QTRY_VERIFY_WITH_TIMEOUT((picker = remote->window()->findChild<faifo::Dialog*>(
+                                      "executionWorktreeDialog")) != nullptr,
+                                 patience);
         choices = picker->findChild<QListWidget*>("executionWorktreeList");
         auto* repositories = picker->findChild<QListWidget*>("executionRepositoryList");
         QVERIFY(choices != nullptr && repositories != nullptr);
@@ -1440,7 +1440,7 @@ class MachineEndToEndTest final : public QObject {
         QVERIFY(git.waitForFinished(10'000) && git.exitCode() == 0);
         emit remoteBar->sections()->addRepositoryRequested(machineId);
         QPointer<faifo::Dialog> dialog =
-            remote->findChild<faifo::Dialog*>("machineRepositoryDialog");
+            remote->window()->findChild<faifo::Dialog*>("machineRepositoryDialog");
         QVERIFY(dialog != nullptr);
         auto* path = dialog->findChild<faifo::TextField*>("machineRepositoryPath");
         auto* confirm = dialog->findChild<QAbstractButton*>("machineRepositoryAdd");
@@ -1488,10 +1488,10 @@ class MachineEndToEndTest final : public QObject {
         QVERIFY(menu->findChild<QAction*>("productRepositoryPinAction") == nullptr);
         removeAction->trigger();
         QPointer<faifo::Dialog> removal;
-        QTRY_VERIFY_WITH_TIMEOUT(
-            (removal = remote->findChild<faifo::Dialog*>("repositoryRemovalDialog")) != nullptr &&
-                removal->isOpen(),
-            patience);
+        QTRY_VERIFY_WITH_TIMEOUT((removal = remote->window()->findChild<faifo::Dialog*>(
+                                      "repositoryRemovalDialog")) != nullptr &&
+                                     removal->isOpen(),
+                                 patience);
         const auto details = removal->findChild<QLabel*>("repositoryRemovalDetails")->text();
         QVERIFY2(details.contains("No file is deleted on"), qPrintable(details));
         removal->findChild<QAbstractButton*>("repositoryRemovalConfirm")->click();
@@ -1505,12 +1505,13 @@ class MachineEndToEndTest final : public QObject {
 
         const auto addRepository = [&](const QString& repository) {
             const auto closed = [&] {
-                return remote->findChild<faifo::Dialog*>("machineRepositoryDialog") == nullptr;
+                return remote->window()->findChild<faifo::Dialog*>("machineRepositoryDialog") ==
+                       nullptr;
             };
             if (!QTest::qWaitFor(closed, patience))
                 return false;
             emit remoteBar->sections()->addRepositoryRequested(machineId);
-            dialog = remote->findChild<faifo::Dialog*>("machineRepositoryDialog");
+            dialog = remote->window()->findChild<faifo::Dialog*>("machineRepositoryDialog");
             if (dialog == nullptr)
                 return false;
             dialog->findChild<faifo::TextField*>("machineRepositoryPath")->setText(repository);
@@ -1525,11 +1526,12 @@ class MachineEndToEndTest final : public QObject {
         // Quick Open go too.
         const auto removeFromList = [&](const QString& repository) {
             const auto asked = [&] {
-                removal = remote->findChild<faifo::Dialog*>("repositoryRemovalDialog");
+                removal = remote->window()->findChild<faifo::Dialog*>("repositoryRemovalDialog");
                 return removal != nullptr && removal->isOpen();
             };
             const auto gone = [&] {
-                return remote->findChild<faifo::Dialog*>("repositoryRemovalDialog") == nullptr;
+                return remote->window()->findChild<faifo::Dialog*>("repositoryRemovalDialog") ==
+                       nullptr;
             };
             if (!QTest::qWaitFor(gone, patience) || !removable(repository))
                 return false;
@@ -1565,7 +1567,7 @@ class MachineEndToEndTest final : public QObject {
         const auto openQuickOpen = [&] {
             delete quickOpen.data();
             spotlight->trigger();
-            quickOpen = remote->findChild<SpotlightDialog*>("spotlightDialog");
+            quickOpen = remote->window()->findChild<SpotlightDialog*>("spotlightDialog");
             return quickOpen != nullptr;
         };
         const auto quickOpenShows = [&](const QString& file) {
@@ -1930,7 +1932,7 @@ class MachineEndToEndTest final : public QObject {
         emit list->newTeamRequested(repository, "local");
         // A closed card can outlive its closing, as agentDialogOpen() knows.
         const auto teamDialog = [&remote]() -> faifo::Dialog* {
-            for (auto* card : remote->findChildren<faifo::Dialog*>("newTeamDialog"))
+            for (auto* card : remote->window()->findChildren<faifo::Dialog*>("newTeamDialog"))
                 if (card->isOpen())
                     return card;
             return nullptr;
@@ -1944,7 +1946,7 @@ class MachineEndToEndTest final : public QObject {
         // its sidecar, and prefers it for the leader.
         form->findChild<QAbstractButton*>("teamAgent_leader")->click();
         const auto agentDialog = [&remote]() -> faifo::Dialog* {
-            for (auto* card : remote->findChildren<faifo::Dialog*>("teamAgentDialog"))
+            for (auto* card : remote->window()->findChildren<faifo::Dialog*>("teamAgentDialog"))
                 if (card->isOpen())
                     return card;
             return nullptr;
@@ -2223,7 +2225,8 @@ class MachineEndToEndTest final : public QObject {
                     worktree, linked().value("id").toString(), "local");
             },
             QStringLiteral("deleteConversationAction"));
-        auto* deletion = remote->findChild<faifo::Dialog*>("conversationDeleteDialogCard");
+        auto* deletion =
+            remote->window()->findChild<faifo::Dialog*>("conversationDeleteDialogCard");
         QVERIFY(deletion != nullptr);
         QVERIFY(deletion->findChild<QLabel*>("linkedWorktreePaths") == nullptr);
         deletion->reject();
@@ -2249,7 +2252,8 @@ class MachineEndToEndTest final : public QObject {
                            QStringLiteral("sessions"));
         };
         const auto bulkDialog = [&remote]() -> faifo::Dialog* {
-            for (auto* card : remote->findChildren<faifo::Dialog*>("sidebarBulkActionDialog"))
+            for (auto* card :
+                 remote->window()->findChildren<faifo::Dialog*>("sidebarBulkActionDialog"))
                 if (card->isOpen())
                     return card;
             return nullptr;

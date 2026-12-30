@@ -342,7 +342,8 @@ class MachineAtlasEndToEndTest final : public QObject {
 
         // Its source opens from the machine.
         window.findChild<QAction*>("spotlightAction")->trigger();
-        QPointer<SpotlightDialog> quickOpen = window.findChild<SpotlightDialog*>("spotlightDialog");
+        QPointer<SpotlightDialog> quickOpen =
+            window.window()->findChild<SpotlightDialog*>("spotlightDialog");
         QVERIFY(quickOpen != nullptr);
         emit quickOpen->entryActivated("file:" + bundle + "/screens/home.html");
         const auto source = [&window]() -> EditorWidget* {
