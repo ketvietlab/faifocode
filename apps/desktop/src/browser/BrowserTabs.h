@@ -51,6 +51,7 @@ class BrowserTabs final : public QObject {
     void closedByUser(BrowserPageView* view);
     // Show Browser: open or raise the tab for the page the agent used last.
     void showPages();
+    void showChrome(const QString& pageId);
     // Show Browser is offered while the page that the agent used last is not in view.
     [[nodiscard]] bool isOffered() const;
     // The current tab or the pane may have changed.
@@ -60,6 +61,7 @@ class BrowserTabs final : public QObject {
 
   signals:
     void offeredChanged(bool offered);
+    void chromePageChanged(const QString& pageId);
 
   private:
     struct Shown {
@@ -91,6 +93,7 @@ class BrowserTabs final : public QObject {
     // Holds the views of the other conversations, which keep their last picture.
     std::unique_ptr<QWidget> aside_;
     bool offered_{false};
+    QString chromePageId_;
     bool refreshPending_{false};
 };
 

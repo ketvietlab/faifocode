@@ -31,6 +31,7 @@ class BrowserTabClient final : public QObject {
         QString address;
         QSize viewport;
         bool refused{false};
+        bool windowed{false};
     };
     struct Conversation {
         // The page that the agent used last.
@@ -53,17 +54,20 @@ class BrowserTabClient final : public QObject {
         return conversations_.value(sessionId);
     }
     [[nodiscard]] QList<QString> sessions() const { return conversations_.keys(); }
+    [[nodiscard]] QString windowFallbackReason() const { return windowFallbackReason_; }
 
     // Watches this page and ends the watch of any other; empty arguments only end it.
     void watch(const QString& sessionId, const QString& pageId);
     // The frame has been painted, so a newer one may come.
     void next(const QString& sessionId, const QString& pageId, qint64 frame);
+    void showWindow(const QString& sessionId, const QString& pageId);
 
   signals:
     void availabilityChanged();
     // The daemon that answers now does not have the feature; the pages are forgotten.
     void supportLost();
     void conversationChanged(const QString& sessionId);
+    void windowFallbackReasonChanged(const QString& reason);
     void frameReceived(const QString& sessionId, const QString& pageId, qint64 frame,
                        const QImage& picture);
     // `point` is in CSS pixels of the page's viewport.
@@ -85,9 +89,11 @@ class BrowserTabClient final : public QObject {
     void accept(const QJsonObject& state);
     void send(const QString& type, const QJsonObject& payload);
     void endWatch();
+    void setWindowFallbackReason(const QString& reason);
 
     QPointer<DaemonClient> daemon_;
     QHash<QString, Conversation> conversations_;
+    QString windowFallbackReason_;
     Watch watch_;
     quint64 watchSerial_{0};
 };

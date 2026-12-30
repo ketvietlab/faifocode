@@ -399,28 +399,54 @@ Item {
         color: messageDelegate.userBubble ? userRecipe.background : fileCard ? FaifoTheme.t.surfaceRaised : "transparent"
         border.color: fileCard ? FaifoTheme.t.panelBorder : "transparent"
 
-        // What the line with Show Browser keeps free at its end.
-        readonly property real showBrowserSpace: showBrowserLoader.active ? showBrowserLoader.width + FaifoTheme.px(8, FaifoTheme.zoom) : 0
+        readonly property real showBrowserSpace: browserActions.active && !browserActions.stacked
+            ? browserActions.width + FaifoTheme.px(8, FaifoTheme.zoom) : 0
 
-        // Show Browser, at the end of the line of the latest browser step: it brings the page the
-        // agent works on to the front, also after the user closed its tab or hid the pane.
+        component BrowserActionButton: Kit.FaifoButton {
+            variant: Kit.FaifoTheme.ButtonVariant.Secondary
+            controlSize: Kit.FaifoTheme.ControlSize.Small
+            implicitHeight: FaifoTheme.px(22, FaifoTheme.zoom)
+            font.pixelSize: FaifoTheme.px(12, FaifoTheme.zoom)
+            leftPadding: FaifoTheme.px(8, FaifoTheme.zoom)
+            rightPadding: leftPadding
+            activeFocusOnTab: true
+        }
+
+        // Preserve space for the activity title. On narrow rows the same buttons
+        // flow below it, keeping both actions usable even if they need two lines.
         Loader {
-            id: showBrowserLoader
+            id: browserActions
             readonly property bool onGroupLine: messageDelegate.groupLeader && !messageDelegate.groupExpanded
-            // The first line of the step or of its collapsed group, which the button centres on.
             readonly property real lineHeight: onGroupLine ? messageDelegate.groupRecipe.height : transcriptActivityLoader.item ? transcriptActivityLoader.item.headerHeight : height
-            active: messageDelegate.messageKey === messageDelegate.view.browserRowKey
+            readonly property real naturalWidth: item ? item.naturalWidth : 0
+            readonly property bool stacked: active && messageColumn.width < naturalWidth + FaifoTheme.px(160, FaifoTheme.zoom)
+            active: messageDelegate.view.browserRowKey.length > 0 && messageDelegate.messageKey === messageDelegate.view.browserRowKey
             visible: active
             z: 1
-            anchors.right: parent.right
-            y: messageColumn.y + (onGroupLine ? 0 : transcriptActivityLoader.y) + Math.round((lineHeight - height) / 2)
-            sourceComponent: Kit.FaifoButton {
-                objectName: "transcriptShowBrowser"
-                text: "Show Browser"
-                variant: Kit.FaifoTheme.ButtonVariant.Secondary
-                controlSize: Kit.FaifoTheme.ControlSize.Small
-                activeFocusOnTab: true
-                onClicked: agentHost.requestShowBrowser()
+            width: Math.min(naturalWidth, messageColumn.width)
+            x: stacked ? messageColumn.x : messageColumn.x + messageColumn.width - width
+            y: messageColumn.y + (stacked ? browserActionsFooter.y
+                : (onGroupLine ? 0 : transcriptActivityLoader.y) + Math.round((lineHeight - height) / 2))
+            sourceComponent: Flow {
+                readonly property real naturalWidth: (showBrowser.visible ? showBrowser.implicitWidth : 0)
+                    + (showChrome.visible ? showChrome.implicitWidth : 0)
+                    + (showBrowser.visible && showChrome.visible ? spacing : 0)
+                spacing: FaifoTheme.px(6, FaifoTheme.zoom)
+
+                BrowserActionButton {
+                    id: showBrowser
+                    objectName: "transcriptShowBrowser"
+                    visible: agentHost.browserOffered
+                    text: qsTr("Show Browser")
+                    onClicked: agentHost.requestShowBrowser()
+                }
+                BrowserActionButton {
+                    id: showChrome
+                    objectName: "transcriptShowChrome"
+                    visible: agentHost.chromePageId.length > 0
+                    text: qsTr("Show Chrome")
+                    onClicked: agentHost.requestShowChrome(agentHost.chromePageId)
+                }
             }
         }
         Column {
@@ -599,7 +625,7 @@ Item {
                         objectName: "transcriptGroupSummary"
                         anchors.left: parent.left
                         anchors.verticalCenter: parent.verticalCenter
-                        width: Math.min(implicitWidth, parent.width - groupChevron.width - Math.max(FaifoTheme.px(36, FaifoTheme.zoom), (messageDelegate.groupExpanded ? 0 : messageSurface.showBrowserSpace) + FaifoTheme.px(4, FaifoTheme.zoom)))
+                        width: Math.max(0, Math.min(implicitWidth, parent.width - groupChevron.width - Math.max(FaifoTheme.px(36, FaifoTheme.zoom), (messageDelegate.groupExpanded ? 0 : messageSurface.showBrowserSpace) + FaifoTheme.px(4, FaifoTheme.zoom))))
                         // T-91: a running group names the step it is on; once it ends, all it did.
                         text: messageDelegate.groupOpen && messageDelegate.groupLatest.length > 0
                             ? messageDelegate.groupLatest
@@ -691,6 +717,13 @@ Item {
                         }
                     }
                 }
+            }
+
+            Item {
+                id: browserActionsFooter
+                visible: browserActions.stacked
+                width: parent.width
+                height: visible ? browserActions.height : 0
             }
 
             TextMetrics {

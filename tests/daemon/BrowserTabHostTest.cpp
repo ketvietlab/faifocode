@@ -202,7 +202,7 @@ class BrowserTabHostTest final : public QObject {
         for (const QString type :
              {"session.list", "agents.whoami", "daemon.stop_if_idle", "pty.list",
               "browser_tab.subscribe", "browser_tab.watch", "browser_tab.next",
-              "browser_tab.unwatch", "browser_tab.worker.other"})
+              "browser_tab.unwatch", "browser_tab.show_window", "browser_tab.worker.other"})
             QCOMPARE(worker.call(type).value("error_code").toString(), "forbidden");
 
         // Neither credential passes for the other.
@@ -229,7 +229,7 @@ class BrowserTabHostTest final : public QObject {
         QVERIFY(!ownerGreeting.value("capabilities").toArray().contains(browser_tab::feature));
         QVERIFY(!protocol::features(protocol::currentMinor).contains(browser_tab::feature));
         for (const QString type : {"browser_tab.subscribe", "browser_tab.watch", "browser_tab.next",
-                                   "browser_tab.unwatch"}) {
+                                   "browser_tab.unwatch", "browser_tab.show_window"}) {
             QCOMPARE(agent.call(type).value("error_code").toString(), "forbidden");
             // Control v2 and peers reach SessionHost under their own client ids.
             QCOMPARE(daemon.fixture.host->handleCommand(request(type), "cloud-control-v2")
@@ -238,7 +238,7 @@ class BrowserTabHostTest final : public QObject {
                      "forbidden");
         }
         for (const QString type : {"browser_tab.worker.state", "browser_tab.worker.activity",
-                                   "browser_tab.worker.frame"}) {
+                                   "browser_tab.worker.frame", "browser_tab.worker.show_window"}) {
             QCOMPARE(owner.call(type).value("error_code").toString(), "forbidden");
             QCOMPARE(agent.call(type).value("error_code").toString(), "forbidden");
         }
@@ -255,6 +255,54 @@ class BrowserTabHostTest final : public QObject {
         daemon.tabs().forget(id);
         QVERIFY(!daemon.tabs().isToken(current));
         QTRY_COMPARE(second->socket.state(), QLocalSocket::UnconnectedState);
+    }
+
+    void onlyAnExplicitOwnerRequestRaisesTheNamedLiveWindow() {
+        Daemon daemon;
+        QVERIFY(daemon.open());
+        const QString id = daemon.conversation();
+        Peer desktop(*daemon.server);
+        QVERIFY(desktop.owner());
+        QVERIFY(desktop.call("browser_tab.subscribe").value("ok").toBool());
+        auto worker = daemon.worker(id);
+        QVERIFY(worker);
+
+        auto fallback = report({});
+        fallback.insert("window",
+                        QJsonObject{{"mode", "headless"}, {"fallback_reason", "no-display"}});
+        worker->send("browser_tab.worker.state", fallback);
+        QCOMPARE(desktop.event("browser_tab.pages").value("window"), fallback.value("window"));
+        QCOMPARE(desktop.call("browser_tab.subscribe").value("conversations").toArray().size(), 1);
+
+        auto first = page("first");
+        auto active = page("active");
+        auto refused = page("refused", "Refused", "refused");
+        first.insert("windowed", true);
+        active.insert("windowed", true);
+        refused.insert("windowed", true);
+        auto state = report({first, active, refused, page("old-worker")}, "active");
+        state.insert("window", QJsonObject{{"mode", "window"}});
+        worker->send("browser_tab.worker.state", state);
+        const auto updated = desktop.event("browser_tab.pages", 2);
+        QVERIFY(updated.value("pages").toArray().first().toObject().value("windowed").toBool());
+        auto target = [&](const char* pageId) {
+            return QJsonObject{{"session_id", id}, {"page_id", QLatin1String(pageId)}};
+        };
+        QVERIFY(desktop.call("browser_tab.watch", target("active")).value("ok").toBool());
+        for (const char* missing : {"unknown", "old-worker", "refused"})
+            QCOMPARE(desktop.call("browser_tab.show_window", target(missing)).value("error_code"),
+                     QJsonValue("not_found"));
+        worker->settle();
+        QVERIFY(worker->events("browser_tab.worker.show_window").isEmpty());
+
+        QVERIFY(desktop.call("browser_tab.show_window", target("first")).value("ok").toBool());
+        QCOMPARE(worker->event("browser_tab.worker.show_window"),
+                 (QJsonObject{{"page_id", "first"}}));
+        worker->send("browser_tab.worker.state", report({active}, "active"));
+        QVERIFY(!desktop.event("browser_tab.pages", 3).isEmpty());
+        QCOMPARE(desktop.call("browser_tab.show_window", target("first")).value("error_code"),
+                 QJsonValue("not_found"));
+        QCOMPARE(worker->events("browser_tab.worker.show_window").size(), 1);
     }
 
     void pagesAndWatchesPassBetweenWorkerAndDesktop() {

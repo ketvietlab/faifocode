@@ -107,6 +107,7 @@ Settings loadSettings(const QString& path) {
     // Stage-0 files never recorded an explicit choice (every save wrote enabled/origins), so they
     // migrate to the new defaults; version 2 files keep what the user chose.
     settings.enabled = legacy || object.value(QStringLiteral("enabled")).toBool(true);
+    settings.openChromeWindow = object.value(QStringLiteral("openChromeWindow")).toBool();
     const QString origins = object.value(QStringLiteral("allowedOrigins")).toString();
     if (!origins.trimmed().isEmpty() &&
         !(legacy && origins.trimmed() == QStringLiteral("loopback")))
@@ -211,6 +212,7 @@ bool saveSettings(const Settings& settings, const QString& path, const SettingsC
         QJsonObject object = readObject(path);
         object.insert(QStringLiteral("schemaVersion"), settingsSchemaVersion);
         object.insert(QStringLiteral("enabled"), settings.enabled);
+        object.insert(QStringLiteral("openChromeWindow"), settings.openChromeWindow);
         object.insert(QStringLiteral("allowedOrigins"), settings.allowedOrigins);
         object.insert(QStringLiteral("browserAppPath"), settings.browserAppPath);
         object.insert(QStringLiteral("nodePath"), settings.nodePath);

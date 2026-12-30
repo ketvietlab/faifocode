@@ -79,6 +79,7 @@ class Host final : public QObject {
         QString activePage;
         QJsonArray pages;
         QJsonArray closed;
+        QJsonObject window;
         // The newest picture of each watched page, and the last one the worker was asked past.
         QHash<QString, Frame> frames;
         QHash<QString, qint64> askedPast;
@@ -95,6 +96,7 @@ class Host final : public QObject {
     void workerActivity(const QString& sessionId, const QJsonObject& payload);
     void workerFrame(const QString& sessionId, const QJsonObject& payload);
     [[nodiscard]] QJsonObject watch(quint64 connection, const QJsonObject& payload);
+    [[nodiscard]] QJsonObject showWindow(const QJsonObject& payload);
     [[nodiscard]] std::optional<QJsonObject> page(const QString& sessionId,
                                                   const QString& pageId) const;
     [[nodiscard]] QList<QString> watchesOf(const QString& sessionId, const QString& pageId) const;

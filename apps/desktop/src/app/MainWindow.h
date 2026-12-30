@@ -461,6 +461,7 @@ class MainWindow final : public QMainWindow {
     // MainWindowBrowserTabs.cpp: tabs for the pages of the selected conversation's agent, once the
     // user asks to see them. Never in a machine window.
     void connectAgentBrowserTabs();
+    void connectBrowserWindowSettings();
     void openAgentWorkReportTab();
     void openAgentPullRequestsTab();
     void syncPullRequestScope();

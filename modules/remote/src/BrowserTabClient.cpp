@@ -71,6 +71,7 @@ void BrowserTabClient::onReady() {
     if (!isAvailable()) {
         // Not a page that is over: there are no pages to show at all.
         conversations_.clear();
+        setWindowFallbackReason({});
         emit supportLost();
         return;
     }
@@ -100,6 +101,8 @@ void BrowserTabClient::accept(const QJsonObject& state) {
     if (sessionId.isEmpty())
         return;
     Conversation conversation;
+    const QJsonObject window = state.value(QStringLiteral("window")).toObject();
+    const QJsonValue mode = window.value(QStringLiteral("mode"));
     conversation.activePageId = state.value(QStringLiteral("active_page_id")).toString();
     for (const auto& value : state.value(QStringLiteral("pages")).toArray()) {
         const QJsonObject row = value.toObject();
@@ -114,6 +117,7 @@ void BrowserTabClient::accept(const QJsonObject& state) {
             QSize(qBound(0, row.value(QStringLiteral("width")).toInt(), maximumViewport),
                   qBound(0, row.value(QStringLiteral("height")).toInt(), maximumViewport));
         page.refused = row.value(QStringLiteral("state")).toString() == QStringLiteral("refused");
+        page.windowed = !page.refused && row.value(QStringLiteral("windowed")).toBool();
         conversation.pages.append(page);
         if (conversation.pages.size() >= maximumPages)
             break;
@@ -124,7 +128,26 @@ void BrowserTabClient::accept(const QJsonObject& state) {
                                    row.value(QStringLiteral("reason")).toString());
     }
     conversations_.insert(sessionId, conversation);
+    if (mode == QStringLiteral("window"))
+        setWindowFallbackReason({});
+    else if (mode == QStringLiteral("headless"))
+        setWindowFallbackReason(window.value(QStringLiteral("fallback_reason")).toString());
     emit conversationChanged(sessionId);
+}
+
+void BrowserTabClient::setWindowFallbackReason(const QString& reason) {
+    if (reason == windowFallbackReason_)
+        return;
+    windowFallbackReason_ = reason;
+    emit windowFallbackReasonChanged(reason);
+}
+
+void BrowserTabClient::showWindow(const QString& sessionId, const QString& pageId) {
+    const auto conversation = this->conversation(sessionId);
+    const auto* page = conversation.page(pageId);
+    if (page && page->windowed)
+        send(QStringLiteral("browser_tab.show_window"),
+             {{QStringLiteral("session_id"), sessionId}, {QStringLiteral("page_id"), pageId}});
 }
 
 void BrowserTabClient::send(const QString& type, const QJsonObject& payload) {
