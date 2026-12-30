@@ -80,6 +80,74 @@ void AgentWorkspaceViewTest::keepsEachMachinesSavedStateApart() {
     QSettings().remove(faifocode::agent_message::persistedKey(path));
 }
 
+void AgentWorkspaceViewTest::keepsEachMachinesDeletionsAndSkillsApart() {
+    // The Windows registry ignores the case of a key, and these are two machines.
+    const QString name = QStringLiteral("sessions");
+    QVERIFY(faifocode::agent_storage::key(QStringLiteral("Jay@host:22"), name)
+                .compare(faifocode::agent_storage::key(QStringLiteral("jay@host:22"), name),
+                         Qt::CaseInsensitive) != 0);
+
+    QTemporaryDir folder;
+    QVERIFY(folder.isValid());
+    const QString path = QFileInfo(folder.path()).canonicalFilePath();
+    const QString alpha = QStringLiteral("jay@alpha:22");
+    const QString bravo = QStringLiteral("jay@bravo:22");
+    const QString skillFolder = folder.filePath(QStringLiteral(".agents/skills/reviewer"));
+    QVERIFY(QDir().mkpath(skillFolder));
+    QFile skill(skillFolder + QStringLiteral("/SKILL.md"));
+    QVERIFY(skill.open(QIODevice::WriteOnly));
+    skill.write("---\nname: reviewer\ndescription: Review.\n---\n\nReview.\n");
+    skill.close();
+    const QString skillPath = QFileInfo(skill.fileName()).canonicalFilePath();
+
+    // The same daemon session id on both machines.
+    const QJsonObject stored{{QStringLiteral("session_id"), QStringLiteral("shared-id")},
+                             {QStringLiteral("session_generation"), 1},
+                             {QStringLiteral("worktree_path"), path},
+                             {QStringLiteral("state"), QStringLiteral("ready")}};
+    {
+        faifocode::CodexAppServer server(QStringLiteral("/nonexistent/fake-codex"));
+        faifocode::AgentSessionManager manager(&server);
+        manager.setStorageScope(alpha);
+        manager.activate(path);
+        emit server.daemonSessionDiscovered(stored);
+        emit server.daemonSessionDeleted(QStringLiteral("shared-id"), 1);
+
+        faifocode::AgentWorkspaceView view;
+        view.setStorageScope(alpha);
+        view.setActivePath(path);
+        view.toggleSkill(skillPath, true);
+    }
+    const auto discovered = [&path, &stored](const QString& scope) {
+        faifocode::CodexAppServer server(QStringLiteral("/nonexistent/fake-codex"));
+        faifocode::AgentSessionManager manager(&server);
+        manager.setStorageScope(scope);
+        manager.activate(path);
+        const auto before = manager.conversations(path).size();
+        emit server.daemonSessionDiscovered(stored);
+        return manager.conversations(path).size() - before;
+    };
+    const auto enabled = [&path, &skillPath](const QString& scope) {
+        faifocode::AgentWorkspaceView view;
+        view.setStorageScope(scope);
+        view.setActivePath(path);
+        view.refreshSkills();
+        for (const QVariant& value : view.skills()) {
+            if (value.toMap().value(QStringLiteral("path")).toString() == skillPath)
+                return value.toMap().value(QStringLiteral("enabled")).toBool();
+        }
+        return false;
+    };
+    // Restarted: deleted on alpha stays deleted there, and nowhere else.
+    QCOMPARE(discovered(alpha), 0);
+    QCOMPARE(discovered(bravo), 1);
+    QVERIFY(enabled(alpha));
+    QVERIFY(!enabled(bravo));
+    QVERIFY(!enabled(QString{}));
+    faifocode::agent_storage::remove(alpha);
+    faifocode::agent_storage::remove(bravo);
+}
+
 void AgentWorkspaceViewTest::persistsComposerDraftByConversation() {
     const QString firstScope = QStringLiteral("draft-first-%1").arg(QUuid::createUuid().toString());
     const QString secondScope =

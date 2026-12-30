@@ -1,18 +1,21 @@
 #include "agent/AgentStorageScope.h"
 
+#include <QCryptographicHash>
 #include <QSettings>
-#include <QUrl>
 
 namespace faifocode::agent_storage {
 namespace {
 
 const QString kMachines = QStringLiteral("agent/machines");
 
-// One group per machine, whatever its scope holds.
+// One group per machine. A digest, because the Windows registry ignores case (`Jay@host` and
+// `jay@host` are two machines) and limits how long a name may be.
 QString root(const QString& scope) {
-    return scope.isEmpty()
-               ? QStringLiteral("agent")
-               : kMachines + QLatin1Char('/') + QString::fromLatin1(QUrl::toPercentEncoding(scope));
+    if (scope.isEmpty())
+        return QStringLiteral("agent");
+    return kMachines + QLatin1Char('/') +
+           QString::fromLatin1(
+               QCryptographicHash::hash(scope.toUtf8(), QCryptographicHash::Sha256).toHex());
 }
 
 } // namespace
