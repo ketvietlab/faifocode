@@ -1942,16 +1942,19 @@ Test independently with a board containing mixed states.
         QCOMPARE(wrongCheckout->value("error_code"), QJsonValue("wrong_checkout"));
         QVERIFY(QFile::exists(repo + "/openspec/changes/task-filter/tasks.md"));
 
-        const auto leaderCheckout = fixture.directory.filePath("leader-checkout");
-        git({"worktree", "add", "-b", team_git::leaderBranch(active.id), leaderCheckout, base});
+        // The daemon can create the leader branch while preparing its own checkout.
+        const auto otherCheckout = fixture.directory.filePath("other-checkout");
+        git({"worktree", "add", "-b", "fixture-other-branch", otherCheckout, base});
+        const auto otherWorktree = QFileInfo(otherCheckout).canonicalFilePath();
+        QVERIFY(!otherWorktree.isEmpty());
         const auto closureBranch = closure->branch;
         active = current();
-        active.task(taskId)->worktree = QFileInfo(leaderCheckout).canonicalFilePath();
+        active.task(taskId)->worktree = otherWorktree;
         save(active);
         const auto wrongBranch = requestArchive("team.planning.sdd.archive.prepare", prepare);
         QTRY_VERIFY_WITH_TIMEOUT(!wrongBranch->isEmpty(), 12000);
         QCOMPARE(wrongBranch->value("error_code"), QJsonValue("wrong_checkout"));
-        QVERIFY(QFile::exists(leaderCheckout + "/openspec/changes/task-filter/tasks.md"));
+        QVERIFY(QFile::exists(otherWorktree + "/openspec/changes/task-filter/tasks.md"));
 
         const auto archivePath = fixture.directory.filePath("archive-checkout");
         git({"worktree", "add", "-b", closureBranch, archivePath, base});
