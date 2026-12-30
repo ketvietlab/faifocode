@@ -1,4 +1,4 @@
-import { AGENT_ACTIONS } from "./agent-activity.mjs";
+import { agentActivity } from "./agent-activity.mjs";
 
 export const CURSOR_WORLD = "FaifoCode agent cursor";
 
@@ -140,7 +140,7 @@ export class AgentCursor {
       if (sequence < this.sequence) return;
       this.sequence = sequence;
       if (!point && !this.position) return;
-      const action = AGENT_ACTIONS[type];
+      const action = agentActivity(type, true);
       this.position = { ...(point ?? this.position), labelText: `${this.provider} · ${LABELS[action]}` };
       return this.draw(action === "click" && Boolean(point));
     }).catch(() => {});

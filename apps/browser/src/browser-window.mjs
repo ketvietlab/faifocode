@@ -1,9 +1,15 @@
 import { execFile } from "node:child_process";
+import fs from "node:fs/promises";
 import path from "node:path";
 import { promisify } from "node:util";
 
 export async function displayAvailable() {
   if (process.platform === "linux") return Boolean(process.env.DISPLAY || process.env.WAYLAND_DISPLAY);
+  if (process.platform === "darwin") {
+    const consoleDevice = await fs.stat("/dev/console").catch(() => null);
+    // The login screen owns the console as root until a desktop session signs in.
+    if (consoleDevice?.uid === 0) return false;
+  }
   if (process.platform === "win32") {
     // Chrome can create a window in a Windows service session, where the user cannot see it.
     const powershell = path.join(process.env.SystemRoot ?? "C:\\Windows", "System32", "WindowsPowerShell", "v1.0", "powershell.exe");

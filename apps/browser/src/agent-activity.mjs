@@ -1,8 +1,7 @@
-export const AGENT_ACTIONS = {
+const AGENT_ACTIONS = {
   click: "click",
   check: "click",
   fill: "type",
-  type: "type",
   press: "press",
   hover: "hover",
   select: "select",
@@ -11,6 +10,10 @@ export const AGENT_ACTIONS = {
   history: "navigate",
   reload: "navigate",
 };
+
+export function agentActivity(type, windowed) {
+  return type === "type" && windowed ? "type" : AGENT_ACTIONS[type];
+}
 
 // Call before an action, then call the result after it succeeds. A control that had to
 // scroll into view uses its second position. The action waits for neither measurement.

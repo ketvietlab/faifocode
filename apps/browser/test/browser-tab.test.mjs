@@ -322,7 +322,7 @@ test("shutting down reports the turn's end", async (t) => {
 
 test("an activity carries the action and the point, and nothing that was entered", async (t) => {
   const daemon = await startDaemon(t);
-  const world = await setUp(t, { daemon });
+  const world = await setUp(t, { daemon, windowRequested: false });
   await until(() => daemon.socket, "not connected");
   const { pageId, page, call, ids } = world;
   const activities = () => daemon.of("activity");
@@ -349,13 +349,22 @@ test("an activity carries the action and the point, and nothing that was entered
     { page_id: pageId, action: "scroll", x: 720, y: 450 });
   assert.deepEqual(await next(() => call("browser.act", { ...ids, action: { type: "reload" } })),
     { page_id: pageId, action: "navigate" });
+  const beforeTyping = activities().length;
+  await call("browser.act", {
+    ...ids, action: { type: "type", target: { role: "textbox", name: "Name" }, text: "typed" },
+  });
+  assert.equal(await page.locator("input").inputValue(), "typed");
+  await world.act("Name", { type: "hover" });
+  await until(() => activities().slice(beforeTyping).some((entry) => entry.action === "hover"), "no activity after typing");
+  assert.deepEqual(activities().slice(beforeTyping).map((entry) => entry.action), ["hover"]);
   assert.ok(!JSON.stringify(activities()).includes("secret-value"));
 });
 
 test("the window cursor stays on top across navigation and CSP and stays out of evidence", async (t) => {
   const daemon = await startDaemon(t);
   const world = await setUp(t, { daemon, windowRequested: true, provider: "claude", viewport: { width: 720, height: 480 } });
-  if (world.window?.mode !== "window") return t.skip(world.window?.fallback_reason ?? "no Chrome window");
+  if (["no-display", "no-window-engine"].includes(world.window?.fallback_reason)) return t.skip(world.window.fallback_reason);
+  assert.deepEqual(world.window, { mode: "window" });
   const { call, page, pageId, ids, origin } = world;
   const host = "html > [popover=manual][inert]";
   const isDrawn = () => page.locator(`${host}:popover-open`).count();
@@ -384,6 +393,15 @@ test("the window cursor stays on top across navigation and CSP and stays out of 
   await world.act("Name", { type: "fill", value: "do-not-put-this-in-the-cursor" });
   await until(async () => (await readCursor()) === "Claude · Type", "type cursor missing");
   assert.deepEqual(daemon.of("activity").at(-1), { page_id: pageId, action: "type" });
+  await world.act("Name", { type: "hover" });
+  await until(async () => (await readCursor()) === "Claude · Hover", "hover cursor missing");
+  const beforeTyping = daemon.of("activity").length;
+  await call("browser.act", {
+    ...ids, action: { type: "type", target: { role: "textbox", name: "Name" }, text: "typed" },
+  });
+  const typing = await until(() => daemon.of("activity")[beforeTyping], "no window activity for type");
+  assert.deepEqual(typing, { page_id: pageId, action: "type" });
+  await until(async () => (await readCursor()) === "Claude · Type", "typing cursor missing");
   const { frameTree } = await cdp.send("Page.getFrameTree");
   const { executionContextId } = await cdp.send("Page.createIsolatedWorld", { frameId: frameTree.frame.id, worldName: CURSOR_WORLD });
   assert.equal(await page.evaluate(() => typeof globalThis.faifocodeAgentCursor), "undefined");

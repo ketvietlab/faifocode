@@ -1,5 +1,5 @@
 import { DaemonLink } from "./daemon-link.mjs";
-import { AGENT_ACTIONS } from "./agent-activity.mjs";
+import { agentActivity } from "./agent-activity.mjs";
 import { safeUrl } from "./redaction.mjs";
 import { Screencast } from "./screencast.mjs";
 
@@ -123,10 +123,13 @@ export class BrowserTab {
   }
 
   activity(pageId, type, point = null) {
-    if (!this.pages.has(pageId) || !AGENT_ACTIONS[type]) return;
+    const entry = this.pages.get(pageId);
+    if (!entry) return;
+    const action = agentActivity(type, Boolean(entry.session.window));
+    if (!action) return;
     // The state that introduces the page goes first.
     this.flushState();
-    this.link.send("browser_tab.worker.activity", { page_id: pageId, action: AGENT_ACTIONS[type], ...point });
+    this.link.send("browser_tab.worker.activity", { page_id: pageId, action, ...point });
   }
 
   state() {
