@@ -87,3 +87,4 @@ decision, retain the old record and link both documents.
 - [A team's Members line and its folded state marks](2026-12-27-team-members-line.md)
 - [Refresh a team: archive finished work, new member contexts](2026-12-28-team-refresh.md)
 - [The agent's browser is a tab the user can watch and use](2026-12-28-agent-browser-tab.md) (accepted for step 1; steps 2 to 4 proposed)
+- [One window and one sidebar hold every machine](2026-12-30-one-window-for-every-machine.md)

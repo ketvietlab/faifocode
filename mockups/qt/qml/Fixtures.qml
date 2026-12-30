@@ -182,8 +182,6 @@ QtObject {
     readonly property string atlasPrompt: "Map the first offline field note in Cinder Trail, from choosing a saved trail to saving an observation."
     readonly property string datasetQuestion: "Which dataset should I use for the Linux offline check?"
 
-    readonly property var machines: ["This Mac", "Linux · cinder-build"]
-
     // Agent Workspace: models and permission modes in the composer toolbar.
     readonly property var models: ["Codex · GPT-5.6 Luna", "Codex · GPT-5.6 Sol", "Claude · Opus 5.5",
                                    "Claude · Sonnet 5.5"]

@@ -5,7 +5,7 @@ import Faifo
 import FaifoCodeMock
 
 // The conversation's 44 px header: the Git | Editor | Chat view switch, reference, title,
-// worktree, reviewer and the pane toggles. A member's role shows in the sidebar.
+// reviewer and the pane toggles; its branch is below the composer. A member's role shows in the sidebar.
 Rectangle {
     id: header
 
@@ -75,13 +75,15 @@ Rectangle {
 
     // The header gives way from the right as the conversation narrows (the details pane takes
     // half the workspace): the Reviewer label first, then the title elides to its
-    // minimum, then the worktree keeps only its icon, then the number (the sidebar shows it),
-    // then Compact window and New conversation (the sidebar and the menus have both). Changes,
+    // minimum, then the number leaves (the sidebar shows it), then Compact window and New conversation (the sidebar and the menus have both). Changes,
     // Terminal and Report stay while the details pane is open; they switch its tab.
     readonly property real gap: px(8)
     // The view switch leads the header at a fixed place, so switching views never moves it.
     readonly property real switchRoom: viewSwitch.visible ? viewSwitch.implicitWidth + px(12) : 0
-    readonly property real room: width - start - px(6) - switchRoom - actions.width - px(10) - px(24)
+    // Where the conversation runs; nothing is said for this computer.
+    readonly property var machine: window && window.machineOf && window.repository.includes("/") ? window.machineOf(window.repository) : null
+    readonly property real machineRoom: machineBadge.visible ? machineBadge.implicitWidth + gap : 0
+    readonly property real room: width - start - px(6) - switchRoom - machineRoom - actions.width - px(10) - px(24)
     readonly property real minimumTitle: px(80)
     // Measured from the buttons, not the row, so hiding the global pair cannot feed back.
     readonly property int iconActions: 2 + (window.compact ? 0 : 1) + 3
@@ -89,34 +91,19 @@ Rectangle {
         + (planButton.visible ? planButton.implicitWidth + actions.spacing : 0)
         + (iconActions - 1) * actions.spacing
     readonly property bool globalActions: window.compact
-        || width - start - px(6) - switchRoom - fullActionsWidth - px(10) - px(24) >= compactWorktreeProbe.implicitWidth
-           + minimumTitle + compactReviewerProbe.implicitWidth + 2 * gap
-    readonly property bool fullWorktree: numberLabel.implicitWidth + worktreeProbe.implicitWidth
-                                         + minimumTitle + compactReviewerProbe.implicitWidth + 3 * gap <= room
-    readonly property bool showNumber: numberLabel.implicitWidth + compactWorktreeProbe.implicitWidth
-                                       + minimumTitle + compactReviewerProbe.implicitWidth + 3 * gap <= room
-    readonly property real fixedWidth: (numberLabel.visible ? numberLabel.implicitWidth + gap : 0)
-                                       + (worktreeButton.visible ? worktreeButton.implicitWidth + gap : 0)
+        || width - start - px(6) - switchRoom - fullActionsWidth - px(10) - px(24) >= minimumTitle
+           + compactReviewerProbe.implicitWidth + gap
+    readonly property bool showNumber: numberLabel.implicitWidth + minimumTitle
+                                       + compactReviewerProbe.implicitWidth + 2 * gap <= room
+    readonly property real fixedWidth: numberLabel.visible ? numberLabel.implicitWidth + gap : 0
     // A team's member is reviewed by its team's reviewer, so it has no Reviewer choice.
     readonly property real reviewerRoom: membership ? 0 : reviewerProbe.implicitWidth
     readonly property bool fullReviewer: fixedWidth + titleButton.implicitWidth + gap
                                          + reviewerRoom <= room
 
-    // Off-screen measures of the worktree and Reviewer buttons.
+    // Off-screen measures of the Reviewer button.
     Row {
         visible: false
-        FaifoButton {
-            id: worktreeProbe
-            controlSize: FaifoTheme.ControlSize.Small
-            iconName: "branch"
-            text: worktreeButton.fullText
-        }
-        FaifoButton {
-            id: compactWorktreeProbe
-            controlSize: FaifoTheme.ControlSize.Small
-            iconName: "branch"
-            text: "▾"
-        }
         FaifoButton {
             id: compactReviewerProbe
             controlSize: FaifoTheme.ControlSize.Small
@@ -152,6 +139,21 @@ Rectangle {
         anchors.verticalCenter: parent.verticalCenter
         spacing: header.gap
 
+        FaifoBadge {
+            id: machineBadge
+            objectName: "conversationMachine"
+            visible: !!header.machine
+            anchors.verticalCenter: parent.verticalCenter
+            // A long name keeps its start and end; the sidebar's tooltip has all of it.
+            readonly property string shortName: !header.machine ? "" : header.machine.name.length <= 24 ? header.machine.name
+                : header.machine.name.slice(0, 13) + "…" + header.machine.name.slice(-10)
+            text: !header.machine ? ""
+                : shortName + ({ reconnecting: " · Reconnecting…", offline: " · Offline",
+                                           update: " · Update needed" }[header.machine.status] || "")
+            tone: header.machine && header.machine.status !== "connected" ? FaifoTheme.BadgeTone.Warning
+                                                                          : FaifoTheme.BadgeTone.Neutral
+        }
+
         Text {
             id: numberLabel
             visible: header.showNumber
@@ -179,23 +181,6 @@ Rectangle {
                 font.family: FaifoTheme.fontFamily
                 font.pixelSize: header.px(15)
                 font.weight: Font.Medium
-            }
-        }
-
-        FaifoButton {
-            id: worktreeButton
-            visible: !header.window.compact
-            anchors.verticalCenter: parent.verticalCenter
-            controlSize: FaifoTheme.ControlSize.Small
-            iconName: "branch"
-            readonly property bool planning: !!header.conversation.planningContext
-            readonly property string fullText: header.conversation.worktree + (planning ? "" : "  ▾")
-            text: header.fullWorktree ? fullText : planning ? "" : "▾"
-            enabled: !planning
-            onClicked: header.window.picker.open()
-            FaifoToolTip {
-                visible: worktreeButton.hovered && !header.fullWorktree
-                text: "Worktree: " + header.conversation.worktree
             }
         }
 

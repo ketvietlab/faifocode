@@ -7,7 +7,7 @@ import FaifoCodeMock
 import FaifoCodeMock.Native
 
 // The main sidebar: the top band (the window buttons and the Agent Workspace | Connections
-// switch), brand, Quick search, the machine and its repositories with their conversations,
+// switch), brand, Quick search, every machine's repositories with their conversations,
 // the update notice and the account.
 Rectangle {
     id: sidebar
@@ -17,6 +17,14 @@ Rectangle {
     required property var window
     property var expanded: ({})
     property var showAll: ({})
+    // Machines the user folded, by id.
+    property var foldedMachines: ({})
+    // A heading for each machine with its repositories below it (specs/003).
+    readonly property var sections: window.machineList
+    function waitingIn(key) {
+        return window.conversationsOf(key).filter(c => [FaifoTheme.ConversationStatus.NeedsInput,
+            FaifoTheme.ConversationStatus.AwaitingReply, FaifoTheme.ConversationStatus.Error].includes(c.status)).length
+    }
     // The conversation being dragged to a team's folder, and where the pointer holds it.
     property var dragged: null
     property string draggedRepository
@@ -273,64 +281,6 @@ Rectangle {
             color: FaifoTheme.t.sidebarBorder
         }
 
-        // The machine whose repositories the list shows.
-        Item {
-            Layout.fillWidth: true
-            Layout.preferredHeight: sidebar.px(40)
-
-            Text {
-                x: sidebar.px(14)
-                anchors.verticalCenter: parent.verticalCenter
-                text: sidebar.window.machine
-                color: FaifoTheme.t.textSecondary
-                font.family: FaifoTheme.fontFamily
-                font.pixelSize: sidebar.px(13)
-                font.weight: Font.Medium
-            }
-
-            Row {
-                anchors.right: parent.right
-                anchors.rightMargin: sidebar.px(12)
-                anchors.verticalCenter: parent.verticalCenter
-                spacing: sidebar.px(2)
-
-                FaifoIconButton {
-                    id: machineButton
-                    controlSize: FaifoTheme.ControlSize.Small
-                    iconName: "chevron-down"
-                    text: "Choose machine"
-                    onClicked: machineMenu.popup(machineButton, 0, machineButton.height)
-                }
-                FaifoIconButton {
-                    controlSize: FaifoTheme.ControlSize.Small
-                    iconName: "plus"
-                    text: "Open repository"
-                    onClicked: sidebar.window.picker.open()
-                }
-            }
-
-            FaifoMenu {
-                id: machineMenu
-                Repeater {
-                    model: Fixtures.machines
-                    FaifoMenuItem {
-                        required property string modelData
-                        text: modelData
-                        iconName: modelData === "This Mac" ? "display" : "terminal"
-                        checkable: true
-                        checked: sidebar.window.machine === modelData
-                        onTriggered: sidebar.window.machine = modelData
-                    }
-                }
-                FaifoMenuSeparator {}
-                FaifoMenuItem {
-                    text: "Manage connections"
-                    iconName: "network"
-                    onTriggered: sidebar.window.showScreen("connections")
-                }
-            }
-        }
-
         // Repositories and conversations.
         Basic.ScrollView {
             Layout.fillWidth: true
@@ -342,208 +292,297 @@ Rectangle {
                 width: parent.width
 
                 Repeater {
-                    model: sidebar.window.machine === "This Mac" ? sidebar.window.repositoryNames.length : 1
+                    model: sidebar.sections
 
                     Column {
-                        id: repo
+                        id: machine
+                        required property var modelData
                         required property int index
-                        readonly property var modelData: ({ name: sidebar.window.repositoryNames[index] })
-                        readonly property bool open: sidebar.expanded[modelData.name]
-                            ?? (index === 0 || sidebar.window.repository === modelData.name)
-                        readonly property bool all: !!sidebar.showAll[modelData.name]
-                        readonly property int limit: index === 0 ? 2 : 7
-                        // Its teams come first, as folders; a conversation of a team shows there
-                        // and not among the repository's own.
-                        readonly property var teams: sidebar.window.teamList.filter(t => t.repository === modelData.name)
-                        readonly property var loose: {
-                            const taken = []
-                            for (const t of sidebar.window.teamList)
-                                for (const m of t.members)
-                                    taken.push(m.number)
-                            return sidebar.window.conversationsOf(modelData.name).filter(c => !taken.includes(c.number))
-                        }
-                        readonly property var recent: {
-                            const rows = loose.slice(0, limit)
-                            const current = sidebar.window.conversation.number
-                            if (sidebar.window.screen === "workspace" && !rows.some(c => c.number === current)) {
-                                const active = loose.find(c => c.number === current)
-                                if (active) rows[rows.length - 1] = active
-                            }
-                            return rows
-                        }
+                        readonly property bool open: !(sidebar.foldedMachines[modelData.id] ?? modelData.folded ?? false)
+                        readonly property bool away: modelData.status !== "connected"
                         width: parent.width
 
-                        SidebarRepoHeader {
-                            id: repoHeader
-                            objectName: "repository-" + repo.modelData.name
-                            readonly property var every: sidebar.window.conversationsOf(repo.modelData.name)
-                            function statusOf(c) {
-                                return sidebar.window.planStatus ? sidebar.window.planStatus(c.number, c.status) : c.status
-                            }
+                        MachineHeader {
+                            objectName: "machine-" + machine.modelData.id
                             x: sidebar.inset
                             width: parent.width - 2 * sidebar.inset
-                            name: repo.modelData.name
-                            divider: repo.index > 0
-                            expanded: repo.open
-                            selected: sidebar.window.repository === repo.modelData.name
-                            count: every.length
-                            waiting: every.filter(c => [FaifoTheme.ConversationStatus.NeedsInput,
-                                                        FaifoTheme.ConversationStatus.AwaitingReply,
-                                                        FaifoTheme.ConversationStatus.Error].includes(statusOf(c))
-                                                       || (!!c.unread && statusOf(c) === FaifoTheme.ConversationStatus.Completed)).length
-                            attention: sidebar.window.flows.attention.counts(repo.modelData.name)
-                            onAttentionRequested: group => sidebar.window.navigator.openInbox(repo.modelData.name, group)
+                            name: machine.modelData.name
+                            route: machine.modelData.route
+                            status: machine.modelData.status
+                            alone: sidebar.sections.length === 1
+                            divider: machine.index > 0
+                            expanded: machine.open
+                            waiting: machine.modelData.repositories.reduce((sum, r) => sum + sidebar.waitingIn(r.key), 0)
                             onToggled: expanded => {
-                                const next = Object.assign({}, sidebar.expanded)
-                                next[repo.modelData.name] = expanded
-                                sidebar.expanded = next
+                                const next = Object.assign({}, sidebar.foldedMachines)
+                                next[machine.modelData.id] = !expanded
+                                sidebar.foldedMachines = next
                             }
-                            // New: a conversation, or a team (concept).
-                            actionText: "New conversation or team"
-                            onActionTriggered: {
-                                repoMenu.repository = repo.modelData.name
-                                repoMenu.popup()
-                            }
-                            TapHandler {
-                                acceptedButtons: Qt.RightButton
-                                onTapped: {
-                                    repoMenu.repository = repo.modelData.name
-                                    repoMenu.popup()
-                                }
+                            onAddRequested: sidebar.window.picker.open()
+                            onConnectRequested: sidebar.window.notify("Connecting to " + name + "…")
+                            onMenuRequested: anchor => {
+                                machineMenu.machine = machine.modelData
+                                machineMenu.popup(anchor, 0, anchor.height)
                             }
                         }
 
-                        // What the repository holds, along the guide line under its chevron:
-                        // its teams, then the conversations that belong to no team.
-                        Item {
-                            visible: repo.open
-                            width: repo.width
-                            height: held.height
+                        Text {
+                            visible: machine.open && !machine.modelData.repositories.length && machine.modelData.status !== "elsewhere"
+                            x: sidebar.inset + sidebar.px(26)
+                            width: parent.width - x - sidebar.px(12)
+                            height: visible ? implicitHeight + sidebar.px(10) : 0
+                            text: "No repositories yet. Add one with +."
+                            wrapMode: Text.WordWrap
+                            color: FaifoTheme.t.textSecondary
+                            font.family: FaifoTheme.fontFamily
+                            font.pixelSize: sidebar.px(12)
+                        }
 
-                            Rectangle {
-                                x: sidebar.inset + repoHeader.guideLeft
-                                width: 1
-                                height: parent.height
-                                color: FaifoTheme.t.sidebarBorder
-                            }
+                        Repeater {
+                            model: machine.open ? machine.modelData.repositories.length : 0
+
                             Column {
-                                id: held
+                                id: repo
+                                required property int index
+                                readonly property var source: machine.modelData.repositories[index]
+                                // `name` is the key: two machines can hold a repository of the same name.
+                                readonly property var modelData: ({ name: source.key, label: source.name })
+                                readonly property bool local: !source.key.includes("/")
+                                readonly property bool open: sidebar.expanded[modelData.name]
+                                    ?? (index === 0 || !local || sidebar.window.repository === modelData.name)
+                                readonly property bool all: !!sidebar.showAll[modelData.name]
+                                readonly property int limit: index === 0 && local ? 2 : 7
+                                // Its teams come first, as folders; a conversation of a team shows there
+                                // and not among the repository's own.
+                                readonly property var teams: sidebar.window.teamList.filter(t => t.repository === modelData.name)
+                                readonly property var loose: {
+                                    const taken = []
+                                    for (const t of sidebar.window.teamList)
+                                        for (const m of t.members)
+                                            taken.push(m.number)
+                                    return sidebar.window.conversationsOf(modelData.name).filter(c => !taken.includes(c.number))
+                                }
+                                readonly property var recent: {
+                                    const rows = loose.slice(0, limit)
+                                    const current = sidebar.window.conversation.number
+                                    if (sidebar.window.screen === "workspace" && !rows.some(c => c.number === current)) {
+                                        const active = loose.find(c => c.number === current)
+                                        if (active) rows[rows.length - 1] = active
+                                    }
+                                    return rows
+                                }
                                 width: parent.width
 
-                                Repeater {
-                                    model: repo.open ? repo.teams : []
-
-                                    TeamFolder {
-                                        required property var modelData
-                                        required property int index
-                                        x: sidebar.inset
-                                        width: repo.width - 2 * sidebar.inset
-                                        window: sidebar.window
-                                        team: modelData
-                                        expanded: index === 0
-                                        conversations: sidebar.window.conversationsOf(repo.modelData.name)
-                                        dropPreview: sidebar.dragPreview && index === 0
-                                        onContextMenuRequested: conversation => {
-                                            sidebar.window.conversation = conversation
-                                            rowMenu.popup()
-                                        }
-                                        onMenuRequested: anchor => {
-                                            teamMenu.team = modelData
-                                            if (anchor)
-                                                teamMenu.popup(anchor, 0, anchor.height)
-                                            else
-                                                teamMenu.popup()
-                                        }
+                                SidebarRepoHeader {
+                                    id: repoHeader
+                                    objectName: "repository-" + repo.modelData.name
+                                    readonly property var every: sidebar.window.conversationsOf(repo.modelData.name)
+                                    function statusOf(c) {
+                                        return sidebar.window.planStatus ? sidebar.window.planStatus(c.number, c.status) : c.status
                                     }
-                                }
-
-                                // The label that tells them from the teams above; a repository
-                                // without a team needs none.
-                                SidebarSection {
-                                    objectName: "section-" + repo.modelData.name
-                                    visible: repo.teams.length > 0 && repo.loose.length > 0
                                     x: sidebar.inset
-                                    width: repo.width - 2 * sidebar.inset
-                                    count: repo.loose.length
+                                    width: parent.width - 2 * sidebar.inset
+                                    name: repo.modelData.label
+                                    divider: repo.index > 0
+                                    expanded: repo.open
+                                    selected: sidebar.window.repository === repo.modelData.name
+                                    count: every.length
+                                    waiting: every.filter(c => [FaifoTheme.ConversationStatus.NeedsInput,
+                                                                FaifoTheme.ConversationStatus.AwaitingReply,
+                                                                FaifoTheme.ConversationStatus.Error].includes(statusOf(c))
+                                                               || (!!c.unread && statusOf(c) === FaifoTheme.ConversationStatus.Completed)).length
+                                    attention: sidebar.window.flows.attention.counts(repo.modelData.name)
+                                    onAttentionRequested: group => sidebar.window.navigator.openInbox(repo.modelData.name, group)
+                                    onToggled: expanded => {
+                                        const next = Object.assign({}, sidebar.expanded)
+                                        next[repo.modelData.name] = expanded
+                                        sidebar.expanded = next
+                                    }
+                                    // New: a conversation, or a team (concept).
+                                    actionText: "New conversation or team"
                                     onActionTriggered: {
-                                        sidebar.window.repository = repo.modelData.name
-                                        sidebar.window.showScreen("workspace/welcome")
+                                        repoMenu.repository = repo.modelData.name
+                                        repoMenu.popup()
+                                    }
+                                    TapHandler {
+                                        acceptedButtons: Qt.RightButton
+                                        onTapped: {
+                                            repoMenu.repository = repo.modelData.name
+                                            repoMenu.popup()
+                                        }
                                     }
                                 }
 
-                                Repeater {
-                                    model: !repo.open ? []
-                                           : repo.all ? repo.loose
-                                           : repo.recent
+                                // What the repository holds, along the guide line under its chevron:
+                                // its teams, then the conversations that belong to no team.
+                                Item {
+                                    visible: repo.open
+                                    width: repo.width
+                                    height: held.height
 
-                                    SidebarRow {
-                                        id: row
-                                        required property var modelData
-                                        unread: !!modelData.unread && sidebar.window.flows.attention.hasResult(repo.modelData.name, modelData.number)
-                                        detail: modelData.from ? "from " + modelData.from : ""
-                                        objectName: "conversation-" + modelData.number
-                                        x: sidebar.inset
-                                        width: repo.width - 2 * sidebar.inset
-                                        text: modelData.title
-                                        number: modelData.number
-                                        status: sidebar.window.planStatus ? sidebar.window.planStatus(modelData.number, modelData.status) : modelData.status
-                                        job: sidebar.window.jobFor ? sidebar.window.jobFor(modelData.number) : null
-                                        checked: sidebar.window.screen === "workspace"
-                                                 && sidebar.window.conversation.number === modelData.number
-                                        worktree: modelData.worktree
-                                        onClicked: sidebar.window.openConversation(repo.modelData.name,
-                                                                                   modelData)
-                                        // Dragged onto a team's folder, the conversation joins that team.
-                                        DragHandler {
-                                            target: null
-                                            enabled: repo.teams.length > 0
-                                            // The drop takes this row out of the list, so the sidebar
-                                            // finishes the drag, not the row.
-                                            onActiveChanged: {
-                                                if (active)
-                                                    sidebar.startDrag(row.modelData, repo.modelData.name)
-                                                else
-                                                    sidebar.finishDrag()
+                                    Rectangle {
+                                        x: sidebar.inset + repoHeader.guideLeft
+                                        width: 1
+                                        height: parent.height
+                                        color: FaifoTheme.t.sidebarBorder
+                                    }
+                                    Column {
+                                        id: held
+                                        width: parent.width
+
+                                        Repeater {
+                                            model: repo.open ? repo.teams : []
+
+                                            TeamFolder {
+                                                required property var modelData
+                                                required property int index
+                                                x: sidebar.inset
+                                                width: repo.width - 2 * sidebar.inset
+                                                window: sidebar.window
+                                                team: modelData
+                                                expanded: index === 0 && !sidebar.window.machineSample
+                                                conversations: sidebar.window.conversationsOf(repo.modelData.name)
+                                                dropPreview: sidebar.dragPreview && index === 0
+                                                onContextMenuRequested: conversation => {
+                                                    sidebar.window.conversation = conversation
+                                                    rowMenu.popup()
+                                                }
+                                                onMenuRequested: anchor => {
+                                                    teamMenu.team = modelData
+                                                    if (anchor)
+                                                        teamMenu.popup(anchor, 0, anchor.height)
+                                                    else
+                                                        teamMenu.popup()
+                                                }
                                             }
-                                            onCentroidChanged: if (active) sidebar.dragPoint = sidebar.mapFromItem(null, centroid.scenePosition)
                                         }
-                                        TapHandler {
-                                            acceptedButtons: Qt.RightButton
-                                            onTapped: {
+
+                                        // The label that tells them from the teams above; a repository
+                                        // without a team needs none.
+                                        SidebarSection {
+                                            objectName: "section-" + repo.modelData.name
+                                            visible: repo.teams.length > 0 && repo.loose.length > 0
+                                            x: sidebar.inset
+                                            width: repo.width - 2 * sidebar.inset
+                                            count: repo.loose.length
+                                            onActionTriggered: {
                                                 sidebar.window.repository = repo.modelData.name
-                                                sidebar.window.conversation = row.modelData
-                                                rowMenu.popup()
+                                                sidebar.window.showScreen("workspace/welcome")
                                             }
+                                        }
+
+                                        Repeater {
+                                            model: !repo.open ? []
+                                                   : repo.all ? repo.loose
+                                                   : repo.recent
+
+                                            SidebarRow {
+                                                id: row
+                                                required property var modelData
+                                                unread: !!modelData.unread && sidebar.window.flows.attention.hasResult(repo.modelData.name, modelData.number)
+                                                detail: modelData.from ? "from " + modelData.from : ""
+                                                objectName: "conversation-" + modelData.number
+                                                x: sidebar.inset
+                                                width: repo.width - 2 * sidebar.inset
+                                                text: modelData.title
+                                                number: modelData.number
+                                                status: machine.away ? FaifoTheme.ConversationStatus.NotStarted
+                                                        : sidebar.window.planStatus ? sidebar.window.planStatus(modelData.number, modelData.status) : modelData.status
+                                                job: sidebar.window.jobFor ? sidebar.window.jobFor(modelData.number) : null
+                                                checked: sidebar.window.screen === "workspace"
+                                                         && sidebar.window.conversation.number === modelData.number
+                                                worktree: modelData.worktree
+                                                onClicked: sidebar.window.openConversation(repo.modelData.name,
+                                                                                           modelData)
+                                                // Dragged onto a team's folder, the conversation joins that team.
+                                                DragHandler {
+                                                    target: null
+                                                    enabled: repo.teams.length > 0
+                                                    // The drop takes this row out of the list, so the sidebar
+                                                    // finishes the drag, not the row.
+                                                    onActiveChanged: {
+                                                        if (active)
+                                                            sidebar.startDrag(row.modelData, repo.modelData.name)
+                                                        else
+                                                            sidebar.finishDrag()
+                                                    }
+                                                    onCentroidChanged: if (active) sidebar.dragPoint = sidebar.mapFromItem(null, centroid.scenePosition)
+                                                }
+                                                TapHandler {
+                                                    acceptedButtons: Qt.RightButton
+                                                    onTapped: {
+                                                        sidebar.window.repository = repo.modelData.name
+                                                        sidebar.window.conversation = row.modelData
+                                                        rowMenu.popup()
+                                                    }
+                                                }
+                                            }
+                                        }
+
+                                        Basic.AbstractButton {
+                                            visible: repo.open && !repo.all && repo.loose.length > repo.limit
+                                            // Under the titles, and it says how many it adds.
+                                            x: sidebar.inset + repoHeader.textLeft
+                                            height: sidebar.px(28)
+                                            hoverEnabled: true
+                                            text: "Show " + (repo.loose.length - repo.limit) + " more"
+                                            onClicked: {
+                                                const next = Object.assign({}, sidebar.showAll)
+                                                next[repo.modelData.name] = true
+                                                sidebar.showAll = next
+                                            }
+                                            contentItem: Text {
+                                                verticalAlignment: Text.AlignVCenter
+                                                text: parent.text
+                                                color: parent.hovered ? FaifoTheme.t.textMain : FaifoTheme.t.textSecondary
+                                                font.family: FaifoTheme.fontFamily
+                                                font.pixelSize: sidebar.px(12)
+                                                font.weight: Font.Medium
+                                            }
+                                            background: null
                                         }
                                     }
                                 }
 
-                                Basic.AbstractButton {
-                                    visible: repo.open && !repo.all && repo.loose.length > repo.limit
-                                    // Under the titles, and it says how many it adds.
-                                    x: sidebar.inset + repoHeader.textLeft
-                                    height: sidebar.px(28)
-                                    hoverEnabled: true
-                                    text: "Show " + (repo.loose.length - repo.limit) + " more"
-                                    onClicked: {
-                                        const next = Object.assign({}, sidebar.showAll)
-                                        next[repo.modelData.name] = true
-                                        sidebar.showAll = next
-                                    }
-                                    contentItem: Text {
-                                        verticalAlignment: Text.AlignVCenter
-                                        text: parent.text
-                                        color: parent.hovered ? FaifoTheme.t.textMain : FaifoTheme.t.textSecondary
-                                        font.family: FaifoTheme.fontFamily
-                                        font.pixelSize: sidebar.px(12)
-                                        font.weight: Font.Medium
-                                    }
-                                    background: null
-                                }
+                                Item { width: 1; height: sidebar.px(4) }
                             }
                         }
+                    }
+                }
 
-                        Item { width: 1; height: sidebar.px(4) }
+                // Every other machine is added in Connections.
+                Basic.AbstractButton {
+                    id: connectMachine
+                    objectName: "connectMachine"
+                    x: sidebar.inset
+                    width: parent.width - 2 * sidebar.inset
+                    height: sidebar.px(34)
+                    hoverEnabled: true
+                    text: "Connect a machine"
+                    onClicked: sidebar.window.showScreen("connections")
+                    background: Rectangle {
+                        radius: sidebar.px(6)
+                        color: connectMachine.hovered ? FaifoTheme.t.surfaceHover : "transparent"
+                        border.width: connectMachine.visualFocus ? 2 : 0
+                        border.color: FaifoTheme.t.focusBorder
+                    }
+                    contentItem: Item {
+                        FaifoIcon {
+                            x: sidebar.px(6)
+                            anchors.verticalCenter: parent.verticalCenter
+                            name: "network"
+                            box: sidebar.px(14)
+                            color: FaifoTheme.t.textMuted
+                        }
+                        Text {
+                            x: sidebar.px(26)
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: connectMachine.text
+                            color: connectMachine.hovered ? FaifoTheme.t.textMain : FaifoTheme.t.textSecondary
+                            font.family: FaifoTheme.fontFamily
+                            font.pixelSize: sidebar.px(12)
+                            font.weight: Font.Medium
+                        }
                     }
                 }
             }
@@ -638,6 +677,16 @@ Rectangle {
         FaifoMenuItem { text: "Check for updates"; iconName: "download"; onTriggered: sidebar.window.showScreen("settings/updates") }
         FaifoMenuSeparator {}
         FaifoMenuItem { text: "Sign out"; iconName: "log-out"; onTriggered: sidebar.window.notify("Signed out of the demo account") }
+    }
+
+    // A machine's actions.
+    FaifoMenu {
+        id: machineMenu
+        property var machine: null
+        FaifoMenuItem { text: "Add repository…"; iconName: "plus"; enabled: !!machineMenu.machine && machineMenu.machine.status === "connected"; onTriggered: sidebar.window.picker.open() }
+        FaifoMenuItem { text: "Connection details"; iconName: "network"; onTriggered: sidebar.window.showScreen("connections") }
+        FaifoMenuSeparator {}
+        FaifoMenuItem { text: "Disconnect"; iconName: "log-out"; onTriggered: sidebar.window.notify("Disconnected from " + machineMenu.machine.name) }
     }
 
     // A repository's New.

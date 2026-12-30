@@ -7,8 +7,8 @@ import FaifoCodeMock
 import "../schedules/ScheduleRules.js" as Rules
 
 // The composer as FaifoCode desktop lays it out: the card holds only the message and its
-// send/stop circle; the row below holds attachments and the mode on the left, then the
-// model with its effort and the Context & limits ring on the right. The model button opens
+// send/stop circle; the row below holds attachments, the mode and the branch the agent works
+// on at the left, then the model with its effort and the Context & limits ring on the right. The model button opens
 // Model & context; the ring opens its panel in place.
 Item {
     id: bar
@@ -57,7 +57,7 @@ Item {
     property bool blocked: false
     // The provider's setup state (Fixtures.providerSetup), shown on the model button.
     property var setup: null
-    property bool compact: false // narrow columns keep only the mode's icon
+    property bool compact: false // narrow columns keep only the icons of the mode and the branch
     property string provider: "claude"
     property string model: "Opus 5.5"
     property string placeholder: "Message " + providerLabel + "…"
@@ -203,11 +203,35 @@ Item {
             onClicked: permissionMenu.popup(permissionButton, 0, -permissionMenu.height - bar.px(4))
         }
 
+        // Where the agent works: the branch of the conversation's worktree. A planning
+        // conversation and a team's leader have no choice here.
+        ComposerFooterButton {
+            id: branchButton
+            objectName: "composerBranch"
+            // Why the branch cannot be chosen; empty where it can.
+            readonly property string lock: bar.window.conversation.branchLock
+                || (bar.window.conversation.planningContext ? "Planning works on " + text : "")
+            readonly property bool locked: lock !== ""
+            visible: text !== ""
+            iconName: "branch"
+            text: bar.window.conversation.worktree || ""
+            maximumLabel: bar.px(200)
+            showLabel: !bar.compact && bar.width >= bar.px(520)
+            showChevron: !locked
+            interactive: !locked
+            Accessible.role: locked ? Accessible.StaticText : Accessible.Button
+            Accessible.name: "Branch " + text
+            Accessible.description: lock || bar.window.repository.split("/").pop() + " · " + text
+            onClicked: if (!locked) bar.window.picker.open()
+        }
+
         Item { Layout.fillWidth: true }
 
         ComposerFooterButton {
             id: modelButton
-            Layout.maximumWidth: Math.max(bar.px(40), bar.width - bar.px(bar.compact ? 150 : 270))
+            Layout.maximumWidth: Math.max(bar.px(40), footer.width - attach.width - permissionButton.width - ring.width
+                                              - (branchButton.visible ? branchButton.width : 0)
+                                              - (scheduleButton.visible ? scheduleButton.width : 0) - bar.px(20))
             text: bar.providerLabel + " · " + bar.model + "   " + bar.effort
             iconName: bar.setup ? "warning" : ""
             warning: !!bar.setup
