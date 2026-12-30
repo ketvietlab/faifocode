@@ -216,6 +216,12 @@ class OneWindowEndToEndTest final : public QObject {
         QStringList sessions;
         const auto draft = [](const int index) { return "draft for " + kNames.at(index); };
         const auto unsaved = [](const int index) { return "unsaved on " + kNames.at(index); };
+        const auto dump = [](const char* when) {
+            QSettings settings;
+            for (const QString& key : settings.allKeys())
+                if (key.contains("composerDrafts"))
+                    qInfo() << when << key << settings.value(key).toMap().value("text").toString();
+        };
         {
             App app(saved, engines[1], engines[2]);
             MainWindow* local = app.windows.showThisMac();
@@ -297,12 +303,15 @@ qInfo("Checking after cancelling the quit");
             if (QTest::currentTestFailed())
                 return;
             {
+                dump("before quit");
                 Answers answers(QMessageBox::Discard);
                 QVERIFY(window->close());
                 QCOMPARE(answers.asked, 3);
+                dump("after close");
             }
         }
 
+        dump("after quit");
         // Started again: each conversation and its half-written message are where they were.
         App app(saved, engines[1], engines[2]);
         MainWindow* local = app.windows.showThisMac();
