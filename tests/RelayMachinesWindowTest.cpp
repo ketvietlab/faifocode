@@ -436,7 +436,6 @@ class RelayMachinesWindowTest final : public QObject {
 
     void attentionOfThisComputerIgnoresTheOpenRelayConversation() {
         QTemporaryDir folder;
-        // The page keeps a filter only for a machine the board knows.
         LocalEngine engine(settings_, QFileInfo(folder.path()).canonicalFilePath());
         Fixture fixture;
         MainWindow* local = fixture.windows.showThisMac();
