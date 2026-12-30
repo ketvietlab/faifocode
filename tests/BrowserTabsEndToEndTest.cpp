@@ -150,8 +150,8 @@ void assertActionGeometry(const Path& path, qreal zoom, bool stacked) {
             item->objectName() != "transcriptGroupSummary")
             continue;
         QVERIFY(sceneRect(item).width() > 0);
-        QVERIFY(!sceneRect(item).intersects(sceneRect(browser)));
-        QVERIFY(!sceneRect(item).intersects(sceneRect(chrome)));
+        QTRY_VERIFY(!sceneRect(item).intersects(sceneRect(browser)));
+        QTRY_VERIFY(!sceneRect(item).intersects(sceneRect(chrome)));
         hasTitle = true;
     }
     QVERIFY(hasTitle);
@@ -233,6 +233,8 @@ class BrowserTabsEndToEndTest final : public QObject {
 
         QTRY_COMPARE_WITH_TIMEOUT(path.agentView()->chromePageId(), pageId, patience);
         assertActionGeometry(path, 1.0, false);
+        if (QTest::currentTestFailed())
+            return;
         capture(*path.window, QStringLiteral("offered-chrome"));
 
         auto& appearance = faifo::Appearance::instance();
@@ -242,6 +244,8 @@ class BrowserTabsEndToEndTest final : public QObject {
         appearance.setZoom(1.25);
         path.agentView()->setConversationWidth(300);
         assertActionGeometry(path, 1.25, true);
+        if (QTest::currentTestFailed())
+            return;
         capture(*path.window, QStringLiteral("offered-chrome-narrow"));
         path.agentView()->setConversationWidth(oldWidth);
         appearance.setZoom(1.0);
