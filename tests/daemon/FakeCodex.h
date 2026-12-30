@@ -421,6 +421,7 @@ for line in sys.stdin:
             continue
         if text.startswith('FaifoCode handed this conversation over'):
             log('opened:' + thread_id + ':' + json.dumps(text))
+        if text == 'big-context':
             emit({'method': 'thread/tokenUsage/updated', 'params': {
                 'threadId': thread_id, 'turnId': turn_id,
                 'tokenUsage': {'last': {'totalTokens': 250000},
