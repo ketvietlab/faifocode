@@ -123,9 +123,13 @@ class WindowsTitleBarTest final : public QObject {
         MainWindow* second =
             window.addWorkbench({QStringLiteral("fp-second"), QStringLiteral("devbox"), {}});
 
-        const auto all = window.findChildren<CaptionButtons*>();
-        QCOMPARE(all.size(), 1);
-        CaptionButtons* buttons = all.constFirst();
+        // One set for the window, not one for each machine. Linux keeps a second group for the
+        // left corner.
+        const auto right = window.findChildren<CaptionButtons*>(QStringLiteral("captionButtons"));
+        QCOMPARE(right.size(), 1);
+        QVERIFY(window.findChildren<CaptionButtons*>(QStringLiteral("captionButtonsLeft")).size() <=
+                1);
+        CaptionButtons* buttons = right.constFirst();
         const qreal zoom = faifo::Appearance::instance().zoom();
         const QRect corner(window.width() - CaptionButtons::widthFor(zoom), 0,
                            CaptionButtons::widthFor(zoom), TitleBand::bandHeight(zoom));
