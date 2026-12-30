@@ -7,8 +7,9 @@
 #include <QMainWindow>
 #include <QPointer>
 
-class QHBoxLayout;
 class QStackedWidget;
+class QStatusBar;
+class QVBoxLayout;
 
 namespace faifocode {
 
@@ -44,10 +45,15 @@ class DesktopWindow final : public QMainWindow {
     };
 
     void syncMenus();
+    void syncSidebarFooter();
     void keepFocusInFront(QWidget* before, QWidget* now);
 
     ThemeManager& theme_;
-    QHBoxLayout* shell_{nullptr};
+    // The column left of the stack: the sidebar in front, over a strip that continues the
+    // status bar of its workbench.
+    QWidget* side_{nullptr};
+    QVBoxLayout* sideLayout_{nullptr};
+    QStatusBar* sidebarFooter_{nullptr};
     QStackedWidget* stack_{nullptr};
     Frame* frame_{nullptr};
     QList<Entry> entries_;

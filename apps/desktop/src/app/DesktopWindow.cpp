@@ -10,7 +10,9 @@
 #include <QHBoxLayout>
 #include <QMenuBar>
 #include <QStackedWidget>
+#include <QStatusBar>
 #include <QTimer>
+#include <QVBoxLayout>
 #include <QWindowStateChangeEvent>
 
 #include <algorithm>
@@ -28,9 +30,10 @@ class DesktopWindow::Frame final : public WindowFrame {
 
     bool holdSidebar(QWidget* workbench, ActivityBar* sidebar) override {
         // Left of the stack, over the window's whole height.
-        sidebar->setParent(owner_.centralWidget());
-        owner_.shell_->insertWidget(0, sidebar);
+        sidebar->setParent(owner_.side_);
+        owner_.sideLayout_->insertWidget(0, sidebar, 1);
         sidebar->setVisible(false);
+        sidebar->installEventFilter(&owner_);
         for (Entry& entry : owner_.entries_)
             if (entry.workbench == workbench)
                 entry.sidebar = sidebar;
@@ -45,12 +48,23 @@ DesktopWindow::DesktopWindow(ThemeManager& theme, WindowMachine machine, QWidget
     : QMainWindow(parent), theme_(theme) {
     frame_ = new Frame(*this);
     auto* central = new QWidget(this);
-    shell_ = new QHBoxLayout(central);
-    shell_->setContentsMargins(0, 0, 0, 0);
-    shell_->setSpacing(0);
+    auto* shell = new QHBoxLayout(central);
+    shell->setContentsMargins(0, 0, 0, 0);
+    shell->setSpacing(0);
+    side_ = new QWidget(central);
+    side_->setSizePolicy(QSizePolicy::Fixed, QSizePolicy::Preferred);
+    sideLayout_ = new QVBoxLayout(side_);
+    sideLayout_->setContentsMargins(0, 0, 0, 0);
+    sideLayout_->setSpacing(0);
+    sidebarFooter_ = new QStatusBar(side_);
+    sidebarFooter_->setSizeGripEnabled(false);
+    sidebarFooter_->hide();
+    sideLayout_->addWidget(sidebarFooter_);
+    side_->hide();
+    shell->addWidget(side_);
     stack_ = new QStackedWidget(central);
     stack_->setObjectName(QStringLiteral("workbenchStack"));
-    shell_->addWidget(stack_, 1);
+    shell->addWidget(stack_, 1);
     setCentralWidget(central);
     frame_->setupChrome();
     showWorkbench(addWorkbench(std::move(machine)));
@@ -73,6 +87,7 @@ MainWindow* DesktopWindow::addWorkbench(WindowMachine machine) {
         new MainWindow(theme_, std::move(machine), *frame_, stack_,
                        [this, index](MainWindow* built) { entries_[index].workbench = built; });
     stack_->addWidget(workbench);
+    workbench->statusBar()->installEventFilter(this);
     workbench->menuBar()->installEventFilter(this);
     connect(workbench, &QObject::destroyed, this, [this, workbench] { frame_->forget(workbench); });
     return workbench;
@@ -118,7 +133,22 @@ void DesktopWindow::showWorkbench(MainWindow* workbench) {
     for (const Entry& entry : std::as_const(entries_))
         if (entry.workbench != workbench && entry.sidebar != nullptr)
             entry.sidebar->hide();
+    syncSidebarFooter();
     syncMenus();
+}
+
+void DesktopWindow::syncSidebarFooter() {
+    const MainWindow* workbench = front();
+    for (const Entry& entry : std::as_const(entries_)) {
+        if (workbench == nullptr || entry.workbench != workbench || entry.sidebar == nullptr)
+            continue;
+        const QStatusBar* bar = workbench->statusBar();
+        side_->setVisible(!entry.sidebar->isHidden());
+        sidebarFooter_->setFixedHeight(bar->isVisible() ? bar->height() : bar->sizeHint().height());
+        sidebarFooter_->setVisible(!bar->isHidden());
+        return;
+    }
+    side_->hide();
 }
 
 // The window's menu bar has no menus of its own: it shows those of the workbench in front.
@@ -144,6 +174,15 @@ bool DesktopWindow::eventFilter(QObject* watched, QEvent* event) {
         front() != nullptr && watched == front()->menuBar() && !menuSyncQueued_) {
         menuSyncQueued_ = true;
         QTimer::singleShot(0, this, &DesktopWindow::syncMenus);
+    }
+    switch (event->type()) {
+    case QEvent::ShowToParent:
+    case QEvent::HideToParent:
+    case QEvent::Resize:
+        syncSidebarFooter();
+        break;
+    default:
+        break;
     }
     return QMainWindow::eventFilter(watched, event);
 }

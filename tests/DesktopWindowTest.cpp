@@ -185,6 +185,11 @@ class DesktopWindowTest final : public QObject {
         window.show();
         QVERIFY(QTest::qWaitForWindowExposed(&window));
         const QSize size = window.size();
+        // The sidebar ends where the status bar begins, also under the strip it gets.
+        const auto* side = window.findChild<ActivityBar*>();
+        const QStatusBar* status = front->statusBar();
+        QTRY_COMPARE(side->mapTo(&window, QPoint(0, side->height())).y(),
+                     status->mapTo(&window, QPoint()).y());
 
         QAction* compact = action(front, QStringLiteral("Compact conversation window"));
         QVERIFY(compact);
