@@ -80,10 +80,7 @@ Rectangle {
     readonly property real gap: px(8)
     // The view switch leads the header at a fixed place, so switching views never moves it.
     readonly property real switchRoom: viewSwitch.visible ? viewSwitch.implicitWidth + px(12) : 0
-    // Where the conversation runs; nothing is said for this computer.
-    readonly property var machine: window && window.machineOf && window.repository.includes("/") ? window.machineOf(window.repository) : null
-    readonly property real machineRoom: machineBadge.visible ? machineBadge.implicitWidth + gap : 0
-    readonly property real room: width - start - px(6) - switchRoom - machineRoom - actions.width - px(10) - px(24)
+    readonly property real room: width - start - px(6) - switchRoom - actions.width - px(10) - px(24)
     readonly property real minimumTitle: px(80)
     // Measured from the buttons, not the row, so hiding the global pair cannot feed back.
     readonly property int iconActions: 2 + (window.compact ? 0 : 1) + 3
@@ -138,21 +135,6 @@ Rectangle {
         x: header.start + header.px(6) + header.switchRoom
         anchors.verticalCenter: parent.verticalCenter
         spacing: header.gap
-
-        FaifoBadge {
-            id: machineBadge
-            objectName: "conversationMachine"
-            visible: !!header.machine
-            anchors.verticalCenter: parent.verticalCenter
-            // A long name keeps its start and end; the sidebar's tooltip has all of it.
-            readonly property string shortName: !header.machine ? "" : header.machine.name.length <= 24 ? header.machine.name
-                : header.machine.name.slice(0, 13) + "…" + header.machine.name.slice(-10)
-            text: !header.machine ? ""
-                : shortName + ({ reconnecting: " · Reconnecting…", offline: " · Offline",
-                                           update: " · Update needed" }[header.machine.status] || "")
-            tone: header.machine && header.machine.status !== "connected" ? FaifoTheme.BadgeTone.Warning
-                                                                          : FaifoTheme.BadgeTone.Neutral
-        }
 
         Text {
             id: numberLabel

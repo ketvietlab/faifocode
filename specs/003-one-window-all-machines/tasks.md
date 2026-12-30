@@ -63,7 +63,7 @@ Each group is one Team task and one PR. See the [plan](plan.md) and the
   Accept: Connecting adds the section and builds the workbench behind the one in front, one machine at a time and never during a press or drag. No window opens and the focus stays. A machine that was offline at launch has its heading and Connect.
 - [ ] T013 [US1] Open an item of any machine in place and keep the others as they were.
   Covers: FR-002/AS-002, FR-003/AS-003
-  Accept: One press shows the item with its machine's Chat, Editor and Git, and header and title name the machine. After 50 switches over three machines, conversation, view, tabs, unsaved text, scroll position and terminal are unchanged on each.
+  Accept: One press shows the item with its machine's Chat, Editor and Git, the row is selected under its machine, and the window title names the machine. The conversation header gets no machine label. After 50 switches over three machines, conversation, view, tabs, unsaved text, scroll position and terminal are unchanged on each.
 - [ ] T014 [US3] Keep a lost connection to its own machine.
   Covers: FR-011/AS-014, FR-012/AS-015
   Accept: While one stand-in machine is cut off, its page is read-only with the reason, and this computer and a second machine finish a turn, a save and a Git refresh. A watcher sees no file or process of this computer used for the machine that is away.

@@ -59,7 +59,8 @@ team or a repository brings its machine's workbench to the front.
 - A heading folds. What waits for the user is counted on it while it is folded.
 - Folds, order and expanded teams are kept for each machine. This computer keeps its saved ones.
 - The filter searches every machine. A repository cannot be dragged to another machine.
-- The conversation header names the machine when it is not this computer.
+- The selected row under its heading and the window title say which machine is in front. The
+  conversation header has no label for it.
 
 ### 3. Every machine stands on its own
 

@@ -15,6 +15,7 @@ Decided by the owner:
 - A machine connected over SSH, and later over the relay, is in the same window
   and the same sidebar. The list is flat, and nothing is chosen from a dropdown.
 - The branch picker goes under the composer.
+- The conversation header has no label for the machine.
 
 Proposed, and settled when the owner merges this PR:
 
@@ -43,7 +44,7 @@ window. Test independently with this computer and two stand-in SSH machines,
 one of which holds a repository of the same name as this computer.
 
 - AS-001 Two SSH machines are connected. The sidebar lists this computer and then each machine by name, with its repositories, teams and conversations below it. There is no dropdown.
-- AS-002 I press a conversation of another machine. The same window shows it, with that machine's Chat, Editor and Git. The conversation header and the window title name the machine. No window opens.
+- AS-002 I press a conversation of another machine. The same window shows it, with that machine's Chat, Editor and Git. The selected row under its heading and the window title say which machine it is. No window opens.
 - AS-003 I go back to the first machine. Its conversation, view, open tabs, unsaved text, scroll position and running terminal are as I left them.
 - AS-004 I connect a machine in Connections. Its heading appears in this window with its repositories. What I was reading stays in front.
 - AS-005 Two machines have a repository of the same name and path. Folding, ordering or opening one changes nothing in the other. A repository cannot be dragged to another machine.
@@ -117,7 +118,7 @@ steps and roles.
 ### Functional Requirements
 
 - FR-001 [US1] The sidebar lists this computer and every known machine as flat headings in one window, with no dropdown, and adds or removes a heading without changing what is in front. Covers AS-001, AS-004, AS-007.
-- FR-002 [US1] Opening an item brings its machine to the front in the same window, and the header and title name the machine. Covers AS-002.
+- FR-002 [US1] Opening an item brings its machine to the front in the same window, and the sidebar's selected row and the window title show which machine it is. Covers AS-002.
 - FR-003 [US1] A machine keeps its whole working state while another one is in front. Covers AS-003.
 - FR-004 [US1] Folds, order, expanded teams and selection belong to one machine. Covers AS-005.
 - FR-005 [US1] The filter and the keyboard cover all machines in the order shown. Covers AS-006.
