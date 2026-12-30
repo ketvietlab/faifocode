@@ -1509,7 +1509,7 @@ class MachineEndToEndTest final : public QObject {
             };
             if (!QTest::qWaitFor(closed, patience))
                 return false;
-            add->click();
+            emit remoteBar->sections()->addRepositoryRequested(machineId);
             dialog = remote->findChild<faifo::Dialog*>("machineRepositoryDialog");
             if (dialog == nullptr)
                 return false;
