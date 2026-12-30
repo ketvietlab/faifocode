@@ -199,8 +199,8 @@ class SidebarSectionsTest final : public QObject {
         pick(mine, QStringLiteral("Atlas Builder"));
         QVERIFY(!mine->selectedKeys().isEmpty());
         QVERIFY(theirs->selectedKeys().isEmpty());
-        repositoryHeader(theirs, 0)->click();
-        pick(theirs, QStringLiteral("Offline tests on ARM"));
+        // The other repository there is still unfolded.
+        pick(theirs, QStringLiteral("Rebuild the map tiles"));
         QVERIFY(!theirs->selectedKeys().isEmpty());
         QVERIFY(mine->selectedKeys().isEmpty());
     }
