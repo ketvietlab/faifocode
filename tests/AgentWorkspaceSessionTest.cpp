@@ -45,10 +45,10 @@ void AgentWorkspaceViewTest::keepsEachMachinesSavedStateApart() {
         faifocode::CodexAppServer server(QStringLiteral("/nonexistent/fake-codex"));
         faifocode::AgentSessionManager manager(&server);
         manager.setStorageScope(scopes.at(index));
-        // One more conversation on each, so a shared list would show.
+        // A folder opens with one; one more on each machine, so a shared list would show.
         for (qsizetype count = 0; count <= index; ++count)
             manager.newSession(path);
-        QCOMPARE(manager.conversations(path).size(), index + 1);
+        QCOMPARE(manager.conversations(path).size(), index + 2);
         selected.append(manager.activeConversationId(path));
 
         faifocode::AgentWorkspaceView view;
@@ -61,7 +61,7 @@ void AgentWorkspaceViewTest::keepsEachMachinesSavedStateApart() {
         faifocode::AgentSessionManager manager(&server);
         manager.setStorageScope(scopes.at(index));
         manager.activate(path);
-        QCOMPARE(manager.conversations(path).size(), index + 1);
+        QCOMPARE(manager.conversations(path).size(), index + 2);
         QCOMPARE(manager.activeConversationId(path), selected.at(index));
 
         faifocode::AgentWorkspaceView view;
