@@ -448,6 +448,39 @@ class BrowserTabsTest final : public QObject {
                  QString("watch-1"));
     }
 
+    void windowedPagesKeepTheirPicturesAndOnlyRaiseOnRequest() {
+        FakeDaemon daemon(socket_);
+        auto windowed = page("window", "Chrome");
+        windowed.insert("windowed", true);
+        daemon.conversations = {pages("one", "window", {windowed})};
+        faifocode::remote::DaemonClient client;
+        Window window(&client);
+        QSignalSpy chrome(window.browser.get(), &BrowserTabs::chromePageChanged);
+        client.call("remote.status", {}, {}, -1, {});
+        QTRY_COMPARE(chrome.size(), 1);
+        QCOMPARE(chrome.first().first().toString(), QStringLiteral("window"));
+
+        window.browser->showChrome("old-page");
+        window.browser->showPages();
+        auto* preview = window.view("window");
+        QVERIFY(preview && preview->page().windowed);
+        QTRY_COMPARE(daemon.count("browser_tab.watch"), 1);
+        QCOMPARE(daemon.count("browser_tab.show_window"), 0);
+
+        QImage picture(80, 60, QImage::Format_RGB32);
+        picture.fill(Qt::red);
+        preview->setFrame(1, picture);
+        QVERIFY(preview->hasPicture());
+        preview->setActivity("click", QPointF(20, 20), "Claude");
+        QVERIFY(!preview->findChild<QWidget*>("browserPointer")->isVisible());
+        window.browser->showChrome("window");
+        QTRY_COMPARE(daemon.count("browser_tab.show_window"), 1);
+        const auto request = daemon.last("browser_tab.show_window");
+        QCOMPARE(request.value("session_id").toString(), QStringLiteral("one"));
+        QCOMPARE(request.value("page_id").toString(), QStringLiteral("window"));
+        QCOMPARE(window.tabs->currentWidget(), preview);
+    }
+
     void anOverPageStaysInFrontAndTheNextOneTakesItsPlace() {
         FakeDaemon daemon(socket_);
         daemon.conversations = {pages("one", "a", {page("a", "First"), page("b", "Second")})};

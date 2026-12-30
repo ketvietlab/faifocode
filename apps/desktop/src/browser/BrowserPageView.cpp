@@ -117,7 +117,7 @@ void BrowserPageView::end(const QString& reason) {
 }
 
 void BrowserPageView::setFrame(const qint64 frame, const QImage& picture) {
-    if (over_ || page_.refused || page_.windowed)
+    if (over_ || page_.refused)
         return;
     const bool first = picture_.isNull();
     picture_ = picture;
@@ -131,7 +131,7 @@ void BrowserPageView::setFrame(const qint64 frame, const QImage& picture) {
 
 void BrowserPageView::setActivity(const QString& action, const std::optional<QPointF>& point,
                                   const QString& agentName) {
-    if (over_ || page_.refused)
+    if (over_ || page_.refused || page_.windowed)
         return;
     const QHash<QString, QString> actions{
         {QStringLiteral("click"), tr("Click")},       {QStringLiteral("type"), tr("Type")},

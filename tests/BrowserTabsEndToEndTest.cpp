@@ -118,7 +118,7 @@ QRectF sceneRect(const QQuickItem* item) {
     return item->mapRectToScene(QRectF(0, 0, item->width(), item->height()));
 }
 
-void assertActionGeometry(const Path& path, qreal zoom) {
+void assertActionGeometry(const Path& path, qreal zoom, bool stacked) {
     auto* browser = path.transcriptItem("transcriptShowBrowser");
     auto* chrome = path.transcriptItem("transcriptShowChrome");
     QVERIFY(browser && chrome);
@@ -135,9 +135,10 @@ void assertActionGeometry(const Path& path, qreal zoom) {
     }
     browser = path.transcriptItem("transcriptShowBrowser");
     chrome = path.transcriptItem("transcriptShowChrome");
-    QVERIFY(!sceneRect(browser).intersects(sceneRect(chrome)));
     auto* actions = browser->parentItem()->parentItem();
     QVERIFY(actions && actions->parentItem());
+    QTRY_COMPARE(actions->property("stacked").toBool(), stacked);
+    QTRY_VERIFY(!sceneRect(browser).intersects(sceneRect(chrome)));
     QList<QQuickItem*> row{actions->parentItem()};
     bool hasTitle = false;
     for (qsizetype index = 0; index < row.size(); ++index) {
@@ -231,18 +232,20 @@ class BrowserTabsEndToEndTest final : public QObject {
         }
 
         QTRY_COMPARE_WITH_TIMEOUT(path.agentView()->chromePageId(), pageId, patience);
-        assertActionGeometry(path, 1.0);
+        assertActionGeometry(path, 1.0, false);
         capture(*path.window, QStringLiteral("offered-chrome"));
 
         auto& appearance = faifo::Appearance::instance();
         const auto oldMode = appearance.mode();
+        const int oldWidth = path.agentView()->conversationWidth();
         appearance.setMode(faifo::Appearance::Mode::Dark);
         appearance.setZoom(1.25);
-        path.window->resize(820, 680);
-        assertActionGeometry(path, 1.25);
+        path.agentView()->setConversationWidth(300);
+        assertActionGeometry(path, 1.25, true);
+        capture(*path.window, QStringLiteral("offered-chrome-narrow"));
+        path.agentView()->setConversationWidth(oldWidth);
         appearance.setZoom(1.0);
         appearance.setMode(oldMode);
-        path.window->resize(1140, 780);
 
         QVERIFY(path.showBrowser());
         BrowserPageView* pageView = nullptr;
@@ -254,7 +257,7 @@ class BrowserTabsEndToEndTest final : public QObject {
         QTRY_VERIFY(!path.agentView()->browserOffered());
         const auto observed = agent->tool(
             "browser_observe", {{"sessionId", sessionId}, {"pageId", pageId}, {"detail", "full"}});
-        agent->tool(
+        const QJsonObject actionResult = agent->tool(
             "browser_act",
             {{"sessionId", sessionId},
              {"pageId", pageId},
@@ -262,6 +265,7 @@ class BrowserTabsEndToEndTest final : public QObject {
              {"action",
               QJsonObject{{"type", "click"},
                           {"target", QJsonObject{{"nodeRef", nodeRef(observed, "button")}}}}}});
+        QVERIFY(!actionResult.isEmpty());
         QTRY_VERIFY_WITH_TIMEOUT(isNear(shown(pageView, 900, 500), Qt::green), patience);
         auto* pointer = pageView->findChild<QWidget*>("browserPointer");
         QVERIFY(pointer && !pointer->isVisible());
