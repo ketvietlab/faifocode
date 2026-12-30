@@ -1,4 +1,5 @@
 #include "app/MainWindow.h"
+#include "app/WorkbenchHost.h"
 
 #include "app/MachineSearch.h"
 #include "app/SettingsWorkspacePage.h"
@@ -6,6 +7,7 @@
 #include "app/RepositoryRouter.h"
 #include "app/SettingsWorkspacePage.h"
 #include "app/SpotlightDialog.h"
+#include "app/WindowFrame.h"
 #include "app/WorkspacePullRequestFeed.h"
 #include "atlas/AtlasTab.h"
 #include "editor/DiskChangePrompt.h"
@@ -90,6 +92,14 @@ MainWindow::MainWindow(ThemeManager& theme, QWidget* parent)
     : MainWindow(theme, WindowMachine{}, parent) {}
 
 MainWindow::MainWindow(ThemeManager& theme, WindowMachine machine, QWidget* parent)
+    : MainWindow(theme, std::move(machine), nullptr, parent, {}) {}
+
+MainWindow::MainWindow(ThemeManager& theme, WindowMachine machine, WorkbenchHost& host,
+                       QWidget* parent, const std::function<void(MainWindow*)>& built)
+    : MainWindow(theme, std::move(machine), &host, parent, built) {}
+
+MainWindow::MainWindow(ThemeManager& theme, WindowMachine machine, WorkbenchHost* host,
+                       QWidget* parent, const std::function<void(MainWindow*)>& built)
     : QMainWindow(parent), theme_(theme), appearanceSettings_(AppearanceSettings::load()),
       viewOptions_(EditorViewOptions::load()), activityBar_(new ActivityBar(this)),
       mainSplit_(new QSplitter(Qt::Vertical, this)),
@@ -99,20 +109,31 @@ MainWindow::MainWindow(ThemeManager& theme, WindowMachine machine, QWidget* pare
       cursorPositionLabel_(new QLabel(QStringLiteral("Ln 1, Col 1"), this)),
       documentStateLabel_(new QLabel(QStringLiteral("New"), this)),
       gitButton_(new QToolButton(this)) {
+    workbenches().append(this);
+    WindowFrame* ownFrame = nullptr;
+    if (host == nullptr) {
+        ownFrame = new WindowFrame(this);
+        host_ = ownFrame;
+    } else {
+        host_ = host;
+        setWindowFlags(Qt::Widget);
+        setAttribute(Qt::WA_ContentsMarginsRespectsSafeArea, false);
+        // The window's menu bar shows these menus.
+        menuBar()->setNativeMenuBar(false);
+        menuBar()->hide();
+    }
+    if (built)
+        built(this);
     // First: setting up Teams, Schedules and the account reads the window's machine.
     machine_ = std::move(machine);
     repositoryLookupPool_.setMaxThreadCount(2);
     theme_.setInterfaceScale(appearanceSettings_.interfaceFontSizePixels,
                              appearanceSettings_.interfaceZoomPercent);
-    setWindowTitle(QStringLiteral("FaifoCode"));
     atlasIndex_ = new AtlasIndex(this);
     connect(atlasIndex_, &AtlasIndex::changed, this, &MainWindow::populateSpotlight);
     if (machine_.isRemote())
         setupMachineAtlas();
     refreshAtlasIndex();
-    resize(1100, 720);
-    setMinimumSize(680, 420);
-    setUnifiedTitleAndToolBarOnMac(true);
     mainSplit_->setObjectName(QStringLiteral("mainSplit"));
     editorSplit_->setObjectName(QStringLiteral("editorSplit"));
 
@@ -172,6 +193,8 @@ MainWindow::MainWindow(ThemeManager& theme, WindowMachine machine, QWidget* pare
     git_ = new GitService(this);
     gitSnapshot_ = git_->snapshot(); // Says when Git is missing, before any folder opens.
     createActions();
+    if (ownFrame != nullptr)
+        ownFrame->setupChrome();
     setupWindowChrome();
     activityBar_->applyZoom(theme_.interfaceZoomPercent());
     connect(activityBar_, &ActivityBar::repositoryRequested, this, &MainWindow::chooseFolder);
@@ -312,9 +335,9 @@ MainWindow::MainWindow(ThemeManager& theme, WindowMachine machine, QWidget* pare
         }
     });
     statusBar()->setSizeGripEnabled(false);
-    statusBar()->setContentsMargins(activityBar_->width(), 0, 0, 0);
+    statusBar()->setContentsMargins(sidebarInWindow_ ? 0 : activityBar_->width(), 0, 0, 0);
     connect(activityBar_, &ActivityBar::sidebarWidthChanged, this, [this](const int width) {
-        statusBar()->setContentsMargins(sidebarShown() ? width : 0, 0, 0, 0);
+        statusBar()->setContentsMargins(sidebarShown() && !sidebarInWindow_ ? width : 0, 0, 0, 0);
     });
     statusBar()->showMessage(QStringLiteral("Ready"));
     gitButton_->setProperty("kvRole", QStringLiteral("statusGit"));
@@ -489,6 +512,7 @@ MainWindow::MainWindow(ThemeManager& theme, WindowMachine machine, QWidget* pare
 }
 
 MainWindow::~MainWindow() {
+    workbenches().removeOne(this);
     leaveAttention();
     // The daemon client goes with the child objects, and the feed then reports it gone.
     if (pullRequestFeed_ != nullptr)
@@ -546,8 +570,8 @@ void MainWindow::openFile(const QString& filePath) {
             windowPath(existing->document().filePath()) == absolutePath) {
             const auto refreshed = existing->refreshFromDisk();
             if (!refreshed.ok)
-                QMessageBox::warning(this, QStringLiteral("Unable to refresh file"),
-                                     refreshed.error);
+                QMessageBox::warning(host_->dialogParent(),
+                                     QStringLiteral("Unable to refresh file"), refreshed.error);
             tabs_->setCurrentIndex(index);
             return;
         }
@@ -565,7 +589,8 @@ void MainWindow::openFile(const QString& filePath) {
     auto* editor = createEditor();
     const auto result = editor->loadFile(absolutePath);
     if (!result.ok) {
-        QMessageBox::critical(this, QStringLiteral("Unable to open file"), result.error);
+        QMessageBox::critical(host_->dialogParent(), QStringLiteral("Unable to open file"),
+                              result.error);
         editor->deleteLater();
         return;
     }
@@ -636,14 +661,14 @@ void MainWindow::openWorkspaceFolder(const QString& folderPath, const bool expli
         scheduleSidebarRefresh(true);
         ensureAgentWorkspace();
         syncAgentWorkspaceContext(true);
-        setWindowTitle(QStringLiteral("%1 — %2 — FaifoCode")
-                           .arg(QFileInfo(workspaceRoot_).fileName(), machine_.name));
+        host_->setTitle(this, QStringLiteral("%1 — %2 — FaifoCode")
+                                  .arg(QFileInfo(workspaceRoot_).fileName(), machine_.name));
         refreshAtlasIndex();
         return;
     }
     const QFileInfo folder(folderPath);
     if (!folder.isDir()) {
-        QMessageBox::critical(this, QStringLiteral("Unable to open folder"),
+        QMessageBox::critical(host_->dialogParent(), QStringLiteral("Unable to open folder"),
                               QStringLiteral("The selected path is not a folder."));
         return;
     }
@@ -671,7 +696,7 @@ void MainWindow::openWorkspaceFolder(const QString& folderPath, const bool expli
     // Activating the conversation may move Files and Source Control to its execution
     // worktree, so it runs after the folder's own Git path is set and wins over it.
     syncAgentWorkspaceContext(keepAgentWorkspace);
-    setWindowTitle(QStringLiteral("%1 — FaifoCode").arg(folder.fileName()));
+    host_->setTitle(this, QStringLiteral("%1 — FaifoCode").arg(folder.fileName()));
     statusBar()->showMessage(QStringLiteral("Opened %1").arg(workspaceRoot_), 2500);
     if (!suppressWorkspaceRestore_ && !restoringWorkspaceState_) {
         restoreWorkspaceState();
@@ -687,7 +712,8 @@ void MainWindow::setShellMode(const ActivityBar::Mode mode) {
         hideSearchPanel();
     if (mode != ActivityBar::Mode::Settings)
         hideUtilityWorkspaces();
-    activityBar_->setMode(mode);
+    shellMode_ = mode;
+    host_->setMode(this, mode);
     // Search keeps the editor on screen, so its encoding/EOL/language controls stay reachable.
     const bool explorerStatus =
         mode == ActivityBar::Mode::Explorer || mode == ActivityBar::Mode::Search;
@@ -721,6 +747,29 @@ bool MainWindow::confirmDocumentsBeforeQuit() {
     }
     saveWorkspaceState();
     return true;
+}
+
+QList<MainWindow*>& MainWindow::workbenches() {
+    static QList<MainWindow*> all;
+    return all;
+}
+
+QList<MainWindow*> MainWindow::all() { return workbenches(); }
+
+MainWindow* MainWindow::containing(QWidget* widget) {
+    for (; widget != nullptr; widget = widget->parentWidget())
+        if (auto* workbench = qobject_cast<MainWindow*>(widget))
+            return workbench;
+    return nullptr;
+}
+
+void MainWindow::bringToFront() { host_->show(this); }
+
+void MainWindow::ask(std::function<void()> question) { host_->ask(this, std::move(question)); }
+
+void MainWindow::frontChanged(const bool inFront) {
+    if (inFront)
+        applySidebarVisibility();
 }
 
 void MainWindow::closeEvent(QCloseEvent* event) {

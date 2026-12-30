@@ -1,14 +1,10 @@
 #include "agent/AgentWorkspaceView.h"
 #include "app/MainWindow.h"
+#include "app/WorkbenchHost.h"
 #include "ui/AppMenu.h"
 #include "ui/MacTitleBar.h"
 #include "ui/OneBandHeader.h"
 #include "ui/TitleBand.h"
-#ifdef Q_OS_LINUX
-#include "ui/LinuxTitleBar.h"
-#else
-#include "ui/WindowsTitleBar.h"
-#endif
 #include "workspace/ActivityBar.h"
 
 #include "FaifoAppearance.h"
@@ -19,7 +15,6 @@
 #include <QSettings>
 #include <QStatusBar>
 #include <QTabWidget>
-#include <QWindow>
 
 namespace faifocode {
 namespace {
@@ -33,32 +28,20 @@ QString toggleKeys(const QAction* action) {
 }
 } // namespace
 
+// The band and window buttons are the window's (WindowFrame); this places the workbench under
+// them.
 void MainWindow::setupWindowChrome() {
     const HeaderStyle style = OneBandHeader::style();
-    TitleBand::setMenuLayout(style == HeaderStyle::MenuBand);
-    if (style == HeaderStyle::MenuBand) {
-        // One band, as on macOS: no title bar and no menu bar row.
-        header_ = new OneBandHeader(this);
+    header_ = host_->header();
+    // The window holds the sidebar beside its stack; a window of its own keeps it here.
+    sidebarInWindow_ = host_->holdSidebar(this, activityBar_);
+    if (header_ != nullptr) {
         connect(header_, &OneBandHeader::changed, this, &MainWindow::applySidebarVisibility);
         connect(header_, &OneBandHeader::roomChanged, this, [this] {
             activityBar_->titleBand()->refresh();
             productBand_->refresh();
         });
         header_->addDragSurface(activityBar_);
-        // The frame, with window buttons of its own.
-#ifdef Q_OS_LINUX
-        new LinuxTitleBar(this, header_);
-#else
-        new WindowsTitleBar(this, header_);
-#endif
-    } else if (style == HeaderStyle::MacBand) {
-        // As in the mock: no title bar. The sidebar's band, the band over the other screens and
-        // the conversation header take its place, so the content starts at the top edge.
-        setWindowFlags(windowFlags() | Qt::ExpandedClientAreaHint | Qt::NoTitleBarBackgroundHint);
-        setAttribute(Qt::WA_ContentsMarginsRespectsSafeArea, false);
-        TitleBand::setWindowButtonsRight(mac_title_bar::windowButtonsRight());
-        winId();
-        mac_title_bar::placeWindowButtons(windowHandle(), TitleBand::kHeight);
     }
     sidebarOpen_ = QSettings().value(kSidebarOpenSetting, true).toBool();
     for (TitleBand* band : {activityBar_->titleBand(), productBand_}) {
@@ -104,7 +87,7 @@ void MainWindow::updateTopBand() {
     if (settingsModal_ != nullptr) {
         const qreal zoom = faifo::Appearance::instance().zoom();
         settingsModal_->setCardHeight(
-            qMin<qreal>(780, (height() - 2 * TitleBand::bandHeight(zoom)) / zoom));
+            qMin<qreal>(780, (host_->height() - 2 * TitleBand::bandHeight(zoom)) / zoom));
     }
     if (agentWorkspace_ != nullptr) {
         agentWorkspace_->setTitleBand(
@@ -137,8 +120,9 @@ void MainWindow::applySidebarVisibility() {
     // has nothing to show there.
     const bool toggleAvailable = !compactConversationWindow_ && !distractionFree_;
     // In full screen macOS hides the window buttons, and the toggle moves to where they were.
-    const bool buttonsShown = !isFullScreen();
-    activityBar_->setVisible(shown);
+    const bool buttonsShown = !host_->isFullScreen();
+    // A sidebar the window holds is hidden while its workbench is behind.
+    activityBar_->setVisible(shown && (!sidebarInWindow_ || host_->isInFront(this)));
     activityBar_->titleBand()->setSidebarOpen(sidebarOpen_);
     activityBar_->titleBand()->setWindowButtonsShown(buttonsShown);
     if (productBand_ != nullptr) {
@@ -151,7 +135,8 @@ void MainWindow::applySidebarVisibility() {
         sidebarAction_->setText(sidebarOpen_ ? tr("Hide Sidebar") : tr("Show Sidebar"));
         sidebarAction_->setEnabled(toggleAvailable);
     }
-    statusBar()->setContentsMargins(shown ? activityBar_->width() : 0, 0, 0, 0);
+    statusBar()->setContentsMargins(shown && !sidebarInWindow_ ? activityBar_->width() : 0, 0, 0,
+                                    0);
     if (header_ != nullptr) {
         updateTopBand();
         return;
@@ -179,13 +164,9 @@ void MainWindow::titleBandRequested(const QString& action) {
         if (sidebarAction_ != nullptr && sidebarAction_->isEnabled())
             sidebarAction_->trigger();
     } else if (action == QStringLiteral("move")) {
-        if (QWindow* handle = windowHandle())
-            OneBandHeader::startMove(handle);
+        host_->startMove();
     } else if (action == QStringLiteral("double-click")) {
-        if (header_ != nullptr)
-            OneBandHeader::toggleMaximized(windowHandle());
-        else
-            mac_title_bar::doubleClicked(windowHandle());
+        host_->doubleClickBand();
     } else if (action == QStringLiteral("menu") && header_ != nullptr) {
         header_->appMenu()->open();
     }

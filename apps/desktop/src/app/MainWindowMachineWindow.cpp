@@ -1,4 +1,5 @@
 #include "app/MainWindow.h"
+#include "app/WorkbenchHost.h"
 
 #include "DaemonClient.h"
 #include "DaemonMachineBackend.h"
@@ -46,7 +47,7 @@ constexpr int checkoutRetryMilliseconds = 2'000;
 // ADR 0144: a window that belongs to a Linux machine reached over SSH. It shows the Agent
 // Workspace over the machine's daemon; the surfaces that still read This Mac refuse here.
 void MainWindow::setupMachineWindow() {
-    setWindowTitle(QStringLiteral("%1 — FaifoCode").arg(machine_.name));
+    host_->setTitle(this, QStringLiteral("%1 — FaifoCode").arg(machine_.name));
     // Nothing on the machine is opened from This Mac's file dialogs or recent folders. Files are
     // read and saved through the machine's daemon (phase 3).
     machineFiles_ = new MachineFileSystem(machine_.daemon.data(), machine_.name, this);
@@ -356,14 +357,15 @@ void MainWindow::closeMachineRepository() {
     if (explorer_ != nullptr)
         explorer_->setRootPath({});
     git_->setWorkspacePath({});
-    setWindowTitle(QStringLiteral("%1 — FaifoCode").arg(machine_.name));
+    host_->setTitle(this, QStringLiteral("%1 — FaifoCode").arg(machine_.name));
     updateGitActions();
     refreshAtlasIndex();
     scheduleSidebarRefresh(true);
 }
 
 void MainWindow::addMachineRepository() {
-    auto* dialog = new faifo::Dialog(tr("Add repository on %1").arg(machine_.name), this);
+    auto* dialog =
+        new faifo::Dialog(tr("Add repository on %1").arg(machine_.name), host_->dialogParent());
     dialog->setObjectName(QStringLiteral("machineRepositoryDialog"));
     connect(dialog, &faifo::Dialog::finished, dialog, &QObject::deleteLater);
     auto* field = new faifo::TextField;
@@ -529,7 +531,7 @@ void MainWindow::refreshMachineSidebar() {
     // A team hidden while its deletion is asked is not gone: it keeps its folds.
     activityBar_->repositoryList()->setTeamsListed(teams_ != nullptr && teams_->isListed() &&
                                                    sidebarRemovals_.teams.isEmpty());
-    activityBar_->setRepositories(repositories);
+    host_->setRepositories(this, repositories);
     updateTeamRoles();
     publishAttention(repositories);
 }

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: MPL-2.0
 #include "app/MainWindow.h"
+#include "app/WorkbenchHost.h"
 
 #include "FaifoButton.h"
 #include "FaifoDialog.h"
@@ -51,19 +52,21 @@ void MainWindow::actOnOwnerPlanning(const QString& action, const QString& teamId
                     alive->statusBar()->showMessage(error, 7000);
                     return;
                 }
-                auto* dialog =
-                    new faifo::Dialog(alive->tr("Plan · Revision %1").arg(revision), alive);
-                dialog->setObjectName("agentPlanningPreview");
-                dialog->setCardWidth(690);
-                auto* preview = new faifo::TextArea;
-                preview->editor()->setReadOnly(true);
-                preview->editor()->setPlainText(result.value("markdown").toString());
-                dialog->setBody(preview);
-                auto* close =
-                    dialog->addButton(alive->tr("Close"), faifo::ButtonVariant::Secondary);
-                connect(close, &faifo::Button::clicked, dialog, &faifo::Dialog::reject);
-                connect(dialog, &faifo::Dialog::finished, dialog, &QObject::deleteLater);
-                dialog->open();
+                alive->ask([alive, result, revision] {
+                    auto* dialog = new faifo::Dialog(alive->tr("Plan · Revision %1").arg(revision),
+                                                     alive->host_->dialogParent());
+                    dialog->setObjectName("agentPlanningPreview");
+                    dialog->setCardWidth(690);
+                    auto* preview = new faifo::TextArea;
+                    preview->editor()->setReadOnly(true);
+                    preview->editor()->setPlainText(result.value("markdown").toString());
+                    dialog->setBody(preview);
+                    auto* close =
+                        dialog->addButton(alive->tr("Close"), faifo::ButtonVariant::Secondary);
+                    connect(close, &faifo::Button::clicked, dialog, &faifo::Dialog::reject);
+                    connect(dialog, &faifo::Dialog::finished, dialog, &QObject::deleteLater);
+                    dialog->open();
+                });
             });
         return;
     }

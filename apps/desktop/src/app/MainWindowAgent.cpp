@@ -9,6 +9,7 @@
 #include "app/RepositoryRouter.h"
 #include "app/SpotlightDialog.h"
 #include "app/WaitingBadge.h"
+#include "app/WorkbenchHost.h"
 #include "atlas/AtlasTab.h"
 #include "atlas/ManagedAtlasViewers.h"
 #include "workspace/AtlasIndex.h"
@@ -618,18 +619,23 @@ void MainWindow::ensureAgentWorkspace() {
                 if (!pendingDeleteConversationPath_.isEmpty() ||
                     !pendingDeleteWorktreePaths_.isEmpty()) {
                     clearPendingWorktreeDeletion();
-                    auto* notice = new QMessageBox(
-                        QMessageBox::Warning, tr("Unable to delete worktree"),
-                        tr("The conversation was deleted, but a linked worktree could not be "
-                           "removed:\n%1")
-                            .arg(error),
-                        QMessageBox::Ok, this);
-                    notice->setObjectName(QStringLiteral("worktreeDeletionError"));
-                    notice->setAttribute(Qt::WA_DeleteOnClose);
-                    notice->open();
+                    ask([=, this] {
+                        auto* notice = new QMessageBox(
+                            QMessageBox::Warning, tr("Unable to delete worktree"),
+                            tr("The conversation was deleted, but a linked worktree could not be "
+                               "removed:\n%1")
+                                .arg(error),
+                            QMessageBox::Ok, host_->dialogParent());
+                        notice->setObjectName(QStringLiteral("worktreeDeletionError"));
+                        notice->setAttribute(Qt::WA_DeleteOnClose);
+                        notice->open();
+                    });
                     return;
                 }
-                QMessageBox::warning(this, QStringLiteral("Worktree operation failed"), error);
+                ask([this, error] {
+                    QMessageBox::warning(host_->dialogParent(),
+                                         QStringLiteral("Worktree operation failed"), error);
+                });
             });
     connect(agentWorkspace_, &AgentWorkspaceView::newSessionRequested, this,
             [this] { startNewAgentConversation(); });
@@ -829,12 +835,14 @@ void MainWindow::ensureAgentWorkspace() {
             [this](const QString& path, const QString&, const QString& error) {
                 if (!error.isEmpty()) {
                     clearPendingWorktreeDeletion();
-                    auto* notice =
-                        new QMessageBox(QMessageBox::Warning, tr("Unable to delete conversation"),
-                                        error, QMessageBox::Ok, this);
-                    notice->setObjectName(QStringLiteral("conversationDeletionError"));
-                    notice->setAttribute(Qt::WA_DeleteOnClose);
-                    notice->open();
+                    ask([=, this] {
+                        auto* notice = new QMessageBox(QMessageBox::Warning,
+                                                       tr("Unable to delete conversation"), error,
+                                                       QMessageBox::Ok, host_->dialogParent());
+                        notice->setObjectName(QStringLiteral("conversationDeletionError"));
+                        notice->setAttribute(Qt::WA_DeleteOnClose);
+                        notice->open();
+                    });
                     return;
                 }
                 if (pendingDeleteConversationPath_.isEmpty() ||
@@ -847,13 +855,13 @@ void MainWindow::ensureAgentWorkspace() {
 
 void MainWindow::createAgentWorktree() {
     if (workspaceRoot_.isEmpty()) {
-        QMessageBox::warning(this, QStringLiteral("Unable to create worktree"),
+        QMessageBox::warning(host_->dialogParent(), QStringLiteral("Unable to create worktree"),
                              QStringLiteral("Open a Git repository first."));
         return;
     }
 
     // A shortcut can ask again while the card is open.
-    if (agentDialogOpen(this, QStringLiteral("agentWorktreeDialogCard")))
+    if (agentDialogOpen(host_->dialogParent(), QStringLiteral("agentWorktreeDialogCard")))
         return;
     const auto unavailable = machineWorktreesUnavailableReason();
     if (!unavailable.isEmpty() && refuseOnMachine(tr("Creating a worktree"), unavailable))
@@ -862,14 +870,15 @@ void MainWindow::createAgentWorktree() {
     auto* form = new AgentWorktreeDialog(
         repositoryPath, nullptr, AgentWorktreeDialog::Purpose::Worktree,
         machine_.isRemote() ? primaryWorktreePath() : QString{}, {}, machineBranchSource());
-    connect(form->present(this), &faifo::Dialog::accepted, this, [this, form, repositoryPath] {
-        // The folder can change while the card is open.
-        if (workspaceRoot_ != repositoryPath)
-            return;
-        openCreatedWorktree_ = form->startConversation();
-        agentWorktreeCreator_->create(repositoryPath, primaryWorktreePath(), form->branchName(),
-                                      form->baseBranch());
-    });
+    connect(form->present(host_->dialogParent()), &faifo::Dialog::accepted, this,
+            [this, form, repositoryPath] {
+                // The folder can change while the card is open.
+                if (workspaceRoot_ != repositoryPath)
+                    return;
+                openCreatedWorktree_ = form->startConversation();
+                agentWorktreeCreator_->create(repositoryPath, primaryWorktreePath(),
+                                              form->branchName(), form->baseBranch());
+            });
 }
 
 QString MainWindow::primaryWorktreePath() const {
@@ -897,7 +906,7 @@ void MainWindow::startNewAgentConversation() {
         return;
     }
     // A shortcut can ask again while the card is open.
-    if (agentDialogOpen(this, QStringLiteral("agentConversationDialogCard")))
+    if (agentDialogOpen(host_->dialogParent(), QStringLiteral("agentConversationDialogCard")))
         return;
     const QString repositoryPath = workspaceRoot_;
     // The sidebar selects by the conversation on screen, which can sit in another
@@ -920,32 +929,33 @@ void MainWindow::startNewAgentConversation() {
     // repository watcher sees, so the cached list can miss them: list them again and
     // update the form in place rather than delay it.
     connect(git_, &GitService::worktreesChanged, form, &AgentWorktreeDialog::setWorktrees);
-    connect(form->present(this), &faifo::Dialog::accepted, this, [this, form, repositoryPath] {
-        // The worktree list belongs to the repository the card opened on.
-        if (workspaceRoot_ != repositoryPath)
-            return;
-        if (!form->createWorktree()) {
-            const QString selected = form->selectedWorktreePath();
-            if (machine_.isRemote() && !selected.isEmpty()) {
-                withMachineWorktree(selected, machineRepositoryOf(repositoryPath),
-                                    [this](const QString& path) {
-                                        switchToWorktree(path);
-                                        agentManager_->newSession(path);
-                                    });
-                return;
-            }
-            if (!selected.isEmpty())
-                switchToWorktree(selected);
-            agentManager_->newSession(selected.isEmpty() ? agentWorkspace_->activePath()
-                                                         : selected);
-            return;
-        }
-        pendingConversationWorktree_ = true;
-        // A new worktree is cut from a branch, not from another worktree: Git resolves
-        // the base ref the same way in any checkout of the repository.
-        agentWorktreeCreator_->create(primaryWorktreePath(), primaryWorktreePath(),
-                                      form->branchName(), form->baseBranch());
-    });
+    connect(form->present(host_->dialogParent()), &faifo::Dialog::accepted, this,
+            [this, form, repositoryPath] {
+                // The worktree list belongs to the repository the card opened on.
+                if (workspaceRoot_ != repositoryPath)
+                    return;
+                if (!form->createWorktree()) {
+                    const QString selected = form->selectedWorktreePath();
+                    if (machine_.isRemote() && !selected.isEmpty()) {
+                        withMachineWorktree(selected, machineRepositoryOf(repositoryPath),
+                                            [this](const QString& path) {
+                                                switchToWorktree(path);
+                                                agentManager_->newSession(path);
+                                            });
+                        return;
+                    }
+                    if (!selected.isEmpty())
+                        switchToWorktree(selected);
+                    agentManager_->newSession(selected.isEmpty() ? agentWorkspace_->activePath()
+                                                                 : selected);
+                    return;
+                }
+                pendingConversationWorktree_ = true;
+                // A new worktree is cut from a branch, not from another worktree: Git resolves
+                // the base ref the same way in any checkout of the repository.
+                agentWorktreeCreator_->create(primaryWorktreePath(), primaryWorktreePath(),
+                                              form->branchName(), form->baseBranch());
+            });
     git_->refresh();
 }
 
@@ -1113,14 +1123,16 @@ void MainWindow::removeNextPendingLinkedWorktree() {
         return;
     }
     if (!pendingDeleteWorktreeSkipped_.isEmpty()) {
-        auto* notice =
-            new QMessageBox(QMessageBox::Warning, tr("Some worktrees were kept"),
-                            tr("These worktrees were not deleted:\n%1")
-                                .arg(pendingDeleteWorktreeSkipped_.join(QLatin1Char('\n'))),
-                            QMessageBox::Ok, this);
-        notice->setObjectName(QStringLiteral("worktreeDeletionSkipped"));
-        notice->setAttribute(Qt::WA_DeleteOnClose);
-        notice->open();
+        // Copied: the question may wait, and the list is cleared below.
+        ask([this, skipped = pendingDeleteWorktreeSkipped_] {
+            auto* notice = new QMessageBox(
+                QMessageBox::Warning, tr("Some worktrees were kept"),
+                tr("These worktrees were not deleted:\n%1").arg(skipped.join(QLatin1Char('\n'))),
+                QMessageBox::Ok, host_->dialogParent());
+            notice->setObjectName(QStringLiteral("worktreeDeletionSkipped"));
+            notice->setAttribute(Qt::WA_DeleteOnClose);
+            notice->open();
+        });
     }
     clearPendingWorktreeDeletion();
     git_->scheduleRefresh(0);

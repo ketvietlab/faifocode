@@ -3,6 +3,7 @@
 #include "agent/FileReveal.h"
 #include "app/MainWindow.h"
 #include "app/TranscriptFileType.h"
+#include "app/WorkbenchHost.h"
 #include "editor/EditorWidget.h"
 
 #include <QDesktopServices>
@@ -175,7 +176,7 @@ void MainWindow::openTranscriptUrl(const QUrl& url) {
         QDesktopServices::openUrl(url);
         return;
     case TranscriptUrlAction::Confirm:
-        if (QMessageBox::question(this, QStringLiteral("Open link?"),
+        if (QMessageBox::question(host_->dialogParent(), QStringLiteral("Open link?"),
                                   QStringLiteral("An agent link opens another app:\n\n%1\n\n"
                                                  "Only continue if you expected this link.")
                                       .arg(url.toDisplayString()),

@@ -1,4 +1,5 @@
 #include "app/MainWindow.h"
+#include "app/WorkbenchHost.h"
 
 #include "DaemonClient.h"
 #include "agent/AgentSessionManager.h"
@@ -58,7 +59,7 @@ void MainWindow::offerTerminalText(TerminalPanel* terminal) {
 
 void MainWindow::pickConversationForTerminalText(const terminal_attachment::Content& content) {
     ensureAgentSessions();
-    auto* picker = new SpotlightDialog(this);
+    auto* picker = new SpotlightDialog(host_->dialogParent());
     picker->setObjectName(QStringLiteral("sendToAgentPicker"));
     picker->setWindowTitle(tr("Send to Agent"));
     picker->setAttribute(Qt::WA_DeleteOnClose);

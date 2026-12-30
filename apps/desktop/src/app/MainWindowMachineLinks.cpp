@@ -4,6 +4,7 @@
 #include "app/MachineTranscriptLink.h"
 #include "app/MainWindow.h"
 #include "app/TranscriptFileType.h"
+#include "app/WorkbenchHost.h"
 #include "editor/EditorWidget.h"
 #include "editor/ImageView.h"
 #include "git/GitService.h"
@@ -166,7 +167,9 @@ ImageView* MainWindow::loadImageView(const QString& absolutePath, bool* openAsTe
         *openAsText = true;
         return nullptr;
     }
-    QMessageBox::critical(this, QStringLiteral("Unable to open file"), error);
+    ask([this, error] {
+        QMessageBox::critical(host_->dialogParent(), QStringLiteral("Unable to open file"), error);
+    });
     return nullptr;
 }
 

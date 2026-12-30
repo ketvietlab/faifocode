@@ -454,7 +454,7 @@ class MachineServicesEndToEndTest final : public QObject {
                  QString{});
 
         QTRY_VERIFY_WITH_TIMEOUT(teams->team(teamId).has_value(), patience);
-        emit remote.findChild<SidebarRepositoryList*>()->teamRequested(teamId);
+        emit remote.findChild<SidebarRepositoryList*>()->teamRequested(teamId, "local");
         QTRY_VERIFY_WITH_TIMEOUT(remote.findChild<TeamPage*>("teamPage") != nullptr, patience);
         auto* page = remote.findChild<TeamPage*>("teamPage");
         const auto button = [page] {

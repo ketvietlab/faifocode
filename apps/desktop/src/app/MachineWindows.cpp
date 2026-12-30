@@ -1,6 +1,7 @@
 #include "app/MachineWindows.h"
 
 #include "DaemonClient.h"
+#include "app/DesktopWindow.h"
 #include "app/MainWindow.h"
 #include "app/RepositoryRouter.h"
 #include "remote/LinuxMachines.h"
@@ -18,7 +19,7 @@ MachineWindows::MachineWindows(LinuxMachines& machines, Factory create, QObject*
 void MachineWindows::adopt(MainWindow* window) {
     if (window == nullptr)
         return;
-    window->installEventFilter(this);
+    window->window()->installEventFilter(this);
     window->setMachineWindowOpener(
         [this](const QString& machineId) { return openMachine(machineId); });
     connect(window, &MainWindow::thisMacWindowRequested, this,
@@ -31,9 +32,7 @@ void MachineWindows::adopt(MainWindow* window) {
 
 bool MachineWindows::openMachine(const QString& machineId) {
     if (auto window = windows_.value(machineId)) {
-        window->show();
-        window->raise();
-        window->activateWindow();
+        window->bringToFront();
         return true;
     }
     auto* backend = machines_.sshBackend(machineId);
@@ -49,9 +48,7 @@ bool MachineWindows::openMachine(const QString& machineId) {
     if (window == nullptr)
         return false;
     adopt(window);
-    window->show();
-    window->raise();
-    window->activateWindow();
+    window->bringToFront();
     return true;
 }
 
@@ -64,9 +61,7 @@ MainWindow* MachineWindows::showThisMac(const QString& machineId) {
             return nullptr;
         adopt(window);
     }
-    window->show();
-    window->raise();
-    window->activateWindow();
+    window->bringToFront();
     if (machineId != QStringLiteral("local"))
         window->selectMachine(machineId);
     return window;
@@ -78,30 +73,25 @@ bool MachineWindows::raiseFolder(const QString& path) {
         if (window == nullptr || window->workspaceRoot().isEmpty() ||
             RepositoryRouter::canonicalPath(window->workspaceRoot()) != folder)
             continue;
-        if (window->isMinimized())
-            window->showNormal();
-        window->show();
-        window->raise();
-        window->activateWindow();
+        window->bringToFront();
         return true;
     }
     return false;
 }
 
 void MachineWindows::raiseLastUsed() {
-    if (lastUsed_ == nullptr || !lastUsed_->isVisible()) {
+    if (lastUsed_ == nullptr || !lastUsed_->window()->isVisible()) {
         showThisMac();
         return;
     }
-    if (lastUsed_->isMinimized())
-        lastUsed_->showNormal();
-    lastUsed_->raise();
-    lastUsed_->activateWindow();
+    lastUsed_->bringToFront();
 }
 
 bool MachineWindows::eventFilter(QObject* watched, QEvent* event) {
     if (event->type() == QEvent::WindowActivate) {
         auto* window = qobject_cast<MainWindow*>(watched);
+        if (auto* shell = qobject_cast<DesktopWindow*>(watched))
+            window = shell->front();
         if (window != nullptr)
             lastUsed_ = window;
         if (window != nullptr && !window->windowMachine().isRemote()) {
@@ -136,7 +126,7 @@ void MachineWindows::followMachines() {
             continue;
         }
         it = windows_.erase(it);
-        window->close();
+        window->window()->close();
     }
     windows_.insert(renamed);
 }
