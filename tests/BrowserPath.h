@@ -374,13 +374,23 @@ class Path final {
         window->openFolder(at("workspace"));
         window->show();
         window->activateWindow();
-        if (!QTest::qWaitForWindowActive(window.get()) ||
-            !sidebar_destinations::openAgentWorkspace(*window) || agentView() == nullptr)
+        // A scheduled desktop process can expose its window without taking foreground focus.
+        if (!QTest::qWaitForWindowExposed(window.get())) {
+            qWarning() << "The test window was not exposed.";
             return false;
+        }
+        if (!sidebar_destinations::openAgentWorkspace(*window) || agentView() == nullptr) {
+            qWarning() << "The Agent Workspace did not open.";
+            return false;
+        }
         // The window can activate before its daemon connection can accept the first prompt.
         const auto* server = window->findChild<faifocode::CodexAppServer*>();
-        return server != nullptr &&
-               QTest::qWaitFor([server] { return server->isReady(); }, patience);
+        if (server == nullptr ||
+            !QTest::qWaitFor([server] { return server->isReady(); }, patience)) {
+            qWarning().noquote() << "The window did not connect to the daemon:" << log_.right(4000);
+            return false;
+        }
+        return true;
     }
 
     std::unique_ptr<QTemporaryDir> root_;

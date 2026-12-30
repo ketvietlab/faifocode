@@ -119,9 +119,6 @@ QRectF sceneRect(const QQuickItem* item) {
 }
 
 void assertActionGeometry(const Path& path, qreal zoom, bool stacked) {
-    auto* browser = path.transcriptItem("transcriptShowBrowser");
-    auto* chrome = path.transcriptItem("transcriptShowChrome");
-    QVERIFY(browser && chrome);
     const auto scaled = [zoom](int pixels) { return qRound(pixels * zoom); };
     for (const auto name : {"transcriptShowBrowser", "transcriptShowChrome"}) {
         QTRY_VERIFY(path.transcriptItem(name));
@@ -133,8 +130,9 @@ void assertActionGeometry(const Path& path, qreal zoom, bool stacked) {
         QVERIFY(button->property("hoverEnabled").toBool());
         QVERIFY(button->activeFocusOnTab());
     }
-    browser = path.transcriptItem("transcriptShowBrowser");
-    chrome = path.transcriptItem("transcriptShowChrome");
+    const auto* browser = path.transcriptItem("transcriptShowBrowser");
+    const auto* chrome = path.transcriptItem("transcriptShowChrome");
+    QVERIFY(browser && chrome);
     auto* actions = browser->parentItem()->parentItem();
     QVERIFY(actions && actions->parentItem());
     QTRY_COMPARE(actions->property("stacked").toBool(), stacked);
