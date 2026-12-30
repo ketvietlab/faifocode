@@ -382,7 +382,7 @@ class SidebarSectionsTest final : public QObject {
                         QTest::qWait(20);
                         QVERIFY(bar_->grab().save(
                             QStringLiteral("%1/%2-%3-%4%5.png")
-                                .arg(folder, name, theme == faifo::Theme::Light ? "light" : "dark")
+                                .arg(folder, name, mode == faifo::Appearance::Mode::Light ? "light" : "dark")
                                 .arg(percent)
                                 .arg(least ? "-least" : "")));
                         bar_.reset();
