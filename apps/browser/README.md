@@ -202,7 +202,19 @@ It exposes the same operations as `browser_capabilities`,
 `browser_create_session`, `browser_session_request`, `browser_pages`,
 `browser_open`, `browser_close_page`, `browser_observe`, `browser_act`,
 `browser_wait`, `browser_logs`, `browser_network`, `browser_inspect`,
-`browser_capture`, `visual_compare`, and `browser_close_session`. Screenshot-producing calls include a native MCP image
+`browser_capture`, `visual_compare`, `browser_save_login`, `browser_logins`,
+`browser_forget_login` and `browser_close_session`.
+
+Saved logins and `secrets.json` live in `FAIFOCODE_BROWSER_STATE_DIR` (default: the user's
+application data folder, `faifocode-browser`). `secrets.json` is written by the user, mode 0600:
+
+```json
+{"staging-admin": {"origin": "http://127.0.0.1:3000", "value": "test-account-password"}}
+```
+
+See [the decision](../../docs/decisions/2026-12-30-browser-saved-logins.md) for what this protects.
+
+Screenshot-producing calls include a native MCP image
 content block, up to `FAIFOCODE_BROWSER_MAX_IMAGE_PIXELS` (default 4,000,000).
 The MCP facade returns the original local PNG as `browser_capture.path` or
 `browser_observe.capturePath` when `includeScreenshot` is true; visual comparison

@@ -968,6 +968,11 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
 - `/compact` works through FaifoEngine (ADR 2026-12-21): Codex and Claude, and Copilot and
   Antigravity while their ACP session offers the command. Cursor and control v2 clients do not
   have it. Verified with fake providers only.
+- A conversation outside a team hands over to a new context (ADR 2026-12-30): `/handover`, or a
+  Settings limit that is off by default. Verified with fake providers only.
+- The browser tools target elements by role and name or grid cell, keep a login between sessions,
+  fill secrets the agent does not see, and capture full pages or elements with masks and marks
+  (ADR 2026-12-30).
 - Desktop compaction status reconciles daemon live events with retained transcript windows.
   Returning after an inactive completion clears the compacting overlay; restoring an
   ongoing compaction preserves it. Canonical item identity prevents duplicate rows, and

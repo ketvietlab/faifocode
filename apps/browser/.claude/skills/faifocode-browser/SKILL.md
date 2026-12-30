@@ -210,7 +210,19 @@ lacks what the task needs.
 - Close pages and sessions you no longer need; closing a session also deletes
   its captures.
 
+## Acting without a snapshot, signing in
+
+- `target` may name the element instead of a `ref`: `{role, name, exact?, in?}`, or
+  `{cell: {row, column}}` for a grid; `type` types into what has focus. Nothing to observe first.
+- Observe less: `observe: {rootSelector, excludeSelector}` on `open` and `act`.
+- Sign in once, `browser_save_login`, then create sessions with `login`. A password field takes
+  `fill` with `secret` (names from `browser_logins`), so the value never reaches you.
+- After a submit, wait with `settled`; `outcome: timed_out` names requests still pending.
+
 ## Screenshots and evidence
+
+- `browser_capture` takes `fullPage`, `selector` or `target`, `mask`, `annotate`, `saveAs` and
+  `image: false` (file only). A masked or annotated capture is not comparable.
 
 A capture is a PNG of a few hundred KB that lands in your context and, through
 MCP, inline in the FaifoCode transcript where the user already sees it.

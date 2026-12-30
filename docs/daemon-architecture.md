@@ -92,6 +92,11 @@ provider does not offer the command. Copilot and Antigravity offer it per ACP se
 `available_commands_update`; `session.list` rows then carry `compact_supported`, and the
 unjournaled notice `session.compact_support` reports a change. Control v2 refuses the operation.
 
+Local IPC `session.handover` ([2026-12-30](decisions/2026-12-30-session-handover.md), feature
+`session.handover/1`, empty payload) runs a turn that writes a note, then leaves the native
+thread; `session.context_reset` carries the reason `handover`. `agent.options.*` reads and takes
+`handover_tokens`, the optional automatic limit. Control v2 refuses the operation.
+
 An opt-in local worktree-context protocol keeps conversation identity stable when
 switching between idle Codex turns. Context history and switch events are durable;
 legacy remote resource access stays gated after switching until its provenance

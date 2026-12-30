@@ -89,3 +89,5 @@ decision, retain the old record and link both documents.
 - [The agent's browser is a tab the user can watch and use](2026-12-28-agent-browser-tab.md) (accepted for step 1; steps 2 to 4 proposed)
 - [One window and one sidebar hold every machine](2026-12-30-one-window-for-every-machine.md)
 - [A team's leader reads updates that can wait in one turn](2026-12-30-leader-update-hold.md)
+- [A conversation hands over to a new context](2026-12-30-session-handover.md)
+- [The browser tools can keep a login and fill an unseen secret](2026-12-30-browser-saved-logins.md)
