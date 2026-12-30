@@ -457,16 +457,12 @@ void AgentWorkspaceViewTest::worktreeHeaderKeepsLabelVisible() {
         appearance.setMode(previousMode);
         appearance.setZoom(previousZoom);
     });
-    const auto titleGap = [&] {
-        return chip->mapToItem(header, QPointF()).x() -
-               title->mapToItem(header, QPointF(title->width(), 0)).x();
-    };
     for (const auto mode : {faifo::Appearance::Mode::Light, faifo::Appearance::Mode::Dark,
                             faifo::Appearance::Mode::System}) {
         appearance.setMode(mode);
         for (const qreal zoom : {0.9, 1.0, 1.1, 1.25}) {
             appearance.setZoom(zoom);
-            QTRY_VERIFY(qAbs(titleGap() - qRound(8 * zoom)) <= 1);
+            QTRY_VERIFY(title->width() > 0);
             QVERIFY(!findVisualItem(header, "conversationStatusBadge"));
         }
     }

@@ -608,7 +608,10 @@ Item {
             objectName: "modelButton"
             leftPadding: FaifoTheme.px(7, FaifoTheme.zoom)
             rightPadding: FaifoTheme.px(7, FaifoTheme.zoom)
-            // The model's name is the one thing in the row that shortens.
+            // The model's name is the one thing in the row that shortens. A layout resizes only
+            // items that fill, so it fills up to its own width.
+            Layout.fillWidth: true
+            Layout.maximumWidth: implicitWidth
             Layout.minimumWidth: FaifoTheme.px(root.providerSetup ? 60 : 40, FaifoTheme.zoom)
             Layout.minimumHeight: FaifoTheme.px(28, FaifoTheme.zoom)
             clip: true
