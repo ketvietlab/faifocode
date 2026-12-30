@@ -13,6 +13,7 @@
 
 #include <QApplication>
 #include <QEvent>
+#include <QFileInfo>
 #include <QSet>
 #include <QTimer>
 
@@ -182,6 +183,26 @@ bool MachineWindows::raiseFolder(const QString& path) {
         return true;
     }
     return false;
+}
+
+void MachineWindows::follow(RepositoryRouter& repositories) {
+    connect(&repositories, &RepositoryRouter::windowRaised, this, [](QWidget* window) {
+        if (auto* workbench = qobject_cast<MainWindow*>(window))
+            workbench->bringToFront();
+    });
+}
+
+void MachineWindows::openLaunched(const QStringList& paths, RepositoryRouter& repositories) {
+    if (paths.isEmpty())
+        raiseLastUsed();
+    for (const QString& path : paths) {
+        if (QFileInfo(path).isDir()) {
+            if (!raiseFolder(path))
+                repositories.openFolder(path);
+        } else if (auto* target = showThisMac()) {
+            target->openFile(path);
+        }
+    }
 }
 
 void MachineWindows::raiseLastUsed() {

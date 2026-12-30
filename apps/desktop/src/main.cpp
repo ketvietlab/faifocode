@@ -162,6 +162,7 @@ int main(int argc, char* argv[]) {
     // Which window has which machine (specs/003): every window lists them all.
     faifocode::MachineWindows machineWindows(linuxMachines,
                                              [&createShell] { return createShell(); });
+    machineWindows.follow(repositories);
     std::function<faifocode::MainWindow*()> createWindow;
     createShell = [&app, &theme, &repositories, &createWindow, &linuxMachines, &machineWindows] {
         auto* shell = new faifocode::DesktopWindow(theme);
@@ -251,16 +252,7 @@ int main(int argc, char* argv[]) {
                 // Qt's Wayland platform spends this on the next window that asks for the focus.
                 if (!request.activationToken.isEmpty())
                     qputenv("XDG_ACTIVATION_TOKEN", request.activationToken.toUtf8());
-                if (request.paths.isEmpty())
-                    machineWindows.raiseLastUsed();
-                for (const auto& path : request.paths) {
-                    if (QFileInfo(path).isDir()) {
-                        if (!machineWindows.raiseFolder(path))
-                            repositories.openFolder(path);
-                    } else if (auto* target = machineWindows.showThisMac()) {
-                        target->openFile(path);
-                    }
-                }
+                machineWindows.openLaunched(request.paths, repositories);
             });
     }
 #endif
