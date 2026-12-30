@@ -67,23 +67,30 @@ int rowsOf(const DesktopWindow& window, const QString& id) {
     return list ? static_cast<int>(list->findChildren<faifo::SidebarRow*>().size()) : 0;
 }
 
-// With FAIFOCODE_E2E_SCREENSHOTS set, the window in light and dark, for the mock comparison:
-// at the sidebar's own width and at its narrowest.
+// With FAIFOCODE_E2E_SCREENSHOTS set, the window in light and dark, for the mock comparison.
+// The saved width starts at its least, so the two sizes differ by the window: from kWideWindow
+// the sidebar shows its default width, and below it the narrower share of it.
 void screenshot(DesktopWindow& window, ThemeManager& theme, const QString& name) {
     const QString folder = qEnvironmentVariable("FAIFOCODE_E2E_SCREENSHOTS");
     if (folder.isEmpty())
         return;
-    const int width = window.sidebar()->width();
+    const QSize size = window.size();
+    const int saved = window.sidebar()->sidebarWidth();
+    window.sidebar()->setSidebarWidth(ActivityBar::kWidth);
     for (const bool narrow : {false, true}) {
-        window.sidebar()->setSidebarWidth(narrow ? ActivityBar::kMinWidth : width);
+        window.resize(narrow ? size.width() : ActivityBar::kWideWindow + 80, size.height());
+        QTRY_COMPARE(window.sidebar()->widthFactor(), narrow ? ActivityBar::kNarrowFactor : 1.0);
+        const int shown = qRound(ActivityBar::kWidth * window.sidebar()->widthFactor());
+        QTRY_COMPARE(window.sidebar()->width(), shown);
         for (const bool dark : {false, true}) {
             theme.setMode(dark ? ThemeManager::Mode::Dark : ThemeManager::Mode::Light);
             QTest::qWait(400);
+            QCOMPARE(window.sidebar()->width(), shown);
             window.grab().save(QDir(folder).filePath(name + (narrow ? "-narrow" : "") +
                                                      (dark ? "-dark.png" : "-light.png")));
         }
     }
-    window.sidebar()->setSidebarWidth(width);
+    window.sidebar()->setSidebarWidth(saved);
     theme.setMode(ThemeManager::Mode::Light);
 }
 
@@ -227,7 +234,9 @@ class RelayMachinesWindowTest final : public QObject {
         Fixture fixture;
         MainWindow* local = fixture.windows.showThisMac();
         DesktopWindow* window = faifocode::testing::shellOf(*local);
-        list(fixture, {{"relay-1", "key-one", "one", {}}, {"relay-2", "key-two", "two", {}}});
+        list(fixture, {{"relay-1", "key-one", "one", {}},
+                       {"relay-2", "key-two", "two", {}},
+                       {"relay-3", "key-long", "build-server-frankfurt-production", {}}});
         QTRY_VERIFY(rowsOf(*window, "key-one") > 0 && rowsOf(*window, "key-two") > 0);
         FakeMachineBackend* one = fixture.hosts.value("relay-1");
         FakeMachineBackend* two = fixture.hosts.value("relay-2");
@@ -272,7 +281,9 @@ class RelayMachinesWindowTest final : public QObject {
         Fixture fixture;
         MainWindow* local = fixture.windows.showThisMac();
         DesktopWindow* window = faifocode::testing::shellOf(*local);
-        list(fixture, {{"relay-1", "key-one", "one", {}}, {"relay-2", "key-two", "two", {}}});
+        list(fixture, {{"relay-1", "key-one", "one", {}},
+                       {"relay-2", "key-two", "two", {}},
+                       {"relay-3", "key-long", "build-server-frankfurt-production", {}}});
         QTRY_VERIFY(rowsOf(*window, "key-two") > 0);
         const int rows = rowsOf(*window, "key-two");
         openSecondMachine(fixture, local, window);
