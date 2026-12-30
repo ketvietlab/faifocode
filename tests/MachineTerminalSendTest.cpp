@@ -248,8 +248,9 @@ class MachineTerminalSendTest final : public QObject {
         QTRY_COMPARE(picker()->emptyTitle(), QStringLiteral("No conversations yet"));
     }
 
-    // Chosen after the connection was lost, or before: the text stays in the message either way,
-    // and a message that cannot be sent gives it back with the reason.
+    // Chosen after the connection was lost, or before: the text stays in the message either way.
+    // The conversation is read-only while the machine is away (AS-014), so the user sends it
+    // once the machine is back.
     void theTextOutlivesALostConnection_data() {
         QTest::addColumn<bool>("selection");
         QTest::addColumn<bool>("chosenFirst");
@@ -286,20 +287,20 @@ class MachineTerminalSendTest final : public QObject {
         QVERIFY(text.section(QLatin1Char('\n'), 0, 0)
                     .endsWith(QStringLiteral("a terminal on the machine \"devbox\".")));
 
-        // The user sends it anyway, and the route gives up.
-        QSignalSpy failed(manager(), &AgentSessionManager::errorOccurred);
+        QVERIFY(!view()->agentAvailable());
+        QVERIFY(view()->composerHint().contains(QStringLiteral("not connected")));
         view()->submitConfiguredPrompt(QStringLiteral("Why?"), {});
-        link_->setTunnelState(remote::ssh::SshTunnel::State::AuthFailed);
-        QTRY_COMPARE(failed.size(), 1);
-        QVERIFY(!failed.constFirst().constFirst().toString().isEmpty());
-        QTRY_COMPARE(view()->attachments().size(), 1);
+        QCOMPARE(view()->attachments().size(), 1);
         QCOMPARE(view()->attachments().constFirst().toMap().value(QStringLiteral("path")), file);
         QVERIFY(QFile::exists(file));
         QVERIFY(!manager()->isRunning(QString::fromLatin1(app)));
-        // It is not sent later either: the user has it back.
+        // It is not sent by itself once the machine is back, only when the user sends it.
         restore();
+        QTRY_VERIFY(view()->agentAvailable());
         QTest::qWait(100);
         QCOMPARE(daemon_->requests.count("session.start_turn"), 0);
+        view()->submitConfiguredPrompt(QStringLiteral("Why?"), {});
+        QTRY_COMPARE(daemon_->requests.count("session.start_turn"), 1);
     }
 };
 
