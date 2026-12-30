@@ -264,76 +264,78 @@ void MainWindow::removeSidebarRepository(const QString& path) {
             connect(dialog, &faifo::Dialog::rejected, window,
                     [window, path] { window->setRepositoryRemovalPending(path, false); });
             const auto token = plan.value("plan").toString();
-            connect(dialog, &faifo::Dialog::accepted, window,
-                    [window, path, name, token, kept, request] {
-                        // The client would keep the request and delete a machine's teams once it
-                        // is back; while it is away they are read-only (ADR 0144).
-                        if (window->refuseWhileMachineAway()) {
+            connect(
+                dialog, &faifo::Dialog::accepted, window,
+                [window, path, name, token, kept, request] {
+                    // The client would keep the request and delete a machine's teams once it
+                    // is back; while it is away they are read-only (ADR 0144).
+                    if (window->refuseWhileMachineAway()) {
+                        window->setRepositoryRemovalPending(path, false);
+                        return;
+                    }
+                    auto* daemon = window->repositoryDaemon();
+                    if (daemon == nullptr || !daemon->hasFeature(feature) ||
+                        window->selectedMachineId_ != "local") {
+                        window->setRepositoryRemovalPending(path, false);
+                        window->statusBar()->showMessage(
+                            window->machine_.isRemote()
+                                ? tr("%1 is not connected.").arg(window->machine_.name)
+                                : tr("Reconnect to FaifoEngine on this computer to remove the "
+                                     "repository."),
+                            9000);
+                        return;
+                    }
+                    QJsonObject confirmed = request;
+                    confirmed.insert("plan", token);
+                    window->statusBar()->showMessage(tr("Removing %1…").arg(name));
+                    // Gone from the sidebar at once; a refusal puts it back in its place.
+                    // Without a connection to This Mac's engine the request waits, and so does
+                    // the row.
+                    if (daemon->isReady()) {
+                        window->sidebarRemovals_.repositories.insert(path);
+                        window->scheduleSidebarRefresh();
+                    }
+                    daemon->call(
+                        "workspace.repository.remove", confirmed, {}, -1,
+                        [window, path, name, kept](const QJsonObject& result,
+                                                   const QString& error) {
+                            if (!window)
+                                return;
                             window->setRepositoryRemovalPending(path, false);
-                            return;
-                        }
-                        auto* daemon = window->repositoryDaemon();
-                        if (daemon == nullptr || !daemon->hasFeature(feature) ||
-                            window->selectedMachineId_ != "local") {
-                            window->setRepositoryRemovalPending(path, false);
-                            window->statusBar()->showMessage(
-                                window->machine_.isRemote()
-                                    ? tr("%1 is not connected.").arg(window->machine_.name)
-                                    : tr("Reconnect to FaifoEngine on this computer to remove the "
-                                         "repository."),
-                                9000);
-                            return;
-                        }
-                        QJsonObject confirmed = request;
-                        confirmed.insert("plan", token);
-                        window->statusBar()->showMessage(tr("Removing %1…").arg(name));
-                        // Gone from the sidebar at once; a refusal puts it back in its place.
-                        // Without a connection to This Mac's engine the request waits, and so does
-                        // the row.
-                        if (daemon->isReady()) {
-                            window->sidebarRemovals_.repositories.insert(path);
-                            window->scheduleSidebarRefresh();
-                        }
-                        daemon->call(
-                            "workspace.repository.remove", confirmed, {}, -1,
-                            [window, path, name, kept](const auto& result, const auto& error) {
-                                if (!window)
-                                    return;
-                                window->setRepositoryRemovalPending(path, false);
-                                if (window->sidebarRemovals_.repositories.remove(path))
-                                    window->scheduleSidebarRefresh();
-                                if (!error.isEmpty()) {
-                                    window->statusBar()->showMessage(
-                                        tr("%1 was not removed: %2").arg(name, error), 9000);
-                                    return;
-                                }
-                                if (window->machine_.isRemote())
-                                    window->refreshMachineRepositories();
-                                const auto retained = keptWorktrees(result);
-                                const auto warning = result.value("warning").toString();
-                                if (retained == kept && warning.isEmpty()) {
-                                    window->statusBar()->showMessage(
-                                        tr("%1 was removed from the workspace.").arg(name), 5000);
-                                    return;
-                                }
-                                window->statusBar()->clearMessage();
-                                window->ask([=] {
-                                    auto* notice = new faifo::Dialog(
-                                        tr("%1 was removed from the workspace").arg(name),
-                                        window->host_->dialogParent());
-                                    connect(notice, &faifo::Dialog::finished, notice,
-                                            &QObject::deleteLater);
-                                    setDetails(notice,
-                                               retained.join('\n') +
-                                                   (warning.isEmpty() ? QString{} : '\n' + warning),
-                                               QStringLiteral("repositoryRemovalResult"));
-                                    auto* close = notice->addButton(tr("Close"));
-                                    connect(close, &QAbstractButton::clicked, notice,
-                                            &faifo::Dialog::accept);
-                                    notice->open();
-                                });
+                            if (window->sidebarRemovals_.repositories.remove(path))
+                                window->scheduleSidebarRefresh();
+                            if (!error.isEmpty()) {
+                                window->statusBar()->showMessage(
+                                    tr("%1 was not removed: %2").arg(name, error), 9000);
+                                return;
+                            }
+                            if (window->machine_.isRemote())
+                                window->refreshMachineRepositories();
+                            const auto retained = keptWorktrees(result);
+                            const auto warning = result.value("warning").toString();
+                            if (retained == kept && warning.isEmpty()) {
+                                window->statusBar()->showMessage(
+                                    tr("%1 was removed from the workspace.").arg(name), 5000);
+                                return;
+                            }
+                            window->statusBar()->clearMessage();
+                            window->ask([window, name, retained, warning] {
+                                auto* notice = new faifo::Dialog(
+                                    MainWindow::tr("%1 was removed from the workspace").arg(name),
+                                    window->host_->dialogParent());
+                                QObject::connect(notice, &faifo::Dialog::finished, notice,
+                                                 &QObject::deleteLater);
+                                setDetails(notice,
+                                           retained.join('\n') +
+                                               (warning.isEmpty() ? QString{} : '\n' + warning),
+                                           QStringLiteral("repositoryRemovalResult"));
+                                auto* close = notice->addButton(MainWindow::tr("Close"));
+                                QObject::connect(close, &QAbstractButton::clicked, notice,
+                                                 &faifo::Dialog::accept);
+                                notice->open();
                             });
-                    });
+                        });
+                });
             dialog->open();
             cancel->setFocus(Qt::PopupFocusReason);
         });

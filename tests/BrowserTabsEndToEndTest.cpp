@@ -13,6 +13,7 @@
 
 #include <QAbstractButton>
 #include <QAction>
+#include <QGuiApplication>
 #include <QLabel>
 #include <QListWidget>
 #include <QPainter>
@@ -119,9 +120,6 @@ QRectF sceneRect(const QQuickItem* item) {
 }
 
 void assertActionGeometry(const Path& path, qreal zoom, bool stacked) {
-    auto* browser = path.transcriptItem("transcriptShowBrowser");
-    auto* chrome = path.transcriptItem("transcriptShowChrome");
-    QVERIFY(browser && chrome);
     const auto scaled = [zoom](int pixels) { return qRound(pixels * zoom); };
     for (const auto name : {"transcriptShowBrowser", "transcriptShowChrome"}) {
         QTRY_VERIFY(path.transcriptItem(name));
@@ -133,8 +131,9 @@ void assertActionGeometry(const Path& path, qreal zoom, bool stacked) {
         QVERIFY(button->property("hoverEnabled").toBool());
         QVERIFY(button->activeFocusOnTab());
     }
-    browser = path.transcriptItem("transcriptShowBrowser");
-    chrome = path.transcriptItem("transcriptShowChrome");
+    const auto* browser = path.transcriptItem("transcriptShowBrowser");
+    const auto* chrome = path.transcriptItem("transcriptShowChrome");
+    QVERIFY(browser && chrome);
     auto* actions = browser->parentItem()->parentItem();
     QVERIFY(actions && actions->parentItem());
     QTRY_COMPARE(actions->property("stacked").toBool(), stacked);
@@ -180,8 +179,8 @@ class BrowserTabsEndToEndTest final : public QObject {
             agent->tool("browser_create_session", {}).value("sessionId").toString();
         QVERIFY(!session.isEmpty());
 
-        QWidget* typing = QApplication::focusWidget();
-        QVERIFY(typing != nullptr);
+        window.activateWindow();
+        QVERIFY(QTest::qWaitForWindowActive(&window));
         path.agentView()->requestChanges();
         QTabWidget* tabs = nullptr;
         QTRY_VERIFY_WITH_TIMEOUT(
@@ -191,8 +190,13 @@ class BrowserTabsEndToEndTest final : public QObject {
         QWidget* const changes = tabs->currentWidget();
         // The Changes view takes the keyboard once when it loads: wait for that, then type again.
         QTest::qWait(2000);
-        typing->setFocus();
-        QTRY_COMPARE(QApplication::focusWidget(), typing);
+        auto* transcript = path.agentView()->quickView();
+        transcript->requestActivate();
+        QTRY_COMPARE(QGuiApplication::focusWindow(), static_cast<QWindow*>(transcript));
+        path.agentView()->focusPrompt();
+        auto* prompt = path.transcriptItem(QStringLiteral("agentPrompt"));
+        QVERIFY(prompt);
+        QTRY_COMPARE(transcript->activeFocusItem(), prompt);
         const QString first = agent->open(session, path.url("first"));
         QVERIFY(!first.isEmpty());
         // A page brings no tab by itself: Show Browser is offered, and clicking it does.
@@ -201,7 +205,8 @@ class BrowserTabsEndToEndTest final : public QObject {
         QCOMPARE(views(window).size(), 0);
         QCOMPARE(tabs->count(), 1);
         QCOMPARE(tabs->currentWidget(), changes);
-        QCOMPARE(QApplication::focusWidget(), typing);
+        QCOMPARE(QGuiApplication::focusWindow(), static_cast<QWindow*>(transcript));
+        QCOMPARE(transcript->activeFocusItem(), prompt);
         QVERIFY(path.showBrowser());
         QTRY_COMPARE_WITH_TIMEOUT(views(window).size(), 1, patience);
         BrowserPageView* one = nullptr;
@@ -253,7 +258,7 @@ class BrowserTabsEndToEndTest final : public QObject {
 
         // The user's earlier transcript click can move focus into Qt Quick. A page that
         // opens by itself must preserve the focus as it is now.
-        typing = QApplication::focusWidget();
+        const auto* typing = QApplication::focusWidget();
         const QString second = agent->open(session, path.url("second"));
         QVERIFY(!second.isEmpty());
         QTRY_VERIFY_WITH_TIMEOUT(path.agentView()->browserOffered(), patience);
@@ -440,15 +445,18 @@ class BrowserTabsEndToEndTest final : public QObject {
         appearance.setMode(oldMode);
 
         QVERIFY(path.showBrowser());
-        BrowserPageView* pageView = nullptr;
-        QTRY_VERIFY_WITH_TIMEOUT(
-            (pageView = view(*path.window, QStringLiteral("marker-title chrome"))), patience);
-        QTRY_VERIFY_WITH_TIMEOUT(pageView->hasPicture(), patience);
+        QPointer<BrowserPageView> pageView;
+        const auto previewReady = [&] {
+            pageView = view(*path.window, QStringLiteral("marker-title chrome"));
+            return pageView && pageView->hasPicture();
+        };
+        QTRY_VERIFY_WITH_TIMEOUT(previewReady(), patience);
         QCOMPARE(pageView->page().id, pageId);
         QVERIFY(pageView->page().windowed);
         QTRY_VERIFY(!path.agentView()->browserOffered());
         const auto observed = agent->tool(
             "browser_observe", {{"sessionId", sessionId}, {"pageId", pageId}, {"detail", "full"}});
+        QVERIFY(!observed.isEmpty());
         const QJsonObject actionResult = agent->tool(
             "browser_act",
             {{"sessionId", sessionId},
@@ -458,24 +466,39 @@ class BrowserTabsEndToEndTest final : public QObject {
               QJsonObject{{"type", "click"},
                           {"target", QJsonObject{{"nodeRef", nodeRef(observed, "button")}}}}}});
         QVERIFY(!actionResult.isEmpty());
-        QTRY_VERIFY_WITH_TIMEOUT(isNear(shown(pageView, 900, 500), Qt::green), patience);
+        QTRY_VERIFY_WITH_TIMEOUT(pageView && isNear(shown(pageView, 900, 500), Qt::green),
+                                 patience);
         auto* pointer = pageView->findChild<QWidget*>("browserPointer");
         QVERIFY(pointer && !pointer->isVisible());
         capture(*path.window, QStringLiteral("preview-chrome"));
 
         QSignalSpy clicks(path.agentView(), &faifocode::AgentWorkspaceView::showChromeRequested);
-        // Return keyboard input to the embedded transcript before focusing its action.
-        // Offscreen Qt can leave the top-level widget window as the focus window.
         auto* transcript = path.agentView()->quickView();
-        transcript->requestActivate();
-        auto* action = path.transcriptItem("transcriptShowChrome");
+        // Request focus only on the window that will receive the key. A separate activation of
+        // the main window can arrive after the transcript has focus and cancel the button press.
+        QGuiApplication::sync();
+        if (QGuiApplication::focusWindow() != transcript)
+            transcript->requestActivate();
+        const auto transcriptHasNativeFocus = [transcript] {
+            QGuiApplication::sync();
+            return QGuiApplication::focusWindow() == transcript;
+        };
+        QTRY_VERIFY(transcriptHasNativeFocus());
+        const QPointer<QQuickItem> action = path.transcriptItem("transcriptShowChrome");
         QVERIFY(action);
         action->forceActiveFocus(Qt::TabFocusReason);
-        QTRY_VERIFY(action->hasActiveFocus());
-        QTest::keyClick(transcript, Qt::Key_Space);
+        QTRY_COMPARE(transcript->activeFocusItem(), action.data());
+        // QtTest processes window and model events after the press, as it would for a held key.
+        QTest::keyPress(transcript, Qt::Key_Space);
+        QCOMPARE(QGuiApplication::focusWindow(), static_cast<QWindow*>(transcript));
+        QVERIFY(action && action->property("pressed").toBool());
+        QCOMPARE(clicks.size(), 0);
+        QTest::keyRelease(transcript, Qt::Key_Space);
         QTRY_COMPARE(clicks.size(), 1);
         QCOMPARE(clicks.first().first().toString(), pageId);
-        QCOMPARE(tabsOf(pageView)->currentWidget(), pageView);
+        auto* browserTabs = tabsOf(pageView);
+        QVERIFY(browserTabs);
+        QCOMPARE(browserTabs->currentWidget(), pageView.data());
         QCOMPARE(views(*path.window).size(), 1);
         agent->tool("browser_close_page", {{"sessionId", sessionId}, {"pageId", pageId}});
         QTRY_VERIFY_WITH_TIMEOUT(path.agentView()->chromePageId().isEmpty(), patience);

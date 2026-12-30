@@ -10,6 +10,7 @@
 #include "CodexBrowserTools.h"
 #include "DaemonClient.h"
 #include "agent/AgentWorkspaceView.h"
+#include "agent/CodexAppServer.h"
 #include "app/MainWindow.h"
 #include "ui/Theme.h"
 
@@ -200,7 +201,7 @@ class Path final {
     std::unique_ptr<Agent> startTurn() {
         agentView()->submitPrompt(QStringLiteral("drive-browser:%1").arg(relay_.serverPort()));
         if (!QTest::qWaitFor([this] { return relay_.hasPendingConnections(); }, patience)) {
-            qWarning().noquote() << "No worker:" << log_ << text("provider.log").right(4000);
+            logWorkerFailure("The browser worker did not connect.");
             return nullptr;
         }
         auto agent = std::make_unique<Agent>(relay_.nextPendingConnection());
@@ -208,7 +209,11 @@ class Path final {
             "initialize", {{"protocolVersion", "2025-06-18"},
                            {"capabilities", QJsonObject{}},
                            {"clientInfo", QJsonObject{{"name", "path"}, {"version", "1"}}}});
-        return answer.contains("result") ? std::move(agent) : nullptr;
+        if (!answer.contains("result")) {
+            logWorkerFailure("The browser worker did not initialize.");
+            return nullptr;
+        }
+        return agent;
     }
     // Ends the worker's input, as a provider ending its browser server does, and then the turn.
     bool endTurn(std::unique_ptr<Agent>& agent) {
@@ -334,6 +339,13 @@ class Path final {
         return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray{};
     }
 
+    void logWorkerFailure(const char* message) const {
+        qWarning().noquote() << message << "\nDaemon:" << log_.right(4000)
+                             << "\nProvider:" << text("provider.log").right(4000)
+                             << "\nWorker stderr:"
+                             << text("provider.log.browser-stderr").right(4000);
+    }
+
     bool startDaemon(const QString& browserEngine) {
         QProcessEnvironment environment = QProcessEnvironment::systemEnvironment();
         environment.insert("FAIFOCODE_BROWSER_TOOLS_CONFIG", at("browser.json"));
@@ -362,11 +374,22 @@ class Path final {
         window->openFolder(at("workspace"));
         window->show();
         window->activateWindow();
-        if (!QTest::qWaitForWindowActive(window.get()) ||
-            !sidebar_destinations::openAgentWorkspace(*window) || agentView() == nullptr)
+        // A scheduled desktop process can expose its window without taking foreground focus.
+        if (!QTest::qWaitForWindowExposed(window.get())) {
+            qWarning() << "The test window was not exposed.";
             return false;
-        // The window's connection to the daemon has to be up before a message is sent.
-        QTest::qWait(3000);
+        }
+        if (!sidebar_destinations::openAgentWorkspace(*window) || agentView() == nullptr) {
+            qWarning() << "The Agent Workspace did not open.";
+            return false;
+        }
+        // The window can activate before its daemon connection can accept the first prompt.
+        const auto* server = window->findChild<faifocode::CodexAppServer*>();
+        if (server == nullptr ||
+            !QTest::qWaitFor([server] { return server->isReady(); }, patience)) {
+            qWarning().noquote() << "The window did not connect to the daemon:" << log_.right(4000);
+            return false;
+        }
         return true;
     }
 

@@ -136,8 +136,10 @@ def drive_browser(thread_id, text):
     # chooses each step. The turn lasts until the test closes the connection.
     port = int(text.split('drive-browser:', 1)[1].split()[0])
     command, args, env = browser_servers[thread_id]
-    server = subprocess.Popen([command] + args, env=dict(os.environ, **env),
-                              stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+    with open(log_path + '.browser-stderr', 'ab') as browser_stderr:
+        server = subprocess.Popen([command] + args, env=dict(os.environ, **env),
+                                  stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                  stderr=browser_stderr)
     link = socket.create_connection(('127.0.0.1', port))
 
     def forward():
