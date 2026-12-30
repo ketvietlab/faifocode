@@ -216,12 +216,6 @@ class OneWindowEndToEndTest final : public QObject {
         QStringList sessions;
         const auto draft = [](const int index) { return "draft for " + kNames.at(index); };
         const auto unsaved = [](const int index) { return "unsaved on " + kNames.at(index); };
-        const auto dump = [](const char* when) {
-            QSettings settings;
-            for (const QString& key : settings.allKeys())
-                if (key.contains("composerDrafts"))
-                    qInfo() << when << key << settings.value(key).toMap().value("text").toString();
-        };
         {
             App app(saved, engines[1], engines[2]);
             MainWindow* local = app.windows.showThisMac();
@@ -249,11 +243,13 @@ class OneWindowEndToEndTest final : public QObject {
                 QTRY_VERIFY(composerOf(bench) != nullptr);
                 QTRY_VERIFY(composerText(bench).isEmpty());
                 QVERIFY(composerOf(bench)->setProperty("text", draft(index)));
+                // Written a moment after the last keystroke, as for any conversation.
+                QTRY_COMPARE(agentOf(bench)->composerDraft(agentOf(bench)->composerScope()),
+                             draft(index));
                 QVERIFY(unsavedTab(bench, unsaved(index)) != nullptr);
             }
             QCOMPARE(QSet<QString>(sessions.cbegin(), sessions.cend()).size(), 3);
 
-qInfo("Checking after the work");
             eachKeepsItsOwn(*window, benches, ids, sessions, repository);
             if (QTest::currentTestFailed())
                 return;
@@ -276,7 +272,6 @@ qInfo("Checking after the work");
             QTRY_COMPARE_WITH_TIMEOUT(stateOf(*window, ids.at(1)), SidebarSection::State::Connected,
                                       patience);
             QTRY_VERIFY_WITH_TIMEOUT(agentOf(benches.at(1))->agentAvailable(), patience);
-qInfo("Checking after the cut");
             eachKeepsItsOwn(*window, benches, ids, sessions, repository);
             if (QTest::currentTestFailed())
                 return;
@@ -298,20 +293,16 @@ qInfo("Checking after the cut");
                 QVERIFY(!window->close());
                 QCOMPARE(answers.asked, 1);
             }
-qInfo("Checking after cancelling the quit");
             eachKeepsItsOwn(*window, benches, ids, sessions, repository);
             if (QTest::currentTestFailed())
                 return;
             {
-                dump("before quit");
                 Answers answers(QMessageBox::Discard);
                 QVERIFY(window->close());
                 QCOMPARE(answers.asked, 3);
-                dump("after close");
             }
         }
 
-        dump("after quit");
         // Started again: each conversation and its half-written message are where they were.
         App app(saved, engines[1], engines[2]);
         MainWindow* local = app.windows.showThisMac();
@@ -326,7 +317,6 @@ qInfo("Checking after cancelling the quit");
             window->showWorkbench(benches.at(index));
             benches.at(index)->openFolder(repository);
         }
-qInfo("Checking after the restart");
         eachKeepsItsOwn(*window, benches, ids, sessions, repository);
     }
 
@@ -353,8 +343,6 @@ qInfo("Checking after the restart");
                                 const QString& repository) {
         for (int index = 0; index < 3; ++index) {
             MainWindow* bench = benches.at(index);
-            qInfo() << kNames.at(index) << "scope" << agentOf(bench)->composerScope() << "shows"
-                    << composerText(bench);
             const auto* manager = bench->findChild<AgentSessionManager*>();
             QString session;
             QString id;
