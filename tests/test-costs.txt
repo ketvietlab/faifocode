@@ -1,16 +1,21 @@
 # Measured CTest durations in seconds: the COST of these tests and how CI shards are
 # balanced (cmake/TestLabels.cmake, tools/ci/shard_tests.py). Tests not listed count
 # 3 seconds. Refresh: python3 tools/ci/shard_tests.py costs <CTestCostData.txt>...
+faifocode_owner_workspace_watch_tests 380
+faifocode_unread_git_commands_tests 290
 faifocode_daemon_journal_migration_recovery_tests 198
 faifocode_agent_tests 178
 faifocode_provider_response_id_tests 178
 faifocode_daemon_usage_retention_tests 149
+faifocode_team_refresh_handover_tests 143
 faifocode_provider_version_probe_tests 128
 faifocode_daemon_lifecycle_tests 107
+faifocode_owner_workspace_git_queue_tests 97
 faifocode_provider_malformed_frame_tests 92
 faifocode_daemon_session_fork_tests 74
 faifocode_daemon_worktree_context_tests 74
 faifocode_agent_viewport_tests 73
+faifocode_team_leader_checkout_tests 67
 faifocode_team_routing_tools_tests 55
 faifocode_provider_stderr_flood_tests 54
 faifocode_remote_ssh_tunnel_tests 54

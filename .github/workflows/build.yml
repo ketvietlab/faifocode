@@ -43,14 +43,14 @@ jobs:
       architecture: ${{ matrix.architecture }}
       compile-only: ${{ inputs.compile-only == true }}
 
-  # Five shards, each building the product and only its own test executables
+  # Eight shards, each building the product and only its own test executables
   # (tools/ci/shard_tests.py): one runner needs longer than the limit when the
   # compiler cache is cold. Shard 1 also stages and packages the daemon.
   linux-daemon:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8]
     name: linux-daemon (${{ matrix.shard }}/${{ strategy.job-total }})
     runs-on: ubuntu-24.04
     timeout-minutes: 35
