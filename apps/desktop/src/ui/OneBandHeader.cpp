@@ -185,7 +185,7 @@ bool OneBandHeader::isDragArea(const QPoint& position) const {
         return tabs->mapFrom(window_, position).y() < tabs->tabBar()->geometry().bottom();
     // A conversation header is QML in a window of its own: its view answers for its items.
     for (const auto* view : window_->findChildren<AgentWorkspaceView*>()) {
-        if (view->headerDragAreaAt(position))
+        if (view->isVisible() && view->headerDragAreaAt(position))
             return true;
     }
     return false;

@@ -1,5 +1,6 @@
 #include "app/MainWindow.h"
 #include "app/SpotlightDialog.h"
+#include "app/WorkbenchHost.h"
 
 #include "editor/EditorWidget.h"
 #include "editor/SymbolExtractor.h"
@@ -37,7 +38,8 @@ QString strippedMenuText(QString text) {
 void MainWindow::showFileSpotlight() {
     // Spotlight lists files first and has no scope prefixes, so Go to File only has to
     // make sure it is open rather than toggling it closed.
-    if (findChild<SpotlightDialog*>(QStringLiteral("spotlightDialog")) == nullptr) {
+    if (host_->dialogParent()->findChild<SpotlightDialog*>(QStringLiteral("spotlightDialog")) ==
+        nullptr) {
         showSpotlight();
     }
 }

@@ -8,6 +8,7 @@
 #include "teams/TeamPageParts.h"
 
 #include <QHBoxLayout>
+#include <QMainWindow>
 #include <QVBoxLayout>
 
 #include <algorithm>
@@ -76,6 +77,14 @@ QString Page::where(const Entry& entry) const {
     return joined(parts);
 }
 
+// The workbench the page is in: the board prefers it for what the page opens.
+QWidget* Page::workbench() {
+    for (QWidget* widget = this; widget != nullptr; widget = widget->parentWidget())
+        if (qobject_cast<QMainWindow*>(widget) != nullptr)
+            return widget;
+    return nullptr;
+}
+
 void Page::buildReplies(QVBoxLayout* column, const QList<Members>& members, const int count) {
     auto* body = column->parentWidget();
     auto* section = new QVBoxLayout;
@@ -120,7 +129,7 @@ void Page::buildReplies(QVBoxLayout* column, const QList<Members>& members, cons
         row->addWidget(words, 1);
         auto* see = quietButton(tr("Open conversation"), "attentionOpen", line);
         connect(see, &QAbstractButton::clicked, this,
-                [this, destination = done.destination] { board_.open(destination, window()); });
+                [this, destination = done.destination] { board_.open(destination, workbench()); });
         row->addWidget(see);
         section->addWidget(line);
     }

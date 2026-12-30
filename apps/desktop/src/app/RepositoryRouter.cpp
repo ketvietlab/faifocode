@@ -73,7 +73,9 @@ constexpr qint64 maximumRequestBytes = 16 * 1024;
 // Longer than two Git lookups, shorter than the client's 5 s wait.
 constexpr int requestLifetimeMs = 4500;
 
-void raiseWindow(QWidget* window) {
+// `workbench` may be inside its window.
+void raiseWindow(QWidget* workbench) {
+    QWidget* window = workbench->window();
     if (window->isMinimized())
         window->showNormal();
     window->show();

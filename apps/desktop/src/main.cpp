@@ -5,6 +5,7 @@
 #include "app/LinuxDisplay.h"
 #include "app/LinuxFileDialogs.h"
 #endif
+#include "app/DesktopWindow.h"
 #include "app/MachineWindows.h"
 #include "app/MainWindow.h"
 #include "app/QaSettingsIsolation.h"
@@ -166,11 +167,12 @@ int main(int argc, char* argv[]) {
     std::function<faifocode::MainWindow*()> createWindow;
     createMachineWindow = [&app, &theme, &repositories, &createWindow, &linuxMachines,
                            &machineWindows](const faifocode::WindowMachine& machine) {
-        auto* window = new faifocode::MainWindow(theme, machine);
-        window->setAttribute(Qt::WA_DeleteOnClose);
+        auto* shell = new faifocode::DesktopWindow(theme, machine);
+        shell->setAttribute(Qt::WA_DeleteOnClose);
+        auto* window = shell->front();
         // New Window opens This Mac, from any window.
         QObject::connect(window, &faifocode::MainWindow::newWindowRequested, &app,
-                         [&createWindow] { createWindow()->show(); });
+                         [&createWindow] { createWindow()->window()->show(); });
         window->useLinuxMachines(&linuxMachines);
         machineWindows.adopt(window);
         if (machine.isRemote())
@@ -197,9 +199,7 @@ int main(int argc, char* argv[]) {
                      [&createWindow](const QString& path) {
                          auto* target = createWindow();
                          target->openFolder(path);
-                         target->show();
-                         target->raise();
-                         target->activateWindow();
+                         target->bringToFront();
                      });
     QObject::connect(&repositories, &faifocode::RepositoryRouter::fileRequested, &app,
                      [](QWidget* window, const QString& filePath) {
@@ -216,18 +216,14 @@ int main(int argc, char* argv[]) {
                          auto* target = createWindow();
                          target->openFolder(repositoryPath);
                          target->openFile(filePath);
-                         target->show();
-                         target->raise();
-                         target->activateWindow();
+                         target->bringToFront();
                      });
     QObject::connect(&repositories, &faifocode::RepositoryRouter::openFileDiffRequested, &app,
                      [&createWindow](const QString& repositoryPath, const QString& filePath) {
                          auto* target = createWindow();
                          target->openFolder(repositoryPath);
                          target->openFileDiff(filePath);
-                         target->show();
-                         target->raise();
-                         target->activateWindow();
+                         target->bringToFront();
                      });
     QObject::connect(&repositories, &faifocode::RepositoryRouter::activationFailed, &app,
                      [](const QString& message) {
@@ -236,7 +232,7 @@ int main(int argc, char* argv[]) {
                      });
 
     auto* window = createWindow();
-    window->show();
+    window->window()->show();
 
     const auto arguments = QCoreApplication::arguments();
     bool openedArgument = false;

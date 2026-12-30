@@ -2,6 +2,7 @@
 #include "app/MainWindow.h"
 #include "app/RepositoryRouter.h"
 #include "app/SpotlightDialog.h"
+#include "app/WorkbenchHost.h"
 #include "atlas/AtlasTab.h"
 #include "browser/BrowserPageView.h"
 #include "browser/BrowserTabs.h"
@@ -393,8 +394,8 @@ bool MainWindow::showAgentFile(const QString& filePath) {
             gitPathForWindow(existing->document().filePath()) == absolutePath) {
             const auto refreshed = existing->refreshFromDisk();
             if (!refreshed.ok)
-                QMessageBox::warning(this, QStringLiteral("Unable to refresh file"),
-                                     refreshed.error);
+                QMessageBox::warning(host_->dialogParent(),
+                                     QStringLiteral("Unable to refresh file"), refreshed.error);
             detailTabs->setCurrentIndex(index);
             updateAgentDetailTabs();
             return true;
@@ -404,7 +405,8 @@ bool MainWindow::showAgentFile(const QString& filePath) {
     auto* editor = createEditor();
     const auto result = editor->loadFile(absolutePath);
     if (!result.ok) {
-        QMessageBox::critical(this, QStringLiteral("Unable to open file"), result.error);
+        QMessageBox::critical(host_->dialogParent(), QStringLiteral("Unable to open file"),
+                              result.error);
         editor->deleteLater();
         return true;
     }

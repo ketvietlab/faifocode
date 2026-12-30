@@ -16,9 +16,8 @@ void MainWindow::applyAppearanceSettings(const AppearanceSettings& settings) {
     const auto normalized = settings.normalized();
     normalized.save();
     QList<MainWindow*> windows;
-    for (auto* widget : QApplication::topLevelWidgets()) {
-        auto* window = qobject_cast<MainWindow*>(widget);
-        if (window && &window->theme_ == &theme_) {
+    for (auto* window : MainWindow::all()) {
+        if (&window->theme_ == &theme_) {
             window->appearanceSettings_ = normalized;
             windows.append(window);
         }

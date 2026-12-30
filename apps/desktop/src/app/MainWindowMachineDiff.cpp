@@ -15,7 +15,7 @@ namespace faifocode {
 
 MainWindow::DiffScreen MainWindow::shownDiffScreen() const {
     DiffScreen screen;
-    screen.mode = activityBar_->mode();
+    screen.mode = shellMode_;
     screen.checkout =
         gitPathForWindow(fileContextRoot_.isEmpty() ? workspaceRoot_ : fileContextRoot_);
     if (agentWorkspaceMode_) {

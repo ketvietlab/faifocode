@@ -1,4 +1,5 @@
 #include "app/MainWindow.h"
+#include "app/WorkbenchHost.h"
 
 #include "editor/DefinitionPattern.h"
 #include "editor/EditorWidget.h"
@@ -50,9 +51,14 @@ void MainWindow::askAboutFullWorkspaceScan(const QString& root) {
         declinedFullScanRoots_.contains(key)) {
         return;
     }
+    // Asked when the file list is in, which may be while another machine is in front.
+    if (!host_->isInFront(this)) {
+        ask([this, root] { askAboutFullWorkspaceScan(root); });
+        return;
+    }
 
     const auto answer = QMessageBox::question(
-        this, QStringLiteral("Large folder"),
+        host_->dialogParent(), QStringLiteral("Large folder"),
         QStringLiteral("%1 holds more than %L2 files, so Spotlight and Search in Files only "
                        "cover the first %L2.\n\nScan the whole folder? It uses more memory and "
                        "takes longer to open, and is remembered for this folder.")

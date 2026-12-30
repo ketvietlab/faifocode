@@ -1,4 +1,5 @@
 #include "app/MainWindow.h"
+#include "app/WorkbenchHost.h"
 
 #include "DaemonClient.h"
 #include "editor/EditorSplitPane.h"
@@ -135,18 +136,7 @@ void MainWindow::focusOtherView() {
     }
 }
 
-void MainWindow::setFullScreen(const bool fullScreen) {
-    if (fullScreen == isFullScreen()) {
-        return;
-    }
-    if (fullScreen) {
-        showFullScreen();
-    } else if (maximizedBeforeFullScreen_) {
-        showMaximized();
-    } else {
-        showNormal();
-    }
-}
+void MainWindow::setFullScreen(const bool fullScreen) { host_->setFullScreen(this, fullScreen); }
 
 void MainWindow::setDistractionFree(const bool enabled) {
     if (enabled != distractionFree_) {
@@ -162,7 +152,7 @@ void MainWindow::setDistractionFree(const bool enabled) {
                 .sourceControl = isShown(gitChanges_),
                 .terminal = isShown(terminal_),
                 .markdownPreview = isShown(markdownPreview_),
-                .fullScreen = isFullScreen(),
+                .fullScreen = host_->isFullScreen(),
                 .statusBar = statusBar()->isVisible(),
             };
             distractionFree_ = true;
@@ -217,20 +207,22 @@ void MainWindow::changeEvent(QEvent* event) {
     if (event->type() == QEvent::ActivationChange && isActiveWindow() && machine_.isRemote() &&
         machine_.daemon != nullptr && machine_.daemon->isReady())
         refreshMachineRepositories();
-    if (event->type() != QEvent::WindowStateChange || fullScreenAction_ == nullptr) {
+    if (event->type() == QEvent::WindowStateChange)
+        windowStateChanged(static_cast<QWindowStateChangeEvent*>(event)->oldState());
+}
+
+void MainWindow::windowStateChanged(const Qt::WindowStates previous) {
+    if (fullScreenAction_ == nullptr)
         return;
-    }
-    const auto previousState = static_cast<QWindowStateChangeEvent*>(event)->oldState();
-    if (isFullScreen() && !previousState.testFlag(Qt::WindowFullScreen)) {
-        // Entering full screen clears the maximized flag, so remember it for the way back.
-        maximizedBeforeFullScreen_ = previousState.testFlag(Qt::WindowMaximized);
-    }
+    const bool fullScreen = host_->isFullScreen();
     {
         const QSignalBlocker blocker(fullScreenAction_);
-        fullScreenAction_->setChecked(isFullScreen());
+        fullScreenAction_->setChecked(fullScreen);
     }
-    exitFullScreenShortcut_->setEnabled(isFullScreen());
-    if (!isFullScreen() && distractionFree_) {
+    exitFullScreenShortcut_->setEnabled(fullScreen);
+    // Only leaving full screen ends distraction free; a workbench behind keeps its own.
+    if (!fullScreen && previous.testFlag(Qt::WindowFullScreen) && distractionFree_ &&
+        host_->isInFront(this)) {
         setDistractionFree(false);
     }
     // The window buttons hide in full screen; the sidebar toggle takes their place.

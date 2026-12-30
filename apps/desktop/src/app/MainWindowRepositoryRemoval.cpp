@@ -1,4 +1,5 @@
 #include "app/MainWindow.h"
+#include "app/WorkbenchHost.h"
 
 #include "DaemonClient.h"
 #include "FaifoAppearance.h"
@@ -246,7 +247,8 @@ void MainWindow::removeSidebarRepository(const QString& path) {
                          : tr("\n\nWorktrees to delete\n%1")
                                .arg(worktrees.isEmpty() ? tr("None") : worktrees.join('\n'))) +
                 tr("\n\nWorktrees to keep\n%1").arg(kept.isEmpty() ? tr("None") : kept.join('\n'));
-            auto* dialog = new faifo::Dialog(tr("Remove repository from workspace?"), window);
+            auto* dialog = new faifo::Dialog(tr("Remove repository from workspace?"),
+                                             window->host_->dialogParent());
             dialog->setObjectName(QStringLiteral("repositoryRemovalDialog"));
             connect(dialog, &faifo::Dialog::finished, dialog, &QObject::deleteLater);
             dialog->setCardWidth(560);
@@ -313,18 +315,21 @@ void MainWindow::removeSidebarRepository(const QString& path) {
                                     return;
                                 }
                                 window->statusBar()->clearMessage();
-                                auto* notice = new faifo::Dialog(
-                                    tr("%1 was removed from the workspace").arg(name), window);
-                                connect(notice, &faifo::Dialog::finished, notice,
-                                        &QObject::deleteLater);
-                                setDetails(notice,
-                                           retained.join('\n') +
-                                               (warning.isEmpty() ? QString{} : '\n' + warning),
-                                           QStringLiteral("repositoryRemovalResult"));
-                                auto* close = notice->addButton(tr("Close"));
-                                connect(close, &QAbstractButton::clicked, notice,
-                                        &faifo::Dialog::accept);
-                                notice->open();
+                                window->ask([=] {
+                                    auto* notice = new faifo::Dialog(
+                                        tr("%1 was removed from the workspace").arg(name),
+                                        window->host_->dialogParent());
+                                    connect(notice, &faifo::Dialog::finished, notice,
+                                            &QObject::deleteLater);
+                                    setDetails(notice,
+                                               retained.join('\n') +
+                                                   (warning.isEmpty() ? QString{} : '\n' + warning),
+                                               QStringLiteral("repositoryRemovalResult"));
+                                    auto* close = notice->addButton(tr("Close"));
+                                    connect(close, &QAbstractButton::clicked, notice,
+                                            &faifo::Dialog::accept);
+                                    notice->open();
+                                });
                             });
                     });
             dialog->open();
