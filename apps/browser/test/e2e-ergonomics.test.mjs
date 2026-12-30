@@ -33,8 +33,8 @@ const PAGE = `<!doctype html><nav><a href="/elsewhere">Menu entry</a></nav>
           <td ondblclick="if (!this.firstChild) { this.innerHTML = '<input id=editor>'; editor.focus(); }"></td></tr>
     </tbody>
   </table>
-  <button onclick="status.textContent = 'Loading'; fetch('/slow').then(r => r.text()).then(t => status.textContent = t)">Load data</button>
-  <p id="status"></p>
+  <button onclick="loadState.textContent = 'Loading'; fetch('/slow').then(r => r.text()).then(t => loadState.textContent = t)">Load data</button>
+  <p id="loadState"></p>
   <div style="height: 2000px"></div>
 </main>`;
 
@@ -122,7 +122,7 @@ test("settled waits for data the page asked for", async (t) => {
     ...page,
     action: { type: "click", target: { role: "button", name: "Load data" } },
     then: { type: "settled" },
-    observe: { rootSelector: "#status" },
+    observe: { rootSelector: "#loadState" },
   });
   assert.equal(clicked.then.outcome, "satisfied");
   assert.equal(clicked.observation.nodes[0].text, "Loaded rows");
@@ -206,7 +206,7 @@ test("captures the page or an element, masks, annotates and saves", async (t) =>
     ...page,
     selector: "form",
     mask: ["#email"],
-    annotate: [{ selector: "button", label: "submit" }],
+    annotate: [{ selector: "form button", label: "submit" }],
     saveAs,
   });
   assert.ok(form.height < 600);
