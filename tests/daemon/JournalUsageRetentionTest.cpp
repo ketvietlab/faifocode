@@ -97,16 +97,8 @@ bool drainAcknowledged(LocalJournal& journal, Database& database) {
     return database.scalar("SELECT count(*) FROM events") == 0;
 }
 
-bool seed(LocalJournal& journal, const QString& path, bool acknowledge = true, int turns = 24,
-          const QString& output = {}, bool largeTool = false, bool generatedImage = false,
-          bool toolImage = false) {
-    StoredSession session;
-    session.id = "session";
-    session.worktreePath = "synthetic";
-    session.adapter = "codex";
-    session.state = "ready";
-    if (!journal.upsertSession(session))
-        return false;
+qint64 appendFixtureTurns(LocalJournal& journal, int turns, const QString& output, bool largeTool,
+                          bool generatedImage, bool toolImage) {
     qint64 cursor = 0;
     const auto append = [&](const QString& type, const QJsonObject& data) {
         cursor = journal.appendEvent("session", 1, type, data);
@@ -115,12 +107,12 @@ bool seed(LocalJournal& journal, const QString& path, bool acknowledge = true, i
     for (int turn = 1; turn <= turns; ++turn) {
         if (!append("user.message", {{"text", QString("prompt-%1").arg(turn)}}) ||
             !append("turn.started", {}))
-            return false;
+            return -1;
         for (const QString& type :
              {QString("usage.context"), QString("usage.limits"), QString("usage.session")}) {
             for (int sample = 1; sample <= 3; ++sample)
                 if (!append(type, {{"sample", sample}, {"turn", turn}}))
-                    return false;
+                    return -1;
         }
         QJsonObject item{
             {"id", QString("item-%1").arg(turn)}, {"type", "agentMessage"}, {"text", "answer"}};
@@ -175,8 +167,27 @@ bool seed(LocalJournal& journal, const QString& path, bool acknowledge = true, i
         }
         if (!append("item.started", {{"item", started}}) ||
             !append("item.completed", {{"item", item}}) || !append("turn.completed", {}))
-            return false;
+            return -1;
     }
+    return cursor;
+}
+
+bool seed(LocalJournal& journal, const QString& path, bool acknowledge = true, int turns = 24,
+          const QString& output = {}, bool largeTool = false, bool generatedImage = false,
+          bool toolImage = false) {
+    StoredSession session;
+    session.id = "session";
+    session.worktreePath = "synthetic";
+    session.adapter = "codex";
+    session.state = "ready";
+    if (!journal.upsertSession(session) || !journal.relaxCommits())
+        return false;
+    // Use the real append path without a disk flush per synthetic event. Restore FULL before
+    // acknowledgement, retention, and any further writes made by the test.
+    const auto cursor =
+        appendFixtureTurns(journal, turns, output, largeTool, generatedImage, toolImage);
+    if (!journal.restoreCommits() || cursor <= 0)
+        return false;
     Database database(path);
     return database.exec("UPDATE replay_events SET sent_at='2020-01-01T00:00:00.000Z'") &&
            (!acknowledge || (journal.acknowledgeCursor("client", "session", 1, cursor) &&
