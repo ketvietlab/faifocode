@@ -772,6 +772,14 @@ bool TeamCoordinator::sddAssignmentMatches(const Team& team, const Task& task) {
     return record.link.isEmpty() || matches(team, task, record);
 }
 
+bool TeamCoordinator::assignmentWaitsForSpec(const Team& team, const TeamMessage& message) {
+    if (message.kind != "assignment")
+        return false;
+    const auto* task = team.task(message.taskId);
+    return task && task->state != state::done && task->owner == message.toSession &&
+           !sddAssignmentMatches(team, *task);
+}
+
 QString TeamCoordinator::sddTaskCheckoutBase(const Team& team, const Task& task) {
     const auto record = recordFor(team, task);
     if (planning::sddVersion(record.round) != 2)

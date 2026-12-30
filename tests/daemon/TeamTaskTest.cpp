@@ -424,7 +424,8 @@ class TeamTaskTest final : public QObject {
         // matches, and a later message to the same member behind it.
         Team stored = *teams_->team(team_);
         stored.planSdd = {
-            {"task_links", QJsonObject{{"D1", QJsonObject{{"task", id}, {"shape", QJsonObject{}}}}}}};
+            {"task_links",
+             QJsonObject{{"D1", QJsonObject{{"task", id}, {"shape", QJsonObject{}}}}}}};
         stored.outbox.append(QJsonObject{{"id", "old-assignment"},
                                          {"kind", "assignment"},
                                          {"to", "dev1"},
@@ -437,9 +438,8 @@ class TeamTaskTest final : public QObject {
         host_.messages.clear();
         reopen();
         const auto sent = [&](const QString& messageId) {
-            return std::any_of(
-                host_.messages.cbegin(), host_.messages.cend(),
-                [&](const TeamMessage& message) { return message.id == messageId; });
+            return std::any_of(host_.messages.cbegin(), host_.messages.cend(),
+                               [&](const TeamMessage& message) { return message.id == messageId; });
         };
         if (outcome == "live") {
             // It may still be delivered once the spec matches, and nothing passes it.

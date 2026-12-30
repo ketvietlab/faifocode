@@ -321,7 +321,6 @@ void TeamCoordinator::sendFromOutbox() {
             entry = value.toObject();
             const auto message = heldMessage(*team, entry);
             const QString session = message.toSession;
-            const auto* task = team->task(message.taskId);
             // The order of one member's messages is kept: nothing passes a held one.
             if (waiting.contains(session))
                 continue;
@@ -333,7 +332,7 @@ void TeamCoordinator::sendFromOutbox() {
                     retryOutboxEntry(message.id);
                 continue;
             }
-            if ((message.kind == "assignment" && task && !sddAssignmentMatches(*team, *task)) ||
+            if (assignmentWaitsForSpec(*team, message) ||
                 outboxBackoff_.contains(entry.value("id").toString()) ||
                 waitsForPreparation(*team, entry) || holdForQuiet(*team, entry)) {
                 waiting.insert(session);
@@ -364,8 +363,7 @@ void TeamCoordinator::sendFromOutbox() {
                 return;
             }
             const auto* current = self->team(id);
-            const auto* task = current ? current->task(message.taskId) : nullptr;
-            if (message.kind == "assignment" && task && !sddAssignmentMatches(*current, *task)) {
+            if (current && assignmentWaitsForSpec(*current, message)) {
                 self->retryOutboxEntry(message.id);
                 return;
             }
@@ -396,9 +394,7 @@ void TeamCoordinator::sendFromOutbox() {
             if (!self || self->isDeleting(id) || !self->stillDelivers(id, message))
                 return false;
             const auto* current = self->team(id);
-            const auto* task = current->task(message.taskId);
-            return !(message.kind == "assignment" && task &&
-                     !sddAssignmentMatches(*current, *task)) &&
+            return !assignmentWaitsForSpec(*current, message) &&
                    !self->assignmentWakeWaits(*current, message);
         };
         whenConversationFree(message.toSession, [self, id, entry, message, finish, canSwitch] {
