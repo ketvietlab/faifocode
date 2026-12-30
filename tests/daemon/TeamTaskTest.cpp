@@ -404,6 +404,55 @@ class TeamTaskTest final : public QObject {
         QCOMPARE(resumed(), 1);
     }
 
+    void aSpecThatMovedOnHoldsOnlyALiveAssignment_data() {
+        QTest::addColumn<QString>("outcome");
+        QTest::newRow("finished") << QStringLiteral("done");
+        QTest::newRow("handed over") << QStringLiteral("handover");
+        QTest::newRow("still the member's") << QStringLiteral("live");
+    }
+
+    void aSpecThatMovedOnHoldsOnlyALiveAssignment() {
+        QFETCH(QString, outcome);
+        const QString id = task("Cart");
+        QVERIFY(teams_->assignTask(team_, id, "dev1", "lead").ok());
+        if (outcome == "handover")
+            QVERIFY(teams_->handoverTask(team_, id, "dev2", "Dev 2 knows the cart", "lead").ok());
+        else if (outcome == "done")
+            QVERIFY(teams_->moveTask(team_, id, state::done, "user", "Verified", {}, true).ok());
+        QTRY_VERIFY(teams_->team(team_)->outbox.isEmpty());
+        // Stored before a restart: an assignment of an approved spec the task no longer
+        // matches, and a later message to the same member behind it.
+        Team stored = *teams_->team(team_);
+        stored.planSdd = {
+            {"task_links", QJsonObject{{"D1", QJsonObject{{"task", id}, {"shape", QJsonObject{}}}}}}};
+        stored.outbox.append(QJsonObject{{"id", "old-assignment"},
+                                         {"kind", "assignment"},
+                                         {"to", "dev1"},
+                                         {"task_id", id},
+                                         {"body", "Work on Cart."}});
+        stored.outbox.append(QJsonObject{
+            {"id", "later-note"}, {"kind", "nudge"}, {"to", "dev1"}, {"body", "Go on."}});
+        QVERIFY(
+            journal_->saveTeam(team_, stored.revision, toJson(stored), stored.memberSessions()));
+        host_.messages.clear();
+        reopen();
+        const auto sent = [&](const QString& messageId) {
+            return std::any_of(
+                host_.messages.cbegin(), host_.messages.cend(),
+                [&](const TeamMessage& message) { return message.id == messageId; });
+        };
+        if (outcome == "live") {
+            // It may still be delivered once the spec matches, and nothing passes it.
+            QTest::qWait(50);
+            QCOMPARE(teams_->team(team_)->outbox.size(), 2);
+            QVERIFY(!sent(QStringLiteral("later-note")));
+            return;
+        }
+        QTRY_VERIFY(teams_->team(team_)->outbox.isEmpty());
+        QVERIFY(sent(QStringLiteral("later-note")));
+        QVERIFY(!sent(QStringLiteral("old-assignment")));
+    }
+
     void dependenciesMustBeDoneFirst() {
         const QString first = task("Schema");
         const QString second = task("Endpoint", {first});
