@@ -7,9 +7,10 @@ a change must pass is still [Minimum verification](#minimum-verification) and `A
 Before you investigate a failure, look it up in [Known test failures](known-test-failures.md);
 rule 3 still applies to a failure listed there.
 
-1. **A change builds what it affects and runs the related tests, not the full suite.** The full
-   suite (Pro and Lite) runs only when the user asks for it, or when a team runs out of work and
-   its leader runs it once before handing over (see [Full suite](#full-suite)). If a later commit
+1. **A change builds and runs the related tests, not everything.** Build only the targets those
+   tests need (see [Selective build](#selective-build)). The full
+   suite (Pro and Lite) belongs to the promotion from `integration` into `develop`, not to
+   development (see [Full suite](#full-suite)). If a later commit
    changes only tests or documentation, run what it changed and say in the pull request which
    results you reuse and the commit they come from. A later commit that changes anything else
    needs the affected checks again.
@@ -32,15 +33,45 @@ rule 3 still applies to a failure listed there.
    for wordings that must block a review, and its `theToolTakesOnlyANoteAsTheRecord` for a
    test that goes through `team_task_update`.
 
+### Selective build
+
+Choose the related tests first, then build exactly those targets. `cmake --build --preset dev`
+without `--target` builds the app and every test, so do not use it to check a change:
+
+```sh
+cmake --preset dev
+cmake --build --preset dev --target faifocode_team_done_tests faifocode_team_merge_tests
+ctest --preset dev -R '^(faifocode_team_done_tests|faifocode_team_merge_tests)$'
+```
+
+- The build and `ctest` name the same tests. `ctest` reports a selected test whose program was
+  not built as `Not Run`: add its target, do not build everything.
+- The build brings in the libraries and helper programs a target depends on. A test that starts
+  another program needs `add_dependencies` on it; fix that instead of building everything.
+- For a shared header, a wire contract or CMake wiring, the related tests are those of its
+  consumers. Search `tests/` as well as the modules for files that include the header or use the
+  changed names, and build and run those tests.
+- A changed file that no related test compiles still needs the target that owns it. Build the
+  app only to run it, package it or check it on screen.
+- Name the targets you built in the handoff. The full build runs in CI on the promotion pull
+  request; a target outside your selection that no longer compiles shows up there.
+
+Use an unfiltered build only when the user asks or a release or packaging step needs it.
+
 ### Full suite
 
 The full suite is `ctest --preset dev` (Pro) and `ctest --preset lite-dev` (Lite), unfiltered.
-Run it only when the user asks, or once when an agent team runs out of work: the leader runs it
-on the integration branch with every merge, compares failures with the base and gives new ones
-to a member, and after those fixes reruns only the failed and related tests (ADR 0114). A
-change without that run is not incomplete. Its handoff names the tests it ran. Affected builds,
-the secret scan, required pull request CI, the CI of `develop` and `main` and the release gates
-still apply.
+Do not run it while developing, neither per change nor on `integration`, unless the user asks.
+CI runs the suites on the promotion pull request from `integration` into `develop`, on the
+systems of the [matrix](#ci-operating-system-matrix). A change without a full run is not
+incomplete. Its handoff names the tests it ran. Selective builds, the secret scan, required pull
+request CI, the CI of `develop` and `main` and the release gates still apply.
+
+When an agent team runs out of work, its leader does not run the suite locally. The leader opens
+the promotion pull request and waits for its CI. If it fails, the leader closes the pull request,
+and the fixes go through `integration` with their related tests before a new promotion. The steps
+are in [Promotion](release-process.md#promotion). They take the place of a
+final local run by the leader (ADR 0114).
 
 ### Split the agent workspace test
 
@@ -91,7 +122,8 @@ If any other case fails only in a split, treat it as a real failure until rule 3
 
 ## Default suite
 
-The default suite is deterministic, headless, and must not consume model quota:
+The default suite is deterministic, headless, and must not consume model quota. These commands
+build and run all of it; for a change use a [selective build](#selective-build):
 
 ```sh
 cmake --preset dev
@@ -131,8 +163,8 @@ impersonation fail closed. It starts no real provider and executes no repository
 scripts. Real Git attack fixtures set `diff.ignoreSubmodules=all` to conceal an
 added gitlink, or replace the base tree to conceal an authentication-code change.
 The producer must reject both complete deltas and the authenticated tools must
-issue no receipt or low-risk route. A shared host header/build-wiring change also requires the full Pro
-build; focused fixtures alone do not cover every consumer.
+issue no receipt or low-risk route. A shared host header/build-wiring change also builds and runs
+the tests of its other consumers; focused fixtures alone do not cover them.
 
 Ready/completion consumption (ADR 0134) also runs the team task, merge and done
 suites. Cover actual host origin pinning, same-head/branch PRs in another
@@ -155,8 +187,8 @@ origin and common-directory probe timeouts, and path reuse. SQLite write failure
 cover dispatch fencing, receipt recovery and retry exhaustion across restart. The leader's
 command, its reminders and the records of older daemons are in `faifocode_team_storage_tests`;
 closing idle provider processes and naming foreign ones in
-`faifocode_worktree_removal_host_tests`. Provider tests use scripted fakes. Shared host and provider wiring requires the full Pro
-build and the related tests in addition to the focused ones.
+`faifocode_worktree_removal_host_tests`. Provider tests use scripted fakes. Shared host and provider wiring also builds and
+runs the tests of its consumers in addition to the focused ones.
 
 Relay probe (`faifoctl probe`): run `faifocode_relay_probe_tests`. It uses loopback servers
 made by the test (plain HTTP, TLS with a throwaway self-signed identity, a hand-made h2 answer
@@ -972,7 +1004,7 @@ light/dark captures when requested. These checks do not start a real browser,
 project renderer, provider, or installed application bundle.
 
 For changes to CMake, shared UI, application composition, `core/`, or any cross-module
-interface, build every affected target and run the tests of each consumer.
+interface, build and run the tests of each consumer.
 
 Claude usage/budget regressions additionally run `faifocode_claude_account_usage_tests`
 (Admin storage separation, pagination, cents-to-USD conversion, validation, cache,
@@ -1055,7 +1087,7 @@ Unix synthetic Python CLI: wrong/longer port, embedded/partial/truncated banners
 LF/CRLF/slash/split compatibility, stop-time output and a one-shot start callback
 when the process exits immediately after readiness. Invalid-output repair starts
 a fresh owned runtime. These cases do not opt into a real CLI, renderer or
-provider. Header changes require the full Pro build; keep the existing real
+provider. Header changes build and run the consumer tests; keep the existing real
 KetAtlas lane opt-in and report its skip separately.
 
 ## Usage card and the team's context limits
@@ -1158,7 +1190,7 @@ System at every supported zoom step.
 
 For the Pro daemon SDD reader, run `faifocode_team_sdd_artifacts_tests` and
 the directly affected Team Planning PR, task steps and lane fixtures. Changes
-to build wiring use the full Pro build and the tests of the affected targets.
+to build wiring build and run the tests of the affected targets.
 The same focused fixture is available with `daemon-dev` for the headless build.
 For the Spec Kit V2 reader, also run `faifocode_team_spec_kit_tests`. It reads
 the pilot artifacts as data and checks stable IDs, dependency ordering, coverage,
@@ -1169,8 +1201,8 @@ For SDD PR Planning, also run `faifocode_team_protocol_tests`,
 and merge objects, an absent baseline, a later commit and a missing object. The
 fake host and real journal cover a stale answer, moved head, failed atomic
 write, restart and change reservation. The protocol checks actor permissions,
-checkout binding, exact revisions and Standard compatibility. Run the full Pro
-build and the consumer tests for this shared wire contract. The Spec Kit suite also
+checkout binding, exact revisions and Standard compatibility. Build and run
+the consumer tests for this shared wire contract. The Spec Kit suite also
 exercises the V2 Git manifest, including optional project rules and unrelated
 changes. The protocol checks historical V2 reads across restart, and the
 Planning PR fixture covers V2 receipt mismatches and atomic retry.
@@ -1192,7 +1224,7 @@ rows exercise the SC-002 fixture and step IDs, coverage and criteria at the
 briefing size limit. Run the Team flow,
 agent tools, context reset, provider switch, and review fixtures with the
 Planning PR and protocol suites. The handoff request is a shared daemon
-contract and requires the full Pro build.
+contract: build and run its consumer tests.
 
 The Team reply fixture exercises the durable outbox and broker with a fake
 provider when dependencies change after an assignment is posted. It checks
@@ -1261,7 +1293,7 @@ socket barrier in fake Codex during shared and isolated `thread/resume`. It
 checks an unchanged checkout dispatches once with the original image, a
 deleted or replaced checkout fails without dispatch even when the main
 worktree has the same image path, and Stop fences a late setup reply.
-Shared Desktop and IPC headers require the full Pro build and the consumer tests.
+For shared Desktop and IPC headers, build and run the consumer tests.
 
 Staged inventory/review-gate changes run
 `python3 -m unittest discover -s tests/hygiene -p 'test_*.py'` and
@@ -1325,15 +1357,15 @@ whose worktree is gone is withdrawn across a restart: it is noted once, the task
 owner, the leader is told, the member's later message goes out, nothing retries after another
 restart, and the task is assigned again into the restored worktree.
 The Agent Workspace View suite checks the locked control with both the configured
-branch and a different actual checkout. Shared daemon and Desktop changes use
-the full Pro build and the consumer tests.
+branch and a different actual checkout. For shared daemon and Desktop changes,
+build and run the consumer tests.
 
 Team plan document changes run `faifocode_team_protocol_tests` for owner and
 leader access, stale edits, persistence, and task creation without approval.
 Run `faifocode_team_task_tests` for migration of held assignments and normal
 task dependencies and transitions after restart. The Team Page suite exercises
 opening and editing the Markdown from the production board with a fake daemon.
-The shared daemon and Desktop contract uses the full Pro build and the consumer tests.
+For the shared daemon and Desktop contract, build and run the consumer tests.
 
 Team Planning round changes additionally run `faifocode_team_task_tests` for owner
 authentication, typed fences, replay after journal restart, and the legacy flag bypass
@@ -1355,8 +1387,8 @@ the turn claim to check both retry and duplicate prevention. A narrow-fetch clon
 without discarding dirty or unpublished work. Task coordinator fixtures also cover a
 retired legacy gate and restart before the broker
 records a released or directly assigned task. Git fixtures also cover late origin
-registration without changing a draft's branch, base or content. No provider quota or hosted API is used. The shared daemon and
-Team contract change retains the full Pro build.
+registration without changing a draft's branch, base or content. No provider quota or hosted API is used. For the shared daemon and
+Team contract, build and run the consumer tests.
 
 Transcript file-opening regressions click rendered Markdown reference links and
 links containing parentheses, and open a changed-file card's source in the
@@ -1391,7 +1423,7 @@ Team wait changes run `faifocode_team_wait_tests`, `faifocode_team_agent_tools_t
 and `faifocode_team_protocol_tests`.
 The coordinator fixture uses a local journal and fake host to check validation,
 timed reminders, leader notification and deduplication, paused delivery, and
-automatic-turn accounting. Shared daemon headers retain the full Pro build.
+automatic-turn accounting. For shared daemon headers, build and run the consumer tests.
 
 Messages to a turn that is being stopped are checked in `faifocode_team_agent_tools_tests`
 with the fake Claude provider: the leader's interrupt message and urgent or normal messages
@@ -1831,7 +1863,7 @@ separate source receipts for new fork turns.
   deletion signals; scripted peers cover legacy/paged fallback and replay gaps.
   Server tests prove tombstone tables are not read and retain the wire limit.
 - One Pro module: focused target plus its directly affected tests.
-- Shared header or desktop shell: full Pro build and the tests of its consumers.
+- Shared header or desktop shell: build and run the tests of its consumers.
 - Client transport-buffer changes: `faifocode_daemon_client_upgrade_policy_tests`
   observes unread bytes with dispatch paused before/after hello, then verifies
   exact-limit pipelined frames and subsequent delivery without reconnect.
@@ -1842,8 +1874,8 @@ separate source receipts for new fork turns.
   socket was reused is documented in `AgentMessagingTest` (T-17); this test does not reproduce it.
   It also checks, with a script in place of the engine, that several clients start one engine
   between them and start another after 10 seconds when none answered.
-- `core/` change: the Lite and Pro builds, and the related Lite (`ctest --preset lite-dev -R …`)
-  and Pro tests.
+- `core/` change: build and run the related Lite tests (`lite-dev` preset) and the related Pro
+  tests.
 - C/C++ definition navigation: run `faifocode_lite_window_tests` with `clangd` on
   `PATH`. Its disposable compilation database and source files exercise exact
   overload selection, unsaved edits before and between requests, UTF-16 position
@@ -2609,7 +2641,7 @@ the Engine host, journal, provider and
 authenticated IPC server before route selection, after the background reply,
 and after the inline commit. Reopening again checks wake deduplication. The ledger fixture
 checks deadline arbitration, rollback and reopening the database on both sides of
-route selection. The shared host changes also require the full Pro build.
+route selection. For the shared host changes, also build and run the consumer tests.
 
 Additional portable background-task builds and tests run over SSH in a task-owned
 Linux workspace. Git and source edits stay on the Mac. Export tracked working-tree
@@ -2957,8 +2989,8 @@ store instances, and a child process denied by the held lock. Distribution sends
 the relay accepted again only after the resend interval, and keys beyond one append go
 with the next heartbeat. Subsequent operations
 must observe committed mutations. Run it with the credential-store, cloud-privacy,
-trust-lifecycle, sender-cache and remote-control suites. Shared headers and CMake
-changes require the full Pro build as well.
+trust-lifecycle, sender-cache and remote-control suites. For shared headers and CMake
+changes, build and run the consumer tests as well.
 
 For an optional synthetic performance run, set `FAIFOCODE_CREDENTIAL_MEASURE=1` only
 on this target. It emits counts and raw timings for 2,000/8,000/20,000 accounts,
@@ -3091,8 +3123,8 @@ File-diff retention (ADR 0040) adds transformer cases for add/delete/update/rena
 unknown formats, full original statistics, UTF-8 excerpts, idempotence and invalid
 stored counts. The journal guard matrix and Release benchmark include file changes.
 Qt transcript tests assert the original counts, rename identity, and visible and
-accessible `Diff trimmed` label in normal and compact single-file rows. The shared
-statistics header requires the full Pro build, in addition to the
+accessible `Diff trimmed` label in normal and compact single-file rows. For the shared
+statistics header, build and run the consumer tests in addition to the
 focused daemon and render cases. Native VoiceOver, Windows and live multi-GB journals
 remain separate acceptance work.
 
@@ -3110,8 +3142,8 @@ TEXT/BLOB stored JSON boundary cases for both policies (4095/4096 accepted,
 repair/retry. Run this target plus `faifocode_daemon_size_policy_tests`,
 `faifocode_daemon_usage_retention_tests` and `faifocode_daemon_journal_space_tests`
 in Release for stored-policy reader changes. The agent-token
-IPC test also rejects both retention operations. Changes to the shared journal or
-host headers require the full Pro build. No provider quota is consumed.
+IPC test also rejects both retention operations. For changes to the shared journal or
+host headers, build and run the consumer tests. No provider quota is consumed.
 
 ### Tool-argument retention (#128)
 
@@ -3155,7 +3187,7 @@ The journal-space suite compares actual file/sidecar lengths and verifies unchan
 files, a timestamp, path-free output and non-file-journal rejection. Retention API
 tests cover additive metrics with existing save/cache/privacy behavior. Storage-page
 tests cover the below/equal/above 5 GB boundary, missing/malformed metrics, accessible
-warning text, recovery after reload and narrow layouts. Build all of Pro
+warning text, recovery after reload and narrow layouts. Build and run the consumer tests
 for the shared journal header change; no real journal or provider is used.
 
 ### Size-pressure backend (#128)
@@ -3166,8 +3198,8 @@ zero-payload database lives under the test binary directory, requires 4 GiB free
 and is removed by QTemporaryDir; insufficient space skips that one case. It checks
 Forever/off, running/unacknowledged/question/latest-twenty guards, complete expired
 sweeps before recent detail, and existing free-page priority. Agent-token denial
-and disconnected-request tests include both storage API families. Shared headers
-require the full Pro build. No installed journal or live provider is used.
+and disconnected-request tests include both storage API families. For shared headers,
+build and run the consumer tests. No installed journal or live provider is used.
 
 ### Storage options, Compact now, breakdown and export (#128, ADR 0108)
 
@@ -3480,8 +3512,8 @@ Run `faifocode_team_done_tests` for the fake GitHub CLI, reconnect, check rollup
 workflow attempts and existing accepted-head completion regressions, and
 `faifocode_team_pull_request_origins_tests` for the origins the checks compare with: one read of
 each repository per check, and an event loop that a hanging git never holds. Run the
-team store, tasks, reviews and protocol targets as well. Shared daemon header
-and CMake wiring changes require a full Pro build.
+team store, tasks, reviews and protocol targets as well. For shared daemon header
+and CMake wiring changes, build and run the consumer tests.
 Run the managed job IPC, host, origin host, ledger, and agent background-tool
 suites for changes to the typed wait. The IPC fixture covers fake GitHub CLI
 reads, pinned rerun attempts, a PR with multiple checks and preview fallback,
@@ -3502,14 +3534,14 @@ journal and fake trusted receipts: low-risk acceptance, advisory calls without a
 task/worktree, mandatory/unknown domains, actor and revision fences, AC/findings,
 failed/missing checks, approval/rollback gaps and legacy serialization. No real
 provider, account or worktree is used. Run it with the team store/task/review and
-protocol targets after policy changes; shared-header/CMake changes retain the full Pro build requirement above. The synthetic v1 JSON fixture is checked by the
+protocol targets after policy changes; shared-header/CMake changes also build and run the consumer tests. The synthetic v1 JSON fixture is checked by the
 policy target; no live receipt adapter is enabled by these fixtures.
 
 ### Enrollment storage and callback regression matrix
 
 Changes to enrollment storage or callback fences run the native trust-lifecycle,
 sender-key-cache, cloud-privacy, remote-control-client/projection, credential-store and Atlas
-access/runtime/tunnel suites. Shared daemon/remote headers also require a full Pro build and
+access/runtime/tunnel suites. For shared daemon/remote headers, also build and run
 the consumer tests. Do not enable live/provider opt-ins for this matrix.
 
 The trust-lifecycle fixture injects read failures after earlier enrollment fields succeed,
@@ -3800,7 +3832,7 @@ Use the existing dialog geometry fixtures for desktop/narrow/short screens and E
 Vietnamese content. Inspect a native Qt capture of New Team/settings/team/task/decision
 surfaces; retain original logs and render measurements. These tests exercise fake transports
 and generated instructions, not model language compliance or an installed application.
-Shared desktop/header changes still require a full Pro build. Record first
+For shared desktop/header changes, also build and run the consumer tests. Record first
 failures, bounded failed-only reruns and platform skips without changing thresholds.
 
 For the desktop decision card, run `faifocode_team_page_tests` and `faifocode_team_commands_tests`:
