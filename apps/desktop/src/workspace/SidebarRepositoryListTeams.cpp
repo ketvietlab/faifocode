@@ -42,7 +42,7 @@ void applyAddRefusal(faifo::SidebarTeamBranch* branch, const QString& refusal) {
 // number or the mark.
 constexpr int kNameFloorBesideCount = 72;
 
-const auto kCollapsedTeamsSetting = QStringLiteral("sidebar/collapsedTeams");
+const auto kCollapsedTeamsName = QStringLiteral("collapsedTeams");
 
 struct DraggedConversation {
     QString sessionId;
@@ -68,10 +68,10 @@ faifo::SidebarTreeGuide* membersOf(QWidget* folder) {
                                                        Qt::FindDirectChildrenOnly);
 }
 
-void storeCollapsedTeams(const QSet<QString>& keys) {
+void storeCollapsedTeams(const QSet<QString>& keys, const QString& machineId) {
     QStringList values(keys.cbegin(), keys.cend());
     values.sort();
-    QSettings().setValue(kCollapsedTeamsSetting, values);
+    QSettings().setValue(sidebar_machine::settingKey(machineId, kCollapsedTeamsName), values);
 }
 
 void setDropping(QWidget* folder, const bool dropping) {
@@ -91,7 +91,10 @@ void SidebarRepositoryList::loadCollapsedTeams() {
     if (collapsedTeamsLoaded_)
         return;
     collapsedTeamsLoaded_ = true;
-    const QStringList stored = QSettings().value(kCollapsedTeamsSetting).toStringList();
+    const QStringList stored =
+        QSettings()
+            .value(sidebar_machine::settingKey(machineId_, kCollapsedTeamsName))
+            .toStringList();
     collapsedTeams_ = QSet<QString>(stored.cbegin(), stored.cend());
     loadExpandedMembers();
 }
@@ -106,7 +109,7 @@ void SidebarRepositoryList::setTeamFolded(const QString& repositoryPath, const Q
         collapsedTeams_.insert(key);
     else
         collapsedTeams_.remove(key);
-    storeCollapsedTeams(collapsedTeams_);
+    storeCollapsedTeams(collapsedTeams_, machineId_);
 }
 
 void SidebarRepositoryList::forgetMissingTeams(const QVector<SidebarRepository>& repositories) {
@@ -129,7 +132,7 @@ void SidebarRepositoryList::forgetMissingTeams(const QVector<SidebarRepository>&
         return repository != listed.cend() && !repository->contains(key.mid(split + 1));
     };
     if (collapsedTeams_.removeIf(gone) > 0)
-        storeCollapsedTeams(collapsedTeams_);
+        storeCollapsedTeams(collapsedTeams_, machineId_);
     QStringList dropped;
     for (const QString& key : std::as_const(expandedMembers_))
         if (gone(key))
@@ -168,13 +171,13 @@ QWidget* SidebarRepositoryList::createTeamFolder(QWidget* group,
     branch->addAction()->setObjectName(QStringLiteral("productTeamFolderAdd"));
     applyAddRefusal(branch, team.addRefusal);
     connect(branch, &faifo::SidebarTeamBranch::addTriggered, this,
-            [this, id = team.id] { emit teamAddMemberRequested(id); });
+            [this, id = team.id] { emit teamAddMemberRequested(id, machineId_); });
     connect(branch, &faifo::SidebarTeamBranch::activated, this, [this, id = team.id] {
         if (selectionClick(QStringLiteral("t:") + id)) {
             presentSelection();
             return;
         }
-        emit teamRequested(id);
+        emit teamRequested(id, machineId_);
     });
     // A click, not toggled: presenting the stored fold must not store it again.
     connect(branch->foldButton(), &QAbstractButton::clicked, this,
@@ -188,14 +191,14 @@ QWidget* SidebarRepositoryList::createTeamFolder(QWidget* group,
     branch->nameButton()->installEventFilter(this);
     connect(branch->nameButton(), &QWidget::customContextMenuRequested, this, [this, id = team.id] {
         if (!selectionMenu(QStringLiteral("t:") + id))
-            emit teamMenuRequested(id);
+            emit teamMenuRequested(id, machineId_);
     });
     auto* menu = branch->menuAction();
     menu->setObjectName(QStringLiteral("productTeamFolderMenu"));
     menu->setLabel(tr("Team actions"));
     menu->setToolTip(tr("Team actions"));
     connect(branch, &faifo::SidebarTeamBranch::menuTriggered, this,
-            [this, id = team.id] { emit teamMenuRequested(id); });
+            [this, id = team.id] { emit teamMenuRequested(id, machineId_); });
     auto* header = new QHBoxLayout;
     header->setContentsMargins(0, 0, 0, 0);
     header->setSpacing(0);
@@ -326,6 +329,13 @@ bool SidebarRepositoryList::acceptsDrop(const QString& teamId, const QString& re
     return found;
 }
 
+bool SidebarRepositoryList::fromThisMachine(const QMimeData* data) const {
+    const QString source = data->hasFormat(kMachineMimeType)
+                               ? QString::fromUtf8(data->data(kMachineMimeType))
+                               : sidebar_machine::kThisComputer;
+    return source == machineId_;
+}
+
 bool SidebarRepositoryList::handleDrag(QObject* watched, QEvent* event) {
     if (auto* row = qobject_cast<faifo::SidebarRow*>(watched)) {
         if (event->type() == QEvent::MouseButtonPress) {
@@ -353,6 +363,7 @@ bool SidebarRepositoryList::handleDrag(QObject* watched, QEvent* event) {
                                                 {QStringLiteral("repository"),
                                                  row->property("repositoryPath").toString()}})
                           .toJson(QJsonDocument::Compact));
+        data->setData(kMachineMimeType, machineId_.toUtf8());
         auto* drag = new QDrag(row);
         drag->setMimeData(data);
         drag->setPixmap(row->grab());
@@ -370,7 +381,8 @@ bool SidebarRepositoryList::handleDrag(QObject* watched, QEvent* event) {
     case QEvent::DragMove: {
         auto* drop = static_cast<QDragMoveEvent*>(event);
         const auto conversation = dragged(drop->mimeData());
-        const bool accepts = conversation && conversation->repository == repository &&
+        const bool accepts = conversation && fromThisMachine(drop->mimeData()) &&
+                             conversation->repository == repository &&
                              acceptsDrop(teamId, repository, conversation->sessionId);
         setDropping(folder, accepts);
         if (accepts)
@@ -386,7 +398,8 @@ bool SidebarRepositoryList::handleDrag(QObject* watched, QEvent* event) {
         auto* drop = static_cast<QDropEvent*>(event);
         setDropping(folder, false);
         const auto conversation = dragged(drop->mimeData());
-        if (!conversation || conversation->repository != repository ||
+        if (!conversation || !fromThisMachine(drop->mimeData()) ||
+            conversation->repository != repository ||
             !acceptsDrop(teamId, repository, conversation->sessionId)) {
             drop->ignore();
             return true;
@@ -397,7 +410,7 @@ bool SidebarRepositoryList::handleDrag(QObject* watched, QEvent* event) {
         peekedTeams_.insert(key);
         peekedMembers_.insert(key);
         applyPresentation();
-        emit teamJoinRequested(teamId, conversation->sessionId);
+        emit teamJoinRequested(teamId, conversation->sessionId, machineId_);
         return true;
     }
     default:
@@ -407,7 +420,7 @@ bool SidebarRepositoryList::handleDrag(QObject* watched, QEvent* event) {
 
 void SidebarRepositoryList::onRepositoryAction(const QString& path, QWidget* anchor) {
     if (!teamsAvailable_ && !teamsReconnecting_) {
-        emit newConversationRequested(path);
+        emit newConversationRequested(path, machineId_);
         return;
     }
     QMenu menu(this);
@@ -419,11 +432,11 @@ void SidebarRepositoryList::onRepositoryAction(const QString& path, QWidget* anc
                                         : teamsRefusal_);
     QAction* chosen = menu.exec(anchor->mapToGlobal(QPoint(0, anchor->height())));
     if (chosen == actions.conversation)
-        emit newConversationRequested(path);
+        emit newConversationRequested(path, machineId_);
     else if (chosen == actions.team && teamsAvailable_)
         afterMenuCloses(this, [this, path] {
             if (teamsAvailable_)
-                emit newTeamRequested(path);
+                emit newTeamRequested(path, machineId_);
         });
 }
 

@@ -160,8 +160,9 @@ QWidget* SidebarRepositoryList::createGroup(const SidebarRepository& repository)
         section->setObjectName(QStringLiteral("productConversationsSection"));
         section->action()->setObjectName(QStringLiteral("productSectionNewConversation"));
         section->action()->setToolTip(tr("New conversation in %1").arg(repository.name));
-        connect(section, &faifo::SidebarSectionLabel::actionTriggered, this,
-                [this, path = repository.path] { emit newConversationRequested(path); });
+        connect(
+            section, &faifo::SidebarSectionLabel::actionTriggered, this,
+            [this, path = repository.path] { emit newConversationRequested(path, machineId_); });
         held->addPart(section);
     }
     const QSet<QString> preview = listedConversationIds(repository);
@@ -320,7 +321,7 @@ namespace {
 
 // The widgets Tab stops at, in the order their layouts show them. Children are created in the
 // order they were built, which "Show N more" and partial rebuilds do not keep.
-void tabStops(QWidget* widget, QList<QWidget*>& stops) {
+void collectTabStops(QWidget* widget, QList<QWidget*>& stops) {
     if ((widget->focusPolicy() & Qt::TabFocus) != 0)
         stops.append(widget);
     QList<QWidget*> children = widget->findChildren<QWidget*>(Qt::FindDirectChildrenOnly);
@@ -335,19 +336,25 @@ void tabStops(QWidget* widget, QList<QWidget*>& stops) {
     }
     for (QWidget* child : std::as_const(children))
         if (!child->isWindow())
-            tabStops(child, stops);
+            collectTabStops(child, stops);
 }
 
 } // namespace
 
+QList<QWidget*> SidebarRepositoryList::tabStops() const {
+    QList<QWidget*> stops;
+    for (QWidget* group : groups_)
+        collectTabStops(group, stops);
+    return stops;
+}
+
 void SidebarRepositoryList::orderFocusChain() {
     // Widgets join the focus chain when they are created; a group built after its neighbours
     // came last on Tab. Thread the tab stops in the order the groups show them.
-    QList<QWidget*> stops;
-    for (QWidget* group : std::as_const(groups_))
-        tabStops(group, stops);
+    const QList<QWidget*> stops = tabStops();
     for (qsizetype index = 1; index < stops.size(); ++index)
         QWidget::setTabOrder(stops.at(index - 1), stops.at(index));
+    emit focusChainChanged();
 }
 
 } // namespace faifocode

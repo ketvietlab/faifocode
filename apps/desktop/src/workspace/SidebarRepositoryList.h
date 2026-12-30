@@ -1,5 +1,6 @@
 #pragma once
 
+#include "workspace/SidebarMachineSettings.h"
 #include "workspace/SidebarRepositoryPins.h"
 
 #include <QDeadlineTimer>
@@ -22,6 +23,7 @@ class SidebarTeamBranch;
 class SidebarTreeGuide;
 } // namespace faifo
 class QKeyEvent;
+class QMimeData;
 class QMenu;
 class QLabel;
 class QTimer;
@@ -108,7 +110,22 @@ class SidebarRepositoryList final : public QWidget {
     Q_OBJECT
 
   public:
-    explicit SidebarRepositoryList(QWidget* parent = nullptr);
+    explicit SidebarRepositoryList(QWidget* parent = nullptr,
+                                   const QString& machineId = sidebar_machine::kThisComputer);
+
+    // The machine whose repositories these are; every signal about a row carries it.
+    [[nodiscard]] QString machineId() const { return machineId_; }
+    // The same machine under a new id; the owner moved its settings.
+    void setMachineId(const QString& machineId) {
+        machineId_ = machineId;
+        pins_.setMachine(machineId);
+    }
+    // Whether the filter leaves anything to show; true without a filter.
+    [[nodiscard]] bool hasFilterMatches() const;
+    // Whether the list itself says that nothing matches.
+    void setEmptyNoticeShown(bool shown);
+    // The widgets Tab stops at, in the order shown.
+    [[nodiscard]] QList<QWidget*> tabStops() const;
 
     void applyZoom(int zoomPercent);
     void setFilterText(const QString& text);
@@ -132,6 +149,8 @@ class SidebarRepositoryList final : public QWidget {
     static constexpr char kConversationMimeType[] = "application/x-faifocode-conversation";
     // T-58: a repository's header dragged to another place; the data is its path.
     static constexpr char kRepositoryMimeType[] = "application/x-faifocode-repository";
+    // The machine a drag of either kind started on; none means this computer.
+    static constexpr char kMachineMimeType[] = "application/x-faifocode-machine";
     // A repository can be moved when it can be pinned, another of its group (pinned or not) is
     // listed, and no filter is set.
     [[nodiscard]] bool canDragRepository(const QString& path) const;
@@ -173,25 +192,31 @@ class SidebarRepositoryList final : public QWidget {
     // A conversation changed visual status without rebuilding its row; the owner redraws its
     // Symbol icon pixmap using the current palette.
     void iconPresentationChanged();
-    void repositoryRequested(const QString& path);
-    void repositoryRemovalRequested(const QString& path);
-    void newConversationRequested(const QString& repositoryPath);
-    void conversationRenameRequested(const QString& worktreePath, const QString& conversationId);
-    void conversationRequested(const QString& worktreePath, const QString& conversationId);
+    void repositoryRequested(const QString& path, const QString& machineId);
+    void repositoryRemovalRequested(const QString& path, const QString& machineId);
+    void newConversationRequested(const QString& repositoryPath, const QString& machineId);
+    void conversationRenameRequested(const QString& worktreePath, const QString& conversationId,
+                                     const QString& machineId);
+    void conversationRequested(const QString& worktreePath, const QString& conversationId,
+                               const QString& machineId);
     void conversationContextMenuRequested(const QString& worktreePath,
-                                          const QString& conversationId);
+                                          const QString& conversationId, const QString& machineId);
     // The repository's menu: Attention at this repository.
-    void attentionRequested(const QString& repositoryPath);
-    void newTeamRequested(const QString& repositoryPath);
-    void teamRequested(const QString& teamId);
-    void teamMenuRequested(const QString& teamId);
+    void attentionRequested(const QString& repositoryPath, const QString& machineId);
+    void newTeamRequested(const QString& repositoryPath, const QString& machineId);
+    void teamRequested(const QString& teamId, const QString& machineId);
+    void teamMenuRequested(const QString& teamId, const QString& machineId);
     // T-89: the team branch's + was pressed, by mouse or keyboard, on a team with room.
-    void teamAddMemberRequested(const QString& teamId);
-    void teamJoinRequested(const QString& teamId, const QString& sessionId);
+    void teamAddMemberRequested(const QString& teamId, const QString& machineId);
+    void teamJoinRequested(const QString& teamId, const QString& sessionId,
+                           const QString& machineId);
     // The context menu of a selection of two or more. `conversations` are maps with the row's
     // "path" (worktree), "id", "sessionId" and "teamRole" (empty off a team), in sidebar order.
     void selectionContextMenuRequested(const QVariantList& conversations,
-                                       const QStringList& teamIds);
+                                       const QStringList& teamIds, const QString& machineId);
+    // The user began or changed a selection of several rows.
+    void selectionStarted(const QString& machineId);
+    void focusChainChanged();
 
   protected:
     bool eventFilter(QObject* watched, QEvent* event) override;
@@ -249,6 +274,7 @@ class SidebarRepositoryList final : public QWidget {
     // Forgets the folds of teams that left a listed repository, once setTeamsListed(true).
     void forgetMissingTeams(const QVector<SidebarRepository>& repositories);
     bool handleDrag(QObject* watched, QEvent* event);
+    [[nodiscard]] bool fromThisMachine(const QMimeData* data) const;
     // Moving repositories (SidebarRepositoryListOrder.cpp). `group` of a repository is the
     // indexes in repositories_ of the movable ones pinned as it is, in the order shown.
     [[nodiscard]] QVector<qsizetype> repositoryGroup(const QString& path) const;
@@ -332,6 +358,9 @@ class SidebarRepositoryList final : public QWidget {
     QSet<QString> peekedMembers_;
     QString lastSelected_;
     bool teamsListed_{false};
+    QString machineId_;
+    bool emptyNoticeShown_{true};
+    bool filterMatches_{true};
     // Owners of agent children by conversation id, as last listed, and their children's blocks.
     QHash<QString, QVariantMap> agentOwners_;
     QVector<QPointer<QWidget>> agentBlocks_;

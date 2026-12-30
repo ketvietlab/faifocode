@@ -13,7 +13,7 @@
 namespace faifocode {
 namespace {
 
-const auto kExpandedMembersSetting = QStringLiteral("sidebar/expandedTeamMembers");
+const auto kExpandedMembersName = QStringLiteral("expandedTeamMembers");
 
 bool isLeader(const QVariantMap& member) {
     return member.value(QStringLiteral("teamRole")).toString() == QStringLiteral("leader");
@@ -42,21 +42,26 @@ QList<faifo::SidebarRow*> memberRows(QWidget* block) {
 } // namespace
 
 void SidebarRepositoryList::loadExpandedMembers() {
-    const QStringList stored = QSettings().value(kExpandedMembersSetting).toStringList();
+    const QStringList stored =
+        QSettings()
+            .value(sidebar_machine::settingKey(machineId_, kExpandedMembersName))
+            .toStringList();
     expandedMembers_ = QSet<QString>(stored.cbegin(), stored.cend());
 }
 
 // Every window stores its own choices, so only `keys` change in what is stored now.
 void SidebarRepositoryList::storeExpandedMembers(const QStringList& keys) const {
     QSettings settings;
-    QStringList values = settings.value(kExpandedMembersSetting).toStringList();
+    QStringList values =
+        settings.value(sidebar_machine::settingKey(machineId_, kExpandedMembersName))
+            .toStringList();
     for (const QString& key : keys) {
         values.removeAll(key);
         if (expandedMembers_.contains(key))
             values.append(key);
     }
     values.sort();
-    settings.setValue(kExpandedMembersSetting, values);
+    settings.setValue(sidebar_machine::settingKey(machineId_, kExpandedMembersName), values);
 }
 
 bool SidebarRepositoryList::teamFolded(const QString& key) const {

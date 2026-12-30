@@ -5,6 +5,7 @@
 #include "workspace/ActivityBar.h"
 #include "workspace/SidebarControls.h"
 
+#include <QCoreApplication>
 #include <QLayout>
 #include <QScrollArea>
 #include <QScrollBar>
@@ -13,12 +14,14 @@
 namespace faifocode {
 
 void ActivityBar::reveal(const QString& teamId, const QString& sessionId) {
-    repositoryList_->reveal(teamId, sessionId);
+    revealing_ = repositoryList();
+    revealing_->reveal(teamId, sessionId);
 }
 
 void ActivityBar::scrollToRevealed() {
-    QWidget* target = repositoryList_->revealedWidget();
-    if (target == nullptr || !target->isVisibleTo(repositoryList_)) {
+    auto* list = revealing_ ? revealing_.data() : repositoryList();
+    QWidget* target = list->revealedWidget();
+    if (target == nullptr || !target->isVisibleTo(list)) {
         // The filter hides it: the user asked for this one now. The rows that come back have no
         // place yet, so it scrolls once they are laid out.
         if (repositoryFilter_->clearFilter())
@@ -26,8 +29,18 @@ void ActivityBar::scrollToRevealed() {
         return;
     }
     QWidget* body = contextScroll_->widget();
-    if (QLayout* layout = body->layout())
-        layout->activate();
+    // The list sits inside its section, so rows just unfolded grow one level at a time, from the
+    // inside out; the scroll area then makes the body as tall as they need.
+    QCoreApplication::sendPostedEvents(nullptr, QEvent::LayoutRequest);
+    for (QWidget* part = target->parentWidget(); part != nullptr; part = part->parentWidget()) {
+        if (QLayout* layout = part->layout()) {
+            layout->invalidate();
+            layout->activate();
+        }
+        if (part == body)
+            break;
+    }
+    QCoreApplication::sendPostedEvents(nullptr, QEvent::LayoutRequest);
     const int margin = InterfaceZoomMetrics::geometry(24, chrome_geometry::zoomPercent(this));
     // An open conversation is marked on its row. A team's branch is not, so it goes to the top,
     // with its members under it.

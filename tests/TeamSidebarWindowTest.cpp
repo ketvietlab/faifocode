@@ -684,7 +684,7 @@ class TeamSidebarWindowTest final : public QObject {
                 QCOMPARE(lit(), workspaceAlone);
 
                 // "Show in Attention" of a repository's menu.
-                emit bar->repositoryList()->attentionRequested(repository);
+                emit bar->repositoryList()->attentionRequested(repository, "local");
                 QVERIFY(page() && page()->isVisible());
                 QCOMPARE(lit(), bellAlone);
                 QVERIFY(sidebar_destinations::openAgentWorkspace(window));
@@ -1337,7 +1337,7 @@ class TeamSidebarWindowTest final : public QObject {
                 QTRY_COMPARE_WITH_TIMEOUT(agent->activePath(), QString("/srv/shop"), 10000);
                 window.openFolder("/srv/shop-topic");
                 QTRY_COMPARE_WITH_TIMEOUT(agent->activePath(), QString("/srv/shop-topic"), 10000);
-                emit bar->newConversationRequested("/srv/shop");
+                emit bar->newConversationRequested("/srv/shop", "local");
                 const auto asks = [&window] {
                     return faifocode::agentDialogOpen(
                         &window, QStringLiteral("agentConversationDialogCard"));
@@ -1985,7 +1985,7 @@ class TeamSidebarWindowTest final : public QObject {
                         QTest::keyClick(menu, Qt::Key_Return);
                     });
                     emit window.findChild<faifocode::SidebarRepositoryList*>()
-                        ->selectionContextMenuRequested({}, {"7"});
+                        ->selectionContextMenuRequested({}, {"7"}, "local");
                     QAbstractButton* accept = nullptr;
                     if (!QTest::qWaitFor([&] {
                             for (auto* dialog :
@@ -2099,7 +2099,8 @@ class TeamSidebarWindowTest final : public QObject {
                 window.findChild<QAbstractButton*>("productTeamMembersFold")->click();
                 QTRY_VERIFY(shown(developer) && shown(reviewer));
 
-                emit window.findChild<faifocode::SidebarRepositoryList*>()->teamRequested("7");
+                emit window.findChild<faifocode::SidebarRepositoryList*>()->teamRequested("7",
+                                                                                          "local");
                 QTRY_VERIFY(window.findChild<faifocode::TeamPage*>());
                 emit window.findChild<faifocode::TeamPage*>()->deleteRequested("7");
                 auto* dialog = window.findChild<faifo::Dialog*>("teamDeleteDialog");
@@ -2209,7 +2210,7 @@ class TeamSidebarWindowTest final : public QObject {
                     emit window.findChild<faifocode::SidebarRepositoryList*>()
                         ->selectionContextMenuRequested(
                             {QVariantMap{{"path", path}, {"id", solo}, {"sessionId", "s-solo"}}},
-                            {"7"});
+                            {"7"}, "local");
                 }
                 // A folded team and its folded Members line count every conversation all the same.
                 auto* fold = window.findChild<QAbstractButton*>("productTeamMembersFold");
@@ -2228,8 +2229,8 @@ class TeamSidebarWindowTest final : public QObject {
                 });
                 emit window.findChild<faifocode::SidebarRepositoryList*>()
                     ->selectionContextMenuRequested(
-                        {QVariantMap{{"path", path}, {"id", solo}, {"sessionId", "s-solo"}}},
-                        {"7"});
+                        {QVariantMap{{"path", path}, {"id", solo}, {"sessionId", "s-solo"}}}, {"7"},
+                        "local");
                 QCOMPARE(actions, (QStringList{"Change Agent for 4 Conversations…", "-",
                                                "Archive 2 Items", "Delete 2 Items…"}));
                 faifocode::SidebarAgentChangeForm* form = nullptr;

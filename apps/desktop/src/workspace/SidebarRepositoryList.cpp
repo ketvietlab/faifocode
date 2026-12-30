@@ -34,7 +34,7 @@ using sidebar_list::previewedConversationIds;
 using sidebar_list::runningAgentSender;
 
 constexpr int kShowMoreHeight = 28;
-const auto kCollapsedSetting = QStringLiteral("sidebar/collapsedRepositories");
+const auto kCollapsedName = QStringLiteral("collapsedRepositories");
 
 int compareNames(const QString& left, const QString& right) {
     return QString::localeAwareCompare(left.toCaseFolded(), right.toCaseFolded());
@@ -55,8 +55,8 @@ int conversationCount(const SidebarRepository& repository) {
 
 // T-58: the place of each movable repository in the dragged order. Repositories the order does
 // not have yet join its end, by name.
-void placeRepositories(QVector<SidebarRepository>& repositories) {
-    if (sidebar_order::paths().isEmpty()) {
+void placeRepositories(QVector<SidebarRepository>& repositories, const QString& machineId) {
+    if (sidebar_order::paths(machineId).isEmpty()) {
         for (SidebarRepository& repository : repositories)
             repository.place = -1;
         return;
@@ -72,13 +72,13 @@ void placeRepositories(QVector<SidebarRepository>& repositories) {
     });
     QStringList keys;
     for (const SidebarRepository* repository : std::as_const(movable))
-        keys.append(SidebarRepositoryPins::key(repository->path));
-    const QStringList order = sidebar_order::includeNew(keys);
+        keys.append(SidebarRepositoryPins::key(repository->path, machineId));
+    const QStringList order = sidebar_order::includeNew(keys, machineId);
     for (SidebarRepository& repository : repositories)
-        repository.place =
-            repository.pinnable
-                ? static_cast<int>(order.indexOf(SidebarRepositoryPins::key(repository.path)))
-                : -1;
+        repository.place = repository.pinnable
+                               ? static_cast<int>(order.indexOf(
+                                     SidebarRepositoryPins::key(repository.path, machineId)))
+                               : -1;
 }
 
 faifo::SidebarTreeGuide* heldOf(QWidget* group) {
@@ -127,13 +127,17 @@ void sortSidebarRepositories(QVector<SidebarRepository>& repositories) {
                      });
 }
 
-SidebarRepositoryList::SidebarRepositoryList(QWidget* parent)
-    : QWidget(parent), layout_(new QVBoxLayout(this)) {
+SidebarRepositoryList::SidebarRepositoryList(QWidget* parent, const QString& machineId)
+    : QWidget(parent), layout_(new QVBoxLayout(this)), machineId_(machineId) {
     chrome_geometry::margins(layout_, 0, 0, 0, 0);
     chrome_geometry::spacing(layout_, 0);
-    const QStringList collapsed =
-        followJunctions(QSettings().value(kCollapsedSetting).toStringList());
+    QStringList collapsed =
+        QSettings().value(sidebar_machine::settingKey(machineId_, kCollapsedName)).toStringList();
+    // Only this computer's paths are looked up on this computer.
+    if (machineId_ == sidebar_machine::kThisComputer)
+        collapsed = followJunctions(collapsed);
     collapsedPaths_ = QSet<QString>(collapsed.cbegin(), collapsed.cend());
+    pins_.setMachine(machineId_);
     pins_.load();
     setAcceptDrops(true);
     filterEmpty_ = new QLabel(sidebar_filter::text(sidebar_filter::empty), this);
@@ -151,7 +155,7 @@ void SidebarRepositoryList::setRepositories(const QVector<SidebarRepository>& pr
     // T-92: the pins are this list's; a repository that cannot be pinned never sorts as one.
     for (SidebarRepository& repository : repositories)
         repository.pinOrder = repository.pinnable ? pins_.order(repository.path) : -1;
-    placeRepositories(repositories);
+    placeRepositories(repositories, machineId_);
     // Sorted, with each agent's conversations under the conversation that started them.
     nestSidebarAgentChildren(repositories);
     bool seenChanged = false;
@@ -331,7 +335,7 @@ void SidebarRepositoryList::onRepositoryHeaderClicked(const QString& path) {
     if (repository == nullptr ||
         (repository->conversations.isEmpty() && repository->teams.isEmpty())) {
         applyPresentation();
-        emit repositoryRequested(path);
+        emit repositoryRequested(path, machineId_);
         return;
     }
     if (collapsedPaths_.contains(path)) {
@@ -390,7 +394,7 @@ QMenu* SidebarRepositoryList::createRepositoryMenu(const QString& path, QWidget*
             menu->addAction(faifo::Icons::icon(u"view-list"), tr("Show in Attention"));
         waiting->setObjectName(QStringLiteral("productRepositoryAttentionAction"));
         connect(waiting, &QAction::triggered, this,
-                [this, path] { emit attentionRequested(path); });
+                [this, path] { emit attentionRequested(path, machineId_); });
     }
     if (repositoryRemovalAvailable_) {
         menu->addSeparator();
@@ -402,7 +406,7 @@ QMenu* SidebarRepositoryList::createRepositoryMenu(const QString& path, QWidget*
         remove->setObjectName(QStringLiteral("productRepositoryRemoveAction"));
         remove->setProperty(faifo::Style::kDangerProperty, true);
         connect(remove, &QAction::triggered, this,
-                [this, path] { emit repositoryRemovalRequested(path); });
+                [this, path] { emit repositoryRemovalRequested(path, machineId_); });
     }
     return menu;
 }
@@ -423,7 +427,7 @@ void SidebarRepositoryList::presentPinMark(faifo::SidebarRepositoryHeader* heade
 void SidebarRepositoryList::persistCollapsedRepositories() const {
     QStringList values(collapsedPaths_.cbegin(), collapsedPaths_.cend());
     values.sort();
-    QSettings().setValue(kCollapsedSetting, values);
+    QSettings().setValue(sidebar_machine::settingKey(machineId_, kCollapsedName), values);
 }
 
 void SidebarRepositoryList::keyPressEvent(QKeyEvent* event) {
@@ -445,7 +449,7 @@ bool SidebarRepositoryList::eventFilter(QObject* watched, QEvent* event) {
         const QString conversationId = watched->property("conversationId").toString();
         if (!conversationId.isEmpty()) {
             emit conversationRenameRequested(watched->property("worktreePath").toString(),
-                                             conversationId);
+                                             conversationId, machineId_);
             return true;
         }
     }

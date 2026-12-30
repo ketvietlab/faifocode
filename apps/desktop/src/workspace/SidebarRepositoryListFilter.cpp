@@ -43,6 +43,14 @@ SidebarRepositoryList::listedConversationIds(const SidebarRepository& repository
     }
     return ids;
 }
+bool SidebarRepositoryList::hasFilterMatches() const { return filterMatches_; }
+void SidebarRepositoryList::setEmptyNoticeShown(const bool shown) {
+    if (emptyNoticeShown_ == shown)
+        return;
+    emptyNoticeShown_ = shown;
+    if (!filterText_.trimmed().isEmpty())
+        applyPresentation();
+}
 // Filtering only changes the shown tree. The full model, pins, selection and saved folds stay
 // intact, and both local and selected-machine projections take this same path on every refresh.
 void SidebarRepositoryList::applyFilter() {
@@ -56,6 +64,7 @@ void SidebarRepositoryList::applyFilter() {
     filterEmpty_->setFont(font);
     const QString query = filterText_.trimmed();
     filterEmpty_->hide();
+    filterMatches_ = true;
     if (query.isEmpty())
         return;
     bool any = false;
@@ -112,6 +121,7 @@ void SidebarRepositoryList::applyFilter() {
         held->setVisible(hasContent);
         any = any || match;
     }
-    filterEmpty_->setVisible(!any);
+    filterMatches_ = any;
+    filterEmpty_->setVisible(!any && emptyNoticeShown_);
 }
 } // namespace faifocode

@@ -16,7 +16,7 @@ namespace faifocode {
 namespace {
 
 const auto kChildrenKey = QStringLiteral("agentChildren");
-const auto kFoldsSetting = QStringLiteral("sidebar/agentChildrenFolds");
+const auto kFoldsName = QStringLiteral("agentChildrenFolds");
 // Folds kept: the oldest choices are forgotten past this.
 constexpr qsizetype kKeptFolds = 300;
 // The deepest level the data nests to: children of a conversation of no team are at 1,
@@ -113,11 +113,12 @@ class Nesting {
     QSet<qsizetype> placed_;
 };
 
-void storeFolds(const QHash<QString, bool>& folds, const QStringList& order) {
+void storeFolds(const QHash<QString, bool>& folds, const QStringList& order,
+                const QString& machineId) {
     QStringList values;
     for (const QString& id : order)
         values << (folds.value(id) ? QStringLiteral("1:") : QStringLiteral("0:")) + id;
-    QSettings().setValue(kFoldsSetting, values);
+    QSettings().setValue(sidebar_machine::settingKey(machineId, kFoldsName), values);
 }
 
 int liveChildren(const QVariantMap& owner) {
@@ -269,14 +270,16 @@ void SidebarRepositoryList::toggleAgentChildren(const QString& ownerId) {
     agentFoldOrder_.append(ownerId);
     while (agentFoldOrder_.size() > kKeptFolds)
         agentFolds_.remove(agentFoldOrder_.takeFirst());
-    storeFolds(agentFolds_, agentFoldOrder_);
+    storeFolds(agentFolds_, agentFoldOrder_, machineId_);
     applyPresentation();
 }
 
 void SidebarRepositoryList::presentAgentChildren() {
     if (!agentFoldsLoaded_) {
         agentFoldsLoaded_ = true;
-        for (const QString& value : QSettings().value(kFoldsSetting).toStringList()) {
+        for (const QString& value : QSettings()
+                                        .value(sidebar_machine::settingKey(machineId_, kFoldsName))
+                                        .toStringList()) {
             const QString id = value.mid(2);
             if (value.size() < 3 || value.at(1) != QLatin1Char(':') || id.isEmpty())
                 continue;

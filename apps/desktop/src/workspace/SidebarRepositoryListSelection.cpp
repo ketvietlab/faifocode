@@ -75,9 +75,11 @@ bool SidebarRepositoryList::selectionClick(const QString& key) {
         if (!selection_.remove(key))
             selection_.insert(key);
         selectionAnchor_ = key;
+        emit selectionStarted(machineId_);
         return true;
     }
     if (modifiers.testFlag(Qt::ShiftModifier)) {
+        emit selectionStarted(machineId_);
         const QStringList shown = shownSelectionKeys();
         QString anchor = selectionAnchor_;
         if (!shown.contains(anchor))
@@ -133,7 +135,7 @@ bool SidebarRepositoryList::selectionMenu(const QString& key) {
             {QStringLiteral("teamRole"), row->property("teamRole")},
         });
     }
-    emit selectionContextMenuRequested(conversations, teamIds);
+    emit selectionContextMenuRequested(conversations, teamIds, machineId_);
     return true;
 }
 
