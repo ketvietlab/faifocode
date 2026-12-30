@@ -186,7 +186,7 @@ set_source_files_properties(
     PROPERTIES QT_RESOURCE_ALIAS "AgentProductNavigation.qml"
 )
 foreach(component AgentWorkspaceHeader AgentWorkspaceHeaderBar AgentRunStatus AgentScopeNotice AgentPlanningActions AgentGatheringNotice AgentEmptyState
-        BackgroundTaskBar BackgroundTaskItem BackgroundTaskFacts BackgroundTaskOutput AgentComposer ComposerSchedulePopover AgentComposerAction AgentPermissionMenu AgentSkillsMenu AgentAttachmentChip TerminalAttachmentPreview)
+        BackgroundTaskBar BackgroundTaskItem BackgroundTaskFacts BackgroundTaskOutput AgentComposer ComposerBranchButton ComposerSchedulePopover AgentComposerAction AgentPermissionMenu AgentSkillsMenu AgentAttachmentChip TerminalAttachmentPreview)
     set_source_files_properties(src/agent/qml/${component}.qml
         PROPERTIES QT_RESOURCE_ALIAS "${component}.qml"
     )
@@ -334,6 +334,7 @@ qt_add_resources(faifocode_ai "faifocode_ai_resources"
         src/agent/qml/BackgroundTaskOutput.qml
         src/agent/qml/BackgroundTaskBar.qml
         src/agent/qml/AgentComposer.qml
+        src/agent/qml/ComposerBranchButton.qml
         src/agent/qml/ComposerSchedulePopover.qml
         src/agent/qml/AgentComposerAction.qml
         src/agent/qml/AgentAttachmentChip.qml
