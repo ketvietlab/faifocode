@@ -411,11 +411,15 @@ result fails or is blocked.
 ## Deliberate limits
 
 - Chromium-family browsers (Chrome, Edge, Chrome for Testing) are the only engines.
-- A service holds at most 8 open sessions (including ones still starting) and a
-  session at most 20 pages (`LIMITS.maxSessions`, `LIMITS.maxPagesPerSession`).
-  `browser.session.create` and `browser.open` past the cap fail with
-  `LIMIT_REACHED` (`details.limit`). A popup the site opens past the cap is
-  closed instead of adopted.
+- A worker holds at most 8 sessions and 20 pages across all sessions
+  (`LIMITS.maxSessions`, `LIMITS.maxPages`). Pending opens reserve slots. Popups
+  count toward the limit and the worker closes any popup that exceeds it.
+  `browser.session.create` and `browser.open` past the corresponding cap fail
+  with `LIMIT_REACHED`. The error gives `limit` and, for the page cap, up to
+  20 available `{sessionId, pageId}` pairs in `openPages` (under
+  `structuredContent.data` in MCP or `error.data.details` in JSON-RPC). Use
+  `browser_act` with a `navigate` action to reuse a page, or close an unused
+  page with `browser_close_page` to free a slot.
 - DOM mutation without navigation does not increment `documentRevision`. Node
   re-verification catches changes to tag, role, or accessible name, but not a
   node that keeps them while its meaning changes.

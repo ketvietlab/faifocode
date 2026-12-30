@@ -149,6 +149,9 @@ export class BrowserService {
     this.browser = null;
     this.browserPromise = null;
     this.sessions = new Map();
+    // Keep charging pages during session teardown, until Chromium closes them.
+    this.openPages = new Map();
+    this.openingPages = 0;
     this.closedWindowSessions = new Map();
     this.windowCleanup = new Set();
     // Sessions still starting count against LIMITS.maxSessions too.
@@ -341,6 +344,7 @@ export class BrowserService {
       pages: new Map(),
       closedPages: window ? new Map() : null,
       openingPages: 0,
+      unclaimedPages: new Set(),
       // Calls of openPage under way, whose pages are reported once they have loaded.
       opening: 0,
       pageByHandle: new WeakMap(),
@@ -394,7 +398,7 @@ export class BrowserService {
       await session.proxy.close();
       throw toApiError(error, "SESSION_CREATE_FAILED");
     }
-    session.context.on("page", (page) => this.admitPage(session, page));
+    session.context.on("page", (page) => this.pageAppeared(session, page));
     this.sessions.set(sessionId, session);
     return {
       sessionId,
@@ -437,11 +441,39 @@ export class BrowserService {
     return record;
   }
 
-  // Adopts a page the session opened or a site opened as a popup, or closes it past the cap.
+  hasPageSlot() {
+    return this.openPages.size + this.openingPages < LIMITS.maxPages;
+  }
+
+  pageLimitError() {
+    const openPages = [];
+    for (const [record, session] of this.openPages) {
+      if (!record.loading && !record.closing && this.sessions.has(session.sessionId)) {
+        openPages.push({ sessionId: session.sessionId, pageId: record.pageId });
+      }
+    }
+    return new BrowserApiError(
+      "LIMIT_REACHED",
+      `At most ${LIMITS.maxPages} pages can be open across browser sessions. Use browser_act with action.type "navigate" on an existing page, or use browser_close_page to free a slot. If pages are still opening, wait for them to finish.`,
+      { limit: LIMITS.maxPages, openPages },
+    );
+  }
+
+  pageAppeared(session, page) {
+    // Playwright also emits "page" for newPage(). Its result identifies which page
+    // owns the reservation. Hold at most one unidentified handle per pending open.
+    if (session.unclaimedPages.size < session.openingPages) {
+      session.unclaimedPages.add(page);
+      return;
+    }
+    this.admitPage(session, page);
+  }
+
   admitPage(session, page) {
-    const existing = session.pageByHandle.get(page);
-    if (existing) return existing;
-    if (session.pages.size >= LIMITS.maxPagesPerSession) {
+    if (page.isClosed()) return null;
+    if (session.pageByHandle.has(page)) return session.pageByHandle.get(page);
+    if (!this.sessions.has(session.sessionId) || !this.hasPageSlot()) {
+      session.pageByHandle.set(page, null);
       page.close().catch(() => {});
       return null;
     }
@@ -449,8 +481,6 @@ export class BrowserService {
   }
 
   adoptPage(session, page) {
-    const existing = session.pageByHandle.get(page);
-    if (existing) return existing;
     const record = {
       pageId: `page-${randomUUID()}`,
       // Where the page stands among all pages in the order they were opened.
@@ -469,6 +499,7 @@ export class BrowserService {
     };
     session.pageByHandle.set(page, record);
     session.pages.set(record.pageId, record);
+    this.openPages.set(record, session);
     if (session.window) {
       record.cursor = new AgentCursor({ page, provider: this.provider, allows: () => this.isPageAllowed(session, record) });
     }
@@ -488,19 +519,24 @@ export class BrowserService {
       record.dialogsDismissed += 1;
       dialog.dismiss().catch(() => {});
     });
+    // Playwright emits the opener's popup event after the context's page event.
+    page.on("popup", (popup) => {
+      if (session.unclaimedPages.delete(popup)) this.admitPage(session, popup);
+    });
     if (this.tab) {
       page.on("crash", () => this.tab.gone(record, "crashed"));
       // A popup; a page that openPage is loading waits for it.
       if (session.opening === 0) this.tab.add(session, record);
     }
     page.on("close", () => {
+      this.openPages.delete(record);
       this.tab?.gone(record, null, session.browser);
       this.invalidate(record);
       record.diagnostics.close().catch(() => {});
       if (session.pages.get(record.pageId) === record) session.pages.delete(record.pageId);
       if (session.window && !record.closing && this.sessions.has(session.sessionId)) {
         record.closedExternally = true;
-        rememberClosed(session.closedPages, record.pageId, "closed", LIMITS.maxPagesPerSession);
+        rememberClosed(session.closedPages, record.pageId, "closed", LIMITS.maxPages);
         if (session.pages.size || session.openingPages) return;
         // Chromium sends page close before disconnect. Give it a chance to report an app exit.
         setTimeout(() => {
@@ -643,8 +679,8 @@ export class BrowserService {
     }
   }
 
-  // page.goto, naming the address that no server answered at. The browser only sees the
-  // proxy's 502, which a server may send too, so the proxy's own record decides.
+  // An HTTP 502 may resolve page.goto, whereas a failed HTTPS tunnel rejects it.
+  // Only the proxy's connection record can explain whether a server answered.
   async navigate(session, page, url, options) {
     const before = session.unreachableCount;
     // The last address asked for, which a redirect may have moved.
@@ -653,43 +689,63 @@ export class BrowserService {
       if (request.isNavigationRequest() && request.frame() === page.mainFrame()) target = request.url();
     };
     page.on("request", track);
-    try {
-      await page.goto(url, options);
-    } catch (error) {
-      const failure = session.unreachable.get(new URL(target).origin);
-      if (!failure || failure.at <= before) throw error;
-      const address = new URL(target).origin;
-      throw new BrowserApiError("NAVIGATION_FAILED", `No server answered at ${address} (${failure.cause})`, {
-        url: safeUrl(target),
+    const unreachableError = (navigationUrl) => {
+      const address = new URL(navigationUrl).origin;
+      const failure = session.unreachable.get(address);
+      if (!failure || failure.at <= before) return null;
+      return new BrowserApiError("NAVIGATION_FAILED", `No server answered at ${address} (${failure.cause})`, {
+        url: safeUrl(navigationUrl),
         cause: failure.cause,
       });
+    };
+    let response;
+    try {
+      response = await page.goto(url, options);
+    } catch (error) {
+      throw unreachableError(target) ?? error;
     } finally {
       page.off("request", track);
+    }
+    if (response?.status() === 502) {
+      const finalUrl = response.url();
+      throw unreachableError(finalUrl) ??
+        new BrowserApiError("NAVIGATION_FAILED", "Navigation returned HTTP 502 (Bad Gateway)", {
+          url: safeUrl(finalUrl),
+        });
     }
   }
 
   async loadPage(session, { sessionId, url, waitUntil, timeoutMs }) {
-    const pageLimit = () =>
-      new BrowserApiError(
-        "LIMIT_REACHED",
-        `At most ${LIMITS.maxPagesPerSession} pages can be open in a session; close one first`,
-        { limit: LIMITS.maxPagesPerSession },
-      );
     // Pages still being created hold a slot, so concurrent opens never ask the engine for more
     // pages than the cap allows.
-    if (session.pages.size + session.openingPages >= LIMITS.maxPagesPerSession) throw pageLimit();
+    if (!this.hasPageSlot()) throw this.pageLimitError();
+    this.openingPages += 1;
     session.openingPages += 1;
     let page;
+    let record;
     try {
       page = await session.context.newPage();
     } catch (error) {
       throw toApiError(error, "PAGE_CREATE_FAILED");
     } finally {
+      this.openingPages -= 1;
       session.openingPages -= 1;
+      if (page) {
+        session.unclaimedPages.delete(page);
+        // Transfer the reservation to this page before offering slots to other pages.
+        record = this.admitPage(session, page);
+      }
+      for (const candidate of session.unclaimedPages) {
+        if (session.unclaimedPages.size <= session.openingPages) break;
+        session.unclaimedPages.delete(candidate);
+        this.admitPage(session, candidate);
+      }
     }
-    // Concurrent opens or popups may have taken the last slot meanwhile.
-    const record = this.admitPage(session, page);
-    if (!record) throw pageLimit();
+    if (!record) {
+      this.getSession(sessionId);
+      if (session.pageByHandle.get(page) === null) throw this.pageLimitError();
+      throw new BrowserApiError("PAGE_CREATE_FAILED", "The page closed before it could open");
+    }
     // Not reported while loading, so a failed open never shows a tab.
     record.loading = true;
     await record.diagnostics.ready;

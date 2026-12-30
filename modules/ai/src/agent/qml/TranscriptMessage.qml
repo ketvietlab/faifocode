@@ -400,7 +400,7 @@ Item {
         border.color: fileCard ? FaifoTheme.t.panelBorder : "transparent"
 
         readonly property real showBrowserSpace: browserActions.active && !browserActions.stacked
-            ? browserActions.width + FaifoTheme.px(8, FaifoTheme.zoom) : 0
+            ? browserActions.width + browserActions.lineGap : 0
 
         component BrowserActionButton: Kit.FaifoButton {
             variant: Kit.FaifoTheme.ButtonVariant.Secondary
@@ -419,7 +419,17 @@ Item {
             readonly property bool onGroupLine: messageDelegate.groupLeader && !messageDelegate.groupExpanded
             readonly property real lineHeight: onGroupLine ? messageDelegate.groupRecipe.height : transcriptActivityLoader.item ? transcriptActivityLoader.item.headerHeight : height
             readonly property real naturalWidth: item ? item.naturalWidth : 0
-            readonly property bool stacked: active && messageColumn.width < naturalWidth + FaifoTheme.px(160, FaifoTheme.zoom)
+            readonly property real lineGap: FaifoTheme.px(8, FaifoTheme.zoom)
+            readonly property real titleDecorationsWidth: onGroupLine
+                ? (groupHeaderLoader.item?.titleDecorationsWidth ?? 0)
+                : transcriptActivityLoader.x + (transcriptActivityLoader.item?.titleDecorationsWidth ?? 0)
+            // A single action can share even the minimum-width pane with an elided title.
+            // With two actions, keep the wider title area of the approved mock.
+            readonly property real titleSpace: Math.max(
+                titleDecorationsWidth + FaifoTheme.px(30, FaifoTheme.zoom),
+                agentHost.browserOffered && agentHost.chromePageId.length > 0
+                    ? FaifoTheme.px(148, FaifoTheme.zoom) : 0)
+            readonly property bool stacked: active && messageColumn.width < naturalWidth + lineGap + titleSpace
             active: messageDelegate.view.browserRowKey.length > 0 && messageDelegate.messageKey === messageDelegate.view.browserRowKey
             visible: active
             z: 1
@@ -603,6 +613,7 @@ Item {
                 }
             }
             Loader {
+                id: groupHeaderLoader
                 active: messageDelegate.groupLeader
                 visible: active
                 width: parent.width
@@ -611,6 +622,7 @@ Item {
                 // reads; the rows open under a rail below it.
                 sourceComponent: Basic.AbstractButton {
                     id: groupHeader
+                    readonly property real titleDecorationsWidth: groupChevron.width + groupChevron.anchors.leftMargin
                     activeFocusOnTab: false
                     hoverEnabled: true
                     contentItem: Item {}

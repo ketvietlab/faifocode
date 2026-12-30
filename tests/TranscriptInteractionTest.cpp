@@ -1649,8 +1649,7 @@ void AgentWorkspaceViewTest::showBrowserSitsOnTheLatestBrowserRow() {
     QCOMPARE(model->latestBrowserKey(), QStringLiteral("observe"));
     QTRY_VERIFY(findVisibleItem(root, "transcriptShowBrowser"));
 
-    // A button before it is hovered, centred on its line and clear of what the line says, also
-    // with a long title in a narrow window at other zooms.
+    // The actions stay on the title line when it fits and move below it in a narrow column.
     auto& appearance = faifo::Appearance::instance();
     const auto mode = appearance.mode();
     const auto restore = qScopeGuard([&appearance, mode] {
@@ -1664,9 +1663,19 @@ void AgentWorkspaceViewTest::showBrowserSitsOnTheLatestBrowserRow() {
     for (const bool dark : {false, true}) {
         appearance.setMode(dark ? faifo::Appearance::Mode::Dark : faifo::Appearance::Mode::Light);
         view.applyTheme(testPalette());
-        for (const auto& [width, zoom] :
-             {std::pair{900, 1.0}, std::pair{420, 1.0}, std::pair{900, 1.5}}) {
+        struct Layout {
+            int width;
+            qreal zoom;
+            int columnWidth;
+            bool chrome;
+        };
+        for (const auto& [width, zoom, columnWidth, chrome] :
+             {Layout{900, 1.0, 0, false}, Layout{420, 1.0, 0, false}, Layout{900, 1.5, 0, false},
+              Layout{1140, 1.5, 0, true}, Layout{420, 1.0, 135, false}, Layout{420, 1.0, 135, true},
+              Layout{900, 1.5, 100, false}, Layout{900, 1.5, 100, true}}) {
             appearance.setZoom(zoom);
+            view.setConversationWidth(columnWidth);
+            view.setChromePageId(chrome ? QStringLiteral("chrome-page") : QString{});
             view.resize(width, 700);
             for (const bool expanded : {false, true}) {
                 model->setGroupExpanded("open", expanded);
@@ -1682,10 +1691,33 @@ void AgentWorkspaceViewTest::showBrowserSitsOnTheLatestBrowserRow() {
                         (border && border->property("width").toInt() > 0));
 
                 // The line that carries it: the collapsed group, or the last browser step.
-                QList<QQuickItem*> items{root};
-                QQuickItem* title = nullptr;
-                QList<QQuickItem*> others;
-                const qreal centre = rect(show).center().y();
+                auto* surface = show->parentItem()->parentItem()->parentItem();
+                auto* title = findVisibleItem(surface, expanded ? "transcriptActivityTitle"
+                                                                : "transcriptGroupSummary");
+                const auto layout = QString("width %1 zoom %2 column %3 chrome %4 expanded %5")
+                                        .arg(width)
+                                        .arg(zoom)
+                                        .arg(columnWidth)
+                                        .arg(chrome)
+                                        .arg(expanded);
+                QVERIFY2(title && title->width() >= qRound(30 * zoom), qPrintable(layout));
+                auto* showChrome = findVisibleItem(surface, "transcriptShowChrome");
+                QCOMPARE(showChrome != nullptr, chrome);
+                QList<QQuickItem*> actions{show};
+                if (showChrome) {
+                    actions.append(showChrome);
+                    QVERIFY(!rect(show).intersects(rect(showChrome)));
+                }
+                for (auto* action : std::as_const(actions)) {
+                    if (columnWidth > 0)
+                        QVERIFY2(rect(action).top() >= rect(title).bottom(), qPrintable(layout));
+                    else
+                        QVERIFY2(qAbs(rect(title).center().y() - rect(action).center().y()) <= 1.5,
+                                 qPrintable(layout));
+                    QVERIFY2(rect(action).left() >= 0, qPrintable(layout));
+                    QVERIFY2(rect(action).right() <= view.quickView()->width(), qPrintable(layout));
+                }
+                QList<QQuickItem*> items{surface};
                 for (qsizetype index = 0; index < items.size(); ++index) {
                     QQuickItem* item = items[index];
                     items += item->childItems();
@@ -1697,19 +1729,16 @@ void AgentWorkspaceViewTest::showBrowserSitsOnTheLatestBrowserRow() {
                                       name == "transcriptActivityDetail";
                     const bool chevron =
                         name == "transcriptGroupChevron" || name == "transcriptActivityChevron";
-                    if ((!text && !chevron) || qAbs(rect(item).center().y() - centre) > 4 * zoom)
+                    if (!text && !chevron)
                         continue;
-                    others.append(item);
-                    if (text && name != "transcriptActivityDetail")
-                        title = item;
+                    for (auto* action : std::as_const(actions)) {
+                        QVERIFY2(!rect(item).intersects(rect(action)), qPrintable(name));
+                        if (columnWidth == 0 &&
+                            qAbs(rect(item).center().y() - rect(action).center().y()) <= 4 * zoom)
+                            QVERIFY2(rect(item).right() <= rect(action).left(), qPrintable(name));
+                    }
                 }
-                QVERIFY2(title, qPrintable(QString("width %1 zoom %2").arg(width).arg(zoom)));
-                QVERIFY(qAbs(rect(title).center().y() - centre) <= 1.5);
-                for (auto* other : std::as_const(others))
-                    QVERIFY2(rect(other).right() <= rect(show).left(),
-                             qPrintable(other->objectName()));
-                QVERIFY(rect(show).right() <= view.quickView()->width());
-                if (!captures.isEmpty())
+                if (!captures.isEmpty() && columnWidth == 0 && !chrome)
                     QVERIFY(view.quickView()->grabWindow().save(
                         QString("%1/show-browser-%2-%3-%4-%5.png")
                             .arg(captures, dark ? "dark" : "light", expanded ? "open" : "closed")
@@ -1719,6 +1748,7 @@ void AgentWorkspaceViewTest::showBrowserSitsOnTheLatestBrowserRow() {
         }
     }
 
+    view.setChromePageId({});
     view.setBrowserOffered(false);
     QTRY_VERIFY(!findVisibleItem(root, "transcriptShowBrowser"));
 }

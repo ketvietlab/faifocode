@@ -469,11 +469,15 @@ class BrowserTabsEndToEndTest final : public QObject {
         capture(*path.window, QStringLiteral("preview-chrome"));
 
         QSignalSpy clicks(path.agentView(), &faifocode::AgentWorkspaceView::showChromeRequested);
+        // Return keyboard input to the embedded transcript before focusing its action.
+        // Offscreen Qt can leave the top-level widget window as the focus window.
+        auto* transcript = path.agentView()->quickView();
+        transcript->requestActivate();
         auto* action = path.transcriptItem("transcriptShowChrome");
         QVERIFY(action);
         action->forceActiveFocus(Qt::TabFocusReason);
         QTRY_VERIFY(action->hasActiveFocus());
-        QTest::keyClick(path.agentView()->quickView(), Qt::Key_Space);
+        QTest::keyClick(transcript, Qt::Key_Space);
         QTRY_COMPARE(clicks.size(), 1);
         QCOMPARE(clicks.first().first().toString(), pageId);
         auto* browserTabs = tabsOf(pageView);

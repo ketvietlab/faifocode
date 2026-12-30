@@ -11,6 +11,9 @@ Kit.FaifoActivityRow {
     height: Math.max(recipe.height, activityTitle.implicitHeight)
     contentItem: Item {}
     activeFocusOnTab: false
+    readonly property real titleDecorationsWidth: activityTitle.x
+        + FaifoTheme.px(8, FaifoTheme.zoom) + browserOpen.width + browserOpen.anchors.rightMargin
+        + detailChevron.width
     Accessible.name: activity.displayTitle
     Accessible.description: activity.hasDetails ? (activity.expanded ? "Collapse details" : "Expand details") : ""
     // Height of one title line; the icon and chevron centre on the first line.

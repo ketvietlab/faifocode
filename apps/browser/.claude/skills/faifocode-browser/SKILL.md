@@ -111,7 +111,11 @@ of silently loading it.
 ## The core loop: observe → act → observe
 
 1. `browser.session.create` — pick the viewport and theme you mean to verify.
-2. `browser.open` — returns `pageId`.
+2. `browser.open` — open the first page and keep its `pageId`. To visit another
+   URL, pass the same `sessionId` and `pageId` to `browser_act` with
+   `action: {type: "navigate", url}`. Open an additional page only when you
+   need multiple pages at once. Call `browser_close_page` as soon as you finish
+   with a page.
 3. `browser.observe` — returns `snapshotId` and `nodes`. Each node has a `ref`
    such as `snapshot-12:n7`, plus `role`, `name`, `states`, `stableId`
    (`data-canonical-id`, `data-testid` or DOM id), `text` and `bounds`. Computed
@@ -159,7 +163,7 @@ Errors carry a stable string code (MCP: `structuredContent.code`; JSON-RPC:
 | `NAVIGATION_DENIED`, `REQUEST_DENIED` | URL or final page outside the session policy | Ask the user to allow the origin |
 | `ORIGIN_NOT_PERMITTED` | Session asked for more than the host ceiling | Same; do not widen from the session |
 | `EVIDENCE_MISMATCH` | Capture and snapshot come from different page states | Take both with one `observe(includeScreenshot:true)` |
-| `LIMIT_REACHED` | Too many open sessions (8) or pages in a session (20) | Close sessions or pages you no longer need, then retry |
+| `LIMIT_REACHED` | 8 sessions or 20 pages across all sessions, including pending opens | For the page limit, use `navigate` on an existing page or close an unused page. The error lists available `sessionId` and `pageId` pairs. For the session limit, close an unused session. |
 | `INVALID_PARAMS` | Schema violation (`details.issues` lists paths) | Fix the parameters |
 | `BROWSER_UNAVAILABLE` | No usable Chrome, Edge or Chrome for Testing | Tell the user what the message names; do not retry in a loop |
 
