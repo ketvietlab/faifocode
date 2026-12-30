@@ -20,7 +20,6 @@
 #include <QLabel>
 #include <QLocalSocket>
 #include <QPlainTextEdit>
-#include <QScopeGuard>
 #include <QSettings>
 #include <QStandardPaths>
 #include <QTemporaryDir>
@@ -129,6 +128,33 @@ bool openRow(DesktopWindow& window, MainWindow* workbench, const QString& machin
     emit window.sidebar()->sections()->list(machine)->conversationRequested(path, id, machine);
     return true;
 }
+
+// This computer's engine as a stand-in with one conversation, for as long as this lives. A
+// window made meanwhile connects to it.
+struct LocalEngine {
+    LocalEngine(const QTemporaryDir& settings, const QString& path)
+        : socket(qgetenv("FAIFOCODE_DAEMON_SOCKET")) {
+        serveConversation(daemon, "s-here", path);
+        const QString token = settings.filePath("local.token");
+        QFile file(token);
+        if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate) ||
+            file.write(faifocode::remote::ssh::testing::token) < 0 ||
+            !file.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner))
+            qFatal("The stand-in engine's token was not saved.");
+        qputenv("FAIFOCODE_DAEMON_SOCKET", daemon.server.fullServerName().toUtf8());
+        qputenv("FAIFOCODE_DAEMON_TOKEN_FILE", token.toUtf8());
+        qputenv("FAIFOCODE_DAEMON_EXECUTABLE", QCoreApplication::applicationFilePath().toUtf8());
+    }
+    ~LocalEngine() {
+        qputenv("FAIFOCODE_DAEMON_SOCKET", socket);
+        qunsetenv("FAIFOCODE_DAEMON_TOKEN_FILE");
+        qunsetenv("FAIFOCODE_DAEMON_EXECUTABLE");
+    }
+
+    FakeDaemon daemon{
+        QStringLiteral("faifocode-relay-local-%1").arg(QCoreApplication::applicationPid())};
+    QByteArray socket;
+};
 
 int rowsOf(const DesktopWindow& window, const QString& id) {
     const auto* list = window.sidebar()->sections()->list(id);
@@ -409,6 +435,9 @@ class RelayMachinesWindowTest final : public QObject {
     }
 
     void attentionOfThisComputerIgnoresTheOpenRelayConversation() {
+        QTemporaryDir folder;
+        // The page keeps a filter only for a machine the board knows.
+        LocalEngine engine(settings_, QFileInfo(folder.path()).canonicalFilePath());
         Fixture fixture;
         MainWindow* local = fixture.windows.showThisMac();
         DesktopWindow* window = faifocode::testing::shellOf(*local);
@@ -428,26 +457,7 @@ class RelayMachinesWindowTest final : public QObject {
     void onlyTheConversationInFrontIsMarkedAcrossTheSidebar() {
         QTemporaryDir folder;
         const QString here = QFileInfo(folder.path()).canonicalFilePath();
-        // This computer's engine is a stand-in too.
-        FakeDaemon engine(
-            QStringLiteral("faifocode-relay-local-%1").arg(QCoreApplication::applicationPid()));
-        serveConversation(engine, "s-here", here);
-        const QString token = settings_.filePath("local.token");
-        {
-            QFile file(token);
-            QVERIFY(file.open(QIODevice::WriteOnly));
-            file.write(faifocode::remote::ssh::testing::token);
-        }
-        QVERIFY(QFile::setPermissions(token, QFileDevice::ReadOwner | QFileDevice::WriteOwner));
-        const QByteArray socket = qgetenv("FAIFOCODE_DAEMON_SOCKET");
-        const auto restore = qScopeGuard([&socket] {
-            qputenv("FAIFOCODE_DAEMON_SOCKET", socket);
-            qunsetenv("FAIFOCODE_DAEMON_TOKEN_FILE");
-            qunsetenv("FAIFOCODE_DAEMON_EXECUTABLE");
-        });
-        qputenv("FAIFOCODE_DAEMON_SOCKET", engine.server.fullServerName().toUtf8());
-        qputenv("FAIFOCODE_DAEMON_TOKEN_FILE", token.toUtf8());
-        qputenv("FAIFOCODE_DAEMON_EXECUTABLE", QCoreApplication::applicationFilePath().toUtf8());
+        LocalEngine engine(settings_, here);
 
         Fixture fixture;
         const QString theirs = QStringLiteral("/home/dev/app");
