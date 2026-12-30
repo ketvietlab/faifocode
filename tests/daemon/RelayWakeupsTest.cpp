@@ -369,19 +369,36 @@ class RelayWakeupsTest final : public QObject {
         FakeRelay relay;
         Path path(relay.baseUrl());
         RelayWakeups client(path.baseUrl(), always(QStringLiteral("token")));
-        client.setWaits({.initialRetry = 20, .maximumRetry = 100, .handshake = 200, .probe = 200});
+        // Keep the normal handshake and probe deadlines on the healthy path. No periodic
+        // heartbeat should account for the pong this test observes.
+        RelayWakeups::Waits waits{.initialRetry = 20, .maximumRetry = 100, .ping = 600'000};
+        client.setWaits(waits);
+        QSignalSpy open(&client, &RelayWakeups::openChanged);
         client.start();
         QTRY_VERIFY(client.isOpen());
+        auto* socket = client.findChild<QWebSocket*>();
+        QVERIFY(socket);
+        QSignalSpy pong(socket, &QWebSocket::pong);
         client.checkNow();
-        QTest::qWait(500);
+        QTRY_COMPARE(pong.size(), 1);
+        // Let the first probe's deadline pass before a second probe can replace it.
+        QVERIFY2(!open.wait(waits.probe + 500), "The answered probe changed the socket state");
+        QCOMPARE(open.size(), 1);
         QCOMPARE(path.connections, 1); // it answered: nothing to replace
         QVERIFY(client.isOpen());
 
+        waits.probe = 200;
+        client.setWaits(waits);
+        connect(&client, &RelayWakeups::openChanged, &path, [&path](bool isOpen) {
+            if (!isOpen)
+                path.frozen = false;
+        });
         path.frozen = true;
         client.checkNow();
-        QTRY_VERIFY_WITH_TIMEOUT(!client.isOpen(), 2'000);
-        path.frozen = false;
-        QTRY_VERIFY_WITH_TIMEOUT(client.isOpen(), 2'000);
+        QTRY_COMPARE(open.size(), 3);
+        QCOMPARE(open.at(1).first().toBool(), false);
+        QVERIFY(client.isOpen());
+        QCOMPARE(path.connections, 2);
     }
 
     // A relay that takes every socket and ends it early is reachable. The waits stay short, and
