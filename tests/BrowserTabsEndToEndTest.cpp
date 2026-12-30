@@ -14,6 +14,7 @@
 #include <QAbstractButton>
 #include <QAction>
 #include <QGuiApplication>
+#include <QKeyEvent>
 #include <QLabel>
 #include <QListWidget>
 #include <QPainter>
@@ -181,9 +182,6 @@ class BrowserTabsEndToEndTest final : public QObject {
 
         window.activateWindow();
         QVERIFY(QTest::qWaitForWindowActive(&window));
-        path.agentView()->focusPrompt();
-        QTRY_VERIFY(QApplication::focusWidget() != nullptr);
-        QWidget* typing = QApplication::focusWidget();
         path.agentView()->requestChanges();
         QTabWidget* tabs = nullptr;
         QTRY_VERIFY_WITH_TIMEOUT(
@@ -193,8 +191,13 @@ class BrowserTabsEndToEndTest final : public QObject {
         QWidget* const changes = tabs->currentWidget();
         // The Changes view takes the keyboard once when it loads: wait for that, then type again.
         QTest::qWait(2000);
-        typing->setFocus();
-        QTRY_COMPARE(QApplication::focusWidget(), typing);
+        auto* transcript = path.agentView()->quickView();
+        transcript->requestActivate();
+        QTRY_COMPARE(QGuiApplication::focusWindow(), static_cast<QWindow*>(transcript));
+        path.agentView()->focusPrompt();
+        auto* prompt = path.transcriptItem(QStringLiteral("agentPrompt"));
+        QVERIFY(prompt);
+        QTRY_COMPARE(transcript->activeFocusItem(), prompt);
         const QString first = agent->open(session, path.url("first"));
         QVERIFY(!first.isEmpty());
         // A page brings no tab by itself: Show Browser is offered, and clicking it does.
@@ -203,7 +206,8 @@ class BrowserTabsEndToEndTest final : public QObject {
         QCOMPARE(views(window).size(), 0);
         QCOMPARE(tabs->count(), 1);
         QCOMPARE(tabs->currentWidget(), changes);
-        QCOMPARE(QApplication::focusWidget(), typing);
+        QCOMPARE(QGuiApplication::focusWindow(), static_cast<QWindow*>(transcript));
+        QCOMPARE(transcript->activeFocusItem(), prompt);
         QVERIFY(path.showBrowser());
         QTRY_COMPARE_WITH_TIMEOUT(views(window).size(), 1, patience);
         BrowserPageView* one = nullptr;
@@ -255,7 +259,7 @@ class BrowserTabsEndToEndTest final : public QObject {
 
         // The user's earlier transcript click can move focus into Qt Quick. A page that
         // opens by itself must preserve the focus as it is now.
-        typing = QApplication::focusWidget();
+        const auto* typing = QApplication::focusWidget();
         const QString second = agent->open(session, path.url("second"));
         QVERIFY(!second.isEmpty());
         QTRY_VERIFY_WITH_TIMEOUT(path.agentView()->browserOffered(), patience);
@@ -480,7 +484,12 @@ class BrowserTabsEndToEndTest final : public QObject {
         QVERIFY(action);
         action->forceActiveFocus(Qt::TabFocusReason);
         QTRY_VERIFY(action->hasActiveFocus());
-        QTest::keyClick(transcript, Qt::Key_Space);
+        // Deliver one keystroke through the focused QQuickWindow without draining unrelated
+        // platform and model events between the press and release.
+        QKeyEvent press(QEvent::KeyPress, Qt::Key_Space, Qt::NoModifier, QStringLiteral(" "));
+        QKeyEvent release(QEvent::KeyRelease, Qt::Key_Space, Qt::NoModifier, QStringLiteral(" "));
+        QCoreApplication::sendEvent(transcript, &press);
+        QCoreApplication::sendEvent(transcript, &release);
         QTRY_COMPARE(clicks.size(), 1);
         QCOMPARE(clicks.first().first().toString(), pageId);
         auto* browserTabs = tabsOf(pageView);
