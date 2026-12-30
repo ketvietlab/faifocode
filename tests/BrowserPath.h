@@ -153,7 +153,7 @@ class Path final {
 
     ~Path() { close(); }
 
-    bool open(const QSize& size = QSize(1440, 900)) {
+    bool open(const QSize& size = QSize(1440, 900), const QString& browserEngine = {}) {
         QStandardPaths::setTestModeEnabled(true);
         root_ = std::make_unique<QTemporaryDir>(QDir::temp().filePath("fbp-XXXXXX"));
         if (!root_->isValid() || !pages.listen() || !relay_.listen(QHostAddress::LocalHost))
@@ -181,9 +181,10 @@ class Path final {
         qputenv("FAIFOCODE_DAEMON_SOCKET", socket_.toUtf8());
         qputenv("FAIFOCODE_DAEMON_TOKEN_FILE", at("local.token").toUtf8());
         qputenv("FAIFOCODE_DAEMON_DATA_DIR", at("data").toUtf8());
+        qputenv("FAIFOCODE_BROWSER_TOOLS_CONFIG", at("browser.json").toUtf8());
         qputenv("FAIFOCODE_CONVERSATION_WORKTREES", at("worktrees.sqlite").toUtf8());
         qputenv("FAIFOCODE_DISABLE_DAEMON_AUTOSTART", "1");
-        return startDaemon() && openWindow(size);
+        return startDaemon(browserEngine) && openWindow(size);
     }
 
     [[nodiscard]] qint64 daemonPid() const { return daemon_.processId(); }
@@ -292,13 +293,13 @@ class Path final {
         }
         return nullptr;
     }
-    // Clicks the transcript's Show Browser, once it is there.
-    bool showBrowser() {
+    bool showBrowser() { return clickTranscriptAction(QStringLiteral("transcriptShowBrowser")); }
+    bool clickTranscriptAction(const QString& name) {
         QQuickItem* button = nullptr;
         QPoint at;
         if (!QTest::qWaitFor(
                 [&] {
-                    button = transcriptItem(QStringLiteral("transcriptShowBrowser"));
+                    button = transcriptItem(name);
                     if (button == nullptr || button->width() <= 0)
                         return false;
                     const QPointF centre(button->width() / 2, button->height() / 2);
@@ -333,9 +334,11 @@ class Path final {
         return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray{};
     }
 
-    bool startDaemon() {
+    bool startDaemon(const QString& browserEngine) {
         QProcessEnvironment environment = QProcessEnvironment::systemEnvironment();
         environment.insert("FAIFOCODE_BROWSER_TOOLS_CONFIG", at("browser.json"));
+        if (!browserEngine.isEmpty())
+            environment.insert("FAIFOCODE_BROWSER_ENGINE", browserEngine);
         // The browser's temporary profile goes here, so that the run can show it was removed.
         for (const char* name : {"TMPDIR", "TEMP", "TMP"})
             environment.insert(QLatin1String(name), QDir::toNativeSeparators(at("tmp")));

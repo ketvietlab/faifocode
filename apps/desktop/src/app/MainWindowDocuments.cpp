@@ -1023,6 +1023,7 @@ void MainWindow::setSettingsWorkspaceVisible(const bool visible) {
             }
             window->teams_->request(type, payload, std::move(reply));
         });
+    connectBrowserWindowSettings();
     auto* modal = new faifo::Dialog(tr("Settings"), host_->dialogParent());
     modal->setObjectName(QStringLiteral("settingsModal"));
     modal->setCardWidth(1120);

@@ -488,14 +488,19 @@ to browsers launched after the change. A running headless browser cannot acquire
 running window stays in its launch mode until it closes. The worker launches Chrome in its own
 temporary profile with no pre-existing sign-ins by default. An agent session can explicitly ask
 for a [saved agent login](2026-12-30-browser-saved-logins.md). The window needs no extension. On a
-headless Linux host or over SSH, the worker runs headless and reports why it could not show a
-window. The desktop presents the reason when it knows that the window is unavailable.
+host without a desktop session, the worker runs headless and reports why it could not show a
+window. Settings shows the reason for the selected conversation: no display, no engine that
+supports a window, or a failed window launch. The shared browser-tools setting
+`openChromeWindow` reaches provider MCP launches as `FAIFOCODE_BROWSER_WINDOW`. Older files use
+the off default.
 
-**Opening and showing.** The worker requests background target creation with `Target.createTarget`
-(`newWindow` for the initial window, `background` for opening without activation). Opening a
-window or a new page should leave focus where it was. The worker calls `bringToFront` only when
-the owner explicitly clicks **Show Chrome**. A popup opened by the page itself can still bring
-Chrome to the foreground. Window manager behavior must be checked on each supported desktop.
+**Opening and showing.** The worker launches Chrome without activating it and adds
+`background: true` to its `Target.createTarget` calls for pages inside a browser context.
+The local owner can click **Show Chrome** to send the conversation and page IDs to the daemon.
+The daemon checks that the named page still has a window and asks that conversation's current
+worker to raise it with `bringToFront`. A popup opened by the page itself can still bring Chrome
+to the foreground. Older workers and daemons omit the window state, so the desktop offers the
+existing in-app preview on those connections.
 
 **One page in two places.** **Show Browser** opens the in-app tab on request, as in section 3.
 **Show Chrome** sits next to it on the transcript's browser row when the agent has a live local
@@ -521,12 +526,16 @@ under the saved-login ADR may outlive the turn. The same origin checks and proxy
 from the window, and the worker still refuses downloads and handles dialogs as before. Section 7's
 sandbox, profile and connection restrictions apply in both modes.
 
-**Verification before enabling.** Check that startup and new pages preserve focus, that **Show
-Chrome** raises the right live window, and that closing it updates the transcript and tab. Exercise
-denied navigation and redirects from the window, download refusal and dialog dismissal, and check
-that the pointer appears once in the live preview and is absent from agent captures and observations.
-Check headless fallback with no display and over SSH. Screencast behavior with an occluded or
-minimized window and the CPU cost of windowed mode have not yet been measured.
+**Worker verification.** On macOS, Chrome for Testing 153 preserved the foreground process
+through launch, opening a page, navigation, filling a field and taking a screenshot.
+A page-created popup could activate Chrome. An occluded window could still process input and
+paint its preview. While minimized, direct CDP capture timed out after 2.5 seconds, and one-shot
+screencasts with and without a watcher at scales 1, 1.25 and 2 did not return a new frame after
+input. The worker now returns `WINDOW_MINIMIZED` in under one second in that case. The window
+stays minimized, input can still work, and capture resumes after the user restores it.
+Windowed Chrome and the live pointer passed worker checks on a Windows desktop and on Linux
+with Xvfb. Headless fallback passed in Windows Session 0 and on Linux without a display.
+Alternate macOS Spaces and the CPU cost of windowed mode remain unmeasured.
 
 ## Consequences
 

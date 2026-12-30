@@ -143,6 +143,20 @@ bool Host::workerMessage(const quint64 connection, const QString& type,
 }
 
 void Host::workerState(const quint64 worker, const QString& sessionId, const QJsonObject& payload) {
+    const QJsonObject windowReport = payload.value(QStringLiteral("window")).toObject();
+    const QString mode = windowReport.value(QStringLiteral("mode")).toString();
+    const QString fallback = windowReport.value(QStringLiteral("fallback_reason")).toString();
+    const bool windowed = mode == QStringLiteral("window");
+    QJsonObject window;
+    if (windowed) {
+        window.insert(QStringLiteral("mode"), mode);
+    } else if (mode == QStringLiteral("headless")) {
+        window.insert(QStringLiteral("mode"), mode);
+        if (fallback == QStringLiteral("no-display") ||
+            fallback == QStringLiteral("no-window-engine") ||
+            fallback == QStringLiteral("window-launch-failed"))
+            window.insert(QStringLiteral("fallback_reason"), fallback);
+    }
     QJsonArray pages;
     QHash<QString, QString> states;
     for (const auto& value : newest(payload.value(QStringLiteral("pages")).toArray())) {
@@ -155,17 +169,20 @@ void Host::workerState(const quint64 worker, const QString& sessionId, const QJs
                                   ? QStringLiteral("open")
                                   : QStringLiteral("refused");
         states.insert(id, state);
-        pages.append(
-            QJsonObject{{QStringLiteral("page_id"), id},
-                        {QStringLiteral("title"),
-                         plainText(page.value(QStringLiteral("title")), maximumTitleCharacters)},
-                        {QStringLiteral("origin"),
-                         plainText(page.value(QStringLiteral("origin")), maximumAddressCharacters)},
-                        {QStringLiteral("address"), plainText(page.value(QStringLiteral("address")),
-                                                              maximumAddressCharacters)},
-                        {QStringLiteral("width"), sizeOf(page.value(QStringLiteral("width")))},
-                        {QStringLiteral("height"), sizeOf(page.value(QStringLiteral("height")))},
-                        {QStringLiteral("state"), state}});
+        QJsonObject reported{
+            {QStringLiteral("page_id"), id},
+            {QStringLiteral("title"),
+             plainText(page.value(QStringLiteral("title")), maximumTitleCharacters)},
+            {QStringLiteral("origin"),
+             plainText(page.value(QStringLiteral("origin")), maximumAddressCharacters)},
+            {QStringLiteral("address"),
+             plainText(page.value(QStringLiteral("address")), maximumAddressCharacters)},
+            {QStringLiteral("width"), sizeOf(page.value(QStringLiteral("width")))},
+            {QStringLiteral("height"), sizeOf(page.value(QStringLiteral("height")))},
+            {QStringLiteral("state"), state}};
+        if (state == QStringLiteral("open") && page.value(QStringLiteral("windowed")).toBool())
+            reported.insert(QStringLiteral("windowed"), true);
+        pages.append(reported);
     }
     static const QStringList reasons{QStringLiteral("closed"), QStringLiteral("turn_ended"),
                                      QStringLiteral("browser_exited"), QStringLiteral("crashed")};
@@ -186,12 +203,13 @@ void Host::workerState(const quint64 worker, const QString& sessionId, const QJs
     const QString active = idOf(payload.value(QStringLiteral("active_page_id")));
     const QString activePage = states.contains(active) ? active : QString{};
     if (conversation.activePage == activePage && conversation.pages == pages &&
-        conversation.closed == closed)
+        conversation.closed == closed && conversation.window == window)
         return;
     conversation.worker = worker;
     conversation.activePage = activePage;
     conversation.pages = pages;
     conversation.closed = closed;
+    conversation.window = window;
     for (auto it = states.cbegin(); it != states.cend(); ++it) {
         if (it.value() != QStringLiteral("refused"))
             continue;
@@ -269,7 +287,8 @@ bool Host::handles(const QString& type) {
     return type == QStringLiteral("browser_tab.subscribe") ||
            type == QStringLiteral("browser_tab.watch") ||
            type == QStringLiteral("browser_tab.next") ||
-           type == QStringLiteral("browser_tab.unwatch");
+           type == QStringLiteral("browser_tab.unwatch") ||
+           type == QStringLiteral("browser_tab.show_window");
 }
 
 QJsonObject Host::request(const quint64 connection, const QString& type,
@@ -278,12 +297,14 @@ QJsonObject Host::request(const quint64 connection, const QString& type,
         subscribers_.insert(connection);
         QJsonArray conversations;
         for (auto it = conversations_.cbegin(); it != conversations_.cend(); ++it)
-            if (!it->pages.isEmpty())
+            if (!it->pages.isEmpty() || !it->window.isEmpty())
                 conversations.append(pagesPayload(it.key(), *it));
         return {{QStringLiteral("conversations"), conversations}};
     }
     if (type == QStringLiteral("browser_tab.watch"))
         return watch(connection, payload);
+    if (type == QStringLiteral("browser_tab.show_window"))
+        return showWindow(payload);
     const QString watchId = payload.value(QStringLiteral("watch_id")).toString();
     const auto found = watches_.find(watchId);
     if (found == watches_.end() || found->connection != connection)
@@ -300,6 +321,21 @@ QJsonObject Host::request(const quint64 connection, const QString& type,
     const QString pageId = found->pageId;
     deliver(watchId);
     askForMore(sessionId, pageId);
+    return {};
+}
+
+QJsonObject Host::showWindow(const QJsonObject& payload) {
+    const QString sessionId = payload.value(QStringLiteral("session_id")).toString();
+    const QString pageId = idOf(payload.value(QStringLiteral("page_id")));
+    const quint64 worker = conversations_.value(sessionId).worker;
+    const Owner owner = workers_.value(worker);
+    const auto target = page(sessionId, pageId);
+    if (!target || !target->value(QStringLiteral("windowed")).toBool() ||
+        owner.sessionId != sessionId || !current_(sessionId, owner.generation))
+        return refusal(QStringLiteral("not_found"),
+                       QStringLiteral("There is no such live window."));
+    tellWorker(sessionId, QStringLiteral("browser_tab.worker.show_window"),
+               {{QStringLiteral("page_id"), pageId}});
     return {};
 }
 
@@ -380,10 +416,13 @@ QList<QString> Host::watchesOf(const QString& sessionId, const QString& pageId) 
 }
 
 QJsonObject Host::pagesPayload(const QString& sessionId, const Conversation& conversation) {
-    return {{QStringLiteral("session_id"), sessionId},
-            {QStringLiteral("active_page_id"), conversation.activePage},
-            {QStringLiteral("pages"), conversation.pages},
-            {QStringLiteral("closed"), conversation.closed}};
+    QJsonObject state{{QStringLiteral("session_id"), sessionId},
+                      {QStringLiteral("active_page_id"), conversation.activePage},
+                      {QStringLiteral("pages"), conversation.pages},
+                      {QStringLiteral("closed"), conversation.closed}};
+    if (!conversation.window.isEmpty())
+        state.insert(QStringLiteral("window"), conversation.window);
+    return state;
 }
 
 void Host::publish(const QJsonObject& pages) {

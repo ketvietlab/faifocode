@@ -31,6 +31,7 @@ class BrowserTabClient final : public QObject {
         QString address;
         QSize viewport;
         bool refused{false};
+        bool windowed{false};
     };
     struct Conversation {
         // The page that the agent used last.
@@ -39,6 +40,7 @@ class BrowserTabClient final : public QObject {
         QList<Page> pages;
         // Page id to the contract's closing reason.
         QHash<QString, QString> closed;
+        QString windowFallbackReason;
 
         [[nodiscard]] const Page* page(const QString& pageId) const;
     };
@@ -58,6 +60,7 @@ class BrowserTabClient final : public QObject {
     void watch(const QString& sessionId, const QString& pageId);
     // The frame has been painted, so a newer one may come.
     void next(const QString& sessionId, const QString& pageId, qint64 frame);
+    void showWindow(const QString& sessionId, const QString& pageId);
 
   signals:
     void availabilityChanged();

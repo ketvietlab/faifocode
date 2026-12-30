@@ -100,6 +100,10 @@ void BrowserTabClient::accept(const QJsonObject& state) {
     if (sessionId.isEmpty())
         return;
     Conversation conversation;
+    const QJsonObject window = state.value(QStringLiteral("window")).toObject();
+    if (window.value(QStringLiteral("mode")) == QStringLiteral("headless"))
+        conversation.windowFallbackReason =
+            window.value(QStringLiteral("fallback_reason")).toString();
     conversation.activePageId = state.value(QStringLiteral("active_page_id")).toString();
     for (const auto& value : state.value(QStringLiteral("pages")).toArray()) {
         const QJsonObject row = value.toObject();
@@ -114,6 +118,7 @@ void BrowserTabClient::accept(const QJsonObject& state) {
             QSize(qBound(0, row.value(QStringLiteral("width")).toInt(), maximumViewport),
                   qBound(0, row.value(QStringLiteral("height")).toInt(), maximumViewport));
         page.refused = row.value(QStringLiteral("state")).toString() == QStringLiteral("refused");
+        page.windowed = !page.refused && row.value(QStringLiteral("windowed")).toBool();
         conversation.pages.append(page);
         if (conversation.pages.size() >= maximumPages)
             break;
@@ -123,8 +128,23 @@ void BrowserTabClient::accept(const QJsonObject& state) {
         conversation.closed.insert(row.value(QStringLiteral("page_id")).toString(),
                                    row.value(QStringLiteral("reason")).toString());
     }
+    // A page-closure notice can arrive after the worker exits, before the user opens
+    // Settings. Keep the reason for this conversation through that notice.
+    if (window.isEmpty() && conversation.pages.isEmpty() && !conversation.closed.isEmpty()) {
+        const auto previous = conversations_.constFind(sessionId);
+        if (previous != conversations_.cend())
+            conversation.windowFallbackReason = previous->windowFallbackReason;
+    }
     conversations_.insert(sessionId, conversation);
     emit conversationChanged(sessionId);
+}
+
+void BrowserTabClient::showWindow(const QString& sessionId, const QString& pageId) {
+    const auto conversation = this->conversation(sessionId);
+    const auto* page = conversation.page(pageId);
+    if (page && page->windowed)
+        send(QStringLiteral("browser_tab.show_window"),
+             {{QStringLiteral("session_id"), sessionId}, {QStringLiteral("page_id"), pageId}});
 }
 
 void BrowserTabClient::send(const QString& type, const QJsonObject& payload) {

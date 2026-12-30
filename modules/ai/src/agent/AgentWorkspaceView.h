@@ -68,6 +68,7 @@ class AgentWorkspaceView final : public QWidget {
     Q_PROPERTY(QString runStatus READ runStatus NOTIFY sessionChanged)
     Q_PROPERTY(bool sessionRunning READ sessionRunning NOTIFY sessionChanged)
     Q_PROPERTY(bool browserOffered READ browserOffered NOTIFY browserOfferedChanged)
+    Q_PROPERTY(QString chromePageId READ chromePageId NOTIFY chromePageIdChanged)
     // ADR 0106: the running turn's latest work report; empty until the turn reports.
     Q_PROPERTY(QVariantMap turnWorkReport READ turnWorkReport NOTIFY turnWorkReportChanged)
     Q_PROPERTY(int atlasRunningCount READ atlasRunningCount NOTIFY atlasRunningCountChanged)
@@ -627,6 +628,14 @@ class AgentWorkspaceView final : public QWidget {
         emit browserOfferedChanged();
     }
     Q_INVOKABLE void requestShowBrowser() { emit showBrowserRequested(); }
+    [[nodiscard]] QString chromePageId() const { return chromePageId_; }
+    void setChromePageId(const QString& pageId) {
+        if (pageId == chromePageId_)
+            return;
+        chromePageId_ = pageId;
+        emit chromePageIdChanged();
+    }
+    Q_INVOKABLE void requestShowChrome(const QString& pageId) { emit showChromeRequested(pageId); }
     // The header's Changes: the details pane's Changes tab for the active worktree.
     Q_INVOKABLE void requestChanges() { emit changesRequested(); }
     // ADR 2026-12-29: the handover the shown team leader started a round with, read by
@@ -847,6 +856,8 @@ class AgentWorkspaceView final : public QWidget {
     void sessionChanged();
     void browserOfferedChanged();
     void showBrowserRequested();
+    void chromePageIdChanged();
+    void showChromeRequested(const QString& pageId);
     void agentAvailableChanged();
     void restoringChanged();
     void presentationStateChanged();
@@ -1068,6 +1079,7 @@ class AgentWorkspaceView final : public QWidget {
     QString workingDetail_;
     bool sessionRunning_{false};
     bool browserOffered_{false};
+    QString chromePageId_;
     QVariantMap turnWorkReport_;
     int atlasRunningCount_{0};
     bool hasOpenPullRequests_{false};

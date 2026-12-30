@@ -149,7 +149,12 @@ void CodexBrowserToolsTest::enabledProducesEscapedMcpServerConfig() {
     QCOMPARE(arguments.at(9),
              QStringLiteral("mcp_servers.faifocode_browser.env={FAIFOCODE_BROWSER_ALLOWED_ORIGINS="
                             "\"loopback,https://staging.example.com:8443\","
-                            "FAIFOCODE_BROWSER_ARTIFACTS=\"/data/Ket Plus/\\\"art\\\"\\\\dir\"}"));
+                            "FAIFOCODE_BROWSER_ARTIFACTS=\"/data/Ket Plus/\\\"art\\\"\\\\dir\","
+                            "FAIFOCODE_BROWSER_WINDOW=\"0\"}"));
+
+    settings.openChromeWindow = true;
+    const QStringList windowed = codexArguments(settings, checkout.root.path(), artifacts);
+    QVERIFY(windowed.last().contains(QStringLiteral("FAIFOCODE_BROWSER_WINDOW=\"1\"")));
 
     // A Playwright cache found through PLAYWRIGHT_BROWSERS_PATH is forwarded to the server.
     qputenv("PLAYWRIGHT_BROWSERS_PATH", "/opt/pw browsers");
@@ -236,15 +241,18 @@ void CodexBrowserToolsTest::settingsRoundTripWithOwnerOnlyFile() {
     QTemporaryDir directory;
     const QString path = directory.filePath(QStringLiteral("nested/browser-tools.json"));
     QCOMPARE(loadSettings(path).enabled, true);
+    QVERIFY(!loadSettings(path).openChromeWindow);
     QCOMPARE(loadSettings(path).allowedOrigins, QStringLiteral("*"));
     Settings settings;
     settings.enabled = true;
+    settings.openChromeWindow = true;
     settings.allowedOrigins = QStringLiteral("https://example.com");
     settings.browserAppPath = QStringLiteral("/src/apps/browser");
     settings.nodePath = QStringLiteral("/opt/homebrew/bin/node");
     QVERIFY(saveSettings(settings, path));
     const Settings loaded = loadSettings(path);
     QVERIFY(loaded.enabled);
+    QVERIFY(loaded.openChromeWindow);
     QCOMPARE(loaded.allowedOrigins, settings.allowedOrigins);
     QCOMPARE(loaded.browserAppPath, settings.browserAppPath);
     QCOMPARE(loaded.nodePath, settings.nodePath);
@@ -598,6 +606,7 @@ void CodexBrowserToolsTest::migratesStageZeroSettings() {
                      {"prereqCache", QJsonObject{{"key", "k"}}}});
     Settings loaded = loadSettings(path);
     QVERIFY(loaded.enabled);
+    QVERIFY(!loaded.openChromeWindow);
     QCOMPARE(loaded.allowedOrigins, QStringLiteral("*"));
     QCOMPARE(loaded.nodePath, QStringLiteral("/opt/node"));
     // A custom stage-0 list is kept.
@@ -615,6 +624,7 @@ void CodexBrowserToolsTest::migratesStageZeroSettings() {
     QVERIFY(!loadSettings(path).enabled);
     writeJson(path, {{"schemaVersion", 2}, {"allowedOrigins", "loopback"}});
     QVERIFY(loadSettings(path).enabled); // missing field: default on
+    QVERIFY(!loadSettings(path).openChromeWindow);
     QCOMPARE(loadSettings(path).allowedOrigins, QStringLiteral("loopback"));
 }
 

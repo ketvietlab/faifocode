@@ -160,6 +160,10 @@ class BrowserProviderIntegrationTest final : public QObject {
         for (int step = 0; step < 7; ++step) {
             if (step == 1) {
                 settings.allowedOrigins = QStringLiteral("https://example.test");
+                settings.openChromeWindow = true;
+                QVERIFY(browser::saveSettings(settings, config));
+            } else if (step == 2) {
+                settings.openChromeWindow = false;
                 QVERIFY(browser::saveSettings(settings, config));
             } else if (step == 3) {
                 settings.enabled = false;
@@ -273,6 +277,7 @@ class BrowserProviderIntegrationTest final : public QObject {
             QCOMPARE(env.value("FAIFOCODE_BROWSER_ALLOWED_ORIGINS").toString(),
                      settings.allowedOrigins);
             QVERIFY(!env.value("FAIFOCODE_BROWSER_ARTIFACTS").toString().isEmpty());
+            QCOMPARE(env.value("FAIFOCODE_BROWSER_WINDOW").toString(), step == 1 ? "1" : "0");
             // Claude closes the server with its query; Cursor keeps it, so the finished turn
             // is signalled through a file of this conversation's own.
             const QString signal = env.value(browser::turnEndFileVariable).toString();
