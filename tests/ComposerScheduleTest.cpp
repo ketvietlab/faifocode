@@ -10,12 +10,12 @@
 #include <QDateTime>
 #include <QDir>
 #include <QImage>
-#include <QScopeGuard>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QQuickItem>
 #include <QQuickView>
 #include <QQuickWindow>
+#include <QScopeGuard>
 #include <QSignalSpy>
 #include <QtTest>
 
@@ -472,7 +472,8 @@ void ComposerScheduleTest::composerRowFits() {
                     .arg(x(item) + item->width() - footer->width());
         return QString{};
     };
-    for (const int width : {qRound(240 * zoom), qRound(320 * zoom), qRound(480 * zoom), 720, 1200}) {
+    for (const int width :
+         {qRound(240 * zoom), qRound(320 * zoom), qRound(480 * zoom), 720, 1200}) {
         view.resize(width, 780);
         QTRY_COMPARE(view.quickView()->width(), width);
         QTest::qWait(60);
