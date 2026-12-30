@@ -669,6 +669,8 @@ faifocode_add_daemon_test(faifocode_idle_compaction_tests IdleCompactionTest.cpp
 faifocode_add_daemon_test(faifocode_read_marker_tests ReadMarkerTest.cpp)
 # ADR 2026-12-21-manual-compaction: /compact, for each provider and against the automatic ones.
 faifocode_add_daemon_test(faifocode_manual_compaction_tests ManualCompactionTest.cpp)
+# ADR 2026-12-30: a conversation outside a team hands over to a new context.
+faifocode_add_daemon_test(faifocode_session_handover_tests SessionHandoverTest.cpp)
 # T-56: a team's language, its Updates, decisions and digests in it.
 faifocode_add_daemon_test(faifocode_team_language_tests TeamLanguageTest.cpp)
 faifocode_add_daemon_test(faifocode_team_merge_tests TeamMergeTest.cpp)

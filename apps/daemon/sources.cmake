@@ -471,6 +471,7 @@ set(FAIFOCODE_DAEMON_CORE_SOURCES
     src/runtime/SessionHostTeamInterrupt.cpp
     src/runtime/SessionHostContextReset.cpp
     src/runtime/SessionHostLeaderHandover.cpp
+    src/runtime/SessionHostHandover.cpp
     src/runtime/SessionHostHandoverDraft.cpp
     src/runtime/SessionHostIdleCompaction.cpp
     src/runtime/SessionHostReadMarker.cpp

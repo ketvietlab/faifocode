@@ -3,6 +3,7 @@
 #include <QWidget>
 #include <functional>
 class QAbstractButton;
+class QComboBox;
 class QLabel;
 
 namespace faifocode {
@@ -22,6 +23,7 @@ class SettingsIdleCompaction final : public QWidget {
     void request(const QString& operation, const QJsonObject& payload);
     Requester requester_;
     QAbstractButton* enabled_;
+    QComboBox* handover_;
     QLabel* status_;
     qint64 revision_{-1};
 };

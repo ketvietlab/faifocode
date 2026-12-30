@@ -390,6 +390,11 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
         bool lastTurnCompacted{false};
         // The last session.compact_support this daemon announced for the conversation.
         bool announcedCompactSupport{false};
+        // Session handover: the turn that writes the note (0: none), what it said last, and
+        // whether it finished, so the old native context is left before anything else starts.
+        qint64 handoverTurn{0};
+        QString handoverNote;
+        bool handoverReady{false};
         // The conversation was read up to its last event when the compaction started, so the
         // compaction's own events are marked read too.
         bool compactionFromSeen{false};
@@ -1264,6 +1269,13 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
                            const QJsonObject& payload);
     // The provider took the turn: what was kept for this one is delivered.
     void noteTurnContextAccepted(Session& session);
+    // SessionHostHandover.cpp: a conversation outside a team hands over to a new context.
+    QJsonObject handoverSession(const QJsonObject& request);
+    QJsonObject startSessionHandover(Session& session, const QString& messageId);
+    [[nodiscard]] QJsonObject handoverRefusal(const Session& session) const;
+    void noteSessionHandover(const QString& sessionId, const QString& type,
+                             const QJsonObject& payload);
+    bool finishSessionHandover(const QString& sessionId);
     QTimer handoverTimer_;
     std::optional<FreshContextUndo> startFreshContext(Session& session, const QString& adapter,
                                                       QString* transcript, QString* error);

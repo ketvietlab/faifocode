@@ -492,8 +492,10 @@ void CodexAppServer::daemonCall(const QString& method, const QJsonObject& params
             commandId);
         return;
     }
-    if (method == QStringLiteral("thread/compact/start")) {
-        daemonCompact(params, std::move(callback));
+    if (method == QStringLiteral("thread/compact/start") ||
+        method == QStringLiteral("thread/handover/start")) {
+        daemonCompact(params, std::move(callback),
+                      method == QStringLiteral("thread/handover/start"));
         return;
     }
     if (method == QStringLiteral("turn/steer")) {

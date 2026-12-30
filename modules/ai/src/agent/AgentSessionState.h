@@ -134,6 +134,8 @@ struct AgentSessionManager::Session final {
     bool readyInProcess{false};
     bool cancelRequested{false};
     bool pendingCompact{false};
+    // /handover waits for the conversation to be attached.
+    bool pendingHandover{false};
     // The provider whose history the pending /compact is for.
     QString pendingCompactProvider;
     // A compaction the user asked for is running: it answers no question the agent left.

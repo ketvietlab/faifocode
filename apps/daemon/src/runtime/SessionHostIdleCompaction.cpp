@@ -299,15 +299,22 @@ QJsonObject SessionHost::agentOptions(const QString& type, const QJsonObject& pa
     if (type == QStringLiteral("agent.options.apply")) {
         const QJsonObject options = payload.value(QStringLiteral("options")).toObject();
         const QJsonValue expected = payload.value(QStringLiteral("expected_revision"));
-        if (payload.size() != 2 || options.size() != 1 ||
+        // A client that does not know the handover limit leaves it as it is.
+        const bool limited = options.contains(QStringLiteral("handover_tokens"));
+        const qint64 limit = limited
+                                 ? options.value(QStringLiteral("handover_tokens")).toInteger(-1)
+                                 : current->handoverTokens;
+        if (payload.size() != 2 || options.size() != (limited ? 2 : 1) ||
             !options.value(QStringLiteral("idle_compaction")).isBool() || !expected.isDouble() ||
-            expected.toDouble(-1) < 0 || expected.toDouble() >= 9007199254740991.0 ||
+            (limit != 0 && (limit < 50000 || limit > 1000000)) || expected.toDouble(-1) < 0 ||
+            expected.toDouble() >= 9007199254740991.0 ||
             expected.toDouble() != static_cast<double>(expected.toInteger(-1)))
             return fail("invalid_options", "Supply the agent options and their expected revision.");
         if (expected.toInteger() != current->revision)
             return fail("options_conflict", "Agent options changed; reload before saving.");
         const LocalJournal::AgentOptions proposed{
-            .idleCompaction = options.value(QStringLiteral("idle_compaction")).toBool()};
+            .idleCompaction = options.value(QStringLiteral("idle_compaction")).toBool(),
+            .handoverTokens = limit};
         if (!journal_->setAgentOptions(proposed, current->revision))
             return fail("journal_error", journal_->errorString());
         current = proposed;
@@ -323,7 +330,8 @@ QJsonObject SessionHost::agentOptions(const QString& type, const QJsonObject& pa
     }
     return {{"ok", true},
             {"revision", current->revision},
-            {"options", QJsonObject{{"idle_compaction", current->idleCompaction}}}};
+            {"options", QJsonObject{{"idle_compaction", current->idleCompaction},
+                                    {"handover_tokens", current->handoverTokens}}}};
 }
 
 } // namespace faifocode::daemon
