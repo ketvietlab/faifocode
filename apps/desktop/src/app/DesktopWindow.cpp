@@ -4,6 +4,7 @@
 #include "ui/OneBandHeader.h"
 #include "workspace/ActivityBar.h"
 
+#include <QAction>
 #include <QApplication>
 #include <QCloseEvent>
 #include <QHBoxLayout>
@@ -128,6 +129,12 @@ void DesktopWindow::syncMenus() {
     const MainWindow* workbench = front();
     if (workbench == nullptr)
         return;
+    // macOS merges these into the application menu and keeps them there when their menu
+    // leaves the menu bar, so those of a workbench behind are hidden.
+    for (MainWindow* each : workbenches())
+        for (QAction* action : each->findChildren<QAction*>())
+            if (action->menuRole() == QAction::ApplicationSpecificRole)
+                action->setVisible(each == workbench);
     menuBar()->clear();
     menuBar()->addActions(workbench->menuBar()->actions());
 }
