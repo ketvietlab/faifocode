@@ -214,7 +214,8 @@ jobs:
       qt-modules: qt5compat qtwebsockets qtwebview
       configure-args: -DCMAKE_BUILD_TYPE=Release -DFAIFOCODE_PRODUCTION_RELEASE=ON -DFAIFOCODE_EDITION=pro
       node: true
-      build-timeout: 60
+      # A near-cold build took 55 minutes before uploading the build tree. Leave room for both.
+      build-timeout: 90
       # One test at a time per runner: the desktop/daemon integration tests
       # time out when they share its three cores. Run serially, the suite takes
       # about 35 minutes, so it is split into cost-balanced shards on separate

@@ -2,6 +2,7 @@
 // window, with stand-in engines and a long conversation on every machine. Run by hand in a
 // Release build, on a real display: FAIFOCODE_BENCH_MACHINES=0 (this computer alone) or 3.
 #include "MachineShell.h"
+#include "ProcessCpuTime.h"
 #include "agent/AgentSessionManager.h"
 #include "agent/AgentWorkspaceView.h"
 #include "daemon/FakeSshLink.h"
@@ -280,9 +281,12 @@ class OneWindowBenchmark final : public QObject {
         for (int index = 0; index < benches.size(); ++index)
             connect(agentOf(benches[index])->quickView(), &QQuickWindow::frameSwapped, this,
                     [&frames, index] { ++frames[index]; });
-        const std::clock_t cpu = std::clock();
+        const auto cpuStart = faifocode::testing::processCpuMilliseconds();
+        QVERIFY(cpuStart.has_value());
         QTest::qWait(60000);
-        const double seconds = static_cast<double>(std::clock() - cpu) / CLOCKS_PER_SEC;
+        const auto cpuEnd = faifocode::testing::processCpuMilliseconds();
+        QVERIFY(cpuEnd.has_value());
+        const double seconds = (*cpuEnd - *cpuStart) / 1000.0;
         for (int index = 0; index < benches.size(); ++index)
             std::printf("frames in 60 s, %s%s: %d\n", qPrintable(ids[index]),
                         index == 0 ? " (in front)" : " (behind, limit 0)", frames[index]);
