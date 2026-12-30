@@ -69,14 +69,16 @@ QFont AttentionBell::countFont() const {
     return text;
 }
 
-// A pill, round for one digit.
+// A pill, round for one digit. Narrow digits (Segoe UI) would leave two of them in what still reads
+// as a circle, so a pill is at least space-1 wider than high.
 QSizeF AttentionBell::chipSize(const QString& count) const {
     const auto& appearance = faifo::Appearance::instance();
     const qreal height = qRound(appearance.scaled(kChipHeight));
     if (count.size() == 1)
         return {height, height};
     const qreal text = qCeil(QFontMetricsF(countFont()).horizontalAdvance(count));
-    return {qMax(height, text + 2 * appearance.scaled(faifo::Tokens::px(u"space-1"))), height};
+    const qreal pad = appearance.scaled(faifo::Tokens::px(u"space-1"));
+    return {qMax(height + pad, text + 2 * pad), height};
 }
 
 int AttentionBell::widthFor(const QString& count) const {
