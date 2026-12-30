@@ -47,7 +47,8 @@ Basic.ApplicationWindow {
         "workspace/machines-relay", "workspace/machines-elsewhere",
         "connections", "connections/devices", "connections/machines", "connections/no-activity", "connections/signed-out",
         "connections/expired", "connections/sign-in", "settings", "settings/typography", "settings/account",
-        "settings/browser", "settings/computer", "settings/providers", "settings/archived",
+        "settings/browser", "settings/browser-window-off", "settings/browser-window-on",
+        "settings/browser-window-unavailable", "settings/computer", "settings/providers", "settings/archived",
         "settings/updates", "settings/storage", "workspace/storage-warning", "atlas", "atlas/sync", "mobile-picker", "workspace/compact",
         // Provider setup (Fixtures.providerSetup): the provider cannot start a turn, or ended one.
         "workspace/setup-cli-missing", "workspace/setup-cli-outdated", "workspace/setup-signed-out",
@@ -112,6 +113,8 @@ Basic.ApplicationWindow {
     property string editorFile: ""
     property bool editorSource: false
     property string settingsTab: "appearance"
+    property bool chromeWindowEnabled: false
+    property bool chromeWindowUnavailable: false
     // The KetSuite account that Connections needs; signed out shows its welcome
     // (connections/signed-out), and an expired login also says why (connections/expired).
     property bool signedIn: true
@@ -411,7 +414,19 @@ Basic.ApplicationWindow {
     function px(v) { return FaifoTheme.px(v, FaifoTheme.zoom) }
     // Schedules are a separate non-modal window; the primary navigation stays unchanged.
     property alias scheduleStore: scheduleStore
-    readonly property var evidenceWindow: schedules.visible ? schedules : app
+    readonly property var evidenceWindow: chromeWindow.visible ? chromeWindow : schedules.visible ? schedules : app
+    ChromeWindow {
+        id: chromeWindow
+        window: app
+    }
+    function showChrome() {
+        const page = flows.browser.windowPage
+        if (!page) return
+        chromeWindow.pageId = page.id
+        chromeWindow.show()
+        chromeWindow.raise()
+        chromeWindow.requestActivate()
+    }
     property bool scheduledTranscript: false
     property string scheduledRunId: "web"
     ScheduleStore {
@@ -676,8 +691,15 @@ Basic.ApplicationWindow {
             if (state === "details") workspace.openContent("changes")
             if (state === "report-details") workspace.openContent("report")
         }
-        if (name === "settings")
-            settingsTab = state || "appearance"
+        if (name === "settings") {
+            if (state.startsWith("browser-window-")) {
+                chromeWindowEnabled = state !== "browser-window-off"
+                chromeWindowUnavailable = state === "browser-window-unavailable"
+                settingsTab = "browser"
+            } else {
+                settingsTab = state || "appearance"
+            }
+        }
         if (name === "connections") {
             remoteActivity = !["no-activity", "machines"].includes(state)
             connections.machinesOnly = state === "machines"

@@ -76,6 +76,22 @@ TestCase {
         compare(browser.nameOf("tiles"), "tiles.example.com")
         compare(browser.steps[0].status, "failed")
     }
+    function test_chrome_action_requires_an_open_windowed_page() {
+        browser.open("trails")
+        compare(browser.windowPage, null)
+
+        browser.start("4583", "idle", true)
+        browser.playing = false
+        browser.open("tiles")
+        compare(browser.windowPage, null)
+        browser.open("trails")
+        browser.open("ridge")
+        compare(browser.windowPage.id, "ridge")
+        browser.open("tiles")
+        compare(browser.windowPage.id, "ridge")
+        browser.closeAll("closed")
+        compare(browser.windowPage, null)
+    }
     function test_no_call_names_the_typed_text() {
         browser.open("trails")
         browser.picture("trails")
