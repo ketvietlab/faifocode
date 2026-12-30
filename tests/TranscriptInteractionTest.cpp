@@ -1649,8 +1649,8 @@ void AgentWorkspaceViewTest::showBrowserSitsOnTheLatestBrowserRow() {
     QCOMPARE(model->latestBrowserKey(), QStringLiteral("observe"));
     QTRY_VERIFY(findVisibleItem(root, "transcriptShowBrowser"));
 
-    // A button before it is hovered, centred on its line and clear of what the line says, also
-    // with a long title in a narrow window at other zooms.
+    // A button before it is hovered, clear of what its line says: centred on the line, or in a
+    // row too narrow for both, right below it. Also in narrow windows and at other zooms.
     auto& appearance = faifo::Appearance::instance();
     const auto mode = appearance.mode();
     const auto restore = qScopeGuard([&appearance, mode] {
@@ -1664,8 +1664,10 @@ void AgentWorkspaceViewTest::showBrowserSitsOnTheLatestBrowserRow() {
     for (const bool dark : {false, true}) {
         appearance.setMode(dark ? faifo::Appearance::Mode::Dark : faifo::Appearance::Mode::Light);
         view.applyTheme(testPalette());
-        for (const auto& [width, zoom] :
-             {std::pair{900, 1.0}, std::pair{420, 1.0}, std::pair{900, 1.5}}) {
+        // 560 cuts the summary short beside the button; 420 leaves no room for both.
+        for (const auto& [width, zoom, below] :
+             {std::tuple{900, 1.0, false}, std::tuple{560, 1.0, false}, std::tuple{420, 1.0, true},
+              std::tuple{900, 1.5, false}}) {
             appearance.setZoom(zoom);
             view.resize(width, 700);
             for (const bool expanded : {false, true}) {
@@ -1683,31 +1685,53 @@ void AgentWorkspaceViewTest::showBrowserSitsOnTheLatestBrowserRow() {
 
                 // The line that carries it: the collapsed group, or the last browser step.
                 QList<QQuickItem*> items{root};
-                QQuickItem* title = nullptr;
-                QList<QQuickItem*> others;
-                const qreal centre = rect(show).center().y();
+                QList<QQuickItem*> marks;
                 for (qsizetype index = 0; index < items.size(); ++index) {
                     QQuickItem* item = items[index];
                     items += item->childItems();
                     if (!item->isVisible() || item->width() <= 0)
                         continue;
                     const QString name = item->objectName();
-                    const bool text = name == "transcriptGroupSummary" ||
-                                      name == "transcriptActivityTitle" ||
-                                      name == "transcriptActivityDetail";
-                    const bool chevron =
-                        name == "transcriptGroupChevron" || name == "transcriptActivityChevron";
-                    if ((!text && !chevron) || qAbs(rect(item).center().y() - centre) > 4 * zoom)
-                        continue;
-                    others.append(item);
-                    if (text && name != "transcriptActivityDetail")
-                        title = item;
+                    if (name == "transcriptGroupSummary" || name == "transcriptActivityTitle" ||
+                        name == "transcriptActivityDetail" || name == "transcriptGroupChevron" ||
+                        name == "transcriptActivityChevron")
+                        marks.append(item);
                 }
-                QVERIFY2(title, qPrintable(QString("width %1 zoom %2").arg(width).arg(zoom)));
-                QVERIFY(qAbs(rect(title).center().y() - centre) <= 1.5);
-                for (auto* other : std::as_const(others))
-                    QVERIFY2(rect(other).right() <= rect(show).left(),
-                             qPrintable(other->objectName()));
+                const QString state = QString("width %1 zoom %2").arg(width).arg(zoom);
+                for (auto* mark : std::as_const(marks))
+                    QVERIFY2(!rect(mark).intersects(rect(show)), qPrintable(state));
+
+                // Below, the line is the nearest one above the button.
+                qreal centre = rect(show).center().y();
+                if (below) {
+                    centre = -1;
+                    for (auto* mark : std::as_const(marks))
+                        if (rect(mark).bottom() <= rect(show).top())
+                            centre = qMax(centre, rect(mark).center().y());
+                }
+                QQuickItem* title = nullptr;
+                QList<QQuickItem*> others;
+                for (auto* mark : std::as_const(marks)) {
+                    if (qAbs(rect(mark).center().y() - centre) > 4 * zoom)
+                        continue;
+                    others.append(mark);
+                    const QString name = mark->objectName();
+                    if (name == "transcriptGroupSummary" || name == "transcriptActivityTitle")
+                        title = mark;
+                }
+                QVERIFY2(title, qPrintable(state));
+                if (width == 560 && !expanded)
+                    QVERIFY(title->property("truncated").toBool());
+                if (below) {
+                    const qreal gap = rect(show).top() - rect(title).bottom();
+                    QVERIFY2(gap >= 0 && gap <= 24 * zoom, qPrintable(state));
+                    QVERIFY2(rect(show).left() <= rect(title).left(), qPrintable(state));
+                } else {
+                    QVERIFY2(qAbs(rect(title).center().y() - centre) <= 1.5, qPrintable(state));
+                    for (auto* other : std::as_const(others))
+                        QVERIFY2(rect(other).right() <= rect(show).left(),
+                                 qPrintable(other->objectName()));
+                }
                 QVERIFY(rect(show).right() <= view.quickView()->width());
                 if (!captures.isEmpty())
                     QVERIFY(view.quickView()->grabWindow().save(
