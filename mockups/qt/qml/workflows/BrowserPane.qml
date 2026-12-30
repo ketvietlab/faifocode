@@ -9,6 +9,7 @@ Item {
     objectName: "browserPane"
     required property var window
     required property string pageId
+    property bool showViewOnlyHint: true
     readonly property var browser: window.flows.browser
     readonly property var page: browser.page(pageId)
     readonly property bool refused: !!page && page.refused
@@ -103,7 +104,7 @@ Item {
         }
 
         HoverHandler { id: over }
-        FaifoToolTip { visible: over.hovered && pane.live; text: "View only" }
+        FaifoToolTip { visible: pane.showViewOnlyHint && over.hovered && pane.live; text: "View only" }
     }
 
     BrowserAgentPointer {

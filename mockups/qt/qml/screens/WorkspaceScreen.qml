@@ -148,7 +148,8 @@ Item {
             const tabs = session.tabs.filter(t => t.kind === "browser")
             const over = tabs.find(t => t.path === id) || tabs.find(t => !screen.browser.isOpen(t.path))
             if (over) session.replace(over.id, "browser", id, screen.browser.nameOf(id))
-            else if (!screen.browser.dismissed) session.add("browser", id, screen.browser.nameOf(id))
+            else if (screen.browser.windowed ? tabs.length > 0 : !screen.browser.dismissed)
+                session.add("browser", id, screen.browser.nameOf(id))
         }
         function onFinished(id) {
             const session = contentStore.get(screen.browser.owner)
@@ -162,11 +163,11 @@ Item {
         contentSession.select(browser.agentPage ? "browser:" + browser.agentPage : browserTabs[0].id)
         detailsOpen = true
     }
-    function showBrowserFlow(step) {
+    function showBrowserFlow(step, windowed) {
         contentSession.tabs = []; contentSession.currentId = ""
-        detailsOpen = step !== "hidden"
+        detailsOpen = !windowed && step !== "hidden"
         if (step === "appeared") openContent("changes")
-        browser.start(conversation.number, step)
+        browser.start(conversation.number, step, windowed)
         showTranscriptEnd()
     }
     function showTranscriptEnd() { showEnd.restart() }

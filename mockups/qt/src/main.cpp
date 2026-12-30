@@ -565,8 +565,7 @@ int main(int argc, char* argv[]) {
                 QApplication::exit(1);
                 return;
             }
-            // Schedules is a non-modal window rather than a replacement primary page.
-            // Capture that window, including its kit dialogs, when a schedule state opens it.
+            // A review state may show a separate window, such as Schedules or Chrome.
             auto* target =
                 qobject_cast<QQuickWindow*>(window->property("evidenceWindow").value<QObject*>());
             QApplication::exit((target ? target : window)->grabWindow().save(file) ? 0 : 1);

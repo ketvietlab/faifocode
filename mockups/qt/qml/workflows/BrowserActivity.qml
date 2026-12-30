@@ -11,6 +11,7 @@ Column {
     property bool offered: false
     readonly property var browser: window.flows.browser
     readonly property var steps: browser.steps
+    readonly property bool chromeOffered: !!browser.windowPage
     signal requested()
     spacing: FaifoTheme.px(14, FaifoTheme.zoom)
 
@@ -21,26 +22,46 @@ Column {
         expanded: true
         Repeater {
             model: activity.steps
-            RowLayout {
+            GridLayout {
                 id: row
                 required property var modelData
                 required property int index
+                readonly property bool latest: index === activity.steps.length - 1
                 width: parent ? parent.width : 0
-                spacing: FaifoTheme.px(8, FaifoTheme.zoom)
+                columns: actions.visible && width < actions.naturalWidth + columnSpacing + FaifoTheme.px(148, FaifoTheme.zoom) ? 1 : 2
+                columnSpacing: FaifoTheme.px(8, FaifoTheme.zoom)
+                rowSpacing: columnSpacing
                 TranscriptActivityItem {
                     Layout.fillWidth: true
                     Layout.minimumWidth: 0
                     window: activity.window
                     step: row.modelData
                 }
-                FaifoButton {
-                    objectName: "browserShow"
-                    Layout.alignment: Qt.AlignTop
-                    visible: row.index === activity.steps.length - 1 && activity.offered
-                    text: "Show Browser"
-                    variant: FaifoTheme.ButtonVariant.Ghost
-                    controlSize: FaifoTheme.ControlSize.Small
-                    onClicked: activity.requested()
+                Flow {
+                    id: actions
+                    readonly property real naturalWidth: showBrowser.implicitWidth
+                        + (showChrome.visible ? spacing + showChrome.implicitWidth : 0)
+                    Layout.alignment: Qt.AlignTop | Qt.AlignRight
+                    Layout.preferredWidth: Math.min(naturalWidth, row.width)
+                    spacing: row.columnSpacing
+                    visible: row.latest && (activity.offered || activity.chromeOffered)
+                    FaifoButton {
+                        id: showBrowser
+                        objectName: "browserShow"
+                        text: "Show Browser"
+                        variant: FaifoTheme.ButtonVariant.Secondary
+                        controlSize: FaifoTheme.ControlSize.Small
+                        onClicked: activity.requested()
+                    }
+                    FaifoButton {
+                        id: showChrome
+                        objectName: "browserShowChrome"
+                        visible: activity.chromeOffered
+                        text: "Show Chrome"
+                        variant: FaifoTheme.ButtonVariant.Secondary
+                        controlSize: FaifoTheme.ControlSize.Small
+                        onClicked: activity.window.showChrome()
+                    }
                 }
             }
         }
