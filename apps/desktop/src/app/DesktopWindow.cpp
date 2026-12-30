@@ -76,9 +76,11 @@ DesktopWindow::DesktopWindow(ThemeManager& theme, WindowMachine machine, QWidget
 }
 
 DesktopWindow::~DesktopWindow() {
-    // Workbenches first: their destructors still use the sidebar.
+    // Workbenches first: their destructors still use the sidebar. Those taken away and still
+    // waiting for their deferred deletion are in the stack too.
     for (const auto& workbench : std::as_const(entries_))
         delete workbench;
+    qDeleteAll(stack_->findChildren<MainWindow*>(Qt::FindDirectChildrenOnly));
     delete bar_;
 }
 

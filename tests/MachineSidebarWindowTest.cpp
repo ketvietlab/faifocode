@@ -882,6 +882,20 @@ class MachineSidebarWindowTest final : public QObject {
         QCOMPARE(window->workbenches().size(), 3);
     }
 
+    // Closing takes the other machines' workbenches away and defers their deletion.
+    void aClosedWindowCanBeDestroyedAtOnce() {
+        Machines fixture;
+        fixture.machines.start();
+        DesktopWindow* window = faifocode::testing::shellOf(*fixture.windows.showThisMac());
+        fixture.connectAll();
+        QTRY_VERIFY(fixture.built());
+        const QPointer<MainWindow> away = fixture.windows.machineWindow(Machines::id("alpha"));
+        QVERIFY(window->close());
+        QVERIFY(away != nullptr);
+        delete window;
+        QVERIFY(away == nullptr);
+    }
+
   private:
     QTemporaryDir settings_;
 };
