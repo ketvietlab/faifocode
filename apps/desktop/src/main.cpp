@@ -158,25 +158,21 @@ int main(int argc, char* argv[]) {
     linuxMachines.attachSshBackend();
     linuxMachines.attachRelayBackend();
     linuxMachines.start();
-    std::function<faifocode::MainWindow*(const faifocode::WindowMachine&)> createMachineWindow;
-    // ADR 0144: one window per Linux machine reached over SSH; This Mac windows as before.
-    faifocode::MachineWindows machineWindows(
-        linuxMachines, [&createMachineWindow](const faifocode::WindowMachine& machine) {
-            return createMachineWindow(machine);
-        });
+    std::function<faifocode::DesktopWindow*()> createShell;
+    // Which window has which machine (specs/003): every window lists them all.
+    faifocode::MachineWindows machineWindows(linuxMachines, [&createShell] {
+        return createShell();
+    });
     std::function<faifocode::MainWindow*()> createWindow;
-    createMachineWindow = [&app, &theme, &repositories, &createWindow, &linuxMachines,
-                           &machineWindows](const faifocode::WindowMachine& machine) {
-        auto* shell = new faifocode::DesktopWindow(theme, machine);
+    createShell = [&app, &theme, &repositories, &createWindow, &linuxMachines, &machineWindows] {
+        auto* shell = new faifocode::DesktopWindow(theme);
         shell->setAttribute(Qt::WA_DeleteOnClose);
         auto* window = shell->front();
-        // New Window opens This Mac, from any window.
+        // New Window opens This Mac, from any workbench.
         QObject::connect(window, &faifocode::MainWindow::newWindowRequested, &app,
                          [&createWindow] { createWindow()->window()->show(); });
         window->useLinuxMachines(&linuxMachines);
-        machineWindows.adopt(window);
-        if (machine.isRemote())
-            return window;
+        machineWindows.adopt(shell);
         QObject::connect(window, &faifocode::MainWindow::repositoryOpened, &repositories,
                          [&repositories, window](const QString& path) {
                              repositories.registerWindowLater(path, window);
@@ -187,9 +183,9 @@ int main(int argc, char* argv[]) {
                          &faifocode::RepositoryRouter::openFile);
         QObject::connect(window, &faifocode::MainWindow::repositoryFileDiffRequested, &repositories,
                          &faifocode::RepositoryRouter::openFileDiff);
-        return window;
+        return shell;
     };
-    createWindow = [&createMachineWindow] { return createMachineWindow({}); };
+    createWindow = [&createShell] { return createShell()->front(); };
     QObject::connect(&repositories, &faifocode::RepositoryRouter::worktreeRequested, &app,
                      [](QWidget* window, const QString& path) {
                          if (auto* target = qobject_cast<faifocode::MainWindow*>(window))

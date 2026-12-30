@@ -62,7 +62,7 @@ void MainWindow::setupTeams() {
             });
     });
     // The daemon reports its disconnect while the window is torn down; the list may be gone.
-    const QPointer<SidebarRepositoryList> list(activityBar_->repositoryList());
+    const QPointer<SidebarRepositoryList> list(sidebarList());
     const auto update = [this, daemon, list] {
         if (!list || !daemon)
             return;
@@ -396,7 +396,7 @@ void MainWindow::openTeamMember(const QString& sessionId) {
             const QVariantMap conversation = value.toMap();
             if (conversation.value(QStringLiteral("sessionId")).toString() == sessionId) {
                 // Going there opens what hides its row, even as the first selection.
-                activityBar_->reveal({}, sessionId);
+                activityBar_->reveal({}, sessionId, machine_.id);
                 openSidebarConversation(path, conversation.value(QStringLiteral("id")).toString());
                 return;
             }
@@ -411,8 +411,7 @@ void MainWindow::openConversationNumber(const QString& number) {
         for (const QVariant& value : agentManager_->conversations(path)) {
             const QVariantMap conversation = value.toMap();
             if (conversation.value(QStringLiteral("number")).toString() == number) {
-                activityBar_->reveal({},
-                                     conversation.value(QStringLiteral("sessionId")).toString());
+                activityBar_->reveal({}, conversation.value(QStringLiteral("sessionId")).toString());
                 openSidebarConversation(path, conversation.value(QStringLiteral("id")).toString());
                 return;
             }

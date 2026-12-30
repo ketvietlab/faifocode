@@ -62,7 +62,7 @@ void MainWindow::setupMachineRepositoryRemoval() {
     auto* daemon = machine_.daemon.data();
     if (daemon == nullptr)
         return;
-    auto* list = activityBar_->repositoryList();
+    auto* list = sidebarList();
     const auto refresh = [list, daemon = QPointer(daemon)] {
         list->setRepositoryRemovalAvailable(daemon && daemon->isReady() &&
                                             daemon->hasFeature(feature));
@@ -95,7 +95,7 @@ void MainWindow::setupRepositoryRemoval() {
     const auto cached = followJunctions(QSettings().value(removedKey).toStringList());
     removedSidebarRepositories_ = QSet<QString>(cached.cbegin(), cached.cend());
     auto* daemon = accountDaemon();
-    auto* list = activityBar_->repositoryList();
+    auto* list = sidebarList();
     const QPointer<MainWindow> window(this);
     const auto refresh = [window, daemon, list] {
         const bool available = daemon->hasFeature(feature);
@@ -126,7 +126,7 @@ void MainWindow::setupRepositoryRemoval() {
                 sidebarRemovals_.repositories.remove(path);
                 if (payload.value("removed").toBool()) {
                     removedSidebarRepositories_.insert(path);
-                    activityBar_->repositoryList()->setRepositoryPinned(path, false);
+                    sidebarList()->setRepositoryPinned(path, false);
                 } else {
                     removedSidebarRepositories_.remove(path);
                 }
@@ -160,7 +160,7 @@ void MainWindow::setRepositoryRemovalPending(const QString& path, const bool pen
         pendingRepositoryRemovals_.insert(path);
     else
         pendingRepositoryRemovals_.remove(path);
-    activityBar_->repositoryList()->setRepositoryRemovalPending(path, pending);
+    sidebarList()->setRepositoryRemovalPending(path, pending);
 }
 
 void MainWindow::removeSidebarRepository(const QString& path) {
@@ -201,7 +201,7 @@ void MainWindow::removeSidebarRepository(const QString& path) {
             }
             // The daemon deletes the teams it places here when it answers; the user confirms the
             // ones on screen. A folder that came or went in between can swap one for another.
-            const auto listed = window->activityBar_->repositoryList()->listedTeams(path);
+            const auto listed = window->sidebarList()->listedTeams(path);
             const auto named = plan.value("team_ids");
             QSet<QString> planned;
             for (const auto value : named.toArray())

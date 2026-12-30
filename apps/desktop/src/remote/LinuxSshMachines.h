@@ -51,6 +51,10 @@ class LinuxSshMachines final : public QObject {
     // backend(), only while the row shows the SSH route.
     [[nodiscard]] remote::ssh::SshMachineBackend* shownBackend(const QString& machineId) const;
     [[nodiscard]] const remote::ssh::SshMachineStore& store() const { return store_; }
+    // Asked before a machine is removed; false keeps it, connected as it is.
+    void setRemovalGuard(std::function<bool(const QString& machineId)> guard) {
+        removalGuard_ = std::move(guard);
+    }
 
   signals:
     // Something to tell the user outside the connect card (a failed removal, a key in the
@@ -99,6 +103,7 @@ class LinuxSshMachines final : public QObject {
     QSet<QString> closedByUser_;
     remote::ssh::DaemonReleaseChannel releaseChannel_;
     QHash<QString, QPointer<remote::ssh::SshDaemonInstaller>> installers_;
+    std::function<bool(const QString& machineId)> removalGuard_;
 };
 
 } // namespace faifocode

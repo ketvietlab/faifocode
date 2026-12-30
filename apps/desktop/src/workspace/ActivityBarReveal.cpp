@@ -13,8 +13,10 @@
 
 namespace faifocode {
 
-void ActivityBar::reveal(const QString& teamId, const QString& sessionId) {
-    revealing_ = repositoryList();
+void ActivityBar::reveal(const QString& teamId, const QString& sessionId,
+                         const QString& machineId) {
+    auto* list = sections_->list(machineId);
+    revealing_ = list != nullptr ? list : repositoryList();
     revealing_->reveal(teamId, sessionId);
 }
 

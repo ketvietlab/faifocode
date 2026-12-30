@@ -58,20 +58,14 @@ MachineComposition* MainWindow::machineComposition() {
 }
 
 void MainWindow::selectMachine(const QString& machineId) {
-    // ADR 0144: a window belongs to one machine. A machine reached over SSH opens or raises
-    // its own window; a machine window sends every other pick to a This Mac window. The
-    // picker goes back to this window's machine either way.
+    // A machine reached over SSH has a workbench of its own: picking it brings that one
+    // forward, and the picker goes back to what it showed.
     if (machine_.isRemote()) {
-        activityBar_->showMachine(machine_.id);
-        if (machineId == machine_.id)
-            return;
-        if (machineId == QStringLiteral("local") || !machineWindowOpener_ ||
-            !machineWindowOpener_(machineId))
-            emit thisMacWindowRequested(machineId);
+        if (machineRouter_ && machineId != machine_.id)
+            machineRouter_(machineId);
         return;
     }
-    if (machineId != QStringLiteral("local") && machineWindowOpener_ &&
-        machineWindowOpener_(machineId)) {
+    if (machineId != QStringLiteral("local") && machineRouter_ && machineRouter_(machineId)) {
         activityBar_->showMachine(selectedMachineId_);
         return;
     }

@@ -1,59 +1,84 @@
 #pragma once
 
-#include "app/WindowMachine.h"
-
-#include <QHash>
+#include <QDateTime>
 #include <QList>
 #include <QObject>
 #include <QPointer>
+#include <QTimer>
 
 #include <functional>
 
+namespace faifocode::remote::ssh {
+class SshMachineBackend;
+} // namespace faifocode::remote::ssh
+
 namespace faifocode {
 
+class DesktopWindow;
 class LinuxMachines;
 class MainWindow;
 
-// ADR 0144: the app's windows by machine. Each Linux machine reached over SSH has at most one
-// window, opened from any window's picker and raised when picked again; This Mac has any
-// number, and a machine window's other picks go to the This Mac window used last. A machine
-// window closes when Connections stops listing the machine or its SSH route, before the
-// backend that owns its daemon client is gone.
+// The app's one registry of which window has which machine (specs/003, ADR 2026-12-30). Every
+// window lists every Linux machine reached over SSH in its sidebar; each is open in exactly one
+// of them. Its workbench is built behind the one in front once the machine connects, one at a
+// time and never during a press or a drag, and it goes before its backend does.
 class MachineWindows final : public QObject {
     Q_OBJECT
 
   public:
-    using Factory = std::function<MainWindow*(const WindowMachine& machine)>;
+    using Factory = std::function<DesktopWindow*()>;
 
     MachineWindows(LinuxMachines& machines, Factory create, QObject* parent = nullptr);
 
-    // Registers a window `create` made, so its picker routes here.
-    void adopt(MainWindow* window);
-    // Opens or raises the window of `machineId`; false when it has no SSH backend.
+    // Registers a window: it lists the machines from now on.
+    void adopt(DesktopWindow* window);
+    // Brings the machine's workbench, and its window, to the front; false while it has none and
+    // is not connected.
     bool openMachine(const QString& machineId);
-    // Raises the This Mac window used last (a new one when none is open) and picks
-    // `machineId` there unless it is This Mac.
+    // Brings this computer's workbench of the window used last to the front (of a new window
+    // when none is open) and picks `machineId` there unless it is this computer.
     MainWindow* showThisMac(const QString& machineId = QStringLiteral("local"));
-    // Raises the This Mac window that shows exactly `path`; false when none does.
+    // Brings forward the window whose folder on this computer is exactly `path`.
     bool raiseFolder(const QString& path);
     // Raises the window used last, whichever machine it shows.
     void raiseLastUsed();
-    [[nodiscard]] MainWindow* machineWindow(const QString& machineId) const {
-        return windows_.value(machineId);
-    }
+    // The machine's workbench, in whichever window holds it.
+    [[nodiscard]] MainWindow* machineWindow(const QString& machineId) const;
 
   protected:
     bool eventFilter(QObject* watched, QEvent* event) override;
 
   private:
-    void followMachines();
+    struct Machine {
+        // Stays the same while the machine's id changes.
+        QPointer<remote::ssh::SshMachineBackend> backend;
+        QString id;
+        QString name;
+        QDateTime since;
+        QPointer<DesktopWindow> holder;
+        QPointer<MainWindow> workbench;
+    };
+
+    void schedule();
+    void run();
+    // Reads the machines as they are now, and gives every window its sections.
+    void follow();
+    void publish();
+    void publish(DesktopWindow& window);
+    Machine* find(const QString& machineId);
+    void build(Machine& machine, DesktopWindow& window);
+    void release(DesktopWindow* window);
+    // Removal is asked of the workbench first: false keeps the machine.
+    bool settleRemoval(const QString& machineId);
+    void route(MainWindow* workbench);
+    [[nodiscard]] QList<DesktopWindow*> windows() const;
 
     LinuxMachines& machines_;
     Factory create_;
-    QHash<QString, QPointer<MainWindow>> windows_;
-    // This Mac windows, the one used last first.
-    QList<QPointer<MainWindow>> thisMac_;
-    QPointer<MainWindow> lastUsed_;
+    QList<Machine> list_;
+    // The window used last first.
+    QList<QPointer<DesktopWindow>> windows_;
+    QTimer timer_;
 };
 
 } // namespace faifocode

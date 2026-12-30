@@ -101,7 +101,9 @@ MainWindow::MainWindow(ThemeManager& theme, WindowMachine machine, WorkbenchHost
 MainWindow::MainWindow(ThemeManager& theme, WindowMachine machine, WorkbenchHost* host,
                        QWidget* parent, const std::function<void(MainWindow*)>& built)
     : QMainWindow(parent), theme_(theme), appearanceSettings_(AppearanceSettings::load()),
-      viewOptions_(EditorViewOptions::load()), activityBar_(new ActivityBar(this)),
+      viewOptions_(EditorViewOptions::load()),
+      activityBar_(host != nullptr && host->sharedSidebar() != nullptr ? host->sharedSidebar()
+                                                                       : new ActivityBar(this)),
       mainSplit_(new QSplitter(Qt::Vertical, this)),
       workspaceSplit_(new QSplitter(Qt::Horizontal, mainSplit_)),
       editorSplit_(new QSplitter(Qt::Horizontal, workspaceSplit_)), tabs_(new QTabWidget),
@@ -126,6 +128,7 @@ MainWindow::MainWindow(ThemeManager& theme, WindowMachine machine, WorkbenchHost
         built(this);
     // First: setting up Teams, Schedules and the account reads the window's machine.
     machine_ = std::move(machine);
+    host_->setMachineId(this, machine_.id);
     repositoryLookupPool_.setMaxThreadCount(2);
     theme_.setInterfaceScale(appearanceSettings_.interfaceFontSizePixels,
                              appearanceSettings_.interfaceZoomPercent);
@@ -173,7 +176,8 @@ MainWindow::MainWindow(ThemeManager& theme, WindowMachine machine, WorkbenchHost
     auto* shellLayout = new QHBoxLayout(central);
     shellLayout->setContentsMargins(0, 0, 0, 0);
     shellLayout->setSpacing(0);
-    shellLayout->addWidget(activityBar_);
+    if (activityBar_->parentWidget() == this)
+        shellLayout->addWidget(activityBar_);
     auto* productSurface = new QWidget(central);
     productSurface->setObjectName(QStringLiteral("productSurface"));
     productSurface->setAttribute(Qt::WA_StyledBackground, true);
@@ -197,66 +201,7 @@ MainWindow::MainWindow(ThemeManager& theme, WindowMachine machine, WorkbenchHost
         ownFrame->setupChrome();
     setupWindowChrome();
     activityBar_->applyZoom(theme_.interfaceZoomPercent());
-    connect(activityBar_, &ActivityBar::repositoryRequested, this, &MainWindow::chooseFolder);
-    connect(activityBar_, &ActivityBar::machineRequested, this, &MainWindow::selectMachine);
-    connect(activityBar_, &ActivityBar::repositoryActivationRequested, this,
-            [this](const QString& path) {
-                // Open in this window; the sidebar spans repositories.
-                if (gitPathForWindow(path) != activeSidebarRepository())
-                    openFolder(path);
-            });
-    connect(activityBar_, &ActivityBar::newConversationRequested, this,
-            [this](const QString& repositoryPath) {
-                if (selectedMachineId_ != QStringLiteral("local")) {
-                    setMachineWorkspaceVisible(true);
-                    if (machines_->shown())
-                        machines_->existingView()->startNewConversation(repositoryPath);
-                    return;
-                }
-                // The action is offered on every repository; open another one in this window.
-                // Without its worktree form, a machine starts the conversation in the
-                // repository itself, not in the worktree on screen.
-                const bool hasForm =
-                    !machine_.isRemote() ||
-                    (machineWorktreesUnavailableReason().isEmpty() &&
-                     machineRepositories_.contains(machineRepositoryOf(repositoryPath)));
-                const QString current = hasForm || agentWorkspace_ == nullptr
-                                            ? activeSidebarRepository()
-                                            : gitPathForWindow(agentWorkspace_->activePath());
-                if (!repositoryPath.isEmpty() && gitPathForWindow(repositoryPath) != current)
-                    openFolder(repositoryPath);
-                setAgentWorkspaceVisible(true);
-                startNewAgentConversation();
-            });
-    connect(activityBar_, &ActivityBar::conversationRequested, this,
-            &MainWindow::openSidebarConversation);
-    connect(activityBar_, &ActivityBar::conversationContextMenuRequested, this,
-            [this](const QString& worktreePath, const QString& conversationId) {
-                if (selectedMachineId_ != QStringLiteral("local")) {
-                    showMachineConversationMenu(machines_, conversationId, this);
-                    return;
-                }
-                ensureAgentWorkspace();
-                showAgentConversationContextMenu(gitPathForWindow(worktreePath), conversationId);
-            });
-    connect(activityBar_->repositoryList(), &SidebarRepositoryList::selectionContextMenuRequested,
-            this, &MainWindow::showSidebarSelectionMenu);
-    connect(activityBar_, &ActivityBar::conversationRenameRequested, this,
-            [this](const QString& worktreePath, const QString& conversationId) {
-                if (selectedMachineId_ != QStringLiteral("local")) {
-                    renameMachineConversation(machines_, conversationId, this);
-                    return;
-                }
-                ensureAgentWorkspace();
-                // Leave the double-click event before running the modal dialog.
-                QMetaObject::invokeMethod(
-                    this,
-                    [this, path = gitPathForWindow(worktreePath), conversationId] {
-                        renameAgentConversation(path, conversationId);
-                    },
-                    Qt::QueuedConnection);
-            });
-    connect(activityBar_, &ActivityBar::settingsRequested, this, &MainWindow::showSettings);
+    connectSidebar();
     setupTeams();
     setupAttention();
     setupRepositoryRemoval();
@@ -271,17 +216,6 @@ MainWindow::MainWindow(ThemeManager& theme, WindowMachine machine, WorkbenchHost
             message != QStringLiteral("Ready"))
             // Neutral: a status message may be a failure, never shown as a success.
             faifo::Toast::showMessage(this, message, faifo::ToastTone::Neutral);
-    });
-    connect(activityBar_, &ActivityBar::settingsSectionRequested, this,
-            &MainWindow::showSettingsSection);
-    connect(activityBar_, &ActivityBar::updatesRequested, this, [this] {
-        auto& updater = AppUpdater::instance();
-        // A check would clear the failure the sidebar reports before anyone read it.
-        if (updater.installsInApp() &&
-            (!updater.errorText().isEmpty() || !updater.noticeText().isEmpty()))
-            showUpdateSettings();
-        else
-            checkForUpdates();
     });
     const auto showPendingUpdate = [this] {
         using State = ActivityBar::UpdateState;
@@ -301,39 +235,9 @@ MainWindow::MainWindow(ThemeManager& theme, WindowMachine machine, WorkbenchHost
         activityBar_->setPendingUpdate(updater.pendingVersion(), updater.pendingVersionDownloaded(),
                                        state, reason);
     };
-    connect(&AppUpdater::instance(), &AppUpdater::pendingVersionChanged, activityBar_,
-            showPendingUpdate);
-    connect(&AppUpdater::instance(), &AppUpdater::stateChanged, activityBar_, showPendingUpdate);
+    connect(&AppUpdater::instance(), &AppUpdater::pendingVersionChanged, this, showPendingUpdate);
+    connect(&AppUpdater::instance(), &AppUpdater::stateChanged, this, showPendingUpdate);
     showPendingUpdate();
-    connect(activityBar_, &ActivityBar::identityRequested, this,
-            [this] { setRemoteWorkspaceVisible(true); });
-    connect(activityBar_, &ActivityBar::connectionsCloseRequested, this,
-            &MainWindow::closeConnections);
-    connect(activityBar_, &ActivityBar::modeRequested, this, [this](const ActivityBar::Mode mode) {
-        switch (mode) {
-        case ActivityBar::Mode::Explorer:
-            setExplorerVisible(true);
-            break;
-        case ActivityBar::Mode::Search:
-            setSearchPanelVisible(true);
-            break;
-        case ActivityBar::Mode::SourceControl:
-            setSourceControlVisible(true);
-            break;
-        case ActivityBar::Mode::AgentWorkspace:
-            setAgentWorkspaceVisible(true);
-            break;
-        case ActivityBar::Mode::Atlas:
-            setAtlasWorkspaceVisible(true);
-            break;
-        case ActivityBar::Mode::Remote:
-            setRemoteWorkspaceVisible(true);
-            break;
-        case ActivityBar::Mode::Settings:
-            showSettings();
-            break;
-        }
-    });
     statusBar()->setSizeGripEnabled(false);
     statusBar()->setContentsMargins(sidebarInWindow_ ? 0 : activityBar_->width(), 0, 0, 0);
     connect(activityBar_, &ActivityBar::sidebarWidthChanged, this, [this](const int width) {
@@ -768,8 +672,39 @@ void MainWindow::bringToFront() { host_->show(this); }
 void MainWindow::ask(std::function<void()> question) { host_->ask(this, std::move(question)); }
 
 void MainWindow::frontChanged(const bool inFront) {
-    if (inFront)
-        applySidebarVisibility();
+    if (!inFront)
+        return;
+    // The sidebar may be another workbench's too: what it shows for one machine comes back.
+    syncSidebarOpen();
+    applySidebarVisibility();
+    activityBar_->setAttentionShown(attentionShown());
+    if (refreshStorageNotice_) {
+        activityBar_->setStorageStatus({});
+        refreshStorageNotice_();
+    }
+    // A repository registered on the machine (faifoctl workspace add) sends no notice.
+    if (machine_.isRemote() && machine_.daemon != nullptr && machine_.daemon->isReady())
+        refreshMachineRepositories();
+}
+
+SidebarRepositoryList* MainWindow::sidebarList() const {
+    auto* list = activityBar_->sections()->list(machine_.id);
+    return list != nullptr ? list : activityBar_->repositoryList();
+}
+
+bool MainWindow::ownsSidebarId(const QString& machineId) const {
+    return !sidebarInWindow_ || machineId == machine_.id ||
+           (!machine_.isRemote() && activityBar_->sections()->list(machineId) == nullptr);
+}
+
+void MainWindow::machineChanged(const QString& machineId, const QString& name) {
+    if (machineId == machine_.id && name == machine_.name)
+        return;
+    machine_.id = machineId;
+    machine_.name = name;
+    host_->setMachineId(this, machine_.id);
+    updateWindowTitle();
+    scheduleSidebarRefresh(true);
 }
 
 void MainWindow::closeEvent(QCloseEvent* event) {

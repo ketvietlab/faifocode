@@ -122,7 +122,14 @@ void LinuxMachines::attachSshBackend(QString storePath, LinuxSshMachines::LinkFa
     delete ssh_;
     ssh_ = new LinuxSshMachines(model_, std::move(storePath), std::move(links), this);
     connect(ssh_, &LinuxSshMachines::notice, this, &LinuxMachines::notice);
+    ssh_->setRemovalGuard(removalGuard_);
     emit changed();
+}
+
+void LinuxMachines::setRemovalGuard(std::function<bool(const QString& machineId)> guard) {
+    removalGuard_ = std::move(guard);
+    if (ssh_ != nullptr)
+        ssh_->setRemovalGuard(removalGuard_);
 }
 
 remote::MachineBackend* LinuxMachines::machineBackend(const QString& id) const {

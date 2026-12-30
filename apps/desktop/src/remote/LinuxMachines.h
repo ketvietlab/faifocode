@@ -44,6 +44,8 @@ class LinuxMachines final : public QObject {
     // and fake links.
     void attachSshBackend(QString storePath = remote::ssh::SshMachineStore::defaultPath(),
                           LinuxSshMachines::LinkFactory links = LinuxSshMachines::systemLinks());
+    // Asked before an SSH machine is removed; false keeps it.
+    void setRemovalGuard(std::function<bool(const QString& machineId)> guard);
     // Attaches the Relay backend: one link per host the Relay lists, running while the account
     // is entitled to the Relay. Production uses RelayMachineBackend over the client; tests pass
     // fake links.
@@ -112,6 +114,7 @@ class LinuxMachines final : public QObject {
     remote::ControlV2Client* client_;
     LinuxMachineModel* model_;
     LinuxSshMachines* ssh_{nullptr};
+    std::function<bool(const QString& machineId)> removalGuard_;
     LinuxRelayMachines* relay_{nullptr};
     // Refreshes the Relay listing while a section is shown, so host presence stays current.
     QTimer* presence_;

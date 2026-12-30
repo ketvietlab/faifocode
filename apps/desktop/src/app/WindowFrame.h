@@ -35,6 +35,7 @@ class WindowFrame : public QObject, public WorkbenchHost {
     void setTitle(const QWidget* workbench, const QString& title) override;
     void setModified(const QWidget* workbench, bool modified) override;
     void setFilePath(const QWidget* workbench, const QString& path) override;
+    void setMachineId(const QWidget* workbench, const QString& machineId) override;
     void setMode(const QWidget* workbench, ActivityBar::Mode mode) override;
     void setRepositories(const QWidget* workbench,
                          const QList<SidebarRepository>& repositories) override;
@@ -71,6 +72,7 @@ class WindowFrame : public QObject, public WorkbenchHost {
     // What a workbench shows in the sidebar.
     struct Sidebar {
         QPointer<ActivityBar> bar;
+        QString machineId;
         std::optional<ActivityBar::Mode> mode;
         std::optional<QList<SidebarRepository>> repositories;
         SidebarSelection selection;
