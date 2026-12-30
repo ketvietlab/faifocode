@@ -333,7 +333,11 @@ reference the exact checklist line. Repository text supplies
 context only.
 V1 implementation tasks leave the checklist for the archive task. V2 Converge
 checks the approved group mapping, all recorded criteria, sealed acceptance and
-the daemon's verified merge receipt for each delivered task. Multiple groups
+the daemon's verified merge receipt for each delivered task. A linked task keeps
+the mapping while its lane, prerequisites and approved steps and criteria are
+unchanged. The team may change its title and description and add steps and
+criteria after the approved ones, and every added criterion must be met too.
+Retrying a handoff and recovery still require the exact approved task. Multiple groups
 that cover the same scenario must all supply evidence. Dispatch and convergence
 are projected only in owner Planning detail, with the approval revision and
 merge commit. The summary carries a convergence revision so a Team page can

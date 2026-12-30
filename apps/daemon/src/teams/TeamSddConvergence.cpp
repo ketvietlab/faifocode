@@ -26,6 +26,20 @@ QJsonObject sddTaskShape(const Task& task) {
             {"depends_on", QJsonArray::fromStringList(task.dependsOn)}};
 }
 
+bool sddKeepsApprovedShape(const Task& task, const QJsonObject& approved) {
+    auto shape = sddTaskShape(task);
+    for (const auto& key : {QStringLiteral("steps"), QStringLiteral("criteria")}) {
+        auto kept = shape.value(key).toArray();
+        const auto count = approved.value(key).toArray().size();
+        while (kept.size() > count)
+            kept.removeLast();
+        shape.insert(key, kept);
+    }
+    // The title is a label. The team rewords and translates it.
+    shape.insert("title", approved.value("title"));
+    return shape == approved;
+}
+
 namespace {
 
 QString sourceDigest(QJsonObject link) {
@@ -122,7 +136,7 @@ bool mappedTask(const Team& team, const QJsonObject& round, const Task& task,
     const auto scope = taskScope(team, task);
     return scope.repository == round.value("repository").toString() &&
            scope.integrationBranch == round.value("integration_branch").toString() &&
-           task.description.isEmpty() && sddTaskShape(task) == link.value("shape").toObject();
+           sddKeepsApprovedShape(task, link.value("shape").toObject());
 }
 
 QJsonObject inheritedArchivedEvidence(const Team& team, const QJsonObject& link) {
