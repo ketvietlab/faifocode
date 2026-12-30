@@ -1,6 +1,7 @@
 #include "BrowserToolLaunch.h"
 #include "BundledAgentSkills.h"
 #include "agent/AgentMessageFormatter.h"
+#include "agent/AgentStorageScope.h"
 #include "agent/AgentWorkspaceView.h"
 #include "agent/FileMentions.h"
 #include "preview/MermaidRenderer.h"
@@ -120,12 +121,13 @@ QString builtInBrowserSkillFile() {
     return browser_tools::browserSkillFile(browser_tools::loadSettings());
 }
 
-QString skillSettingsKey(const QString& activePath) {
+QString skillSettingsKey(const QString& machine, const QString& activePath) {
     const QByteArray scope = activePath.isEmpty()
                                  ? QByteArrayLiteral("global")
                                  : activePath.toUtf8().toBase64(QByteArray::Base64UrlEncoding |
                                                                 QByteArray::OmitTrailingEquals);
-    return QStringLiteral("agent/enabledSkills/%1").arg(QString::fromLatin1(scope));
+    return agent_storage::key(machine,
+                              QStringLiteral("enabledSkills/") + QString::fromLatin1(scope));
 }
 
 QVariantMap readSkill(const QString& skillFile, const QString& source,
@@ -472,7 +474,8 @@ void AgentWorkspaceView::settleSkillModel() {
 
 void AgentWorkspaceView::loadEnabledSkills() {
     enabledSkillPaths_.clear();
-    const QStringList paths = QSettings().value(skillSettingsKey(activePath_)).toStringList();
+    const QStringList paths =
+        QSettings().value(skillSettingsKey(storageScope_, activePath_)).toStringList();
     for (const QString& path : paths) {
         const QString normalized = normalizedPath(path);
         if (!normalized.isEmpty()) {
@@ -488,7 +491,7 @@ void AgentWorkspaceView::saveEnabledSkills() const {
         paths.append(path);
     }
     paths.sort();
-    QSettings().setValue(skillSettingsKey(activePath_), paths);
+    QSettings().setValue(skillSettingsKey(storageScope_, activePath_), paths);
 }
 
 } // namespace faifocode
