@@ -299,6 +299,9 @@ int main(int argc, char** argv) {
         const QString name = QLatin1String(scenario);
         const QString page = agent->open(session, path.url(name));
         BrowserPageView* view = nullptr;
+        // Tabs come once asked for; the later pages take the place of the one that stayed.
+        if (name == QStringLiteral("rest") && !path.showBrowser())
+            return fail(QStringLiteral("No Show Browser for the %1 page.").arg(name));
         const bool shown = QTest::qWaitFor(
             [&] {
                 for (auto* candidate : path.window->findChildren<BrowserPageView*>())

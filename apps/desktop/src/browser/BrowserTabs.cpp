@@ -183,7 +183,6 @@ void BrowserTabs::reconcile(const QString& sessionId) {
             if (view != front && view->isOver())
                 removeView(shown, view, selected);
 
-    const bool dismissed = shown.dismissed && shown.dismissedTurn == window_.turn(sessionId);
     for (const auto& page : conversation.pages) {
         if (shown.known.contains(page.id))
             continue;
@@ -199,7 +198,8 @@ void BrowserTabs::reconcile(const QString& sessionId) {
             over->setPage(page);
             if (selected)
                 label(over);
-        } else if (!dismissed) {
+        } else if (!shown.views.isEmpty()) {
+            // Only a conversation whose pages the user is viewing gets another tab.
             addView(shown, page, selected);
         }
     }
@@ -240,17 +240,12 @@ void BrowserTabs::selectionChanged() {
 }
 
 void BrowserTabs::closedByUser(BrowserPageView* view) {
-    for (auto iterator = shown_.begin(); iterator != shown_.end(); ++iterator) {
-        Shown& shown = iterator.value();
+    for (Shown& shown : shown_) {
         if (!shown.views.removeOne(view))
             continue;
         if (shown.front == view)
             shown.front = nullptr;
         view->disconnect(this);
-        if (shown.views.isEmpty()) {
-            shown.dismissed = true;
-            shown.dismissedTurn = window_.turn(iterator.key());
-        }
         break;
     }
     refreshLater();
@@ -262,7 +257,6 @@ void BrowserTabs::showPages() {
         return;
     const auto conversation = client_.conversation(selected_);
     Shown& shown = shown_[selected_];
-    shown.dismissed = false;
     window_.showPane();
     for (const auto& page : conversation.pages) {
         shown.known.insert(page.id);

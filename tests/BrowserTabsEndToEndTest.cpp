@@ -110,8 +110,7 @@ class BrowserTabsEndToEndTest final : public QObject {
             agent->tool("browser_create_session", {}).value("sessionId").toString();
         QVERIFY(!session.isEmpty());
 
-        // AS-001: a tab named by the page, with the live picture; the keyboard stays where it was.
-        QWidget* const typing = QApplication::focusWidget();
+        QWidget* typing = QApplication::focusWidget();
         QVERIFY(typing != nullptr);
         path.agentView()->requestChanges();
         QTabWidget* tabs = nullptr;
@@ -126,20 +125,23 @@ class BrowserTabsEndToEndTest final : public QObject {
         QTRY_COMPARE(QApplication::focusWidget(), typing);
         const QString first = agent->open(session, path.url("first"));
         QVERIFY(!first.isEmpty());
+        // A page brings no tab by itself: Show Browser is offered, and clicking it does.
+        QTRY_VERIFY_WITH_TIMEOUT(path.agentView()->browserOffered(), patience);
+        QTest::qWait(500);
+        QCOMPARE(views(window).size(), 0);
+        QCOMPARE(tabs->count(), 1);
+        QCOMPARE(QApplication::focusWidget(), typing);
+        QVERIFY(path.showBrowser());
         QTRY_COMPARE_WITH_TIMEOUT(views(window).size(), 1, patience);
         BrowserPageView* one = nullptr;
         // The tab can be there before the page's title is.
         QTRY_VERIFY_WITH_TIMEOUT(
             (one = view(window, QStringLiteral("marker-title first"))) != nullptr, patience);
         QCOMPARE(tabsOf(one), tabs);
-        QCOMPARE(tabs->currentWidget(), changes);
+        QCOMPARE(tabs->currentWidget(), one);
         QVERIFY(tabs->tabText(tabs->indexOf(one)).startsWith(QStringLiteral("marker-title")));
         QVERIFY(tabs->tabToolTip(tabs->indexOf(one)).contains(path.url("first")));
-        QCOMPARE(QApplication::focusWidget(), typing);
-        // AS-012: the tab is behind another one, so nothing is watched until it is in front.
-        QTest::qWait(500);
-        QVERIFY(!one->hasPicture());
-        tabs->setCurrentWidget(one);
+        // AS-001: the tab in front has the live picture.
         QTRY_VERIFY_WITH_TIMEOUT(one->hasPicture(), patience);
 
         // AS-002: a change is shown, and the last picture is the page's final state.
@@ -188,6 +190,7 @@ class BrowserTabsEndToEndTest final : public QObject {
         QTRY_VERIFY_WITH_TIMEOUT(
             (two = view(window, QStringLiteral("marker-title second"))) != nullptr, patience);
         QCOMPARE(tabs->currentWidget(), one);
+        QCOMPARE(QApplication::focusWidget(), typing);
         QTRY_VERIFY_WITH_TIMEOUT(path.transcriptItem("transcriptShowBrowser") != nullptr, patience);
         capture(window, QStringLiteral("offered"));
         QVERIFY(path.showBrowser());
@@ -220,8 +223,8 @@ class BrowserTabsEndToEndTest final : public QObject {
         QVERIFY(path.endTurn(agent));
         QTRY_VERIFY_WITH_TIMEOUT(two->isOver(), patience);
 
-        // AS-006: the user closes the last tab; no page of that turn brings one back, Show
-        // Browser does.
+        // AS-006: the user closes the last tab; no page brings one back, also in a new turn,
+        // Show Browser does.
         agent = path.startTurn();
         QVERIFY(agent != nullptr);
         const QString session3 =
