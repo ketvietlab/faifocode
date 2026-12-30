@@ -39,6 +39,11 @@ returns the same contract as JSON Schema. Unknown fields are rejected.
 - `login` name of a saved login to start from
 - → `{sessionId, environment, allowedOrigins}`
 
+When the host sets `FAIFOCODE_BROWSER_WINDOW=1`, session creation and capabilities
+after launch also report `window.mode` (`window` or `headless`). A headless
+fallback reports `window.fallback_reason` (`no-display`, `no-window-engine`, or
+`window-launch-failed`).
+
 `browser.login.save` `{sessionId, name}`, `browser.login.list` `{}` (login and secret names,
 origins and dates, never values), `browser.login.forget` `{name}`.
 
@@ -264,6 +269,7 @@ Finding kinds: `accessibility-tree` (`expectedSha256`, `actualSha256`, `firstDif
 | `INVALID_ARGUMENT` | semantic argument checks (selector syntax, headers, url condition) |
 | `METHOD_NOT_FOUND` | unknown method |
 | `SESSION_NOT_FOUND`, `PAGE_NOT_FOUND` | unknown or closed ids |
+| `PAGE_CLOSED` | the user closed the Chrome window or tab |
 | `BROWSER_UNAVAILABLE` | no installed Chrome/Edge and Chrome for Testing is missing and cannot be downloaded, or `FAIFOCODE_BROWSER_ENGINE` names a missing or invalid engine; or the browser could not start its sandbox (`data.reason` `sandbox`) |
 | `BROWSER_DISCONNECTED`, `BROWSER_LAUNCH_FAILED`, `SESSION_CREATE_FAILED`, `PAGE_CREATE_FAILED` | engine lifecycle |
 | `ORIGIN_NOT_PERMITTED` | session origins exceed the host ceiling |
@@ -274,6 +280,7 @@ Finding kinds: `accessibility-tree` (`expectedSha256`, `actualSha256`, `firstDif
 | `STALE_SNAPSHOT`, `NODE_NOT_FOUND`, `NODE_CHANGED` | fencing |
 | `ACTION_FAILED`, `UNSUPPORTED_ACTION`, `WAIT_FAILED`, `TIMEOUT` | act and wait |
 | `CAPTURE_FAILED`, `ARTIFACT_NOT_FOUND` | capture and artifacts |
+| `WINDOW_MINIMIZED` | restore the Chrome window before capturing the page |
 | `SNAPSHOT_NOT_FOUND`, `CAPTURE_NOT_FOUND`, `EVIDENCE_MISMATCH`, `INVALID_RASTER_REGION`, `CAPTURE_DIMENSION_MISMATCH` | compare |
 | `ENGINE_ERROR`, `INTERNAL_ERROR` | unexpected; message is redacted to one line |
 
