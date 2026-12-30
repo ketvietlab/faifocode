@@ -233,7 +233,13 @@ class RelayMachinesWindowTest final : public QObject {
         auto* view = local->findChild<MachineWorkspaceView*>("machineWorkspace");
         QVERIFY(view);
         auto* composer = view->findChild<QPlainTextEdit*>("machineComposer");
-        QVERIFY(composer && composer->isVisibleTo(window) && composer->isEnabled());
+        QVERIFY(composer);
+        QTRY_VERIFY2(
+            composer->isVisibleTo(window) && composer->isEnabled(),
+            qPrintable(QStringLiteral("visible=%1 enabled=%2 reason=%3")
+                           .arg(composer->isVisibleTo(window))
+                           .arg(composer->isEnabled())
+                           .arg(view->findChild<QLabel*>("machineComposerReason")->text())));
         QTRY_VERIFY(view->findChild<QAbstractButton*>("machineApprove"));
         screenshot(*window, fixture.theme, QStringLiteral("relay"));
         view->findChild<QAbstractButton*>("machineApprove")->click();
@@ -258,7 +264,8 @@ class RelayMachinesWindowTest final : public QObject {
         QVERIFY(view);
         auto* composer = view->findChild<QPlainTextEdit*>("machineComposer");
         auto* banner = view->findChild<QLabel*>("machineStateBanner");
-        QVERIFY(composer && banner && composer->isEnabled());
+        QVERIFY(composer && banner);
+        QTRY_VERIFY(composer->isEnabled());
         FakeMachineBackend* two = fixture.hosts.value("relay-2");
 
         two->setState(test::State::Reconnecting, "Host unreachable.");
