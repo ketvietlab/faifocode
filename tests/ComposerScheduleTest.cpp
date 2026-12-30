@@ -481,7 +481,10 @@ void ComposerScheduleTest::composerRowFits() {
         QVERIFY(branch->isVisible());
 
         // The popover opens by keyboard and stays inside the window.
+        view.activateWindow();
+        view.quickView()->requestActivate();
         clock->forceActiveFocus(Qt::TabFocusReason);
+        QTRY_VERIFY(clock->hasActiveFocus());
         QTest::keyClick(view.quickView(), Qt::Key_Space);
         auto* popover = root->findChild<QObject*>(QStringLiteral("scheduleFirstMessagePopover"));
         QTRY_VERIFY(popover->property("opened").toBool());
