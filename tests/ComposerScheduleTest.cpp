@@ -472,7 +472,7 @@ void ComposerScheduleTest::composerRowFits() {
                     .arg(x(item) + item->width() - footer->width());
         return QString{};
     };
-    for (const int width : {qRound(240 * zoom), 320, qRound(480 * zoom), 720, 1200}) {
+    for (const int width : {qRound(240 * zoom), qRound(320 * zoom), qRound(480 * zoom), 720, 1200}) {
         view.resize(width, 780);
         QTRY_COMPARE(view.quickView()->width(), width);
         QTest::qWait(60);
@@ -487,7 +487,7 @@ void ComposerScheduleTest::composerRowFits() {
         QTRY_VERIFY(clock->hasActiveFocus());
         QTest::keyClick(view.quickView(), Qt::Key_Space);
         auto* popover = root->findChild<QObject*>(QStringLiteral("scheduleFirstMessagePopover"));
-        QTRY_VERIFY(popover->property("opened").toBool());
+        QTRY_VERIFY(popover->property("visible").toBool());
         QVERIFY(popover->property("x").toReal() >= 0);
         QVERIFY(popover->property("x").toReal() + popover->property("width").toReal() <= width);
         QMetaObject::invokeMethod(popover, "close");
