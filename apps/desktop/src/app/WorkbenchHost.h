@@ -2,6 +2,8 @@
 
 #include <QString>
 
+#include <functional>
+
 class QWidget;
 
 namespace faifocode {
@@ -35,6 +37,10 @@ class WorkbenchHost {
     [[nodiscard]] virtual int height() const = 0;
     // The parent of every dialog of a workbench.
     [[nodiscard]] virtual QWidget* dialogParent() const = 0;
+
+    // Runs a dialog that no press of the user opens: now for the workbench in front, else when
+    // it comes to the front.
+    virtual void ask(const QWidget* workbench, std::function<void()> question) = 0;
 
     // The band the window draws over its top; null where the system draws the title bar.
     [[nodiscard]] virtual OneBandHeader* header() const = 0;

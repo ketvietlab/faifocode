@@ -309,6 +309,9 @@ class MainWindow final : public QMainWindow {
     MainWindow(ThemeManager& theme, WindowMachine machine, WorkbenchHost* host, QWidget* parent,
                const std::function<void(MainWindow*)>& built);
     void setupWindowChrome();
+    // A dialog that follows work that ran on, or that nothing was pressed for: it waits until
+    // this workbench is in front (WorkbenchHost::ask).
+    void ask(std::function<void()> question);
     void setSidebarOpen(bool open);
     // Shows or hides the sidebar, the band over the screens and the header's room for the
     // window buttons from the sidebar toggle, the compact window and distraction-free mode.

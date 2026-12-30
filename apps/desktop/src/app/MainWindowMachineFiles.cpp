@@ -1,5 +1,6 @@
 #include "app/MachineFileSystem.h"
 #include "app/MainWindow.h"
+#include "app/WorkbenchHost.h"
 
 #include "FaifoButton.h"
 #include "FaifoDialog.h"
@@ -17,7 +18,7 @@ namespace faifocode {
 // save panel cannot browse.
 QString MainWindow::askMachineSavePath(const QString& suggested) {
     // The dialog is drawn inside the window and does not block, so the save waits for it here.
-    auto* dialog = new faifo::Dialog(tr("Save on %1").arg(machine_.name), this);
+    auto* dialog = new faifo::Dialog(tr("Save on %1").arg(machine_.name), host_->dialogParent());
     dialog->setObjectName(QStringLiteral("machineSaveDialog"));
     const QPointer<faifo::Dialog> guard(dialog);
     auto* field = new faifo::TextField;

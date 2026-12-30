@@ -1,4 +1,5 @@
 #include "app/MainWindow.h"
+#include "app/WorkbenchHost.h"
 
 #include "app/MachineSearch.h"
 #include "app/SettingsWorkspacePage.h"
@@ -569,8 +570,8 @@ void MainWindow::openFile(const QString& filePath) {
             windowPath(existing->document().filePath()) == absolutePath) {
             const auto refreshed = existing->refreshFromDisk();
             if (!refreshed.ok)
-                QMessageBox::warning(this, QStringLiteral("Unable to refresh file"),
-                                     refreshed.error);
+                QMessageBox::warning(host_->dialogParent(),
+                                     QStringLiteral("Unable to refresh file"), refreshed.error);
             tabs_->setCurrentIndex(index);
             return;
         }
@@ -588,7 +589,8 @@ void MainWindow::openFile(const QString& filePath) {
     auto* editor = createEditor();
     const auto result = editor->loadFile(absolutePath);
     if (!result.ok) {
-        QMessageBox::critical(this, QStringLiteral("Unable to open file"), result.error);
+        QMessageBox::critical(host_->dialogParent(), QStringLiteral("Unable to open file"),
+                              result.error);
         editor->deleteLater();
         return;
     }
@@ -666,7 +668,7 @@ void MainWindow::openWorkspaceFolder(const QString& folderPath, const bool expli
     }
     const QFileInfo folder(folderPath);
     if (!folder.isDir()) {
-        QMessageBox::critical(this, QStringLiteral("Unable to open folder"),
+        QMessageBox::critical(host_->dialogParent(), QStringLiteral("Unable to open folder"),
                               QStringLiteral("The selected path is not a folder."));
         return;
     }
@@ -761,6 +763,8 @@ MainWindow* MainWindow::containing(QWidget* widget) {
 }
 
 void MainWindow::bringToFront() { host_->show(this); }
+
+void MainWindow::ask(std::function<void()> question) { host_->ask(this, std::move(question)); }
 
 void MainWindow::frontChanged(const bool inFront) {
     if (inFront)

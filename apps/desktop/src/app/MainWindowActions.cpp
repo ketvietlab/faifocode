@@ -1,4 +1,5 @@
 #include "app/MainWindow.h"
+#include "app/WorkbenchHost.h"
 #include "app/theme/SchemeQuickPicker.h"
 #include "ui/AboutDialog.h"
 #include "workspace/SidebarControls.h"
@@ -726,7 +727,7 @@ void MainWindow::createActions() {
     aboutAction->setObjectName(QStringLiteral("aboutAction"));
     aboutAction->setMenuRole(QAction::AboutRole);
     connect(aboutAction, &QAction::triggered, this,
-            [this] { showAboutDialog(this, BrandLockup::Edition::Pro); });
+            [this] { showAboutDialog(host_->dialogParent(), BrandLockup::Edition::Pro); });
 }
 
 void MainWindow::showUpdateSettings() { showSettingsSection(QStringLiteral("updates")); }

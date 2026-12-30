@@ -1,6 +1,10 @@
 #include "app/DesktopWindow.h"
 #include "app/MainWindow.h"
 #include "app/WorkbenchHost.h"
+#include "daemon/FakeSshLink.h"
+#include "editor/EditorWidget.h"
+#include "ssh/SshMachineBackend.h"
+#include "ssh/SshMachineStore.h"
 #include "ui/Theme.h"
 #include "workspace/ActivityBar.h"
 #ifdef Q_OS_MACOS
@@ -11,6 +15,7 @@
 #include <QDirIterator>
 #include <QMenu>
 #include <QMenuBar>
+#include <QMessageBox>
 #include <QRegularExpression>
 #include <QScopeGuard>
 #include <QSettings>
@@ -18,6 +23,7 @@
 #include <QStackedWidget>
 #include <QStatusBar>
 #include <QTemporaryDir>
+#include <QTimer>
 #include <QtTest>
 
 #include <memory>
@@ -39,6 +45,38 @@ QList<QAction*> shortcutActions(const MainWindow* workbench) {
             all.append(each);
     return all;
 }
+
+// A new document with unsaved text in `workbench`.
+EditorWidget* unsaved(MainWindow* workbench) {
+    auto* editor = workbench->findChild<EditorWidget*>();
+    if (editor != nullptr)
+        editor->setText("unsaved");
+    return editor;
+}
+
+// Answers the next questions in turn, noting what each one asked.
+class Answers final : public QObject {
+  public:
+    explicit Answers(QList<QMessageBox::StandardButton> answers) : answers_(std::move(answers)) {
+        timer_.setInterval(20);
+        connect(&timer_, &QTimer::timeout, this, [this] {
+            auto* box = qobject_cast<QMessageBox*>(QApplication::activeModalWidget());
+            if (box == nullptr || answers_.isEmpty())
+                return;
+            asked.append(box->text());
+            parents.append(box->parentWidget());
+            box->button(answers_.takeFirst())->click();
+        });
+        timer_.start();
+    }
+
+    QStringList asked;
+    QList<QWidget*> parents;
+
+  private:
+    QList<QMessageBox::StandardButton> answers_;
+    QTimer timer_;
+};
 } // namespace
 
 // The window that holds the workbenches (specs/003-one-window-all-machines).
@@ -242,6 +280,73 @@ class DesktopWindowTest final : public QObject {
 #else
         QSKIP("macOS only.");
 #endif
+    }
+
+    void closingAsksForEveryWorkbenchAndCancelClosesNothing() {
+        QTemporaryDir directory;
+        const QString name =
+            QStringLiteral("faifocode-desktop-window-%1").arg(QCoreApplication::applicationPid());
+        remote::ssh::testing::FakeDaemon daemon{name};
+        const remote::ssh::SshTarget target{"devbox", "dev", 2222};
+        remote::ssh::SshMachineStore store(directory.filePath("machines.json"));
+        QVERIFY(store.add(target));
+        remote::ssh::SshMachineBackend backend(
+            target, &store, std::make_unique<remote::ssh::testing::FakeLink>(name));
+        backend.connectToHost();
+        QTRY_COMPARE(backend.connectionState(), remote::MachineBackend::ConnectionState::Connected);
+
+        ThemeManager theme(*qApp);
+        DesktopWindow window(theme);
+        MainWindow* local = window.front();
+        MainWindow* machine =
+            window.addWorkbench(WindowMachine{"fp-devbox", "devbox", backend.daemonClient()});
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        EditorWidget* mine = unsaved(local);
+        window.showWorkbench(machine);
+        EditorWidget* theirs = unsaved(machine);
+        QVERIFY(mine && theirs);
+        window.showWorkbench(local);
+
+        {
+            Answers answers({QMessageBox::Discard, QMessageBox::Cancel});
+            window.close();
+            QCOMPARE(answers.asked.size(), 2);
+            QVERIFY(!answers.asked.at(0).contains(QStringLiteral("devbox")));
+            QVERIFY2(answers.asked.at(1).contains(QStringLiteral("on devbox")),
+                     qPrintable(answers.asked.at(1)));
+            QCOMPARE(answers.parents, (QList<QWidget*>{&window, &window}));
+        }
+        QVERIFY(window.isVisible());
+        QVERIFY(mine->document().isModified() && theirs->document().isModified());
+        QCOMPARE(window.front(), local);
+
+        Answers answers({QMessageBox::Discard, QMessageBox::Discard});
+        QVERIFY(window.close());
+        QCOMPARE(answers.asked.size(), 2);
+    }
+
+    // What nothing was pressed for waits until its workbench is in front, and a workbench behind
+    // takes no focus.
+    void questionsWaitAndFocusStaysInFront() {
+        ThemeManager theme(*qApp);
+        DesktopWindow window(theme);
+        MainWindow* first = window.front();
+        MainWindow* second = window.addWorkbench({});
+        second->openFolder(second_.path());
+        window.show();
+        window.activateWindow();
+        QVERIFY(QTest::qWaitForWindowActive(&window));
+        int asked = 0;
+        second->host().ask(second, [&asked] { ++asked; });
+        first->host().ask(first, [&asked] { asked += 10; });
+        QCOMPARE(asked, 10);
+        QWidget* focused = QApplication::focusWidget();
+        if (auto* editor = second->findChild<EditorWidget*>())
+            editor->setFocus();
+        QCOMPARE(QApplication::focusWidget(), focused);
+        window.showWorkbench(second);
+        QTRY_COMPARE(asked, 11);
     }
 
     // A workbench reaches its window through WorkbenchHost. Only these files may call a window.

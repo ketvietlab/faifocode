@@ -3,6 +3,7 @@
 #include "app/AtlasConversationPanel.h"
 #include "app/MachineFileSystem.h"
 #include "app/MainWindow.h"
+#include "app/WorkbenchHost.h"
 
 #include "app/RepositoryRouter.h"
 #include "app/SpotlightDialog.h"
@@ -16,8 +17,8 @@
 #include "agent/AgentWorkspaceView.h"
 #include "agent/CodexAppServer.h"
 #include "agent/CodexRateLimits.h"
-#include "app/SettingsDialog.h"
 #include "agent/ProviderRuntimeStatus.h"
+#include "app/SettingsDialog.h"
 #include "app/SettingsWorkspacePage.h"
 #include "editor/EditorSplitPane.h"
 #include "editor/EditorWidget.h"
@@ -94,7 +95,8 @@ void MainWindow::createNewDocument() {
 }
 
 void MainWindow::openDocument() {
-    const auto paths = QFileDialog::getOpenFileNames(this, QStringLiteral("Open files"));
+    const auto paths =
+        QFileDialog::getOpenFileNames(host_->dialogParent(), QStringLiteral("Open files"));
     for (const auto& path : paths) {
         openFile(path);
     }
@@ -108,8 +110,8 @@ void MainWindow::chooseFolder() {
         return;
     }
     const QString startPath = workspaceRoot_.isEmpty() ? QDir::homePath() : workspaceRoot_;
-    const QString path =
-        QFileDialog::getExistingDirectory(this, QStringLiteral("Open Folder"), startPath);
+    const QString path = QFileDialog::getExistingDirectory(
+        host_->dialogParent(), QStringLiteral("Open Folder"), startPath);
     if (!path.isEmpty()) {
         openFolder(path);
     }
@@ -130,16 +132,16 @@ bool MainWindow::saveEditor(EditorWidget* editor, const bool choosePath) {
         // The split view shares its source tab's document; save through the tab.
         editor = splitSource_;
     }
-    if (!disk_change::restoreBeforeSave(this, editor)) {
+    if (!disk_change::restoreBeforeSave(host_->dialogParent(), editor)) {
         return false;
     }
     auto& document = editor->document();
     QString path = document.filePath();
     if (choosePath || document.isUntitled()) {
         // ADR 0144 phase 3: This Mac's save panel cannot browse the machine.
-        path = machine_.isRemote()
-                   ? askMachineSavePath(path)
-                   : QFileDialog::getSaveFileName(this, QStringLiteral("Save file"), path);
+        path = machine_.isRemote() ? askMachineSavePath(path)
+                                   : QFileDialog::getSaveFileName(
+                                         host_->dialogParent(), QStringLiteral("Save file"), path);
         if (path.isEmpty()) {
             return false;
         }
@@ -147,14 +149,15 @@ bool MainWindow::saveEditor(EditorWidget* editor, const bool choosePath) {
 
     if ((machine_.isRemote() ? QDir::cleanPath(path) : QFileInfo(path).absoluteFilePath()) ==
             document.filePath() &&
-        !disk_change::confirmSave(this, editor)) {
+        !disk_change::confirmSave(host_->dialogParent(), editor)) {
         return false;
     }
 
     const QByteArray content = editor->text();
     const auto result = document.saveAs(path, content);
     if (!result.ok) {
-        QMessageBox::critical(this, QStringLiteral("Unable to save file"), result.error);
+        QMessageBox::critical(host_->dialogParent(), QStringLiteral("Unable to save file"),
+                              result.error);
         return false;
     }
 
@@ -193,9 +196,12 @@ bool MainWindow::maybeCloseEditor(EditorWidget* editor) {
         return true;
     }
 
+    // A workbench of another machine may not be the one in front: its question names it.
+    const QString name = editor->document().displayName();
     const auto answer = QMessageBox::warning(
-        this, QStringLiteral("Unsaved changes"),
-        QStringLiteral("Save changes to %1?").arg(editor->document().displayName()),
+        host_->dialogParent(), QStringLiteral("Unsaved changes"),
+        machine_.isRemote() ? tr("Save changes to %1 on %2?").arg(name, machine_.name)
+                            : QStringLiteral("Save changes to %1?").arg(name),
         QMessageBox::Save | QMessageBox::Discard | QMessageBox::Cancel, QMessageBox::Save);
 
     if (answer == QMessageBox::Cancel) {
@@ -562,7 +568,7 @@ void MainWindow::activateCurrentTab() {
         const auto result = editor->restoreFromDisk();
         if (!result.ok) {
             QMessageBox::critical(
-                this, QStringLiteral("Unable to restore tab"),
+                host_->dialogParent(), QStringLiteral("Unable to restore tab"),
                 QStringLiteral("%1\n\nThe tab stays read-only until the file can be read.")
                     .arg(result.error));
             return;
@@ -795,7 +801,7 @@ void MainWindow::goToLine() {
     }
     bool accepted = false;
     const int line =
-        QInputDialog::getInt(this, QStringLiteral("Go to Line"),
+        QInputDialog::getInt(host_->dialogParent(), QStringLiteral("Go to Line"),
                              QStringLiteral("Line number (1–%1):").arg(editor->lineCount()),
                              editor->currentLine(), 1, editor->lineCount(), 1, &accepted);
     if (accepted) {
@@ -1017,7 +1023,7 @@ void MainWindow::setSettingsWorkspaceVisible(const bool visible) {
             }
             window->teams_->request(type, payload, std::move(reply));
         });
-    auto* modal = new faifo::Dialog(tr("Settings"), this);
+    auto* modal = new faifo::Dialog(tr("Settings"), host_->dialogParent());
     modal->setObjectName(QStringLiteral("settingsModal"));
     modal->setCardWidth(1120);
     modal->setCardHeight(780);

@@ -6,6 +6,7 @@
 #include "agent/AgentWorkspaceView.h"
 #include "app/AgentWorktreeDialog.h"
 #include "app/MainWindow.h"
+#include "app/WorkbenchHost.h"
 #include "git/GitChangesPanel.h"
 #include "teams/TeamCommands.h"
 #include "teams/TeamContextLimits.h"
@@ -486,7 +487,7 @@ void MainWindow::leaveTeam(const QString& teamId, const QString& sessionId) {
         return;
     const QString name =
         TeamDirectory::member(*team, sessionId).value(QStringLiteral("name")).toString();
-    auto* dialog = teamLeaveConfirmation(this, *team, name);
+    auto* dialog = teamLeaveConfirmation(host_->dialogParent(), *team, name);
     connect(dialog, &faifo::Dialog::accepted, this, [this, teamId, sessionId] {
         if (refuseTeamChange()) // the machine may have gone away meanwhile
             return;
@@ -509,7 +510,7 @@ void MainWindow::handOverTeamLeader(const QString& teamId) {
     const auto team = teams_ ? teams_->team(teamId) : std::nullopt;
     if (!team)
         return;
-    auto* dialog = teamHandoverConfirmation(this, *team);
+    auto* dialog = teamHandoverConfirmation(host_->dialogParent(), *team);
     connect(dialog, &faifo::Dialog::accepted, this, [this, teamId] {
         if (refuseTeamChange()) // the machine may have gone away meanwhile
             return;
@@ -537,7 +538,8 @@ void MainWindow::deleteTeam(const QString& teamId) {
     const TeamMemberConversations members = teamMemberConversations(*team, listed);
     const bool engineDeletes = teams_->conversationDeletionSupported();
     const bool choosesWorktrees = teams_->worktreeChoiceSupported();
-    auto* dialog = teamDeleteConfirmation(this, *team, members, engineDeletes, choosesWorktrees);
+    auto* dialog = teamDeleteConfirmation(host_->dialogParent(), *team, members, engineDeletes,
+                                          choosesWorktrees);
     if (choosesWorktrees)
         teams_->request(
             QStringLiteral("team.worktrees.list"), {{QStringLiteral("team_id"), teamId}},
@@ -639,13 +641,13 @@ void MainWindow::showNewTeamDialog(const QString& repository) {
     if (refuseTeamChange())
         return;
     if (teams_ == nullptr || !teams_->isAvailable() ||
-        agentDialogOpen(this, QStringLiteral("newTeamDialog")))
+        agentDialogOpen(host_->dialogParent(), QStringLiteral("newTeamDialog")))
         return;
     // T-89: the sidebar shows teams in the editor too, before the agent workspace exists.
     ensureAgentSessions();
     const auto open = [this, repository](const QVariantList& models) {
         auto* dialog = NewTeamForm::present(
-            this, teams_, repository, models,
+            host_->dialogParent(), teams_, repository, models,
             [this](const QJsonObject& team) {
                 statusBar()->showMessage(
                     tr("Team %1 created.").arg(team.value(QStringLiteral("name")).toString()),
@@ -672,23 +674,24 @@ void MainWindow::showAddTeamMemberDialog(const QString& teamId) {
     if (refuseTeamChange())
         return;
     const auto team = teams_ ? teams_->team(teamId) : std::nullopt;
-    if (!team || agentDialogOpen(this, QStringLiteral("addMemberDialog")))
+    if (!team || agentDialogOpen(host_->dialogParent(), QStringLiteral("addMemberDialog")))
         return;
     ensureAgentSessions();
     team_dialogs::followModels<AddMemberForm>(
-        AddMemberForm::present(this, teams_, *team, agentManager_->models()), agentManager_);
+        AddMemberForm::present(host_->dialogParent(), teams_, *team, agentManager_->models()),
+        agentManager_);
 }
 
 void MainWindow::showAddTeamReviewerDialog(const QString& teamId) {
     if (refuseTeamChange())
         return;
     const auto team = teams_ ? teams_->team(teamId) : std::nullopt;
-    if (!team || agentDialogOpen(this, QStringLiteral("addMemberDialog")))
+    if (!team || agentDialogOpen(host_->dialogParent(), QStringLiteral("addMemberDialog")))
         return;
     ensureAgentSessions();
     // T-23: the same Add a member dialog, on Reviewer.
-    team_dialogs::followModels<AddMemberForm>(AddMemberForm::present(this, teams_, *team,
-                                                                     agentManager_->models(),
+    team_dialogs::followModels<AddMemberForm>(AddMemberForm::present(host_->dialogParent(), teams_,
+                                                                     *team, agentManager_->models(),
                                                                      QStringLiteral("reviewer")),
                                               agentManager_);
 }
@@ -697,11 +700,12 @@ void MainWindow::showTeamProviderDialog(const QString& teamId) {
     if (refuseTeamChange())
         return;
     const auto team = teams_ ? teams_->team(teamId) : std::nullopt;
-    if (!team || agentDialogOpen(this, QStringLiteral("teamProviderDialog")))
+    if (!team || agentDialogOpen(host_->dialogParent(), QStringLiteral("teamProviderDialog")))
         return;
     ensureAgentSessions();
     team_dialogs::followModels<TeamProviderForm>(
-        TeamProviderForm::present(this, teams_, *team, agentManager_->models()), agentManager_);
+        TeamProviderForm::present(host_->dialogParent(), teams_, *team, agentManager_->models()),
+        agentManager_);
 }
 
 } // namespace faifocode

@@ -7,6 +7,7 @@
 #include "app/RepositoryRouter.h"
 #include "app/SpotlightDialog.h"
 #include "app/TabScrollButtons.h"
+#include "app/WorkbenchHost.h"
 #include "atlas/AtlasTab.h"
 #include "atlas/AtlasText.h"
 #include "workspace/AtlasIndex.h"
@@ -103,11 +104,11 @@ class AtlasTabWidget final : public QTabWidget {
 
 namespace faifocode {
 void MainWindow::showSpotlight() {
-    if (auto* existing = findChild<SpotlightDialog*>("spotlightDialog")) {
+    if (auto* existing = host_->dialogParent()->findChild<SpotlightDialog*>("spotlightDialog")) {
         existing->close();
         return;
     }
-    auto* dialog = new SpotlightDialog(this);
+    auto* dialog = new SpotlightDialog(host_->dialogParent());
     dialog->setAttribute(Qt::WA_DeleteOnClose);
     atlasIndex_->scheduleRefresh(0);
     if (const auto reason = machineSearchUnavailableReason(); !reason.isEmpty()) {
@@ -142,7 +143,7 @@ void MainWindow::refreshAtlasIndex() {
 
 void MainWindow::populateSpotlight() {
     const auto fileRoot = fileContextRoot_.isEmpty() ? workspaceRoot_ : fileContextRoot_;
-    auto* dialog = findChild<SpotlightDialog*>("spotlightDialog");
+    auto* dialog = host_->dialogParent()->findChild<SpotlightDialog*>("spotlightDialog");
     if (!dialog)
         return;
     QVector<SpotlightEntry> entries;

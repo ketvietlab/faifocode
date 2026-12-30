@@ -364,7 +364,8 @@ void MainWindow::closeMachineRepository() {
 }
 
 void MainWindow::addMachineRepository() {
-    auto* dialog = new faifo::Dialog(tr("Add repository on %1").arg(machine_.name), this);
+    auto* dialog =
+        new faifo::Dialog(tr("Add repository on %1").arg(machine_.name), host_->dialogParent());
     dialog->setObjectName(QStringLiteral("machineRepositoryDialog"));
     connect(dialog, &faifo::Dialog::finished, dialog, &QObject::deleteLater);
     auto* field = new faifo::TextField;

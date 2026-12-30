@@ -4,6 +4,7 @@
 
 #include <QByteArray>
 #include <QHash>
+#include <QList>
 #include <QObject>
 #include <QSize>
 
@@ -35,6 +36,7 @@ class WindowFrame : public QObject, public WorkbenchHost {
     [[nodiscard]] int width() const override;
     [[nodiscard]] int height() const override;
     [[nodiscard]] QWidget* dialogParent() const override;
+    void ask(const QWidget* workbench, std::function<void()> question) override;
     [[nodiscard]] OneBandHeader* header() const override { return header_; }
     void startMove() override;
     void doubleClickBand() override;
@@ -57,10 +59,12 @@ class WindowFrame : public QObject, public WorkbenchHost {
     };
 
     void apply(const Document& document);
+    void answer();
 
     const QWidget* front_{nullptr};
     QHash<const QWidget*, Document> documents_;
     OneBandHeader* header_{nullptr};
+    QHash<const QWidget*, QList<std::function<void()>>> waiting_;
     bool maximizedBeforeFullScreen_{false};
     bool compact_{false};
     QByteArray normalGeometry_;

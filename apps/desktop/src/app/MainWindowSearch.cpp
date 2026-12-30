@@ -2,6 +2,7 @@
 #include "app/MachineSearch.h"
 #include "app/MachineSearchMatcher.h"
 #include "app/MainWindow.h"
+#include "app/WorkbenchHost.h"
 
 #include "editor/EditorWidget.h"
 #include "git/GitChangesPanel.h"
@@ -321,7 +322,7 @@ void MainWindow::replaceInWorkspace() {
 
     const QString replacement = panel->replacement();
     const auto answer = QMessageBox::question(
-        this, QStringLiteral("Replace in files"),
+        host_->dialogParent(), QStringLiteral("Replace in files"),
         QStringLiteral("Replace %L1 matches in %L2 files with “%3”?\n\n"
                        "Open files change in the editor and can be undone. Other files are "
                        "saved to %4 immediately and cannot be undone.")
@@ -394,9 +395,12 @@ void MainWindow::replaceInWorkspace() {
                                  .arg(changedFiles),
                              4000);
     if (!failures.isEmpty()) {
-        QMessageBox::warning(this, QStringLiteral("Some files were not changed"),
-                             QStringLiteral("These files could not be updated:\n%1")
-                                 .arg(failures.join(QLatin1Char('\n'))));
+        ask([this, failures] {
+            QMessageBox::warning(host_->dialogParent(),
+                                 QStringLiteral("Some files were not changed"),
+                                 QStringLiteral("These files could not be updated:\n%1")
+                                     .arg(failures.join(QLatin1Char('\n'))));
+        });
     }
     git_->scheduleRefresh();
     startWorkspaceSearch();

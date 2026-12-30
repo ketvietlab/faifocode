@@ -13,6 +13,7 @@
 
 #include <QEvent>
 #include <QMainWindow>
+#include <QTimer>
 #include <QWindow>
 #include <QWindowStateChangeEvent>
 
@@ -93,10 +94,28 @@ void WindowFrame::setFilePath(const QWidget* workbench, const QString& path) {
 void WindowFrame::setFront(const QWidget* workbench) {
     front_ = workbench;
     apply(documents_.value(workbench));
+    // Not from inside the press that switched.
+    QTimer::singleShot(0, this, [this] { answer(); });
+}
+
+void WindowFrame::ask(const QWidget* workbench, std::function<void()> question) {
+    if (isInFront(workbench))
+        question();
+    else
+        waiting_[workbench].append(std::move(question));
+}
+
+// One at a time: a question may run an event loop in which the front changes again.
+void WindowFrame::answer() {
+    while (front_ != nullptr && !waiting_.value(front_).isEmpty()) {
+        const auto question = waiting_[front_].takeFirst();
+        question();
+    }
 }
 
 void WindowFrame::forget(const QWidget* workbench) {
     documents_.remove(workbench);
+    waiting_.remove(workbench);
     if (front_ == workbench)
         front_ = nullptr;
 }
