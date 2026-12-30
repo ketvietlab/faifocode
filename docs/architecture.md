@@ -827,7 +827,7 @@ the files.
 Files and changes open from View > Explorer, Focus Explorer and Git > Source Control. The
 persisted width (`sidebar/width`, 180 by default) shows 15% narrower (153) while the window is
 under 1600 points wide, and never so narrow that the bell at its widest runs under the toggle,
-the FaifoCode logo is squeezed, or the machine picker cuts a listed machine's state
+or the FaifoCode logo is squeezed
 (`ActivityBar`); a long account name is elided. A saved width narrower than that shows at what is
 needed, and a drag starts from the shown width and stops there.
 

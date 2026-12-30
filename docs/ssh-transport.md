@@ -315,8 +315,8 @@ holds the account client, the `LinuxMachineModel`, one `SshMachineBackend`
 host's outbox has one writer. `main()` creates the set, attaches both routes
 and starts it once. It gives the set to every window with
 `MainWindow::useLinuxMachines()`. Each window then creates Connections
-hidden, and its section, picker and `MachineSelection` read from the set, so
-the picker lists the machines before Connections is opened. Connect,
+hidden, and its section, sidebar and `MachineSelection` read from the set, so
+the sidebar lists the machines before Connections is opened. Connect,
 Disconnect, the fallback, sign-in and entitlement changes show in every
 window at once. Opening or closing a window neither starts nor drops a
 connection, and quitting the app destroys the set and closes them. A prompt
@@ -343,18 +343,18 @@ host identity shows it as verified in Details. An unpinned host is
 `updatedAt` changes only when the host changes the worktree, so it is used only
 when the machine list is unavailable. Connected over the
 Hosted service means only that the hosted service answers. When the host has not been seen for
-more than two minutes, the row, Details and picker say "Host offline, last
+more than two minutes, the row, Details and the sidebar heading say "Host offline, last
 seen …", and Connect and Details say that requests wait for the host for up to
 15 minutes (as they do while Connecting or Reconnecting). Commands still in the
 outbox are shown as "outcome pending" until `commandCompleted`. Connections
 refreshes the listing every minute while it is shown. Hosted service pairings are not
 removed from Desktop; Remove is offered only for SSH machines.
 
-The activity bar's machine picker labels each machine with the same route and
-state as its row (`build-node-02 · SSH · Connected`). On every
+The sidebar gives each machine one heading with the route in use and its state,
+also when both routes reach it; a route change keeps its place and fold. On every
 `machinesChanged`, `MainWindowRemote.cpp` calls
 `MachineSelection::syncBackends()` with `LinuxMachinesSection::machineBackend(id)`,
-so choosing a machine binds the Desktop composition to it
+so opening a machine binds the Desktop composition to it
 (`agent-workspace.md`, "Remote machines").
 
 ### Backend tests

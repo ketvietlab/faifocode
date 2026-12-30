@@ -1514,9 +1514,9 @@ changes. Also run the standalone Release cloud-privacy characterization, then
 stage/install and check the runtime outside the Qt SDK; see
 [`linux-headless-daemon.md`](linux-headless-daemon.md).
 
-The machine picker geometry regression also mounts the real ActivityBar at 240 px
-in light/dark and checks all four connection states remain readable before the
-trailing route/name is elided in the closed label; the popup stays name-first. `faifocode_remote_workspace_tests` checks that the
+`faifocode_relay_machines_window_tests` lists two hosted-service machines at once from
+stand-in links, and keeps one heading, with its order and fold, for a machine on both
+routes. `faifocode_remote_workspace_tests` checks that the
 signed-out Linux section shares the introduction's 24 px column at wide/narrow widths.
 
 `faifocode_machine_search_matcher_tests` checks how a machine window turns search pages into
@@ -1527,18 +1527,18 @@ or after the last one, ends the search at once with what was listed, as incomple
 `faifocode_machine_end_to_end_tests` (macOS Desktop, offscreen) is the #419
 acceptance: the real `MainWindow`, given the app's one `LinuxMachines` set
 through `useLinuxMachines()` as `main()` does, with SSH and hosted service backends over
-the fixtures, selects a Linux machine in the picker through the window's own
+the fixtures, selects a Linux machine through the window's own
 Connections wiring, starts a conversation in a remote
 worktree, answers an approval, sees the transcript update, survives a stopped
 daemon or hosted service with Reconnecting/Offline shown and automatic recovery, and
 returns to This Mac. The SSH case needs `sshd` (it skips without one) and uses a
 real `faifoengine` with FakeCodex; the hosted service case uses
 `tests/daemon/SyntheticRelay.h` and in-memory credentials. Set
-`FAIFOCODE_E2E_SCREENSHOTS=<folder>` to save the Connections page, the window and
-the open machine picker for each route (the PR evidence under
+`FAIFOCODE_E2E_SCREENSHOTS=<folder>` to save the Connections page and the window
+for each route (the PR evidence under
 `mockups/qt/evidence/linux-e2e/`). Its ADR 0144 case gives the same SSH fixture
 to `MachineWindows`: picking the machine in a This Mac window opens the
-machine's own window, whose sidebar lists the machine's conversation, whose turn
+machine's own workbench, whose sidebar lists the machine's conversation, whose turn
 reaches the machine's FakeCodex, whose Files list the conversation's worktree through
 the daemon and open a file that saves back to the machine. Source Control and Git
 View show the SSH checkout, diff the saved file, stage it and commit the index. Files

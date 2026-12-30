@@ -502,13 +502,13 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
   Hosted service's machine id is a route attribute, so a host on both routes is one row,
   reached over SSH, with the hosted service as the fallback while SSH cannot reach it
   (the row says why and offers Use SSH). Saved SSH machines and, while
-  entitled, the hosted service machines connect at launch, so the activity bar's picker
+  entitled, the hosted service machines connect at launch, so the sidebar
   lists them before Connections is opened. The app owns one set of these
   backends (`LinuxMachines`) that every window shares: one tunnel and one hosted service
-  outbox writer per host. The picker shows each machine's
+  outbox writer per host. Each machine's sidebar heading shows its
   route and state. On every `machinesChanged`, `MainWindowRemote.cpp` registers
   `LinuxMachinesSection::machineBackend(id)` in the window's `MachineSelection`
-  through `syncBackends()`, so a picked Linux machine shows its own workspace.
+  through `syncBackends()`, so an opened Linux machine shows its own workspace.
   ADR 0144 phase 1: in the app, a machine reached over SSH opens in its own
   window instead (`MachineWindows`), with the Agent Workspace and sidebar over
   that machine's daemon, Add repository on the machine and the Chat view.

@@ -25,9 +25,8 @@ undo step. The idle composer regression verifies that document notifications set
 ## Remote machines
 
 **Machine windows (ADR 0144).** In the app, a Linux machine that Connections
-reaches over SSH opens in its own window: picking it in any window's picker
-opens it, or raises it when it is open (`MachineWindows`, apps/desktop/src/app),
-and the picker of the window it was picked in stays on that window's machine.
+reaches over SSH has its own workbench: picking it in a window's list
+opens it, or raises it when it is open (`MachineWindows`, apps/desktop/src/app).
 New Window opens This Mac. A machine window is `MainWindow` with a
 `WindowMachine`: its Agent Workspace is the same view over an
 `AgentSessionManager` whose `CodexAppServer` shares the SSH backend's
@@ -40,9 +39,7 @@ absolute path of a checkout's root on the machine and sends `workspace.register`
 to its daemon, which checks it; the window then lists and opens it, and lists
 again whenever it becomes active, since a registration sends no notice. Skills
 come only from the machine, never from This Mac's skill folders. The title, the
-picker, the provider setup guides and the empty state name the machine. A window
-opened before a saved machine first named itself keeps showing that machine in
-its picker. The header's Git | Editor | Chat switch works there: Git View needs
+provider setup guides and the empty state name the machine. The header's Git | Editor | Chat switch works there: Git View needs
 `git/1` and Editor View the daemon's file operations, and an older daemon asks to
 update FaifoEngine. Files list and change the machine's checkout through its
 daemon's `fs.*` operations and open files in editor tabs that save back there
@@ -95,7 +92,9 @@ ADR 0119 "Binding to the selected machine". The window keeps one
 `MachineSelection` (`apps/desktop/src/machine`): This Mac's
 `DaemonMachineBackend` under `local`, and the backend Connections registers for
 each Linux machine. This Mac keeps the existing Agent Workspace and sidebar.
-Choosing another machine in the picker binds `MachineCatalog` to its backend and
+Every hosted-service machine has its own sidebar section, filled by its own
+`MachineCatalog` (`RelayMachines`, apps/desktop/src/app). Opening one of its
+rows binds the window's `MachineCatalog` to that machine's backend and
 shows `MachineWorkspaceView`; neither reads a transport, so the SSH and hosted-service
 routes share every line of UI code. Every way into the Agent Workspace (the
 activity bar, View > Agent Workspace, the compact window) shows the selected
@@ -128,7 +127,7 @@ transcript windows carry `event_type` and the data as `payload`.
   therefore appears once on every route.
 - **Conversation binding.** A `MachineConversationSession` keeps the backend it
   was opened with; turns, steer, stop and approval answers go to that machine
-  even after the picker changes. Each machine keeps the conversation it last
+  even after another machine is opened. Each machine keeps the conversation it last
   showed, so switching back restores it. Answers from a machine that is no
   longer bound are dropped.
 - **Connection states.** Connecting and Offline show no list and the banner
