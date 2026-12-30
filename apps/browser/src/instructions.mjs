@@ -4,7 +4,7 @@
 export const SERVER_INSTRUCTIONS = [
   "Fenced real Chromium.",
   "A project with its own e2e tests (Playwright, Cypress...) is checked with those first.",
-  "Use this server without them, and for browsing, special actions, layout, screenshots.",
+  "Use this server without them, and browsing, special actions, layout, screenshots.",
   "Outside project tests, do not switch to provider-native browsers, other browser MCPs, raw",
   "Playwright/Puppeteer, ad-hoc browser scripts or computer use on another browser. If tools fail",
   "or a capability is missing, report the limitation instead of falling back.",
