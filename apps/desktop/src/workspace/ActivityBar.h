@@ -1,8 +1,10 @@
 #pragma once
 
 #include "workspace/SidebarRepositoryList.h"
+#include "workspace/SidebarSections.h"
 
 #include <QByteArray>
+#include <QPointer>
 #include <QStringList>
 #include <QVariantMap>
 #include <QVector>
@@ -69,7 +71,9 @@ class ActivityBar final : public QWidget {
     void setAttention(int total);
     // The Attention page is open: the bell is lit, and the Connections button is not.
     void setAttentionShown(bool shown);
-    [[nodiscard]] SidebarRepositoryList* repositoryList() const { return repositoryList_; }
+    [[nodiscard]] SidebarRepositoryList* repositoryList() const { return sections_->primaryList(); }
+    // A heading and a list for each machine. Rows come by machine id.
+    [[nodiscard]] SidebarSections* sections() const { return sections_; }
     // The top band, which holds the sidebar toggle and the Attention bell.
     [[nodiscard]] TitleBand* titleBand() const { return titleBand_; }
     void setMachines(const QStringList& machineIds, const QStringList& names,
@@ -103,15 +107,17 @@ class ActivityBar final : public QWidget {
     void modeRequested(faifocode::ActivityBar::Mode mode);
     // The lit Connections button was clicked: back to what Connections was opened over.
     void connectionsCloseRequested();
-    void repositoryRequested();
+    void repositoryRequested(const QString& machineId);
     void attentionRequested();
     void machineRequested(const QString& machineId);
-    void repositoryActivationRequested(const QString& path);
-    void newConversationRequested(const QString& repositoryPath);
-    void conversationRenameRequested(const QString& worktreePath, const QString& conversationId);
-    void conversationRequested(const QString& worktreePath, const QString& conversationId);
+    void repositoryActivationRequested(const QString& path, const QString& machineId);
+    void newConversationRequested(const QString& repositoryPath, const QString& machineId);
+    void conversationRenameRequested(const QString& worktreePath, const QString& conversationId,
+                                     const QString& machineId);
+    void conversationRequested(const QString& worktreePath, const QString& conversationId,
+                               const QString& machineId);
     void conversationContextMenuRequested(const QString& worktreePath,
-                                          const QString& conversationId);
+                                          const QString& conversationId, const QString& machineId);
     void settingsRequested();
     void settingsSectionRequested(const QString& id);
     void identityRequested();
@@ -128,6 +134,9 @@ class ActivityBar final : public QWidget {
   private:
     void scrollToRevealed();
     void refreshMachineNotice();
+    // The picker shows while it offers a choice; otherwise this computer's heading is there.
+    void refreshMachineRow();
+    void connectList(SidebarRepositoryList* list);
     void syncShownWidth();
     // Shows the persisted width at the zoom and window width, never so narrow that the bell
     // runs under the sidebar toggle.
@@ -147,7 +156,10 @@ class ActivityBar final : public QWidget {
     ConnectionsButton* connectionsButton_{nullptr};
     QWidget* storageNotice_{nullptr};
     faifo::Banner* storageBanner_{nullptr};
-    SidebarRepositoryList* repositoryList_{nullptr};
+    SidebarSections* sections_{nullptr};
+    QWidget* machineRow_{nullptr};
+    // The list whose reveal is being scrolled to.
+    QPointer<SidebarRepositoryList> revealing_;
     QComboBox* machineSelect_{nullptr};
     QAbstractButton* repositoryAction_{nullptr};
     QLabel* machineNotice_{nullptr};

@@ -117,11 +117,11 @@ faifo::SidebarRow* SidebarRepositoryList::createRow(QWidget* parent,
         markConversationSeen(id);
         // Selection follows the session manager; the refresh re-checks the row.
         row->setChecked(row->property("selectedConversation").toBool());
-        emit conversationRequested(worktreePath, id);
+        emit conversationRequested(worktreePath, id, machineId_);
     });
     connect(row, &QWidget::customContextMenuRequested, this, [this, worktreePath, id] {
         if (!selectionMenu(QStringLiteral("c:") + id))
-            emit conversationContextMenuRequested(worktreePath, id);
+            emit conversationContextMenuRequested(worktreePath, id, machineId_);
     });
     if (buildingRows_ != nullptr)
         buildingRows_->insert(id, row);

@@ -34,7 +34,7 @@ void ActivityBar::applyZoom(const int zoomPercent) {
     chrome_geometry::apply(this, zoomPercent);
     // Interface zoom rescales the width without a drag.
     refreshWidth();
-    repositoryList_->applyZoom(zoomPercent);
+    sections_->applyZoom(zoomPercent);
 }
 
 void ActivityBar::refreshAppearance() {

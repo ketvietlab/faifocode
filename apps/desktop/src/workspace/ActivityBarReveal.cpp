@@ -13,12 +13,14 @@
 namespace faifocode {
 
 void ActivityBar::reveal(const QString& teamId, const QString& sessionId) {
-    repositoryList_->reveal(teamId, sessionId);
+    revealing_ = repositoryList();
+    revealing_->reveal(teamId, sessionId);
 }
 
 void ActivityBar::scrollToRevealed() {
-    QWidget* target = repositoryList_->revealedWidget();
-    if (target == nullptr || !target->isVisibleTo(repositoryList_)) {
+    auto* list = revealing_ ? revealing_.data() : repositoryList();
+    QWidget* target = list->revealedWidget();
+    if (target == nullptr || !target->isVisibleTo(list)) {
         // The filter hides it: the user asked for this one now. The rows that come back have no
         // place yet, so it scrolls once they are laid out.
         if (repositoryFilter_->clearFilter())

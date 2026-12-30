@@ -83,12 +83,12 @@ void SidebarRepositoryList::moveRepository(const QString& path, const qsizetype 
         return;
     QStringList shown;
     for (const qsizetype index : group)
-        shown.append(SidebarRepositoryPins::key(repositories_.at(index).path));
+        shown.append(SidebarRepositoryPins::key(repositories_.at(index).path, machineId_));
     shown.move(from, to);
     if (repositories_.at(group.at(from)).pinOrder >= 0)
         pins_.arrange(shown);
     else
-        sidebar_order::arrange(shown);
+        sidebar_order::arrange(shown, machineId_);
     if (built_)
         setRepositories(repositories_);
 }
@@ -133,6 +133,7 @@ bool SidebarRepositoryList::handleHeaderDrag(QObject* watched, QEvent* event) {
     pressedHeader_.clear();
     auto* data = new QMimeData;
     data->setData(kRepositoryMimeType, path.toUtf8());
+    data->setData(kMachineMimeType, machineId_.toUtf8());
     // The list's, not the header's: an update while dragging may build the header anew.
     auto* drag = new QDrag(this);
     drag->setMimeData(data);
@@ -222,6 +223,10 @@ bool SidebarRepositoryList::event(QEvent* event) {
         auto* drop = static_cast<QDropEvent*>(event);
         if (!drop->mimeData()->hasFormat(kRepositoryMimeType))
             break;
+        if (!fromThisMachine(drop->mimeData())) {
+            drop->ignore();
+            return true;
+        }
         const QString path = QString::fromUtf8(drop->mimeData()->data(kRepositoryMimeType));
         const QPoint position = drop->position().toPoint();
         const auto slot = dropSlot(path, position);

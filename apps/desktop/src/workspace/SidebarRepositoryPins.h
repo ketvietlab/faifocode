@@ -1,5 +1,7 @@
 #pragma once
 
+#include "workspace/SidebarMachineSettings.h"
+
 #include <QString>
 #include <QStringList>
 
@@ -10,6 +12,7 @@ namespace faifocode {
 // desktop only, never sent to a phone.
 class SidebarRepositoryPins final {
   public:
+    void setMachine(const QString& machineId) { machine_ = machineId; }
     // Reads the pins and forgets, silently, those whose folder is gone.
     void load();
     // The place of `path` among the pins, from 0; -1 when it is not pinned.
@@ -23,9 +26,10 @@ class SidebarRepositoryPins final {
     [[nodiscard]] const QStringList& paths() const { return paths_; }
 
     // The key a path is pinned under: its canonical path while the folder exists.
-    [[nodiscard]] static QString key(const QString& path);
+    [[nodiscard]] static QString key(const QString& path, const QString& machineId);
 
   private:
+    QString machine_{sidebar_machine::kThisComputer};
     void save() const;
 
     QStringList paths_;
