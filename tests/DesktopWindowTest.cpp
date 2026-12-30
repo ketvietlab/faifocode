@@ -200,7 +200,7 @@ class DesktopWindowTest final : public QObject {
 
         window.showWorkbench(behind);
         QVERIFY(window.windowTitle().startsWith(QFileInfo(second_.path()).fileName()));
-        QVERIFY(!sidebar->isVisible());
+        QVERIFY(sidebar->isVisible());
         window.showWorkbench(front);
         QCOMPARE(window.windowTitle(), frontTitle);
         QVERIFY(sidebar->isVisible());

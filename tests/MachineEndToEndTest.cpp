@@ -1357,8 +1357,8 @@ class MachineEndToEndTest final : public QObject {
         QCOMPARE(repositoryGit({"branch", "machine-base"}), 0);
         emit remoteBar->newConversationRequested(worktree, machineId);
         QPointer<AgentWorktreeDialog> form;
-        QTRY_VERIFY_WITH_TIMEOUT((form = remote->findChild<AgentWorktreeDialog*>()) != nullptr,
-                                 patience);
+        QTRY_VERIFY_WITH_TIMEOUT(
+            (form = remote->window()->findChild<AgentWorktreeDialog*>()) != nullptr, patience);
         form->findChild<QAbstractButton*>("createNewWorktreeRadio")->click();
         auto* bases = form->findChild<QComboBox*>("worktreeBaseBranch");
         QVERIFY(bases != nullptr);
@@ -1367,7 +1367,7 @@ class MachineEndToEndTest final : public QObject {
         QVERIFY(bases->findData("refs/heads/machine-base") >= 0);
         bases->setCurrentIndex(bases->findData("refs/heads/machine-base"));
         form->findChild<QLineEdit*>("worktreeBranchName")->setText("topic/ssh");
-        auto* start = remote->findChild<QAbstractButton*>("worktreeDialogConfirm");
+        auto* start = remote->window()->findChild<QAbstractButton*>("worktreeDialogConfirm");
         QVERIFY(start != nullptr);
         QTRY_VERIFY_WITH_TIMEOUT(start->isEnabled(), patience);
         start->click();
@@ -2190,7 +2190,8 @@ class MachineEndToEndTest final : public QObject {
             return paths;
         };
         QTRY_COMPARE_WITH_TIMEOUT(groups(), QStringList{repository}, patience);
-        emit bar->conversationRequested(worktree, linked().value("id").toString(), "local");
+        emit bar->conversationRequested(worktree, linked().value("id").toString(),
+                                        remote->windowMachine().id);
         QTRY_COMPARE_WITH_TIMEOUT(agent->activePath(), worktree, patience);
 
         const QString moved = repository + QStringLiteral("-moved");
@@ -2204,11 +2205,11 @@ class MachineEndToEndTest final : public QObject {
             });
             QVERIFY(QFile::link(moved, repository));
             // The repository of the conversation on screen is already open.
-            emit bar->repositoryActivationRequested(repository, "local");
+            emit bar->repositoryActivationRequested(repository, remote->windowMachine().id);
             afterActivation = agent->activePath();
             offered = inMenu([&] {
                 emit bar->conversationContextMenuRequested(path, loose->value("id").toString(),
-                                                           "local");
+                                                           remote->windowMachine().id);
             });
         }
         QCOMPARE(afterActivation, worktree);
@@ -2222,7 +2223,7 @@ class MachineEndToEndTest final : public QObject {
         inMenu(
             [&] {
                 emit bar->conversationContextMenuRequested(
-                    worktree, linked().value("id").toString(), "local");
+                    worktree, linked().value("id").toString(), remote->windowMachine().id);
             },
             QStringLiteral("deleteConversationAction"));
         auto* deletion =
@@ -2233,12 +2234,12 @@ class MachineEndToEndTest final : public QObject {
 
         // A new conversation asks where, on the worktree on screen as in a This Mac window, and
         // the machine says which worktrees the repository has.
-        emit bar->newConversationRequested(repository, "local");
+        emit bar->newConversationRequested(repository, remote->windowMachine().id);
         QPointer<AgentWorktreeDialog> place;
-        QTRY_VERIFY_WITH_TIMEOUT((place = remote->findChild<AgentWorktreeDialog*>()) != nullptr,
-                                 patience);
+        QTRY_VERIFY_WITH_TIMEOUT(
+            (place = remote->window()->findChild<AgentWorktreeDialog*>()) != nullptr, patience);
         QTRY_COMPARE_WITH_TIMEOUT(place->selectedWorktreePath(), worktree, patience);
-        auto* start = remote->findChild<QAbstractButton*>("worktreeDialogConfirm");
+        auto* start = remote->window()->findChild<QAbstractButton*>("worktreeDialogConfirm");
         QVERIFY(start != nullptr);
         QTRY_VERIFY_WITH_TIMEOUT(start->isEnabled(), patience);
         start->click();
