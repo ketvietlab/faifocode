@@ -160,6 +160,7 @@ class AttentionPageTest final : public QObject {
         QCOMPARE(rows(page), 0);
         QVERIFY(page.findChild<QWidget*>("attentionAwaited"));
         QVERIFY(page.findChild<QWidget*>("attentionClearFilters"));
+        capture(page, "awaited");
 
         board_->publish(linux_.get(), remote(), {});
         QTRY_COMPARE(cards(page), 1);
