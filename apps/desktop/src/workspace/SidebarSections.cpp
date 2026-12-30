@@ -45,6 +45,8 @@ class ConnectRow final : public QAbstractButton {
     explicit ConnectRow(QWidget* parent) : QAbstractButton(parent) {
         setFocusPolicy(Qt::StrongFocus);
         setAttribute(Qt::WA_Hover);
+        // A button keeps its size hint as its least width: this row gives way like the rest.
+        setSizePolicy(QSizePolicy::Preferred, QSizePolicy::Fixed);
     }
     [[nodiscard]] QSize sizeHint() const override { return {px(180), px(34)}; }
 
