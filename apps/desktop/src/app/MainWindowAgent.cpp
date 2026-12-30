@@ -139,6 +139,7 @@ void MainWindow::ensureAgentWorkspace() {
     static const bool terminalTextSwept = (terminal_attachment::removeOrphans(), true);
     Q_UNUSED(terminalTextSwept)
     agentWorkspace_ = new AgentWorkspaceView(workspaceSplit_);
+    agentWorkspace_->setStorageScope(machine_.storageScope());
     markSeenWhenShown(agentWorkspace_);
     attachComposerSchedule();
     connectAtlasResults(agentWorkspace_);
@@ -214,6 +215,7 @@ void MainWindow::ensureAgentWorkspace() {
         agentManager_ = new AgentSessionManager(server, this);
         server->setParent(agentManager_);
         agentManager_->setRemoteHost(true);
+        agentManager_->setStorageScope(machine_.storageScope());
         agentManager_->providerStatus()->setRemoteHost(machine_.name);
     } else {
         agentManager_ = new AgentSessionManager(this);

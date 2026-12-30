@@ -1,5 +1,7 @@
 add_library(faifocode_ai STATIC
     src/agent/AgentMessageFormatter.cpp
+    src/agent/AgentStorageScope.cpp
+    src/agent/AgentStorageScope.h
     src/agent/AgentMessageFormatter.h
     src/agent/TranscriptStepItems.cpp
     src/agent/TranscriptTurnFiles.cpp

@@ -1,5 +1,7 @@
 #include "AgentWorkspaceViewTest.h"
+#include "agent/AgentMessageFormatter.h"
 #include "agent/AgentSessionManager.h"
+#include "agent/AgentStorageScope.h"
 #include "agent/AgentWorkspaceView.h"
 #include "agent/CodexAppServer.h"
 #include "agent/TranscriptCacheBudget.h"
@@ -30,6 +32,53 @@
 #include <QtTest>
 
 using namespace agent_workspace_test;
+
+// Two machines with a folder of the same path: this computer's scope is empty.
+void AgentWorkspaceViewTest::keepsEachMachinesSavedStateApart() {
+    QTemporaryDir folder;
+    QVERIFY(folder.isValid());
+    const QString path = QFileInfo(folder.path()).canonicalFilePath();
+    const QStringList scopes{QString{}, QStringLiteral("jay@alpha:22"),
+                             QStringLiteral("jay@bravo:22")};
+    QStringList selected;
+    for (qsizetype index = 0; index < scopes.size(); ++index) {
+        faifocode::CodexAppServer server(QStringLiteral("/nonexistent/fake-codex"));
+        faifocode::AgentSessionManager manager(&server);
+        manager.setStorageScope(scopes.at(index));
+        // One more conversation on each, so a shared list would show.
+        for (qsizetype count = 0; count <= index; ++count)
+            manager.newSession(path);
+        QCOMPARE(manager.conversations(path).size(), index + 1);
+        selected.append(manager.activeConversationId(path));
+
+        faifocode::AgentWorkspaceView view;
+        view.setStorageScope(scopes.at(index));
+        view.saveComposerDraft(path, QStringLiteral("draft %1").arg(index));
+    }
+    // Restarted, in the other order.
+    for (qsizetype index = scopes.size() - 1; index >= 0; --index) {
+        faifocode::CodexAppServer server(QStringLiteral("/nonexistent/fake-codex"));
+        faifocode::AgentSessionManager manager(&server);
+        manager.setStorageScope(scopes.at(index));
+        manager.activate(path);
+        QCOMPARE(manager.conversations(path).size(), index + 1);
+        QCOMPARE(manager.activeConversationId(path), selected.at(index));
+
+        faifocode::AgentWorkspaceView view;
+        view.setStorageScope(scopes.at(index));
+        QCOMPARE(view.composerDraft(path), QStringLiteral("draft %1").arg(index));
+    }
+    // This computer keeps the keys it always had.
+    QVERIFY(QSettings().contains(faifocode::agent_message::persistedKey(path)));
+    // A machine that goes takes only its own, and this computer's cannot be taken.
+    faifocode::agent_storage::remove(scopes.at(1));
+    faifocode::agent_storage::remove(QString{});
+    QVERIFY(!QSettings().contains(faifocode::agent_message::persistedKey(path, scopes.at(1))));
+    QVERIFY(QSettings().contains(faifocode::agent_message::persistedKey(path, scopes.at(2))));
+    QVERIFY(QSettings().contains(faifocode::agent_message::persistedKey(path)));
+    faifocode::agent_storage::remove(scopes.at(2));
+    QSettings().remove(faifocode::agent_message::persistedKey(path));
+}
 
 void AgentWorkspaceViewTest::persistsComposerDraftByConversation() {
     const QString firstScope = QStringLiteral("draft-first-%1").arg(QUuid::createUuid().toString());

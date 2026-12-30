@@ -18,7 +18,15 @@ struct WindowMachine final {
     QString name;
     QPointer<remote::DaemonClient> daemon;
 
+    // What this machine's saved conversations and drafts are kept under. It stays when the id
+    // changes (a verified host key); empty falls back to the id.
+    QString storageKey;
+
     [[nodiscard]] bool isRemote() const { return id != QStringLiteral("local"); }
+    // Empty for This Mac, which keeps the keys it always had.
+    [[nodiscard]] QString storageScope() const {
+        return !isRemote() ? QString{} : storageKey.isEmpty() ? id : storageKey;
+    }
 };
 
 } // namespace faifocode

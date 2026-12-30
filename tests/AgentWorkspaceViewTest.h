@@ -169,6 +169,7 @@ class AgentWorkspaceViewTest final : public QObject {
     void reportsConversationContextWindow();
     void reportsPlanLimitsAndDropsWindowsThatAlreadyReset();
     void persistsComposerDraftByConversation();
+    void keepsEachMachinesSavedStateApart();
     void hydratesSavedConversationOnSelection();
     void steersRunningTurn();
     void keepsSteeringDrafts();

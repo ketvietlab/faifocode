@@ -514,6 +514,9 @@ class AgentWorkspaceView final : public QWidget {
     // view deletes it before its engine.
     [[nodiscard]] QWidget* createHeaderBar(QWidget* parent);
     void setConversationWidth(int pixels);
+    // Keeps another machine's drafts and enabled skills apart (agent_storage). Set before the
+    // first folder is opened; empty is this computer.
+    void setStorageScope(const QString& scope) { storageScope_ = scope; }
     void setConversations(const QVariantList& conversations);
     void setSessionState(const QString& title, const QString& status, bool running);
     [[nodiscard]] QObject* scheduleBridge() const { return scheduleBridge_; }
@@ -991,6 +994,7 @@ class AgentWorkspaceView final : public QWidget {
     void dropSentAttachments(const QString& scope, const QVariantList& sent);
 
     QString composerScope_;
+    QString storageScope_;
     QVariantMap unsentTurn_;
     bool steeringPending_{false};
     QString steeringScope_;
