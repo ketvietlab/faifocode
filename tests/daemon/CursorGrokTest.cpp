@@ -49,18 +49,24 @@ struct Machine final {
     QString at(const char* relative) const {
         return directory.filePath(QString::fromLatin1(relative));
     }
-    // Records every run, so a test can tell that Grok Build was never started as Cursor.
-    bool grok(const QString& file, const QByteArray& body = {}) const {
+    bool shellScript(const QString& file, const QByteArray& body) const {
         QDir().mkpath(QFileInfo(file).path());
         QFile script(file);
         if (!script.open(QIODevice::WriteOnly))
             return false;
-        script.write(
-            "#!/bin/sh\necho \"$*\" >> \"" + QFile::encodeName(at("grok.log")) + "\"\n" +
-            (body.isEmpty() ? QByteArray("echo 'grok 2.0.25 (d45bc0d) [unified]'\n") : body));
+        const QByteArray source = "#!/bin/sh\n" + body;
+        if (script.write(source) != source.size())
+            return false;
         script.close();
         return script.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner |
                                      QFileDevice::ExeOwner);
+    }
+    // Records every run, so a test can tell that Grok Build was never started as Cursor.
+    bool grok(const QString& file, const QByteArray& body = {}) const {
+        return shellScript(
+            file,
+            "echo \"$*\" >> \"" + QFile::encodeName(at("grok.log")) + "\"\n" +
+                (body.isEmpty() ? QByteArray("echo 'grok 2.0.25 (d45bc0d) [unified]'\n") : body));
     }
     bool cursor(const QString& file) const {
         QDir().mkpath(QFileInfo(file).path());
@@ -130,12 +136,17 @@ class CursorGrokTest final : public QObject {
         Machine machine;
         QVERIFY(machine.grok(machine.at(".grok/bin/agent")));
         QVERIFY(machine.link(machine.at(".grok/bin/agent"), machine.at("bin/agent")));
-        QVERIFY(machine.cursor(machine.at("bin/cursor-agent")));
+        const QString cursorPath = machine.at("bin/cursor-agent");
+        // This case only asks for a version. Keep Python startup outside the probe deadline.
+        QVERIFY(machine.shellScript(cursorPath,
+                                    "[ \"$#\" -eq 1 ] && [ \"$1\" = --version ] || exit 2\n"
+                                    "printf '%s\\n' '2026.09.18-test'\n"));
 
         CursorAdapter cursor;
-        QCOMPARE(cursor.executable(), machine.at("bin/cursor-agent"));
+        QCOMPARE(cursor.executable(), cursorPath);
         QCOMPARE(CursorAdapter::loginCommand(), QStringLiteral("cursor-agent login"));
         const compat::Runtime runtime = statusOf(cursor);
+        QCOMPARE(runtime.executable, cursorPath);
         QCOMPARE(runtime.version, QStringLiteral("2026.9.18"));
         QCOMPARE(runtime.updateCommand, CursorAdapter::installCommand());
         QCOMPARE(machine.grokRuns(), QByteArray{});
