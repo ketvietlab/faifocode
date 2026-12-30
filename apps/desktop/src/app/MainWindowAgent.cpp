@@ -358,7 +358,7 @@ void MainWindow::ensureAgentWorkspace() {
                                                         request, reply);
             });
     }
-    agentWorkspace_->setAgentAvailable(agentManager_->isAvailable());
+    updateAgentAvailable();
     // ADR 0027: `#` completion lists every numbered conversation on this computer.
     agentWorkspace_->setConversationDirectory(
         [this] { return agentManager_->numberedConversations(); });
@@ -779,7 +779,7 @@ void MainWindow::ensureAgentWorkspace() {
     connect(agentManager_, &AgentSessionManager::sessionStateChanged, this,
             [this](const QString& path, const QString& title, const QString& status,
                    const bool running) {
-                agentWorkspace_->setAgentAvailable(agentManager_->isAvailable());
+                updateAgentAvailable();
                 scheduleSidebarRefresh();
                 if (showsWorktree(path)) {
                     agentWorkspace_->setUnsentTurn(agentManager_->unsentTurn(path));

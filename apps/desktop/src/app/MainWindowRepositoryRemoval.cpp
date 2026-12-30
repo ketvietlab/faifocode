@@ -82,6 +82,7 @@ void MainWindow::setupMachineRepositoryRemoval() {
             });
     connect(list, &SidebarRepositoryList::repositoryRemovalRequested, this,
             [this](const QString& path) {
+                bringToFront();
                 afterMenuCloses(this, [this, path] { removeSidebarRepository(path); });
             });
     refresh();
@@ -135,6 +136,7 @@ void MainWindow::setupRepositoryRemoval() {
             });
     connect(list, &SidebarRepositoryList::repositoryRemovalRequested, this,
             [this](const QString& path) {
+                bringToFront();
                 afterMenuCloses(this, [this, path] { removeSidebarRepository(path); });
             });
     refresh();
