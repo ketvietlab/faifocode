@@ -47,7 +47,10 @@ Page::Page(Board& board, QWidget* parent)
     scroll_->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
     outer->addWidget(scroll_);
     setFocusProxy(scroll_);
-    connect(&board_, &Board::changed, this, &Page::scheduleRebuild);
+    connect(&board_, &Board::changed, this, [this] {
+        noteMachine();
+        scheduleRebuild();
+    });
     connect(&faifo::Appearance::instance(), &faifo::Appearance::zoomChanged, this,
             &Page::scheduleRebuild);
     connect(&faifo::Appearance::instance(), &faifo::Appearance::themeChanged, this,
@@ -144,6 +147,16 @@ void Page::restoreFocus(const Focus& focus, QWidget* content) {
         }
     }
     (target != nullptr ? target : static_cast<QWidget*>(scroll_))->setFocus(Qt::OtherFocusReason);
+}
+
+bool Page::noteMachine() {
+    const QList<Board::Machine> machines = board_.machines();
+    const bool listed =
+        std::any_of(machines.cbegin(), machines.cend(),
+                    [this](const Board::Machine& known) { return known.id == filter_.machineId; });
+    if (listed)
+        seenMachine_ = filter_.machineId;
+    return listed;
 }
 
 void Page::rebuild() {

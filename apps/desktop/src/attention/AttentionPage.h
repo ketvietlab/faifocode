@@ -82,6 +82,8 @@ class Page final : public QWidget {
     };
 
     void scheduleRebuild();
+    // Whether the board lists the filtered machine; remembers that it did.
+    bool noteMachine();
     void rebuild();
     [[nodiscard]] Focus focused() const;
     void restoreFocus(const Focus& focus, QWidget* content);
