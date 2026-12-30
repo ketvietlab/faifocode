@@ -8,6 +8,7 @@
 #include "agent/FileMentions.h"
 #include "agent/ProviderRuntimeStatus.h"
 
+#include <QCoreApplication>
 #include <QCryptographicHash>
 #include <QDateTime>
 #include <QDir>
@@ -102,6 +103,9 @@ AgentSessionManager::AgentSessionManager(CodexAppServer* server, QObject* parent
     : QObject(parent), server_(server),
       worktreeStore_(std::make_unique<ConversationWorktreeStore>(
           qEnvironmentVariable("FAIFOCODE_CONVERSATION_WORKTREES"))) {
+    // QCoreApplication::exit() leaves the windows alive, so the destructor never runs.
+    connect(QCoreApplication::instance(), &QCoreApplication::aboutToQuit, this,
+            &AgentSessionManager::writeDeferredWorkspaces);
     activityGroups_ = new ActivityGroupLoader(
         [this](const QString& session, const QJsonObject& params,
                ActivityGroupLoader::Reply reply) {
@@ -324,11 +328,7 @@ AgentSessionManager::AgentSessionManager(CodexAppServer* server, QObject* parent
 AgentSessionManager::~AgentSessionManager() {
     // Calls still waiting for an answer hold lambdas that point into this object.
     callbackGuard_.invalidate();
-    if (!deferredWorkspaces_.isEmpty()) {
-        QSettings settings;
-        for (const QString& path : std::as_const(deferredWorkspaces_))
-            writeWorkspace(settings, path);
-    }
+    writeDeferredWorkspaces();
 }
 
 // Every callback given to the server goes through callbackGuard_ (see the header).

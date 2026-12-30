@@ -553,6 +553,7 @@ class AgentSessionManager final : public QObject {
     void writeWorkspace(QSettings& settings, const QString& path) const;
     void notifyConversationsChanged(const QString& path);
     void notifyActivityChanged();
+    void writeDeferredWorkspaces();
     void flushDeferredUpdates();
     void snapshotTurnWorktrees(const SessionPtr& session);
     void captureTurnWorktrees(const SessionPtr& session);

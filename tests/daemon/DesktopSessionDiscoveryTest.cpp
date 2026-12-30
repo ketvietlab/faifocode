@@ -5,6 +5,7 @@
 
 #include <QDir>
 #include <QElapsedTimer>
+#include <QEventLoop>
 #include <QJsonArray>
 #include <QRegularExpression>
 #include <QSignalSpy>
@@ -12,6 +13,7 @@
 #include <QSqlQuery>
 #include <QStandardPaths>
 #include <algorithm>
+#include <optional>
 
 class DesktopSessionDiscoveryTest final : public QObject {
     Q_OBJECT
@@ -39,6 +41,14 @@ class DesktopSessionDiscoveryTest final : public QObject {
             if (value.toMap().value("id") == id)
                 return true;
         return false;
+    }
+
+    static QStringList savedThreads(const QString& path) {
+        QStringList threads;
+        const auto saved = QSettings().value(persistedKey(path)).toMap();
+        for (const auto& value : saved.value("conversations").toList())
+            threads.append(value.toMap().value("threadId").toString());
+        return threads;
     }
 
     // "target" and "kept" in the journal and in this desktop's settings, already in agreement.
@@ -438,9 +448,8 @@ class DesktopSessionDiscoveryTest final : public QObject {
         QCOMPARE(finished.last().at(2).toString(), QString());
         QCOMPARE(errors.count(), 0);
         QVERIFY(!listed("before-engine"));
-        const auto saved = QSettings().value(persistedKey(path)).toMap();
-        for (const auto& value : saved.value("conversations").toList())
-            QVERIFY(value.toMap().value("threadId") != QVariant("before-engine"));
+        // The daemon's answer reports the deletion first and saves it shortly after.
+        QTRY_VERIFY_WITH_TIMEOUT(!savedThreads(path).contains("before-engine"), 5000);
 
         server.forgetDaemonSession("known");
         QVERIFY(desktop.deleteConversation(path, "known"));
@@ -450,6 +459,60 @@ class DesktopSessionDiscoveryTest final : public QObject {
         QVERIFY(listed("known"));
         QVERIFY(listed("kept"));
         QCOMPARE(archivedAt(journalPath, "known"), QString());
+    }
+
+    void quittingSavesADeletionStillWaitingToBeWritten_data() {
+        QTest::addColumn<bool>("windowsDestroyed");
+        QTest::newRow("windows destroyed") << true;
+        // QCoreApplication::exit(), as after a Store update: nothing is destroyed.
+        QTest::newRow("exit") << false;
+    }
+
+    void quittingSavesADeletionStillWaitingToBeWritten() {
+        QFETCH(bool, windowsDestroyed);
+        Environment env;
+        QVERIFY(env.directory.isValid());
+        const auto path = QFileInfo(env.directory.path()).canonicalFilePath();
+        const auto executable = env.directory.filePath(fixtureName("fake-codex"));
+        QVERIFY(writeFakeCodex(executable, env.directory.filePath("provider.log")));
+        const auto journalPath = env.directory.filePath("journal.sqlite3");
+        seedArchiveJournal(journalPath, path, false);
+        DaemonService service({journalPath, env.directory.filePath("local.token"),
+                               env.directory.filePath("daemon.sock"), executable,
+                               env.directory.filePath("missing-claude"),
+                               env.directory.filePath("missing-cursor")});
+        QVERIFY2(service.start(), qPrintable(service.errorString()));
+        CodexAppServer server;
+        std::optional<AgentSessionManager> desktop(std::in_place, &server);
+        desktop->activate(path);
+        QTRY_VERIFY(server.isReady());
+        QTRY_VERIFY_WITH_TIMEOUT(!server.isRestoring(), 30000); // journal writes are slow on NTFS
+        QTRY_VERIFY(server.hasDaemonSession("target"));
+        QVERIFY(savedThreads(path).contains("target"));
+
+        QEventLoop loop;
+        bool pending = false;
+        connect(&*desktop, &AgentSessionManager::conversationDeletionFinished, &loop, [&] {
+            pending = savedThreads(path).contains("target");
+            if (windowsDestroyed)
+                loop.quit();
+            else
+                QCoreApplication::exit(0);
+        });
+        QVERIFY(desktop->deleteConversation(path, "target"));
+        QTimer timeout;
+        timeout.setSingleShot(true);
+        connect(&timeout, &QTimer::timeout, &loop, [&] {
+            loop.exit(1);
+            QCoreApplication::exit(1);
+        });
+        timeout.start(10000);
+        QCOMPARE(windowsDestroyed ? loop.exec() : QCoreApplication::exec(), 0);
+        QVERIFY(pending); // Otherwise this quit had nothing left to lose.
+        if (windowsDestroyed)
+            desktop.reset();
+        QVERIFY(!savedThreads(path).contains("target"));
+        QVERIFY(savedThreads(path).contains("kept"));
     }
 
     void failedRestoreKeepsTheConversationArchived() {
