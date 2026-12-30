@@ -102,7 +102,10 @@ void WindowFrame::setMode(const QWidget* workbench, const ActivityBar::Mode mode
 
 void WindowFrame::setRepositories(const QWidget* workbench,
                                   const QList<SidebarRepository>& repositories) {
-    sidebars_[workbench].repositories = repositories;
+    // The rows say which of them is open, until setSelection says otherwise.
+    Sidebar& sidebar = sidebars_[workbench];
+    sidebar.repositories = repositories;
+    sidebar.selection = selectionOf(repositories);
     applyRows(workbench);
 }
 
