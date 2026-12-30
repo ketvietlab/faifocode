@@ -56,8 +56,8 @@ void AgentWorkspaceViewTest::teamMemberHeaderHasNoRole() {
         QVERIFY2(!root->findChild<QObject*>(name), name);
 
     view.setTeamRoles({});
-    auto* scope = findVisualItem(root, "workspaceScopeChip");
-    auto* label = findVisualItem(root, "workspaceScopeLabel");
+    auto* scope = findVisualItem(root, "composerBranch");
+    auto* label = findVisualItem(root, "composerBranchLabel");
     QVERIFY(scope && label);
     view.setExecutionBranch("main");
     QTRY_COMPARE(label->property("text").toString(), QStringLiteral("main"));
@@ -106,9 +106,8 @@ void AgentWorkspaceViewTest::headerKeepsTitleAndBranchOnly_data() {
     QTest::newRow("largest") << qreal(1.5);
 }
 
-// The header shows the title and the worktree's branch: the sidebar shows the @agent number,
-// and teams review instead of a per-conversation Reviewer. The branch chip is as wide as a
-// short name and at most 200 points, and the title elides before the chip narrows.
+// The header shows the title only; the branch follows the permission under the composer. The
+// button is as wide as a short name and at most 200 points, and a long name elides in the middle.
 void AgentWorkspaceViewTest::headerKeepsTitleAndBranchOnly() {
     QFETCH(qreal, zoom);
     auto& appearance = faifo::Appearance::instance();
@@ -129,8 +128,8 @@ void AgentWorkspaceViewTest::headerKeepsTitleAndBranchOnly() {
     QVERIFY(QTest::qWaitForWindowExposed(view.quickView()));
     auto* root = view.quickView()->rootObject();
     QQuickItem* chip = nullptr;
-    QTRY_VERIFY((chip = findVisualItem(root, "workspaceScopeChip")) && chip->isVisible());
-    auto* label = findVisualItem(root, "workspaceScopeLabel");
+    QTRY_VERIFY((chip = findVisualItem(root, "composerBranch")) && chip->isVisible());
+    auto* label = findVisualItem(root, "composerBranchLabel");
     auto* title = findVisualItem(root, "conversationTitle");
     QVERIFY(label && title);
     for (const char* name : {"conversationNumber", "headerReviewerButton"})
@@ -146,12 +145,17 @@ void AgentWorkspaceViewTest::headerKeepsTitleAndBranchOnly() {
     QTRY_VERIFY(qAbs(chip->width() - cap) <= 1);
     QVERIFY(label->width() < label->implicitWidth());
     QVERIFY(label->x() + label->width() <= chip->width());
-    // Narrower: the title elides and the chip keeps its width.
-    view.resize(900, 700);
-    QTRY_VERIFY(title->width() < title->implicitWidth());
-    QVERIFY(qAbs(chip->width() - cap) <= 1);
-    QVERIFY(title->mapToItem(root, QPointF(title->width(), 0)).x() <=
+    auto* header = findVisualItem(root, "agentWorkspaceHeader");
+    auto* permission = findVisualItem(root, "permissionButton");
+    QVERIFY(header && permission);
+    QVERIFY(!findVisualItem(header, "composerBranch"));
+    QVERIFY(permission->mapToItem(root, QPointF(permission->width(), 0)).x() <=
             chip->mapToItem(root, QPointF()).x());
+    // Keyboard opens the same picker as the mouse.
+    QSignalSpy choose(&view, &faifocode::AgentWorkspaceView::executionWorktreeRequested);
+    chip->forceActiveFocus(Qt::TabFocusReason);
+    QTest::keyClick(view.quickView(), Qt::Key_Space);
+    QCOMPARE(choose.size(), 1);
 }
 
 // T-2: a team's provider switch shows in the member's composer as soon as the team records it.

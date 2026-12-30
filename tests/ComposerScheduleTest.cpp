@@ -10,6 +10,7 @@
 #include <QDateTime>
 #include <QDir>
 #include <QImage>
+#include <QScopeGuard>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QQuickItem>
@@ -81,6 +82,8 @@ class ComposerScheduleTest final : public QObject {
     void anIntervalStartsAtItsAnchor();
     void existingConversationShowsTheClockOnlyWithASchedule();
     void markerNamesTheScheduleAndToastReportsAFailure();
+    void composerRowFits_data();
+    void composerRowFits();
     void captureLightAndDark();
 };
 
@@ -401,6 +404,94 @@ void ComposerScheduleTest::markerNamesTheScheduleAndToastReportsAFailure() {
 }
 
 // Offscreen grabs of the production composer. Absent directory: the slot does nothing.
+void ComposerScheduleTest::composerRowFits_data() {
+    QTest::addColumn<qreal>("zoom");
+    for (const qreal zoom : {0.8, 1.0, 1.25, 1.5})
+        QTest::newRow(qPrintable(QString::number(zoom))) << zoom;
+}
+
+// Attachments, clock, permission, branch, then the model and the context ring: nothing overlaps
+// in the narrowest column beside the Editor (240 points), in the compact window or wider.
+void ComposerScheduleTest::composerRowFits() {
+    QFETCH(qreal, zoom);
+    faifo::Style::install(*qApp);
+    auto& appearance = faifo::Appearance::instance();
+    const qreal previous = appearance.zoom();
+    appearance.setZoom(zoom);
+    const auto restore = qScopeGuard([&] { appearance.setZoom(previous); });
+
+    ScheduleClient client;
+    client.setTransport([](const QString&, const QJsonObject&, ScheduleClient::Reply reply) {
+        reply({{QStringLiteral("schedules"), QJsonArray{morning()}}}, {});
+    });
+    client.setAvailable(true);
+    ComposerSchedule composer;
+    composer.setClient(&client);
+    AgentWorkspaceView view;
+    view.setProductSidebarVisible(false);
+    view.setScheduleBridge(&composer);
+    view.setExecutionBranch(QStringLiteral("feat/customer-care-routine-workflow-everywhere"));
+    view.resize(1200, 780);
+    view.show();
+    QVERIFY(QTest::qWaitForWindowExposed(view.quickView()));
+    auto* root = view.quickView()->rootObject();
+    root->setProperty("modelLabel", QStringLiteral("A model with a very long marketing name"));
+    root->setProperty("selectedEffort", QStringLiteral("medium"));
+    root->setProperty("permission", QStringLiteral("danger-full-access"));
+
+    const auto find = [root](const char* name) {
+        return root->findChild<QQuickItem*>(QString::fromLatin1(name));
+    };
+    auto* footer = find("composerFooter");
+    auto* clock = find("composerScheduleClock");
+    auto* branch = find("composerBranch");
+    auto* label = find("composerBranchLabel");
+    QVERIFY(footer && clock && branch && label);
+    QTRY_VERIFY(clock->isVisible());
+    const auto x = [footer](QQuickItem* item) { return item->mapToItem(footer, QPointF()).x(); };
+    const auto problem = [&] {
+        const char* order[] = {"attachButton", "composerScheduleClock", "permissionButton",
+                               "composerBranch", "modelButton"};
+        qreal end = 0;
+        for (const char* name : order) {
+            auto* item = find(name);
+            if (item == nullptr || !item->isVisible() || item->width() <= 0)
+                return QStringLiteral("%1 missing").arg(QLatin1String(name));
+            if (x(item) < end - 0.5)
+                return QStringLiteral("%1 overlaps by %2")
+                    .arg(QLatin1String(name))
+                    .arg(end - x(item));
+            end = x(item) + item->width();
+        }
+        // The context ring is the last child of the row.
+        for (QQuickItem* item : footer->childItems())
+            if (item->isVisible() && x(item) + item->width() > footer->width() + 0.5)
+                return QStringLiteral("row is %1 too wide")
+                    .arg(x(item) + item->width() - footer->width());
+        return QString{};
+    };
+    for (const int width : {qRound(240 * zoom), 320, qRound(480 * zoom), 720, 1200}) {
+        view.resize(width, 780);
+        QTRY_COMPARE(view.quickView()->width(), width);
+        QTest::qWait(60);
+        QTRY_VERIFY2(problem().isEmpty(),
+                     qPrintable(QStringLiteral("%1: %2").arg(width).arg(problem())));
+        QVERIFY(branch->isVisible());
+
+        // The popover opens by keyboard and stays inside the window.
+        clock->forceActiveFocus(Qt::TabFocusReason);
+        QTest::keyClick(view.quickView(), Qt::Key_Space);
+        auto* popover = root->findChild<QObject*>(QStringLiteral("scheduleFirstMessagePopover"));
+        QTRY_VERIFY(popover->property("opened").toBool());
+        QVERIFY(popover->property("x").toReal() >= 0);
+        QVERIFY(popover->property("x").toReal() + popover->property("width").toReal() <= width);
+        QMetaObject::invokeMethod(popover, "close");
+        QTRY_VERIFY(!popover->property("visible").toBool());
+    }
+    QVERIFY(label->isVisible());
+    QVERIFY(branch->width() <= 200 * zoom + 1);
+}
+
 void ComposerScheduleTest::captureLightAndDark() {
     const QString folder = qEnvironmentVariable("FAIFOCODE_COMPOSER_SCHEDULE_CAPTURE");
     if (folder.isEmpty())

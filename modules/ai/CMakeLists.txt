@@ -333,6 +333,7 @@ qt_add_resources(faifocode_ai "faifocode_ai_resources"
         src/agent/qml/BackgroundTaskOutput.qml
         src/agent/qml/BackgroundTaskBar.qml
         src/agent/qml/AgentComposer.qml
+        src/agent/qml/ComposerBranchButton.qml
         src/agent/qml/ComposerSchedulePopover.qml
         src/agent/qml/AgentComposerAction.qml
         src/agent/qml/AgentAttachmentChip.qml

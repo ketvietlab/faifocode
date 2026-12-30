@@ -661,8 +661,16 @@ current-window value.
   scan lands the previous list stays, and a prompt or steering input sent in that
   window rescans synchronously first, so it never carries another worktree's skills.
 - Every daemon conversation shows its number (`#4821`, ADR 0027) at the start of
-  its sidebar row; the header shows the title and the worktree's branch, in a chip as
-  wide as the branch name and at most 200 points. Typing `#` or `@agent/` in the composer offers
+  its sidebar row; the header shows the title. The row under the composer
+  (`AgentComposer.qml`) reads attachments, the schedule clock, permission, branch
+  and, at the right, the model and context ring. The clock is an icon whose
+  colour shows an active schedule and whose tooltip and accessible name say what
+  it does or when it runs next. The branch button (`ComposerBranchButton.qml`) is
+  as wide as the branch name, at most 200 points, and opens the repository and
+  worktree picker; a team leader with an integration branch sees it without an
+  arrow, cannot press it and finds why in its tooltip. A narrow composer keeps
+  icons only, the model's name is what shortens, and in the narrowest column
+  beside the Editor the arrows go too. Typing `#` or `@agent/` in the composer offers
   numbered conversations by number or title; the daemon lists the ones a
   message names for the agent, which contacts them through `faifocode_agents`
   only when asked. The content pane beside the transcript opens at 45% of the

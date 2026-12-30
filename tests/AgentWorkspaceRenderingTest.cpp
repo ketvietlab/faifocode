@@ -412,8 +412,8 @@ void AgentWorkspaceViewTest::worktreeHeaderKeepsLabelVisible() {
     QVERIFY(root);
     // The sidebar shows the @agent number; the header does not repeat it.
     QVERIFY(!root->findChild<QQuickItem*>("conversationNumber"));
-    auto* label = root->findChild<QQuickItem*>("workspaceScopeLabel");
-    auto* chip = root->findChild<QQuickItem*>("workspaceScopeChip");
+    auto* label = root->findChild<QQuickItem*>("composerBranchLabel");
+    auto* chip = root->findChild<QQuickItem*>("composerBranch");
     QVERIFY(label && chip);
     for (const int width : {1200, 900, 1600}) {
         view.resize(width, 700);
@@ -689,7 +689,7 @@ void AgentWorkspaceViewTest::composerPreview() {
     auto* identity = root->findChild<QQuickItem*>("productIdentity");
     auto* workspaceHeader = root->findChild<QQuickItem*>("agentWorkspaceHeader");
     auto* conversationTitle = root->findChild<QQuickItem*>("conversationTitle");
-    auto* scopeChip = root->findChild<QQuickItem*>("workspaceScopeChip");
+    auto* scopeChip = root->findChild<QQuickItem*>("composerBranch");
     QVERIFY(composer);
     QVERIFY(prompt);
     QVERIFY(sidebar);
@@ -715,8 +715,8 @@ void AgentWorkspaceViewTest::composerPreview() {
                 sidebar->height() + 1.0);
     const auto titleRight =
         conversationTitle->mapToItem(workspaceHeader, QPointF(conversationTitle->width(), 0));
-    const auto scopeLeft = scopeChip->mapToItem(workspaceHeader, QPointF(0, 0));
-    QVERIFY(qAbs(scopeLeft.x() - titleRight.x() - 8.0) < 1.0);
+    QVERIFY(titleRight.x() <= workspaceHeader->width());
+    QVERIFY(scopeChip->mapToItem(composerFooter, QPointF()).x() > 0);
     QSignalSpy productNavigation(&view, &faifocode::AgentWorkspaceView::productNavigationRequested);
     QVERIFY(QMetaObject::invokeMethod(quickSearch, "clicked"));
     QCOMPARE(productNavigation.count(), 1);
