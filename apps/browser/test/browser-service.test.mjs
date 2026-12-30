@@ -63,6 +63,11 @@ async function startFixtureServer() {
       response.end(`<main>${rows.join("")}</main>`);
       return;
     }
+    if (request.url === "/popup-opener") {
+      response.writeHead(200, { "content-type": "text/html; charset=utf-8" });
+      response.end(`<!doctype html><button onclick="window.open('/reference')">Open popup</button>`);
+      return;
+    }
     const name = request.url === "/candidate" ? "candidate.html" : "reference.html";
     response.writeHead(200, { "content-type": "text/html; charset=utf-8" });
     response.end(await fs.readFile(path.join(fixtureRoot, name)));
@@ -273,7 +278,7 @@ test("session requests establish browser cookies without exposing response secre
   assert.equal(observation.nodes.find((node) => node.stableId === "authenticated").text, "Authenticated");
 });
 
-test("sessions and pages are capped and closing one frees its slot", async (t) => {
+test("concurrent sessions reserve slots while starting", async (t) => {
   const fixture = await startFixtureServer();
   const artifactsDir = await fs.mkdtemp(path.join(os.tmpdir(), "faifocode-browser-limits-"));
   const service = new BrowserService({ artifactsDir });
@@ -282,7 +287,6 @@ test("sessions and pages are capped and closing one frees its slot", async (t) =
     await fixture.close();
     await fs.rm(artifactsDir, { recursive: true, force: true });
   });
-  const limit = (code, max) => (error) => error.code === code && error.data?.limit === max;
   const options = { allowedOrigins: [fixture.origin] };
 
   // Sessions still starting count, so concurrent creates cannot overshoot the cap.
@@ -291,38 +295,126 @@ test("sessions and pages are capped and closing one frees its slot", async (t) =
   );
   const sessions = created.filter((result) => result.status === "fulfilled").map((result) => result.value);
   assert.equal(sessions.length, LIMITS.maxSessions);
-  assert.ok(limit("LIMIT_REACHED", LIMITS.maxSessions)(created.find((r) => r.status === "rejected").reason));
+  assert.equal(created.filter((result) => result.status === "rejected").length, 1);
+  const { reason } = created.find((result) => result.status === "rejected");
+  assert.equal(reason.code, "LIMIT_REACHED");
+  assert.equal(reason.data.limit, LIMITS.maxSessions);
   await service.closeSession({ sessionId: sessions.pop().sessionId });
-  const session = await service.createSession(options);
-  // Count the pages the engine is asked for: concurrent opens past the cap must not reach it.
-  const context = service.sessions.get(session.sessionId).context;
-  const newPage = context.newPage.bind(context);
-  let engineOpens = 0;
-  context.newPage = (...args) => {
-    engineOpens += 1;
-    return newPage(...args);
+  await service.createSession(options);
+});
+
+test("concurrent opens and popups share the page limit across sessions", async (t) => {
+  const fixture = await startFixtureServer();
+  const artifactsDir = await fs.mkdtemp(path.join(os.tmpdir(), "faifocode-browser-page-limit-"));
+  const service = new BrowserService({ artifactsDir });
+  t.after(async () => {
+    await service.close();
+    await fixture.close();
+    await fs.rm(artifactsDir, { recursive: true, force: true });
+  });
+  const options = { allowedOrigins: [fixture.origin] };
+  const sessions = await Promise.all([service.createSession(options), service.createSession(options)]);
+  const [{ sessionId }, other] = sessions;
+  const open = (id, pathname = "/reference") => service.dispatch("browser.open", { sessionId: id, url: fixture.origin + pathname });
+  const opener = await open(sessionId, "/popup-opener");
+  const leftSession = service.sessions.get(sessionId);
+  const openerHandle = leftSession.pages.get(opener.pageId).page;
+  const contexts = [leftSession.context, service.sessions.get(other.sessionId).context];
+  const clickPopup = async () => {
+    const appeared = once(openerHandle, "popup");
+    await service.dispatch("browser.act", {
+      sessionId, pageId: opener.pageId, action: { type: "click", target: { role: "button", name: "Open popup" } },
+    });
+    const [popup] = await appeared;
+    return popup;
   };
 
-  const opened = await Promise.allSettled(
-    Array.from({ length: LIMITS.maxPagesPerSession + 1 }, () =>
-      service.open({ sessionId: session.sessionId, url: `${fixture.origin}/` })),
-  );
-  const pages = opened.filter((result) => result.status === "fulfilled").map((result) => result.value);
-  assert.equal(pages.length, LIMITS.maxPagesPerSession);
-  assert.ok(limit("LIMIT_REACHED", LIMITS.maxPagesPerSession)(opened.find((r) => r.status === "rejected").reason));
-  assert.equal(engineOpens, LIMITS.maxPagesPerSession);
-  await assert.rejects(
-    service.open({ sessionId: session.sessionId, url: `${fixture.origin}/` }),
-    limit("LIMIT_REACHED", LIMITS.maxPagesPerSession),
-  );
-  // A page the site opens past the cap (a popup) is closed rather than adopted.
-  const popup = await newPage().catch(() => null);
-  if (popup && !popup.isClosed()) await popup.waitForEvent("close", { timeout: 5_000 });
-  assert.equal(context.pages().length, LIMITS.maxPagesPerSession);
-  assert.equal((await service.pages({ sessionId: session.sessionId })).pages.length, LIMITS.maxPagesPerSession);
+  const popup = await clickPopup();
+  assert.equal(popup.isClosed(), false);
+  const popupRecord = (await service.pages({ sessionId })).pages.find((page) => page.openerPageId === opener.pageId);
+  assert.ok(popupRecord, "an admitted popup has its own page ID");
 
-  await service.closePage({ sessionId: session.sessionId, pageId: pages[0].pageId });
-  await service.open({ sessionId: session.sessionId, url: `${fixture.origin}/` });
+  // Keep the last explicit open pending inside newPage() so a popup races that reservation.
+  const pending = Promise.withResolvers();
+  const resume = Promise.withResolvers();
+  let engineOpens = 0;
+  for (const engineContext of contexts) {
+    const newPage = engineContext.newPage.bind(engineContext);
+    engineContext.newPage = async () => {
+      engineOpens += 1;
+      if (engineOpens === LIMITS.maxPages - 2) {
+        pending.resolve();
+        await resume.promise;
+      }
+      return newPage();
+    };
+  }
+  const opens = Array.from({ length: LIMITS.maxPages }, (_, index) => {
+    const owner = index === LIMITS.maxPages - 3 ? sessionId : sessions[index % 2].sessionId;
+    return open(owner);
+  });
+  const settled = Promise.allSettled(opens);
+  try {
+    await pending.promise;
+    assert.equal(engineOpens, LIMITS.maxPages - 2, "pending opens reserve worker-wide slots");
+    const rejectedPopup = await clickPopup();
+    if (!rejectedPopup.isClosed()) await rejectedPopup.waitForEvent("close", { timeout: 5_000 });
+  } finally {
+    resume.resolve();
+    await settled;
+  }
+
+  const opened = await settled;
+  const pages = opened.filter((result) => result.status === "fulfilled").map((result) => result.value);
+  assert.equal(pages.length, LIMITS.maxPages - 2);
+  assert.equal(engineOpens, LIMITS.maxPages - 2);
+  assert.ok(contexts.every((engineContext) => engineContext.pages().length > 0));
+  assert.equal(contexts.reduce((count, engineContext) => count + engineContext.pages().length, 0), LIMITS.maxPages);
+  for (const result of opened.filter((entry) => entry.status === "rejected")) {
+    assert.equal(result.reason.code, "LIMIT_REACHED");
+  }
+
+  await assert.rejects(
+    open(other.sessionId),
+    (error) => {
+      assert.equal(error.code, "LIMIT_REACHED");
+      assert.equal(error.data.limit, LIMITS.maxPages);
+      assert.match(error.message, /browser_act.*navigate.*browser_close_page/);
+      const expectedPages = [opener, { sessionId, pageId: popupRecord.pageId }, ...pages];
+      const keys = (entries) => entries.map((entry) => `${entry.sessionId}/${entry.pageId}`).sort();
+      assert.deepEqual(keys(error.data.openPages), keys(expectedPages));
+      return true;
+    },
+  );
+
+  const observation = await service.dispatch("browser.observe", { sessionId, pageId: opener.pageId });
+  assert.ok(observation.nodes.some((node) => node.role === "button" && node.name === "Open popup"));
+  await service.closePage({ sessionId, pageId: popupRecord.pageId });
+  await open(other.sessionId);
+});
+
+test("navigate visits 25 addresses while keeping one page", async (t) => {
+  const fixture = await startFixtureServer();
+  const artifactsDir = await fs.mkdtemp(path.join(os.tmpdir(), "faifocode-browser-navigate-"));
+  const service = new BrowserService({ artifactsDir });
+  t.after(async () => {
+    await service.close();
+    await fixture.close();
+    await fs.rm(artifactsDir, { recursive: true, force: true });
+  });
+  const { sessionId } = await service.createSession({ allowedOrigins: [fixture.origin] });
+  const { pageId } = await service.open({ sessionId, url: fixture.origin });
+  for (let index = 1; index <= 25; index += 1) {
+    const url = `${fixture.origin}/fixture-${index}`;
+    const { outcome } = await service.dispatch("browser.act", {
+      sessionId, pageId, action: { type: "navigate", url },
+    });
+    assert.equal(outcome, "applied");
+    const { pages } = await service.dispatch("browser.pages", { sessionId });
+    assert.equal(pages.length, 1);
+    assert.equal(pages[0].pageId, pageId);
+    assert.equal(pages[0].url, url);
+  }
 });
 
 test("opens with a snapshot and runs a form's actions in one call", async (t) => {

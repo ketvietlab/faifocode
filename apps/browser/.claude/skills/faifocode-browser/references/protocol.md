@@ -59,6 +59,11 @@ origins and dates, never values), `browser.login.forget` `{name}`.
 
 `browser.open` `{sessionId, url, waitUntil?, timeoutMs?}` — `waitUntil`: `commit` | `domcontentloaded` (default) | `load` | `networkidle`. Fails with `NAVIGATION_DENIED` if a redirect leaves the policy. → `{sessionId, pageId, url, title, documentRevision}`
 
+The worker allows 20 pages total across its sessions, including pending opens
+and popups. `browser.open` at capacity returns `LIMIT_REACHED` with
+`details.limit` and `details.openPages` (up to 20 `{sessionId, pageId}` pairs).
+Reuse one with a `navigate` action or close an unused page to free a slot.
+
 `browser.page.close` `{sessionId, pageId}` → `{outcome: closed, sessionId, pageId}`
 
 ## Observe
