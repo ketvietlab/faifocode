@@ -14,7 +14,6 @@
 #include <QAbstractButton>
 #include <QAction>
 #include <QGuiApplication>
-#include <QKeyEvent>
 #include <QLabel>
 #include <QListWidget>
 #include <QPainter>
@@ -474,22 +473,22 @@ class BrowserTabsEndToEndTest final : public QObject {
         capture(*path.window, QStringLiteral("preview-chrome"));
 
         QSignalSpy clicks(path.agentView(), &faifocode::AgentWorkspaceView::showChromeRequested);
-        // Chrome can take native focus, and offscreen Qt can leave focus on the main window.
-        path.window->activateWindow();
-        QVERIFY(QTest::qWaitForWindowActive(path.window.get()));
         auto* transcript = path.agentView()->quickView();
-        transcript->requestActivate();
+        // Request focus only on the window that will receive the key. A separate activation of
+        // the main window can arrive after the transcript has focus and cancel the button press.
+        if (QGuiApplication::focusWindow() != transcript)
+            transcript->requestActivate();
         QTRY_COMPARE(QGuiApplication::focusWindow(), static_cast<QWindow*>(transcript));
-        auto* action = path.transcriptItem("transcriptShowChrome");
+        const QPointer<QQuickItem> action = path.transcriptItem("transcriptShowChrome");
         QVERIFY(action);
         action->forceActiveFocus(Qt::TabFocusReason);
-        QTRY_VERIFY(action->hasActiveFocus());
-        // Deliver one keystroke through the focused QQuickWindow without draining unrelated
-        // platform and model events between the press and release.
-        QKeyEvent press(QEvent::KeyPress, Qt::Key_Space, Qt::NoModifier, QStringLiteral(" "));
-        QKeyEvent release(QEvent::KeyRelease, Qt::Key_Space, Qt::NoModifier, QStringLiteral(" "));
-        QCoreApplication::sendEvent(transcript, &press);
-        QCoreApplication::sendEvent(transcript, &release);
+        QTRY_COMPARE(transcript->activeFocusItem(), action.data());
+        // QtTest processes window and model events after the press, as it would for a held key.
+        QTest::keyPress(transcript, Qt::Key_Space);
+        QCOMPARE(QGuiApplication::focusWindow(), static_cast<QWindow*>(transcript));
+        QVERIFY(action && action->property("pressed").toBool());
+        QCOMPARE(clicks.size(), 0);
+        QTest::keyRelease(transcript, Qt::Key_Space);
         QTRY_COMPARE(clicks.size(), 1);
         QCOMPARE(clicks.first().first().toString(), pageId);
         auto* browserTabs = tabsOf(pageView);
