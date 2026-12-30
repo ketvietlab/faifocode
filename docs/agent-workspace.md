@@ -210,6 +210,11 @@ completion. Older engines and servers return a visible error; there is no prompt
 A refusal leaves the conversation Ready. The turn's end says "Context compacted" only with the
 provider's own marker, and otherwise that the command finished without confirming a compaction.
 It keeps the reply the conversation waits for.
+
+`/handover` moves an idle conversation outside a team to a new context through
+`session.handover` ([2026-12-30](decisions/2026-12-30-session-handover.md)). The agent's answer
+in that turn is the note the next context starts from. Settings can also ask for it when a
+finished turn leaves more context than a limit; this is off by default.
 Saved compaction items are also shown when conversation history is restored.
 
 The daemon also compacts a resting conversation, or a team's leader, shortly before its

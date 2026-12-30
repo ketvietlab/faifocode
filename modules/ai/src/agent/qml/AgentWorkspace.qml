@@ -271,6 +271,7 @@ Item {
         {id: "new", label: "/new", description: "Start a new conversation"},
         {id: "clear", label: "/clear", description: "Clear this chat into a fresh conversation"},
         {id: "compact", label: "/compact", description: "Compact this conversation's context"},
+        {id: "handover", label: "/handover", description: "Continue in a new context from a handover note"},
         {id: "terminal", label: "/terminal", description: "Open a new terminal tab"},
         {id: "diff", label: "/diff", description: "Open the current file diff"},
         {id: "model", label: "/model", description: "Choose model and reasoning effort"},
@@ -662,12 +663,12 @@ Item {
     }
 
     function applySlashCommand(command) {
-        if (command.id === "compact") {
+        if (command.id === "compact" || command.id === "handover") {
             if (agentHost.sessionRunning) {
-                agentHost.steerPrompt("/compact")
+                agentHost.steerPrompt(command.label)
                 return
             }
-            agentHost.submitConfiguredPrompt("/compact", {provider: selectedProvider})
+            agentHost.submitConfiguredPrompt(command.label, {provider: selectedProvider})
             if (agentHost.sessionRunning) prompt.clear()
             root.focusPrompt()
             return

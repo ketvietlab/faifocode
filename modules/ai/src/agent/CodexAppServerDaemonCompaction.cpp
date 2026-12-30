@@ -7,7 +7,8 @@
 
 namespace faifocode {
 
-void CodexAppServer::daemonCompact(const QJsonObject& params, ResponseCallback callback) {
+void CodexAppServer::daemonCompact(const QJsonObject& params, ResponseCallback callback,
+                                   const bool handover) {
     const QString sessionId = params.value(QStringLiteral("threadId")).toString();
     auto found = daemonSessions_.find(sessionId);
     if (!daemon_ || found == daemonSessions_.end()) {
@@ -15,17 +16,24 @@ void CodexAppServer::daemonCompact(const QJsonObject& params, ResponseCallback c
         return;
     }
     // An engine without the operation would have to be sent "/compact" as a prompt.
-    if (!daemon_->hasFeature(QStringLiteral("session.compact/1"))) {
-        callback({}, QStringLiteral("This FaifoEngine cannot compact a conversation on request. "
-                                    "Update it and try again."));
+    if (!daemon_->hasFeature(handover ? QStringLiteral("session.handover/1")
+                                      : QStringLiteral("session.compact/1"))) {
+        callback({}, handover ? QStringLiteral("This FaifoEngine cannot hand a conversation over. "
+                                               "Update it and try again.")
+                              : QStringLiteral("This FaifoEngine cannot compact a conversation on "
+                                               "request. Update it and try again."));
         return;
     }
-    QJsonObject payload{{"expected_context_revision", found->contextRevision}};
-    if (const auto provider = params.value("provider").toString(); !provider.isEmpty())
-        payload.insert("provider", provider);
+    QJsonObject payload;
+    if (!handover) {
+        payload.insert("expected_context_revision", found->contextRevision);
+        if (const auto provider = params.value("provider").toString(); !provider.isEmpty())
+            payload.insert("provider", provider);
+    }
     found->turnStartInFlight = true;
     requestDaemon(
-        QStringLiteral("session.compact"), payload, sessionId, found->generation,
+        handover ? QStringLiteral("session.handover") : QStringLiteral("session.compact"), payload,
+        sessionId, found->generation,
         [this, sessionId, callback = std::move(callback)](const QJsonObject& result,
                                                           const QString& error) {
             auto found = daemonSessions_.find(sessionId);

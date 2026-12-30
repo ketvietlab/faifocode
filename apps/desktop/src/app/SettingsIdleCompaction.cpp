@@ -1,4 +1,5 @@
 #include "app/SettingsIdleCompaction.h"
+#include "FaifoSelect.h"
 #include "FaifoToggle.h"
 #include <QAbstractButton>
 #include <QLabel>
@@ -35,12 +36,33 @@ SettingsIdleCompaction::SettingsIdleCompaction(Requester requester, QWidget* par
            "task with a fresh context and reviewers keep one context per pull request; neither "
            "is compacted."),
         "settingsWorkspaceHelp"));
+    handover_ = new faifo::Select(this);
+    handover_->setObjectName(QStringLiteral("handoverLimit"));
+    handover_->setAccessibleName(tr("Hand over to a new context"));
+    handover_->addItem(tr("Never hand over automatically"), 0);
+    for (const int limit : {100, 200, 300, 500})
+        handover_->addItem(tr("Hand over above %1,000 tokens").arg(limit), limit * 1000);
+    handover_->setEnabled(false);
+    column->addWidget(handover_);
+    column->addWidget(label(
+        tr("A conversation outside a team whose finished turn left more context than this writes "
+           "a handover note, and the next message starts a new context that reads it. /handover "
+           "does the same on demand. Claude and Codex report the context size."),
+        "settingsWorkspaceHelp"));
     status_ = label({}, "idleCompactionStatus");
     column->addWidget(status_);
     connect(enabled_, &QAbstractButton::clicked, this, [this](bool checked) {
         request(
             QStringLiteral("agentOptions.apply"),
             {{QStringLiteral("options"), QJsonObject{{QStringLiteral("idle_compaction"), checked}}},
+             {QStringLiteral("expected_revision"), revision_}});
+    });
+    connect(handover_, &QComboBox::activated, this, [this](int index) {
+        request(
+            QStringLiteral("agentOptions.apply"),
+            {{QStringLiteral("options"),
+              QJsonObject{{QStringLiteral("idle_compaction"), enabled_->isChecked()},
+                          {QStringLiteral("handover_tokens"), handover_->itemData(index).toInt()}}},
              {QStringLiteral("expected_revision"), revision_}});
     });
     QTimer::singleShot(0, this, &SettingsIdleCompaction::refresh);
@@ -55,6 +77,7 @@ void SettingsIdleCompaction::request(const QString& operation, const QJsonObject
     }
     const bool saving = operation.endsWith(QStringLiteral(".apply"));
     enabled_->setEnabled(false);
+    handover_->setEnabled(false);
     status_->clear();
     const QPointer<SettingsIdleCompaction> guard(this);
     requester_(
@@ -80,6 +103,15 @@ void SettingsIdleCompaction::request(const QString& operation, const QJsonObject
             const QSignalBlocker blocker(enabled_);
             enabled_->setChecked(options.value(QStringLiteral("idle_compaction")).toBool());
             enabled_->setEnabled(true);
+            // An older engine names no handover limit.
+            const QJsonValue limit = options.value(QStringLiteral("handover_tokens"));
+            if (!limit.isDouble())
+                return;
+            if (handover_->findData(limit.toInt()) < 0)
+                handover_->addItem(tr("Hand over above %1 tokens").arg(limit.toInt()),
+                                   limit.toInt());
+            handover_->setCurrentIndex(handover_->findData(limit.toInt()));
+            handover_->setEnabled(true);
         });
 }
 } // namespace faifocode

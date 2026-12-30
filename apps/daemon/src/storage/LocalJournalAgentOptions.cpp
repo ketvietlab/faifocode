@@ -9,7 +9,8 @@ namespace faifocode::daemon {
 std::optional<LocalJournal::AgentOptions> LocalJournal::agentOptions() const {
     setError({});
     QSqlQuery query(database_);
-    if (!query.exec("SELECT revision,idle_compaction FROM agent_options WHERE singleton=1")) {
+    if (!query.exec("SELECT revision,idle_compaction,handover_tokens FROM agent_options WHERE "
+                    "singleton=1")) {
         setError(query.lastError().text());
         return std::nullopt;
     }
@@ -21,6 +22,7 @@ std::optional<LocalJournal::AgentOptions> LocalJournal::agentOptions() const {
         return AgentOptions{};
     }
     return AgentOptions{.idleCompaction = query.value(1).toInt() == 1,
+                        .handoverTokens = query.value(2).toLongLong(),
                         .revision = query.value(0).toLongLong()};
 }
 
@@ -32,13 +34,17 @@ bool LocalJournal::setAgentOptions(const AgentOptions& options, const qint64 exp
     }
     // Revision zero means no row yet; any other revision must match the stored one.
     QSqlQuery query(database_);
-    query.prepare(expectedRevision == 0
-                      ? QStringLiteral("INSERT OR IGNORE INTO agent_options"
-                                       "(singleton,revision,idle_compaction) VALUES(1,?,?)")
-                      : QStringLiteral("UPDATE agent_options SET revision=?,idle_compaction=? "
-                                       "WHERE singleton=1 AND revision=?"));
+    query.prepare(
+        expectedRevision == 0
+            ? QStringLiteral("INSERT OR IGNORE INTO agent_options"
+                             "(singleton,revision,idle_compaction,handover_tokens) "
+                             "VALUES(1,?,?,?)")
+            : QStringLiteral(
+                  "UPDATE agent_options SET revision=?,idle_compaction=?,handover_tokens=? "
+                  "WHERE singleton=1 AND revision=?"));
     query.addBindValue(expectedRevision + 1);
     query.addBindValue(options.idleCompaction ? 1 : 0);
+    query.addBindValue(options.handoverTokens);
     if (expectedRevision != 0)
         query.addBindValue(expectedRevision);
     if (!query.exec()) {

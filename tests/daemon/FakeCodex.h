@@ -413,6 +413,14 @@ for line in sys.stdin:
             else:
                 finish(thread_id, turn_id)
             continue
+        if text.startswith('FaifoCode hands this conversation over'):
+            emit({'method': 'item/completed', 'params': {'threadId': thread_id,
+                'turnId': turn_id, 'item': {'id': 'note-' + turn_id, 'type': 'agentMessage',
+                'phase': 'final_answer', 'text': '- next step: NOTE-FOR-TEST'}}})
+            finish(thread_id, turn_id)
+            continue
+        if text.startswith('FaifoCode handed this conversation over'):
+            log('opened:' + thread_id + ':' + json.dumps(text))
         if text == 'big-context':
             emit({'method': 'thread/tokenUsage/updated', 'params': {
                 'threadId': thread_id, 'turnId': turn_id,

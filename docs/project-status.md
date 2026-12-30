@@ -968,6 +968,11 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
 - `/compact` works through FaifoEngine (ADR 2026-12-21): Codex and Claude, and Copilot and
   Antigravity while their ACP session offers the command. Cursor and control v2 clients do not
   have it. Verified with fake providers only.
+- A conversation outside a team hands over to a new context (ADR 2026-12-30): `/handover`, or a
+  Settings limit that is off by default. Verified with fake providers only.
+- The browser tools target elements by role and name or grid cell, keep a login between sessions,
+  fill secrets the agent does not see, and capture full pages or elements with masks and marks
+  (ADR 2026-12-30).
 - Desktop compaction status reconciles daemon live events with retained transcript windows.
   Returning after an inactive completion clears the compacting overlay; restoring an
   ongoing compaction preserves it. Canonical item identity prevents duplicate rows, and
@@ -1112,8 +1117,8 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
 
 - The daemon carries the agent's browser tab channel (`browser_tab.view/1`) between a browser
   worker and the owner's app: its own per-conversation token, live state and pictures that are never
-  journaled. The desktop shows each page as a tab of the conversation's detail pane, with where the
-  agent acts, and **Show Browser** in the transcript brings a closed tab back. The user can watch;
+  journaled. **Show Browser** in the transcript shows each page as a tab of the conversation's detail
+  pane, with where the agent acts; no tab appears before the user asks. The user can watch;
   using the page is not built. This is step 1 of the browser tab: see the decision record for its
   measurements and for what is still planned.
 - Standalone browser worker under `apps/browser`, bundled as an external runtime

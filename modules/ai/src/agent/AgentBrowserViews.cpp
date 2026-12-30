@@ -13,11 +13,6 @@ QString AgentSessionManager::activeSessionId(const QString& worktreePath) const 
     return found == sessions_.cend() || !server_->usesDaemon() ? QString{} : (*found)->threadId;
 }
 
-QString AgentSessionManager::runningTurnId(const QString& sessionId) const {
-    const SessionPtr session = sessionForThread(sessionId);
-    return session ? session->turnId : QString{};
-}
-
 QString AgentMessageModel::latestBrowserKey() const {
     const QString server = QStringLiteral("faifocode_browser");
     for (auto row = items_.crbegin(); row != items_.crend(); ++row) {

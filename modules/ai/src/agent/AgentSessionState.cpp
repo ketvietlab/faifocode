@@ -338,6 +338,7 @@ void AgentSessionManager::updateState(const SessionPtr& session, const QString& 
         settleActivityGroups(session);
         dismissPendingQuestions(session);
         session->pendingCompact = false;
+        session->pendingHandover = false;
         for (const int index : std::as_const(session->messageIndexByItem)) {
             if (index < 0 || index >= session->messages.size())
                 continue;

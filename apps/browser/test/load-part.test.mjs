@@ -61,7 +61,7 @@ test("a server needs Playwright and the origin proxy only for a session, and say
   await copy.remove("playwright");
   await copy.remove("proxy");
   const client = await connect(t, copy);
-  assert.equal((await client.listTools()).tools.length, 17);
+  assert.equal((await client.listTools()).tools.length, 20);
   assert.equal((await client.callTool({ name: "browser_capabilities", arguments: {} })).isError, undefined);
 
   // Without the proxy nothing would hold a session to its origins: no browser starts.

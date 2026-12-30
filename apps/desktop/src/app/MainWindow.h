@@ -459,8 +459,8 @@ class MainWindow final : public QMainWindow {
     [[nodiscard]] bool machineIsOffline() const;
     // ADR 0106: one Report tab that follows the active conversation (MainWindowWorkReport.cpp).
     void connectAgentWorkReport();
-    // MainWindowBrowserTabs.cpp: a tab for each page of the selected conversation's agent. Never
-    // in a machine window.
+    // MainWindowBrowserTabs.cpp: tabs for the pages of the selected conversation's agent, once the
+    // user asks to see them. Never in a machine window.
     void connectAgentBrowserTabs();
     void openAgentWorkReportTab();
     void openAgentPullRequestsTab();
