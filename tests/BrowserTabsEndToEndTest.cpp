@@ -233,9 +233,19 @@ class BrowserTabsEndToEndTest final : public QObject {
         QTRY_COMPARE_WITH_TIMEOUT(two->page().id, fifth, patience);
         emit tabs->tabCloseRequested(tabs->indexOf(two));
         QTRY_COMPARE_WITH_TIMEOUT(views(window).size(), 0, patience);
-        const QString sixth = agent->open(session3, path.url("sixth"));
+        QVERIFY(path.endTurn(agent));
+        // The next turn starts with nothing offered, so the offer below is for its own page.
+        QTRY_VERIFY_WITH_TIMEOUT(!path.agentView()->browserOffered(), patience);
+        agent = path.startTurn();
+        QVERIFY(agent != nullptr);
+        const QString session4 =
+            agent->tool("browser_create_session", {}).value("sessionId").toString();
+        const QString sixth = agent->open(session4, path.url("sixth"));
         QVERIFY(!sixth.isEmpty());
         QTRY_VERIFY_WITH_TIMEOUT(path.agentView()->browserOffered(), patience);
+        QTest::qWait(500);
+        QCOMPARE(views(window).size(), 0);
+        QVERIFY(!agent->open(session4, path.url("seventh")).isEmpty());
         QTest::qWait(500);
         QCOMPARE(views(window).size(), 0);
         QVERIFY(path.showBrowser());
@@ -247,7 +257,7 @@ class BrowserTabsEndToEndTest final : public QObject {
         QVERIFY(tabs != nullptr && hide != nullptr);
         hide->click();
         QTRY_VERIFY_WITH_TIMEOUT(!tabs->isVisible(), patience);
-        QVERIFY(!agent->open(session3, path.url("seventh")).isEmpty());
+        QVERIFY(!agent->open(session4, path.url("eighth")).isEmpty());
         QTest::qWait(500);
         QVERIFY(!tabs->isVisible());
         QVERIFY(path.showBrowser());
