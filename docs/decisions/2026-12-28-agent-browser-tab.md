@@ -489,10 +489,10 @@ running window stays in its launch mode until it closes. The worker launches Chr
 temporary profile with no pre-existing sign-ins by default. An agent session can explicitly ask
 for a [saved agent login](2026-12-30-browser-saved-logins.md). The window needs no extension. On a
 host without a desktop session, the worker runs headless and reports why it could not show a
-window. Settings shows the worker's reason: no display, no engine that supports a window, or a
-failed window launch. The choice is stored in the shared browser-tools settings as
-`openChromeWindow` and reaches provider MCP launches as `FAIFOCODE_BROWSER_WINDOW`. Older files
-use the off default.
+window. Settings shows the reason for the selected conversation: no display, no engine that
+supports a window, or a failed window launch. The shared browser-tools setting
+`openChromeWindow` reaches provider MCP launches as `FAIFOCODE_BROWSER_WINDOW`. Older files use
+the off default.
 
 **Opening and showing.** The worker launches Chrome without activating it and adds
 `background: true` to its `Target.createTarget` calls for pages inside a browser context.

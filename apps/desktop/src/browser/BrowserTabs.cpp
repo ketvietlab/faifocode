@@ -315,6 +315,10 @@ void BrowserTabs::refresh() {
         emit offeredChanged(offered);
     }
     const auto conversation = client_.conversation(selected_);
+    if (conversation.windowFallbackReason != windowFallbackReason_) {
+        windowFallbackReason_ = conversation.windowFallbackReason;
+        emit windowFallbackReasonChanged(windowFallbackReason_);
+    }
     const auto* page = pageToShow(conversation);
     const QString chromePageId =
         client_.isAvailable() && page && page->windowed ? page->id : QString{};

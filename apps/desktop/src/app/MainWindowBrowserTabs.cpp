@@ -84,9 +84,8 @@ void MainWindow::connectBrowserWindowSettings() {
     auto* browserPage = settingsWorkspace_->findChild<SettingsBrowserPage*>();
     if (!browserPage)
         return;
-    auto& client = browserTabs_->client();
-    browserPage->setWindowFallbackReason(client.windowFallbackReason());
-    connect(&client, &remote::BrowserTabClient::windowFallbackReasonChanged, browserPage,
+    browserPage->setWindowFallbackReason(browserTabs_->windowFallbackReason());
+    connect(browserTabs_, &browser::BrowserTabs::windowFallbackReasonChanged, browserPage,
             &SettingsBrowserPage::setWindowFallbackReason);
 }
 

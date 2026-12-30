@@ -71,7 +71,6 @@ void BrowserTabClient::onReady() {
     if (!isAvailable()) {
         // Not a page that is over: there are no pages to show at all.
         conversations_.clear();
-        setWindowFallbackReason({});
         emit supportLost();
         return;
     }
@@ -102,7 +101,9 @@ void BrowserTabClient::accept(const QJsonObject& state) {
         return;
     Conversation conversation;
     const QJsonObject window = state.value(QStringLiteral("window")).toObject();
-    const QJsonValue mode = window.value(QStringLiteral("mode"));
+    if (window.value(QStringLiteral("mode")) == QStringLiteral("headless"))
+        conversation.windowFallbackReason =
+            window.value(QStringLiteral("fallback_reason")).toString();
     conversation.activePageId = state.value(QStringLiteral("active_page_id")).toString();
     for (const auto& value : state.value(QStringLiteral("pages")).toArray()) {
         const QJsonObject row = value.toObject();
@@ -127,19 +128,15 @@ void BrowserTabClient::accept(const QJsonObject& state) {
         conversation.closed.insert(row.value(QStringLiteral("page_id")).toString(),
                                    row.value(QStringLiteral("reason")).toString());
     }
+    // A page-closure notice can arrive after the worker exits, before the user opens
+    // Settings. Keep the reason for this conversation through that notice.
+    if (window.isEmpty() && conversation.pages.isEmpty() && !conversation.closed.isEmpty()) {
+        const auto previous = conversations_.constFind(sessionId);
+        if (previous != conversations_.cend())
+            conversation.windowFallbackReason = previous->windowFallbackReason;
+    }
     conversations_.insert(sessionId, conversation);
-    if (mode == QStringLiteral("window"))
-        setWindowFallbackReason({});
-    else if (mode == QStringLiteral("headless"))
-        setWindowFallbackReason(window.value(QStringLiteral("fallback_reason")).toString());
     emit conversationChanged(sessionId);
-}
-
-void BrowserTabClient::setWindowFallbackReason(const QString& reason) {
-    if (reason == windowFallbackReason_)
-        return;
-    windowFallbackReason_ = reason;
-    emit windowFallbackReasonChanged(reason);
 }
 
 void BrowserTabClient::showWindow(const QString& sessionId, const QString& pageId) {

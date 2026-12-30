@@ -481,6 +481,62 @@ class BrowserTabsTest final : public QObject {
         QCOMPARE(window.tabs->currentWidget(), preview);
     }
 
+    void fallbackFollowsTheSelectedConversationAcrossReconnects() {
+        FakeDaemon daemon(socket_);
+        auto headless = pages("one", "a", {page("a", "First")});
+        headless.insert("window",
+                        QJsonObject{{"mode", "headless"}, {"fallback_reason", "no-display"}});
+        auto windowedPage = page("b", "Second");
+        windowedPage.insert("windowed", true);
+        auto windowed = pages("two", "b", {windowedPage});
+        windowed.insert("window", QJsonObject{{"mode", "window"}});
+        daemon.conversations = {headless};
+
+        faifocode::remote::DaemonClient client;
+        Window window(&client);
+        QSignalSpy reasons(window.browser.get(), &BrowserTabs::windowFallbackReasonChanged);
+        client.call("remote.status", {}, {}, -1, {});
+        QTRY_COMPARE(window.browser->windowFallbackReason(), QStringLiteral("no-display"));
+        QCOMPARE(reasons.size(), 1);
+        daemon.send("browser_tab.pages", windowed);
+        QTRY_VERIFY(window.browser->client().conversation("two").page("b") != nullptr);
+        QCOMPARE(window.browser->windowFallbackReason(), QStringLiteral("no-display"));
+        QCOMPARE(reasons.size(), 1);
+
+        window.session = "two";
+        window.browser->selectionChanged();
+        QVERIFY(window.browser->windowFallbackReason().isEmpty());
+        window.session = "one";
+        window.browser->selectionChanged();
+        QCOMPARE(window.browser->windowFallbackReason(), QStringLiteral("no-display"));
+
+        // A subscription can return the conversations in either order. Neither snapshot
+        // should change the reason for the selected conversation.
+        for (const auto& state : {QJsonArray{headless, windowed}, QJsonArray{windowed, headless}}) {
+            daemon.conversations = state;
+            const int subscriptions = daemon.count("browser_tab.subscribe");
+            daemon.socket->disconnectFromServer();
+            QTRY_VERIFY(!client.isReady());
+            QSignalSpy received(&window.browser->client(),
+                                &faifocode::remote::BrowserTabClient::conversationChanged);
+            client.call("remote.status", {}, {}, -1, {});
+            QTRY_COMPARE(daemon.count("browser_tab.subscribe"), subscriptions + 1);
+            QTRY_COMPARE(received.size(), 2);
+            QCOMPARE(window.browser->windowFallbackReason(), QStringLiteral("no-display"));
+            QCOMPARE(reasons.size(), 3);
+        }
+
+        daemon.send("browser_tab.pages",
+                    pages("one", {}, {}, {QJsonObject{{"page_id", "a"}, {"reason", "closed"}}}));
+        QTRY_VERIFY(window.browser->client().conversation("one").closed.contains("a"));
+        QCOMPARE(window.browser->windowFallbackReason(), QStringLiteral("no-display"));
+
+        windowed.insert("session_id", QStringLiteral("one"));
+        daemon.send("browser_tab.pages", windowed);
+        QTRY_COMPARE(reasons.size(), 4);
+        QVERIFY(window.browser->windowFallbackReason().isEmpty());
+    }
+
     void anOverPageStaysInFrontAndTheNextOneTakesItsPlace() {
         FakeDaemon daemon(socket_);
         daemon.conversations = {pages("one", "a", {page("a", "First"), page("b", "Second")})};

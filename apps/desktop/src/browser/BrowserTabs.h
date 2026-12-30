@@ -54,6 +54,7 @@ class BrowserTabs final : public QObject {
     void showChrome(const QString& pageId);
     // Show Browser is offered while the page that the agent used last is not in view.
     [[nodiscard]] bool isOffered() const;
+    [[nodiscard]] QString windowFallbackReason() const { return windowFallbackReason_; }
     // The current tab or the pane may have changed.
     void refreshLater();
 
@@ -62,6 +63,7 @@ class BrowserTabs final : public QObject {
   signals:
     void offeredChanged(bool offered);
     void chromePageChanged(const QString& pageId);
+    void windowFallbackReasonChanged(const QString& reason);
 
   private:
     struct Shown {
@@ -94,6 +96,7 @@ class BrowserTabs final : public QObject {
     std::unique_ptr<QWidget> aside_;
     bool offered_{false};
     QString chromePageId_;
+    QString windowFallbackReason_;
     bool refreshPending_{false};
 };
 
