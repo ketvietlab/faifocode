@@ -4,6 +4,7 @@
 #include "ui/OneBandHeader.h"
 #include "workspace/ActivityBar.h"
 
+#include <QApplication>
 #include <QCloseEvent>
 #include <QHBoxLayout>
 #include <QMenuBar>
@@ -52,6 +53,7 @@ DesktopWindow::DesktopWindow(ThemeManager& theme, WindowMachine machine, QWidget
     setCentralWidget(central);
     frame_->setupChrome();
     showWorkbench(addWorkbench(std::move(machine)));
+    connect(qApp, &QApplication::focusChanged, this, &DesktopWindow::keepFocusInFront);
 }
 
 DesktopWindow::~DesktopWindow() {
@@ -73,6 +75,21 @@ MainWindow* DesktopWindow::addWorkbench(WindowMachine machine) {
     workbench->menuBar()->installEventFilter(this);
     connect(workbench, &QObject::destroyed, this, [this, workbench] { frame_->forget(workbench); });
     return workbench;
+}
+
+// Work that ends in a workbench behind may call setFocus(); the keys stay with the one in front.
+void DesktopWindow::keepFocusInFront(QWidget* before, QWidget* now) {
+    const auto behind = [this](QWidget* widget) {
+        const MainWindow* shown = front();
+        return widget != nullptr && shown != nullptr && stack_->isAncestorOf(widget) &&
+               widget != shown && !shown->isAncestorOf(widget);
+    };
+    if (!behind(now))
+        return;
+    if (before != nullptr && !behind(before))
+        before->setFocus();
+    else
+        now->clearFocus();
 }
 
 MainWindow* DesktopWindow::front() const {

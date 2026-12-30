@@ -44,6 +44,7 @@ class DesktopWindow final : public QMainWindow {
     };
 
     void syncMenus();
+    void keepFocusInFront(QWidget* before, QWidget* now);
 
     ThemeManager& theme_;
     QHBoxLayout* shell_{nullptr};

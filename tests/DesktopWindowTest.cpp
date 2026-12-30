@@ -66,10 +66,22 @@ QAction* commandLetterAction(const MainWindow* workbench) {
 }
 
 // A new document with unsaved text in `workbench`.
-EditorWidget* unsaved(MainWindow* workbench) {
-    auto* editor = workbench->findChild<EditorWidget*>();
-    if (editor != nullptr)
-        editor->setText("unsaved");
+EditorWidget* unsaved(MainWindow* workbench, const QString& folder, const QString& name) {
+    QFile file(QDir(folder).filePath(name));
+    if (!file.open(QIODevice::WriteOnly) || file.write("saved\n") < 0)
+        return nullptr;
+    file.close();
+    workbench->openFile(file.fileName());
+    EditorWidget* editor = nullptr;
+    const auto opened = [&] {
+        for (EditorWidget* each : workbench->findChildren<EditorWidget*>())
+            if (each->document().displayName() == name)
+                editor = each;
+        return editor != nullptr && editor->text() == "saved\n";
+    };
+    if (!QTest::qWaitFor(opened))
+        return nullptr;
+    editor->replaceAllText("unsaved\n");
     return editor;
 }
 
@@ -176,7 +188,7 @@ class DesktopWindowTest final : public QObject {
         QVERIFY(QTest::qWaitForWindowExposed(&window));
         const QSize size = window.size();
 
-        QAction* compact = action(front, QStringLiteral("Compact Conversation Window"));
+        QAction* compact = action(front, QStringLiteral("Compact conversation window"));
         QVERIFY(compact);
         compact->setChecked(true);
         QTRY_VERIFY(window.width() < size.width());
@@ -329,9 +341,9 @@ class DesktopWindowTest final : public QObject {
             window.addWorkbench(WindowMachine{"fp-devbox", "devbox", backend.daemonClient()});
         window.show();
         QVERIFY(QTest::qWaitForWindowExposed(&window));
-        EditorWidget* mine = unsaved(local);
+        EditorWidget* mine = unsaved(local, directory.path(), QStringLiteral("mine.txt"));
         window.showWorkbench(machine);
-        EditorWidget* theirs = unsaved(machine);
+        EditorWidget* theirs = unsaved(machine, directory.path(), QStringLiteral("theirs.txt"));
         QVERIFY(mine && theirs);
         window.showWorkbench(local);
 
@@ -381,7 +393,11 @@ class DesktopWindowTest final : public QObject {
         const QStringList allowed{
             QStringLiteral("app/DesktopWindow.cpp"), QStringLiteral("app/WindowFrame.cpp"),
             QStringLiteral("app/MachineWindows.cpp"), QStringLiteral("app/RepositoryRouter.cpp"),
-            QStringLiteral("main.cpp")};
+            QStringLiteral("main.cpp"),
+            // The window's own chrome, and the input of an embedded window, which only reads
+            // the handle of the top level it is in.
+            QStringLiteral("ui/OneBandHeader.cpp"), QStringLiteral("ui/TitleBand.cpp"),
+            QStringLiteral("app/EmbeddedWindowInput.cpp")};
         // Bare calls in the workbench, and calls on window() anywhere in a workbench file.
         const QRegularExpression bare(QStringLiteral(
             "(?<![\\w.>:])(setWindowTitle|setWindowModified|setWindowFilePath|showFullScreen|"
