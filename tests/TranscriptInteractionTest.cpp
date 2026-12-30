@@ -4,6 +4,9 @@
 #include "agent/AgentWorkspaceView.h"
 #include "agent/TranscriptNormalizer.h"
 
+#include "FaifoAppearance.h"
+#include "FaifoRecipes.h"
+
 #include <QAccessible>
 #include <QBuffer>
 #include <QClipboard>
@@ -15,6 +18,7 @@
 #include <QPainter>
 #include <QQuickTextDocument>
 #include <QQuickView>
+#include <QScopeGuard>
 #include <QSignalSpy>
 #include <QTemporaryDir>
 #include <QTextBlock>
@@ -1644,6 +1648,82 @@ void AgentWorkspaceViewTest::showBrowserSitsOnTheLatestBrowserRow() {
     QTRY_COMPARE(model->rowCount(), 2);
     QCOMPARE(model->latestBrowserKey(), QStringLiteral("observe"));
     QTRY_VERIFY(findVisibleItem(root, "transcriptShowBrowser"));
+
+    // A button before it is hovered, centred on its line and clear of what the line says, also
+    // with a long title in a narrow window at other zooms.
+    auto& appearance = faifo::Appearance::instance();
+    const auto restore = qScopeGuard([&appearance] { appearance.setZoom(1.0); });
+    const QString captures = qEnvironmentVariable("FAIFOCODE_SHOW_BROWSER_CAPTURE");
+    const auto rect = [](QQuickItem* item) {
+        return item->mapRectToScene(QRectF(0, 0, item->width(), item->height()));
+    };
+    for (const bool dark : {false, true}) {
+        auto palette = testPalette();
+        if (!dark) {
+            palette.dark = false;
+            palette.pageBackground = "#fafafa";
+            palette.appBackground = "#f5f5f5";
+            palette.textMain = "#242424";
+            palette.textSecondary = "#525252";
+            palette.textMuted = "#6b6b6b";
+            palette.surfaceRaised = "#ffffff";
+            palette.interactiveBackground = "#f0f0f0";
+        }
+        view.applyTheme(palette);
+        for (const auto& [width, zoom] :
+             {std::pair{900, 1.0}, std::pair{420, 1.0}, std::pair{900, 1.5}}) {
+            appearance.setZoom(zoom);
+            view.resize(width, 700);
+            for (const bool expanded : {false, true}) {
+                model->setGroupExpanded("open", expanded);
+                QTRY_COMPARE(model->rowCount(), expanded ? 2 : 1);
+                QTest::qWait(100);
+                auto* show = findVisibleItem(root, "transcriptShowBrowser");
+                QVERIFY(show);
+                QCOMPARE(show->property("variant").toInt(), int(faifo::ButtonVariant::Secondary));
+                auto* background = show->property("background").value<QQuickItem*>();
+                QVERIFY(background);
+                auto* border = background->property("border").value<QObject*>();
+                QVERIFY(background->property("color").value<QColor>().alpha() > 0 ||
+                        (border && border->property("width").toInt() > 0));
+
+                // The line that carries it: the collapsed group, or the last browser step.
+                QList<QQuickItem*> items{root};
+                QQuickItem* title = nullptr;
+                QList<QQuickItem*> others;
+                const qreal centre = rect(show).center().y();
+                for (qsizetype index = 0; index < items.size(); ++index) {
+                    QQuickItem* item = items[index];
+                    items += item->childItems();
+                    if (!item->isVisible() || item->width() <= 0)
+                        continue;
+                    const QString name = item->objectName();
+                    const bool text = name == "transcriptGroupSummary" ||
+                                      name == "transcriptActivityTitle" ||
+                                      name == "transcriptActivityDetail";
+                    const bool chevron =
+                        name == "transcriptGroupChevron" || name == "transcriptActivityChevron";
+                    if ((!text && !chevron) || qAbs(rect(item).center().y() - centre) > 4 * zoom)
+                        continue;
+                    others.append(item);
+                    if (text && name != "transcriptActivityDetail")
+                        title = item;
+                }
+                QVERIFY2(title, qPrintable(QString("width %1 zoom %2").arg(width).arg(zoom)));
+                QVERIFY(qAbs(rect(title).center().y() - centre) <= 1.5);
+                for (auto* other : std::as_const(others))
+                    QVERIFY2(rect(other).right() <= rect(show).left(),
+                             qPrintable(other->objectName()));
+                QVERIFY(rect(show).right() <= view.quickView()->width());
+                if (!captures.isEmpty())
+                    QVERIFY(view.quickView()->grabWindow().save(
+                        QString("%1/show-browser-%2-%3-%4-%5.png")
+                            .arg(captures, dark ? "dark" : "light", expanded ? "open" : "closed")
+                            .arg(width)
+                            .arg(qRound(zoom * 100))));
+            }
+        }
+    }
 
     view.setBrowserOffered(false);
     QTRY_VERIFY(!findVisibleItem(root, "transcriptShowBrowser"));

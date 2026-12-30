@@ -86,6 +86,7 @@ Kit.FaifoActivityRow {
         id: detailChevron
         objectName: "transcriptActivityChevron"
         anchors.right: parent.right
+        anchors.rightMargin: activity.trailingInset
         y: Math.round(activityHeader.firstLineCenter - height / 2)
         width: activity.hasDetails ? FaifoTheme.px(18, FaifoTheme.zoom) : 0
         visible: activity.hasDetails

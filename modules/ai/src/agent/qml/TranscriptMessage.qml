@@ -399,18 +399,25 @@ Item {
         color: messageDelegate.userBubble ? userRecipe.background : fileCard ? FaifoTheme.t.surfaceRaised : "transparent"
         border.color: fileCard ? FaifoTheme.t.panelBorder : "transparent"
 
+        // What the line with Show Browser keeps free at its end.
+        readonly property real showBrowserSpace: showBrowserLoader.active ? showBrowserLoader.width + FaifoTheme.px(8, FaifoTheme.zoom) : 0
+
         // Show Browser, at the end of the line of the latest browser step: it brings the page the
         // agent works on to the front, also after the user closed its tab or hid the pane.
         Loader {
+            id: showBrowserLoader
+            readonly property bool onGroupLine: messageDelegate.groupLeader && !messageDelegate.groupExpanded
+            // The first line of the step or of its collapsed group, which the button centres on.
+            readonly property real lineHeight: onGroupLine ? messageDelegate.groupRecipe.height : transcriptActivityLoader.item ? transcriptActivityLoader.item.headerHeight : height
             active: messageDelegate.messageKey === messageDelegate.view.browserRowKey
             visible: active
             z: 1
             anchors.right: parent.right
-            y: messageColumn.y + (messageDelegate.groupLeader && !messageDelegate.groupExpanded ? 0 : transcriptActivityLoader.y)
+            y: messageColumn.y + (onGroupLine ? 0 : transcriptActivityLoader.y) + Math.round((lineHeight - height) / 2)
             sourceComponent: Kit.FaifoButton {
                 objectName: "transcriptShowBrowser"
                 text: "Show Browser"
-                variant: Kit.FaifoTheme.ButtonVariant.Ghost
+                variant: Kit.FaifoTheme.ButtonVariant.Secondary
                 controlSize: Kit.FaifoTheme.ControlSize.Small
                 activeFocusOnTab: true
                 onClicked: agentHost.requestShowBrowser()
@@ -592,7 +599,7 @@ Item {
                         objectName: "transcriptGroupSummary"
                         anchors.left: parent.left
                         anchors.verticalCenter: parent.verticalCenter
-                        width: Math.min(implicitWidth, parent.width - groupChevron.width - FaifoTheme.px(36, FaifoTheme.zoom))
+                        width: Math.min(implicitWidth, parent.width - groupChevron.width - Math.max(FaifoTheme.px(36, FaifoTheme.zoom), (messageDelegate.groupExpanded ? 0 : messageSurface.showBrowserSpace) + FaifoTheme.px(4, FaifoTheme.zoom)))
                         // T-91: a running group names the step it is on; once it ends, all it did.
                         text: messageDelegate.groupOpen && messageDelegate.groupLatest.length > 0
                             ? messageDelegate.groupLatest
@@ -634,6 +641,7 @@ Item {
                     id: remoteGroupComponent
                     TranscriptRemoteGroup {
                         width: transcriptActivityLoader.width
+                        trailingInset: messageSurface.showBrowserSpace
 
                         host: messageDelegate.host
                         view: messageDelegate.view
@@ -648,6 +656,7 @@ Item {
                     TranscriptActivityRow {
                         objectName: "transcriptActivityRow"
                         width: transcriptActivityLoader.width
+                        trailingInset: messageSurface.showBrowserSpace
 
                         host: messageDelegate.host
                         stateStore: messageDelegate.view
