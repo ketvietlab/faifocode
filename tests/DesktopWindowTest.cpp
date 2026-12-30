@@ -66,22 +66,18 @@ QAction* commandLetterAction(const MainWindow* workbench) {
 }
 
 // A new document with unsaved text in `workbench`.
-EditorWidget* unsaved(MainWindow* workbench, const QString& folder, const QString& name) {
-    QFile file(QDir(folder).filePath(name));
-    if (!file.open(QIODevice::WriteOnly) || file.write("saved\n") < 0)
+// A workbench of another machine opens no file of this disk, so the text goes into a new tab.
+EditorWidget* unsaved(MainWindow* workbench) {
+    QAction* newTab = action(workbench, QStringLiteral("&New Tab"));
+    if (newTab == nullptr)
         return nullptr;
-    file.close();
-    workbench->openFile(file.fileName());
+    newTab->trigger();
     EditorWidget* editor = nullptr;
-    const auto opened = [&] {
-        for (EditorWidget* each : workbench->findChildren<EditorWidget*>())
-            if (each->document().displayName() == name)
-                editor = each;
-        return editor != nullptr && editor->text() == "saved\n";
-    };
-    if (!QTest::qWaitFor(opened))
-        return nullptr;
-    editor->replaceAllText("unsaved\n");
+    for (EditorWidget* each : workbench->findChildren<EditorWidget*>())
+        if (each->document().isUntitled())
+            editor = each;
+    if (editor != nullptr)
+        editor->replaceAllText("unsaved\n");
     return editor;
 }
 
@@ -341,9 +337,9 @@ class DesktopWindowTest final : public QObject {
             window.addWorkbench(WindowMachine{"fp-devbox", "devbox", backend.daemonClient()});
         window.show();
         QVERIFY(QTest::qWaitForWindowExposed(&window));
-        EditorWidget* mine = unsaved(local, directory.path(), QStringLiteral("mine.txt"));
+        EditorWidget* mine = unsaved(local);
         window.showWorkbench(machine);
-        EditorWidget* theirs = unsaved(machine, directory.path(), QStringLiteral("theirs.txt"));
+        EditorWidget* theirs = unsaved(machine);
         QVERIFY(mine && theirs);
         window.showWorkbench(local);
 
