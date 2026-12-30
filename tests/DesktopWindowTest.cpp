@@ -11,6 +11,7 @@
 #include "NativeMenuProbe.h"
 #endif
 
+#include <QAbstractButton>
 #include <QAction>
 #include <QDirIterator>
 #include <QMenu>
@@ -44,6 +45,24 @@ QList<QAction*> shortcutActions(const MainWindow* workbench) {
         if (!each->shortcut().isEmpty())
             all.append(each);
     return all;
+}
+
+bool belongsTo(const QObject* object, const QObject* workbench) {
+    while (object != nullptr && object != workbench)
+        object = object->parent();
+    return object != nullptr;
+}
+
+// The first menu action whose shortcut is Command and one letter.
+QAction* commandLetterAction(const MainWindow* workbench) {
+    for (QAction* each : shortcutActions(workbench)) {
+        const QKeySequence keys = each->shortcut();
+        if (each->isEnabled() && each->isVisible() && keys.count() == 1 &&
+            keys[0].keyboardModifiers() == Qt::ControlModifier && keys[0].key() >= Qt::Key_A &&
+            keys[0].key() <= Qt::Key_Z)
+            return each;
+    }
+    return nullptr;
 }
 
 // A new document with unsaved text in `workbench`.
@@ -237,7 +256,7 @@ class DesktopWindowTest final : public QObject {
                 triggered.clear();
                 QTest::keySequence(window.windowHandle(), each->shortcut());
                 for (auto it = triggered.cbegin(); it != triggered.cend(); ++it)
-                    QVERIFY2(front->isAncestorOf(it.key()), qPrintable(it.key()->text()));
+                    QVERIFY2(belongsTo(it.key(), front), qPrintable(it.key()->text()));
                 if (each->isEnabled() && each->isVisible() &&
                     uses[each->shortcut().toString()] == 1 && triggered.value(each) > 0)
                     ++reached;
@@ -261,21 +280,29 @@ class DesktopWindowTest final : public QObject {
         QTest::qWait(300);
         const QStringList entries = nativeMenuEntries();
         QVERIFY2(entries.size() > 40, qPrintable(entries.join(QLatin1Char('\n'))));
+        QAction* key = commandLetterAction(first);
+        QVERIFY(key);
+        QAction* other = action(second, key->text());
+        QVERIFY(other);
+        const char letter = static_cast<char>('a' + (key->shortcut()[0].key() - Qt::Key_A));
         int pressed[2] = {0, 0};
         int index = 0;
-        for (MainWindow* workbench : {first, second}) {
-            QAction* find = action(workbench, QStringLiteral("Command Palette…"));
-            if (find == nullptr)
-                find = action(workbench, QStringLiteral("New Window"));
-            QVERIFY(find);
-            connect(find, &QAction::triggered, this, [&pressed, index] { ++pressed[index]; });
+        for (QAction* each : {key, other}) {
+            // Only where the key goes is under test, not what the action does.
+            each->disconnect();
+            connect(each, &QAction::triggered, this, [&pressed, index] { ++pressed[index]; });
             ++index;
         }
+        int expected[2] = {0, 0};
         for (int switched = 0; switched < 20; ++switched) {
             const int which = switched % 2 == 0 ? 1 : 0;
             window.showWorkbench(which == 1 ? second : first);
             QTest::qWait(50);
             QCOMPARE(nativeMenuEntries(), entries);
+            QVERIFY(nativeMenuPressCommand(letter));
+            ++expected[which];
+            QTRY_COMPARE(pressed[which], expected[which]);
+            QCOMPARE(pressed[1 - which], expected[1 - which]);
         }
 #else
         QSKIP("macOS only.");
