@@ -3,8 +3,8 @@
 // to read the skill; the full skill stays available for longer recipes.
 export const SERVER_INSTRUCTIONS = [
   "Fenced real Chromium.",
-  "A project with its own e2e setup (Playwright, Cypress...) is checked with those tests first.",
-  "Use this server without one, and for browsing, special actions, layout checks, screenshots.",
+  "A project with its own e2e tests (Playwright, Cypress...) is checked with those first.",
+  "Use this server without them, and for browsing, special actions, layout, screenshots.",
   "Outside project tests, do not switch to provider-native browsers, other browser MCPs, raw",
   "Playwright/Puppeteer, ad-hoc browser scripts or computer use on another browser. If tools fail",
   "or a capability is missing, report the limitation instead of falling back.",
