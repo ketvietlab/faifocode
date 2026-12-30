@@ -200,6 +200,7 @@ class BrowserTabsEndToEndTest final : public QObject {
         QTest::qWait(500);
         QCOMPARE(views(window).size(), 0);
         QCOMPARE(tabs->count(), 1);
+        QCOMPARE(tabs->currentWidget(), changes);
         QCOMPARE(QApplication::focusWidget(), typing);
         QVERIFY(path.showBrowser());
         QTRY_COMPARE_WITH_TIMEOUT(views(window).size(), 1, patience);
@@ -250,7 +251,9 @@ class BrowserTabsEndToEndTest final : public QObject {
             QVERIFY(!label->text().contains(typedText) &&
                     !label->accessibleName().contains(typedText));
 
-        // A second page offers Show Browser while the first tab and focus stay in place.
+        // The user's earlier transcript click can move focus into Qt Quick. A page that
+        // opens by itself must preserve the focus as it is now.
+        typing = QApplication::focusWidget();
         const QString second = agent->open(session, path.url("second"));
         QVERIFY(!second.isEmpty());
         QTRY_VERIFY_WITH_TIMEOUT(path.agentView()->browserOffered(), patience);
