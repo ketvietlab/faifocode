@@ -278,9 +278,10 @@ class AtlasWorkspaceTest final : public QObject {
         QVERIFY(bar);
         // The mock's places, 35 px lower since the 44 px top band (window buttons, the sidebar
         // toggle and the Attention bell) sits above the
-        // brand, and 31 px higher since the Attention row left. The machine follows the filter.
+        // brand, and 31 px higher since the Attention row left. The machine follows the filter: with
+        // this computer alone, its heading stands where the picker did.
         const QList<QPair<QString, int>> landmarks = {
-            {QStringLiteral("productMachineSelect"), 147},
+            {QStringLiteral("productMachineHeader"), 147},
         };
         auto* band = bar->findChild<QWidget*>(QStringLiteral("sidebarTitleBand"));
         QVERIFY(band);
@@ -312,8 +313,10 @@ class AtlasWorkspaceTest final : public QObject {
         QVERIFY(machineSelect);
         auto* filter = bar->findChild<QWidget*>(QStringLiteral("sidebarFilterField"));
         QVERIFY(filter);
+        auto* heading = bar->findChild<QWidget*>(QStringLiteral("productMachineHeader"));
+        QVERIFY(heading && !machineSelect->isVisible());
         QVERIFY(filter->mapTo(bar, filter->rect().bottomLeft()).y() <
-                machineSelect->mapTo(bar, QPoint()).y());
+                heading->mapTo(bar, QPoint()).y());
         // The sidebar and its picker paint from the kit's tokens; no style sheet of their own.
         QVERIFY(bar->styleSheet().isEmpty());
         QVERIFY(machineSelect->styleSheet().isEmpty());

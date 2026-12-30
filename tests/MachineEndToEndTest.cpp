@@ -289,7 +289,9 @@ class MachineEndToEndTest final : public QObject {
             machine.route = LinuxMachine::Route::Ssh;
             machine.state = state;
             const QString label = LinuxMachineModel::pickerLabel(machine);
-            bar.setMachines({QStringLiteral("fixture")}, {label}, QStringLiteral("fixture"));
+            // This computer is always listed first: alone, it leaves no picker.
+            bar.setMachines({QStringLiteral("local"), QStringLiteral("fixture")},
+                            {QStringLiteral("This computer"), label}, QStringLiteral("fixture"));
             QCoreApplication::processEvents();
             QCOMPARE(picker->currentText(), label); // Popup remains name-first.
             QVERIFY(label.startsWith(machine.name));
