@@ -1652,24 +1652,18 @@ void AgentWorkspaceViewTest::showBrowserSitsOnTheLatestBrowserRow() {
     // A button before it is hovered, centred on its line and clear of what the line says, also
     // with a long title in a narrow window at other zooms.
     auto& appearance = faifo::Appearance::instance();
-    const auto restore = qScopeGuard([&appearance] { appearance.setZoom(1.0); });
+    const auto mode = appearance.mode();
+    const auto restore = qScopeGuard([&appearance, mode] {
+        appearance.setMode(mode);
+        appearance.setZoom(1.0);
+    });
     const QString captures = qEnvironmentVariable("FAIFOCODE_SHOW_BROWSER_CAPTURE");
     const auto rect = [](QQuickItem* item) {
         return item->mapRectToScene(QRectF(0, 0, item->width(), item->height()));
     };
     for (const bool dark : {false, true}) {
-        auto palette = testPalette();
-        if (!dark) {
-            palette.dark = false;
-            palette.pageBackground = "#fafafa";
-            palette.appBackground = "#f5f5f5";
-            palette.textMain = "#242424";
-            palette.textSecondary = "#525252";
-            palette.textMuted = "#6b6b6b";
-            palette.surfaceRaised = "#ffffff";
-            palette.interactiveBackground = "#f0f0f0";
-        }
-        view.applyTheme(palette);
+        appearance.setMode(dark ? faifo::Appearance::Mode::Dark : faifo::Appearance::Mode::Light);
+        view.applyTheme(testPalette());
         for (const auto& [width, zoom] :
              {std::pair{900, 1.0}, std::pair{420, 1.0}, std::pair{900, 1.5}}) {
             appearance.setZoom(zoom);
