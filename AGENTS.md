@@ -60,12 +60,14 @@ request. Do not close user-owned or other agents' sessions or kill shared browse
 1. Inspect the affected target, nearby tests, and relevant design document.
 2. Keep the change within its owning module. Add a new abstraction only when it
    removes real duplication or establishes a required boundary.
-3. Add or update focused tests, build what the change affects and run the related tests
-   (`docs/testing.md`). Run the full suite only when the user asks, or once when a team
-   runs out of work (its leader does).
+3. Add or update focused tests, then choose the related tests, build only their targets
+   and run them (`docs/testing.md`, Selective build). Do not build everything or run the
+   full suite during development: both happen in CI on the promotion pull request from
+   `integration` into `develop`. When a team runs out of work, its leader opens that pull
+   request (`docs/release-process.md`, Promotion).
 4. Format changed C++ files with the repository `.clang-format`.
-5. Run `git diff --check` before committing. A `core/` change also builds Lite and
-   runs its related tests (`ctest --preset lite-dev -R …`).
+5. Run `git diff --check` before committing. A `core/` change also builds and
+   runs its related Lite tests (`lite-dev` preset).
 6. Branch from `integration` and open the pull request into `integration`; it
    has no native build CI, so step 3 is the check; the lightweight public-tree
    boundary guard still runs on pull requests. Only `integration` is promoted into
