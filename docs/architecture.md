@@ -217,7 +217,7 @@ Qt application shell
   read it here. `core/src/terminal/notice` turns finished commands and bells into badges and
   notifications for FaifoTerm and for FaifoText on Linux
   ([ADR](decisions/2026-12-23-terminal-command-notices.md)). A `TerminalPanel` has them only after
-  `enableCommandNotices()`, which Pro does not call, so a machine window has none either.
+  `enableCommandNotices()`, which Pro does not call, so a machine's workbench has none either.
 - `core/src/app/SettingsDialog` owns the reusable settings shell and
   public appearance persistence. `core/src/app/SettingsWorkspace` recomposes its
   live theme and typography controls as the Két settings page. FaifoCode shows it as a
@@ -283,7 +283,7 @@ Qt application shell
   The registry tracks running viewers
   across worktrees, and stops them on a browser close or FaifoCode Stop command.
   Edit opens the existing in-app Atlas Builder in the current worktree.
-- In a Linux machine's window the Atlases are the machine's
+- In a Linux machine's workbench the Atlases are the machine's
   ([decision](decisions/2026-12-22-linux-machine-atlas.md)). `AtlasIndex` asks the
   machine's daemon instead of reading this disk, and `MachineAtlasCopies`
   (`modules/atlas/src/machine`) keeps one private copy of each open bundle in the app's

@@ -39,9 +39,12 @@ class RepositoryRouter final : public QObject {
     void fileRequested(QWidget* window, const QString& filePath);
     void fileDiffRequested(QWidget* window, const QString& filePath);
     void activationFailed(const QString& message);
+    // A request brought `workbench`'s window forward; the workbench may still be behind another.
+    void windowRaised(QWidget* workbench);
 
   private:
     static void remember(const QString& path);
+    void raiseWindow(QWidget* workbench);
     void registerLocation(const QString& normalized, const QString& worktree, QWidget* window);
     // Answers a routed request once its repository lookup finished on the pool.
     void answerRequest(QLocalSocket* socket, const QString& normalized, const QString& action,

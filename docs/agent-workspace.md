@@ -24,10 +24,14 @@ undo step. The idle composer regression verifies that document notifications set
 
 ## Remote machines
 
-**Machine windows (ADR 0144).** In the app, a Linux machine that Connections
-reaches over SSH has its own workbench: picking it in a window's list
-opens it, or raises it when it is open (`MachineWindows`, apps/desktop/src/app).
-New Window opens This Mac. A machine window is `MainWindow` with a
+**One window for every machine.** In the app one window and one sidebar hold this
+computer and every machine that Connections lists
+([decision](decisions/2026-12-30-one-window-for-every-machine.md)). The sidebar has one
+section for each machine, and there is no machine dropdown. A Linux machine reached over SSH
+gets its own workbench in that window once it connects; opening one of its rows brings the
+workbench in front (`MachineWindows` and `DesktopWindow`, apps/desktop/src/app). New Window
+opens another window on this computer; a machine's workbench lives in one window, and the
+others say so under its heading. A machine's workbench is `MainWindow` with a
 `WindowMachine`: its Agent Workspace is the same view over an
 `AgentSessionManager` whose `CodexAppServer` shares the SSH backend's
 `DaemonClient` (never starting, upgrading or stopping that daemon), with
@@ -65,12 +69,12 @@ machine. After a lost connection both keep the last state, read-only, with
 pull requests over; an older daemon shows "Update FaifoEngine on this machine."
 The Attention board still follows only This Mac's pull requests.
 
-The window closes when Connections no longer lists the machine's SSH
-route, before its backend is deleted. Without the registry (tests, and a
-machine reached only through the hosted service) a pick still binds the window
-as below.
+A machine's section and workbench go when Connections no longer lists it, before its
+backend is deleted, after its unsaved files are settled. A machine reached only through the
+hosted service has a section but no workbench: its conversations open in this computer's
+workbench. Without the registry (tests) a pick still binds the window as below.
 
-**Teams on a machine.** A machine window's `TeamDirectory` uses the machine's
+**Teams on a machine.** A machine's workbench's `TeamDirectory` uses the machine's
 `DaemonClient` (`MainWindow::windowDaemon()`), so the sidebar's team folders, the
 team page, New team, members, tasks, decisions, planning and `team.*` events are
 that daemon's. A team never shows in another machine's window. Repository paths
