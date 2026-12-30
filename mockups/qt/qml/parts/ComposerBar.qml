@@ -7,7 +7,7 @@ import FaifoCodeMock
 import "../schedules/ScheduleRules.js" as Rules
 
 // The composer as FaifoCode desktop lays it out: the card holds only the message and its
-// send/stop circle; the row below holds attachments, the mode and the branch the agent works
+// send/stop circle; the row below holds attachments, the schedule clock, the mode and the branch the agent works
 // on at the left, then the model with its effort and the Context & limits ring on the right. The model button opens
 // Model & context; the ring opens its panel in place.
 Item {
@@ -40,7 +40,7 @@ Item {
     }
     function openSchedule() {
         if (newConversation) { firstSchedule.prepare(scheduleDraft); firstSchedule.openAbove(scheduleButton) }
-        else if (existingSchedule) existingMenu.popup(scheduleButton, scheduleButton.width - existingMenu.width, -existingMenu.height - px(6))
+        else if (existingSchedule) existingMenu.popup(scheduleButton, 0, -existingMenu.height - px(6))
     }
     // Terminal text attached per conversation (Send to Agent…); the typed text is not touched.
     property var terminalAttachments: ({})
@@ -192,6 +192,24 @@ Item {
             onClicked: attachMenu.popup(attach, 0, -attachMenu.height - bar.px(4))
         }
 
+        // Icon only, between the attachments and the mode; its colour and tooltip say what is set.
+        ComposerFooterButton {
+            id: scheduleButton
+            objectName: "composerScheduleClock"
+            visible: bar.newConversation || !!bar.existingSchedule
+            iconName: "clock"
+            showLabel: false
+            showChevron: false
+            readonly property bool scheduled: bar.scheduleSet || (!!bar.existingSchedule && bar.existingSchedule.enabled)
+            active: scheduled
+            open: firstSchedule.visible || existingMenu.visible
+            text: bar.newConversation ? (bar.scheduleSet ? "Scheduled · " + Rules.nextLabel(bar.scheduleDraft) : "Schedule first message")
+                  : bar.existingSchedule ? (bar.existingSchedule.enabled ? "Next run: " + Rules.nextLabel(bar.existingSchedule) : "Schedule paused") : "Schedule"
+            Accessible.name: "Schedule"
+            Accessible.description: text
+            onClicked: bar.openSchedule()
+        }
+
         ComposerFooterButton {
             id: permissionButton
             iconName: bar.mode.icon
@@ -249,24 +267,6 @@ Item {
             value: bar.contextUsed
             onClicked: limits.toggleAbove(ring)
         }
-        FaifoIconButton {
-            id: scheduleButton
-            objectName: "composerScheduleClock"
-            Layout.alignment: Qt.AlignVCenter
-            controlSize: FaifoTheme.ControlSize.Small
-            // The clock symbol has optical margins; match its visible circle to the ring.
-            glyphSize: ring.recipe.size * 1.24
-            visible: bar.newConversation || !!bar.existingSchedule
-            iconName: "clock"; checkable: true
-            checked: bar.scheduleSet || (!!bar.existingSchedule && bar.existingSchedule.enabled)
-            previewState: checked ? ({ hovered: true, pressed: down, enabled: enabled, focused: visualFocus }) : null
-            text: bar.newConversation ? (bar.scheduleSet ? "Scheduled · " + Rules.nextLabel(bar.scheduleDraft) : "Schedule first message")
-                  : bar.existingSchedule ? (bar.existingSchedule.enabled ? "Next run: " + Rules.nextLabel(bar.existingSchedule) : "Schedule paused") : "Schedule"
-            onClicked: {
-                checked = Qt.binding(() => bar.scheduleSet || (!!bar.existingSchedule && bar.existingSchedule.enabled))
-                bar.openSchedule()
-            }
-        }
     }
 
     ConversationSchedulePopover { id: firstSchedule; onConfigured: plan => bar.setScheduleDraft(plan) }
@@ -278,15 +278,14 @@ Item {
         FaifoMenuItem { text: "Open in Schedules"; onTriggered: if (bar.existingSchedule) bar.window.openSchedules(bar.existingSchedule.id) }
     }
     function scheduleEvidenceChecks(state) {
-        const geometry = scheduleButton.visible && scheduleButton.x >= ring.x + ring.width
-            && scheduleButton.x + scheduleButton.width <= footer.width + 1
-            && Math.abs(FaifoTheme.iconDrawSize(scheduleButton.glyphSize) * 0.817 - ring.width) < 1
+        const geometry = scheduleButton.visible && scheduleButton.x >= attach.x + attach.width
+            && scheduleButton.x + scheduleButton.width <= permissionButton.x
             && Math.abs(scheduleButton.y + scheduleButton.height / 2 - ring.y - ring.height / 2) <= 0.5
         if (newConversation) {
             const valid = geometry && composer.width === width && composer.actionButton.visible
-                && (firstSchedule.geometryVisible() || (scheduleSet && scheduleButton.checked))
-                && (state !== "schedule-new" || (firstSchedule.sendNowSelected() && !scheduleSet && !scheduleButton.checked))
-            if (!valid) console.warn("QML schedule geometry: ring=" + ring.x + "/" + ring.width + " center=" + (ring.y + ring.height / 2) + ", clock=" + scheduleButton.x + "/" + footer.width + " glyph=" + scheduleButton.glyphSize + " center=" + (scheduleButton.y + scheduleButton.height / 2) + ", popup=" + firstSchedule.x + "," + firstSchedule.y + " " + firstSchedule.width + "x" + firstSchedule.height + ", overlay=" + (firstSchedule.parent ? firstSchedule.parent.width + "x" + firstSchedule.parent.height : "none"))
+                && (firstSchedule.geometryVisible() || (scheduleSet && scheduleButton.scheduled))
+                && (state !== "schedule-new" || (firstSchedule.sendNowSelected() && !scheduleSet && !scheduleButton.scheduled))
+            if (!valid) console.warn("QML schedule geometry: ring=" + ring.x + "/" + ring.width + " center=" + (ring.y + ring.height / 2) + ", clock=" + scheduleButton.x + "/" + footer.width + " center=" + (scheduleButton.y + scheduleButton.height / 2) + ", popup=" + firstSchedule.x + "," + firstSchedule.y + " " + firstSchedule.width + "x" + firstSchedule.height + ", overlay=" + (firstSchedule.parent ? firstSchedule.parent.width + "x" + firstSchedule.parent.height : "none"))
             return valid
         }
         return geometry && !!existingSchedule && existingMenu.visible
@@ -294,19 +293,19 @@ Item {
     function scheduleChecks() {
         if (!newConversation) return false
         setScheduleDraft(null); openSchedule()
-        const defaults = firstSchedule.sendNowSelected() && !scheduleSet && !scheduleButton.checked
+        const defaults = firstSchedule.sendNowSelected() && !scheduleSet && !scheduleButton.scheduled
         firstSchedule.preview("at"); firstSchedule.close(); openSchedule()
-        const cancelDefault = firstSchedule.sendNowSelected() && !scheduleSet && !scheduleButton.checked
+        const cancelDefault = firstSchedule.sendNowSelected() && !scheduleSet && !scheduleButton.scheduled
         firstSchedule.preview("repeat")
         firstSchedule.apply()
         const scheduled = scheduleSet && composer.actionButton.visible
             && composer.actionButton.Accessible.name === "Send request" && composer.width === width
         scheduleButton.clicked()
-        const staysActive = scheduleButton.checked && firstSchedule.visible
+        const staysActive = scheduleButton.scheduled && firstSchedule.visible
             && firstSchedule.mode === 2
         const previous = JSON.stringify(scheduleDraft)
         firstSchedule.preview("at"); firstSchedule.close(); openSchedule()
-        const cancelSaved = firstSchedule.mode === 2 && JSON.stringify(scheduleDraft) === previous && scheduleButton.checked
+        const cancelSaved = firstSchedule.mode === 2 && JSON.stringify(scheduleDraft) === previous && scheduleButton.scheduled
         firstSchedule.close()
         composer.text = "A scheduled first message"
         const count = window.scheduleStore.entries.length

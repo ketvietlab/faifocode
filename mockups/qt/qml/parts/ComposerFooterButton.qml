@@ -13,11 +13,12 @@ Basic.AbstractButton {
     property string iconName
     property bool warning: false
     property bool open: false
+    property bool active: false // something is set, such as a schedule
     property bool showLabel: true
     property bool showChevron: true // off where there is nothing to choose
     property bool interactive: true // off for a label that only explains itself in its tooltip
     property real maximumLabel: Infinity // a longer label elides in the middle
-    readonly property color tint: warning ? FaifoTheme.t.warning : FaifoTheme.t.textSecondary
+    readonly property color tint: warning ? FaifoTheme.t.warning : active ? FaifoTheme.t.accentHover : FaifoTheme.t.textSecondary
 
     function px(value) { return FaifoTheme.px(value, FaifoTheme.zoom) }
 

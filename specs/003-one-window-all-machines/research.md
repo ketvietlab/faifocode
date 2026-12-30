@@ -69,3 +69,8 @@ belongs to `AgentComposer.qml`, which both the new-conversation page and the
 conversation use. In the mock, a narrow row first let the model's name run over
 the branch button. The model's name has to give way: the plan makes it a
 criterion.
+
+The app's schedule button stands after the permission with the text "Schedule",
+where the branch goes. It becomes an icon before the permission. The icon keeps
+the accent colour of an active schedule, which the text no longer supports, and
+its popover opens from the button's left edge so it stays off the sidebar.

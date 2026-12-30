@@ -5,6 +5,8 @@ Ket components. Schedules are created only in New conversation and New team. The
 is edit/manage only. There are no sidebar/header clocks or legacy creation menu actions.
 The composer clock is immediately right of the Context/Limit ring, with equal visible diameter
 and a shared vertical center, including at the minimum main-window size.
+Since `specs/003-one-window-all-machines` the clock is between the attachments and the mode;
+its new pictures are in `../one-window-machines/`.
 
 All paths below are relative to `mockups/qt/evidence/schedules/`. Each basename has both
 `-light.png` and `-dark.png` variants (31 states, 62 PNGs).

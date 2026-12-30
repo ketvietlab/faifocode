@@ -20,6 +20,9 @@ while its machine is away.
 | `branch-narrow-light` | The branch button beside the Editor |
 | `branch-compact-light` | The branch button in the compact window |
 | `branch-locked-light` | A branch that cannot be chosen |
+| `schedule-clock-light` | The schedule clock between the attachments and the permission |
+| `schedule-clock-set-dark` | The clock with a schedule set |
+| `schedule-clock-existing-light` | The menu of a conversation that has a schedule |
 | `rejected-mixed-list-light` | The rejected list that mixes the repositories of all machines |
 
 To take one again:

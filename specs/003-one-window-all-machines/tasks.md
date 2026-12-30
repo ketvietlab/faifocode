@@ -50,10 +50,14 @@ Each group is one Team task and one PR. See the [plan](plan.md) and the
 - [ ] T010 [US6] Fit the row at every width.
   Covers: FR-017/AS-024
   Accept: In a narrow row the branch keeps its icon and a tooltip with the whole name, and the model's name shortens before anything overlaps. A test measures the row's controls at the least width, beside the Editor, in the compact window and at every zoom step.
+- [ ] T024 [US6] Move the schedule button to the left of the permission, as an icon.
+  Covers: FR-019/AS-026
+  Accept: The row reads attachments, clock, permission, branch. The clock has no text at any width, takes no room when it is hidden, and is shown by today's rules. Its colour, tooltip and accessible name tell no schedule, a set or active one with its next run, and a paused one apart.
+  Accept: Mouse and keyboard open the first-message popover or the menu of an existing schedule, inside the window at the least width. Setting, changing, pausing and sending work as before.
 - [ ] T011 [US6] Show a branch that cannot be chosen.
   Covers: FR-018/AS-025
   Accept: A leader with an integration branch sees the name without an arrow, cannot press it, and finds today's explanation in the tooltip and for assistive technology.
-  Verify: Run the one-band header, team header, Agent Workspace rendering and shell, compact window and worktree picker tests, changed where the branch moved. Build the desktop, compare light and dark screenshots with the mock, and update docs/agent-workspace.md.
+  Verify: Run the one-band header, team header, Agent Workspace rendering and shell, compact window, composer schedule and worktree picker tests, changed where the branch moved. Build the desktop, compare light and dark screenshots with the mock, and update docs/agent-workspace.md.
 
 ## D. SSH machines in the shared window
 <!-- team id=D lane="Developer 1" depends_on=A,B -->

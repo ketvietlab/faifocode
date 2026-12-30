@@ -16,6 +16,7 @@ Decided by the owner:
   and the same sidebar. The list is flat, and nothing is chosen from a dropdown.
 - The branch picker goes under the composer.
 - The conversation header has no label for the machine.
+- The schedule button is an icon between the attachments and the permission.
 
 Proposed, and settled when the owner merges this PR:
 
@@ -101,6 +102,7 @@ steps and roles.
 - AS-023 The row under the composer shows the branch after the permission. Pressing it, or choosing it by keyboard, opens the repository and worktree picker. The conversation header no longer shows the branch, and its title gets the room.
 - AS-024 The composer is narrow, as beside the Editor or in the compact window. The button keeps its icon and its tooltip has the whole name. Nothing in the row overlaps, at every zoom step.
 - AS-025 The conversation leads a team with an integration branch. The button shows the branch without an arrow and cannot be pressed. Its tooltip says why, as the header does today.
+- AS-026 A first message can be scheduled, or the conversation has a schedule. The clock is between the attachments button and the permission, as an icon without text. Its colour shows an active schedule, and its tooltip and accessible name say what it does or when it runs next. Pressing it opens today's popover or menu beside it, inside the window.
 
 ### Edge Cases
 
@@ -135,6 +137,7 @@ steps and roles.
 - FR-016 [US6] The branch is shown and chosen under the composer and no longer in the conversation header. Covers AS-023.
 - FR-017 [US6] The composer's row fits every width and zoom step without overlap or a hidden function. Covers AS-024.
 - FR-018 [US6] A branch that cannot be chosen is shown as such, with the reason. Covers AS-025.
+- FR-019 [US6] The schedule button is an icon between the attachments and the permission, and keeps every function it has today. Covers AS-026.
 
 ## Success Criteria
 
@@ -146,4 +149,4 @@ steps and roles.
 - SC-006 The existing tests of window, layout and restart pass with this computer alone, and a user's saved sidebar looks the same after the update. FR-010.
 - SC-007 The plan's limits for switching, memory and idle work are measured with four machines on macOS, and reported for Linux and Windows. FR-006.
 - SC-008 With two windows, a stand-in machine sees one connection and one set of watches at every moment. FR-014.
-- SC-009 At the least and greatest composer width, in every zoom step, no two controls of the row overlap and each can be reached by keyboard and named by assistive technology. FR-016, FR-017, FR-018.
+- SC-009 At the least and greatest composer width, in every zoom step, no two controls of the row overlap and each can be reached by keyboard and named by assistive technology. FR-016, FR-017, FR-018, FR-019.
