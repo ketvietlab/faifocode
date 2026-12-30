@@ -381,11 +381,15 @@ class BrowserTabsTest final : public QObject {
 
     void theVisiblePageIsWatchedAndAskedAfterPainting() {
         FakeDaemon daemon(socket_);
-        daemon.conversations = {pages("one", "a", {page("a", "First"), page("b", "Second")})};
+        const QJsonArray opened{page("a", "First"), page("b", "Second")};
+        daemon.conversations = {pages("one", "b", opened)};
         faifocode::remote::DaemonClient client;
         Window window(&client);
         client.call("remote.status", {}, {}, -1, {});
         QTRY_VERIFY(window.browser->isOffered());
+        window.showBrowser();
+        daemon.send("browser_tab.pages", pages("one", "a", opened));
+        QTRY_COMPARE(window.browser->client().conversation("one").activePageId, QString("a"));
         window.showBrowser();
         QCOMPARE(window.views().size(), 2);
 
