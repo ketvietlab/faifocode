@@ -804,9 +804,20 @@ class DesktopTranscriptWindowTest final : public QObject {
         QTRY_VERIFY(!desktop.historyState(env.directory.path()).value("loading").toBool());
         QTRY_COMPARE(desktop.messages(env.directory.path()).size(), 9);
         desktop.loadOlderMessages(env.directory.path());
+        QVERIFY(desktop.historyState(env.directory.path()).value("loading").toBool());
         desktop.selectConversation(env.directory.path(), "session-11");
-        QTest::qWait(100);
+        // B was released too, so it reads from the engine again. The engine answers one
+        // connection in order: once B has loaded, A's older page has already come back.
+        QVERIFY(desktop.messages(env.directory.path()).isEmpty());
+        QTRY_VERIFY(!desktop.historyState(env.directory.path()).value("loading").toBool());
+        QTRY_COMPARE(desktop.messages(env.directory.path()).size(), 9);
         QCOMPARE(latestAssistantBody(desktop.messages(env.directory.path())), "answer-11-39");
+        for (const auto& value : desktop.messages(env.directory.path())) {
+            const auto row = value.toMap();
+            if (row.value("kind") == "assistant")
+                QVERIFY2(row.value("body").toString().startsWith("answer-11-"),
+                         qPrintable(row.value("body").toString()));
+        }
     }
 
     void leavingDuringOlderPageKeepsLoadedWindow() {
