@@ -190,6 +190,10 @@ faifocode_add_gui_test(faifocode_settings_storage_page_tests SettingsStoragePage
 target_link_libraries(faifocode_settings_storage_page_tests PRIVATE Qt6::Test faifocode_desktop_shell)
 faifocode_add_gui_test(faifocode_settings_teams_page_tests SettingsTeamsPageTest.cpp)
 target_link_libraries(faifocode_settings_teams_page_tests PRIVATE Qt6::Test faifocode_desktop_shell)
+# ADR 2026-12-30: "Leader updates" in Settings and in a team's menu.
+faifocode_add_gui_test(faifocode_team_leader_updates_dialog_tests TeamLeaderUpdatesDialogTest.cpp)
+target_link_libraries(faifocode_team_leader_updates_dialog_tests PRIVATE Qt6::Test
+                      faifocode_desktop_shell)
 faifocode_add_gui_test(faifocode_runner_settings_model_tests RunnerSettingsModelTest.cpp)
 target_link_libraries(faifocode_runner_settings_model_tests PRIVATE Qt6::Test faifocode_desktop_shell)
 faifocode_add_gui_test(faifocode_settings_runners_page_tests SettingsRunnersPageTest.cpp)

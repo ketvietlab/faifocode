@@ -22,6 +22,8 @@ inline constexpr int kPreviewConversationCount = 5;
 
 // A conversation's state as the sidebar shows it.
 [[nodiscard]] faifo::ConversationStatus conversationStatus(const QVariantMap& conversation);
+// A team's idle leader whose next turn is held for more updates (LeaderGathering).
+[[nodiscard]] bool gatheringUpdates(const QVariantMap& conversation);
 // The conversation whose message started a running turn; empty once the turn ends.
 [[nodiscard]] QString runningAgentSender(const QVariantMap& conversation);
 

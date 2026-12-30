@@ -166,8 +166,12 @@ void Text::resizeEvent(QResizeEvent* event) {
     QLabel::resizeEvent(event);
     measure();
     // The whole value stays reachable when the line is cut.
-    if (fit_ != Fit::Wrap && toolTip().isEmpty() == (sizeHint().width() > width()))
-        setToolTip(sizeHint().width() > width() ? text() : QString{});
+    // A tooltip set by the owner of the line says more than the line and stays.
+    if (fit_ == Fit::Wrap || (!toolTip().isEmpty() && toolTip() != cutText_))
+        return;
+    cutText_ = sizeHint().width() > width() ? text() : QString{};
+    if (toolTip() != cutText_)
+        setToolTip(cutText_);
 }
 
 Panel::Panel(QWidget* parent, const bool accent) : QFrame(parent), accent_(accent) {

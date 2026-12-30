@@ -754,6 +754,8 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     [[nodiscard]] const teams::Task* planningDeliveryTask(const AgentMessageRecord& message) const;
     QString takeTeamTurn(const QString& sessionId) override;
     QStringList teamMessagesForTurn(const QString& sessionId) override;
+    [[nodiscard]] qint64 leaderHoldMs(const AgentMessageRecord& message) const override;
+    void leaderMessagesHeld(const QString& sessionId) override;
     std::optional<teams::TaskWorktree>
     createTaskWorktree(const teams::Team& team, const teams::Task& task, QString* error) override;
     [[nodiscard]] teams::RepositoryCheck
@@ -898,6 +900,9 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     void noteInConversation(const QString& sessionId, const QJsonObject& note) override;
     void releaseTeamHeldMessages(const QStringList& sessionIds) override;
     void holdTeamDelivery(const QString& sessionId, bool hold) override;
+    void leaderHoldsChanged(const QString& leaderSession) override;
+    [[nodiscard]] std::optional<teams::LeaderWaiting>
+    messagesWaitingForLeader(const QString& leaderSession) const override;
     [[nodiscard]] QString repositoryOf(const QString& worktreePath) const;
     [[nodiscard]] bool repositoryKnown(const QString& worktreePath) const;
     void noteRepository(const QString& worktreePath, const QString& repository) const;

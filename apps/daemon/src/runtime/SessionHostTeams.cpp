@@ -263,8 +263,13 @@ void SessionHost::startTeams() {
             scheduleReviewScratchSweep();
         if (const teams::Team* team =
                 teams_ ? teams_->teamOf(event.value(QStringLiteral("session_id")).toString())
-                       : nullptr)
+                       : nullptr) {
             ++teamActivity_[team->id];
+            if (const teams::Member* member =
+                    team->member(event.value(QStringLiteral("session_id")).toString());
+                member && member->role == teams::role::leader)
+                teams_->noteLeaderWaiting(team->id);
+        }
     });
     // T-23: a cleanup of done worktrees moved on. A notice to the desktop, not a team event: the
     // phone's heartbeat has nothing to show of it.

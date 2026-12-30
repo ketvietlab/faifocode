@@ -661,8 +661,16 @@ current-window value.
   scan lands the previous list stays, and a prompt or steering input sent in that
   window rescans synchronously first, so it never carries another worktree's skills.
 - Every daemon conversation shows its number (`#4821`, ADR 0027) at the start of
-  its sidebar row; the header shows the title and the worktree's branch, in a chip as
-  wide as the branch name and at most 200 points. Typing `#` or `@agent/` in the composer offers
+  its sidebar row; the header shows the title. The row under the composer
+  (`AgentComposer.qml`) reads attachments, the schedule clock, permission, branch
+  and, at the right, the model and context ring. The clock is an icon whose
+  colour shows an active schedule and whose tooltip and accessible name say what
+  it does or when it runs next. The branch button (`ComposerBranchButton.qml`) is
+  as wide as the branch name, at most 200 points, and opens the repository and
+  worktree picker; a team leader with an integration branch sees it without an
+  arrow, cannot press it and finds why in its tooltip. A narrow composer keeps
+  icons only, the model's name is what shortens, and in the narrowest column
+  beside the Editor the arrows go too. Typing `#` or `@agent/` in the composer offers
   numbered conversations by number or title; the daemon lists the ones a
   message names for the agent, which contacts them through `faifocode_agents`
   only when asked. The content pane beside the transcript opens at 45% of the
@@ -1759,6 +1767,19 @@ three **reviewers** (Claude conversations; with none, the leader reviews). A con
   pauses and asks. Turns that members' messages to each other start count against
   the same budget; ADR 0027's loop guard applies only to messages leaving the team. **Pause** holds every team
   message until Resume.
+
+**Leader updates** ([ADR 2026-12-30](decisions/2026-12-30-leader-update-hold.md)). Updates that
+can wait are held for an idle leader, so it reads several in one turn. Settings → Teams sets how
+long for every team, at once also for those that run: routine updates (2 minutes by default),
+replies to the leader (30 seconds) and whether information-only updates go with the next update.
+**Leader updates…** in a team's settings menu gives it values of its own. Questions, blocked
+tasks, findings, urgent messages and whatever the user does are never held, and take what waits
+along. While the leader's turn is held, its chat says how many updates it gathers and in how long
+it reads them, its row on the team page says **Gathering 3 updates**, and its sidebar row, or the
+folded team, has a clock with the same words and the time in its hint. On the wire:
+`leader_updates` (`hold_seconds`, `reply_hold_seconds`, `info_rides`) in `team.settings.update`
+and `team.update`, where null follows Settings, and `leader_waiting` (`count`, `due_at`) in the
+team. An engine that sends no `leader_updates` has neither.
 
 **Leader handover** ([ADR 2026-12-29](decisions/2026-12-29-leader-context-handover.md),
 `teams.leader_handover/1`). The leader's menu in the sidebar has **Hand over to a new

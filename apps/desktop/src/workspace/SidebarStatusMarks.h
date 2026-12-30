@@ -21,6 +21,9 @@ struct SidebarStatusSummary final {
     int working{0};
     // The heaviest of the states at rest: waiting on a job, done, stopped, not started.
     std::optional<faifo::ConversationStatus> rest;
+    // Which of the two a WaitingOnTask waits for: a job, or more updates for a team's leader.
+    bool onJob{false};
+    bool gathering{false};
 
     void add(faifo::ConversationStatus status);
     void add(const QVariantMap& conversation);

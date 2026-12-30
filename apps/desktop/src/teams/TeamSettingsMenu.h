@@ -43,6 +43,7 @@ class TeamSettingsMenu final {
     QAction* merges_{nullptr};
     QAction* pause_{nullptr};
     QAction* budget_{nullptr};
+    QAction* updates_{nullptr};
     QAction* review_{nullptr};
     QAction* context_{nullptr};
     QAction* rules_{nullptr};
