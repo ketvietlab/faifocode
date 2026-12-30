@@ -594,6 +594,13 @@ target_compile_definitions(faifocode_one_window_end_to_end_tests PRIVATE
     FAIFOCODE_TEST_DAEMON="$<TARGET_FILE:faifocode_fixture_daemon>")
 add_dependencies(faifocode_one_window_end_to_end_tests faifocode_fixture_daemon)
 
+# Its measurements (docs/testing.md). Built only on request, and never run by ctest.
+qt_add_executable(faifocode_one_window_benchmark EXCLUDE_FROM_ALL OneWindowBenchmark.cpp
+    daemon/FakeSshLink.h)
+faifocode_enable_warnings(faifocode_one_window_benchmark)
+target_include_directories(faifocode_one_window_benchmark PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+target_link_libraries(faifocode_one_window_benchmark PRIVATE Qt6::Test faifocode_desktop_shell)
+
 faifocode_add_gui_test(faifocode_relay_machines_window_tests RelayMachinesWindowTest.cpp
     FakeMachineBackend.h daemon/FakeSshLink.h)
 target_include_directories(faifocode_relay_machines_window_tests PRIVATE
