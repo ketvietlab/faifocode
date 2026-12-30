@@ -17,6 +17,7 @@
 #include "app/AgentWorktreeDialog.h"
 #include "app/MainWindow.h"
 #include "app/PullRequestsPane.h"
+#include "app/WindowFrame.h"
 #include "daemon/FakeCodex.h"
 #include "editor/EditorWidget.h"
 #include "git/GitChangesPanel.h"
@@ -1970,9 +1971,16 @@ class AgentWorkspaceShellTest final : public QObject {
                 dialog->findChild<QCheckBox*>(QStringLiteral("deleteLinkedWorktreeCheck"));
             QVERIFY(linked);
             linked->setChecked(true);
+            // The workbench goes behind, so the notice about what was kept has to wait.
+            auto* frame = window.findChild<faifocode::WindowFrame*>();
+            QVERIFY(frame);
+            const QWidget elsewhere;
+            frame->setFront(&elsewhere);
             confirm->click();
         }
         QTRY_COMPARE_WITH_TIMEOUT(deleted.size(), 1, 5000);
+        QVERIFY(!window.findChild<QMessageBox*>(QStringLiteral("worktreeDeletionSkipped")));
+        window.findChild<faifocode::WindowFrame*>()->setFront(&window);
         QMessageBox* kept = nullptr;
         QTRY_VERIFY((kept = window.findChild<QMessageBox*>(
                          QStringLiteral("worktreeDeletionSkipped"))) != nullptr);

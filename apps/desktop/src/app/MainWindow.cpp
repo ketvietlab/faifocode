@@ -712,7 +712,8 @@ void MainWindow::setShellMode(const ActivityBar::Mode mode) {
         hideSearchPanel();
     if (mode != ActivityBar::Mode::Settings)
         hideUtilityWorkspaces();
-    activityBar_->setMode(mode);
+    shellMode_ = mode;
+    host_->setMode(this, mode);
     // Search keeps the editor on screen, so its encoding/EOL/language controls stay reachable.
     const bool explorerStatus =
         mode == ActivityBar::Mode::Explorer || mode == ActivityBar::Mode::Search;

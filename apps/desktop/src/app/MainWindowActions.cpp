@@ -137,7 +137,7 @@ void MainWindow::createActions() {
     fileMenu->addSeparator();
     auto* quitAction = fileMenu->addAction(QStringLiteral("&Quit"));
     quitAction->setShortcut(QKeySequence::Quit);
-    connect(quitAction, &QAction::triggered, this, &QWidget::close);
+    connect(quitAction, &QAction::triggered, this, [this] { host_->close(); });
 
     auto* editMenu = menuBar()->addMenu(QStringLiteral("&Edit"));
     undoAction_ = editMenu->addAction(QStringLiteral("&Undo"));

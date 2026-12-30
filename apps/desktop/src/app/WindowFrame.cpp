@@ -19,8 +19,13 @@
 
 namespace faifocode {
 
+namespace {
+// The title of a workbench that has set none.
+QString defaultTitle() { return QStringLiteral("FaifoCode"); }
+} // namespace
+
 WindowFrame::WindowFrame(QMainWindow* window) : QObject(window), window_(window) {
-    window_->setWindowTitle(QStringLiteral("FaifoCode"));
+    window_->setWindowTitle(defaultTitle());
     window_->resize(1100, 720);
     window_->setMinimumSize(680, 420);
     window_->setUnifiedTitleAndToolBarOnMac(true);
@@ -65,8 +70,7 @@ bool WindowFrame::isInFront(const QWidget* workbench) const {
 }
 
 void WindowFrame::apply(const Document& document) {
-    if (!document.title.isEmpty())
-        window_->setWindowTitle(document.title);
+    window_->setWindowTitle(document.title.isEmpty() ? defaultTitle() : document.title);
     window_->setWindowFilePath(document.filePath);
     // Qt warns about a modified mark on a title that has no place for it.
     if (document.modified || window_->isWindowModified())
@@ -76,7 +80,7 @@ void WindowFrame::apply(const Document& document) {
 void WindowFrame::setTitle(const QWidget* workbench, const QString& title) {
     documents_[workbench].title = title;
     if (isInFront(workbench))
-        window_->setWindowTitle(title);
+        window_->setWindowTitle(title.isEmpty() ? defaultTitle() : title);
 }
 
 void WindowFrame::setModified(const QWidget* workbench, const bool modified) {
@@ -91,9 +95,56 @@ void WindowFrame::setFilePath(const QWidget* workbench, const QString& path) {
         window_->setWindowFilePath(path);
 }
 
+void WindowFrame::setMode(const QWidget* workbench, const ActivityBar::Mode mode) {
+    sidebars_[workbench].mode = mode;
+    applyMode(workbench);
+}
+
+void WindowFrame::setRepositories(const QWidget* workbench,
+                                  const QList<SidebarRepository>& repositories) {
+    sidebars_[workbench].repositories = repositories;
+    applyRows(workbench);
+}
+
+void WindowFrame::setSelection(const QWidget* workbench, const SidebarSelection& selection) {
+    Sidebar& sidebar = sidebars_[workbench];
+    if (sidebar.selection == selection)
+        return;
+    sidebar.selection = selection;
+    applyRows(workbench);
+}
+
+void WindowFrame::applyMode(const QWidget* workbench) {
+    const Sidebar sidebar = sidebars_.value(workbench);
+    if (sidebar.bar != nullptr && sidebar.mode && isInFront(workbench))
+        sidebar.bar->setMode(*sidebar.mode);
+}
+
+void WindowFrame::applyRows(const QWidget* workbench) {
+    const Sidebar sidebar = sidebars_.value(workbench);
+    if (sidebar.bar == nullptr || !sidebar.repositories)
+        return;
+    sidebar.bar->setRepositories(
+        withSelection(*sidebar.repositories, isInFront(workbench) ? &sidebar.selection : nullptr));
+}
+
+bool WindowFrame::holdSidebar(QWidget* workbench, ActivityBar* sidebar) {
+    sidebars_[workbench].bar = sidebar;
+    applyRows(workbench);
+    applyMode(workbench);
+    return false;
+}
+
+void WindowFrame::close() { window_->close(); }
+
 void WindowFrame::setFront(const QWidget* workbench) {
+    const QWidget* previous = front_;
     front_ = workbench;
     apply(documents_.value(workbench));
+    if (previous != workbench)
+        applyRows(previous);
+    applyRows(workbench);
+    applyMode(workbench);
     // Not from inside the press that switched.
     QTimer::singleShot(0, this, [this] { answer(); });
 }
@@ -115,6 +166,7 @@ void WindowFrame::answer() {
 
 void WindowFrame::forget(const QWidget* workbench) {
     documents_.remove(workbench);
+    sidebars_.remove(workbench);
     waiting_.remove(workbench);
     if (front_ == workbench)
         front_ = nullptr;
@@ -179,8 +231,6 @@ void WindowFrame::doubleClickBand() {
     else
         mac_title_bar::doubleClicked(window_->windowHandle());
 }
-
-bool WindowFrame::holdSidebar(QWidget*, ActivityBar*) { return false; }
 
 bool WindowFrame::eventFilter(QObject* watched, QEvent* event) {
     if (watched == window_ && event->type() == QEvent::WindowStateChange) {

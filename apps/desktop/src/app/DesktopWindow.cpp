@@ -30,6 +30,7 @@ class DesktopWindow::Frame final : public WindowFrame {
 
     bool holdSidebar(QWidget* workbench, ActivityBar* sidebar) override {
         // Left of the stack, over the window's whole height.
+        WindowFrame::holdSidebar(workbench, sidebar);
         sidebar->setParent(owner_.side_);
         owner_.sideLayout_->insertWidget(0, sidebar, 1);
         sidebar->setVisible(false);

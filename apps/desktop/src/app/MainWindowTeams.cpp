@@ -430,8 +430,9 @@ void MainWindow::showTeamPage(const QString& teamId, const QString& repository) 
     setAtlasWorkspaceVisible(false);
     setAgentWorkspaceVisible(false);
     // The team page replaced Connections, so the sidebar no longer marks it.
-    if (activityBar_->mode() == ActivityBar::Mode::Remote)
-        activityBar_->setMode(ActivityBar::Mode::AgentWorkspace);
+    if (shellMode_ == ActivityBar::Mode::Remote)
+        shellMode_ = ActivityBar::Mode::AgentWorkspace;
+    host_->setMode(this, shellMode_);
     teamPage_ = new TeamPage(teams_, teamId, repository, workspaceSplit_);
     workspaceSplit_->addWidget(teamPage_);
     workspaceSplit_->setStretchFactor(workspaceSplit_->indexOf(teamPage_), 1);

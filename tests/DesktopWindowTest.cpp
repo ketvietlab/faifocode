@@ -1,5 +1,6 @@
 #include "app/DesktopWindow.h"
 #include "app/MainWindow.h"
+#include "app/SidebarSelection.h"
 #include "app/WorkbenchHost.h"
 #include "daemon/FakeSshLink.h"
 #include "editor/EditorWidget.h"
@@ -10,6 +11,7 @@
 #include "ui/Theme.h"
 #include "ui/TitleBand.h"
 #include "workspace/ActivityBar.h"
+#include "workspace/SidebarRepositoryList.h"
 #ifdef Q_OS_MACOS
 #include "NativeMenuProbe.h"
 #endif
@@ -54,6 +56,30 @@ bool belongsTo(const QObject* object, const QObject* workbench) {
     while (object != nullptr && object != workbench)
         object = object->parent();
     return object != nullptr;
+}
+
+// Every action of a menu bar, submenus included.
+QList<QAction*> menuTree(const QList<QAction*>& actions) {
+    QList<QAction*> all;
+    for (QAction* each : actions) {
+        all.append(each);
+        if (const QMenu* menu = each->menu())
+            all += menuTree(menu->actions());
+    }
+    return all;
+}
+
+// The rows of a sidebar shown as open: its repository headers and conversations.
+QStringList openRows(const ActivityBar* bar) {
+    QStringList open;
+    for (const QWidget* widget : bar->findChildren<QWidget*>()) {
+        if (widget->property("activeRepository").toBool())
+            open.append(QStringLiteral("repository"));
+        if (widget->property("selectedConversation").toBool())
+            open.append(QStringLiteral("conversation"));
+    }
+    open.sort();
+    return open;
 }
 
 // The first menu action whose shortcut is Command and one letter.
@@ -237,6 +263,10 @@ class DesktopWindowTest final : public QObject {
             MainWindow* next = index % 2 == 0 ? second : first;
             window.showWorkbench(next);
             QCOMPARE(window.menuBar()->actions(), next->menuBar()->actions());
+            const QList<QAction*> entries = menuTree(window.menuBar()->actions());
+            QVERIFY(entries.size() > next->menuBar()->actions().size());
+            for (const QAction* each : entries)
+                QVERIFY2(belongsTo(each, next) || each->isSeparator(), qPrintable(each->text()));
             QVERIFY(!next->menuBar()->isVisible());
         }
     }
@@ -261,7 +291,7 @@ class DesktopWindowTest final : public QObject {
             window.showWorkbench(next);
             appMenu->open();
             QVERIFY(appMenu->menu());
-            QCOMPARE(appMenu->menu()->actions(), next->menuBar()->actions());
+            QCOMPARE(menuTree(appMenu->menu()->actions()), menuTree(next->menuBar()->actions()));
             delete appMenu->menu();
         }
     }
@@ -286,27 +316,34 @@ class DesktopWindowTest final : public QObject {
                 connect(each, &QAction::triggered, this, [&triggered, each] { ++triggered[each]; });
             }
         }
-        int reached = 0;
         for (MainWindow* front : {first, second, first}) {
             window.showWorkbench(front);
             front->setFocus();
             const QList<QAction*> actions = shortcutActions(front);
             QVERIFY(actions.size() > 20);
+            // A key that two usable actions share is ambiguous, and Qt triggers neither.
+            const auto usable = [](const QAction* each) {
+                return each->isEnabled() && each->isVisible();
+            };
             QHash<QString, int> uses;
             for (const QAction* each : actions)
-                ++uses[each->shortcut().toString()];
+                if (usable(each))
+                    for (const QKeySequence& keys : each->shortcuts())
+                        ++uses[keys.toString()];
+            QStringList missed;
             for (QAction* each : actions) {
-                triggered.clear();
-                QTest::keySequence(window.windowHandle(), each->shortcut());
-                for (auto it = triggered.cbegin(); it != triggered.cend(); ++it)
-                    QVERIFY2(belongsTo(it.key(), front), qPrintable(it.key()->text()));
-                if (each->isEnabled() && each->isVisible() &&
-                    uses[each->shortcut().toString()] == 1 && triggered.value(each) > 0)
-                    ++reached;
+                for (const QKeySequence& keys : each->shortcuts()) {
+                    triggered.clear();
+                    QTest::keySequence(window.windowHandle(), keys);
+                    for (auto it = triggered.cbegin(); it != triggered.cend(); ++it)
+                        QVERIFY2(belongsTo(it.key(), front), qPrintable(it.key()->text()));
+                    if (usable(each) && uses.value(keys.toString()) == 1 &&
+                        triggered.value(each) != 1)
+                        missed.append(each->text() + QLatin1Char(' ') + keys.toString());
+                }
             }
+            QVERIFY2(missed.isEmpty(), qPrintable(missed.join(QLatin1Char('\n'))));
         }
-        // Guards the check above against keys that reach nothing at all.
-        QVERIFY2(reached > 40, qPrintable(QString::number(reached)));
     }
 
     void systemMenuKeepsItsEntries() {
@@ -390,7 +427,9 @@ class DesktopWindowTest final : public QObject {
 
         {
             Answers answers({QMessageBox::Discard, QMessageBox::Cancel});
-            window.close();
+            QAction* quit = action(local, QStringLiteral("&Quit"));
+            QVERIFY(quit);
+            quit->trigger();
             QCOMPARE(answers.asked.size(), 2);
             QVERIFY(!answers.asked.at(0).contains(QStringLiteral("devbox")));
             QVERIFY2(answers.asked.at(1).contains(QStringLiteral("on devbox")),
@@ -402,8 +441,9 @@ class DesktopWindowTest final : public QObject {
         QCOMPARE(window.front(), local);
 
         Answers answers({QMessageBox::Discard, QMessageBox::Discard});
-        QVERIFY(window.close());
+        action(local, QStringLiteral("&Quit"))->trigger();
         QCOMPARE(answers.asked.size(), 2);
+        QVERIFY(!window.isVisible());
     }
 
     // What nothing was pressed for waits until its workbench is in front, and a workbench behind
@@ -427,6 +467,48 @@ class DesktopWindowTest final : public QObject {
         QCOMPARE(QApplication::focusWidget(), focused);
         window.showWorkbench(second);
         QTRY_COMPARE(asked, 11);
+    }
+
+    // The window's title and the sidebar follow the workbench in front.
+    void titleAndSidebarFollowTheWorkbenchInFront() {
+        ThemeManager theme(*qApp);
+        DesktopWindow window(theme);
+        MainWindow* first = window.front();
+        MainWindow* second = window.addWorkbench({});
+        window.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
+        ActivityBar* shown = nullptr;
+        ActivityBar* hidden = nullptr;
+        for (ActivityBar* bar : window.findChildren<ActivityBar*>())
+            (bar->isVisible() ? shown : hidden) = bar;
+        QVERIFY(shown && hidden);
+
+        first->host().setTitle(first, QStringLiteral("notes - FaifoCode"));
+        second->host().setTitle(second, QString());
+        QCOMPARE(window.windowTitle(), QStringLiteral("notes - FaifoCode"));
+
+        const QString path = second_.path();
+        const QVector<SidebarRepository> rows{
+            {.path = path,
+             .name = QStringLiteral("sample"),
+             .conversations = {QVariantMap{{"id", "one"}, {"path", path}, {"title", "One"}}}}};
+        second->host().setSelection(second, {path, QStringLiteral("one")});
+        second->host().setRepositories(second, rows);
+        second->host().setMode(second, ActivityBar::Mode::Search);
+        // The rows are there at once; no row is open and the destination waits.
+        QVERIFY(!hidden->findChildren<QAbstractButton*>(QStringLiteral("productConversationButton"))
+                     .isEmpty());
+        QVERIFY(openRows(hidden).isEmpty());
+        QVERIFY(hidden->mode() != ActivityBar::Mode::Search);
+
+        window.showWorkbench(second);
+        QCOMPARE(window.windowTitle(), QStringLiteral("FaifoCode"));
+        QCOMPARE(openRows(hidden), (QStringList{"conversation", "repository"}));
+        QCOMPARE(hidden->mode(), ActivityBar::Mode::Search);
+
+        window.showWorkbench(first);
+        QCOMPARE(window.windowTitle(), QStringLiteral("notes - FaifoCode"));
+        QVERIFY(openRows(hidden).isEmpty());
     }
 
     // A workbench reaches its window through WorkbenchHost. Only these files may call a window.

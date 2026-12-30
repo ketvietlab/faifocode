@@ -1,12 +1,17 @@
 #pragma once
 
+#include "app/SidebarSelection.h"
 #include "app/WorkbenchHost.h"
+#include "workspace/SidebarRepositoryList.h"
 
 #include <QByteArray>
 #include <QHash>
 #include <QList>
 #include <QObject>
+#include <QPointer>
 #include <QSize>
+
+#include <optional>
 
 class QMainWindow;
 
@@ -30,6 +35,11 @@ class WindowFrame : public QObject, public WorkbenchHost {
     void setTitle(const QWidget* workbench, const QString& title) override;
     void setModified(const QWidget* workbench, bool modified) override;
     void setFilePath(const QWidget* workbench, const QString& path) override;
+    void setMode(const QWidget* workbench, ActivityBar::Mode mode) override;
+    void setRepositories(const QWidget* workbench,
+                         const QList<SidebarRepository>& repositories) override;
+    void setSelection(const QWidget* workbench, const SidebarSelection& selection) override;
+    void close() override;
     void setCompact(const QWidget* workbench, bool compact) override;
     void setFullScreen(const QWidget* workbench, bool fullScreen) override;
     [[nodiscard]] bool isFullScreen() const override;
@@ -58,11 +68,22 @@ class WindowFrame : public QObject, public WorkbenchHost {
         bool modified{false};
     };
 
+    // What a workbench shows in the sidebar.
+    struct Sidebar {
+        QPointer<ActivityBar> bar;
+        std::optional<ActivityBar::Mode> mode;
+        std::optional<QList<SidebarRepository>> repositories;
+        SidebarSelection selection;
+    };
+
     void apply(const Document& document);
+    void applyMode(const QWidget* workbench);
+    void applyRows(const QWidget* workbench);
     void answer();
 
     const QWidget* front_{nullptr};
     QHash<const QWidget*, Document> documents_;
+    QHash<const QWidget*, Sidebar> sidebars_;
     OneBandHeader* header_{nullptr};
     QHash<const QWidget*, QList<std::function<void()>>> waiting_;
     bool maximizedBeforeFullScreen_{false};

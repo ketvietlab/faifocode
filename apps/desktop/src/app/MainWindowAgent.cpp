@@ -1123,12 +1123,12 @@ void MainWindow::removeNextPendingLinkedWorktree() {
         return;
     }
     if (!pendingDeleteWorktreeSkipped_.isEmpty()) {
-        ask([=, this] {
-            auto* notice =
-                new QMessageBox(QMessageBox::Warning, tr("Some worktrees were kept"),
-                                tr("These worktrees were not deleted:\n%1")
-                                    .arg(pendingDeleteWorktreeSkipped_.join(QLatin1Char('\n'))),
-                                QMessageBox::Ok, host_->dialogParent());
+        // Copied: the question may wait, and the list is cleared below.
+        ask([this, skipped = pendingDeleteWorktreeSkipped_] {
+            auto* notice = new QMessageBox(
+                QMessageBox::Warning, tr("Some worktrees were kept"),
+                tr("These worktrees were not deleted:\n%1").arg(skipped.join(QLatin1Char('\n'))),
+                QMessageBox::Ok, host_->dialogParent());
             notice->setObjectName(QStringLiteral("worktreeDeletionSkipped"));
             notice->setAttribute(Qt::WA_DeleteOnClose);
             notice->open();

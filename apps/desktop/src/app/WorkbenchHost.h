@@ -1,5 +1,8 @@
 #pragma once
 
+#include "workspace/ActivityBar.h"
+
+#include <QList>
 #include <QString>
 
 #include <functional>
@@ -8,8 +11,9 @@ class QWidget;
 
 namespace faifocode {
 
-class ActivityBar;
 class OneBandHeader;
+struct SidebarRepository;
+struct SidebarSelection;
 
 // What a workbench asks of the window that holds it
 // (specs/003-one-window-all-machines/contracts/window-and-workbench.md). A workbench never calls
@@ -27,6 +31,16 @@ class WorkbenchHost {
     virtual void setTitle(const QWidget* workbench, const QString& title) = 0;
     virtual void setModified(const QWidget* workbench, bool modified) = 0;
     virtual void setFilePath(const QWidget* workbench, const QString& path) = 0;
+
+    // Which sidebar destination is lit. Kept, applied when in front.
+    virtual void setMode(const QWidget* workbench, ActivityBar::Mode mode) = 0;
+    // The rows of the workbench's section of the sidebar. Applied at once.
+    virtual void setRepositories(const QWidget* workbench,
+                                 const QList<SidebarRepository>& repositories) = 0;
+    // The row that is open. Kept: only the workbench in front has a selected row.
+    virtual void setSelection(const QWidget* workbench, const SidebarSelection& selection) = 0;
+    // Closes the window, which asks every workbench first; this also quits.
+    virtual void close() = 0;
 
     virtual void setCompact(const QWidget* workbench, bool compact) = 0;
     virtual void setFullScreen(const QWidget* workbench, bool fullScreen) = 0;
