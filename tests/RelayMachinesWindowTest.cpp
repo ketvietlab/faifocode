@@ -4,6 +4,7 @@
 #include "MachineHosts.h"
 #include "MachineShell.h"
 #include "agent/AgentSessionManager.h"
+#include "agent/AgentWorkspaceView.h"
 #include "attention/AttentionPage.h"
 #include "daemon/FakeSshLink.h"
 #include "machine/MachineWorkspaceView.h"
@@ -11,6 +12,8 @@
 #include "ui/Theme.h"
 #include "workspace/SidebarMachineHeader.h"
 #include "workspace/SidebarSections.h"
+#include <QQuickItem>
+#include <QQuickView>
 
 #include <QAbstractButton>
 #include <QApplication>
@@ -322,6 +325,50 @@ class RelayMachinesWindowTest final : public QObject {
         QTRY_COMPARE(sectionOf(*window, "key-alpha").route, SidebarSection::Route::Ssh);
         QCOMPARE(sectionIds(*window), order);
         QVERIFY(!window->sidebar()->sections()->list("key-alpha")->isVisibleTo(window));
+    }
+
+    // The Relay standing in for a while is no removal: the machine's workbench, and what was
+    // half written in it, are there when SSH is back.
+    void aDraftSurvivesSshThenRelayThenSsh() {
+        Fixture fixture(QStringLiteral("key-alpha"));
+        const QString path = QStringLiteral("/home/dev/app");
+        serveConversation(fixture.daemon, "s-alpha", path);
+        fixture.machines.start();
+        MainWindow* local = fixture.windows.showThisMac();
+        DesktopWindow* window = faifocode::testing::shellOf(*local);
+        for (const auto& row : fixture.machines.model()->machines())
+            fixture.machines.model()->requestConnect(row.id);
+        QTRY_VERIFY(fixture.windows.machineWindow("key-alpha"));
+        const QPointer<MainWindow> alpha = fixture.windows.machineWindow("key-alpha");
+        QVERIFY(openRow(*window, alpha, "key-alpha", path, "s-alpha"));
+        QTRY_COMPARE(window->front(), alpha.data());
+        auto* agent = alpha->findChild<AgentWorkspaceView*>(QStringLiteral("agentWorkspaceView"));
+        QVERIFY(agent != nullptr && agent->quickView() != nullptr);
+        QObject* prompt = nullptr;
+        QTRY_VERIFY(agent->quickView()->rootObject() != nullptr &&
+                    (prompt = agent->quickView()->rootObject()->findChild<QObject*>(
+                         QStringLiteral("agentPrompt"))) != nullptr);
+        QTRY_VERIFY(!agent->composerScope().isEmpty());
+        const QString scope = agent->composerScope();
+        QVERIFY(prompt->setProperty("text", QStringLiteral("half written")));
+        QTRY_COMPARE(agent->composerDraft(scope), QStringLiteral("half written"));
+
+        list(fixture, {{"relay-1", "key-alpha", "alpha", {}}});
+        fixture.link->autoConnect = false;
+        fixture.link->setTunnelState(SshTunnel::State::Offline);
+        QTRY_COMPARE(sectionOf(*window, "key-alpha").route, SidebarSection::Route::Relay);
+        QVERIFY(alpha != nullptr);
+        QCOMPARE(agent->composerDraft(scope), QStringLiteral("half written"));
+
+        fixture.link->autoConnect = true;
+        fixture.machines.model()->requestSshRoute("key-alpha");
+        QTRY_COMPARE(sectionOf(*window, "key-alpha").route, SidebarSection::Route::Ssh);
+        QCOMPARE(fixture.windows.machineWindow("key-alpha"), alpha.data());
+        QVERIFY(openRow(*window, alpha, "key-alpha", path, "s-alpha"));
+        QTRY_COMPARE(window->front(), alpha.data());
+        QTRY_COMPARE(prompt->property("text").toString(), QStringLiteral("half written"));
+        QCOMPARE(agent->composerDraft(scope), QStringLiteral("half written"));
+        QTRY_COMPARE(selectedRows(*window), QStringList{"key-alpha"});
     }
 
     void anOpenRelayConversationUsesItsOwnMachinesComposerApprovalsAndWorktrees() {
