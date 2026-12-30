@@ -648,10 +648,10 @@ class TeamFlowTest final : public QObject {
         QCOMPARE(team().decisions.first().state, QStringLiteral("withdrawn"));
         QVERIFY(!team().paused);
     }
-    // ADR 2026-12-09: no quiet period; the idle leader is woken by the update that needs it.
+    // ADR 2026-12-09, 2026-12-30: a question is never held; it wakes the idle leader itself.
     void aBlockedQuestionWakesTheLeaderAtOnceEndToEnd() {
         agent_test::Fixture fixture;
-        QVERIFY(fixture.open(true));
+        QVERIFY(fixture.open(true, true));
         const QString repository = fixture.directory.filePath("shop");
         QVERIFY(QDir().mkpath(repository));
         for (const QStringList& arguments :
@@ -695,7 +695,8 @@ class TeamFlowTest final : public QObject {
         const auto delivered = [&](const bool digest) {
             QList<qint64> turns;
             for (const auto& message : fixture.journal->agentMessagesOf(leader, 1, 20))
-                if (message.toSession == leader && message.state == QStringLiteral("delivered") &&
+                // A request the leader has answered since was delivered too.
+                if (message.toSession == leader && message.deliveredTurn > 0 &&
                     (message.kind == QStringLiteral("digest")) == digest)
                     turns.append(message.deliveredTurn);
             return turns;
@@ -713,8 +714,10 @@ class TeamFlowTest final : public QObject {
         QTRY_COMPARE_WITH_TIMEOUT(delivered(true).size(), digests + 1, 10000);
         QVERIFY2(clock.elapsed() < 5000, qPrintable(QString::number(clock.elapsed())));
         QTRY_VERIFY_WITH_TIMEOUT(fixture.count(leader, "turn.completed") > before, 10000);
-        // A later message is delivered by itself; the question is not sent again.
-        QVERIFY(fixture.agents(developer, "agents.send", {{"to", "leader"}, {"text", "Hello"}})
+        // A later request is delivered by itself; the question is not sent again.
+        QVERIFY(fixture
+                    .agents(developer, "agents.send",
+                            {{"to", "leader"}, {"text", "Hello?"}, {"expect_reply", true}})
                     .value("ok")
                     .toBool());
         QTRY_VERIFY_WITH_TIMEOUT(!delivered(false).isEmpty(), 10000);

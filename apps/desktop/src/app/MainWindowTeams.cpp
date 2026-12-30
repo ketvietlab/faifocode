@@ -11,6 +11,7 @@
 #include "teams/TeamContextLimits.h"
 #include "teams/TeamDialogs.h"
 #include "teams/TeamDirectory.h"
+#include "teams/TeamLeaderUpdates.h"
 #include "teams/TeamMenus.h"
 #include "teams/TeamModels.h"
 #include "teams/TeamPage.h"
@@ -231,6 +232,12 @@ MainWindow::takeSidebarTeams(const QString& repository,
                 QVariantList{QVariantMap{{QStringLiteral("label"), team_roles::label(role)},
                                          {QStringLiteral("color"), team_roles::color(role).name()},
                                          {QStringLiteral("locked"), true}}});
+            // An idle leader whose next turn is held for more updates is not just quiet.
+            if (const LeaderGathering gathering = leaderGathering(team);
+                role == QStringLiteral("leader") && teams_->isAvailable() && gathering.count > 0) {
+                row.insert(QStringLiteral("gathering"), gathering.title());
+                row.insert(QStringLiteral("gatheringNext"), gathering.nextTurn());
+            }
             // #125: the leader waits for the user while a decision is open.
             if (role == QStringLiteral("leader") && folder.openDecisions > 0 &&
                 !row.value(QStringLiteral("running")).toBool() &&
@@ -284,6 +291,13 @@ void MainWindow::updateTeamRoles() {
                         member.value(QStringLiteral("pending_switch")).toObject();
                     !pending.value(QStringLiteral("provider")).toString().isEmpty())
                     entry.insert(QStringLiteral("pending_switch"), pending.toVariantMap());
+                // The chat says why an idle leader is quiet; a machine that is away cannot tell.
+                if (const LeaderGathering gathering = leaderGathering(team);
+                    role == "leader" && teams_->isAvailable() && gathering.count > 0)
+                    entry.insert(QStringLiteral("gathering"),
+                                 QVariantMap{{QStringLiteral("count"), gathering.count},
+                                             {QStringLiteral("due_at"),
+                                              gathering.dueAt.toMSecsSinceEpoch()}});
                 const auto round = team.value("planning_round").toObject();
                 if (role == "leader" && teams_->isAvailable() && teams_->planningSupported() &&
                     !round.value("commit").toString().isEmpty()) {

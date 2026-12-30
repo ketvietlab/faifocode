@@ -17,6 +17,7 @@ class AgentWorkspaceViewTest final : public QObject {
     void pathChangeScansSkillsOffTheGuiThread();
     void loadsQmlAndMapsWorktrees();
     void leaderChatOffersCurrentOwnerPlanningActions();
+    void leaderChatSaysItGathersUpdates();
     void mentionsOnlyFilesInConversationWorktree();
     void sidebarGroupsConversationsWithoutWorktreeRail();
     void restoringDoesNotCoverChatPane();

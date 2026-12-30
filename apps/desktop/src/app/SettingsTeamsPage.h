@@ -15,7 +15,10 @@ class TextField;
 
 namespace faifocode {
 
-// Settings → Teams (ADR 0114, open point 2): the automatic turns a new team starts with. The
+class SettingsLeaderUpdates;
+
+// Settings → Teams (ADR 0114, open point 2): the automatic turns a new team starts with, and
+// what is held for every team's leader (SettingsLeaderUpdates), which keeps itself. The
 // daemon keeps the value, so a team created from a phone or by an agent gets it too; changing
 // it changes no existing team. It applies when the field is left, like the page's other fields.
 class SettingsTeamsPage final : public QWidget {
@@ -44,6 +47,7 @@ class SettingsTeamsPage final : public QWidget {
     Requester requester_;
     TeamTurnBudgetInput* input_;
     QLabel* error_;
+    SettingsLeaderUpdates* updates_;
     int saved_;
     bool pending_{false};
     // A save asked for while another request was out: sent once that one is answered, so a

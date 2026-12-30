@@ -1,6 +1,7 @@
 # The leader is woken at once; a reviewer keeps one context per pull request
 
-Status: accepted. Amends [ADR 0114](0114-agent-teams.md) §7 (the digest's quiet period),
+Status: accepted; decision 1 is amended by
+[A team's leader reads updates that can wait in one turn](2026-12-30-leader-update-hold.md). Amends [ADR 0114](0114-agent-teams.md) §7 (the digest's quiet period),
 [the batched delivery decision](2026-11-25-team-batched-delivery-and-leader-interrupt.md)
 §2 (bursts to members) and [ADR 0142](0142-team-member-resumes-task-context.md)
 (reviewer contexts).

@@ -640,6 +640,8 @@ faifocode_add_daemon_test(faifocode_team_task_places_tests TeamTaskPlacesTest.cp
 faifocode_add_daemon_test(faifocode_team_task_places_host_tests TeamTaskPlacesHostTest.cpp)
 faifocode_add_daemon_test(faifocode_team_wait_tests TeamWaitTest.cpp)
 faifocode_add_daemon_test(faifocode_team_digest_actor_tests TeamDigestActorTest.cpp)
+# ADR 2026-12-30: how long what can wait is held for the leader.
+faifocode_add_daemon_test(faifocode_team_leader_updates_tests TeamLeaderUpdatesTest.cpp)
 # ADR 2026-12-21: the host's share of a leader's context, part by part.
 faifocode_add_daemon_test(faifocode_leader_context_budget_tests LeaderContextBudgetTest.cpp)
 faifocode_add_daemon_test(faifocode_team_review_tests TeamReviewTest.cpp)

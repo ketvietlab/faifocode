@@ -3,7 +3,11 @@
 #include "storage/LocalJournal.h"
 
 #include <QDateTime>
+#include <QTimer>
 #include <QUuid>
+
+#include <algorithm>
+#include <limits>
 
 namespace faifocode::daemon {
 
@@ -82,6 +86,30 @@ void AgentBroker::holdDelivery(const QString& sessionId, const bool hold) {
 bool AgentBroker::deliveryHeld(const QString& sessionId) const {
     const auto it = heldDeliveries_.constFind(sessionId);
     return it != heldDeliveries_.cend() && *it > QDateTime::currentDateTimeUtc();
+}
+
+bool AgentBroker::heldForLeader(const QString& sessionId, const QList<AgentMessageRecord>& queued) {
+    qint64 left = std::numeric_limits<int>::max();
+    for (const AgentMessageRecord& message : queued)
+        left = std::min(left, host_->leaderHoldMs(message));
+    if (left <= 0) {
+        delete leaderHolds_.take(sessionId);
+        return false;
+    }
+    QTimer*& timer = leaderHolds_[sessionId];
+    if (!timer) {
+        timer = new QTimer(this);
+        timer->setSingleShot(true);
+        connect(timer, &QTimer::timeout, this, [this, sessionId] { scheduleDelivery(sessionId); });
+    }
+    timer->start(static_cast<int>(left));
+    host_->leaderMessagesHeld(sessionId);
+    return true;
+}
+
+void AgentBroker::leaderHoldsChanged(const QString& sessionId) {
+    if (leaderHolds_.contains(sessionId))
+        scheduleDelivery(sessionId);
 }
 
 void AgentBroker::releaseTeamHeldMessages(const QStringList& sessionIds) {

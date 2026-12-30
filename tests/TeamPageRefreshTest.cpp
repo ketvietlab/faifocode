@@ -377,6 +377,37 @@ class TeamPageRefreshTest final : public QObject {
         QCOMPARE(daemon_.count("team.get"), reads + 1);
     }
 
+    // ADR 2026-12-30: what an idle leader's turn waits with is on its own row.
+    void aLeaderThatGathersUpdatesSaysSo() {
+        start();
+        TeamPage page(teams_.get(), "7", "/work/shop");
+        page.resize(1000, 700);
+        page.show();
+        settle();
+        const auto before = builds(page);
+        const auto status = [&page] {
+            return page.findChild<QWidget*>("teamMember_lead")
+                ->findChild<QLabel*>("teamMemberStatus");
+        };
+        QCOMPARE(status()->text(), QStringLiteral("Idle"));
+        QJsonObject team = fixture();
+        const QDateTime due = QDateTime::currentDateTimeUtc().addSecs(90);
+        team.insert("leader_waiting",
+                    QJsonObject{{"count", 3}, {"due_at", due.toString(Qt::ISODateWithMs)}});
+        send(team);
+        settle();
+        QCOMPARE(status()->text(), QStringLiteral("Gathering 3 updates"));
+        QVERIFY(status()->toolTip().contains("next turn at"));
+        QVERIFY(status()->toolTip().contains("A message from you starts it at once."));
+        const auto after = builds(page);
+        QCOMPARE(after[Section::Members], before[Section::Members] + 1);
+        QCOMPARE(after[Section::Heading], before[Section::Heading]);
+        QCOMPARE(after[Section::Banners], before[Section::Banners]);
+        send(fixture());
+        settle();
+        QCOMPARE(status()->text(), QStringLiteral("Idle"));
+    }
+
     // Criterion 3: a member's activity leaves the task table, and a task's title the members.
     void aSectionBuildsOnlyForItsOwnData() {
         start();

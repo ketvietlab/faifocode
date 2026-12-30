@@ -2089,6 +2089,15 @@ Item {
                     Layout.bottomMargin: visible ? FaifoTheme.px(8, FaifoTheme.zoom) : 0
                 }
 
+                AgentGatheringNotice {
+                    member: workspaceHeader.teamRole || ({})
+                    visible: available && !agentHost.sessionRunning && !agentHost.transcriptOnly
+                    Layout.alignment: Qt.AlignHCenter
+                    Layout.preferredWidth: Math.min(parent.width - FaifoTheme.px(40, FaifoTheme.zoom), root.conversationColumnWidth)
+                    Layout.preferredHeight: implicitHeight
+                    Layout.bottomMargin: visible ? FaifoTheme.px(8, FaifoTheme.zoom) : 0
+                }
+
                 AgentComposer {
                     id: composerArea
                     objectName: "agentBottomComposer"

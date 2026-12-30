@@ -172,6 +172,14 @@ class AgentHostPort {
         (void)sessionId;
         return {};
     }
+    // How much longer, in milliseconds, a message to a team's leader waits for the leader's
+    // other updates (ADR 2026-12-30); 0 when it starts a turn now.
+    [[nodiscard]] virtual qint64 leaderHoldMs(const AgentMessageRecord& message) const {
+        (void)message;
+        return 0;
+    }
+    // Messages to a team's leader started to wait, or another one joined them.
+    virtual void leaderMessagesHeld(const QString& sessionId) { (void)sessionId; }
     // Messages the receiver's team adds to a turn its teammates' messages are about to start
     // (a leader's digest that is due), queued for the receiver now. Their ids.
     virtual QStringList teamMessagesForTurn(const QString& sessionId) {
@@ -246,6 +254,8 @@ class AgentBroker final : public QObject {
     void releaseTeamHeldMessages(const QStringList& sessionIds);
     // Holds the delivery to a receiver until released; what is posted meanwhile starts one turn.
     void holdDelivery(const QString& sessionId, bool hold);
+    // How long messages to a team's leader may wait changed (AgentHostPort::leaderHoldMs).
+    void leaderHoldsChanged(const QString& sessionId);
     QString postTeamMessage(const QString& fromSession, const QString& fromTitle,
                             const QString& toSession, const QString& kind, const QString& body,
                             bool expectReply, QString* messageId = nullptr, const QString& id = {},
@@ -362,6 +372,11 @@ class AgentBroker final : public QObject {
     // A hold that is never released (a team removed meanwhile) lapses after a few minutes.
     QHash<QString, QDateTime> heldDeliveries_;
     [[nodiscard]] bool deliveryHeld(const QString& sessionId) const;
+    // ADR 2026-12-30: true while every message queued for a leader may still wait; delivers them
+    // together when the first of them no longer may.
+    QHash<QString, QTimer*> leaderHolds_;
+    [[nodiscard]] bool heldForLeader(const QString& sessionId,
+                                     const QList<AgentMessageRecord>& queued);
     // T-39: receivers with an urgent message that could not steer yet; each of their events
     // tries again, so it steers at the first point the provider allows.
     QSet<QString> urgentWaiting_;
