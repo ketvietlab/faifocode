@@ -582,7 +582,7 @@ every 15 s. What the daemon does about each way of losing the relay
 
 | What happens | What the daemon does |
 | --- | --- |
-| The socket's path dies without closing TCP | A ping every 20 s must be answered within 10 s, so a new socket is on its way after 30 s at most |
+| The socket's path dies without closing TCP | A ping every 20 s has a 10 s reply deadline, so detection normally takes up to 30 s |
 | A socket handshake is never answered | Dropped after 14 s |
 | The relay ends the socket soon after opening it | The wait before the next attempt doubles up to 8 s, not to the 60 s maximum: the relay is there |
 | The relay cannot be reached, refuses the handshake or closes with 4003 (revoked) | The wait doubles from 1 s up to 60 s. Every wait is 50 to 150% of these values, at random |
@@ -590,8 +590,9 @@ every 15 s. What the daemon does about each way of losing the relay
 | Git takes long to read a worktree | After the same 10 s the last published snapshot is sent, without conversations deleted since and with the worktrees as they are now, normally as its digest; the new one follows when it is ready. Before the first snapshot after a start the heartbeat lists the worktrees and no conversation, which leaves the conversations the service has as they are; events and keys wait for the snapshot |
 | The machine wakes, or macOS reports another primary network (`NetworkWatch`) | After 300 ms the remaining wait is dropped, an open socket must answer a ping within 5 s, a pending handshake is replaced, and a heartbeat and a command poll go out now. That heartbeat gets 4 s, and up to three quick repeats |
 
-On systems other than macOS only the ping notices another network. A socket counts as healthy
-after 30 s, which resets its waits.
+When a ping deadline expires, the daemon gives Qt a chance to read a buffered pong before
+closing the socket. On systems other than macOS only the ping notices another network.
+A socket counts as healthy after 30 s, which resets its waits.
 
 ### TLS after an update
 

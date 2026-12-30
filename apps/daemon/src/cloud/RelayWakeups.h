@@ -98,6 +98,7 @@ class RelayWakeups final : public QObject {
     bool running_{false};
     bool open_{false};
     bool healthy_{false};
+    bool pongDeadlineExpired_{false};
     // The relay, or Qt after a protocol error, ended the socket with a close frame.
     bool closeFrame_{false};
     const char* abandoned_{nullptr};
