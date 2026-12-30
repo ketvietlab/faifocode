@@ -495,7 +495,7 @@ void AgentSessionManager::writeWorkspace(QSettings& settings, const QString& pat
                         // Tells a choice made here from a move made elsewhere after a restart.
                         {QStringLiteral("daemonAdapter"), session->daemonAdapter}});
     }
-    settings.setValue(persistedKey(path),
+    settings.setValue(persistedKey(path, storageScope_),
                       QVariantMap{{QStringLiteral("path"), path},
                                   {QStringLiteral("activeId"), active ? active->id : QString{}},
                                   {QStringLiteral("deletedThreadIds"),

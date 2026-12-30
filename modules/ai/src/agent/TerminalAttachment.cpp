@@ -1,4 +1,5 @@
 #include "agent/TerminalAttachment.h"
+#include "agent/AgentStorageScope.h"
 
 #include <QCryptographicHash>
 #include <QDir>
@@ -406,11 +407,15 @@ void removeOrphans() {
         return;
     QSet<QString> named;
     QSettings settings;
-    settings.beginGroup(QStringLiteral("agent/composerAttachmentDrafts"));
-    for (const QString& key : settings.childKeys())
-        for (const QVariant& attachment : settings.value(key).toList())
-            named.insert(
-                QFileInfo(attachment.toMap().value(QStringLiteral("path")).toString()).fileName());
+    // Another machine's drafts name files here too.
+    for (const QString& group : agent_storage::groups(QStringLiteral("composerAttachmentDrafts"))) {
+        settings.beginGroup(group);
+        for (const QString& key : settings.childKeys())
+            for (const QVariant& attachment : settings.value(key).toList())
+                named.insert(QFileInfo(attachment.toMap().value(QStringLiteral("path")).toString())
+                                 .fileName());
+        settings.endGroup();
+    }
     for (const QFileInfo& file : files)
         if (!named.contains(file.fileName()))
             QFile::remove(file.absoluteFilePath());

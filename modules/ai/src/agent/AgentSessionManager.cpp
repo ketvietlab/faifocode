@@ -1694,7 +1694,7 @@ AgentSessionManager::SessionPtr AgentSessionManager::ensureSession(const QString
         QSettings settings;
         writeWorkspace(settings, path);
     }
-    const QVariantMap persisted = QSettings().value(persistedKey(path)).toMap();
+    const QVariantMap persisted = QSettings().value(persistedKey(path, storageScope_)).toMap();
     const QStringList deletedThreadIds =
         persisted.value(QStringLiteral("deletedThreadIds")).toStringList();
     deletedThreadsByPath_.insert(path,

@@ -3,6 +3,7 @@
 #include "FaifoTokens.h"
 #include "agent/AgentInstallGuide.h"
 #include "agent/AgentMessageFormatter.h"
+#include "agent/AgentStorageScope.h"
 #include "agent/ConversationListModel.h"
 #include "agent/MachineImages.h"
 #include "preview/MermaidRenderer.h"
@@ -68,16 +69,20 @@ Q_IMPORT_QML_PLUGIN(FaifoPlugin)
 
 namespace faifocode {
 namespace {
-QString composerDraftKey(const QString& scope) {
-    return QStringLiteral("agent/composerDrafts/%1")
-        .arg(QString::fromLatin1(
-            QCryptographicHash::hash(scope.toUtf8(), QCryptographicHash::Sha256).toHex()));
+QString draftKey(const QString& machine, const QString& group, const QString& scope) {
+    return agent_storage::key(
+        machine,
+        group + QLatin1Char('/') +
+            QString::fromLatin1(
+                QCryptographicHash::hash(scope.toUtf8(), QCryptographicHash::Sha256).toHex()));
 }
 
-QString composerAttachmentDraftKey(const QString& scope) {
-    return QStringLiteral("agent/composerAttachmentDrafts/%1")
-        .arg(QString::fromLatin1(
-            QCryptographicHash::hash(scope.toUtf8(), QCryptographicHash::Sha256).toHex()));
+QString composerDraftKey(const QString& machine, const QString& scope) {
+    return draftKey(machine, QStringLiteral("composerDrafts"), scope);
+}
+
+QString composerAttachmentDraftKey(const QString& machine, const QString& scope) {
+    return draftKey(machine, QStringLiteral("composerAttachmentDrafts"), scope);
 }
 } // namespace
 
@@ -991,7 +996,7 @@ void AgentWorkspaceView::submitPrompt(const QString& prompt) {
 QString AgentWorkspaceView::composerDraft(const QString& scope) const {
     if (scope.isEmpty())
         return {};
-    const QVariantMap stored = QSettings().value(composerDraftKey(scope)).toMap();
+    const QVariantMap stored = QSettings().value(composerDraftKey(storageScope_, scope)).toMap();
     if (stored.value(QStringLiteral("scope")).toString() != scope)
         return {};
     return stored.value(QStringLiteral("text")).toString().left(256 * 1024);
@@ -1001,7 +1006,7 @@ void AgentWorkspaceView::saveComposerDraft(const QString& scope, const QString& 
     if (scope.isEmpty())
         return;
     QSettings settings;
-    const QString key = composerDraftKey(scope);
+    const QString key = composerDraftKey(storageScope_, scope);
     if (text.isEmpty()) {
         settings.remove(key);
         return;
@@ -1067,7 +1072,7 @@ void AgentWorkspaceView::saveAttachmentDraft(const QString& scope,
     if (scope.isEmpty())
         return;
     QSettings settings;
-    const QString key = composerAttachmentDraftKey(scope);
+    const QString key = composerAttachmentDraftKey(storageScope_, scope);
     if (attachments.isEmpty()) {
         settings.remove(key);
         return;
@@ -1083,7 +1088,8 @@ QVariantList AgentWorkspaceView::loadAttachmentDraft(const QString& scope) const
     if (scope.isEmpty())
         return {};
     QVariantList result;
-    const QVariantList stored = QSettings().value(composerAttachmentDraftKey(scope)).toList();
+    const QVariantList stored =
+        QSettings().value(composerAttachmentDraftKey(storageScope_, scope)).toList();
     for (const QVariant& value : stored) {
         const QVariantMap item = value.toMap();
         if (QFileInfo::exists(item.value(QStringLiteral("path")).toString()))
