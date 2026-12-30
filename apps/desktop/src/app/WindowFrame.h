@@ -56,6 +56,8 @@ class WindowFrame : public QObject, public WorkbenchHost {
     // The workbench in front changed: applies what it set while behind.
     void setFront(const QWidget* workbench);
     void forget(const QWidget* workbench);
+    // Keeps a workbench's rows out of its section while something else fills it.
+    void setRowsHeld(const QWidget* workbench, bool held);
 
   protected:
     bool eventFilter(QObject* watched, QEvent* event) override;
@@ -76,6 +78,7 @@ class WindowFrame : public QObject, public WorkbenchHost {
         std::optional<ActivityBar::Mode> mode;
         std::optional<QList<SidebarRepository>> repositories;
         SidebarSelection selection;
+        bool held{false};
     };
 
     void apply(const Document& document);

@@ -577,6 +577,15 @@ target_link_libraries(faifocode_machine_sidebar_window_tests PRIVATE
     faifocode_desktop_shell
 )
 
+faifocode_add_gui_test(faifocode_relay_machines_window_tests RelayMachinesWindowTest.cpp
+    FakeMachineBackend.h daemon/FakeSshLink.h)
+target_include_directories(faifocode_relay_machines_window_tests PRIVATE
+    ${CMAKE_CURRENT_SOURCE_DIR})
+target_link_libraries(faifocode_relay_machines_window_tests PRIVATE
+    Qt6::Test
+    faifocode_desktop_shell
+)
+
 faifocode_add_gui_test(faifocode_machine_window_tests MachineWindowTest.cpp FakeMachineBackend.h)
 target_include_directories(faifocode_machine_window_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(faifocode_machine_window_tests PRIVATE

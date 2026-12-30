@@ -122,6 +122,17 @@ void MachineCatalog::clear() {
     loading_ = state_ == State::Connected || state_ == State::Connecting;
 }
 
+void MachineCatalog::seed(const MachineCatalog& other) {
+    if (backend_ == nullptr || other.backend_ != backend_ || other.loading_ ||
+        !repositories_.isEmpty() || !conversations_.isEmpty())
+        return;
+    repositories_ = other.repositories_;
+    pending_ = other.pending_;
+    conversations_ = other.conversations_;
+    loading_ = false;
+    emit changed();
+}
+
 void MachineCatalog::refresh() {
     // Several triggers in one event-loop pass (a turn's start and its title) list once.
     if (backend_ == nullptr || refreshQueued_)

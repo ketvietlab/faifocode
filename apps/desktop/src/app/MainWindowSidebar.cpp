@@ -142,7 +142,9 @@ void MainWindow::refreshSidebarRepositories() {
     if (trace)
         timer.start();
     if (machine_.isRemote()) {
-        refreshMachineSidebar();
+        // While the Relay stands in, the section lists what it says.
+        if (!sidebarInWindow_ || !sectionViaRelay(machine_.id))
+            refreshMachineSidebar();
         return;
     }
     // ADR 0119: the selected machine's lists, never This Mac's. This Mac's are still read, for
@@ -151,9 +153,12 @@ void MainWindow::refreshSidebarRepositories() {
     const QVector<SidebarRepository> picked = !showsThisMac && machines_ != nullptr
                                                   ? machines_->sidebarRepositories()
                                                   : QVector<SidebarRepository>{};
-    if (!showsThisMac)
+    // A machine with a section of its own never takes this computer's place.
+    const bool inSection = !showsThisMac && sidebarInWindow_ && sectionViaRelay(selectedMachineId_);
+    if (!showsThisMac && !inSection)
         host_->setRepositories(this, picked);
     publishPickedMachine(picked);
+    emit relayViewChanged();
     const QString activeRepository = activeSidebarRepository();
     if (sidebarRepositoriesStale_) {
         // Keep path-to-repository mappings: a worktree never changes repository.
@@ -301,7 +306,18 @@ void MainWindow::refreshSidebarRepositories() {
     }
     distinguishSidebarRepositoryNames(repositories);
     markMissingSidebarRepositories(repositories);
-    if (showsThisMac) {
+    if (inSection) {
+        // What is open is the other machine's: no row of this computer is selected.
+        for (SidebarRepository& repository : repositories) {
+            repository.active = false;
+            for (QVariant& value : repository.conversations) {
+                QVariantMap conversation = value.toMap();
+                conversation.insert(QStringLiteral("selected"), false);
+                value = conversation;
+            }
+        }
+    }
+    if (showsThisMac || inSection) {
         // A team hidden while its deletion is asked is not gone: it keeps its folds.
         sidebarList()->setTeamsListed(teams_ != nullptr && teams_->isListed() &&
                                       sidebarRemovals_.teams.isEmpty());

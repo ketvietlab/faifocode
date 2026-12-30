@@ -23,6 +23,8 @@ class MachineCatalog final : public QObject {
     explicit MachineCatalog(QObject* parent = nullptr);
 
     void setBackend(remote::MachineBackend* backend);
+    // Takes the lists `other` already holds for the same backend, until this one lists again.
+    void seed(const MachineCatalog& other);
     [[nodiscard]] remote::MachineBackend* backend() const { return backend_.data(); }
     [[nodiscard]] QString machineId() const;
 

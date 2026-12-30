@@ -15,6 +15,7 @@
 class QTimer;
 class MachineEndToEndTest;
 class MachineWindowTest;
+class RelayMachinesWindowTest;
 
 namespace faifocode::remote {
 class ControlV2Client;
@@ -104,6 +105,7 @@ class LinuxMachines final : public QObject {
     friend class LinuxMachinesSectionTest;
     friend class ::MachineEndToEndTest;
     friend class ::MachineWindowTest;
+    friend class ::RelayMachinesWindowTest;
     void syncEntitlement();
     // Reads the account's entitlements again while they do not name the Relay, so access bought
     // or restored meanwhile works without a new sign-in; at most once per `minimumMilliseconds`.

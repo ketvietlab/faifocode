@@ -11,10 +11,12 @@
 #include "terminal/TerminalPanel.h"
 #include "workspace/ActivityBar.h"
 #include "workspace/ExplorerPanel.h"
+#include "workspace/SidebarSections.h"
 
 #include <QAction>
 #include <QSplitter>
 
+#include <algorithm>
 #include <utility>
 
 namespace faifocode {
@@ -77,6 +79,9 @@ void MainWindow::selectMachine(const QString& machineId) {
     MachineSelection* selection = machineComposition()->selection();
     machines_->awaitingBackend = false;
     selection->select(machineId);
+    // What the sidebar already lists is there at once, so a row opens as it reads.
+    if (const auto* listed = relayCatalogs_ ? relayCatalogs_(machineId) : nullptr)
+        machines_->catalog()->seed(*listed);
     refreshSidebarRepositories();
     if (local) {
         setMachineWorkspaceVisible(false);
@@ -92,6 +97,26 @@ void MainWindow::selectMachine(const QString& machineId) {
     } else {
         setMachineWorkspaceVisible(true);
     }
+}
+
+bool MainWindow::sectionViaRelay(const QString& machineId) const {
+    const auto sections = activityBar_->sections()->sections();
+    return std::any_of(sections.cbegin(), sections.cend(), [&machineId](const auto& section) {
+        return section.id == machineId && section.route == SidebarSection::Route::Relay;
+    });
+}
+
+void MainWindow::frontSidebarMachine(const QString& machineId) {
+    if (!sidebarInWindow_ || machine_.isRemote())
+        return;
+    if (machineId == QStringLiteral("local") || sectionViaRelay(machineId))
+        selectMachine(machineId);
+}
+
+QString MainWindow::openRelaySession(const QString& machineId) const {
+    if (machineId != selectedMachineId_ || machines_ == nullptr || !machines_->shown())
+        return {};
+    return machines_->existingView()->openSessionId();
 }
 
 void MainWindow::setMachineWorkspaceVisible(const bool visible) {

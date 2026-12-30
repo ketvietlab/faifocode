@@ -33,6 +33,7 @@ void MainWindow::connectSidebar() {
             [this](const QString& path, const QString& machineId) {
                 if (!ownsSidebarId(machineId))
                     return;
+                frontSidebarMachine(machineId);
                 host_->show(this);
                 // Open in this window; the sidebar spans repositories.
                 if (gitPathForWindow(path) != activeSidebarRepository())
@@ -42,6 +43,7 @@ void MainWindow::connectSidebar() {
             [this](const QString& repositoryPath, const QString& machineId) {
                 if (!ownsSidebarId(machineId))
                     return;
+                frontSidebarMachine(machineId);
                 host_->show(this);
                 startSidebarConversation(repositoryPath);
             });
@@ -50,6 +52,7 @@ void MainWindow::connectSidebar() {
                    const QString& machineId) {
                 if (!ownsSidebarId(machineId))
                     return;
+                frontSidebarMachine(machineId);
                 host_->show(this);
                 openSidebarConversation(worktreePath, conversationId);
             });
@@ -58,6 +61,7 @@ void MainWindow::connectSidebar() {
                    const QString& machineId) {
                 if (!ownsSidebarId(machineId))
                     return;
+                frontSidebarMachine(machineId);
                 if (selectedMachineId_ != QStringLiteral("local")) {
                     showMachineConversationMenu(machines_, conversationId, this);
                     return;
@@ -72,6 +76,7 @@ void MainWindow::connectSidebar() {
                    const QString& machineId) {
                 if (!ownsSidebarId(machineId))
                     return;
+                frontSidebarMachine(machineId);
                 if (selectedMachineId_ != QStringLiteral("local")) {
                     renameMachineConversation(machines_, conversationId, this);
                     return;

@@ -39,6 +39,8 @@ class DesktopWindow final : public QMainWindow {
     [[nodiscard]] MainWindow* front() const;
     [[nodiscard]] QList<MainWindow*> workbenches() const;
     void showWorkbench(MainWindow* workbench);
+    // Keeps a workbench's rows out of its section while the Relay fills it.
+    void setRowsHeld(const MainWindow* workbench, bool held);
 
   signals:
     // The window agreed to close: its machines are free for another window.

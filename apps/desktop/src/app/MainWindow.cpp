@@ -698,6 +698,9 @@ SidebarRepositoryList* MainWindow::sidebarList() const {
 }
 
 bool MainWindow::ownsSidebarId(const QString& machineId) const {
+    // This computer's workbench shows a machine reached through the Relay.
+    if (sidebarInWindow_ && sectionViaRelay(machineId))
+        return !machine_.isRemote();
     return !sidebarInWindow_ || machineId == machine_.id ||
            (!machine_.isRemote() && activityBar_->sections()->list(machineId) == nullptr);
 }
