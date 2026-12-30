@@ -389,16 +389,14 @@ class DesktopTranscriptCatchupTest final : public QObject {
         QTRY_VERIFY_WITH_TIMEOUT(!desktop.historyState(path).value("loading").toBool(), 30000);
         QTRY_COMPARE(desktop.messages(path).last().toMap().value("body").toString(),
                      QStringLiteral("Next live"));
-        QCOMPARE(initialReads, 2);
-        QCOMPARE(headReads, 0);
-        QVERIFY(forwardCursors.isEmpty());
-        QCOMPARE(desktop.messages(path).size(), 1);
-        QVERIFY(desktop.messages(path).first().toMap().value("messageKey").toString() != reader);
+        // Only what came after the retained rows was read, and the reader kept theirs.
+        QCOMPARE(initialReads, 1);
+        QVERIFY(!forwardCursors.isEmpty());
+        QCOMPARE(forwardCursors.first(), 4);
+        QCOMPARE(desktop.messages(path).size(), 4);
+        QCOMPARE(desktop.messages(path).first().toMap().value("messageKey").toString(), reader);
         QVERIFY(!desktop.historyState(path).value("hasNewer").toBool());
         QVERIFY(desktop.historyState(path).value("error").toString().isEmpty());
-        QCOMPARE(resets.size(), 2); // Cached view, then the refreshed latest page.
-        desktop.loadOlderMessages(path);
-        QTRY_COMPARE(desktop.messages(path).size(), 2);
         server.stop();
     }
 
@@ -480,14 +478,9 @@ class DesktopTranscriptCatchupTest final : public QObject {
         QTRY_COMPARE(invalidated.size(), 1);
         desktop.selectConversation(path, "a");
         QTRY_VERIFY(!desktop.historyState(path).value("loading").toBool());
-        QCOMPARE(desktop.messages(path).size(), 128);
-        QVERIFY(desktop.messages(path).first().toMap().value("messageKey").toString() != reader);
         QCOMPARE(desktop.messages(path).last().toMap().value("body").toString(),
                  QString("Row 401"));
-        QVERIFY(desktop.historyState(path).value("hasOlder").toBool());
-        desktop.loadOlderMessages(path);
-        QTRY_VERIFY(!desktop.historyState(path).value("loading").toBool());
-        QVERIFY(desktop.messages(path).size() > 128);
+        QCOMPARE(desktop.messages(path).first().toMap().value("messageKey").toString(), reader);
         QVERIFY(!desktop.historyState(path).value("hasNewer").toBool());
         QVERIFY(desktop.historyState(path).value("error").toString().isEmpty());
     }

@@ -1,5 +1,6 @@
 #include "agent/AgentTranscriptWindowBudget.h"
 #include "agent/AgentTranscriptPaging.h"
+#include "agent/TranscriptCacheBudget.h"
 
 #include <QtTest>
 
@@ -37,6 +38,45 @@ class AgentTranscriptWindowBudgetTest final : public QObject {
         QCOMPARE(tp::adaptiveTurnLimit(700, 50, 2, 3), 3);
         QCOMPARE(tp::adaptiveTurnLimit(700, 50, 2, 200), 20);
         QVERIFY(tp::adaptiveTurnLimit(1400, 100, 2, 20) > tp::adaptiveTurnLimit(700, 100, 2, 20));
+    }
+
+    void cacheEstimateCountsNestedValues() {
+        namespace tc = faifocode::transcript_cache;
+        const QString text(1000, QLatin1Char('a'));
+        const qsizetype flat = tc::estimatedBytes(QVariantMap{{"body", QString()}});
+        const qsizetype top = tc::estimatedBytes(QVariantMap{{"body", text}});
+        QVERIFY(top - flat >= 2000);
+        const qsizetype nested =
+            tc::estimatedBytes(QVariantMap{{"body", QVariantList{QVariantMap{{"output", text}}}}});
+        QVERIFY(nested > top);
+    }
+
+    void cacheReleasesLeastRecentlyUsedPastTheBudget() {
+        namespace tc = faifocode::transcript_cache;
+        QStringList released;
+        QMap<QString, quint64> used;
+        for (const auto* name : {"old", "pinned", "middle", "new"})
+            used.insert(name, tc::nextUse());
+        const tc::Registration holder([&](std::vector<tc::Entry>& entries) {
+            for (auto it = used.cbegin(); it != used.cend(); ++it) {
+                tc::Entry entry{it.value(), 100, {}};
+                if (it.key() != "pinned")
+                    entry.release = [&, key = it.key()] {
+                        released.append(key);
+                        used.remove(key);
+                    };
+                entries.push_back(std::move(entry));
+            }
+        });
+        // Any number of conversations stays while the bytes fit.
+        tc::setLimitsForTesting(400, 250);
+        tc::enforce();
+        QVERIFY(released.isEmpty());
+        tc::setLimitsForTesting(399, 250);
+        tc::enforce();
+        QCOMPARE(released, QStringList({"old", "middle"}));
+        QCOMPARE(tc::totalBytes(), qsizetype(200));
+        tc::setLimitsForTesting(tc::budgetBytes, tc::lowWaterBytes);
     }
 
     void sourceBytesCountsUtf8WithoutEncoding() {

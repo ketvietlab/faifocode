@@ -1,6 +1,7 @@
 #pragma once
 
 #include "agent/McpToolResultMedia.h"
+#include "agent/TranscriptCacheBudget.h"
 
 #include <QElapsedTimer>
 #include <QHash>
@@ -461,6 +462,18 @@ class AgentSessionManager final : public QObject {
     QTimer idleSettle_;
     QTimer idleDeadline_;
     void pruneDaemonHistory();
+    void collectCachedTranscripts(std::vector<transcript_cache::Entry>& entries);
+    static void releaseCachedTranscript(Session& session);
+    void schedulePreload();
+    void preloadNext();
+    QTimer preloadTimer_;
+    SessionPtr preloading_;
+    // Conversations already read ahead; a released one waits to be opened.
+    QSet<QString> preloaded_;
+    transcript_cache::Registration cacheRegistration_{
+        [this](std::vector<transcript_cache::Entry>& entries) {
+            collectCachedTranscripts(entries);
+        }};
     void prefetchDaemonHistory(const SessionPtr& session);
     void prefetchDaemonHistoryPage(const SessionPtr& session, bool newer);
     static void clearDaemonHistoryCache(Session& session);
@@ -611,7 +624,6 @@ class AgentSessionManager final : public QObject {
     std::function<QString()> shownWorktree_;
     quint64 nextSelectionGeneration_{0};
     bool restoring_{false};
-    quint64 historyUseCounter_{0};
 };
 
 } // namespace faifocode

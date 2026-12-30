@@ -111,7 +111,7 @@ class AgentMessageModel final : public QAbstractListModel {
     // reset() with the reason recorded in the transcript trace.
     void resetFor(const char* reason, const QVariantList& items);
     bool resetIfChanged(const QVariantList& items);
-    [[nodiscard]] qsizetype estimatedTextBytes() const;
+    [[nodiscard]] qsizetype estimatedSourceBytes() const;
     Q_INVOKABLE void clear() { reset({}); }
     Q_INVOKABLE void append(const QVariantMap& item);
     Q_INVOKABLE void prepend(const QVariantList& items);
@@ -222,7 +222,7 @@ class AgentMessageModel final : public QAbstractListModel {
     // and source row by messageKey. Maintained on structural changes only.
     QList<int> renderedStart_;
     QHash<QString, int> sourceIndexes_;
-    mutable qsizetype textBytes_{-1};
+    mutable qsizetype sourceBytes_{-1};
     QHash<int, QByteArray> roles_;
     quint64 materializationGeneration_{0};
     bool materializing_{false};

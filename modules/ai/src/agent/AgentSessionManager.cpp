@@ -129,6 +129,8 @@ AgentSessionManager::AgentSessionManager(CodexAppServer* server, QObject* parent
         if (!transcriptInputActive_)
             runIdleWaiters();
     });
+    preloadTimer_.setSingleShot(true);
+    connect(&preloadTimer_, &QTimer::timeout, this, &AgentSessionManager::preloadNext);
     historyTrimSettle_.setSingleShot(true);
     historyTrimSettle_.setInterval(1500);
     connect(&historyTrimSettle_, &QTimer::timeout, this, [this] {
@@ -189,6 +191,7 @@ AgentSessionManager::AgentSessionManager(CodexAppServer* server, QObject* parent
                 ++deferUpdates_;
                 handleDaemonSession(stored);
                 --deferUpdates_;
+                schedulePreload();
             });
     connect(server_, &CodexAppServer::daemonSessionDeleted, this,
             [this](const QString& id, qint64 generation) {
@@ -778,7 +781,7 @@ void AgentSessionManager::activate(const QString& worktreePath, const bool loadT
         markSeen(session);
     activityGroups_->closeExcept(session->threadId);
     activePath_ = session->path;
-    session->historyLastUsed = ++historyUseCounter_;
+    session->historyLastUsed = transcript_cache::nextUse();
     pruneDaemonHistory();
     if (!session->threadId.isEmpty() && server_->isDaemonSessionRestoring(session->threadId)) {
         session->historyLoading = true;
@@ -1365,7 +1368,7 @@ void AgentSessionManager::selectConversation(const QString& worktreePath,
             markConversationSeen(session->path, session->id);
             selectSessionGeneration(session);
             activePath_ = session->path;
-            session->historyLastUsed = ++historyUseCounter_;
+            session->historyLastUsed = transcript_cache::nextUse();
             pruneDaemonHistory();
             server_->prioritizeDaemonRestore(session->path, session->threadId);
             updateRestoreState(session);
@@ -1381,7 +1384,7 @@ void AgentSessionManager::selectConversation(const QString& worktreePath,
         selectSessionGeneration(session);
         sessions_.insert(session->path, session);
         activePath_ = session->path;
-        session->historyLastUsed = ++historyUseCounter_;
+        session->historyLastUsed = transcript_cache::nextUse();
         pruneDaemonHistory();
         server_->prioritizeDaemonRestore(session->path, session->threadId);
         updateRestoreState(session);

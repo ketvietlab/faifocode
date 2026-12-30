@@ -33,6 +33,9 @@ add_library(faifocode_ai STATIC
     src/agent/AgentSessionHistory.cpp
     src/agent/AgentSessionDaemonHistory.cpp
     src/agent/AgentSessionDaemonCatchup.cpp
+    src/agent/AgentSessionPreload.cpp
+    src/agent/TranscriptCacheBudget.cpp
+    src/agent/TranscriptCacheBudget.h
     src/agent/DaemonAgentNotes.cpp
     src/agent/DaemonAgentNotes.h
     src/agent/DaemonTranscriptNotices.cpp

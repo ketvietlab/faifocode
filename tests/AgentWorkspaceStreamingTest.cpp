@@ -142,9 +142,9 @@ class AgentWorkspaceStreamingTest final : public QObject {
         faifocode::AgentMessageModel model;
         model.reset(items.mid(4));
         model.prepend(items.mid(0, 4));
-        const qsizetype bytesBefore = model.estimatedTextBytes();
+        const qsizetype bytesBefore = model.estimatedSourceBytes();
         model.append(QVariantMap{{"kind", "user"}, {"body", "new"}, {"messageKey", "k12"}});
-        QVERIFY(model.estimatedTextBytes() > bytesBefore);
+        QVERIFY(model.estimatedSourceBytes() > bytesBefore);
         // Duplicate key updates the existing source row.
         model.append(QVariantMap{{"kind", "assistant"}, {"body", "updated"}, {"messageKey", "k6"}});
         QCOMPARE(model.sourceCount(), 13);
@@ -170,7 +170,7 @@ class AgentWorkspaceStreamingTest final : public QObject {
         QCOMPARE(resets.count(), 0);
         QCOMPARE(model.sourceCount(), 7);
         checkMatchesReset(trimmed);
-        QVERIFY(model.estimatedTextBytes() < bytesBefore);
+        QVERIFY(model.estimatedSourceBytes() < bytesBefore);
         // Idle trim cuts both edges around the reader in one window, still without a reset.
         const auto centred = trimmed.mid(2, 3);
         model.replaceWindow(centred);
