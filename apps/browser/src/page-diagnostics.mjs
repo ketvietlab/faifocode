@@ -66,6 +66,8 @@ export class PageDiagnostics {
     this.documentLoads = 0;
     this.sameDocumentNavigations = 0;
     this.pendingRequests = 0;
+    // fetch and XHR requests still under way, each with the time it started.
+    this.dataRequests = new Map();
     this.errorCount = 0;
     this.warningCount = 0;
     // Counts at the latest observation, so an action reports what appeared since then.
@@ -84,13 +86,16 @@ export class PageDiagnostics {
         source: location(url, lineNumber, columnNumber),
       });
     });
-    page.on("request", () => {
+    page.on("request", (request) => {
       this.pendingRequests += 1;
+      if (["fetch", "xhr"].includes(request.resourceType())) this.dataRequests.set(request, Date.now());
     });
     page.on("requestfinished", (request) => {
+      this.dataRequests.delete(request);
       this.finishRequest(request, null).catch(() => {});
     });
     page.on("requestfailed", (request) => {
+      this.dataRequests.delete(request);
       this.finishRequest(request, request.failure()?.errorText ?? "failed").catch(() => {});
     });
     try {
@@ -170,6 +175,28 @@ export class PageDiagnostics {
       this.addLog({ kind: "requestfailed", level: "error", text: `${request.method()} ${url} ${redactText(failure, 200)}`, source: null });
     } else if (status !== null && status >= 400) {
       this.addLog({ kind: "http", level: "error", text: `${request.method()} ${url} ${status}`, source: null });
+    }
+  }
+
+  // Waits until no data request has been under way for `quietMs`. A request already older than
+  // `backgroundMs` when the wait starts is a long poll, not the page loading. Resolves with the
+  // number still pending, 0 unless `timeoutMs` ran out.
+  async waitForData({ timeoutMs, signal, quietMs = 250, backgroundMs = 5_000 }) {
+    const begun = Date.now();
+    const pending = () =>
+      [...this.dataRequests.values()].filter((started) => begun - started < backgroundMs).length;
+    let quietSince = null;
+    for (;;) {
+      signal?.throwIfAborted();
+      const now = Date.now();
+      if (pending() === 0) {
+        quietSince ??= now;
+        if (now - quietSince >= quietMs) return 0;
+      } else {
+        quietSince = null;
+      }
+      if (now - begun >= timeoutMs) return pending();
+      await new Promise((resolve) => setTimeout(resolve, 50));
     }
   }
 

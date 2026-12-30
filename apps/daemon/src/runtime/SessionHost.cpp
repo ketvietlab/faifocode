@@ -791,6 +791,10 @@ QJsonObject SessionHost::handleCommand(const QJsonObject& incoming, const QStrin
         if (!localClient(clientId))
             return error("unknown_operation", "Compacting by hand requires the local Desktop UI.");
         result = compactSession(request);
+    } else if (type == QStringLiteral("session.handover")) {
+        if (!localClient(clientId))
+            return error("unknown_operation", "Handing over requires the local Desktop UI.");
+        result = handoverSession(request);
     } else if (type == QStringLiteral("session.rename")) {
         result = renameSession(request);
     } else if (type == QStringLiteral("session.mark_seen")) {
@@ -1485,6 +1489,14 @@ QJsonObject SessionHost::startTurn(const QJsonObject& request, bool localClient,
         return error(QStringLiteral("session_busy"),
                      QStringLiteral("The leader is moving to its new context. Send this again "
                                     "in a moment."));
+    // As for a leader: a finished handover leaves the old context before this turn starts.
+    if (it != sessions_.end() && it->handoverReady) {
+        if (!finishSessionHandover(sessionId))
+            return error(QStringLiteral("session_busy"),
+                         QStringLiteral("The conversation is moving to its new context. Send "
+                                        "this again in a moment."));
+        it = sessions_.find(sessionId);
+    }
     const bool desktopRetry = localClient && payload.value("desktop_retry").toBool();
     if (desktopRetry &&
         (it == sessions_.end() || payload.value("desktop_retry_adapter") != it->stored.adapter))
@@ -2186,6 +2198,10 @@ QJsonObject SessionHost::steer(const QJsonObject& request, CommandCallback outco
         return error(QStringLiteral("session_busy"),
                      QStringLiteral("The leader is writing its handover. Send this again when it "
                                     "finishes."));
+    if (session->handoverTurn > 0)
+        return error(QStringLiteral("session_busy"),
+                     QStringLiteral("The conversation is writing its handover. Send this again "
+                                    "when it finishes."));
     // ADR 0139: the compaction is the provider's own command, which takes no other input.
     if (!session->compactionSource.isEmpty())
         return error(QStringLiteral("session_busy"),
@@ -3478,6 +3494,8 @@ bool SessionHost::journalEvent(Session& session, const QString& type, const QJso
         approvals_->expireAssistantQuestions(sessionId, generation);
     if (!alive.isNull() && agents_ != nullptr)
         agents_->noteEvent(sessionId, generation, type, contextualPayload);
+    if (!alive.isNull())
+        noteSessionHandover(sessionId, type, payload);
     // Before the hooks below may start the leader's next turn.
     if (!alive.isNull() && teams_) {
         noteHandoverEvent(sessionId, type, payload);
@@ -3566,6 +3584,7 @@ bool SessionHost::isMutating(const QString& messageType) {
            messageType == QStringLiteral("session.worktree.switch") ||
            messageType == QStringLiteral("session.start_turn") ||
            messageType == QStringLiteral("session.compact") ||
+           messageType == QStringLiteral("session.handover") ||
            messageType == QStringLiteral("session.rename") ||
            messageType == QStringLiteral("session.mark_seen") ||
            messageType == QStringLiteral("session.set_archived") ||

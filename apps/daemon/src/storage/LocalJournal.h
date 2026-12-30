@@ -472,6 +472,8 @@ class LocalJournal final {
     // row is the default (on, revision 0); nullopt only when the row cannot be read.
     struct AgentOptions final {
         bool idleCompaction{true};
+        // A finished turn above this many context tokens hands over to a new context; 0: off.
+        qint64 handoverTokens{0};
         qint64 revision{0};
     };
     [[nodiscard]] std::optional<AgentOptions> agentOptions() const;

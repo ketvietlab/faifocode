@@ -224,7 +224,8 @@ class CodexAppServer final : public QObject {
     quint64 daemonDiscoveryEpoch_{0};
     QHash<QString, QPair<qint64, qint64>> daemonDiscoveryCursors_;
     // Codex's thread/compact/start as FaifoEngine's session.compact, for every provider.
-    void daemonCompact(const QJsonObject& params, ResponseCallback callback);
+    // With `handover`, session.handover: the same request for the other way out of a context.
+    void daemonCompact(const QJsonObject& params, ResponseCallback callback, bool handover);
     bool daemonHasByteBoundedReplay_{false};
     bool daemonHasTranscriptWindow_{false};
     bool daemonHasTranscriptAfterCursor_{false};

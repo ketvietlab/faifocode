@@ -103,7 +103,7 @@ void AgentSessionManager::ensureThread(const SessionPtr& session) {
                    if (!guard)
                        return;
                    if (!error.isEmpty()) {
-                       if (session->pendingCompact) {
+                       if (session->pendingCompact || session->pendingHandover) {
                            failSession(session, error);
                            return;
                        }
@@ -136,6 +136,20 @@ void AgentSessionManager::startTurn(const SessionPtr& session) {
         if (stopImageSend(session, QStringLiteral("The message was stopped.")))
             return;
         updateState(session, QStringLiteral("Canceled"), false);
+        return;
+    }
+    if (session->pendingHandover) {
+        session->pendingHandover = false;
+        const QPointer<AgentSessionManager> guard(this);
+        serverCall(QStringLiteral("thread/handover/start"),
+                   {{QStringLiteral("threadId"), session->threadId}},
+                   [guard, this, session](const QJsonObject&, const QString& error) {
+                       if (!guard || error.isEmpty())
+                           return;
+                       if (session->turnId.isEmpty())
+                           updateState(session, QStringLiteral("Ready"), false);
+                       emit errorOccurred(QStringLiteral("Could not hand over: %1").arg(error));
+                   });
         return;
     }
     if (session->pendingCompact) {

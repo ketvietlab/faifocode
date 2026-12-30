@@ -316,7 +316,9 @@ bool LocalJournal::migrateTranscriptSchema() {
         }
         return true;
     };
-    if (!ensureColumn(QStringLiteral("sessions"), QStringLiteral("context_revision"),
+    if (!ensureColumn(QStringLiteral("agent_options"), QStringLiteral("handover_tokens"),
+                      QStringLiteral("INTEGER NOT NULL DEFAULT 0")) ||
+        !ensureColumn(QStringLiteral("sessions"), QStringLiteral("context_revision"),
                       QStringLiteral("INTEGER NOT NULL DEFAULT 1")) ||
         !ensureColumn(QStringLiteral("sessions"), QStringLiteral("current_turn_sequence"),
                       QStringLiteral("INTEGER NOT NULL DEFAULT 0")) ||
@@ -966,6 +968,7 @@ bool LocalJournal::deleteSession(const QString& sessionId, const qint64 generati
                          : session.lastError().text();
         return false;
     }
+    forgetTeamRoundNote(sessionId); // An unread handover note goes with its conversation.
     // The conversation is gone. Schedules that name it stay, disabled, with a recorded status.
     if (!sessionId.isEmpty()) {
         if (QString scheduleError; !disableSchedulesForSession(sessionId, &scheduleError)) {

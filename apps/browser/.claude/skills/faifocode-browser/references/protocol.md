@@ -36,7 +36,11 @@ returns the same contract as JSON Schema. Unknown fields are rejected.
 - `reducedMotion` `reduce` | `no-preference` (default `reduce`)
 - `allowedOrigins` ≤32 entries: http(s) origins, `loopback`, or `*`; must fit the host ceiling
 - `evidenceContext` flat object (string ≤512, number, boolean, null), ≤4096 bytes; copied into every snapshot and capture
+- `login` name of a saved login to start from
 - → `{sessionId, environment, allowedOrigins}`
+
+`browser.login.save` `{sessionId, name}`, `browser.login.list` `{}` (login and secret names,
+origins and dates, never values), `browser.login.forget` `{name}`.
 
 `browser.session.request` — for login endpoints that set cookies
 - `sessionId`, `url`, `method` (`GET` default, `POST`, `PUT`, `PATCH`, `DELETE`), `headers`, `json` (not with GET/DELETE), `timeoutMs`
@@ -61,6 +65,7 @@ returns the same contract as JSON Schema. Unknown fields are rejected.
 - `includeScreenshot` (default false): adds `captureId` from the same page state
 - `label` for the capture file name
 - `rootSelector` standard CSS; Playwright engines (`text=`, `xpath=`, `>>`, `internal:`) are rejected
+- `excludeSelector` standard CSS; leaves matching subtrees out and omits `ariaSnapshot`
 - `visibleOnly` (default false): keep only nodes that intersect the viewport and the visible area of every scroll container around them
 
 Result:
@@ -83,6 +88,9 @@ Hidden, `aria-hidden`, `inert`, zero-size and `role=none` (non-focusable) elemen
 
 Pass exactly one of `action` or `actions`.
 
+- A node action's `target` is a `ref` (with `expectedSnapshotId`), `{role, name?, exact?, in?}`
+  or `{cell: {row, column}, in?}`; `in` is standard CSS. Errors: `TARGET_NOT_FOUND`,
+  `AMBIGUOUS_TARGET`. `fill` takes `value` or `secret`. `type` `{text}` goes to the focused element.
 - `actions`: 1–10 node actions (and `scroll`) of one snapshot, in order; not `navigate`, `history` or `reload`. Every ref is checked before the first one runs, and each element again before its step. The first failure, or a new document with steps left, stops the batch. Nothing is retried.
 - `then`: a wait condition (below), waited for after the actions. Skipped when the batch stopped.
 - `observe: true`: the result carries `observation`, a summary snapshot, or `observation.error`.

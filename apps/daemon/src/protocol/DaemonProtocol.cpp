@@ -118,6 +118,7 @@ QJsonArray features(const int minor) {
             QStringLiteral("session.tasks/1"), QStringLiteral("session.tombstones/1"),
             QStringLiteral("session.catalog_live/1"), QStringLiteral("session.catalog_pages/1"),
             QStringLiteral("session.compact_window/1"), QStringLiteral("session.compact/1"),
+            QStringLiteral("session.handover/1"),
             QStringLiteral("agents.messaging/1"), QStringLiteral("session.archive/1"),
             QStringLiteral("session.tags/1"), QStringLiteral("tags.catalog/1"),
             QStringLiteral("session.work_report/1"), QStringLiteral("session.awaiting_reply/1"),

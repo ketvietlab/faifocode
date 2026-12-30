@@ -848,6 +848,19 @@ QString AgentSessionManager::submitTo(const SessionPtr& session, const QString& 
     if (!providerTurnAllowed(provider, server_->usesDaemon())) {
         return QStringLiteral("The selected agent provider is not available.");
     }
+    if (value == QStringLiteral("/handover") && attachments.isEmpty()) {
+        if (!server_->usesDaemon()) {
+            return QStringLiteral("Handing over needs FaifoEngine.");
+        }
+        if (session->threadId.isEmpty()) {
+            return QStringLiteral("There is no conversation history to hand over yet.");
+        }
+        session->pendingHandover = true;
+        session->cancelRequested = false;
+        updateState(session, QStringLiteral("Requesting handover…"), true);
+        ensureThread(session);
+        return {};
+    }
     if (isCompactCommand(value)) {
         if (value != QStringLiteral("/compact") || !attachments.isEmpty()) {
             return QStringLiteral("/compact does not accept arguments or attachments.");
@@ -1149,6 +1162,11 @@ void AgentSessionManager::steerTo(const SessionPtr& session, const QString& work
     // The composer wraps a message that names files or skills; `shown` is what the user typed.
     if (isCompactCommand(shown)) {
         reject(QStringLiteral("Wait for the current turn to finish before using /compact. Your "
+                              "draft has been kept."));
+        return;
+    }
+    if (shown == QStringLiteral("/handover")) {
+        reject(QStringLiteral("Wait for the current turn to finish before using /handover. Your "
                               "draft has been kept."));
         return;
     }

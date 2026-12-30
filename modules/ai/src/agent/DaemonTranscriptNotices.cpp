@@ -313,15 +313,17 @@ QVariantMap daemonEventNotice(const QString& type, const QJsonObject& data, cons
             entry.insert("trimmedDetail", QString::number(closed));
             return entry;
         }
-        detail = (reason == QLatin1String("task_changed") ? QStringLiteral("New task")
-                  : reason == QLatin1String("worktree_changed")
-                      ? QStringLiteral("Moved to another worktree")
-                  : reason == QLatin1String("context_size") ? QStringLiteral("Context size reached")
-                  : reason == QLatin1String("leader_handover") ? QStringLiteral("Handed over")
-                  : reason == QLatin1String("cache_cold")
-                      ? QStringLiteral("The provider's cache went cold")
-                      : QStringLiteral("Turn threshold reached")) +
-                 QStringLiteral("; the transcript stays readable");
+        detail =
+            (reason == QLatin1String("task_changed") ? QStringLiteral("New task")
+             : reason == QLatin1String("worktree_changed")
+                 ? QStringLiteral("Moved to another worktree")
+             : reason == QLatin1String("context_size") ? QStringLiteral("Context size reached")
+             : reason == QLatin1String("leader_handover") || reason == QLatin1String("handover")
+                 ? QStringLiteral("Handed over")
+             : reason == QLatin1String("cache_cold")
+                 ? QStringLiteral("The provider's cache went cold")
+                 : QStringLiteral("Turn threshold reached")) +
+            QStringLiteral("; the transcript stays readable");
     } else if (type == "session.context_resumed") {
         // ADR 0142: a team member is back on a task it left, and its context for it continues.
         const QString task = data.value("task_id").toString();

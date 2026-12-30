@@ -45,6 +45,9 @@ bool SessionHost::holdsContext(const QString& sessionId) const {
 }
 
 bool SessionHost::conversationHandingOver(const QString& sessionId) const {
+    if (const auto own = sessions_.constFind(sessionId);
+        own != sessions_.cend() && own->handoverTurn > 0)
+        return true;
     // A team that waits for its draft to be read takes no work (ADR 2026-12-29).
     if (teams_ && teams_->heldForDraft(sessionId))
         return true;
