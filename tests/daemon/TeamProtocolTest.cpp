@@ -1397,8 +1397,9 @@ class TeamProtocolTest final : public QObject {
             QCOMPARE(retained.tasks.size(), 2);
             QCOMPARE(retained.task("T-2")->title, QString("Changed by hand"));
             QCOMPARE(retained.planSdd.value("task_links"), result.planSdd.value("task_links"));
-            QVERIFY(retained.planSdd.value("convergence_revision").toInteger() >
-                    result.planSdd.value("convergence_revision").toInteger());
+            // A renamed task keeps its mapping, so delivery only waits for the work.
+            QCOMPARE(retained.planSdd.value("convergence").toObject().value("state"),
+                     QJsonValue("pending"));
             const auto updates = command(fixture, "team.updates.list", {{"team_id", id}});
             QVERIFY(text(updates).contains("sdd_handoff_drift"));
             QVERIFY(text(updates).contains("owner reconciliation"));
@@ -1600,6 +1601,27 @@ class TeamProtocolTest final : public QObject {
         const auto recovered = teams::teamFromJson(fixture.journal->teamDocuments().first());
         QCOMPARE(recovered.tasks.size(), 2);
         QCOMPARE(recovered.nextTask, team.nextTask);
+
+        // Rewording a task and adding follow-up work to it keeps its approved mapping.
+        const auto approvedTask = *last;
+        last->title = QStringLiteral("Reworded by the leader");
+        last->description = QStringLiteral("Read the specification first.");
+        teams::steps::append(*last, {.title = "Fix it", .kind = teams::step_kind::followUp},
+                             {{.text = "Fixed", .met = true}});
+        QVERIFY(teams::completion::seal(team, *last, "owner_acceptance", "user", identity));
+        teams::refreshSddConvergence(team);
+        QCOMPARE(convergence().value("state"), QJsonValue("verified"));
+        // An added criterion must be met too, and an approved one cannot be rewritten.
+        last->criteria.last().met = false;
+        QVERIFY(teams::refreshSddConvergence(team));
+        QCOMPARE(convergence().value("state"), QJsonValue("gaps"));
+        last->criteria.last().met = true;
+        last->criteria.first().text += QStringLiteral(" Weaker.");
+        teams::refreshSddConvergence(team);
+        QCOMPARE(convergence().value("state"), QJsonValue("gaps"));
+        *last = approvedTask;
+        QVERIFY(teams::refreshSddConvergence(team));
+        QCOMPARE(convergence().value("state"), QJsonValue("verified"));
 
         last->history.last().data.insert("accepted_head", QString(40, u'f'));
         QVERIFY(teams::refreshSddConvergence(team));

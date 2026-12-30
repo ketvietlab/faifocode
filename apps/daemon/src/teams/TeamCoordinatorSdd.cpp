@@ -340,8 +340,7 @@ bool matches(const Team& team, const Task& task, const TaskRecord& record) {
     return (historicalRecovery || team.repository == record.round.value("repository").toString()) &&
            scope.repository == record.round.value("repository").toString() &&
            scope.integrationBranch == record.round.value("integration_branch").toString() &&
-           task.description.isEmpty() &&
-           sddTaskShape(task) == record.link.value("shape").toObject() &&
+           sddKeepsApprovedShape(task, record.link.value("shape").toObject()) &&
            (task.owner.isEmpty() ||
             (owner && owner->role == role::developer && owner->lane == task.lane));
 }
