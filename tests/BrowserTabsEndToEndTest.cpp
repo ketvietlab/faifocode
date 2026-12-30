@@ -13,6 +13,7 @@
 
 #include <QAbstractButton>
 #include <QAction>
+#include <QGuiApplication>
 #include <QLabel>
 #include <QListWidget>
 #include <QPainter>
@@ -469,10 +470,12 @@ class BrowserTabsEndToEndTest final : public QObject {
         capture(*path.window, QStringLiteral("preview-chrome"));
 
         QSignalSpy clicks(path.agentView(), &faifocode::AgentWorkspaceView::showChromeRequested);
-        // Return keyboard input to the embedded transcript before focusing its action.
-        // Offscreen Qt can leave the top-level widget window as the focus window.
+        // Chrome can take native focus, and offscreen Qt can leave focus on the main window.
+        path.window->activateWindow();
+        QVERIFY(QTest::qWaitForWindowActive(path.window.get()));
         auto* transcript = path.agentView()->quickView();
         transcript->requestActivate();
+        QTRY_COMPARE(QGuiApplication::focusWindow(), static_cast<QWindow*>(transcript));
         auto* action = path.transcriptItem("transcriptShowChrome");
         QVERIFY(action);
         action->forceActiveFocus(Qt::TabFocusReason);
