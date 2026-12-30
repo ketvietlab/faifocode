@@ -1,4 +1,5 @@
 #include "AgentWorkspaceViewTest.h"
+#include "ProcessCpuTime.h"
 #include "agent/AgentMessageModel.h"
 #include "agent/AgentWorkspaceView.h"
 
@@ -9,7 +10,6 @@
 #include <QSysInfo>
 #include <QTemporaryDir>
 #include <QtTest>
-#include <ctime>
 
 using faifocode::AgentWorkspaceView;
 
@@ -394,7 +394,8 @@ class AgentWorkspaceStreamingTest final : public QObject {
                 .repeated(130);
         QElapsedTimer wall;
         wall.start();
-        const auto cpuStart = std::clock();
+        const auto cpuStart = faifocode::testing::processCpuMilliseconds();
+        QVERIFY(cpuStart.has_value());
         for (int delta = 1; delta <= 300; ++delta) {
             const auto item = streamed(final.left(final.size() * delta / 300));
             if (coalesced) {
@@ -411,7 +412,9 @@ class AgentWorkspaceStreamingTest final : public QObject {
         view.setSessionState("Done", "Ready", false);
         QTest::qWait(50);
         QCOMPARE(view.messageModel()->get(historyRows).value("body").toString(), final);
-        const double cpuMs = 1000.0 * (std::clock() - cpuStart) / CLOCKS_PER_SEC;
+        const auto cpuEnd = faifocode::testing::processCpuMilliseconds();
+        QVERIFY(cpuEnd.has_value());
+        const double cpuMs = *cpuEnd - *cpuStart;
         qInfo().noquote() << "STREAM_METRIC"
                           << QJsonDocument(
                                  QJsonObject{{"sample", QTest::currentDataTag()},

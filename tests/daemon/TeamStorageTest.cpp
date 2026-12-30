@@ -2,6 +2,7 @@
 // coordinator cases use a fake runtime over real folders; the git cases a temporary repository
 // with a bare remote; the refusal of agents the session runtime with the scripted fake
 // providers. No network and no real provider.
+#include "../ProcessCpuTime.h"
 #include "AgentTestFixture.h"
 #include "TeamFakeHost.h"
 #include "TestPaths.h"
@@ -29,7 +30,6 @@
 #include <QTimer>
 
 #include <algorithm>
-#include <ctime>
 #include <memory>
 #include <utility>
 
@@ -1669,14 +1669,17 @@ exec "$FAIFO_TEST_REAL_GIT" "$@"
         QElapsedTimer sinceTick;
         qint64 longest = 0;
         // Processor time: how long the disk takes to save the journal is the computer's matter.
-        std::clock_t busySince = std::clock();
-        std::clock_t busiest = 0;
+        const auto initialCpu = faifocode::testing::processCpuMilliseconds();
+        QVERIFY(initialCpu.has_value());
+        double busySince = *initialCpu;
+        double worked = 0;
         qsizetype together = 0;
         QTimer tick;
         connect(&tick, &QTimer::timeout, this, [&] {
             longest = std::max(longest, sinceTick.restart());
-            const std::clock_t busy = std::clock();
-            busiest = std::max(busiest, busy - std::exchange(busySince, busy));
+            const auto busy = faifocode::testing::processCpuMilliseconds();
+            QVERIFY(busy.has_value());
+            worked = std::max(worked, *busy - std::exchange(busySince, *busy));
             together = std::max(together, host_.held.size());
             host_.answer();
         });
@@ -1694,8 +1697,7 @@ exec "$FAIFO_TEST_REAL_GIT" "$@"
         // Git is asked about all the old ones once, and never by the event loop itself.
         QCOMPARE(host_.checkoutAsks.size(), recorded ? 0 : 1);
         QCOMPARE(host_.gitReads, 0);
-        const qint64 worked = static_cast<qint64>(busiest / (CLOCKS_PER_SEC / 1000));
-        qInfo("%d worktrees; the event loop was away for at most %lld ms and worked %lld ms", count,
+        qInfo("%d worktrees; the event loop was away for at most %lld ms and worked %.3f ms", count,
               longest, worked);
         QVERIFY2(worked < 1000, qPrintable(QString::number(worked)));
     }

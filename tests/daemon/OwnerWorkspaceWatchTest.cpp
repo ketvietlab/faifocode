@@ -1,4 +1,5 @@
 #include "workspace/OwnerWorkspaceWatch.h"
+#include "../ProcessCpuTime.h"
 #include "TestSymlink.h"
 #include "core/PathLinks.h"
 #include "ipc/LocalIpcServer.h"
@@ -28,7 +29,6 @@
 
 #include <algorithm>
 #include <cstdio>
-#include <ctime>
 #include <memory>
 #include <utility>
 #include <vector>
@@ -620,17 +620,15 @@ class OwnerWorkspaceWatchTest final : public QObject {
         };
         QCOMPARE(run({"status", "--porcelain=v2", "-z", "--branch", "--untracked-files=all"}), 0);
         QCOMPARE(run({"worktree", "list", "--porcelain", "-z"}), 0);
-        const std::clock_t cpu = std::clock();
+        const auto cpuStart = faifocode::testing::processCpuMilliseconds();
+        QVERIFY(cpuStart.has_value());
         QTest::qWait(3'000);
         QCOMPARE(reports.count, 0);
-        // Nothing polls: an idle watch costs next to no processor time. On Windows clock() counts
-        // the time that passed instead.
-        const double used = double(std::clock() - cpu) / CLOCKS_PER_SEC;
-#ifndef Q_OS_WIN
-        QVERIFY2(used < 0.1, qPrintable(QString::number(used)));
-#else
-        Q_UNUSED(used)
-#endif
+        // Nothing polls: an idle watch costs next to no processor time.
+        const auto cpuEnd = faifocode::testing::processCpuMilliseconds();
+        QVERIFY(cpuEnd.has_value());
+        const double used = *cpuEnd - *cpuStart;
+        QVERIFY2(used < 100, qPrintable(QString::number(used)));
         // Its own commit is one change.
         QCOMPARE(run({"add", "--", ":(literal)src/main.cpp"}), 0);
         QCOMPARE(run({"commit", "-m", "From the window"}), 0);

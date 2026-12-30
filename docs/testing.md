@@ -268,6 +268,9 @@ replaced on PATH, plus missing-interpreter and child failure/skip behavior.
 | `pro-macos` | `macos-15` | `macos-15`, `macos-26`, 16 shards each (serial CTest) |
 | `pro-windows` | `windows-2022` | `windows-2022`, `windows-2025`, 8 shards each (serial CTest) |
 
+The `pro-macos` build job has a 90-minute limit for runner setup, a cold build
+and the build-tree upload.
+
 `pro-windows` builds the whole Pro tree (app, FaifoEngine, `faifoctl` and every
 test target) with MSVC. What differs from the other jobs:
 
