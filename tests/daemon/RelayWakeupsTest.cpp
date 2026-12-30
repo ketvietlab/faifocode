@@ -381,6 +381,8 @@ class RelayWakeupsTest final : public QObject {
         QSignalSpy pong(socket, &QWebSocket::pong);
         client.checkNow();
         QTRY_COMPARE(pong.size(), 1);
+        // Let the first probe's deadline pass before a second probe can replace it.
+        QVERIFY2(!open.wait(waits.probe + 500), "The answered probe changed the socket state");
         QCOMPARE(open.size(), 1);
         QCOMPARE(path.connections, 1); // it answered: nothing to replace
         QVERIFY(client.isOpen());
