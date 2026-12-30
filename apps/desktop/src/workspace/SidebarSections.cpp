@@ -309,11 +309,9 @@ void SidebarSections::removeMachine(const QString& machineId) {
     sidebar_machine::removeSettings(machineId);
 }
 
-void SidebarSections::setSoleHeadingShown(const bool shown) {
-    if (soleHeading_ == shown)
-        return;
-    soleHeading_ = shown;
-    present();
+QString SidebarSections::machineName(const QString& machineId) const {
+    const Entry* found = entry(machineId);
+    return found == nullptr ? machineId : found->section.name;
 }
 
 void SidebarSections::setFilterText(const QString& text) {
@@ -337,14 +335,13 @@ void SidebarSections::present() {
     bool any = false;
     for (qsizetype index = 0; index < entries_.size(); ++index) {
         Entry& target = entries_[index];
-        const bool heading = !sole || soleHeading_;
         // A match is shown also where its machine is folded; the fold comes back afterwards.
         const bool expanded = sole || !target.folded || filtering;
         const bool matches = !filtering || sole || target.list->hasFilterMatches();
         any = any || matches;
         target.list->setEmptyNoticeShown(sole);
         target.box->setVisible(matches);
-        target.header->setVisible(heading);
+        target.header->setVisible(true);
         target.header->present(target.section, expanded, sole, index > 0);
         target.header->setWaiting(waitingIn(target.repositories));
         target.list->setVisible(expanded);
@@ -357,7 +354,8 @@ void SidebarSections::present() {
     filterEmpty_->setMargin(px(8));
     filterEmpty_->setVisible(filtering && !any);
     connectRow_->setFixedHeight(px(34));
-    connectRow_->setVisible(!filtering);
+    // Only where this computer is the one machine listed.
+    connectRow_->setVisible(!filtering && sole);
     connectRow_->update();
     orderFocusChain();
 }

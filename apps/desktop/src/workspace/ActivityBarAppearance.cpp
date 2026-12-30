@@ -45,9 +45,6 @@ void ActivityBar::refreshAppearance() {
         font.setWeight(weight);
         return font;
     };
-    // The picker paints its own colours; its gap before the chooser follows the zoom.
-    machineSelect_->setProperty("zoomPercent", zoom);
-    machineSelect_->setFont(font(TypeStep::Caption, QFont::DemiBold));
     identityName_->setFont(font(TypeStep::Caption, QFont::Medium));
     setTextColor(identityName_, u"text-main");
     identitySubtitle_->setFont(font(TypeStep::Micro, QFont::Normal));

@@ -550,10 +550,11 @@ Rectangle {
                     }
                 }
 
-                // Every other machine is added in Connections.
+                // Shown while this computer is the only machine; Connections stays beside the account.
                 Basic.AbstractButton {
                     id: connectMachine
                     objectName: "connectMachine"
+                    visible: sidebar.sections.length === 1
                     x: sidebar.inset
                     width: parent.width - 2 * sidebar.inset
                     height: sidebar.px(34)

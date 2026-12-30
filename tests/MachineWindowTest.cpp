@@ -219,7 +219,7 @@ class MachineWindowTest final : public QObject {
         MachineSelection* selection = window.machineComposition()->selection();
         selection->setBackend("fp-ssh", &ssh);
 
-        emit bar->machineRequested("fp-ssh");
+        window.selectMachine("fp-ssh");
         auto* view = window.machineComposition()->existingView();
         QVERIFY(shown(view));
         QTRY_VERIFY(sidebarTitles(window).contains("Fix the build"));
@@ -250,7 +250,7 @@ class MachineWindowTest final : public QObject {
         QTRY_VERIFY(sidebarTitles(window).contains("Fix the build"));
 
         // This Mac again: the machine's workspace hides and the conversation is let go.
-        emit bar->machineRequested("local");
+        window.selectMachine("local");
         QCOMPARE(selection->machineId(), QStringLiteral("local"));
         QVERIFY(!shown(view));
         QVERIFY(shown(window.findChild<AgentWorkspaceView*>("agentWorkspaceView")));
@@ -632,7 +632,7 @@ class MachineWindowTest final : public QObject {
         QCOMPARE(relayLinks, 1);
         QTest::qWait(50);
         QCOMPARE(shared->model()->machine(id)->state, LinuxMachine::State::Connected);
-        emit secondBar->machineRequested("local");
+        second.selectMachine("local");
 
         // Quitting without closing the window first: the set goes before the window, as in
         // main(). The window stays usable, with no machines, until it is destroyed.
@@ -672,7 +672,7 @@ class MachineWindowTest final : public QObject {
         section->model()->upsert({.id = "fp-idle", .name = "idle-node"});
 
         // Picked from the picker with no backend: Connections opens on it, nothing is listed.
-        emit bar->machineRequested("fp-idle");
+        window.selectMachine("fp-idle");
         QCOMPARE(selection->machineId(), QStringLiteral("fp-idle"));
         QCOMPARE(selection->backend(), nullptr);
         QVERIFY(shown(connections));
@@ -683,7 +683,7 @@ class MachineWindowTest final : public QObject {
         const QString id = daemon.fingerprint;
         QTRY_VERIFY(selection->backendFor(id) != nullptr);
         QCOMPARE(selection->machineId(), QStringLiteral("fp-idle")); // not re-picked
-        emit bar->machineRequested(id);
+        window.selectMachine(id);
         auto* view = window.machineComposition()->existingView();
         QVERIFY(shown(view));
         QVERIFY(!shown(connections));
@@ -692,7 +692,7 @@ class MachineWindowTest final : public QObject {
 
         // Back to the machine without a backend, from that remote workspace: Connections opens
         // on it, with no re-entry into This Mac and none of the other machine's lists.
-        emit bar->machineRequested("fp-idle");
+        window.selectMachine("fp-idle");
         QCOMPARE(selection->machineId(), QStringLiteral("fp-idle"));
         QVERIFY(shown(connections));
         QVERIFY(!shown(view));
@@ -708,7 +708,7 @@ class MachineWindowTest final : public QObject {
         QTRY_COMPARE(late.calls("listConversations").size(), 1);
         QCOMPARE(selection->machineId(), QStringLiteral("fp-idle"));
 
-        emit bar->machineRequested("local");
+        window.selectMachine("local");
         QCOMPARE(selection->machineId(), QStringLiteral("local"));
         QVERIFY(shown(window.findChild<AgentWorkspaceView*>("agentWorkspaceView")));
         QVERIFY(!shown(view));

@@ -1,5 +1,6 @@
 #include "remote/LinuxMachinesSection.h"
 #include "FakeRelayLink.h"
+#include "MachineRowLabels.h"
 #include "control/ControlV2Client.h"
 #include "daemon/FakeSshLink.h"
 #include "remote/AccountEntitlements.h"
@@ -153,8 +154,8 @@ void LinuxMachinesSectionTest::rowsShowStateRouteAndErrors() {
     QSignalSpy changed(&section, &LinuxMachinesSection::machinesChanged);
     section.model()->setMachines(fleet());
     QCOMPARE(changed.size(), 1);
-    // The picker shows the row's route and state.
-    QCOMPARE(changed.first().at(1).toStringList().first(),
+    // The machines are announced, and their rows say route and state.
+    QCOMPARE(testing::rowLabels(*section.model(), changed.first().at(0).toStringList()).first(),
              QStringLiteral("build-node-01 · SSH · Connected"));
     QCOMPARE(section.findChild<QLabel*>(QStringLiteral("linuxMachinesCount"))->text(),
              QStringLiteral("5 trusted"));
@@ -833,7 +834,7 @@ void LinuxMachinesSectionTest::savedMachinesConnectAtLaunchBeforeTheCardIsShown(
     section.activate();
     QVERIFY(!section.isVisible());
     QTRY_VERIFY(!picker.isEmpty() &&
-                picker.last().at(1).toStringList() ==
+                testing::rowLabels(*section.model(), picker.last().at(0).toStringList()) ==
                     QStringList{QStringLiteral("build-node-01 · SSH · Connected")});
 
     // Without FaifoCode Pro the Relay hosts are listed but not attached.
@@ -846,8 +847,8 @@ void LinuxMachinesSectionTest::savedMachinesConnectAtLaunchBeforeTheCardIsShown(
                                              QJsonArray{QString::fromLatin1(relayEntitlementName)});
     section.activate();
     QTRY_VERIFY(relayLink && relayLink->connects == 1);
-    QTRY_VERIFY(
-        picker.last().at(1).toStringList().contains(QStringLiteral("builder · Relay · Connected")));
+    QTRY_VERIFY(testing::rowLabels(*section.model(), picker.last().at(0).toStringList())
+                    .contains(QStringLiteral("builder · Relay · Connected")));
     QVERIFY(!section.isVisible());
 }
 

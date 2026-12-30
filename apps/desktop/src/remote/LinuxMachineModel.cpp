@@ -280,17 +280,6 @@ QString LinuxMachineModel::presenceText(const LinuxMachine& machine, const QDate
                  .toString(machine.hostLastSeen.toLocalTime().date(), QLocale::ShortFormat));
 }
 
-QString LinuxMachineModel::pickerLabel(const LinuxMachine& machine) {
-    QString state = machine.error == LinuxMachine::Error::None ? stateText(machine.state)
-                                                               : tr("Needs attention");
-    // Connected over the Relay means the Relay answers; say so when the host itself is away.
-    if (machine.error == LinuxMachine::Error::None &&
-        machine.state == LinuxMachine::State::Connected &&
-        hostAway(machine, QDateTime::currentDateTimeUtc()))
-        state = tr("Host offline");
-    return tr("%1 · %2 · %3").arg(machine.name, routeText(machine.route), state);
-}
-
 QString validateSshHost(const QString& host) {
     // A leading '-' would reach ssh as an option, so it is never a host.
     static const QRegularExpression pattern(QStringLiteral(

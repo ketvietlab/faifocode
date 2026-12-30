@@ -7,6 +7,7 @@
 #include "FaifoTextField.h"
 #include "FileEventHealth.h"
 #include "LoopbackDaemon.h"
+#include "MachineRowLabels.h"
 #include "MachineShell.h"
 #include "MachineTranscriptRows.h"
 #include "SshFixture.h"
@@ -86,7 +87,7 @@
 #include <memory>
 #include <optional>
 
-// #419 end to end (ADR 0119): Connections connects a Linux machine, the picker selects it and
+// #419 end to end (ADR 0119): Connections connects a Linux machine, it is selected and
 // the window's sidebar, Agent Workspace, worktree picker, composer and approval cards follow its
 // MachineBackend. Over SSH this is a real faifoengine behind a loopback sshd, reached through
 // SshTunnel; the provider is FakeCodex, so no provider quota is used. Over the Relay it is the
@@ -187,20 +188,6 @@ QStringList inMenu(const std::function<void()>& open, const QString& choose = {}
     return names;
 }
 
-QComboBox* machinePicker(ActivityBar* bar) {
-    return bar->findChild<QComboBox*>("productMachineSelect");
-}
-
-// The user picks a machine in the activity bar's picker.
-bool pick(ActivityBar* bar, const QString& machineId) {
-    auto* picker = machinePicker(bar);
-    const int index = picker != nullptr ? picker->findData(machineId) : -1;
-    if (index < 0)
-        return false;
-    picker->setCurrentIndex(index);
-    return true;
-}
-
 // With FAIFOCODE_E2E_SCREENSHOTS set to a folder, saves what the user sees for the PR.
 void screenshot(QWidget* widget, const QString& name) {
     const QString folder = qEnvironmentVariable("FAIFOCODE_E2E_SCREENSHOTS");
@@ -224,17 +211,6 @@ void screenshotConnections(LinuxMachines* machines, const QString& name) {
     page.show();
     QTest::qWait(300);
     screenshot(&page, name);
-}
-
-// The picker's open list, as the user sees it.
-void screenshotPicker(ActivityBar* bar, const QString& name) {
-    if (qEnvironmentVariable("FAIFOCODE_E2E_SCREENSHOTS").isEmpty())
-        return;
-    auto* picker = machinePicker(bar);
-    picker->showPopup();
-    QTest::qWait(200);
-    screenshot(picker->view()->window(), name);
-    picker->hidePopup();
 }
 
 // One listed host's Relay route over the loopback relay, as SystemRelayLink wraps it.
@@ -269,73 +245,6 @@ class MachineEndToEndTest final : public QObject {
     QTemporaryDir workspace_;
 
   private slots:
-    void pickerPreservesStateAtDefaultSidebarWidth_data() {
-        QTest::addColumn<bool>("dark");
-        QTest::newRow("light") << false;
-        QTest::newRow("dark") << true;
-    }
-
-    void pickerPreservesStateAtDefaultSidebarWidth() {
-#if defined(Q_OS_WIN)
-        QSKIP("Text metrics with Windows fonts differ from the layout this test was written for; "
-              "check on a real Windows desktop");
-#endif
-        QFETCH(bool, dark);
-        QVERIFY(QSettings().fileName().startsWith(settings_.path() + "/"));
-        QVERIFY(!QSettings().contains(QStringLiteral("workspace/lastRoot")));
-        // The selected theme is a file every running copy of these tests would share and follow.
-        ThemeManager theme(*qApp, nullptr, QDir(settings_.path()).filePath("color-schemes"));
-        const auto restoreTheme = qScopeGuard([&] { theme.setMode(ThemeManager::Mode::Light); });
-        theme.setMode(dark ? ThemeManager::Mode::Dark : ThemeManager::Mode::Light);
-        ActivityBar bar;
-        bar.applyZoom(100);
-        // As the window does: the application's style sheet, applied again, takes the picker's
-        // height, and the theme's folder can report the selection above only later.
-        connect(&theme, &ThemeManager::themeChanged, &bar, [&bar] { bar.applyZoom(100); });
-        bar.resize(ActivityBar::kWidth, 760);
-        bar.show();
-        // The default width, or what the top band needs with the Attention bell.
-        QCOMPARE(bar.width(), qMax(ActivityBar::kWidth, bar.narrowestSidebarWidth()));
-        auto* picker = machinePicker(&bar);
-        QVERIFY(picker);
-        for (auto state : {LinuxMachine::State::Connected, LinuxMachine::State::Connecting,
-                           LinuxMachine::State::Reconnecting, LinuxMachine::State::Offline}) {
-            LinuxMachine machine;
-            machine.name = QStringLiteral("A very long machine name which must be elided");
-            machine.route = LinuxMachine::Route::Ssh;
-            machine.state = state;
-            const QString label = LinuxMachineModel::pickerLabel(machine);
-            // This computer is always listed first: alone, it leaves no picker.
-            bar.setMachines({QStringLiteral("local"), QStringLiteral("fixture")},
-                            {QStringLiteral("This computer"), label}, QStringLiteral("fixture"));
-            QCoreApplication::processEvents();
-            QCOMPARE(picker->currentText(), label); // Popup remains name-first.
-            QVERIFY(label.startsWith(machine.name));
-            const QString closed = picker->currentData(Qt::UserRole + 1).toString();
-            QString stateLabel = LinuxMachineModel::stateText(state);
-            while (stateLabel.endsWith(QLatin1Char('.')) || stateLabel.endsWith(QChar(0x2026)))
-                stateLabel.chop(1);
-            QVERIFY(closed.startsWith(stateLabel + QStringLiteral(" · ")));
-            QVERIFY(!closed.contains(QStringLiteral("...")));
-            // The closed picker draws the state first, in its width less the gap the mock keeps
-            // before the chooser.
-            const int text = picker->width() - InterfaceZoomMetrics::geometry(18, 100);
-            QVERIFY(picker->fontMetrics().horizontalAdvance(stateLabel) <= text);
-            QVERIFY(picker->fontMetrics()
-                        .elidedText(closed, Qt::ElideRight, text)
-                        .startsWith(stateLabel));
-            // The default width holds or widens just enough for the state.
-            QVERIFY(bar.width() >= ActivityBar::kWidth);
-            QVERIFY(picker->geometry().right() < bar.width());
-            QVERIFY(picker->parentWidget()->rect().contains(picker->geometry()));
-            if (state == LinuxMachine::State::Reconnecting) {
-                screenshot(&bar, QStringLiteral("picker-240-%1").arg(dark ? "dark" : "light"));
-                screenshotPicker(&bar,
-                                 QStringLiteral("picker-240-open-%1").arg(dark ? "dark" : "light"));
-            }
-        }
-    }
-
     void initTestCase() {
         QVERIFY(settings_.isValid() && workspace_.isValid());
         // Application data (repository metadata, stores) stays out of the user's folders.
@@ -374,13 +283,12 @@ class MachineEndToEndTest final : public QObject {
             });
         LinuxMachineModel& model = *machines.model();
         LinuxSshMachines& ssh = *machines.ssh_;
-        QStringList pickerLabels;
+        QStringList rowTexts;
         QStringList listed;
-        connect(&machines, &LinuxMachines::machinesChanged, this,
-                [&](const QStringList& ids, const QStringList& names) {
-                    listed = ids;
-                    pickerLabels = names;
-                });
+        connect(&machines, &LinuxMachines::machinesChanged, this, [&](const QStringList& ids) {
+            listed = ids;
+            rowTexts = faifocode::testing::rowLabels(model, ids);
+        });
 
         ThemeManager theme(*qApp);
         MainWindow window(theme);
@@ -390,7 +298,7 @@ class MachineEndToEndTest final : public QObject {
         auto* bar = window.findChild<ActivityBar*>();
         QVERIFY(bar != nullptr);
         MachineSelection* selection = window.machineComposition()->selection();
-        // The window's own wiring: its Connections, picker and MachineSelection read the set.
+        // The window's own wiring: its Connections and MachineSelection read the set.
         window.useLinuxMachines(&machines);
         auto* connections = window.findChild<LinuxMachinesSection*>();
         QVERIFY(connections != nullptr);
@@ -399,7 +307,7 @@ class MachineEndToEndTest final : public QObject {
         QCOMPARE(model.machines().size(), 1);
         model.requestConnect(model.machines().first().id);
         const auto sshState = [&] {
-            QString text = "listed=" + listed.join(',') + " picker=" + pickerLabels.join(',');
+            QString text = "listed=" + listed.join(',') + " rows=" + rowTexts.join(',');
             for (const auto& id : std::as_const(listed))
                 if (const auto* machine = model.machine(id))
                     text += " error=" + LinuxMachineModel::errorMessage(*machine);
@@ -413,9 +321,9 @@ class MachineEndToEndTest final : public QObject {
         // The machine is keyed by the daemon's identity, as ADR 0119 says.
         QCOMPARE(ssh.backend(machineId)->machineId(), machineId);
         SshMachineBackend* backend = ssh.backend(machineId);
-        // The Connections row and the picker say SSH and Connected.
-        QTRY_VERIFY(pickerLabels.size() == 1 && pickerLabels.first().contains("SSH") &&
-                    pickerLabels.first().contains("Connected"));
+        // The Connections row says SSH and Connected.
+        QTRY_VERIFY(rowTexts.size() == 1 && rowTexts.first().contains("SSH") &&
+                    rowTexts.first().contains("Connected"));
         const auto rowState = [connections] {
             auto* state = connections->findChild<QLabel*>("linuxMachineState");
             return state != nullptr ? state->text() : QString{};
@@ -437,9 +345,9 @@ class MachineEndToEndTest final : public QObject {
         QVERIFY2(seeded.error.isEmpty(), qPrintable(seeded.error));
         const QString seededId = seeded.result.value("session_id").toString();
 
-        // The picker selects the machine: its sidebar lists its repository, worktree and
+        // The machine is selected: its sidebar lists its repository, worktree and
         // conversation, and the Agent Workspace is the machine's.
-        QVERIFY(pick(bar, machineId));
+        window.selectMachine(machineId);
         MachineWorkspaceView* view = window.machineComposition()->existingView();
         QVERIFY(shown(view));
         QVERIFY(!shown(window.findChild<AgentWorkspaceView*>("agentWorkspaceView")));
@@ -455,8 +363,6 @@ class MachineEndToEndTest final : public QObject {
             patience);
         const auto repositories = window.machineComposition()->sidebarRepositories();
         QCOMPARE(repositories.size(), 1);
-        // The machine's repositories are listed, so the sidebar does not call them unavailable.
-        QTRY_VERIFY(!window.findChild<QLabel*>("productMachineNotice")->isVisibleTo(&window));
         // The execution directory has no Git metadata. Its conversation stays in Other
         // conversations, while the real execution directory remains usable by the picker.
         QVERIFY(repositories.first().path.isEmpty());
@@ -509,14 +415,13 @@ class MachineEndToEndTest final : public QObject {
         QTRY_VERIFY2_WITH_TIMEOUT(transcriptRows(*view).join('\n').contains("finished"),
                                   qPrintable(approvalState()), patience);
         screenshot(&window, "ssh-window");
-        screenshotPicker(bar, "ssh-picker");
         QTRY_VERIFY_WITH_TIMEOUT(
             view->findChild<QAbstractButton*>("machineApprove") == nullptr ||
                 !view->findChild<QAbstractButton*>("machineApprove")->isVisibleTo(view),
             patience);
         QCOMPARE(view->openSessionId(), created);
 
-        // Offline mid-session: the daemon stops. The picker, the row and the composer say so,
+        // Offline mid-session: the daemon stops. The row and the composer say so,
         // and the window never shows This Mac's lists instead.
         daemon.stop();
         QTRY_VERIFY_WITH_TIMEOUT(backend->connectionState() != State::Connected, patience);
@@ -524,9 +429,7 @@ class MachineEndToEndTest final : public QObject {
         const auto down = [](const QString& text) {
             return text.contains("Reconnecting") || text.contains("Offline");
         };
-        QTRY_VERIFY_WITH_TIMEOUT(pickerLabels.size() == 1 && down(pickerLabels.first()) &&
-                                     down(machinePicker(bar)->currentText()),
-                                 patience);
+        QTRY_VERIFY_WITH_TIMEOUT(rowTexts.size() == 1 && down(rowTexts.first()), patience);
         QTRY_VERIFY(down(rowState()));
         QTRY_VERIFY(!composer->isEnabled());
         auto* reason = view->findChild<QLabel*>("machineComposerReason");
@@ -538,13 +441,13 @@ class MachineEndToEndTest final : public QObject {
         // The daemon returns: the route recovers by itself and the composer is usable again.
         QVERIFY(daemon.start());
         QTRY_VERIFY_WITH_TIMEOUT(backend->connectionState() == State::Connected, patience);
-        QTRY_VERIFY(pickerLabels.size() == 1 && pickerLabels.first().contains("Connected"));
+        QTRY_VERIFY(rowTexts.size() == 1 && rowTexts.first().contains("Connected"));
         QTRY_COMPARE(rowState(), LinuxMachineModel::stateText(LinuxMachine::State::Connected));
         QTRY_VERIFY_WITH_TIMEOUT(composer->isEnabled(), patience);
         QCOMPARE(view->openSessionId(), created);
 
         // This Mac again: the local Agent Workspace and sidebar, none of the machine's rows.
-        QVERIFY(pick(bar, "local"));
+        window.selectMachine("local");
         QCOMPARE(selection->machineId(), QStringLiteral("local"));
         QVERIFY(!shown(view));
         QVERIFY(shown(window.findChild<AgentWorkspaceView*>("agentWorkspaceView")));
@@ -587,7 +490,7 @@ class MachineEndToEndTest final : public QObject {
         LinuxSshMachines& ssh = *machines.ssh_;
         QStringList listed;
         connect(&machines, &LinuxMachines::machinesChanged, this,
-                [&listed](const QStringList& ids, const QStringList&) { listed = ids; });
+                [&listed](const QStringList& ids) { listed = ids; });
 
         ThemeManager theme(*qApp);
         std::unique_ptr<MachineWindows> registry;
@@ -641,13 +544,12 @@ class MachineEndToEndTest final : public QObject {
         QTRY_COMPARE_WITH_TIMEOUT(seededState(), QStringLiteral("ready"), patience);
 
         // The connected machine has its workbench in the same window, behind This Mac's, under its
-        // own section; the picker no longer lists it.
+        // own section.
         QTRY_VERIFY_WITH_TIMEOUT(windows.machineWindow(machineId) != nullptr, patience);
         const QPointer<MainWindow> remote = windows.machineWindow(machineId);
         QVERIFY(remote != mac);
         QCOMPARE(remote->window(), mac->window());
         QCOMPARE(faifocode::testing::shellOf(*mac)->front(), mac.data());
-        QCOMPARE(machinePicker(macBar)->findData(machineId), -1);
         QVERIFY(windows.openMachine(machineId));
         QCOMPARE(faifocode::testing::shellOf(*mac)->front(), remote.data());
         QVERIFY(!shown(mac->findChild<MachineWorkspaceView*>()));
@@ -1895,7 +1797,7 @@ class MachineEndToEndTest final : public QObject {
             });
         QStringList listed;
         connect(&machines, &LinuxMachines::machinesChanged, this,
-                [&listed](const QStringList& ids, const QStringList&) { listed = ids; });
+                [&listed](const QStringList& ids) { listed = ids; });
         ThemeManager theme(*qApp);
         std::unique_ptr<MachineWindows> registry;
         registry = std::make_unique<MachineWindows>(machines, [&] {
@@ -2390,13 +2292,12 @@ class MachineEndToEndTest final : public QObject {
         model.setBackendsAttached(true);
         QVERIFY(model.relayEntitled());
         LinuxRelayMachines& relayMachines = *machines.relay_;
-        QStringList pickerLabels;
+        QStringList rowTexts;
         QStringList listed;
-        connect(&machines, &LinuxMachines::machinesChanged, this,
-                [&](const QStringList& ids, const QStringList& names) {
-                    listed = ids;
-                    pickerLabels = names;
-                });
+        connect(&machines, &LinuxMachines::machinesChanged, this, [&](const QStringList& ids) {
+            listed = ids;
+            rowTexts = faifocode::testing::rowLabels(model, ids);
+        });
 
         ThemeManager theme(*qApp);
         MainWindow window(theme);
@@ -2418,8 +2319,8 @@ class MachineEndToEndTest final : public QObject {
                     relayMachines.backend(machineId)->connectionState() == State::Connected);
         auto* backend = relayMachines.backend(machineId);
         QCOMPARE(backend->machineId(), machineId);
-        QTRY_VERIFY(pickerLabels.size() == 1 && pickerLabels.first().contains("Relay") &&
-                    pickerLabels.first().contains("Connected"));
+        QTRY_VERIFY(rowTexts.size() == 1 && rowTexts.first().contains("Relay") &&
+                    rowTexts.first().contains("Connected"));
         const auto rowState = [connections] {
             auto* state = connections->findChild<QLabel*>("linuxMachineState");
             return state != nullptr ? state->text() : QString{};
@@ -2427,8 +2328,8 @@ class MachineEndToEndTest final : public QObject {
         QTRY_COMPARE(rowState(), LinuxMachineModel::stateText(LinuxMachine::State::Connected));
         screenshotConnections(&machines, "relay-connections");
 
-        // The picker selects the machine. Its worktree is pending until the host verifies it.
-        QVERIFY(pick(bar, machineId));
+        // The machine is selected. Its worktree is pending until the host verifies it.
+        window.selectMachine(machineId);
         MachineWorkspaceView* view = window.machineComposition()->existingView();
         QVERIFY(shown(view));
         QVERIFY(!shown(window.findChild<AgentWorkspaceView*>("agentWorkspaceView")));
@@ -2490,7 +2391,6 @@ class MachineEndToEndTest final : public QObject {
         QTRY_VERIFY_WITH_TIMEOUT(transcriptRows(*view).join('\n').contains("private fixture text"),
                                  patience);
         screenshot(&window, "relay-window");
-        screenshotPicker(bar, "relay-picker");
         // The relay only ever saw ciphertext.
         for (const auto& body : std::as_const(network.bodies))
             QVERIFY(!body.contains("continue over the relay"));
@@ -2514,7 +2414,7 @@ class MachineEndToEndTest final : public QObject {
             patience);
         QVERIFY(view->openSessionId().isEmpty());
 
-        // Offline mid-session: the relay stops answering. The picker, the row and the composer
+        // Offline mid-session: the relay stops answering. The row and the composer
         // say so, and the window never shows This Mac's lists instead.
         relay.offline = true;
         QTRY_VERIFY_WITH_TIMEOUT(backend->connectionState() != State::Connected, patience);
@@ -2522,9 +2422,7 @@ class MachineEndToEndTest final : public QObject {
         const auto down = [](const QString& text) {
             return text.contains("Reconnecting") || text.contains("Offline");
         };
-        QTRY_VERIFY_WITH_TIMEOUT(pickerLabels.size() == 1 && down(pickerLabels.first()) &&
-                                     down(machinePicker(bar)->currentText()),
-                                 patience);
+        QTRY_VERIFY_WITH_TIMEOUT(rowTexts.size() == 1 && down(rowTexts.first()), patience);
         QTRY_VERIFY(down(rowState()));
         QTRY_VERIFY(!composer->isEnabled());
         auto* reason = view->findChild<QLabel*>("machineComposerReason");
@@ -2540,7 +2438,7 @@ class MachineEndToEndTest final : public QObject {
         relay.offline = false;
         relay.hostPaused = false;
         QTRY_VERIFY_WITH_TIMEOUT(backend->connectionState() == State::Connected, patience);
-        QTRY_VERIFY(pickerLabels.size() == 1 && pickerLabels.first().contains("Connected"));
+        QTRY_VERIFY(rowTexts.size() == 1 && rowTexts.first().contains("Connected"));
         QTRY_COMPARE(rowState(), LinuxMachineModel::stateText(LinuxMachine::State::Connected));
         QTRY_COMPARE_WITH_TIMEOUT(view->openSessionId(), QStringLiteral("created-session"),
                                   patience);
@@ -2548,7 +2446,7 @@ class MachineEndToEndTest final : public QObject {
         QTRY_VERIFY_WITH_TIMEOUT(composer->isEnabled(), patience);
 
         // This Mac again.
-        QVERIFY(pick(bar, "local"));
+        window.selectMachine("local");
         QCOMPARE(selection->machineId(), QStringLiteral("local"));
         QVERIFY(!shown(view));
         QVERIFY(shown(window.findChild<AgentWorkspaceView*>("agentWorkspaceView")));
@@ -2615,7 +2513,7 @@ class MachineEndToEndTest final : public QObject {
         };
         QTRY_VERIFY_WITH_TIMEOUT(connected(), patience);
         QCOMPARE(relay.refreshes, 0);
-        QVERIFY(pick(window.findChild<ActivityBar*>(), machineId));
+        window.selectMachine(machineId);
         MachineWorkspaceView* view = window.machineComposition()->existingView();
         QVERIFY(shown(view));
         // A conversation opens once the host's list names it.

@@ -40,7 +40,7 @@ struct OpenedMachine {
     OpenedMachine(const QString& store, LinuxSshMachines::LinkFactory link,
                   const QString& workspace) {
         QObject::connect(&machines, &LinuxMachines::machinesChanged, &windows,
-                         [this](const QStringList& ids, const QStringList&) { listed = ids; });
+                         [this](const QStringList& ids) { listed = ids; });
         machines.attachSshBackend(store, std::move(link));
         mac = windows.showThisMac();
         mac->openFolder(workspace);

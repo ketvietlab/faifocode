@@ -3,10 +3,12 @@
 #include "agent/AgentWorkspaceView.h"
 
 #include "git/GitChangesPanel.h"
+#include "machine/MachineCatalog.h"
 #include "machine/MachineComposition.h"
 #include "machine/MachineRichTranscript.h"
 #include "machine/MachineSelection.h"
 #include "machine/MachineWorkspaceView.h"
+#include "remote/LinuxMachines.h"
 #include "remote/RemoteControlView.h"
 #include "terminal/TerminalPanel.h"
 #include "workspace/ActivityBar.h"
@@ -30,7 +32,7 @@ MachineComposition* MainWindow::machineComposition() {
             refreshSidebarRepositories();
     });
     // The selection changes on its own when Connections registers, replaces or removes a
-    // backend. The window follows it here; selectMachine() handles the picker.
+    // backend. The window follows it here; selectMachine() handles a row used.
     connect(machines_, &MachineComposition::machineChanged, this,
             [this](const QString& machineId, const bool remote) {
                 if (machineId != selectedMachineId_) {
@@ -38,7 +40,6 @@ MachineComposition* MainWindow::machineComposition() {
                     machines_->awaitingBackend = false;
                     const bool shown = machines_->shown();
                     selectedMachineId_ = machineId;
-                    activityBar_->setRemoteMachineSelected(remote);
                     refreshSidebarRepositories();
                     if (shown && !remote) {
                         setMachineWorkspaceVisible(false);
@@ -61,21 +62,26 @@ MachineComposition* MainWindow::machineComposition() {
 
 void MainWindow::selectMachine(const QString& machineId) {
     // A machine reached over SSH has a workbench of its own: picking it brings that one
-    // forward, and the picker goes back to what it showed.
+    // forward.
     if (machine_.isRemote()) {
         if (machineRouter_ && machineId != machine_.id)
             machineRouter_(machineId);
         return;
     }
     if (machineId != QStringLiteral("local") && machineRouter_ && machineRouter_(machineId)) {
-        activityBar_->showMachine(selectedMachineId_);
+        return;
+    }
+    // In the shared window an SSH machine is never picked here: it has a section of its own.
+    // One without a workbench yet is connected in Connections.
+    if (sidebarInWindow_ && sharedLinuxMachines_ != nullptr && !sectionViaRelay(machineId) &&
+        sharedLinuxMachines_->sshBackend(machineId) != nullptr) {
+        setRemoteWorkspaceVisible(true);
         return;
     }
     if (machineId == selectedMachineId_)
         return;
     selectedMachineId_ = machineId;
     const bool local = machineId == QStringLiteral("local");
-    activityBar_->setRemoteMachineSelected(!local);
     MachineSelection* selection = machineComposition()->selection();
     machines_->awaitingBackend = false;
     selection->select(machineId);
@@ -117,6 +123,19 @@ QString MainWindow::openRelaySession(const QString& machineId) const {
     if (machineId != selectedMachineId_ || machines_ == nullptr || !machines_->shown())
         return {};
     return machines_->existingView()->openSessionId();
+}
+
+void MainWindow::leavePickedMachine() {
+    selectedMachineId_ = QStringLiteral("local");
+    MachineSelection* selection = machineComposition()->selection();
+    machines_->awaitingBackend = false;
+    selection->select(selectedMachineId_);
+    refreshSidebarRepositories();
+    // Connections stays in front: the user may be connecting that machine there.
+    if (machines_->shown()) {
+        setMachineWorkspaceVisible(false);
+        setAgentWorkspaceVisible(true);
+    }
 }
 
 void MainWindow::setMachineWorkspaceVisible(const bool visible) {

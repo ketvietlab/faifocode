@@ -184,7 +184,7 @@ void MainWindow::publishPickedMachine(const QVector<SidebarRepository>& reposito
     }
     board.publish(this,
                   {.machineId = selectedMachineId_,
-                   .machineName = activityBar_->machineName(selectedMachineId_),
+                   .machineName = activityBar_->sections()->machineName(selectedMachineId_),
                    .repositories = repositories},
                   [this](const Board::Destination& destination) { openAttention(destination); });
 }
@@ -268,7 +268,6 @@ void MainWindow::openAttentionSurface(const Board::Destination& destination) {
     const attention::Entry& entry = destination.entry;
     const QString& session = destination.sessionId;
     if (!machine_.isRemote() && entry.machineId != selectedMachineId_) {
-        activityBar_->showMachine(entry.machineId);
         selectMachine(entry.machineId);
     }
     if (entry.machineId != machine_.id) {

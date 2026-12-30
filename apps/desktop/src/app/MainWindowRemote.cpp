@@ -1,6 +1,5 @@
 #include "app/MainWindow.h"
 
-#include "ThisMachine.h"
 #include "attention/AttentionPage.h"
 #include "git/GitChangesPanel.h"
 #include "machine/MachineComposition.h"
@@ -128,40 +127,19 @@ void MainWindow::ensureRemoteControl() {
     remoteControl_ = new RemoteControlView(workspaceSplit_);
     remoteControl_->hide(); // shown only by setRemoteWorkspaceVisible
     connect(remoteControl_, &RemoteControlView::machinesChanged, this,
-            [this](const QStringList& ids, const QStringList& names) {
-                remoteMachineIds_ = ids;
-                QStringList choices{QStringLiteral("local")};
-                choices.append(ids);
-                QStringList labels{faifocode::remote::thisMachineName()};
-                labels.append(names);
+            [this](const QStringList& ids) {
                 // ADR 0119: every listed machine's backend, SSH or the Relay fallback. A
                 // machine no longer listed is forgotten (MainWindowMachine follows it).
                 auto* section = remoteControl_->linuxMachines();
                 machineComposition()->selection()->syncBackends(
                     ids, [section](const QString& id) { return section->machineBackend(id); });
-                // A window opened before its machine named itself keeps the "ssh:" id it
-                // was opened with: the machine's own entry carries it, under its new name.
-                if (machine_.isRemote() && !choices.contains(machine_.id))
-                    if (auto* own = section->machineBackend(machine_.id))
-                        for (qsizetype i = 1; i < choices.size(); ++i)
-                            if (section->machineBackend(choices.at(i)) == own)
-                                choices[i] = machine_.id;
-                // ADR 0144: a machine window's picker always shows its own machine.
-                const QString shown = machine_.isRemote() ? machine_.id : selectedMachineId_;
-                if (!sidebarInWindow_) {
-                    activityBar_->setMachines(choices, labels, shown);
-                    activityBar_->setRemoteMachineSelected(shown != QStringLiteral("local"));
-                } else if (!machine_.isRemote()) {
-                    // A machine with a section of its own is not offered a second time.
-                    for (qsizetype i = choices.size() - 1; i > 0; --i)
-                        if (sharedLinuxMachines_ != nullptr &&
-                            sharedLinuxMachines_->sshBackend(choices.at(i)) != nullptr &&
-                            choices.at(i) != shown) {
-                            choices.removeAt(i);
-                            labels.removeAt(i);
-                        }
-                    activityBar_->setMachines(choices, labels, shown);
-                    activityBar_->setRemoteMachineSelected(shown != QStringLiteral("local"));
+                // A machine picked over the Relay that SSH reaches again has its own section's
+                // workbench.
+                if (sidebarInWindow_ && !machine_.isRemote() && sharedLinuxMachines_ != nullptr &&
+                    sharedLinuxMachines_->sshBackend(selectedMachineId_) != nullptr) {
+                    const auto* row = sharedLinuxMachines_->model()->machine(selectedMachineId_);
+                    if (row == nullptr || row->route != LinuxMachine::Route::Relay)
+                        leavePickedMachine();
                 }
                 refreshSidebarRepositories();
             });

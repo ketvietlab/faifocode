@@ -170,15 +170,8 @@ class SidebarFilterTest final : public QObject {
         QVERIFY(!empty->isVisible());
         QCOMPARE(shownGroups(list).size(), 3);
     }
-    void updatesKeepQuerySelectionAndOrder_data() {
-        QTest::addColumn<bool>("remote");
-        QTest::newRow("local") << false;
-        QTest::newRow("selected-machine") << true;
-    }
     void updatesKeepQuerySelectionAndOrder() {
-        QFETCH(bool, remote);
         ActivityBar sidebar;
-        sidebar.setRemoteMachineSelected(remote);
         auto data = fixture();
         sidebar.setRepositories(data);
         sidebar.show();
@@ -239,16 +232,12 @@ class SidebarFilterTest final : public QObject {
         QCOMPARE(shownGroups(list).size(), 3);
     }
     void filteredGroupsUseOnlyVisibleRowHeight_data() {
-        QTest::addColumn<bool>("remote");
         QTest::addColumn<int>("width");
         QTest::addColumn<int>("height");
-        QTest::newRow("local-tall-narrow") << false << 240 << 1400;
-        QTest::newRow("paired-tall-narrow") << true << 240 << 1400;
-        QTest::newRow("local-normal") << false << 340 << 800;
-        QTest::newRow("paired-normal") << true << 340 << 800;
+        QTest::newRow("tall-narrow") << 240 << 1400;
+        QTest::newRow("normal") << 340 << 800;
     }
     void filteredGroupsUseOnlyVisibleRowHeight() {
-        QFETCH(bool, remote);
         QFETCH(int, width);
         QFETCH(int, height);
         QVector<SidebarRepository> data;
@@ -263,7 +252,6 @@ class SidebarFilterTest final : public QObject {
             data.append(repo);
         }
         ActivityBar sidebar;
-        sidebar.setRemoteMachineSelected(remote);
         sidebar.resize(width, height);
         sidebar.setRepositories(data);
         sidebar.show();
@@ -326,10 +314,8 @@ class SidebarFilterTest final : public QObject {
             const QString capture = qEnvironmentVariable("FAIFOCODE_SIDEBAR_LAYOUT_CAPTURE");
             if (!capture.isEmpty() && query == "Needle") {
                 QVERIFY(QDir().mkpath(capture));
-                QVERIFY(sidebar.grab().save(capture + QStringLiteral("/filtered-%1-%2-%3.png")
-                                                          .arg(remote ? "paired" : "local")
-                                                          .arg(width)
-                                                          .arg(height)));
+                QVERIFY(sidebar.grab().save(
+                    capture + QStringLiteral("/filtered-%1-%2.png").arg(width).arg(height)));
             }
             QVERIFY2(compact, qPrintable(geometry.join('\n')));
             if (query == "Needle")
@@ -350,73 +336,68 @@ class SidebarFilterTest final : public QObject {
             faifo::Appearance::instance().setZoom(previousZoom);
         });
         ThemeManager theme(*qApp);
-        for (const bool remote : {false, true}) {
-            ActivityBar sidebar;
-            sidebar.setRemoteMachineSelected(remote);
-            auto repositories = fixture();
-            for (auto& repository : repositories)
-                for (auto& team : repository.teams)
-                    team.activity = QStringLiteral("Finalizing plan");
-            sidebar.setRepositories(repositories);
-            sidebar.resize(240, 1400);
-            sidebar.show();
-            QVERIFY(QTest::qWaitForWindowExposed(&sidebar));
-            auto* input = sidebar.findChild<QLineEdit*>("sidebarRepositoryFilter");
-            auto* list = sidebar.repositoryList();
-            QSignalSpy activated(&sidebar, &ActivityBar::conversationRequested);
-            QSignalSpy navigated(&sidebar, &ActivityBar::repositoryActivationRequested);
-            for (const auto mode : {faifo::Appearance::Mode::Light, faifo::Appearance::Mode::Dark,
-                                    faifo::Appearance::Mode::System}) {
-                faifo::Appearance::instance().setMode(mode);
-                for (const int zoom : InterfaceZoomMetrics::steps()) {
-                    faifo::Appearance::instance().setZoom(InterfaceZoomMetrics::factor(zoom));
-                    sidebar.applyZoom(zoom);
-                    for (const auto& query :
-                         {QStringLiteral("Needle"), QStringLiteral("Other work"),
-                          QStringLiteral("missing"), QStringLiteral("TOOLS/BETA"), QString{}}) {
-                        input->setText(query);
-                        for (const int width : {240, 340}) {
-                            sidebar.resize(width, width == 240 ? 1400 : 800);
-                            QTest::qWait(10);
-                            const auto problems = verticalLayoutProblems(*list);
-                            QVERIFY2(problems.isEmpty(), qPrintable(problems.join(';')));
-                            // Wrapped empty-state text has a width-dependent height; the
-                            // actual child bounds above are the invariant, not sizeHint().
-                            const QString capture =
-                                qEnvironmentVariable("FAIFOCODE_SIDEBAR_LAYOUT_CAPTURE");
-                            if (!capture.isEmpty() && !remote &&
-                                mode == faifo::Appearance::Mode::Dark && zoom == 125 &&
-                                query == "Needle" && width == 240) {
-                                QVERIFY(QDir().mkpath(capture));
-                                QVERIFY(sidebar.grab().save(capture + "/team-dark-125.png"));
-                            }
+        ActivityBar sidebar;
+        auto repositories = fixture();
+        for (auto& repository : repositories)
+            for (auto& team : repository.teams)
+                team.activity = QStringLiteral("Finalizing plan");
+        sidebar.setRepositories(repositories);
+        sidebar.resize(240, 1400);
+        sidebar.show();
+        QVERIFY(QTest::qWaitForWindowExposed(&sidebar));
+        auto* input = sidebar.findChild<QLineEdit*>("sidebarRepositoryFilter");
+        auto* list = sidebar.repositoryList();
+        QSignalSpy activated(&sidebar, &ActivityBar::conversationRequested);
+        QSignalSpy navigated(&sidebar, &ActivityBar::repositoryActivationRequested);
+        for (const auto mode : {faifo::Appearance::Mode::Light, faifo::Appearance::Mode::Dark,
+                                faifo::Appearance::Mode::System}) {
+            faifo::Appearance::instance().setMode(mode);
+            for (const int zoom : InterfaceZoomMetrics::steps()) {
+                faifo::Appearance::instance().setZoom(InterfaceZoomMetrics::factor(zoom));
+                sidebar.applyZoom(zoom);
+                for (const auto& query :
+                     {QStringLiteral("Needle"), QStringLiteral("Other work"),
+                      QStringLiteral("missing"), QStringLiteral("TOOLS/BETA"), QString{}}) {
+                    input->setText(query);
+                    for (const int width : {240, 340}) {
+                        sidebar.resize(width, width == 240 ? 1400 : 800);
+                        QTest::qWait(10);
+                        const auto problems = verticalLayoutProblems(*list);
+                        QVERIFY2(problems.isEmpty(), qPrintable(problems.join(';')));
+                        // Wrapped empty-state text has a width-dependent height; the
+                        // actual child bounds above are the invariant, not sizeHint().
+                        const QString capture =
+                            qEnvironmentVariable("FAIFOCODE_SIDEBAR_LAYOUT_CAPTURE");
+                        if (!capture.isEmpty() && mode == faifo::Appearance::Mode::Dark &&
+                            zoom == 125 && query == "Needle" && width == 240) {
+                            QVERIFY(QDir().mkpath(capture));
+                            QVERIFY(sidebar.grab().save(capture + "/team-dark-125.png"));
                         }
                     }
-                    // Both folds must remeasure their ancestors, then recover the same rows.
-                    auto* group = list->findChild<QWidget*>("productTeamFolder")
-                                      ->parentWidget()
-                                      ->parentWidget();
-                    auto* header = group->findChild<faifo::SidebarRepositoryHeader*>(
-                        "productRepositoryGroupButton");
-                    for (int toggle = 0; toggle < 2; ++toggle) {
-                        header->click();
-                        QTest::qWait(10);
-                        const auto problems = verticalLayoutProblems(*list);
-                        QVERIFY2(problems.isEmpty(), qPrintable(problems.join(';')));
-                    }
-                    auto* branch =
-                        group->findChild<faifo::SidebarTeamBranch*>("productTeamFolderHeader");
-                    for (int toggle = 0; toggle < 2; ++toggle) {
-                        branch->foldButton()->click();
-                        QTest::qWait(10);
-                        const auto problems = verticalLayoutProblems(*list);
-                        QVERIFY2(problems.isEmpty(), qPrintable(problems.join(';')));
-                    }
+                }
+                // Both folds must remeasure their ancestors, then recover the same rows.
+                auto* group =
+                    list->findChild<QWidget*>("productTeamFolder")->parentWidget()->parentWidget();
+                auto* header = group->findChild<faifo::SidebarRepositoryHeader*>(
+                    "productRepositoryGroupButton");
+                for (int toggle = 0; toggle < 2; ++toggle) {
+                    header->click();
+                    QTest::qWait(10);
+                    const auto problems = verticalLayoutProblems(*list);
+                    QVERIFY2(problems.isEmpty(), qPrintable(problems.join(';')));
+                }
+                auto* branch =
+                    group->findChild<faifo::SidebarTeamBranch*>("productTeamFolderHeader");
+                for (int toggle = 0; toggle < 2; ++toggle) {
+                    branch->foldButton()->click();
+                    QTest::qWait(10);
+                    const auto problems = verticalLayoutProblems(*list);
+                    QVERIFY2(problems.isEmpty(), qPrintable(problems.join(';')));
                 }
             }
-            QCOMPARE(activated.count(), 0);
-            QCOMPARE(navigated.count(), 0);
         }
+        QCOMPARE(activated.count(), 0);
+        QCOMPARE(navigated.count(), 0);
     }
     void filteringDoesNotRewritePinsOrOrder() {
         QTemporaryDir dirs;
@@ -595,10 +576,6 @@ class SidebarFilterTest final : public QObject {
         repositories[1].conversations.append(conversation(
             "long", "A conversation title that is far longer than any sidebar is wide"));
         sidebar.setRepositories(repositories);
-        // A machine picker at least as wide as its longest machine made the body that wide.
-        sidebar.setMachines({"local", "remote"},
-                            {"This Mac", "ubuntu-s5-1vcpu-1gb-30gb-sfo3 · Relay · Online"},
-                            "remote");
         sidebar.resize(sidebar.width(), 900);
         sidebar.show();
         QTest::qWait(1);

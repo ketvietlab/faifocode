@@ -91,9 +91,8 @@ class LinuxMachines final : public QObject {
     void publishMachines();
 
   signals:
-    // The machines for the activity bar's picker: their ids, and labels with the same route
-    // and state as the rows.
-    void machinesChanged(const QStringList& ids, const QStringList& names);
+    // The machines, or the state or route of one, changed.
+    void machinesChanged(const QStringList& ids);
     // The account, the entitlement or the loading state changed: sections render again.
     void changed();
     void notice(const QString& message, bool error);

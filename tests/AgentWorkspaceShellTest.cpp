@@ -1112,7 +1112,7 @@ class AgentWorkspaceShellTest final : public QObject {
         auto* sidebar = window.findChild<faifocode::ActivityBar*>(QStringLiteral("activityBar"));
         auto* search = window.findChild<QLineEdit*>(QStringLiteral("sidebarRepositoryFilter"));
         auto* addRepository =
-            window.findChild<QAbstractButton*>(QStringLiteral("productAddRepositoryButton"));
+            window.findChild<QAbstractButton*>(QStringLiteral("productMachineAddRepository"));
         auto* settingsAction = window.findChild<QAction*>(QStringLiteral("productSettingsAction"));
         auto* identity = window.findChild<QToolButton*>(QStringLiteral("productIdentityButton"));
         QVERIFY(sidebar && search && addRepository && settingsAction && identity);
@@ -1161,7 +1161,6 @@ class AgentWorkspaceShellTest final : public QObject {
                 return label->property("kvRole") == QStringLiteral("productSidebarSection") &&
                        label->text() == QStringLiteral("Repositories");
             }));
-        QVERIFY(sidebar->findChild<QComboBox*>(QStringLiteral("productMachineSelect")));
         QVERIFY(settingsAction->text().startsWith(QStringLiteral("Settings")));
         QVERIFY(window.findChild<QToolButton*>(QStringLiteral("productSettingsButton")) == nullptr);
         QVERIFY(identity->accessibleName().contains(QStringLiteral("Personal workspace")));
@@ -2547,7 +2546,7 @@ class AgentWorkspaceShellTest final : public QObject {
         // Repositories are added from the persistent product sidebar, which opens a
         // folder chooser; Spotlight only searches files and Atlases. Source Control has
         // no duplicate picker in its 224 px context panel.
-        auto* addRepository = window.findChild<QAbstractButton*>("productAddRepositoryButton");
+        auto* addRepository = window.findChild<QAbstractButton*>("productMachineAddRepository");
         QVERIFY(addRepository);
         QCOMPARE(addRepository->toolTip(), QStringLiteral("Add repository"));
         QVERIFY(!window.findChild<faifocode::SpotlightDialog*>());

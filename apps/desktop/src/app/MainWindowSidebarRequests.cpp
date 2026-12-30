@@ -21,14 +21,6 @@ void MainWindow::connectSidebar() {
                 host_->show(this);
                 chooseFolder();
             });
-    connect(activityBar_, &ActivityBar::machineRequested, this, [this](const QString& machineId) {
-        // The picker is this computer's.
-        if (sidebarInWindow_ && machine_.isRemote())
-            return;
-        if (sidebarInWindow_)
-            host_->show(this);
-        selectMachine(machineId);
-    });
     connect(activityBar_, &ActivityBar::repositoryActivationRequested, this,
             [this](const QString& path, const QString& machineId) {
                 if (!ownsSidebarId(machineId))

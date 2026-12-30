@@ -108,12 +108,6 @@ void MainWindow::setupMachineWindow() {
             [this] { git_->scheduleRefresh(); });
     setupMachineWatch();
     setupMachineTerminal();
-    // A window of this machine alone shows its picker; in a shared window it has a section.
-    if (!sidebarInWindow_) {
-        activityBar_->showMachine(machine_.id);
-        activityBar_->setAddsOnMachine(true);
-        activityBar_->setRemoteMachineSelected(true);
-    }
     auto* daemon = machine_.daemon.data();
     if (daemon == nullptr)
         return;

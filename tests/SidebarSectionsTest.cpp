@@ -145,7 +145,6 @@ class SidebarSectionsTest final : public QObject {
         auto* header = bar.sections()->header("local");
         QVERIFY(header->isVisibleTo(&bar));
         QCOMPARE(header->detailText(), QString());
-        QVERIFY(!part<QComboBox>(&bar, "productMachineSelect")->isVisibleTo(&bar));
         QSignalSpy modes(&bar, &ActivityBar::modeRequested);
         auto* connectRow = part<QAbstractButton>(&bar, "productConnectMachine");
         QVERIFY(connectRow->isVisibleTo(&bar));
@@ -154,10 +153,6 @@ class SidebarSectionsTest final : public QObject {
         QSignalSpy added(&bar, &ActivityBar::repositoryRequested);
         part<QAbstractButton>(header, "productMachineAddRepository")->click();
         QCOMPARE(added.at(0).at(0).toString(), QStringLiteral("local"));
-        // With more to pick from, the picker stays and takes the heading's place.
-        bar.setMachines({"local", kSsh}, {"This Mac", kSsh}, "local");
-        QVERIFY(part<QComboBox>(&bar, "productMachineSelect")->isVisibleTo(&bar));
-        QVERIFY(!header->isVisibleTo(&bar));
     }
 
     void everySignalCarriesItsMachine() {
@@ -305,14 +300,19 @@ class SidebarSectionsTest final : public QObject {
         QVERIFY(QTest::qWaitForWindowActive(bar_.get()));
         auto* first = part<QAbstractButton>(shown->header("local"), "productMachineFold");
         auto* second = part<QAbstractButton>(shown->header(kSsh), "productMachineFold");
-        auto* last = part<QAbstractButton>(shown, "productConnectMachine");
         first->setFocus(Qt::TabFocusReason);
+        const auto pastTheEnd = [] {
+            return QApplication::focusWidget()->objectName() ==
+                   QStringLiteral("sidebarRepositoryFilter");
+        };
         QList<QWidget*> visited;
-        for (int step = 0; step < 80 && QApplication::focusWidget() != last; ++step) {
+        for (int step = 0; step < 80 && !pastTheEnd(); ++step) {
             visited << QApplication::focusWidget();
             QTest::keyClick(QApplication::focusWidget(), Qt::Key_Down);
         }
-        QCOMPARE(QApplication::focusWidget(), last);
+        QVERIFY(pastTheEnd());
+        // With another machine listed, the connect row is hidden and no longer a stop.
+        QVERIFY(!visited.contains(part<QAbstractButton>(shown, "productConnectMachine")));
         const auto at = [&visited](QWidget* widget) { return visited.indexOf(widget); };
         QVERIFY(at(repositoryHeader(shown->list("local"), 1)) > at(first));
         QVERIFY(at(second) > at(repositoryHeader(shown->list("local"), 1)));

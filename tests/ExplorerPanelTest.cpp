@@ -1021,19 +1021,16 @@ void ExplorerPanelTest::scalesSidebarTypeWithInterfaceZoom() {
     QVERIFY(bar.styleSheet().isEmpty());
     auto* name = bar.findChild<QLabel*>(QStringLiteral("productIdentityName"));
     auto* subtitle = bar.findChild<QLabel*>(QStringLiteral("productIdentitySubtitle"));
-    auto* machine = bar.findChild<QComboBox*>(QStringLiteral("productMachineSelect"));
-    QVERIFY(name && subtitle && machine);
+    QVERIFY(name && subtitle);
     const auto caption = [](int zoom) {
         return faifocode::TypeScale::pixels(faifocode::TypeStep::Caption, zoom);
     };
     bar.applyZoom(faifocode::InterfaceZoomMetrics::defaultPercent);
     QCOMPARE(name->font().pixelSize(), caption(100));
-    QCOMPARE(machine->font().pixelSize(), caption(100));
     QCOMPARE(subtitle->font().pixelSize(),
              faifocode::TypeScale::pixels(faifocode::TypeStep::Micro, 100));
     bar.applyZoom(125);
     QCOMPARE(name->font().pixelSize(), caption(125));
-    QCOMPARE(machine->font().pixelSize(), caption(125));
     QVERIFY(caption(125) > caption(100));
     bar.applyZoom(100);
     QCOMPARE(name->font().pixelSize(), caption(100));

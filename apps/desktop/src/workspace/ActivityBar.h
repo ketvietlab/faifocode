@@ -15,7 +15,6 @@ class BrandLockup;
 class TitleBand;
 } // namespace faifocode
 class QAbstractButton;
-class QComboBox;
 class QLabel;
 class QMenu;
 class QResizeEvent;
@@ -62,7 +61,7 @@ class ActivityBar final : public QWidget {
     // Unscaled (Medium) width, persisted as `sidebar/width`.
     [[nodiscard]] int sidebarWidth() const noexcept { return sidebarWidth_; }
     // The least saved width the sidebar can show as it is now: the top band, the lockup and the
-    // machine picker need that much, so a narrower one is shown at this and not dragged to.
+    // footer need that much, so a narrower one is shown at this and not dragged to.
     [[nodiscard]] int narrowestSidebarWidth() const;
     // The share of the persisted width shown at this window width: 1, or kNarrowFactor below
     // kWideWindow.
@@ -77,16 +76,6 @@ class ActivityBar final : public QWidget {
     [[nodiscard]] SidebarSections* sections() const { return sections_; }
     // The top band, which holds the sidebar toggle and the Attention bell.
     [[nodiscard]] TitleBand* titleBand() const { return titleBand_; }
-    void setMachines(const QStringList& machineIds, const QStringList& names,
-                     const QString& selectedId);
-    // The name the picker shows for a machine; its id while it lists none.
-    [[nodiscard]] QString machineName(const QString& machineId) const;
-    // Shows `machineId` in the picker without asking for it (machineRequested is not emitted).
-    void showMachine(const QString& machineId);
-    // A remote machine is picked: no Add repository, and a notice while it lists none.
-    void setRemoteMachineSelected(bool selected);
-    // ADR 0144: a machine window adds repositories on its machine, so it keeps Add repository.
-    void setAddsOnMachine(bool adds);
     // Shows the "Update ready" reminder above the identity button; empty hides it.
     void setStorageStatus(const QVariantMap& result);
     // Where an install the application runs itself stands; Offered for everything before it.
@@ -110,7 +99,6 @@ class ActivityBar final : public QWidget {
     void connectionsCloseRequested();
     void repositoryRequested(const QString& machineId);
     void attentionRequested();
-    void machineRequested(const QString& machineId);
     void repositoryActivationRequested(const QString& path, const QString& machineId);
     void newConversationRequested(const QString& repositoryPath, const QString& machineId);
     void conversationRenameRequested(const QString& worktreePath, const QString& conversationId,
@@ -134,9 +122,6 @@ class ActivityBar final : public QWidget {
 
   private:
     void scrollToRevealed();
-    void refreshMachineNotice();
-    // The picker shows while it offers a choice; otherwise this computer's heading is there.
-    void refreshMachineRow();
     void connectList(SidebarRepositoryList* list);
     void syncShownWidth();
     // Shows the persisted width at the zoom and window width, never so narrow that the bell
@@ -158,15 +143,8 @@ class ActivityBar final : public QWidget {
     QWidget* storageNotice_{nullptr};
     faifo::Banner* storageBanner_{nullptr};
     SidebarSections* sections_{nullptr};
-    QWidget* machineRow_{nullptr};
     // The list whose reveal is being scrolled to.
     QPointer<SidebarRepositoryList> revealing_;
-    QComboBox* machineSelect_{nullptr};
-    QAbstractButton* repositoryAction_{nullptr};
-    QLabel* machineNotice_{nullptr};
-    bool remoteMachineSelected_{false};
-    bool addsOnMachine_{false};
-    int repositoryCount_{0};
     faifo::UpdatePill* updateReadyButton_{nullptr};
     QToolButton* identityButton_{nullptr};
     faifo::Avatar* identityAvatar_{nullptr};
