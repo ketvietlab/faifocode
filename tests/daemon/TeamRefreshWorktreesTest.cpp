@@ -193,13 +193,12 @@ class TeamRefreshWorktreesTest final : public QObject {
         const QString done = taskWorktree(0, "T-1", true);
         const QString open = taskWorktree(1, "T-2", false);
         QVERIFY(!done.isEmpty() && !open.isEmpty());
-        // Unfinished, yet nothing a refresh waits for.
+        // An unfinished task can stay on the board after a refresh.
         QVERIFY(fixture_
                     ->agents(developers_.at(1), "agents.team_task_update",
                              {{"task_id", "T-2"}, {"state", "blocked"}, {"question", "Which?"}})
                     .value("ok")
                     .toBool());
-        QTRY_VERIFY_WITH_TIMEOUT(refreshAvailable(), 15000);
         QCOMPARE(listed().value(done).value("frees_task_ids").toArray(), QJsonArray{});
         QVERIFY(cleanTemporaryFolder("T-1"));
         const auto rows = listed();
@@ -216,6 +215,7 @@ class TeamRefreshWorktreesTest final : public QObject {
         QCOMPARE(rows.value(done).keys(),
                  shared().value("list").toObject().value("row").toObject().keys());
 
+        QTRY_VERIFY_WITH_TIMEOUT(refreshAvailable(), 15000);
         const QJsonObject message =
             refreshRequest({choice(rows, done), choice(rows, open),
                             QJsonObject{{"path", repository_}, {"mark", "forged"}}});
