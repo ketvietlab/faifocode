@@ -4,7 +4,7 @@
 #include "FaifoIcons.h"
 #include "FaifoTokens.h"
 #include "SidebarRepository.h"
-#include "remote/ThisMachine.h"
+#include "ThisMachine.h"
 #include "ui/ChromeGeometry.h"
 #include "workspace/SidebarFilterText.h"
 #include "workspace/SidebarMachineHeader.h"
