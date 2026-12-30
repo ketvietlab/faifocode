@@ -3,13 +3,16 @@
 #include "teams/TeamPlanningView.h"
 
 #include "SidebarRepository.h"
+#include "teams/LeaderUpdates.h"
 #include "teams/TeamBranchNames.h"
 #include "teams/TeamCompletionPolicy.h"
 #include "teams/TeamContextReset.h"
 #include "teams/TeamSddConvergence.h"
 #include "teams/TeamStart.h"
 
+#include <QDateTime>
 #include <QDir>
+#include <QTimeZone>
 #include <QTimer>
 
 #include "storage/LocalJournal.h"
@@ -52,6 +55,7 @@ void stampChanges(Team& team, const Team& before) {
                           one.paused,
                           one.pausedReason,
                           one.turnBudget,
+                          leader_updates::stored(one.leaderHolds),
                           one.maxRounds,
                           one.reviewPlace,
                           one.language,
@@ -457,6 +461,12 @@ QJsonObject TeamCoordinator::teamJson(const Team& team) const {
     json.insert(QStringLiteral("tasks"), tasks);
     json.remove(QStringLiteral("held"));
     json.insert(QStringLiteral("held_count"), team.held.size());
+    if (const auto waiting = leaderWaiting_.constFind(team.id); waiting != leaderWaiting_.cend())
+        json.insert(QStringLiteral("leader_waiting"),
+                    QJsonObject{{QStringLiteral("count"), waiting->count},
+                                {QStringLiteral("due_at"),
+                                 QDateTime::fromMSecsSinceEpoch(waiting->dueAt, QTimeZone::UTC)
+                                     .toString(Qt::ISODateWithMs)}});
     // A verdict that is not on its task yet is the daemon's working state.
     QJsonArray reviews = json.value(QStringLiteral("reviews")).toArray();
     for (QJsonValueRef value : reviews) {
@@ -652,23 +662,10 @@ std::optional<TeamError> TeamCoordinator::commit(Team& team, const Team& before,
         for (const auto& record : records)
             (void)journal_->appendTeamUpdate(record);
     emit teamChanged(directoryJson(team));
-    if (actionable) {
-        const bool background =
-            std::all_of(records.cbegin(), records.cend(), [](const auto& update) {
-                if (!update.actionable)
-                    return true;
-                const auto to = update.data.value("to").toString();
-                return update.actor != "user" &&
-                       (update.kind == "idle_developer" || update.kind == "review_requested" ||
-                        update.kind == "merge_ready" ||
-                        (update.kind == "verdict" &&
-                         update.data.value("verdict") == "no_findings") ||
-                        (update.kind == "state" &&
-                         (to == state::inProgress || to == state::inReview || to == state::ready ||
-                          to == state::done)));
-            });
-        scheduleDigest(team.id, background);
-    }
+    if (actionable)
+        scheduleDigest(team.id);
+    else if (leaderWaiting_.contains(team.id))
+        noteLeaderWaiting(team.id); // paused, perhaps
     if (resumesQueued) {
         for (const auto& update : committedUpdates) {
             if (update.kind != "dependencies_ready")
@@ -1039,6 +1036,13 @@ TeamResult TeamCoordinator::update(const qint64 teamId, const QJsonObject& chang
             return {.error = invalid};
         }
     }
+    if (changes.contains(QStringLiteral("leader_updates"))) {
+        if (auto invalid = changeLeaderUpdates(
+                *team, changes.value(QStringLiteral("leader_updates")), updates)) {
+            *team = before;
+            return {.error = invalid};
+        }
+    }
     if (auto invalid = changePlanning(*team, changes, actor, updates)) {
         *team = before;
         return {.error = invalid};
@@ -1106,6 +1110,8 @@ TeamResult TeamCoordinator::update(const qint64 teamId, const QJsonObject& chang
         }
         scheduleDigest(teamId);
     }
+    if (before.leaderHolds != team->leaderHolds)
+        leaderHoldsChanged(teamId);
     if (const Team* current = this->team(teamId)) {
         // An immediate team starts when its goal arrives. A scheduled team whose once
         // fire already passed without a goal starts the same way. A team still armed,
@@ -1238,6 +1244,8 @@ TeamCoordinator::remove(const qint64 teamId, const QList<QPair<QString, qint64>>
     teams_.remove(teamId);
     deleting_.remove(teamId);
     delete digestTimers_.take(teamId);
+    idleSince_.remove(teamId);
+    leaderWaiting_.remove(teamId);
     delete stallTimers_.take(teamId);
     stalls_.remove(teamId);
     pullRequestCi_.remove(teamId);

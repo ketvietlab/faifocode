@@ -369,6 +369,42 @@ class SidebarMembersTest final : public QObject {
         QCOMPARE(marks(teamMark(&list)), QStringList{});
     }
 
+    // ADR 2026-12-30: an idle leader whose next turn is held for more updates has a clock, and
+    // the words say it gathers; a folded team says so too, unless something is heavier.
+    void aLeaderThatGathersUpdatesHasAClock() {
+        const QVariantMap gathers{{"gathering", "Gathering 3 updates"},
+                                  {"gatheringNext", "next turn at 10:32"}};
+        SidebarRepositoryList list;
+        show(list, repository({conversation("dev", "developer")}, gathers));
+        auto* lead = row(&list, "lead");
+        QCOMPARE(lead->status(), Status::WaitingOnTask);
+        QCOMPARE(lead->stateText(), QStringLiteral("Gathering 3 updates · next turn at 10:32"));
+        QVERIFY(lead->toolTip().contains(lead->stateText()));
+        QVERIFY(lead->accessibleDescription().contains("Gathering 3 updates"));
+        // What it last said is still unread.
+        QVERIFY(lead->isUnread());
+        if (const QString folder = qEnvironmentVariable("FAIFOCODE_LEADER_UPDATES_CAPTURE");
+            !folder.isEmpty())
+            QVERIFY(list.grab().save(folder + "/sidebar-gathering.png"));
+        foldTeam(&list);
+        QCOMPARE(marks(teamMark(&list)), QStringList{icon(Status::WaitingOnTask)});
+        QCOMPARE(teamMark(&list)->accessibleName(), QStringLiteral("Leader gathering updates"));
+        list.setRepositories({repository({conversation("dev", "developer", runs)}, gathers)});
+        QCOMPARE(marks(teamMark(&list)), QStringList{icon(Status::Working)});
+        foldTeam(&list);
+
+        // Its turn started, then ended with nothing held: the usual marks and words again.
+        QVariantMap atWork = gathers;
+        atWork.insert(runs);
+        list.setRepositories({repository({conversation("dev", "developer")}, atWork)});
+        QCOMPARE(row(&list, "lead")->status(), Status::Working);
+        QVERIFY(!row(&list, "lead")->stateText().contains("Gathering"));
+        list.setRepositories({repository({conversation("dev", "developer")}, onJob)});
+        QVERIFY(row(&list, "lead")->stateText().startsWith("Waiting on job"));
+        list.setRepositories({repository({conversation("dev", "developer")})});
+        QCOMPARE(row(&list, "lead")->status(), Status::Completed);
+    }
+
     void aDecisionAndAFailureNeverShowTwoMarks() {
         SidebarRepositoryList list;
         show(list, two(runs, {}, 1));

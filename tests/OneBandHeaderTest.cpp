@@ -99,7 +99,7 @@ QString headerOverlaps(const MainWindow& window) {
         }
     }
     const int limit = window.width() - captions(window)->width();
-    for (const char* name : {"conversationTitle", "workspaceScopeChip"}) {
+    for (const char* name : {"conversationTitle"}) {
         const QQuickItem* item = headerItem(window, name);
         if (item == nullptr || !item->isVisible() || item->width() <= 1)
             continue;

@@ -136,6 +136,7 @@ const QHash<QString, Bound>& teamKeys() {
         {"review_place", Dropped},
         {"turn_budget", Dropped},
         {"automatic_turns", Dropped},
+        {"leader_updates", Dropped},
         {"context_reset", Dropped},
         {"context_reset_turns", Dropped},
         {"context_reset_tokens", Dropped},

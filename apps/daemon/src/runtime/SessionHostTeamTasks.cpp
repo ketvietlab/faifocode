@@ -648,6 +648,37 @@ void SessionHost::holdTeamDelivery(const QString& sessionId, const bool hold) {
     agents_->holdDelivery(sessionId, hold);
 }
 
+void SessionHost::leaderHoldsChanged(const QString& leaderSession) {
+    agents_->leaderHoldsChanged(leaderSession);
+}
+
+qint64 SessionHost::leaderHoldMs(const AgentMessageRecord& message) const {
+    return teams_ ? teams_->leaderHoldMs(message) : 0;
+}
+
+void SessionHost::leaderMessagesHeld(const QString& sessionId) {
+    if (const teams::Team* team = teams_ ? teams_->teamOf(sessionId) : nullptr)
+        teams_->noteLeaderWaiting(team->id);
+}
+
+std::optional<teams::LeaderWaiting>
+SessionHost::messagesWaitingForLeader(const QString& leaderSession) const {
+    const auto conversation = agentConversation(leaderSession);
+    if (!conversation)
+        return std::nullopt;
+    std::optional<teams::LeaderWaiting> waiting;
+    for (const AgentMessageRecord& message : journal_->agentMessagesTo(
+             leaderSession, conversation->generation, {QStringLiteral("queued")})) {
+        const qint64 left = leaderHoldMs(message);
+        // One that may not wait starts the turn now, with the others.
+        if (left <= 0)
+            return std::nullopt;
+        waiting = teams::LeaderWaiting{.count = waiting ? waiting->count + 1 : 1,
+                                       .leftMs = waiting ? std::min(waiting->leftMs, left) : left};
+    }
+    return waiting;
+}
+
 bool SessionHost::teamMessagePosted(const QString& id) const {
     return !id.isEmpty() && journal_->agentMessage(id).has_value();
 }

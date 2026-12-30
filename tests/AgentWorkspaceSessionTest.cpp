@@ -596,6 +596,51 @@ void AgentWorkspaceViewTest::leaderChatOffersCurrentOwnerPlanningActions() {
     QTRY_VERIFY(!card->isVisible());
 }
 
+// ADR 2026-12-30: an idle leader whose next turn is held says so above its composer.
+void AgentWorkspaceViewTest::leaderChatSaysItGathersUpdates() {
+    faifocode::AgentWorkspaceView view;
+    view.applyTheme(testPalette());
+    view.resize(720, 680);
+    view.setConversations(
+        {QVariantMap{{"id", "leader-chat"}, {"sessionId", "leader"}, {"active", true}}});
+    view.show();
+    QTRY_VERIFY(view.quickView()->rootObject());
+    auto* notice = view.quickView()->rootObject()->findChild<QQuickItem*>("agentGatheringNotice");
+    QVERIFY(notice);
+    QVERIFY(!notice->isVisible());
+
+    const auto gather = [&view](const int count, const int seconds) {
+        QVariantMap leader{{"team_id", "61"}, {"role", "leader"}};
+        if (count > 0)
+            leader.insert("gathering", QVariantMap{{"count", count},
+                                                   {"due_at", QDateTime::currentMSecsSinceEpoch() +
+                                                                  qint64(seconds) * 1000}});
+        view.setTeamRoles({{"leader", leader}});
+    };
+    const auto message = [notice] { return notice->property("message").toString(); };
+    gather(3, 79);
+    QTRY_VERIFY(notice->isVisible());
+    QVERIFY(notice->property("title").toString().contains("3 so far"));
+    QVERIFY2(message().contains("in about 1 min 20 s"), qPrintable(message()));
+    if (const QString folder = qEnvironmentVariable("FAIFOCODE_LEADER_UPDATES_CAPTURE");
+        !folder.isEmpty()) {
+        QTest::qWait(300);
+        QVERIFY(view.quickView()->grabWindow().save(folder + "/leader-chat-gathering.png"));
+    }
+    gather(1, 28);
+    QTRY_VERIFY(notice->property("title").toString().contains("1 so far"));
+    QVERIFY2(message().contains("in about 30 s"), qPrintable(message()));
+    gather(1, 118);
+    QTRY_VERIFY2(message().contains("in about 2 min."), qPrintable(message()));
+    gather(1, -2);
+    QTRY_VERIFY(message().contains("in a moment"));
+    // An engine whose clock is an hour ahead: no time is better than a wrong one.
+    gather(1, 3600);
+    QTRY_VERIFY(message().contains("soon"));
+    gather(0, 0);
+    QTRY_VERIFY(!notice->isVisible());
+}
+
 void AgentWorkspaceViewTest::workingIndicatorClockLifecycle() {
     faifocode::AgentWorkspaceView view;
     view.applyTheme(testPalette());

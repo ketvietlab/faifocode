@@ -1,4 +1,5 @@
 #include "teams/Team.h"
+#include "teams/LeaderUpdates.h"
 #include "teams/TeamCompletionPolicy.h"
 #include "teams/TeamSteps.h"
 
@@ -659,6 +660,7 @@ QJsonObject toJson(const Team& team) {
         {QStringLiteral("developer_fixes_minor"), team.developerFixesMinor},
         {QStringLiteral("turn_budget"), team.turnBudget},
         {QStringLiteral("automatic_turns"), team.automaticTurns},
+        {QStringLiteral("leader_updates"), leader_updates::stored(team.leaderHolds)},
         {QStringLiteral("context_reset"), team.contextReset},
         {QStringLiteral("context_reset_turns"), team.contextResetTurns},
         {QStringLiteral("context_reset_tokens"), team.contextResetTokens},
@@ -846,6 +848,7 @@ Team teamFromJson(const QJsonObject& json) {
     team.developerFixesMinor = json.value(QStringLiteral("developer_fixes_minor")).toBool(true);
     team.turnBudget = json.value(QStringLiteral("turn_budget")).toInt(defaultTurnBudget);
     team.automaticTurns = json.value(QStringLiteral("automatic_turns")).toInt();
+    team.leaderHolds = leader_updates::fromStored(json.value(QStringLiteral("leader_updates")));
     team.leaderHandover = json.value(QStringLiteral("leader_handover")).toObject();
     team.leaderCompaction = json.value(QStringLiteral("leader_compaction")).toObject();
     const int handoverTokens = json.value(QStringLiteral("leader_handover_tokens")).toInt();

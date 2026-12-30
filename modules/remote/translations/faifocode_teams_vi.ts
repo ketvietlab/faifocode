@@ -902,6 +902,14 @@ Lane nào cũng được: %2</translation>
             <translation>Leader</translation>
         </message>
         <message>
+            <source>Leader updates: as in Settings.</source>
+            <translation>Cập nhật cho leader: theo Cài đặt.</translation>
+        </message>
+        <message>
+            <source>Leader updates: set for this team.</source>
+            <translation>Cập nhật cho leader: đặt riêng cho team này.</translation>
+        </message>
+        <message>
             <source>Let the leader merge tasks</source>
             <translation>Để leader merge task</translation>
         </message>

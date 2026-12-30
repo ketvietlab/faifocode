@@ -1575,8 +1575,12 @@ class TeamRemoteTest final : public QObject {
         const auto settings = [this, &fixture] {
             return phone(fixture, "team.list", {}).value("settings").toObject();
         };
+        // How long updates are held for the leader is set on the Mac only.
         const auto global = [this, &fixture] {
-            return local(fixture, "team.settings.get", {}).value("settings").toObject();
+            QJsonObject all = local(fixture, "team.settings.get", {}).value("settings").toObject();
+            all.remove("leader_updates");
+            all.remove("leader_updates_default");
+            return all;
         };
         QCOMPARE(settings(), global());
         QCOMPARE(settings().value("turn_budget").toInt(), 40);

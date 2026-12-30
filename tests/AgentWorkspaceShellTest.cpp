@@ -288,11 +288,11 @@ class AgentWorkspaceShellTest final : public QObject {
         QCOMPARE(prompt->property("text").toString(), QStringLiteral("Keep this unfinished draft"));
         QVERIFY(view->isVisible());
         QVERIFY(view->width() > 300 && view->width() <= window.width());
-        auto* scope = view->quickView()->rootObject()->findChild<QQuickItem*>("workspaceScopeChip");
+        auto* scope = view->quickView()->rootObject()->findChild<QQuickItem*>("composerBranch");
         auto* expand =
             view->quickView()->rootObject()->findChild<QQuickItem*>("headerCompactWindowButton");
         QVERIFY(scope && expand);
-        QVERIFY(!scope->isVisible());
+        QTRY_VERIFY(scope->isVisible());
         QVERIFY(expand->isVisible());
         QVERIFY(expand->mapToScene(QPointF(expand->width(), 0)).x() <= view->width());
         const auto capture = qEnvironmentVariable("FAIFOCODE_COMPACT_UI_CAPTURE");

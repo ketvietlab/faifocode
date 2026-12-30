@@ -266,6 +266,10 @@ add_library(faifocode_desktop_support STATIC
     src/teams/TeamKeyboardToolTip.h
     src/teams/TeamMembersFields.cpp
     src/teams/TeamMembersFields.h
+    src/teams/TeamLeaderHoldField.cpp
+    src/teams/TeamLeaderHoldField.h
+    src/teams/TeamLeaderUpdates.cpp
+    src/teams/TeamLeaderUpdates.h
     src/teams/TeamTurnBudget.cpp
     src/teams/TeamTurnBudget.h
 )
@@ -458,6 +462,8 @@ add_library(faifocode_desktop_shell STATIC
     src/app/SettingsStoragePage.cpp
     src/app/SettingsStorageOverview.cpp
     src/app/SettingsStoragePage.h
+    src/app/SettingsLeaderUpdates.cpp
+    src/app/SettingsLeaderUpdates.h
     src/app/SettingsTeamsPage.cpp
     src/app/SettingsTeamsPage.h
     src/runners/RunnerDialogText.cpp

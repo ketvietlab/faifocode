@@ -27,7 +27,9 @@ Item {
         id: composer
         readonly property var recipe: Kit.FaifoTheme.composerRecipe(Kit.FaifoTheme.dark, Kit.FaifoTheme.zoom, prompt.activeFocus)
         objectName: "agentComposer"
-        readonly property bool compactControls: width < 520
+        readonly property bool compactControls: width < FaifoTheme.px(520, FaifoTheme.zoom)
+        // The narrowest column beside the Editor: the row's menus also give up their arrows.
+        readonly property bool tightControls: width < FaifoTheme.px(232, FaifoTheme.zoom)
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.top: parent.top
         anchors.topMargin: recipe.ringWidth
@@ -415,6 +417,7 @@ Item {
         Kit.FaifoIconButton {
             id: attachButton
             objectName: "attachButton"
+            Layout.minimumWidth: implicitWidth
             controlSize: Kit.FaifoTheme.ControlSize.Small
             glyphSize: composer.recipe.attachIconSize
             iconName: Kit.FaifoTheme.iconForLucide("plus")
@@ -438,8 +441,50 @@ Item {
                 text: "Add images or text files"
             }
         }
+        // Icon only, between the attachments and the permission: a first message to send later,
+        // or this conversation's schedules. Its colour, tooltip and name say what is set.
+        Kit.FaifoIconButton {
+            id: scheduleClock
+            objectName: "composerScheduleClock"
+            readonly property var bridge: agentHost.scheduleBridge
+            readonly property bool active: !!bridge && bridge.clockActive
+            visible: !!bridge && bridge.clockVisible
+            controlSize: Kit.FaifoTheme.ControlSize.Small
+            Layout.minimumWidth: implicitWidth
+            previewState: schedulePopover.visible || existingScheduleMenu.visible ? {hovered: true, focused: visualFocus} : null
+            text: bridge && bridge.tooltip ? bridge.tooltip : "Schedule first message"
+            showToolTip: false
+            contentItem: Item {
+                Kit.FaifoIcon {
+                    objectName: "composerScheduleGlyph"
+                    anchors.centerIn: parent
+                    name: Kit.FaifoTheme.iconForLucide("clock")
+                    box: FaifoTheme.px(14, FaifoTheme.zoom)
+                    color: scheduleClock.active ? FaifoTheme.t.accentHover : FaifoTheme.t.textSecondary
+                }
+            }
+            onClicked: {
+                skillsPopup.close()
+                permissionMenu.close()
+                modelPopup.close()
+                if (usageLimitsPopover.close)
+                    usageLimitsPopover.close()
+                if (!bridge)
+                    return
+                if (bridge.newConversation)
+                    schedulePopover.open()
+                else
+                    existingScheduleMenu.open()
+            }
+            FaifoToolTip {
+                objectName: "ketToolTip"
+                visible: scheduleClock.hovered && !schedulePopover.visible && !existingScheduleMenu.visible
+                text: scheduleClock.text
+            }
+        }
         Kit.FaifoButton {
             id: permissionButton
+            Layout.minimumWidth: implicitWidth
             variant: Kit.FaifoTheme.ButtonVariant.Ghost
             controlSize: Kit.FaifoTheme.ControlSize.Small
             objectName: "permissionButton"
@@ -472,6 +517,7 @@ Item {
                     width: FaifoTheme.px(14, FaifoTheme.zoom)
                     height: FaifoTheme.px(14, FaifoTheme.zoom)
                     anchors.verticalCenter: parent.verticalCenter
+                    visible: !composer.tightControls
                     name: FaifoTheme.iconForLucide("chevron-down")
                     rotation: permissionMenu.visible ? 180 : 0
                     color: root.permissionElevated ? root.permissionAccent : FaifoTheme.t.textMuted
@@ -494,58 +540,17 @@ Item {
                 text: "Permissions for the next message. Restricted actions are blocked without approval prompts."
             }
         }
-        // The mock's [clock Schedule] beside the permission: a first message to send later, or
-        // this conversation's schedules.
-        Kit.FaifoButton {
-            id: scheduleClock
-            objectName: "composerScheduleClock"
-            readonly property var bridge: agentHost.scheduleBridge
-            visible: !!bridge && bridge.clockVisible
-            variant: Kit.FaifoTheme.ButtonVariant.Ghost
-            controlSize: Kit.FaifoTheme.ControlSize.Small
-            leftPadding: FaifoTheme.px(7, FaifoTheme.zoom)
-            rightPadding: FaifoTheme.px(7, FaifoTheme.zoom)
+        ComposerBranchButton {
+            id: branchButton
+            iconOnly: composer.compactControls
+            arrow: !composer.tightControls
+            Layout.minimumWidth: implicitWidth
+            Layout.maximumWidth: implicitWidth
             Layout.minimumHeight: FaifoTheme.px(28, FaifoTheme.zoom)
-            readonly property bool active: !!bridge && bridge.clockActive
-            previewState: schedulePopover.visible || existingScheduleMenu.visible ? {hovered: true, focused: visualFocus} : null
-            text: "Schedule"
-            contentItem: Row {
-                spacing: FaifoTheme.px(6, FaifoTheme.zoom)
-                FaifoIcon {
-                    width: FaifoTheme.px(14, FaifoTheme.zoom)
-                    height: FaifoTheme.px(14, FaifoTheme.zoom)
-                    anchors.verticalCenter: parent.verticalCenter
-                    name: FaifoTheme.iconForLucide("clock")
-                    color: scheduleClock.active ? FaifoTheme.t.accentHover : FaifoTheme.t.textSecondary
-                    box: FaifoTheme.px(14, FaifoTheme.zoom)
-                }
-                Text {
-                    text: scheduleClock.text
-                    visible: !composer.compactControls
-                    color: scheduleClock.active ? FaifoTheme.t.accentHover : FaifoTheme.t.textSecondary
-                    font.family: FaifoTheme.fontFamily
-                    font.pixelSize: permissionButton.recipe.fontPixels
-                    anchors.verticalCenter: parent.verticalCenter
-                }
-            }
-            Accessible.name: bridge ? bridge.tooltip : "Schedule first message"
-            onClicked: {
-                skillsPopup.close()
-                permissionMenu.close()
-                modelPopup.close()
-                if (usageLimitsPopover.close)
-                    usageLimitsPopover.close()
-                if (!bridge)
-                    return
-                if (bridge.newConversation)
-                    schedulePopover.open()
-                else
-                    existingScheduleMenu.open()
-            }
-            FaifoToolTip {
-                objectName: "ketToolTip"
-                visible: scheduleClock.hovered && !schedulePopover.visible && !existingScheduleMenu.visible
-                text: scheduleClock.Accessible.name
+            onPressed: {
+                skillsPopup.close();
+                permissionMenu.close();
+                modelPopup.close();
             }
         }
         Kit.FaifoButton {
@@ -603,9 +608,13 @@ Item {
             objectName: "modelButton"
             leftPadding: FaifoTheme.px(7, FaifoTheme.zoom)
             rightPadding: FaifoTheme.px(7, FaifoTheme.zoom)
-            Layout.minimumWidth: FaifoTheme.px(40, FaifoTheme.zoom)
+            // The model's name is the one thing in the row that shortens. A layout resizes only
+            // items that fill, so it fills up to its own width.
+            Layout.fillWidth: true
+            Layout.maximumWidth: implicitWidth
+            Layout.minimumWidth: FaifoTheme.px(root.providerSetup ? 60 : 40, FaifoTheme.zoom)
             Layout.minimumHeight: FaifoTheme.px(28, FaifoTheme.zoom)
-            Layout.maximumWidth: Math.max(FaifoTheme.px(40, FaifoTheme.zoom), composer.width - (composer.compactControls ? FaifoTheme.px(120, FaifoTheme.zoom) : FaifoTheme.px(240, FaifoTheme.zoom)))
+            clip: true
             contentItem: RowLayout {
                 spacing: FaifoTheme.px(6, FaifoTheme.zoom)
                 // The provider cannot work: the button opens its setup guide again.

@@ -690,9 +690,13 @@ QJsonObject SessionHost::remoteTeamAnswer(const QString& type, const QJsonObject
                   {QStringLiteral("teams_total"), teams.size()}};
         // ADR 0116: the global automatic-turn budget, read-only, so New team on the phone
         // can say what an empty field means. No remote kind changes it.
-        if (teams_)
-            result.insert(QStringLiteral("settings"),
-                          remote::withPhoneBudget(teams_->teamSettings()));
+        if (teams_) {
+            QJsonObject settings = remote::withPhoneBudget(teams_->teamSettings());
+            // The leader's updates are the desktop's to show and change.
+            settings.remove(QStringLiteral("leader_updates"));
+            settings.remove(QStringLiteral("leader_updates_default"));
+            result.insert(QStringLiteral("settings"), settings);
+        }
     } else if (type == QStringLiteral("team.get")) {
         const QJsonArray updates = answer.value(QStringLiteral("updates")).toArray();
         result = {{QStringLiteral("ok"), true},

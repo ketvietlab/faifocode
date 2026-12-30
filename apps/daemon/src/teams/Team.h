@@ -141,6 +141,25 @@ inline constexpr int maximumTurnBudget = 200;
 // The budget of a team that never pauses for its turns; they are still counted.
 inline constexpr int unlimitedTurnBudget = 0;
 
+// How long updates that can wait are held for the leader (teams/LeaderUpdates.h), in seconds;
+// 0 for not at all.
+struct LeaderHolds final {
+    static constexpr int maximumSeconds = 15 * 60;
+    // Idle developers, tasks ready to merge, messages that need no reply.
+    int routineSeconds{120};
+    // Answers to what the leader asked.
+    int replySeconds{30};
+    // What only informs the leader goes with its next update.
+    bool infoRides{true};
+    bool operator==(const LeaderHolds&) const = default;
+};
+
+// What is held for a leader now, and how long until it starts the leader's turn.
+struct LeaderWaiting final {
+    qsizetype count{0};
+    qint64 leftMs{0};
+};
+
 // T-1: when a turn the team starts gets a fresh native context, so a member's context does
 // not grow with every wake. "task_and_threshold": a developer or reviewer woken for another
 // task than its context's, and every member past the turn threshold; "threshold": only the
@@ -606,6 +625,8 @@ struct Team final {
     bool developerFixesMinor{true};
     int turnBudget{defaultTurnBudget};
     int automaticTurns{0};
+    // The team's own holds; without them those of Settings → Teams apply.
+    std::optional<LeaderHolds> leaderHolds;
     // The leader's handover to a new context the user asked for (LeaderHandover.h). Empty when
     // none was asked for.
     QJsonObject leaderHandover;

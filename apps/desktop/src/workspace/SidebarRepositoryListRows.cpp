@@ -11,6 +11,11 @@
 namespace faifocode {
 namespace sidebar_list {
 
+bool gatheringUpdates(const QVariantMap& conversation) {
+    return !conversation.value(QStringLiteral("gathering")).toString().isEmpty() &&
+           !conversation.value(QStringLiteral("running")).toBool();
+}
+
 faifo::ConversationStatus conversationStatus(const QVariantMap& conversation) {
     using Status = faifo::ConversationStatus;
     const auto status = conversation.value(QStringLiteral("status")).toString().toLower();
@@ -27,7 +32,8 @@ faifo::ConversationStatus conversationStatus(const QVariantMap& conversation) {
     if (status.contains("fail") || status.contains("error") || status.contains("disconnect") ||
         status.contains("missing") || status.contains("not found"))
         return Status::Error;
-    if (waitsOnJob)
+    // So does a team's leader whose next turn is held for more updates.
+    if (waitsOnJob || gatheringUpdates(conversation))
         return Status::WaitingOnTask;
     if (status.contains("stop"))
         return Status::Stopped;
@@ -138,11 +144,19 @@ void SidebarRepositoryList::updateRow(faifo::SidebarRow* row,
     row->setProperty("selectedConversation", selected);
     row->setChecked(selected || selection_.contains(QStringLiteral("c:") + id));
     row->setStatus(status);
-    row->setUnread(status == faifo::ConversationStatus::Completed && !seen);
+    // The clock is the kit's mark for a turn that comes by itself; the words say which one.
+    const bool gathering = status == faifo::ConversationStatus::WaitingOnTask &&
+                           sidebar_list::gatheringUpdates(conversation);
+    row->setStatusLabel(gathering ? conversation.value(QStringLiteral("gathering")).toString()
+                                  : QString());
+    // What the leader last said may still be unread: its title stays semibold under the clock.
+    row->setUnread((status == faifo::ConversationStatus::Completed || gathering) && !seen);
     row->setProperty("unread", row->isUnread());
     const QString role = roleOf(conversation);
     row->setRole(role);
-    const QString origin = originOf(conversation);
+    const QString origin = gathering
+                               ? conversation.value(QStringLiteral("gatheringNext")).toString()
+                               : originOf(conversation);
     row->setStatusDetail(origin);
 
     const QString number = conversation.value(QStringLiteral("number")).toString();

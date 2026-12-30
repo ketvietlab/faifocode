@@ -54,6 +54,7 @@ class Text final : public QLabel {
     Fit fit_;
     int maximumLines_{0};
     bool truncated_{false};
+    QString cutText_; // The tooltip this widget set itself, of a line that is cut.
     QString tone_{QStringLiteral("text-main")};
 };
 
