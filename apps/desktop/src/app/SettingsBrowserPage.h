@@ -27,6 +27,7 @@ class SettingsBrowserPage final : public QWidget {
     // Non-blocking: shows a cached result (or "Checking…") at once and runs detection on the
     // global thread pool. Results from an older refresh are dropped.
     void refresh();
+    void setWindowFallbackReason(const QString& reason);
     [[nodiscard]] const browser_tools::Prerequisites& prerequisites() const noexcept {
         return prerequisites_;
     }
@@ -44,6 +45,7 @@ class SettingsBrowserPage final : public QWidget {
     };
     void applyCheck(const Check& check);
     void setEnabledByUser(bool enabled);
+    void setOpenChromeWindowByUser(bool enabled);
     void setAllOriginsByUser(bool all);
     void saveOriginsByUser();
     void saveAppPathByUser();
@@ -62,11 +64,14 @@ class SettingsBrowserPage final : public QWidget {
     quint64 generation_{0};
     bool checking_{false};
     QAbstractButton* enabled_{nullptr};
+    QAbstractButton* chromeWindow_{nullptr};
     QAbstractButton* allOrigins_{nullptr};
     QAbstractButton* onlyOrigins_{nullptr};
     QLineEdit* origins_{nullptr};
     QLineEdit* appPath_{nullptr};
     QLabel* status_{nullptr};
+    QLabel* windowFallback_{nullptr};
+    QString windowFallbackReason_;
 };
 
 } // namespace faifocode

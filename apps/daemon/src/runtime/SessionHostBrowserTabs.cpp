@@ -9,7 +9,12 @@ namespace faifocode::daemon {
 QJsonObject SessionHost::browserTabChannel(const QString& sessionId, const qint64 generation) {
     if (agentSocket_.isEmpty())
         return {};
-    return browser_tab::channel(agentSocket_, browserTabs_->tokenFor(sessionId, generation));
+    const auto session = sessions_.constFind(sessionId);
+    // Codex forks receive their browser channel before the new conversation is stored.
+    const QString provider =
+        session == sessions_.cend() ? QStringLiteral("codex") : session->stored.adapter;
+    return browser_tab::channel(agentSocket_, browserTabs_->tokenFor(sessionId, generation),
+                                provider);
 }
 
 void SessionHost::addBrowserTabChannel(QJsonObject& params, const QString& sessionId,

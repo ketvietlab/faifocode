@@ -274,6 +274,13 @@ void BrowserTabs::showPages() {
     refresh();
 }
 
+void BrowserTabs::showChrome(const QString& pageId) {
+    // A click names the page the transcript was showing. A later state report must
+    // never make it raise a different page or a page in the conversation just left.
+    if (!pageId.isEmpty() && pageId == chromePageId_ && selected_ == window_.session())
+        client_.showWindow(selected_, pageId);
+}
+
 bool BrowserTabs::isOffered() const {
     if (selected_.isEmpty() || !client_.isAvailable())
         return false;
@@ -306,6 +313,18 @@ void BrowserTabs::refresh() {
     if (offered != offered_) {
         offered_ = offered;
         emit offeredChanged(offered);
+    }
+    const auto conversation = client_.conversation(selected_);
+    if (conversation.windowFallbackReason != windowFallbackReason_) {
+        windowFallbackReason_ = conversation.windowFallbackReason;
+        emit windowFallbackReasonChanged(windowFallbackReason_);
+    }
+    const auto* page = pageToShow(conversation);
+    const QString chromePageId =
+        client_.isAvailable() && page && page->windowed ? page->id : QString{};
+    if (chromePageId != chromePageId_) {
+        chromePageId_ = chromePageId;
+        emit chromePageChanged(chromePageId_);
     }
 }
 
