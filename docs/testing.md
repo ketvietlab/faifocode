@@ -897,14 +897,33 @@ and local/archive includes with cycles, escapes and the 16-level boundary.
 | Agent's browser tab, whole path | `faifocode_browser_tabs_path_tests` | real daemon and browser worker, local pages, a main window and fake Codex. The window cases cover the Settings toggle, headless fallback, action geometry and keyboard activation, selecting one preview tab, and avoiding a second pointer. AS-001 to AS-006 also cover preview, page closure and cleanup |
 | Agent's browser tab, performance | `faifocode_browser_tabs_benchmark` (not built or run by default) | frame rate, p50 and p95 from a page change to the painted frame, picture size, and CPU of daemon, desktop, worker and browser with no tab, at rest, changing twice a second, scrolling and animating. `cmake --build <dir> --target faifocode_browser_tabs_benchmark`, then run it; `FAIFOCODE_BENCHMARK_SECONDS` sets the time per scenario. It exits 1 when a picture, or every time in a moving scenario, is missing |
 
-The whole-path test needs `npm ci` in `apps/browser`. The fallback case also uses
-the source checkout's Playwright Chromium from `npm run install:browser`.
-Run `chromeSettingReachesTheWorker:window` in a desktop session to check the
-native window. `FAIFOCODE_TEST_REQUIRE_BROWSER_WINDOW=1` makes headless fallback
-fail that case. `FAIFOCODE_BROWSER_ENGINE` can select `bundled` or `chrome` for
-that case and the existing preview cases. Use `FAIFOCODE_BROWSER_TAB_CAPTURE_DIR`
-to save light and dark Settings and transcript captures. On Windows without a
-desktop session, the headless case can run with `QT_QPA_PLATFORM=offscreen`.
+The whole-path test needs Node.js 22 or later and `npm ci` in `apps/browser`.
+CMake picks Node from `PATH`. Set `-DFAIFOCODE_PATH_TEST_NODE=<node executable>`
+when configuring if the machine has multiple versions. The
+`chromeSettingReachesTheWorker:fallback` row uses the checkout's Playwright
+Chromium from `npm run install:browser`. Keep `PLAYWRIGHT_BROWSERS_PATH` the same
+for installation and testing if you use a custom path.
+
+Run the test executable directly in a desktop session for
+`chromeSettingReachesTheWorker:window`, with
+`FAIFOCODE_TEST_REQUIRE_BROWSER_WINDOW=1` so a headless result fails the test.
+Use `FAIFOCODE_BROWSER_ENGINE=chrome` for installed Google Chrome or `bundled`
+for Chrome for Testing. Use `FAIFOCODE_BROWSER_TAB_CAPTURE_DIR` to save light and
+dark Settings and transcript captures.
+
+- On Linux, use Xvfb with a window manager and `QT_QPA_PLATFORM=xcb`, or use an
+  X11 desktop. Install the Qt xcb plugin's runtime libraries, including
+  `libxcb-cursor0`, `libxcb-shape0` and `libxkbcommon-x11-0` on Ubuntu, and
+  the runtime libraries for both Chrome and Playwright Chromium. The browser
+  sandbox requires user namespaces. In a Linux test container, run as a non-root
+  user with a seccomp profile that permits the sandbox to start. See
+  [Playwright's Docker configuration](https://playwright.dev/docs/docker#crawling-and-scraping).
+- On Windows, run `faifocode_browser_tabs_path_tests.exe` under a signed-in
+  desktop user with `QT_QPA_PLATFORM=windows` and the MSVC build's Qt and Python
+  on `PATH`. A scheduled task can launch the test in that user's interactive
+  session. `QT_QUICK_BACKEND=software` and `QSG_RENDER_LOOP=basic` select a
+  software-rendered Qt preview while Chrome runs in the desktop session. The
+  `fallback` row also supports `QT_QPA_PLATFORM=offscreen` without a desktop.
 | Daemon Claude adapter | `faifocode_daemon_claude_adapter_tests` | sidecar turns, approvals, handoff |
 | Stop of a Claude turn | `faifocode_claude_sidecar_tests` (`stop-process-tree.test.mjs`), on Windows also `faifocode_claude_stop_windows_tests` | fake SDK and fake engine: the turn waits for the job to end, a live background task keeps its CLI, a second Stop, a Stop while the CLI starts, a CLI that cannot be put in a job, an engine that never answers; on Windows the real adapter and sidecar with a stand-in CLI: a command under its shell and one whose shell already exited are both gone when the turn reports stopped, the next turn runs, and only a descendant of the sidecar is attached. No provider |
 | Provider handoff history | `faifocode_provider_handoff_tests` | history after delivery acknowledgment, compacted cursor gaps, event/byte-limited paging, session/generation isolation |

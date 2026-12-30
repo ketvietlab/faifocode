@@ -178,8 +178,11 @@ class BrowserTabsEndToEndTest final : public QObject {
             agent->tool("browser_create_session", {}).value("sessionId").toString();
         QVERIFY(!session.isEmpty());
 
+        window.activateWindow();
+        QVERIFY(QTest::qWaitForWindowActive(&window));
+        path.agentView()->focusPrompt();
+        QTRY_VERIFY(QApplication::focusWidget() != nullptr);
         QWidget* typing = QApplication::focusWidget();
-        QVERIFY(typing != nullptr);
         path.agentView()->requestChanges();
         QTabWidget* tabs = nullptr;
         QTRY_VERIFY_WITH_TIMEOUT(
