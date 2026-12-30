@@ -356,7 +356,7 @@ class RelayMachinesWindowTest final : public QObject {
         list(fixture, {{"relay-1", "key-alpha", "alpha", {}}});
         fixture.link->autoConnect = false;
         // A dropped tunnel only retries; a refused one lets the Relay stand in.
-        fixture.link->setTunnelState(SshTunnel::State::AuthFailed);
+        fixture.link->setTunnelState(SshTunnel::State::DaemonTokenInsecure);
         QTRY_COMPARE(sectionOf(*window, "key-alpha").route, SidebarSection::Route::Relay);
         QVERIFY(alpha != nullptr);
         QCOMPARE(agent->composerDraft(scope), QStringLiteral("half written"));
