@@ -60,6 +60,7 @@ class SidebarMachineHeader final : public QWidget {
     void repair();
     [[nodiscard]] bool hot() const;
     [[nodiscard]] bool stacked() const;
+    void sayFullName(Qt::FocusReason reason);
     [[nodiscard]] QString stateText() const;
     [[nodiscard]] QString buttonText() const;
 

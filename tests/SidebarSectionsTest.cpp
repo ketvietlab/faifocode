@@ -28,6 +28,7 @@
 #include <QSignalSpy>
 #include <QStandardPaths>
 #include <QTest>
+#include <QToolTip>
 
 #include <memory>
 
@@ -268,6 +269,35 @@ class SidebarSectionsTest final : public QObject {
         shown->setFilterText({});
         QVERIFY(!shown->list(kSsh)->isVisibleTo(bar_.get()));
         QVERIFY(!titles(shown->list("local")).contains(QStringLiteral("Atlas Builder")));
+    }
+
+    // Return on a heading while filtering leaves the fold from before the filter.
+    void theFilterKeepsAnOpenMachineOpen() {
+        SidebarSections* shown = open();
+        auto* fold = part<QAbstractButton>(shown->header(kSsh), "productMachineFold");
+        shown->setFilterText("map tiles");
+        QTest::keyClick(fold, Qt::Key_Return);
+        shown->setFilterText({});
+        QVERIFY(shown->list(kSsh)->isVisibleTo(bar_.get()));
+        QVERIFY(!QSettings().value(sidebar_machine::settingKey(kSsh, "machineFolded")).toBool());
+    }
+
+    void theKeyboardReadsAHeadingsFullName() {
+        SidebarSections* shown = open();
+        QVERIFY(QTest::qWaitForWindowActive(bar_.get()));
+        auto changed = sections(SidebarSection::State::Connected);
+        changed[1].name = QStringLiteral("build-server-behind-the-field-office-gateway");
+        shown->setSections(changed);
+        auto* fold = part<QAbstractButton>(shown->header(kSsh), "productMachineFold");
+        QToolTip::hideText();
+        QTRY_VERIFY(!QToolTip::isVisible());
+        fold->setFocus(Qt::TabFocusReason);
+        QTRY_VERIFY(QToolTip::isVisible());
+        QCOMPARE(QToolTip::text(), changed[1].name);
+        fold->clearFocus();
+        QTRY_VERIFY(!QToolTip::isVisible());
+        fold->setFocus(Qt::MouseFocusReason);
+        QVERIFY(!QToolTip::isVisible());
     }
 
     void arrowsAndReturnGoThroughEverySection() {

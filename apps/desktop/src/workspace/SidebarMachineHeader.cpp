@@ -14,6 +14,7 @@
 #include <QMenu>
 #include <QPainter>
 #include <QTimer>
+#include <QToolTip>
 
 namespace faifocode {
 namespace {
@@ -385,6 +386,10 @@ void SidebarMachineHeader::place() {
 
 bool SidebarMachineHeader::eventFilter(QObject* watched, QEvent* event) {
     // The actions show while something of the heading has the focus, so that Tab reaches them.
+    if (watched == fold_ && event->type() == QEvent::FocusIn)
+        sayFullName(static_cast<QFocusEvent*>(event)->reason());
+    if (watched == fold_ && event->type() == QEvent::FocusOut)
+        QToolTip::hideText();
     if (event->type() == QEvent::FocusIn || event->type() == QEvent::FocusOut)
         QTimer::singleShot(0, this, [this] {
             place();
@@ -398,6 +403,19 @@ bool SidebarMachineHeader::eventFilter(QObject* watched, QEvent* event) {
         }
     }
     return QWidget::eventFilter(watched, event);
+}
+
+// A keyboard user reads what the pointer's tooltip says: a name cut short, or why it is away.
+void SidebarMachineHeader::sayFullName(const Qt::FocusReason reason) {
+    if (reason != Qt::TabFocusReason && reason != Qt::BacktabFocusReason &&
+        reason != Qt::ShortcutFocusReason)
+        return;
+    const QFontMetrics metrics(sized(fold_->font(), 13, QFont::DemiBold));
+    if (section_.reason.isEmpty() &&
+        metrics.horizontalAdvance(section_.name) <= fold_->nameRect().width())
+        return;
+    QToolTip::showText(fold_->mapToGlobal(QPoint(px(kNameLeft), fold_->height())), fold_->toolTip(),
+                       fold_);
 }
 
 void SidebarMachineHeader::paintEvent(QPaintEvent*) {

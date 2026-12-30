@@ -193,6 +193,9 @@ SidebarSections::Entry SidebarSections::createEntry(const SidebarSection& sectio
 
     connect(made.header, &SidebarMachineHeader::toggled, this,
             [this](const QString& id, const bool expanded) {
+                // Matches stay open while filtering, and the folds from before come back after.
+                if (!filter_.isEmpty())
+                    return;
                 if (Entry* found = entry(id)) {
                     found->folded = !expanded;
                     QSettings().setValue(sidebar_machine::settingKey(id, kFoldedName),
