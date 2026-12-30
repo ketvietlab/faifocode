@@ -79,6 +79,8 @@ void serveLongConversation(FakeDaemon& daemon, const QString& session) {
     const auto append = [&](const char* type, const int turn, const QJsonObject& payload) {
         events.append(QJsonObject{{"event_type", type},
                                   {"cursor", ++cursor},
+                                  {"session_id", session},
+                                  {"session_generation", 1},
                                   {"turn_sequence", turn},
                                   {"payload", payload}});
     };
@@ -97,12 +99,17 @@ void serveLongConversation(FakeDaemon& daemon, const QString& session) {
                                      {"text", answer}}}});
         append("turn.completed", turn, {{"status", "completed"}});
     }
+    // A page holds at most 128 events: the newest ones, with older history behind them.
+    while (events.size() > 126)
+        events.removeFirst();
     daemon.answers["session.transcript_window"] = {{"ok", true},
                                                    {"transcript_window_version", 1},
                                                    {"session_id", session},
                                                    {"session_generation", 1},
                                                    {"events", events},
-                                                   {"has_more_before", false},
+                                                   {"has_more_before", true},
+                                                   {"before_cursor",
+                                                    events.first().toObject().value("cursor")},
                                                    {"snapshot_cursor", cursor},
                                                    {"projection_revision", 1},
                                                    {"current_turn_sequence", kTurns},
