@@ -321,15 +321,15 @@ void MainWindow::removeSidebarRepository(const QString& path) {
                                     auto* notice = new faifo::Dialog(
                                         tr("%1 was removed from the workspace").arg(name),
                                         window->host_->dialogParent());
-                                    connect(notice, &faifo::Dialog::finished, notice,
-                                            &QObject::deleteLater);
+                                    QObject::connect(notice, &faifo::Dialog::finished, notice,
+                                                     &QObject::deleteLater);
                                     setDetails(notice,
                                                retained.join('\n') +
                                                    (warning.isEmpty() ? QString{} : '\n' + warning),
                                                QStringLiteral("repositoryRemovalResult"));
                                     auto* close = notice->addButton(tr("Close"));
-                                    connect(close, &QAbstractButton::clicked, notice,
-                                            &faifo::Dialog::accept);
+                                    QObject::connect(close, &QAbstractButton::clicked, notice,
+                                                     &faifo::Dialog::accept);
                                     notice->open();
                                 });
                             });
