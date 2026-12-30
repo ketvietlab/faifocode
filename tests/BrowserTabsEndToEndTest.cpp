@@ -438,15 +438,18 @@ class BrowserTabsEndToEndTest final : public QObject {
         appearance.setMode(oldMode);
 
         QVERIFY(path.showBrowser());
-        BrowserPageView* pageView = nullptr;
-        QTRY_VERIFY_WITH_TIMEOUT(
-            (pageView = view(*path.window, QStringLiteral("marker-title chrome"))), patience);
-        QTRY_VERIFY_WITH_TIMEOUT(pageView->hasPicture(), patience);
+        QPointer<BrowserPageView> pageView;
+        const auto previewReady = [&] {
+            pageView = view(*path.window, QStringLiteral("marker-title chrome"));
+            return pageView && pageView->hasPicture();
+        };
+        QTRY_VERIFY_WITH_TIMEOUT(previewReady(), patience);
         QCOMPARE(pageView->page().id, pageId);
         QVERIFY(pageView->page().windowed);
         QTRY_VERIFY(!path.agentView()->browserOffered());
         const auto observed = agent->tool(
             "browser_observe", {{"sessionId", sessionId}, {"pageId", pageId}, {"detail", "full"}});
+        QVERIFY(!observed.isEmpty());
         const QJsonObject actionResult = agent->tool(
             "browser_act",
             {{"sessionId", sessionId},
@@ -456,7 +459,8 @@ class BrowserTabsEndToEndTest final : public QObject {
               QJsonObject{{"type", "click"},
                           {"target", QJsonObject{{"nodeRef", nodeRef(observed, "button")}}}}}});
         QVERIFY(!actionResult.isEmpty());
-        QTRY_VERIFY_WITH_TIMEOUT(isNear(shown(pageView, 900, 500), Qt::green), patience);
+        QTRY_VERIFY_WITH_TIMEOUT(pageView && isNear(shown(pageView, 900, 500), Qt::green),
+                                 patience);
         auto* pointer = pageView->findChild<QWidget*>("browserPointer");
         QVERIFY(pointer && !pointer->isVisible());
         capture(*path.window, QStringLiteral("preview-chrome"));
@@ -469,7 +473,9 @@ class BrowserTabsEndToEndTest final : public QObject {
         QTest::keyClick(path.agentView()->quickView(), Qt::Key_Space);
         QTRY_COMPARE(clicks.size(), 1);
         QCOMPARE(clicks.first().first().toString(), pageId);
-        QCOMPARE(tabsOf(pageView)->currentWidget(), pageView);
+        auto* browserTabs = tabsOf(pageView);
+        QVERIFY(browserTabs);
+        QCOMPARE(browserTabs->currentWidget(), pageView.data());
         QCOMPARE(views(*path.window).size(), 1);
         agent->tool("browser_close_page", {{"sessionId", sessionId}, {"pageId", pageId}});
         QTRY_VERIFY_WITH_TIMEOUT(path.agentView()->chromePageId().isEmpty(), patience);
