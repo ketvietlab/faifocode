@@ -7,6 +7,7 @@
 
 #include "daemon/FakeCodex.h"
 
+#include "CodexAppServer.h"
 #include "CodexBrowserTools.h"
 #include "DaemonClient.h"
 #include "agent/AgentWorkspaceView.h"
@@ -200,7 +201,7 @@ class Path final {
     std::unique_ptr<Agent> startTurn() {
         agentView()->submitPrompt(QStringLiteral("drive-browser:%1").arg(relay_.serverPort()));
         if (!QTest::qWaitFor([this] { return relay_.hasPendingConnections(); }, patience)) {
-            qWarning().noquote() << "No worker:" << log_ << text("provider.log").right(4000);
+            logWorkerFailure("The browser worker did not connect.");
             return nullptr;
         }
         auto agent = std::make_unique<Agent>(relay_.nextPendingConnection());
@@ -208,7 +209,11 @@ class Path final {
             "initialize", {{"protocolVersion", "2025-06-18"},
                            {"capabilities", QJsonObject{}},
                            {"clientInfo", QJsonObject{{"name", "path"}, {"version", "1"}}}});
-        return answer.contains("result") ? std::move(agent) : nullptr;
+        if (!answer.contains("result")) {
+            logWorkerFailure("The browser worker did not initialize.");
+            return nullptr;
+        }
+        return agent;
     }
     // Ends the worker's input, as a provider ending its browser server does, and then the turn.
     bool endTurn(std::unique_ptr<Agent>& agent) {
@@ -334,6 +339,13 @@ class Path final {
         return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray{};
     }
 
+    void logWorkerFailure(const char* message) const {
+        qWarning().noquote() << message << "\nDaemon:" << log_.right(4000)
+                             << "\nProvider:" << text("provider.log").right(4000)
+                             << "\nWorker stderr:"
+                             << text("provider.log.browser-stderr").right(4000);
+    }
+
     bool startDaemon(const QString& browserEngine) {
         QProcessEnvironment environment = QProcessEnvironment::systemEnvironment();
         environment.insert("FAIFOCODE_BROWSER_TOOLS_CONFIG", at("browser.json"));
@@ -365,9 +377,10 @@ class Path final {
         if (!QTest::qWaitForWindowActive(window.get()) ||
             !sidebar_destinations::openAgentWorkspace(*window) || agentView() == nullptr)
             return false;
-        // The window's connection to the daemon has to be up before a message is sent.
-        QTest::qWait(3000);
-        return true;
+        // The window can activate before its daemon connection can accept the first prompt.
+        const auto* server = window->findChild<faifocode::CodexAppServer*>();
+        return server != nullptr &&
+               QTest::qWaitFor([server] { return server->isReady(); }, patience);
     }
 
     std::unique_ptr<QTemporaryDir> root_;
