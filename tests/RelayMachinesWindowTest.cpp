@@ -67,16 +67,23 @@ int rowsOf(const DesktopWindow& window, const QString& id) {
     return list ? static_cast<int>(list->findChildren<faifo::SidebarRow*>().size()) : 0;
 }
 
-// With FAIFOCODE_E2E_SCREENSHOTS set, the window in light and dark, for the mock comparison.
+// With FAIFOCODE_E2E_SCREENSHOTS set, the window in light and dark, for the mock comparison:
+// at the sidebar's own width and at its narrowest.
 void screenshot(DesktopWindow& window, ThemeManager& theme, const QString& name) {
     const QString folder = qEnvironmentVariable("FAIFOCODE_E2E_SCREENSHOTS");
     if (folder.isEmpty())
         return;
-    for (const bool dark : {false, true}) {
-        theme.setMode(dark ? ThemeManager::Mode::Dark : ThemeManager::Mode::Light);
-        QTest::qWait(400);
-        window.grab().save(QDir(folder).filePath(name + (dark ? "-dark.png" : "-light.png")));
+    const int width = window.sidebar()->width();
+    for (const bool narrow : {false, true}) {
+        window.sidebar()->setSidebarWidth(narrow ? ActivityBar::kMinWidth : width);
+        for (const bool dark : {false, true}) {
+            theme.setMode(dark ? ThemeManager::Mode::Dark : ThemeManager::Mode::Light);
+            QTest::qWait(400);
+            window.grab().save(QDir(folder).filePath(name + (narrow ? "-narrow" : "") +
+                                                     (dark ? "-dark.png" : "-light.png")));
+        }
     }
+    window.sidebar()->setSidebarWidth(width);
     theme.setMode(ThemeManager::Mode::Light);
 }
 
