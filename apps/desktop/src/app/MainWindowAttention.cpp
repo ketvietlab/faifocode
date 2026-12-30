@@ -51,9 +51,25 @@ void MainWindow::setupAttention() {
     });
     connect(sidebarList(), &SidebarRepositoryList::attentionRequested, this,
             [this](const QString& repository) {
+                // Over the Relay this list shows rows of the local workbench's catalog.
+                if (!ownsSidebarId(machine_.id))
+                    return;
                 bringToFront();
                 showAttention(sidebarMachineId(), repository);
             });
+    // A Relay machine has no workbench of its own, so this computer's answers its rows.
+    if (!machine_.isRemote())
+        connect(activityBar_->sections(), &SidebarSections::listAdded, this,
+                [this](SidebarRepositoryList* list) {
+                    connect(list, &SidebarRepositoryList::attentionRequested, this,
+                            [this](const QString& repository, const QString& machineId) {
+                                if (!sectionViaRelay(machineId))
+                                    return;
+                                frontSidebarMachine(machineId);
+                                bringToFront();
+                                showAttention(machineId, repository);
+                            });
+                });
     presentAttention();
 }
 

@@ -3,7 +3,9 @@
 #include "FakeMachineBackend.h"
 #include "MachineHosts.h"
 #include "MachineShell.h"
+#include "attention/AttentionPage.h"
 #include "daemon/FakeSshLink.h"
+#include "machine/MachineWorkspaceView.h"
 #include "ssh/SshMachineStore.h"
 #include "ui/Theme.h"
 #include "workspace/SidebarMachineHeader.h"
@@ -11,6 +13,10 @@
 
 #include <QAbstractButton>
 #include <QApplication>
+#include <QDir>
+#include <QJsonArray>
+#include <QLabel>
+#include <QPlainTextEdit>
 #include <QSettings>
 #include <QStandardPaths>
 #include <QTemporaryDir>
@@ -59,6 +65,19 @@ QStringList sectionIds(const DesktopWindow& window) {
 int rowsOf(const DesktopWindow& window, const QString& id) {
     const auto* list = window.sidebar()->sections()->list(id);
     return list ? static_cast<int>(list->findChildren<faifo::SidebarRow*>().size()) : 0;
+}
+
+// With FAIFOCODE_E2E_SCREENSHOTS set, the window in light and dark, for the mock comparison.
+void screenshot(DesktopWindow& window, ThemeManager& theme, const QString& name) {
+    const QString folder = qEnvironmentVariable("FAIFOCODE_E2E_SCREENSHOTS");
+    if (folder.isEmpty())
+        return;
+    for (const bool dark : {false, true}) {
+        theme.setMode(dark ? ThemeManager::Mode::Dark : ThemeManager::Mode::Light);
+        QTest::qWait(400);
+        window.grab().save(QDir(folder).filePath(name + (dark ? "-dark.png" : "-light.png")));
+    }
+    theme.setMode(ThemeManager::Mode::Light);
 }
 
 } // namespace
@@ -186,6 +205,95 @@ class RelayMachinesWindowTest final : public QObject {
         QTRY_COMPARE(sectionOf(*window, "key-alpha").route, SidebarSection::Route::Ssh);
         QCOMPARE(sectionIds(*window), order);
         QVERIFY(!window->sidebar()->sections()->list("key-alpha")->isVisibleTo(window));
+    }
+
+    void anOpenRelayConversationUsesItsOwnMachinesComposerApprovalsAndWorktrees() {
+        Fixture fixture;
+        MainWindow* local = fixture.windows.showThisMac();
+        DesktopWindow* window = faifocode::testing::shellOf(*local);
+        list(fixture, {{"relay-1", "key-one", "one", {}}, {"relay-2", "key-two", "two", {}}});
+        QTRY_VERIFY(rowsOf(*window, "key-one") > 0 && rowsOf(*window, "key-two") > 0);
+        FakeMachineBackend* one = fixture.hosts.value("relay-1");
+        FakeMachineBackend* two = fixture.hosts.value("relay-2");
+        QVERIFY(one && two);
+        two->answer =
+            [base = test::relayHost(&fixture.verified)](const FakeMachineBackend::Call& call,
+                                                        QJsonObject* result, QString* error) {
+                if (call.operation == "pendingApprovals")
+                    *result = {{"pending_approvals",
+                                QJsonArray{QJsonObject{{"approval_id", "ap-1"},
+                                                       {"kind", "command"},
+                                                       {"command", "make install"}}}}};
+                else
+                    base(call, result, error);
+            };
+
+        emit window->sidebar()->conversationRequested("wt-main", "relay-1", "key-two");
+        QTRY_COMPARE(local->openRelaySession("key-two"), QStringLiteral("relay-1"));
+        auto* view = local->findChild<MachineWorkspaceView*>("machineWorkspace");
+        QVERIFY(view);
+        auto* composer = view->findChild<QPlainTextEdit*>("machineComposer");
+        QVERIFY(composer && composer->isVisibleTo(window) && composer->isEnabled());
+        QTRY_VERIFY(view->findChild<QAbstractButton*>("machineApprove"));
+        screenshot(*window, fixture.theme, QStringLiteral("relay"));
+        view->findChild<QAbstractButton*>("machineApprove")->click();
+        QCOMPARE(two->calls("resolveApproval").size(), 1);
+        QVERIFY(one->calls("resolveApproval").isEmpty());
+
+        view->startNewConversation();
+        auto* worktrees = view->findChild<QWidget*>("machineWorktreePicker");
+        QVERIFY(worktrees && worktrees->isVisibleTo(window));
+    }
+
+    void reconnectingAndOfflineKeepTheRowsAndStopTheComposer() {
+        Fixture fixture;
+        MainWindow* local = fixture.windows.showThisMac();
+        DesktopWindow* window = faifocode::testing::shellOf(*local);
+        list(fixture, {{"relay-1", "key-one", "one", {}}, {"relay-2", "key-two", "two", {}}});
+        QTRY_VERIFY(rowsOf(*window, "key-two") > 0);
+        const int rows = rowsOf(*window, "key-two");
+        emit window->sidebar()->conversationRequested("wt-main", "relay-1", "key-two");
+        QTRY_COMPARE(local->openRelaySession("key-two"), QStringLiteral("relay-1"));
+        auto* view = local->findChild<MachineWorkspaceView*>("machineWorkspace");
+        QVERIFY(view);
+        auto* composer = view->findChild<QPlainTextEdit*>("machineComposer");
+        auto* banner = view->findChild<QLabel*>("machineStateBanner");
+        QVERIFY(composer && banner && composer->isEnabled());
+        FakeMachineBackend* two = fixture.hosts.value("relay-2");
+
+        two->setState(test::State::Reconnecting, "Host unreachable.");
+        QTRY_COMPARE(sectionOf(*window, "key-two").state, SidebarSection::State::Reconnecting);
+        QVERIFY(!sectionOf(*window, "key-two").reason.isEmpty());
+        QCOMPARE(rowsOf(*window, "key-two"), rows);
+        QTRY_VERIFY(!composer->isEnabled());
+        QVERIFY(banner->isVisibleTo(window));
+        screenshot(*window, fixture.theme, QStringLiteral("relay-reconnecting"));
+
+        two->setState(test::State::Offline, "Host unreachable.");
+        QTRY_COMPARE(sectionOf(*window, "key-two").state, SidebarSection::State::Offline);
+        QVERIFY(!sectionOf(*window, "key-two").reason.isEmpty());
+        QCOMPARE(rowsOf(*window, "key-two"), rows);
+        QVERIFY(!composer->isEnabled());
+        QCOMPARE(sectionOf(*window, "key-one").state, SidebarSection::State::Connected);
+    }
+
+    void attentionOfARelayMachineBehindBringsItForward() {
+        Fixture fixture;
+        fixture.machines.start();
+        MainWindow* local = fixture.windows.showThisMac();
+        DesktopWindow* window = faifocode::testing::shellOf(*local);
+        for (const auto& row : fixture.machines.model()->machines())
+            fixture.machines.model()->requestConnect(row.id);
+        QTRY_VERIFY(fixture.windows.machineWindow("key-alpha"));
+        list(fixture, {{"relay-2", "key-two", "two", {}}});
+        QTRY_VERIFY(rowsOf(*window, "key-two") > 0);
+        QVERIFY(fixture.windows.openMachine("key-alpha"));
+        QVERIFY(window->front() != local);
+
+        emit window->sidebar()->sections()->list("key-two")->attentionRequested("repo-salted",
+                                                                                "key-two");
+        QCOMPARE(window->front(), local);
+        QVERIFY(local->findChild<attention::Page*>());
     }
 
   private:
