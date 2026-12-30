@@ -25,7 +25,7 @@ async function until(condition, message, timeoutMs = 8_000) {
   for (;;) {
     const value = await condition();
     if (value) return value;
-    assert.ok(Date.now() < end, message);
+    if (Date.now() >= end) assert.fail(typeof message === "function" ? message() : message);
     await sleep(10);
   }
 }
@@ -298,16 +298,44 @@ test("pages report popups, navigation, refusal and why they closed", async (t) =
 
   const second = await call("browser.open", { sessionId, url: `${origin}/popup` });
   const secondPage = service.sessions.get(sessionId).pages.get(second.pageId).page;
-  secondPage.goto("chrome://crash").catch(() => {});
-  await until(() => reason(second.pageId) === "crashed", "no crash");
+  const crashTarget = await secondPage.context().newCDPSession(secondPage);
+  const browserTarget = await service.browser.newBrowserCDPSession();
+  let chromiumReportedCrash = false;
+  let crashError;
+  let browserPid;
+  crashTarget.once("Inspector.targetCrashed", () => { chromiumReportedCrash = true; });
+  if (process.platform === "linux") {
+    // A Linux core collector can hold a crashing process in do_exit. SIGKILL exits without a dump.
+    const { frameTree } = await crashTarget.send("Page.getFrameTree");
+    await service.browser.startTracing(secondPage, { categories: ["disabled-by-default-devtools.timeline"] });
+    const { traceEvents } = JSON.parse(await service.browser.stopTracing());
+    const frames = traceEvents.find((event) => event.name === "TracingStartedInBrowser")?.args?.data?.frames;
+    const rendererPid = frames?.find((frame) => frame.frame === frameTree.frame.id)?.processId;
+    const { processInfo } = await browserTarget.send("SystemInfo.getProcessInfo");
+    assert.ok(Number.isSafeInteger(rendererPid) && rendererPid > 1 &&
+      processInfo.some((entry) => entry.type === "renderer" && entry.id === rendererPid),
+      "Chromium did not report a renderer PID for the crash test page");
+    browserPid = processInfo.find((entry) => entry.type === "browser")?.id;
+    assert.ok(Number.isSafeInteger(browserPid) && browserPid > 1, "Chromium did not report its browser PID");
+    process.kill(rendererPid, "SIGKILL");
+  } else {
+    // The command can reject as the target disappears. Wait for the worker's report either way.
+    crashTarget.send("Page.crash").catch((error) => { crashError = error.message; });
+  }
+  await until(() => reason(second.pageId) === "crashed", () => {
+    const chromium = chromiumReportedCrash ? "received" : "missing";
+    const worker = reason(second.pageId) ?? "missing";
+    const commandError = crashError ? `, Page.crash error: ${crashError}` : "";
+    return `No renderer crash reported (Chromium Inspector.targetCrashed: ${chromium}, worker: ${worker}${commandError})`;
+  });
 
   const other = await call("browser.session.create", {});
   const third = await call("browser.open", { sessionId: other.sessionId, url: `${origin}/popup` });
   await call("browser.session.close", { sessionId: other.sessionId });
   await until(() => reason(third.pageId) === "closed", "session close");
 
-  const cdp = await service.browser.newBrowserCDPSession();
-  cdp.send("Browser.crash").catch(() => {});
+  if (browserPid) process.kill(browserPid, "SIGKILL");
+  else browserTarget.send("Browser.crash").catch(() => {});
   await until(() => reason(pageId) === "browser_exited", "browser exit");
 });
 
