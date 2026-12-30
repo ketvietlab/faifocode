@@ -5,6 +5,7 @@
 #include "workspace/ActivityBar.h"
 #include "workspace/SidebarControls.h"
 
+#include <QCoreApplication>
 #include <QLayout>
 #include <QScrollArea>
 #include <QScrollBar>
@@ -28,8 +29,14 @@ void ActivityBar::scrollToRevealed() {
         return;
     }
     QWidget* body = contextScroll_->widget();
-    if (QLayout* layout = body->layout())
-        layout->activate();
+    // The list sits under its section: rows just unfolded get their place from the outside in.
+    QCoreApplication::sendPostedEvents(nullptr, QEvent::LayoutRequest);
+    QList<QWidget*> chain;
+    for (QWidget* part = target; part != nullptr && part != body; part = part->parentWidget())
+        chain.prepend(part->parentWidget());
+    for (QWidget* part : std::as_const(chain))
+        if (QLayout* layout = part->layout())
+            layout->activate();
     const int margin = InterfaceZoomMetrics::geometry(24, chrome_geometry::zoomPercent(this));
     // An open conversation is marked on its row. A team's branch is not, so it goes to the top,
     // with its members under it.

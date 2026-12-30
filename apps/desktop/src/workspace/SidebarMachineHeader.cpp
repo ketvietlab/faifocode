@@ -329,8 +329,18 @@ void SidebarMachineHeader::refresh() {
     update();
 }
 
+// The button takes a line of its own where the text beside it would be cut.
+bool SidebarMachineHeader::stacked() const {
+    const QString text = repairText();
+    return !text.isEmpty() &&
+           px(kNameLeft) + QFontMetrics(repairLabel_->font()).horizontalAdvance(text) + px(kGap) +
+                   repairButton_->sizeHint().width() + px(kEnd) >
+               width();
+}
+
 QSize SidebarMachineHeader::sizeHint() const {
-    return {px(180), px((divided_ ? kLead : 0) + kLine) + (repairText().isEmpty() ? 0 : px(kLine))};
+    const int repair = repairText().isEmpty() ? 0 : px(kLine) + (stacked() ? px(kRepairHeight) : 0);
+    return {px(180), px((divided_ ? kLead : 0) + kLine) + repair};
 }
 
 void SidebarMachineHeader::place() {
@@ -361,11 +371,12 @@ void SidebarMachineHeader::place() {
     const QSize button = repairButton_->sizeHint();
     const int top = lead + px(kRepairTop);
     const int height = px(kRepairHeight);
+    const bool below = stacked();
     repairButton_->setGeometry(width() - px(kEnd) - button.width(),
-                               top + (height - button.height()) / 2, button.width(),
-                               button.height());
+                               top + (below ? height : 0) + (height - button.height()) / 2,
+                               button.width(), button.height());
     const int left = px(kNameLeft);
-    const int room = qMax(0, repairButton_->x() - px(kGap) - left);
+    const int room = qMax(0, (below ? width() - px(kEnd) : repairButton_->x() - px(kGap)) - left);
     repairLabel_->setGeometry(left, top, room, height);
     repairLabel_->setText(
         QFontMetrics(repairLabel_->font()).elidedText(text, Qt::ElideRight, room));
@@ -397,6 +408,8 @@ void SidebarMachineHeader::paintEvent(QPaintEvent*) {
 
 void SidebarMachineHeader::resizeEvent(QResizeEvent* event) {
     QWidget::resizeEvent(event);
+    if (const int wanted = sizeHint().height(); wanted != height())
+        setFixedHeight(wanted);
     place();
 }
 
