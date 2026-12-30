@@ -298,8 +298,11 @@ test("pages report popups, navigation, refusal and why they closed", async (t) =
 
   const second = await call("browser.open", { sessionId, url: `${origin}/popup` });
   const secondPage = service.sessions.get(sessionId).pages.get(second.pageId).page;
-  secondPage.goto("chrome://crash").catch(() => {});
-  await until(() => reason(second.pageId) === "crashed", "no crash");
+  const crashTarget = await secondPage.context().newCDPSession(secondPage);
+  const crashReported = until(() => reason(second.pageId) === "crashed", "no renderer crash reported");
+  // Crash the renderer directly. The command can lose its reply when the renderer dies.
+  await Promise.race([crashReported, crashTarget.send("Page.crash")]);
+  await crashReported;
 
   const other = await call("browser.session.create", {});
   const third = await call("browser.open", { sessionId: other.sessionId, url: `${origin}/popup` });
