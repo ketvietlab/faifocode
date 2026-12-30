@@ -7,10 +7,10 @@
 
 #include "daemon/FakeCodex.h"
 
-#include "CodexAppServer.h"
 #include "CodexBrowserTools.h"
 #include "DaemonClient.h"
 #include "agent/AgentWorkspaceView.h"
+#include "agent/CodexAppServer.h"
 #include "app/MainWindow.h"
 #include "ui/Theme.h"
 
