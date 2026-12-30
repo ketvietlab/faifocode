@@ -1381,9 +1381,8 @@ class MachineEndToEndTest final : public QObject {
         // An existing conversation, named by its last prompt, moves to it from the picker.
         row = nullptr;
         const auto conversationRow = [&] {
-            for (auto* candidate : remote->findChildren<faifo::SidebarRow*>())
-                if (candidate->isVisibleTo(remote) &&
-                    candidate->text() == QStringLiteral("match this image"))
+            for (auto* candidate : faifocode::testing::sidebarRows(*remote))
+                if (candidate->text() == QStringLiteral("match this image"))
                     row = candidate;
             return row != nullptr;
         };
@@ -1692,8 +1691,8 @@ class MachineEndToEndTest final : public QObject {
         const auto openRow = [&](const QString& title) {
             return QTest::qWaitFor(
                 [&] {
-                    for (auto* candidate : remote->findChildren<faifo::SidebarRow*>()) {
-                        if (!candidate->isVisibleTo(remote) || candidate->text() != title)
+                    for (auto* candidate : faifocode::testing::sidebarRows(*remote)) {
+                        if (candidate->text() != title)
                             continue;
                         QTest::mouseClick(candidate, Qt::LeftButton);
                         return true;
