@@ -132,7 +132,7 @@ class SidebarSectionsTest final : public QObject {
     void init() {
         QSettings().remove(QStringLiteral("sidebar"));
         faifo::Appearance::instance().setZoom(1.0);
-        faifo::Appearance::instance().setTheme(faifo::Theme::Light);
+        faifo::Appearance::instance().setMode(faifo::Appearance::Mode::Light);
     }
 
     void cleanup() { bar_.reset(); }
@@ -355,12 +355,12 @@ class SidebarSectionsTest final : public QObject {
                                                       {"long", State::Reconnecting},
                                                       {"alone", State::Connected},
                                                       {"empty", State::Connected}};
-        for (const auto theme : {faifo::Theme::Light, faifo::Theme::Dark})
+        for (const auto mode : {faifo::Appearance::Mode::Light, faifo::Appearance::Mode::Dark})
             for (const int percent : {100, 125})
                 for (const bool least : {false, true})
                     for (const auto& [name, state] : states) {
                         QSettings().remove(QStringLiteral("sidebar"));
-                        faifo::Appearance::instance().setTheme(theme);
+                        faifo::Appearance::instance().setMode(mode);
                         faifo::Appearance::instance().setZoom(
                             InterfaceZoomMetrics::factor(percent));
                         SidebarSections* shown = open(state);

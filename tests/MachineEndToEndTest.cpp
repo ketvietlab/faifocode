@@ -1336,7 +1336,7 @@ class MachineEndToEndTest final : public QObject {
         // A new conversation in a new worktree, cut from a branch the machine lists.
         emit remoteBar->modeRequested(ActivityBar::Mode::AgentWorkspace);
         QCOMPARE(repositoryGit({"branch", "machine-base"}), 0);
-        emit remoteBar->newConversationRequested(worktree);
+        emit remoteBar->newConversationRequested(worktree, "local");
         QPointer<AgentWorktreeDialog> form;
         QTRY_VERIFY_WITH_TIMEOUT((form = remote->findChild<AgentWorktreeDialog*>()) != nullptr,
                                  patience);
@@ -1894,7 +1894,7 @@ class MachineEndToEndTest final : public QObject {
                                  patience);
 
         // New team, from the repository's menu.
-        emit list->newTeamRequested(repository);
+        emit list->newTeamRequested(repository, "local");
         // A closed card can outlive its closing, as agentDialogOpen() knows.
         const auto teamDialog = [&remote]() -> faifo::Dialog* {
             for (auto* card : remote->findChildren<faifo::Dialog*>("newTeamDialog"))
@@ -1965,7 +1965,7 @@ class MachineEndToEndTest final : public QObject {
         for (const QJsonValue& value : team().value("members").toArray())
             QCOMPARE(value.toObject().value("provider").toString(), QStringLiteral("codex"));
         const auto teamPage = [&remote] { return remote->findChild<TeamPage*>("teamPage"); };
-        emit list->teamRequested(teamId);
+        emit list->teamRequested(teamId, "local");
         QTRY_VERIFY_WITH_TIMEOUT(shown(teamPage()), patience);
 
         // The user's turn in the leader's conversation; the leader works with the team's tools.
@@ -2054,7 +2054,7 @@ class MachineEndToEndTest final : public QObject {
                                   qPrintable(toolLines()), patience);
 
         // The user answers on the team page.
-        emit list->teamRequested(teamId);
+        emit list->teamRequested(teamId, "local");
         QTRY_VERIFY_WITH_TIMEOUT(shown(teamPage()), patience);
         const auto taskNow = [&] { return team().value("tasks").toArray().first().toObject(); };
         QTRY_COMPARE_WITH_TIMEOUT(taskNow().value("owner").toString(), session("developer"),
@@ -2081,7 +2081,7 @@ class MachineEndToEndTest final : public QObject {
         QVERIFY(!part("teamPageAddMember")->isEnabled());
         QVERIFY(!part("teamPageMenu")->isEnabled());
         QVERIFY(sidebarTeams(*remote).contains(QStringLiteral("Shop")));
-        emit list->newTeamRequested(repository);
+        emit list->newTeamRequested(repository, "local");
         QVERIFY(teamDialog() == nullptr);
         screenshot(remote, "ssh-machine-team-offline");
 
@@ -2155,7 +2155,7 @@ class MachineEndToEndTest final : public QObject {
             return paths;
         };
         QTRY_COMPARE_WITH_TIMEOUT(groups(), QStringList{repository}, patience);
-        emit bar->conversationRequested(worktree, linked().value("id").toString());
+        emit bar->conversationRequested(worktree, linked().value("id").toString(), "local");
         QTRY_COMPARE_WITH_TIMEOUT(agent->activePath(), worktree, patience);
 
         const QString moved = repository + QStringLiteral("-moved");
@@ -2169,10 +2169,10 @@ class MachineEndToEndTest final : public QObject {
             });
             QVERIFY(QFile::link(moved, repository));
             // The repository of the conversation on screen is already open.
-            emit bar->repositoryActivationRequested(repository);
+            emit bar->repositoryActivationRequested(repository, "local");
             afterActivation = agent->activePath();
             offered = inMenu([&] {
-                emit bar->conversationContextMenuRequested(path, loose->value("id").toString());
+                emit bar->conversationContextMenuRequested(path, loose->value("id").toString(), "local");
             });
         }
         QCOMPARE(afterActivation, worktree);
@@ -2186,7 +2186,7 @@ class MachineEndToEndTest final : public QObject {
         inMenu(
             [&] {
                 emit bar->conversationContextMenuRequested(worktree,
-                                                           linked().value("id").toString());
+                                                           linked().value("id").toString(), "local");
             },
             QStringLiteral("deleteConversationAction"));
         auto* deletion = remote->findChild<faifo::Dialog*>("conversationDeleteDialogCard");
@@ -2196,7 +2196,7 @@ class MachineEndToEndTest final : public QObject {
 
         // A new conversation asks where, on the worktree on screen as in a This Mac window, and
         // the machine says which worktrees the repository has.
-        emit bar->newConversationRequested(repository);
+        emit bar->newConversationRequested(repository, "local");
         QPointer<AgentWorktreeDialog> place;
         QTRY_VERIFY_WITH_TIMEOUT((place = remote->findChild<AgentWorktreeDialog*>()) != nullptr,
                                  patience);
@@ -2222,7 +2222,7 @@ class MachineEndToEndTest final : public QObject {
         };
         const qsizetype before = daemonSessions();
         QVERIFY(before >= 3);
-        (void)inMenu([&] { emit list->selectionContextMenuRequested({*loose}, {teamId}); },
+        (void)inMenu([&] { emit list->selectionContextMenuRequested({*loose}, {teamId}, "local"); },
                      QStringLiteral("sidebarSelectionDelete"));
         QTRY_VERIFY_WITH_TIMEOUT(bulkDialog() != nullptr, patience);
         auto* accept = bulkDialog()->findChild<QAbstractButton*>("sidebarBulkActionAccept");
