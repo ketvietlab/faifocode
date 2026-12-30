@@ -186,7 +186,7 @@ set_source_files_properties(
     PROPERTIES QT_RESOURCE_ALIAS "AgentProductNavigation.qml"
 )
 foreach(component AgentWorkspaceHeader AgentWorkspaceHeaderBar AgentRunStatus AgentScopeNotice AgentPlanningActions AgentEmptyState
-        BackgroundTaskBar BackgroundTaskItem BackgroundTaskFacts BackgroundTaskOutput AgentComposer ComposerSchedulePopover AgentComposerAction AgentPermissionMenu AgentSkillsMenu AgentAttachmentChip TerminalAttachmentPreview)
+        BackgroundTaskBar BackgroundTaskItem BackgroundTaskFacts BackgroundTaskOutput AgentComposer ComposerBranchButton ComposerSchedulePopover AgentComposerAction AgentPermissionMenu AgentSkillsMenu AgentAttachmentChip TerminalAttachmentPreview)
     set_source_files_properties(src/agent/qml/${component}.qml
         PROPERTIES QT_RESOURCE_ALIAS "${component}.qml"
     )
