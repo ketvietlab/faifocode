@@ -42,6 +42,10 @@ class TeamRefreshWorktreesTest final : public QObject {
     QJsonObject team() {
         return command("team.get", {{"team_id", teamId_}}).value("team").toObject();
     }
+    bool refreshAvailable() {
+        // An idle session can still have an automatic team message queued for delivery.
+        return command("team.get", {{"team_id", teamId_}}).value("refresh")["available"].toBool();
+    }
     qint64 revision() { return team().value("revision").toInteger(); }
     QStringList taskIds() {
         QStringList ids;
@@ -195,7 +199,7 @@ class TeamRefreshWorktreesTest final : public QObject {
                              {{"task_id", "T-2"}, {"state", "blocked"}, {"question", "Which?"}})
                     .value("ok")
                     .toBool());
-        QTRY_VERIFY_WITH_TIMEOUT(!fixture_->host->hasActiveSessions(), 15000);
+        QTRY_VERIFY_WITH_TIMEOUT(refreshAvailable(), 15000);
         QCOMPARE(listed().value(done).value("frees_task_ids").toArray(), QJsonArray{});
         QVERIFY(cleanTemporaryFolder("T-1"));
         const auto rows = listed();
@@ -283,14 +287,16 @@ class TeamRefreshWorktreesTest final : public QObject {
         const QString done = taskWorktree(0, "T-1", true);
         QVERIFY(!done.isEmpty());
         const auto rows = listed();
+        QVERIFY(!rows.value(done).value("mark").toString().isEmpty());
         QFile file(QDir(done).filePath("late.txt"));
         QVERIFY(file.open(QIODevice::WriteOnly) && file.write("work") == 4);
         file.close();
+        QTRY_VERIFY_WITH_TIMEOUT(refreshAvailable(), 15000);
         QJsonObject reply;
         send(refreshRequest({choice(rows, done)}), reply);
         QTRY_VERIFY_WITH_TIMEOUT(!reply.isEmpty(), 20000);
         QVERIFY2(reply.value("ok").toBool(), qPrintable(text(reply)));
-        QVERIFY(!reasonFor(reply, done).isEmpty());
+        QCOMPARE(reasonFor(reply, done), QStringLiteral("It changed after you opened the dialog."));
         QVERIFY(QFileInfo::exists(file.fileName()));
         QCOMPARE(taskIds(), QStringList{"T-1"});
         QCOMPARE(rounds(), 1);
