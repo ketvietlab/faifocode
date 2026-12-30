@@ -1,0 +1,48 @@
+#pragma once
+
+#include <QString>
+
+class QWidget;
+
+namespace faifocode {
+
+class ActivityBar;
+class OneBandHeader;
+
+// What a workbench asks of the window that holds it
+// (specs/003-one-window-all-machines/contracts/window-and-workbench.md). A workbench never calls
+// the window itself; this header includes no window header.
+//
+// What a workbench behind sets is kept and applied when it comes to the front. A change to the
+// window's size or state from a workbench behind is ignored.
+class WorkbenchHost {
+  public:
+    virtual ~WorkbenchHost() = default;
+
+    // Brings this workbench, and its window, to the front.
+    virtual void show(QWidget* workbench) = 0;
+    [[nodiscard]] virtual bool isInFront(const QWidget* workbench) const = 0;
+    virtual void setTitle(const QWidget* workbench, const QString& title) = 0;
+    virtual void setModified(const QWidget* workbench, bool modified) = 0;
+    virtual void setFilePath(const QWidget* workbench, const QString& path) = 0;
+
+    virtual void setCompact(const QWidget* workbench, bool compact) = 0;
+    virtual void setFullScreen(const QWidget* workbench, bool fullScreen) = 0;
+
+    [[nodiscard]] virtual bool isFullScreen() const = 0;
+    // The window's own size, sidebar included.
+    [[nodiscard]] virtual int width() const = 0;
+    [[nodiscard]] virtual int height() const = 0;
+    // The parent of every dialog of a workbench.
+    [[nodiscard]] virtual QWidget* dialogParent() const = 0;
+
+    // The band the window draws over its top; null where the system draws the title bar.
+    [[nodiscard]] virtual OneBandHeader* header() const = 0;
+    // A press on the empty band moves the window; a double-click does what the system's does.
+    virtual void startMove() = 0;
+    virtual void doubleClickBand() = 0;
+    // Takes the workbench's sidebar. Returns false when it stays in the workbench's own layout.
+    virtual bool holdSidebar(QWidget* workbench, ActivityBar* sidebar) = 0;
+};
+
+} // namespace faifocode

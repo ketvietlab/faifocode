@@ -154,6 +154,15 @@ target_link_libraries(faifocode_git_listings_tests PRIVATE Qt6::Test faifocode_a
 target_include_directories(faifocode_git_listings_tests
     PRIVATE "${PROJECT_SOURCE_DIR}/core/tests")
 
+faifocode_add_gui_test(faifocode_desktop_window_tests DesktopWindowTest.cpp)
+target_link_libraries(faifocode_desktop_window_tests PRIVATE Qt6::Test faifocode_desktop_shell)
+target_compile_definitions(faifocode_desktop_window_tests PRIVATE
+    FAIFOCODE_DESKTOP_SOURCE_DIR="${PROJECT_SOURCE_DIR}/apps/desktop/src")
+if(APPLE)
+    target_sources(faifocode_desktop_window_tests PRIVATE NativeMenuProbe.mm NativeMenuProbe.h)
+    set_source_files_properties(NativeMenuProbe.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
+    target_link_libraries(faifocode_desktop_window_tests PRIVATE "-framework AppKit")
+endif()
 faifocode_add_gui_test(faifocode_conversation_views_tests ConversationViewsTest.cpp)
 target_link_libraries(faifocode_conversation_views_tests PRIVATE Qt6::Test faifocode_desktop_shell)
 faifocode_add_gui_test(faifocode_desktop_zoom_tests DesktopZoomTest.cpp)

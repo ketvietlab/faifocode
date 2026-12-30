@@ -583,8 +583,7 @@ void MainWindow::setAtlasWorkspaceVisible(const bool visible) {
 }
 
 void MainWindow::openAtlas(const AtlasDescriptor& atlas, AtlasTab* picker) {
-    for (auto* window : QApplication::topLevelWidgets()) {
-        auto* other = qobject_cast<MainWindow*>(window);
+    for (auto* other : MainWindow::all()) {
         if (!other || other == this)
             continue;
         auto* host = other->atlasTabs_;
@@ -599,9 +598,7 @@ void MainWindow::openAtlas(const AtlasDescriptor& atlas, AtlasTab* picker) {
             other->setAtlasWorkspaceVisible(true);
             host->setCurrentIndex(index);
             other->updateAtlasActivity();
-            other->showNormal();
-            other->raise();
-            other->activateWindow();
+            other->bringToFront();
             return;
         }
     }
