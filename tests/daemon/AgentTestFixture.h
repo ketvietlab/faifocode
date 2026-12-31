@@ -17,6 +17,7 @@
 #include <QFile>
 #include <QJsonArray>
 #include <QJsonDocument>
+#include <QSaveFile>
 #include <QTemporaryDir>
 #include <QUuid>
 
@@ -38,6 +39,14 @@ inline QJsonObject request(const QString& type, const QJsonObject& payload = {},
     if (generation >= 0)
         result.insert("session_generation", generation);
     return result;
+}
+
+// Puts a marker a fake provider watches for in place with all of its content. Written in place,
+// the file exists before it is filled, and the fake can read it empty.
+inline bool publish(const QString& path, const QByteArray& content = {}) {
+    QSaveFile file(path);
+    return file.open(QIODevice::WriteOnly) && file.write(content) == content.size() &&
+           file.commit();
 }
 
 inline QString text(const QJsonObject& object) {

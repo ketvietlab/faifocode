@@ -46,9 +46,7 @@ class TeamHandoverLimitTest final : public QObject {
     }
     bool ready() const { return sessionState() == QStringLiteral("ready"); }
     void touch(const QString& suffix, const QByteArray& content = {}) {
-        QFile file(fixture_->claudeLog + suffix);
-        QVERIFY(file.open(QIODevice::WriteOnly));
-        file.write(content);
+        QVERIFY(agent_test::publish(fixture_->claudeLog + suffix, content));
     }
     // One turn of the leader's, waited for to its end; a handover it leads to may start at once.
     void turn(const QString& prompt, const QString& provider = QStringLiteral("claude")) {

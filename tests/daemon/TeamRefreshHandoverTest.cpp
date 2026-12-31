@@ -46,9 +46,7 @@ class TeamRefreshHandoverTest final : public QObject {
     QByteArray given() const { return agent_test::logText(fixture_->claudeLog).mid(read_); }
     void mark() { read_ = agent_test::logText(fixture_->claudeLog).size(); }
     void touch(const QString& suffix, const QByteArray& content = {}) {
-        QFile file(fixture_->claudeLog + suffix);
-        QVERIFY(file.open(QIODevice::WriteOnly));
-        file.write(content);
+        QVERIFY(agent_test::publish(fixture_->claudeLog + suffix, content));
     }
     qint64 revision() { return team().value("revision").toInteger(); }
     QJsonObject prepare() {
