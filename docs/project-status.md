@@ -1262,6 +1262,11 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
 
 ## Planned
 
+- [Agent memory within a context budget](decisions/0145-agent-memory.md)
+  proposes opt-in recall of confirmed preferences, current project facts and
+  reviewed lessons. The plan includes a controlled comparison with memory off.
+  Retrieval, memory tools and automatic recall are unimplemented.
+
 - Provider-neutral, daemon-owned background jobs: accepted contract in
   [ADR 0127](decisions/0127-daemon-background-tasks.md) records the leader-defined
   registry, executor/lease, transactional completion and owner-wake contract.
