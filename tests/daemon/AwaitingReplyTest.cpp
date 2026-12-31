@@ -525,7 +525,8 @@ class AwaitingReplyTest final : public QObject {
                             fixture.host
                                 .reset(); // Acceptance committed, provider dispatch has not run.
                     });
-            (void)answerIpc();
+            // Not over IPC: a server must not outlive the host it serves.
+            (void)answer("desktop-test");
             QVERIFY(!fixture.host);
             const auto first = QStringLiteral("turn:") + id + ':' + allow.value("reply").toString();
             QVERIFY(!logText(fixture.claudeLog).contains(first.toUtf8()));
