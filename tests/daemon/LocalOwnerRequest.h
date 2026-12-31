@@ -2,6 +2,7 @@
 
 #include "ipc/LocalIpcServer.h"
 #include "protocol/DaemonProtocol.h"
+#include "runtime/SessionHost.h"
 
 #include <QDir>
 #include <QJsonDocument>
@@ -18,6 +19,13 @@ inline QJsonObject localOwnerRequest(faifocode::daemon::SessionHost* host,
     const auto endpoint =
         QDir::temp().filePath("fc-" + QUuid::createUuid().toString(QUuid::Id128).left(12));
     LocalIpcServer server(host, endpoint, "fixture-token");
+    // The server keeps a plain pointer to the host: the daemon destroys the server first
+    // (DaemonService). A test that drops the host from inside a request would leave the server
+    // reading freed memory, which only sometimes crashes, so stop here instead. To drop the host
+    // there, call SessionHost::handleCommand without IPC.
+    QObject::connect(host, &QObject::destroyed, &server, [] {
+        qFatal("localOwnerRequest: the SessionHost was destroyed while its IPC server was alive");
+    });
     if (!server.listen())
         return {};
     QLocalSocket socket;
