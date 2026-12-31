@@ -4,6 +4,29 @@
 #include <QSettings>
 #include <QStandardPaths>
 
+namespace {
+QJsonObject memberList(const QString& path) {
+    return {{"sessions", QJsonArray{QJsonObject{{"session_id", "member-1"},
+                                                {"session_generation", 1},
+                                                {"worktree_path", path},
+                                                {"adapter", "codex"},
+                                                {"state", "ready"}}}}};
+}
+
+// The session of the conversation on screen. The daemon is ready once it answers the hello,
+// before it lists its sessions, and a conversation without one already reads "codex", so a
+// case must wait for this before it chooses an agent for the member.
+QString shownSession(const AgentSessionManager& desktop, const QString& path) {
+    const QString shown = desktop.activeConversationId(path);
+    for (const QVariant& item : desktop.conversations(path)) {
+        const QVariantMap conversation = item.toMap();
+        if (conversation.value("id").toString() == shown)
+            return conversation.value("sessionId").toString();
+    }
+    return {};
+}
+} // namespace
+
 // T-59: the agent chosen in a team member's conversation is the team's to keep, so it goes to
 // the daemon at once. A local draft would be lost when the team wakes the member.
 class DesktopTeamAgentTest final : public QObject {
@@ -58,19 +81,14 @@ class DesktopTeamAgentTest final : public QObject {
         QVERIFY(writeToken(env.directory));
         const QString path = QFileInfo(env.directory.path()).canonicalFilePath();
         QList<QJsonObject> applied;
-        FakeDaemon daemon(
-            env.directory.filePath("daemon.sock"),
-            [&](const QString& type, const QJsonObject& envelope) -> QJsonObject {
-                if (type == "session.list")
-                    return {{"sessions", QJsonArray{QJsonObject{{"session_id", "member-1"},
-                                                                {"session_generation", 1},
-                                                                {"worktree_path", path},
-                                                                {"adapter", "codex"},
-                                                                {"state", "ready"}}}}};
-                if (type == "session.configuration.apply")
-                    applied.append(envelope.value("payload").toObject());
-                return {};
-            });
+        FakeDaemon daemon(env.directory.filePath("daemon.sock"),
+                          [&](const QString& type, const QJsonObject& envelope) -> QJsonObject {
+                              if (type == "session.list")
+                                  return memberList(path);
+                              if (type == "session.configuration.apply")
+                                  applied.append(envelope.value("payload").toObject());
+                              return {};
+                          });
         daemon.features = {"session.compact_window/1"};
         QVERIFY(daemon.listening);
         CodexAppServer server;
@@ -84,8 +102,9 @@ class DesktopTeamAgentTest final : public QObject {
         });
         desktop.activate(path);
         QTRY_VERIFY(server.isReady());
-        QTRY_COMPARE(desktop.conversationConfiguration(path).value("provider").toString(),
-                     QStringLiteral("codex"));
+        QTRY_COMPARE(shownSession(desktop, path), QStringLiteral("member-1"));
+        QCOMPARE(desktop.conversationConfiguration(path).value("provider").toString(),
+                 QStringLiteral("codex"));
         QVariantMap member{{"team_id", "7"}};
         if (waiting)
             member.insert("pending_switch", QVariantMap{{"provider", "claude"}});
@@ -115,22 +134,73 @@ class DesktopTeamAgentTest final : public QObject {
                      QStringLiteral("read-only"));
     }
 
+    void aChoiceWhileTheSessionsAreStillListed_data() {
+        QTest::addColumn<bool>("restored");
+        QTest::addRow("a conversation not listed yet") << false;
+        QTest::addRow("a restored conversation") << true;
+    }
+
+    // The daemon holds its listing, so the order of the two replies is not left to the machine.
+    void aChoiceWhileTheSessionsAreStillListed() {
+        QFETCH(bool, restored);
+        Environment env;
+        QVERIFY(writeToken(env.directory));
+        const QString path = QFileInfo(env.directory.path()).canonicalFilePath();
+        if (restored)
+            rememberConversation(path, QStringLiteral("member-1"));
+        QList<QJsonValue> held;
+        FakeDaemon daemon(env.directory.filePath("daemon.sock"),
+                          [&](const QString& type, const QJsonObject& envelope) -> QJsonObject {
+                              if (type != "session.list")
+                                  return {};
+                              held.append(envelope.value("message_id"));
+                              return {{"__defer_test_response", true}};
+                          });
+        QVERIFY(daemon.listening);
+        CodexAppServer server;
+        AgentSessionManager desktop(&server);
+        QStringList sent;
+        desktop.setTeamAgentSender([&](const QString&, const QString&, const QString& provider,
+                                       const QString&, const QString&,
+                                       const std::function<void(const QString&)>& done) {
+            sent.append(provider);
+            done({});
+        });
+        desktop.activate(path);
+        QTRY_VERIFY(server.isReady());
+        QTRY_VERIFY(!held.isEmpty());
+        desktop.setTeamMembers({{"member-1", QVariantMap{{"team_id", "7"}}}});
+        QCOMPARE(desktop.conversationConfiguration(path).value("provider").toString(),
+                 QStringLiteral("codex"));
+        // A restored conversation knows its session without the daemon; any other has none yet.
+        QCOMPARE(shownSession(desktop, path), restored ? QStringLiteral("member-1") : QString{});
+
+        if (!restored) {
+            for (const QJsonValue& id : std::as_const(held)) {
+                QJsonObject payload = memberList(path);
+                payload.insert("ok", true);
+                daemon.push({{"message_type", "session.list.result"},
+                             {"correlation_id", id},
+                             {"payload", payload}});
+            }
+            QTRY_COMPARE(shownSession(desktop, path), QStringLiteral("member-1"));
+        }
+        desktop.setConversationConfiguration(path, {}, {}, {}, QStringLiteral("claude"),
+                                             {{"agent_picked", true}});
+        QCOMPARE(sent, QStringList{"claude"});
+    }
+
     void aMembersChoiceGoesToTheTeam() {
         const QVariantMap picked{{"agent_picked", true}};
         Environment env;
         QVERIFY(writeToken(env.directory));
         const QString path = QFileInfo(env.directory.path()).canonicalFilePath();
-        FakeDaemon daemon(
-            env.directory.filePath("daemon.sock"),
-            [&](const QString& type, const QJsonObject&) -> QJsonObject {
-                if (type == "session.list")
-                    return {{"sessions", QJsonArray{QJsonObject{{"session_id", "member-1"},
-                                                                {"session_generation", 1},
-                                                                {"worktree_path", path},
-                                                                {"adapter", "codex"},
-                                                                {"state", "ready"}}}}};
-                return {};
-            });
+        FakeDaemon daemon(env.directory.filePath("daemon.sock"),
+                          [&](const QString& type, const QJsonObject&) -> QJsonObject {
+                              if (type == "session.list")
+                                  return memberList(path);
+                              return {};
+                          });
         QVERIFY(daemon.listening);
         CodexAppServer server;
         AgentSessionManager desktop(&server);
@@ -147,7 +217,8 @@ class DesktopTeamAgentTest final : public QObject {
         const auto provider = [&] {
             return desktop.conversationConfiguration(path).value("provider").toString();
         };
-        QTRY_COMPARE(provider(), QStringLiteral("codex"));
+        QTRY_COMPARE(shownSession(desktop, path), QStringLiteral("member-1"));
+        QCOMPARE(provider(), QStringLiteral("codex"));
         desktop.setTeamMembers({{"member-1", QVariantMap{{"team_id", "7"}}}});
 
         desktop.setConversationConfiguration(path, {}, {}, {}, QStringLiteral("claude"), picked);
@@ -181,19 +252,14 @@ class DesktopTeamAgentTest final : public QObject {
         QVERIFY(writeToken(env.directory));
         const QString path = QFileInfo(env.directory.path()).canonicalFilePath();
         QJsonObject applied;
-        FakeDaemon daemon(
-            env.directory.filePath("daemon.sock"),
-            [&](const QString& type, const QJsonObject& envelope) -> QJsonObject {
-                if (type == "session.list")
-                    return {{"sessions", QJsonArray{QJsonObject{{"session_id", "member-1"},
-                                                                {"session_generation", 1},
-                                                                {"worktree_path", path},
-                                                                {"adapter", "codex"},
-                                                                {"state", "ready"}}}}};
-                if (type == "session.configuration.apply")
-                    applied = envelope.value("payload").toObject();
-                return {};
-            });
+        FakeDaemon daemon(env.directory.filePath("daemon.sock"),
+                          [&](const QString& type, const QJsonObject& envelope) -> QJsonObject {
+                              if (type == "session.list")
+                                  return memberList(path);
+                              if (type == "session.configuration.apply")
+                                  applied = envelope.value("payload").toObject();
+                              return {};
+                          });
         daemon.features = {"session.compact_window/1"};
         QVERIFY(daemon.listening);
         CodexAppServer server;
@@ -207,8 +273,9 @@ class DesktopTeamAgentTest final : public QObject {
         });
         desktop.activate(path);
         QTRY_VERIFY(server.isReady());
-        QTRY_COMPARE(desktop.conversationConfiguration(path).value("provider").toString(),
-                     QStringLiteral("codex"));
+        QTRY_COMPARE(shownSession(desktop, path), QStringLiteral("member-1"));
+        QCOMPARE(desktop.conversationConfiguration(path).value("provider").toString(),
+                 QStringLiteral("codex"));
         desktop.setTeamMembers({{"member-1", QVariantMap{{"team_id", "7"}}}});
 
         QSignalSpy finished(&desktop, &AgentSessionManager::conversationConfigurationApplyFinished);
