@@ -41,9 +41,18 @@ and content handling. No telemetry, paid calls or additional runtime dependency.
 
 - A owns synthetic HTML, expected pairs and independent fixture measurements in
   apps/browser/test/fixtures and focused baseline tests. Freeze expected
-  outcomes before writing heuristics.
+  outcomes and the shared internal v1 schema in contracts/parity.md before
+  writing heuristics. Ship a test validator and independent input pairs for
+  both consumers. Changes require updating the fixtures and both consumers.
 - B owns private layout collection and lifecycle modules in apps/browser/src.
-  Connect at the observation and capture boundary in browser-service.mjs.
+  In observation.mjs extend the opted-in COLLECT_NODES path inside the
+  existing evaluateHandle call. Use an evaluation-local element-to-record
+  map for both projections. Return bounded data and only the ordinary summary
+  handle prefix. Discard the map before leaving the call. Never zip two
+  independently collected lists. In browser-observation.mjs bracket observePage
+  and captureLocked with stability checks, binding, cleanup and cancellation.
+  Use browser-service.mjs for storage, invalidation and evidence lookup.
+  Dispose temporary handles and failed captures on every early exit.
   Expose an internal test seam until E wires the optional public fields.
 - C owns pure matching, rule interpretation and disposition functions. Consume
   the same record schema as B via A's hand-authored inputs. Keep side-local

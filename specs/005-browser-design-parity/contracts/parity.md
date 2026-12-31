@@ -3,10 +3,32 @@
 ## Invocation
 
 Advertise designParity version 1 through capabilities. Keep the tool count.
-Only standalone browser_observe accepts parity: true, with includeScreenshot:
-true, default summary, no semantic view and an optional unique rootSelector.
-Return the normal result plus a small coverage descriptor. Keep the detailed
-graphs inside the worker. Observe each side after the same scripted state
+Only standalone browser_observe accepts parity: true. Require includeScreenshot:
+true. Allow label, rootSelector, excludeSelector, detail omitted or summary,
+and visibleOnly omitted or false. Reject full, view, visibleOnly true,
+maxNodes, maxAriaChars and nested parity with invalid parameters. Validate
+selectors as usual. Count roots in the collecting call before excluding
+descendants. Default to body. Zero roots give OBSERVATION_ROOT_NOT_FOUND,
+multiple roots give PARITY_ROOT_AMBIGUOUS. An excluded root gives
+PARITY_ROOT_EXCLUDED. Fail before publishing a snapshot or capture. The
+matrix records these failed reads as unverified. Ordinary reads keep their
+multi-root behavior.
+
+Return the usual summary and a small parity coverage descriptor. Keep its
+150-node and 6000-character ARIA presentation limits and existing truncation
+flags. Maintain separate private parity evidence for up to 1000 records
+total, including generic owners. Each eligible semantic element contributes
+one combined record even beyond the first 150. Only the public prefix gets
+action handles. Feed the private semantic descriptors to parity comparison,
+never the sliced summary. Compare the existing redacted full ARIA evidence
+where available. With excludeSelector prune the excluded subtree including
+its contribution to ancestor text and names, retain no ARIA snapshot and
+explicitly omit ARIA from the claim on both sides. Exclusion does not mask
+screenshot pixels. Missing required ARIA otherwise makes coverage incomplete.
+Summary clipping alone cannot make private evidence incomplete. A cut in
+the private evidence always prevents a match.
+
+Observe each side after the same scripted state
 transition with matching data, locale, theme, scale, viewport and installed
 fonts. Use deterministic local fixtures and wait for fonts and layout to settle.
 State labels are caller assertions. Never infer a permission or successful
@@ -50,9 +72,13 @@ during verification to obtain a pass.
 Extend the existing evidence checks. Require the exact capture produced with
 each opted-in observation. Reuse session, page, origin, action, revision and
 environment checks. Mismatched pairs are errors. Environment mismatch blocks
-comparison. Never compare a native PNG as structured evidence. A scoped
-comparison reports raster evidence for the whole viewport explicitly as
-context, with no attribution of unrelated pixels to the scope.
+comparison. Never compare a native PNG as structured evidence. Require the same scope mode and exclusion policy on both sides.
+If either side explicitly selects a root or excludes descendants, mark
+whole-viewport raster as contextOnly. Preserve raw counts and raw status
+even above threshold, but never use those pixels to change the scoped
+disposition. A scoped match covers structured evidence only. No scoped
+pixel claim is available. For two unscoped, unfiltered reads the normal
+viewport raster rule applies.
 
 Collect a bounded light DOM projection within the existing allowed frame and
 redaction boundaries. Walk at most 4096 elements to depth 64, retain at most
@@ -82,6 +108,52 @@ Report only normalized measurements, changed properties and references.
 A declared token or type is a claim. Do not infer token identity from RGB,
 framework internals, source locations or class names. Absent instrumentation
 limits the claim to observed layout and semantics.
+
+## Shared internal record v1
+
+Group A freezes a test validator and hand-authored examples for B and C
+before either starts. Use the same validator on collector output and matcher
+input. The following types describe private data, never the public reply.
+
+```text
+Projection = {version: 1, records: Record[], coverage: Coverage}
+Id = positive integer unique within a snapshot
+Box = {x: number, y: number, width: number, height: number}
+Edges = {top: number, right: number, bottom: number, left: number}
+Record = {
+  id: Id, parentId: Id|null, children: Id[], componentParentId: Id|null,
+  canonicalId: string|null, testId: string|null, domId: string|null,
+  component: string|null, variant: string|null, semantic: Semantic|null,
+  layout: Layout|null
+}
+Semantic = {role: string, name: string, text: string, tag: string,
+            clipped: boolean, styles: map<string,string>, publicRef: string|null}
+Layout = {box: Box, offset: {x: number, y: number}|null,
+          padding: Edges, border: Edges, display: string, direction: string,
+          writingMode: string, rowGap: number|null, columnGap: number|null,
+          justifyContent: string, alignItems: string, overflowX: string,
+          overflowY: string, scrollWidth: number, scrollHeight: number,
+          clipped: boolean}
+Coverage = {visited: integer, retained: integer, complete: boolean,
+            stable: boolean, reasons: Reason[], aria: full|excluded|missing,
+            raster: contextOnly|viewport, summaryTruncated: boolean}
+Reason = traversalLimit|depthLimit|recordLimit|byteLimit|unsupported|
+         missingRequired|fontPending|mutation|geometryChanged|deadline
+```
+
+Use finite CSS pixels, viewport box origins and parent-content offsets.
+Null means absent or inapplicable, never zero. A boxless declaration has
+null layout. Its layout children bypass it. Use null parent and offset at
+the layout root. Children list direct layout edges in DOM order. Component
+parents point to the nearest declared ancestor. Semantic membership shares
+the record ID. Normalize both sides to the same coordinate system before
+comparison. Keep strings redacted and limited as in observation. Count
+any lossy cut in required fields as missingRequired. A full ARIA string
+used for comparison counts toward the private byte cap. On overflow omit
+it and flag byteLimit. Record every applicable reason once. Instability
+sets stable false and a reason. Complete requires stable, no reasons and
+retained equal to records.length. Neither summaryTruncated nor deliberate
+ARIA exclusion adds a reason. A missing required dimension does.
 
 ## Matching and interpretation
 
@@ -123,7 +195,8 @@ human review. No rule excuses overflow, a different required role or unrelated
 changes. Exact text, declared variant, required presence, meaningful order,
 clipping and measured layout violations are mismatch. Attribute aggregate ARIA
 or raster differences to an exception only with supporting evidence, otherwise
-retain uncertainty. An unexplained above-threshold raster delta needs review.
+retain uncertainty. Only a decision-bearing whole-viewport raster delta above the default
+threshold needs review when unexplained.
 
 Return a distinct parity report with raw status and coverage. Overall priority
 is mismatch, unverified, uncertain (including rule-difference), extension,
