@@ -20,6 +20,7 @@ import { inspectSemanticNode, observeBrowserPage } from "./browser-observation.m
 import { PageDiagnostics } from "./page-diagnostics.mjs";
 import { prepareSemanticContext, SemanticView } from "./semantic-view.mjs";
 import { inspectCompact } from "./compact-inspect.mjs";
+import { CHECK_CONDITIONS, waitForCheck } from "./wait-checks.mjs";
 import { inspectHandle, inspectLocator, inspectionOptions } from "./inspection.mjs";
 import { compareRaster, compareSnapshots } from "./comparator.mjs";
 import { comparisonReport } from "./comparison-report.mjs";
@@ -179,7 +180,7 @@ export class BrowserService {
       methods: METHODS,
       actions: ["click", "fill", "type", "press", "hover", "check", "select", "scroll", "navigate", "history", "reload"],
       targets: ["nodeRef", "role", "cell"],
-      waits: ["load", "text", "url", "settled"],
+      waits: ["load", "text", "url", "settled", ...CHECK_CONDITIONS],
       limits: LIMITS,
       hostPolicy: { allowedOrigins: this.hostPolicy.entries },
       observation: {
@@ -878,7 +879,7 @@ export class BrowserService {
     if (then !== undefined && result.outcome === "applied") {
       try {
         const waited = await this.wait({ sessionId, pageId, condition: then });
-        result.then = { outcome: waited.outcome };
+        result.then = { outcome: waited.outcome, ...(waited.check && { check: waited.check }) };
         result.url = waited.url;
         result.documentRevision = waited.documentRevision;
       } catch (error) {
@@ -1117,6 +1118,11 @@ export class BrowserService {
     const session = this.getSession(sessionId);
     const record = this.getPage(session, pageId);
     const page = record.page;
+    if (CHECK_CONDITIONS.has(condition.type)) {
+      this.assertPageAllowed(session, record);
+      const checked = await waitForCheck(this, session, record, condition, timeoutMs);
+      return { ...checked, conditionType: condition.type, url: safeUrl(page.url()), documentRevision: record.documentRevision };
+    }
     try {
       switch (condition.type) {
         case "load":

@@ -178,6 +178,24 @@ The result preserves `snapshotId` and returns `nodeRef` when `actionable` is tru
 Use that snapshot ID with the ref. If the element, scope or version has changed,
 read again. At the 1000-handle limit, `VIEW_HANDLE_LIMIT` asks for a fresh subtree.
 
+#### Query the current view
+
+The other queries also take the current `version` and read the whole scope of
+that view, including branches folded by depth. A changed scope returns
+`STALE_VIEW`. They keep the snapshot and match redacted text only.
+
+| `query.type` | Fields | Returns |
+|---|---|---|
+| `find` | `role` and/or `name`, `exact?` (default true), `rootKey?` | `matches` keys and `text` with each match, its ancestors and the cells of its rows. Only matches carry refs. Rows and cells match by label. Nothing is chosen among duplicates. |
+| `relations` | `key`, `relation`: `parent`, `children`, `siblings` or `path` | `text` with refs, or `path`: the current 1-based position such as `1.2.3`, counted among roots and siblings of the scope. A path is never an action target. |
+| `extract` | `key` of a table or grid, `columns` (header text or 1-based number, up to 16), `rows?` | `rows: [{key, values}]` without the header row; `null` marks a missing cell. No refs: resolve a key with `self`. Cells spanning rows return `UNSUPPORTED_TABLE`. |
+
+Replies carry `status` (`complete`, `truncated` or `unknown`) and `reasons`,
+within `maxBytes` (default 8192, 1024–32000). Pass `nextCursor` as `cursor` with
+the same query. `scopeNodeLimit`, `unrenderedRows` or abbreviated text mean the
+answer may be incomplete. A `path` under `scopeNodeLimit` is omitted. Rows a
+paginated page has not loaded need a click and a new view.
+
 ## Act
 
 `browser.act` `{sessionId, pageId, expectedSnapshotId?, action | actions, then?, settle? (default true), observe?}`
@@ -226,6 +244,26 @@ Pass exactly one of `action` or `actions`.
 - `{type: "settled"}`
 
 → `{outcome: satisfied, conditionType, url, documentRevision}`. Waiting does not invalidate the snapshot.
+
+### Checks
+
+Four conditions check a `target` `{role, name?, exact? (default true), in?}` among
+visible elements. Use role `dialog` or `alertdialog` for modals.
+
+- `{type: "element", target, present? (default true)}`
+- `{type: "state", target, state: enabled|disabled|checked|unchecked|expanded|collapsed|selected|pressed}`: exactly one match
+- `{type: "count", target, equals}` or `{type: "count", target, min?, max?}`
+- `{type: "change", target, from}`: the text or field value of the one match differs from `from`, as read before
+
+A check waits until it passes, or answers from one read with `immediate: true`.
+It returns `check: {status: pass|fail|unknown, expected, observed, reason?}` and
+`outcome`: `satisfied` (pass only), `not_satisfied` or `unknown` when immediate,
+`timed_out` after waiting. In `act.then` the same result is under `then`, with a
+10 s wait. Evidence is incomplete, and answers `unknown`, when the target or its
+`in` scope is `aria-busy`, a count or absence covers unrendered rows or set
+items, more than one element matches a state or change, the state is not exposed,
+or `in` matches nothing. Subframes are not read. MCP marks these results as
+untrusted website content.
 
 ## Logs
 
@@ -292,6 +330,12 @@ omit bodies and headers in both detail modes.
 - Element: `index`, `tag`, `id?`, then per field: `attributes` (≤64, values ≤500), `scroll {top, left, width, height, clientWidth, clientHeight}` (the document's for `html`), `value` (form fields; `checked`, `values` when relevant; null otherwise), `bounds`, `text` (≤1000), `computedStyle {property: value}`
 
 Password, one-time-code and payment-card fields return `value: "[redacted]"` and omit the `value` attribute.
+
+`compact: true` bounds the reply to `maxBytes` (default 8192). `maxElements` is
+then the page size, at most 1000 matches are scanned, secrets are redacted in
+every string, and a shortened element says `abbreviated`. Pass `nextCursor` as
+`cursor` with the same arguments; changed content returns `STALE_VIEW_CURSOR`.
+Read without `compact` for the detail. Without it the reply is unchanged.
 
 ## Capture
 

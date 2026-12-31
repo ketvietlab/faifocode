@@ -362,6 +362,10 @@ and action refs. `browser_open` and `browser_act` accept the same options
 under `observe`. See the [protocol reference](.claude/skills/faifocode-browser/references/protocol.md#semantic-views)
 and [browser identity ADR](../../docs/decisions/2026-12-31-browser-semantic-identity.md).
 
+To ask one question instead of reading again, `browser.inspect` takes a `query` (`find`,
+`relations`, `extract`) on the current view, and `browser.wait` or `act.then` check an
+element, state, count or change. The protocol reference lists their limits.
+
 Operations that read or change a page are serialized per page. An action
 invalidates the snapshot before it runs, so a failed or timed-out action also
 requires a new observation. Before acting, the target is re-verified by tag,

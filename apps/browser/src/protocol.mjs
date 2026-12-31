@@ -184,6 +184,16 @@ const INSPECT_QUERY_SCHEMA = z.discriminatedUnion("type", [
 ]);
 export const INSPECT_QUERIES = INSPECT_QUERY_SCHEMA.options.map((option) => option.shape.type.value);
 
+const checkTarget = z.object({
+  role: z.string().regex(/^[a-z]{1,32}$/),
+  name: z.string().max(500).optional(),
+  exact: z.boolean().optional(),
+  in: cssSelector.optional(),
+}).strict();
+// Without immediate a check waits until it passes or the timeout ends.
+const checkFields = { target: checkTarget, immediate: z.boolean().optional() };
+const itemCount = z.number().int().nonnegative().max(100_000).optional();
+
 export const WAIT_CONDITION_SCHEMA = z.discriminatedUnion("type", [
   z.object({ type: z.literal("load"), state: z.enum(["domcontentloaded", "load", "networkidle"]).optional() }).strict(),
   z.object({
@@ -194,6 +204,18 @@ export const WAIT_CONDITION_SCHEMA = z.discriminatedUnion("type", [
   }).strict(),
   z.object({ type: z.literal("url"), equals: httpUrl.optional(), startsWith: z.string().min(1).max(4096).optional() }).strict(),
   z.object({ type: z.literal("settled") }).strict(),
+  z.object({ type: z.literal("element"), ...checkFields, present: z.boolean().optional() }).strict(),
+  z.object({
+    type: z.literal("state"),
+    ...checkFields,
+    state: z.enum(["enabled", "disabled", "checked", "unchecked", "expanded", "collapsed", "selected", "pressed"]),
+  }).strict(),
+  z.object({ type: z.literal("count"), ...checkFields, equals: itemCount, min: itemCount, max: itemCount }).strict().refine(
+    ({ equals, min, max }) => equals === undefined ? min !== undefined || max !== undefined : min === undefined && max === undefined,
+    "count takes equals, or min and max",
+  ),
+  // The text, or field value, of the one match differs from what was read before.
+  z.object({ type: z.literal("change"), ...checkFields, from: z.string().max(500) }).strict(),
 ]);
 
 export const VIEW_MODES = ["tree", "outline", "interactive", "subtree", "changes"];
