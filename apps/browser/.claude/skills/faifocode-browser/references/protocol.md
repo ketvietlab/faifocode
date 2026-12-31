@@ -188,7 +188,7 @@ that view, including branches folded by depth. A changed scope returns
 |---|---|---|
 | `find` | `role` and/or `name`, `exact?` (default true), `rootKey?` | `matches` keys and `text` with each match, its ancestors and the cells of its rows. Only matches carry refs. Rows and cells match by label. Nothing is chosen among duplicates. |
 | `relations` | `key`, `relation`: `parent`, `children`, `siblings` or `path` | `text` with refs, or `path`: the current 1-based position such as `1.2.3`, counted among roots and siblings of the scope. A path is never an action target. |
-| `extract` | `key` of a table or grid, `columns` (header text or 1-based number, up to 16), `rows?` | `rows: [{key, values}]` without the header row; `null` marks a missing cell. No refs: resolve a key with `self`. Cells spanning rows return `UNSUPPORTED_TABLE`. |
+| `extract` | `key` of a table or grid, `columns` (header text or 1-based number, up to 16), `rows?` | `rows: [{key, values}]` without the header row; `null` marks a missing cell. No refs: resolve a key with `self`. A header or data cell spanning rows returns `UNSUPPORTED_TABLE`. |
 
 Replies carry `status` (`complete`, `truncated` or `unknown`) and `reasons`,
 within `maxBytes` (default 8192, 1024–32000). Pass `nextCursor` as `cursor` with
@@ -259,10 +259,12 @@ A check waits until it passes, or answers from one read with `immediate: true`.
 It returns `check: {status: pass|fail|unknown, expected, observed, reason?}` and
 `outcome`: `satisfied` (pass only), `not_satisfied` or `unknown` when immediate,
 `timed_out` after waiting. In `act.then` the same result is under `then`, with a
-10 s wait. Evidence is incomplete, and answers `unknown`, when the target or its
-`in` scope is `aria-busy`, a count or absence covers unrendered rows or set
+10 s wait. Evidence is incomplete, and answers `unknown`, when the document is
+loading or anything in the `in` scope (the whole body without it) or around a
+match is `aria-busy`, a count or absence covers unrendered rows or set
 items, more than one element matches a state or change, the state is not exposed,
-or `in` matches nothing. Subframes are not read. MCP marks these results as
+or `in` matches nothing. Narrow with `in` on a page that is always busy
+somewhere. `expected` is `[redacted]` when the page was never read. Subframes are not read. MCP marks these results as
 untrusted website content.
 
 ## Logs

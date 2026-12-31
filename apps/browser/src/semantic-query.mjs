@@ -70,7 +70,7 @@ function renderNodes(tree, items, { context, refOf, maxLabel }) {
     }
     add(node);
   }
-  return { fields: { text: lines.join("\n") }, abbreviated };
+  return { fields: { text: lines.join("\n") }, abbreviated, keys: [...shown] };
 }
 
 function findPlan(tree, query, overflow) {
@@ -147,7 +147,7 @@ function extractPlan(tree, query, overflow) {
     return [...found][0];
   });
   const data = rows.filter((row) => !isHeader(row));
-  assertApi(data.every((row) => cellsOf(row).every((cell) => cell.rowSpan === 1)), "UNSUPPORTED_TABLE",
+  assertApi(rows.every((row) => cellsOf(row).every((cell) => cell.rowSpan === 1)), "UNSUPPORTED_TABLE",
     "Cells spanning several rows have no certain column. Read the table as a tree instead.");
   const items = data.slice(0, query.rows ?? data.length);
   const reasons = [];
@@ -182,11 +182,11 @@ function paginate(plan, { offset, header, maxBytes, refOf }) {
   const cursor = `cursor-${randomUUID()}`;
   const build = (count, maxLabel) => {
     const page = plan.items.slice(offset, offset + count);
-    const { fields, abbreviated } = plan.render(page, { refOf, maxLabel });
+    const { fields, abbreviated, keys = page.map(({ id }) => id) } = plan.render(page, { refOf, maxLabel });
     const more = offset + count < plan.items.length;
     const reasons = [...plan.reasons, ...(abbreviated ? ["abbreviated"] : []), ...(more ? ["maxBytes"] : [])];
     const status = plan.reasons.length ? plan.status : abbreviated || more ? "truncated" : "complete";
-    return { page, result: { ...header, ...plan.meta, status, reasons, ...fields, ...(more && { nextCursor: cursor }) } };
+    return { page, keys, result: { ...header, ...plan.meta, status, reasons, ...fields, ...(more && { nextCursor: cursor }) } };
   };
   const fits = ({ result }) => jsonBytes(result) <= maxBytes;
   const remaining = plan.items.length - offset;
@@ -208,11 +208,11 @@ function paginate(plan, { offset, header, maxBytes, refOf }) {
   return { ...best, cursor: best.result.nextCursor, nextOffset: offset + best.page.length };
 }
 
-export async function querySemantic(view, query, { snapshotId, signal, secretValues, handles, fingerprints }) {
+export async function querySemantic(view, query, { sessionId, pageId, snapshotId, signal, secretValues, handles, fingerprints }) {
   const { epoch, latest, allocator } = view;
   view.check(epoch, signal);
   assertApi(allocator && latest?.snapshotId === snapshotId && latest.version === query.version &&
-    (query.key === undefined || latest.keys.has(Number(query.key))),
+    [query.key, query.rootKey].every((key) => key === undefined || latest.keys.has(Number(key))),
   "STALE_VIEW", "The query must use the current semantic view, its version and its keys.");
   const { cursor, ...filters } = query;
   const queryKey = signature(filters);
@@ -233,7 +233,7 @@ export async function querySemantic(view, query, { snapshotId, signal, secretVal
     const existing = new Map([...fingerprints].filter(([, value]) => value.semantic)
       .map(([ref, value]) => [value.semantic.id, ref]));
     const refOf = (node) => node.actionable ? existing.get(node.id) ?? `${snapshotId}:self-n${node.id}` : null;
-    const header = { snapshotId, version: latest.version, query: query.type };
+    const header = { sessionId, pageId, snapshotId, version: latest.version, query: query.type };
     const page = paginate(plan, { offset: cursor === undefined ? 0 : continuation.offset, header, refOf,
       maxBytes: query.maxBytes ?? LIMITS.defaultViewBytes });
     // extract returns values only; its row keys resolve through self.
@@ -247,7 +247,7 @@ export async function querySemantic(view, query, { snapshotId, signal, secretVal
       const current = await view.collect(allocator, scope,
         missing.map(({ id }) => ({ id, element: extracted.get(String(id)) })));
       view.check(epoch, signal);
-      assertApi(current.targetsMatch && signature(current.metadata) === latest.signature,
+      assertApi(current.targetsMatch && current.overflow === latest.overflow && signature(current.metadata) === latest.signature,
         "STALE_VIEW", "The elements changed while resolving their refs. Read a fresh view.");
       for (const { id, role, tag, name } of missing) {
         bindings.push({ ref: `${snapshotId}:self-n${id}`, element: extracted.get(String(id)),
@@ -257,7 +257,7 @@ export async function querySemantic(view, query, { snapshotId, signal, secretVal
     }
     // Keys a query names can be asked about next, like keys a view delivered.
     const commit = () => {
-      for (const id of query.type === "extract" ? page.page.map((node) => node.id) : returned.map((node) => node.id)) latest.keys.add(id);
+      for (const id of page.keys) latest.keys.add(id);
       if (page.cursor) view.queryCursor = { cursor: page.cursor, snapshotId, queryKey, offset: page.nextOffset };
     };
     return { epoch, secretCount, bindings, commit, result: page.result };

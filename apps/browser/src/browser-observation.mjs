@@ -162,7 +162,8 @@ export async function inspectSemanticNode(service, session, record, query) {
 // snapshot and add refs for what they return.
 async function inspectSemanticQuery(service, session, record, query, { snapshotId, revision, signal }) {
   const bound = await querySemantic(record.semantic, query, {
-    snapshotId, signal, secretValues: service.filledSecrets, handles: record.handles, fingerprints: record.fingerprints,
+    sessionId: session.sessionId, pageId: record.pageId, snapshotId, signal, secretValues: service.filledSecrets,
+    handles: record.handles, fingerprints: record.fingerprints,
   });
   try {
     await record.diagnostics.flush();
@@ -175,7 +176,7 @@ async function inspectSemanticQuery(service, session, record, query, { snapshotI
       record.fingerprints.set(ref, fingerprint);
     }
     bound.commit();
-    return { sessionId: session.sessionId, pageId: record.pageId, ...bound.result };
+    return bound.result;
   } catch (error) {
     await Promise.all(bound.bindings.map(({ element }) => element.dispose().catch(() => {})));
     throw error;

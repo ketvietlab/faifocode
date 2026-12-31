@@ -117,7 +117,8 @@ test("query results continue within their byte budget without skipping rows", as
   let first;
   do {
     const part = await inspect({ ...query, ...(cursor && { cursor }) });
-    assert.ok(jsonBytes({ ...part, sessionId: undefined, pageId: undefined }) <= 1500, `${jsonBytes(part)}`);
+    assert.ok(part.sessionId && part.pageId);
+    assert.ok(jsonBytes(part) <= 1500, `${jsonBytes(part)}`);
     seen.push(...part.rows.map(({ values }) => values[0]));
     first ??= part.nextCursor;
     cursor = part.nextCursor;
@@ -173,4 +174,35 @@ test("compact fields fit the byte budget and page long attributes; plain fields 
   const secret = await inspect({ selector: "p", fields: ["attributes"], compact: true });
   assert.equal(secret.elements[0].attributes["data-copy"], "[redacted]");
   await assert.rejects(inspect({ selector: "p", fields: ["text"], maxBytes: 2048 }), code("INVALID_PARAMS"));
+});
+
+test("every key a find prints can be asked about, on a view folded by depth", async (t) => {
+  const { observe, inspect } = await open(t);
+  const view = await observe({ mode: "tree", depth: 1 });
+  const { version } = view.view;
+  assert.ok(!view.view.text.includes('"Edit"'), view.view.text);
+  const found = await inspect({ type: "find", version, role: "rowheader", name: "Blair" });
+  for (const { id, role } of nodes(found.text)) {
+    assert.ok((await inspect({ type: "self", key: id, version })).snapshotId, `${role} ${id}`);
+  }
+  const row = nodes(found.text).find(({ id }) => id === nodes(found.text).find((node) => node.id === found.matches[0]).parent);
+  assert.equal((await inspect({ type: "relations", key: row.id, version, relation: "children" })).matchCount, 3);
+  assert.equal((await inspect({ type: "find", version, rootKey: row.id, role: "button" })).matchCount, 1);
+  await assert.rejects(inspect({ type: "find", version, rootKey: "999999", role: "button" }), code("STALE_VIEW"));
+});
+
+test("extract follows ARIA column spans and refuses cells spanning rows", async (t) => {
+  const cell = (text, extra = "") => `<div role="cell" ${extra}>${text}</div>`;
+  const header = (text, extra = "") => `<div role="columnheader" ${extra}>${text}</div>`;
+  const grid = `<div role="table" aria-label="Plans"><div role="row">${header("Name", 'aria-colspan="2"')}${header("Status")}</div>
+    <div role="row">${cell("Alex")}${cell("Admin")}${cell("Active")}</div></div>`;
+  const spanned = `<table aria-label="Spanned"><thead><tr><th rowspan="2">Name</th><th>Contact</th></tr><tr><th>Mail</th></tr></thead>
+    <tbody><tr><td>Alex</td><td>a@example.test</td></tr></tbody></table>`;
+  const { observe, inspect } = await open(t, `<main>${grid}${spanned}</main>`);
+  const view = await observe(tree);
+  const [plans, other] = nodes(view.view.text).filter(({ role }) => role === "table");
+  const query = { type: "extract", version: view.view.version };
+  const rows = (await inspect({ ...query, key: plans.id, columns: ["Status", 2] })).rows;
+  assert.deepEqual(rows.map(({ values }) => values), [["Active", "Admin"]]);
+  await assert.rejects(inspect({ ...query, key: other.id, columns: ["Mail"] }), code("UNSUPPORTED_TABLE"));
 });

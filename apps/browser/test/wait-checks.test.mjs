@@ -83,6 +83,48 @@ test("bounded waits pass when the slow form and dialog are ready and time out ot
   assert.deepEqual([busy.outcome, busy.check.status], ["timed_out", "unknown"]);
 });
 
+test("no check passes while the scope is busy or the document is loading", async (t) => {
+  const { record, now } = await open(t);
+  const title = { role: "textbox", name: "Title" };
+  const passing = [
+    { type: "element", target: save },
+    { type: "state", target: save, state: "disabled" },
+    { type: "change", target: title, from: "Old" },
+    { type: "count", target: rows, min: 1 },
+  ];
+  const answers = async () => Promise.all(passing.map(async (condition) => (await now(condition)).check.reason ?? "pass"));
+  const all = (value) => passing.map(() => value);
+  assert.deepEqual(await answers(), all("pass"));
+  await record.page.locator("main").evaluate((main) => main.setAttribute("aria-busy", "true"));
+  assert.deepEqual(await answers(), all("busy"));
+  // A busy child of the scope counts too. The count is scoped to the table, so
+  // only a busy node in there reaches it.
+  await record.page.evaluate(() => {
+    document.querySelector("main").removeAttribute("aria-busy");
+    document.querySelector("[role=status]").setAttribute("aria-busy", "true");
+  });
+  assert.deepEqual(await answers(), ["busy", "busy", "busy", "pass"]);
+  await record.page.locator("td").first().evaluate((cell) => cell.setAttribute("aria-busy", "true"));
+  assert.deepEqual(await answers(), all("busy"));
+  await record.page.evaluate(() => {
+    for (const element of document.querySelectorAll("[aria-busy]")) element.removeAttribute("aria-busy");
+    Object.defineProperty(document, "readyState", { configurable: true, get: () => "loading" });
+  });
+  assert.deepEqual(await answers(), all("busy"));
+});
+
+test("a wait that never read the page echoes none of the caller's strings", async (t) => {
+  const { record, wait } = await open(t);
+  const locator = record.page.locator.bind(record.page);
+  record.page.locator = (selector) => {
+    const found = locator(selector);
+    found.evaluateAll = () => Promise.reject(new Error("Execution context was destroyed"));
+    return found;
+  };
+  const result = await wait({ type: "element", target: { role: "button", name: "hunter2-marker" } }, 200);
+  assert.deepEqual([result.outcome, result.check.status, result.check.expected], ["timed_out", "unknown", "[redacted]"]);
+});
+
 test("Stop ends a waiting check", async (t) => {
   const { fixture, wait } = await open(t);
   const pending = assert.rejects(wait(enabled, 30_000), code("TURN_STOPPED"));

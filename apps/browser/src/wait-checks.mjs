@@ -82,8 +82,10 @@ function judge(condition, scope, matches, redact) {
   const count = matches.length;
   const found = `${count} match${count === 1 ? "" : "es"}`;
   if (condition.target.in !== undefined && scope.roots === 0) return verdict("unknown", "scope not found", "scopeMissing");
-  // What is not rendered yet could still change a count or an absence.
-  const partial = scope.busy ? "busy" : scope.virtual || matches.some(({ setSize }) => setSize > count) ? "unrenderedItems" : null;
+  // A busy or still loading scope answers nothing yet.
+  if (scope.busy || matches.some(({ busy }) => busy)) return verdict("unknown", found, "busy");
+  // What is not rendered could still change a count or an absence.
+  const partial = scope.virtual || matches.some(({ setSize }) => setSize > count) ? "unrenderedItems" : null;
 
   if (condition.type === "element") {
     const present = condition.present !== false;
@@ -103,7 +105,6 @@ function judge(condition, scope, matches, redact) {
   if (count === 0) return verdict(partial ? "unknown" : "fail", found, partial ?? "notFound");
   if (count > 1) return verdict("unknown", found, "ambiguous");
   const [match] = matches;
-  if (match.busy) return verdict("unknown", found, "busy");
   if (condition.type === "state") {
     const [property, wanted] = STATES[condition.state];
     const value = match[property];
@@ -150,7 +151,7 @@ export async function waitForCheck(service, session, record, condition, timeoutM
   const { page } = record;
   const { signal } = service.turn;
   const deadline = Date.now() + timeoutMs;
-  let last = { ...verdict("unknown", "not read", "timeout"), redact: (value) => value };
+  let last = { ...verdict("unknown", "not read", "timeout"), redact: () => "[redacted]" };
   for (;;) {
     service.turn.check();
     const revision = record.documentRevision;

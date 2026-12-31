@@ -192,7 +192,7 @@ function collect({ allocate, scope, limit, targets = [], metadataOnly = false },
     for (const child of row.children) {
       if (!child.matches(tableCells)) continue;
       const column = Number(child.getAttribute("aria-colindex")) || next;
-      next = column + (child.colSpan || 1);
+      next = column + (child.colSpan || Number(child.getAttribute("aria-colspan")) || 1);
       columns.set(child, column);
     }
     rowColumns.set(row, columns);
