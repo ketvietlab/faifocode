@@ -278,18 +278,22 @@ export async function compareRaster(referenceCapture, candidateCapture, diffPath
       }
     }
   }
-  const diff = new PNG({ width: reference.width, height: reference.height });
+  const diff = diffPath ? new PNG({ width: reference.width, height: reference.height }) : null;
   const differentPixels = pixelmatch(
     reference.data,
     candidate.data,
-    diff.data,
+    diff?.data ?? null,
     reference.width,
     reference.height,
     { threshold: policy.pixelThreshold ?? 0.1, includeAA: false },
   );
-  const diffBytes = PNG.sync.write(diff);
-  await fs.mkdir(path.dirname(diffPath), { recursive: true, mode: 0o700 });
-  await fs.writeFile(diffPath, diffBytes, { mode: 0o600 });
+  let artifact;
+  if (diff) {
+    const diffBytes = PNG.sync.write(diff);
+    await fs.mkdir(path.dirname(diffPath), { recursive: true, mode: 0o700 });
+    await fs.writeFile(diffPath, diffBytes, { mode: 0o600 });
+    artifact = { diffPath, diffSha256: digest(diffBytes) };
+  }
   const comparedPixels = reference.width * reference.height - ignoredPixels;
   return {
     width: reference.width,
@@ -299,8 +303,7 @@ export async function compareRaster(referenceCapture, candidateCapture, diffPath
     comparedPixels,
     ignoredPixels,
     mismatchRatio: differentPixels / Math.max(1, comparedPixels),
-    diffPath,
-    diffSha256: digest(diffBytes),
+    ...artifact,
   };
 }
 

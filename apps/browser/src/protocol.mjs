@@ -1,5 +1,6 @@
 import * as z from "zod/v4";
 import { BrowserApiError } from "./errors.mjs";
+import { normalizeParityContract } from "./parity-contract.mjs";
 
 // The canonical browser.v0 wire contract. Every transport validates against
 // these schemas through BrowserService.dispatch; engine adapters never see
@@ -276,6 +277,26 @@ const comparisonOptions = {
   detail: z.enum(["summary", "full"]).optional(),
   maxBytes: viewByteBudget,
 };
+const parityIdentifier = z.string().min(1).max(64).regex(/^[A-Za-z0-9._-]+$/);
+const parityComparison = z.object({
+  version: z.literal(1),
+  screen: parityIdentifier,
+  referenceRevision: parityIdentifier,
+  candidateRevision: parityIdentifier,
+  state: parityIdentifier,
+  rules: z.array(z.object({
+    key: parityIdentifier,
+    aspect: z.enum(["presence", "text"]),
+    expect: z.enum(["required", "optional-extra", "review-rule", "exact", "variable"]),
+  }).strict()).max(64).optional(),
+  cursor: id.optional(),
+}).strict().refine(({ cursor, ...contract }) => {
+  try { normalizeParityContract(contract); return true; }
+  catch (error) {
+    if (error instanceof BrowserApiError && error.code === "INVALID_PARAMS") return false;
+    throw error;
+  }
+}, "Parity rules must use compatible aspects and expectations and unique key/aspect pairs");
 
 export const PARAMS = Object.freeze({
   "browser.capabilities": z.object({}).strict(),
@@ -320,7 +341,13 @@ export const PARAMS = Object.freeze({
     ...pageParams,
     ...observationFields,
     detail: z.enum(["summary", "full"]).optional(),
-  }).strict().refine(compatibleObservation, observationConflict),
+    parity: z.literal(true).optional(),
+  }).strict().refine(compatibleObservation, observationConflict).refine(
+    ({ parity, includeScreenshot, detail, view, visibleOnly, maxNodes, maxAriaChars }) =>
+      !parity || (includeScreenshot === true && (detail === undefined || detail === "summary") &&
+        !view && !visibleOnly && maxNodes === undefined && maxAriaChars === undefined),
+    "Parity requires includeScreenshot: true and summary detail without view, visibleOnly or custom limits",
+  ),
   "browser.act": z.object({
     ...pageParams,
     expectedSnapshotId: id.optional(),
@@ -393,7 +420,10 @@ export const PARAMS = Object.freeze({
     reference: evidenceRef,
     candidate: evidenceRef,
     ...comparisonOptions,
-  }).strict(),
+    parity: parityComparison.optional(),
+  }).strict().refine(({ parity, image, detail, policy }) =>
+    !parity || (image === false && detail === undefined && policy === undefined),
+    "Parity requires image: false without detail or policy"),
   "visual.compare.native": z.object({
     reference: evidenceRef,
     candidate: z.object({

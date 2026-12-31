@@ -338,6 +338,39 @@ test("evicts the oldest private pair and keeps the evidence budget exact", async
   assert.ok(load(later).projection.coverage.complete);
 });
 
+test("FIFO evidence eviction and Stop expire cursors and remove dependent report bytes", async (t) => {
+  const { site, service, page, read, load } = await open(t);
+  const pair = ({ snapshotId, captureId }) => ({ snapshotId, captureId });
+  const parity = { version: 1, screen: "contacts", state: "populated", referenceRevision: "a", candidateRevision: "b" };
+  const compare = (reference, candidate, cursor) => service.dispatch("visual.compare", {
+    reference: pair(reference), candidate: pair(candidate), image: false, maxBytes: 1024,
+    parity: { ...parity, ...(cursor && { cursor }) },
+  });
+  const first = await read();
+  await page.goto(site.origin + fixturePath("inset", "candidate", "populated"));
+  const second = await read();
+  const pairBytes = service.parityEvidence.bytes;
+  const report = await compare(first, second);
+  assert.ok(report.nextCursor);
+  const withReport = service.parityEvidence.bytes;
+  assert.ok(withReport > pairBytes);
+  service.parityEvidence.maxBytes = withReport;
+  const newest = await read();
+  assert.ok(service.parityEvidence.bytes <= withReport);
+  assert.throws(() => load(first), { code: "PARITY_EVIDENCE_UNAVAILABLE" });
+  await assert.rejects(compare(first, second, report.nextCursor), { code: "PARITY_CURSOR_STALE" });
+  const retainedPairBytes = [second, newest].reduce((total, { snapshotId }) =>
+    total + Buffer.byteLength(JSON.stringify(service.parityEvidence.get(snapshotId))), 0);
+  assert.equal(service.parityEvidence.bytes, retainedPairBytes);
+  assert.ok(load(newest).projection.coverage.complete);
+  const afterEviction = await compare(second, newest);
+  assert.ok(afterEviction.nextCursor);
+  service.turn.setState("stopped");
+  assert.equal(service.parityEvidence.bytes, 0);
+  service.turn.setState("running");
+  await assert.rejects(compare(second, newest, afterEviction.nextCursor), { code: "PARITY_CURSOR_STALE" });
+});
+
 test("Stop, session close and deadline during capture cannot leak a snapshot or handles", async (t) => {
   for (const interruption of ["stop", "close", "deadline"]) {
     await t.test(interruption, async (t) => {

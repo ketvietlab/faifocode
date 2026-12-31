@@ -52,10 +52,12 @@ export class ParityEvidenceStore {
   set(key, value) {
     const bytes = parityBytes(value);
     this.delete(key);
-    if (bytes > this.maxBytes) return;
+    if (bytes > this.maxBytes) return false;
     while (this.#bytes + bytes > this.maxBytes) this.delete(this.#entries.keys().next().value);
+    if (value.evidenceIds?.some((id) => !this.#entries.has(id))) return false;
     this.#entries.set(key, { value, bytes });
     this.#bytes += bytes;
+    return true;
   }
 
   delete(key) {
@@ -63,6 +65,7 @@ export class ParityEvidenceStore {
     if (!entry) return;
     this.#bytes -= entry.bytes;
     this.#entries.delete(key);
+    if (entry.value.projection) this.deleteWhere((value) => value.evidenceIds?.includes(key));
   }
 
   deleteWhere(predicate) {
