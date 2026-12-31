@@ -414,6 +414,25 @@ or is interlaced fails with `INVALID_RASTER`; one larger than `maxRasterPixels`
 pngjs would otherwise adopt a later IHDR's size and inflates interlaced data
 without an output limit.
 
+### Internal design parity comparison
+
+`classifyParityRecords` consumes two private v1 projections and the caller's
+expectation contract. Its pairs carry side-local record IDs and a matching
+basis. Canonical, test and DOM ID pairs carry declared identity evidence.
+Role/name and structural pairs provide supporting evidence within matched
+parents. Order findings use relative sibling order among matched records.
+
+The adapter supplies aggregate ARIA and raster differences after checking the
+capture pairs. Aggregate differences remain uncertain without separate
+evidence attributing them to a permitted change. An unmatched layout-only
+record also stays uncertain until the geometry pass can establish whether it
+changes the measured composition. After adding geometry findings, the adapter
+uses `summarizeParityFindings` to reduce all retained dispositions together.
+
+`normalizeParityContract` validates only expectation fields. The protocol
+adapter handles the cursor separately. The digest includes labels and rules
+sorted by exact canonical key and aspect.
+
 ## Artifacts
 
 Captures and diffs are written with owner-only permissions to a per-session
