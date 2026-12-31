@@ -27,6 +27,7 @@
 #include "git/GitService.h"
 #include "preview/MarkdownPreviewPane.h"
 #include "teams/TeamDirectory.h"
+#include "teams/TeamLeaderUpdates.h"
 #include "teams/TeamRefreshDraft.h"
 #include "terminal/TerminalPanel.h"
 #include "ui/FindReplaceBar.h"
@@ -178,6 +179,11 @@ void MainWindow::ensureAgentWorkspace() {
             });
     connect(agentWorkspace_, &AgentWorkspaceView::ownerPlanningRequested, this,
             &MainWindow::actOnOwnerPlanning);
+    connect(agentWorkspace_, &AgentWorkspaceView::leaderUpdatesRequested, this,
+            [this](const QString& teamId) {
+                if (const auto team = teams_ ? teams_->team(teamId) : std::nullopt)
+                    (void)teamLeaderUpdates(this, teams_, *team);
+            });
     auto updateRepositoryName = [this, lastPath = QString()]() mutable {
         const auto path = agentWorkspace_->executionPath();
         if (lastPath == path)

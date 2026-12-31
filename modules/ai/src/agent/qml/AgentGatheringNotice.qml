@@ -34,7 +34,10 @@ Kit.FaifoBanner {
     title: count === 1 ? qsTr("The leader is gathering updates: 1 so far")
                        : qsTr("The leader is gathering updates: %1 so far").arg(count)
     message: qsTr("It reads them together %1. A message from you starts it at once.").arg(when)
+    actionText: qsTr("Settings")
     Accessible.description: message
+
+    onActionTriggered: agentHost.requestLeaderUpdates(String(member.team_id))
 
     onGatheringChanged: now = Date.now()
     onVisibleChanged: now = Date.now()

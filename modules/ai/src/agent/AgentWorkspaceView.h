@@ -661,6 +661,8 @@ class AgentWorkspaceView final : public QWidget {
     Q_INVOKABLE void requestOwnerPlanning(const QString& action, const QString& teamId,
                                           const QString& roundId, qint64 revision,
                                           const QString& taskId);
+    // The gathering notice's Settings: how long this team's updates are held.
+    Q_INVOKABLE void requestLeaderUpdates(const QString& teamId);
     Q_INVOKABLE void requestProductNavigation(const QString& destination) {
         if (!destination.isEmpty() && !localActionRefused())
             emit productNavigationRequested(destination);
@@ -786,6 +788,7 @@ class AgentWorkspaceView final : public QWidget {
     void teamTaskRequested(const QString& teamId, const QString& taskId);
     void ownerPlanningRequested(const QString& action, const QString& teamId,
                                 const QString& roundId, qint64 revision, const QString& taskId);
+    void leaderUpdatesRequested(const QString& teamId);
     void activityGroupRequested(const QString& scope, const QString& key, bool expanded);
     void historyStateChanged();
     void findActionsProvidedChanged();

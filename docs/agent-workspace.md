@@ -1783,7 +1783,7 @@ replies to the leader (30 seconds) and whether information-only updates go with 
 **Leader updates…** in a team's settings menu gives it values of its own. Questions, blocked
 tasks, findings, urgent messages and whatever the user does are never held, and take what waits
 along. While the leader's turn is held, its chat says how many updates it gathers and in how long
-it reads them, its row on the team page says **Gathering 3 updates**, and its sidebar row, or the
+it reads them, with **Settings** to open that team's **Leader updates…**, its row on the team page says **Gathering 3 updates**, and its sidebar row, or the
 folded team, has a clock with the same words and the time in its hint. On the wire:
 `leader_updates` (`hold_seconds`, `reply_hold_seconds`, `info_rides`) in `team.settings.update`
 and `team.update`, where null follows Settings, and `leader_waiting` (`count`, `due_at`) in the

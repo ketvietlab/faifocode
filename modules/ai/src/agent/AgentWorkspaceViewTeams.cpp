@@ -44,4 +44,9 @@ void AgentWorkspaceView::requestOwnerPlanning(const QString& action, const QStri
         emit ownerPlanningRequested(action, teamId, roundId, revision, taskId);
 }
 
+void AgentWorkspaceView::requestLeaderUpdates(const QString& teamId) {
+    if (!localActionRefused())
+        emit leaderUpdatesRequested(teamId);
+}
+
 } // namespace faifocode
