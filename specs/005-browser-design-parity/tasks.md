@@ -49,12 +49,12 @@
   Covers: FR-006/AS-006
   Accept: Test the Observe option allowlist and rejected combinations, zero, multiple and excluded roots, excluded descendant redaction and no published evidence on root failure.
   Accept: Reject a substituted capture even on the same page, revision and action sequence. Verify partial private evidence cannot pass while a clipped public summary can coexist with complete evidence.
-  Verify: Exercise both transports with an outside-only pixel change above threshold. Require scoped structured match with contextOnly raster, unscoped review for unexplained pixels, and a genuine in-scope geometry failure in both modes.
+  Accept: Exercise both transports with an outside-only pixel change above threshold. Require scoped structured match with contextOnly raster, unscoped review for unexplained pixels, and a genuine in-scope geometry failure in both modes.
 - [ ] T008 [US3] Wire observation, comparison, report paging and capability discovery.
   Covers: FR-008/AS-008, FR-009/AS-009
   Accept: Enforce the contract from input validation to MCP output. Preserve plain and native comparisons. Bind exact capture IDs and reject mismatched pairs, stale cursors and state changes.
   Accept: Meet SC-004 with multibyte content, escaped strings, minimum budgets, evidence eviction and both session close orders. Mark page content untrusted and redact synthetic secrets.
-  Verify: Run related protocol, service, MCP, comparator, runtime digest and affected provider integration tests with scripted providers. Document protocol and rollback in the same PR.
+  Verify: Run the scope, substitution and raster cases from T007 over JSON-RPC and MCP. Run related protocol, service, MCP, comparator, runtime digest and affected provider integration tests with scripted providers. Document protocol and rollback in the same PR.
 
 ## F. Validate the matrix and publish agent guidance
 <!-- team id=F lane="Developer 1" depends_on=E -->
