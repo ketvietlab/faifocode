@@ -78,16 +78,36 @@ test("supports a unique changed label within a matched parent through independen
   ]);
 });
 
-test("uses explicit layout child order and marks both endpoints of each inversion", () => {
+test("uses explicit layout child order for boxed components and marks both endpoints of each inversion", () => {
   const { reference, candidate } = structuredClone(PROJECTION_CASES.swapped);
   // The arrays can be indexed differently from ordered layout edges.
   candidate.records = [candidate.records[0], candidate.records[2], candidate.records[1]];
-  for (const record of [...reference.records.slice(1), ...candidate.records.slice(1)]) {
-    record.component = null;
-  }
   assert.deepEqual(match(reference, candidate).observations
     .filter(({ aspect }) => aspect === "order")
     .map(({ referenceId }) => referenceId), [9, 5]);
+});
+
+test("reindexing boxed component records leaves their order unchanged", () => {
+  const { reference, candidate } = structuredClone(PROJECTION_CASES.clean);
+  candidate.records = [candidate.records[0], candidate.records[2], candidate.records[1]];
+  const result = match(reference, candidate);
+  assert.deepEqual(ids(result.pairs), [[8, 40], [9, 11], [5, 37]]);
+  assert.deepEqual(result.observations, []);
+});
+
+test("compares the projection order of boxless component siblings", () => {
+  const { reference, candidate } = structuredClone(PROJECTION_CASES["boxless-declared-variant"]);
+  const [, referenceSection] = reference.records;
+  const [, candidateSection] = candidate.records;
+  candidateSection.variant = referenceSection.variant;
+  reference.records.splice(2, 0, { ...referenceSection, id: 3, canonicalId: "filters" });
+  candidate.records.splice(1, 0, { ...candidateSection, id: 22, canonicalId: "filters" });
+  for (const projection of [reference, candidate]) {
+    projection.coverage.visited += 1;
+    projection.coverage.retained += 1;
+  }
+  assert.deepEqual(match(reference, candidate).observations.map(({ referenceId, aspect }) => [referenceId, aspect]),
+    [[2, "order"], [3, "order"]]);
 });
 
 function permutation(state, count) {

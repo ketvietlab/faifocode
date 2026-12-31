@@ -111,25 +111,36 @@ function addOrderInversions(from, to, reference, moved) {
   }
 }
 
+function orderedSiblings(side) {
+  const layout = new Map();
+  const boxedComponents = [];
+  const walk = (record, id) => {
+    if (!layout.has(id)) layout.set(id, []);
+    layout.get(id).push(record);
+    if (declared(record)) boxedComponents.push(record);
+    const parent = !side.matches.has(record.id) && layoutOnly(record) ? id : record.id;
+    for (const child of record.children) walk(side.byId.get(child), parent);
+  };
+  for (const record of side.records) {
+    if (record.layout && record.parentId === null) walk(record, null);
+  }
+  // Boxless components have projection order but no layout edges. Compare
+  // them with each other, since v1 has no common ordering edge for both.
+  const boxlessComponents = side.records.filter((record) => record.layout === null && declared(record));
+  const componentParent = (record) => record.componentParentId;
+  return {
+    layout,
+    boxed: group(boxedComponents, componentParent),
+    boxless: group(boxlessComponents, componentParent),
+  };
+}
+
 function orderChanges(reference, candidate) {
   const moved = new Set();
-  const layoutSiblings = (side) => {
-    const siblingGroups = new Map();
-    const walk = (record, id) => {
-      if (!siblingGroups.has(id)) siblingGroups.set(id, []);
-      siblingGroups.get(id).push(record);
-      const parent = !side.matches.has(record.id) && layoutOnly(record) ? id : record.id;
-      for (const child of record.children) walk(side.byId.get(child), parent);
-    };
-    for (const record of side.records) {
-      if (record.layout && record.parentId === null) walk(record, null);
-    }
-    return siblingGroups;
-  };
-  const componentSiblings = (side) => group(side.records.filter(declared), (record) => record.componentParentId);
-  for (const siblingGroups of [layoutSiblings, componentSiblings]) {
-    const left = siblingGroups(reference);
-    const right = siblingGroups(candidate);
+  const leftGroups = orderedSiblings(reference);
+  const rightGroups = orderedSiblings(candidate);
+  for (const [kind, left] of Object.entries(leftGroups)) {
+    const right = rightGroups[kind];
     for (const [id, siblings] of left) {
       const pair = reference.matches.get(id);
       if (id !== null && !pair) continue;
@@ -159,8 +170,13 @@ function unmatched(side, other, translate) {
       const key = supportingKey(record, basis);
       return key ? [[basis, JSON.stringify(key)]] : [];
     });
-    const plausible = (byScope.get(scope) ?? []).some((item) => anchors.some(([basis, key]) =>
-      JSON.stringify(supportingKey(item, basis)) === key));
+    const hasIdentity = keyed(record);
+    const plausible = (byScope.get(scope) ?? []).some((item) => {
+      // Shared structure alone cannot link two distinctly identified controls.
+      const bothKeyed = hasIdentity && keyed(item);
+      return anchors.some(([basis, key]) => (basis === "role-name" || !bothKeyed) &&
+        JSON.stringify(supportingKey(item, basis)) === key);
+    });
     const reason = competingKey ? "competing-key"
       : scope === null ? "unresolved-parent"
       : plausible ? "plausible-replacement"

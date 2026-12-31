@@ -67,7 +67,8 @@ export function classifyParityRecords(reference, candidate, expectations, {
   const matching = matchParityRecords(reference, candidate);
   const indexed = { reference: index(reference.records), candidate: index(candidate.records) };
   const incomplete = incompleteCoverage(reference.coverage) || incompleteCoverage(candidate.coverage) ||
-    reference.coverage.aria !== candidate.coverage.aria;
+    reference.coverage.aria !== candidate.coverage.aria ||
+    reference.coverage.raster !== candidate.coverage.raster;
   const findings = [];
   const emit = (referenceId, candidateId, aspect, disposition, details) => {
     findings.push({ id: findings.length + 1, referenceId, candidateId, aspect, disposition, ...details });

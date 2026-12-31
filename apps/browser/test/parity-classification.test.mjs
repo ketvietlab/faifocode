@@ -109,6 +109,26 @@ test("rules cannot resolve plausible replacements, duplicate keys or permission 
   assert.equal(restored.counts["rule-difference"], 1);
 });
 
+test("AS-005: changed text, an extra tax field and absent export are separate findings", () => {
+  const { reference, rules: review } = PROJECTION_CASES["permission-review"];
+  const { candidate } = PROJECTION_CASES["optional-field"];
+  const required = { key: "export", aspect: "presence", expect: "required" };
+  const table = [
+    [[], ["uncertain", "mismatch", "uncertain"], "mismatch"],
+    [[variable, optional], ["expected", "mismatch", "extension"], "mismatch"],
+    [[variable, optional, required], ["expected", "mismatch", "extension"], "mismatch"],
+    [[variable, optional, ...review], ["expected", "rule-difference", "extension"], "uncertain"],
+  ];
+  for (const [rules, [text, missing, extra], overall] of table) {
+    const result = classify(reference, candidate, rules);
+    assert.equal(result.disposition, overall);
+    assert.deepEqual(result.findings.map(({ referenceId, candidateId, aspect, disposition }) =>
+      [referenceId, candidateId, aspect, disposition]), [
+      [9, 11, "text", text], [5, null, "presence", missing], [null, 37, "presence", extra],
+    ]);
+  }
+});
+
 test("a required key missing on both sides requires complete evidence to confirm absence", () => {
   const { reference, candidate } = PROJECTION_CASES.clean;
   const required = { key: "export", aspect: "presence", expect: "required" };
@@ -134,6 +154,19 @@ test("scoped raster remains context, and incompatible ARIA coverage is unverifie
   assert.equal(classify(scoped.reference, scoped.candidate, [],
     { rasterAboveThreshold: true, ariaChanged: true }).disposition, "match");
   assert.equal(classify(PROJECTION_CASES.clean.reference, scoped.candidate).disposition, "unverified");
+});
+
+test("incompatible raster modes remain unverified even when both reads have full ARIA", () => {
+  const { reference, candidate } = structuredClone(PROJECTION_CASES.clean);
+  candidate.coverage.raster = "contextOnly";
+  for (const rasterAboveThreshold of [false, true]) {
+    for (const [from, to] of [[reference, candidate], [candidate, reference]]) {
+      const result = classify(from, to, [], { rasterAboveThreshold });
+      assert.equal(result.disposition, "unverified");
+      assert.deepEqual(result.findings.map(({ aspect, disposition }) => [aspect, disposition]),
+        [["coverage", "unverified"]]);
+    }
+  }
 });
 
 test("an added anonymous layout owner remains open for geometry evidence", () => {
