@@ -44,9 +44,11 @@ async function open(t, viewport = { width: 800, height: 600 }) {
   };
   return {
     fixture: (name, options) => compare((side) => page.goto(site.origin + fixturePath(name, side, "populated")), options),
+    // `html` is one document, or a [reference, candidate] pair.
     content: (html, referenceStyle, candidateStyle, options) => compare((side) => page.setContent(
       `<style>* { box-sizing: border-box; margin: 0; } button { display: block; width: 100px; height: 20px; }
-       ${side === "reference" ? referenceStyle : `${referenceStyle} ${candidateStyle}`}</style>${html}`), options),
+       ${side === "reference" ? referenceStyle : `${referenceStyle} ${candidateStyle}`}</style>${
+        Array.isArray(html) ? html[side === "reference" ? 0 : 1] : html}`), options),
   };
 }
 
@@ -223,6 +225,53 @@ test("separates measured causes from uncertain movement in real layouts", async 
     const wrapped = explainParity(PROJECTION_CASES.clean.reference, withWrapper(PROJECTION_CASES.clean.candidate), contract);
     assert.equal(wrapped.disposition, "match");
     assert.equal(wrapped.informational.length, 1);
+  });
+
+  await t.test("accessibility and role changes stay outside the layout group", async () => {
+    const changedRole = list.replace('<button data-canonical-id="b">', '<button role="switch" data-canonical-id="b">');
+    const result = await content([list, changedRole], stack, "section { padding-top: 12px; }");
+    const { report } = result;
+    assert.deepEqual(view(result).groups.map(({ basis }) => basis), ["inset"]);
+    for (const aspect of ["role", "aria"]) {
+      const finding = report.findings.find((item) => item.aspect === aspect);
+      assert.ok(finding && finding.groupId === undefined && report.residuals.includes(finding.id), aspect);
+      assert.ok(report.groups.every(({ members }) => !members.includes(finding.id)), aspect);
+    }
+    assert.equal(report.raw.summary.byKind["accessibility-tree"], 1);
+  });
+
+  await t.test("a renamed row leaves its content unresolved, not reparented", async () => {
+    const row = `<main data-canonical-id="page"><div data-canonical-id="row-a"><button data-canonical-id="a">A</button></div></main>`;
+    const result = await content([row, row.replace("row-a", "row-x")], "",
+      "[data-canonical-id=row-x] { position: relative; top: 36px; }");
+    const finding = view(result).of("a");
+    assert.equal(finding.reason, "unresolved-parent");
+    assert.equal(finding.groupId, null);
+    assert.deepEqual(finding.relatedFindingIds.map((id) =>
+      result.report.findings.find((item) => item.id === id).aspect), ["unresolved-parent"]);
+  });
+
+  await t.test("content of a reparented non-semantic container is linked to it", async () => {
+    const a = `<div data-canonical-id="row-a"><button data-canonical-id="a">A</button></div>`;
+    const b = `<button data-canonical-id="b">B</button>`;
+    const result = await content([`<main data-canonical-id="page">${a}<div data-canonical-id="row-b">${b}</div></main>`,
+      `<main data-canonical-id="page"><div data-canonical-id="row-b">${b}${a}</div></main>`], "", "");
+    const finding = view(result).of("a");
+    assert.equal(finding.reason, "wrong-parent");
+    assert.ok(finding.relatedFindingIds.map((id) => result.report.findings.find((item) => item.id === id))
+      .some(({ aspect }) => aspect === "wrong-parent"));
+  });
+
+  await t.test("a blocked environment keeps the report shape and claims nothing", async () => {
+    const { reference, candidate, report } = await content(list, stack, "");
+    const dark = { ...candidate, capture: { ...candidate.capture,
+      environment: { ...candidate.capture.environment, theme: "dark" } } };
+    const blocked = await compareParityEvidence({ reference, candidate: dark, contract, diffPath: "unused.png" });
+    assert.equal(blocked.disposition, "unverified");
+    assert.deepEqual(blocked.raw, { status: "blocked", environmentMismatch: ["theme"] });
+    assert.deepEqual(Object.keys(blocked).sort(), Object.keys(report).sort());
+    assert.deepEqual(blocked.totals, { findings: 0, grouped: 0, groups: 0, residuals: 0 });
+    assert.deepEqual(blocked.counts, report.counts);
   });
 
   await t.test("different scope modes cannot be compared", async () => {

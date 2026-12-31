@@ -138,7 +138,9 @@ function geometryNodes(reference, candidate) {
     const corresponds = parent !== undefined && other !== undefined &&
       (parent === null ? other === null : other !== null && reference.pairs.get(parent.id) === other.id);
     node.parent = corresponds && parent ? nodes.get(parent.id) ?? null : null;
-    node.detached = !corresponds || Boolean(parent && !node.parent);
+    // Only two resolved parents that differ prove a reparented box.
+    const unresolved = parent === undefined || other === undefined || Boolean(corresponds && parent && !node.parent);
+    node.detached = unresolved ? "unresolved-parent" : corresponds ? null : "wrong-parent";
     node.parent?.children.push(node);
   }
   return nodes;
@@ -156,6 +158,8 @@ function explainPositions(nodes, gaps, moved) {
     node.causes = { x: [], y: [] };
     node.shift = {};
     node.reordered = moved.has(node.from.id) || Boolean(parent?.reordered);
+    // A box carried along by an ancestor keeps that ancestor's parent problem.
+    node.parentIssue = node.detached ?? parent?.parentIssue ?? null;
     for (const axis of Object.keys(axes)) {
       if (node.detached) continue;
       let own = node.delta[axis] - (parent?.delta[axis] ?? 0);
@@ -313,8 +317,8 @@ export function analyzeParityGeometry(referenceProjection, candidateProjection, 
     }
     const values = (entries, value) => Object.fromEntries(entries.map((part) => [part.field, round(value(part))]));
     const rest = parts.filter((part) => part.rest !== 0);
-    const reason = node.detached ? "wrong-parent" : node.reordered ? "order"
-      : parts.find((part) => part.reason)?.reason ?? "unmeasured-cause";
+    const reason = node.parentIssue ?? (node.reordered ? "order"
+      : parts.find((part) => part.reason)?.reason ?? "unmeasured-cause");
     return {
       referenceId: node.from.id, candidateId: node.to.id, aspect: "geometry",
       disposition: stable ? "mismatch" : "unverified",

@@ -2,6 +2,7 @@
 import { compareSnapshots, DEFAULT_STYLE_PROPERTIES } from "./comparator.mjs";
 import { assertApi } from "./errors.mjs";
 import { classifyParityRecords, summarizeParityFindings } from "./parity-classification.mjs";
+import { normalizeParityContract } from "./parity-contract.mjs";
 import { analyzeParityGeometry } from "./parity-geometry.mjs";
 
 const MAX_PIXEL_RATIO = 0.05;
@@ -80,14 +81,15 @@ export function explainParity(reference, candidate, expectations, facts, rawFind
     ? { ...finding, fields: changedStyles(visual.reference, visual.candidate, finding) } : finding);
 
   const groupIds = new Map(geometry.groups.map(({ key }, index) => [key, index + 1]));
-  const structural = findings.filter(({ aspect }) => aspect === "order" || aspect === "wrong-parent");
+  const parentAspects = ["wrong-parent", "unresolved-parent"];
+  const structural = findings.filter(({ aspect }) => aspect === "order" || parentAspects.includes(aspect));
   let nextId = classified.findings.length;
   for (const { groupKey, relatedGroupKeys, candidateCauses, ...finding } of geometry.findings) {
     const rawFindingIds = rawFindings.filter(({ kind, referenceId, candidateId }) => kind === "geometry" &&
       referenceId === finding.referenceId && candidateId === finding.candidateId).map(({ id }) => id);
     // Link a displaced box to the order or parent finding of its nearest ancestor.
     let related = [];
-    if (finding.reason === "order" || finding.reason === "wrong-parent") {
+    if (finding.reason === "order" || parentAspects.includes(finding.reason)) {
       for (let id = finding.referenceId; id !== null && !related.length;
         id = reference.records.find((record) => record.id === id).parentId) {
         related = structural.filter(({ referenceId }) => referenceId === id);
@@ -117,11 +119,14 @@ export function explainParity(reference, candidate, expectations, facts, rawFind
   const { disposition, counts } = summarizeParityFindings(findings);
   return {
     disposition, counts, contractDigest: classified.contractDigest, coverage: classified.coverage,
-    groups, residuals, findings, informational,
-    totals: { findings: findings.length, grouped: findings.filter(({ groupId }) => groupId != null).length,
-      groups: groups.length, residuals: residuals.length },
+    groups, residuals, findings, informational, totals: totalsOf(findings, groups, residuals),
   };
 }
+
+const totalsOf = (findings, groups, residuals) => ({
+  findings: findings.length, grouped: findings.filter(({ groupId }) => groupId != null).length,
+  groups: groups.length, residuals: residuals.length,
+});
 
 // Evidence is what BrowserService.loadParityEvidence returns for each side.
 export async function compareParityEvidence({ reference, candidate, contract, diffPath }) {
@@ -140,8 +145,12 @@ export async function compareParityEvidence({ reference, candidate, contract, di
   const raw = rawReport(result);
   if (raw.status === "blocked") {
     // Different environments are not comparable, so nothing is attributed.
-    const { contractDigest, coverage } = classifyParityRecords(reference.projection, candidate.projection, contract);
-    return { disposition: "unverified", contractDigest, coverage, raw, groups: [], residuals: [], findings: [] };
+    return {
+      disposition: "unverified", counts: summarizeParityFindings([]).counts,
+      contractDigest: normalizeParityContract(contract).digest,
+      coverage: { reference: reference.projection.coverage, candidate: candidate.projection.coverage },
+      groups: [], residuals: [], findings: [], informational: [], totals: totalsOf([], [], []), raw,
+    };
   }
   return {
     ...explainParity(reference.projection, candidate.projection, contract, {
