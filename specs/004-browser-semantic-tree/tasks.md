@@ -49,7 +49,7 @@
   Verify: Chạy test inspect, diagnostics, wait, batch, giao thức và MCP liên quan. So đối chiếu với fixture và kiểm tra không thực thi chuỗi của người gọi.
 
 ## E. Giới hạn chẩn đoán và ảnh trả cho agent
-<!-- team id=E lane="Developer 5" depends_on=D -->
+<!-- team id=E lane="Developer 5" depends_on=B -->
 
 - [ ] T010 [US3] Nhóm log và thống kê network, phân trang dữ liệu dài.
   Covers: FR-008/AS-009
@@ -60,7 +60,7 @@
   Verify: Chạy test diagnostics, network-pagination, capture, compare và MCP liên quan với stack dài, ảnh và buffer tràn. Xác minh chế độ cũ không đổi.
 
 ## F. Đối chiếu chi phí và hướng dẫn agent
-<!-- team id=F lane="Developer 1" depends_on=E -->
+<!-- team id=F lane="Developer 1" depends_on=D,E -->
 
 - [ ] T012 [US4] Đo cùng luồng và xác minh các ranh giới trên toàn bộ đường mới.
   Covers: FR-009/AS-010, FR-011/AS-012

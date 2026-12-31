@@ -34,7 +34,7 @@ Mỗi nhóm kiểm tra yêu cầu và reviewer kiểm tra lại ở PR tương �
 
 - A đo tại apps/browser/test và scripts với fixture cục bộ. Ghi kết quả tổng hợp vào docs, không lưu nội dung phiên.
 - B thêm view, schema và capabilities trong apps/browser/src, bảo toàn summary và full. C xây thay đổi trên B. D dùng cây cho inspect và wait sau C.
-- E giới hạn chẩn đoán và ảnh sau D, dùng chung cách tính byte. F đối chiếu, cập nhật README, hướng dẫn MCP, skill, tài liệu test và hướng dẫn đọc của host nếu cần. Mỗi PR cập nhật tài liệu giao thức bị tác động.
+- E dùng cách tính byte của B để giới hạn chẩn đoán và ảnh, chạy song song với C và D. F chờ D và E rồi đối chiếu, cập nhật README, hướng dẫn MCP, skill, tài liệu test và hướng dẫn đọc của host nếu cần. Mỗi PR cập nhật tài liệu giao thức bị tác động.
 - Giữ mã trình duyệt trong tiến trình Pro hiện có. Không thêm liên kết vào core, không thay preview, tab, giao diện, đóng gói, phiên đăng nhập hay quyền mạng. Upload, download, drag, resize và thao tác với frame khác nằm ngoài vòng này.
 
 ## Đo và quyết định triển khai
