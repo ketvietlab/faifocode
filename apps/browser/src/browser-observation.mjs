@@ -181,7 +181,9 @@ export async function observeBrowserPage(service, session, record, request, pari
       }
       const { coverage } = entry.projection;
       summary.parity = { version: 1, ...coverage, reasons: [...coverage.reasons] };
-      service.parityEvidence.set(snapshotId, { ...entry, sessionId, pageId, captureId: capture.captureId });
+      service.parityEvidence.set(snapshotId, {
+        ...entry, sessionId, pageId, captureId: capture.captureId, explicitRoot: scope.rootSelector !== undefined,
+      });
     }
     const targets = semantic ?? detailed;
     record.handles = targets.handles;

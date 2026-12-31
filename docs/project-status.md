@@ -982,6 +982,10 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
   resolves a current semantic key to an action ref within the same snapshot. Inspect also
   finds, relates and extracts within that view, and Wait checks element, state, count and
   change conditions that pass only on complete evidence.
+- Browser design parity v1 is opt-in through JSON-RPC and MCP. It compares exact
+  observation and capture pairs and pages measurement groups within a byte budget.
+  Scoped reports make structured claims, with viewport pixels available as context.
+  See the [design parity protocol](../apps/browser/README.md#design-parity-report-protocol).
 - Desktop compaction status reconciles daemon live events with retained transcript windows.
   Returning after an inactive completion clears the compacting overlay; restoring an
   ongoing compaction preserves it. Canonical item identity prevents duplicate rows, and

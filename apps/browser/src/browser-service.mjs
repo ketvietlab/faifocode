@@ -25,6 +25,7 @@ import { inspectHandle, inspectLocator, inspectionOptions } from "./inspection.m
 import { compareRaster, compareSnapshots } from "./comparator.mjs";
 import { comparisonReport } from "./comparison-report.mjs";
 import { ParityEvidenceStore } from "./parity-evidence.mjs";
+import { ParityReports } from "./parity-service.mjs";
 import { TurnGate, releaseKeys } from "./turn-gate.mjs";
 import { INSPECT_QUERIES, LIMITS, METHODS, PROTOCOL_VERSION, VIEW_MODES, parseParams, protocolSchema } from "./protocol.mjs";
 
@@ -144,6 +145,7 @@ export class BrowserService {
     // Browsers that have not ended yet, each as a promise of its end.
     this.runningBrowsers = new Set();
     this.parityEvidence = new ParityEvidenceStore();
+    this.parityReports = new ParityReports();
     this.turn = new TurnGate(() => {
       this.parityEvidence.clear();
       for (const record of this.openPages.keys()) {
@@ -166,6 +168,7 @@ export class BrowserService {
   capabilities() {
     return {
       protocolVersion: PROTOCOL_VERSION,
+      designParity: { version: 1 },
       ...(this.windowMode && { window: this.windowMode }),
       engine: {
         adapter: "playwright",
@@ -524,6 +527,7 @@ export class BrowserService {
       if (session.unclaimedPages.delete(popup)) this.admitPage(session, popup);
     });
     page.on("crash", () => {
+      this.parityEvidence.deleteWhere((entry) => entry.pageId === record.pageId);
       semantic.clear();
       this.invalidate(record);
       this.tab?.gone(record, "crashed");
@@ -533,6 +537,7 @@ export class BrowserService {
       if (session.opening === 0) this.tab.add(session, record);
     }
     page.on("close", () => {
+      this.parityEvidence.deleteWhere((entry) => entry.pageId === record.pageId);
       this.openPages.delete(record);
       this.tab?.gone(record, null, session.browser);
       this.invalidate(record);
@@ -1344,10 +1349,13 @@ export class BrowserService {
     const entry = this.parityEvidence.get(reference.snapshotId);
     assertApi(entry?.captureId === reference.captureId, "PARITY_EVIDENCE_UNAVAILABLE",
       `${side} private parity evidence is unavailable or expired`);
-    return { ...evidence, projection: entry.projection };
+    assertApi(new URL(evidence.capture.url).origin === new URL(evidence.snapshot.page.url).origin,
+      "EVIDENCE_MISMATCH", `${side} capture origin differs from its observation`);
+    return { ...evidence, projection: entry.projection, explicitRoot: entry.explicitRoot };
   }
 
-  async compare({ reference, candidate, policy = {}, label = "comparison", detail, maxBytes }) {
+  async compare({ reference, candidate, policy = {}, label = "comparison", detail, maxBytes, parity }) {
+    if (parity) return this.parityReports.compare(this, { reference, candidate, label, maxBytes, parity });
     const referenceEvidence = this.loadEvidence("Reference", reference);
     const candidateEvidence = this.loadEvidence("Candidate", candidate);
     const diffId = `diff-${++this.sequence}`;
@@ -1407,7 +1415,7 @@ export class BrowserService {
   }
 
   async purgeSessionEvidence(sessionId) {
-    this.parityEvidence.deleteWhere((entry) => entry.sessionId === sessionId || entry.sessionIds?.has(sessionId));
+    this.parityEvidence.deleteWhere((entry) => entry.sessionId === sessionId || entry.sessionIds?.includes(sessionId));
     for (const [snapshotId, stored] of this.snapshots) {
       if (stored.sessionId === sessionId) this.snapshots.delete(snapshotId);
     }
@@ -1464,7 +1472,15 @@ export class BrowserService {
       const result = WHILE_STOPPED.has(method)
         ? await this.route(method, input)
         : await this.turn.run(() => this.route(method, input));
+      // This report contains aliases and fixed vocabulary. The environment was
+      // redacted before measuring; running substitution again can alter cursors.
+      if (method === "visual.compare" && input.parity) return result;
       const redacted = withoutSecrets(result, this.filledSecrets);
+      if (method === "browser.observe" && input.parity) {
+        redacted.snapshotId = result.snapshotId;
+        redacted.captureId = result.captureId;
+        redacted.parity = result.parity;
+      }
       // View labels were redacted before formatting and measuring. A second
       // substitution could corrupt refs or exceed the byte budget.
       if (result?.view) redacted.view = result.view;

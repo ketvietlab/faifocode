@@ -131,6 +131,7 @@ const totalsOf = (findings, groups, residuals) => ({
 // Evidence is what BrowserService.loadParityEvidence returns for each side.
 export async function compareParityEvidence({ reference, candidate, contract, diffPath }) {
   assertApi(reference.snapshot.excludeSelector === candidate.snapshot.excludeSelector &&
+    reference.explicitRoot === candidate.explicitRoot &&
     reference.projection.coverage.raster === candidate.projection.coverage.raster,
   "EVIDENCE_MISMATCH", "Parity reads need the same scope mode and exclusion policy");
   // The raw comparison runs uncapped so that no evidence is lost to slicing.
@@ -152,6 +153,7 @@ export async function compareParityEvidence({ reference, candidate, contract, di
       groups: [], residuals: [], findings: [], informational: [], totals: totalsOf([], [], []), raw,
     };
   }
+  raw.raster.mode = reference.projection.coverage.raster;
   return {
     ...explainParity(reference.projection, candidate.projection, contract, {
       ariaChanged: reference.snapshot.ariaSnapshotFull !== candidate.snapshot.ariaSnapshotFull,

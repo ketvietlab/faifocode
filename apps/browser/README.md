@@ -351,13 +351,16 @@ so `visual.compare` sees computed styles either way. `truncated`,
 `ariaSnapshotTruncated`, and `visibleNodeCount` report what was left out. Pass `rootSelector` (for example
 `main`) to scope semantic and accessibility evidence.
 
-The internal design parity collector pairs an opted-in summary with its own
-viewport capture. It retains a bounded light-DOM projection with separate
-layout and declared component ancestry. For a scoped or excluded read the
-viewport raster is context only. An excluded subtree also omits ARIA evidence.
-The private projection shares a 16 MiB worker budget, expires on eviction,
-session close or Stop, and is available only with the exact snapshot/capture
-pair. Protocol and MCP exposure are integrated separately.
+Design parity v1 pairs an opted-in summary with its own viewport capture. Check
+`designParity.version` in `browser.capabilities` or `browser_capabilities`.
+Use standalone `browser.observe` or `browser_observe` with `parity: true` and
+`includeScreenshot: true`. The MCP reply carries the capture ID without a PNG
+attachment. This mode allows `label`, `rootSelector`, `excludeSelector`, summary
+detail and `visibleOnly: false`. Missing, ambiguous or excluded roots fail
+before a snapshot or capture is published. `parity` in the summary describes
+the private light-DOM coverage. Truncation of the public summary can coexist
+with complete private evidence. Excluding a subtree also removes its
+contribution to ancestor names and text and leaves ARIA out of the claim.
 
 Semantic views are opt-in. Confirm the requested mode appears in
 `browser_capabilities.observation.views`, then use `view: {mode: "tree"}` for
@@ -422,7 +425,64 @@ or is interlaced fails with `INVALID_RASTER`; one larger than `maxRasterPixels`
 pngjs would otherwise adopt a later IHDR's size and inflates interlaced data
 without an output limit.
 
-### Internal design parity comparison
+### Design parity report protocol
+
+Use `visual.compare` or `visual_compare` with `image: false`, the exact
+reference and candidate `{snapshotId, captureId}` pairs, and this `parity`
+object. Omit `detail` and `policy`.
+
+```json
+{
+  "version": 1,
+  "screen": "contacts",
+  "referenceRevision": "fixture-v1",
+  "candidateRevision": "fixture-v2",
+  "state": "populated",
+  "rules": [{"key": "customer-name", "aspect": "text", "expect": "variable"}]
+}
+```
+
+Labels and rule keys use 1–64 ASCII letters, digits, dots, dashes or
+underscores. Each key/aspect pair is unique, with up to 64 rules. Text accepts
+`exact` or `variable`. Presence accepts `required`, `optional-extra` or
+`review-rule`. Only the caller supplies expectations. The digest covers the
+labels and canonical rule order. Both reads need the same scope mode,
+exclusion selector and environment. A scope or capture mismatch returns
+`EVIDENCE_MISMATCH`. An environment mismatch yields `unverified` with
+`rawStatus: "blocked"`. A scoped or excluded read reports `contextOnly` raster
+counts for the full viewport. In that mode the disposition applies to
+structured evidence. Unexplained viewport raster changes can require review
+when both reads use the default whole-page scope.
+
+Every page repeats `mode: "design-parity"`, `version`, `evidence`, the contract
+digest, disposition, completeness for the reference and candidate in that
+order, raw status, raster mode, and exact finding totals. `records` starts with
+the highest-priority group headers. `coverage` and `environment` records
+describe each side. `measurement`, `member` and `related-member` records refer to a
+group ID. `finding` and `residual` records share one finding ID space, and
+`finding-link` records carry its raw finding IDs, related IDs or competing
+causes. `raw-finding` IDs belong to the raw comparison. Page text and declared
+IDs stay private. MCP marks the reply as untrusted page content.
+
+The UTF-8 JSON payload, including its headers and cursor, fits `maxBytes`
+(1024–32000, default 8192). MCP wraps that same JSON payload in its standard
+tool result. Repeat the comparison with `parity.cursor` set to `nextCursor`
+until `nextCursor` is null. The page budget may change on continuation. If one
+record cannot fit, `PARITY_BUDGET_TOO_SMALL` permits retrying with more bytes.
+The cursor identifies an immutable report in the worker. Changed comparison
+inputs, actions or navigations on either page, expired evidence and tampering
+yield `PARITY_CURSOR_STALE`. Private evidence and reports share a 16 MiB
+worker budget and expire on eviction, page or session closure, Stop or
+shutdown. A fresh comparison with missing private evidence returns
+`PARITY_EVIDENCE_UNAVAILABLE` while its ordinary snapshot and capture still
+exist.
+
+To roll back a caller, omit `parity` from both reads and comparisons and use
+the ordinary `visual.compare` contract. This fallback has no parity coverage
+claim. Use the same fallback when capability discovery has no version 1.
+Native PNG comparisons continue through `visual.compare.native`.
+
+### Parity comparison internals
 
 `classifyParityRecords` consumes two private v1 projections and the caller's
 expectation contract. Its pairs carry side-local record IDs and a matching
