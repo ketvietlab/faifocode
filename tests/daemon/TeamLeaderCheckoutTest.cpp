@@ -1498,9 +1498,9 @@ class TeamLeaderCheckoutTest final : public QObject {
                             fixture.host.reset();
                     });
             // Not over IPC: a server must not outlive the host it serves.
-            (void)fixture.host->handleCommand(request("session.decision.answer", choice, id, 1),
-                                              "desktop-test");
-            QVERIFY(!fixture.host);
+            fixture.host->handleCommandDeferred(request("session.decision.answer", choice, id, 1),
+                                                "desktop-test", [](const QJsonObject&) {});
+            QTRY_VERIFY(!fixture.host);
             const auto stored = executionOf(fixture, id);
             QCOMPARE(stored.contextRevision, 2);
             QVERIFY(!fixture.journal->pendingDecisionLaunch(stored).isEmpty());
