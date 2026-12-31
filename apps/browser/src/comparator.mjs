@@ -6,7 +6,7 @@ import { PNG } from "pngjs";
 import { BrowserApiError } from "./errors.mjs";
 import { LIMITS } from "./protocol.mjs";
 
-const DEFAULT_STYLE_PROPERTIES = [
+export const DEFAULT_STYLE_PROPERTIES = [
   "fontFamily",
   "fontSize",
   "fontWeight",
