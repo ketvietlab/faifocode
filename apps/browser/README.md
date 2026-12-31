@@ -437,6 +437,21 @@ record also stays uncertain until the geometry pass can establish whether it
 changes the measured composition. After adding geometry findings, the adapter
 uses `summarizeParityFindings` to reduce all retained dispositions together.
 
+`compareParityEvidence` is that adapter. It takes the two results of
+`loadParityEvidence`, runs the existing comparator uncapped over every private
+semantic record and keeps its counts, numbered findings and weak pairs under
+`raw`, without page text, names or CSS values. `explainParity` then adds
+geometry findings from the authoritative pairs. A movement or size change joins
+a group only through a measured inset change, a measured gap change in a
+matched, equally sized, non-wrapping flex or grid stack, or a shared movement
+of its parent (`certain: false`). Each finding has at most one primary group.
+Unexplained parts, competing causes, reordering, reparenting and incomplete or
+unstable evidence stay residuals. Anonymous wrappers that hold the same matched
+content, or add no measured composition of their own, are informational.
+Style findings cover the comparator's visual style properties only, so
+positioning is judged by geometry. The default comparison does not use either
+module.
+
 `normalizeParityContract` validates only expectation fields. The protocol
 adapter handles the cursor separately. The digest includes labels and rules
 sorted by exact canonical key and aspect.
