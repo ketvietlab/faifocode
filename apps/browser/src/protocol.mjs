@@ -28,6 +28,7 @@ export const LIMITS = Object.freeze({
   summaryNodeTextChars: 160,
   summaryMaxBytes: 32_000,
   maxViewScopeNodes: 4096,
+  maxViewBaselineBytes: 256 * 1024,
   defaultViewDepth: 4,
   maxViewDepth: 32,
   defaultViewBytes: 8192,
@@ -149,6 +150,7 @@ const inspectField = z.union([
   z.enum(["attributes", "scroll", "value", "bounds", "text"]),
   z.string().regex(/^computedStyle:(?:--[A-Za-z0-9_-]{1,64}|[A-Za-z-]{1,64})$/, "computedStyle:<css property>"),
 ]);
+const semanticKey = z.string().regex(/^[1-9]\d{0,15}$/);
 
 export const WAIT_CONDITION_SCHEMA = z.discriminatedUnion("type", [
   z.object({ type: z.literal("load"), state: z.enum(["domcontentloaded", "load", "networkidle"]).optional() }).strict(),
@@ -162,20 +164,22 @@ export const WAIT_CONDITION_SCHEMA = z.discriminatedUnion("type", [
   z.object({ type: z.literal("settled") }).strict(),
 ]);
 
-export const VIEW_MODES = ["tree", "outline", "interactive", "subtree"];
+export const VIEW_MODES = ["tree", "outline", "interactive", "subtree", "changes"];
 const viewSchema = z.object({
   mode: z.enum(VIEW_MODES),
   depth: z.number().int().min(0).max(LIMITS.maxViewDepth).optional(),
   maxBytes: z.number().int().min(LIMITS.minViewBytes).max(LIMITS.maxViewBytes).optional(),
   indent: z.boolean().optional(),
   cursor: id.optional(),
-  rootKey: z.string().regex(/^[1-9]\d{0,15}$/).optional(),
+  rootKey: semanticKey.optional(),
   baseVersion: id.optional(),
 }).strict().refine(
-  ({ mode, cursor, rootKey, baseVersion }) => mode === "subtree"
-    ? Boolean(cursor || (rootKey && baseVersion))
-    : rootKey === undefined && baseVersion === undefined,
-  "A fresh subtree requires rootKey and baseVersion, which are reserved for subtree views",
+  ({ mode, cursor, rootKey, baseVersion }) => {
+    if (mode === "subtree") return Boolean(cursor || (rootKey && baseVersion));
+    if (mode === "changes") return rootKey === undefined && Boolean(cursor || baseVersion);
+    return rootKey === undefined && baseVersion === undefined;
+  },
+  "A fresh subtree requires rootKey and baseVersion. A fresh changes view requires baseVersion only.",
 );
 const observationFields = {
   rootSelector: cssSelector.optional(),
@@ -305,14 +309,18 @@ export const PARAMS = Object.freeze({
   }).strict(),
   "browser.inspect": z.object({
     ...pageParams,
-    // Exactly one of selector (any element, including <html>) or target (a node of the latest
-    // snapshot, which needs expectedSnapshotId).
     selector: cssSelector.optional(),
     target: nodeTarget.optional(),
     expectedSnapshotId: id.optional(),
-    fields: z.array(inspectField).min(1).max(LIMITS.maxInspectFields),
+    query: z.object({ type: z.literal("self"), key: semanticKey, version: id }).strict().optional(),
+    fields: z.array(inspectField).min(1).max(LIMITS.maxInspectFields).optional(),
     maxElements: z.number().int().positive().max(LIMITS.maxInspectElements).optional(),
-  }).strict(),
+  }).strict().refine(
+    ({ query, selector, target, fields, maxElements, expectedSnapshotId }) => query
+      ? [selector, target, fields, maxElements, expectedSnapshotId].every((value) => value === undefined)
+      : Boolean(fields && ((selector === undefined) !== (target === undefined))),
+    "Pass query alone, or fields and exactly one of selector or target",
+  ),
   "visual.compare": z.object({
     reference: evidenceRef,
     candidate: evidenceRef,

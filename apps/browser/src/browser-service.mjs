@@ -16,7 +16,7 @@ import { addDevelopmentOrigins } from "./redaction.mjs";
 import { isNamedTarget, resolveTarget, targetSummary } from "./targets.mjs";
 import { LoginStore, fillSecret, filterState, withoutSecrets } from "./login-store.mjs";
 import { assertValidSelector, descriptorScript, disposeHandles } from "./observation.mjs";
-import { observeBrowserPage } from "./browser-observation.mjs";
+import { inspectSemanticNode, observeBrowserPage } from "./browser-observation.mjs";
 import { PageDiagnostics } from "./page-diagnostics.mjs";
 import { prepareSemanticContext, SemanticView } from "./semantic-view.mjs";
 import { inspectHandle, inspectLocator, inspectionOptions } from "./inspection.mjs";
@@ -198,6 +198,7 @@ export class BrowserService {
         network: true,
         networkBodies: false,
         inspect: true,
+        inspectQueries: ["self"],
         navigationKind: true,
       },
       limitations: [
@@ -483,7 +484,10 @@ export class BrowserService {
       dialogsDismissed: 0,
       semantic,
       // Listeners attach now, before the first navigation, so its console output is kept.
-      diagnostics: new PageDiagnostics(page, () => semantic.clear()),
+      diagnostics: new PageDiagnostics(page, () => {
+        semantic.clear({ preserveScope: true });
+        if (record.semanticSnapshot) this.invalidate(record);
+      }),
     };
     session.pageByHandle.set(page, record);
     session.pages.set(record.pageId, record);
@@ -501,7 +505,7 @@ export class BrowserService {
       if (frame !== page.mainFrame()) return;
       record.documentRevision += 1;
       this.invalidate(record);
-      if (!record.diagnostics.cdp) semantic.clear();
+      if (!record.diagnostics.cdp) semantic.clear({ preserveScope: true });
     });
     // An open dialog blocks every later operation on the page.
     page.on("dialog", (dialog) => {
@@ -1177,16 +1181,18 @@ export class BrowserService {
     return record.diagnostics.queryNetwork(query, { sessionId, pageId });
   }
 
-  async inspect({ sessionId, pageId, selector, target, expectedSnapshotId, fields, maxElements = LIMITS.defaultInspectElements }) {
+  async inspect({ sessionId, pageId, selector, target, query, expectedSnapshotId, fields, maxElements }) {
     assertApi(
-      (selector === undefined) !== (target === undefined),
+      query ? [selector, target, fields, maxElements, expectedSnapshotId].every((value) => value === undefined) :
+        (selector === undefined) !== (target === undefined),
       "INVALID_ARGUMENT",
-      "inspect requires exactly one of selector or target",
+      "inspect requires query alone, or fields and exactly one of selector or target",
     );
     return this.withPage(sessionId, pageId, async (session, record) => {
       this.assertPageAllowed(session, record);
-      const options = inspectionOptions(fields, maxElements);
       try {
+        if (query) return await inspectSemanticNode(this, session, record, query);
+        const options = inspectionOptions(fields, maxElements ?? LIMITS.defaultInspectElements);
         if (target) {
           // Reading leaves the snapshot valid, so its refs stay usable for the next action.
           const handle = this.requireFreshTarget(record, expectedSnapshotId, target.nodeRef);

@@ -29,8 +29,10 @@ semantic parent chain, with the same target fingerprint and row context.
 Detached or replaced elements fail. Reordering an intact row preserves the
 individual IDs even though the order of the tree can change.
 
-A continuation keeps only the version, scoped digest, offset and keys already
-shown. The next call rechecks all collected nodes including undisplayed ones.
+A continuation keeps the version, scoped digest, offset and keys already
+shown. A tree or subtree also occupies the page's single redacted baseline
+slot, capped at 256 KiB. Changes can use the slot once the continuous chain
+delivers the complete tree. The next call rechecks all collected nodes including undisplayed ones.
 A continuation advances to a new snapshot and releases the previous snapshot's
 action handles. Exceeding the 4096-node scope limit requires a narrower read.
 
@@ -39,7 +41,11 @@ signal to release the allocator and continuation. While CDP attaches or if it
 cannot classify a navigation, treat the Playwright frame event as a document
 change. Same-document navigation confirmed by CDP keeps the
 allocator. Stop, crash, page closure and session closure release it and end
-that generation. ElementRefs still follow the ordinary snapshot lifecycle.
+that generation. On a full or uncertain load the worker may retain the last
+CSS scope and read limits to produce a reset in the same scope. Subtree keys
+expire with their document. ElementRefs still follow the ordinary snapshot
+lifecycle. Inspect self binds a current key to an exact handle after verifying
+the version and scope, using the existing snapshot's handle budget.
 
 ## Consequences
 

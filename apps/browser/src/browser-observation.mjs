@@ -105,6 +105,10 @@ export async function observeBrowserPage(service, session, record, request) {
     });
     if (semantic) {
       record.semantic.latest = semantic.next;
+      if (semantic.baseline) {
+        record.semantic.baseline = semantic.baseline;
+        record.semantic.resetScope = null;
+      }
       return { ...snapshot, visibleNodeCount: semantic.visibleNodeCount,
         ...(semantic.overflow && { visibleNodeCountIsLowerBound: true }), view: semantic.view };
     }
@@ -121,6 +125,34 @@ export async function observeBrowserPage(service, session, record, request) {
         "The browser could not complete the semantic view. Read a fresh tree.");
     }
     throw toApiError(error, "OBSERVATION_FAILED");
+  }
+}
+
+export async function inspectSemanticNode(service, session, record, query) {
+  await record.diagnostics.flush();
+  const { lastSnapshotId: snapshotId, documentRevision: revision } = record;
+  const { signal } = service.turn;
+  assertApi(record.semanticSnapshot && snapshotId, "STALE_VIEW", "Read a current semantic view before resolving its keys.");
+  const existing = [...record.fingerprints].find(([, value]) => String(value.semantic?.id) === query.key);
+  const bound = await record.semantic.resolveSelf(query, {
+    snapshotId, signal, secretValues: service.filledSecrets, handleCount: record.handles.size,
+    existing: existing && { ref: existing[0], element: record.handles.get(existing[0]) },
+  });
+  try {
+    await record.diagnostics.flush();
+    record.semantic.check(bound.epoch, signal);
+    assertObservationCurrent(service, session, record, revision, signal);
+    assertApi(record.lastSnapshotId === snapshotId, "STALE_VIEW", "The semantic snapshot expired while resolving its key.");
+    if (bound.element) {
+      assertApi(service.filledSecrets.size === bound.secretCount, "INCONSISTENT_VIEW", "The secret set changed during inspection.");
+      record.handles.set(bound.nodeRef, bound.element);
+      record.fingerprints.set(bound.nodeRef, bound.fingerprint);
+    }
+    return { sessionId: session.sessionId, pageId: record.pageId, snapshotId, key: query.key, version: query.version,
+      actionable: bound.actionable, ...(bound.nodeRef && { nodeRef: bound.nodeRef }) };
+  } catch (error) {
+    await bound.element?.dispose().catch(() => {});
+    throw error;
   }
 }
 
