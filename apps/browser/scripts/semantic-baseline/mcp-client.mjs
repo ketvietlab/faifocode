@@ -58,11 +58,14 @@ export async function openClient({ appRoot, env, tokenizer }) {
         const result = await client.callTool({ name, arguments: args });
         const call = measureCall(args, result, transport.take(), tokenizer);
         const observation = call.payload.observation;
+        const view = (observation ?? call.payload).view;
         metrics.push({
           name, ...call.metrics,
           observations: Number(name === "browser_observe" && !result.isError) + Number(Boolean(observation?.snapshotId)),
           nestedObservations: Number(Boolean(observation?.snapshotId)),
-          resets: Number(Boolean(observation?.error) || call.payload.code === "STALE_SNAPSHOT"),
+          resets: Number(view?.status === "reset" || Boolean(observation?.error) || call.payload.code === "STALE_SNAPSHOT"),
+          sameDocumentResets: Number(view?.status === "reset" && call.payload.navigation === "same-document"),
+          resetReason: view?.resetReason,
           continuations: Number(options.continuation === true),
           recoveries: Number(options.recovery === true),
           actionTypes: name === "browser_act" ? (args.actions ?? [args.action]).map(({ type }) => type) : [],

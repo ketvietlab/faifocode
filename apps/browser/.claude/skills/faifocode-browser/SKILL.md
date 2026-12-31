@@ -144,6 +144,29 @@ serialized, so two concurrent actions cannot both use the same snapshot.
 `openedPages` in the result: popups become separate pages (see `browser.pages`),
 and a page whose `allowed` is `false` is outside the policy.
 
+### Choose the smallest read
+
+Start with the default `summary`, scoped by `rootSelector` and optionally
+`excludeSelector`. Inspect named fields when that answers the question.
+Use a known `{role, name}` or `{cell}` target directly. Put related steps in
+`actions` and verify their outcomes and `then` evidence.
+
+Opt in to a semantic view when the task needs hierarchy and the worker
+advertises the requested mode in `browser_capabilities.observation.views`.
+In `view.text`, a child starts with `id<parentId` and a root has only its
+ID. Row and cell labels give controls context. Follow `nextCursor` in the
+same mode to read the rest of a scope. For a folded branch, read a verified
+subtree or narrow the CSS scope. A `relations` path is a current position in
+the scope. Use `inspect` with `self` to resolve a current key to an action
+ref and use the matching snapshot ID. See the
+[semantic view contract](references/protocol.md#semantic-views).
+
+For `changes`, start from a complete tree with `baseReady: true`. Apply a
+delta only to its matching version and replace your tree on reset. When
+the worker lacks the requested mode or a task no longer needs hierarchy,
+omit `view` and use `summary`, field-based Inspect and the worker's
+advertised Wait conditions. Use fresh summary refs after switching back.
+
 Prefer `browser.wait` over sleeping: `{type:"text", text:"Saved"}`,
 `{type:"url", startsWith:"http://127.0.0.1:3000/done"}`, `{type:"load",
 state:"networkidle"}`, or `{type:"settled"}` (fonts plus two animation frames;

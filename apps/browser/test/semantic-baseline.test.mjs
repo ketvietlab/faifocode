@@ -4,6 +4,7 @@ import test from "node:test";
 import { PNG } from "pngjs";
 import { measureCall, measureText, summarize, wireBytes } from "../scripts/semantic-baseline/accounting.mjs";
 import { decode, ENCODINGS, hierarchyReport, makePatch, paginate, render } from "../scripts/semantic-baseline/hierarchy.mjs";
+import { productionHierarchyReport } from "../scripts/semantic-baseline/production-hierarchy.mjs";
 import { EDITS, REFERENCE } from "./fixtures/semantic-baseline/hierarchy.mjs";
 
 test("counts UTF-8 inputs, text blocks, structured content and PNGs independently", () => {
@@ -129,4 +130,20 @@ test("moving a row emits placements only for the moved branch", () => {
   assert.equal(move.placements, 5);
   assert.equal(move.changedIds, 5);
   assert.equal(move.rewrittenLines, 1);
+});
+
+test("production parent links use the control page breaks and preserve order without indentation", () => {
+  const { results } = productionHierarchyReport(null);
+  for (const [name, tree] of Object.entries(results.production.trees)) {
+    assert.equal(tree.continuationCalls, results["explicit-parent"].trees[name].continuationCalls);
+    assert.deepEqual(tree.strippedTarget, { correct: 1, wrong: 0, unresolved: 0 });
+    assert.ok(Object.values(tree.strippedEdges).every((count) => count === 0));
+    assert.ok(tree.indentBytes > 0);
+    assert.equal(tree.paged.tokens, null);
+  }
+  const { edits } = results.production;
+  assert.equal(edits["insert-first-row"].retainedIdentityChanges, 0);
+  assert.equal(edits["move-target-row-to-archive"].placements, 1);
+  assert.equal(edits["move-target-row-to-archive"].rewrittenLines, 1);
+  assert.equal(edits["replace-identical-button"].removedIds, 1);
 });

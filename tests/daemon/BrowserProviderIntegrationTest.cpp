@@ -90,6 +90,7 @@ class BrowserProviderIntegrationTest final : public QObject {
                 QVERIFY(!policy.contains("After context compaction"));
                 QVERIFY(!policy.contains("absolute worktree path and current branch"));
                 QVERIFY(policy.contains("Search with rg"));
+                QVERIFY(policy.contains("Semantic views are opt-in"));
                 QCOMPARE(policy.contains("Read the browser guide"), available);
                 QCOMPARE(policy.contains("You MUST call browser_close_session"), available);
                 QCOMPARE(policy.contains("before your final response"), available);

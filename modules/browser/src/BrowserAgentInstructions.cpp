@@ -35,7 +35,9 @@ QString agentReadingInstructions() {
         "print large generated, minified or lock files. Do not list or print available tools, "
         "MCP schemas or tool descriptions; call the tool you need. Cap long command output with "
         "head, tail or rg filters. A browser observation is a summary by default; request "
-        "detail \"full\" only when the summary lacks what the task needs."
+        "detail \"full\" only when the summary lacks what the task needs. Narrow the scope "
+        "or inspect named fields first. Semantic views are opt-in and require the requested "
+        "mode in browser_capabilities observation.views."
         "\n[/FaifoCode reading policy]");
 }
 

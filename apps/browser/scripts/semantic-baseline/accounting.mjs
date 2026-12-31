@@ -81,7 +81,7 @@ function sumFields(rows, fields) {
 
 const fields = ["calls", "argumentBytes", "textBytes", "structuredBytes", ...imageFields,
   "argumentTokens", "textTokens", "structuredTokens", "requestBytes", "responseBytes", "errors", "resets",
-  "continuations", "recoveries", "observations", "nestedObservations"];
+  "sameDocumentResets", "continuations", "recoveries", "observations", "nestedObservations"];
 
 export function rollup(rows) {
   return { ...sumFields(rows, fields), rpcMs: rows.reduce((sum, row) => sum + row.rpcMs, 0) };
