@@ -187,21 +187,39 @@ Pass exactly one of `action` or `actions`.
 
 ## Logs
 
-`browser.logs` `{sessionId, pageId, since?, levels?, kinds?, limit?}` — read-only; does not invalidate the snapshot.
+`browser.logs` `{sessionId, pageId, since?, levels?, kinds?, limit?, detail?, maxBytes?}` — read-only; does not invalidate the snapshot.
 - `levels` ⊆ `error`, `warning`, `info`, `log`, `debug`
 - `kinds` ⊆ `console`, `pageerror` (uncaught exception), `unhandledrejection`, `requestfailed` (network failure), `http` (status ≥ 400)
 - `since` a previous `cursor`; `limit` 1–500 (default 100)
-- → `{sessionId, pageId, entries, cursor, hasMore, dropped}`
+- Default `detail: "full"` → `{sessionId, pageId, entries, cursor, hasMore, dropped}`
 - Entry: `seq`, `kind`, `level`, `text` (≤2000), `source {url, line, column}` (1-based) or null, `stack?` (≤4000), `count`, `time`
 
-Consecutive identical entries collapse into one with `count`; a repeat moves the entry past older cursors. The page keeps its latest 500 entries; `dropped` counts newer-than-`since` entries that no longer fit. Collection starts when the page opens and spans its navigations.
+Consecutive identical entries collapse into one with `count`. A repeat moves the
+entry past older cursors and its count stays cumulative. The page keeps its latest
+500 entries across navigations. `dropped` reports evictions newer than `since`
+before filtering. It is an upper bound when repeats left gaps in the sequence.
+
+With `detail: "summary"` (also selected by `maxBytes` on its own), `groups` replaces
+`entries`. Each group has `kind`, `level`, `text`, `count` and `sample {seq, source?}`.
+Groups combine matching records within the current page by kind, level and redacted
+message. The default budget is 8192 bytes. `maxBytes` accepts 1024–32000 and
+measures the UTF-8 JSON result including metadata. With `detail: "full"` and
+`maxBytes`, the budget applies to entries and their stacks. An oversized first
+group or entry is abbreviated and flagged `truncated: true`.
+
+To read a sample, call `browser.logs` with `since: sample.seq - 1`, `limit: 1` and
+`detail: "full"` while the record remains in the buffer. Omit `maxBytes` to get
+the full stored fields. For continuation, pass `cursor` as `since` with the same
+filters while `hasMore` is true. `limit` counts records before grouping. The
+cursor advances past the last included record, or through remaining nonmatching
+records when drained.
 
 ## Network
 
 `browser.network` `{sessionId, pageId, since?, detail?, urlContains?, methods?, resourceTypes?, failedOnly?, limit?}` — read-only, finished requests of the page.
 - `methods` upper-case (`GET`, `POST`, …); `resourceTypes` Playwright types (`document`, `stylesheet`, `script`, `fetch`, `xhr`, …)
 - `failedOnly` keeps network failures and status ≥ 400; `limit` 1–1000 (default 100)
-- → `{sessionId, pageId, entries, cursor, hasMore, pendingRequests, dropped}`
+- → `{sessionId, pageId, entries, cursor, hasMore, pendingRequests, dropped, statistics}`
 - Entry: `seq`, `method`, `url` (redacted), `resourceType`, `status` (null on failure), `failure?`, `responseBodyBytes`, `durationMs`, `startedAt`
 
 Pages are ordered by ascending `seq`. Pass `cursor` as the next `since` on the same
@@ -209,6 +227,9 @@ page with the same filters. When `hasMore` is true, the cursor is the last emitt
 sequence. When the query is drained, it advances through newer nonmatching entries
 as well. Start from your original `since` if you change filters. `dropped` counts
 entries newer than `since` that aged out of the 1000-request buffer, before filtering.
+`statistics.byStatus` and `statistics.byType` count the emitted requests.
+Status buckets use the HTTP code, `failed` for a network failure, or `unknown`
+when no status was available.
 
 The default `detail: "summary"` caps the compact result JSON at 16 KiB in UTF-8,
 including page metadata. A request too large to fit on its own has shortened
@@ -232,11 +253,33 @@ Password, one-time-code and payment-card fields return `value: "[redacted]"` and
 
 ## Capture
 
-`browser.capture` `{sessionId, pageId, label?}` → `{captureId, sessionId, pageId, snapshotId (null), mediaType, width, height (device px), sha256, url, documentRevision, actionSequence, environment, evidenceContext, recordedAt, path (JSON-RPC only)}`. Viewport only, animations disabled, caret hidden.
+`browser.capture` accepts `sessionId`, `pageId`, and optional `label`, `fullPage`,
+`selector`, `target` with `expectedSnapshotId`, `mask`, `annotate`, `saveAs`,
+`overwrite` and `image`. The default captures the viewport with animations disabled
+and caret hidden. The result includes `captureId`, `sessionId`, `pageId`,
+`snapshotId` (null), `mediaType`, `width`, `height` (device px), `sha256`, `url`,
+`documentRevision`, `actionSequence`, `environment`, `evidenceContext`,
+`recordedAt` and `path` when exposed. `saveAs` writes a PNG that outlives the
+session and reports `savedAs`. With `image: false`, MCP returns the capture
+metadata without the PNG attachment.
 
 ## Compare
 
-`visual.compare` `{reference: {snapshotId, captureId}, candidate: {snapshotId, captureId}, label?, policy?}`
+`visual.compare` `{reference: {snapshotId, captureId}, candidate: {snapshotId, captureId}, label?, policy?, detail?, maxBytes?, image?}`
+
+Both comparison tools accept `image: false` to omit the MCP image attachment.
+The raster metrics and session-owned diff artifact remain available. Omit
+`image` or pass `true` for the usual image delivery and pixel limit.
+
+`detail: "summary"` returns totals and raster metrics with findings and matching
+details omitted. Its default budget is 8192 bytes. `maxBytes` (1024–32000)
+caps UTF-8 JSON report bytes regardless of image delivery. With full detail
+(the default), it keeps as many findings and matching pairs as fit, in order.
+The report preserves `findingsTotal`, `matchedCount` and counts by kind and severity.
+`findingsTruncated` and `matchingTruncated` flag omitted details. If needed,
+`policyTruncated` and `raster.diffPathTruncated` flag omitted metadata. Repeat
+the comparison with `detail: "full"` and a larger budget, or omit `maxBytes`
+to recover the details under the existing `policy.maxFindings` cap.
 
 On Windows file modes have no effect: captures, comparison images and other
 files this server writes follow the permissions of the temporary directory.

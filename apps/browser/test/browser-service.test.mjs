@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
 import fs from "node:fs/promises";
 import http from "node:http";
 import net from "node:net";
@@ -10,16 +9,9 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { BrowserService } from "../src/browser-service.mjs";
 import { LIMITS } from "../src/protocol.mjs";
+import { makePrivateOnWindows } from "./fixtures/private-directory.mjs";
 
 const fixtureRoot = path.join(path.dirname(fileURLToPath(import.meta.url)), "fixtures");
-
-// %TEMP% can carry rules for other accounts, which the service rightly refuses.
-function makePrivateOnWindows(directory) {
-  if (process.platform !== "win32") return;
-  const run = (name, args) => execFileSync(path.join(process.env.SystemRoot, "System32", name), args, { encoding: "utf8" });
-  const [sid] = /S-1-[\d-]+/.exec(run("whoami.exe", ["/user", "/fo", "csv", "/nh"]));
-  run("icacls.exe", [directory, "/inheritance:r", "/grant:r", `*${sid}:(OI)(CI)F`]);
-}
 
 async function startFixtureServer() {
   const server = http.createServer(async (request, response) => {

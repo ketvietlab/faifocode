@@ -6,6 +6,37 @@ import test from "node:test";
 import { PNG } from "pngjs";
 import zlib from "node:zlib";
 import { compareRaster } from "../src/comparator.mjs";
+import { comparisonReport } from "../src/comparison-report.mjs";
+
+test("bounded comparison reports preserve totals even when policy and artifact paths do not fit", () => {
+  const report = {
+    status: "failed",
+    policy: { ignoredRegions: Array.from({ length: 64 }, () => ({ x: 1, y: 1, width: 1, height: 1 })) },
+    summary: { errors: 2, warnings: 1, byKind: { text: 2, "extra-element": 1 } },
+    findingsTotal: 3,
+    findingsTruncated: false,
+    matchedCount: 2,
+    findings: [{ actual: '🔥"\n'.repeat(300) }, { actual: "second" }, { actual: "third" }],
+    matching: [{ referenceNode: "ref-1", candidateNode: "ref-2" }, { referenceNode: "ref-3", candidateNode: "ref-4" }],
+    raster: { diffId: "diff-1", diffPath: "/".repeat(1000), mismatchRatio: 0.5 },
+  };
+  const maxBytes = 1024;
+  const bounded = comparisonReport(report, { detail: "full", maxBytes });
+  assert.ok(Buffer.byteLength(JSON.stringify(bounded)) <= maxBytes);
+  assert.deepEqual(bounded.summary, report.summary);
+  assert.equal(bounded.findingsTotal, 3);
+  assert.equal(bounded.matchedCount, 2);
+  assert.equal(bounded.policyTruncated, true);
+  assert.equal(bounded.raster.diffPathTruncated, true);
+  assert.equal(bounded.raster.diffId, "diff-1");
+  assert.deepEqual(bounded.findings, []);
+  assert.equal(bounded.findingsTruncated, true);
+  assert.deepEqual(bounded.matching, report.matching);
+  assert.equal(bounded.matchingTruncated, false);
+  assert.equal(comparisonReport(report, {}), report);
+  assert.equal(report.findingsTruncated, false);
+  assert.ok(report.raster.diffPath);
+});
 
 // A valid PNG signature and IHDR chunk claiming the given size, with no image data:
 // enough for the header check, which must refuse it before pngjs allocates anything.

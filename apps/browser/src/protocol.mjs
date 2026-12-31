@@ -163,10 +163,11 @@ export const WAIT_CONDITION_SCHEMA = z.discriminatedUnion("type", [
 ]);
 
 export const VIEW_MODES = ["tree", "outline", "interactive", "subtree"];
+const viewByteBudget = z.number().int().min(LIMITS.minViewBytes).max(LIMITS.maxViewBytes).optional();
 const viewSchema = z.object({
   mode: z.enum(VIEW_MODES),
   depth: z.number().int().min(0).max(LIMITS.maxViewDepth).optional(),
-  maxBytes: z.number().int().min(LIMITS.minViewBytes).max(LIMITS.maxViewBytes).optional(),
+  maxBytes: viewByteBudget,
   indent: z.boolean().optional(),
   cursor: id.optional(),
   rootKey: z.string().regex(/^[1-9]\d{0,15}$/).optional(),
@@ -210,6 +211,13 @@ const comparePolicy = z.object({
 }).strict();
 
 const evidenceRef = z.object({ snapshotId: id, captureId: id }).strict();
+const comparisonOptions = {
+  label: label.optional(),
+  policy: comparePolicy.optional(),
+  image: z.boolean().optional(),
+  detail: z.enum(["summary", "full"]).optional(),
+  maxBytes: viewByteBudget,
+};
 
 export const PARAMS = Object.freeze({
   "browser.capabilities": z.object({}).strict(),
@@ -289,6 +297,8 @@ export const PARAMS = Object.freeze({
   "browser.logs": z.object({
     ...pageParams,
     since: cursor.optional(),
+    detail: z.enum(["summary", "full"]).optional(),
+    maxBytes: viewByteBudget,
     levels: z.array(z.enum(LOG_LEVELS)).min(1).max(LOG_LEVELS.length).optional(),
     kinds: z.array(z.enum(LOG_KINDS)).min(1).max(LOG_KINDS.length).optional(),
     limit: z.number().int().positive().max(LIMITS.maxLogEntries).optional(),
@@ -316,8 +326,7 @@ export const PARAMS = Object.freeze({
   "visual.compare": z.object({
     reference: evidenceRef,
     candidate: evidenceRef,
-    label: label.optional(),
-    policy: comparePolicy.optional(),
+    ...comparisonOptions,
   }).strict(),
   "visual.compare.native": z.object({
     reference: evidenceRef,
@@ -328,8 +337,7 @@ export const PARAMS = Object.freeze({
       deviceScaleFactor: z.number().positive().max(LIMITS.maxDeviceScaleFactor),
       theme: z.enum(["light", "dark"]),
     }).strict(),
-    label: label.optional(),
-    policy: comparePolicy.optional(),
+    ...comparisonOptions,
   }).strict(),
 });
 
