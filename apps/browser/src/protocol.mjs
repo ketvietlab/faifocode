@@ -27,6 +27,12 @@ export const LIMITS = Object.freeze({
   defaultSummaryAriaChars: 6_000,
   summaryNodeTextChars: 160,
   summaryMaxBytes: 32_000,
+  maxViewScopeNodes: 4096,
+  defaultViewDepth: 4,
+  maxViewDepth: 32,
+  defaultViewBytes: 8192,
+  minViewBytes: 1024,
+  maxViewBytes: 32_000,
   maxTimeoutMs: 120_000,
   defaultMaxFindings: 200,
   maxFindings: 1000,
@@ -156,15 +162,37 @@ export const WAIT_CONDITION_SCHEMA = z.discriminatedUnion("type", [
   z.object({ type: z.literal("settled") }).strict(),
 ]);
 
+export const VIEW_MODES = ["tree", "outline", "interactive", "subtree"];
+const viewSchema = z.object({
+  mode: z.enum(VIEW_MODES),
+  depth: z.number().int().min(0).max(LIMITS.maxViewDepth).optional(),
+  maxBytes: z.number().int().min(LIMITS.minViewBytes).max(LIMITS.maxViewBytes).optional(),
+  indent: z.boolean().optional(),
+  cursor: id.optional(),
+  rootKey: z.string().regex(/^[1-9]\d{0,15}$/).optional(),
+  baseVersion: id.optional(),
+}).strict().refine(
+  ({ mode, cursor, rootKey, baseVersion }) => mode === "subtree"
+    ? Boolean(cursor || (rootKey && baseVersion))
+    : rootKey === undefined && baseVersion === undefined,
+  "A fresh subtree requires rootKey and baseVersion, which are reserved for subtree views",
+);
+const observationFields = {
+  rootSelector: cssSelector.optional(),
+  excludeSelector: cssSelector.optional(),
+  maxNodes: z.number().int().positive().max(LIMITS.maxNodes).optional(),
+  maxAriaChars: z.number().int().nonnegative().max(LIMITS.maxAriaChars).optional(),
+  visibleOnly: z.boolean().optional(),
+  includeScreenshot: z.boolean().optional(),
+  label: label.optional(),
+  view: viewSchema.optional(),
+};
+const compatibleObservation = ({ view, maxAriaChars, detail }) =>
+  view === undefined || (maxAriaChars === undefined && detail === undefined);
+const observationConflict = "view cannot be combined with detail or maxAriaChars";
 const observeOptions = z.union([
   z.boolean(),
-  z.object({
-    rootSelector: cssSelector.optional(),
-    excludeSelector: cssSelector.optional(),
-    maxNodes: z.number().int().positive().max(LIMITS.maxNodes).optional(),
-    maxAriaChars: z.number().int().nonnegative().max(LIMITS.maxAriaChars).optional(),
-    visibleOnly: z.boolean().optional(),
-  }).strict(),
+  z.object(observationFields).strict().refine(compatibleObservation, observationConflict),
 ]);
 const loginName = z.string().regex(/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/, "letters, digits, dot, dash and underscore");
 
@@ -224,17 +252,9 @@ export const PARAMS = Object.freeze({
   "browser.page.close": z.object(pageParams).strict(),
   "browser.observe": z.object({
     ...pageParams,
-    maxNodes: z.number().int().positive().max(LIMITS.maxNodes).optional(),
-    maxAriaChars: z.number().int().nonnegative().max(LIMITS.maxAriaChars).optional(),
-    includeScreenshot: z.boolean().optional(),
-    label: label.optional(),
-    rootSelector: cssSelector.optional(),
-    excludeSelector: cssSelector.optional(),
+    ...observationFields,
     detail: z.enum(["summary", "full"]).optional(),
-    // Keep only nodes inside the viewport and inside the visible area of every clipping
-    // (overflow) ancestor, such as rows of a scrolled grid.
-    visibleOnly: z.boolean().optional(),
-  }).strict(),
+  }).strict().refine(compatibleObservation, observationConflict),
   "browser.act": z.object({
     ...pageParams,
     expectedSnapshotId: id.optional(),

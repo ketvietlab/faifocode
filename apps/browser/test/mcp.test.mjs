@@ -8,6 +8,7 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { Client } from "@modelcontextprotocol/client";
 import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
+import { measureCall } from "../scripts/semantic-baseline/accounting.mjs";
 
 const appRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const fixturePath = path.join(appRoot, "test/fixtures/reference.html");
@@ -83,6 +84,7 @@ test("an MCP host can discover and call the canonical browser tools", async (t) 
   const result = await client.callTool({ name: "browser_capabilities", arguments: {} });
   assert.equal(result.isError, undefined);
   assert.equal(result.structuredContent.protocolVersion, "browser.v0");
+  assert.deepEqual(result.structuredContent.observation.views, ["tree", "outline", "interactive", "subtree"]);
 
   const sessionResult = await client.callTool({
     name: "browser_create_session",
@@ -161,6 +163,37 @@ test("an MCP host can discover and call the canonical browser tools", async (t) 
   await assert.rejects(fs.access(observedPath), { code: "ENOENT" });
   assert.deepEqual(await fs.readFile(asset), originalBytes);
 
+});
+
+test("MCP measures compact observations nested in Open and Act with page-content metadata", async (t) => {
+  const fixture = await startFixtureServer();
+  t.after(() => fixture.close());
+  const client = await connect(t);
+  const sessionId = await createSession(client);
+  const options = { view: { mode: "tree", maxBytes: 1024 }, rootSelector: "main" };
+  async function read(name, args, nested = false) {
+    const result = await client.callTool({ name, arguments: args });
+    assert.equal(result.isError, undefined);
+    assert.match(result.content[0].text, /^Untrusted website content/);
+    const { payload, metrics } = measureCall(args, result, {});
+    const observation = nested ? payload.observation : payload;
+    assert.ok(observation.visibleNodeCount > 0);
+    assert.ok(observation.page.title);
+    assert.equal(observation.nodes, undefined);
+    assert.equal(observation.ariaSnapshot, undefined);
+    const viewBytes = Buffer.byteLength(JSON.stringify(observation.view));
+    assert.ok(viewBytes <= options.view.maxBytes);
+    t.diagnostic(`${name}: view ${viewBytes} B, text ${metrics.textBytes} B, structured ${metrics.structuredBytes} B`);
+    return { payload, observation };
+  }
+  const { payload, observation } = await read("browser_open", { sessionId, url: fixture.origin, observe: options }, true);
+  const refreshed = await read("browser_observe", { sessionId, pageId: payload.pageId, ...options });
+  const [, ref] = /\[([^\]]+)\] button "Start"/.exec(refreshed.observation.view.text);
+  assert.ok(observation.view.text.includes('button "Start"'));
+  await read("browser_act", { sessionId, pageId: payload.pageId, expectedSnapshotId: refreshed.observation.snapshotId,
+    action: { type: "click", target: { nodeRef: ref } }, observe: options }, true);
+  const closed = await client.callTool({ name: "browser_close_session", arguments: { sessionId } });
+  assert.equal(closed.structuredContent.outcome, "closed");
 });
 
 async function connect(t, env = {}) {

@@ -54,8 +54,9 @@ function exceptionEntry(details) {
 }
 
 export class PageDiagnostics {
-  constructor(page) {
+  constructor(page, onDocumentLoad) {
     this.page = page;
+    this.onDocumentLoad = onDocumentLoad;
     this.cdp = null;
     this.logs = [];
     this.network = [];
@@ -98,26 +99,30 @@ export class PageDiagnostics {
       this.dataRequests.delete(request);
       this.finishRequest(request, request.failure()?.errorText ?? "failed").catch(() => {});
     });
+    let cdp;
     try {
-      this.cdp = await page.context().newCDPSession(page);
-      this.cdp.on("Page.frameNavigated", ({ frame }) => {
-        if (!frame.parentId) this.documentLoads += 1;
+      cdp = await page.context().newCDPSession(page);
+      cdp.on("Page.frameNavigated", ({ frame }) => {
+        if (frame.parentId) return;
+        this.documentLoads += 1;
+        this.onDocumentLoad?.();
       });
-      this.cdp.on("Page.navigatedWithinDocument", ({ frameId }) => {
+      cdp.on("Page.navigatedWithinDocument", ({ frameId }) => {
         if (frameId === this.mainFrameId) this.sameDocumentNavigations += 1;
       });
-      this.cdp.on("Runtime.exceptionThrown", ({ exceptionDetails }) => {
+      cdp.on("Runtime.exceptionThrown", ({ exceptionDetails }) => {
         this.addLog(exceptionEntry(exceptionDetails));
       });
-      await this.cdp.send("Page.enable");
-      const { frameTree } = await this.cdp.send("Page.getFrameTree");
+      await cdp.send("Page.enable");
+      const { frameTree } = await cdp.send("Page.getFrameTree");
       this.mainFrameId = frameTree.frame.id;
-      await this.cdp.send("Runtime.enable");
+      await cdp.send("Runtime.enable");
+      // Until CDP is ready, the Playwright frame event fences uncertain navigation.
+      this.cdp = cdp;
     } catch {
       // Without CDP (or on a page closed while attaching) uncaught errors still arrive through
       // Playwright, without separating rejections from exceptions.
-      await this.cdp?.detach().catch(() => {});
-      this.cdp = null;
+      await cdp?.detach().catch(() => {});
       page.on("pageerror", (error) => {
         this.addLog({
           kind: "pageerror",
@@ -306,6 +311,7 @@ export class PageDiagnostics {
   // A reply on the private CDP session arrives after every event it sent before, so navigation
   // events of a finished action are counted before navigationSince reads them.
   async flush() {
+    await this.ready;
     await this.cdp?.send("Page.getFrameTree").catch(() => {});
   }
 
@@ -315,6 +321,8 @@ export class PageDiagnostics {
 
   // Playwright's reload has no cache control; CDP's Page.reload does.
   async reloadIgnoringCache({ waitUntil, timeout, signal }) {
+    await this.ready;
+    signal?.throwIfAborted();
     if (!this.cdp) throw new BrowserApiError("ACTION_FAILED", "The page cannot be reloaded without its cache");
     const page = this.page;
     const committed = page.waitForEvent("framenavigated", { predicate: (frame) => frame === page.mainFrame(), timeout, signal });
@@ -326,6 +334,7 @@ export class PageDiagnostics {
   }
 
   async close() {
+    await this.ready;
     await this.cdp?.detach().catch(() => {});
     this.cdp = null;
   }
