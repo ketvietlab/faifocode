@@ -181,6 +181,23 @@ function collect({ allocate, scope, limit, targets = [], metadataOnly = false },
   const overflow = records.length > limit;
   if (overflow) records.pop();
 
+  // Table position comes from the DOM, so a hidden cell still occupies its column.
+  const tableCells = "td, th, [role='cell'], [role='gridcell'], [role='rowheader'], [role='columnheader']";
+  const rowColumns = new Map();
+  const columnsOf = (row) => {
+    let columns = rowColumns.get(row);
+    if (columns) return columns;
+    columns = new Map();
+    let next = 1;
+    for (const child of row.children) {
+      if (!child.matches(tableCells)) continue;
+      const column = Number(child.getAttribute("aria-colindex")) || next;
+      next = column + (child.colSpan || 1);
+      columns.set(child, column);
+    }
+    rowColumns.set(row, columns);
+    return columns;
+  };
   const captured = [];
   const metadata = [];
   for (const { id, parent, descriptor, element, actionable, visible, textLimited } of records) {
@@ -200,6 +217,14 @@ function collect({ allocate, scope, limit, targets = [], metadataOnly = false },
       label, states: visible ? states : [], actionable, visible,
       abbreviated: visible && (descriptor.abbreviated || textLimited || residual?.limited === true),
     };
+    if (cell && element.parentElement) {
+      node.column = columnsOf(element.parentElement).get(element) ?? null;
+      node.columnSpan = element.colSpan || Number(element.getAttribute("aria-colspan")) || 1;
+      node.rowSpan = element.rowSpan ?? (Number(element.getAttribute("aria-rowspan")) || 1);
+    }
+    // A virtualized table declares more rows than it renders.
+    const declaredRows = Number(element.getAttribute("aria-rowcount"));
+    if (declaredRows) node.declaredRows = declaredRows;
     metadata.push(node);
     if (!metadataOnly) captured.push({ node, element });
   }

@@ -7,7 +7,7 @@ const quote = (text) => JSON.stringify(text).replace(/[<>[\]\u007f-\u009f\u2028\
   (character) => `\\u${character.charCodeAt(0).toString(16).padStart(4, "0")}`);
 const maxLineLabel = 160;
 
-function line(node, { depth, indent, ref, folded, maxLabel = maxLineLabel }) {
+export function line(node, { depth, indent, ref, folded, maxLabel = maxLineLabel }) {
   const edge = node.parentId === null ? `${node.id}` : `${node.id}<${node.parentId}`;
   const abbreviation = (value) => {
     const characters = [...value];

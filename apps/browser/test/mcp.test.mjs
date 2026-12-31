@@ -93,7 +93,7 @@ test("an MCP host can discover and call the canonical browser tools", async (t) 
   assert.equal(result.isError, undefined);
   assert.equal(result.structuredContent.protocolVersion, "browser.v0");
   assert.deepEqual(result.structuredContent.observation.views, ["tree", "outline", "interactive", "subtree", "changes"]);
-  assert.deepEqual(result.structuredContent.diagnostics.inspectQueries, ["self"]);
+  assert.deepEqual(result.structuredContent.diagnostics.inspectQueries, ["self", "find", "relations", "extract"]);
 
   const sessionResult = await client.callTool({
     name: "browser_create_session",

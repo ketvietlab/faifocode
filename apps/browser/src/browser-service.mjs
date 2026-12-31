@@ -19,11 +19,12 @@ import { assertValidSelector, descriptorScript, disposeHandles } from "./observa
 import { inspectSemanticNode, observeBrowserPage } from "./browser-observation.mjs";
 import { PageDiagnostics } from "./page-diagnostics.mjs";
 import { prepareSemanticContext, SemanticView } from "./semantic-view.mjs";
+import { inspectCompact } from "./compact-inspect.mjs";
 import { inspectHandle, inspectLocator, inspectionOptions } from "./inspection.mjs";
 import { compareRaster, compareSnapshots } from "./comparator.mjs";
 import { comparisonReport } from "./comparison-report.mjs";
 import { TurnGate, releaseKeys } from "./turn-gate.mjs";
-import { LIMITS, METHODS, PROTOCOL_VERSION, VIEW_MODES, parseParams, protocolSchema } from "./protocol.mjs";
+import { INSPECT_QUERIES, LIMITS, METHODS, PROTOCOL_VERSION, VIEW_MODES, parseParams, protocolSchema } from "./protocol.mjs";
 
 const require = createRequire(import.meta.url);
 const { version: playwrightVersion } = require("playwright-core/package.json");
@@ -199,7 +200,8 @@ export class BrowserService {
         network: true,
         networkBodies: false,
         inspect: true,
-        inspectQueries: ["self"],
+        inspectQueries: INSPECT_QUERIES,
+        inspectCompact: true,
         navigationKind: true,
       },
       limitations: [
@@ -1182,7 +1184,7 @@ export class BrowserService {
     return record.diagnostics.queryNetwork(query, { sessionId, pageId });
   }
 
-  async inspect({ sessionId, pageId, selector, target, query, expectedSnapshotId, fields, maxElements }) {
+  async inspect({ sessionId, pageId, selector, target, query, expectedSnapshotId, fields, maxElements, compact, cursor, maxBytes }) {
     assertApi(
       query ? [selector, target, fields, maxElements, expectedSnapshotId].every((value) => value === undefined) :
         (selector === undefined) !== (target === undefined),
@@ -1193,6 +1195,9 @@ export class BrowserService {
       this.assertPageAllowed(session, record);
       try {
         if (query) return await inspectSemanticNode(this, session, record, query);
+        if (compact) {
+          return await inspectCompact(this, record, { sessionId, pageId, selector, target, expectedSnapshotId, fields, maxElements, cursor, maxBytes });
+        }
         const options = inspectionOptions(fields, maxElements ?? LIMITS.defaultInspectElements);
         if (target) {
           // Reading leaves the snapshot valid, so its refs stay usable for the next action.

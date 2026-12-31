@@ -10,7 +10,7 @@ import { baselineContentLimit, completeTreeBytes, renderSemanticView } from "./s
 
 const stale = () => new BrowserApiError("STALE_VIEW", "The semantic view no longer matches this document and scope. Read a fresh tree.");
 const release = (handle) => handle?.dispose().catch(() => {});
-const signature = (value) => createHash("sha256").update(JSON.stringify(value)).digest("hex");
+export const signature = (value) => createHash("sha256").update(JSON.stringify(value)).digest("hex");
 const same = (left, right) => JSON.stringify(left) === JSON.stringify(right);
 const newVersion = (scope) => {
   if (scope.rootKey !== null) return `v-subtree-${randomUUID()}`;
@@ -23,7 +23,7 @@ const states = new Set([
   "required", "readonly", "invalid", "focused",
 ]);
 
-async function buildRedactor(page, secretValues) {
+export async function buildRedactor(page, secretValues) {
   const fieldSecrets = await collectSecretValues(page);
   const secretCount = secretValues.size;
   const secrets = [...new Set([...fieldSecrets, ...secretValues])].sort((a, b) => b.length - a.length);
@@ -61,7 +61,7 @@ function indexCollection(data) {
   return { ...data, indices, rowCells };
 }
 
-function targetSignature(collection, id) {
+export function targetSignature(collection, id) {
   const target = collection.metadata[collection.indices.get(id)];
   if (!target?.actionable) return null;
   const path = [];
@@ -74,7 +74,7 @@ function targetSignature(collection, id) {
   return signature(path);
 }
 
-async function extractElements(collection, data, ids) {
+export async function extractElements(collection, data, ids) {
   const selected = await collection.evaluateHandle(({ captured }, targets) => {
     const elements = { __proto__: null };
     for (const { id, index } of targets) elements[id] = captured[index].element;
@@ -90,10 +90,24 @@ async function extractElements(collection, data, ids) {
   }
 }
 
-async function collectionData(collection) {
+export async function collectionData(collection) {
   return indexCollection(await collection.evaluate(({ metadata, overflow, visibleNodeCount, foundRoot }) => ({
     metadata, overflow, visibleNodeCount, foundRoot,
   })));
+}
+
+// What a reader may see of a collection: redacted text, and no claim that a node
+// without a verifiable ref is enabled.
+export function redactNodes(data, redact) {
+  const fingerprints = new Map();
+  const nodes = data.metadata.map((node) => {
+    const fingerprint = targetSignature(data, node.id);
+    if (fingerprint !== null) fingerprints.set(node.id, fingerprint);
+    const actionable = fingerprint !== null;
+    return { ...node, name: redact(node.name), label: redact(node.label), actionable,
+      states: actionable ? node.states : node.states.filter((state) => state !== "enabled") };
+  });
+  return { nodes, fingerprints };
 }
 
 function configuration(request, previous) {
@@ -158,6 +172,7 @@ export class SemanticView {
     this.latest = null;
     this.baseline = null;
     this.resetScope = null;
+    this.queryCursor = null;
   }
 
   clear({ preserveScope = false } = {}) {
@@ -171,6 +186,7 @@ export class SemanticView {
     this.allocator = null;
     this.latest = null;
     this.baseline = null;
+    this.queryCursor = null;
     this.epoch++;
     return release(allocator);
   }
@@ -340,14 +356,7 @@ export class SemanticView {
       assertApi(data.foundRoot, scope.rootKey !== null ? "STALE_VIEW" : "OBSERVATION_ROOT_NOT_FOUND",
         "Observation root was not found. Select a current scope.");
       const { redact, secretCount } = await buildRedactor(this.page, secretValues);
-      const targetFingerprints = new Map();
-      const nodes = data.metadata.map((node) => {
-        const fingerprint = targetSignature(data, node.id);
-        if (fingerprint !== null) targetFingerprints.set(node.id, fingerprint);
-        const actionable = fingerprint !== null;
-        return { ...node, name: redact(node.name), label: redact(node.label), actionable,
-          states: actionable ? node.states : node.states.filter((state) => state !== "enabled") };
-      });
+      const { nodes, fingerprints: targetFingerprints } = redactNodes(data, redact);
       const version = continuation ? previous.version : newVersion(scope);
       const contentLimited = data.metadata.some((node) => node.abbreviated);
       const canSeed = !["outline", "interactive"].includes(view.mode);

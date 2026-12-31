@@ -56,7 +56,7 @@ async function toolResult(operation, artifactOf = undefined, untrusted = false, 
       message: apiError.message,
       ...(apiError.data !== undefined ? { data: apiError.data } : {}),
     };
-    const semanticView = args?.view || args?.observe?.view;
+    const semanticView = args?.view || args?.observe?.view || args?.query || args?.compact;
     return {
       isError: true,
       content: [...(semanticView ? [{ type: "text", text: UNTRUSTED_PAGE_CONTENT }] : []),
@@ -85,7 +85,7 @@ const TOOLS = [
   ["browser_wait", "browser.wait", "Wait for a load state, visible text, URL, or settled: no data request under way, then two animation frames."],
   ["browser_logs", "browser.logs", "Read deduplicated page logs, including error stacks. Use detail: 'summary' for grouped counts and samples within maxBytes (default 8192). Read a sample with since: sample.seq - 1, detail: 'full', limit: 1. Continue with cursor as since while hasMore is true."],
   ["browser_network", "browser.network", "Read finished requests and page counts by status and resource type. Filter by URL, method, resource type or failure. Reuse cursor as since with the same filters while hasMore is true. Pages target 16 KiB; to recover a truncated entry use since: entry.seq - 1, detail: 'full', limit: 1."],
-  ["browser_inspect", "browser.inspect", "Read fields (attributes, scroll, value, bounds, text, computedStyle:<property>) by CSS selector or snapshot nodeRef. To resolve a semantic key to a current ref, pass query: {type: 'self', key, version} without fields or other target options. Preserves the snapshot."],
+  ["browser_inspect", "browser.inspect", "Read fields (attributes, scroll, value, bounds, text, computedStyle:<property>) by CSS selector or snapshot nodeRef. Pass compact: true for a reply bounded by maxBytes with nextCursor. To ask the current semantic view, pass query without fields or targets, with its version: {type: 'self', key} resolves a current ref; {type: 'find', role, name, exact, rootKey} lists matches in context with refs; {type: 'relations', key, relation: parent|children|siblings|path}; {type: 'extract', key: tableKey, columns, rows}. Reads preserve the snapshot."],
   ["browser_capture", "browser.capture", "Capture the viewport, the whole page (fullPage) or one element (selector or target) as PNG, with mask hiding and annotate boxing CSS matches. saveAs writes a copy that outlives the session. Returns the path and, unless image is false, the image.", (result, args) => args?.image !== false && { captureId: result.captureId }],
   ["visual_compare", "visual.compare", "Compare semantic, accessibility, geometry, style and raster evidence from two observations. Each capture must match its snapshot's page state. Use detail: 'summary' for totals or maxBytes for bounded detail. Pass image: false to omit the image attachment.", comparisonImage],
   ["visual_compare_native", "visual.compare.native", "Compare a browser capture with a user-owned native-app PNG in the private FaifoCode capture directory. The report is raster-only; viewport, scale and theme must match. Pass image: false to omit the image attachment.", comparisonImage],
