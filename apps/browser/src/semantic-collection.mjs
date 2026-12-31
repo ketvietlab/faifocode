@@ -1,0 +1,202 @@
+import { descriptorScript, INTERESTING_SELECTOR, viewportVisibility } from "./observation.mjs";
+
+export const ALLOCATOR_FACTORY = "__faifocodeCreateSemanticAllocator";
+
+const ARIA_ROLES = [
+  "alert", "alertdialog", "application", "article", "banner", "button", "caption", "cell", "checkbox", "code",
+  "columnheader", "combobox", "complementary", "contentinfo", "definition", "deletion", "dialog", "directory",
+  "document", "emphasis", "feed", "figure", "form", "generic", "grid", "gridcell", "group", "heading", "img",
+  "insertion", "link", "list", "listbox", "listitem", "log", "main", "marquee", "math", "menu", "menubar",
+  "menuitem", "menuitemcheckbox", "menuitemradio", "meter", "navigation", "none", "note", "option", "paragraph",
+  "presentation", "progressbar", "radio", "radiogroup", "region", "row", "rowgroup", "rowheader", "scrollbar",
+  "search", "searchbox", "separator", "slider", "spinbutton", "status", "strong", "subscript", "suggestion",
+  "superscript", "switch", "tab", "table", "tablist", "tabpanel", "term", "textbox", "time", "timer", "toolbar",
+  "tooltip", "tree", "treegrid", "treeitem",
+];
+
+// A document init script runs before its own scripts, including in new popups.
+// The global can create independent allocators. Only the worker holds its own.
+export function installSemanticAllocator(name) {
+  if (window !== window.top) return;
+  const NativeWeakMap = WeakMap;
+  const get = Function.call.bind(NativeWeakMap.prototype.get);
+  const set = Function.call.bind(NativeWeakMap.prototype.set);
+  const nodeType = Function.call.bind(Object.getOwnPropertyDescriptor(Node.prototype, "nodeType").get);
+  const isConnected = Function.call.bind(Object.getOwnPropertyDescriptor(Node.prototype, "isConnected").get);
+  Object.defineProperty(window, name, {
+    value: () => {
+      const ids = new NativeWeakMap();
+      let lastId = 0;
+      return (element, create) => {
+        if (nodeType(element) !== 1 || !isConnected(element)) return undefined;
+        let id = get(ids, element);
+        if (id === undefined && create === true) {
+          id = ++lastId;
+          set(ids, element, id);
+        }
+        return id;
+      };
+    },
+    enumerable: false,
+    writable: false,
+    configurable: false,
+  });
+}
+
+export function acquireSemanticAllocator(name) {
+  // The context registered the init script before any pages existed. A missing
+  // property is an error, never a request to build an allocator from live globals.
+  const factory = window[name];
+  if (typeof factory !== "function") throw new Error("Semantic allocator was not initialized");
+  return factory();
+}
+
+// This function is serialized with the trusted descriptor and viewport helpers
+// below. It returns one record holding both the descriptor and its DOM object.
+function collect({ allocate, scope, limit, targets = [], metadataOnly = false }, describe, viewportVisibility, selector, knownRoles) {
+  const roles = new Set(knownRoles);
+  const cellRoles = new Set(["cell", "gridcell", "rowheader", "columnheader"]);
+  const proseRoles = new Set(["alert", "article", "code", "definition", "listitem", "log", "note", "paragraph", "status", "term", "timer"]);
+  const controlRoles = new Set([
+    "button", "checkbox", "combobox", "link", "listbox", "menuitem", "menuitemcheckbox", "menuitemradio",
+    "option", "radio", "scrollbar", "searchbox", "slider", "spinbutton", "switch", "tab", "textbox", "treeitem",
+  ]);
+  const isExcluded = (element) => element.matches("[aria-hidden='true'], [inert]") ||
+    (scope.excludeSelector !== null && element.matches(scope.excludeSelector));
+  const composedParent = (element) => element.assignedSlot ?? element.parentElement ?? element.getRootNode().host ?? null;
+  const inView = scope.visibleOnly && viewportVisibility(composedParent);
+  const records = [];
+  const included = new Set();
+  const semanticElements = new Set();
+  const visited = new Set();
+  const rootSelector = scope.rootSelector;
+  const normalize = (value) => value.replace(/\s+/g, " ").trim();
+  const children = (element) => {
+    if (element.localName === "slot") {
+      const assigned = element.assignedNodes({ flatten: true });
+      if (assigned.length) return assigned;
+    }
+    return (element.shadowRoot ?? element).childNodes;
+  };
+  const safeText = (element, stopAtSemantic = false) => {
+    let parent = element;
+    while (parent) {
+      if (isExcluded(parent)) return { text: "", limited: false };
+      parent = composedParent(parent);
+    }
+    let text = "";
+    const stack = [{ nodes: children(element), at: 0 }];
+    while (stack.length) {
+      const frame = stack.at(-1);
+      if (frame.at >= frame.nodes.length) {
+        stack.pop();
+        continue;
+      }
+      const child = frame.nodes[frame.at++];
+      if (child.nodeType === 3) {
+        const remaining = 1024 - text.length;
+        if (child.data.length > remaining) {
+          return { text: normalize(text + child.data.slice(0, remaining).replace(/[\ud800-\udbff]$/, "")), limited: true };
+        }
+        text += child.data;
+        if (text.length < 1024) text += " ";
+      } else if (child.nodeType === 1 && !isExcluded(child) &&
+          !child.matches("script,style,template,noscript,input,select,textarea,iframe,frame") &&
+          !(stopAtSemantic && semanticElements.has(child)) &&
+          getComputedStyle(child).visibility === "visible" &&
+          (typeof child.checkVisibility !== "function" ||
+            child.checkVisibility({ opacityProperty: true, contentVisibilityAuto: true, visibilityProperty: true }))) {
+        stack.push({ nodes: children(child), at: 0 });
+      }
+    }
+    return { text: normalize(text), limited: false };
+  };
+  const promote = (candidate) => {
+    const missing = [];
+    for (let current = candidate; current && !included.has(current.element); current = current.parent) missing.push(current);
+    for (let index = missing.length - 1; index >= 0 && records.length <= limit; index--) {
+      const record = missing[index];
+      record.id = allocate(record.element, true);
+      records.push(record);
+      included.add(record.element);
+    }
+  };
+  let visibleNodeCount = 0;
+  let foundRoot = false;
+  // Keep one frame per composed DOM ancestor, rather than queueing wide sibling
+  // lists before we know if they fit in the semantic node cap.
+  const stack = [{ nodes: [document.documentElement], at: 0, inScope: false, active: false, parent: null }];
+  while (stack.length && records.length <= limit) {
+    const frame = stack.at(-1);
+    if (frame.at >= frame.nodes.length) {
+      stack.pop();
+      continue;
+    }
+    const element = frame.nodes[frame.at++];
+    if (!element || element.nodeType !== 1 || visited.has(element) || isExcluded(element)) continue;
+    visited.add(element);
+    if (element.matches("script, style, template, noscript, iframe, frame")) continue;
+    const inScope = frame.inScope || element.matches(rootSelector);
+    const active = frame.active || (inScope && (scope.rootKey === null || allocate(element, false) === scope.rootKey));
+    if (active) foundRoot = true;
+    let parent = frame.parent;
+    if (active && element.matches(selector)) {
+      let textLimited = false;
+      const descriptor = describe(element, { roles, textOf: (node) => {
+        const result = safeText(node);
+        textLimited ||= result.limited;
+        return result.text;
+      } });
+      if (descriptor) {
+        const actionable = descriptor.focusable || controlRoles.has(descriptor.role) || element.isContentEditable;
+        const retain = actionable || (descriptor.role !== "generic" &&
+          (descriptor.role !== "rowgroup" || descriptor.author) &&
+          (descriptor.role !== "group" || descriptor.author || element.localName === "details"));
+        if (retain) {
+          semanticElements.add(element);
+          const visible = !inView || inView(element, descriptor.bounds);
+          parent = { parent, descriptor, element, actionable: actionable && visible, visible, textLimited };
+          if (visible) {
+            promote(parent);
+            visibleNodeCount++;
+          }
+        }
+      }
+    }
+    stack.push({ nodes: children(element), at: 0, inScope, active, parent });
+  }
+  const overflow = records.length > limit;
+  if (overflow) records.pop();
+
+  const captured = [];
+  const metadata = [];
+  for (const { id, parent, descriptor, element, actionable, visible, textLimited } of records) {
+    const { tag, role, name, author, states } = descriptor;
+    const useLabel = visible && (role === "row" || cellRoles.has(role) || proseRoles.has(role));
+    const residual = useLabel && !author && role !== "row" ? safeText(element, true) : null;
+    // Off-viewport ancestors supply structure only. Raw descriptors and DOM
+    // objects never leave the worker's collection unless a handle is requested.
+    const outerParent = parent === null ? composedParent(element) : null;
+    const node = {
+      id, parentId: parent?.id ?? null, tag, role,
+      outerParentId: outerParent ? allocate(outerParent, true) : null,
+      name: visible && !cellRoles.has(role) && role !== "row" ? name : "",
+      label: useLabel ? author || residual?.text || "" : "", states: visible ? states : [], actionable, visible,
+      abbreviated: visible && (descriptor.abbreviated || textLimited || residual?.limited === true),
+    };
+    metadata.push(node);
+    if (!metadataOnly) captured.push({ node, element });
+  }
+  let targetsMatch = true;
+  for (let index = 0; index < targets.length; index++) {
+    const { id, element } = targets[index];
+    if (allocate(element, false) !== id) targetsMatch = false;
+  }
+  return { captured, metadata, visibleNodeCount, overflow, foundRoot, targetsMatch };
+}
+
+export const collectSemantic = new Function(
+  "options",
+  `return (${collect.toString()})(options, ${descriptorScript.toString()}, ${viewportVisibility.toString()},
+    ${JSON.stringify(`${INTERESTING_SELECTOR},tr,td,th,thead,tbody,tfoot,[aria-label],[aria-labelledby]`)}, ${JSON.stringify(ARIA_ROLES)});`,
+);

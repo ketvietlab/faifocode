@@ -15,12 +15,14 @@ import { OriginPolicy, safeUrl } from "./origin-policy.mjs";
 import { addDevelopmentOrigins } from "./redaction.mjs";
 import { isNamedTarget, resolveTarget, targetSummary } from "./targets.mjs";
 import { LoginStore, fillSecret, filterState, withoutSecrets } from "./login-store.mjs";
-import { assertValidSelector, descriptorScript, disposeHandles, observePage } from "./observation.mjs";
+import { assertValidSelector, descriptorScript, disposeHandles } from "./observation.mjs";
+import { observeBrowserPage } from "./browser-observation.mjs";
 import { PageDiagnostics } from "./page-diagnostics.mjs";
+import { prepareSemanticContext, SemanticView } from "./semantic-view.mjs";
 import { inspectHandle, inspectLocator, inspectionOptions } from "./inspection.mjs";
 import { compareRaster, compareSnapshots } from "./comparator.mjs";
 import { TurnGate, releaseKeys } from "./turn-gate.mjs";
-import { LIMITS, METHODS, PROTOCOL_VERSION, parseParams, protocolSchema } from "./protocol.mjs";
+import { LIMITS, METHODS, PROTOCOL_VERSION, VIEW_MODES, parseParams, protocolSchema } from "./protocol.mjs";
 
 const require = createRequire(import.meta.url);
 const { version: playwrightVersion } = require("playwright-core/package.json");
@@ -84,29 +86,6 @@ async function withTimeout(promise, timeoutMs, message) {
   }
 }
 
-// An agent reads every observation it asks for, so the default reply names what it can act on
-// and where, without computed styles, and stops adding nodes at a byte budget. Refs of nodes
-// left out stay valid; `detail: "full"` returns them all.
-function summarizeSnapshot(snapshot) {
-  const nodes = [];
-  let bytes = Buffer.byteLength(JSON.stringify({ ...snapshot, nodes: [] }));
-  for (const { styles, clipped, ...node } of snapshot.nodes) {
-    if (node.text.length > LIMITS.summaryNodeTextChars) {
-      node.text = `${node.text.slice(0, LIMITS.summaryNodeTextChars)}…`;
-    }
-    const size = Buffer.byteLength(JSON.stringify(node)) + 1;
-    if (bytes + size > LIMITS.summaryMaxBytes) break;
-    bytes += size;
-    nodes.push(node);
-  }
-  return {
-    ...snapshot,
-    detail: "summary",
-    nodes,
-    truncated: snapshot.truncated || nodes.length < snapshot.nodes.length,
-  };
-}
-
 export class BrowserService {
   constructor({
     artifactsDir = path.join(os.tmpdir(), `faifocode-browser-${process.pid}`),
@@ -160,7 +139,12 @@ export class BrowserService {
     this.idleTimer = null;
     // Browsers that have not ended yet, each as a promise of its end.
     this.runningBrowsers = new Set();
-    this.turn = new TurnGate();
+    this.turn = new TurnGate(() => {
+      for (const record of this.openPages.keys()) {
+        record.semantic.clear();
+        if (record.semanticSnapshot) this.invalidate(record);
+      }
+    });
     this.tab = tab && new BrowserTab({
       ...tab,
       turn: this.turn,
@@ -204,6 +188,7 @@ export class BrowserService {
         screenshot: true,
         subframes: false,
         visibleOnly: true,
+        views: VIEW_MODES,
       },
       // Read-only page diagnostics; none of them runs caller-supplied script.
       diagnostics: {
@@ -394,6 +379,7 @@ export class BrowserService {
         ...(storageState ? { storageState } : {}),
       };
       session.context = await browser.newContext(options);
+      session.semanticFactory = await prepareSemanticContext(session.context);
     } catch (error) {
       await session.proxy.close();
       throw toApiError(error, "SESSION_CREATE_FAILED");
@@ -481,6 +467,7 @@ export class BrowserService {
   }
 
   adoptPage(session, page) {
+    const semantic = new SemanticView(page, session.semanticFactory);
     const record = {
       pageId: `page-${randomUUID()}`,
       // Where the page stands among all pages in the order they were opened.
@@ -494,8 +481,9 @@ export class BrowserService {
       queue: Promise.resolve(),
       openerPageId: null,
       dialogsDismissed: 0,
+      semantic,
       // Listeners attach now, before the first navigation, so its console output is kept.
-      diagnostics: new PageDiagnostics(page),
+      diagnostics: new PageDiagnostics(page, () => semantic.clear()),
     };
     session.pageByHandle.set(page, record);
     session.pages.set(record.pageId, record);
@@ -513,6 +501,7 @@ export class BrowserService {
       if (frame !== page.mainFrame()) return;
       record.documentRevision += 1;
       this.invalidate(record);
+      if (!record.diagnostics.cdp) semantic.clear();
     });
     // An open dialog blocks every later operation on the page.
     page.on("dialog", (dialog) => {
@@ -523,8 +512,12 @@ export class BrowserService {
     page.on("popup", (popup) => {
       if (session.unclaimedPages.delete(popup)) this.admitPage(session, popup);
     });
+    page.on("crash", () => {
+      semantic.clear();
+      this.invalidate(record);
+      this.tab?.gone(record, "crashed");
+    });
     if (this.tab) {
-      page.on("crash", () => this.tab.gone(record, "crashed"));
       // A popup; a page that openPage is loading waits for it.
       if (session.opening === 0) this.tab.add(session, record);
     }
@@ -532,6 +525,7 @@ export class BrowserService {
       this.openPages.delete(record);
       this.tab?.gone(record, null, session.browser);
       this.invalidate(record);
+      semantic.clear();
       record.diagnostics.close().catch(() => {});
       if (session.pages.get(record.pageId) === record) session.pages.delete(record.pageId);
       if (session.window && !record.closing && this.sessions.has(session.sessionId)) {
@@ -550,11 +544,7 @@ export class BrowserService {
   }
 
   invalidate(record) {
-    const handles = record.handles;
-    record.lastSnapshotId = null;
-    record.handles = new Map();
-    record.fingerprints = new Map();
-    disposeHandles(handles).catch(() => {});
+    return disposeHandles(this.takeSnapshotHandles(record));
   }
 
   // Serializes state-changing operations per page so fencing checks and the
@@ -806,91 +796,9 @@ export class BrowserService {
     await record.page.close().catch(() => {});
   }
 
-  async observe({
-    sessionId,
-    pageId,
-    maxNodes,
-    maxAriaChars,
-    includeScreenshot = false,
-    label,
-    rootSelector,
-    excludeSelector,
-    detail = "summary",
-    visibleOnly = false,
-  }) {
-    const full = detail === "full";
-    maxNodes ??= full ? LIMITS.defaultMaxNodes : LIMITS.defaultSummaryNodes;
-    maxAriaChars ??= full ? LIMITS.defaultMaxAriaChars : LIMITS.defaultSummaryAriaChars;
-    return this.withPage(sessionId, pageId, async (session, record) => {
-      this.assertPageAllowed(session, record);
-      const revision = record.documentRevision;
-      // A failed observation leaves no fresh snapshot behind.
-      this.invalidate(record);
-      const snapshotId = `snapshot-${++this.sequence}`;
-      let observation;
-      try {
-        const collect = () => observePage(record.page, snapshotId, {
-          maxNodes,
-          maxAriaChars,
-          rootSelector,
-          excludeSelector,
-          visibleOnly,
-          secretValues: [...this.filledSecrets],
-        });
-        observation = await (record.cursor ? record.cursor.withoutCursor(collect) : collect());
-      } catch (error) {
-        throw toApiError(error, "OBSERVATION_FAILED");
-      }
-      if (record.documentRevision !== revision) {
-        await disposeHandles(observation.handles);
-        throw new BrowserApiError("STALE_SNAPSHOT", "The page navigated during observation", {
-          documentRevision: record.documentRevision,
-        });
-      }
-      record.handles = observation.handles;
-      record.fingerprints = observation.fingerprints;
-      record.lastSnapshotId = snapshotId;
-      const snapshot = {
-        snapshotId,
-        sessionId,
-        pageId,
-        documentRevision: revision,
-        page: {
-          url: safeUrl(record.page.url()),
-          title: clip(await record.page.title().catch(() => ""), 300),
-        },
-        environment: structuredClone(session.environment),
-        evidenceContext: structuredClone(session.evidenceContext),
-        rootSelector: rootSelector ?? "body",
-        ...(excludeSelector === undefined ? {} : { excludeSelector }),
-        visibleOnly,
-        ariaSnapshot: observation.ariaSnapshot,
-        ariaSnapshotTruncated: observation.ariaSnapshotTruncated,
-        ariaSnapshotSha256:
-          observation.ariaSnapshotFull === null ? null : digest(Buffer.from(observation.ariaSnapshotFull)),
-        nodes: observation.nodes,
-        truncated: observation.truncated,
-        visibleNodeCount: observation.visibleNodeCount,
-        subframeCount: observation.subframeCount,
-        logs: record.diagnostics.logSummary(),
-      };
-      record.diagnostics.markObserved();
-      this.snapshots.set(snapshotId, {
-        snapshot,
-        ariaSnapshotFull: observation.ariaSnapshotFull,
-        sessionId,
-        pageId,
-        documentRevision: revision,
-        actionSequence: record.actionSequence,
-      });
-      if (includeScreenshot) {
-        const capture = await this.captureLocked(session, record, { label: label || snapshotId, snapshotId });
-        snapshot.captureId = capture.captureId;
-        if (this.exposeArtifactPaths) snapshot.capturePath = capture.path;
-      }
-      // The stored snapshot stays whole for visual_compare; only the reply is summarized.
-      return full ? snapshot : summarizeSnapshot(snapshot);
-    });
+  observe(input) {
+    const { sessionId, pageId } = input;
+    return this.withPage(sessionId, pageId, (session, record) => observeBrowserPage(this, session, record, input));
   }
 
   requireFreshTarget(record, expectedSnapshotId, nodeRef) {
@@ -909,7 +817,11 @@ export class BrowserService {
 
   // Element handles keep identity, not meaning. A recycled node (virtual list,
   // keyed re-render) must fail instead of receiving the action.
-  async verifyFingerprint(handle, expected, nodeRef) {
+  async verifyFingerprint(handle, expected, nodeRef, record) {
+    if (expected?.semantic) {
+      await record.diagnostics.flush();
+      return record.semantic.verify(handle, expected.semantic, this.turn.signal);
+    }
     const current = await handle.evaluate(descriptorScript).catch(() => null);
     const actual = current && { tag: current.tag, role: current.role, name: current.name };
     if (
@@ -1009,6 +921,7 @@ export class BrowserService {
     record.handles = new Map();
     record.fingerprints = new Map();
     record.lastSnapshotId = null;
+    record.semanticSnapshot = false;
     return handles;
   }
 
@@ -1019,7 +932,7 @@ export class BrowserService {
     const options = { timeout, signal };
     const navigation = { waitUntil: action.waitUntil ?? "domcontentloaded", timeout, signal };
     record.actionSequence += 1;
-    if (observed) await this.verifyFingerprint(observed, fingerprint, nodeRef);
+    if (observed) await this.verifyFingerprint(observed, fingerprint, nodeRef, record);
     this.turn.check();
     const handle = isNamedTarget(action.target)
       ? await resolveTarget(page, action.target, action, options)
@@ -1277,7 +1190,7 @@ export class BrowserService {
         if (target) {
           // Reading leaves the snapshot valid, so its refs stay usable for the next action.
           const handle = this.requireFreshTarget(record, expectedSnapshotId, target.nodeRef);
-          await this.verifyFingerprint(handle, record.fingerprints.get(target.nodeRef), target.nodeRef);
+          await this.verifyFingerprint(handle, record.fingerprints.get(target.nodeRef), target.nodeRef, record);
           return { sessionId, pageId, nodeRef: target.nodeRef, ...(await inspectHandle(handle, options)) };
         }
         await assertValidSelector(record.page, selector, "selector");
@@ -1313,7 +1226,7 @@ export class BrowserService {
         let element = null;
         if (shot.target) {
           element = this.requireFreshTarget(record, shot.expectedSnapshotId, shot.target.nodeRef);
-          await this.verifyFingerprint(element, record.fingerprints.get(shot.target.nodeRef), shot.target.nodeRef);
+          await this.verifyFingerprint(element, record.fingerprints.get(shot.target.nodeRef), shot.target.nodeRef, record);
         } else if (shot.selector !== undefined) {
           await assertValidSelector(page, shot.selector, "selector");
           element = await page.locator(`css=${shot.selector}`).first().elementHandle({ timeout: 5_000 }).catch(() => null);
@@ -1465,10 +1378,10 @@ export class BrowserService {
     const session = this.sessions.get(sessionId);
     assertApi(session, "SESSION_NOT_FOUND", `Unknown browser session: ${sessionId}`);
     this.sessions.delete(sessionId);
-    for (const record of session.pages.values()) {
+    await Promise.all([...session.pages.values()].map(async (record) => {
       this.tab?.gone(record, reason);
-      this.invalidate(record);
-    }
+      await Promise.all([this.invalidate(record), record.semantic.clear()]);
+    }));
     await session.context?.close().catch(() => {});
     await session.proxy?.close().catch(() => {});
     await this.purgeSessionEvidence(sessionId);
@@ -1501,7 +1414,12 @@ export class BrowserService {
       const result = WHILE_STOPPED.has(method)
         ? await this.route(method, input)
         : await this.turn.run(() => this.route(method, input));
-      return withoutSecrets(result, this.filledSecrets);
+      const redacted = withoutSecrets(result, this.filledSecrets);
+      // View labels were redacted before formatting and measuring. A second
+      // substitution could corrupt refs or exceed the byte budget.
+      if (result?.view) redacted.view = result.view;
+      if (result?.observation?.view) redacted.observation.view = result.observation.view;
+      return redacted;
     } catch (error) {
       if (error instanceof BrowserApiError && this.filledSecrets.size) {
         error.message = withoutSecrets(error.message, this.filledSecrets);

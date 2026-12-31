@@ -1,0 +1,110 @@
+import { randomUUID } from "node:crypto";
+import { BrowserApiError } from "./errors.mjs";
+
+const groupRoles = new Set(["group", "region", "dialog", "alertdialog", "form", "navigation", "table", "grid", "treegrid"]);
+const quote = (text) => JSON.stringify(text).replace(/[<>[\]\u007f-\u009f\u2028\u2029\u202a-\u202e\u2066-\u2069]/g,
+  (character) => `\\u${character.charCodeAt(0).toString(16).padStart(4, "0")}`);
+
+function line(node, { depth, indent, ref, folded, maxLabel = 160 }) {
+  const edge = node.parentId === null ? `${node.id}` : `${node.id}<${node.parentId}`;
+  const abbreviation = (value) => {
+    const characters = [...value];
+    return characters.length > maxLabel ? `${characters.slice(0, maxLabel).join("")}…` : value;
+  };
+  const name = abbreviation(node.name);
+  const label = abbreviation(node.label);
+  const abbreviated = node.abbreviated || name !== node.name || label !== node.label;
+  return {
+    text: `${indent ? "  ".repeat(depth) : ""}${edge}${ref ? ` [${ref}]` : ""} ${node.role}` +
+      `${name && maxLabel ? ` ${quote(name)}` : ""}${label && maxLabel ? ` label=${quote(label)}` : ""}` +
+      `${ref && node.states.length ? ` ${node.states.join(" ")}` : ""}${folded ? " folded" : ""}` +
+      `${abbreviated ? " abbreviated" : ""}`,
+    abbreviated,
+  };
+}
+
+function project(nodes, { mode, depth }) {
+  const required = new Set();
+  if (mode === "interactive") {
+    for (let index = nodes.length - 1; index >= 0; index--) {
+      const node = nodes[index];
+      if (!node.actionable && !required.has(node.id)) continue;
+      required.add(node.id);
+      required.add(node.parentId);
+    }
+  }
+  const entries = [];
+  const byId = new Map();
+  for (const node of nodes) {
+    if (mode === "interactive" && !required.has(node.id)) continue;
+    const parent = byId.get(node.parentId);
+    const level = parent ? parent.depth + 1 : 0;
+    const hidden = parent?.hidden || parent?.folded || level > depth;
+    if (hidden && parent && !parent.hidden && !parent.folded) parent.folded = "depth";
+    const groupBoundary = mode === "outline" && (node.name || node.label) && groupRoles.has(node.role);
+    const entry = { node, hidden, depth: level, parent, folded: groupBoundary ? "outline" : null };
+    byId.set(node.id, entry);
+    if (!hidden) entries.push(entry);
+    else if (parent?.folded === "outline") parent.hasFold = true;
+  }
+  for (const entry of entries) {
+    if (entry.folded === "outline" && !entry.hasFold) entry.folded = null;
+  }
+  return entries;
+}
+
+export function renderSemanticView(nodes, { version, snapshotId, offset, overflow, contentLimited, maxNodes, ...options }) {
+  const entries = project(nodes, options);
+  const cursor = `cursor-${randomUUID()}`;
+  const reasons = new Set(entries.flatMap(({ folded }) => folded ? [folded] : []));
+  if (overflow) reasons.add("scopeNodeLimit");
+  if (contentLimited) reasons.add("scopeContentLimit");
+  const context = [];
+  for (let ancestor = entries[offset]?.parent; ancestor; ancestor = ancestor.parent) {
+    // Context carries only worker-owned structure, never page labels or refs.
+    context.unshift(`${options.indent ? "  ".repeat(ancestor.depth) : ""}${ancestor.node.id}` +
+      `${ancestor.node.parentId === null ? "" : `<${ancestor.node.parentId}`} ${ancestor.node.role}`);
+  }
+  const lines = [];
+  const targets = [];
+  const keys = [];
+  const view = { mode: options.mode, version, status: "complete", reasons: [], text: "", nodeCount: 0 };
+  if (context.length) view.context = context.join("\n");
+  const page = (count, resource) => {
+    const more = offset + count < entries.length;
+    const limits = [...reasons];
+    if (more) limits.push(resource);
+    const result = { ...view, status: limits.length ? "truncated" : "complete", reasons: limits,
+      text: lines.join("\n"), nodeCount: count };
+    if (more && !overflow && !contentLimited) result.nextCursor = cursor;
+    return result;
+  };
+  let result = page(0, "maxBytes");
+  const fits = (value) => Buffer.byteLength(JSON.stringify(value), "utf8") <= options.maxBytes;
+  for (const [index, entry] of entries.slice(offset, offset + maxNodes).entries()) {
+    const { node } = entry;
+    const ref = node.actionable ? `${snapshotId}:n${index + 1}` : null;
+    let accepted;
+    for (const maxLabel of index === 0 ? [160, 40, 0] : [160]) {
+      const rendered = line(node, { ...entry, indent: options.indent, ref, maxLabel });
+      lines.push(rendered.text);
+      const hadAbbreviation = reasons.has("abbreviated");
+      if (rendered.abbreviated) reasons.add("abbreviated");
+      const candidate = page(index + 1, index + 1 === maxNodes ? "maxNodes" : "maxBytes");
+      if (fits(candidate)) {
+        accepted = candidate;
+        break;
+      }
+      lines.pop();
+      if (!hadAbbreviation) reasons.delete("abbreviated");
+    }
+    if (!accepted) break;
+    result = accepted;
+    keys.push(node.id);
+    if (ref) targets.push({ id: node.id, ref });
+  }
+  if ((entries.length > offset && !lines.length) || !fits(result)) {
+    throw new BrowserApiError("VIEW_BUDGET_TOO_SMALL", "The view cannot fit its next node and ancestor context. Select a narrower scope or increase maxBytes.");
+  }
+  return { view: result, targets, keys, nextOffset: offset + lines.length };
+}

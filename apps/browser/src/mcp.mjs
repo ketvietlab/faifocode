@@ -56,13 +56,17 @@ async function toolResult(operation, artifactOf = undefined, untrusted = false, 
       message: apiError.message,
       ...(apiError.data !== undefined ? { data: apiError.data } : {}),
     };
+    const semanticView = args?.view || args?.observe?.view;
     return {
       isError: true,
-      content: [{ type: "text", text: JSON.stringify(payload) }],
+      content: [...(semanticView ? [{ type: "text", text: UNTRUSTED_PAGE_CONTENT }] : []),
+        { type: "text", text: JSON.stringify(payload) }],
       structuredContent: payload,
     };
   }
 }
+
+const attachedObservationImage = ({ observation }) => observation?.captureId && { captureId: observation.captureId };
 
 const TOOLS = [
   ["browser_capabilities", "browser.capabilities", "Describe the canonical browser protocol, limits and engine."],
@@ -72,10 +76,10 @@ const TOOLS = [
   ["browser_forget_login", "browser.login.forget", "Delete a saved login."],
   ["browser_session_request", "browser.session.request", "Make a same-session HTTP request to an allowed origin. Cookies stay in the browser context; response headers and bodies are never returned."],
   ["browser_pages", "browser.pages", "List pages in a session, including popups, and requests blocked by the origin policy."],
-  ["browser_open", "browser.open", "Open the first page in a session, or an additional page only when you need multiple pages at once. To visit another HTTP(S) URL, reuse the existing page with browser_act and action: {type: 'navigate', url}. Call browser_close_page as soon as you finish with a page. Pass observe: true to get the new page's snapshot in the same call."],
+  ["browser_open", "browser.open", "Open the first page in a session, or an additional page only when you need multiple pages at once. To visit another HTTP(S) URL, reuse the existing page with browser_act and action: {type: 'navigate', url}. Call browser_close_page as soon as you finish with a page. Pass observe: true for a summary, or observe: {view: {mode: 'tree'}} for a semantic tree.", attachedObservationImage],
   ["browser_close_page", "browser.page.close", "Close one page in a session."],
-  ["browser_observe", "browser.observe", "Return a bounded snapshot of the page. The default summary lists interactive and text nodes with refs, roles, names and bounds under a size budget, without computed styles. rootSelector keeps only its matches, excludeSelector drops parts such as navigation. Pass detail \"full\" only when you need computed styles or every node. Optionally include a screenshot.", (result) => result.captureId && { captureId: result.captureId }],
-  ["browser_act", "browser.act", "Visit a different URL on this page with action: {type: 'navigate', url} (no snapshot required). Use browser_open for another page only when you need multiple pages at once, and browser_close_page as soon as you finish with a page. Perform one action, or up to 10 node actions of one snapshot in actions (fill a whole form and submit it in one call). Node refs require the snapshotId that supplied them. A batch stops at the first failure or new document and reports each step; nothing is retried. A target may also be {role, name} or {cell: {row, column}}, needing no snapshot. fill takes secret instead of value for a password field. then waits for a condition; observe: true, or {rootSelector, excludeSelector}, returns the next snapshot."],
+  ["browser_observe", "browser.observe", "Return a bounded snapshot. The default summary lists nodes with refs, roles, names and bounds. Use view.mode for a semantic tree, outline, interactive controls or subtree. Tree lines carry node and parent IDs. Use nextCursor as view.cursor for more nodes. rootSelector scopes the read and excludeSelector omits matching branches. Pass detail 'full' for computed styles. Optionally include a screenshot.", (result) => result.captureId && { captureId: result.captureId }],
+  ["browser_act", "browser.act", "Visit a different URL on this page with action: {type: 'navigate', url} (no snapshot required). Use browser_open for another page only when you need multiple pages at once, and browser_close_page as soon as you finish with a page. Perform one action, or up to 10 node actions of one snapshot in actions (fill a whole form and submit it in one call). Node refs require the snapshotId that supplied them. A batch stops at the first failure or new document and reports each step; nothing is retried. A target may also be {role, name} or {cell: {row, column}}, needing no snapshot. fill takes secret instead of value for a password field. then waits for a condition; observe: true or observe: {view: {mode: 'tree'}} returns the next snapshot.", attachedObservationImage],
   ["browser_wait", "browser.wait", "Wait for a load state, visible text, URL, or settled: no data request under way, then two animation frames."],
   ["browser_logs", "browser.logs", "Read the page's console messages, uncaught errors (with stacks), unhandled rejections, failed requests and HTTP errors since the page opened, deduplicated. Pass the returned cursor as since to read only newer entries."],
   ["browser_network", "browser.network", "Read the page's finished requests. Filter by URL, method, resource type or failure. Reuse cursor as since with the same filters, and continue while hasMore is true. Pages target 16 KiB; use detail: full and limit: 1 to recover a truncated entry."],

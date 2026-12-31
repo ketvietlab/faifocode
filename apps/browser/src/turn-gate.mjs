@@ -17,9 +17,10 @@ function newController() {
 }
 
 export class TurnGate {
-  constructor() {
+  constructor(onStop) {
     this.controller = newController();
     this.calls = new AsyncLocalStorage();
+    this.onStop = onStop;
   }
 
   get signal() {
@@ -31,8 +32,10 @@ export class TurnGate {
   }
 
   setState(state) {
-    if (state === "stopped") this.controller.abort(turnStopped());
-    else if (state === "running" && this.controller.signal.aborted) this.controller = newController();
+    if (state === "stopped" && !this.controller.signal.aborted) {
+      this.controller.abort(turnStopped());
+      this.onStop?.();
+    } else if (state === "running" && this.controller.signal.aborted) this.controller = newController();
   }
 
   check() {

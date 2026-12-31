@@ -54,8 +54,9 @@ function exceptionEntry(details) {
 }
 
 export class PageDiagnostics {
-  constructor(page) {
+  constructor(page, onDocumentLoad) {
     this.page = page;
+    this.onDocumentLoad = onDocumentLoad;
     this.cdp = null;
     this.logs = [];
     this.network = [];
@@ -101,7 +102,9 @@ export class PageDiagnostics {
     try {
       this.cdp = await page.context().newCDPSession(page);
       this.cdp.on("Page.frameNavigated", ({ frame }) => {
-        if (!frame.parentId) this.documentLoads += 1;
+        if (frame.parentId) return;
+        this.documentLoads += 1;
+        this.onDocumentLoad?.();
       });
       this.cdp.on("Page.navigatedWithinDocument", ({ frameId }) => {
         if (frameId === this.mainFrameId) this.sameDocumentNavigations += 1;

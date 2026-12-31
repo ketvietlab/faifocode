@@ -351,6 +351,17 @@ so `visual.compare` sees computed styles either way. `truncated`,
 `ariaSnapshotTruncated`, and `visibleNodeCount` report what was left out. Pass `rootSelector` (for example
 `main`) to scope semantic and accessibility evidence.
 
+Use `view: {mode: "tree"}` for an explicit semantic hierarchy. Each node line
+starts with its decimal ID and, for children, `<parentId`. The `outline` mode
+folds named groups, and `interactive` retains actionable nodes and their
+ancestors. Use `subtree` with a shown `rootKey` and the current `baseVersion`
+to expand a branch. Views default to depth 4 and 8192 UTF-8 JSON bytes, and
+include a `nextCursor` when more nodes fit on another page. Pass it as
+`view.cursor` with the same mode to continue. Each page has its own snapshot
+and action refs. `browser_open` and `browser_act` accept the same options
+under `observe`. See the [protocol reference](.claude/skills/faifocode-browser/references/protocol.md#semantic-views)
+and [browser identity ADR](../../docs/decisions/2026-12-31-browser-semantic-identity.md).
+
 Operations that read or change a page are serialized per page. An action
 invalidates the snapshot before it runs, so a failed or timed-out action also
 requires a new observation. Before acting, the target is re-verified by tag,

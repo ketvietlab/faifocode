@@ -92,6 +92,50 @@ States: `enabled`/`disabled`, `checked`, `mixed`, `expanded`/`collapsed`, `selec
 
 Hidden, `aria-hidden`, `inert`, zero-size and `role=none` (non-focusable) elements are omitted. Open shadow roots are included; subframes are not.
 
+### Semantic views
+
+`browser.capabilities.observation.views` lists the supported modes. Send
+`view` to `browser.observe` or under `observe` in `browser.open` or `browser.act`.
+The options `rootSelector`, `excludeSelector`, `visibleOnly`, `maxNodes` and
+`includeScreenshot` work with a view. A view is mutually exclusive with `detail`
+and `maxAriaChars`. The response retains `snapshotId`, `page.title` and
+`visibleNodeCount`. The `view` object supplies `mode`, `version`, `status`,
+`reasons`, `nodeCount`, `text` and, when applicable, `context` and `nextCursor`.
+The worker retains detailed comparison evidence for the observation's CSS scope.
+
+- `tree` reads semantic branches. `outline` folds named groups, regions,
+  dialogs, forms, navigation and tables. `interactive` keeps controls and their
+  semantic ancestors. `subtree` starts at a shown decimal `rootKey` (a string)
+  from the current `baseVersion`. It measures depth from that root.
+- Each root line starts with its ID. Children start with `id<parentId`. Lines
+  with a bracketed ref can be used with the response's `snapshotId`. Row and
+  cell display labels help identify the right control in context. Use the
+  control's ref or the existing cell target to act. Quoted fields escape
+  control characters and punctuation that could look like a ref or node prefix.
+- `depth` defaults to 4 (0–32). Depth 0 shows roots. `indent` defaults to false.
+  `maxBytes` limits serialized UTF-8 JSON for `view` (8192 by default,
+  1024–32000). It covers ancestor context and cursors. `maxNodes` defaults to
+  150 and caps at 1000 per page. A `folded` line identifies a depth or outline
+  boundary. `abbreviated` marks a clipped display label. Use a ref with
+  `browser.inspect`, or a CSS selector, for further evidence.
+- Continue with `view: {mode: "tree", cursor: previous.view.nextCursor}`
+  (replace `tree` with the current mode). Omitted options inherit the current
+  view settings. Continuation keeps the version, IDs and order. `context`
+  carries ancestors of the first new node. A new observation or action
+  expires old refs. Document loads, Stop and closure discard the version.
+  A change to the scoped identities, order or content invalidates continuation.
+- A scope inspects up to 4096 semantic nodes. `scopeNodeLimit` and
+  `visibleNodeCountIsLowerBound` indicate overflow. Narrow `rootSelector` or
+  expand a smaller subtree. `scopeContentLimit` indicates a label exceeded the
+  collection limit, so the scope cannot be verified for continuation. A
+  control only gets a ref when its target context can be verified. Increase
+  `maxBytes` or narrow scope if ancestor context and a single node exceed the
+  budget (`VIEW_BUDGET_TOO_SMALL`).
+- Parentage follows the composed DOM in the main frame, including open shadow
+  trees and assigned slots. Closed shadow roots, subframes and unrendered
+  virtual rows are outside this view. `visibleOnly` may supply role and IDs
+  for off-viewport ancestors of visible descendants.
+
 ## Act
 
 `browser.act` `{sessionId, pageId, expectedSnapshotId?, action | actions, then?, settle? (default true), observe?}`
@@ -103,10 +147,12 @@ Pass exactly one of `action` or `actions`.
   `AMBIGUOUS_TARGET`. `fill` takes `value` or `secret`. `type` `{text}` goes to the focused element.
 - `actions`: 1–10 node actions (and `scroll`) of one snapshot, in order; not `navigate`, `history` or `reload`. Every ref is checked before the first one runs, and each element again before its step. The first failure, or a new document with steps left, stops the batch. Nothing is retried.
 - `then`: a wait condition (below), waited for after the actions. Skipped when the batch stopped.
-- `observe: true`: the result carries `observation`, a summary snapshot, or `observation.error`.
+- `observe: true`: the result carries a summary snapshot in `observation`.
+  Pass `observe: {view: {mode: "tree"}}` for a view. A read failure appears in
+  `observation.error` after the action outcome.
 - A batch result adds `steps: [{type, outcome: applied|failed|skipped, target?, code?, message?}]` and, when stopped, `outcome: stopped` and `stopped: {code, message}`. Read `outcome` before going on.
 
-`browser.open` also takes `observe: true`.
+`browser.open` accepts the same `observe` options.
 
 | `action.type` | Fields | Needs snapshot |
 |---|---|---|

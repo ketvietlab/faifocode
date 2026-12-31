@@ -1,6 +1,6 @@
 import { BrowserApiError } from "./errors.mjs";
 
-const INTERESTING_SELECTOR = [
+export const INTERESTING_SELECTOR = [
   "a",
   "area",
   "button",
@@ -49,7 +49,7 @@ const SECRET_INPUTS = [
 // the function source. The accessible-name order follows the broad shape of
 // accname 1.2 (labelledby, aria-label, native label, content, title,
 // placeholder); it is still a heuristic, not a browser accessibility tree.
-export function descriptorScript(element) {
+export function descriptorScript(element, semantic = false) {
   const normalize = (value) => String(value ?? "").replace(/\s+/g, " ").trim();
   if (!element.isConnected) return null;
   if (element.closest("[aria-hidden='true'], [inert]")) return null;
@@ -119,6 +119,16 @@ export function descriptorScript(element) {
         return element.parentElement?.tagName === "DETAILS" ? "button" : "generic";
       case "table":
         return "table";
+      case "tr":
+        return semantic ? "row" : "generic";
+      case "td":
+        return semantic ? "cell" : "generic";
+      case "th":
+        return semantic ? (element.scope === "row" || element.scope === "rowgroup" ? "rowheader" : "columnheader") : "generic";
+      case "thead":
+      case "tbody":
+      case "tfoot":
+        return semantic ? "rowgroup" : "generic";
       case "ul":
       case "ol":
         return "list";
@@ -153,7 +163,8 @@ export function descriptorScript(element) {
 
   const focusable =
     element.tabIndex >= 0 || element.matches("a[href], button, input, select, textarea, summary, [contenteditable='true']");
-  let role = normalize(element.getAttribute("role")).split(" ").filter(Boolean)[0] || implicitRole;
+  const roles = normalize(element.getAttribute("role")).split(" ").filter(Boolean);
+  let role = (semantic ? roles.find((role) => semantic.roles.has(role)) : roles[0]) || implicitRole;
   if (role === "none" || role === "presentation") {
     if (!focusable) return null;
     role = implicitRole === "presentation" ? "img" : implicitRole;
@@ -163,23 +174,26 @@ export function descriptorScript(element) {
   const lookup = (id) =>
     (typeof rootNode.getElementById === "function" ? rootNode.getElementById(id) : null) ||
     document.getElementById(id);
-  const textOf = (node) => normalize(node.innerText ?? node.textContent);
+  const textOf = semantic ? semantic.textOf : (node) => normalize(node.innerText ?? node.textContent);
+  const labelledBy = () => normalize(
+    normalize(element.getAttribute("aria-labelledby"))
+      .split(" ")
+      .filter(Boolean)
+      .map((id) => {
+        const node = lookup(id);
+        return node ? textOf(node) : "";
+      })
+      .join(" "),
+  );
+  const authorName = () => labelledBy() || normalize(element.getAttribute("aria-label")) || normalize(element.getAttribute("title"));
   const nameFromContent = new Set([
     "button", "cell", "checkbox", "columnheader", "gridcell", "heading", "link", "menuitem",
     "menuitemcheckbox", "menuitemradio", "option", "radio", "row", "rowheader", "switch", "tab",
     "tooltip", "treeitem",
   ]);
+  const cellOrRow = semantic && ["cell", "gridcell", "row", "rowheader", "columnheader"].includes(role);
   const nameSources = [
-    () => normalize(
-      normalize(element.getAttribute("aria-labelledby"))
-        .split(" ")
-        .filter(Boolean)
-        .map((id) => {
-          const node = lookup(id);
-          return node ? textOf(node) : "";
-        })
-        .join(" "),
-    ),
+    labelledBy,
     () => normalize(element.getAttribute("aria-label")),
     () => {
       if (["input", "select", "textarea", "meter", "progress", "output"].includes(tag) && element.labels?.length) {
@@ -192,7 +206,7 @@ export function descriptorScript(element) {
       if (tag === "table" && element.caption) return textOf(element.caption);
       return "";
     },
-    () => (nameFromContent.has(role) ? textOf(element) : ""),
+    () => (!cellOrRow && nameFromContent.has(role) ? textOf(element) : ""),
     () => normalize(element.getAttribute("title")),
     () =>
       ["textbox", "searchbox", "combobox", "spinbutton"].includes(role)
@@ -227,6 +241,16 @@ export function descriptorScript(element) {
 
   const isField = tag === "input" || tag === "textarea" || tag === "select";
   const round = (number) => Math.round(number * 100) / 100;
+  if (semantic) {
+    // Cap data leaving the page. The flag distinguishes clipped evidence from a full label.
+    const author = authorName();
+    const clipAtCharacter = (value) => value.slice(0, 1024).replace(/[\ud800-\udbff]$/, "");
+    return {
+      tag, role, name: clipAtCharacter(name), author: clipAtCharacter(author), states, focusable,
+      abbreviated: name.length > 1024 || author.length > 1024,
+      bounds: { x: rect.x, y: rect.y, width: rect.width, height: rect.height },
+    };
+  }
   return {
     stableId:
       element.getAttribute("data-canonical-id") ||
@@ -274,12 +298,7 @@ export function descriptorScript(element) {
 // Playwright serializes page functions by source, so the descriptor is
 // embedded into the collector's source here in Node. Nothing is evaluated from
 // strings inside the page, which keeps this working under strict page CSP.
-const COLLECT_NODES = new Function(
-  "options",
-  `const describe = ${descriptorScript.toString()};
-  const elements = [];
-  const descriptors = [];
-  let visibleNodeCount = 0;
+export function viewportVisibility(parentOf = (element) => element.parentElement ?? element.getRootNode()?.host ?? null) {
   // visibleOnly: the part of the viewport each element may paint into, after the clip of every
   // overflow ancestor between it and its containing blocks. Fixed elements escape their
   // ancestors' clips, and absolutely positioned ones escape those of non-positioned ancestors.
@@ -309,7 +328,7 @@ const COLLECT_NODES = new Function(
   const clipFor = (element) => {
     let area = viewport;
     let skipStatic = false;
-    for (let current = element; current; current = current.parentElement ?? current.getRootNode()?.host ?? null) {
+    for (let current = element; current; current = parentOf(current)) {
       const style = styleOf(current);
       if (current !== element) {
         const positioned = style.position !== "static";
@@ -335,7 +354,7 @@ const COLLECT_NODES = new Function(
     }
     return area;
   };
-  const inView = (element, bounds) => {
+  return (element, bounds) => {
     const area = clipFor(element);
     const visible = intersect(area, {
       left: bounds.x,
@@ -345,6 +364,15 @@ const COLLECT_NODES = new Function(
     });
     return visible.right > visible.left && visible.bottom > visible.top;
   };
+}
+
+const COLLECT_NODES = new Function(
+  "options",
+  `const describe = ${descriptorScript.toString()};
+  const inView = options.visibleOnly && (${viewportVisibility.toString()})();
+  const elements = [];
+  const descriptors = [];
+  let visibleNodeCount = 0;
   // Open shadow roots are included, matching the engine's CSS locator. A root is part of its
   // own observation, and an excluded element takes its whole subtree with it.
   const excluded = (element) => Boolean(options.exclude) && element.matches(options.exclude);
@@ -363,7 +391,7 @@ const COLLECT_NODES = new Function(
       if (descriptor && (!options.visibleOnly || inView(element, descriptor.bounds))) {
         visibleNodeCount += 1;
         if (elements.length < options.limit) {
-          elements.push(element);
+          if (options.keepHandles) elements.push(element);
           descriptors.push(descriptor);
         }
       }
@@ -375,9 +403,17 @@ const COLLECT_NODES = new Function(
   return { elements, descriptors, visibleNodeCount };`,
 );
 
+const COLLECT_EVIDENCE = new Function(
+  "roots", "options",
+  `const collect = ${COLLECT_NODES.toString()};
+  const rect = roots.length === 1 ? roots[0].getBoundingClientRect() : null;
+  const rootBounds = rect && { x: rect.x, y: rect.y };
+  return { ...collect({ ...options, roots, keepHandles: false }), rootCount: roots.length, rootBounds };`,
+);
+
 const escapeRegExp = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
-async function collectSecretValues(page) {
+export async function collectSecretValues(page) {
   const values = await Promise.all(
     page.frames().map((frame) =>
       frame.locator(SECRET_INPUTS).evaluateAll((elements) => elements.map((element) => element.value)).catch(() => []),
@@ -418,41 +454,55 @@ export async function assertValidSelector(page, selector, name) {
 // How many matches of rootSelector get an accessibility snapshot of their own.
 const MAX_ARIA_ROOTS = 20;
 
+async function collectLegacyNodes(page, locator, options) {
+  const roots = await locator.elementHandles();
+  try {
+    if (roots.length === 0) return { rootCount: 0 };
+    // Bounds are relative to a single root, otherwise to the viewport.
+    const rootBounds = roots.length === 1 ? await roots[0].boundingBox() : null;
+    const collection = await page.evaluateHandle(COLLECT_NODES, { ...options, roots, keepHandles: true });
+    try {
+      const data = await collection.evaluate(({ descriptors, visibleNodeCount }) => ({ descriptors, visibleNodeCount }));
+      const elements = await collection.getProperty("elements");
+      try {
+        const elementHandles = [...(await elements.getProperties()).entries()]
+          .filter(([key]) => /^\d+$/.test(key))
+          .sort(([left], [right]) => Number(left) - Number(right))
+          .map(([, handle]) => handle);
+        return { ...data, elementHandles, rootCount: roots.length, rootBounds };
+      } finally {
+        await elements.dispose().catch(() => {});
+      }
+    } finally {
+      await collection.dispose().catch(() => {});
+    }
+  } finally {
+    await Promise.all(roots.map((root) => root.dispose().catch(() => {})));
+  }
+}
+
 export async function observePage(
   page,
   snapshotId,
-  { maxNodes, maxAriaChars, rootSelector, excludeSelector, visibleOnly = false, secretValues = [] } = {},
+  { maxNodes, maxAriaChars, rootSelector, excludeSelector, visibleOnly = false, secretValues = [], keepHandles = true } = {},
 ) {
   if (rootSelector !== undefined) await assertValidSelector(page, rootSelector, "rootSelector");
   if (excludeSelector !== undefined) await assertValidSelector(page, excludeSelector, "excludeSelector");
   const locator = page.locator(`css=${rootSelector ?? "body"}`);
-  const roots = await locator.elementHandles();
-  if (roots.length === 0) {
-    throw new BrowserApiError("OBSERVATION_ROOT_NOT_FOUND", "Observation root was not found", {
-      rootSelector,
-    });
-  }
-  // Bounds are relative to the root when there is one, else to the viewport.
-  const rootBounds = roots.length === 1 ? await roots[0].boundingBox() : null;
   // Matching, visibility filtering and the node limit run in one page call, so
   // the element list is consistent and only kept nodes receive handles.
-  const collectionHandle = await page.evaluateHandle(COLLECT_NODES, {
-    roots,
+  const options = {
     selector: INTERESTING_SELECTOR,
     exclude: excludeSelector ?? null,
     limit: maxNodes,
     visibleOnly,
-  });
-  const { descriptors, visibleNodeCount } = await collectionHandle.evaluate((collection) => ({
-    descriptors: collection.descriptors,
-    visibleNodeCount: collection.visibleNodeCount,
-  }));
-  const elementsHandle = await collectionHandle.getProperty("elements");
-  const elementHandles = [...(await elementsHandle.getProperties()).entries()]
-    .filter(([key]) => /^\d+$/.test(key))
-    .sort(([left], [right]) => Number(left) - Number(right))
-    .map(([, handle]) => handle);
-  await Promise.all([collectionHandle.dispose(), elementsHandle.dispose()]);
+  };
+  const { descriptors, visibleNodeCount, elementHandles, rootCount, rootBounds } = keepHandles
+    ? await collectLegacyNodes(page, locator, options)
+    : await locator.evaluateAll(COLLECT_EVIDENCE, options);
+  if (rootCount === 0) {
+    throw new BrowserApiError("OBSERVATION_ROOT_NOT_FOUND", "Observation root was not found", { rootSelector });
+  }
 
   const nodes = [];
   const handles = new Map();
@@ -462,11 +512,13 @@ export async function observePage(
       descriptor.bounds.x = Math.round((descriptor.bounds.x - rootBounds.x) * 100) / 100;
       descriptor.bounds.y = Math.round((descriptor.bounds.y - rootBounds.y) * 100) / 100;
     }
-    const ref = `${snapshotId}:n${index + 1}`;
+    const ref = `${snapshotId}:${keepHandles ? "n" : "e"}${index + 1}`;
     descriptor.ref = ref;
     nodes.push(descriptor);
-    handles.set(ref, elementHandles[index].asElement() ?? elementHandles[index]);
-    fingerprints.set(ref, { tag: descriptor.tag, role: descriptor.role, name: descriptor.name });
+    if (keepHandles) {
+      handles.set(ref, elementHandles[index].asElement() ?? elementHandles[index]);
+      fingerprints.set(ref, { tag: descriptor.tag, role: descriptor.role, name: descriptor.name });
+    }
   });
 
   const secrets = [...(await collectSecretValues(page)), ...secretValues];
@@ -474,11 +526,10 @@ export async function observePage(
   let rawAria = null;
   if (excludeSelector === undefined) {
     const parts = await Promise.all(
-      roots.slice(0, MAX_ARIA_ROOTS).map((_, index) => locator.nth(index).ariaSnapshot().catch(() => null)),
+      Array.from({ length: Math.min(rootCount, MAX_ARIA_ROOTS) }, (_, index) => locator.nth(index).ariaSnapshot().catch(() => null)),
     );
     rawAria = parts.every((part) => part === null) ? null : parts.filter(Boolean).join("\n");
   }
-  await Promise.all(roots.map((root) => root.dispose().catch(() => {})));
   const ariaSnapshotFull = rawAria === null ? null : redactSecrets(rawAria, secrets);
   return {
     nodes,
