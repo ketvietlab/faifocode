@@ -979,7 +979,9 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
   (ADR 2026-12-30).
 - Browser semantic trees can serve as a bounded baseline for changes. Replies carry a
   replayable delta, confirm an unchanged scope, or provide a fresh bounded tree. Inspect
-  resolves a current semantic key to an action ref within the same snapshot.
+  resolves a current semantic key to an action ref within the same snapshot. Inspect also
+  finds, relates and extracts within that view, and Wait checks element, state, count and
+  change conditions that pass only on complete evidence.
 - Desktop compaction status reconciles daemon live events with retained transcript windows.
   Returning after an inactive completion clears the compacting overlay; restoring an
   ongoing compaction preserves it. Canonical item identity prevents duplicate rows, and

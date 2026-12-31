@@ -19,11 +19,13 @@ import { assertValidSelector, descriptorScript, disposeHandles } from "./observa
 import { inspectSemanticNode, observeBrowserPage } from "./browser-observation.mjs";
 import { PageDiagnostics } from "./page-diagnostics.mjs";
 import { prepareSemanticContext, SemanticView } from "./semantic-view.mjs";
+import { inspectCompact } from "./compact-inspect.mjs";
+import { CHECK_CONDITIONS, waitForCheck } from "./wait-checks.mjs";
 import { inspectHandle, inspectLocator, inspectionOptions } from "./inspection.mjs";
 import { compareRaster, compareSnapshots } from "./comparator.mjs";
 import { comparisonReport } from "./comparison-report.mjs";
 import { TurnGate, releaseKeys } from "./turn-gate.mjs";
-import { LIMITS, METHODS, PROTOCOL_VERSION, VIEW_MODES, parseParams, protocolSchema } from "./protocol.mjs";
+import { INSPECT_QUERIES, LIMITS, METHODS, PROTOCOL_VERSION, VIEW_MODES, parseParams, protocolSchema } from "./protocol.mjs";
 
 const require = createRequire(import.meta.url);
 const { version: playwrightVersion } = require("playwright-core/package.json");
@@ -178,7 +180,7 @@ export class BrowserService {
       methods: METHODS,
       actions: ["click", "fill", "type", "press", "hover", "check", "select", "scroll", "navigate", "history", "reload"],
       targets: ["nodeRef", "role", "cell"],
-      waits: ["load", "text", "url", "settled"],
+      waits: ["load", "text", "url", "settled", ...CHECK_CONDITIONS],
       limits: LIMITS,
       hostPolicy: { allowedOrigins: this.hostPolicy.entries },
       observation: {
@@ -199,7 +201,8 @@ export class BrowserService {
         network: true,
         networkBodies: false,
         inspect: true,
-        inspectQueries: ["self"],
+        inspectQueries: INSPECT_QUERIES,
+        inspectCompact: true,
         navigationKind: true,
       },
       limitations: [
@@ -876,7 +879,7 @@ export class BrowserService {
     if (then !== undefined && result.outcome === "applied") {
       try {
         const waited = await this.wait({ sessionId, pageId, condition: then });
-        result.then = { outcome: waited.outcome };
+        result.then = { outcome: waited.outcome, ...(waited.check && { check: waited.check }) };
         result.url = waited.url;
         result.documentRevision = waited.documentRevision;
       } catch (error) {
@@ -1115,6 +1118,11 @@ export class BrowserService {
     const session = this.getSession(sessionId);
     const record = this.getPage(session, pageId);
     const page = record.page;
+    if (CHECK_CONDITIONS.has(condition.type)) {
+      this.assertPageAllowed(session, record);
+      const checked = await waitForCheck(this, session, record, condition, timeoutMs);
+      return { ...checked, conditionType: condition.type, url: safeUrl(page.url()), documentRevision: record.documentRevision };
+    }
     try {
       switch (condition.type) {
         case "load":
@@ -1182,7 +1190,7 @@ export class BrowserService {
     return record.diagnostics.queryNetwork(query, { sessionId, pageId });
   }
 
-  async inspect({ sessionId, pageId, selector, target, query, expectedSnapshotId, fields, maxElements }) {
+  async inspect({ sessionId, pageId, selector, target, query, expectedSnapshotId, fields, maxElements, compact, cursor, maxBytes }) {
     assertApi(
       query ? [selector, target, fields, maxElements, expectedSnapshotId].every((value) => value === undefined) :
         (selector === undefined) !== (target === undefined),
@@ -1193,6 +1201,9 @@ export class BrowserService {
       this.assertPageAllowed(session, record);
       try {
         if (query) return await inspectSemanticNode(this, session, record, query);
+        if (compact) {
+          return await inspectCompact(this, record, { sessionId, pageId, selector, target, expectedSnapshotId, fields, maxElements, cursor, maxBytes });
+        }
         const options = inspectionOptions(fields, maxElements ?? LIMITS.defaultInspectElements);
         if (target) {
           // Reading leaves the snapshot valid, so its refs stay usable for the next action.

@@ -24,7 +24,7 @@ export const SERVER_INSTRUCTIONS = [
   "Screenshot PNGs: browser_capture returns path; screenshot observations return capturePath.",
   "Use/copy those files as task assets or evidence before closing; filesystem permissions apply.",
   "Do not rebuild PNGs from tool-output base64/data URIs or dump image bytes into text.",
-  "Use browser_wait for load, text or URL conditions instead of sleeping.",
+  "Use browser_wait for load, text, URL, element, state, count or change instead of sleeping.",
   "Filter diagnostics. Reuse cursor as since and page while hasMore.",
   "Navigate with act history back/forward and reload (ignoreCache), not keyboard shortcuts.",
   "Never type real passwords; use the user's test accounts (fill secret from browser_logins).",

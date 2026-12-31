@@ -4,6 +4,7 @@ import { BrowserApiError, assertApi, toApiError } from "./errors.mjs";
 import { disposeHandles, observePage } from "./observation.mjs";
 import { safeUrl } from "./origin-policy.mjs";
 import { LIMITS } from "./protocol.mjs";
+import { querySemantic } from "./semantic-query.mjs";
 
 // An agent reads every observation it asks for, so the default reply names what it can act on
 // and where, without computed styles, and stops adding nodes at a byte budget. Refs of nodes
@@ -133,6 +134,7 @@ export async function inspectSemanticNode(service, session, record, query) {
   const { lastSnapshotId: snapshotId, documentRevision: revision } = record;
   const { signal } = service.turn;
   assertApi(record.semanticSnapshot && snapshotId, "STALE_VIEW", "Read a current semantic view before resolving its keys.");
+  if (query.type !== "self") return inspectSemanticQuery(service, session, record, query, { snapshotId, revision, signal });
   const existing = [...record.fingerprints].find(([, value]) => String(value.semantic?.id) === query.key);
   const bound = await record.semantic.resolveSelf(query, {
     snapshotId, signal, secretValues: service.filledSecrets, handleCount: record.handles.size,
@@ -152,6 +154,31 @@ export async function inspectSemanticNode(service, session, record, query) {
       actionable: bound.actionable, ...(bound.nodeRef && { nodeRef: bound.nodeRef }) };
   } catch (error) {
     await bound.element?.dispose().catch(() => {});
+    throw error;
+  }
+}
+
+// find, relations and extract read the view that key came from. They keep its
+// snapshot and add refs for what they return.
+async function inspectSemanticQuery(service, session, record, query, { snapshotId, revision, signal }) {
+  const bound = await querySemantic(record.semantic, query, {
+    sessionId: session.sessionId, pageId: record.pageId, snapshotId, signal, secretValues: service.filledSecrets,
+    handles: record.handles, fingerprints: record.fingerprints,
+  });
+  try {
+    await record.diagnostics.flush();
+    record.semantic.check(bound.epoch, signal);
+    assertObservationCurrent(service, session, record, revision, signal);
+    assertApi(record.lastSnapshotId === snapshotId, "STALE_VIEW", "The semantic snapshot expired during the query.");
+    assertApi(service.filledSecrets.size === bound.secretCount, "INCONSISTENT_VIEW", "The secret set changed during inspection.");
+    for (const { ref, element, fingerprint } of bound.bindings) {
+      record.handles.set(ref, element);
+      record.fingerprints.set(ref, fingerprint);
+    }
+    bound.commit();
+    return bound.result;
+  } catch (error) {
+    await Promise.all(bound.bindings.map(({ element }) => element.dispose().catch(() => {})));
     throw error;
   }
 }

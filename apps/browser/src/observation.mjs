@@ -37,7 +37,7 @@ export const INTERESTING_SELECTOR = [
   "table",
 ].join(",");
 
-const SECRET_INPUTS = [
+export const SECRET_INPUTS = [
   "input[type='password' i]",
   "input[autocomplete~='current-password' i]",
   "input[autocomplete~='new-password' i]",

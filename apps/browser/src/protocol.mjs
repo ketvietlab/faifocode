@@ -55,6 +55,7 @@ export const LIMITS = Object.freeze({
   inspectAttributeChars: 500,
   inspectValueChars: 2_000,
   inspectTextChars: 1_000,
+  maxExtractColumns: 16,
 });
 
 const isHttpUrl = (value) => {
@@ -152,6 +153,47 @@ const inspectField = z.union([
 ]);
 const semanticKey = z.string().regex(/^[1-9]\d{0,15}$/);
 
+const queryBounds = { cursor: id.optional(), maxBytes: z.number().int().min(LIMITS.minViewBytes).max(LIMITS.maxViewBytes).optional() };
+const INSPECT_QUERY_SCHEMA = z.discriminatedUnion("type", [
+  z.object({ type: z.literal("self"), key: semanticKey, version: id }).strict(),
+  z.object({
+    type: z.literal("find"),
+    version: id,
+    rootKey: semanticKey.optional(),
+    role: z.string().regex(/^[a-z]{1,32}$/).optional(),
+    name: z.string().min(1).max(500).optional(),
+    exact: z.boolean().optional(),
+    ...queryBounds,
+  }).strict().refine(({ role, name }) => role !== undefined || name !== undefined, "find requires role or name"),
+  z.object({
+    type: z.literal("relations"),
+    key: semanticKey,
+    version: id,
+    relation: z.enum(["parent", "children", "siblings", "path"]),
+    ...queryBounds,
+  }).strict(),
+  z.object({
+    type: z.literal("extract"),
+    key: semanticKey,
+    version: id,
+    // A column header's text, or a 1-based column number.
+    columns: z.array(z.union([z.string().min(1).max(160), z.number().int().positive().max(1000)])).min(1).max(LIMITS.maxExtractColumns),
+    rows: z.number().int().positive().max(LIMITS.maxNodes).optional(),
+    ...queryBounds,
+  }).strict(),
+]);
+export const INSPECT_QUERIES = INSPECT_QUERY_SCHEMA.options.map((option) => option.shape.type.value);
+
+const checkTarget = z.object({
+  role: z.string().regex(/^[a-z]{1,32}$/),
+  name: z.string().max(500).optional(),
+  exact: z.boolean().optional(),
+  in: cssSelector.optional(),
+}).strict();
+// Without immediate a check waits until it passes or the timeout ends.
+const checkFields = { target: checkTarget, immediate: z.boolean().optional() };
+const itemCount = z.number().int().nonnegative().max(100_000).optional();
+
 export const WAIT_CONDITION_SCHEMA = z.discriminatedUnion("type", [
   z.object({ type: z.literal("load"), state: z.enum(["domcontentloaded", "load", "networkidle"]).optional() }).strict(),
   z.object({
@@ -162,6 +204,18 @@ export const WAIT_CONDITION_SCHEMA = z.discriminatedUnion("type", [
   }).strict(),
   z.object({ type: z.literal("url"), equals: httpUrl.optional(), startsWith: z.string().min(1).max(4096).optional() }).strict(),
   z.object({ type: z.literal("settled") }).strict(),
+  z.object({ type: z.literal("element"), ...checkFields, present: z.boolean().optional() }).strict(),
+  z.object({
+    type: z.literal("state"),
+    ...checkFields,
+    state: z.enum(["enabled", "disabled", "checked", "unchecked", "expanded", "collapsed", "selected", "pressed"]),
+  }).strict(),
+  z.object({ type: z.literal("count"), ...checkFields, equals: itemCount, min: itemCount, max: itemCount }).strict().refine(
+    ({ equals, min, max }) => equals === undefined ? min !== undefined || max !== undefined : min === undefined && max === undefined,
+    "count takes equals, or min and max",
+  ),
+  // The text, or field value, of the one match differs from what was read before.
+  z.object({ type: z.literal("change"), ...checkFields, from: z.string().max(500) }).strict(),
 ]);
 
 export const VIEW_MODES = ["tree", "outline", "interactive", "subtree", "changes"];
@@ -322,14 +376,18 @@ export const PARAMS = Object.freeze({
     selector: cssSelector.optional(),
     target: nodeTarget.optional(),
     expectedSnapshotId: id.optional(),
-    query: z.object({ type: z.literal("self"), key: semanticKey, version: id }).strict().optional(),
+    query: INSPECT_QUERY_SCHEMA.optional(),
     fields: z.array(inspectField).min(1).max(LIMITS.maxInspectFields).optional(),
     maxElements: z.number().int().positive().max(LIMITS.maxInspectElements).optional(),
+    // Byte-bounded fields with continuation. Without it the reply is unchanged.
+    compact: z.boolean().optional(),
+    ...queryBounds,
   }).strict().refine(
-    ({ query, selector, target, fields, maxElements, expectedSnapshotId }) => query
-      ? [selector, target, fields, maxElements, expectedSnapshotId].every((value) => value === undefined)
-      : Boolean(fields && ((selector === undefined) !== (target === undefined))),
-    "Pass query alone, or fields and exactly one of selector or target",
+    ({ query, selector, target, fields, maxElements, expectedSnapshotId, compact, cursor, maxBytes }) => query
+      ? [selector, target, fields, maxElements, expectedSnapshotId, compact, cursor, maxBytes].every((value) => value === undefined)
+      : Boolean(fields && ((selector === undefined) !== (target === undefined))) &&
+        (compact === true || (cursor === undefined && maxBytes === undefined)),
+    "Pass query alone, or fields and exactly one of selector or target. cursor and maxBytes need compact",
   ),
   "visual.compare": z.object({
     reference: evidenceRef,
