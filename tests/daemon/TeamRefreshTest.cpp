@@ -364,10 +364,7 @@ class TeamRefreshTest final : public QObject {
         QVERIFY(fixture.agents(leader, "agents.team_leader_handover", {{"note", "Carry on"}})
                     .value("ok")
                     .toBool());
-        QFile end(fixture.claudeLog + ".end-handover");
-        QVERIFY(end.open(QIODevice::WriteOnly));
-        end.write("completed");
-        end.close();
+        QVERIFY(agent_test::publish(fixture.claudeLog + ".end-handover", "completed"));
         QTRY_VERIFY_WITH_TIMEOUT(storedSession(*fixture.journal, leader)->threadId.isEmpty(), 8000);
 
         // A daemon that restarts here still starts the developer fresh.
