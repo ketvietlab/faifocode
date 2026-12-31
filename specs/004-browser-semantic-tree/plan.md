@@ -19,12 +19,16 @@ client behavior determines what reaches a model.
 
 Share traversal and filtering rules. Keep the new table selector separate from
 legacy summary and full. Keep tree rendering, pagination and comparison outside
-`browser-service.mjs`. Group B owns the isolated document WeakMap, its private
-JSHandle, stable IDs and pagination. Group C uses those identities for on-demand
-comparison and ref recovery through inspect self. The 256 KiB baseline retains
-no ElementHandles. Distinguish a full load from pushState per ADR 0020 and
-read again when identity is uncertain. Record identity and lifetime decisions
-in an ADR with the tree PR.
+`browser-service.mjs`. Group B registers a main-world init script before
+creating pages. It captures the original WeakMap operations and provides a
+factory for independent allocators. The worker retains its own private
+allocator by JSHandle. One synchronous collection pairs each ID with its
+actual element, including during pagination. Group C uses the same identity
+checks for comparison and inspect self. No cross-world handle conversion or
+positional join is required. The 256 KiB baseline retains no ElementHandles.
+Distinguish a full load from pushState per ADR 0020 and reject uncertain
+matches. Record the public API choice, factory lifetime and failure handling
+in the identity ADR with the tree PR.
 
 ## Constitution Check
 

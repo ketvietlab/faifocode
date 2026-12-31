@@ -27,7 +27,8 @@
 - [ ] T005 [US4] Protect page content and bound identity lifetime.
   Covers: FR-011/AS-012
   Accept: Prevent fake node prefixes and refs in page text from creating nodes. Verify redaction, excluded regions and rejection of cross-session use.
-  Accept: Verify the isolated WeakMap and at most one identity JSHandle per page. Page-defined keys, changes to WeakMap and identical-looking replacements cannot claim prior identities. Full loads, Stop and closure release the identity handle.
+  Accept: On pinned Playwright, verify the main-world bootstrap on a page and a popup. Changing WeakMap and its methods after initialization, calling the factory from page code and supplying fake keys cannot affect the worker's IDs. A missing bootstrap fails the view safely. Full loads, Stop and closure release the single retained allocator handle.
+  Accept: Force a row reorder between synchronous collection and handle extraction. Check the original DOM object by an independent fixture reference, including two identical Edit buttons. The ref must reach that exact object or be rejected. Repeat with removal and identical-looking replacement. No action may reach the substitute, and temporary handles must be released on failure.
   Verify: Run related protocol, browser-service, MCP, origin, redaction, Stop and comparison tests on local fixtures. Measure nested results too.
 
 ## C. Deliver verifiable changes between reads
@@ -41,7 +42,7 @@
 - [ ] T007 [US2] Separate action, wait and observation outcomes and recover current refs.
   Covers: FR-005/AS-006
   Accept: Unchanged cannot revive an old ref. Test a mid-batch error, a failed then condition and a failed observation after a click. Each successful step runs once.
-  Accept: Deliver inspect self in C. Recover the correct duplicate Edit button by key and version after delta and unchanged. Reject forged, foreign, stale and replaced keys. Enforce the handle cap.
+  Accept: Deliver inspect self in C. Recover the correct duplicate Edit button by key and version after delta and unchanged. Repeat the T005 mid-read reorder check for self. Reject forged, foreign, stale and replaced keys. Enforce the handle cap.
   Verify: Compare replay with fresh scoped reads on the dynamic page, including replacement, two pages, two sessions, Stop and navigation. Check cleanup and stale-ref rejection.
 
 ## D. Query a scope and check its state

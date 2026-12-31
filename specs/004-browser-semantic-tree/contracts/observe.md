@@ -56,15 +56,34 @@ The outer result carries `snapshotId` (here `s42`), `page.title` and
 
 ## Identity and lifetime
 
-Group B assigns IDs through a private WeakMap from DOM objects to a sequence
-that never reuses numbers within a document. Retain one JSHandle to the private
-allocator per observed page, separate from snapshot ElementHandles. Use weak
-keys without a reverse map retaining nodes. Keep the allocator in an isolated
-execution context protected against page modifications to WeakMap and its
-methods. Do not expose it on window, DOM objects or attributes. Never trust
-page-supplied IDs. If the context disappears or identity cannot be verified,
-discard the generation, reject stale targets and read again. Recheck parent
-and semantics. Identical labels or test IDs alone cannot establish identity.
+### Create the allocator before collecting nodes
+
+Use the main frame's main world for both identity and element collection.
+Playwright 1.63.0 exposes no world selector on `page.evaluateHandle`. The
+browser cursor's isolated CDP world has a separate object lifetime.
+
+1. Before creating any pages, register one [context init script](https://playwright.dev/docs/api/class-browsercontext#browser-context-add-init-script) for new documents, including popups. In the top frame, capture the original WeakMap constructor and uncurried get/set operations before page scripts run. Capture any other intrinsics the allocator needs at the same time. Do not depend on the ordering of multiple init scripts.
+2. Install a non-enumerable, non-writable, non-configurable factory under a worker-chosen name on the page global. The factory accepts no inputs and returns a fresh closure around a new private WeakMap and counter on every call. Its name need not be secret. Calling it from page code yields independent state and cannot read, advance or replace the worker's allocator. Never store the worker's closure, map, IDs or element references on the global or DOM.
+3. On the first view, invoke the factory using [page.evaluateHandle](https://playwright.dev/docs/api/class-page#page-evaluate-handle). Retain a single JSHandle to this allocator per observed page, separate from snapshot ElementHandles. Use weak keys, no reverse map retaining nodes and no page-supplied IDs. Assign each element its number once per generation. If bootstrap cannot be established, fail the view explicitly and leave legacy reads available. Never initialize from page-modified intrinsics after load.
+
+### Bind a ref to the exact element
+
+Pass the allocator handle into the same synchronous main-world collection
+call that visits the DOM. For each retained target, capture its ID, semantic
+parent, descriptor and actual element together in one record. Keep the
+returned collection by handle. Read the descriptor and extract the element
+handle from that same record using public Playwright handle APIs. Do not
+re-query by index, pair two traversals by order or serialize the element.
+Release temporary handles on success, failure and cancellation.
+
+Before publishing a ref and again before use, verify the exact handle against
+the allocator, document generation, current scope, parent chain and semantic
+fingerprint. Act only on that handle. Apply the same rule to inspect self.
+If rows reorder, a ref must still identify its original element or fail.
+Reject a detached, replaced or mismatched target and discard inconsistent
+reads. Never recover a match from the same label, position or test ID alone.
+Loss of the allocator invalidates its generation and all dependent state.
+A fresh allocator starts a new generation even in a surviving document.
 
 Follow [ADR 0020](../../../docs/decisions/0020-browser-page-diagnostics.md).
 A main-frame CDP `Page.frameNavigated` full-load ends the document generation.
