@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { BrowserApiError } from "./errors.mjs";
+import { jsonBytes } from "./reply-size.mjs";
 
 const groupRoles = new Set(["group", "region", "dialog", "alertdialog", "form", "navigation", "table", "grid", "treegrid"]);
 const quote = (text) => JSON.stringify(text).replace(/[<>[\]\u007f-\u009f\u2028\u2029\u202a-\u202e\u2066-\u2069]/g,
@@ -101,7 +102,7 @@ export function renderSemanticView(nodes, {
     return result;
   };
   let result = page(0, "maxBytes");
-  const fits = (value) => Buffer.byteLength(JSON.stringify(value), "utf8") <= options.maxBytes;
+  const fits = (value) => jsonBytes(value) <= options.maxBytes;
   for (const [index, entry] of entries.slice(offset, offset + maxNodes).entries()) {
     const { node } = entry;
     const ref = node.actionable ? `${snapshotId}:n${index + 1}` : null;

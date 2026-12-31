@@ -9,14 +9,22 @@ import { fileURLToPath } from "node:url";
 import { Client } from "@modelcontextprotocol/client";
 import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
 import { measureCall } from "../scripts/semantic-baseline/accounting.mjs";
+import { makePrivateOnWindows } from "./fixtures/private-directory.mjs";
 
 const appRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const fixturePath = path.join(appRoot, "test/fixtures/reference.html");
 
 async function startFixtureServer() {
-  const server = http.createServer(async (_request, response) => {
+  const server = http.createServer(async (request, response) => {
     response.writeHead(200, { "content-type": "text/html; charset=utf-8" });
-    response.end(await fs.readFile(fixturePath));
+    const reference = await fs.readFile(fixturePath, "utf8");
+    const extra = Array.from({ length: 28 }, (_, index) => `<button>Ứng dụng 🔥 ${index}</button>`).join("");
+    const noisy = `<script>
+      console.error("Review this URL https://example.test/?token=fixture-marker");
+      console.warn("intervening warning");
+      console.error("Review this URL https://example.test/?token=fixture-marker");
+    </script>`;
+    response.end(request.url === "/candidate" ? reference.replace("</main>", `${extra}</main>${noisy}`) : reference);
   });
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
   const address = server.address();
@@ -119,6 +127,7 @@ test("an MCP host can discover and call the canonical browser tools", async (t) 
   const network = await client.callTool({ name: "browser_network", arguments: networkQuery });
   assert.equal(network.isError, undefined);
   assert.equal(network.structuredContent.entries.length, 1);
+  assert.deepEqual(network.structuredContent.statistics, { byStatus: { 200: 1 }, byType: { document: 1 } });
   assert.deepEqual(JSON.parse(network.content[1].text), network.structuredContent);
   const incremental = await client.callTool({ name: "browser_network", arguments: {
     ...networkQuery, detail: "full", since: network.structuredContent.cursor,
@@ -164,6 +173,101 @@ test("an MCP host can discover and call the canonical browser tools", async (t) 
   await assert.rejects(fs.access(observedPath), { code: "ENOENT" });
   assert.deepEqual(await fs.readFile(asset), originalBytes);
 
+});
+
+test("MCP budgets diagnostic text and comparison reports independently of image delivery", async (t) => {
+  const fixture = await startFixtureServer();
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), "faifocode-browser-report-"));
+  const client = new Client({ name: "browser-report-test", version: "0.1.0" });
+  t.after(async () => {
+    await client.close();
+    await fixture.close();
+    await fs.rm(root, { recursive: true, force: true });
+  });
+  const nativeRoot = path.join(root, `faifocode-browser-native-${process.getuid?.() ?? "user"}`);
+  await fs.mkdir(nativeRoot, { mode: 0o700 });
+  makePrivateOnWindows(nativeRoot);
+  await client.connect(new StdioClientTransport({
+    command: process.execPath,
+    args: [path.join(appRoot, "src/mcp.mjs")],
+    cwd: appRoot,
+    env: { ...process.env, TMPDIR: root, TMP: root, TEMP: root, FAIFOCODE_BROWSER_ARTIFACTS: path.join(root, "artifacts") },
+    stderr: "pipe",
+  }));
+  const call = async (name, args) => {
+    const reply = await client.callTool({ name, arguments: args });
+    assert.equal(reply.isError, undefined, JSON.stringify(reply.structuredContent));
+    return measureCall(args, reply, {});
+  };
+  const { payload: { sessionId } } = await call("browser_create_session", {
+    viewport: { width: 800, height: 600 }, allowedOrigins: [fixture.origin],
+  });
+  try {
+    const { payload: page } = await call("browser_open", { sessionId, url: fixture.origin });
+    const { payload: candidatePage } = await call("browser_open", { sessionId, url: `${fixture.origin}/candidate` });
+    const maxBytes = 1024;
+    const logs = await call("browser_logs", { sessionId, pageId: candidatePage.pageId, detail: "summary", maxBytes });
+    const grouped = logs.payload.groups.find(({ level }) => level === "error");
+    assert.equal(grouped.count, 2);
+    assert.match(grouped.text, /token=redacted/);
+    assert.ok(!JSON.stringify(logs.payload).includes("fixture-marker"));
+    assert.ok(logs.metrics.structuredBytes <= maxBytes);
+    const observe = async (pageId) => {
+      const { payload: { snapshotId, captureId } } = await call("browser_observe", {
+        sessionId, pageId, includeScreenshot: true,
+      });
+      return { snapshotId, captureId };
+    };
+    const reference = await observe(page.pageId);
+    const candidate = await observe(candidatePage.pageId);
+    const comparison = { reference, candidate, policy: { includeMatching: true } };
+    const legacy = await call("visual_compare", comparison);
+    assert.equal(legacy.metrics.imageCount, 1);
+    assert.ok(legacy.metrics.pngBytes > 0);
+    assert.equal(legacy.metrics.pixels, 800 * 600);
+    const compact = await call("visual_compare", { ...comparison, maxBytes, image: false });
+    assert.equal(compact.metrics.imageCount, 0);
+    assert.equal(compact.metrics.pngBytes, 0);
+    assert.equal(compact.metrics.pixels, 0);
+    assert.ok(compact.metrics.structuredBytes <= maxBytes);
+    assert.equal(compact.payload.findingsTruncated, true);
+    assert.equal(compact.payload.findingsTotal, legacy.payload.findingsTotal);
+    assert.equal(compact.payload.matchedCount, legacy.payload.matchedCount);
+    assert.deepEqual(compact.payload.summary, legacy.payload.summary);
+    assert.ok((await fs.stat(compact.payload.raster.diffPath)).size > 0);
+    const summary = await call("visual_compare", { ...comparison, detail: "summary", image: false });
+    assert.equal(summary.metrics.imageCount, 0);
+    assert.deepEqual(summary.payload.findings, []);
+    assert.deepEqual(summary.payload.matching, []);
+    assert.equal(summary.payload.matchingTruncated, true);
+    assert.equal(summary.payload.findingsTotal, legacy.payload.findingsTotal);
+
+    const saveAs = path.join(nativeRoot, "reference.png");
+    const capture = await call("browser_capture", { sessionId, pageId: page.pageId, image: false, saveAs });
+    assert.equal(capture.metrics.imageCount, 0);
+    assert.equal(capture.payload.savedAs, saveAs);
+    const explicit = await call("browser_capture", { sessionId, pageId: page.pageId, image: true });
+    assert.equal(explicit.metrics.imageCount, 1);
+    assert.equal(explicit.metrics.pixels, 800 * 600);
+    const native = { reference, candidate: {
+      path: saveAs, viewport: { width: 800, height: 600 }, deviceScaleFactor: 1, theme: "light",
+    } };
+    const nativeSummary = await call("visual_compare_native", { ...native, detail: "summary", maxBytes, image: false });
+    assert.ok(nativeSummary.metrics.structuredBytes <= maxBytes);
+    assert.equal(nativeSummary.metrics.imageCount, 0);
+    assert.equal(nativeSummary.payload.raster.mismatchRatio, 0);
+    const nativeImage = await call("visual_compare_native", { ...native, image: true });
+    assert.equal(nativeImage.metrics.imageCount, 1);
+    assert.ok(nativeImage.metrics.pngBytes > 0);
+    assert.equal(nativeImage.metrics.pixels, 800 * 600);
+
+    await call("browser_close_session", { sessionId });
+    assert.ok((await fs.stat(saveAs)).size > 0);
+    await assert.rejects(fs.access(compact.payload.raster.diffPath), { code: "ENOENT" });
+    await assert.rejects(fs.access(nativeImage.payload.raster.diffPath), { code: "ENOENT" });
+  } finally {
+    await call("browser_close_all_sessions", {});
+  }
 });
 
 test("MCP measures compact observations nested in Open and Act with page-content metadata", async (t) => {

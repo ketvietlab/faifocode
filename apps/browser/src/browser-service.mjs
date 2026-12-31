@@ -21,6 +21,7 @@ import { PageDiagnostics } from "./page-diagnostics.mjs";
 import { prepareSemanticContext, SemanticView } from "./semantic-view.mjs";
 import { inspectHandle, inspectLocator, inspectionOptions } from "./inspection.mjs";
 import { compareRaster, compareSnapshots } from "./comparator.mjs";
+import { comparisonReport } from "./comparison-report.mjs";
 import { TurnGate, releaseKeys } from "./turn-gate.mjs";
 import { LIMITS, METHODS, PROTOCOL_VERSION, VIEW_MODES, parseParams, protocolSchema } from "./protocol.mjs";
 
@@ -1167,11 +1168,11 @@ export class BrowserService {
   }
 
   // Diagnostics read buffers kept since the page opened; they never touch the snapshot.
-  async logs({ sessionId, pageId, since, levels, kinds, limit }) {
+  async logs({ sessionId, pageId, ...query }) {
     const session = this.getSession(sessionId);
     const record = this.getPage(session, pageId);
     this.assertPageAllowed(session, record);
-    return { sessionId, pageId, ...record.diagnostics.queryLogs({ since, levels, kinds, limit }) };
+    return record.diagnostics.queryLogs(query, { sessionId, pageId });
   }
 
   async network({ sessionId, pageId, ...query }) {
@@ -1308,7 +1309,7 @@ export class BrowserService {
     };
   }
 
-  async compare({ reference, candidate, policy = {}, label = "comparison" }) {
+  async compare({ reference, candidate, policy = {}, label = "comparison", detail, maxBytes }) {
     const referenceEvidence = this.loadEvidence("Reference", reference);
     const candidateEvidence = this.loadEvidence("Candidate", candidate);
     const diffId = `diff-${++this.sequence}`;
@@ -1330,18 +1331,20 @@ export class BrowserService {
       result.raster.diffId = diffId;
       if (!this.exposeArtifactPaths) delete result.raster.diffPath;
     }
-    return result;
+    return comparisonReport(result, { detail, maxBytes });
   }
 
-  async compareNative({ reference, candidate, policy = {}, label = "native-comparison" }) {
+  async compareNative({ reference, candidate, policy = {}, label = "native-comparison", detail, maxBytes }) {
     const { capture } = this.loadEvidence("Reference", reference);
     const bytes = await readNativeCapture(this.nativeCaptureRoot, candidate.path);
     const expected = capture.environment;
     if (JSON.stringify(expected.viewport) !== JSON.stringify(candidate.viewport) ||
         expected.deviceScaleFactor !== candidate.deviceScaleFactor ||
         expected.theme !== candidate.theme) {
-      return { status: "blocked", mode: "raster-only", environmentMismatch: ["viewport/deviceScaleFactor/theme"],
-        policy: { maxPixelMismatchRatio: policy.maxPixelMismatchRatio ?? 0.05 } };
+      return comparisonReport({
+        status: "blocked", mode: "raster-only", environmentMismatch: ["viewport/deviceScaleFactor/theme"],
+        policy: { maxPixelMismatchRatio: policy.maxPixelMismatchRatio ?? 0.05 },
+      }, { detail, maxBytes });
     }
     const diffId = `diff-${++this.sequence}`;
     const diffPath = path.join(this.artifactsDir, "comparisons", `${sanitizeLabel(label)}-${diffId}.png`);
@@ -1351,9 +1354,11 @@ export class BrowserService {
     this.diffs.set(diffId, { diffId, path: diffPath, sessionIds: new Set([capture.sessionId]) });
     raster.diffId = diffId;
     if (!this.exposeArtifactPaths) delete raster.diffPath;
-    return { status: raster.mismatchRatio < (policy.maxPixelMismatchRatio ?? 0.05) ? "passed" : "failed",
+    return comparisonReport({
+      status: raster.mismatchRatio < (policy.maxPixelMismatchRatio ?? 0.05) ? "passed" : "failed",
       mode: "raster-only", policy: { pixelThreshold: policy.pixelThreshold ?? 0.1,
-        maxPixelMismatchRatio: policy.maxPixelMismatchRatio ?? 0.05 }, raster };
+        maxPixelMismatchRatio: policy.maxPixelMismatchRatio ?? 0.05 }, raster,
+    }, { detail, maxBytes });
   }
 
   async readArtifact({ captureId, diffId }) {
