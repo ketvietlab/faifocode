@@ -24,9 +24,9 @@ Người dùng muốn agent phân biệt các nút cùng tên. Test independentl
 
 Người dùng muốn agent theo dõi một thao tác mà không mất ngữ cảnh. Test independently bằng trang động thêm, xóa, đổi thứ tự hàng và thay tài liệu.
 
-- AS-004 Sau khi sửa B, agent nhận phần đổi của B và thông báo thành công. Ghép với cây trước cho kết quả tương đương lần đọc mới cùng phạm vi.
+- AS-004 Sau khi sửa B, agent nhận phần đổi của B và thông báo thành công. Qua 20 lần cập nhật liên tiếp kể cả pushState, ghép với cây trước cho kết quả tương đương lần đọc mới cùng phạm vi.
 - AS-005 Khi trang thay tài liệu, thay nút bằng nút giống hệt, thiếu bản gốc hoặc đổi bộ lọc, agent nhận cây mới nếu không thể ghép chắc chắn. Ref hết hạn không gây ra hành động.
-- AS-006 Khi trang không đổi, trả xác nhận ngắn. Khi một bước trong nhóm thất bại, agent biết bước nào đã chạy và không chạy lại bước đó để lấy trạng thái.
+- AS-006 Khi phạm vi đã đọc đủ và không đổi, trả xác nhận ngắn. Agent lấy lại ref của nút trùng tên bằng key hiện hành. Khi một bước trong nhóm thất bại, agent biết bước nào đã chạy và không chạy lại bước đó để lấy trạng thái.
 
 ### User Story 3 - Hỏi đúng thông tin cần dùng (Priority: P2)
 
@@ -52,7 +52,7 @@ Người dùng muốn đo chi phí của cả luồng. Test independently bằng
 - FR-002 [US1] Hỗ trợ chế độ tổng quan, tương tác, đọc nhánh, giới hạn và đọc tiếp có kiểm tra phiên bản. Covers AS-002.
 - FR-003 [US1] Dùng cùng cách xuất cây cho observe, open và act, giữ nguyên đường đọc cũ và bằng chứng chi tiết. Covers AS-003.
 - FR-004 [US2] Tính thay đổi theo yêu cầu, kiểm tra bản gốc, khôi phục bằng cây mới và giữ hiệu lực ref trong đúng snapshot. Covers AS-004, AS-005.
-- FR-005 [US2] Trả trạng thái không đổi và kết quả từng bước, tách lỗi đọc sau thao tác khỏi lỗi thao tác. Covers AS-006.
+- FR-005 [US2] Trả trạng thái không đổi và kết quả từng bước, cấp lại ref theo key đã xác minh, tách lỗi đọc sau thao tác khỏi lỗi thao tác. Covers AS-006.
 - FR-006 [US3] Tìm, duyệt quan hệ và trích dữ liệu có giới hạn bằng truy vấn khai báo. Covers AS-007.
 - FR-007 [US3] Chờ hoặc kiểm tra ngay điều kiện có kiểu, giới hạn thời gian và trả bằng chứng nhỏ. Covers AS-008.
 - FR-008 [US3] Giới hạn kết quả chẩn đoán, hỗ trợ đọc tiếp và cho phép bỏ ảnh so sánh. Covers AS-009.
@@ -63,7 +63,7 @@ Người dùng muốn đo chi phí của cả luồng. Test independently bằng
 ## Success Criteria
 
 - SC-001 Chọn đúng hàng trong 100/100 lần đảo thứ tự xác định trước. Mỗi trang kết quả nằm trong ngân sách, duyệt hết dữ liệu tĩnh không trùng hoặc thiếu, bộ kiểm thử client cũ vẫn đạt. FR-001, FR-002, FR-003.
-- SC-002 Mọi lần ghép hợp lệ khớp cây đọc mới. Không có hành động dùng ref cũ, thao tác lặp hoặc chọn nhầm khi bản gốc mất hiệu lực. FR-004, FR-005.
+- SC-002 Chuỗi 20 thay đổi nhỏ trong phạm vi đầy đủ ghép đúng ở từng bước, không reset do pushState. Không báo unchanged cho cây còn nhánh gấp. Không có hành động dùng ref cũ, thao tác lặp hoặc chọn nhầm khi bản gốc mất hiệu lực. FR-004, FR-005.
 - SC-003 Kết quả truy vấn và kiểm tra khớp dữ liệu mẫu. Đọc hết log và request còn trong bộ đệm, báo phần đã mất và xác nhận không gửi ảnh khi tắt. FR-006, FR-007, FR-008.
 - SC-004 Báo cáo đủ 20 lệnh, 11 thao tác và 4 kiểu chờ hiện hành. Trên từng luồng bảng và trang động, trung vị tổng byte văn bản kết quả giảm ít nhất 50% so với summary với cùng kết quả nghiệp vụ. FR-009, FR-010.
 - SC-005 Không lộ giá trị mẫu được bảo vệ qua đường mới, không dùng được dữ liệu chéo session, không còn handle sau đóng. FR-011.

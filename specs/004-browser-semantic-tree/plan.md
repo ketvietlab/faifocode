@@ -15,12 +15,13 @@ Observe thu node phẳng và chuỗi ARIA riêng. Summary mặc định lấy t�
 sau bước tính ngân sách. Full giữ style. MCP có cả text và structuredContent.
 Không suy ra số token bị tính hai lần từ việc thấy hai trường này.
 
-Tận dụng lượt duyệt hiện có để gắn cha và key. Tạo phép chiếu gọn từ bằng chứng
-đã lọc, giữ riêng dữ liệu đầy đủ dùng để so sánh. Tách mô-đun chiếu cây, phân
-trang và đối chiếu khỏi browser-service.mjs. Chỉ tính phần thay đổi khi được hỏi.
-Giữ một cơ sở có giới hạn ngay cả sau khi hành động đã hủy handle. Nếu không
-thể xác minh, trả lại cây. Chọn truy vấn có kiểu qua lệnh hiện có để hạn chế
-schema bổ sung. Ghi ADR về vòng đời định danh cùng PR cây.
+Dùng chung quy tắc duyệt và lọc, tách bộ chọn bảng của view khỏi summary/full.
+Tách mô-đun chiếu cây, phân trang và đối chiếu khỏi browser-service.mjs.
+B sở hữu bộ cấp key bằng WeakMap cách ly của tài liệu, vòng đời JSHandle
+riêng và cơ chế phân trang. C dùng lại để đối chiếu khi được hỏi và cấp
+ref qua inspect self. Cơ sở giới hạn 256 KiB không giữ ElementHandle.
+Phân biệt full-load với pushState theo ADR 0020. Nếu không xác minh được,
+đọc mới. Ghi ADR về vòng đời định danh cùng PR cây.
 
 ## Constitution Check
 
@@ -33,7 +34,7 @@ Mỗi nhóm kiểm tra yêu cầu và reviewer kiểm tra lại ở PR tương �
 ## Project Structure
 
 - A đo tại apps/browser/test và scripts với fixture cục bộ. Ghi kết quả tổng hợp vào docs, không lưu nội dung phiên.
-- B thêm view, schema và capabilities trong apps/browser/src, bảo toàn summary và full. C xây thay đổi trên B. D dùng cây cho inspect và wait sau C.
+- B thêm view, schema và capabilities trong apps/browser/src, bảo toàn summary, full và tiêu đề transcript. C triển khai changes và inspect self. D sở hữu phần compact của inspect, các truy vấn còn lại và điều kiện chờ, gồm nhãn nội dung không tin cậy của MCP.
 - E dùng cách tính byte của B để giới hạn chẩn đoán và ảnh, chạy song song với C và D. F chờ D và E rồi đối chiếu, cập nhật README, hướng dẫn MCP, skill, tài liệu test và hướng dẫn đọc của host nếu cần. Mỗi PR cập nhật tài liệu giao thức bị tác động.
 - Giữ mã trình duyệt trong tiến trình Pro hiện có. Không thêm liên kết vào core, không thay preview, tab, giao diện, đóng gói, phiên đăng nhập hay quyền mạng. Upload, download, drag, resize và thao tác với frame khác nằm ngoài vòng này.
 
@@ -44,7 +45,9 @@ Dùng các trang cục bộ cố định gồm form nhỏ, bảng 250 hàng có 
 chuỗi dài và văn bản giả ref. Cố định phiên bản Chromium, viewport, seed, bộ lọc
 và đích cuối. Kịch bản bảng tìm hàng B ở cuối, mở, sửa và xác minh. Kịch bản
 động chạy 20 lần cập nhật một hàng xen kẽ thêm, xóa, đổi thứ tự và kiểm tra
-kết quả từng bước. Đối chứng dùng summary với phân vùng hợp lý, batch, role,
+kết quả từng bước. Cho SPA đổi URL bằng pushState và dùng cùng cơ sở nối tiếp 20 lần.
+Bảng có ít nhất ba ô và một nút mỗi hàng, đặt depth đủ để thấy nút. Đo riêng
+trường hợp phải mở nhánh vì vượt giới hạn cơ sở. Đối chứng dùng summary với phân vùng hợp lý, batch, role,
 cell và inspect khi đã biết đích. Hai phía phải lấy cùng thông tin, kể cả các
 lần đọc tiếp. So cả phương án không Observe khi đã biết đích.
 
@@ -78,3 +81,5 @@ không tăng tổng byte văn bản gồm schema và tham số trên hai luồng
 báo cáo độ trễ. Nếu không đạt, giữ opt-in, báo phần thiếu và sửa trước khi
 tuyên bố hoàn thành. Khôi phục hướng dẫn summary để quay lui, vẫn đọc được
 client cũ. Không thay mặc định JSON-RPC/MCP ngầm. Không thêm lệnh MCP mới.
+Rút gọn hướng dẫn MCP hiện hữu trước khi thêm nội dung. Giữ giới hạn dưới
+3072 ký tự và mọi quy tắc an toàn, dọn dẹp phiên và xử lý ref cũ.
