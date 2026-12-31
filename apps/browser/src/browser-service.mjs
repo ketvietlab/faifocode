@@ -24,6 +24,7 @@ import { CHECK_CONDITIONS, waitForCheck } from "./wait-checks.mjs";
 import { inspectHandle, inspectLocator, inspectionOptions } from "./inspection.mjs";
 import { compareRaster, compareSnapshots } from "./comparator.mjs";
 import { comparisonReport } from "./comparison-report.mjs";
+import { ParityEvidenceStore } from "./parity-evidence.mjs";
 import { TurnGate, releaseKeys } from "./turn-gate.mjs";
 import { INSPECT_QUERIES, LIMITS, METHODS, PROTOCOL_VERSION, VIEW_MODES, parseParams, protocolSchema } from "./protocol.mjs";
 
@@ -142,7 +143,9 @@ export class BrowserService {
     this.idleTimer = null;
     // Browsers that have not ended yet, each as a promise of its end.
     this.runningBrowsers = new Set();
+    this.parityEvidence = new ParityEvidenceStore();
     this.turn = new TurnGate(() => {
+      this.parityEvidence.clear();
       for (const record of this.openPages.keys()) {
         record.semantic.clear();
         if (record.semanticSnapshot) this.invalidate(record);
@@ -804,9 +807,10 @@ export class BrowserService {
     await record.page.close().catch(() => {});
   }
 
-  observe(input) {
+  observe(input, { parityLimits } = {}) {
     const { sessionId, pageId } = input;
-    return this.withPage(sessionId, pageId, (session, record) => observeBrowserPage(this, session, record, input));
+    return this.withPage(sessionId, pageId,
+      (session, record) => observeBrowserPage(this, session, record, input, parityLimits));
   }
 
   requireFreshTarget(record, expectedSnapshotId, nodeRef) {
@@ -1233,7 +1237,7 @@ export class BrowserService {
     });
   }
 
-  async captureLocked(session, record, { label, snapshotId, shot = {}, saveAs, overwrite }) {
+  async captureLocked(session, record, { label, snapshotId, shot = {}, saveAs, overwrite, parityCapture }) {
     const { takeScreenshot, saveCapture, isAltered } = await loadPart("capture", () => import("./capture.mjs"));
     let taken;
     try {
@@ -1250,10 +1254,11 @@ export class BrowserService {
           element = await page.locator(`css=${shot.selector}`).first().elementHandle({ timeout: 5_000 }).catch(() => null);
           assertApi(element, "NODE_NOT_FOUND", `Nothing matches: ${shot.selector}`);
         }
+        parityCapture?.signal.throwIfAborted();
         return takeScreenshot(page, { ...shot, element }, session.environment, LIMITS.maxRasterPixels,
-          window ? WINDOW_SCREENSHOT_MS : undefined);
+          parityCapture?.timeout ?? (window ? WINDOW_SCREENSHOT_MS : undefined), Boolean(parityCapture));
       };
-      taken = await (record.cursor ? record.cursor.withoutCursor(screenshot) : screenshot());
+      taken = await (record.cursor && !parityCapture ? record.cursor.withoutCursor(screenshot) : screenshot());
     } catch (error) {
       // The window can be minimized while Chromium is producing the screenshot.
       if (error.name === "TimeoutError" && session.window) {
@@ -1262,13 +1267,23 @@ export class BrowserService {
       }
       throw toApiError(error, "CAPTURE_FAILED");
     }
+    parityCapture?.signal.throwIfAborted();
     const { bytes, masked, annotations } = taken;
     const savedAs = saveAs === undefined ? undefined : await saveCapture(bytes, saveAs, overwrite);
     const captureId = `capture-${++this.sequence}`;
     const directory = path.join(this.artifactsDir, session.sessionId);
     await fs.mkdir(directory, { recursive: true, mode: 0o700 });
     const filePath = path.join(directory, `${sanitizeLabel(label)}-${captureId}.png`);
-    await fs.writeFile(filePath, bytes, { mode: 0o600 });
+    try {
+      await fs.writeFile(filePath, bytes, { mode: 0o600 });
+      if (parityCapture) {
+        parityCapture.signal.throwIfAborted();
+        assertApi(this.sessions.get(session.sessionId) === session, "SESSION_NOT_FOUND", "The parity session closed during capture");
+      }
+    } catch (error) {
+      if (parityCapture) await fs.rm(filePath, { force: true }).catch(() => {});
+      throw error;
+    }
     const capture = {
       captureId,
       sessionId: session.sessionId,
@@ -1291,7 +1306,7 @@ export class BrowserService {
       ...(isAltered(shot) ? { altered: true } : {}),
     };
     this.captures.set(captureId, capture);
-    return this.publicCapture(capture);
+    return parityCapture ? capture : this.publicCapture(capture);
   }
 
   publicCapture(capture) {
@@ -1315,9 +1330,21 @@ export class BrowserService {
       { snapshotId: reference.snapshotId, captureId: reference.captureId },
     );
     return {
-      snapshot: { ...stored.snapshot, ariaSnapshotFull: stored.ariaSnapshotFull },
+      snapshot: { ...stored.snapshot, ariaSnapshotFull: stored.parity
+        ? this.parityEvidence.get(reference.snapshotId)?.ariaSnapshotFull ?? null : stored.ariaSnapshotFull },
       capture,
     };
+  }
+
+  loadParityEvidence(side, reference) {
+    const evidence = this.loadEvidence(side, reference);
+    assertApi(evidence.capture.snapshotId === reference.snapshotId &&
+      evidence.snapshot.captureId === reference.captureId, "EVIDENCE_MISMATCH",
+    `${side} parity requires the capture created with its observation`);
+    const entry = this.parityEvidence.get(reference.snapshotId);
+    assertApi(entry?.captureId === reference.captureId, "PARITY_EVIDENCE_UNAVAILABLE",
+      `${side} private parity evidence is unavailable or expired`);
+    return { ...evidence, projection: entry.projection };
   }
 
   async compare({ reference, candidate, policy = {}, label = "comparison", detail, maxBytes }) {
@@ -1380,6 +1407,7 @@ export class BrowserService {
   }
 
   async purgeSessionEvidence(sessionId) {
+    this.parityEvidence.deleteWhere((entry) => entry.sessionId === sessionId || entry.sessionIds?.has(sessionId));
     for (const [snapshotId, stored] of this.snapshots) {
       if (stored.sessionId === sessionId) this.snapshots.delete(snapshotId);
     }
@@ -1479,6 +1507,7 @@ export class BrowserService {
 
   async close() {
     await this.closeAllSessions();
+    this.parityEvidence.clear();
     await this.tab?.close();
     const browser = this.browser ?? (await this.browserPromise?.catch(() => null))?.browser;
     clearTimeout(this.idleTimer);

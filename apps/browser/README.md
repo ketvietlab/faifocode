@@ -351,6 +351,14 @@ so `visual.compare` sees computed styles either way. `truncated`,
 `ariaSnapshotTruncated`, and `visibleNodeCount` report what was left out. Pass `rootSelector` (for example
 `main`) to scope semantic and accessibility evidence.
 
+The internal design parity collector pairs an opted-in summary with its own
+viewport capture. It retains a bounded light-DOM projection with separate
+layout and declared component ancestry. For a scoped or excluded read the
+viewport raster is context only. An excluded subtree also omits ARIA evidence.
+The private projection shares a 16 MiB worker budget, expires on eviction,
+session close or Stop, and is available only with the exact snapshot/capture
+pair. Protocol and MCP exposure are integrated separately.
+
 Semantic views are opt-in. Confirm the requested mode appears in
 `browser_capabilities.observation.views`, then use `view: {mode: "tree"}` for
 an explicit semantic hierarchy. Each node line
