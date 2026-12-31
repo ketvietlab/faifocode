@@ -1,4 +1,5 @@
 import { BrowserApiError } from "./errors.mjs";
+import { logPage, networkPage } from "./diagnostic-pages.mjs";
 import { redactText, safeUrl } from "./redaction.mjs";
 import { LIMITS } from "./protocol.mjs";
 
@@ -63,6 +64,7 @@ export class PageDiagnostics {
     this.logSequence = 0;
     this.networkSequence = 0;
     this.logsDropped = 0;
+    this.lastDroppedLogSequence = 0;
     this.networkDropped = 0;
     this.documentLoads = 0;
     this.sameDocumentNavigations = 0;
@@ -149,7 +151,7 @@ export class PageDiagnostics {
     }
     this.logs.push({ seq: ++this.logSequence, ...entry, count: 1 });
     if (this.logs.length > LIMITS.maxLogEntries) {
-      this.logs.shift();
+      this.lastDroppedLogSequence = this.logs.shift().seq;
       this.logsDropped += 1;
     }
   }
@@ -236,21 +238,21 @@ export class PageDiagnostics {
     };
   }
 
-  queryLogs({ since = 0, levels, kinds, limit = LIMITS.defaultLogEntries }) {
+  queryLogs({
+    since = 0, levels, kinds, limit = LIMITS.defaultLogEntries,
+    maxBytes, detail = maxBytes === undefined ? "full" : "summary",
+  }, pageIds) {
     const matching = this.logs.filter(
       (entry) =>
         entry.seq > since &&
         (!levels || levels.includes(entry.level)) &&
         (!kinds || kinds.includes(entry.kind)),
     );
-    const entries = matching.slice(0, limit);
-    return {
-      entries: structuredClone(entries),
-      cursor: entries.length < matching.length ? entries.at(-1).seq : this.logSequence,
-      hasMore: entries.length < matching.length,
-      // Entries newer than `since` that no longer fit the page's buffer.
-      dropped: this.droppedSince(this.logs, since, this.logsDropped),
-    };
+    return structuredClone(logPage(matching, { detail, limit, maxBytes }, {
+      ...pageIds,
+      highWater: Math.max(since, this.logSequence),
+      dropped: Math.min(this.logsDropped, Math.max(0, this.lastDroppedLogSequence - since)),
+    }));
   }
 
   queryNetwork({
@@ -265,47 +267,13 @@ export class PageDiagnostics {
         (!resourceTypes || resourceTypes.includes(entry.resourceType)) &&
         (!failedOnly || entry.failure !== undefined || (entry.status ?? 0) >= 400),
     );
-    const entries = [];
-    const highWater = Math.max(since, this.networkSequence);
-    const result = {
+    return structuredClone(networkPage(matching, { detail, limit }, {
       ...pageIds,
-      entries,
-      cursor: highWater,
-      hasMore: false,
+      highWater: Math.max(since, this.networkSequence),
       pendingRequests: this.pendingRequests,
-      dropped: this.droppedSince(this.network, since, this.networkDropped),
-    };
-    let entriesBytes = 0;
-    for (const entry of matching.slice(0, limit)) {
-      const hasMore = entries.length + 1 < matching.length;
-      const cursor = hasMore ? entry.seq : highWater;
-      const envelopeBytes = Buffer.byteLength(JSON.stringify({ ...result, entries: [], cursor, hasMore }));
-      const entryBytes = Buffer.byteLength(JSON.stringify(entry));
-      const separatorBytes = entries.length > 0 ? 1 : 0;
-      if (envelopeBytes + entriesBytes + separatorBytes + entryBytes > LIMITS.networkPageBytes) {
-        if (entries.length > 0) break;
-        // Keep the sequence and request metadata, and let full detail recover the original fields.
-        entries.push(detail === "full" ? entry : {
-          ...entry, method: entry.method.slice(0, 64), url: entry.url.slice(0, 512), truncated: true,
-        });
-        result.cursor = cursor;
-        result.hasMore = hasMore;
-        break;
-      }
-      entries.push(entry);
-      entriesBytes += separatorBytes + entryBytes;
-      result.cursor = cursor;
-      result.hasMore = hasMore;
-    }
-    return structuredClone(result);
-  }
-
-  droppedSince(buffer, since, dropped) {
-    if (dropped === 0) return 0;
-    const oldest = buffer[0]?.seq ?? Infinity;
-    // Sequence numbers are contiguous except where repeats moved an entry forward, so this is an
-    // upper bound; it is zero whenever the cursor is still inside the buffer.
-    return since >= oldest - 1 ? 0 : Math.min(dropped, oldest - 1 - since);
+      // Finished requests have contiguous sequence numbers, including evictions.
+      dropped: Math.max(0, this.networkDropped - since),
+    }));
   }
 
   // A reply on the private CDP session arrives after every event it sent before, so navigation

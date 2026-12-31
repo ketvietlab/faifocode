@@ -74,13 +74,30 @@ test("network cursors respect filters, record limits and the completion watermar
   const filter = { urlContains: "/api/", methods: ["POST"], resourceTypes: ["fetch"], failedOnly: true, limit: 1 };
   const first = diagnostics.queryNetwork(filter, pageIds);
   assert.deepEqual(first.entries.map(({ seq }) => seq), [1]);
+  assert.deepEqual(first.statistics, { byStatus: { 404: 1 }, byType: { fetch: 1 } });
   assert.equal(first.hasMore, true);
   assert.equal(first.cursor, 1);
   const last = diagnostics.queryNetwork({ ...filter, since: first.cursor }, pageIds);
   assert.deepEqual(last.entries.map(({ seq }) => seq), [3]);
+  assert.deepEqual(last.statistics, { byStatus: { failed: 1 }, byType: { fetch: 1 } });
   assert.equal(last.hasMore, false);
   assert.equal(last.cursor, 4);
   assert.equal(diagnostics.queryNetwork({ ...filter, since: 5 }, pageIds).cursor, 5);
+});
+
+test("network pages report evicted requests before filtering and count the retained results", async () => {
+  const diagnostics = await fixtureDiagnostics();
+  for (let index = 1; index <= LIMITS.maxNetworkEntries + 3; index += 1) {
+    await finish(diagnostics, `https://example.test/${index}`, { status: index % 2 ? 200 : 404 });
+  }
+  const first = diagnostics.queryNetwork({ since: 1, failedOnly: true, limit: 2 }, pageIds);
+  assert.deepEqual(first.entries.map(({ seq }) => seq), [4, 6]);
+  assert.equal(first.dropped, 2);
+  assert.equal(first.cursor, 6);
+  assert.deepEqual(first.statistics, { byStatus: { 404: 2 }, byType: { fetch: 2 } });
+  const next = diagnostics.queryNetwork({ since: first.cursor, failedOnly: true, limit: 2 }, pageIds);
+  assert.deepEqual(next.entries.map(({ seq }) => seq), [8, 10]);
+  assert.equal(next.dropped, 0);
 });
 
 test("network summary measures UTF-8 JSON at the byte boundary and full detail recovers a large entry", async () => {
