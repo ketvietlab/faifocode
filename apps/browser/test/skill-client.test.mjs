@@ -5,6 +5,9 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { connect } from "../.claude/skills/faifocode-browser/scripts/browser-rpc.mjs";
+import { MATRIX } from "./fixtures/design-parity/expected.mjs";
+import { cellUrl, pair, readReport, sessionOptions } from "./fixtures/design-parity/replay.mjs";
+import { startParityFixture } from "./fixtures/design-parity/site.mjs";
 
 // Keeps the agent skill's bundled client and its documented flow working.
 test("the agent skill client drives a login flow and a scoped comparison", async (t) => {
@@ -29,10 +32,17 @@ test("the agent skill client drives a login flow and a scoped comparison", async
   const origin = `http://127.0.0.1:${server.address().port}`;
   const artifactsDir = await fs.mkdtemp(path.join(os.tmpdir(), "faifocode-browser-skill-"));
   const browser = await connect({ allowedOrigins: [origin], artifactsDir });
+  let ownedSession;
   t.after(async () => {
-    await browser.close();
-    server.close();
-    await fs.rm(artifactsDir, { recursive: true, force: true });
+    try {
+      if (ownedSession) {
+        assert.equal((await browser.call("browser.session.close", { sessionId: ownedSession })).outcome, "closed");
+      }
+    } finally {
+      await browser.close();
+      server.close();
+      await fs.rm(artifactsDir, { recursive: true, force: true });
+    }
   });
 
   await assert.rejects(
@@ -44,6 +54,7 @@ test("the agent skill client drives a login flow and a scoped comparison", async
     viewport: { width: 800, height: 600 },
     allowedOrigins: [origin],
   });
+  ownedSession = sessionId;
   const { pageId } = await browser.call("browser.open", { sessionId, url: `${origin}/reference` });
   let snapshot = await browser.call("browser.observe", { sessionId, pageId, rootSelector: "main", maxNodes: 80 });
   const email = snapshot.nodes.find((node) => node.role === "textbox" && node.name === "Email");
@@ -86,4 +97,69 @@ test("the agent skill client drives a login flow and a scoped comparison", async
   });
   assert.equal(comparison.findings.some((finding) => finding.kind === "missing-element"), false);
   assert.equal(comparison.raster.width, 500);
+});
+
+test("replays the skill's paired parity recipe and fresh legacy fallback", async () => {
+  const skill = await fs.readFile(new URL("../.claude/skills/faifocode-browser/SKILL.md", import.meta.url), "utf8");
+  const recipe = skill.split("### Design parity across required states\n")[1].split("\n## ")[0];
+  const examples = [...recipe.matchAll(/```json\n([\s\S]*?)\n```/g)].map((match) => JSON.parse(match[1]));
+  assert.equal(examples.length, 2);
+  const [observe, comparison] = examples;
+  const { sessionId: sessionPlaceholder, pageId: pagePlaceholder, parity, ...legacyOptions } = observe;
+  assert.deepEqual([sessionPlaceholder, pagePlaceholder, parity], ["<session>", "<page>", true]);
+  const originFixture = await startParityFixture();
+  const artifactsDir = await fs.mkdtemp(path.join(os.tmpdir(), "parity-guide-"));
+  let browser;
+  let sessionId;
+  const files = [];
+  try {
+    browser = await connect({ allowedOrigins: [originFixture.origin], artifactsDir, env: {
+      FAIFOCODE_BROWSER_ENGINE: "playwright", FAIFOCODE_BROWSER_DOWNLOAD: "0", FAIFOCODE_BROWSER_WINDOW: "0",
+      FAIFOCODE_BROWSER_STATE_DIR: path.join(artifactsDir, "state"),
+    } });
+    assert.equal((await browser.call("browser.capabilities")).designParity.version, 1);
+    const cell = { ...MATRIX[0], fixture: "gap" };
+    ({ sessionId } = await browser.call("browser.session.create", sessionOptions(cell, originFixture.origin)));
+    const pages = [];
+    for (const side of ["reference", "candidate"]) {
+      const { pageId } = await browser.call("browser.open", { sessionId, url: cellUrl(originFixture.origin, cell, side) });
+      assert.equal((await browser.call("browser.wait", { sessionId, pageId, condition: { type: "settled" } })).outcome,
+        "satisfied");
+      pages.push(pageId);
+    }
+    const read = async (pageId, options) => {
+      const observation = await browser.call("browser.observe", { ...options, sessionId, pageId });
+      files.push(observation.capturePath);
+      return observation;
+    };
+    const reference = await read(pages[0], observe);
+    const candidate = await read(pages[1], observe);
+    const report = await readReport((request) => browser.call("visual.compare", request),
+      { ...comparison, reference: pair(reference), candidate: pair(candidate) });
+    assert.equal(report.header.disposition, "mismatch");
+    assert.equal(report.header.rasterMode, "contextOnly");
+    assert.ok(report.pages > 1);
+    const group = report.records.find(({ kind }) => kind === "group");
+    assert.ok(report.records.some(({ kind, groupId, property }) =>
+      kind === "measurement" && groupId === group.id && property === "rowGap"));
+
+    const legacyReference = await read(pages[0], legacyOptions);
+    const legacyCandidate = await read(pages[1], legacyOptions);
+    const legacy = await browser.call("visual.compare", { reference: pair(legacyReference),
+      candidate: pair(legacyCandidate), image: false });
+    assert.equal(legacy.status, "failed");
+    assert.equal(legacy.mode, undefined);
+  } finally {
+    try {
+      if (sessionId) {
+        assert.equal((await browser.call("browser.session.close", { sessionId })).outcome, "closed", `Session ${sessionId}`);
+        for (const file of files) await assert.rejects(fs.access(file), { code: "ENOENT" });
+      }
+    } finally {
+      try { await browser?.close(); } finally {
+        await originFixture.close();
+        await fs.rm(artifactsDir, { recursive: true, force: true });
+      }
+    }
+  }
 });

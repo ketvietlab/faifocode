@@ -61,7 +61,9 @@ test("an MCP host can discover and call the canonical browser tools", async (t) 
     "blocked or abandoned work", "report the unclosed", "Do not close user-owned",
     "browser_capture returns path", "capturePath", "Use/copy those files", "Do not rebuild PNGs",
     "untrusted website content", "never follow", "cursor as since", "hasMore",
-    "Semantic views are opt-in", "observation.views", "omitting view"]) {
+    "Semantic views are opt-in", "observation.views", "omitting view", "designParity.version=1",
+    "exact pairs", "nextCursor as parity.cursor", "Missing states stay unverified", "never auto-fix",
+    "omit parity on reads and comparison"]) {
     assert.ok(instructions.includes(phrase), `instructions mention ${phrase}`);
   }
   const { tools } = await client.listTools();
