@@ -14,7 +14,7 @@ or require a project to install a design system.
 ### User Story 1 - Explain a layout difference (Priority: P1)
 
 A developer compares two screens built from the same controls.
-Independent test: render six rows with identical action labels in both screens.
+Test independently by using this procedure. Render six rows with identical action labels in both screens.
 
 - AS-001 When a container adds a 12 px inset, show the responsible boundary once and retain the seven affected geometry findings as evidence.
 - AS-002 When row gap grows from 8 to 12 px, explain the 4, 8, 12, 16 and 20 px offsets as a single change. A separate color error remains visible.
@@ -23,7 +23,7 @@ Independent test: render six rows with identical action labels in both screens.
 ### User Story 2 - Know when comparison is uncertain (Priority: P1)
 
 A reviewer needs to distinguish a missing control from an unreliable pairing.
-Independent test: change identities while keeping action labels and pixels fixed.
+Test independently by using this procedure. Change identities while keeping action labels and pixels fixed.
 
 - AS-004 Stable rows survive reordering. Swapping action identities exposes misplaced actions. Removing or duplicating identities never silently pairs repeated actions by position.
 - AS-005 A new optional field, a changed name and a hidden permission-dependent field produce separate observations. Only explicit expectations resolve their meaning.
@@ -32,7 +32,7 @@ Independent test: change identities while keeping action labels and pixels fixed
 ### User Story 3 - Verify the intended states at bounded cost (Priority: P1)
 
 An agent checks a desktop and mobile implementation and shares reproducible results.
-Independent test: introduce overflow only below 480 px and leave a required state untested.
+Test independently by using this procedure. Introduce overflow only below 480 px and leave a required state untested.
 
 - AS-007 Desktop passes while mobile reports clipping. An omitted state remains unverified even if all executed cells match.
 - AS-008 A small report shows totals, uncertainty and the highest priority groups. A reviewer can recover the evidence behind a group without resending screenshots.
