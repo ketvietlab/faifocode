@@ -13,7 +13,8 @@ export async function observeParityPage(page, snapshotId, {
   if (rootSelector !== undefined) await assertValidSelector(page, rootSelector, "rootSelector");
   if (excludeSelector !== undefined) await assertValidSelector(page, excludeSelector, "excludeSelector");
   const root = rootSelector ?? "body";
-  const settled = await page.evaluate(settleParityPage, Math.min(200, remaining()));
+  // Reserve time for the screenshot and confirmation if frames are throttled.
+  const settled = await page.evaluate(settleParityPage, Math.ceil(remaining() / 2));
   signal.throwIfAborted();
   const collection = await page.evaluateHandle(COLLECT_PARITY, {
     root, exclude: excludeSelector ?? null, selector: INTERESTING_SELECTOR, limit: maxNodes,

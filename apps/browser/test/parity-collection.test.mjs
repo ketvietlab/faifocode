@@ -46,7 +46,7 @@ test("collects the six generic owners and ContactList layout from A", async (t) 
     const evidence = load(snapshot);
     const root = keyRecord(evidence, "contacts");
     const expected = DESKTOP_CASES[fixture];
-    assert.ok(snapshot.parity.complete, fixture);
+    assert.ok(snapshot.parity.complete, `${fixture} coverage: ${snapshot.parity.reasons.join(", ")}`);
     assert.equal(snapshot.parity.raster, "contextOnly");
     assert.equal(snapshot.nodes.length, 7);
     assert.deepEqual(root.layout.box, { x: CONTACTS.x, y: CONTACTS.y, width: CONTACTS.width,
