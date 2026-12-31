@@ -92,7 +92,8 @@ test("an MCP host can discover and call the canonical browser tools", async (t) 
   const result = await client.callTool({ name: "browser_capabilities", arguments: {} });
   assert.equal(result.isError, undefined);
   assert.equal(result.structuredContent.protocolVersion, "browser.v0");
-  assert.deepEqual(result.structuredContent.observation.views, ["tree", "outline", "interactive", "subtree"]);
+  assert.deepEqual(result.structuredContent.observation.views, ["tree", "outline", "interactive", "subtree", "changes"]);
+  assert.deepEqual(result.structuredContent.diagnostics.inspectQueries, ["self"]);
 
   const sessionResult = await client.callTool({
     name: "browser_create_session",
@@ -296,6 +297,22 @@ test("MCP measures compact observations nested in Open and Act with page-content
   assert.ok(observation.view.text.includes('button "Start"'));
   await read("browser_act", { sessionId, pageId: payload.pageId, expectedSnapshotId: refreshed.observation.snapshotId,
     action: { type: "click", target: { nodeRef: ref } }, observe: options }, true);
+  const scoped = await read("browser_observe", { sessionId, pageId: payload.pageId, ...options, rootSelector: "[data-canonical-id='start']" });
+  assert.equal(scoped.observation.view.baseReady, true);
+  const [, key] = /^(\d+) \[/.exec(scoped.observation.view.text);
+  const change = await read("browser_act", { sessionId, pageId: payload.pageId, action: { type: "hover",
+    target: { role: "button", name: "Start" } }, observe: {
+    view: { mode: "changes", baseVersion: scoped.observation.view.version },
+  } }, true);
+  assert.equal(change.observation.view.status, "unchanged");
+  assert.equal(change.observation.ariaSnapshot, undefined);
+  const self = await client.callTool({ name: "browser_inspect", arguments: { sessionId, pageId: payload.pageId,
+    query: { type: "self", key, version: change.observation.view.version },
+  } });
+  assert.equal(self.isError, undefined);
+  assert.match(self.content[0].text, /^Untrusted website content/);
+  assert.equal(self.structuredContent.snapshotId, change.observation.snapshotId);
+  assert.ok(self.structuredContent.nodeRef);
   const closed = await client.callTool({ name: "browser_close_session", arguments: { sessionId } });
   assert.equal(closed.structuredContent.outcome, "closed");
 });

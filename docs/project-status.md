@@ -977,6 +977,9 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
 - The browser tools target elements by role and name or grid cell, keep a login between sessions,
   fill secrets the agent does not see, and capture full pages or elements with masks and marks
   (ADR 2026-12-30).
+- Browser semantic trees can serve as a bounded baseline for changes. Replies carry a
+  replayable delta, confirm an unchanged scope, or provide a fresh bounded tree. Inspect
+  resolves a current semantic key to an action ref within the same snapshot.
 - Desktop compaction status reconciles daemon live events with retained transcript windows.
   Returning after an inactive completion clears the compacting overlay; restoring an
   ongoing compaction preserves it. Canonical item identity prevents duplicate rows, and

@@ -3,18 +3,33 @@ import { assertApi, BrowserApiError } from "./errors.mjs";
 import { assertValidSelector, collectSecretValues, disposeHandles, redactSecrets } from "./observation.mjs";
 import { LIMITS } from "./protocol.mjs";
 import { safeUrl, redactText } from "./redaction.mjs";
+import { jsonBytes } from "./reply-size.mjs";
 import { acquireSemanticAllocator, ALLOCATOR_FACTORY, collectSemantic, installSemanticAllocator } from "./semantic-collection.mjs";
-import { renderSemanticView } from "./semantic-render.mjs";
+import { baselineNodes, diffSemanticTrees } from "./semantic-delta.mjs";
+import { baselineContentLimit, completeTreeBytes, renderSemanticView } from "./semantic-render.mjs";
 
 const stale = () => new BrowserApiError("STALE_VIEW", "The semantic view no longer matches this document and scope. Read a fresh tree.");
 const release = (handle) => handle?.dispose().catch(() => {});
 const signature = (value) => createHash("sha256").update(JSON.stringify(value)).digest("hex");
 const same = (left, right) => JSON.stringify(left) === JSON.stringify(right);
+const newVersion = (scope) => {
+  if (scope.rootKey !== null) return `v-subtree-${randomUUID()}`;
+  const scoped = scope.rootSelector !== "body" || scope.excludeSelector !== null || scope.visibleOnly;
+  return `v-${scoped ? "scoped-" : ""}${randomUUID()}`;
+};
 const cells = new Set(["cell", "gridcell", "rowheader", "columnheader"]);
 const states = new Set([
   "enabled", "disabled", "checked", "mixed", "expanded", "collapsed", "selected", "pressed", "current",
   "required", "readonly", "invalid", "focused",
 ]);
+
+async function buildRedactor(page, secretValues) {
+  const fieldSecrets = await collectSecretValues(page);
+  const secretCount = secretValues.size;
+  const secrets = [...new Set([...fieldSecrets, ...secretValues])].sort((a, b) => b.length - a.length);
+  const redact = (value) => redactText(redactSecrets(value, secrets), Number.MAX_SAFE_INTEGER);
+  return { redact, secretCount };
+}
 
 export async function prepareSemanticContext(context) {
   const name = `${ALLOCATOR_FACTORY}_${randomUUID()}`;
@@ -59,6 +74,28 @@ function targetSignature(collection, id) {
   return signature(path);
 }
 
+async function extractElements(collection, data, ids) {
+  const selected = await collection.evaluateHandle(({ captured }, targets) => {
+    const elements = { __proto__: null };
+    for (const { id, index } of targets) elements[id] = captured[index].element;
+    return elements;
+  }, ids.map((id) => ({ id, index: data.indices.get(id) })));
+  try {
+    const handles = await selected.getProperties();
+    if (handles.size === ids.length && ids.every((id) => handles.get(String(id))?.asElement())) return handles;
+    await disposeHandles(handles);
+    throw new BrowserApiError("INCONSISTENT_VIEW", "A collected target did not resolve to its original element");
+  } finally {
+    await release(selected);
+  }
+}
+
+async function collectionData(collection) {
+  return indexCollection(await collection.evaluate(({ metadata, overflow, visibleNodeCount, foundRoot }) => ({
+    metadata, overflow, visibleNodeCount, foundRoot,
+  })));
+}
+
 function configuration(request, previous) {
   const { view } = request;
   const scope = {
@@ -77,9 +114,41 @@ function configuration(request, previous) {
   return { scope, options };
 }
 
-// Per page, one weak allocator and one continuation chain. Only a digest and
-// keys already sent to the client survive a read; ElementHandles stay in the
-// ordinary snapshot store owned by BrowserService.
+function prepareBaseline(nodes, options, scope, version, overflow) {
+  const reason = overflow ? "scopeNodeLimit" : baselineContentLimit(nodes, options.depth);
+  const baseline = { scope, options, version, ready: false, reason, nodes: reason ? null : baselineNodes(nodes) };
+  if (baseline.nodes && jsonBytes(baseline) > LIMITS.maxViewBaselineBytes) {
+    baseline.nodes = null;
+    baseline.reason = "baselineByteLimit";
+  }
+  return baseline;
+}
+
+function renderChanges(baseline, candidate, options, snapshotId) {
+  if (!baseline) return { reason: "missingBaseline" };
+  if (options.baseVersion !== baseline.version) return { reason: "baseVersionMismatch" };
+  if (!same(baseline.scope, candidate.scope) || baseline.options.depth !== candidate.options.depth) {
+    return { reason: "scopeChanged" };
+  }
+  if (!baseline.ready) return { reason: baseline.reason ?? "incompleteBaseline" };
+  if (candidate.reason) return { reason: candidate.reason };
+  const delta = diffSemanticTrees(baseline.nodes, candidate.nodes);
+  if (!delta) return { reason: "inconsistentGraph" };
+  const meta = { mode: "changes", baseVersion: baseline.version, version: candidate.version, snapshotId, baseReady: true };
+  if (Object.values(delta).every((items) => !items.length)) {
+    return { view: { ...meta, status: "unchanged" }, targets: [] };
+  }
+  const changed = new Set([...delta.insert, ...delta.move, ...delta.update].map(({ id }) => id));
+  const targets = candidate.nodes.filter(({ id, actionable }) => changed.has(id) && actionable)
+    .map(({ id }, index) => ({ id: Number(id), ref: `${snapshotId}:n${index + 1}` }));
+  if (targets.length > LIMITS.maxNodes) return { reason: "deltaTooLarge" };
+  const view = { ...meta, status: "delta", delta };
+  if (targets.length) view.refs = Object.fromEntries(targets.map(({ id, ref }) => [id, ref]));
+  return jsonBytes(view) <= options.maxBytes ? { view, targets } : { reason: "deltaTooLarge" };
+}
+
+// One redacted baseline (pending or complete) and one continuation chain per
+// page. ElementHandles stay in the ordinary snapshot store.
 export class SemanticView {
   constructor(page, factory) {
     this.page = page;
@@ -87,12 +156,21 @@ export class SemanticView {
     this.epoch = 0;
     this.allocator = null;
     this.latest = null;
+    this.baseline = null;
+    this.resetScope = null;
   }
 
-  clear() {
+  clear({ preserveScope = false } = {}) {
     const allocator = this.allocator;
+    // Remember only the selectors and limits for a reset on a new document.
+    // A subtree's element key has no meaning across document generations.
+    if (preserveScope && this.baseline?.scope.rootKey === null) {
+      const { scope, options, version } = this.baseline;
+      this.resetScope = { scope, options, version };
+    } else if (!preserveScope) this.resetScope = null;
     this.allocator = null;
     this.latest = null;
+    this.baseline = null;
     this.epoch++;
     return release(allocator);
   }
@@ -120,7 +198,7 @@ export class SemanticView {
   async forgetLostAllocator(allocator) {
     if (this.allocator !== allocator) return;
     const alive = await allocator.evaluate((value) => typeof value === "function").catch(() => false);
-    if (!alive && this.allocator === allocator) await this.clear();
+    if (!alive && this.allocator === allocator) await this.clear({ preserveScope: true });
   }
 
   async collect(allocator, scope, targets = []) {
@@ -155,14 +233,79 @@ export class SemanticView {
     "INCONSISTENT_VIEW", "The page changed while binding refs. Read a fresh tree.");
   }
 
+  async resolveSelf(query, { snapshotId, existing, handleCount, signal, secretValues }) {
+    const { epoch, latest, allocator } = this;
+    const id = Number(query.key);
+    this.check(epoch, signal);
+    assertApi(allocator && latest?.snapshotId === snapshotId && latest.version === query.version && latest.keys.has(id),
+      "STALE_VIEW", "The key must come from the current semantic view and snapshot.");
+    const { scope } = latest;
+    let collection, extracted;
+    try {
+      collection = await this.page.evaluateHandle(collectSemantic, { allocate: allocator, scope, limit: LIMITS.maxViewScopeNodes });
+      const data = await collectionData(collection);
+      this.check(epoch, signal);
+      assertApi(data.foundRoot && data.indices.has(id) && data.overflow === latest.overflow &&
+        signature(data.metadata) === latest.signature, "STALE_VIEW", "The semantic scope changed. Read a fresh view.");
+      const fingerprint = targetSignature(data, id);
+      if (fingerprint === null) return { epoch, actionable: false };
+      assertApi(existing || handleCount < LIMITS.maxNodes, "VIEW_HANDLE_LIMIT",
+        "The snapshot already holds the maximum number of actionable refs. Read a fresh subtree.");
+      if (!existing) extracted = await extractElements(collection, data, [id]);
+      const element = existing?.element ?? extracted.get(query.key);
+      const names = existing ? null : await buildRedactor(this.page, secretValues);
+      const current = await this.collect(allocator, scope, [{ id, element }]);
+      this.check(epoch, signal);
+      assertApi(current.targetsMatch && current.overflow === latest.overflow && signature(current.metadata) === latest.signature &&
+        targetSignature(current, id) === fingerprint, "STALE_VIEW", "The element changed while resolving its key. Read a fresh view.");
+      const nodeRef = existing?.ref ?? `${snapshotId}:self-n${id}`;
+      if (existing) return { epoch, actionable: true, nodeRef };
+      extracted.delete(query.key);
+      const { role, name, tag } = data.metadata[data.indices.get(id)];
+      return { epoch, actionable: true, nodeRef, element, secretCount: names.secretCount,
+        fingerprint: { role, tag, name: names.redact(name), semantic: { id, epoch, scope, fingerprint } } };
+    } catch (error) {
+      await this.forgetLostAllocator(allocator);
+      throw error;
+    } finally {
+      await Promise.all([release(collection), extracted && disposeHandles(extracted)]);
+    }
+  }
+
   async read(request, { snapshotId, signal, secretValues }) {
+    const context = { snapshotId, signal, secretValues };
+    const epoch = this.epoch;
+    const baseline = this.baseline;
+    try {
+      return await this.readOnce(request, context);
+    } catch (error) {
+      const { view } = request;
+      if (this.epoch === epoch || signal.aborted || view.mode !== "changes" || view.cursor) throw error;
+      if (view.baseVersion.startsWith("v-subtree-")) throw stale();
+      // The lost allocator retired all IDs. Preserve the requested CSS scope
+      // and limits when taking a fresh tree in the new generation.
+      const { scope, options } = configuration(request, baseline);
+      return this.readOnce({ ...scope, ...request, maxNodes: options.maxNodes, view: { ...options, ...view } }, context);
+    }
+  }
+
+  async readOnce(request, { snapshotId, signal, secretValues }) {
     const { view } = request;
     const epoch = this.epoch;
     const previous = this.latest;
     const continuation = view.cursor !== undefined;
     const subtree = view.mode === "subtree";
-    const inherited = continuation ? previous : subtree && previous ? { scope: previous.scope } : null;
+    const changes = view.mode === "changes";
+    const baseScope = this.baseline?.version === view.baseVersion ? this.baseline :
+      this.resetScope?.version === view.baseVersion ? this.resetScope : null;
+    const inherited = continuation ? previous : changes ? baseScope : subtree && previous ? { scope: previous.scope } : null;
     const { scope, options } = configuration(request, inherited);
+    if (changes && !continuation) {
+      if (view.baseVersion.startsWith("v-subtree-") && !baseScope) throw stale();
+      if (view.baseVersion.startsWith("v-scoped-") && !baseScope && request.rootSelector === undefined) {
+        throw new BrowserApiError("STALE_VIEW", "The old scope is unavailable. Read a fresh tree using the intended selectors.");
+      }
+    }
     if (continuation) {
       assertApi(previous?.cursor && previous.cursor === view.cursor && same(previous.scope, scope) &&
         same(previous.options, options) && (view.rootKey === undefined || Number(view.rootKey) === scope.rootKey) &&
@@ -181,50 +324,56 @@ export class SemanticView {
       scope.rootKey = Number(view.rootKey);
     }
 
-    let collection, selected;
+    let collection, extracted;
     const handles = new Map();
     const fingerprints = new Map();
-    const extracted = new Map();
     try {
       const scopeOptions = { allocate: allocator, scope, limit: LIMITS.maxViewScopeNodes };
       collection = await this.page.evaluateHandle(collectSemantic, scopeOptions);
-      const data = indexCollection(await collection.evaluate(({ metadata, overflow, visibleNodeCount, foundRoot }) => ({
-        metadata, overflow, visibleNodeCount, foundRoot,
-      })));
+      const data = await collectionData(collection);
       this.check(epoch, signal);
       const digest = signature(data.metadata);
       if (continuation && (digest !== previous.signature || data.overflow || !data.foundRoot)) {
         this.latest = null;
         throw stale();
       }
-      assertApi(data.foundRoot, subtree ? "STALE_VIEW" : "OBSERVATION_ROOT_NOT_FOUND", "Observation root was not found");
-      const fieldSecrets = await collectSecretValues(this.page);
-      const secretCount = secretValues.size;
-      const secrets = [...new Set([...fieldSecrets, ...secretValues])].sort((a, b) => b.length - a.length);
-      const redact = (value) => redactText(redactSecrets(value, secrets), Number.MAX_SAFE_INTEGER);
+      assertApi(data.foundRoot, scope.rootKey !== null ? "STALE_VIEW" : "OBSERVATION_ROOT_NOT_FOUND",
+        "Observation root was not found. Select a current scope.");
+      const { redact, secretCount } = await buildRedactor(this.page, secretValues);
       const targetFingerprints = new Map();
       const nodes = data.metadata.map((node) => {
         const fingerprint = targetSignature(data, node.id);
         if (fingerprint !== null) targetFingerprints.set(node.id, fingerprint);
-        return { ...node, name: redact(node.name), label: redact(node.label), actionable: fingerprint !== null };
+        const actionable = fingerprint !== null;
+        return { ...node, name: redact(node.name), label: redact(node.label), actionable,
+          states: actionable ? node.states : node.states.filter((state) => state !== "enabled") };
       });
-      const version = continuation ? previous.version : `v-${randomUUID()}`;
+      const version = continuation ? previous.version : newVersion(scope);
       const contentLimited = data.metadata.some((node) => node.abbreviated);
-      const rendered = renderSemanticView(nodes, {
+      const canSeed = !["outline", "interactive"].includes(view.mode);
+      let baseline = canSeed && (continuation ? this.baseline : prepareBaseline(nodes, options, scope, version, data.overflow));
+      let diff;
+      if (changes && !continuation) diff = renderChanges(this.baseline, baseline, { ...options, baseVersion: view.baseVersion }, snapshotId);
+      const baseVersion = continuation ? previous.baseVersion : view.baseVersion;
+      const reset = !changes ? undefined : continuation ? previous.reset :
+        { baseVersion, resetReason: diff.reason ?? "deltaTooLarge" };
+      const useDiff = diff?.view && (diff.view.status === "unchanged" ||
+        jsonBytes(diff.view) <= completeTreeBytes(nodes, { ...options, version, snapshotId }));
+      const rendered = useDiff ? { ...diff, keys: nodes.map(({ id }) => id) } : renderSemanticView(nodes, {
         ...options, version, snapshotId, overflow: data.overflow, contentLimited, offset: continuation ? previous.offset : 0,
+        baseline, reset,
       });
+      if (baseline) {
+        const { baseReady, baseReason } = rendered.view;
+        const reason = baseReason === "continuation" ? null : baseReason ?? null;
+        baseline = { ...baseline, ready: baseReady, reason, nodes: reason ? null : baseline.nodes };
+      }
       this.check(epoch, signal);
       if (rendered.targets.length) {
-        selected = await collection.evaluateHandle(({ captured }, targets) => {
-          const elements = { __proto__: null };
-          for (const { id, index } of targets) elements[id] = captured[index].element;
-          return elements;
-        }, rendered.targets.map(({ id }) => ({ id, index: data.indices.get(id) })));
-        for (const [id, handle] of await selected.getProperties()) extracted.set(id, handle);
+        extracted = await extractElements(collection, data, rendered.targets.map(({ id }) => id));
         this.check(epoch, signal);
         for (const { id, ref } of rendered.targets) {
-          const element = extracted.get(String(id))?.asElement();
-          assertApi(element, "INCONSISTENT_VIEW", "A collected target did not resolve to its original element");
+          const element = extracted.get(String(id));
           const { name, role, tag } = nodes[data.indices.get(id)];
           handles.set(ref, element);
           extracted.delete(String(id));
@@ -236,18 +385,18 @@ export class SemanticView {
       const keys = new Set(continuation ? previous.keys : []);
       for (const key of rendered.keys) keys.add(key);
       return {
-        view: rendered.view, handles, fingerprints, epoch, secretCount, overflow: data.overflow,
+        view: rendered.view, handles, fingerprints, epoch, secretCount, overflow: data.overflow, baseline,
         page: { title, url: safeUrl(this.page.url()) },
         visibleNodeCount: data.visibleNodeCount,
-        next: { scope, options, version, keys, baseVersion: subtree ? view.baseVersion ?? previous?.baseVersion : undefined,
-          cursor: rendered.view.nextCursor, offset: rendered.nextOffset, signature: digest },
+        next: { scope, options, version, keys, baseVersion, reset, snapshotId,
+          cursor: rendered.view.nextCursor, offset: rendered.nextOffset, signature: digest, overflow: data.overflow },
       };
     } catch (error) {
       await disposeHandles(handles);
       await this.forgetLostAllocator(allocator);
       throw error;
     } finally {
-      await Promise.all([release(collection), release(selected), disposeHandles(extracted)]);
+      await Promise.all([release(collection), extracted && disposeHandles(extracted)]);
     }
   }
 }

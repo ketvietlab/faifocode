@@ -136,6 +136,48 @@ The worker retains detailed comparison evidence for the observation's CSS scope.
   virtual rows are outside this view. `visibleOnly` may supply role and IDs
   for off-viewport ancestors of visible descendants.
 
+#### Compare successive views
+
+Read a tree or subtree until `baseReady` is true, then send
+`view: {mode: "changes", baseVersion: previous.view.version}`. The worker keeps
+one redacted baseline per page, up to 256 KiB. A new tree or subtree replaces it.
+Outline and interactive reads leave it intact. `baseReason` explains why a read
+cannot seed changes. Follow `nextCursor` for continuation, increase depth for a
+folded tree, or narrow the scope for omitted content or a baseline limit.
+
+A changes reply includes `baseVersion`, `version`, `snapshotId` and one status.
+
+- `unchanged` confirms the complete scoped tree has the same nodes, fields and
+  order. The reply creates a new snapshot and expires previous refs.
+- `delta` carries `delta.remove` (keys, children first), `delta.insert` (node
+  records, parents first), `delta.move` (`{id, parentId, before}`) and
+  `delta.update` (`{id, fields}`). Node records contain string IDs, `parentId`,
+  `role` and optional `name`, `label`, `states` and `actionable`. Updates replace
+  the node's fields other than ID and parent. Every insertion and move has a
+  `before` anchor in its final sibling list. `null` marks the last sibling or,
+  as `parentId`, the root list. Detach removals and moved positions, then
+  resolve anchors around surviving siblings in their original relative order.
+  Validate uniqueness, parents and order before accepting the reconstructed
+  tree. The optional `refs` map supplies new refs for changed actionable keys.
+- `reset` carries a bounded fresh tree in `text` with the usual tree fields,
+  `treeStatus`, and a `resetReason`. Replace the model and keep following any
+  cursor using `mode: "changes"`. A reset can seed changes once `baseReady` is
+  true. If an old subtree root or scope cannot be verified, read a fresh tree
+  in the intended scope and select a current root.
+
+Use the resulting `version` for the next changes request after a successful
+delta or unchanged reply. The worker compares a patch that fits the byte
+budget with the whole fresh tree before applying pagination. Same-document
+navigation allows scope revalidation. Full document loads discard the baseline
+and node identities.
+
+Use `browser.inspect` with `query: {type: "self", key, version}` to recover a
+current ref for a key, including keys without a new ref in a delta or unchanged
+reply. Pass the current result's version and omit legacy inspect options.
+The result preserves `snapshotId` and returns `nodeRef` when `actionable` is true.
+Use that snapshot ID with the ref. If the element, scope or version has changed,
+read again. At the 1000-handle limit, `VIEW_HANDLE_LIMIT` asks for a fresh subtree.
+
 ## Act
 
 `browser.act` `{sessionId, pageId, expectedSnapshotId?, action | actions, then?, settle? (default true), observe?}`

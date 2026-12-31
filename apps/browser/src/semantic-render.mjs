@@ -5,8 +5,9 @@ import { jsonBytes } from "./reply-size.mjs";
 const groupRoles = new Set(["group", "region", "dialog", "alertdialog", "form", "navigation", "table", "grid", "treegrid"]);
 const quote = (text) => JSON.stringify(text).replace(/[<>[\]\u007f-\u009f\u2028\u2029\u202a-\u202e\u2066-\u2069]/g,
   (character) => `\\u${character.charCodeAt(0).toString(16).padStart(4, "0")}`);
+const maxLineLabel = 160;
 
-function line(node, { depth, indent, ref, folded, maxLabel = 160 }) {
+function line(node, { depth, indent, ref, folded, maxLabel = maxLineLabel }) {
   const edge = node.parentId === null ? `${node.id}` : `${node.id}<${node.parentId}`;
   const abbreviation = (value) => {
     const characters = [...value];
@@ -18,7 +19,7 @@ function line(node, { depth, indent, ref, folded, maxLabel = 160 }) {
   return {
     text: `${indent ? "  ".repeat(depth) : ""}${edge}${ref ? ` [${ref}]` : ""} ${node.role}` +
       `${name && maxLabel ? ` ${quote(name)}` : ""}${label && maxLabel ? ` label=${quote(label)}` : ""}` +
-      `${ref && node.states.length ? ` ${node.states.join(" ")}` : ""}${folded ? " folded" : ""}` +
+      `${node.states.length ? ` ${node.states.join(" ")}` : ""}${folded ? " folded" : ""}` +
       `${abbreviated ? " abbreviated" : ""}`,
     abbreviated,
   };
@@ -54,7 +55,34 @@ function project(nodes, { mode, depth }) {
   return entries;
 }
 
-export function renderSemanticView(nodes, { version, snapshotId, offset, overflow, contentLimited, maxNodes, ...options }) {
+export function baselineContentLimit(nodes, depth) {
+  const levels = new Map([[null, -1]]);
+  for (const { id, parentId, abbreviated, label, name } of nodes) {
+    const level = levels.get(parentId) + 1;
+    if (level > depth) return "depth";
+    if (abbreviated || [...label].length > maxLineLabel || [...name].length > maxLineLabel) return "abbreviated";
+    levels.set(id, level);
+  }
+  return null;
+}
+
+const viewHeader = (mode, version) => ({ mode, version, status: "complete", reasons: [], text: "", nodeCount: 0 });
+const nodeRef = (node, snapshotId, index) => node.actionable ? `${snapshotId}:n${index + 1}` : null;
+
+// A delta already fits the response budget. Compare it with the entire
+// fresh tree, including escaping and refs, before applying pagination limits.
+// Changes calls this only for a known complete, unabridged scope.
+export function completeTreeBytes(nodes, { version, snapshotId, ...options }) {
+  const entries = project(nodes, options);
+  const text = entries.map((entry, index) =>
+    line(entry.node, { ...entry, indent: options.indent, ref: nodeRef(entry.node, snapshotId, index) }).text,
+  ).join("\n");
+  return jsonBytes({ ...viewHeader(options.mode, version), text, nodeCount: entries.length, baseReady: true });
+}
+
+export function renderSemanticView(nodes, {
+  version, snapshotId, offset, overflow, contentLimited, maxNodes, baseline, reset, ...options
+}) {
   const entries = project(nodes, options);
   const cursor = `cursor-${randomUUID()}`;
   const reasons = new Set(entries.flatMap(({ folded }) => folded ? [folded] : []));
@@ -69,14 +97,21 @@ export function renderSemanticView(nodes, { version, snapshotId, offset, overflo
   const lines = [];
   const targets = [];
   const keys = [];
-  const view = { mode: options.mode, version, status: "complete", reasons: [], text: "", nodeCount: 0 };
+  const view = viewHeader(options.mode, version);
   if (context.length) view.context = context.join("\n");
   const page = (count, resource) => {
     const more = offset + count < entries.length;
     const limits = [...reasons];
     if (more) limits.push(resource);
-    const result = { ...view, status: limits.length ? "truncated" : "complete", reasons: limits,
+    const status = limits.length ? "truncated" : "complete";
+    const result = { ...view, status, reasons: limits,
       text: lines.join("\n"), nodeCount: count };
+    if (reset) Object.assign(result, reset, { status: "reset", treeStatus: status, snapshotId });
+    if (baseline) {
+      const baseReason = limits.includes("abbreviated") ? "abbreviated" : baseline.reason ?? (more ? "continuation" : null);
+      result.baseReady = baseReason === null;
+      if (baseReason !== null) result.baseReason = baseReason;
+    }
     if (more && !overflow && !contentLimited) result.nextCursor = cursor;
     return result;
   };
@@ -84,9 +119,9 @@ export function renderSemanticView(nodes, { version, snapshotId, offset, overflo
   const fits = (value) => jsonBytes(value) <= options.maxBytes;
   for (const [index, entry] of entries.slice(offset, offset + maxNodes).entries()) {
     const { node } = entry;
-    const ref = node.actionable ? `${snapshotId}:n${index + 1}` : null;
+    const ref = nodeRef(node, snapshotId, index);
     let accepted;
-    for (const maxLabel of index === 0 ? [160, 40, 0] : [160]) {
+    for (const maxLabel of index === 0 ? [maxLineLabel, 40, 0] : [maxLineLabel]) {
       const rendered = line(node, { ...entry, indent: options.indent, ref, maxLabel });
       lines.push(rendered.text);
       const hadAbbreviation = reasons.has("abbreviated");

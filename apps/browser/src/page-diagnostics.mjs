@@ -280,7 +280,16 @@ export class PageDiagnostics {
   // events of a finished action are counted before navigationSince reads them.
   async flush() {
     await this.ready;
-    await this.cdp?.send("Page.getFrameTree").catch(() => {});
+    const cdp = this.cdp;
+    if (!cdp) return;
+    try {
+      await cdp.send("Page.getFrameTree");
+    } catch {
+      if (this.cdp !== cdp) return;
+      this.cdp = null;
+      this.onDocumentLoad?.();
+      await cdp.detach().catch(() => {});
+    }
   }
 
   stopLoading() {
