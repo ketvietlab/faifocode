@@ -482,6 +482,9 @@ the ordinary `visual.compare` contract. This fallback has no parity coverage
 claim. Use the same fallback when capability discovery has no version 1.
 Native PNG comparisons continue through `visual.compare.native`.
 
+See the [agent recipe](.claude/skills/faifocode-browser/SKILL.md#design-parity-across-required-states)
+and the [synthetic matrix and cost replay](../../docs/browser-design-parity-validation.md).
+
 ### Parity comparison internals
 
 `classifyParityRecords` consumes two private v1 projections and the caller's
