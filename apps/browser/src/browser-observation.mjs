@@ -2,6 +2,8 @@ import fs from "node:fs/promises";
 import { createHash } from "node:crypto";
 import { BrowserApiError, assertApi, toApiError } from "./errors.mjs";
 import { disposeHandles, observePage } from "./observation.mjs";
+import { PARITY_LIMITS } from "./parity-collection.mjs";
+import { finalizeParity } from "./parity-evidence.mjs";
 import { safeUrl } from "./origin-policy.mjs";
 import { LIMITS } from "./protocol.mjs";
 import { querySemantic } from "./semantic-query.mjs";
@@ -29,10 +31,47 @@ function summarizeSnapshot(snapshot) {
   };
 }
 
-export async function observeBrowserPage(service, session, record, request) {
-  const { sessionId, pageId, view, detail, maxAriaChars, maxNodes, includeScreenshot, label } = request;
+function parityWindow(turnSignal, duration) {
+  const end = performance.now() + duration;
+  const signal = AbortSignal.any([turnSignal, AbortSignal.timeout(duration)]);
+  const remaining = () => Math.max(1, Math.ceil(end - performance.now()));
+  const expired = () => performance.now() >= end;
+  return {
+    signal, remaining, expired,
+    async run(operation, release) {
+      signal.throwIfAborted();
+      let abort;
+      const pending = operation();
+      try {
+        return await Promise.race([pending, new Promise((_, reject) => {
+          abort = () => reject(signal.reason);
+          signal.addEventListener("abort", abort, { once: true });
+        })]);
+      } catch (error) {
+        if (signal.aborted && release) pending.then(release, () => {}).catch(() => {});
+        throw error;
+      } finally {
+        signal.removeEventListener("abort", abort);
+      }
+    },
+  };
+}
+
+async function removeFailedCapture(service, capture) {
+  const path = capture.path ?? service.captures.get(capture.captureId)?.path;
+  service.captures.delete(capture.captureId);
+  if (path) await fs.rm(path, { force: true }).catch(() => {});
+}
+
+export async function observeBrowserPage(service, session, record, request, parityLimitOverrides) {
+  const { sessionId, pageId, view, detail, maxAriaChars, maxNodes, includeScreenshot, label, parity } = request;
   assertApi(!view || (detail === undefined && maxAriaChars === undefined), "INVALID_ARGUMENT",
     "view cannot be combined with detail or maxAriaChars");
+  if (parity) {
+    assertApi(includeScreenshot === true && !view && (detail === undefined || detail === "summary") &&
+      maxAriaChars === undefined && maxNodes === undefined && !request.visibleOnly,
+    "INVALID_ARGUMENT", "Parity requires a screenshot and a summary observation");
+  }
   service.assertPageAllowed(session, record);
   if (view) await record.diagnostics.flush();
   const revision = record.documentRevision;
@@ -40,6 +79,8 @@ export async function observeBrowserPage(service, session, record, request) {
   await service.invalidate(record);
   const snapshotId = `snapshot-${++service.sequence}`;
   const full = detail === "full";
+  const parityLimits = parity && { ...PARITY_LIMITS, ...parityLimitOverrides };
+  const clock = parity && parityWindow(signal, parityLimits.deadlineMs);
   let semantic, detailed, capture;
   try {
     const collect = async () => {
@@ -48,7 +89,7 @@ export async function observeBrowserPage(service, session, record, request) {
         signal.throwIfAborted();
       }
       const scope = semantic?.next.scope ?? request;
-      detailed = await observePage(record.page, snapshotId, {
+      const options = {
         maxNodes: view ? LIMITS.defaultMaxNodes : maxNodes ?? (full ? LIMITS.defaultMaxNodes : LIMITS.defaultSummaryNodes),
         maxAriaChars: maxAriaChars ?? (full ? LIMITS.defaultMaxAriaChars : LIMITS.defaultSummaryAriaChars),
         rootSelector: scope.rootSelector,
@@ -56,15 +97,46 @@ export async function observeBrowserPage(service, session, record, request) {
         visibleOnly: scope.visibleOnly ?? false,
         secretValues: [...service.filledSecrets],
         keepHandles: !view,
-      });
+      };
+      if (parity) {
+        detailed = await clock.run(() => observePage(record.page, snapshotId, {
+          ...options, parity: { limits: parityLimits, remaining: clock.remaining, signal: clock.signal },
+        }), (late) => Promise.all([late.stop(), disposeHandles(late.handles)]));
+      } else {
+        detailed = await observePage(record.page, snapshotId, options);
+      }
     };
-    await (record.cursor ? record.cursor.withoutCursor(collect) : collect());
-    assertObservationCurrent(service, session, record, revision, signal);
+    let parityReasons;
+    const collectAndCapture = async () => {
+      await (!parity && record.cursor ? record.cursor.withoutCursor(collect) : collect());
+      assertObservationCurrent(service, session, record, revision, signal);
+      const readTitle = () => record.page.title().catch(() => "");
+      const page = semantic?.page ?? {
+        url: safeUrl(record.page.url()), title: (await (parity ? clock.run(readTitle) : readTitle())).slice(0, 300),
+      };
+      if (!includeScreenshot) return page;
+      const options = { label: label || snapshotId, snapshotId };
+      if (!parity) {
+        capture = await service.captureLocked(session, record, options);
+        return page;
+      }
+      capture = await clock.run(() => service.captureLocked(session, record, {
+        ...options, parityCapture: { signal: clock.signal, timeout: clock.remaining() },
+      }), (late) => removeFailedCapture(service, late));
+      try {
+        parityReasons = await clock.run(detailed.finish);
+        if (clock.expired()) parityReasons.push("deadline");
+      } catch (error) {
+        signal.throwIfAborted();
+        parityReasons = clock.signal.aborted || clock.expired() ? ["deadline"] : ["mutation"];
+      }
+      return page;
+    };
+    const page = await (parity && record.cursor ? record.cursor.withoutCursor(collectAndCapture) : collectAndCapture());
+    if (parity) {
+      assertApi(service.sessions.get(sessionId) === session, "SESSION_NOT_FOUND", "The parity session closed during capture");
+    }
     const scope = semantic?.next.scope ?? request;
-    const page = semantic?.page ?? {
-      url: safeUrl(record.page.url()), title: (await record.page.title().catch(() => "")).slice(0, 300),
-    };
-    if (includeScreenshot) capture = await service.captureLocked(session, record, { label: label || snapshotId, snapshotId });
     if (semantic) {
       await record.semantic.confirm(semantic, signal);
       await record.diagnostics.flush();
@@ -82,7 +154,7 @@ export async function observeBrowserPage(service, session, record, request) {
       subframeCount: detailed.subframeCount,
       logs: record.diagnostics.logSummary(),
       ...(capture && { captureId: capture.captureId }),
-      ...(capture?.path && { capturePath: capture.path }),
+      ...(capture?.path && service.exposeArtifactPaths && { capturePath: capture.path }),
     };
     const evidence = {
       ...snapshot,
@@ -94,6 +166,23 @@ export async function observeBrowserPage(service, session, record, request) {
       truncated: detailed.truncated,
       visibleNodeCount: detailed.visibleNodeCount,
     };
+    let summary;
+    if (parity) {
+      summary = summarizeSnapshot(evidence);
+      const entry = finalizeParity(detailed.projection, {
+        reasons: parityReasons, summaryTruncated: summary.truncated || summary.ariaSnapshotTruncated,
+        ariaSnapshotFull: detailed.ariaSnapshotFull, byteLimit: parityLimits.bytes,
+      });
+      if (entry.ariaSnapshotFull === null) {
+        // Public ARIA remains a presentation prefix. It cannot substitute for
+        // unavailable private ARIA when the comparison checks coverage.
+        evidence.ariaSnapshotSha256 = null;
+        summary.ariaSnapshotSha256 = null;
+      }
+      const { coverage } = entry.projection;
+      summary.parity = { version: 1, ...coverage, reasons: [...coverage.reasons] };
+      service.parityEvidence.set(snapshotId, { ...entry, sessionId, pageId, captureId: capture.captureId });
+    }
     const targets = semantic ?? detailed;
     record.handles = targets.handles;
     record.fingerprints = targets.fingerprints;
@@ -101,7 +190,8 @@ export async function observeBrowserPage(service, session, record, request) {
     record.semanticSnapshot = Boolean(semantic);
     record.diagnostics.markObserved();
     service.snapshots.set(snapshotId, {
-      snapshot: evidence, ariaSnapshotFull: detailed.ariaSnapshotFull, sessionId, pageId,
+      snapshot: evidence, ariaSnapshotFull: parity ? null : detailed.ariaSnapshotFull, sessionId, pageId,
+      ...(parity && { parity: true }),
       documentRevision: revision, actionSequence: record.actionSequence,
     });
     if (semantic) {
@@ -113,19 +203,23 @@ export async function observeBrowserPage(service, session, record, request) {
       return { ...snapshot, visibleNodeCount: semantic.visibleNodeCount,
         ...(semantic.overflow && { visibleNodeCountIsLowerBound: true }), view: semantic.view };
     }
-    return full ? evidence : summarizeSnapshot(evidence);
+    return summary ?? (full ? evidence : summarizeSnapshot(evidence));
   } catch (error) {
     await Promise.all([detailed?.handles && disposeHandles(detailed.handles), semantic?.handles && disposeHandles(semantic.handles)]);
-    if (capture) {
-      const artifact = service.captures.get(capture.captureId);
-      service.captures.delete(capture.captureId);
-      if (artifact) await fs.rm(artifact.path, { force: true }).catch(() => {});
+    if (capture) await removeFailedCapture(service, capture);
+    if (parity && !signal.aborted && (clock.signal.aborted || clock.expired())) {
+      throw new BrowserApiError("PARITY_DEADLINE", "The parity capture exceeded its collection deadline");
     }
     if (view && !(error instanceof BrowserApiError)) {
       throw new BrowserApiError(error?.name === "TimeoutError" ? "TIMEOUT" : "OBSERVATION_FAILED",
         "The browser could not complete the semantic view. Read a fresh tree.");
     }
     throw toApiError(error, "OBSERVATION_FAILED");
+  } finally {
+    if (detailed?.stop) {
+      const release = detailed.stop();
+      if (!clock.signal.aborted) await clock.run(() => release).catch(() => {});
+    }
   }
 }
 

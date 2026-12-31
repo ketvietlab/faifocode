@@ -60,7 +60,7 @@ async function matches(page, selector, name) {
 }
 
 // `element` is the handle of a nodeRef or selector capture, or null.
-export async function takeScreenshot(page, { element, fullPage = false, mask = [], annotate = [] }, environment, maxPixels, timeout) {
+export async function takeScreenshot(page, { element, fullPage = false, mask = [], annotate = [] }, environment, maxPixels, timeout, preserveRendering = false) {
   const masks = [];
   const masked = [];
   for (const selector of mask) {
@@ -78,7 +78,10 @@ export async function takeScreenshot(page, { element, fullPage = false, mask = [
     }));
     assertApi(size.width * size.height * scale * scale <= maxPixels, "CAPTURE_TOO_LARGE", "The page is too large to capture whole", size);
   }
-  const options = { type: "png", animations: "disabled", caret: "hide", timeout, ...(masks.length ? { mask: masks } : {}) };
+  // The parity stability check samples the live page. Keep Playwright from
+  // changing animations or inline caret styles between those samples.
+  const options = { type: "png", animations: preserveRendering ? "allow" : "disabled",
+    caret: preserveRendering ? "initial" : "hide", timeout, ...(masks.length ? { mask: masks } : {}) };
   let bytes = element ? await element.screenshot(options) : await page.screenshot({ ...options, fullPage });
   if (annotate.length === 0) return { bytes, masked };
 

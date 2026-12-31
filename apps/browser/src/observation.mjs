@@ -49,8 +49,8 @@ export const SECRET_INPUTS = [
 // the function source. The accessible-name order follows the broad shape of
 // accname 1.2 (labelledby, aria-label, native label, content, title,
 // placeholder); it is still a heuristic, not a browser accessibility tree.
-export function descriptorScript(element, semantic = false) {
-  const normalize = (value) => String(value ?? "").replace(/\s+/g, " ").trim();
+export function descriptorScript(element, semantic = false, parity = null) {
+  const normalize = (value) => String(parity ? parity.limit(value) : value ?? "").replace(/\s+/g, " ").trim();
   if (!element.isConnected) return null;
   if (element.closest("[aria-hidden='true'], [inert]")) return null;
   const rect = element.getBoundingClientRect();
@@ -174,7 +174,7 @@ export function descriptorScript(element, semantic = false) {
   const lookup = (id) =>
     (typeof rootNode.getElementById === "function" ? rootNode.getElementById(id) : null) ||
     document.getElementById(id);
-  const textOf = semantic ? semantic.textOf : (node) => normalize(node.innerText ?? node.textContent);
+  const textOf = parity?.textOf ?? (semantic ? semantic.textOf : (node) => normalize(node.innerText ?? node.textContent));
   const labelledBy = () => normalize(
     normalize(element.getAttribute("aria-labelledby"))
       .split(" ")
@@ -197,7 +197,10 @@ export function descriptorScript(element, semantic = false) {
     () => normalize(element.getAttribute("aria-label")),
     () => {
       if (["input", "select", "textarea", "meter", "progress", "output"].includes(tag) && element.labels?.length) {
-        return normalize([...element.labels].map(textOf).join(" "));
+        if (!parity) return normalize([...element.labels].map(textOf).join(" "));
+        if (element.labels.length > 64) parity.markCut();
+        return normalize(Array.from({ length: Math.min(64, element.labels.length) },
+          (_, index) => textOf(element.labels[index])).join(" "));
       }
       if (tag === "input" && ["button", "submit", "reset"].includes(inputType)) {
         return normalize(element.getAttribute("value") || { submit: "Submit", reset: "Reset" }[inputType] || "");
@@ -251,18 +254,19 @@ export function descriptorScript(element, semantic = false) {
       bounds: { x: rect.x, y: rect.y, width: rect.width, height: rect.height },
     };
   }
+  const text = isField ? "" : parity ? textOf(element) : normalize(element.innerText);
   return {
     stableId:
-      element.getAttribute("data-canonical-id") ||
+      parity ? parity.stableId : element.getAttribute("data-canonical-id") ||
       element.getAttribute("data-testid") ||
       element.id ||
       null,
     tag,
     role,
-    name: name.slice(0, 200),
+    name: parity ? parity.clip(name, 200) : name.slice(0, 200),
     ...(role === "heading" ? { level: Number(aria("level")) || Number(tag.slice(1)) || null } : {}),
     // Field text is never read: it would expose typed values.
-    text: isField ? "" : normalize(element.innerText).slice(0, 300),
+    text: parity ? parity.clip(text, 300) : text.slice(0, 300),
     states,
     bounds: {
       x: round(rect.x),
@@ -278,7 +282,7 @@ export function descriptorScript(element, semantic = false) {
     styles: {
       display: style.display,
       position: style.position,
-      fontFamily: style.fontFamily,
+      fontFamily: parity ? parity.limit(style.fontFamily) : style.fontFamily,
       fontSize: style.fontSize,
       fontWeight: style.fontWeight,
       lineHeight: style.lineHeight,
@@ -354,7 +358,7 @@ export function viewportVisibility(parentOf = (element) => element.parentElement
     }
     return area;
   };
-  return (element, bounds) => {
+  return (element, bounds, entire = false) => {
     const area = clipFor(element);
     const visible = intersect(area, {
       left: bounds.x,
@@ -362,6 +366,8 @@ export function viewportVisibility(parentOf = (element) => element.parentElement
       right: bounds.x + bounds.width,
       bottom: bounds.y + bounds.height,
     });
+    if (entire) return visible.left === bounds.x && visible.top === bounds.y &&
+      visible.right === bounds.x + bounds.width && visible.bottom === bounds.y + bounds.height;
     return visible.right > visible.left && visible.bottom > visible.top;
   };
 }
@@ -463,16 +469,7 @@ async function collectLegacyNodes(page, locator, options) {
     const collection = await page.evaluateHandle(COLLECT_NODES, { ...options, roots, keepHandles: true });
     try {
       const data = await collection.evaluate(({ descriptors, visibleNodeCount }) => ({ descriptors, visibleNodeCount }));
-      const elements = await collection.getProperty("elements");
-      try {
-        const elementHandles = [...(await elements.getProperties()).entries()]
-          .filter(([key]) => /^\d+$/.test(key))
-          .sort(([left], [right]) => Number(left) - Number(right))
-          .map(([, handle]) => handle);
-        return { ...data, elementHandles, rootCount: roots.length, rootBounds };
-      } finally {
-        await elements.dispose().catch(() => {});
-      }
+      return { ...data, elementHandles: await observedElements(collection), rootCount: roots.length, rootBounds };
     } finally {
       await collection.dispose().catch(() => {});
     }
@@ -481,11 +478,49 @@ async function collectLegacyNodes(page, locator, options) {
   }
 }
 
+export async function observedElements(collection) {
+  const elements = await collection.getProperty("elements");
+  try {
+    return [...(await elements.getProperties()).entries()]
+      .filter(([key]) => /^\d+$/.test(key))
+      .sort(([left], [right]) => Number(left) - Number(right))
+      .map(([, handle]) => handle);
+  } finally {
+    await elements.dispose().catch(() => {});
+  }
+}
+
+export function bindDescriptors(descriptors, rootBounds, snapshotId, keepHandles, elementHandles) {
+  const nodes = [];
+  const handles = new Map();
+  const fingerprints = new Map();
+  descriptors.forEach((descriptor, index) => {
+    if (rootBounds) {
+      descriptor.bounds.x = Math.round((descriptor.bounds.x - rootBounds.x) * 100) / 100;
+      descriptor.bounds.y = Math.round((descriptor.bounds.y - rootBounds.y) * 100) / 100;
+    }
+    const ref = `${snapshotId}:${keepHandles ? "n" : "e"}${index + 1}`;
+    descriptor.ref = ref;
+    nodes.push(descriptor);
+    if (keepHandles) {
+      handles.set(ref, elementHandles[index].asElement() ?? elementHandles[index]);
+      fingerprints.set(ref, { tag: descriptor.tag, role: descriptor.role, name: descriptor.name });
+    }
+  });
+  return { nodes, handles, fingerprints };
+}
+
 export async function observePage(
   page,
   snapshotId,
-  { maxNodes, maxAriaChars, rootSelector, excludeSelector, visibleOnly = false, secretValues = [], keepHandles = true } = {},
+  { maxNodes, maxAriaChars, rootSelector, excludeSelector, visibleOnly = false, secretValues = [], keepHandles = true, parity } = {},
 ) {
+  if (parity) {
+    const { observeParityPage } = await import("./parity-observation.mjs");
+    return observeParityPage(page, snapshotId, {
+      maxNodes, maxAriaChars, rootSelector, excludeSelector, secretValues, ...parity,
+    });
+  }
   if (rootSelector !== undefined) await assertValidSelector(page, rootSelector, "rootSelector");
   if (excludeSelector !== undefined) await assertValidSelector(page, excludeSelector, "excludeSelector");
   const locator = page.locator(`css=${rootSelector ?? "body"}`);
@@ -504,22 +539,8 @@ export async function observePage(
     throw new BrowserApiError("OBSERVATION_ROOT_NOT_FOUND", "Observation root was not found", { rootSelector });
   }
 
-  const nodes = [];
-  const handles = new Map();
-  const fingerprints = new Map();
-  descriptors.forEach((descriptor, index) => {
-    if (rootBounds) {
-      descriptor.bounds.x = Math.round((descriptor.bounds.x - rootBounds.x) * 100) / 100;
-      descriptor.bounds.y = Math.round((descriptor.bounds.y - rootBounds.y) * 100) / 100;
-    }
-    const ref = `${snapshotId}:${keepHandles ? "n" : "e"}${index + 1}`;
-    descriptor.ref = ref;
-    nodes.push(descriptor);
-    if (keepHandles) {
-      handles.set(ref, elementHandles[index].asElement() ?? elementHandles[index]);
-      fingerprints.set(ref, { tag: descriptor.tag, role: descriptor.role, name: descriptor.name });
-    }
-  });
+  const { nodes, handles, fingerprints } =
+    bindDescriptors(descriptors, rootBounds, snapshotId, keepHandles, elementHandles);
 
   const secrets = [...(await collectSecretValues(page)), ...secretValues];
   // The engine's accessibility snapshot cannot leave parts out, so there is none with exclude.
