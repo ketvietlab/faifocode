@@ -1,96 +1,110 @@
-# Hợp đồng đề xuất cho browser.v0
+# Proposed browser.v0 observation contract
 
-## Đọc một cây
+## Request a view
 
-Công bố từng khả năng trong browser_capabilities. Giữ mặc định summary và mọi
-schema cũ hợp lệ. Thêm tùy chọn view cho browser_observe và object observe của
-browser_open, browser_act. Không nhận view cùng detail hoặc maxAriaChars.
-Giữ nguyên đường trả screenshot khi yêu cầu rõ. Ví dụ yêu cầu rút gọn bỏ ID trang và phiên.
+Advertise each capability in `browser_capabilities`. Keep `summary` as the
+default and preserve existing valid requests. Add `view` to `browser_observe`
+and to the `observe` object on `browser_open` and `browser_act`. Reject `view`
+combined with `detail` or `maxAriaChars`. Honor explicit screenshot requests.
+
+Example with the session and page IDs omitted for brevity.
 
 ```json
-{"view":{"mode":"tree","depth":4,"maxBytes":8192},"rootSelector":"main"}
+{"view":{"mode":"tree","depth":4,"maxBytes":8192,"indent":false},"rootSelector":"main"}
 ```
 
-Ví dụ phần văn bản của kết quả, với snapshotId s42 và version v7 ở vỏ ngoài.
+The outer result carries `snapshotId` (here `s42`), `page.title` and
+`visibleNodeCount` for the transcript. The view includes its version (here
+`v7`), status and a text field. The text below shows two rows from one table.
 
 ```text
-k1 main
-  k2 table "Thành viên"
-    k3 row
-      k4 rowheader label="An"
-      k5 cell
-        k6 [s42:n1] button "Sửa"
-    k7 row
-      k8 rowheader label="Bình"
-      k9 cell
-        k10 [s42:n2] button "Sửa" disabled
-    … more
+1 main
+2<1 table "Members"
+3<2 row
+4<3 rowheader label="Alex"
+5<3 cell
+6<5 [s42:n1] button "Edit"
+7<2 row
+8<7 rowheader label="Blair"
+9<7 cell
+10<9 [s42:n2] button "Edit" disabled
 ```
 
-- tree giữ nhánh ngữ nghĩa, outline dừng ở nhóm có tên, interactive giữ phần tử tương tác và tổ tiên cần thiết. subtree xác minh rootKey và baseVersion của lần đọc hiện hành rồi dùng nhánh đó làm phạm vi riêng. changes tham chiếu cơ sở theo quy tắc bên dưới.
-- Xác định cha khi duyệt DOM và shadow root mở theo thứ tự xác định. Bỏ wrapper vô danh, giữ landmark, tiêu đề, nhóm có tên, hộp thoại, bảng, hàng, ô, danh sách và phần tử tương tác. Không suy ra cha chỉ từ tọa độ hoặc vị trí chuỗi ARIA. Không nối nhầm qua slot, không nhân đôi nội dung hậu duệ. Nêu rõ giới hạn với iframe, shadow root đóng và hàng ảo chưa render.
-- Chỉ view dùng bộ chọn bổ sung cho tr, th, td và các vai trò bảng tương ứng. Trong bảng dữ liệu, tr là row, td là cell, th theo hàng/cột là rowheader/columnheader. Tôn trọng vai trò tường minh hợp lệ. Không đổi INTERESTING_SELECTOR, cách đặt tên hay thứ tự cấp 150 chỗ mặc định của summary và đường full.
-- Hàng mang các ô con. Không ghép chữ của cả hàng thành tên rút gọn. Trên hàng chỉ hiện label nếu có nhãn tác giả. Trên ô dùng nhãn tác giả hoặc chữ còn lại sau khi bỏ các hậu duệ đã có dòng riêng. Các label này chỉ để đọc, kể cả khi hàng ARIA có tên truy cập là “An Sửa”. Dùng ref cho nút thuộc đúng hàng, hoặc cell theo quy tắc đích hiện hành. Chỉ dùng role/name khi biết tên truy cập thật, duy nhất trong phạm vi. Không tự chuyển label hay tên suy đoán thành đích exact.
-- Giữ quy tắc trạng thái, vùng loại trừ và visibleOnly hiện có. Với tổ tiên ngoài vùng chỉ giữ ngữ cảnh cần thiết được phép. Không lặp ariaSnapshot, styles, bounds hoặc mảng nodes trong view. inspect và visual_compare vẫn đọc bằng chứng gốc. Giữ page.title và visibleNodeCount ở cấp ngoài của kết quả quan sát cho dòng hoạt động. Đếm node khớp trước khi phân trang, phân biệt với số dòng trả về.
-- Tên được trích dẫn và escape ký tự điều khiển, xuống dòng và dấu nháy. Văn bản trang không thể tạo dòng lệnh hay ref mới. Chỉ cấp ref từ handle đã xác minh. Giữ nhãn nội dung không tin cậy ở MCP kể cả khi lồng trong kết quả thao tác.
-- Mặc định depth 4, gốc ở mức 0, tối đa 32. maxBytes từ 1024 đến 32000, mặc định 8192. Đếm UTF-8 của JSON phần view, kể cả metadata, cursor và escape. Đo cả vỏ MCP riêng. Không cắt giữa ký tự hay dòng. Nếu riêng một tên quá dài, rút ngắn có cờ, cho đọc chi tiết qua inspect. Trả lỗi nhỏ nếu metadata tối thiểu không vừa.
-- Trả version, snapshotId, truncated và nguyên nhân. Nhánh gấp có key để mở. Với giới hạn byte hoặc số dòng, nextCursor tiếp tục theo thứ tự duyệt, kèm ngữ cảnh cha không tính lại vào kết quả. Mỗi phần trả tối đa 1000 node, mặc định 150. Lượt duyệt view xử lý tối đa 4096 node ngữ nghĩa trong phạm vi, dùng thêm tín hiệu có phần vượt trần. Khi vượt trần, trả truncated, lý do và yêu cầu thu hẹp phạm vi. Không trả tổng giả chính xác, ghi rõ visibleNodeCount là cận dưới nếu chưa đếm hết. Giới hạn cũ của summary/full không đổi.
-- Giữ tối đa 1000 ElementHandle cho đích thao tác trên mỗi trang trình duyệt, chỉ cho snapshot hiện hành. Khi đọc tiếp, duyệt lại và bỏ qua phần trước bằng định danh và thứ tự, không giữ handle cho mọi hàng. Giải phóng handle cũ trước khi cấp lô mới. Mỗi phần có snapshotId mới làm hết hạn ref phần trước, kể cả khi version của cây không đổi.
-- Cursor đục gắn với session, trang, tài liệu, phiên bản, phạm vi và bộ lọc. Chỉ dùng tiếp nếu thứ tự, định danh và nội dung đã lọc của toàn phạm vi còn khớp. Khi khác, từ chối cursor và yêu cầu đọc mới. Thuật toán kiểm tra phải phát hiện cả thay đổi ngoài phần đã trả.
+## Read the hierarchy
 
-## Thay đổi và hành động
+- Each node line starts with `id<parentId`. A scope root has just its ID. Both IDs are positive decimal strings assigned by the worker. In `10<9`, button 10 belongs to cell 9. Following 9, 7 and 2 locates Blair's row and its table. A parent is the nearest retained semantic ancestor inside the scope. Multiple matching roots appear in document order.
+- The compact form defaults to `indent:false`. With `indent:true`, prefix two spaces per level. Stripping leading whitespace must preserve every edge. Traverse parents before children and preserve the order of siblings as encountered. Never infer order from the size of an ID. Quote and escape page strings, including line breaks, quotes and control characters. Text resembling a prefix or ref cannot create a node or a command.
+- An ID supplies the local value of `key` or `rootKey`. Bind each version to one session, page, document generation and scope. Never reuse a version across those boundaries. Resolve a key only in the matching version. Keep the same ID for a surviving element across reordering and moves within that document. A replacement gets a fresh ID. Reject duplicate definitions, cycles, missing parents and ambiguous identity instead of guessing.
+- Only bracketed refs with the matching `expectedSnapshotId` can target nodes by ref. Neither a key, a parent ID nor a numbered path is a click target. Existing scoped role/name and cell targets remain available.
+- Request a positional path through `browser_inspect` with `{"query":{"type":"relations","key":"10","version":"v7","relation":"path"}}`. Number roots and siblings from 1 in the filtered scope. For the example, the path for 10 is `1.1.2.2.1`. Return the version with the path. Recompute for the current order on request, reject obsolete versions and report incomplete evidence if positions are unknown. Do not store or transmit paths for every node.
 
-### Danh tính trong một tài liệu
+## Select content
 
-Key dùng để đối chiếu, không dùng trực tiếp làm target. Key và version có
-phạm vi phiên, trang và thế hệ tài liệu, không trùng giữa các phạm vi. Các mã
-ngắn trong ví dụ chỉ để minh họa. B tạo một WeakMap riêng ánh xạ đối tượng
-DOM tới số thứ tự không tái sử dụng trong đời tài liệu. Worker
-giữ đúng một JSHandle tới bộ cấp key đóng kín trên mỗi trang có view, độc lập
-với các ElementHandle của snapshot. Bảng chỉ giữ khóa yếu, không có ánh xạ
-ngược giữ sống node. Không gắn dữ liệu lên window, DOM hay thuộc tính trang.
-Không tin key do trang khai báo. Bảo vệ bộ cấp key trước mã trang thay đổi
-WeakMap hoặc phương thức của nó bằng ngữ cảnh thực thi cách ly. Nếu mất ngữ cảnh
-hoặc không thể xác minh cùng phần tử thì hủy thế hệ key, từ chối đích cũ và
-đọc mới. Kiểm tra lại cha và ngữ nghĩa, không ghép chỉ vì trùng tên hay test id.
+- `tree` keeps semantic branches. `outline` stops at named groups. `interactive` retains controls and required ancestors. `subtree` verifies `rootKey` and `baseVersion` against the current view before making the selected branch its own scope. Its root keeps its ID and omits the external parent. `changes` uses the baseline rules below.
+- Traverse the DOM and open shadow roots deterministically. Preserve landmarks, headings, named groups, dialogs, tables, rows, cells, lists and controls. Collapse anonymous wrappers. Respect slot assignments and emit descendants only once. Derive parentage from traversal rather than coordinates or ARIA text alignment. Document the limits for frames, closed shadow roots and unrendered virtual rows.
+- Extend selection only for the new view. In data tables map `tr` to row, `td` to cell and `th` to rowheader or columnheader according to scope. Respect valid explicit roles. Preserve the legacy `INTERESTING_SELECTOR`, naming, order and default 150 summary slots, and the full path.
+- A row has child cells and displays a label only if the author provided one. A cell uses an author label or residual text excluding descendants with their own lines. A display label may differ from the actual accessible name. For example the row name could be “Alex Edit”. Use the button ref in the intended row or an existing cell target. Use exact role/name only when the actual accessible name is known and unique within scope.
+- Retain existing state, exclusion, redaction and `visibleOnly` rules. Include only permitted context for ancestors outside the visible area. Never duplicate the ARIA string, styles, bounds or flat node array inside the view. Preserve the underlying evidence for inspection and visual comparison. Mark page-derived MCP content as untrusted, including nested results.
 
-Theo [ADR 0020](../../../docs/decisions/0020-browser-page-diagnostics.md),
-dùng full-load của CDP Page.frameNavigated ở frame chính làm mốc tài liệu.
-Hủy cơ sở, cursor và JSHandle khi đổi tài liệu, Stop, đóng trang hay session.
-Page.navigatedWithinDocument (kể cả pushState) giữ mốc tài liệu, cho phép
-đối chiếu lại cây và cursor. Nếu không phân biệt được loại điều hướng thì
-hủy như full-load. Không lấy documentRevision hay invalidate() làm đồng hồ
-cho cây. Vẫn hủy ref thao tác theo quy tắc cũ và từ chối snapshot nếu điều
-hướng chen vào lúc đọc. Không theo dõi nền, không ghi journal.
+## Bound and continue a read
 
-### Khi nào được ghép thay đổi
+- Default depth is 4, with roots at 0 and a maximum of 32. Default `maxBytes` is 8192, range 1024–32000. Count serialized UTF-8 JSON for the view including metadata, cursor, escaping and indentation. Measure the MCP envelope separately. Keep characters and lines whole. Flag abbreviated names and allow inspection for details. Return a small error if minimal metadata cannot fit.
+- Return version, truncation status and reasons. Mark folded branches by key. A byte or node limit yields `nextCursor`. Return up to 150 nodes per part by default, at most 1000. Process at most 4096 semantic nodes in a scope plus an overflow indicator. On overflow request a narrower scope. Count visible matches before pagination and explicitly mark a lower bound if the total is unknown. Preserve old summary and full limits.
+- A continuation keeps IDs and version. Carry the ancestor chain needed at a page boundary as separate context within the byte budget. Repeated context never counts as new nodes. The first new child still names its actual parent even when that parent appeared on another page. If context cannot fit, report the limit and suggest a smaller scope. Never silently promote a child to root.
+- Retain at most 1000 actionable ElementHandles per browser page, only for the current snapshot. Revisit earlier positions by identity and order during continuation. Release old handles before allocating the next set. A new result page has a new snapshot ID and invalidates previous refs even if the tree version is unchanged.
+- Bind opaque cursors to session, page, document generation, version, scope and filters. Continue only if identity, order and filtered content still match across the entire scope, including undisplayed portions. Otherwise reject the cursor and require a fresh read.
 
-Mỗi trang chỉ giữ một cơ sở đã che, tối đa 256 KiB JSON UTF-8 không chứa
-handle hoặc ref. Dùng cùng một chỗ lưu cho bản đang gom và bản hoàn chỉnh.
+## Identity and lifetime
 
-1. Bắt đầu tree, subtree hay reset sẽ thay cơ sở cũ. Với subtree, kiểm tra key trước khi thay, độ sâu tính từ gốc nhánh. Cơ sở mới chỉ đại diện nhánh đó. Không tự ghép nhánh vào cây cha. Outline và interactive chỉ dùng để định hướng, không tạo cơ sở hoặc ghi đè cơ sở hoàn chỉnh.
-2. Chỉ đánh dấu baseReady khi đã trả hết cùng một phiên bản tree hoặc subtree qua chuỗi cursor liên tục, không còn nhánh gấp theo depth, nội dung cắt mất, phần vượt trần node hoặc vượt 256 KiB. Ngân sách từng phần không chặn việc tích lũy nhiều phần. Khi chưa đủ, trả baseReady=false và lý do, gợi ý đọc tiếp, tăng depth hoặc chọn nhánh nhỏ hơn. Vẫn cho duyệt qua cursor khi quá 256 KiB bằng dấu kiểm tra toàn phạm vi, không lưu cây quá trần.
-3. changes đòi đúng baseVersion, tài liệu, gốc, phạm vi và bộ lọc. Duyệt lại toàn bộ phạm vi, kể cả phần ngoài trang kết quả đầu. Nếu bên nào thiếu, kể cả khi có thay đổi trong nhánh gấp, trả reset, tuyệt đối không trả unchanged. Gốc nhánh biến mất thì báo mất gốc, yêu cầu chọn lại, không tự mở rộng phạm vi.
-4. Sau delta hoặc unchanged, cây kết quả đã kiểm chứng thay cơ sở nguyên tử và version trả về là baseVersion của lần tiếp theo. Nếu đọc thất bại, không công bố version mới. Với reset, chỉ dùng được phiên bản mới khi thỏa bước 2.
+Group B assigns IDs through a private WeakMap from DOM objects to a sequence
+that never reuses numbers within a document. Retain one JSHandle to the private
+allocator per observed page, separate from snapshot ElementHandles. Use weak
+keys without a reverse map retaining nodes. Keep the allocator in an isolated
+execution context protected against page modifications to WeakMap and its
+methods. Do not expose it on window, DOM objects or attributes. Never trust
+page-supplied IDs. If the context disappears or identity cannot be verified,
+discard the generation, reject stale targets and read again. Recheck parent
+and semantics. Identical labels or test IDs alone cannot establish identity.
 
-Khi còn gốc hợp lệ, phản hồi changes có baseVersion, version, snapshotId và
-một trong các kết quả sau. Nếu mất gốc, trả lỗi có kiểu và không cấp ref.
+Follow [ADR 0020](../../../docs/decisions/0020-browser-page-diagnostics.md).
+A main-frame CDP `Page.frameNavigated` full-load ends the document generation.
+Discard the baseline, cursors and identity handle on document change, Stop,
+page close or session close. `Page.navigatedWithinDocument` including pushState
+preserves the generation and allows revalidation. Treat uncertain navigation
+as a full load. Neither `documentRevision` nor `invalidate()` alone determines
+tree lifetime. Keep existing action ref invalidation and reject observations
+interrupted by navigation. No background watcher or journal persistence.
 
-- unchanged nếu nội dung ngữ nghĩa không đổi.
-- delta với thao tác remove theo thứ tự con trước cha, insert cha trước con, move có cha và vị trí, update có trường thay thế. Nếu ghép không duy nhất, trả reset.
-- reset kèm lý do và cây mới có giới hạn khi thiếu cơ sở, đổi phạm vi, thay tài liệu, không chắc nhận dạng, delta vượt ngân sách hoặc lớn hơn cây mới. Không áp dụng một phần delta.
+## Build a baseline
 
-Hành động làm hết hiệu lực ref cũ ngay cả khi kết quả là unchanged. Trả ref mới
-cho mục thao tác thay đổi. Với mục không đổi, bỏ ref cũ và lấy lại qua inspect
-theo key hiện hành hoặc dùng role/name hay cell khi duy nhất. Khi so sánh cây
-bỏ qua ref tạm, giữ key, thứ tự, cha, tên, trạng thái và nội dung. Tách kết quả
-actions, then và observation. Nếu chỉ bước đọc thất bại, chỉ đọc lại. Giữ trần
-10 bước, giới hạn điều hướng, kiểm tra lại đích, chính sách origin và Stop.
+Keep one redacted baseline per page, at most 256 KiB of UTF-8 JSON without
+handles or refs. The pending and complete representations share that slot.
 
-## Truy vấn và chẩn đoán
+1. Starting a tree, subtree or reset replaces the old baseline. Verify a subtree root before replacing the baseline. Measure depth from the selected root. A subtree represents just that branch and never implicitly updates its former parent. Outline and interactive reads leave any complete baseline intact and cannot seed changes.
+2. Set `baseReady` only after delivering the entire tree or subtree for one version through a continuous cursor chain. A depth fold, omitted content, node overflow or excess baseline bytes prevents readiness. Report the reason and suggest continuation, greater depth or a narrower scope. A tree above 256 KiB can still paginate using a whole-scope digest without storing the oversized tree.
+3. For changes require the matching `baseVersion`, document, root, scope and filters. Revisit the whole scope. An incomplete side, including a change under a folded branch, requires reset and can never yield unchanged. If the scope root is gone, return a typed error without refs and ask for a new selection. Never silently expand scope.
+4. After a successful delta or unchanged result, atomically replace the baseline with the verified result. Its version becomes the next `baseVersion`. A failed read publishes no new version. A reset must satisfy step 2 before it can seed another changes request.
 
-- Ngay từ nhóm C, browser_inspect nhận `{"query":{"type":"self","key":"k6","version":"v8"}}` bên cạnh ID phiên và trang. Tách query khỏi selector/target kiểu cũ. Với key trong cây hiện hành, xác minh lại cùng tài liệu, phần tử, ngữ cảnh, trạng thái và phiên bản. Nếu còn hợp lệ, trả snapshotId hiện hành và ref cho phần tử thao tác được, kể cả sau unchanged. Không thay snapshot. Khi hết chỗ cho handle, yêu cầu đọc nhánh mới. Với key cũ, giả, bị thay hoặc khác phiên, không trả ref và không chọn theo tên thay thế.
-- Nhóm D hoàn thiện inspect compact cho cả query và fields khi yêu cầu. find nhận scope, role, name và exact. relations nhận key, version và parent, children hoặc siblings. extract nhận bảng, danh sách cột và số hàng. Trùng đích trả danh sách có ngữ cảnh, không tự chọn. Cùng quy tắc cursor và ngân sách như view, bao gồm text, thuộc tính và chi tiết bị cắt.
-- browser_wait và act.then nhận điều kiện element, state, count và change theo phạm vi. Dùng role dialog cho hộp thoại. Chế độ kiểm tra ngay không đợi, trả pass, fail hoặc unknown kèm giá trị mong đợi và thực tế đã che. Timeout, Stop, stale và dữ liệu thiếu không thành pass. Không chạy mã do agent cung cấp. Gắn nhãn nội dung trang không tin cậy ở MCP cho kết quả điều kiện mới của browser_wait và browser_act có then, kể cả khi observe vắng hoặc false. Che dữ liệu trước khi xuất cả text và structuredContent, kể cả thông báo thất bại.
-- logs thêm dạng nhóm theo loại, mức và thông báo đã che, có mẫu, số lần và đường đọc chi tiết. network giữ phân trang 16 KiB, thêm thống kê lọc theo trạng thái và loại. Cả hai giữ since, cursor, hasMore, dropped. Chỉ tiến cursor qua dữ liệu đã tính. Nhánh compact của logs, inspect và compare dùng cùng ngân sách view, kể cả stack và matching. Khi rút gọn, giữ tổng số và đường lấy chi tiết.
-- capture giữ image:false và saveAs. Hai lệnh compare hỗ trợ image:false và trả thống kê trước, chi tiết khi yêu cầu. Ghi riêng byte ảnh và số pixel. Không đổi mặc định của client cũ hoặc thời gian tồn tại artifact.
+## Apply changes and act
+
+A successful changes response carries `baseVersion`, `version` and `snapshotId`.
+
+- `unchanged` means semantic content, relationships and order all match.
+- `delta` reports removals children first, insertions parents first, moves with parent and position, and updates with replacement fields. Refer to surviving nodes by ID. A position uses the next sibling ID or an explicit end marker. Inserting row 11 before row 7 in the example adds `11<2 row` with `before=7` and its children. Row 7 and its descendants keep all their IDs. Moving a branch changes the moved root's parent or position without rewriting intact descendants. Validate the complete resulting graph and order before applying it.
+- `reset` includes a reason and a bounded fresh tree when the baseline is missing, scope or document changes, identity is uncertain, the graph cannot be reconstructed uniquely, or the delta exceeds the budget or a fresh tree's size. Never apply a partial delta.
+
+Every action expires old refs even if the view is unchanged. Return fresh refs
+for changed actionable nodes. Resolve other nodes with `self` or use a known
+unique role/name or cell. Compare trees by scoped IDs, parents, order, names,
+states and content, ignoring transient refs and formatting. Keep action steps,
+`then` and observation outcomes separate. Retry only the read after a read
+failure. Preserve the ten-step batch cap, navigation restrictions, target
+revalidation, origin policy and Stop.
+
+## Queries, checks and diagnostics
+
+- Group C adds `browser_inspect` with `{"query":{"type":"self","key":"6","version":"v8"}}` plus session and page IDs. Keep query mutually exclusive with old selector/target forms. Verify document, element, context, state and version before returning a current snapshot ID and ref for an actionable node, including after unchanged. Preserve the snapshot. On handle exhaustion request a fresh subtree. Never resolve a stale, forged, replaced or foreign key by falling back to its name.
+- Group D adds compact inspect for query and fields on request. Find accepts scope, role, name and exact. Relations accepts key, version and parent, children, siblings or path. Extract accepts a table, selected columns and row count. Return ambiguous matches in context without auto-selection. Apply view budgets and cursor rules to text, attributes and truncated details.
+- `browser_wait` and `act.then` accept scoped element, state, count and change conditions. Use the dialog role for modals. An immediate check returns pass, fail or unknown with concise redacted expected and observed values. Timeout, Stop, stale state and insufficient data cannot pass. Execute no caller scripts. Label new page-derived wait and then results as untrusted in MCP even when observe is absent or false. Redact both text and structured content, including failures.
+- Group logs by kind, level and redacted message with counts, samples and a detail route. Retain 16 KiB network summary pages and add statistics by status and type. Preserve since, cursor, hasMore and dropped. Advance only past accounted records. Compact logs, inspect and comparison replies follow view byte budgets, including stacks and matching results. Keep totals and a detail route when truncating.
+- Preserve `image:false` and `saveAs` on capture. Both comparison tools accept `image:false` and offer summary before details. Measure image bytes and pixels separately. Preserve legacy defaults and artifact lifetime.

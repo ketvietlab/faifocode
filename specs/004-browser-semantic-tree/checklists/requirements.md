@@ -1,10 +1,12 @@
 # Requirements checklist
 
-Kiểm tra chất lượng kế hoạch trước khi chủ dự án quyết định phạm vi.
+These checks cover the proposal's quality. Implementation and measurement remain pending.
 
-- [x] Bốn câu chuyện có mức ưu tiên, người hưởng lợi, kịch bản và phép thử độc lập.
-- [x] Mỗi cặp yêu cầu và kịch bản có bước, người chịu trách nhiệm theo lane và cách kiểm tra.
-- [x] Tách số đo byte, token và ảnh. Không coi mục tiêu là kết quả.
-- [x] Có hành vi khi mất cơ sở, đổi tài liệu, timeout, Stop và kết quả bị rút gọn.
-- [x] Nêu rõ tương thích, quyền truy cập, dữ liệu được giữ, giới hạn và cách quay lui.
-- [x] Chỉ thay tài liệu quy hoạch, giữ ranh giới Pro và không cần quota.
+- [x] Each of the four stories identifies its user, priority, scenarios and independent test.
+- [x] Every requirement and scenario pair maps to an assigned lane, acceptance criteria and verification.
+- [x] Stable identity, explicit parent links, optional indentation, position and action refs have distinct semantics.
+- [x] Three hierarchy encodings share fixtures and expected results. The comparison covers pagination, target selection and branch edits.
+- [x] The plan distinguishes bytes, measured tokens, image costs and model accuracy. Targets are separate from results.
+- [x] Baseline loss, document changes, timeouts, Stop and truncated replies have defined outcomes.
+- [x] Compatibility, permissions, retained data, limits and rollback are explicit.
+- [x] Planning changes only documents. The work stays within Pro and needs no provider quota.
