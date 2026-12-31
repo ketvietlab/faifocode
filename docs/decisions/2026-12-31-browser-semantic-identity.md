@@ -35,8 +35,9 @@ A continuation advances to a new snapshot and releases the previous snapshot's
 action handles. Exceeding the 4096-node scope limit requires a narrower read.
 
 Use [ADR 0020](0020-browser-page-diagnostics.md)'s main-frame CDP full-load
-signal to release the allocator and continuation. When CDP cannot classify a
-navigation, treat it as a new document. Same-document navigation keeps the
+signal to release the allocator and continuation. While CDP attaches or if it
+cannot classify a navigation, treat the Playwright frame event as a document
+change. Same-document navigation confirmed by CDP keeps the
 allocator. Stop, crash, page closure and session closure release it and end
 that generation. ElementRefs still follow the ordinary snapshot lifecycle.
 

@@ -85,29 +85,42 @@ function collect({ allocate, scope, limit, targets = [], metadataOnly = false },
       parent = composedParent(parent);
     }
     let text = "";
+    let separated = false;
     const stack = [{ nodes: children(element), at: 0 }];
     while (stack.length) {
       const frame = stack.at(-1);
       if (frame.at >= frame.nodes.length) {
         stack.pop();
+        if (frame.block) separated = true;
         continue;
       }
       const child = frame.nodes[frame.at++];
       if (child.nodeType === 3) {
-        const remaining = 1024 - text.length;
+        if (!child.data) continue;
+        const space = separated && text && !/\s$/.test(text) && !/^\s/.test(child.data) ? " " : "";
+        const remaining = 1024 - text.length - space.length;
         if (child.data.length > remaining) {
-          return { text: normalize(text + child.data.slice(0, remaining).replace(/[\ud800-\udbff]$/, "")), limited: true };
+          return { text: normalize(text + space + child.data.slice(0, Math.max(0, remaining)).replace(/[\ud800-\udbff]$/, "")), limited: true };
         }
-        text += child.data;
-        if (text.length < 1024) text += " ";
-      } else if (child.nodeType === 1 && !isExcluded(child) &&
-          !child.matches("script,style,template,noscript,input,select,textarea,iframe,frame") &&
-          !(stopAtSemantic && semanticElements.has(child)) &&
-          getComputedStyle(child).visibility === "visible" &&
-          (typeof child.checkVisibility !== "function" ||
-            child.checkVisibility({ opacityProperty: true, contentVisibilityAuto: true, visibilityProperty: true }))) {
-        stack.push({ nodes: children(child), at: 0 });
+        text += space + child.data;
+        separated = false;
+        continue;
       }
+      if (child.nodeType !== 1 || isExcluded(child) ||
+          child.matches("script,style,template,noscript,input,select,textarea,iframe,frame")) continue;
+      const { display, visibility } = getComputedStyle(child);
+      if (display === "none" || visibility !== "visible") continue;
+      if (display !== "contents" && typeof child.checkVisibility === "function" &&
+          !child.checkVisibility({ opacityProperty: true, contentVisibilityAuto: true, visibilityProperty: true })) continue;
+      if (child.localName === "br") {
+        separated = true;
+        continue;
+      }
+      // Inline markup can split a single word across text nodes. A block box
+      // separates its text from the surrounding inline flow.
+      const block = display !== "contents" && !display.startsWith("inline") && !display.startsWith("ruby");
+      separated ||= block;
+      if (!stopAtSemantic || !semanticElements.has(child)) stack.push({ nodes: children(child), at: 0, block });
     }
     return { text: normalize(text), limited: false };
   };
@@ -172,16 +185,19 @@ function collect({ allocate, scope, limit, targets = [], metadataOnly = false },
   const metadata = [];
   for (const { id, parent, descriptor, element, actionable, visible, textLimited } of records) {
     const { tag, role, name, author, states } = descriptor;
-    const useLabel = visible && (role === "row" || cellRoles.has(role) || proseRoles.has(role));
-    const residual = useLabel && !author && role !== "row" ? safeText(element, true) : null;
+    const cell = cellRoles.has(role);
+    const row = role === "row";
+    const residual = visible && (proseRoles.has(role) || (cell && !author)) ? safeText(element, true) : null;
+    const proseLabel = residual?.text === name ? "" : residual?.text ?? "";
+    const label = visible ? (cell || row ? author || residual?.text || "" : proseLabel) : "";
     // Off-viewport ancestors supply structure only. Raw descriptors and DOM
     // objects never leave the worker's collection unless a handle is requested.
     const outerParent = parent === null ? composedParent(element) : null;
     const node = {
       id, parentId: parent?.id ?? null, tag, role,
       outerParentId: outerParent ? allocate(outerParent, true) : null,
-      name: visible && !cellRoles.has(role) && role !== "row" ? name : "",
-      label: useLabel ? author || residual?.text || "" : "", states: visible ? states : [], actionable, visible,
+      name: visible && !cell && !row ? name : "",
+      label, states: visible ? states : [], actionable, visible,
       abbreviated: visible && (descriptor.abbreviated || textLimited || residual?.limited === true),
     };
     metadata.push(node);

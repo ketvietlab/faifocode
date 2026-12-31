@@ -218,6 +218,34 @@ test("folds depth and named outlines and expands a verified subtree", async (t) 
   await assert.rejects(observe({ mode: "subtree", rootKey: region.id, baseVersion: shallow.view.version }), code("STALE_VIEW"));
 });
 
+test("named prose retains its visible text once, separately from its name", async (t) => {
+  const fixture = await setup(t, `<main>
+    <div role="alert" aria-label="Notice">Order failed</div>
+    <p title="Retry details">Select another time.</p>
+    <div role="status" aria-label="Saved">Saved</div>
+  </main>`);
+  const { observe } = await fixture.open();
+  const { view } = await observe(tree());
+  const byRole = new Map(nodes(view.text).map(({ role, description }) => [role, description]));
+  assert.equal(byRole.get("alert"), ' "Notice" label="Order failed"');
+  assert.equal(byRole.get("paragraph"), ' "Retry details" label="Select another time."');
+  assert.equal(byRole.get("status"), ' "Saved"');
+});
+
+test("names and cell labels preserve inline text and separate block content", async (t) => {
+  const fixture = await setup(t, `<main><table><tr><td><span>B</span>-1</td>
+    <td><div>Block</div><div>label</div><br>next</td>
+    <td><span style="display:contents">C</span>-2</td>
+    <td>First<br>last</td>
+    <td><button><span>E</span>dit</button></td></tr></table></main>`);
+  const { observe } = await fixture.open();
+  const { view } = await observe(tree());
+  const lines = nodes(view.text);
+  assert.deepEqual(lines.filter(({ role }) => role === "cell").map(({ description }) => description),
+    [' label="B-1"', ' label="Block label next"', ' label="C-2"', ' label="First last"', ""]);
+  assert.equal(lines.find(({ role }) => role === "button").description, ' "Edit" enabled');
+});
+
 test("cursors reject changed data, scope, document and sessions, but survive identical pushState", async (t) => {
   const fixture = await setup(t, `<main><button>A</button><button>B</button><button>C</button></main>`);
   const { record, observe, act } = await fixture.open();
@@ -279,6 +307,18 @@ test("a 4096-node scope paginates, an overflow reports a lower bound and request
   assert.equal(result.visibleNodeCountIsLowerBound, true);
   assert.ok(result.view.reasons.includes("scopeNodeLimit"));
   assert.equal(result.view.nextCursor, undefined);
+});
+
+test("a semantic read keeps bounded comparison evidence and reports its truncation", async (t) => {
+  const fixture = await setup(t, `<main>${"<button>Edit</button>".repeat(1001)}</main>`);
+  const { observe } = await fixture.open();
+  const result = await observe(tree(), { maxNodes: 1000 });
+  const { snapshot } = fixture.service.snapshots.get(result.snapshotId);
+  assert.equal(result.visibleNodeCount, 1002);
+  assert.equal(snapshot.visibleNodeCount, result.visibleNodeCount);
+  assert.equal(snapshot.nodes.length, fixture.service.capabilities().limits.defaultMaxNodes);
+  assert.equal(snapshot.truncated, true);
+  assert.ok(snapshot.nodes.every(({ styles }) => styles.fontSize));
 });
 
 test("view schemas reject ambiguous input and share one form across Observe, Open and Act", async (t) => {
@@ -419,6 +459,53 @@ test("pinned browser installs independent hardened allocators in main pages and 
   assert.equal(record.semantic.allocator, null);
   assert.equal(disposals.get(afterStop), 1);
   assert.equal(fixture.service.openPages.size, 0);
+});
+
+test("popup navigation falls back to the frame event until CDP navigation tracking is ready", async (t) => {
+  const fixture = await setup(t, `<main><button onclick="window.open('/popup')">Popup</button></main>`);
+  const { record, act } = await fixture.open();
+  const enableStarted = Promise.withResolvers();
+  const resume = Promise.withResolvers();
+  const context = record.page.context();
+  const newCDPSession = context.newCDPSession.bind(context);
+  let frameTreeRequestsWhileAttaching = 0;
+  let enableBlocked = true;
+  context.newCDPSession = async (page) => {
+    const cdp = await newCDPSession(page);
+    const send = cdp.send.bind(cdp);
+    cdp.send = async (method, parameters) => {
+      if (method === "Page.enable") {
+        enableStarted.resolve();
+        await resume.promise;
+      }
+      if (enableBlocked && method === "Page.getFrameTree") frameTreeRequestsWhileAttaching++;
+      return send(method, parameters);
+    };
+    return cdp;
+  };
+  try {
+    const opened = await act({ action: { type: "click", target: { role: "button", name: "Popup" } } });
+    const [pageId] = opened.openedPages;
+    const popup = fixture.service.getPage(fixture.service.getSession(fixture.sessionId), pageId);
+    await enableStarted.promise;
+    await popup.page.waitForLoadState("domcontentloaded");
+    const epoch = popup.semantic.epoch;
+    const view = fixture.call("observe", { pageId, view: tree() });
+    try {
+      await popup.page.reload();
+      assert.ok(popup.semantic.epoch > epoch, "the uncertain navigation ends the document generation");
+      assert.equal(frameTreeRequestsWhileAttaching, 0);
+      assert.equal(popup.semantic.allocator, null);
+    } finally {
+      enableBlocked = false;
+      resume.resolve();
+      await view.catch(() => {});
+    }
+    assert.match((await view).view.text, /button "Popup"/);
+  } finally {
+    resume.resolve();
+    context.newCDPSession = newCDPSession;
+  }
 });
 
 test("a missing bootstrap produces an explicit error and keeps the legacy read available", async (t) => {

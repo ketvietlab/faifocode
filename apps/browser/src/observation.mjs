@@ -390,7 +390,7 @@ const COLLECT_NODES = new Function(
       const descriptor = describe(element);
       if (descriptor && (!options.visibleOnly || inView(element, descriptor.bounds))) {
         visibleNodeCount += 1;
-        if (elements.length < options.limit) {
+        if (descriptors.length < options.limit) {
           if (options.keepHandles) elements.push(element);
           descriptors.push(descriptor);
         }
