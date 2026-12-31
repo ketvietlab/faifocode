@@ -1,0 +1,40 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: MPL-2.0 -->
+<html lang="en-US">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Contacts fixture</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; color-scheme: light dark; background: Canvas; color: CanvasText; }
+  main {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: 8px;
+    inline-size: min(448px, calc(100% - 32px));
+    margin: 16px;
+  }
+  button {
+    display: block;
+    width: 100%;
+    height: 28px;
+    padding: 0 8px;
+    border: 1px solid GrayText;
+    border-radius: 4px;
+    background: ButtonFace;
+    color: ButtonText;
+    text-align: start;
+    font: 14px/20px monospace;
+  }
+  .translated { position: relative; left: 1px; }
+  .inset { padding-top: 12px; }
+  .gap { row-gap: 12px; }
+  .gap [data-fixture-row="6"] button { color: #a82938; }
+  @media (width < 480px) {
+    .overflow { inline-size: 480px; }
+  }
+</style>
+<main aria-label="Contacts" data-canonical-id="contacts" data-design-component="ContactList" class="@CLASS@">
+@ROWS@
+</main>
+</html>
