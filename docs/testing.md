@@ -910,6 +910,14 @@ when configuring if the machine has multiple versions. The
 Chromium from `npm run install:browser`. Keep `PLAYWRIGHT_BROWSERS_PATH` the same
 for installation and testing if you use a custom path.
 
+For changes to semantic tools or guidance, run the focused MCP, semantic
+view/changes/self/query, wait, diagnostic pagination and source-digest tests
+in `apps/browser/test`. Check both legacy reads and explicitly requested views.
+Changes to the host reading policy also run
+`faifocode_browser_provider_integration_tests` with scripted providers.
+The [before-and-after replay](browser-semantic-comparison.md) is separate from
+routine tests and requires a pinned Chrome version and local fixtures only.
+
 Run the test executable directly in a desktop session for
 `chromeSettingReachesTheWorker:window`, with
 `FAIFOCODE_TEST_REQUIRE_BROWSER_WINDOW=1` so a headless result fails the test.

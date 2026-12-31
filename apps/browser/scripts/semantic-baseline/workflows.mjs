@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { EXPECTED_ITEMS, ORDER_KEY, ORDER_VALUE, SAVED_ORDER, VIEWPORT } from "../../test/fixtures/semantic-baseline/site.mjs";
 
-const tail = { rootSelector: "#orders tr[data-band=tail]" };
+export const tail = { rootSelector: "#orders tr[data-band=tail]" };
 const target = (role, name, scope) => ({ role, name, ...(scope && { in: scope }) });
 const click = (name, scope) => ({ type: "click", target: target("button", name, scope) });
 const atNode = (observation, role, name) => {
@@ -11,7 +11,7 @@ const atNode = (observation, role, name) => {
   return { nodeRef: matches[0].ref };
 };
 
-async function session(call, { origin, chromiumVersion }, options = {}) {
+export async function session(call, { origin, chromiumVersion }, options = {}) {
   const { sessionId, environment } = await call("browser_create_session", {
     viewport: VIEWPORT, theme: "light", locale: "vi-VN", reducedMotion: "reduce",
     deviceScaleFactor: 1, allowedOrigins: [origin], ...options,
@@ -20,7 +20,7 @@ async function session(call, { origin, chromiumVersion }, options = {}) {
   return { sessionId };
 }
 
-async function finishPage(call, page) {
+export async function finishPage(call, page) {
   assert.equal((await call("browser_close_page", page)).outcome, "closed");
   assert.equal((await call("browser_close_session", { sessionId: page.sessionId })).outcome, "closed");
 }
@@ -95,7 +95,7 @@ async function checkPages(call, name, page, filters) {
   let count = 0;
   for (let index = 0; index < 10; index++) {
     const current = await call(name, { ...page, ...filters, since: cursor, limit: 1 }, { continuation: index > 0 });
-    count += current.entries.length;
+    count += current.entries?.length ?? current.groups.reduce((sum, group) => sum + group.count, 0);
     assert.ok(cursor === undefined || current.cursor > cursor);
     if (!current.hasMore) {
       assert.equal(count, 3);
@@ -112,14 +112,15 @@ async function images(call, page, settings) {
     imageCount: Number(settings.inlineImages),
   });
   const evidence = { snapshotId: observation.snapshotId, captureId: shot.captureId };
-  const compared = await call("visual_compare", { reference: evidence, candidate: evidence }, {
+  const delivery = settings.semantic ? { image: settings.inlineImages } : {};
+  const compared = await call("visual_compare", { reference: evidence, candidate: evidence, ...delivery }, {
     imageCount: Number(settings.inlineImages),
   });
   assert.equal(compared.raster.mismatchRatio, 0);
   const native = await call("visual_compare_native", {
     reference: evidence, candidate: {
       path: settings.nativePng, viewport: VIEWPORT, deviceScaleFactor: 1, theme: "light",
-    },
+    }, ...delivery,
   }, { imageCount: Number(settings.inlineImages) });
   assert.equal(native.mode, "raster-only");
   assert.equal(native.status, "failed");
@@ -185,7 +186,9 @@ export async function coverage(call, settings) {
   await wait({ type: "text", text: "Requests complete", exact: true });
 
   assert.ok((await call("browser_logs", page)).entries.length > 3);
-  await checkPages(call, "browser_logs", page, { levels: ["warning"] });
+  await checkPages(call, "browser_logs", page, {
+    levels: ["warning"], ...(settings.semantic && { detail: "summary", maxBytes: 1024 }),
+  });
   assert.ok((await call("browser_network", page)).entries.length >= 3);
   await checkPages(call, "browser_network", page, { urlContains: "/data/", methods: ["GET"] });
   await finishPage(call, page);

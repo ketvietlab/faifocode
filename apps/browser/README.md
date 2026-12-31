@@ -351,7 +351,9 @@ so `visual.compare` sees computed styles either way. `truncated`,
 `ariaSnapshotTruncated`, and `visibleNodeCount` report what was left out. Pass `rootSelector` (for example
 `main`) to scope semantic and accessibility evidence.
 
-Use `view: {mode: "tree"}` for an explicit semantic hierarchy. Each node line
+Semantic views are opt-in. Confirm the requested mode appears in
+`browser_capabilities.observation.views`, then use `view: {mode: "tree"}` for
+an explicit semantic hierarchy. Each node line
 starts with its decimal ID and, for children, `<parentId`. The `outline` mode
 folds named groups, and `interactive` retains actionable nodes and their
 ancestors. Use `subtree` with a shown `rootKey` and the current `baseVersion`
@@ -362,9 +364,18 @@ and action refs. `browser_open` and `browser_act` accept the same options
 under `observe`. See the [protocol reference](.claude/skills/faifocode-browser/references/protocol.md#semantic-views)
 and [browser identity ADR](../../docs/decisions/2026-12-31-browser-semantic-identity.md).
 
-To ask one question instead of reading again, `browser.inspect` takes a `query` (`find`,
-`relations`, `extract`) on the current view, and `browser.wait` or `act.then` check an
-element, state, count or change. The protocol reference lists their limits.
+Use a known `{role, name}` or `{cell}` target directly and batch related steps
+in `actions`. Scope a read with `rootSelector` and optionally `excludeSelector`.
+On a current view, `browser_inspect` accepts `find`, `relations`, `extract`
+and `self`. A numbered path is a current position in scope. Act with a fresh
+ref and its snapshot ID or with a role or cell target. Check readiness or
+the outcome with `browser_wait` or `act.then`.
+
+If the worker lacks the requested mode, use `summary`, legacy Inspect and
+the advertised wait conditions. To roll back within a session, omit `view`
+from Observe, Open and Act, and use only refs from the resulting snapshots.
+The [workflow comparison](../../docs/browser-semantic-comparison.md) explains
+the decision to keep `summary` as the default.
 
 Operations that read or change a page are serialized per page. An action
 invalidates the snapshot before it runs, so a failed or timed-out action also

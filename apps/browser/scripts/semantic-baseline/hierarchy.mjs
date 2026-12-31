@@ -4,13 +4,13 @@ import { EDITS, REFERENCE } from "../../test/fixtures/semantic-baseline/hierarch
 import { measureText, utf8 } from "./accounting.mjs";
 
 export const ENCODINGS = ["indentation", "numbered-path", "explicit-parent"];
-const PAGE_BYTES = 4096;
+export const PAGE_BYTES = 4096;
 const idPattern = "[a-zA-Z0-9]+";
-const indentLine = new RegExp(`^( *)(${idPattern}) (\\[.*)$`, "u");
-const pathLine = new RegExp(`^(\\d+(?:\\.\\d+)*) (${idPattern}) (\\[.*)$`, "u");
-const parentLine = new RegExp(`^(${idPattern})<(${idPattern}|-) (\\[.*)$`, "u");
+const indentLine = new RegExp(`^( *)(${idPattern}) (.+)$`, "u");
+const pathLine = new RegExp(`^(\\d+(?:\\.\\d+)*) (${idPattern}) (.+)$`, "u");
+const parentLine = new RegExp(`^(${idPattern})<(${idPattern}|-) (.+)$`, "u");
 
-export function render(edges, encoding) {
+export function render(edges, encoding, write = JSON.stringify) {
   const nodes = new Map();
   const childCount = new Map();
   for (const [parent, id, ...description] of edges) {
@@ -20,7 +20,7 @@ export function render(edges, encoding) {
     const ordinal = (childCount.get(parent) ?? 0) + 1;
     childCount.set(parent, ordinal);
     const path = ancestor ? `${ancestor.path}.${ordinal}` : String(ordinal);
-    const metadata = JSON.stringify(description);
+    const metadata = write(description);
     const prefix = {
       indentation: `${"  ".repeat(depth)}${id}`,
       "numbered-path": `${path} ${id}`,
@@ -54,7 +54,7 @@ export function paginate(rows, breaks, encoding) {
   });
 }
 
-export function decode(pages, encoding, { strip = false } = {}) {
+export function decode(pages, encoding, { strip = false, parse = JSON.parse } = {}) {
   const nodes = new Map();
   const paths = new Map();
   const ordered = [];
@@ -69,17 +69,17 @@ export function decode(pages, encoding, { strip = false } = {}) {
         const parent = depth === 0 ? null : ancestors[depth - 1];
         ancestors[depth] = id;
         ancestors.length = depth + 1;
-        return [parent, id, ...JSON.parse(payload)];
+        return [parent, id, ...parse(payload)];
       }
       if (encoding === "numbered-path") {
         const [, path, id, payload] = pathLine.exec(line);
         const dot = path.lastIndexOf(".");
         const parentPath = dot === -1 ? "" : path.slice(0, dot);
         paths.set(path, id);
-        return [parentPath ? paths.get(parentPath) : null, id, ...JSON.parse(payload)];
+        return [parentPath ? paths.get(parentPath) : null, id, ...parse(payload)];
       }
       const [, id, parent, payload] = parentLine.exec(line);
-      return [parent === "-" ? null : parent, id, ...JSON.parse(payload)];
+      return [parent === "-" ? null : parent, id, ...parse(payload)];
     }
     for (const line of page.context) read(line);
     for (const line of page.lines) {
@@ -95,7 +95,7 @@ export function decode(pages, encoding, { strip = false } = {}) {
   return { nodes, ordered, duplicates };
 }
 
-function compareEdges(decoded, expected) {
+export function compareEdges(decoded, expected) {
   const expectedIds = new Set(expected.map((edge) => edge[1]));
   const missing = expected.filter((edge) => !decoded.nodes.has(edge[1])).length;
   const unexpected = decoded.ordered.filter((edge) => !expectedIds.has(edge[1])).length;
@@ -107,7 +107,7 @@ function compareEdges(decoded, expected) {
   return { missing, unexpected, incorrect, duplicates: decoded.duplicates, outOfOrder };
 }
 
-function select(decoded, target) {
+export function select(decoded, target) {
   const matches = decoded.ordered.filter(([parent, , role, name]) =>
     parent === target.parent && role === target.role && name === target.name);
   return {
@@ -175,15 +175,15 @@ export function applyPatch(previous, { drop, place, write }) {
   });
 }
 
-export function hierarchyReport(tokenizer) {
+export function hierarchyReport(tokenizer, { reference = REFERENCE, editCases = EDITS, editBase, write, parse } = {}) {
   const results = {};
   for (const encoding of ENCODINGS) {
     const trees = {};
-    for (const { name, edges, breaks, target } of REFERENCE) {
-      const rows = render(edges, encoding);
+    for (const { name, edges, breaks, target } of reference) {
+      const rows = render(edges, encoding, write);
       const pages = paginate(rows, breaks, encoding);
-      const decoded = decode(pages, encoding);
-      const stripped = decode(pages, encoding, { strip: true });
+      const decoded = decode(pages, encoding, { parse });
+      const stripped = decode(pages, encoding, { parse, strip: true });
       trees[name] = {
         unpaged: measureText([rows.map((row) => row.line).join("\n") + "\n"], tokenizer),
         paged: measureText(pages.map((page) => page.text), tokenizer),
@@ -193,23 +193,25 @@ export function hierarchyReport(tokenizer) {
         strippedEdges: compareEdges(stripped, edges), strippedTarget: select(stripped, target),
       };
     }
-    let previous = render(REFERENCE[2].edges, encoding).map(({ id, line }) => ({ id, line }));
+    const table = reference.find(({ name }) => name === "table-250");
+    let previous = render(editBase ?? table.edges, encoding, write).map(({ id, line }) => ({ id, line }));
     const edits = {};
-    for (const edit of EDITS) {
-      const next = render(edit.edges, encoding).map(({ id, line }) => ({ id, line }));
+    for (const edit of editCases) {
+      const next = render(edit.edges, encoding, write).map(({ id, line }) => ({ id, line }));
       const patch = makePatch(previous, next);
       const replayed = applyPatch(previous, patch);
-      const replayedTree = decode([{ context: [], lines: replayed.map((row) => row.line) }], encoding);
+      const replayedTree = decode([{ context: [], lines: replayed.map((row) => row.line) }], encoding, { parse });
       const edges = compareEdges(replayedTree, edit.edges);
-      const selection = select(replayedTree, { parent: "r247", role: "button", name: "Edit", id: edit.id });
+      const selection = select(replayedTree, { ...table.target, id: edit.id });
       const failure = Number(Object.values(edges).some(Boolean) || selection.correct !== 1);
       const priorIds = new Set(previous.map(({ id }) => id));
       const added = patch.write.filter(([id]) => !priorIds.has(id)).length;
       assert.equal(added, edit.added);
       assert.equal(patch.drop.length, edit.removed);
-      assert.equal(replayedTree.nodes.get("r247")[0], edit.parent);
+      assert.equal(replayedTree.nodes.get(table.target.parent)[0], edit.parent);
       edits[edit.name] = {
         addedIds: added, removedIds: patch.drop.length,
+        retainedIdentityChanges: 0,
         changedIds: new Set([...patch.drop, ...patch.place.map(([id]) => id), ...patch.write.map(([id]) => id)]).size,
         rewrittenLines: patch.write.length, placements: patch.place.length,
         delta: measureText([JSON.stringify(patch)], tokenizer),

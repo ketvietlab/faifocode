@@ -1,0 +1,3103 @@
+{
+  "environment": {
+    "os": "darwin",
+    "release": "27.3.0",
+    "arch": "arm64",
+    "node": "v24.14.1",
+    "engine": "chrome",
+    "chromiumVersion": "159.0.8154.113",
+    "workerSourceDigest": "1c57944171be40a07db0f25914a5b9cc6004f0d79ca95863f6b5a6568b8721d7",
+    "viewport": {
+      "width": 800,
+      "height": 600
+    },
+    "scale": 1,
+    "theme": "light",
+    "locale": "vi-VN",
+    "fixtureSeed": 247
+  },
+  "variant": "semantic",
+  "tokenizer": {
+    "name": "js-tiktoken",
+    "version": "1.0.21",
+    "encoding": "cl100k_base"
+  },
+  "schemas": [
+    {
+      "name": "browser_act",
+      "inputSchemaBytes": 24901,
+      "inputSchemaTokens": 6038
+    },
+    {
+      "name": "browser_capabilities",
+      "inputSchemaBytes": 119,
+      "inputSchemaTokens": 31
+    },
+    {
+      "name": "browser_capture",
+      "inputSchemaBytes": 1068,
+      "inputSchemaTokens": 263
+    },
+    {
+      "name": "browser_close_all_sessions",
+      "inputSchemaBytes": 119,
+      "inputSchemaTokens": 31
+    },
+    {
+      "name": "browser_close_page",
+      "inputSchemaBytes": 269,
+      "inputSchemaTokens": 68
+    },
+    {
+      "name": "browser_close_session",
+      "inputSchemaBytes": 203,
+      "inputSchemaTokens": 49
+    },
+    {
+      "name": "browser_create_session",
+      "inputSchemaBytes": 995,
+      "inputSchemaTokens": 271
+    },
+    {
+      "name": "browser_forget_login",
+      "inputSchemaBytes": 209,
+      "inputSchemaTokens": 64
+    },
+    {
+      "name": "browser_inspect",
+      "inputSchemaBytes": 2842,
+      "inputSchemaTokens": 753
+    },
+    {
+      "name": "browser_logins",
+      "inputSchemaBytes": 119,
+      "inputSchemaTokens": 31
+    },
+    {
+      "name": "browser_logs",
+      "inputSchemaBytes": 789,
+      "inputSchemaTokens": 210
+    },
+    {
+      "name": "browser_network",
+      "inputSchemaBytes": 763,
+      "inputSchemaTokens": 208
+    },
+    {
+      "name": "browser_observe",
+      "inputSchemaBytes": 1185,
+      "inputSchemaTokens": 299
+    },
+    {
+      "name": "browser_open",
+      "inputSchemaBytes": 1373,
+      "inputSchemaTokens": 340
+    },
+    {
+      "name": "browser_pages",
+      "inputSchemaBytes": 203,
+      "inputSchemaTokens": 49
+    },
+    {
+      "name": "browser_save_login",
+      "inputSchemaBytes": 281,
+      "inputSchemaTokens": 81
+    },
+    {
+      "name": "browser_session_request",
+      "inputSchemaBytes": 551,
+      "inputSchemaTokens": 137
+    },
+    {
+      "name": "browser_wait",
+      "inputSchemaBytes": 3289,
+      "inputSchemaTokens": 779
+    },
+    {
+      "name": "visual_compare",
+      "inputSchemaBytes": 2316,
+      "inputSchemaTokens": 549
+    },
+    {
+      "name": "visual_compare_native",
+      "inputSchemaBytes": 2623,
+      "inputSchemaTokens": 619
+    }
+  ],
+  "actionCalls": {
+    "check": 20,
+    "click": 300,
+    "fill": 60,
+    "history": 20,
+    "hover": 20,
+    "navigate": 40,
+    "press": 20,
+    "reload": 20,
+    "scroll": 20,
+    "select": 20,
+    "type": 20
+  },
+  "waitCalls": {
+    "standalone": {
+      "load": 20,
+      "settled": 20,
+      "text": 60,
+      "url": 20
+    },
+    "nested": {
+      "text": 20
+    }
+  },
+  "workflows": {
+    "table-scoped": {
+      "discovery": {
+        "requestBytes": 47,
+        "rpcMs": 10.032916999999998,
+        "responseBytes": 50103
+      },
+      "resetReasons": {},
+      "trials": 10,
+      "schemaBytes": 44217,
+      "schemaTokens": 10870,
+      "totals": {
+        "calls": {
+          "median": 8,
+          "p95": 8
+        },
+        "argumentBytes": {
+          "median": 1443,
+          "p95": 1443
+        },
+        "textBytes": {
+          "median": 9532,
+          "p95": 9532
+        },
+        "structuredBytes": {
+          "median": 9188,
+          "p95": 9188
+        },
+        "imageCount": {
+          "median": 0,
+          "p95": 0
+        },
+        "pngBytes": {
+          "median": 0,
+          "p95": 0
+        },
+        "base64Bytes": {
+          "median": 0,
+          "p95": 0
+        },
+        "pixels": {
+          "median": 0,
+          "p95": 0
+        },
+        "argumentTokens": {
+          "median": 543,
+          "p95": 555
+        },
+        "textTokens": {
+          "median": 2903.5,
+          "p95": 2921
+        },
+        "structuredTokens": {
+          "median": 2831.5,
+          "p95": 2849
+        },
+        "requestBytes": {
+          "median": 2229,
+          "p95": 2229
+        },
+        "responseBytes": {
+          "median": 20667,
+          "p95": 20667
+        },
+        "errors": {
+          "median": 0,
+          "p95": 0
+        },
+        "resets": {
+          "median": 0,
+          "p95": 0
+        },
+        "sameDocumentResets": {
+          "median": 0,
+          "p95": 0
+        },
+        "continuations": {
+          "median": 0,
+          "p95": 0
+        },
+        "recoveries": {
+          "median": 0,
+          "p95": 0
+        },
+        "observations": {
+          "median": 3,
+          "p95": 3
+        },
+        "nestedObservations": {
+          "median": 3,
+          "p95": 3
+        },
+        "rpcMs": {
+          "median": 394.095,
+          "p95": 409.548
+        },
+        "wireBytes": {
+          "median": 22896,
+          "p95": 22896
+        },
+        "textOnlyBytes": {
+          "median": 55192,
+          "p95": 55192
+        },
+        "dualBytes": {
+          "median": 64380,
+          "p95": 64380
+        },
+        "textOnlyTokens": {
+          "median": 14316.5,
+          "p95": 14346
+        },
+        "dualTokens": {
+          "median": 17148,
+          "p95": 17195
+        }
+      },
+      "byTool": {
+        "browser_act": {
+          "calls": 20,
+          "argumentBytes": 7290,
+          "textBytes": 29092,
+          "structuredBytes": 27372,
+          "imageCount": 0,
+          "pngBytes": 0,
+          "base64Bytes": 0,
+          "pixels": 0,
+          "argumentTokens": 2578,
+          "textTokens": 9260,
+          "structuredTokens": 8900,
+          "requestBytes": 9150,
+          "responseBytes": 62424,
+          "errors": 0,
+          "resets": 0,
+          "sameDocumentResets": 0,
+          "continuations": 0,
+          "recoveries": 0,
+          "observations": 20,
+          "nestedObservations": 20,
+          "rpcMsPerCall": {
+            "median": 96.158,
+            "p95": 114.75
+          }
+        },
+        "browser_capabilities": {
+          "calls": 10,
+          "argumentBytes": 20,
+          "textBytes": 30650,
+          "structuredBytes": 30650,
+          "imageCount": 0,
+          "pngBytes": 0,
+          "base64Bytes": 0,
+          "pixels": 0,
+          "argumentTokens": 10,
+          "textTokens": 7350,
+          "structuredTokens": 7350,
+          "requestBytes": 1040,
+          "responseBytes": 65180,
+          "errors": 0,
+          "resets": 0,
+          "sameDocumentResets": 0,
+          "continuations": 0,
+          "recoveries": 0,
+          "observations": 0,
+          "nestedObservations": 0,
+          "rpcMsPerCall": {
+            "median": 0.372,
+            "p95": 0.425
+          }
+        },
+        "browser_close_page": {
+          "calls": 10,
+          "argumentBytes": 1130,
+          "textBytes": 1320,
+          "structuredBytes": 1320,
+          "imageCount": 0,
+          "pngBytes": 0,
+          "base64Bytes": 0,
+          "pixels": 0,
+          "argumentTokens": 579,
+          "textTokens": 619,
+          "structuredTokens": 619,
+          "requestBytes": 2130,
+          "responseBytes": 3720,
+          "errors": 0,
+          "resets": 0,
+          "sameDocumentResets": 0,
+          "continuations": 0,
+          "recoveries": 0,
+          "observations": 0,
+          "nestedObservations": 0,
+          "rpcMsPerCall": {
+            "median": 2.92,
+            "p95": 3.183
+          }
+        },
+        "browser_close_session": {
+          "calls": 10,
+          "argumentBytes": 600,
+          "textBytes": 1030,
+          "structuredBytes": 1030,
+          "imageCount": 0,
+          "pngBytes": 0,
+          "base64Bytes": 0,
+          "pixels": 0,
+          "argumentTokens": 279,
+          "textTokens": 379,
+          "structuredTokens": 379,
+          "requestBytes": 1630,
+          "responseBytes": 3120,
+          "errors": 0,
+          "resets": 0,
+          "sameDocumentResets": 0,
+          "continuations": 0,
+          "recoveries": 0,
+          "observations": 0,
+          "nestedObservations": 0,
+          "rpcMsPerCall": {
+            "median": 17.654,
+            "p95": 19.205
+          }
+        },
+        "browser_create_session": {
+          "calls": 10,
+          "argumentBytes": 1630,
+          "textBytes": 2970,
+          "structuredBytes": 2970,
+          "imageCount": 0,
+          "pngBytes": 0,
+          "base64Bytes": 0,
+          "pixels": 0,
+          "argumentTokens": 500,
+          "textTokens": 959,
+          "structuredTokens": 959,
+          "requestBytes": 2670,
+          "responseBytes": 7280,
+          "errors": 0,
+          "resets": 0,
+          "sameDocumentResets": 0,
+          "continuations": 0,
+          "recoveries": 0,
+          "observations": 0,
+          "nestedObservations": 0,
+          "rpcMsPerCall": {
+            "median": 5.384,
+            "p95": 6.731
+          }
+        },
+        "browser_inspect": {
+          "calls": 10,
+          "argumentBytes": 1880,
+          "textBytes": 3650,
+          "structuredBytes": 2790,
+          "imageCount": 0,
+          "pngBytes": 0,
+          "base64Bytes": 0,
+          "pixels": 0,
+          "argumentTokens": 799,
+          "textTokens": 1309,
+          "structuredTokens": 1129,
+          "requestBytes": 2850,
+          "responseBytes": 7980,
+          "errors": 0,
+          "resets": 0,
+          "sameDocumentResets": 0,
+          "continuations": 0,
+          "recoveries": 0,
+          "observations": 0,
+          "nestedObservations": 0,
+          "rpcMsPerCall": {
+            "median": 6.484,
+            "p95": 6.846
+          }
+        },
+        "browser_open": {
+          "calls": 10,
+          "argumentBytes": 1870,
+          "textBytes": 26578,
+          "structuredBytes": 25718,
+          "imageCount": 0,
+          "pngBytes": 0,
+          "base64Bytes": 0,
+          "pixels": 0,
+          "argumentTokens": 679,
+          "textTokens": 9147,
+          "structuredTokens": 8967,
+          "requestBytes": 2810,
+          "responseBytes": 56906,
+          "errors": 0,
+          "resets": 0,
+          "sameDocumentResets": 0,
+          "continuations": 0,
+          "recoveries": 0,
+          "observations": 10,
+          "nestedObservations": 10,
+          "rpcMsPerCall": {
+            "median": 178.885,
+            "p95": 182.761
+          }
+        }
+      }
+    },
+    "table-overflow": {
+      "discovery": {
+        "requestBytes": 47,
+        "rpcMs": 9.818832999999358,
+        "responseBytes": 50103
+      },
+      "resetReasons": {},
+      "trials": 10,
+      "schemaBytes": 44217,
+      "schemaTokens": 10870,
+      "totals": {
+        "calls": {
+          "median": 9,
+          "p95": 9
+        },
+        "argumentBytes": {
+          "median": 1589,
+          "p95": 1589
+        },
+        "textBytes": {
+          "median": 14782,
+          "p95": 14782
+        },
+        "structuredBytes": {
+          "median": 14352,
+          "p95": 14352
+        },
+        "imageCount": {
+          "median": 0,
+          "p95": 0
+        },
+        "pngBytes": {
+          "median": 0,
+          "p95": 0
+        },
+        "base64Bytes": {
+          "median": 0,
+          "p95": 0
+        },
+        "pixels": {
+          "median": 0,
+          "p95": 0
+        },
+        "argumentTokens": {
+          "median": 609,
+          "p95": 659
+        },
+        "textTokens": {
+          "median": 4728,
+          "p95": 4816
+        },
+        "structuredTokens": {
+          "median": 4638,
+          "p95": 4726
+        },
+        "requestBytes": {
+          "median": 2472,
+          "p95": 2473
+        },
+        "responseBytes": {
+          "median": 31862,
+          "p95": 31863
+        },
+        "errors": {
+          "median": 0,
+          "p95": 0
+        },
+        "resets": {
+          "median": 0,
+          "p95": 0
+        },
+        "sameDocumentResets": {
+          "median": 0,
+          "p95": 0
+        },
+        "continuations": {
+          "median": 0,
+          "p95": 0
+        },
+        "recoveries": {
+          "median": 1,
+          "p95": 1
+        },
+        "observations": {
+          "median": 4,
+          "p95": 4
+        },
+        "nestedObservations": {
+          "median": 3,
+          "p95": 3
+        },
+        "rpcMs": {
+          "median": 700.88,
+          "p95": 704.73
+        },
+        "wireBytes": {
+          "median": 34334,
+          "p95": 34336
+        },
+        "textOnlyBytes": {
+          "median": 60588,
+          "p95": 60588
+        },
+        "dualBytes": {
+          "median": 74940,
+          "p95": 74940
+        },
+        "textOnlyTokens": {
+          "median": 16206,
+          "p95": 16345
+        },
+        "dualTokens": {
+          "median": 20844,
+          "p95": 21071
+        }
+      },
+      "byTool": {
+        "browser_act": {
+          "calls": 20,
+          "argumentBytes": 7295,
+          "textBytes": 29186,
+          "structuredBytes": 27466,
+          "imageCount": 0,
+          "pngBytes": 0,
+          "base64Bytes": 0,
+          "pixels": 0,
+          "argumentTokens": 2580,
+          "textTokens": 9302,
+          "structuredTokens": 8942,
+          "requestBytes": 9155,
+          "responseBytes": 62612,
+          "errors": 0,
+          "resets": 0,
+          "sameDocumentResets": 0,
+          "continuations": 0,
+          "recoveries": 0,
+          "observations": 20,
+          "nestedObservations": 20,
+          "rpcMsPerCall": {
+            "median": 95.498,
+            "p95": 116.83
+          }
+        },
+        "browser_capabilities": {
+          "calls": 10,
+          "argumentBytes": 20,
+          "textBytes": 30650,
+          "structuredBytes": 30650,
+          "imageCount": 0,
+          "pngBytes": 0,
+          "base64Bytes": 0,
+          "pixels": 0,
+          "argumentTokens": 10,
+          "textTokens": 7350,
+          "structuredTokens": 7350,
+          "requestBytes": 1040,
+          "responseBytes": 65180,
+          "errors": 0,
+          "resets": 0,
+          "sameDocumentResets": 0,
+          "continuations": 0,
+          "recoveries": 0,
+          "observations": 0,
+          "nestedObservations": 0,
+          "rpcMsPerCall": {
+            "median": 0.41,
+            "p95": 0.473
+          }
+        },
+        "browser_close_page": {
+          "calls": 10,
+          "argumentBytes": 1130,
+          "textBytes": 1320,
+          "structuredBytes": 1320,
+          "imageCount": 0,
+          "pngBytes": 0,
+          "base64Bytes": 0,
+          "pixels": 0,
+          "argumentTokens": 580,
+          "textTokens": 620,
+          "structuredTokens": 620,
+          "requestBytes": 2130,
+          "responseBytes": 3720,
+          "errors": 0,
+          "resets": 0,
+          "sameDocumentResets": 0,
+          "continuations": 0,
+          "recoveries": 0,
+          "observations": 0,
+          "nestedObservations": 0,
+          "rpcMsPerCall": {
+            "median": 2.89,
+            "p95": 3.059
+          }
+        },
+        "browser_close_session": {
+          "calls": 10,
+          "argumentBytes": 600,
+          "textBytes": 1030,
+          "structuredBytes": 1030,
+          "imageCount": 0,
+          "pngBytes": 0,
+          "base64Bytes": 0,
+          "pixels": 0,
+          "argumentTokens": 294,
+          "textTokens": 394,
+          "structuredTokens": 394,
+          "requestBytes": 1631,
+          "responseBytes": 3121,
+          "errors": 0,
+          "resets": 0,
+          "sameDocumentResets": 0,
+          "continuations": 0,
+          "recoveries": 0,
+          "observations": 0,
+          "nestedObservations": 0,
+          "rpcMsPerCall": {
+            "median": 18.186,
+            "p95": 20.365
+          }
+        },
+        "browser_create_session": {
+          "calls": 10,
+          "argumentBytes": 1630,
+          "textBytes": 2970,
+          "structuredBytes": 2970,
+          "imageCount": 0,
+          "pngBytes": 0,
+          "base64Bytes": 0,
+          "pixels": 0,
+          "argumentTokens": 500,
+          "textTokens": 974,
+          "structuredTokens": 974,
+          "requestBytes": 2670,
+          "responseBytes": 7280,
+          "errors": 0,
+          "resets": 0,
+          "sameDocumentResets": 0,
+          "continuations": 0,
+          "recoveries": 0,
+          "observations": 0,
+          "nestedObservations": 0,
+          "rpcMsPerCall": {
+            "median": 8.527,
+            "p95": 9.169
+          }
+        },
+        "browser_inspect": {
+          "calls": 10,
+          "argumentBytes": 1880,
+          "textBytes": 3650,
+          "structuredBytes": 2790,
+          "imageCount": 0,
+          "pngBytes": 0,
+          "base64Bytes": 0,
+          "pixels": 0,
+          "argumentTokens": 800,
+          "textTokens": 1310,
+          "structuredTokens": 1130,
+          "requestBytes": 2850,
+          "responseBytes": 7980,
+          "errors": 0,
+          "resets": 0,
+          "sameDocumentResets": 0,
+          "continuations": 0,
+          "recoveries": 0,
+          "observations": 0,
+          "nestedObservations": 0,
+          "rpcMsPerCall": {
+            "median": 6.868,
+            "p95": 8.615
+          }
+        },
+        "browser_observe": {
+          "calls": 10,
+          "argumentBytes": 1900,
+          "textBytes": 26819,
+          "structuredBytes": 25959,
+          "imageCount": 0,
+          "pngBytes": 0,
+          "base64Bytes": 0,
+          "pixels": 0,
+          "argumentTokens": 800,
+          "textTokens": 9398,
+          "structuredTokens": 9218,
+          "requestBytes": 2870,
+          "responseBytes": 57188,
+          "errors": 0,
+          "resets": 0,
+          "sameDocumentResets": 0,
+          "continuations": 0,
+          "recoveries": 10,
+          "observations": 10,
+          "nestedObservations": 0,
+          "rpcMsPerCall": {
+            "median": 35.906,
+            "p95": 39.405
+          }
+        },
+        "browser_open": {
+          "calls": 10,
+          "argumentBytes": 1430,
+          "textBytes": 52132,
+          "structuredBytes": 51272,
+          "imageCount": 0,
+          "pngBytes": 0,
+          "base64Bytes": 0,
+          "pixels": 0,
+          "argumentTokens": 574,
+          "textTokens": 18002,
+          "structuredTokens": 17822,
+          "requestBytes": 2370,
+          "responseBytes": 111414,
+          "errors": 0,
+          "resets": 0,
+          "sameDocumentResets": 0,
+          "continuations": 0,
+          "recoveries": 0,
+          "observations": 10,
+          "nestedObservations": 10,
+          "rpcMsPerCall": {
+            "median": 440.245,
+            "p95": 447.843
+          }
+        }
+      }
+    },
+    "app-20-steps": {
+      "discovery": {
+        "requestBytes": 47,
+        "rpcMs": 9.309709000001021,
+        "responseBytes": 50103
+      },
+      "resetReasons": {
+        "deltaTooLarge": 10
+      },
+      "trials": 10,
+      "schemaBytes": 44217,
+      "schemaTokens": 10870,
+      "totals": {
+        "calls": {
+          "median": 25,
+          "p95": 25
+        },
+        "argumentBytes": {
+          "median": 6524,
+          "p95": 6524
+        },
+        "textBytes": {
+          "median": 35166,
+          "p95": 35166
+        },
+        "structuredBytes": {
+          "median": 33360,
+          "p95": 33360
+        },
+        "imageCount": {
+          "median": 0,
+          "p95": 0
+        },
+        "pngBytes": {
+          "median": 0,
+          "p95": 0
+        },
+        "base64Bytes": {
+          "median": 0,
+          "p95": 0
+        },
+        "pixels": {
+          "median": 0,
+          "p95": 0
+        },
+        "argumentTokens": {
+          "median": 2636,
+          "p95": 2699
+        },
+        "textTokens": {
+          "median": 11328,
+          "p95": 11453
+        },
+        "structuredTokens": {
+          "median": 10950,
+          "p95": 11075
+        },
+        "requestBytes": {
+          "median": 8912,
+          "p95": 8912
+        },
+        "responseBytes": {
+          "median": 75724,
+          "p95": 75724
+        },
+        "errors": {
+          "median": 0,
+          "p95": 0
+        },
+        "resets": {
+          "median": 1,
+          "p95": 1
+        },
+        "sameDocumentResets": {
+          "median": 0,
+          "p95": 0
+        },
+        "continuations": {
+          "median": 0,
+          "p95": 0
+        },
+        "recoveries": {
+          "median": 0,
+          "p95": 0
+        },
+        "observations": {
+          "median": 21,
+          "p95": 21
+        },
+        "nestedObservations": {
+          "median": 21,
+          "p95": 21
+        },
+        "rpcMs": {
+          "median": 1480.753,
+          "p95": 1483.82
+        },
+        "wireBytes": {
+          "median": 84636,
+          "p95": 84636
+        },
+        "textOnlyBytes": {
+          "median": 85907,
+          "p95": 85907
+        },
+        "dualBytes": {
+          "median": 119267,
+          "p95": 119267
+        },
+        "textOnlyTokens": {
+          "median": 24834,
+          "p95": 25022
+        },
+        "dualTokens": {
+          "median": 35784,
+          "p95": 36097
+        }
+      },
+      "byTool": {
+        "browser_act": {
+          "calls": 200,
+          "argumentBytes": 60200,
+          "textBytes": 302289,
+          "structuredBytes": 285089,
+          "imageCount": 0,
+          "pngBytes": 0,
+          "base64Bytes": 0,
+          "pixels": 0,
+          "argumentTokens": 24227,
+          "textTokens": 99249,
+          "structuredTokens": 95649,
+          "requestBytes": 78940,
+          "responseBytes": 649168,
+          "errors": 0,
+          "resets": 10,
+          "sameDocumentResets": 0,
+          "continuations": 0,
+          "recoveries": 0,
+          "observations": 200,
+          "nestedObservations": 200,
+          "rpcMsPerCall": {
+            "median": 64.545,
+            "p95": 68.33
+          }
+        },
+        "browser_capabilities": {
+          "calls": 10,
+          "argumentBytes": 20,
+          "textBytes": 30650,
+          "structuredBytes": 30650,
+          "imageCount": 0,
+          "pngBytes": 0,
+          "base64Bytes": 0,
+          "pixels": 0,
+          "argumentTokens": 10,
+          "textTokens": 7350,
+          "structuredTokens": 7350,
+          "requestBytes": 1047,
+          "responseBytes": 65187,
+          "errors": 0,
+          "resets": 0,
+          "sameDocumentResets": 0,
+          "continuations": 0,
+          "recoveries": 0,
+          "observations": 0,
+          "nestedObservations": 0,
+          "rpcMsPerCall": {
+            "median": 0.34,
+            "p95": 0.391
+          }
+        },
+        "browser_close_page": {
+          "calls": 10,
+          "argumentBytes": 1130,
+          "textBytes": 1320,
+          "structuredBytes": 1320,
+          "imageCount": 0,
+          "pngBytes": 0,
+          "base64Bytes": 0,
+          "pixels": 0,
+          "argumentTokens": 586,
+          "textTokens": 626,
+          "structuredTokens": 626,
+          "requestBytes": 2138,
+          "responseBytes": 3728,
+          "errors": 0,
+          "resets": 0,
+          "sameDocumentResets": 0,
+          "continuations": 0,
+          "recoveries": 0,
+          "observations": 0,
+          "nestedObservations": 0,
+          "rpcMsPerCall": {
+            "median": 2.791,
+            "p95": 2.893
+          }
+        },
+        "browser_close_session": {
+          "calls": 10,
+          "argumentBytes": 600,
+          "textBytes": 1030,
+          "structuredBytes": 1030,
+          "imageCount": 0,
+          "pngBytes": 0,
+          "base64Bytes": 0,
+          "pixels": 0,
+          "argumentTokens": 291,
+          "textTokens": 391,
+          "structuredTokens": 391,
+          "requestBytes": 1638,
+          "responseBytes": 3128,
+          "errors": 0,
+          "resets": 0,
+          "sameDocumentResets": 0,
+          "continuations": 0,
+          "recoveries": 0,
+          "observations": 0,
+          "nestedObservations": 0,
+          "rpcMsPerCall": {
+            "median": 17.662,
+            "p95": 19.69
+          }
+        },
+        "browser_create_session": {
+          "calls": 10,
+          "argumentBytes": 1630,
+          "textBytes": 2970,
+          "structuredBytes": 2970,
+          "imageCount": 0,
+          "pngBytes": 0,
+          "base64Bytes": 0,
+          "pixels": 0,
+          "argumentTokens": 500,
+          "textTokens": 971,
+          "structuredTokens": 971,
+          "requestBytes": 2677,
+          "responseBytes": 7287,
+          "errors": 0,
+          "resets": 0,
+          "sameDocumentResets": 0,
+          "continuations": 0,
+          "recoveries": 0,
+          "observations": 0,
+          "nestedObservations": 0,
+          "rpcMsPerCall": {
+            "median": 5.688,
+            "p95": 6.42
+          }
+        },
+        "browser_open": {
+          "calls": 10,
+          "argumentBytes": 1660,
+          "textBytes": 13180,
+          "structuredBytes": 12320,
+          "imageCount": 0,
+          "pngBytes": 0,
+          "base64Bytes": 0,
+          "pixels": 0,
+          "argumentTokens": 631,
+          "textTokens": 4446,
+          "structuredTokens": 4266,
+          "requestBytes": 2607,
+          "responseBytes": 28227,
+          "errors": 0,
+          "resets": 0,
+          "sameDocumentResets": 0,
+          "continuations": 0,
+          "recoveries": 0,
+          "observations": 10,
+          "nestedObservations": 10,
+          "rpcMsPerCall": {
+            "median": 145.444,
+            "p95": 147.341
+          }
+        }
+      }
+    },
+    "coverage-images": {
+      "discovery": {
+        "requestBytes": 47,
+        "rpcMs": 9.331833999996888,
+        "responseBytes": 50103
+      },
+      "resetReasons": {},
+      "trials": 10,
+      "schemaBytes": 44217,
+      "schemaTokens": 10870,
+      "totals": {
+        "calls": {
+          "median": 38,
+          "p95": 38
+        },
+        "argumentBytes": {
+          "median": 5756,
+          "p95": 5756
+        },
+        "textBytes": {
+          "median": 48948,
+          "p95": 48948
+        },
+        "structuredBytes": {
+          "median": 48002,
+          "p95": 48002
+        },
+        "imageCount": {
+          "median": 3,
+          "p95": 3
+        },
+        "pngBytes": {
+          "median": 52826,
+          "p95": 52826
+        },
+        "base64Bytes": {
+          "median": 70440,
+          "p95": 70440
+        },
+        "pixels": {
+          "median": 1440000,
+          "p95": 1440000
+        },
+        "argumentTokens": {
+          "median": 2303.5,
+          "p95": 2518
+        },
+        "textTokens": {
+          "median": 16732,
+          "p95": 16905
+        },
+        "structuredTokens": {
+          "median": 16534,
+          "p95": 16707
+        },
+        "requestBytes": {
+          "median": 9465,
+          "p95": 9465
+        },
+        "responseBytes": {
+          "median": 174234,
+          "p95": 174234
+        },
+        "errors": {
+          "median": 1,
+          "p95": 1
+        },
+        "resets": {
+          "median": 0,
+          "p95": 0
+        },
+        "sameDocumentResets": {
+          "median": 0,
+          "p95": 0
+        },
+        "continuations": {
+          "median": 4,
+          "p95": 4
+        },
+        "recoveries": {
+          "median": 0,
+          "p95": 0
+        },
+        "observations": {
+          "median": 1,
+          "p95": 1
+        },
+        "nestedObservations": {
+          "median": 0,
+          "p95": 0
+        },
+        "rpcMs": {
+          "median": 1393.044,
+          "p95": 1442.087
+        },
+        "wireBytes": {
+          "median": 183699,
+          "p95": 183699
+        },
+        "textOnlyBytes": {
+          "median": 98921,
+          "p95": 98921
+        },
+        "dualBytes": {
+          "median": 146923,
+          "p95": 146923
+        },
+        "textOnlyTokens": {
+          "median": 29905.5,
+          "p95": 30293
+        },
+        "dualTokens": {
+          "median": 46439.5,
+          "p95": 47000
+        }
+      },
+      "byTool": {
+        "browser_act": {
+          "calls": 80,
+          "argumentBytes": 18500,
+          "textBytes": 32930,
+          "structuredBytes": 32930,
+          "imageCount": 0,
+          "pngBytes": 0,
+          "base64Bytes": 0,
+          "pixels": 0,
+          "argumentTokens": 6992,
+          "textTokens": 10843,
+          "structuredTokens": 10843,
+          "requestBytes": 26006,
+          "responseBytes": 77976,
+          "errors": 10,
+          "resets": 0,
+          "sameDocumentResets": 0,
+          "continuations": 0,
+          "recoveries": 0,
+          "observations": 0,
+          "nestedObservations": 0,
+          "rpcMsPerCall": {
+            "median": 57.174,
+            "p95": 405.312
+          }
+        },
+        "browser_capabilities": {
+          "calls": 10,
+          "argumentBytes": 20,
+          "textBytes": 30650,
+          "structuredBytes": 30650,
+          "imageCount": 0,
+          "pngBytes": 0,
+          "base64Bytes": 0,
+          "pixels": 0,
+          "argumentTokens": 10,
+          "textTokens": 7350,
+          "structuredTokens": 7350,
+          "requestBytes": 1048,
+          "responseBytes": 65188,
+          "errors": 0,
+          "resets": 0,
+          "sameDocumentResets": 0,
+          "continuations": 0,
+          "recoveries": 0,
+          "observations": 0,
+          "nestedObservations": 0,
+          "rpcMsPerCall": {
+            "median": 0.277,
+            "p95": 0.352
+          }
+        },
+        "browser_capture": {
+          "calls": 10,
+          "argumentBytes": 1260,
+          "textBytes": 7908,
+          "structuredBytes": 7908,
+          "imageCount": 10,
+          "pngBytes": 207610,
+          "base64Bytes": 276840,
+          "pixels": 4800000,
+          "argumentTokens": 609,
+          "textTokens": 2935,
+          "structuredTokens": 2935,
+          "requestBytes": 2238,
+          "responseBytes": 294864,
+          "errors": 0,
+          "resets": 0,
+          "sameDocumentResets": 0,
+          "continuations": 0,
+          "recoveries": 0,
+          "observations": 0,
+          "nestedObservations": 0,
+          "rpcMsPerCall": {
+            "median": 22.513,
+            "p95": 29.284
+          }
+        },
+        "browser_close_all_sessions": {
+          "calls": 10,
+          "argumentBytes": 20,
+          "textBytes": 360,
+          "structuredBytes": 360,
+          "imageCount": 0,
+          "pngBytes": 0,
+          "base64Bytes": 0,
+          "pixels": 0,
+          "argumentTokens": 10,
+          "textTokens": 90,
+          "structuredTokens": 90,
+          "requestBytes": 1109,
+          "responseBytes": 1749,
+          "errors": 0,
+          "resets": 0,
+          "sameDocumentResets": 0,
+          "continuations": 0,
+          "recoveries": 0,
+          "observations": 0,
+          "nestedObservations": 0,
+          "rpcMsPerCall": {
+            "median": 0.234,
+            "p95": 0.339
+          }
+        },
+        "browser_close_page": {
+          "calls": 10,
+          "argumentBytes": 1130,
+          "textBytes": 1320,
+          "structuredBytes": 1320,
+          "imageCount": 0,
+          "pngBytes": 0,
+          "base64Bytes": 0,
+          "pixels": 0,
+          "argumentTokens": 569,
+          "textTokens": 609,
+          "structuredTokens": 609,
+          "requestBytes": 2139,
+          "responseBytes": 3729,
+          "errors": 0,
+          "resets": 0,
+          "sameDocumentResets": 0,
+          "continuations": 0,
+          "recoveries": 0,
+          "observations": 0,
+          "nestedObservations": 0,
+          "rpcMsPerCall": {
+            "median": 2.801,
+            "p95": 3.08
+          }
+        },
+        "browser_close_session": {
+          "calls": 10,
+          "argumentBytes": 600,
+          "textBytes": 1040,
+          "structuredBytes": 1040,
+          "imageCount": 0,
+          "pngBytes": 0,
+          "base64Bytes": 0,
+          "pixels": 0,
+          "argumentTokens": 296,
+          "textTokens": 396,
+          "structuredTokens": 396,
+          "requestBytes": 1639,
+          "responseBytes": 3149,
+          "errors": 0,
+          "resets": 0,
+          "sameDocumentResets": 0,
+          "continuations": 0,
+          "recoveries": 0,
+          "observations": 0,
+          "nestedObservations": 0,
+          "rpcMsPerCall": {
+            "median": 18.747,
+            "p95": 19.965
+          }
+        },
+        "browser_create_session": {
+          "calls": 10,
+          "argumentBytes": 1630,
+          "textBytes": 2970,
+          "structuredBytes": 2970,
+          "imageCount": 0,
+          "pngBytes": 0,
+          "base64Bytes": 0,
+          "pixels": 0,
+          "argumentTokens": 500,
+          "textTokens": 976,
+          "structuredTokens": 976,
+          "requestBytes": 2678,
+          "responseBytes": 7288,
+          "errors": 0,
+          "resets": 0,
+          "sameDocumentResets": 0,
+          "continuations": 0,
+          "recoveries": 0,
+          "observations": 0,
+          "nestedObservations": 0,
+          "rpcMsPerCall": {
+            "median": 8.207,
+            "p95": 10.031
+          }
+        },
+        "browser_forget_login": {
+          "calls": 10,
+          "argumentBytes": 250,
+          "textBytes": 470,
+          "structuredBytes": 470,
+          "imageCount": 0,
+          "pngBytes": 0,
+          "base64Bytes": 0,
+          "pixels": 0,
+          "argumentTokens": 60,
+          "textTokens": 110,
+          "structuredTokens": 110,
+          "requestBytes": 1278,
+          "responseBytes": 1988,
+          "errors": 0,
+          "resets": 0,
+          "sameDocumentResets": 0,
+          "continuations": 0,
+          "recoveries": 0,
+          "observations": 0,
+          "nestedObservations": 0,
+          "rpcMsPerCall": {
+            "median": 0.301,
+            "p95": 0.359
+          }
+        },
+        "browser_inspect": {
+          "calls": 10,
+          "argumentBytes": 1750,
+          "textBytes": 3270,
+          "structuredBytes": 2410,
+          "imageCount": 0,
+          "pngBytes": 0,
+          "base64Bytes": 0,
+          "pixels": 0,
+          "argumentTokens": 709,
+          "textTokens": 1099,
+          "structuredTokens": 919,
+          "requestBytes": 2728,
+          "responseBytes": 7188,
+          "errors": 0,
+          "resets": 0,
+          "sameDocumentResets": 0,
+          "continuations": 0,
+          "recoveries": 0,
+          "observations": 0,
+          "nestedObservations": 0,
+          "rpcMsPerCall": {
+            "median": 5.124,
+            "p95": 6.847
+          }
+        },
+        "browser_logins": {
+          "calls": 10,
+          "argumentBytes": 20,
+          "textBytes": 1120,
+          "structuredBytes": 1120,
+          "imageCount": 0,
+          "pngBytes": 0,
+          "base64Bytes": 0,
+          "pixels": 0,
+          "argumentTokens": 10,
+          "textTokens": 440,
+          "structuredTokens": 440,
+          "requestBytes": 988,
+          "responseBytes": 3368,
+          "errors": 0,
+          "resets": 0,
+          "sameDocumentResets": 0,
+          "continuations": 0,
+          "recoveries": 0,
+          "observations": 0,
+          "nestedObservations": 0,
+          "rpcMsPerCall": {
+            "median": 0.421,
+            "p95": 0.567
+          }
+        },
+        "browser_logs": {
+          "calls": 40,
+          "argumentBytes": 6720,
+          "textBytes": 320050,
+          "structuredBytes": 316610,
+          "imageCount": 0,
+          "pngBytes": 0,
+          "base64Bytes": 0,
+          "pixels": 0,
+          "argumentTokens": 2896,
+          "textTokens": 113656,
+          "structuredTokens": 112936,
+          "requestBytes": 10516,
+          "responseBytes": 648756,
+          "errors": 0,
+          "resets": 0,
+          "sameDocumentResets": 0,
+          "continuations": 20,
+          "recoveries": 0,
+          "observations": 0,
+          "nestedObservations": 0,
+          "rpcMsPerCall": {
+            "median": 0.447,
+            "p95": 1.226
+          }
+        },
+        "browser_network": {
+          "calls": 40,
+          "argumentBytes": 6250,
+          "textBytes": 32680,
+          "structuredBytes": 29240,
+          "imageCount": 0,
+          "pngBytes": 0,
+          "base64Bytes": 0,
+          "pixels": 0,
+          "argumentTokens": 2776,
+          "textTokens": 11616,
+          "structuredTokens": 10896,
+          "requestBytes": 10166,
+          "responseBytes": 70616,
+          "errors": 0,
+          "resets": 0,
+          "sameDocumentResets": 0,
+          "continuations": 20,
+          "recoveries": 0,
+          "observations": 0,
+          "nestedObservations": 0,
+          "rpcMsPerCall": {
+            "median": 0.224,
+            "p95": 0.34
+          }
+        },
+        "browser_observe": {
+          "calls": 10,
+          "argumentBytes": 1410,
+          "textBytes": 25732,
+          "structuredBytes": 24872,
+          "imageCount": 0,
+          "pngBytes": 0,
+          "base64Bytes": 0,
+          "pixels": 0,
+          "argumentTokens": 639,
+          "textTokens": 7709,
+          "structuredTokens": 7529,
+          "requestBytes": 2388,
+          "responseBytes": 56022,
+          "errors": 0,
+          "resets": 0,
+          "sameDocumentResets": 0,
+          "continuations": 0,
+          "recoveries": 0,
+          "observations": 10,
+          "nestedObservations": 0,
+          "rpcMsPerCall": {
+            "median": 15.123,
+            "p95": 18.697
+          }
+        },
+        "browser_open": {
+          "calls": 10,
+          "argumentBytes": 960,
+          "textBytes": 1980,
+          "structuredBytes": 1980,
+          "imageCount": 0,
+          "pngBytes": 0,
+          "base64Bytes": 0,
+          "pixels": 0,
+          "argumentTokens": 456,
+          "textTokens": 829,
+          "structuredTokens": 829,
+          "requestBytes": 1908,
+          "responseBytes": 5108,
+          "errors": 0,
+          "resets": 0,
+          "sameDocumentResets": 0,
+          "continuations": 0,
+          "recoveries": 0,
+          "observations": 0,
+          "nestedObservations": 0,
+          "rpcMsPerCall": {
+            "median": 113.393,
+            "p95": 131.446
+          }
+        },
+        "browser_pages": {
+          "calls": 10,
+          "argumentBytes": 600,
+          "textBytes": 4510,
+          "structuredBytes": 4510,
+          "imageCount": 0,
+          "pngBytes": 0,
+          "base64Bytes": 0,
+          "pixels": 0,
+          "argumentTokens": 296,
+          "textTokens": 1489,
+          "structuredTokens": 1489,
+          "requestBytes": 1558,
+          "responseBytes": 10348,
+          "errors": 0,
+          "resets": 0,
+          "sameDocumentResets": 0,
+          "continuations": 0,
+          "recoveries": 0,
+          "observations": 0,
+          "nestedObservations": 0,
+          "rpcMsPerCall": {
+            "median": 0.333,
+            "p95": 0.433
+          }
+        },
+        "browser_save_login": {
+          "calls": 10,
+          "argumentBytes": 840,
+          "textBytes": 1040,
+          "structuredBytes": 1040,
+          "imageCount": 0,
+          "pngBytes": 0,
+          "base64Bytes": 0,
+          "pixels": 0,
+          "argumentTokens": 346,
+          "textTokens": 400,
+          "structuredTokens": 400,
+          "requestBytes": 1848,
+          "responseBytes": 3208,
+          "errors": 0,
+          "resets": 0,
+          "sameDocumentResets": 0,
+          "continuations": 0,
+          "recoveries": 0,
+          "observations": 0,
+          "nestedObservations": 0,
+          "rpcMsPerCall": {
+            "median": 1.227,
+            "p95": 1.435
+          }
+        },
+        "browser_session_request": {
+          "calls": 10,
+          "argumentBytes": 990,
+          "textBytes": 1810,
+          "structuredBytes": 1810,
+          "imageCount": 0,
+          "pngBytes": 0,
+          "base64Bytes": 0,
+          "pixels": 0,
+          "argumentTokens": 466,
+          "textTokens": 676,
+          "structuredTokens": 676,
+          "requestBytes": 2048,
+          "responseBytes": 4788,
+          "errors": 0,
+          "resets": 0,
+          "sameDocumentResets": 0,
+          "continuations": 0,
+          "recoveries": 0,
+          "observations": 0,
+          "nestedObservations": 0,
+          "rpcMsPerCall": {
+            "median": 2.905,
+            "p95": 3.623
+          }
+        },
+        "browser_wait": {
+          "calls": 60,
+          "argumentBytes": 10180,
+          "textBytes": 6260,
+          "structuredBytes": 6260,
+          "imageCount": 0,
+          "pngBytes": 0,
+          "base64Bytes": 0,
+          "pixels": 0,
+          "argumentTokens": 4284,
+          "textTokens": 1950,
+          "structuredTokens": 1950,
+          "requestBytes": 15871,
+          "responseBytes": 19171,
+          "errors": 0,
+          "resets": 0,
+          "sameDocumentResets": 0,
+          "continuations": 0,
+          "recoveries": 0,
+          "observations": 0,
+          "nestedObservations": 0,
+          "rpcMsPerCall": {
+            "median": 2.155,
+            "p95": 283.143
+          }
+        },
+        "visual_compare": {
+          "calls": 10,
+          "argumentBytes": 1454,
+          "textBytes": 8298,
+          "structuredBytes": 7438,
+          "imageCount": 10,
+          "pngBytes": 213200,
+          "base64Bytes": 284280,
+          "pixels": 4800000,
+          "argumentTokens": 370,
+          "textTokens": 2510,
+          "structuredTokens": 2330,
+          "requestBytes": 2422,
+          "responseBytes": 302444,
+          "errors": 0,
+          "resets": 0,
+          "sameDocumentResets": 0,
+          "continuations": 0,
+          "recoveries": 0,
+          "observations": 0,
+          "nestedObservations": 0,
+          "rpcMsPerCall": {
+            "median": 48.19,
+            "p95": 60.773
+          }
+        },
+        "visual_compare_native": {
+          "calls": 10,
+          "argumentBytes": 2967,
+          "textBytes": 5058,
+          "structuredBytes": 5058,
+          "imageCount": 10,
+          "pngBytes": 107450,
+          "base64Bytes": 143280,
+          "pixels": 4800000,
+          "argumentTokens": 820,
+          "textTokens": 1700,
+          "structuredTokens": 1700,
+          "requestBytes": 4005,
+          "responseBytes": 155284,
+          "errors": 0,
+          "resets": 0,
+          "sameDocumentResets": 0,
+          "continuations": 0,
+          "recoveries": 0,
+          "observations": 0,
+          "nestedObservations": 0,
+          "rpcMsPerCall": {
+            "median": 66.875,
+            "p95": 82.591
+          }
+        }
+      }
+    },
+    "coverage-no-images": {
+      "discovery": {
+        "requestBytes": 47,
+        "rpcMs": 10.334084000001894,
+        "responseBytes": 50103
+      },
+      "resetReasons": {},
+      "trials": 10,
+      "schemaBytes": 44217,
+      "schemaTokens": 10870,
+      "totals": {
+        "calls": {
+          "median": 38,
+          "p95": 38
+        },
+        "argumentBytes": {
+          "median": 5759,
+          "p95": 5759
+        },
+        "textBytes": {
+          "median": 48952.5,
+          "p95": 48957
+        },
+        "structuredBytes": {
+          "median": 48006.5,
+          "p95": 48011
+        },
+        "imageCount": {
+          "median": 0,
+          "p95": 0
+        },
+        "pngBytes": {
+          "median": 0,
+          "p95": 0
+        },
+        "base64Bytes": {
+          "median": 0,
+          "p95": 0
+        },
+        "pixels": {
+          "median": 0,
+          "p95": 0
+        },
+        "argumentTokens": {
+          "median": 2357.5,
+          "p95": 2477
+        },
+        "textTokens": {
+          "median": 16775,
+          "p95": 16875
+        },
+        "structuredTokens": {
+          "median": 16577,
+          "p95": 16677
+        },
+        "requestBytes": {
+          "median": 9468,
+          "p95": 9468
+        },
+        "responseBytes": {
+          "median": 103642,
+          "p95": 103662
+        },
+        "errors": {
+          "median": 1,
+          "p95": 1
+        },
+        "resets": {
+          "median": 0,
+          "p95": 0
+        },
+        "sameDocumentResets": {
+          "median": 0,
+          "p95": 0
+        },
+        "continuations": {
+          "median": 4,
+          "p95": 4
+        },
+        "recoveries": {
+          "median": 0,
+          "p95": 0
+        },
+        "observations": {
+          "median": 1,
+          "p95": 1
+        },
+        "nestedObservations": {
+          "median": 0,
+          "p95": 0
+        },
+        "rpcMs": {
+          "median": 1375.662,
+          "p95": 1434.201
+        },
+        "wireBytes": {
+          "median": 113103,
+          "p95": 113130
+        },
+        "textOnlyBytes": {
+          "median": 98927,
+          "p95": 98933
+        },
+        "dualBytes": {
+          "median": 146933.5,
+          "p95": 146944
+        },
+        "textOnlyTokens": {
+          "median": 30002.5,
+          "p95": 30222
+        },
+        "dualTokens": {
+          "median": 46579.5,
+          "p95": 46899
+        }
+      },
+      "byTool": {
+        "browser_act": {
+          "calls": 80,
+          "argumentBytes": 18500,
+          "textBytes": 32930,
+          "structuredBytes": 32930,
+          "imageCount": 0,
+          "pngBytes": 0,
+          "base64Bytes": 0,
+          "pixels": 0,
+          "argumentTokens": 7216,
+          "textTokens": 11039,
+          "structuredTokens": 11039,
+          "requestBytes": 26006,
+          "responseBytes": 77976,
+          "errors": 10,
+          "resets": 0,
+          "sameDocumentResets": 0,
+          "continuations": 0,
+          "recoveries": 0,
+          "observations": 0,
+          "nestedObservations": 0,
+          "rpcMsPerCall": {
+            "median": 55.709,
+            "p95": 401.969
+          }
+        },
+        "browser_capabilities": {
+          "calls": 10,
+          "argumentBytes": 20,
+          "textBytes": 30650,
+          "structuredBytes": 30650,
+          "imageCount": 0,
+          "pngBytes": 0,
+          "base64Bytes": 0,
+          "pixels": 0,
+          "argumentTokens": 10,
+          "textTokens": 7350,
+          "structuredTokens": 7350,
+          "requestBytes": 1048,
+          "responseBytes": 65188,
+          "errors": 0,
+          "resets": 0,
+          "sameDocumentResets": 0,
+          "continuations": 0,
+          "recoveries": 0,
+          "observations": 0,
+          "nestedObservations": 0,
+          "rpcMsPerCall": {
+            "median": 0.293,
+            "p95": 0.378
+          }
+        },
+        "browser_capture": {
+          "calls": 10,
+          "argumentBytes": 1270,
+          "textBytes": 7938,
+          "structuredBytes": 7938,
+          "imageCount": 0,
+          "pngBytes": 0,
+          "base64Bytes": 0,
+          "pixels": 0,
+          "argumentTokens": 637,
+          "textTokens": 2981,
+          "structuredTokens": 2981,
+          "requestBytes": 2248,
+          "responseBytes": 17584,
+          "errors": 0,
+          "resets": 0,
+          "sameDocumentResets": 0,
+          "continuations": 0,
+          "recoveries": 0,
+          "observations": 0,
+          "nestedObservations": 0,
+          "rpcMsPerCall": {
+            "median": 17.27,
+            "p95": 29.966
+          }
+        },
+        "browser_close_all_sessions": {
+          "calls": 10,
+          "argumentBytes": 20,
+          "textBytes": 360,
+          "structuredBytes": 360,
+          "imageCount": 0,
+          "pngBytes": 0,
+          "base64Bytes": 0,
+          "pixels": 0,
+          "argumentTokens": 10,
+          "textTokens": 90,
+          "structuredTokens": 90,
+          "requestBytes": 1109,
+          "responseBytes": 1749,
+          "errors": 0,
+          "resets": 0,
+          "sameDocumentResets": 0,
+          "continuations": 0,
+          "recoveries": 0,
+          "observations": 0,
+          "nestedObservations": 0,
+          "rpcMsPerCall": {
+            "median": 0.242,
+            "p95": 0.282
+          }
+        },
+        "browser_close_page": {
+          "calls": 10,
+          "argumentBytes": 1130,
+          "textBytes": 1320,
+          "structuredBytes": 1320,
+          "imageCount": 0,
+          "pngBytes": 0,
+          "base64Bytes": 0,
+          "pixels": 0,
+          "argumentTokens": 597,
+          "textTokens": 637,
+          "structuredTokens": 637,
+          "requestBytes": 2139,
+          "responseBytes": 3729,
+          "errors": 0,
+          "resets": 0,
+          "sameDocumentResets": 0,
+          "continuations": 0,
+          "recoveries": 0,
+          "observations": 0,
+          "nestedObservations": 0,
+          "rpcMsPerCall": {
+            "median": 2.659,
+            "p95": 3.283
+          }
+        },
+        "browser_close_session": {
+          "calls": 10,
+          "argumentBytes": 600,
+          "textBytes": 1040,
+          "structuredBytes": 1040,
+          "imageCount": 0,
+          "pngBytes": 0,
+          "base64Bytes": 0,
+          "pixels": 0,
+          "argumentTokens": 304,
+          "textTokens": 404,
+          "structuredTokens": 404,
+          "requestBytes": 1639,
+          "responseBytes": 3149,
+          "errors": 0,
+          "resets": 0,
+          "sameDocumentResets": 0,
+          "continuations": 0,
+          "recoveries": 0,
+          "observations": 0,
+          "nestedObservations": 0,
+          "rpcMsPerCall": {
+            "median": 18.691,
+            "p95": 21.71
+          }
+        },
+        "browser_create_session": {
+          "calls": 10,
+          "argumentBytes": 1630,
+          "textBytes": 2970,
+          "structuredBytes": 2970,
+          "imageCount": 0,
+          "pngBytes": 0,
+          "base64Bytes": 0,
+          "pixels": 0,
+          "argumentTokens": 500,
+          "textTokens": 984,
+          "structuredTokens": 984,
+          "requestBytes": 2678,
+          "responseBytes": 7288,
+          "errors": 0,
+          "resets": 0,
+          "sameDocumentResets": 0,
+          "continuations": 0,
+          "recoveries": 0,
+          "observations": 0,
+          "nestedObservations": 0,
+          "rpcMsPerCall": {
+            "median": 6.667,
+            "p95": 10.144
+          }
+        },
+        "browser_forget_login": {
+          "calls": 10,
+          "argumentBytes": 250,
+          "textBytes": 470,
+          "structuredBytes": 470,
+          "imageCount": 0,
+          "pngBytes": 0,
+          "base64Bytes": 0,
+          "pixels": 0,
+          "argumentTokens": 60,
+          "textTokens": 110,
+          "structuredTokens": 110,
+          "requestBytes": 1278,
+          "responseBytes": 1988,
+          "errors": 0,
+          "resets": 0,
+          "sameDocumentResets": 0,
+          "continuations": 0,
+          "recoveries": 0,
+          "observations": 0,
+          "nestedObservations": 0,
+          "rpcMsPerCall": {
+            "median": 0.298,
+            "p95": 0.352
+          }
+        },
+        "browser_inspect": {
+          "calls": 10,
+          "argumentBytes": 1750,
+          "textBytes": 3270,
+          "structuredBytes": 2410,
+          "imageCount": 0,
+          "pngBytes": 0,
+          "base64Bytes": 0,
+          "pixels": 0,
+          "argumentTokens": 737,
+          "textTokens": 1127,
+          "structuredTokens": 947,
+          "requestBytes": 2728,
+          "responseBytes": 7188,
+          "errors": 0,
+          "resets": 0,
+          "sameDocumentResets": 0,
+          "continuations": 0,
+          "recoveries": 0,
+          "observations": 0,
+          "nestedObservations": 0,
+          "rpcMsPerCall": {
+            "median": 4.512,
+            "p95": 5.931
+          }
+        },
+        "browser_logins": {
+          "calls": 10,
+          "argumentBytes": 20,
+          "textBytes": 1120,
+          "structuredBytes": 1120,
+          "imageCount": 0,
+          "pngBytes": 0,
+          "base64Bytes": 0,
+          "pixels": 0,
+          "argumentTokens": 10,
+          "textTokens": 440,
+          "structuredTokens": 440,
+          "requestBytes": 988,
+          "responseBytes": 3368,
+          "errors": 0,
+          "resets": 0,
+          "sameDocumentResets": 0,
+          "continuations": 0,
+          "recoveries": 0,
+          "observations": 0,
+          "nestedObservations": 0,
+          "rpcMsPerCall": {
+            "median": 0.444,
+            "p95": 0.615
+          }
+        },
+        "browser_logs": {
+          "calls": 40,
+          "argumentBytes": 6720,
+          "textBytes": 320050,
+          "structuredBytes": 316610,
+          "imageCount": 0,
+          "pngBytes": 0,
+          "base64Bytes": 0,
+          "pixels": 0,
+          "argumentTokens": 3008,
+          "textTokens": 113768,
+          "structuredTokens": 113048,
+          "requestBytes": 10516,
+          "responseBytes": 648756,
+          "errors": 0,
+          "resets": 0,
+          "sameDocumentResets": 0,
+          "continuations": 20,
+          "recoveries": 0,
+          "observations": 0,
+          "nestedObservations": 0,
+          "rpcMsPerCall": {
+            "median": 0.412,
+            "p95": 1.028
+          }
+        },
+        "browser_network": {
+          "calls": 40,
+          "argumentBytes": 6250,
+          "textBytes": 32680,
+          "structuredBytes": 29240,
+          "imageCount": 0,
+          "pngBytes": 0,
+          "base64Bytes": 0,
+          "pixels": 0,
+          "argumentTokens": 2888,
+          "textTokens": 11728,
+          "structuredTokens": 11008,
+          "requestBytes": 10166,
+          "responseBytes": 70616,
+          "errors": 0,
+          "resets": 0,
+          "sameDocumentResets": 0,
+          "continuations": 20,
+          "recoveries": 0,
+          "observations": 0,
+          "nestedObservations": 0,
+          "rpcMsPerCall": {
+            "median": 0.231,
+            "p95": 0.424
+          }
+        },
+        "browser_observe": {
+          "calls": 10,
+          "argumentBytes": 1410,
+          "textBytes": 25732,
+          "structuredBytes": 24872,
+          "imageCount": 0,
+          "pngBytes": 0,
+          "base64Bytes": 0,
+          "pixels": 0,
+          "argumentTokens": 667,
+          "textTokens": 7737,
+          "structuredTokens": 7557,
+          "requestBytes": 2388,
+          "responseBytes": 56022,
+          "errors": 0,
+          "resets": 0,
+          "sameDocumentResets": 0,
+          "continuations": 0,
+          "recoveries": 0,
+          "observations": 10,
+          "nestedObservations": 0,
+          "rpcMsPerCall": {
+            "median": 15.567,
+            "p95": 17.747
+          }
+        },
+        "browser_open": {
+          "calls": 10,
+          "argumentBytes": 960,
+          "textBytes": 1980,
+          "structuredBytes": 1980,
+          "imageCount": 0,
+          "pngBytes": 0,
+          "base64Bytes": 0,
+          "pixels": 0,
+          "argumentTokens": 464,
+          "textTokens": 857,
+          "structuredTokens": 857,
+          "requestBytes": 1908,
+          "responseBytes": 5108,
+          "errors": 0,
+          "resets": 0,
+          "sameDocumentResets": 0,
+          "continuations": 0,
+          "recoveries": 0,
+          "observations": 0,
+          "nestedObservations": 0,
+          "rpcMsPerCall": {
+            "median": 113.307,
+            "p95": 120.737
+          }
+        },
+        "browser_pages": {
+          "calls": 10,
+          "argumentBytes": 600,
+          "textBytes": 4432,
+          "structuredBytes": 4432,
+          "imageCount": 0,
+          "pngBytes": 0,
+          "base64Bytes": 0,
+          "pixels": 0,
+          "argumentTokens": 304,
+          "textTokens": 1496,
+          "structuredTokens": 1496,
+          "requestBytes": 1558,
+          "responseBytes": 10186,
+          "errors": 0,
+          "resets": 0,
+          "sameDocumentResets": 0,
+          "continuations": 0,
+          "recoveries": 0,
+          "observations": 0,
+          "nestedObservations": 0,
+          "rpcMsPerCall": {
+            "median": 0.304,
+            "p95": 0.37
+          }
+        },
+        "browser_save_login": {
+          "calls": 10,
+          "argumentBytes": 840,
+          "textBytes": 1040,
+          "structuredBytes": 1040,
+          "imageCount": 0,
+          "pngBytes": 0,
+          "base64Bytes": 0,
+          "pixels": 0,
+          "argumentTokens": 354,
+          "textTokens": 400,
+          "structuredTokens": 400,
+          "requestBytes": 1848,
+          "responseBytes": 3208,
+          "errors": 0,
+          "resets": 0,
+          "sameDocumentResets": 0,
+          "continuations": 0,
+          "recoveries": 0,
+          "observations": 0,
+          "nestedObservations": 0,
+          "rpcMsPerCall": {
+            "median": 1.231,
+            "p95": 1.377
+          }
+        },
+        "browser_session_request": {
+          "calls": 10,
+          "argumentBytes": 990,
+          "textBytes": 1810,
+          "structuredBytes": 1810,
+          "imageCount": 0,
+          "pngBytes": 0,
+          "base64Bytes": 0,
+          "pixels": 0,
+          "argumentTokens": 474,
+          "textTokens": 684,
+          "structuredTokens": 684,
+          "requestBytes": 2048,
+          "responseBytes": 4788,
+          "errors": 0,
+          "resets": 0,
+          "sameDocumentResets": 0,
+          "continuations": 0,
+          "recoveries": 0,
+          "observations": 0,
+          "nestedObservations": 0,
+          "rpcMsPerCall": {
+            "median": 3.143,
+            "p95": 3.514
+          }
+        },
+        "browser_wait": {
+          "calls": 60,
+          "argumentBytes": 10180,
+          "textBytes": 6260,
+          "structuredBytes": 6260,
+          "imageCount": 0,
+          "pngBytes": 0,
+          "base64Bytes": 0,
+          "pixels": 0,
+          "argumentTokens": 4452,
+          "textTokens": 1950,
+          "structuredTokens": 1950,
+          "requestBytes": 15871,
+          "responseBytes": 19171,
+          "errors": 0,
+          "resets": 0,
+          "sameDocumentResets": 0,
+          "continuations": 0,
+          "recoveries": 0,
+          "observations": 0,
+          "nestedObservations": 0,
+          "rpcMsPerCall": {
+            "median": 2.013,
+            "p95": 264.407
+          }
+        },
+        "visual_compare": {
+          "calls": 10,
+          "argumentBytes": 1464,
+          "textBytes": 8328,
+          "structuredBytes": 7468,
+          "imageCount": 0,
+          "pngBytes": 0,
+          "base64Bytes": 0,
+          "pixels": 0,
+          "argumentTokens": 370,
+          "textTokens": 2520,
+          "structuredTokens": 2340,
+          "requestBytes": 2432,
+          "responseBytes": 17724,
+          "errors": 0,
+          "resets": 0,
+          "sameDocumentResets": 0,
+          "continuations": 0,
+          "recoveries": 0,
+          "observations": 0,
+          "nestedObservations": 0,
+          "rpcMsPerCall": {
+            "median": 46.193,
+            "p95": 50.025
+          }
+        },
+        "visual_compare_native": {
+          "calls": 10,
+          "argumentBytes": 2977,
+          "textBytes": 5088,
+          "structuredBytes": 5088,
+          "imageCount": 0,
+          "pngBytes": 0,
+          "base64Bytes": 0,
+          "pixels": 0,
+          "argumentTokens": 820,
+          "textTokens": 1710,
+          "structuredTokens": 1710,
+          "requestBytes": 4015,
+          "responseBytes": 11564,
+          "errors": 0,
+          "resets": 0,
+          "sameDocumentResets": 0,
+          "continuations": 0,
+          "recoveries": 0,
+          "observations": 0,
+          "nestedObservations": 0,
+          "rpcMsPerCall": {
+            "median": 66.096,
+            "p95": 76.534
+          }
+        }
+      }
+    }
+  },
+  "hierarchy": {
+    "pageByteCeiling": 4096,
+    "results": {
+      "indentation": {
+        "trees": {
+          "form": {
+            "unpaged": {
+              "bytes": 214,
+              "tokens": 86
+            },
+            "paged": {
+              "bytes": 300,
+              "tokens": 124
+            },
+            "continuationCalls": 2,
+            "repeatedAncestorLines": 4,
+            "edges": {
+              "missing": 0,
+              "unexpected": 0,
+              "incorrect": 0,
+              "duplicates": 0,
+              "outOfOrder": 0
+            },
+            "target": {
+              "correct": 1,
+              "wrong": 0,
+              "unresolved": 0
+            },
+            "strippedEdges": {
+              "missing": 0,
+              "unexpected": 0,
+              "incorrect": 5,
+              "duplicates": 0,
+              "outOfOrder": 0
+            },
+            "strippedTarget": {
+              "correct": 0,
+              "wrong": 0,
+              "unresolved": 1
+            }
+          },
+          "depth-32": {
+            "unpaged": {
+              "bytes": 1702,
+              "tokens": 293
+            },
+            "paged": {
+              "bytes": 5092,
+              "tokens": 1005
+            },
+            "continuationCalls": 4,
+            "repeatedAncestorLines": 80,
+            "edges": {
+              "missing": 0,
+              "unexpected": 0,
+              "incorrect": 0,
+              "duplicates": 0,
+              "outOfOrder": 0
+            },
+            "target": {
+              "correct": 1,
+              "wrong": 0,
+              "unresolved": 0
+            },
+            "strippedEdges": {
+              "missing": 0,
+              "unexpected": 0,
+              "incorrect": 32,
+              "duplicates": 0,
+              "outOfOrder": 0
+            },
+            "strippedTarget": {
+              "correct": 0,
+              "wrong": 0,
+              "unresolved": 1
+            }
+          },
+          "table-250": {
+            "unpaged": {
+              "bytes": 29997,
+              "tokens": 12055
+            },
+            "paged": {
+              "bytes": 31165,
+              "tokens": 12389
+            },
+            "continuationCalls": 63,
+            "repeatedAncestorLines": 65,
+            "edges": {
+              "missing": 0,
+              "unexpected": 0,
+              "incorrect": 0,
+              "duplicates": 0,
+              "outOfOrder": 0
+            },
+            "target": {
+              "correct": 1,
+              "wrong": 0,
+              "unresolved": 0
+            },
+            "strippedEdges": {
+              "missing": 0,
+              "unexpected": 0,
+              "incorrect": 1251,
+              "duplicates": 0,
+              "outOfOrder": 0
+            },
+            "strippedTarget": {
+              "correct": 0,
+              "wrong": 0,
+              "unresolved": 1
+            }
+          }
+        },
+        "edits": {
+          "insert-first-row": {
+            "addedIds": 5,
+            "removedIds": 0,
+            "retainedIdentityChanges": 0,
+            "changedIds": 5,
+            "rewrittenLines": 5,
+            "placements": 5,
+            "delta": {
+              "bytes": 292,
+              "tokens": 112
+            },
+            "reconstructionFailures": 0,
+            "resets": 0,
+            "edges": {
+              "missing": 0,
+              "unexpected": 0,
+              "incorrect": 0,
+              "duplicates": 0,
+              "outOfOrder": 0
+            },
+            "target": {
+              "correct": 1,
+              "wrong": 0,
+              "unresolved": 0
+            }
+          },
+          "move-target-row-to-archive": {
+            "addedIds": 0,
+            "removedIds": 0,
+            "retainedIdentityChanges": 0,
+            "changedIds": 5,
+            "rewrittenLines": 5,
+            "placements": 5,
+            "delta": {
+              "bytes": 313,
+              "tokens": 114
+            },
+            "reconstructionFailures": 0,
+            "resets": 0,
+            "edges": {
+              "missing": 0,
+              "unexpected": 0,
+              "incorrect": 0,
+              "duplicates": 0,
+              "outOfOrder": 0
+            },
+            "target": {
+              "correct": 1,
+              "wrong": 0,
+              "unresolved": 0
+            }
+          },
+          "replace-identical-button": {
+            "addedIds": 1,
+            "removedIds": 1,
+            "retainedIdentityChanges": 0,
+            "changedIds": 2,
+            "rewrittenLines": 1,
+            "placements": 1,
+            "delta": {
+              "bytes": 109,
+              "tokens": 39
+            },
+            "reconstructionFailures": 0,
+            "resets": 0,
+            "edges": {
+              "missing": 0,
+              "unexpected": 0,
+              "incorrect": 0,
+              "duplicates": 0,
+              "outOfOrder": 0
+            },
+            "target": {
+              "correct": 1,
+              "wrong": 0,
+              "unresolved": 0
+            }
+          }
+        }
+      },
+      "numbered-path": {
+        "trees": {
+          "form": {
+            "unpaged": {
+              "bytes": 226,
+              "tokens": 104
+            },
+            "paged": {
+              "bytes": 226,
+              "tokens": 104
+            },
+            "continuationCalls": 2,
+            "repeatedAncestorLines": 0,
+            "edges": {
+              "missing": 0,
+              "unexpected": 0,
+              "incorrect": 0,
+              "duplicates": 0,
+              "outOfOrder": 0
+            },
+            "target": {
+              "correct": 1,
+              "wrong": 0,
+              "unresolved": 0
+            },
+            "strippedEdges": {
+              "missing": 0,
+              "unexpected": 0,
+              "incorrect": 0,
+              "duplicates": 0,
+              "outOfOrder": 0
+            },
+            "strippedTarget": {
+              "correct": 1,
+              "wrong": 0,
+              "unresolved": 0
+            }
+          },
+          "depth-32": {
+            "unpaged": {
+              "bytes": 1768,
+              "tokens": 1351
+            },
+            "paged": {
+              "bytes": 1768,
+              "tokens": 1351
+            },
+            "continuationCalls": 4,
+            "repeatedAncestorLines": 0,
+            "edges": {
+              "missing": 0,
+              "unexpected": 0,
+              "incorrect": 0,
+              "duplicates": 0,
+              "outOfOrder": 0
+            },
+            "target": {
+              "correct": 1,
+              "wrong": 0,
+              "unresolved": 0
+            },
+            "strippedEdges": {
+              "missing": 0,
+              "unexpected": 0,
+              "incorrect": 0,
+              "duplicates": 0,
+              "outOfOrder": 0
+            },
+            "strippedTarget": {
+              "correct": 1,
+              "wrong": 0,
+              "unresolved": 0
+            }
+          },
+          "table-250": {
+            "unpaged": {
+              "bytes": 34463,
+              "tokens": 16559
+            },
+            "paged": {
+              "bytes": 34463,
+              "tokens": 16559
+            },
+            "continuationCalls": 63,
+            "repeatedAncestorLines": 0,
+            "edges": {
+              "missing": 0,
+              "unexpected": 0,
+              "incorrect": 0,
+              "duplicates": 0,
+              "outOfOrder": 0
+            },
+            "target": {
+              "correct": 1,
+              "wrong": 0,
+              "unresolved": 0
+            },
+            "strippedEdges": {
+              "missing": 0,
+              "unexpected": 0,
+              "incorrect": 0,
+              "duplicates": 0,
+              "outOfOrder": 0
+            },
+            "strippedTarget": {
+              "correct": 1,
+              "wrong": 0,
+              "unresolved": 0
+            }
+          }
+        },
+        "edits": {
+          "insert-first-row": {
+            "addedIds": 5,
+            "removedIds": 0,
+            "retainedIdentityChanges": 0,
+            "changedIds": 1256,
+            "rewrittenLines": 1256,
+            "placements": 5,
+            "delta": {
+              "bytes": 50206,
+              "tokens": 20727
+            },
+            "reconstructionFailures": 0,
+            "resets": 0,
+            "edges": {
+              "missing": 0,
+              "unexpected": 0,
+              "incorrect": 0,
+              "duplicates": 0,
+              "outOfOrder": 0
+            },
+            "target": {
+              "correct": 1,
+              "wrong": 0,
+              "unresolved": 0
+            }
+          },
+          "move-target-row-to-archive": {
+            "addedIds": 0,
+            "removedIds": 0,
+            "retainedIdentityChanges": 0,
+            "changedIds": 21,
+            "rewrittenLines": 21,
+            "placements": 5,
+            "delta": {
+              "bytes": 1009,
+              "tokens": 427
+            },
+            "reconstructionFailures": 0,
+            "resets": 0,
+            "edges": {
+              "missing": 0,
+              "unexpected": 0,
+              "incorrect": 0,
+              "duplicates": 0,
+              "outOfOrder": 0
+            },
+            "target": {
+              "correct": 1,
+              "wrong": 0,
+              "unresolved": 0
+            }
+          },
+          "replace-identical-button": {
+            "addedIds": 1,
+            "removedIds": 1,
+            "retainedIdentityChanges": 0,
+            "changedIds": 2,
+            "rewrittenLines": 1,
+            "placements": 1,
+            "delta": {
+              "bytes": 113,
+              "tokens": 45
+            },
+            "reconstructionFailures": 0,
+            "resets": 0,
+            "edges": {
+              "missing": 0,
+              "unexpected": 0,
+              "incorrect": 0,
+              "duplicates": 0,
+              "outOfOrder": 0
+            },
+            "target": {
+              "correct": 1,
+              "wrong": 0,
+              "unresolved": 0
+            }
+          }
+        }
+      },
+      "explicit-parent": {
+        "trees": {
+          "form": {
+            "unpaged": {
+              "bytes": 210,
+              "tokens": 87
+            },
+            "paged": {
+              "bytes": 210,
+              "tokens": 87
+            },
+            "continuationCalls": 2,
+            "repeatedAncestorLines": 0,
+            "edges": {
+              "missing": 0,
+              "unexpected": 0,
+              "incorrect": 0,
+              "duplicates": 0,
+              "outOfOrder": 0
+            },
+            "target": {
+              "correct": 1,
+              "wrong": 0,
+              "unresolved": 0
+            },
+            "strippedEdges": {
+              "missing": 0,
+              "unexpected": 0,
+              "incorrect": 0,
+              "duplicates": 0,
+              "outOfOrder": 0
+            },
+            "strippedTarget": {
+              "correct": 1,
+              "wrong": 0,
+              "unresolved": 0
+            }
+          },
+          "depth-32": {
+            "unpaged": {
+              "bytes": 741,
+              "tokens": 294
+            },
+            "paged": {
+              "bytes": 741,
+              "tokens": 294
+            },
+            "continuationCalls": 4,
+            "repeatedAncestorLines": 0,
+            "edges": {
+              "missing": 0,
+              "unexpected": 0,
+              "incorrect": 0,
+              "duplicates": 0,
+              "outOfOrder": 0
+            },
+            "target": {
+              "correct": 1,
+              "wrong": 0,
+              "unresolved": 0
+            },
+            "strippedEdges": {
+              "missing": 0,
+              "unexpected": 0,
+              "incorrect": 0,
+              "duplicates": 0,
+              "outOfOrder": 0
+            },
+            "strippedTarget": {
+              "correct": 1,
+              "wrong": 0,
+              "unresolved": 0
+            }
+          },
+          "table-250": {
+            "unpaged": {
+              "bytes": 30434,
+              "tokens": 12288
+            },
+            "paged": {
+              "bytes": 30434,
+              "tokens": 12288
+            },
+            "continuationCalls": 63,
+            "repeatedAncestorLines": 0,
+            "edges": {
+              "missing": 0,
+              "unexpected": 0,
+              "incorrect": 0,
+              "duplicates": 0,
+              "outOfOrder": 0
+            },
+            "target": {
+              "correct": 1,
+              "wrong": 0,
+              "unresolved": 0
+            },
+            "strippedEdges": {
+              "missing": 0,
+              "unexpected": 0,
+              "incorrect": 0,
+              "duplicates": 0,
+              "outOfOrder": 0
+            },
+            "strippedTarget": {
+              "correct": 1,
+              "wrong": 0,
+              "unresolved": 0
+            }
+          }
+        },
+        "edits": {
+          "insert-first-row": {
+            "addedIds": 5,
+            "removedIds": 0,
+            "retainedIdentityChanges": 0,
+            "changedIds": 5,
+            "rewrittenLines": 5,
+            "placements": 5,
+            "delta": {
+              "bytes": 297,
+              "tokens": 116
+            },
+            "reconstructionFailures": 0,
+            "resets": 0,
+            "edges": {
+              "missing": 0,
+              "unexpected": 0,
+              "incorrect": 0,
+              "duplicates": 0,
+              "outOfOrder": 0
+            },
+            "target": {
+              "correct": 1,
+              "wrong": 0,
+              "unresolved": 0
+            }
+          },
+          "move-target-row-to-archive": {
+            "addedIds": 0,
+            "removedIds": 0,
+            "retainedIdentityChanges": 0,
+            "changedIds": 5,
+            "rewrittenLines": 1,
+            "placements": 5,
+            "delta": {
+              "bytes": 146,
+              "tokens": 57
+            },
+            "reconstructionFailures": 0,
+            "resets": 0,
+            "edges": {
+              "missing": 0,
+              "unexpected": 0,
+              "incorrect": 0,
+              "duplicates": 0,
+              "outOfOrder": 0
+            },
+            "target": {
+              "correct": 1,
+              "wrong": 0,
+              "unresolved": 0
+            }
+          },
+          "replace-identical-button": {
+            "addedIds": 1,
+            "removedIds": 1,
+            "retainedIdentityChanges": 0,
+            "changedIds": 2,
+            "rewrittenLines": 1,
+            "placements": 1,
+            "delta": {
+              "bytes": 108,
+              "tokens": 40
+            },
+            "reconstructionFailures": 0,
+            "resets": 0,
+            "edges": {
+              "missing": 0,
+              "unexpected": 0,
+              "incorrect": 0,
+              "duplicates": 0,
+              "outOfOrder": 0
+            },
+            "target": {
+              "correct": 1,
+              "wrong": 0,
+              "unresolved": 0
+            }
+          }
+        }
+      },
+      "production": {
+        "trees": {
+          "form": {
+            "unpaged": {
+              "bytes": 208,
+              "tokens": 86
+            },
+            "paged": {
+              "bytes": 242,
+              "tokens": 102
+            },
+            "indented": {
+              "bytes": 262,
+              "tokens": 116
+            },
+            "indentBytes": 20,
+            "continuationCalls": 2,
+            "repeatedAncestorLines": 4,
+            "edges": {
+              "missing": 0,
+              "unexpected": 0,
+              "incorrect": 0,
+              "duplicates": 0,
+              "outOfOrder": 0
+            },
+            "strippedEdges": {
+              "missing": 0,
+              "unexpected": 0,
+              "incorrect": 0,
+              "duplicates": 0,
+              "outOfOrder": 0
+            },
+            "target": {
+              "correct": 1,
+              "wrong": 0,
+              "unresolved": 0
+            },
+            "strippedTarget": {
+              "correct": 1,
+              "wrong": 0,
+              "unresolved": 0
+            }
+          },
+          "depth-32": {
+            "unpaged": {
+              "bytes": 739,
+              "tokens": 293
+            },
+            "paged": {
+              "bytes": 1663,
+              "tokens": 685
+            },
+            "indented": {
+              "bytes": 4559,
+              "tokens": 901
+            },
+            "indentBytes": 2896,
+            "continuationCalls": 4,
+            "repeatedAncestorLines": 80,
+            "edges": {
+              "missing": 0,
+              "unexpected": 0,
+              "incorrect": 0,
+              "duplicates": 0,
+              "outOfOrder": 0
+            },
+            "strippedEdges": {
+              "missing": 0,
+              "unexpected": 0,
+              "incorrect": 0,
+              "duplicates": 0,
+              "outOfOrder": 0
+            },
+            "target": {
+              "correct": 1,
+              "wrong": 0,
+              "unresolved": 0
+            },
+            "strippedTarget": {
+              "correct": 1,
+              "wrong": 0,
+              "unresolved": 0
+            }
+          },
+          "table-250": {
+            "unpaged": {
+              "bytes": 30432,
+              "tokens": 12287
+            },
+            "paged": {
+              "bytes": 31021,
+              "tokens": 12487
+            },
+            "indented": {
+              "bytes": 35527,
+              "tokens": 14993
+            },
+            "indentBytes": 4506,
+            "continuationCalls": 63,
+            "repeatedAncestorLines": 65,
+            "edges": {
+              "missing": 0,
+              "unexpected": 0,
+              "incorrect": 0,
+              "duplicates": 0,
+              "outOfOrder": 0
+            },
+            "strippedEdges": {
+              "missing": 0,
+              "unexpected": 0,
+              "incorrect": 0,
+              "duplicates": 0,
+              "outOfOrder": 0
+            },
+            "target": {
+              "correct": 1,
+              "wrong": 0,
+              "unresolved": 0
+            },
+            "strippedTarget": {
+              "correct": 1,
+              "wrong": 0,
+              "unresolved": 0
+            }
+          }
+        },
+        "edits": {
+          "insert-first-row": {
+            "addedIds": 5,
+            "removedIds": 0,
+            "retainedIdentityChanges": 0,
+            "changedIds": 5,
+            "rewrittenLines": 5,
+            "placements": 5,
+            "delta": {
+              "bytes": 437,
+              "tokens": 134
+            },
+            "reconstructionFailures": 0,
+            "resets": 0,
+            "target": {
+              "correct": 1,
+              "wrong": 0,
+              "unresolved": 0
+            }
+          },
+          "move-target-row-to-archive": {
+            "addedIds": 0,
+            "removedIds": 0,
+            "retainedIdentityChanges": 0,
+            "changedIds": 1,
+            "rewrittenLines": 1,
+            "placements": 1,
+            "delta": {
+              "bytes": 92,
+              "tokens": 27
+            },
+            "reconstructionFailures": 0,
+            "resets": 0,
+            "target": {
+              "correct": 1,
+              "wrong": 0,
+              "unresolved": 0
+            }
+          },
+          "replace-identical-button": {
+            "addedIds": 1,
+            "removedIds": 1,
+            "retainedIdentityChanges": 0,
+            "changedIds": 2,
+            "rewrittenLines": 1,
+            "placements": 1,
+            "delta": {
+              "bytes": 146,
+              "tokens": 42
+            },
+            "reconstructionFailures": 0,
+            "resets": 0,
+            "target": {
+              "correct": 1,
+              "wrong": 0,
+              "unresolved": 0
+            }
+          }
+        }
+      }
+    }
+  }
+}
