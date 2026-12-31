@@ -214,6 +214,23 @@ test("prunes excluded ancestry from names and respects frame boundaries", async 
 
 });
 
+test("preserves rendered line breaks in scoped semantic names and text", async (t) => {
+  const { page, read, load } = await open(t);
+  await page.setContent(`<main>
+    <button data-canonical-id="rendered">Hello<br>World</button>
+    <button data-canonical-id="hidden">Hel<br style="display:none">lo</button>
+    <button data-canonical-id="excluded">Wor<br class="omit">ld</button>
+    <button data-canonical-id="inline">con<span>tact</span></button>
+    </main>`);
+  const evidence = load(await read({ excludeSelector: ".omit" }));
+  assert.ok(evidence.projection.coverage.complete);
+  for (const [key, expected] of [["rendered", "Hello World"], ["hidden", "Hello"],
+    ["excluded", "World"], ["inline", "contact"]]) {
+    const { name, text } = keyRecord(evidence, key).semantic;
+    assert.deepEqual([name, text], [expected, expected], key);
+  }
+});
+
 test("rejects ambiguous, excluded or missing roots before capturing or publishing", async (t) => {
   const { service, page, record, read } = await open(t);
   await page.setContent('<main><div class="omit"><div id="blocked"></div></div></main><main></main>');

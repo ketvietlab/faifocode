@@ -26,6 +26,7 @@ function collectParity(options, describe, viewportVisibility, measure, watch) {
   const excluded = (element) => Boolean(options.exclude && element.matches(options.exclude));
   const field = "input,select,textarea,script,style,template,noscript";
   const embedded = "iframe,frame,object,embed,canvas,video,audio";
+  const visibilityOptions = { opacityProperty: true, visibilityProperty: true, contentVisibilityAuto: true };
   const secrets = new Set();
   let secretChars = 0;
   let redactionLimited = false;
@@ -85,7 +86,7 @@ function collectParity(options, describe, viewportVisibility, measure, watch) {
       const rect = element.getBoundingClientRect();
       const hidden = style.display === "none" || style.contentVisibility === "hidden";
       const visible = !hidden && rect.width > 0 && rect.height > 0 && style.visibility === "visible" &&
-        element.checkVisibility({ opacityProperty: true, visibilityProperty: true, contentVisibilityAuto: true });
+        element.checkVisibility(visibilityOptions);
       if ((visible || style.display === "contents") &&
           (element.matches(embedded) || element.shadowRoot || element.localName.includes("-") || style.transform !== "none")) {
         reasons.add("unsupported");
@@ -168,10 +169,15 @@ function collectParity(options, describe, viewportVisibility, measure, watch) {
             }
           } else if (child.nodeType === 1) {
             const entry = visit.get(child);
-            if (!entry || entry.hidden || child.matches(field + "," + embedded + ",[aria-hidden='true'],[inert]") ||
-                (!entry.visible && entry.style.display !== "contents")) continue;
+            if (!entry || entry.hidden || child.matches(field + "," + embedded + ",[aria-hidden='true'],[inert]")) continue;
+            if (child.localName === "br") {
+              // A rendered line break can have zero width.
+              separated ||= child.checkVisibility(visibilityOptions);
+              continue;
+            }
+            if (!entry.visible && entry.style.display !== "contents") continue;
             const block = entry.style.display !== "contents" && !entry.style.display.startsWith("inline");
-            separated ||= block || child.localName === "br";
+            separated ||= block;
             if (!consume(child)) return false;
             separated ||= block;
           }
