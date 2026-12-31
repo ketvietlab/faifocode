@@ -73,7 +73,8 @@ export function decode(pages, encoding, { strip = false } = {}) {
       }
       if (encoding === "numbered-path") {
         const [, path, id, payload] = pathLine.exec(line);
-        const parentPath = path.slice(0, path.lastIndexOf("."));
+        const dot = path.lastIndexOf(".");
+        const parentPath = dot === -1 ? "" : path.slice(0, dot);
         paths.set(path, id);
         return [parentPath ? paths.get(parentPath) : null, id, ...JSON.parse(payload)];
       }
@@ -116,23 +117,40 @@ function select(decoded, target) {
   };
 }
 
-// The same ordered patch format is used for each encoding. The final order is recovered by
-// placing IDs after a predecessor (null for the first row) and upserting their changed lines.
+// IDs are unique, so the longest common subsequence is the longest increasing
+// sequence of prior positions in the new order. Keep the lowest tail position
+// for each length and link its predecessors to recover the IDs to leave in place.
+function retainedOrder(prior, next) {
+  const tails = [];
+  for (const { id } of next) {
+    const position = prior.get(id)?.position;
+    if (position === undefined) continue;
+    let start = 0;
+    let end = tails.length;
+    while (start < end) {
+      const middle = Math.floor((start + end) / 2);
+      if (tails[middle].position < position) start = middle + 1;
+      else end = middle;
+    }
+    tails[start] = { id, position, predecessor: tails[start - 1] };
+  }
+  const retained = new Set();
+  for (let tail = tails.at(-1); tail; tail = tail.predecessor) retained.add(tail.id);
+  return retained;
+}
+
+// The same ordered patch format is used for each encoding. Place new or moved
+// IDs after their final predecessor and upsert any changed rendered lines.
 export function makePatch(previous, next) {
-  const prior = new Map(previous.map(({ id, line }) => [id, line]));
+  const prior = new Map(previous.map(({ id, line }, position) => [id, { line, position }]));
   const after = new Set(next.map(({ id }) => id));
   const drop = previous.filter(({ id }) => !after.has(id)).map(({ id }) => id);
-  const order = previous.filter(({ id }) => after.has(id)).map(({ id }) => id);
+  const retained = retainedOrder(prior, next);
   const place = [];
   const write = [];
   next.forEach(({ id, line }, index) => {
-    if (order[index] !== id) {
-      const oldIndex = order.indexOf(id);
-      if (oldIndex !== -1) order.splice(oldIndex, 1);
-      order.splice(index, 0, id);
-      place.push([id, next[index - 1]?.id ?? null]);
-    }
-    if (prior.get(id) !== line) write.push([id, line]);
+    if (!retained.has(id)) place.push([id, next[index - 1]?.id ?? null]);
+    if (prior.get(id)?.line !== line) write.push([id, line]);
   });
   return { drop, place, write };
 }

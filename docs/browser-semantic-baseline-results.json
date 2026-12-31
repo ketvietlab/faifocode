@@ -2312,12 +2312,12 @@
           "move-target-row-to-archive": {
             "addedIds": 0,
             "removedIds": 0,
-            "changedIds": 21,
+            "changedIds": 5,
             "rewrittenLines": 5,
-            "placements": 16,
+            "placements": 5,
             "delta": {
-              "bytes": 539,
-              "tokens": 193
+              "bytes": 363,
+              "tokens": 127
             },
             "reconstructionFailures": 0,
             "resets": 0,
@@ -2503,10 +2503,10 @@
             "removedIds": 0,
             "changedIds": 21,
             "rewrittenLines": 21,
-            "placements": 16,
+            "placements": 5,
             "delta": {
-              "bytes": 1391,
-              "tokens": 549
+              "bytes": 1215,
+              "tokens": 483
             },
             "reconstructionFailures": 0,
             "resets": 0,
@@ -2690,12 +2690,12 @@
           "move-target-row-to-archive": {
             "addedIds": 0,
             "removedIds": 0,
-            "changedIds": 17,
+            "changedIds": 5,
             "rewrittenLines": 1,
-            "placements": 16,
+            "placements": 5,
             "delta": {
-              "bytes": 337,
-              "tokens": 125
+              "bytes": 161,
+              "tokens": 59
             },
             "reconstructionFailures": 0,
             "resets": 0,

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { PNG } from "pngjs";
 import { measureCall, measureText, summarize, wireBytes } from "../scripts/semantic-baseline/accounting.mjs";
-import { decode, ENCODINGS, hierarchyReport, paginate, render } from "../scripts/semantic-baseline/hierarchy.mjs";
+import { decode, ENCODINGS, hierarchyReport, makePatch, paginate, render } from "../scripts/semantic-baseline/hierarchy.mjs";
 import { EDITS, REFERENCE } from "./fixtures/semantic-baseline/hierarchy.mjs";
 
 test("counts UTF-8 inputs, text blocks, structured content and PNGs independently", () => {
@@ -105,4 +105,28 @@ test("stripping whitespace breaks indentation and all controls replay the same i
   assert.equal(parent.rewrittenLines, 5);
   assert.ok(position.rewrittenLines > 1200);
   assert.ok(position.delta.bytes > parent.delta.bytes);
+});
+
+test("numbered paths preserve multi-digit roots and their children across pages", () => {
+  const edges = Array.from({ length: 10 }, (_, index) => [null, `r${index + 1}`, "row", "", []]);
+  edges.push(["r10", "button10", "button", "Edit", []], [null, "r11", "row", "", []]);
+  const rows = render(edges, "numbered-path");
+  assert.match(rows[9].line, /^10 r10 /);
+  assert.match(rows[10].line, /^10\.1 button10 /);
+  const pages = paginate(rows, ["r10", "button10"], "numbered-path");
+  assert.deepEqual(decode(pages, "numbered-path").ordered, edges);
+});
+
+test("moving a row emits placements only for the moved branch", () => {
+  const movedIds = ["r247", "k247", "n247", "v247", "b247"];
+  for (const encoding of ENCODINGS) {
+    const before = render(EDITS[0].edges, encoding);
+    const after = render(EDITS[1].edges, encoding);
+    const patch = makePatch(before, after);
+    assert.deepEqual(patch.place.map(([id]) => id), movedIds, encoding);
+  }
+  const move = hierarchyReport(null).results["explicit-parent"].edits["move-target-row-to-archive"];
+  assert.equal(move.placements, 5);
+  assert.equal(move.changedIds, 5);
+  assert.equal(move.rewrittenLines, 1);
 });

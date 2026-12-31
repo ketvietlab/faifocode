@@ -115,8 +115,9 @@ its parent ID, role and label. It repeats the check after trimming leading
 whitespace. It replays the same insert, branch move and identical-looking
 replacement against prior rows with a common synthetic patch format. The patch
 lists dropped IDs, placements relative to the preceding ID and changed rendered
-lines. Its byte and token counts include the full patch. Patch replays are checked
-against the independently declared edges and target; a failed reconstruction
+lines. Retaining a longest common subsequence of surviving IDs minimizes the
+number of placements. Byte and token counts include the full patch. Patch
+replays are checked against the independently declared edges and target; a failed reconstruction
 would require a reset. These checks measure scripted recoverability and encode
 no assumptions about model selection accuracy.
 
@@ -152,11 +153,13 @@ lines raised the paged total to 41,263 bytes.
 
 | Encoding | Paged table bytes | Paged table tokens | Insert delta bytes / lines rewritten | Move delta bytes / lines rewritten | Replace delta bytes / lines rewritten |
 |---|---:|---:|---:|---:|---:|
-| Indentation | 41,263 | 15,796 | 304 / 5 | 539 / 5 | 144 / 1 |
-| Numbered path | 43,917 | 19,771 | 62,939 / 1,256 | 1,391 / 21 | 148 / 1 |
-| Explicit parent | 41,025 | 16,269 | 304 / 5 | 337 / 1 | 143 / 1 |
+| Indentation | 41,263 | 15,796 | 304 / 5 | 363 / 5 | 144 / 1 |
+| Numbered path | 43,917 | 19,771 | 62,939 / 1,256 | 1,215 / 21 | 148 / 1 |
+| Explicit parent | 41,025 | 16,269 | 304 / 5 | 161 / 1 | 143 / 1 |
 
 All nine patch replays reconstructed the expected tree and target without a
-reset. The deep chain needed 5,963 paged bytes in indentation, 2,025 in
-numbered paths and 1,023 in explicit parents. Numbered paths rewrote all
+reset. Moving the row emitted five placements in each encoding. The ordinal
+changes in numbered paths required rewriting 21 lines. The deep chain needed
+5,963 paged bytes in indentation, 2,025 in numbered paths and 1,023 in
+explicit parents. Numbered paths rewrote all
 affected descendant positions after insertion before the first row.
