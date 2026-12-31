@@ -159,6 +159,39 @@ test("a subtree replaces the baseline and only a continuous complete read enable
   assert.equal((await observe(changes(full))).view.status, "reset");
 });
 
+test("a delta is compared with the whole tree after a paginated baseline", async (t) => {
+  const context = "Đơn hàng đang chờ đối soát 🧪. ".repeat(4);
+  const fixture = await setup(t, `<main id="scope"><p id="status" role="status">Ready</p>
+    ${`<p>${context}</p>`.repeat(8)}</main><aside id="small"><button>A</button></aside>`);
+  const { observe, record } = await fixture.open();
+  const scope = { rootSelector: "#scope", maxNodes: 1 };
+  const first = await observe({ ...tree, maxBytes: 1024 }, scope);
+  assert.equal(first.view.baseReady, false);
+  assert.ok(first.view.nextCursor);
+  let current = first;
+  const model = decode(first.view.text);
+  while (current.view.nextCursor) {
+    current = await observe({ mode: "tree", cursor: current.view.nextCursor });
+    model.push(...decode(current.view.text));
+  }
+  assert.equal(current.view.baseReady, true);
+  await record.page.locator("#status").evaluate((status) => status.textContent = 'Saved "B" 🧪');
+  const patch = await observe(changes(current));
+  assert.equal(patch.view.status, "delta");
+  assert.ok(bytes(patch.view) > bytes(first.view));
+  assert.ok(bytes(patch.view) <= 1024);
+  const fresh = await observe(tree, { rootSelector: scope.rootSelector });
+  assert.ok(bytes(fresh.view) > 1024);
+  assert.deepEqual(apply(model, patch.view.delta), decode(fresh.view.text));
+
+  const small = await observe(tree, { rootSelector: "#small" });
+  await record.page.locator("#small button").evaluate((button) => button.textContent = "B");
+  const reset = await observe(changes(small));
+  assert.equal(reset.view.status, "reset");
+  assert.equal(reset.view.resetReason, "deltaTooLarge");
+  assert.equal(reset.view.baseReady, true);
+});
+
 test("folded, oversized, omitted, missing and uncertain baselines reset within the budget", async (t) => {
   const fixture = await setup(t, "<main><section aria-label='Rows'><button>A</button></section></main>");
   const { observe, record, act } = await fixture.open();

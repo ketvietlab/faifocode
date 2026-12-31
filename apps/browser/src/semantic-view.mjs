@@ -3,15 +3,15 @@ import { assertApi, BrowserApiError } from "./errors.mjs";
 import { assertValidSelector, collectSecretValues, disposeHandles, redactSecrets } from "./observation.mjs";
 import { LIMITS } from "./protocol.mjs";
 import { safeUrl, redactText } from "./redaction.mjs";
+import { jsonBytes } from "./reply-size.mjs";
 import { acquireSemanticAllocator, ALLOCATOR_FACTORY, collectSemantic, installSemanticAllocator } from "./semantic-collection.mjs";
 import { baselineNodes, diffSemanticTrees } from "./semantic-delta.mjs";
-import { baselineContentLimit, renderSemanticView } from "./semantic-render.mjs";
+import { baselineContentLimit, completeTreeBytes, renderSemanticView } from "./semantic-render.mjs";
 
 const stale = () => new BrowserApiError("STALE_VIEW", "The semantic view no longer matches this document and scope. Read a fresh tree.");
 const release = (handle) => handle?.dispose().catch(() => {});
 const signature = (value) => createHash("sha256").update(JSON.stringify(value)).digest("hex");
 const same = (left, right) => JSON.stringify(left) === JSON.stringify(right);
-const bytes = (value) => Buffer.byteLength(JSON.stringify(value), "utf8");
 const newVersion = (scope) => {
   if (scope.rootKey !== null) return `v-subtree-${randomUUID()}`;
   const scoped = scope.rootSelector !== "body" || scope.excludeSelector !== null || scope.visibleOnly;
@@ -117,7 +117,7 @@ function configuration(request, previous) {
 function prepareBaseline(nodes, options, scope, version, overflow) {
   const reason = overflow ? "scopeNodeLimit" : baselineContentLimit(nodes, options.depth);
   const baseline = { scope, options, version, ready: false, reason, nodes: reason ? null : baselineNodes(nodes) };
-  if (baseline.nodes && bytes(baseline) > LIMITS.maxViewBaselineBytes) {
+  if (baseline.nodes && jsonBytes(baseline) > LIMITS.maxViewBaselineBytes) {
     baseline.nodes = null;
     baseline.reason = "baselineByteLimit";
   }
@@ -144,7 +144,7 @@ function renderChanges(baseline, candidate, options, snapshotId) {
   if (targets.length > LIMITS.maxNodes) return { reason: "deltaTooLarge" };
   const view = { ...meta, status: "delta", delta };
   if (targets.length) view.refs = Object.fromEntries(targets.map(({ id, ref }) => [id, ref]));
-  return bytes(view) <= options.maxBytes ? { view, targets } : { reason: "deltaTooLarge" };
+  return jsonBytes(view) <= options.maxBytes ? { view, targets } : { reason: "deltaTooLarge" };
 }
 
 // One redacted baseline (pending or complete) and one continuation chain per
@@ -357,13 +357,12 @@ export class SemanticView {
       const baseVersion = continuation ? previous.baseVersion : view.baseVersion;
       const reset = !changes ? undefined : continuation ? previous.reset :
         { baseVersion, resetReason: diff.reason ?? "deltaTooLarge" };
-      const render = (reset) => renderSemanticView(nodes, {
+      const useDiff = diff?.view && (diff.view.status === "unchanged" ||
+        jsonBytes(diff.view) <= completeTreeBytes(nodes, { ...options, version, snapshotId }));
+      const rendered = useDiff ? { ...diff, keys: nodes.map(({ id }) => id) } : renderSemanticView(nodes, {
         ...options, version, snapshotId, overflow: data.overflow, contentLimited, offset: continuation ? previous.offset : 0,
         baseline, reset,
       });
-      // Compare against a fresh tree at the same budget before choosing a patch.
-      const useDiff = diff?.view && (diff.view.status === "unchanged" || bytes(diff.view) <= bytes(render().view));
-      const rendered = useDiff ? { ...diff, keys: nodes.map(({ id }) => id) } : render(reset);
       if (baseline) {
         const { baseReady, baseReason } = rendered.view;
         const reason = baseReason === "continuation" ? null : baseReason ?? null;

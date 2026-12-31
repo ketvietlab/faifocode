@@ -66,6 +66,20 @@ export function baselineContentLimit(nodes, depth) {
   return null;
 }
 
+const viewHeader = (mode, version) => ({ mode, version, status: "complete", reasons: [], text: "", nodeCount: 0 });
+const nodeRef = (node, snapshotId, index) => node.actionable ? `${snapshotId}:n${index + 1}` : null;
+
+// A delta already fits the response budget. Compare it with the entire
+// fresh tree, including escaping and refs, before applying pagination limits.
+// Changes calls this only for a known complete, unabridged scope.
+export function completeTreeBytes(nodes, { version, snapshotId, ...options }) {
+  const entries = project(nodes, options);
+  const text = entries.map((entry, index) =>
+    line(entry.node, { ...entry, indent: options.indent, ref: nodeRef(entry.node, snapshotId, index) }).text,
+  ).join("\n");
+  return jsonBytes({ ...viewHeader(options.mode, version), text, nodeCount: entries.length, baseReady: true });
+}
+
 export function renderSemanticView(nodes, {
   version, snapshotId, offset, overflow, contentLimited, maxNodes, baseline, reset, ...options
 }) {
@@ -83,7 +97,7 @@ export function renderSemanticView(nodes, {
   const lines = [];
   const targets = [];
   const keys = [];
-  const view = { mode: options.mode, version, status: "complete", reasons: [], text: "", nodeCount: 0 };
+  const view = viewHeader(options.mode, version);
   if (context.length) view.context = context.join("\n");
   const page = (count, resource) => {
     const more = offset + count < entries.length;
@@ -105,7 +119,7 @@ export function renderSemanticView(nodes, {
   const fits = (value) => jsonBytes(value) <= options.maxBytes;
   for (const [index, entry] of entries.slice(offset, offset + maxNodes).entries()) {
     const { node } = entry;
-    const ref = node.actionable ? `${snapshotId}:n${index + 1}` : null;
+    const ref = nodeRef(node, snapshotId, index);
     let accepted;
     for (const maxLabel of index === 0 ? [maxLineLabel, 40, 0] : [maxLineLabel]) {
       const rendered = line(node, { ...entry, indent: options.indent, ref, maxLabel });

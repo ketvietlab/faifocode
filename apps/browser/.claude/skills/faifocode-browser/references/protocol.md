@@ -166,8 +166,10 @@ A changes reply includes `baseVersion`, `version`, `snapshotId` and one status.
   in the intended scope and select a current root.
 
 Use the resulting `version` for the next changes request after a successful
-delta or unchanged reply. Same-document navigation allows scope revalidation.
-Full document loads discard the baseline and node identities.
+delta or unchanged reply. The worker compares a patch that fits the byte
+budget with the whole fresh tree before applying pagination. Same-document
+navigation allows scope revalidation. Full document loads discard the baseline
+and node identities.
 
 Use `browser.inspect` with `query: {type: "self", key, version}` to recover a
 current ref for a key, including keys without a new ref in a delta or unchanged
