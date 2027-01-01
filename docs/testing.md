@@ -81,6 +81,16 @@ account changes after delivery, a forget during provider preparation, and
 paired Codex compaction notifications on a private thread. It verifies that
 blocked turns make no provider request and that a clean chat can continue.
 
+#### Repository prefix pilot
+
+Select `faifocode_repository_prefix_fixture_tests` and
+`faifocode_repository_prefix_treatment_tests` with CTest to verify the disabled
+capture, four-arm panel, negative controls and release gates. The tests use
+Python, local Git and temporary synthetic worktrees. The native recovery checks
+are in `faifocode_repository_facts_tests` and
+`faifocode_optional_context_journal_tests`. The pilot fixture documents the
+report command and its synthetic results.
+
 ## Full suite
 
 The full suite is `ctest --preset dev` (Pro) and `ctest --preset lite-dev` (Lite), unfiltered.
