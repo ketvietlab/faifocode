@@ -14,7 +14,8 @@ Memory means individually approved private lessons. Each can be used alone.
 
 The proposed owner decision is to pilot prefix and explicit recall on a
 qualified Codex path first. Include a scripted automatic comparison in this
-round. Live quota use, automatic delivery to real users, enabling other
+round. The [bounded Luna spike](luna-spike.md) is complete. Further live
+quota use, automatic delivery to real users, enabling other
 adapters and sharing private records require separate decisions. No training,
 background inference, transcript mining, remote store or cross-machine sync.
 
@@ -39,6 +40,7 @@ scripted adapter boundaries and varying one field at a time.
 - AS-004 A change of member, task or branch alone leaves eligible shared bytes intact. Native repository instructions appear at most once through their existing provider mechanism. No role receives extra tools.
 - AS-005 After Team Refresh, context reset, compact, parked task resume or provider switch the next turn resolves current inputs. No lost-history fallback quietly reuses an earlier delivery receipt.
 - AS-006 A client or provider missing a safe channel, destination identity or usable counting evidence continues with ordinary prompts and explains the omission locally.
+- AS-016 After an unstaged edit, a previously exposed thread is unsafe even when the new turn adds nothing. No request reaches that thread. A clean continuation excludes old facts, summaries and references.
 
 ### User Story 3 - Apply a lesson only where it belongs (Priority: P1)
 
@@ -60,6 +62,7 @@ reservations and a crash between dispatch and acknowledgement.
 - AS-011 At a budget boundary, optional data yields to required input, ordinary tools and reply space. An explicit request has priority over background selection. The user message is byte-identical.
 - AS-012 A retry, simultaneous tool read, restart or compact neither double spends reserved capacity nor replays a known summary. Every actual retransmission costs context.
 - AS-013 Missing, malformed, stale or cross-thread occupancy suppresses unsafe additions. Missing cache counters alone yield unknown savings.
+- AS-017 A fresh thread with only catalog capacity gets no optional input. Later usage may qualify a subsequent turn. Two updates in a turn and a later turn on the same thread yield the correct separate occupancy and spend.
 
 ### User Story 5 - Decide whether reuse helps (Priority: P2)
 
@@ -89,6 +92,8 @@ a failed attempt and a missing counter.
 - FR-013 [US4] Require sound usage and counting bounds and distinguish occupancy from cache evidence. Covers AS-013.
 - FR-014 [US5] Establish the disabled baseline and compare prefix only, prefix with explicit recall and prefix with automatic recall using identical tasks and a fixed rubric. Covers AS-014.
 - FR-015 [US5] Keep automatic matching experimental and apply predeclared quality, cost, latency, privacy and rollback gates. Covers AS-015.
+- FR-016 [US2] Validate all prior exposures before native history reuse, including when optional delivery is skipped. Preserve the original conversation on refusal. Covers AS-016.
+- FR-017 [US4] Prove bootstrap bounds before first-turn delivery. Distinguish current occupancy, cumulative thread usage, per-turn deltas and cached subsets. Covers AS-017.
 
 ## Success Criteria
 
@@ -97,3 +102,4 @@ a failed attempt and a missing counter.
 - SC-003 Zero unauthorized, unapproved, expired, conflicting or revoked results in the isolation and interruption matrix. All successful deliveries have a local reason, source, destination and charge. FR-007, FR-008, FR-009, FR-010.
 - SC-004 Zero overspends or lost reservations at the specified boundaries, including concurrent calls. No forced compact or user truncation to fit context. Unknown counters remain unknown. FR-011, FR-012, FR-013.
 - SC-005 The scripted four-arm report reproduces the hand-calculated totals and stop decisions in the pilot, including missing evidence. Real-world benefit remains unproven pending a separately authorized panel. FR-014, FR-015.
+- SC-006 The scripted Luna replay sends zero requests to invalid histories and zero warm-up requests. The multi-step and resumed cases charge 25,364 and 12,691 input tokens respectively without counting cached tokens again. FR-016, FR-017.

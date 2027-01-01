@@ -49,7 +49,9 @@ instructions, silently change providers or request new permissions.
 | Grok Build | Same ACP placement. Verify session creation, loading and prompt shape on its adapter independently. | Local only. Cache accounting unknown unless explicitly reported. |
 
 Old peers and disabled repositories retain their original requests, tool lists
-and turn timing semantics. Never assume all ACP clients share capabilities.
+and turn timing semantics for histories without prior exposure. If a peer
+cannot enforce a stored exposure restriction, refuse that history before
+resume. Never assume all ACP clients share capabilities.
 Match exact serialized initial bytes and compatible provider, account or
 endpoint, model, client version, tools, role, permissions and routing scope
 before treating cache reuse as possible. Even identical inputs do not prove
@@ -57,6 +59,23 @@ a hit. Different roles can reuse a validated local rendering independently
 of whether the provider can reuse any input.
 
 ## History and invalidation
+
+**Check before reuse.** Run the history check before selecting new content
+and again at the final dispatch guard. It applies to every exposed window,
+including a normal next turn on an already loaded thread, a disabled feature,
+an empty selection or a zero budget. Keep private references to accepted
+and uncertain deliveries and their source, approval and destination revisions.
+Validate the entire set against the active worktree. If forgetting removed
+the references, a content-free invalidation marker still blocks reuse.
+
+When any invalid item might remain, send no request through that history.
+An empty new payload or a note correcting the old fact cannot clear the
+restriction. Explain the reason locally and preserve the old conversation.
+Offer an owner-confirmed new context with only permitted current task data.
+Do not carry the old thread ID, transcript pointer, summary, quotation or
+fork. If continuity is mandatory and no safe handover is possible, keep the
+turn pending for the owner. Recheck the new context independently. A clean
+unexposed history remains usable with optional input omitted.
 
 - **New agent, Team Refresh or confirmed reset.** Resolve scope again on
   the first ordinary turn. Check the leader's handover as transferred
@@ -73,12 +92,9 @@ of whether the provider can reuse any input.
   Reinsert missing facts once only when absence is established. On uncertain
   survival keep charges and suppress repeats. If stale information might
   survive, use the invalidation rule below.
-- **Source invalidation, withdrawal or scope loss.** Cancel unsent data.
-  Evict affected renderings and mark earlier deliveries invalid. Never
-  resume a history containing invalid or unauthorized material as if current.
-  When required, offer a new clean context with the approved task only.
-  Refuse unsafe history reuse locally if separation cannot be established.
-  Do not force compact or discard the user's history to fit new data.
+- **Source invalidation, withdrawal or scope loss.** Cancel unsent data,
+  evict affected renderings and mark earlier deliveries invalid. Apply the
+  history check even when HEAD has not moved. Never force compact.
 - **Switch, handoff, fork or lost history.** Check destination consent,
   principal, checkout, model, tool set and actual native history before
   sending even a transcript pointer. Use the [transfer rules](context.md).
@@ -111,6 +127,25 @@ is insufficient. Missing, stale, negative, contradictory or wrong-generation
 usage otherwise disables all model-facing additions. Recheck before every
 result and after every change to the envelope. Missing billing or cache
 fields alone leave that metric unknown.
+
+**Codex qualification.** A model catalog value, earlier thread, sample
+request or constant safety percentage cannot establish the effective window
+or bootstrap size. Until both bounds are available, the first eligible
+operation is local preview only. Send ordinary required input on a clean
+thread without a paid probe. Re-evaluate on the next ordinary turn if a
+current reading becomes available. An explicit selection expires with its
+turn. Ask for a new selection before sharing it later.
+
+**Usage reconciliation.** For verified Codex events use the latest valid
+`last.totalTokens` as an occupancy observation with the matching
+`modelContextWindow` and add uncovered work as required for U. For per-turn
+usage take the difference between accepted final `total` counters and the
+preceding boundary of the same native window. Use a zero baseline only for
+verified new counters. Never sum cumulative snapshots. Deduplicate repeated
+events. For a missing boundary, unexplained reset, counter regression or
+uncertain attribution, flag the affected metric unavailable. Preserve
+outstanding reservations. Count cached input once within inclusive input.
+Use the [Luna observations](../luna-spike.md) as arithmetic fixtures.
 
     occupied = U + P + Q
     free = max(0, min(W - R, floor(0.90 * W)) - occupied)

@@ -15,6 +15,24 @@ The [delivery rules](contracts/delivery.md) and [data rules](contracts/context.m
 apply to every path. A [scripted pilot](pilot.md) evaluates automatic selection
 without enabling it in production.
 
+### What the Luna spike changed
+
+The [eight-turn live spike](luna-spike.md) reproduced stale answers after
+an uncommitted edit on a continuing thread. Two gates now apply before E
+can deliver facts and before F can deliver lessons.
+
+- **History safety.** Recheck the source and grant of earlier deliveries
+  even when this turn selects nothing. If prior material is invalid and
+  might survive, block reuse and offer a clean continuation.
+- **First-turn eligibility.** In the tested configuration usable occupancy
+  arrived only after sending. Start with local preview and an ordinary
+  unaugmented first turn unless the adapter independently proves capacity
+  and a conservative bootstrap bound. Report first-turn coverage separately.
+  A later eligible turn cannot count as a successful first-turn delivery.
+
+The selected lesson supplied an answer field in each case. The spike gives
+no estimate of general task improvement. It does not qualify a live adapter.
+
 ### What approval would decide
 
 1. Use this feature as the implementation specification for the common
@@ -24,7 +42,7 @@ without enabling it in production.
    approved common facts. Private lessons start in individually authorized
    ordinary chats only.
 3. Adopt the proposed caps and pilot gates as experiments. A passed simulation
-   proves accounting and controls only. Live traffic still requires explicit
+   proves accounting and controls only. Further live traffic requires explicit
    quota authorization, then a separate rollout decision.
 
 ### Relationship to the two proposed ADRs

@@ -6,6 +6,7 @@
 - [ ] T001 [US5] Build synthetic repositories, task panel, scripted capture and a reproducible disabled baseline.
   Covers: FR-014/AS-014
   Accept: Freeze the 24-task minimum, lifecycle cases, independent corpus, scoring keys, metrics and missing-data rules in pilot.md. Record host and model file reads separately. No provider quota or new production delivery.
+  Accept: Keep the two Luna examples out of scored tasks. Supply scripted observations for missing startup usage, two model steps in one turn, a continuing thread and the stale-history negative control.
 - [ ] T002 [US2] Define the minimum local capability, scope and request boundaries used by B, C and D.
   Covers: FR-004/AS-004, FR-006/AS-006
   Accept: Provide fixtures for four roles on five active adapters plus the retired Cursor refusal, simulated consent revisions, exposure markers and deterministic serialized costs. Preserve original bytes, role tools, native instruction handling and unsupported-client behavior.
@@ -38,9 +39,10 @@
 <!-- team id=D lane="Developer 1" depends_on=A -->
 
 - [ ] T007 [P] [US4] Implement one budget for serialized prefix, recall, optional schemas and exchanges.
-  Covers: FR-011/AS-011, FR-013/AS-013
+  Covers: FR-011/AS-011, FR-013/AS-013, FR-017/AS-017
   Accept: Reproduce the worked case in contracts/delivery.md. Test 30%, 60%, 80% and 90% exactly and one token either side, with and without reservations. Test the 500, 800, 2000 and window caps, native overhead, required tools, attachments and output reserve.
   Accept: Unknown counts, unbounded startup, wrong thread and malformed occupancy suppress additions. Missing cache telemetry alone never counts as a miss. Preserve user bytes and compact policy.
+  Accept: Replay a 272,000 catalog window without pre-turn occupancy and a 258,400 post-dispatch reading. No warm-up or fixed ratio. Separate the 12,755 latest total from 25,364 turn input. Recover 12,691 input from 25,315 minus 12,624 on reuse. Duplicate updates change no totals.
 - [ ] T008 [US4] Persist and reconcile reservations and exposed generations across crashes and context changes.
   Covers: FR-012/AS-012
   Accept: Meet SC-004 with concurrent reads, retry, duplicate acceptance, definite rejection, unknown outcome, timeout, restart, compact, carried history and a verified new window. Charge actual resends.
@@ -52,9 +54,11 @@
 - [ ] T009 [US2] Wire the ordinary evidence position into the Codex dispatch copy and leave unsupported paths unchanged.
   Covers: FR-004/AS-004, FR-006/AS-006
   Accept: Meet SC-002. Capture four roles across Codex, Claude, Copilot, Antigravity and Grok Build. Test qualified Codex input, unsupported peers, native AGENTS.md, missing bootstrap estimates, read-only role and scope changes. RetiredProvider must show no Cursor lookup or dispatch.
+  Accept: Without proven bootstrap bounds, a clean first turn is byte-identical to baseline. Test deferred delivery after a verified reading, a separately bounded fresh start and no automatic replay of a prior selection.
 - [ ] T010 [US2] Reconcile delivery and restricted history at every context transition.
-  Covers: FR-005/AS-005
+  Covers: FR-005/AS-005, FR-016/AS-016
   Accept: Exercise Team Refresh, reset, parked-task return, compact, fork, failed ACP history load, handoff and switching back. No replay on unverified history. Refuse unsafe transfer and offer a clean start.
+  Accept: Meet SC-006 for history. Change a delivered source without moving HEAD. Even with no new payload, forward zero requests to the exposed thread. Preserve history on refusal. An owner-confirmed clean continuation carries no stale facts, summaries or pointers.
 - [ ] T011 [US1] Recheck checkout and grants after queueing and immediately before provider dispatch.
   Covers: FR-003/AS-003
   Accept: A checkout move, changed source, revoked recipient or replaced path cancels the stale dispatch. Test both eligible matching worktrees and unchanged HEAD with changed bytes.
@@ -69,6 +73,7 @@
 - [ ] T013 [US3] Guard content and derived history across all delivery and deletion paths.
   Covers: FR-009/AS-009, FR-010/AS-010
   Accept: Meet SC-003. Prove no leakage through team roles, provider account changes, transcript pointers, assistant quotations, export, fork, restart, generic logs or cached evidence. Revocation fences pending delivery immediately.
+  Accept: Repeat the retained-history test for a private lesson after a dirty evidence edit, disable, expiry and forget. A surviving content-free marker prevents reuse after deletion and restart.
 - [ ] T014 [US4] Combine selected evidence and prefix under the same reservation.
   Covers: FR-011/AS-011, FR-012/AS-012
   Accept: Test memory alone, both features together, duplicates, paused memory and the last available token. Reserve explicit recall first, preserve prompt order and restore the disabled request on rollback in a clean history.
@@ -80,6 +85,7 @@
 - [ ] T015 [US5] Run the frozen four-arm panel with a test-only automatic selector.
   Covers: FR-014/AS-014
   Accept: Meet SC-005. Reproduce the 1460-unit fixture, missing prices, unknown hit rate, zero passes, failed attempts and paired comparisons. Publish read, token, latency, accuracy, correction, cost and coverage results as synthetic.
+  Accept: Split fresh and later delivery coverage, retain deferrals in the assigned arm and distinguish shell calls from actual file opens. Score missing and stale fields as failures even with zero reads.
 - [ ] T016 [US5] Verify pilot thresholds, stop behavior and recovery.
   Covers: FR-015/AS-015
   Accept: Demonstrate pass, tie, inconclusive, failed and safety-stop fixtures. Restore the prior safe stage after restart without losing erasure or accounting. Automatic delivery remains absent from production. No live provider calls.

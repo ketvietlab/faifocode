@@ -2,6 +2,11 @@
 
 ## Freeze before running
 
+The [Luna spike](luna-spike.md) used two answer-bearing examples and a
+deliberate stale-history control. Keep them out of the evaluation corpus
+and use them only for scripted regression tests. The live spike did not
+test automatic selection or authorize a larger panel.
+
 Build a quota-free harness using synthetic repositories, temporary linked
 worktrees, scripted providers and captured **synthetic** envelopes. Freeze a
 versioned panel, task-specific answer keys, test expectations, prices for
@@ -35,17 +40,25 @@ a time in cache diagnostics.
 
 ## Measurement contract
 
+- Record attempted, eligible, delivered and deferred turns per arm. Split
+  first-turn coverage from later turns. Keep fallbacks in the assigned arm
+  for outcome reporting. Zero eligible deliveries cannot show a benefit.
+  Score each requested field as correct, wrong, stale or missing before
+  scoring the whole task. An abstention or partial result cannot pass.
 - Count model-requested repository file opens, unique paths and repeated
   opens separately. Include tool, shell and handoff reads when observable.
   Count host resolver reads and bytes separately so moving work into the
-  daemon is visible. Record coverage for unobservable shell reads.
+  daemon is visible. Record coverage for unobservable shell reads. Never
+  convert one shell command into one file open. Report reads for passes
+  and failures separately to expose silent abstentions.
 - A pass needs all expected checks and a correct answer under a fixed blind
   rubric within the time limit. Report passes over attempts, correct facts
   over scored facts, wrong checkout or stale claims, irrelevant matches,
   abstentions and owner corrections per task. A planned lookup is an
   interaction, never a correction. Count failed attempts and retries.
 - Report total input, output, cached reads and cache writes with coverage by
-  adapter. Normalize inclusive counters before adding. Cached reads are a
+  adapter. Apply [per-turn reconciliation](contracts/delivery.md#one-budget)
+  across model steps and continuing threads. Cached reads are a
   subset when already included. Report read tokens divided by comparable
   input tokens and requests with reported reads divided by measured requests.
   Provider cache hits, local render reuse and avoided file reads are distinct.
