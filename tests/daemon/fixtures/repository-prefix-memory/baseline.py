@@ -16,7 +16,9 @@ def serialize(value):
 
 
 def git(root, *args):
-    env = dict(os.environ, GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull,
+    # Commands must discover only the fixture checkout, even when called from a Git hook.
+    env = {name: value for name, value in os.environ.items() if not name.startswith("GIT_")}
+    env.update(GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull,
                GIT_AUTHOR_DATE="2000-01-01T00:00:00Z", GIT_COMMITTER_DATE="2000-01-01T00:00:00Z")
     return subprocess.check_output(
         ["git", "-C", root, "-c", f"core.hooksPath={os.devnull}",

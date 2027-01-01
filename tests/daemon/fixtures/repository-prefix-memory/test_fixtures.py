@@ -1,10 +1,12 @@
 import hashlib
 import json
+import os
 from pathlib import Path
 import tempfile
 import unittest
+from unittest.mock import patch
 
-from baseline import capture, LIFECYCLES, panel
+from baseline import capture, git, LIFECYCLES, panel, seed
 from requests import boundary_cases, encode, NATIVE, PROVIDERS, request_cases, TOOLS, USER
 
 HERE = Path(__file__).resolve().parent
@@ -39,6 +41,36 @@ class PrefixMemoryFixtures(unittest.TestCase):
         retry = next(trial for trial in trials if len(trial["attempts"]) == 2)
         self.assertIsNone(retry["attempts"][0]["usage"])
         self.assertEqual(set(retry["attempts"][0]["fields"].values()), {"stale"})
+
+    def test_caller_git_repository_and_index_are_untouched(self):
+        with tempfile.TemporaryDirectory(prefix="prefix-pilot-caller-") as scratch:
+            root = Path(scratch)
+            caller = root / "caller"
+            caller.mkdir()
+            git(caller, "init", "-q", "-b", "main")
+            example = caller / "example"
+            example.write_bytes(b"original\n")
+            git(caller, "add", "example")
+            git(caller, "commit", "-qm", "Caller baseline")
+            example.write_bytes(b"staged caller edit\n")
+            git(caller, "add", "example")
+            git_dir = caller / ".git"
+            index = git_dir / "index"
+            before = index.read_bytes()
+            head = git(caller, "rev-parse", "HEAD")
+            overrides = (
+                {"GIT_INDEX_FILE": str(index)},
+                {"GIT_DIR": str(git_dir), "GIT_WORK_TREE": str(caller),
+                 "GIT_COMMON_DIR": str(git_dir), "GIT_OBJECT_DIRECTORY": str(git_dir / "objects")},
+            )
+            for number, env in enumerate(overrides):
+                with self.subTest(overrides=list(env)):
+                    fixture = root / f"fixture-{number}"
+                    with patch.dict(os.environ, env):
+                        seed(fixture)
+                    self.assertEqual(index.read_bytes(), before)
+                    self.assertEqual(git(caller, "rev-parse", "HEAD"), head)
+                    self.assertIn("selected.json", git(fixture, "ls-files").splitlines())
 
     def test_panel_excludes_luna_and_corpus_answers(self):
         tasks = list(panel())
