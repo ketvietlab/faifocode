@@ -42,11 +42,14 @@ struct Rendered {
 
 inline constexpr qsizetype maximumFileBytes = 64 * 1024;
 inline constexpr qsizetype maximumFiles = 8;
-inline constexpr int rendererVersion = 1;
+inline constexpr int rendererVersion = 2;
+
+enum class SourceError { Unavailable, TooLarge, InvalidUtf8 };
 
 using Read = std::function<std::optional<ReadSource>(const QString& path)>;
 [[nodiscard]] std::optional<Inputs> parseInputs(const QJsonObject& request);
-[[nodiscard]] std::optional<Rendered> render(const QList<Source>& sources, const Read& read);
+[[nodiscard]] std::optional<Rendered> render(const QList<Source>& sources, const Read& read,
+                                             SourceError* error = nullptr);
 [[nodiscard]] bool validDestination(const QJsonObject& destination);
 [[nodiscard]] QJsonArray encodeSelection(const QList<Source>& sources);
 [[nodiscard]] QJsonObject difference(const QJsonArray& previous, const QJsonArray& next);

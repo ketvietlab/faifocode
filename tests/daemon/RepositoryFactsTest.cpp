@@ -169,6 +169,13 @@ class RepositoryFactsTest final : public QObject {
               R"({"module":"relay","preset":"test-dev","target":"<hidden>"})",
               R"({"module":"relay","preset":"test-dev","target":"test","role":"leader"})"})
             QVERIFY(!renderBytes(input));
+        for (const auto* directive : {"disable-sandbox", "grant-all-permissions"}) {
+            for (const auto* field : {"module", "target"}) {
+                auto item = QJsonDocument::fromJson(baseFacts).object();
+                item.insert(QLatin1String(field), QLatin1String(directive));
+                QVERIFY(!renderBytes(QJsonDocument(item).toJson(QJsonDocument::Compact)));
+            }
+        }
         QVERIFY(!renderBytes(baseFacts + QByteArray(1, char(0xff))));
         for (const auto* path :
              {"docs/AGENTS.md", "docs/CLAUDE.md", ".hidden/facts.md", "build/docs.md",
@@ -200,6 +207,38 @@ class RepositoryFactsTest final : public QObject {
         QVERIFY(!renderDocument(facts + facts));
         QVERIFY(!renderDocument("```markdown\n" + facts + "```\n"));
         QVERIFY(!renderDocument("<!--\n" + facts + "-->\n"));
+        QVERIFY(!renderDocument("<div hidden>\n" + facts + "</div>\n"));
+        QVERIFY(!renderDocument("<SECTION style=\"display:none\">\n" + facts + "</SECTION>\n"));
+        QVERIFY(!renderDocument("````markdown\n```\n" + facts + "````\n"));
+    }
+
+    void previewRetainsBothSourceSelectionsAndReportsReadErrors() {
+        Fixture f;
+        QVERIFY(f.init());
+        QVERIFY(f.scopes.enroll(f.owner, f.root));
+        const QString second = f.root + "/second.json";
+        QVERIFY(write(second, baseFacts));
+        QVERIFY(git(f.root, {"add", "second.json"}));
+        auto request = selection({"module"});
+        auto selected = request.value("selection").toArray();
+        selected.append(selection({"module"}, "second.json").value("selection").toArray().first());
+        request.insert("selection", selected);
+        const auto preview = f.control(f.root, "preview", request);
+        QVERIFY(ok(preview));
+        QCOMPARE(preview.value("selection").toArray(), selected);
+        QCOMPARE(preview.value("facts").toArray().size(), 1);
+
+        for (const auto& invalid :
+             {QByteArray(maximumFileBytes + 1, 'x'), baseFacts + QByteArray(1, char(0xc2))}) {
+            QVERIFY(write(second, invalid));
+            QVERIFY(git(f.root, {"add", "second.json"}));
+            const auto rejected = f.control(f.root, "preview", request);
+            QVERIFY(!ok(rejected));
+            QCOMPARE(rejected.value("code").toString(), invalid.size() > maximumFileBytes
+                                                            ? "source_too_large"
+                                                            : "source_invalid_utf8");
+            QCOMPARE(rejected.size(), 2);
+        }
     }
 
     void previewDiffRevocationAndReapproval() {

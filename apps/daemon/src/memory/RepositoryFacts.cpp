@@ -26,7 +26,9 @@ bool safeValue(const QString& value) {
         QStringLiteral("(?:secret|password|credential|token|apikey|api[_-]?key|private[_-]?key|"
                        "ssh[_-]?key|bearer|ignore|override|execute|instruction|sudo|curl|wget|"
                        "personal|email|phone|address|username|(?:^|[/_-])env(?:[./_-]|$)|"
-                       "(?:^|[/_-])(?:run|send|upload|download|system|prompt)(?:[./_-]|$)|"
+                       "(?:^|[/_ "
+                       "-])(?:run|send|upload|download|system|prompt|disable|enable|grant|revoke|"
+                       "bypass|unlock|allow|deny|escalate)(?:[./_ -]|$)|"
                        "(?:akia|asia)[a-z0-9]{16}|gh[pousr]_|xox[baprs]-|"
                        "[A-Za-z0-9]{24,}|[0-9]{7,})"),
         QRegularExpression::CaseInsensitiveOption);
@@ -80,10 +82,17 @@ using Fields = QHash<QString, QString>;
 
 // A section is explicitly opened by a heading or CMake comment. Its body is
 // strictly typed, including fields the owner chooses to exclude.
-std::optional<Fields> sectionFields(const QByteArray& bytes, const Source& source) {
-    QStringDecoder decoder(QStringDecoder::Utf8, QStringConverter::Flag::ConvertInitialBom);
+std::optional<Fields> sectionFields(const QByteArray& bytes, const Source& source,
+                                    SourceError* error) {
+    QStringDecoder decoder(QStringDecoder::Utf8, QStringConverter::Flag::ConvertInitialBom |
+                                                     QStringConverter::Flag::Stateless);
     const QString decoded = decoder(bytes);
-    if (decoder.hasError() || decoded.startsWith(QChar::ByteOrderMark))
+    if (decoder.hasError()) {
+        if (error)
+            *error = SourceError::InvalidUtf8;
+        return {};
+    }
+    if (decoded.startsWith(QChar::ByteOrderMark))
         return {};
     for (const QChar character : decoded) {
         if ((character.category() == QChar::Other_Control && character != u'\n' &&
@@ -127,27 +136,35 @@ std::optional<Fields> sectionFields(const QByteArray& bytes, const Source& sourc
         (cmake ? "# repository-facts: " : "## Repository facts: ") + source.section;
     bool found = false;
     bool inside = false;
-    const QStringList hiddenMarkup{"<!--", "-->", "<details", "</details"};
-    QString fence;
+    static const QRegularExpression rawMarkup(QStringLiteral("<(?:[!?/]|[a-z])|-->"),
+                                              QRegularExpression::CaseInsensitiveOption);
+    QChar fence;
+    qsizetype fenceLength = 0;
     for (QString line : decoded.split(u'\n')) {
         if (line.endsWith(u'\r'))
             line.chop(1);
         if (!cmake) {
             const QString trimmed = line.trimmed();
-            for (const auto& marker : hiddenMarkup)
-                if (trimmed.contains(marker, Qt::CaseInsensitive))
-                    return {};
             if (trimmed.startsWith("```") || trimmed.startsWith("~~~")) {
+                const QChar marker = trimmed.front();
+                qsizetype length = 0;
+                while (length < trimmed.size() && trimmed.at(length) == marker)
+                    ++length;
                 if (inside)
                     return {};
-                if (fence.isEmpty())
-                    fence = trimmed.left(3);
-                else if (trimmed == fence)
-                    fence.clear();
+                if (fence.isNull()) {
+                    fence = marker;
+                    fenceLength = length;
+                } else if (marker == fence && length >= fenceLength &&
+                           trimmed.sliced(length).trimmed().isEmpty()) {
+                    fence = {};
+                }
                 continue;
             }
-            if (!fence.isEmpty())
+            if (!fence.isNull())
                 continue;
+            if (rawMarkup.match(trimmed).hasMatch())
+                return {};
         }
         if (line == heading) {
             if (found)
@@ -251,7 +268,7 @@ QJsonArray encodeSelection(const QList<Source>& sources) {
     return selection;
 }
 
-std::optional<Rendered> render(const QList<Source>& sources, const Read& read) {
+std::optional<Rendered> render(const QList<Source>& sources, const Read& read, SourceError* error) {
     Rendered rendered;
     rendered.indexMatches = true;
     QHash<QString, ReadSource> snapshots;
@@ -265,15 +282,20 @@ std::optional<Rendered> render(const QList<Source>& sources, const Read& read) {
     for (const auto& source : sources) {
         if (!snapshots.contains(source.path)) {
             auto snapshot = read(source.path);
-            if (!snapshot || snapshot->bytes.size() > maximumFileBytes)
+            if (!snapshot)
                 return {};
+            if (snapshot->bytes.size() > maximumFileBytes) {
+                if (error)
+                    *error = SourceError::TooLarge;
+                return {};
+            }
             snapshots.insert(source.path, std::move(*snapshot));
         }
         const auto& snapshot = snapshots[source.path];
         const auto sourceDigest = digest(snapshot.bytes);
         bound << source.path.toUtf8() << snapshot.identity << snapshot.indexedDigest;
         rendered.indexMatches &= sourceDigest == snapshot.indexedDigest;
-        const auto fields = sectionFields(snapshot.bytes, source);
+        const auto fields = sectionFields(snapshot.bytes, source, error);
         if (!fields)
             return {};
         stream << source.path.toUtf8() << source.section.toUtf8() << sourceDigest

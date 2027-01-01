@@ -92,9 +92,17 @@ QJsonObject RepositoryFactApprovals::control(const LocalOwner& owner, const Repo
         const auto inputs = parseInputs(action == "refresh" ? reference : payload);
         if (!inputs)
             return failure("invalid_selection");
-        const auto rendered = renderCheckout(scope.checkout, inputs->sources);
-        if (!rendered || !scopes_.current(owner, scope))
+        SourceError error = SourceError::Unavailable;
+        const auto rendered = renderCheckout(scope.checkout, inputs->sources, &error);
+        if (!scopes_.current(owner, scope))
             return failure("source_unavailable");
+        if (!rendered) {
+            if (error == SourceError::TooLarge)
+                return failure("source_too_large");
+            if (error == SourceError::InvalidUtf8)
+                return failure("source_invalid_utf8");
+            return failure("source_unavailable");
+        }
         const QString id = QUuid::createUuid().toString(QUuid::WithoutBraces);
         drafts_.insert(scope.repository, {id, scope.checkout, generation, scope.permissionRevision,
                                           *inputs, *rendered});
@@ -105,6 +113,7 @@ QJsonObject RepositoryFactApprovals::control(const LocalOwner& owner, const Repo
                 {"repository", scope.repository},
                 {"renderer", rendererVersion},
                 {"destinations", inputs->destinations},
+                {"selection", encodeSelection(inputs->sources)},
                 {"facts", rendered->facts},
                 {"sources", rendered->sources},
                 {"bytes", QString::fromUtf8(rendered->bytes)},

@@ -24,7 +24,8 @@ and ties approvals to the local owner, machine, Git common directory and verifie
 - `repository_facts.preview` takes a `selection` and permitted `destinations`. Each selection item
   contains `path`, `section` and `fields`. Each destination contains `provider`, `account`,
   `client`, `endpoint`, `model` and `role`. Use opaque runtime identifiers. The preview contains
-  the proposed bytes, source locators and digests, next approval revision, exact destinations,
+  the proposed bytes, every selected field and source locator, source digests, next approval
+  revision, exact destinations,
   source and fact changes, and an upper bound on payload tokens based on the number of UTF-8
   bytes. Delivery measures the complete provider request separately.
 - `repository_facts.approve` requires the preview ID in `preview` and the preview's
@@ -68,7 +69,8 @@ Relations use `depends-on`, `owns`, `extends` or `contains`. Formatting uses enu
 endings, indentation and formatter choices. Each selected section is checked in full before
 individual fields can be removed from the preview. Exact duplicates collapse. A conflicting
 formatting choice, malformed section, markup, unsafe field value or unverifiable tracked file
-makes the preview unavailable. Diagnostics use reason codes without source content.
+makes the preview unavailable. The daemon returns `source_too_large` for a file over 64 KiB
+and `source_invalid_utf8` for invalid UTF-8. These diagnostics contain only reason codes.
 
 The daemon uses hardened read-only Git metadata queries and descriptor-confined source reads.
 The selected source bytes and index entries decide whether a checkout matches an approval.

@@ -130,7 +130,7 @@ bool registration(const Checkout& checkout) {
     return backlink == QFile::encodeName(checkout.root + "/.git") + '\n';
 }
 
-std::optional<QByteArray> indexDigest(const Checkout& checkout, const QString& path) {
+std::optional<QByteArray> indexObject(const Checkout& checkout, const QString& path) {
     const auto listing =
         git(checkout.root, {"ls-files", "--stage", "-z", "--", ":(literal)" + path}, 4096);
     if (!listing || !listing->endsWith('\0') || listing->count('\0') != 1)
@@ -142,11 +142,7 @@ std::optional<QByteArray> indexDigest(const Checkout& checkout, const QString& p
     if (fields.size() != 3 || (fields[0] != "100644" && fields[0] != "100755") ||
         !hexadecimal(fields[1]) || fields[2] != "0")
         return {};
-    const auto blob =
-        git(checkout.root, {"cat-file", "blob", QString::fromLatin1(fields[1])}, maximumFileBytes);
-    if (!blob)
-        return {};
-    return digest(*blob);
+    return fields[1];
 }
 
 bool referencesAreLocal(const QString& root, const QJsonArray& facts) {
@@ -231,21 +227,35 @@ std::optional<Checkout> inspectCheckout(const QString& executionRoot) {
     return checkout;
 }
 
-std::optional<Rendered> renderCheckout(const Checkout& checkout, const QList<Source>& sources) {
+std::optional<Rendered> renderCheckout(const Checkout& checkout, const QList<Source>& sources,
+                                       SourceError* error) {
     if (inspectCheckout(checkout.root) != std::optional<Checkout>(checkout))
         return {};
     const auto pinned = PinnedWorktree::open(checkout.root);
     if (!pinned)
         return {};
-    const auto rendered = render(sources, [&](const QString& path) -> std::optional<ReadSource> {
-        ReadSource input;
-        const auto index = indexDigest(checkout, path);
-        if (!index ||
-            !pinned->readSingleLink(path, maximumFileBytes, &input.bytes, &input.identity))
-            return {};
-        input.indexedDigest = *index;
-        return input;
-    });
+    const auto rendered = render(
+        sources,
+        [&](const QString& path) -> std::optional<ReadSource> {
+            ReadSource input;
+            const auto object = indexObject(checkout, path);
+            if (!object)
+                return {};
+            bool oversized = false;
+            if (!pinned->readSingleLink(path, maximumFileBytes, &input.bytes, &input.identity,
+                                        &oversized)) {
+                if (oversized && error)
+                    *error = SourceError::TooLarge;
+                return {};
+            }
+            const auto blob = git(checkout.root, {"cat-file", "blob", QString::fromLatin1(*object)},
+                                  maximumFileBytes);
+            if (!blob)
+                return {};
+            input.indexedDigest = digest(*blob);
+            return input;
+        },
+        error);
     if (!rendered || !pinned->inPlace() || !referencesAreLocal(checkout.root, rendered->facts) ||
         inspectCheckout(checkout.root) != std::optional<Checkout>(checkout))
         return {};
