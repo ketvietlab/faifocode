@@ -86,11 +86,12 @@ QString TeamCoordinator::planningInstructions(const Team& team) {
             "made from %2. Discuss the goal with the user, then write the plan there: "
             "documents, decision records (ADRs), mocks and images, whatever the plan needs, "
             "but no product code. When the plan is ready, commit it and call "
-            "team_planning_pr_preflight with round %3, the intended HTTPS repository URL, "
-            "head %1 and base %2. After it succeeds, push to origin and open the pull request "
-            "with those explicit repository, head and base values. Open it as soon as the plan "
-            "is ready to read: opening it asks for nothing, and only the user's merge approves "
-            "it. "
+            "team_planning_pr_preflight with these arguments: number %3 (the integer "
+            "plan_pull_request.number from team_get), repository (the full HTTPS URL of the "
+            "repository the pull request goes to), head %1 and base %2 (branch names). After "
+            "it succeeds, push to origin and open the pull request with those explicit "
+            "repository, head and base values. Open it as soon as the plan is ready to read: "
+            "opening it asks for nothing, and only the user's merge approves it. "
             "FaifoCode finds the pull "
             "request and tells you when it merges; then you split the merged plan into tasks. "
             "Until then team_task_create is refused.")
@@ -99,8 +100,9 @@ QString TeamCoordinator::planningInstructions(const Team& team) {
         instructions +=
             QStringLiteral(
                 " The team has a reviewer. After the pull request is open, and after each new "
-                "head you push, call team_planning_review_offer with round %1 and that head "
-                "commit, then call request_user_decision with the team_decision_id it returns "
+                "head you push, call team_planning_review_offer with number %1 "
+                "(plan_pull_request.number) and head_commit (that head's 40 characters), then "
+                "call request_user_decision with the team_decision_id it returns "
                 "and end your turn. The user chooses: never answer it or ask it in your own "
                 "words. FaifoCode sends the review and returns its verdict to you. With "
                 "findings, fix them or say why not, commit, push, tell the user and offer "
@@ -126,10 +128,11 @@ QString TeamCoordinator::planningInstructions(const Team& team) {
 QString TeamCoordinator::planningTurnNote(const Team& team) {
     return team.planningPullRequestOpen()
                ? QStringLiteral(
-                     "Team planning: open. Plan on %1 (no product code). Run "
-                     "team_planning_pr_preflight before PR to %2. team_task_create is refused "
-                     "until merge.")
-                     .arg(team.planBranch(), team.integrationBranch)
+                     "Team planning: open on %1, no code. PR to %2 after "
+                     "team_planning_pr_preflight(number=%3, repository=HTTPS URL, head, base); "
+                     "review offer(number, head_commit). No tasks yet.")
+                     .arg(team.planBranch(), team.integrationBranch,
+                          QString::number(team.planNumber))
                : QStringLiteral("Team planning: closed. Plans are merged pull requests in %1; "
                                 "tasks can be created.")
                      .arg(team.integrationBranch);

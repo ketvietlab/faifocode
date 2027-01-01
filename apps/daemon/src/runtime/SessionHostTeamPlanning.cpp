@@ -199,6 +199,37 @@ void SessionHost::writePlanningArtifact(const QString& sessionId, const qint64 g
     });
 }
 
+namespace {
+
+// A malformed argument is named here, so it never reads as a stale round. Nothing is filled in
+// for the caller.
+QString planningNumberProblem(const QJsonObject& payload) {
+    if (payload.value("number").toInteger(-1) >= 1)
+        return {};
+    return QStringLiteral("%1Set \"number\" to the integer plan_pull_request.number from team_get.")
+        .arg(payload.contains("round") ? QStringLiteral("There is no \"round\" argument. ")
+                                       : QString{});
+}
+
+QString planningTargetArgumentProblem(const QJsonObject& payload) {
+    const QUrl repository(payload.value("repository").toString(), QUrl::StrictMode);
+    if (!repository.isValid() || repository.scheme() != "https" || repository.host().isEmpty() ||
+        !repository.userInfo().isEmpty() ||
+        repository.path().split(u'/', Qt::SkipEmptyParts).size() != 2)
+        return QStringLiteral(
+                   "%1Set \"repository\" to the full HTTPS URL of the repository, such as "
+                   "https://host/owner/name.")
+            .arg(payload.contains("repository_url")
+                     ? QStringLiteral("There is no \"repository_url\" argument. ")
+                     : QString{});
+    for (const auto* branch : {"head", "base"})
+        if (payload.value(branch).toString().isEmpty())
+            return QStringLiteral("Set \"%1\" to a branch name.").arg(branch);
+    return {};
+}
+
+} // namespace
+
 void SessionHost::planningTool(const QString& sessionId, const qint64 generation,
                                const QString& action, const QJsonObject& payload,
                                CommandCallback done) {
@@ -214,6 +245,14 @@ void SessionHost::planningTool(const QString& sessionId, const qint64 generation
         return;
     }
     if (action == "review_offer") {
+        // Anyone else, or a closed Planning, is refused by offerPlanReview whatever they send.
+        if (team->planningPullRequestOpen() &&
+            team->member(sessionId)->role == teams::role::leader) {
+            if (const auto problem = planningNumberProblem(payload); !problem.isEmpty()) {
+                done(refused("invalid_payload", problem));
+                return;
+            }
+        }
         const qint64 teamId = team->id;
         teams_->offerPlanReview(
             sessionId, payload.value("number").toInteger(-1),
@@ -234,8 +273,16 @@ void SessionHost::planningTool(const QString& sessionId, const qint64 generation
                          "Only the active PR Planning leader can check its pull request target."));
             return;
         }
-        if (payload.value("number").toInteger(-1) != team->planNumber) {
-            done(refused("stale_revision", "Read the current Planning round with team_get."));
+        auto problem = planningNumberProblem(payload);
+        if (problem.isEmpty())
+            problem = planningTargetArgumentProblem(payload);
+        if (!problem.isEmpty()) {
+            done(refused("invalid_payload", problem));
+            return;
+        }
+        if (payload.value("number").toInteger() != team->planNumber) {
+            done(refused("stale_revision", "\"number\" is not the current Planning round. Read "
+                                           "plan_pull_request.number with team_get."));
             return;
         }
         const auto snapshot = *team;

@@ -52,7 +52,7 @@ std::optional<TeamError> TeamCoordinator::planReviewRefusal(const QString& leade
                        QStringLiteral("Read the current Planning round with team_get."));
     if (!commit.match(head).hasMatch())
         return refusal(QStringLiteral("invalid_payload"),
-                       QStringLiteral("Give the full 40-character head commit."));
+                       QStringLiteral("Set \"head_commit\" to the full 40-character head commit."));
     if (team->count(role::reviewer) == 0)
         return refusal(QStringLiteral("no_reviewer"),
                        QStringLiteral("The team has no reviewer. Tell the user the plan is ready "

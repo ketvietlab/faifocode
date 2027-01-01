@@ -1999,6 +1999,113 @@ class TeamLeaderCheckoutTest final : public QObject {
         QVERIFY(!team_git::checkPlanningPullRequestTarget(pinned, repo, moved).isEmpty());
     }
 
+    void pullRequestPlanningArgumentsAreNamedAndStillWorkAfterARefresh() {
+        Fixture fixture;
+        QVERIFY(fixture.open());
+        const QString repo = fixture.directory.filePath("project");
+        seedRepository(repo);
+        const auto created = create(fixture, repo, "Ship the cart", false, "ask", "pull_request");
+        QVERIFY2(created.value("ok").toBool(), qPrintable(text(created)));
+        const auto teamId = teamIdOf(created);
+        const auto leader = leaderOf(created);
+        QTRY_COMPARE(fixture.count(leader, "turn.completed"), 1);
+        const auto ready = [&] {
+            return executionOf(fixture, leader).state == QStringLiteral("ready");
+        };
+        QTRY_VERIFY_WITH_TIMEOUT(ready(), 10000);
+        const auto command = [&](const QString& type, const QJsonObject& body) {
+            return fixture.host->handleCommand(request(type, body), "desktop-test");
+        };
+        const auto revision = [&] {
+            return command("team.get", {{"team_id", teamId}})
+                .value("team")
+                .toObject()
+                .value("revision")
+                .toInteger();
+        };
+
+        // A Refresh is refused while Planning is open, so Planning opens after one.
+        const auto refreshed =
+            command("team.refresh", {{"team_id", teamId}, {"expected_revision", revision()}});
+        QVERIFY2(refreshed.value("ok").toBool(), qPrintable(text(refreshed)));
+        QTRY_VERIFY_WITH_TIMEOUT(ready(), 10000);
+        const auto given = logText(fixture.claudeLog).size();
+        const auto opening =
+            sendTurn(fixture, request("team.update", {{"team_id", teamId}, {"planning", true}}));
+        QTRY_VERIFY_WITH_TIMEOUT(opening->has_value(), 10000);
+        const auto opened = opening->value();
+        QVERIFY2(opened.value("ok").toBool(), qPrintable(text(opened)));
+        const auto head = opened.value("team")
+                              .toObject()
+                              .value("plan_pull_request")
+                              .toObject()
+                              .value("branch")
+                              .toString();
+        QVERIFY(!head.isEmpty());
+        // What the refreshed leader is told names the arguments.
+        QTRY_VERIFY_WITH_TIMEOUT(
+            logText(fixture.claudeLog).mid(given).contains("plan_pull_request.number"), 10000);
+        QTRY_COMPARE(branch(executionOf(fixture, leader).worktreePath), head);
+        QTRY_VERIFY_WITH_TIMEOUT(ready(), 10000);
+
+        const QString origin = "https://github.com/acme/planning";
+        git(repo, {"remote", "set-url", "origin", origin});
+        const auto call = [&](const QString& action, const QJsonObject& body) {
+            const auto reply = std::make_shared<std::optional<QJsonObject>>();
+            fixture.host->handleAgentCommandDeferred(
+                fixture.host->agentToken(leader), "agents.team_planning_" + action, body,
+                [reply](const auto& value) { *reply = value; });
+            return QTest::qWaitFor([reply] { return reply->has_value(); }, 10000) ? **reply
+                                                                                  : QJsonObject{};
+        };
+        const auto refusal = [&](const QString& action, const QJsonObject& body,
+                                 const QString& code, const QString& names) {
+            const auto reply = call(action, body);
+            QVERIFY2(reply.value("error_code").toString() == code &&
+                         reply.value("error_message").toString().contains(names),
+                     qPrintable(text(reply)));
+        };
+        const QJsonObject target{
+            {"number", 1}, {"repository", origin}, {"head", head}, {"base", "release/team"}};
+        const auto with = [&](const QString& field, const QJsonValue& value) {
+            auto body = target;
+            body.insert(field, value);
+            return body;
+        };
+        const auto valid = call("pr_preflight", target);
+        QVERIFY2(valid.value("ok").toBool(), qPrintable(text(valid)));
+
+        auto round = target;
+        round.remove("number");
+        refusal("pr_preflight", round, "invalid_payload", "plan_pull_request.number");
+        round.insert("round", 1);
+        refusal("pr_preflight", round, "invalid_payload", "no \"round\" argument");
+        refusal("pr_preflight", with("number", "1"), "invalid_payload", "\"number\"");
+        refusal("pr_preflight", with("number", 1.5), "invalid_payload", "\"number\"");
+        for (const auto* url : {"acme/planning", "git@github.com:acme/planning.git",
+                                "http://github.com/acme/planning", "https://github.com/acme",
+                                "https://github.com/acme/plan%ZZ"})
+            refusal("pr_preflight", with("repository", url), "invalid_payload", "\"repository\"");
+        auto renamed = target;
+        renamed.insert("repository_url", renamed.take("repository"));
+        refusal("pr_preflight", renamed, "invalid_payload", "no \"repository_url\" argument");
+        refusal("pr_preflight", with("head", QJsonValue::Null), "invalid_payload", "\"head\"");
+        refusal("pr_preflight", with("base", 1), "invalid_payload", "\"base\"");
+        refusal("pr_preflight", with("number", 2), "stale_revision", "plan_pull_request.number");
+        refusal("pr_preflight", with("repository", "https://github.com/acme/other"),
+                "wrong_planning_target", "origin");
+        refusal("pr_preflight", with("base", "main"), "wrong_planning_target", "release/team");
+
+        const QString commit = ref(repo, "HEAD");
+        refusal("review_offer", {{"round", 1}, {"head_commit", commit}}, "invalid_payload",
+                "no \"round\" argument");
+        refusal("review_offer", {{"number", "1"}, {"head_commit", commit}}, "invalid_payload",
+                "plan_pull_request.number");
+        refusal("review_offer", {{"number", 2}, {"head_commit", commit}}, "stale_revision",
+                "team_get");
+        refusal("review_offer", {{"number", 1}}, "invalid_payload", "\"head_commit\"");
+    }
+
     void planningDestinationRetryRefusesUnrelatedOrDirtyWorktrees() {
         QTemporaryDir directory;
         const auto repo = directory.filePath("destination");
