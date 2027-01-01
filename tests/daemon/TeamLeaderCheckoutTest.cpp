@@ -2004,7 +2004,7 @@ class TeamLeaderCheckoutTest final : public QObject {
         QVERIFY(fixture.open());
         const QString repo = fixture.directory.filePath("project");
         seedRepository(repo);
-        const auto created = create(fixture, repo, "Ship the cart");
+        const auto created = create(fixture, repo, "Ship the cart", false, "ask", "pull_request");
         QVERIFY2(created.value("ok").toBool(), qPrintable(text(created)));
         const auto teamId = teamIdOf(created);
         const auto leader = leaderOf(created);
