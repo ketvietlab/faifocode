@@ -609,6 +609,7 @@ void SessionHost::beginTurn(const QString& sessionId, const qint64 generation,
         }),
         turnDispatchGuard(*it, params.value("cwd").toString(), retry),
         [this, self = QPointer<SessionHost>(this), target, generation, prepared,
+         executionPolicy = it->stored.executionPolicy,
          sent](const QJsonObject& wire, QJsonArray& dispatchInput) {
             if (!self)
                 return QStringLiteral("The session host has closed.");
@@ -618,13 +619,16 @@ void SessionHost::beginTurn(const QString& sessionId, const qint64 generation,
                 live->stored.threadId != target.thread ||
                 (!live->stored.adapter.isEmpty() && live->stored.adapter != "codex"))
                 return QStringLiteral("The session's execution context changed.");
-            const auto current = repositoryPrefixTarget(*live);
+            auto current = repositoryPrefixTarget(*live);
+            if (wire.value("cwd").toString() != current.checkout)
+                current.checkout.clear();
             const auto currentEvidence = repositoryPrefixEvidence(current, wire);
             const auto history = repositoryPrefixDelivery_.checkHistory(current, currentEvidence);
             if (!history.isEmpty() || !prepared)
                 return history;
             if (current.checkout != target.checkout || current.context != target.context ||
-                current.role != target.role || live->stopRequested)
+                current.role != target.role || live->stored.executionPolicy != executionPolicy ||
+                live->stopRequested)
                 return QStringLiteral("The session's execution context changed.");
             return repositoryPrefixDelivery_.append(current, *prepared, currentEvidence,
                                                     dispatchInput, *sent);

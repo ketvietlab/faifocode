@@ -1,8 +1,10 @@
+#include "FakeClaude.h"
 #include "FakeCodex.h"
 #include "ipc/LocalIpcServer.h"
 #include "memory/RepositoryFactApprovals.h"
 #include "memory/RepositoryFactsGit.h"
 #include "protocol/DaemonProtocol.h"
+#include "providers/ClaudeAdapter.h"
 #include "providers/CodexAdapter.h"
 #include "runtime/SessionHost.h"
 #include "storage/LocalJournal.h"
@@ -531,6 +533,10 @@ class RepositoryFactsTest final : public QObject {
     void hostDispatchesOnlyWithEvidenceAndFencesDirtyHistory() {
         Fixture f;
         QVERIFY(f.init());
+        QVERIFY(write(f.root + "/AGENTS.md", "Native instructions fixture marker\n"));
+        const auto claudePath = f.temporary.filePath(fixtureName("fake-claude"));
+        const auto claudeLog = f.temporary.filePath("claude.log");
+        QVERIFY(writeFakeClaude(claudePath, claudeLog));
         const auto executable = f.temporary.filePath(fixtureName("fake-codex"));
         const auto providerLog = f.temporary.filePath("codex.log");
         QVERIFY(writeFakeCodex(executable, providerLog));
@@ -550,10 +556,12 @@ class RepositoryFactsTest final : public QObject {
         session.adapter = "codex";
         session.worktreePath = f.root;
         session.state = "idle";
+        session.executionPolicy = "read-only";
         QVERIFY(journal.upsertSession(session));
         CodexAdapter provider(executable);
         provider.setBrowserArgumentsProvider([] { return QStringList{}; });
-        SessionHost host(&journal, &provider);
+        ClaudeAdapter claude(claudePath);
+        SessionHost host(&journal, &provider, &claude);
         const auto stop = qScopeGuard([&] { provider.stop(); });
 
         const auto scope = host.localRepositoryScope().enroll(f.owner, f.root);
@@ -609,7 +617,8 @@ class RepositoryFactsTest final : public QObject {
                                                 true};
             };
         const QString user = QStringLiteral("  Où est le module ?\n");
-        const auto send = [&](const QString& id, const QString& existing = "chat") {
+        const auto send = [&](const QString& id, const QString& existing = "chat",
+                              const QJsonObject& options = {}) {
             QJsonObject turn{
                 {"message_type", "session.start_turn"},
                 {"message_id", id},
@@ -617,7 +626,8 @@ class RepositoryFactsTest final : public QObject {
                  QJsonObject{{"prompt", user},
                              {"input", QJsonArray{QJsonObject{{"type", "text"}, {"text", user}}}},
                              {"client_message_id", id},
-                             {"worktree_path", f.root}}}};
+                             {"worktree_path", f.root},
+                             {"options", options}}}};
             if (!existing.isEmpty()) {
                 turn.insert("session_id", existing);
                 turn.insert("session_generation", 1);
@@ -701,6 +711,12 @@ class RepositoryFactsTest final : public QObject {
         QVERIFY(
             approvedInput.first().toObject().value("text").toString().contains("relay_contract"));
         QCOMPARE(approvedInput.at(1).toObject().value("text").toString(), user);
+        QFile capturedWire(providerLog);
+        QVERIFY(capturedWire.open(QIODevice::ReadOnly));
+        const auto nativeLog = capturedWire.readAll();
+        QVERIFY(nativeLog.contains("\"type\": \"readOnly\""));
+        QVERIFY(!nativeLog.contains("Native instructions fixture marker"));
+        capturedWire.close();
         prefix_memory::OptionalContextJournal ledger(journal.databasePath() + ".optional-context");
         const auto state = ledger.read(usedWindow);
         QVERIFY(state);
@@ -741,6 +757,9 @@ class RepositoryFactsTest final : public QObject {
         QCOMPARE(captured().size(), expected);
         const QString exposed = host.sessions_.constFind(session.id)->stored.threadId;
         QCOMPARE(exposed, usedWindow.thread);
+        const auto switchRefused = send("refuse-switch", session.id, {{"provider", "claude"}});
+        QCOMPARE(switchRefused.value("error_code").toString(), QStringLiteral("handoff_failed"));
+        QVERIFY(!QFileInfo::exists(claudeLog));
         QJsonObject fork;
         host.forkSession({{"message_type", "session.fork"},
                           {"message_id", "refuse-fork"},
