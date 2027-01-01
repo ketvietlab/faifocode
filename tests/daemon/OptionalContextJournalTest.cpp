@@ -63,6 +63,28 @@ class OptionalContextJournalTest : public QObject {
         QCOMPARE(allocation->items, (QVector<Candidate>{prefix, recall}));
     }
 
+    void explicitAndAutomaticShareRecallIdentity() {
+        QTemporaryDir dir;
+        QVERIFY(dir.isValid());
+        OptionalContextJournal journal(dir.path());
+        const auto key = window();
+        QVERIFY(journal.initializeVerifiedWindow(key));
+        const auto explicitRecall = candidate("explicit", 180);
+        auto automatic = explicitRecall;
+        automatic.attempt = "automatic";
+        automatic.kind = Kind::Automatic;
+        const auto allocation =
+            journal.reserve(key, "turn", reading(key), {automatic, explicitRecall}, true);
+        QVERIFY(allocation);
+        QCOMPARE(allocation->items, QVector<Candidate>{explicitRecall});
+        QCOMPARE(charged(*journal.read(key)), 180);
+        QVERIFY(journal.recordOutcome(key, explicitRecall.attempt, Delivery::Accepted));
+        const auto later = journal.reserve(key, "next", reading(key), {automatic}, true);
+        QVERIFY(later);
+        QVERIFY(later->items.isEmpty());
+        QCOMPARE(charged(*journal.read(key)), 180);
+    }
+
     void recoveryAndResend() {
         QTemporaryDir dir;
         QVERIFY(dir.isValid());

@@ -112,8 +112,11 @@ void CodexUsage::beginTurn(const QString& turn, bool verifiedNewCounters) {
     event_ = {};
     finished_ = false;
     validCounters_ = true;
+    conflictingInput_ = false;
+    conflictingCache_ = false;
     latestInput_.reset();
     latestCached_.reset();
+    inputHighWater_ = boundaryInput_;
     cachedHighWater_ = boundaryCached_;
     turnInput_.reset();
     turnCached_.reset();
@@ -129,6 +132,7 @@ void CodexUsage::observe(const Window& source, const QString& turn, quint64 sequ
         if (sequence == sequence_ && event_ != usage) {
             invalidateOccupancy();
             validCounters_ = false;
+            conflictingInput_ = true;
             if (finished_) {
                 turnInput_.reset();
                 turnCached_.reset();
@@ -154,25 +158,30 @@ void CodexUsage::observe(const Window& source, const QString& turn, quint64 sequ
     const auto lastOutput = counter(last, "outputTokens");
     const auto lastSum = sum({lastInput, lastOutput});
     const bool splitSupplied = last.contains("inputTokens") || last.contains("outputTokens");
-    if (!window_.valid() || window_.adapter != QStringLiteral("codex") || !limit || *limit == 0 ||
-        !occupied || *occupied > *limit || (splitSupplied && lastSum != occupied)) {
+    const auto input = counter(total, "inputTokens");
+    if (input && inputHighWater_ && *input < *inputHighWater_)
+        conflictingInput_ = true;
+    if (!input || conflictingInput_)
+        validCounters_ = false;
+    else
+        inputHighWater_ = input;
+    latestInput_ = input;
+
+    if (conflictingInput_ || !window_.valid() || window_.adapter != QStringLiteral("codex") ||
+        !limit || *limit == 0 || !occupied || *occupied > *limit ||
+        (splitSupplied && lastSum != occupied)) {
         invalidateOccupancy();
     } else {
         occupancy_ = Occupancy{source, *limit, *occupied};
     }
 
-    const auto input = counter(total, "inputTokens");
-    const auto previousInput = latestInput_ ? latestInput_ : boundaryInput_;
-    if (!input || (previousInput && *input < *previousInput))
-        validCounters_ = false;
     const auto cached = counter(total, "cachedInputTokens");
-    latestCached_ =
-        cached && input && *cached <= *input && (!cachedHighWater_ || *cached >= *cachedHighWater_)
-            ? cached
-            : std::nullopt;
+    if (cached &&
+        ((input && *cached > *input) || (cachedHighWater_ && *cached < *cachedHighWater_)))
+        conflictingCache_ = true;
+    latestCached_ = cached && input && !conflictingCache_ ? cached : std::nullopt;
     if (latestCached_)
         cachedHighWater_ = latestCached_;
-    latestInput_ = input;
 }
 
 void CodexUsage::finishTurn(const QString& turn, bool verifiedFinal) {

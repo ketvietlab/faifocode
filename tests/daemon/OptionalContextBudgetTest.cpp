@@ -147,6 +147,31 @@ class OptionalContextBudgetTest : public QObject {
         QCOMPARE(usage.occupancy()->occupied, 1200);
     }
 
+    void regressedInputInvalidatesOccupancyImmediately() {
+        CodexUsage usage(window());
+        usage.beginTurn("turn", true);
+        usage.observe(window(), "turn", 1, sample(1000, 900));
+        QVERIFY(usage.occupancy());
+        usage.observe(window(), "turn", 2, sample(1100, 850));
+        QVERIFY(!usage.occupancy());
+        usage.observe(window(), "turn", 3, sample(1200, 1000));
+        QVERIFY(!usage.occupancy());
+        usage.finishTurn("turn", true);
+        QVERIFY(!usage.turnInput());
+    }
+
+    void cacheRollbackStaysUnknownAfterRecovery() {
+        CodexUsage usage(window());
+        usage.beginTurn("turn", true);
+        usage.observe(window(), "turn", 1, sample(1000, 900, 800));
+        usage.observe(window(), "turn", 2, sample(1100, 1000, 700));
+        usage.observe(window(), "turn", 3, sample(1200, 1100, 900));
+        usage.finishTurn("turn", true);
+        QCOMPARE(usage.turnInput(), Bound{1100});
+        QVERIFY(!usage.turnCachedInput());
+        QVERIFY(usage.occupancy());
+    }
+
     void invalidUsage() {
         CodexUsage usage(window());
         usage.beginTurn("turn", true);

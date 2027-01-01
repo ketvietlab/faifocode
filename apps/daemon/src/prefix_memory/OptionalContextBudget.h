@@ -80,9 +80,11 @@ class CodexUsage {
     QJsonObject event_;
     bool finished_ = true;
     bool validCounters_ = false;
+    bool conflictingInput_ = false;
+    bool conflictingCache_ = false;
     std::optional<Occupancy> occupancy_;
     Bound boundaryInput_, boundaryCached_;
-    Bound latestInput_, latestCached_, cachedHighWater_;
+    Bound latestInput_, latestCached_, inputHighWater_, cachedHighWater_;
     Bound turnInput_, turnCached_;
 };
 

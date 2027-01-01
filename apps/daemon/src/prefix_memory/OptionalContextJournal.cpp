@@ -124,6 +124,8 @@ void charge(Charges& charges, const Receipt& receipt, const QString& turn,
         accumulate(charges.automatic, item.tokens);
 }
 
+Kind exposureKind(Kind kind) { return kind == Kind::Automatic ? Kind::ExplicitRecall : kind; }
+
 bool mayRepeat(const QVector<Receipt>& receipts, const Candidate& item, const QString& turn) {
     return std::none_of(receipts.cbegin(), receipts.cend(), [&](const Receipt& receipt) {
         if (receipt.delivery == Delivery::Rejected || receipt.delivery == Delivery::Absent)
@@ -131,8 +133,8 @@ bool mayRepeat(const QVector<Receipt>& receipts, const Candidate& item, const QS
         const auto& prior = receipt.candidate;
         if (item.kind == Kind::Prefix && prior.kind == Kind::Prefix && receipt.turn == turn)
             return true;
-        return item.kind == prior.kind && item.item == prior.item && item.digest == prior.digest &&
-               item.scope == prior.scope;
+        return exposureKind(item.kind) == exposureKind(prior.kind) && item.item == prior.item &&
+               item.digest == prior.digest && item.scope == prior.scope;
     });
 }
 
