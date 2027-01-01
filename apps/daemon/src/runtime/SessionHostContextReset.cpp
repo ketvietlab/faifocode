@@ -10,10 +10,9 @@
 
 namespace faifocode::daemon {
 
-std::optional<SessionHost::FreshContextUndo> SessionHost::startFreshContext(Session& session,
-                                                                            const QString& adapter,
-                                                                            QString* transcript,
-                                                                            QString* error) {
+std::optional<SessionHost::FreshContextUndo>
+SessionHost::startFreshContext(Session& session, const QString& adapter, QString* transcript,
+                               QString* error, bool boundedBriefingOnly) {
     const QString sessionId = session.stored.id;
     FreshContextUndo undo{.adapter = session.stored.adapter,
                           .threadId = session.stored.threadId,
@@ -23,10 +22,12 @@ std::optional<SessionHost::FreshContextUndo> SessionHost::startFreshContext(Sess
                           .contextTokens = session.contextTokens};
     QJsonObject threads = QJsonDocument::fromJson(session.stored.providerThreads.toUtf8()).object();
     provider_handoff::rememberThread(threads, undo.adapter, undo.threadId);
-    const auto written = writeContextTranscript(session, error);
-    if (!written)
-        return std::nullopt;
-    *transcript = *written;
+    if (!boundedBriefingOnly) {
+        const auto written = writeContextTranscript(session, error);
+        if (!written)
+            return std::nullopt;
+        *transcript = *written;
+    }
     if (!undo.threadId.isEmpty())
         sessionsByThread_.remove(undo.threadId);
     session.stored.adapter = adapter;
@@ -44,6 +45,12 @@ std::optional<SessionHost::FreshContextUndo> SessionHost::startFreshContext(Sess
 
 std::optional<QString> SessionHost::writeContextTranscript(const Session& session, QString* error) {
     const QString sessionId = session.stored.id;
+    if (const auto restricted = repositoryPrefixDelivery_.checkTransfer(sessionId);
+        !restricted.isEmpty()) {
+        if (error)
+            *error = restricted;
+        return std::nullopt;
+    }
     const QJsonArray events =
         provider_handoff::journalEvents(*journal_, sessionId, session.stored.generation);
     // A team refresh closed all there was: the new thread is told of no transcript.
@@ -142,10 +149,10 @@ void SessionHost::restoreThreadActivity(Session& session) {
         session.contextTokens = stored.contextTokens;
 }
 
-void SessionHost::resetTeamContext(Session& session, const QString& hint) {
+QString SessionHost::resetTeamContext(Session& session, const QString& hint) {
     const QString sessionId = session.stored.id;
     if (!teams_)
-        return;
+        return {};
     restoreThreadActivity(session);
     const auto plan = teams_->planContextReset(sessionId, hint, session.stored.threadId,
                                                session.stored.currentTurnSequence,
@@ -154,9 +161,16 @@ void SessionHost::resetTeamContext(Session& session, const QString& hint) {
                                                 .now = clock_()},
                                                session.stored.adapter);
     if (!plan)
-        return;
+        return {};
     QString failure;
+    const auto transferRefusal = repositoryPrefixDelivery_.checkTransfer(sessionId);
     if (plan->resume) {
+        auto target = repositoryPrefixTarget(session);
+        target.thread = plan->resume->thread;
+        if (const auto refusal = repositoryPrefixDelivery_.checkHistory(
+                target, repositoryPrefixEvidence(target, {}));
+            !refusal.isEmpty())
+            return refusal;
         const auto undo = resumeContext(session, plan->resume->thread, plan->resume->lastTurnEnded,
                                         plan->resume->contextTokens);
         if (!appendEvent(session, QStringLiteral("session.context_resumed"),
@@ -168,18 +182,24 @@ void SessionHost::resetTeamContext(Session& session, const QString& hint) {
             undoFreshContext(session, undo);
             qWarning("Keeping the context of %s: %s", qUtf8Printable(sessionId),
                      qUtf8Printable(failure));
-            return;
+            return transferRefusal;
         }
         session.contextResetNote = plan->briefing;
         teams_->noteContextReset(sessionId, *plan);
-        return;
+        return {};
     }
+    // The coordinator's fresh-task briefing is sufficient without a journal pointer.
+    // Other resets require continuity and are refused when that history is restricted.
+    const bool briefingOnly = !transferRefusal.isEmpty() && !plan->briefing.isEmpty();
+    if (!briefingOnly && !transferRefusal.isEmpty())
+        return transferRefusal;
     QString transcript;
-    const auto undo = startFreshContext(session, session.stored.adapter, &transcript, &failure);
+    const auto undo =
+        startFreshContext(session, session.stored.adapter, &transcript, &failure, briefingOnly);
     if (!undo) {
         qWarning("Keeping the context of %s: %s", qUtf8Printable(sessionId),
                  qUtf8Printable(failure));
-        return;
+        return transferRefusal;
     }
     if (!appendEvent(session, QStringLiteral("session.context_reset"),
                      {{QStringLiteral("reason"), plan->reason},
@@ -189,10 +209,11 @@ void SessionHost::resetTeamContext(Session& session, const QString& hint) {
         undoFreshContext(session, *undo);
         qWarning("Keeping the context of %s: %s", qUtf8Printable(sessionId),
                  qUtf8Printable(failure));
-        return;
+        return transferRefusal;
     }
     session.contextResetNote = provider_handoff::contextResetNote(transcript) + plan->briefing;
     teams_->noteContextReset(sessionId, *plan);
+    return {};
 }
 
 bool SessionHost::resumesInAnotherWorktree(const QString& adapter) {

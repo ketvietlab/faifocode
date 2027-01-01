@@ -3,6 +3,8 @@
 // (agent_messaging::toolInstructions, teamInstructions).
 #include "agents/AgentInstructions.h"
 #include "runtime/SessionHost.h"
+
+#include "agents/ReviewIntegrity.h"
 #include "runtime/TeamGit.h"
 #include "teams/TeamCoordinator.h"
 
@@ -68,6 +70,49 @@ QString SessionHost::leaderCheckoutNote(const Session& session) const {
                "plan (team_plan_write) and route code changes through tasks, then remove such "
                "files from your checkout.")
         .arg(session.leaderCheckoutUnsynced);
+}
+
+QString SessionHost::repositoryFactsDeliveryStatus() const {
+    return repositoryPrefixEvidenceSource_ ? QStringLiteral("requires_verified_turn")
+                                           : QStringLiteral("unverified_codex_envelope");
+}
+
+prefix_memory::RepositoryPrefixTarget
+SessionHost::repositoryPrefixTarget(const Session& session) const {
+    QString role = teamMembership(session.stored.id).value(QStringLiteral("role")).toString();
+    if (role.isEmpty())
+        role = QStringLiteral("chat");
+    const auto* team = teams_ ? teams_->teamOf(session.stored.id) : nullptr;
+    const auto* review = team ? team->reviewSlot(session.stored.id) : nullptr;
+    const auto scope = review && !review->message.isEmpty()
+                           ? teamReviewScope(session.stored.id, review->message)
+                           : std::nullopt;
+    return {.conversation = session.stored.id,
+            .thread = session.stored.threadId,
+            .checkout = executionDirectory(session),
+            .role = role,
+            .reviewCheckout = scope ? scope->worktree : QString{},
+            .reviewHead = scope ? scope->taskHead : QString{},
+            .review = role == QStringLiteral("reviewer") || scope.has_value(),
+            .context = session.stored.contextRevision,
+            .turn = session.stored.currentTurnSequence};
+}
+
+std::optional<prefix_memory::RepositoryPrefixEvidence>
+SessionHost::repositoryPrefixEvidence(const prefix_memory::RepositoryPrefixTarget& target,
+                                      const QJsonObject& params) const {
+    if (!repositoryPrefixEvidenceSource_ || target.thread.isEmpty())
+        return {};
+    return repositoryPrefixEvidenceSource_(target, params);
+}
+
+QString SessionHost::checkRepositoryHistory(const Session& session, const QJsonObject& params) {
+    const auto target = repositoryPrefixTarget(session);
+    const auto evidence =
+        session.stored.adapter == QStringLiteral("codex") || session.stored.adapter.isEmpty()
+            ? repositoryPrefixEvidence(target, params)
+            : std::nullopt;
+    return repositoryPrefixDelivery_.checkHistory(target, evidence);
 }
 
 void SessionHost::appendTurnContext(Session& session, QJsonArray& input, const QString& directory,

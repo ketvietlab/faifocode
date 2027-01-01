@@ -82,6 +82,12 @@ QJsonObject SessionHost::refreshRefusal(const QJsonObject& payload) const {
     const QJsonValue chosen = payload.value(QStringLiteral("handover"));
     if (!chosen.isUndefined() && !chosen.isObject())
         return invalid(QStringLiteral("handover names a draft_id and a revision."));
+    if (const auto* team = teams_->team(teamId); chosen.isObject() && team) {
+        const auto session = team->leaderHandover.value(QStringLiteral("session_id")).toString();
+        if (const auto restricted = repositoryPrefixDelivery_.checkTransfer(session);
+            !restricted.isEmpty())
+            return refused(QStringLiteral("restricted_repository_history"), restricted);
+    }
     return refreshFailure(teamId, teams_->refreshRefusal(teamId, expected, chosen.toObject()));
 }
 

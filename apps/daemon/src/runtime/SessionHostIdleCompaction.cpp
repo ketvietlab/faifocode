@@ -180,6 +180,14 @@ void SessionHost::noteNativeCompaction(Session& session, const QString& turnId) 
     session.turnContextKey.clear();
     if (turnId.isEmpty())
         return;
+    if (session.stored.adapter == QStringLiteral("codex") &&
+        (turnId == session.stored.turnId || turnId == session.completedTurnId)) {
+        const auto target = repositoryPrefixTarget(session);
+        if (const auto evidence = repositoryPrefixEvidence(target, {});
+            evidence && evidence->window.thread == target.thread &&
+            evidence->window.adapter == QStringLiteral("codex"))
+            repositoryPrefixDelivery_.compacted(evidence->window);
+    }
     if (turnId == session.stored.turnId) {
         session.nativeCompactedThisTurn = true;
     } else if (turnId == session.completedTurnId && session.postTurnCompactionCursor > 0) {

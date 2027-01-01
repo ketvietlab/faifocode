@@ -28,6 +28,7 @@ set(FAIFOCODE_DAEMON_CORE_SOURCES
     src/storage/LocalJournalContexts.cpp
     src/storage/LocalJournalTurnStart.cpp
     src/runtime/SessionHostTurnStart.cpp
+    src/prefix_memory/RepositoryPrefixDelivery.cpp
     src/runtime/SessionHostTurnContext.cpp
     src/storage/LocalJournalDeletion.cpp
     src/runtime/SessionHostDeletion.cpp

@@ -80,8 +80,10 @@ void LocalIpcServer::answerRepositoryFacts(QLocalSocket* socket, const QJsonObje
         deny();
         return;
     }
-    const auto result =
+    auto result =
         host_->repositoryFactApprovals().control(access, *scope, action, payload, session);
+    if (result.value("ok").toBool() && (action == "status" || action == "preview"))
+        result.insert("delivery_status", host_->repositoryFactsDeliveryStatus());
     if (!access.current()) {
         deny();
         return;

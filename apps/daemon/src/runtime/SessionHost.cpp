@@ -327,7 +327,10 @@ SessionHost::SessionHost(LocalJournal* journal, CodexAdapter* adapter,
       readiness_(ProviderReadiness::pathForJournal(journal->databasePath())),
       localRepositoryScope_(repositoryControlPath(*journal, ".repository-enrollments.json")),
       repositoryFactApprovals_(repositoryControlPath(*journal, ".repository-facts.json"),
-                               localRepositoryScope_) {
+                               localRepositoryScope_),
+      repositoryPrefixDelivery_(localRepositoryScope_, repositoryFactApprovals_,
+                                repositoryControlPath(*journal, ".repository-exposures.json"),
+                                repositoryControlPath(*journal, ".optional-context")) {
     mediaReads_.setMaxThreadCount(mediaReadThreads);
     teamGit_.setMaxThreadCount(1);
     leaderCheckouts_.setMaxThreadCount(4);
@@ -1677,6 +1680,11 @@ QJsonObject SessionHost::startTurn(const QJsonObject& request, bool localClient,
     const auto* leaderTeam = leaderIntegrationTeam(sessionId);
     const bool planningAuthor = leaderTeam && leaderTeam->activePlanningRound();
     const bool planningReview = agentOrigin.value(QStringLiteral("planning_review")).toBool();
+    if (handoverTurn) {
+        if (const auto restricted = repositoryPrefixDelivery_.checkTransfer(sessionId);
+            !restricted.isEmpty())
+            return error(QStringLiteral("restricted_repository_history"), restricted);
+    }
     if (planningAuthor && adapter != QStringLiteral("codex") && adapter != QStringLiteral("claude"))
         return error(QStringLiteral("planning_provider_unsupported"),
                      QStringLiteral("Planning authoring requires a guarded Codex or Claude turn."));
@@ -1790,9 +1798,12 @@ QJsonObject SessionHost::startTurn(const QJsonObject& request, bool localClient,
         wakeTask = QStringLiteral("planning/") + plan->id;
     }
     const QString threadBeforeReset = it->stored.threadId;
-    if (agentOrigin.value(QStringLiteral("team_wake")).toBool() && it->handoffFrom.isEmpty())
-        resetTeamContext(*it, wakeTask);
-    else if (!it->handoffFrom.isEmpty() && teams_) {
+    if (agentOrigin.value(QStringLiteral("team_wake")).toBool() && it->handoffFrom.isEmpty()) {
+        if (const auto refusal = resetTeamContext(*it, wakeTask); !refusal.isEmpty()) {
+            releaseTurnAttachments(*it);
+            return error(QStringLiteral("restricted_repository_history"), refusal);
+        }
+    } else if (!it->handoffFrom.isEmpty() && teams_) {
         teams_->noteHandoffContext(sessionId, it->stored.currentTurnSequence);
         const auto* team = teams_->teamOf(sessionId);
         const auto* member = team ? team->member(sessionId) : nullptr;
@@ -2201,6 +2212,8 @@ QJsonObject SessionHost::steer(const QJsonObject& request, CommandCallback outco
         return error(QStringLiteral("turn_changed"),
                      QStringLiteral("The turn this was written for ended and another one is "
                                     "running"));
+    if (const auto restricted = checkRepositoryHistory(*session, {}); !restricted.isEmpty())
+        return error(QStringLiteral("restricted_repository_history"), restricted);
     if (teams_ && teams_->heldForDraft(session->stored.id))
         return error(QStringLiteral("handover_draft_held"), teams::handover::heldMessage);
     if (teams_ && teams_->handoverState(session->stored.id) == teams::handover::writing)
@@ -2337,11 +2350,20 @@ QJsonObject SessionHost::steer(const QJsonObject& request, CommandCallback outco
                     {QStringLiteral("images"), imagePaths(input)}},
                    std::move(finish));
     } else {
-        adapter_->call(QStringLiteral("turn/steer"),
-                       {{QStringLiteral("threadId"), session->stored.threadId},
-                        {QStringLiteral("expectedTurnId"), turnId},
-                        {QStringLiteral("input"), input}},
-                       std::move(finish));
+        adapter_->call(
+            QStringLiteral("turn/steer"),
+            {{QStringLiteral("threadId"), session->stored.threadId},
+             {QStringLiteral("expectedTurnId"), turnId},
+             {QStringLiteral("input"), input}},
+            std::move(finish), [self = QPointer<SessionHost>(this), sessionId, generation, turnId] {
+                if (!self)
+                    return QStringLiteral("The session host has closed.");
+                const auto current = self->sessions_.constFind(sessionId);
+                if (current == self->sessions_.cend() || current->stored.generation != generation ||
+                    current->stored.turnId != turnId)
+                    return QStringLiteral("The turn to steer has changed.");
+                return self->checkRepositoryHistory(*current, {});
+            });
     }
     if (outcome)
         return {};

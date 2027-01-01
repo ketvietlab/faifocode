@@ -11,6 +11,7 @@
 #include <QDeadlineTimer>
 #include <QElapsedTimer>
 #include <QHash>
+#include <QJsonArray>
 #include <QJsonObject>
 #include <QJsonValue>
 #include <QPointer>
@@ -47,6 +48,10 @@ class CodexAdapter final : public ProviderAdapter {
 
     void call(const QString& method, const QJsonObject& params, Callback callback,
               DispatchGuard beforeDispatch = {}) override;
+    // Applied only to the ordinary turn's provider copy, at the write boundary.
+    using TurnDispatch = std::function<QString(const QJsonObject&, QJsonArray&)>;
+    void startTurn(const QJsonObject& params, Callback callback, DispatchGuard beforeDispatch,
+                   TurnDispatch prepare);
     // Version and support status of the Codex CLI (ADR 0015). Launches check it first and an
     // outdated CLI is not started.
     void runtimeStatus(std::function<void(const compat::Runtime&)> callback) override;
@@ -109,7 +114,7 @@ class CodexAdapter final : public ProviderAdapter {
 
   private:
     bool routeIsolatedCall(const QString& method, const QJsonObject& params, Callback& callback,
-                           DispatchGuard& beforeDispatch);
+                           DispatchGuard& beforeDispatch, TurnDispatch& prepare);
     bool respondIsolated(const QJsonValue& id, const QJsonObject& result, const QString& code = {},
                          const QString& message = {});
     bool isolatedWorkersIdle() const;
@@ -145,12 +150,15 @@ class CodexAdapter final : public ProviderAdapter {
         QJsonObject params;
         Callback callback;
         DispatchGuard beforeDispatch;
+        TurnDispatch prepare;
     };
 
     void ensureStarted();
     void initialize();
+    void dispatchCall(const QString& method, const QJsonObject& params, Callback callback,
+                      DispatchGuard beforeDispatch, TurnDispatch prepare);
     void sendCall(const QString& method, const QJsonObject& params, Callback callback,
-                  DispatchGuard beforeDispatch = {});
+                  DispatchGuard beforeDispatch = {}, TurnDispatch prepare = {});
     void sendObject(const QJsonObject& object);
     void consumeStdout();
     void consumeLine(const QByteArray& line);

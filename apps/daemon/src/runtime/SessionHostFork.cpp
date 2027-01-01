@@ -86,6 +86,11 @@ void SessionHost::forkConversation(const QString& sourceId, const qint64 sourceG
                          QStringLiteral("The conversation no longer exists.")));
         return;
     }
+    if (const auto restricted = repositoryPrefixDelivery_.checkTransfer(sourceId);
+        !restricted.isEmpty()) {
+        finish(forkError(QStringLiteral("restricted_repository_history"), restricted));
+        return;
+    }
     const QString adapter = source->stored.adapter;
     const QString forkId = options.forkId;
     const QJsonObject params{{QStringLiteral("threadId"), source->stored.threadId},
@@ -141,7 +146,11 @@ void SessionHost::forkConversation(const QString& sourceId, const qint64 sourceG
     // the shared transport limit and interrupt unrelated active conversations.
     codexParams.insert(QStringLiteral("excludeTurns"), true);
     ++providerForks_;
-    adapter_->call(QStringLiteral("thread/fork"), codexParams, std::move(forked));
+    adapter_->call(QStringLiteral("thread/fork"), codexParams, std::move(forked), [self, sourceId] {
+        if (!self)
+            return QStringLiteral("The session host has closed.");
+        return self->repositoryPrefixDelivery_.checkTransfer(sourceId);
+    });
 }
 
 struct SessionHost::PendingFork {

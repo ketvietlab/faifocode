@@ -1496,11 +1496,16 @@ class TeamContextResetTest final : public QObject {
     // its threads the same way: each task's thread stays in that task's worktree.
     void aDeveloperResumesItsThreadOnReturn_data() {
         QTest::addColumn<QString>("provider");
-        QTest::newRow("codex") << "codex";
-        QTest::newRow("cursor") << "cursor";
+        QTest::addColumn<bool>("deliverFacts");
+        QTest::newRow("codex") << "codex" << false;
+#if defined(Q_OS_UNIX)
+        QTest::newRow("codex-approved-facts") << "codex" << true;
+#endif
+        QTest::newRow("cursor") << "cursor" << false;
     }
     void aDeveloperResumesItsThreadOnReturn() {
         QFETCH(QString, provider);
+        QFETCH(bool, deliverFacts);
         // The fake Codex logs each prompt it is given.
         const QByteArray inputLog = qgetenv("FAIFOCODE_FAKE_CODEX_LOG_INPUT");
         qputenv("FAIFOCODE_FAKE_CODEX_LOG_INPUT", "1");
@@ -1518,6 +1523,13 @@ class TeamContextResetTest final : public QObject {
         const QString repository = fixture.directory.filePath("shop");
         QVERIFY(QDir().mkpath(repository));
         git(repository, {"init", "-q", "-b", "integration"});
+        if (deliverFacts) {
+            QFile facts(repository + "/facts.json");
+            QVERIFY(facts.open(QIODevice::WriteOnly));
+            QVERIFY(facts.write(R"({"target":"approved_fixture_target"})") > 0);
+            facts.close();
+            git(repository, {"add", "facts.json"});
+        }
         git(repository, {"-c", "user.email=t@example.com", "-c", "user.name=T", "commit", "-q",
                          "--allow-empty", "-m", "start"});
         QJsonObject teamPlan = plan();
@@ -1599,6 +1611,63 @@ class TeamContextResetTest final : public QObject {
                     .toBool());
         const QString firstWorktree = storedSession(*fixture.journal, developer)->worktreePath;
         QVERIFY(firstWorktree != repository);
+        if (deliverFacts) {
+            using namespace repository_facts;
+            using namespace prefix_memory;
+            const LocalOwner owner{"fixture-owner", "fixture-machine", [] { return true; }};
+            const auto enrollment =
+                fixture.host->localRepositoryScope().enroll(owner, firstWorktree);
+            QVERIFY(enrollment);
+            const QJsonObject grant{{"account", "local-fixture"},
+                                    {"client", "desktop"},
+                                    {"endpoint", "fixture-endpoint"},
+                                    {"model", "fixture-model"},
+                                    {"provider", "codex"},
+                                    {"role", "developer"}};
+            auto& approvals = fixture.host->repositoryFactApprovals();
+            const auto draft = approvals.control(
+                owner, *enrollment, "preview",
+                {{"selection", QJsonArray{QJsonObject{{"path", "facts.json"},
+                                                      {"section", "facts"},
+                                                      {"fields", QJsonArray{"target"}}}}},
+                 {"destinations", QJsonArray{grant}}});
+            QVERIFY2(draft.value("ok").toBool(), qPrintable(agent_test::text(draft)));
+            const auto approved = approvals.control(
+                owner, *enrollment, "approve",
+                {{"preview", draft.value("preview")}, {"generation", draft.value("generation")}});
+            QVERIFY(approved.value("ok").toBool());
+            const auto enabled = approvals.control(
+                owner, *enrollment, "enable",
+                {{"generation", approved.value("generation")}, {"roles", QJsonArray{"developer"}}});
+            QVERIFY(enabled.value("ok").toBool());
+            fixture.host->repositoryPrefixEvidenceSource_ =
+                [owner, enrollment, grant, first, developer,
+                 firstWorktree](const RepositoryPrefixTarget& target,
+                                const QJsonObject&) -> std::optional<RepositoryPrefixEvidence> {
+                if (target.conversation != developer || target.thread != first ||
+                    target.checkout != firstWorktree)
+                    return {};
+                const Window window{owner.principal,
+                                    owner.machine,
+                                    enrollment->repository,
+                                    "local-fixture",
+                                    "codex",
+                                    "fixture-model",
+                                    first,
+                                    "a"};
+                const BudgetReading budget{
+                    {Occupancy{window, 32000, 1000}, {}, 0, {}, {0, 0, 0, 300, 0, 0, 0, 50, 50}},
+                    {},
+                    1,
+                    target.turn};
+                return RepositoryPrefixEvidence{owner,
+                                                window,
+                                                grant,
+                                                budget,
+                                                [](const QByteArray& item) -> Bound { return item.size(); },
+                                                true};
+            };
+        }
         assign("Second");
         const QString assignment = queuedAssignment(*fixture.journal, developer, "T-2");
         QVERIFY(!assignment.isEmpty());
@@ -1628,10 +1697,32 @@ class TeamContextResetTest final : public QObject {
         const auto resetTurnLog = agent_test::logText(providerLog).mid(logBeforeReset);
         QVERIFY(resetTurnLog.contains("Use the local fixture for all checks."));
 
+        if (deliverFacts) {
+            QVERIFY(!resetTurnLog.contains("approved_fixture_target"));
+            QVERIFY(!resetTurnLog.contains("transcript"));
+        }
+
         // Once its blocker clears, a wake for T-1 resumes the thread it parked.
         const auto resumed = fixture.agents(developer, "agents.team_task_update",
                                             {{"task_id", "T-1"}, {"state", "in_progress"}});
         QVERIFY2(resumed.value("ok").toBool(), qPrintable(agent_test::text(resumed)));
+        if (deliverFacts &&
+            storedSession(*fixture.journal, developer)->worktreePath != firstWorktree) {
+            // A plain agent wake will not select the checkout. The old native thread must
+            // stay parked until its execution directory actually points back at A.
+            auto current = fixture.host->sessions_.find(developer);
+            QVERIFY(current != fixture.host->sessions_.end());
+            QVERIFY(!fixture.host->resetTeamContext(*current, "T-1").isEmpty());
+            QCOMPARE(thread(), second);
+            const auto moved =
+                fixture.host->handleCommand(agent_test::request("session.worktree.switch",
+                                                                {{"worktree_path", firstWorktree},
+                                                                 {"expected_context_revision",
+                                                                  current->stored.contextRevision}},
+                                                                developer, 1),
+                                            "desktop-test");
+            QVERIFY2(moved.value("ok").toBool(), qPrintable(agent_test::text(moved)));
+        }
         wake("Back to the first one");
         QCOMPARE(fixture.count(developer, "session.context_resumed"), 1);
         QCOMPARE(fixture.count(developer, "session.context_reset"), 1);
@@ -1657,6 +1748,11 @@ class TeamContextResetTest final : public QObject {
         wake("And again");
         QCOMPARE(fixture.count(developer, "session.context_resumed"), 1);
         QCOMPARE(thread(), first);
+        if (deliverFacts) {
+            const auto log = agent_test::logText(fixture.codexLog);
+            QCOMPARE(log.count("approved_fixture_target"), 1);
+            QVERIFY(log.contains("[FaifoCode context resumed]"));
+        }
     }
 };
 

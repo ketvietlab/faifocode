@@ -42,14 +42,14 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
 
 - The daemon has local repository fact enrollment, preview, version approval and disable
   controls. Temporary Git fixtures cover linked checkouts and source invalidation. The
-  provider delivery and native-window policy are separate pilot work.
+  Codex dispatch checks approved facts and exposed windows. Live Codex remains at local preview
+  while complete envelope bounds are unavailable.
   [Repository facts](repository-facts.md)
 
 - Repository prefix and private memory has a daemon-side optional context budget
   and reservation journal. Focused fixtures exercise the Codex occupancy and
   cumulative counters, explicit recall priority, concurrent reservations, and
-  recovery in the original native window. The dispatch and history permission
-  gates are separate deliverables. This accounting component adds no model traffic.
+  recovery in the original native window. This accounting component adds no model traffic.
 
 - Shared About now exposes build-time source revision/public source and installed
   license/notice access, with explicit missing-file and dirty/unknown-source states.
