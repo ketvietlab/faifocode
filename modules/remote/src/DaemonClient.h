@@ -60,6 +60,7 @@ class DaemonClient final : public QObject {
     void failWaitingCalls(const QString& reason);
     [[nodiscard]] static QString identityRejectedReason();
     // Set before connecting; only transcript-aware Desktop opts into summary-only events.
+    void setLocalRepositoryControlsEnabled(bool enabled) { repositoryControlsEnabled_ = enabled; }
     void setActivityGroupsEnabled(bool enabled) { activityGroupsEnabled_ = enabled; }
     // Terminal calls (`pty.*`) are sent at once, beside the limit on other calls: a key must not
     // wait behind slow Git requests. Without a connection they fail instead of waiting, and
@@ -175,6 +176,7 @@ class DaemonClient final : public QObject {
     bool identityRejected_{false};
     bool hostIdentityRequired_{false};
     bool activityGroupsEnabled_{false};
+    bool repositoryControlsEnabled_{false};
     int protocolMinor_{0};
     bool ready_{false};
     bool replacementAttempted_{false};

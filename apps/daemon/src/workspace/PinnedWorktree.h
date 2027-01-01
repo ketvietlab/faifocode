@@ -25,6 +25,9 @@ class PinnedWorktree final {
     [[nodiscard]] bool read(const QString& relativePath, qint64 maximumBytes,
                             QByteArray* bytes) const;
 
+    [[nodiscard]] bool readSingleLink(const QString& relativePath, qint64 maximumBytes,
+                                      QByteArray* bytes, QByteArray* stamp) const;
+
   private:
     PinnedWorktree(QString root, int directory);
 

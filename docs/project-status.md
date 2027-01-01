@@ -40,6 +40,11 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
 
 ## Implemented
 
+- The daemon has local repository fact enrollment, preview, version approval and disable
+  controls. Temporary Git fixtures cover linked checkouts and source invalidation. The
+  provider delivery and native-window policy are separate pilot work.
+  [Repository facts](repository-facts.md)
+
 - Shared About now exposes build-time source revision/public source and installed
   license/notice access, with explicit missing-file and dirty/unknown-source states.
   Offline Qt tests cover edition/platform layouts, keyboard actions and live theme/

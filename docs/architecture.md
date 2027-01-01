@@ -590,6 +590,13 @@ yet. See [ADR 0030](decisions/0030-faifocomputer-agent-app.md) and
 
 ## Local daemon slice
 
+The daemon's [repository fact controls](repository-facts.md) bind enrollment to a verified Git
+common directory and local owner peer. Repository evidence is parsed and approved within that
+scope. Before dispatch the coordinator must validate the candidate against the current execution
+checkout, consent and native destination. Private memory shares owner enrollment and keeps
+separate grants.
+
+
 The Pro daemon's SDD artifact reader validates a bounded Markdown subset from
 immutable snapshot entries. It produces source locations, artifact dependency
 status and deterministic Team deliverable descriptions. Planning acquisition,

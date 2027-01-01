@@ -29,7 +29,8 @@ OpenResult openBeneath(const QString& root, const QString& clean, QFile* file, q
 #if defined(Q_OS_UNIX)
 // The same beneath a folder that is already open. Closes `directory`.
 OpenResult openBeneathDirectory(int directory, const QStringList& segments, QFile* file,
-                                qint64* size, QByteArray* stamp = nullptr);
+                                qint64* size, QByteArray* stamp = nullptr,
+                                bool requireSingleLink = false);
 #endif
 QJsonObject failure(const QString& code);
 bool textContent(const QByteArray& data);
