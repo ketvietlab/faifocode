@@ -2030,8 +2030,10 @@ class TeamLeaderCheckoutTest final : public QObject {
         QVERIFY2(refreshed.value("ok").toBool(), qPrintable(text(refreshed)));
         QTRY_VERIFY_WITH_TIMEOUT(ready(), 10000);
         const auto given = logText(fixture.claudeLog).size();
-        const auto opened =
+        const auto opening =
             sendTurn(fixture, request("team.update", {{"team_id", teamId}, {"planning", true}}));
+        QTRY_VERIFY_WITH_TIMEOUT(opening->has_value(), 10000);
+        const auto opened = opening->value();
         QVERIFY2(opened.value("ok").toBool(), qPrintable(text(opened)));
         const auto head = opened.value("team")
                               .toObject()
