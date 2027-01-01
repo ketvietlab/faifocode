@@ -2014,14 +2014,13 @@ class TeamLeaderCheckoutTest final : public QObject {
         const auto ready = [&] {
             return executionOf(fixture, leader).state == QStringLiteral("ready");
         };
-        const auto turn = [&] {
+        const auto lead = [&] {
             QTRY_VERIFY_WITH_TIMEOUT(ready(), 10000);
-            const auto reply =
-                sendTurn(fixture, leader, executionOf(fixture, leader).contextRevision);
+            const auto reply = turn(fixture, leader, executionOf(fixture, leader).contextRevision);
             QVERIFY2(reply.value("ok").toBool(), qPrintable(text(reply)));
             QTRY_VERIFY_WITH_TIMEOUT(ready(), 10000);
         };
-        turn();
+        lead();
 
         const auto got =
             fixture.host->handleCommand(request("team.get", {{"team_id", teamId}}), "desktop-test");
@@ -2034,7 +2033,7 @@ class TeamLeaderCheckoutTest final : public QObject {
         // A turn after the Refresh still names every argument.
         QTRY_VERIFY_WITH_TIMEOUT(ready(), 10000);
         const auto given = logText(fixture.claudeLog).size();
-        turn();
+        lead();
         QTRY_VERIFY_WITH_TIMEOUT(
             logText(fixture.claudeLog)
                 .mid(given)
