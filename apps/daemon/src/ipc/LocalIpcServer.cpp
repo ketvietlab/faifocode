@@ -397,8 +397,13 @@ void LocalIpcServer::consumeFrame(QLocalSocket* socket, const QByteArray& frame,
         QJsonArray features = protocol::features(minor);
         if (minor >= 1 && payload.value("local_repository_scope").toBool()) {
             it->repositoryOwnerPeer = repository_facts::localOwnerPeer(*socket);
-            if (localRepositoryOwner(socket))
+            if (localRepositoryOwner(socket)) {
                 features.append(QStringLiteral("local_repository_scope/1"));
+                if (payload.value("private_memory").toBool()) {
+                    it->privateMemory = true;
+                    features.append(QStringLiteral("private_memory/1"));
+                }
+            }
         }
         if (minor >= 1 && terminals_ != nullptr) {
             features.append(QStringLiteral("pty/1"));
@@ -522,6 +527,11 @@ void LocalIpcServer::answerRequest(QLocalSocket* socket, const QJsonObject& requ
                     return;
                 server->send(guardedSocket, protocol::response(request, result));
             });
+        return;
+    }
+    const QLatin1StringView privateMemoryPrefix("private_memory.");
+    if (type.startsWith(privateMemoryPrefix)) {
+        answerPrivateMemory(socket, request, type.mid(privateMemoryPrefix.size()));
         return;
     }
     const QLatin1StringView repositoryFactsPrefix("repository_facts.");

@@ -110,6 +110,7 @@ class PrivateLessonsTest final : public QObject {
     void evidenceTimeAndPauseFence();
     void forgetInterruptsReadsAndResumesCleanup();
     void sourceDeletionRemovesDependentDraft();
+    void sourceDeletionDuringRecallClearsStoredCopies();
     void refusesUnsafeStorage();
 };
 
@@ -381,6 +382,24 @@ void PrivateLessonsTest::sourceDeletionRemovesDependentDraft() {
     QVERIFY(fixture.store->receipts(fixture.scope, "with-receipt").isEmpty());
     QCOMPARE(fixture.store->sourceDeleted(fixture.scope, path), Status::Applied);
     QCOMPARE(fixture.store->cleanupStatus(fixture.scope)->completed, 1);
+}
+
+void PrivateLessonsTest::sourceDeletionDuringRecallClearsStoredCopies() {
+    Fixture fixture;
+    fixture.open();
+    QVERIFY(fixture.store);
+    fixture.enable();
+    const auto version = fixture.approve("save-1", fixture.draft());
+    QVERIFY(!version.id.isEmpty());
+    QCOMPARE(fixture.search("before-source-deletion").matches.size(), 1);
+    fixture.evidenceState = EvidenceState::Deleted;
+    QCOMPARE(fixture.search("after-source-deletion").status, SearchStatus::Empty);
+    QVERIFY(!fixture.store->preview(fixture.scope, version));
+    QVERIFY(fixture.store->receipts(fixture.scope, "before-source-deletion").isEmpty());
+    const auto cleanup = fixture.store->cleanupStatus(fixture.scope);
+    QVERIFY(cleanup);
+    QCOMPARE(cleanup->pending, 0);
+    QCOMPARE(cleanup->completed, 1);
 }
 
 void PrivateLessonsTest::refusesUnsafeStorage() {

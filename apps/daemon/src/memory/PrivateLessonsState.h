@@ -29,6 +29,7 @@ struct PrivateLessons::State {
     [[nodiscard]] Evidence evidence(const Scope& scope, const Source& source, bool excerpt) const;
     bool checkEvidence(const Scope& scope, const Preview& preview);
     bool suspend(const Scope& scope, const Version& version);
+    bool markSourceDeleted(const Scope& scope, const QString& path);
     bool current(const Scope& scope, const Preview& preview, const QList<qint64>& fence) const;
 
     Authority authority;

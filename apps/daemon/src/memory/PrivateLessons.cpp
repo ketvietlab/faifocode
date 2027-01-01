@@ -123,12 +123,13 @@ std::optional<Preview> PrivateLessons::save(const Scope& scope, const QString& n
     const auto& source = draft.source;
     if (!state_->execute(
             "INSERT INTO versions(scope,id,version,nonce,summary,applicability,terms,"
-            " path,symbol,first_line,line_count,digest,estimate,edit_from)"
-            " VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            " path,symbol,first_line,line_count,digest,estimate,edit_from,origin_worktree)"
+            " VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
             {project, version.id, version.number, operation, draft.summary, draft.applicability,
              draft.terms.isEmpty() ? QStringLiteral("") : draft.terms.join(u' '), source.path,
              source.symbol.isEmpty() ? QStringLiteral("") : source.symbol, source.firstLine,
-             source.lineCount, source.digest, draft.estimatedTokens, edit ? edit->number : 0}))
+             source.lineCount, source.digest, draft.estimatedTokens, edit ? edit->number : 0,
+             scope.worktree}))
         return {};
     if (!transaction.commit())
         return {};
@@ -240,6 +241,35 @@ std::optional<Cleanup> PrivateLessons::cleanupStatus(const Scope& scope) const {
                              {project, project});
     return row.next() ? std::optional{Cleanup{row.value(0).toLongLong(), row.value(1).toLongLong()}}
                       : std::nullopt;
+}
+
+void PrivateLessons::conversationDeleted(const QString& conversation) {
+    {
+        Transaction transaction(state_->db);
+        if (!transaction ||
+            !state_->execute(
+                "UPDATE lessons SET forgotten=1 WHERE json_extract(destination,'$[0]')=?",
+                {conversation}) ||
+            !state_->execute("DELETE FROM turns WHERE conversation=?", {conversation}) ||
+            !transaction.commit())
+            return;
+    }
+    resumeCleanup();
+}
+
+void PrivateLessons::removeDeletedConversations(const QSet<QString>& live) {
+    QSet<QString> removed;
+    {
+        auto rows = state_->query("SELECT DISTINCT json_extract(destination,'$[0]') FROM lessons"
+                                  " UNION SELECT DISTINCT conversation FROM turns");
+        while (rows.next()) {
+            const auto conversation = rows.value(0).toString();
+            if (!live.contains(conversation))
+                removed.insert(conversation);
+        }
+    }
+    for (const auto& conversation : std::as_const(removed))
+        conversationDeleted(conversation);
 }
 
 bool PrivateLessons::resumeCleanup() {

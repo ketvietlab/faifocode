@@ -142,6 +142,9 @@ SearchResult PrivateLessons::search(const Scope& scope, const QString& turn,
         if (evidence.state != EvidenceState::Current) {
             if (!state_->current(scope, saved, *fence))
                 continue;
+            if (evidence.state == EvidenceState::Deleted &&
+                state_->markSourceDeleted(scope, source.path))
+                resumeCleanup();
             state_->suspend(scope, saved.version);
             if (evidence.state == EvidenceState::Conflict)
                 return {SearchStatus::Conflict, {}};
@@ -272,6 +275,9 @@ QString PrivateLessons::read(const Scope& scope, const QString& turn, const Vers
     if (!state_->current(scope, *saved, *fence))
         return {};
     if (excerpt.state != EvidenceState::Current) {
+        if (excerpt.state == EvidenceState::Deleted &&
+            state_->markSourceDeleted(scope, saved->draft.source.path))
+            resumeCleanup();
         state_->suspend(scope, version);
         return {};
     }

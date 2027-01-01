@@ -41,6 +41,7 @@ target_link_libraries(faifocode_daemon_core PUBLIC
     Qt6::Network
     Qt6::WebSockets
     Qt6::Sql
+    faifocode_private_lessons
     OpenSSL::Crypto
     faifocode_remote
     faifocode_team_language

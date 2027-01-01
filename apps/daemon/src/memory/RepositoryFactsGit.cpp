@@ -227,6 +227,19 @@ std::optional<Checkout> inspectCheckout(const QString& executionRoot) {
     return checkout;
 }
 
+std::optional<QByteArray> readTrackedWorkingFile(const Checkout& checkout,
+                                                 const QString& relativePath) {
+    if (!indexObject(checkout, relativePath))
+        return {};
+    const auto pinned = PinnedWorktree::open(checkout.root);
+    QByteArray bytes;
+    QByteArray stamp;
+    if (!pinned || !pinned->readSingleLink(relativePath, maximumFileBytes, &bytes, &stamp) ||
+        !pinned->inPlace())
+        return {};
+    return bytes;
+}
+
 std::optional<Rendered> renderCheckout(const Checkout& checkout, const QList<Source>& sources,
                                        SourceError* error) {
     if (inspectCheckout(checkout.root) != std::optional<Checkout>(checkout))

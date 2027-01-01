@@ -384,6 +384,7 @@ SessionHost::SessionHost(LocalJournal* journal, CodexAdapter* adapter,
     connect(adapter_, &CodexAdapter::notificationReceived, this,
             [this](const QString& method, const QJsonObject&) {
                 if (method == "account/updated") {
+                    ++memoryAccountEpoch_;
                     catalogCache_.invalidate("codex");
                     // The CLI signed in, out or changed account: a sign-in, key or limit
                     // failure reported for the old account no longer applies.
@@ -401,6 +402,7 @@ SessionHost::SessionHost(LocalJournal* journal, CodexAdapter* adapter,
                         providerReloaded(QStringLiteral("claude"), reason, startingSession);
                     });
         }
+    initializePrivateMemory();
     for (const StoredSession& stored : journal_->sessions()) {
         liveSessions.insert(stored.id);
         Session session;
@@ -2117,6 +2119,8 @@ QJsonObject SessionHost::deleteSession(const QJsonObject& request, ThreadOwnersh
                                  &journalError, cleanup)) {
         return error(QStringLiteral("journal_error"), journalError);
     }
+    if (privateLessons_)
+        privateLessons_->conversationDeleted(sessionId);
     ownership->removeIf([&](const auto& owner) { return owner.first == sessionId; });
     publishDisabledSessionSchedules(sessionId);
     if (!threadId.isEmpty())

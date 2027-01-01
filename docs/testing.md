@@ -67,6 +67,11 @@ clock and evidence callbacks. It covers scope and destination isolation,
 ranking, conflicting matches, approval and expiry, evidence changes and
 recoverable deletion. It starts no provider or daemon process.
 
+Build and run `faifocode_repository_facts_tests` as well for authenticated
+Memory IPC. Its offline Codex fixture switches accounts between reading a
+lesson and checking the response. It also covers Prefix disabled, linked
+worktree scope, agent and forwarded callers, and private receipt removal.
+
 ## Full suite
 
 The full suite is `ctest --preset dev` (Pro) and `ctest --preset lite-dev` (Lite), unfiltered.

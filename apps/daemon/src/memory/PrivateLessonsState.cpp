@@ -79,7 +79,8 @@ constexpr const char* schema[] = {
     "NOT NULL,"
     " digest BLOB NOT NULL, estimate INTEGER NOT NULL, confirmed INTEGER NOT NULL DEFAULT 0,"
     " deadline INTEGER NOT NULL DEFAULT 0, suspended INTEGER NOT NULL DEFAULT 0,"
-    " edit_from INTEGER NOT NULL, PRIMARY KEY(scope,id,version), UNIQUE(scope,nonce),"
+    " edit_from INTEGER NOT NULL, origin_worktree TEXT NOT NULL,"
+    " PRIMARY KEY(scope,id,version), UNIQUE(scope,nonce),"
     " FOREIGN KEY(scope,id) REFERENCES lessons(scope,id) ON DELETE CASCADE)",
     "CREATE INDEX lesson_source ON versions(scope,path,id)",
     "CREATE TABLE selectors (scope TEXT NOT NULL, kind INTEGER NOT NULL, value TEXT NOT NULL,"
@@ -260,11 +261,10 @@ std::optional<qint64> PrivateLessons::State::now() const {
 Evidence PrivateLessons::State::evidence(const Scope& scope, const Source& source,
                                          const bool excerpt) const {
     auto result = authority.evidence(scope, source, excerpt);
-    if (result.state != EvidenceState::Current || result.digest != source.digest)
-        return {result.state == EvidenceState::Conflict ? EvidenceState::Conflict
-                                                        : EvidenceState::Changed,
-                {},
-                {}};
+    if (result.state != EvidenceState::Current)
+        return {result.state, {}, {}};
+    if (result.digest != source.digest)
+        return {EvidenceState::Changed, {}, {}};
     if (excerpt && !screened(result.excerpt, 2048, true))
         return {};
     return result;
@@ -274,9 +274,18 @@ bool PrivateLessons::State::checkEvidence(const Scope& scope, const Preview& pre
     const auto state = evidence(scope, preview.draft.source, false).state;
     if (state == EvidenceState::Current)
         return true;
-    if (authorized(scope))
+    if (authorized(scope)) {
+        if (state == EvidenceState::Deleted)
+            markSourceDeleted(scope, preview.draft.source.path);
         suspend(scope, preview.version);
+    }
     return false;
+}
+
+bool PrivateLessons::State::markSourceDeleted(const Scope& scope, const QString& path) {
+    return execute("UPDATE lessons SET forgotten=1 WHERE scope=? AND id IN"
+                   " (SELECT id FROM versions WHERE scope=? AND origin_worktree=? AND path=?)",
+                   {projectKey(scope), projectKey(scope), scope.worktree, path});
 }
 
 bool PrivateLessons::State::suspend(const Scope& scope, const Version& version) {

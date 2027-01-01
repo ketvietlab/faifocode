@@ -1608,6 +1608,27 @@ locators, indexes and receipts. Restart retries interrupted cleanup. The
 completed deletion count carries no lesson reference or text. The store has
 no provider, transcript, team, export or handoff integration.
 
+The local client opts in to `local_repository_scope` and `private_memory` in
+`daemon.hello`. The daemon returns `private_memory/1` for an authenticated
+local owner connection admitted by the shared repository scope resolver.
+Private Memory uses enrolled checkouts even when repository facts are disabled.
+Each command carries a `session_id` and `context_revision`. The daemon
+resolves the active checkout, principal and machine and verifies the live
+Codex account. A client-supplied account or root cannot grant access. Signed-in
+Codex ChatGPT accounts are supported. Unverifiable accounts and Team
+conversations cannot use Memory.
+
+Queries under `private_memory.*` include `grant`, `set_grant`, `save`,
+`edit`, `approve`, `revoke`, `list`, `preview`, `search`, `read`,
+`receipts`, `forget` and `cleanup_status`. A grant write includes its
+expected revision. A save includes an opaque retry nonce, draft text,
+applicability, terms and a source path and line range. The daemon reads the
+tracked file itself. A read requires a result of the current turn's search
+and returns an excerpt. The daemon rechecks the account, checkout, grant and
+lesson version before releasing private results. Permanent conversation
+deletion clears dependent lessons and the daemon reconciles deletion on
+restart.
+
 ## Permanent deletion propagation and provider cleanup
 
 The local IPC capability `workspace.repository_remove/1` lets Desktop remove a

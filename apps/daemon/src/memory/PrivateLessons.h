@@ -55,7 +55,7 @@ struct Preview {
     bool suspended{false};
 };
 
-enum class EvidenceState { Unavailable, Current, Changed, Conflict };
+enum class EvidenceState { Unavailable, Current, Changed, Conflict, Deleted };
 struct Evidence {
     EvidenceState state{EvidenceState::Unavailable};
     QByteArray digest;
@@ -139,6 +139,9 @@ class PrivateLessons final {
     Status sourceDeleted(const Scope& scope, const QString& path);
     [[nodiscard]] std::optional<Cleanup> cleanupStatus(const Scope& scope) const;
     bool resumeCleanup();
+    // The daemon supplies its successfully loaded live conversation catalog.
+    void removeDeletedConversations(const QSet<QString>& live);
+    void conversationDeleted(const QString& conversation);
 
   private:
     struct State;
