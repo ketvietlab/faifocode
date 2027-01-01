@@ -202,8 +202,18 @@ for line in sys.stdin:
         if os.environ.get('FAIFOCODE_FAKE_CODEX_SIGNED_OUT'):
             emit({'id': message_id, 'result': {'account': None, 'requiresOpenaiAuth': True}})
         else:
+            email = 'dev@example.com'
+            account_fixture = os.environ.get('FAIFOCODE_FAKE_CODEX_ACCOUNT_FIXTURE')
+            if account_fixture:
+                with open(account_fixture, encoding='utf-8') as fixture:
+                    state = fixture.read().strip()
+                if state == 'switch':
+                    with open(account_fixture, 'w', encoding='utf-8') as fixture:
+                        fixture.write('other')
+                elif state == 'other':
+                    email = 'other@example.com'
             emit({'id': message_id, 'result': {'account': {
-                'type': 'chatgpt', 'email': 'dev@example.com', 'planType': 'plus'},
+                'type': 'chatgpt', 'email': email, 'planType': 'plus'},
                 'requiresOpenaiAuth': True}})
     elif method == 'thread/delete':
         log('delete:' + message['params']['threadId'])

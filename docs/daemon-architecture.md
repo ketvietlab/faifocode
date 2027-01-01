@@ -1586,6 +1586,49 @@ session are not published: its events read ungrouped and its group pages answer
 `unknown_group`; each pass increments the projection revision
 ([ADR 0097](decisions/0097-activity-backfill-after-open.md)).
 
+## Local private lesson storage
+
+The daemon's private lesson store uses a separate SQLite database in an
+owner-only state directory outside the checkout. It uses SQLite rollback
+journals, in-memory temporary tables and secure deletion. The store admits
+owner-only directories and regular database files on Unix. It requires the
+host to verify the current principal, machine, project, worktree, conversation
+and account. Owner, machine, project and conversation grants each start off
+and have independent revisions.
+
+An explicit draft needs separate confirmation to become searchable. Editing
+suspends the old version and confirmation establishes a 30-day deadline.
+Search uses exact indexed terms, paths and qualified symbols. The owner can
+inspect up to three results and separately read one screened excerpt. The
+store checks the current grant, checkout, evidence and deadline on each
+operation. Search receipts are local and linked to the eligible lesson version.
+
+Forgetting commits the deletion marker before clearing the versions, source
+locators, indexes and receipts. Restart retries interrupted cleanup. The
+completed deletion count carries no lesson reference or text. The store has
+no provider, transcript, team, export or handoff integration.
+
+The local client opts in to `local_repository_scope` and `private_memory` in
+`daemon.hello`. The daemon returns `private_memory/1` for an authenticated
+local owner connection admitted by the shared repository scope resolver.
+Private Memory uses enrolled checkouts even when repository facts are disabled.
+Each command carries a `session_id` and `context_revision`. The daemon
+resolves the active checkout, principal and machine and verifies the live
+Codex account. A client-supplied account or root cannot grant access. Signed-in
+Codex ChatGPT accounts are supported. Unverifiable accounts and Team
+conversations cannot use Memory.
+
+Queries under `private_memory.*` include `grant`, `set_grant`, `save`,
+`edit`, `approve`, `revoke`, `list`, `preview`, `search`, `read`,
+`receipts`, `forget` and `cleanup_status`. A grant write includes its
+expected revision. A save includes an opaque retry nonce, draft text,
+applicability, terms and a source path and line range. The daemon reads the
+tracked file itself. A read requires a result of the current turn's search
+and returns an excerpt. The daemon rechecks the account, checkout, grant and
+lesson version before releasing private results. Permanent conversation
+deletion clears dependent lessons and the daemon reconciles deletion on
+restart.
+
 ## Permanent deletion propagation and provider cleanup
 
 The local IPC capability `workspace.repository_remove/1` lets Desktop remove a

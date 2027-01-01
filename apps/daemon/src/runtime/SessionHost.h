@@ -4,6 +4,7 @@
 #include "agents/AgentInstructions.h"
 #include "agents/AgentMutationOrigin.h"
 #include "agents/AgentToolLaunch.h"
+#include "memory/PrivateLessons.h"
 #include "memory/RepositoryFactApprovals.h"
 #include "prefix_memory/RepositoryPrefixDelivery.h"
 #include "providers/ProviderAdapter.h"
@@ -133,6 +134,8 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     }
     [[nodiscard]] QString repositoryFactsDeliveryStatus() const;
 
+    void privateMemoryCommand(const repository_facts::LocalOwner& owner, const QString& action,
+                              const QJsonObject& payload, CommandCallback done);
     // As handleCommand, except that session.steer answers only once the provider has taken or
     // refused the text. A phone clears its draft on success, so "accepted" before the provider
     // answers lost the text whenever the provider then refused it. A steer whose provider never
@@ -1462,6 +1465,13 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     static constexpr int workspaceRepositoryThreads = 3;
     QThreadPool workspaceRepositoryGit_;
     QThreadPool workspaceWorktreeRemovals_;
+    void initializePrivateMemory();
+    [[nodiscard]] std::optional<StoredSession> privateMemorySession(const QString& id) const;
+    void probePrivateMemoryAccount(std::function<void(QString)> done);
+    std::unique_ptr<memory::PrivateLessons> privateLessons_;
+    std::function<bool(const memory::Scope&)> privateMemoryCurrent_;
+    std::function<memory::Evidence(const memory::Source&, bool)> privateMemoryEvidence_;
+    quint64 memoryAccountEpoch_{0};
     repository_facts::LocalRepositoryScope localRepositoryScope_;
     repository_facts::RepositoryFactApprovals repositoryFactApprovals_;
     prefix_memory::RepositoryPrefixDelivery repositoryPrefixDelivery_;

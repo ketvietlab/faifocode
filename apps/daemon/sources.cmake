@@ -13,6 +13,7 @@ set(FAIFOCODE_DAEMON_CORE_SOURCES
     src/atlas/AtlasTunnelCodec.cpp
     ../../modules/atlas/src/workspace/AtlasIndex.cpp
     src/runtime/SessionHostWorkspaceCatalog.cpp
+    src/runtime/SessionHostPrivateMemory.cpp
     src/runtime/SessionHostWorkspaceRemoval.cpp
     src/runtime/SessionHostOwnerAtlas.cpp
     src/runtime/SessionHostUpdateHold.cpp

@@ -93,6 +93,7 @@ class LocalIpcServer final : public QObject {
         QString clientId;
         bool authenticated{false};
         bool activityGroups{false};
+        bool privateMemory{false};
         QByteArray repositoryOwnerPeer;
         // ADR 0027: a faifocode_agents MCP server, authenticated by a conversation token. It may
         // only call agents.* operations and never receives session events.
@@ -151,6 +152,8 @@ class LocalIpcServer final : public QObject {
     [[nodiscard]] browser_tab::Host* browserTabs() const;
     [[nodiscard]] std::optional<repository_facts::LocalOwner>
     localRepositoryOwner(QLocalSocket* socket) const;
+    void answerPrivateMemory(QLocalSocket* socket, const QJsonObject& request,
+                             const QString& action);
     void answerRepositoryFacts(QLocalSocket* socket, const QJsonObject& request,
                                const QString& action);
     void connectBrowserTabs();

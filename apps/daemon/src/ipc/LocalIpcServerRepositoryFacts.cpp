@@ -91,4 +91,23 @@ void LocalIpcServer::answerRepositoryFacts(QLocalSocket* socket, const QJsonObje
     send(socket, protocol::response(request, result));
 }
 
+void LocalIpcServer::answerPrivateMemory(QLocalSocket* socket, const QJsonObject& request,
+                                         const QString& action) {
+    const auto owner = localRepositoryOwner(socket);
+    if (!owner || !connections_.value(socket).privateMemory) {
+        send(socket, protocol::failure(request, "private_memory_unavailable",
+                                       "Private memory is unavailable."));
+        return;
+    }
+    QJsonObject payload = request.value("payload").toObject();
+    host_->privateMemoryCommand(*owner, action, payload,
+                                [server = QPointer<LocalIpcServer>(this),
+                                 guarded = QPointer<QLocalSocket>(socket),
+                                 identity = owner->current, request](const QJsonObject& result) {
+                                    if (!server || !guarded || !identity())
+                                        return;
+                                    server->send(guarded, protocol::response(request, result));
+                                });
+}
+
 } // namespace faifocode::daemon
