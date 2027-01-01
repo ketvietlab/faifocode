@@ -3696,6 +3696,36 @@ the Microsoft Store alias), and producer-flood timing (QProcess drains the pipe 
 Windows; its cause has not been measured. Fixtures that write exact byte counts switch stdout to
 binary mode (`BinaryStdio.h`), because the C runtime would otherwise add `\r`.
 
+## Repository prefix and private memory accounting
+
+With `daemon-dev`, build and run `faifocode_optional_context_budget_tests` and
+`faifocode_optional_context_journal_tests`. The disabled baseline remains in
+`faifocode_repository_prefix_fixture_tests`. These tests use scripted usage and
+local state only.
+
+- At 20,000 occupied in a 32,000-token window with 4,000 reserved for replies
+  and ordinary tools, 8,000 is free. Existing optional charges of 1,300 leave
+  300 of the 1,600 window allowance. Reserving the 180-token recall leaves
+  120 for a 160-token prefix. Acceptance moves its 180 from reservation to
+  uncovered accepted input, then the next covering observation includes it.
+  Occupancy is 20,180 and charges are 1,480 at each post-reservation boundary.
+- At 28,500 occupied, exactly one of two simultaneous 300-token exchanges
+  fits. Its restart charge is 300 before an acknowledgement and stays 300
+  on acceptance. With 28,200 occupied initially, a later covering sample of
+  28,500 leaves room for a second 300. Its definite rejection restores 300
+  and a new attempt spends it again. The repeated acknowledgement adds zero.
+- Parking an unresolved 490-token attempt in A preserves the hold after
+  restart. B's independent 490-token hold changes A by zero. Unknown and
+  then accepted both leave A at 490. Compact leaves 490 and rejects the old
+  observation. Verified absence allows a new 490-token send for 980 total.
+  A verified fresh, empty window starts at zero. A separately verified fresh
+  window with carried history starts at 1,500 and admits exactly 100 more.
+- The catalog's 272,000 tokens supply no pre-turn occupancy. The effective
+  258,400 reading arrives after ordinary dispatch. The latest step occupies
+  12,755 tokens and the cumulative input delta is 25,364 on the new counters.
+  On reuse, 25,315 minus 12,624 gives 12,691. Duplicate events add zero.
+  Missing cache counters leave the cache metric unknown.
+
 ## Team prompt prefix
 
 Run `faifocode_team_agent_tools_tests`, `faifocode_team_language_tests`,
