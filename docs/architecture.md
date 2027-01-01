@@ -345,6 +345,22 @@ discovers sessions by canonical worktree, and attaches after reconnect. The
 daemon journal replays normalized user, assistant, item, approval, turn, and
 current-window occupancy (`usage.context`) events; UI updates remain incremental.
 
+Repository prefix and private recall accounting lives in the daemon's
+`prefix_memory` component. The qualified adapter supplies effective capacity,
+occupied tokens, and coverage of accepted deliveries. The caller supplies
+serialized bounds for required input and reserves for ordinary replies and tools.
+Accounting returns only the optional items it durably reserved. It has no
+provider dispatch, user-text rewriting, model warm-up, or compact operation.
+
+The host-owned journal binds a receipt to one verified physical window, including
+its account, thread, model, and generation. Parking leaves that journal intact.
+Compact invalidates older observations and retains charges until the host
+reconciles what survived. Even once absence is proved, a resend has a new
+attempt and an independent charge. The pre-dispatch history and permission
+checks are owned by the delivery caller. It must use only opaque references in
+receipts, bind a reading to its actual coverage, and initialize a fresh journal
+only after verifying the new window and any carried history.
+
 Turns use the selected read-only, workspace-write, or full-access sandbox. The
 daemon's approval broker exposes user-input and approval requests to one
 authoritative responder with expiry. Every provider process is a

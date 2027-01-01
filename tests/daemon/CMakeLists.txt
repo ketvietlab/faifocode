@@ -600,6 +600,14 @@ if(Git_FOUND AND Python3_Interpreter_FOUND)
         COMMAND "${Python3_EXECUTABLE}" -B -E
             "${CMAKE_CURRENT_LIST_DIR}/fixtures/repository-prefix-memory/test_fixtures.py")
 endif()
+qt_add_executable(faifocode_optional_context_budget_tests OptionalContextBudgetTest.cpp)
+target_link_libraries(faifocode_optional_context_budget_tests PRIVATE
+    faifocode_optional_context Qt6::Test)
+add_test(NAME faifocode_optional_context_budget_tests COMMAND faifocode_optional_context_budget_tests)
+qt_add_executable(faifocode_optional_context_journal_tests OptionalContextJournalTest.cpp)
+target_link_libraries(faifocode_optional_context_journal_tests PRIVATE
+    faifocode_optional_context Qt6::Test)
+add_test(NAME faifocode_optional_context_journal_tests COMMAND faifocode_optional_context_journal_tests)
 add_subdirectory(agent-background-tools)
 add_subdirectory(acp-isolation)
 faifocode_add_daemon_test(faifocode_agent_urgent_delivery_tests AgentUrgentDeliveryTest.cpp)

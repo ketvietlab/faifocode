@@ -45,6 +45,12 @@ Linux store policy, signed upgrade prompts and platform release acceptance remai
   provider delivery and native-window policy are separate pilot work.
   [Repository facts](repository-facts.md)
 
+- Repository prefix and private memory has a daemon-side optional context budget
+  and reservation journal. Focused fixtures exercise the Codex occupancy and
+  cumulative counters, explicit recall priority, concurrent reservations, and
+  recovery in the original native window. The dispatch and history permission
+  gates are separate deliverables. This accounting component adds no model traffic.
+
 - Shared About now exposes build-time source revision/public source and installed
   license/notice access, with explicit missing-file and dirty/unknown-source states.
   Offline Qt tests cover edition/platform layouts, keyboard actions and live theme/
