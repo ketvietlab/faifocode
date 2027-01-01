@@ -15,8 +15,11 @@ Planning is a pull request from the leader
   repository (`<repo>-team-<id>-plan-<n>`). The engine never updates that
   branch. The leader writes the plan there (documents, ADRs, mocks, no product
   code) and commits it. The leader calls `team_planning_pr_preflight` with
-  the round `number`, HTTPS `repository` URL, `head` and `base` before pushing
-  to `origin` and opening the pull request with those explicit arguments. The
+  `number` (the integer `plan_pull_request.number` from `team_get`),
+  `repository` (the full HTTPS URL) and the `head` and `base` branch names before
+  pushing to `origin` and opening the pull request with those explicit arguments.
+  A missing or malformed argument answers `invalid_payload` naming it; a
+  well-formed `number` of another round answers `stale_revision`. The
   daemon checks the actual checkout, Git branch, both origin URLs and the history
   shared with the configured integration branch. Merge verification still checks
   the independently observed provider facts.
@@ -67,8 +70,8 @@ no repository, the document request creates the team without planning.
 
 ## Plan review before the merge
 
-With a reviewer on the team, the leader calls `team_planning_review_offer` for the pushed
-head of the plan's pull request and shows the `plan_review` decision it returns. The owner
+With a reviewer on the team, the leader calls `team_planning_review_offer` with `number`
+(`plan_pull_request.number`) and `head_commit` (the pushed head of the plan's pull request) and shows the `plan_review` decision it returns. The owner
 chooses **Request review** or **I'll review it myself**. A review is optional, never blocks
 the merge, and its state is in the team's `plan_reviews` (`teams.plan_review/1`). See
 [the decision](decisions/2026-12-29-team-plan-review.md) and the
