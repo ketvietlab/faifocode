@@ -2083,7 +2083,8 @@ class TeamLeaderCheckoutTest final : public QObject {
         refusal("pr_preflight", with("number", "1"), "invalid_payload", "\"number\"");
         refusal("pr_preflight", with("number", 1.5), "invalid_payload", "\"number\"");
         for (const auto* url : {"acme/planning", "git@github.com:acme/planning.git",
-                                "http://github.com/acme/planning", "https://github.com/acme"})
+                                "http://github.com/acme/planning", "https://github.com/acme",
+                                "https://github.com/acme/plan%ZZ"})
             refusal("pr_preflight", with("repository", url), "invalid_payload", "\"repository\"");
         auto renamed = target;
         renamed.insert("repository_url", renamed.take("repository"));

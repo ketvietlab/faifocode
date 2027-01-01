@@ -213,7 +213,7 @@ QString planningNumberProblem(const QJsonObject& payload) {
 
 QString planningTargetArgumentProblem(const QJsonObject& payload) {
     const QUrl repository(payload.value("repository").toString(), QUrl::StrictMode);
-    if (repository.scheme() != "https" || repository.host().isEmpty() ||
+    if (!repository.isValid() || repository.scheme() != "https" || repository.host().isEmpty() ||
         !repository.userInfo().isEmpty() ||
         repository.path().split(u'/', Qt::SkipEmptyParts).size() != 2)
         return QStringLiteral(
