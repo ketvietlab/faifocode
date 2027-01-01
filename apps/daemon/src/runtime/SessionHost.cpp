@@ -300,6 +300,12 @@ QJsonArray changedSettings(const StoredSession& before, const StoredSession& aft
     return changed;
 }
 
+QString repositoryControlPath(const LocalJournal& journal, const QString& suffix) {
+    if (journal.databasePath() == ":memory:")
+        return {};
+    return QFileInfo(journal.databasePath()).absoluteFilePath() + suffix;
+}
+
 } // namespace
 
 SessionHost::SessionHost(LocalJournal* journal, CodexAdapter* adapter, QObject* parent)
@@ -318,7 +324,10 @@ SessionHost::SessionHost(LocalJournal* journal, CodexAdapter* adapter,
     : QObject(parent), catalogCache_(this), journal_(journal), adapter_(adapter),
       approvals_(new ApprovalBroker(this)),
       mediaStore_(McpMediaStore::directoryForJournal(journal->databasePath())),
-      readiness_(ProviderReadiness::pathForJournal(journal->databasePath())) {
+      readiness_(ProviderReadiness::pathForJournal(journal->databasePath())),
+      localRepositoryScope_(repositoryControlPath(*journal, ".repository-enrollments.json")),
+      repositoryFactApprovals_(repositoryControlPath(*journal, ".repository-facts.json"),
+                               localRepositoryScope_) {
     mediaReads_.setMaxThreadCount(mediaReadThreads);
     teamGit_.setMaxThreadCount(1);
     leaderCheckouts_.setMaxThreadCount(4);

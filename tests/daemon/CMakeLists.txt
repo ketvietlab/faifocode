@@ -306,6 +306,10 @@ faifocode_add_daemon_test(faifocode_schedule_wake_tests ScheduleWakeTest.cpp)
 faifocode_add_daemon_test(faifocode_daemon_media_preview_tests McpMediaPreviewTest.cpp)
 faifocode_add_daemon_test(faifocode_context_harness_tests ContextHarnessTest.cpp)
 faifocode_add_daemon_test(faifocode_provider_deletion_tests ProviderDeletionTest.cpp)
+if(UNIX)
+    faifocode_add_daemon_test(faifocode_repository_facts_tests RepositoryFactsTest.cpp)
+endif()
+
 faifocode_add_daemon_test(faifocode_daemon_worktree_context_tests DaemonWorktreeContextTest.cpp)
 target_include_directories(faifocode_daemon_worktree_context_tests PRIVATE
     "${PROJECT_SOURCE_DIR}/core/tests")

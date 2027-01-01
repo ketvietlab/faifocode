@@ -153,6 +153,7 @@ int main(int argc, char** argv) {
     }
     int result = 1;
     faifocode::remote::DaemonClient client;
+    client.setLocalRepositoryControlsEnabled(operation.startsWith("repository_facts."));
     QTimer deadline;
     deadline.setSingleShot(true);
     QObject::connect(&deadline, &QTimer::timeout, &app, [&] {

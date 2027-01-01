@@ -120,6 +120,13 @@ Four cases fail falsely in a split made another way:
 
 If any other case fails only in a split, treat it as a real failure until rule 3 says otherwise.
 
+## Repository fact controls
+
+Build `faifocode_repository_facts_tests` and `faifocode_daemon_worktree_context_tests` from the
+Pro or headless daemon development preset. Run both targets through CTest. The facts fixture
+builds small temporary Git repositories, drives the local owner protocol, and exercises stale
+approvals without invoking a provider.
+
 ## Default suite
 
 The default suite is deterministic, headless, and must not consume model quota. These commands

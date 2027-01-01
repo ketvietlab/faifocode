@@ -395,6 +395,11 @@ void LocalIpcServer::consumeFrame(QLocalSocket* socket, const QByteArray& frame,
         if (minor >= 1 && hostKeyFingerprint_)
             hostKeyFingerprint = hostKeyFingerprint_();
         QJsonArray features = protocol::features(minor);
+        if (minor >= 1 && payload.value("local_repository_scope").toBool()) {
+            it->repositoryOwnerPeer = repository_facts::localOwnerPeer(*socket);
+            if (localRepositoryOwner(socket))
+                features.append(QStringLiteral("local_repository_scope/1"));
+        }
         if (minor >= 1 && terminals_ != nullptr) {
             features.append(QStringLiteral("pty/1"));
             // pty.close is refused while another client is attached. The first daemons with
@@ -517,6 +522,11 @@ void LocalIpcServer::answerRequest(QLocalSocket* socket, const QJsonObject& requ
                     return;
                 server->send(guardedSocket, protocol::response(request, result));
             });
+        return;
+    }
+    const QLatin1StringView repositoryFactsPrefix("repository_facts.");
+    if (type.startsWith(repositoryFactsPrefix)) {
+        answerRepositoryFacts(socket, request, type.mid(repositoryFactsPrefix.size()));
         return;
     }
     if (type == QStringLiteral("daemon.clock")) {

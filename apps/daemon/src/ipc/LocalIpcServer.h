@@ -1,6 +1,7 @@
 #pragma once
 
 #include "ipc/RequestArrivals.h"
+#include "memory/LocalRepositoryScope.h"
 
 #include "SleepClock.h"
 
@@ -92,6 +93,7 @@ class LocalIpcServer final : public QObject {
         QString clientId;
         bool authenticated{false};
         bool activityGroups{false};
+        QByteArray repositoryOwnerPeer;
         // ADR 0027: a faifocode_agents MCP server, authenticated by a conversation token. It may
         // only call agents.* operations and never receives session events.
         QString agentToken;
@@ -147,6 +149,10 @@ class LocalIpcServer final : public QObject {
     void broadcastNotice(const QString& type, const QJsonObject& payload);
     void sendConnectionEvent(quint64 connection, const QString& type, const QJsonObject& payload);
     [[nodiscard]] browser_tab::Host* browserTabs() const;
+    [[nodiscard]] std::optional<repository_facts::LocalOwner>
+    localRepositoryOwner(QLocalSocket* socket) const;
+    void answerRepositoryFacts(QLocalSocket* socket, const QJsonObject& request,
+                               const QString& action);
     void connectBrowserTabs();
     void greetBrowser(QLocalSocket* socket, const QJsonObject& request);
     // Answers a browser worker, or an owner's browser_tab request; false for anything else.
