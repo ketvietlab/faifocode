@@ -2011,25 +2011,35 @@ class TeamLeaderCheckoutTest final : public QObject {
         const auto plan = created.value("team").toObject().value("plan_pull_request").toObject();
         const auto head = plan.value("branch").toString();
         QTRY_COMPARE(branch(executionOf(fixture, leader).worktreePath), head);
-        QTRY_VERIFY_WITH_TIMEOUT(fixture.count(leader, "turn.completed") >= 1, 8000);
-        QTRY_COMPARE(executionOf(fixture, leader).state, QStringLiteral("ready"));
+        const auto ready = [&] {
+            return executionOf(fixture, leader).state == QStringLiteral("ready");
+        };
+        const auto turn = [&] {
+            QTRY_VERIFY_WITH_TIMEOUT(ready(), 10000);
+            const auto reply =
+                sendTurn(fixture, leader, executionOf(fixture, leader).contextRevision);
+            QVERIFY2(reply.value("ok").toBool(), qPrintable(text(reply)));
+            QTRY_VERIFY_WITH_TIMEOUT(ready(), 10000);
+        };
+        turn();
 
         const auto got =
             fixture.host->handleCommand(request("team.get", {{"team_id", teamId}}), "desktop-test");
-        const auto given = logText(fixture.claudeLog).size();
         const auto refreshed = fixture.host->handleCommand(
             request("team.refresh", {{"team_id", teamId},
                                      {"expected_revision",
                                       got.value("team").toObject().value("revision").toInteger()}}),
             "desktop-test");
         QVERIFY2(refreshed.value("ok").toBool(), qPrintable(text(refreshed)));
-        // The turns after the Refresh still name every argument.
+        // A turn after the Refresh still names every argument.
+        QTRY_VERIFY_WITH_TIMEOUT(ready(), 10000);
+        const auto given = logText(fixture.claudeLog).size();
+        turn();
         QTRY_VERIFY_WITH_TIMEOUT(
             logText(fixture.claudeLog)
                 .mid(given)
-                .contains("team_planning_pr_preflight(number=1, repository=full HTTPS URL"),
+                .contains("team_planning_pr_preflight(number=1, repository=HTTPS URL, head, base)"),
             8000);
-        QTRY_COMPARE(executionOf(fixture, leader).state, QStringLiteral("ready"));
 
         const QString origin = "https://github.com/acme/planning";
         git(repo, {"remote", "set-url", "origin", origin});

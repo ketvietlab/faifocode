@@ -128,10 +128,9 @@ QString TeamCoordinator::planningInstructions(const Team& team) {
 QString TeamCoordinator::planningTurnNote(const Team& team) {
     return team.planningPullRequestOpen()
                ? QStringLiteral(
-                     "Team planning: open. Plan on %1 (no product code). Run "
-                     "team_planning_pr_preflight(number=%3, repository=full HTTPS URL, head=%1, "
-                     "base=%2) before the PR; team_planning_review_offer takes number and "
-                     "head_commit. team_task_create is refused until merge.")
+                     "Team planning: open on %1, no product code. Before PR to %2: "
+                     "team_planning_pr_preflight(number=%3, repository=HTTPS URL, head, base); "
+                     "review offer(number, head_commit). No tasks yet.")
                      .arg(team.planBranch(), team.integrationBranch,
                           QString::number(team.planNumber))
                : QStringLiteral("Team planning: closed. Plans are merged pull requests in %1; "
