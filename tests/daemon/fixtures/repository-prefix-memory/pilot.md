@@ -19,3 +19,73 @@ The two Luna examples and stale-history negative control run as separate scripte
 `local-boundaries.jsonl` pairs local decision inputs with expected outcomes. B consumes checkout and source scope plus the selection revision. C binds authority to the owner, machine and repository, with current role, peer and permission checks. D binds the counter and exposure marker to the native destination window. A refused history never reaches the adapter. Omission on a clean history preserves the ordinary request. The qualified case assigns one synthetic unit per UTF-8 byte of the serialized text item, including its JSON framing. The 77 units are deterministic fixture costs. They have no provider token or price meaning.
 
 Run `python3 -B -E tests/daemon/fixtures/repository-prefix-memory/test_fixtures.py` or the daemon CTest target `faifocode_repository_prefix_fixture_tests`. The checks compare disabled request bytes with the checked-in JSONL and compare the complete baseline with its frozen digest. A contains 96 trials and 97 attempts, including a stale failure followed by a successful retry and a compacted trial with a missing answer. Cache hit rate and cost per pass are unavailable.
+
+## Four-arm comparison and rollback
+
+From the repository root, generate the synthetic report with:
+
+```sh
+python3 -B -E tests/daemon/fixtures/repository-prefix-memory/treatment_panel.py \
+  --scratch-parent <task-temp>
+```
+
+The runner assigns each of the 24 frozen tasks to all four arms in each of
+four lifecycle strata. It balances the treatment order within each stratum.
+Each turn gets its own detached worktree and scripted provider envelope. The
+explicit arm uses a fixed owner lookup rule and records the summary and
+evidence interactions. Automatic ranking uses words from the original task
+and independent summaries. The relevance labels are used for scoring.
+Refresh and handoff get different native thread identifiers, and compact
+keeps the thread. The fixture also reports cold, repeated and switched
+local rendering observations with provider hit state unavailable.
+
+The JSON report includes denominators and missing fields for reads, usage
+and latency, plus task-clustered, seeded 95% bootstrap intervals for the
+paired differences. `measured_total` is the subtotal of known values.
+`total` is the complete measurement when available. Provider and payer
+splits keep handoff accounting separate. A return refusal stays in the
+assigned arm. `team_returns` reports developer and reviewer separately by
+actual thread outcome, with a dedicated check of the review target and
+charges carried on return.
+
+The synthetic rollback fixtures cover pass, tie, inconclusive, failed and
+safety-stop decisions. A violation fences saved evidence reads and drops
+invalid renderings. Restart retains the last safe stage for an isolated
+stop, and restores the disabled stage for a common stop. Unknown charges,
+content-free exposure markers and erasure survive. A clean request matches
+the disabled envelope. The native daemon tests reopen the actual ledger
+and retained-history stores with fake Codex; these supplement the scripted
+stage simulation. The pilot called no live providers.
+
+### Synthetic observations
+
+Each arm passes 95 of 96 trials and scores 190 of 192 final fields correct.
+Each has 97 model attempts, two failed attempts, and zero owner corrections.
+The stale handoff attempt and missing compacted answer each score two failed
+fields with zero file opens on that attempt. Every arm makes four observed
+shell calls whose internal file opens are unavailable.
+
+| Arm | Observed model opens | Host opens | Codex input / output | Median / p95 wall ms | Median / p95 first answer ms | Release decision |
+| --- | ---: | ---: | ---: | ---: | ---: | --- |
+| A | 95 | 0 | 1,728 / 576 | 65 / 65 | 45 / 45 | Disabled baseline |
+| B | 59 | 68 | 2,136 / 576 | 68 / 68 | 48 / 48 | Hold |
+| C | 59 | 68 | 2,298 / 576 | 68 / 98 | 48 / 78 | Hold |
+| D | 59 | 68 | 2,280 / 576 | 68 / 68 | 48 / 48 | Test only |
+
+B, C and D deliver prefix on 46 of 48 eligible first turns and 22 of 23
+eligible later turns. Each defers 26 first turns and two later turns,
+including ineligible paths. C delivers 18 lessons, with 42 owner
+interactions across requests and evidence reads. D delivers 36 lessons,
+all labeled relevant, and sends none on the six negative-control tasks in
+any lifecycle. Host resolver reads total 3,271 bytes in each enabled arm.
+Observed repeated opens are zero across all four arms. Claude handoff has
+one missing attempt per arm. Codex has three calls per arm with unreported
+cache counters. Whole-arm cost per pass and provider hit rates are unavailable.
+The standalone arithmetic fixture measures 1,460 units and 1,200 tokens
+per pass, with a 30% cached-read share.
+
+B versus A and D versus C are inconclusive in all four strata. C versus B
+exceeds the latency limit in new chat, Refresh and compact, and is
+inconclusive on handoff. The report includes the D versus A and B paired
+differences. No live evaluation, savings, or model-quality claim follows
+from these scripted outcomes.

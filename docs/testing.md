@@ -76,6 +76,16 @@ boundary and verifies the assistant's quotation is available through owner
 IPC. It checks that the shared journal excludes that quotation and that an
 exposure marker survives interrupted access and forgetting. A separate
 fixture checks the single reservation, including a one-token boundary.
+
+#### Repository prefix pilot
+
+Select `faifocode_repository_prefix_fixture_tests` and
+`faifocode_repository_prefix_treatment_tests` with CTest to verify the disabled
+capture, four-arm panel, negative controls and release gates. The tests use
+Python, local Git and temporary synthetic worktrees. The native recovery checks
+are in `faifocode_repository_facts_tests` and
+`faifocode_optional_context_journal_tests`. The pilot fixture documents the
+report command and its synthetic results.
 The owner fixture also exercises turn retry after a refused preparation,
 account changes after delivery, a forget during provider preparation, and
 paired Codex compaction notifications on a private thread. It verifies that

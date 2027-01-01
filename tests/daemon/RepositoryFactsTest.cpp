@@ -1573,6 +1573,7 @@ class RepositoryFactsTest final : public QObject {
         RepositoryPrefixDelivery delivery(f.scopes, f.approvals,
                                           f.temporary.filePath("exposure.json"),
                                           f.temporary.filePath("ledgers"));
+        auto* activeDelivery = &delivery;
         bool allowed = true;
         const RepositoryPrefixDelivery::RecallBlock recall{"Synthetic lesson",
                                                            [&] { return allowed; }};
@@ -1599,9 +1600,11 @@ class RepositoryFactsTest final : public QObject {
             QJsonArray input{user};
             sent.clear();
             outputOrder.clear();
-            const auto prefix = usePrefix ? delivery.prepare(target, evidence) : std::nullopt;
+            const auto prefix =
+                usePrefix ? activeDelivery->prepare(target, evidence) : std::nullopt;
             QVERIFY(!usePrefix || prefix);
-            QVERIFY(delivery.append(target, prefix, evidence, recall, input, sent).isEmpty());
+            QVERIFY(
+                activeDelivery->append(target, prefix, evidence, recall, input, sent).isEmpty());
             QCOMPARE(input.last().toObject(), user);
             for (const auto& item : input)
                 outputOrder.append(item.toObject().value("text").toString());
@@ -1627,6 +1630,26 @@ class RepositoryFactsTest final : public QObject {
         send("paused", 1, 50, true, order, sent);
         QCOMPARE(sent.size(), 1);
         QCOMPARE(sent.at(0).kind, Kind::Prefix);
+        // Simulate restarting after the common gate stops delivery with two unacknowledged sends.
+        const auto beforeDisable = f.control(f.root, "status");
+        QVERIFY(
+            ok(f.control(f.root, "disable", {{"generation", beforeDisable.value("generation")}})));
+        RepositoryPrefixDelivery restarted(f.scopes, f.approvals,
+                                           f.temporary.filePath("exposure.json"),
+                                           f.temporary.filePath("ledgers"));
+        activeDelivery = &restarted;
+        const Window pendingWindow{
+            f.owner.principal, f.owner.machine, scope->repository,   "local-a", "codex",
+            "fixture",         "both",          "fixture-generation"};
+        OptionalContextJournal reopenedLedger(f.temporary.filePath("ledgers"));
+        const auto held = reopenedLedger.read(pendingWindow);
+        QVERIFY(held);
+        QCOMPARE(held->receipts.size(), 2);
+        for (const auto& receipt : held->receipts) {
+            QCOMPARE(receipt.delivery, Delivery::Unknown);
+            QCOMPARE(receipt.candidate.tokens, 1);
+        }
+        QVERIFY(restarted.privateHistory("both"));
         send("clean-rollback", 1, 50, false, order, sent);
         QVERIFY(sent.isEmpty());
         QCOMPARE(order, QStringList{user.value("text").toString()});

@@ -73,7 +73,7 @@ def score(expected, answer, stale):
     return statuses
 
 
-def trial(root, task, prompt, expected, lifecycle):
+def trial(root, task, prompt, expected, lifecycle, treatment=None):
     reads = {"host": [], "model": []}
     name = f"{task}.json"
     stale = {}
@@ -97,8 +97,11 @@ def trial(root, task, prompt, expected, lifecycle):
     attempts = []
     if retry:
         attempts.append({"answer": stale, "usage": None, "wall_ms": 90})
+    supplied = treatment(root, reads, name) if treatment is not None else None
     if task == "N06" and lifecycle == "compact":
         answer = {}
+    elif supplied is not None:
+        answer = supplied
     else:
         answer = fixture_read(root, name, "model", reads)
     checks = {"transport": True}
@@ -136,6 +139,17 @@ def trial(root, task, prompt, expected, lifecycle):
         "host_construction_ms": 2, "eligible": False, "delivered": False, "deferred": False,
         "owner_corrections": 0, "owner_interactions": 0,
     }
+
+
+def isolated_trial(root, scratch, task, prompt, expected, lifecycle, treatment=None):
+    with tempfile.TemporaryDirectory(dir=scratch, prefix="trial-") as trial_dir:
+        checkout = Path(trial_dir) / "selected" / ("Harbor" if task == "N01" else "checkout")
+        checkout.parent.mkdir()
+        git(root, "worktree", "add", "-q", "--detach", checkout)
+        try:
+            return trial(checkout, task, prompt, expected, lifecycle, treatment)
+        finally:
+            git(root, "worktree", "remove", "--force", checkout)
 
 
 def team_cases(a, b):
@@ -187,14 +201,7 @@ def capture(scratch):
     git(root, "worktree", "add", "-qb", "task-b", b)
     for task, prompt, expected in panel():
         for lifecycle in LIFECYCLES:
-            with tempfile.TemporaryDirectory(dir=scratch, prefix="trial-") as trial_dir:
-                checkout = Path(trial_dir) / "selected" / ("Harbor" if task == "N01" else "checkout")
-                checkout.parent.mkdir()
-                git(root, "worktree", "add", "-q", "--detach", checkout)
-                try:
-                    yield trial(checkout, task, prompt, expected, lifecycle)
-                finally:
-                    git(root, "worktree", "remove", "--force", checkout)
+            yield isolated_trial(root, scratch, task, prompt, expected, lifecycle)
     yield from team_cases(root, b)
     yield from luna_observations()
 
