@@ -590,6 +590,12 @@ faifocode_add_daemon_test(faifocode_cursor_grok_tests CursorGrokTest.cpp)
 faifocode_add_daemon_test(faifocode_cursor_catalog_bounds_tests CursorCatalogBoundsTest.cpp)
 faifocode_add_daemon_test(faifocode_daemon_session_fork_tests SessionForkTest.cpp)
 faifocode_add_daemon_test(faifocode_agent_messaging_tests AgentMessagingTest.cpp)
+find_package(Git QUIET)
+if(Git_FOUND AND Python3_Interpreter_FOUND)
+    add_test(NAME faifocode_repository_prefix_fixture_tests
+        COMMAND "${Python3_EXECUTABLE}" -B -E
+            "${CMAKE_CURRENT_LIST_DIR}/fixtures/repository-prefix-memory/test_fixtures.py")
+endif()
 add_subdirectory(agent-background-tools)
 add_subdirectory(acp-isolation)
 faifocode_add_daemon_test(faifocode_agent_urgent_delivery_tests AgentUrgentDeliveryTest.cpp)
