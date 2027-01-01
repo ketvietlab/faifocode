@@ -1,3 +1,4 @@
+#include "FakeCodex.h"
 #include "ipc/LocalIpcServer.h"
 #include "memory/RepositoryFactApprovals.h"
 #include "memory/RepositoryFactsGit.h"
@@ -14,6 +15,7 @@
 #include <QLocalSocket>
 #include <QProcess>
 #include <QProcessEnvironment>
+#include <QScopeGuard>
 #include <QTemporaryDir>
 #include <QUuid>
 #include <QtEndian>
@@ -508,6 +510,139 @@ class RepositoryFactsTest final : public QObject {
         QCOMPARE(forwarder.exitCode(), 0);
     }
 
+    void privateMemoryUsesLocalOwnerAndFencesChangedAccount() {
+        Fixture f;
+        QVERIFY(f.init());
+        QVERIFY(QDir(f.root).mkdir("sources"));
+        QVERIFY(write(f.root + "/sources/component.json", baseFacts));
+        QVERIFY(git(f.root, {"add", "sources"}));
+        QVERIFY(git(f.root, {"commit", "-m", "Add nested source"}));
+        QVERIFY(git(f.root, {"worktree", "add", "-b", "linked", f.linked}));
+        const auto script = f.temporary.filePath("codex-fixture");
+        const auto log = f.temporary.filePath("codex-log");
+        const auto account = f.temporary.filePath("account-fixture");
+        QVERIFY(writeFakeCodex(script, log));
+        QVERIFY(write(account, "original"));
+        qputenv("FAIFOCODE_FAKE_CODEX_ACCOUNT_FIXTURE", QFile::encodeName(account));
+        const auto restore = qScopeGuard([] { qunsetenv("FAIFOCODE_FAKE_CODEX_ACCOUNT_FIXTURE"); });
+
+        LocalJournal journal(f.temporary.filePath("journal.sqlite"));
+        QVERIFY(journal.isOpen());
+        for (const auto& root : {f.root, f.linked}) {
+            StoredSession stored;
+            stored.id = root == f.root ? "owner-session" : "linked-session";
+            stored.worktreePath = root;
+            stored.state = "ready";
+            stored.adapter = "codex";
+            QVERIFY(journal.upsertSession(stored));
+        }
+        CodexAdapter provider(script);
+        SessionHost host(&journal, &provider);
+        for (const auto& root : {f.root, f.linked})
+            QVERIFY(ok(host.handleCommand(
+                {{"message_type", "workspace.register"}, {"payload", QJsonObject{{"path", root}}}},
+                "test-owner")));
+        LocalIpcServer server(&host, "memory-" + QUuid::createUuid().toString(QUuid::WithoutBraces),
+                              "owner-token");
+        QVERIFY(server.listen());
+        QLocalSocket owner;
+        owner.connectToServer(server.serverName());
+        QTRY_COMPARE(owner.state(), QLocalSocket::ConnectedState);
+        const auto hello = ipc(owner, "daemon.hello",
+                               {{"protocol_minor", 1},
+                                {"token", "owner-token"},
+                                {"local_repository_scope", true},
+                                {"private_memory", true}});
+        QVERIFY(hello.value("features").toArray().contains("private_memory/1"));
+        for (const auto& root : {f.root, f.linked})
+            QVERIFY(ok(ipc(owner, "repository_facts.enroll", {{"root", root}})));
+        const auto prefix = ipc(owner, "repository_facts.status", {{"root", f.root}});
+        QVERIFY(ok(prefix));
+        QVERIFY(!prefix.value("enabled").toBool());
+
+        const QJsonObject session{{"session_id", "owner-session"}, {"context_revision", 1}};
+        const auto call = [&](const QString& action, QJsonObject args = {}) {
+            for (auto it = session.begin(); it != session.end(); ++it)
+                args.insert(it.key(), it.value());
+            return ipc(owner, "private_memory." + action, args);
+        };
+        for (const auto* level : {"owner", "machine", "project", "conversation"})
+            QVERIFY(ok(call("set_grant",
+                            {{"level", level}, {"enabled", true}, {"expected_revision", 0}})));
+
+        const QJsonObject source{{"path", "component.json"},
+                                 {"symbol", "fixture::component"},
+                                 {"first_line", 1},
+                                 {"line_count", 1}};
+        const QJsonObject draft{{"summary", "Check the component target"},
+                                {"applicability", "Component fixture"},
+                                {"terms", QJsonArray{"component", "target"}},
+                                {"source", source}};
+        const auto saved = call("save", {{"nonce", "save-1"}, {"draft", draft}});
+        QVERIFY(ok(saved));
+        const auto lesson = saved.value("lesson").toObject();
+        const QJsonObject version{{"id", lesson.value("id")}, {"version", lesson.value("version")}};
+        QVERIFY(ok(call("approve", version)));
+        const auto result = call("search", {{"paths", QJsonArray{"component.json"}}});
+        QCOMPARE(result.value("matches").toArray().size(), 1);
+        QCOMPARE(call("receipts").value("receipts").toArray().size(), 1);
+
+        const auto denied = ipc(owner, "private_memory.preview",
+                                {{"session_id", "linked-session"},
+                                 {"context_revision", 1},
+                                 {"id", lesson.value("id")},
+                                 {"version", lesson.value("version")}});
+        QVERIFY(ok(denied));
+        QVERIFY(denied.value("lesson").toObject().isEmpty());
+
+        QLocalSocket agent;
+        agent.connectToServer(server.serverName());
+        QTRY_COMPARE(agent.state(), QLocalSocket::ConnectedState);
+        QVERIFY(
+            ok(ipc(agent, "daemon.hello",
+                   {{"agent_token", host.agentToken("owner-session")}, {"private_memory", true}})));
+        QVERIFY(!ok(ipc(agent, "private_memory.list", session)));
+        QVERIFY(!ok(host.handleCommand(
+            {{"message_type", "private_memory.list"}, {"payload", session}}, "cloud-control-v2")));
+
+        QVERIFY(write(account, "switch"));
+        const auto changed = call("read", version);
+        QVERIFY(!changed.isEmpty());
+        QVERIFY(!ok(changed));
+        QVERIFY(!changed.contains("excerpt"));
+        QVERIFY(write(account, "original"));
+        QVERIFY(ok(call("forget", version)));
+        QVERIFY(call("preview", version).value("lesson").toObject().isEmpty());
+        QVERIFY(call("receipts").value("receipts").toArray().isEmpty());
+
+        const auto linked = [&](const QString& action, QJsonObject args = {}) {
+            args.insert("session_id", "linked-session");
+            args.insert("context_revision", 1);
+            return ipc(owner, "private_memory." + action, args);
+        };
+        QVERIFY(
+            ok(linked("set_grant",
+                      {{"level", "conversation"}, {"enabled", true}, {"expected_revision", 0}})));
+        auto nested = draft;
+        auto nestedSource = source;
+        nestedSource.insert("path", "sources/component.json");
+        nested.insert("source", nestedSource);
+        const auto nestedSave = linked("save", {{"nonce", "save-nested"}, {"draft", nested}});
+        QVERIFY(ok(nestedSave));
+        const auto nestedLesson = nestedSave.value("lesson").toObject();
+        const QJsonObject nestedVersion{{"id", nestedLesson.value("id")},
+                                        {"version", nestedLesson.value("version")}};
+        QVERIFY(ok(linked("approve", nestedVersion)));
+        QVERIFY(git(f.linked, {"rm", "-r", "sources"}));
+        QVERIFY(!QFileInfo::exists(f.linked + "/sources"));
+        const auto afterDeletion =
+            linked("search", {{"paths", QJsonArray{"sources/component.json"}}});
+        QVERIFY(ok(afterDeletion));
+        QVERIFY(afterDeletion.value("matches").toArray().isEmpty());
+        QVERIFY(linked("preview", nestedVersion).value("lesson").toObject().isEmpty());
+        QCOMPARE(linked("cleanup_status").value("completed").toInt(), 2);
+    }
+
     void accessAndLinkSwapAreFenced() {
 #if defined(Q_OS_UNIX)
         Fixture f;
@@ -561,11 +696,15 @@ int main(int argc, char** argv) {
                                {{"protocol_minor", 1},
                                 {"token", "owner-token"},
                                 {"client_id", "desktop"},
-                                {"local_repository_scope", true}});
-        if (!ok(hello) || hello.value("features").toArray().contains("local_repository_scope/1"))
+                                {"local_repository_scope", true},
+                                {"private_memory", true}});
+        if (!ok(hello) || hello.value("features").toArray().contains("local_repository_scope/1") ||
+            hello.value("features").toArray().contains("private_memory/1"))
             return 3;
         const auto status = ipc(socket, "repository_facts.status", {{"root", args[3]}});
-        return !status.isEmpty() && !ok(status) ? 0 : 4;
+        const auto memory = ipc(socket, "private_memory.list",
+                                {{"session_id", "owner-session"}, {"context_revision", 1}});
+        return !status.isEmpty() && !ok(status) && !memory.isEmpty() && !ok(memory) ? 0 : 4;
     }
     RepositoryFactsTest test;
     return QTest::qExec(&test, argc, argv);
