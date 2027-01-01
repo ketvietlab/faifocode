@@ -1330,7 +1330,7 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     void dispatchPostTurnCompaction(const StoredSession& completed, qint64 teamId,
                                     const QString& role, const QString& task,
                                     const QJsonObject* checkoutResult = nullptr);
-    static void noteNativeCompaction(Session& session, const QString& turnId);
+    void noteNativeCompaction(Session& session, const QString& turnId);
     bool startCompaction(Session& session, const QString& source);
     [[nodiscard]] QJsonObject requestCompaction(Session& session, const QString& source,
                                                 const QString& messageId, const QString& text);
