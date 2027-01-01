@@ -1,5 +1,6 @@
 import { redactText } from "./redaction.mjs";
 import { LIMITS } from "./protocol.mjs";
+import { BASIC_AUTH_TEXT_HEADROOM } from "./http-basic-auth.mjs";
 
 // browser.inspect reads named fields of elements the observation does not carry: attributes
 // (data-*, aria-busy), scroll position, form values and chosen computed styles. It is a fixed
@@ -117,7 +118,7 @@ export function inspectionOptions(fields, maxElements) {
 function readOptions(options, scrub) {
   // Only the mode and a fixed read allowance enter the page. The redactor and
   // its credential data are held by the worker.
-  return scrub ? { ...options, extraReadChars: 1_024 } : options;
+  return scrub ? { ...options, extraReadChars: BASIC_AUTH_TEXT_HEADROOM } : options;
 }
 
 function redactElement(element, options, scrub) {

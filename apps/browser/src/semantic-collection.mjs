@@ -53,7 +53,7 @@ export function acquireSemanticAllocator(name) {
 
 // This function is serialized with the trusted descriptor and viewport helpers
 // below. It returns one record holding both the descriptor and its DOM object.
-function collect({ allocate, scope, limit, targets = [], metadataOnly = false }, describe, viewportVisibility, selector, knownRoles) {
+function collect({ allocate, scope, limit, targets = [], metadataOnly = false, extraReadChars = 0 }, describe, viewportVisibility, selector, knownRoles) {
   const roles = new Set(knownRoles);
   const cellRoles = new Set(["cell", "gridcell", "rowheader", "columnheader"]);
   const proseRoles = new Set(["alert", "article", "code", "definition", "listitem", "log", "note", "paragraph", "status", "term", "timer"]);
@@ -98,8 +98,9 @@ function collect({ allocate, scope, limit, targets = [], metadataOnly = false },
       if (child.nodeType === 3) {
         if (!child.data) continue;
         const space = separated && text && !/\s$/.test(text) && !/^\s/.test(child.data) ? " " : "";
-        const remaining = 1024 - text.length - space.length;
+        const remaining = 1024 + extraReadChars - text.length - space.length;
         if (child.data.length > remaining) {
+          if (extraReadChars) return { text: "[redacted]", limited: true };
           return { text: normalize(text + space + child.data.slice(0, Math.max(0, remaining)).replace(/[\ud800-\udbff]$/, "")), limited: true };
         }
         text += space + child.data;
@@ -122,7 +123,7 @@ function collect({ allocate, scope, limit, targets = [], metadataOnly = false },
       separated ||= block;
       if (!stopAtSemantic || !semanticElements.has(child)) stack.push({ nodes: children(child), at: 0, block });
     }
-    return { text: normalize(text), limited: false };
+    return { text: normalize(text), limited: text.length > 1024 };
   };
   const promote = (candidate) => {
     const missing = [];
@@ -159,7 +160,7 @@ function collect({ allocate, scope, limit, targets = [], metadataOnly = false },
         const result = safeText(node);
         textLimited ||= result.limited;
         return result.text;
-      } });
+      } }, null, extraReadChars);
       if (descriptor) {
         const actionable = descriptor.focusable || controlRoles.has(descriptor.role) || element.isContentEditable;
         const retain = actionable || (descriptor.role !== "generic" &&

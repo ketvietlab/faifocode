@@ -65,6 +65,7 @@ async function removeFailedCapture(service, capture) {
 
 export async function observeBrowserPage(service, session, record, request, parityLimitOverrides) {
   const { sessionId, pageId, view, detail, maxAriaChars, maxNodes, includeScreenshot, label, parity } = request;
+  assertApi(!includeScreenshot || !session.redactBasic, "BASIC_AUTH_CAPTURE_UNAVAILABLE", "HTTP Basic Auth sessions cannot produce screenshots");
   assertApi(!view || (detail === undefined && maxAriaChars === undefined), "INVALID_ARGUMENT",
     "view cannot be combined with detail or maxAriaChars");
   if (parity) {
@@ -217,7 +218,7 @@ export async function observeBrowserPage(service, session, record, request, pari
       throw new BrowserApiError(error?.name === "TimeoutError" ? "TIMEOUT" : "OBSERVATION_FAILED",
         "The browser could not complete the semantic view. Read a fresh tree.");
     }
-    throw toApiError(error, "OBSERVATION_FAILED");
+    throw toApiError(error, "OBSERVATION_FAILED", session.redactBasic);
   } finally {
     if (detailed?.stop) {
       const release = detailed.stop();

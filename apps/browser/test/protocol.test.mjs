@@ -7,6 +7,7 @@ import { matchNodes } from "../src/comparator.mjs";
 import { toApiError } from "../src/errors.mjs";
 import { redactSecrets } from "../src/observation.mjs";
 import { OriginPolicy, safeUrl } from "../src/origin-policy.mjs";
+import { basicRedactor } from "../src/http-basic-auth.mjs";
 import { parseParams, protocolSchema } from "../src/protocol.mjs";
 
 test("sources contain no control bytes that make Git treat them as binary", async () => {
@@ -62,6 +63,17 @@ test("redaction covers query secrets, opaque path tokens and engine call logs", 
     redactSecrets('- textbox "Password": hunter2\n- textbox "PIN": 42', ["hunter2", "42"]),
     '- textbox "Password": [redacted]\n- textbox "PIN": [redacted]',
   );
+});
+
+test("a Basic Auth redactor sees the whole engine message before protocol clipping", () => {
+  const password = "fixture-only-password";
+  const scrub = basicRedactor({ username: "fixture-user", password });
+  const error = new Error(`${"x".repeat(301 - password.length)}${password}\nengine call log`);
+  const result = toApiError(error, "NAVIGATION_FAILED", scrub);
+  assert.equal(result.code, "NAVIGATION_FAILED");
+  assert.ok(!result.message.includes(password.slice(0, 12)));
+  assert.ok(!result.message.includes("engine call log"));
+  assert.ok(result.message.length <= 300);
 });
 
 test("protocol rejects engine selectors, unknown fields and oversized inputs", () => {

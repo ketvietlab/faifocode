@@ -13,12 +13,12 @@ import { BrowserApiError, assertApi, toApiError } from "./errors.mjs";
 import { defaultBrowserCacheDir, enginePreference } from "./engine.mjs";
 import { OriginPolicy, safeUrl } from "./origin-policy.mjs";
 import {
-  basicAddressChecks, basicRedactor, fenceBasicChallenges, keepBasicInChromium, requireSafeBasicTracing, scrubBasicReply,
+  BASIC_AUTH_TEXT_HEADROOM, basicAddressChecks, basicRedactor, fenceBasicChallenges, keepBasicInChromium, requireSafeBasicTracing, scrubBasicReply,
 } from "./http-basic-auth.mjs";
 import { addDevelopmentOrigins } from "./redaction.mjs";
 import { isNamedTarget, resolveTarget, targetSummary } from "./targets.mjs";
 import { LoginStore, fillSecret, filterState, withoutSecrets } from "./login-store.mjs";
-import { assertValidSelector, descriptorScript, disposeHandles } from "./observation.mjs";
+import { assertValidSelector, disposeHandles, readLegacyDescriptor } from "./observation.mjs";
 import { inspectSemanticNode, observeBrowserPage } from "./browser-observation.mjs";
 import { PageDiagnostics } from "./page-diagnostics.mjs";
 import { prepareSemanticContext, SemanticView } from "./semantic-view.mjs";
@@ -654,10 +654,11 @@ export class BrowserService {
         failOnStatusCode: false,
       });
     } catch (error) {
-      throw toApiError(error, "REQUEST_FAILED");
+      throw toApiError(error, "REQUEST_FAILED", session.redactBasic);
     }
     try {
       const status = response.status();
+      const contentType = response.headers()["content-type"];
       return {
         outcome: response.ok() ? "accepted" : "rejected",
         sessionId,
@@ -665,7 +666,7 @@ export class BrowserService {
         status,
         ok: response.ok(),
         redirected: status >= 300 && status < 400,
-        contentType: response.headers()["content-type"]?.slice(0, 200) ?? null,
+        contentType: contentType === undefined ? null : clip(session.redactBasic?.(contentType) ?? contentType, 200),
       };
     } finally {
       await response.dispose().catch(() => {});
@@ -682,7 +683,7 @@ export class BrowserService {
       if (chosen.maxAriaChars === undefined) delete snapshot.ariaSnapshot;
       return snapshot;
     } catch (error) {
-      const apiError = toApiError(error, "OBSERVATION_FAILED");
+      const apiError = toApiError(error, "OBSERVATION_FAILED", this.sessions.get(sessionId)?.redactBasic);
       return { error: { code: apiError.code, message: apiError.message } };
     }
   }
@@ -753,7 +754,7 @@ export class BrowserService {
     try {
       page = await session.context.newPage();
     } catch (error) {
-      throw toApiError(error, "PAGE_CREATE_FAILED");
+      throw toApiError(error, "PAGE_CREATE_FAILED", session.redactBasic);
     } finally {
       this.openingPages -= 1;
       session.openingPages -= 1;
@@ -783,7 +784,7 @@ export class BrowserService {
         await this.navigate(session, page, url, { waitUntil, timeout: timeoutMs, signal: this.turn.signal });
       } catch (error) {
         await this.closePageHandle(record);
-        throw toApiError(error, "NAVIGATION_FAILED");
+        throw toApiError(error, "NAVIGATION_FAILED", session.redactBasic);
       }
       if (!this.isPageAllowed(session, record)) {
         const finalUrl = safeUrl(page.url());
@@ -860,11 +861,14 @@ export class BrowserService {
       await record.diagnostics.flush();
       return record.semantic.verify(handle, expected.semantic, this.turn.signal);
     }
-    const current = await handle.evaluate(descriptorScript).catch(() => null);
+    const extraReadChars = record.semantic.redactBasic ? BASIC_AUTH_TEXT_HEADROOM : 0;
+    const current = await handle.evaluate(readLegacyDescriptor, extraReadChars).catch(() => null);
     const actual = current && { tag: current.tag, role: current.role, name: current.name };
     if (
       !actual ||
       !expected ||
+      current.nameWithheld ||
+      expected.nameWithheld ||
       actual.tag !== expected.tag ||
       actual.role !== expected.role ||
       actual.name !== expected.name
@@ -913,7 +917,7 @@ export class BrowserService {
         result.url = waited.url;
         result.documentRevision = waited.documentRevision;
       } catch (error) {
-        const apiError = toApiError(error, "WAIT_FAILED");
+        const apiError = toApiError(error, "WAIT_FAILED", this.sessions.get(sessionId)?.redactBasic);
         result.then = { outcome: "failed", code: apiError.code, message: apiError.message };
       }
     }
@@ -1053,8 +1057,10 @@ export class BrowserService {
   }
 
   // The node acted on, as the snapshot named it, so a transcript can say what was clicked.
-  actedTarget(fingerprint) {
-    return fingerprint ? { target: { role: fingerprint.role ?? null, name: clip(fingerprint.name ?? "", 120) } } : {};
+  actedTarget(fingerprint, redactBasic) {
+    if (!fingerprint) return {};
+    const name = fingerprint.name ?? "";
+    return { target: { role: fingerprint.role ?? null, name: clip(redactBasic?.(name) ?? name, 120) } };
   }
 
   actionResult(session, record, { sessionId, pageId, pagesBefore, before }) {
@@ -1083,13 +1089,13 @@ export class BrowserService {
       try {
         await this.performAction(session, record, step, settle);
       } catch (error) {
-        throw toApiError(error, "ACTION_FAILED");
+        throw toApiError(error, "ACTION_FAILED", session.redactBasic);
       } finally {
         await disposeHandles(handles);
       }
       return {
         ...this.actionResult(session, record, { sessionId, pageId, pagesBefore, before }),
-        ...this.actedTarget(step.fingerprint),
+        ...this.actedTarget(step.fingerprint, session.redactBasic),
       };
     });
   }
@@ -1118,12 +1124,12 @@ export class BrowserService {
             stopped = { code: "STALE_SNAPSHOT", message: "A new document loaded before the remaining actions" };
             break;
           }
-          Object.assign(steps[index], this.actedTarget(step.fingerprint));
+          Object.assign(steps[index], this.actedTarget(step.fingerprint, session.redactBasic));
           try {
             await this.performAction(session, record, step, settle);
           } catch (error) {
             this.turn.check();
-            const apiError = toApiError(error, "ACTION_FAILED");
+            const apiError = toApiError(error, "ACTION_FAILED", session.redactBasic);
             // Leaving the origin policy is refused outright, as for a single action.
             if (apiError.code === "NAVIGATION_DENIED") throw apiError;
             Object.assign(steps[index], { outcome: "failed", code: apiError.code, message: apiError.message });
@@ -1189,7 +1195,7 @@ export class BrowserService {
           throw new BrowserApiError("UNSUPPORTED_WAIT", `Unsupported wait condition: ${condition.type}`);
       }
     } catch (error) {
-      const apiError = toApiError(error, "WAIT_FAILED");
+      const apiError = toApiError(error, "WAIT_FAILED", session.redactBasic);
       // Where the page was, so a timeout needs no further call to understand.
       if (apiError.code === "TIMEOUT") {
         apiError.data = { ...apiError.data, url: safeUrl(page.url()), pendingDataRequests: record.diagnostics.dataRequests.size };
@@ -1246,7 +1252,7 @@ export class BrowserService {
         const result = await (record.cursor ? record.cursor.withoutCursor(inspect) : inspect());
         return { sessionId, pageId, selector, ...result };
       } catch (error) {
-        throw toApiError(error, "INSPECTION_FAILED");
+        throw toApiError(error, "INSPECTION_FAILED", session.redactBasic);
       }
     });
   }
@@ -1511,7 +1517,7 @@ export class BrowserService {
       return session?.redactBasic ? scrubBasicReply(redacted, session.redactBasic, session.redactBasicReply) : redacted;
     } catch (error) {
       if (session?.redactBasic || (error instanceof BrowserApiError && this.filledSecrets.size)) {
-        const apiError = toApiError(error, "INTERNAL_ERROR");
+        const apiError = toApiError(error, "INTERNAL_ERROR", session?.redactBasic);
         const message = withoutSecrets(apiError.message, this.filledSecrets);
         const data = withoutSecrets(apiError.data, this.filledSecrets);
         apiError.message = session?.redactBasic?.(message) ?? message;

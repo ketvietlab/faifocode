@@ -58,6 +58,11 @@ async function fixture(t) {
       return html(response, "<title>Manual login</title>");
     }
     if (request.url === "/cookie") return html(response, `<title>${request.headers.cookie ? "Has cookie" : "No cookie"}</title>`);
+    if (request.url === "/response-type") {
+      const contentType = "text/plain; note=";
+      response.writeHead(200, { "content-type": `${contentType}${"x".repeat(201 - contentType.length - password.length)}${password}` }).end();
+      return;
+    }
     if (request.headers.authorization !== expected) return challenge(response);
     if (request.url === "/protected/redirect") {
       response.writeHead(302, { location: `${outside}/redirected` }).end();
@@ -72,6 +77,16 @@ async function fixture(t) {
         <button id="boundary" aria-label="Inspect fixture" data-echo="${data}" data-large="${data}${"x".repeat(3_000)}">${text}</button>
         <input id="reflected" value="${value}">
         <span id="unpadded">Basic ${encoded.replace(/=+$/, "")}</span>
+      </main>`);
+    }
+    if (request.url === "/observe-boundaries") {
+      const atBoundary = (limit) => `${"x".repeat(limit - password.length + 1)}${password}`;
+      return html(response, `<main>
+        <button data-testid="observe-cutoff" aria-label="${atBoundary(200)}">${atBoundary(300)}</button>
+        <button data-testid="action-cutoff" aria-label="${atBoundary(120)}">Action</button>
+        <button data-testid="withheld" aria-label="${atBoundary(200)}${"x".repeat(3_000)}">Oversized</button>
+        <button aria-label="${atBoundary(1024)}">Semantic</button>
+        <button>${atBoundary(1024)}</button>
       </main>`);
     }
     html(response, `<title>Authorized</title>
@@ -204,6 +219,41 @@ test("Inspect redacts credentials before clipping text, attributes and values", 
     boundary(compact);
     const { elements: [unpadded] } = await inspect({ selector: "#unpadded", fields: ["text"] });
     assert.equal(unpadded.text, "Basic [redacted]");
+  } finally {
+    await call("browser.session.close", { sessionId });
+  }
+});
+
+test("Observe redacts Basic Auth credentials before capping node names and text", async (t) => {
+  const { origin, directory, password } = await fixture(t);
+  const service = new BrowserService({ stateDir: directory });
+  t.after(() => service.close());
+  const call = service.dispatch.bind(service);
+  const { sessionId } = await call("browser.session.create", useBasic());
+  try {
+    const { pageId } = await call("browser.open", { sessionId, url: `${origin}/observe-boundaries` });
+    const page = { sessionId, pageId };
+    const secretPrefix = password.slice(0, 20);
+    for (const detail of ["full", "summary"]) {
+      const { snapshotId, nodes } = await call("browser.observe", { ...page, detail });
+      const observed = nodes.find(({ stableId }) => stableId === "observe-cutoff");
+      const leaked = ["name", "text"].filter((field) => observed[field].includes(secretPrefix));
+      assert.deepEqual(leaked, [], "Basic password crossed the node name or text limit");
+      assert.ok(observed.name.length <= 200 && observed.text.length <= 300);
+      assert.equal(nodes.find(({ stableId }) => stableId === "withheld").name, "[redacted]");
+      const target = detail === "full" ? observed : nodes.find(({ stableId }) => stableId === "action-cutoff");
+      const acted = await call("browser.act", { ...page, expectedSnapshotId: snapshotId,
+        action: { type: "click", target: { nodeRef: target.ref } } });
+      assert.equal(acted.outcome, "applied");
+      assert.ok(!acted.target.name.includes(secretPrefix), "Basic password crossed the action target limit");
+    }
+    const response = await call("browser.session.request", { sessionId, url: `${origin}/response-type` });
+    assert.ok(!response.contentType.includes(secretPrefix), "Basic password crossed the content type limit");
+    const tree = await call("browser.observe", { ...page, view: { mode: "tree" } });
+    const found = await call("browser.inspect", { ...page, query: {
+      type: "find", version: tree.view.version, role: "button", name: secretPrefix, exact: false,
+    } });
+    assert.equal(found.matchCount, 0, "Semantic lookup must use redacted names");
   } finally {
     await call("browser.session.close", { sessionId });
   }

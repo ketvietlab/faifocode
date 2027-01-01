@@ -165,7 +165,7 @@ export async function waitForCheck(service, session, record, condition, timeoutM
       }
     } catch (error) {
       service.turn.check();
-      const apiError = toApiError(error, "WAIT_FAILED");
+      const apiError = toApiError(error, "WAIT_FAILED", session.redactBasic);
       if (apiError.code === "INVALID_ARGUMENT" || page.isClosed()) throw apiError;
       last = { ...verdict("unknown", "the page could not be read", "staleRead"), redact: last.redact };
     }

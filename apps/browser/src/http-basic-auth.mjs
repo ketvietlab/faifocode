@@ -7,6 +7,9 @@ import { addressKind } from "./network-address.mjs";
 const require = createRequire(import.meta.url);
 const fenced = new WeakSet();
 
+// Fixed, non-secret allowance for sending whole page strings to the worker.
+export const BASIC_AUTH_TEXT_HEADROOM = 1_024;
+
 const originOf = (value) => URL.canParse(value) ? new URL(value).origin : null;
 
 export function requireSafeBasicTracing() {

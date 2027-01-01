@@ -100,6 +100,10 @@ Result:
 - `nodes[]`: `ref`, `stableId`, `tag`, `role`, `name` (≤200), `level` (headings), `text` (≤300; empty for form fields), `states`, `bounds {x, y, width, height}` (CSS px relative to the root), `clipped`, `styles` (display, position, fontFamily, fontSize, fontWeight, lineHeight, letterSpacing, color, backgroundColor, borderTopWidth, borderTopColor, borderRadius, opacity, overflowX, overflowY)
 - `truncated`, `visibleNodeCount`, `subframeCount`, `captureId?`
 
+For HTTP Basic sessions, the worker redacts node text and accessible names
+before enforcing the response limits. Values too large to read whole within
+the collection bounds are replaced with `[redacted]`.
+
 States: `enabled`/`disabled`, `checked`, `mixed`, `expanded`/`collapsed`, `selected`, `pressed`, `current`, `required`, `readonly`, `invalid`, `focused`.
 
 `<details>` is a `group`; its `<summary>` is a `button` with `expanded`/`collapsed` from the `open` state.
