@@ -58,7 +58,16 @@ ctest --preset dev -R '^(faifocode_team_done_tests|faifocode_team_merge_tests)$'
 
 Use an unfiltered build only when the user asks or a release or packaging step needs it.
 
-### Full suite
+#### Private lessons
+
+In a standalone daemon build, build `faifocode_private_lessons_tests` and
+select it with `ctest --preset daemon-dev -R '^faifocode_private_lessons_tests$'`.
+The test uses a temporary owner state directory and controlled authority,
+clock and evidence callbacks. It covers scope and destination isolation,
+ranking, conflicting matches, approval and expiry, evidence changes and
+recoverable deletion. It starts no provider or daemon process.
+
+## Full suite
 
 The full suite is `ctest --preset dev` (Pro) and `ctest --preset lite-dev` (Lite), unfiltered.
 Do not run it while developing, neither per change nor on `integration`, unless the user asks.

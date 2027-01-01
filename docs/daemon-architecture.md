@@ -1586,6 +1586,28 @@ session are not published: its events read ungrouped and its group pages answer
 `unknown_group`; each pass increments the projection revision
 ([ADR 0097](decisions/0097-activity-backfill-after-open.md)).
 
+## Local private lesson storage
+
+The daemon's private lesson store uses a separate SQLite database in an
+owner-only state directory outside the checkout. It uses SQLite rollback
+journals, in-memory temporary tables and secure deletion. The store admits
+owner-only directories and regular database files on Unix. It requires the
+host to verify the current principal, machine, project, worktree, conversation
+and account. Owner, machine, project and conversation grants each start off
+and have independent revisions.
+
+An explicit draft needs separate confirmation to become searchable. Editing
+suspends the old version and confirmation establishes a 30-day deadline.
+Search uses exact indexed terms, paths and qualified symbols. The owner can
+inspect up to three results and separately read one screened excerpt. The
+store checks the current grant, checkout, evidence and deadline on each
+operation. Search receipts are local and linked to the eligible lesson version.
+
+Forgetting commits the deletion marker before clearing the versions, source
+locators, indexes and receipts. Restart retries interrupted cleanup. The
+completed deletion count carries no lesson reference or text. The store has
+no provider, transcript, team, export or handoff integration.
+
 ## Permanent deletion propagation and provider cleanup
 
 The local IPC capability `workspace.repository_remove/1` lets Desktop remove a

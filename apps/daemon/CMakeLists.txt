@@ -1,5 +1,15 @@
 include("${PROJECT_SOURCE_DIR}/cmake/WebRtc.cmake")
 include("${CMAKE_CURRENT_SOURCE_DIR}/sources.cmake")
+add_library(faifocode_private_lessons STATIC
+    src/memory/PrivateLessons.cpp
+    src/memory/PrivateLessons.h
+    src/memory/PrivateLessonsState.cpp
+    src/memory/PrivateLessonsState.h
+    src/memory/PrivateLessonRecall.cpp)
+target_include_directories(faifocode_private_lessons PUBLIC
+    "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src>")
+target_link_libraries(faifocode_private_lessons PUBLIC Qt6::Core Qt6::Sql)
+faifocode_enable_warnings(faifocode_private_lessons)
 add_library(faifocode_daemon_core STATIC ${FAIFOCODE_DAEMON_CORE_SOURCES}
     src/providers/ClaudeCredentials.cpp src/providers/ClaudeCredentials.h
     src/providers/ClaudeAccountUsage.cpp src/providers/ClaudeAccountUsage.h
