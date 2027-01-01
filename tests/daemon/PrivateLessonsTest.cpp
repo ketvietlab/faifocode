@@ -105,6 +105,7 @@ class PrivateLessonsTest final : public QObject {
   private slots:
     void startsOffAndRequiresExactReview();
     void scopesAndDestinationsDoNotJoin();
+    void saveRetriesAreDestinationScoped();
     void rankingAndDuplication();
     void ambiguousConflictingAndOverflow();
     void evidenceTimeAndPauseFence();
@@ -188,6 +189,36 @@ void PrivateLessonsTest::scopesAndDestinationsDoNotJoin() {
     QCOMPARE(fixture.search("different-worktree").status, SearchStatus::Empty);
 }
 
+void PrivateLessonsTest::saveRetriesAreDestinationScoped() {
+    Fixture fixture;
+    fixture.open();
+    QVERIFY(fixture.store);
+    fixture.enable();
+    const Scope original = fixture.scope;
+    QSet<QString> savedIds;
+    for (const auto& conversation : {"chat-a", "chat-b"}) {
+        for (const auto& account : {"account-a", "account-b"}) {
+            fixture.scope.conversation = QString::fromLatin1(conversation);
+            fixture.scope.account = QString::fromLatin1(account);
+            fixture.enable();
+            const auto created =
+                fixture.store->save(fixture.scope, "shared-nonce", fixture.draft());
+            QVERIFY(created);
+            QVERIFY(!savedIds.contains(created->version.id));
+            savedIds.insert(created->version.id);
+            const auto retry = fixture.store->save(fixture.scope, "shared-nonce", fixture.draft());
+            QVERIFY(retry);
+            QCOMPARE(retry->version.id, created->version.id);
+            if (fixture.scope == original) {
+                QCOMPARE(fixture.store->forget(fixture.scope, created->version.id),
+                         Status::Applied);
+                QVERIFY(!fixture.store->save(fixture.scope, "shared-nonce", fixture.draft()));
+            }
+        }
+    }
+    QCOMPARE(savedIds.size(), 4);
+}
+
 void PrivateLessonsTest::rankingAndDuplication() {
     Fixture fixture;
     fixture.open();
@@ -266,8 +297,25 @@ void PrivateLessonsTest::ambiguousConflictingAndOverflow() {
     }
     QCOMPARE(fixture.search("sixty-four").status, SearchStatus::Matches);
     draft.source.path = "tests/Last.cpp";
+    draft.source.symbol = "suite::last";
     QVERIFY(!fixture.approve("overflow-last", draft).id.isEmpty());
     QCOMPARE(fixture.search("sixty-five").status, SearchStatus::Narrow);
+    selected = {};
+    selected.terms = {"exit", "regression"};
+    selected.paths = {draft.source.path};
+    const auto byPath = fixture.store->search(fixture.scope, "sixty-five", selected);
+    QCOMPARE(byPath.matches.size(), 1);
+    QCOMPARE(byPath.matches.front().score, 6);
+    QCOMPARE(byPath.matches.front().path, draft.source.path);
+    QCOMPARE(fixture.store->search(fixture.scope, "sixty-five", selected).status,
+             SearchStatus::Empty);
+
+    QCOMPARE(fixture.search("symbol-narrowing").status, SearchStatus::Narrow);
+    selected.paths.clear();
+    selected.symbols = {draft.source.symbol};
+    const auto bySymbol = fixture.store->search(fixture.scope, "symbol-narrowing", selected);
+    QCOMPARE(bySymbol.matches.size(), 1);
+    QCOMPARE(bySymbol.matches.front().score, 5);
 }
 
 void PrivateLessonsTest::evidenceTimeAndPauseFence() {

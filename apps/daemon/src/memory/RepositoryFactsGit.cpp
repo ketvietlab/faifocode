@@ -228,14 +228,14 @@ std::optional<Checkout> inspectCheckout(const QString& executionRoot) {
 }
 
 std::optional<QByteArray> readTrackedWorkingFile(const Checkout& checkout,
-                                                 const QString& relativePath) {
-    if (!indexObject(checkout, relativePath))
-        return {};
+                                                 const QString& relativePath, bool* missing) {
+    *missing = false;
     const auto pinned = PinnedWorktree::open(checkout.root);
     QByteArray bytes;
     QByteArray stamp;
-    if (!pinned || !pinned->readSingleLink(relativePath, maximumFileBytes, &bytes, &stamp) ||
-        !pinned->inPlace())
+    if (!pinned ||
+        !pinned->readSingleLink(relativePath, maximumFileBytes, &bytes, &stamp, nullptr, missing) ||
+        !indexObject(checkout, relativePath) || !pinned->inPlace())
         return {};
     return bytes;
 }

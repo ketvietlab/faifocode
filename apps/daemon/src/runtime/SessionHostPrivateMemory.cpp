@@ -68,12 +68,10 @@ Evidence readSource(const repository_facts::Checkout& checkout, const Source& so
                     bool excerpt) {
     if (!validPath(source.path))
         return {};
-    const auto bytes = repository_facts::readTrackedWorkingFile(checkout, source.path);
+    bool missing = false;
+    const auto bytes = repository_facts::readTrackedWorkingFile(checkout, source.path, &missing);
     if (!bytes) {
-        const QFileInfo file(checkout.root + '/' + source.path);
-        if (!file.exists() && !file.isSymLink() &&
-            QFileInfo(file.absolutePath()).canonicalFilePath() == file.absolutePath() &&
-            repository_facts::inspectCheckout(checkout.root) == checkout)
+        if (missing && repository_facts::inspectCheckout(checkout.root) == checkout)
             return {EvidenceState::Deleted, {}, {}};
         return {};
     }

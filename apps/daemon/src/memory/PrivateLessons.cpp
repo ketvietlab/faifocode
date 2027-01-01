@@ -82,7 +82,8 @@ std::optional<Preview> PrivateLessons::save(const Scope& scope, const QString& n
     const auto destination = state_->destinationKey(scope);
     // Retain only the opaque replay fence after forget. A delayed save retry must not create a
     // new lesson after all copies of the original version have been removed.
-    const auto operation = QCryptographicHash::hash(project.toUtf8() + '\0' + nonce.toUtf8(),
+    const auto operation = QCryptographicHash::hash(project.toUtf8() + '\0' + destination.toUtf8() +
+                                                        '\0' + nonce.toUtf8(),
                                                     QCryptographicHash::Sha256);
     {
         auto retry =

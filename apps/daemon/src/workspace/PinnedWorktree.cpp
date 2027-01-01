@@ -77,9 +77,12 @@ bool PinnedWorktree::read(const QString& relativePath, const qint64 maximumBytes
 }
 
 bool PinnedWorktree::readSingleLink(const QString& relativePath, const qint64 maximumBytes,
-                                    QByteArray* bytes, QByteArray* stamp, bool* oversized) const {
+                                    QByteArray* bytes, QByteArray* stamp, bool* oversized,
+                                    bool* missing) const {
     if (oversized)
         *oversized = false;
+    if (missing)
+        *missing = false;
 #if defined(Q_OS_UNIX)
     if (!inPlace() || workspace_file_access::relativeClean(relativePath) != relativePath)
         return false;
@@ -90,8 +93,11 @@ bool PinnedWorktree::readSingleLink(const QString& relativePath, const qint64 ma
     qint64 size = 0;
     const auto result = workspace_file_access::openBeneathDirectory(
         directory, relativePath.split(u'/'), &file, &size, stamp, true);
-    if (result != workspace_file_access::OpenResult::Opened)
+    if (result != workspace_file_access::OpenResult::Opened) {
+        if (missing && result == workspace_file_access::OpenResult::Missing)
+            *missing = inPlace();
         return false;
+    }
 #if defined(Q_OS_MACOS)
     if (workspace_file_access::openedPath(file) != root_ + u'/' + relativePath)
         return false;

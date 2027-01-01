@@ -513,6 +513,10 @@ class RepositoryFactsTest final : public QObject {
     void privateMemoryUsesLocalOwnerAndFencesChangedAccount() {
         Fixture f;
         QVERIFY(f.init());
+        QVERIFY(QDir(f.root).mkdir("sources"));
+        QVERIFY(write(f.root + "/sources/component.json", baseFacts));
+        QVERIFY(git(f.root, {"add", "sources"}));
+        QVERIFY(git(f.root, {"commit", "-m", "Add nested source"}));
         QVERIFY(git(f.root, {"worktree", "add", "-b", "linked", f.linked}));
         const auto script = f.temporary.filePath("codex-fixture");
         const auto log = f.temporary.filePath("codex-log");
@@ -610,6 +614,33 @@ class RepositoryFactsTest final : public QObject {
         QVERIFY(ok(call("forget", version)));
         QVERIFY(call("preview", version).value("lesson").toObject().isEmpty());
         QVERIFY(call("receipts").value("receipts").toArray().isEmpty());
+
+        const auto linked = [&](const QString& action, QJsonObject args = {}) {
+            args.insert("session_id", "linked-session");
+            args.insert("context_revision", 1);
+            return ipc(owner, "private_memory." + action, args);
+        };
+        QVERIFY(
+            ok(linked("set_grant",
+                      {{"level", "conversation"}, {"enabled", true}, {"expected_revision", 0}})));
+        auto nested = draft;
+        auto nestedSource = source;
+        nestedSource.insert("path", "sources/component.json");
+        nested.insert("source", nestedSource);
+        const auto nestedSave = linked("save", {{"nonce", "save-nested"}, {"draft", nested}});
+        QVERIFY(ok(nestedSave));
+        const auto nestedLesson = nestedSave.value("lesson").toObject();
+        const QJsonObject nestedVersion{{"id", nestedLesson.value("id")},
+                                        {"version", nestedLesson.value("version")}};
+        QVERIFY(ok(linked("approve", nestedVersion)));
+        QVERIFY(git(f.linked, {"rm", "-r", "sources"}));
+        QVERIFY(!QFileInfo::exists(f.linked + "/sources"));
+        const auto afterDeletion =
+            linked("search", {{"paths", QJsonArray{"sources/component.json"}}});
+        QVERIFY(ok(afterDeletion));
+        QVERIFY(afterDeletion.value("matches").toArray().isEmpty());
+        QVERIFY(linked("preview", nestedVersion).value("lesson").toObject().isEmpty());
+        QCOMPARE(linked("cleanup_status").value("completed").toInt(), 2);
     }
 
     void accessAndLinkSwapAreFenced() {

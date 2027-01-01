@@ -65,7 +65,8 @@ constexpr auto candidateQuery =
     " FROM selectors s JOIN lessons l ON l.scope=s.scope AND l.id=s.id AND l.current=s.version"
     " JOIN versions v ON v.scope=s.scope AND v.id=s.id AND v.version=s.version"
     " WHERE s.scope=? AND s.kind=? AND s.value=? AND l.destination=? AND l.forgotten=0"
-    " AND v.confirmed>0 AND v.deadline>? AND v.suspended=0 LIMIT 65";
+    " AND v.confirmed>0 AND v.deadline>? AND v.suspended=0"
+    " AND (?=0 OR v.symbol IN (SELECT value FROM json_each(?))) LIMIT 65";
 
 } // namespace
 
@@ -82,29 +83,43 @@ SearchResult PrivateLessons::search(const Scope& scope, const QString& turn,
     const auto destination = state_->destinationKey(scope);
     const auto turnBinding = binding(scope, *fence);
     {
+        auto existing =
+            state_->query("SELECT 1 FROM turns WHERE scope=? AND conversation=? AND turn=?",
+                          {project, scope.conversation, turn});
+        if (!existing.isActive() || existing.next())
+            return {};
+    }
+
+    // Exact path and symbol selectors are mandatory whenever included. Use the
+    // index for the most selective kind before applying the candidate bound.
+    const int kind = !selected->paths.isEmpty() ? 1 : !selected->symbols.isEmpty() ? 2 : 0;
+    const auto& keys = kind == 1   ? selected->paths
+                       : kind == 2 ? selected->symbols
+                                   : selected->terms;
+    const bool filterSymbols = kind == 1 && !selected->symbols.isEmpty();
+    const auto symbols =
+        QJsonDocument(QJsonArray::fromStringList(selected->symbols)).toJson(QJsonDocument::Compact);
+    QHash<QString, Preview> possible;
+    for (const auto& key : keys) {
+        auto rows = state_->query(candidateQuery, {project, kind, key, destination, *stamp,
+                                                   filterSymbols, QString::fromUtf8(symbols)});
+        if (!rows.isActive())
+            return {};
+        while (rows.next()) {
+            auto preview = State::preview(rows);
+            const auto id = preview.version.id;
+            possible.insert(id, std::move(preview));
+            if (possible.size() > 64)
+                return {SearchStatus::Narrow, {}};
+        }
+    }
+    {
         auto started =
             state_->query("INSERT INTO turns(scope,conversation,turn,binding) VALUES(?,?,?,?)"
                           " ON CONFLICT DO NOTHING RETURNING evidence_used",
                           {project, scope.conversation, turn, turnBinding});
         if (!started.next())
             return {};
-    }
-
-    QHash<QString, Preview> possible;
-    const QList<QStringList> keys{selected->terms, selected->paths, selected->symbols};
-    for (qsizetype kind = 0; kind < keys.size(); ++kind) {
-        for (const auto& key : keys.at(kind)) {
-            auto rows = state_->query(candidateQuery, {project, kind, key, destination, *stamp});
-            if (!rows.isActive())
-                return {};
-            while (rows.next()) {
-                auto preview = State::preview(rows);
-                const auto id = preview.version.id;
-                possible.insert(id, std::move(preview));
-                if (possible.size() > 64)
-                    return {SearchStatus::Narrow, {}};
-            }
-        }
     }
 
     QHash<QString, QSet<QPair<QString, qint64>>> locations;
