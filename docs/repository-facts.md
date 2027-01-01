@@ -99,4 +99,8 @@ An acknowledgement commits the charge. An uncertain send remains in the originat
 A subsequent turn must recheck the approval, destination and source even when no new facts fit.
 An unsafe history is refused locally. The existing conversation stays available. Starting a new
 conversation explicitly gives the owner a clean context. A Team task switch can use its current
-bounded briefing when the previous transcript cannot safely travel with it.
+bounded briefing when the previous transcript cannot safely travel with it. A successful Team
+Refresh cuts the transcript at its committed context floor. The new round can carry its own
+history, while older native threads and forks that copy retained history still require their
+exposure checks. Modern and legacy notifications for the same compaction advance the window
+observation epoch once.

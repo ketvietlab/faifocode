@@ -12,6 +12,8 @@
 #include <QProcess>
 #include <QScopeGuard>
 #include <QSignalSpy>
+#include <QSqlDatabase>
+#include <QSqlQuery>
 #include <QStandardPaths>
 #include <QTest>
 #include <QTimeZone>
@@ -1497,15 +1499,24 @@ class TeamContextResetTest final : public QObject {
     void aDeveloperResumesItsThreadOnReturn_data() {
         QTest::addColumn<QString>("provider");
         QTest::addColumn<bool>("deliverFacts");
-        QTest::newRow("codex") << "codex" << false;
+        QTest::addColumn<bool>("changeParkedSource");
+        QTest::addColumn<QString>("retainPolicy");
+        QTest::newRow("codex") << "codex" << false << false << QString{};
 #if defined(Q_OS_UNIX)
-        QTest::newRow("codex-approved-facts") << "codex" << true;
+        QTest::newRow("codex-approved-facts") << "codex" << true << false << QString{};
+        QTest::newRow("codex-changed-parked-source") << "codex" << true << true << QString{};
+        QTest::newRow("codex-never-retains-history")
+            << "codex" << true << false << QString("never");
+        QTest::newRow("codex-threshold-retains-history")
+            << "codex" << true << false << QString("threshold");
 #endif
-        QTest::newRow("cursor") << "cursor" << false;
+        QTest::newRow("cursor") << "cursor" << false << false << QString{};
     }
     void aDeveloperResumesItsThreadOnReturn() {
         QFETCH(QString, provider);
         QFETCH(bool, deliverFacts);
+        QFETCH(bool, changeParkedSource);
+        QFETCH(QString, retainPolicy);
         // The fake Codex logs each prompt it is given.
         const QByteArray inputLog = qgetenv("FAIFOCODE_FAKE_CODEX_LOG_INPUT");
         qputenv("FAIFOCODE_FAKE_CODEX_LOG_INPUT", "1");
@@ -1680,12 +1691,27 @@ class TeamContextResetTest final : public QObject {
         const auto providerLog =
             provider == QStringLiteral("codex") ? fixture.codexLog : fixture.cursorLog;
         const auto logBeforeReset = agent_test::logText(providerLog).size();
+        if (!retainPolicy.isEmpty()) {
+            const auto updated =
+                command("team.update", {{"team_id", teamId}, {"context_reset", retainPolicy}});
+            QVERIFY2(updated.value("ok").toBool(), qPrintable(agent_test::text(updated)));
+        }
+        const int errors = fixture.count(developer, "runtime.error");
         turns = fixture.count(developer, "turn.completed");
         const auto blocked = fixture.agents(developer, "agents.team_task_update",
                                             {{"task_id", "T-1"},
                                              {"state", "blocked"},
                                              {"question", "Waiting for the first task's input."}});
         QVERIFY2(blocked.value("ok").toBool(), qPrintable(agent_test::text(blocked)));
+        if (!retainPolicy.isEmpty()) {
+            QTRY_VERIFY_WITH_TIMEOUT(fixture.count(developer, "runtime.error") > errors, 8000);
+            QCOMPARE(fixture.count(developer, "turn.completed"), turns);
+            QCOMPARE(thread(), first);
+            QCOMPARE(fixture.count(developer, "session.context_reset"), 0);
+            QVERIFY(!agent_test::logText(providerLog).mid(logBeforeReset).contains("input:"));
+            QCOMPARE(agent_test::logText(providerLog).count("approved_fixture_target"), 1);
+            return;
+        }
         finished(turns);
         settle();
         QCOMPARE(fixture.count(developer, "turn.completed"), turns + 1);
@@ -1700,6 +1726,17 @@ class TeamContextResetTest final : public QObject {
         if (deliverFacts) {
             QVERIFY(!resetTurnLog.contains("approved_fixture_target"));
             QVERIFY(!resetTurnLog.contains("transcript"));
+        }
+
+        const auto writeFirstSource = [&](const QByteArray& contents) {
+            QFile source(firstWorktree + "/facts.json");
+            return source.open(QIODevice::WriteOnly | QIODevice::Truncate) &&
+                   source.write(contents) == contents.size();
+        };
+        if (changeParkedSource) {
+            QVERIFY(writeFirstSource(R"({"target":"new_uncommitted_target"})"));
+            wake("Continue the second task with A parked");
+            QCOMPARE(thread(), second);
         }
 
         // Once its blocker clears, a wake for T-1 resumes the thread it parked.
@@ -1722,6 +1759,42 @@ class TeamContextResetTest final : public QObject {
                                                                 developer, 1),
                                             "desktop-test");
             QVERIFY2(moved.value("ok").toBool(), qPrintable(agent_test::text(moved)));
+        }
+        if (changeParkedSource) {
+            auto current = fixture.host->sessions_.find(developer);
+            QVERIFY(current != fixture.host->sessions_.end());
+            QCOMPARE(current->stored.worktreePath, firstWorktree);
+            const auto before = agent_test::logText(providerLog);
+            QVERIFY(!fixture.host->resetTeamContext(*current, "T-1").isEmpty());
+            QCOMPARE(thread(), second);
+            QCOMPARE(agent_test::logText(providerLog), before);
+            QVERIFY(writeFirstSource(R"({"target":"approved_fixture_target"})"));
+        }
+        if (changeParkedSource) {
+            const auto sql = [&](const QString& statement) {
+                const QString connection = QStringLiteral("restricted-resume-fixture");
+                bool ok = false;
+                {
+                    auto database = QSqlDatabase::addDatabase("QSQLITE", connection);
+                    database.setDatabaseName(fixture.journal->databasePath());
+                    if (database.open()) {
+                        QSqlQuery query(database);
+                        ok = query.exec(statement);
+                    }
+                }
+                QSqlDatabase::removeDatabase(connection);
+                return ok;
+            };
+            QVERIFY(sql("CREATE TRIGGER deny_context_resume BEFORE INSERT ON events "
+                        "WHEN NEW.event_type='session.context_resumed' "
+                        "BEGIN SELECT RAISE(ABORT, 'fixture journal failure'); END"));
+            auto current = fixture.host->sessions_.find(developer);
+            QVERIFY(current != fixture.host->sessions_.end());
+            QVERIFY(!fixture.host->resetTeamContext(*current, "T-1").isEmpty());
+            QCOMPARE(current->stored.threadId, second);
+            QCOMPARE(thread(), second);
+            QCOMPARE(fixture.count(developer, "session.context_resumed"), 0);
+            QVERIFY(sql("DROP TRIGGER deny_context_resume"));
         }
         wake("Back to the first one");
         QCOMPARE(fixture.count(developer, "session.context_resumed"), 1);

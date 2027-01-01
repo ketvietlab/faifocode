@@ -84,18 +84,25 @@ SessionHost::repositoryPrefixTarget(const Session& session) const {
         role = QStringLiteral("chat");
     const auto* team = teams_ ? teams_->teamOf(session.stored.id) : nullptr;
     const auto* review = team ? team->reviewSlot(session.stored.id) : nullptr;
-    const auto scope = review && !review->message.isEmpty()
-                           ? teamReviewScope(session.stored.id, review->message)
-                           : std::nullopt;
+    const auto* plan = team ? team->activePlanningRound() : nullptr;
+    const bool reviewingPlan = plan && plan->reviewer == session.stored.id &&
+                               plan->state == teams::planning::State::waitingReview;
+    const QString request = reviewingPlan ? plan->reviewRequest
+                            : review      ? review->message
+                                          : QString{};
+    const auto scope =
+        request.isEmpty() ? std::nullopt : teamReviewScope(session.stored.id, request);
     return {.conversation = session.stored.id,
             .thread = session.stored.threadId,
             .checkout = executionDirectory(session),
             .role = role,
             .reviewCheckout = scope ? scope->worktree : QString{},
             .reviewHead = scope ? scope->taskHead : QString{},
-            .review = role == QStringLiteral("reviewer") || scope.has_value(),
+            .review = role == QStringLiteral("reviewer") || reviewingPlan || scope.has_value(),
             .context = session.stored.contextRevision,
-            .turn = session.stored.currentTurnSequence};
+            .turn = session.stored.currentTurnSequence,
+            .generation = session.stored.generation,
+            .cursor = session.submittedSourceCursor};
 }
 
 std::optional<prefix_memory::RepositoryPrefixEvidence>
@@ -104,6 +111,12 @@ SessionHost::repositoryPrefixEvidence(const prefix_memory::RepositoryPrefixTarge
     if (!repositoryPrefixEvidenceSource_ || target.thread.isEmpty())
         return {};
     return repositoryPrefixEvidenceSource_(target, params);
+}
+
+QString SessionHost::checkRepositoryTransfer(const StoredSession& session) const {
+    const auto floor = journal_->contextFloor(session.id, session.generation);
+    return repositoryPrefixDelivery_.checkTransfer(session.id, session.generation,
+                                                   floor ? floor->cursor : 0);
 }
 
 QString SessionHost::checkRepositoryHistory(const Session& session, const QJsonObject& params) {

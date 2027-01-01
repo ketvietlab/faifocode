@@ -43,6 +43,7 @@
 #include <optional>
 
 class TeamContextResetTest;
+class TeamRefreshTest;
 
 namespace faifocode::daemon {
 
@@ -272,6 +273,7 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     friend class ManagedTaskBridge;
     friend class RepositoryFactsTest;
     friend class ::TeamContextResetTest;
+    friend class ::TeamRefreshTest;
     friend class ManagedTaskIpcTest;
     friend class ManagedTaskOriginHostTest;
     friend class WorktreeRemovalHostTest;
@@ -314,6 +316,8 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
         qint64 providerCompactWindow{0};
         bool startingTurn{false};
         qint64 submittedContextRevision{0};
+        QString prefixCompactionTurn;
+        int prefixCompactionReports{0};
         qint64 submittedSourceCursor{0};
         QString submittedExecutionDirectory;
         QHash<QString, qint64> turnContexts;
@@ -1278,6 +1282,9 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     std::optional<prefix_memory::RepositoryPrefixEvidence>
     repositoryPrefixEvidence(const prefix_memory::RepositoryPrefixTarget& target,
                              const QJsonObject& params) const;
+    bool journalContextTransition(Session& session, const QString& type, const QJsonObject& payload,
+                                  QString* error);
+    QString checkRepositoryTransfer(const StoredSession& session) const;
     QString checkRepositoryHistory(const Session& session, const QJsonObject& params);
     std::optional<QString> writeContextTranscript(const Session& session, QString* error);
     // SessionHostLeaderHandover.cpp: moves every handover on as far as its leader allows, and
@@ -1333,7 +1340,7 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     void dispatchPostTurnCompaction(const StoredSession& completed, qint64 teamId,
                                     const QString& role, const QString& task,
                                     const QJsonObject* checkoutResult = nullptr);
-    void noteNativeCompaction(Session& session, const QString& turnId);
+    void noteNativeCompaction(Session& session, const QString& turnId, bool legacy = false);
     bool startCompaction(Session& session, const QString& source);
     [[nodiscard]] QJsonObject requestCompaction(Session& session, const QString& source,
                                                 const QString& messageId, const QString& text);

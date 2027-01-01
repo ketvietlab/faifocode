@@ -173,7 +173,7 @@ void SessionHost::dispatchPostTurnCompaction(const StoredSession& completed, con
     armIdleCompactionTimer();
 }
 
-void SessionHost::noteNativeCompaction(Session& session, const QString& turnId) {
+void SessionHost::noteNativeCompaction(Session& session, const QString& turnId, bool legacy) {
     // It may be told after its turn completed, or while the next one runs, and may have dropped
     // the worktree notice either way: the next turn carries the whole notice again.
     session.toldContextKey.clear();
@@ -182,11 +182,21 @@ void SessionHost::noteNativeCompaction(Session& session, const QString& turnId) 
         return;
     if (session.stored.adapter == QStringLiteral("codex") &&
         (turnId == session.stored.turnId || turnId == session.completedTurnId)) {
-        const auto target = repositoryPrefixTarget(session);
-        if (const auto evidence = repositoryPrefixEvidence(target, {});
-            evidence && evidence->window.thread == target.thread &&
-            evidence->window.adapter == QStringLiteral("codex"))
-            repositoryPrefixDelivery_.compacted(evidence->window);
+        if (session.prefixCompactionTurn != turnId) {
+            session.prefixCompactionTurn = turnId;
+            session.prefixCompactionReports = 0;
+        }
+        // Legacy and modern reports represent one compaction when both arrive.
+        const bool paired =
+            legacy ? session.prefixCompactionReports < 0 : session.prefixCompactionReports > 0;
+        session.prefixCompactionReports += legacy ? 1 : -1;
+        if (!paired) {
+            const auto target = repositoryPrefixTarget(session);
+            if (const auto evidence = repositoryPrefixEvidence(target, {});
+                evidence && evidence->window.thread == target.thread &&
+                evidence->window.adapter == QStringLiteral("codex"))
+                repositoryPrefixDelivery_.compacted(evidence->window);
+        }
     }
     if (turnId == session.stored.turnId) {
         session.nativeCompactedThisTurn = true;

@@ -527,7 +527,185 @@ class RepositoryFactsTest final : public QObject {
         QCOMPARE(developerWindow->receipts.first().delivery, Delivery::Accepted);
         QCOMPARE(reviewWindow->receipts.first().delivery, Delivery::Unknown);
         QVERIFY(delivery.checkHistory(reviewTarget, reviewEvidence).isEmpty());
+        QVERIFY(git(f.root, {"commit", "--allow-empty", "-m", "unrelated change"}));
+        QVERIFY(!delivery.checkHistory(reviewTarget, reviewEvidence).isEmpty());
+        const auto newCheckout = f.scopes.resolve(f.owner, f.root);
+        QVERIFY(newCheckout);
+        QVERIFY(newCheckout->checkout.head != reviewTarget.reviewHead);
+        reviewTarget.reviewHead = newCheckout->checkout.head;
+        QVERIFY(delivery.checkHistory(reviewTarget, reviewEvidence).isEmpty());
+        QJsonArray returnedInput;
+        std::optional<Candidate> returnedReceipt;
+        const auto returned = delivery.prepare(reviewTarget, reviewEvidence);
+        QVERIFY(returned);
+        QVERIFY(
+            delivery.append(reviewTarget, *returned, reviewEvidence, returnedInput, returnedReceipt)
+                .isEmpty());
+        QVERIFY(returnedInput.isEmpty());
+        QVERIFY(!returnedReceipt);
         QVERIFY(!delivery.checkHistory(wrong, reviewEvidence).isEmpty());
+    }
+
+    void reviewerKeepsAnApprovedThreadAtNewHeadThenIsolatesPlanning() {
+        using namespace prefix_memory;
+        Fixture f;
+        QVERIFY(f.init());
+        const auto gitScope = inspectCheckout(f.root);
+        QVERIFY(gitScope);
+        LocalJournal journal(f.temporary.filePath("review.sqlite"));
+        StoredSession reviewer;
+        reviewer.id = "reviewer";
+        reviewer.generation = 1;
+        reviewer.contextRevision = 1;
+        reviewer.adapter = "codex";
+        reviewer.threadId = "review-a";
+        reviewer.worktreePath = f.root;
+        reviewer.state = "ready";
+        QVERIFY(journal.upsertSession(reviewer));
+        teams::Team team;
+        team.name = "Repository review fixture";
+        team.repository = f.root;
+        team.members.append(
+            {.sessionId = reviewer.id, .role = teams::role::reviewer, .name = "Reviewer"});
+        teams::Task task;
+        task.id = "T-1";
+        task.title = "Review A";
+        task.state = teams::state::inReview;
+        task.worktree = f.root;
+        task.headCommit = gitScope->head;
+        team.tasks.append(task);
+        task.id = "T-2";
+        task.title = "Review B";
+        team.tasks.append(task);
+        team.contexts.insert(reviewer.id, {.task = "T-1", .thread = reviewer.threadId});
+        team.reviews.append(
+            {.reviewer = reviewer.id, .reviewing = "T-1", .message = "review-request"});
+        const auto teamId = journal.insertTeam(f.root, teams::toJson(team), {reviewer.id});
+        QVERIFY(teamId);
+
+        const auto executable = f.temporary.filePath(fixtureName("fake-codex"));
+        const auto log = f.temporary.filePath("review.log");
+        QVERIFY(writeFakeCodex(executable, log));
+        const auto priorLog = qgetenv("FAIFOCODE_FAKE_CODEX_LOG_INPUT");
+        qputenv("FAIFOCODE_FAKE_CODEX_LOG_INPUT", "1");
+        const auto restore = qScopeGuard([&] {
+            if (priorLog.isNull())
+                qunsetenv("FAIFOCODE_FAKE_CODEX_LOG_INPUT");
+            else
+                qputenv("FAIFOCODE_FAKE_CODEX_LOG_INPUT", priorLog);
+        });
+        CodexAdapter provider(executable);
+        provider.setBrowserArgumentsProvider([] { return QStringList{}; });
+        auto host = std::make_unique<SessionHost>(&journal, &provider);
+        auto grant = destination;
+        grant.insert("role", "reviewer");
+        const auto scope = host->localRepositoryScope().enroll(f.owner, f.root);
+        QVERIFY(scope);
+        auto request = selection();
+        request.insert("destinations", QJsonArray{grant});
+        auto& approvals = host->repositoryFactApprovals();
+        const auto preview = approvals.control(f.owner, *scope, "preview", request);
+        QVERIFY(ok(preview));
+        const auto approved = approvals.control(
+            f.owner, *scope, "approve",
+            {{"preview", preview.value("preview")}, {"generation", preview.value("generation")}});
+        QVERIFY(ok(approved));
+        QVERIFY(ok(approvals.control(
+            f.owner, *scope, "enable",
+            {{"generation", approved.value("generation")}, {"roles", QJsonArray{"reviewer"}}})));
+
+        const auto login = [&](const RepositoryPrefixTarget& target,
+                               const QJsonObject&) -> std::optional<RepositoryPrefixEvidence> {
+            if (target.thread != reviewer.threadId)
+                return {};
+            const Window window{f.owner.principal, f.owner.machine,  scope->repository,
+                                "local-a",         "codex",          "fixture",
+                                reviewer.threadId, "review-a-origin"};
+            const BudgetReading budget{
+                {Occupancy{window, 32000, 1000}, {}, 0, {}, {0, 0, 0, 200, 0, 0, 0, 50, 50}},
+                {},
+                1,
+                target.turn};
+            return RepositoryPrefixEvidence{f.owner,
+                                            window,
+                                            grant,
+                                            budget,
+                                            [](const QByteArray& item) -> Bound { return item.size(); },
+                                            true};
+        };
+        host->repositoryPrefixEvidenceSource_ = login;
+        const auto send = [&](const QString& id) {
+            return host->handleCommand(
+                {{"message_type", "session.start_turn"},
+                 {"message_id", id},
+                 {"session_id", reviewer.id},
+                 {"session_generation", 1},
+                 {"payload", QJsonObject{{"prompt", id}, {"client_message_id", id}}}},
+                "test-owner");
+        };
+        const auto wire = [&] {
+            QFile file(log);
+            return file.open(QIODevice::ReadOnly) ? file.readAll() : QByteArray{};
+        };
+        const auto ready = [&] {
+            return host->sessions_.constFind(reviewer.id)->stored.state == "ready";
+        };
+        QVERIFY(ok(send("first review")));
+        QTRY_VERIFY(wire().contains("relay_contract"));
+        QTRY_VERIFY(ready());
+        QVERIFY(host->resetTeamContext(*host->sessions_.find(reviewer.id), "T-2").isEmpty());
+        QVERIFY(ok(send("review B")));
+        QTRY_VERIFY(wire().contains("review B"));
+        QTRY_VERIFY(ready());
+        QVERIFY(git(f.root, {"commit", "--allow-empty", "-m", "unrelated change"}));
+        const auto nextCheckout = inspectCheckout(f.root);
+        QVERIFY(nextCheckout);
+
+        const auto restoreTeam = [&](const std::function<void(teams::Team&)>& change) {
+            auto current = *host->teams_->team(*teamId);
+            change(current);
+            const auto revision = current.revision++;
+            QVERIFY(journal.saveTeam(*teamId, revision, teams::toJson(current), {reviewer.id}));
+            host.reset();
+            host = std::make_unique<SessionHost>(&journal, &provider);
+            host->repositoryPrefixEvidenceSource_ = login;
+        };
+        restoreTeam([&](teams::Team& current) {
+            current.task("T-1")->headCommit = nextCheckout->head;
+            auto& parked = current.contexts[reviewer.id].parked["T-1"];
+            parked.lastTurnEnded = QDateTime::currentDateTimeUtc().addDays(-5);
+            parked.turns = 100;
+            parked.contextTokens = 160000;
+        });
+        auto session = host->sessions_.find(reviewer.id);
+        QVERIFY(host->resetTeamContext(*session, "T-1").isEmpty());
+        QCOMPARE(session->stored.threadId, reviewer.threadId);
+        QVERIFY(session->contextResetNote.contains("[FaifoCode context resumed]"));
+        QVERIFY(ok(send("review new head")));
+        QTRY_VERIFY(wire().contains("review new head"));
+        QTRY_VERIFY(ready());
+        QCOMPARE(wire().count("relay_contract"), 1);
+
+        QString planningKey;
+        restoreTeam([&](teams::Team& current) {
+            current.contextReset = teams::context_reset::never;
+            auto plan = teams::planning::create(1, "integration");
+            plan.reviewer = reviewer.id;
+            plan.pullRequest = "https://github.com/example/planning/pull/1";
+            plan.state = teams::planning::State::waitingReview;
+            planningKey = "planning/" + plan.id;
+            current.planningRounds.append(plan);
+        });
+        session = host->sessions_.find(reviewer.id);
+        QVERIFY(host->resetTeamContext(*session, planningKey).isEmpty());
+        QVERIFY(session->stored.threadId.isEmpty());
+        QVERIFY(session->contextResetNote.contains("github.com/example/planning/pull/1"));
+        QVERIFY(!session->contextResetNote.contains("transcript"));
+        QVERIFY(ok(send("planning review")));
+        QTRY_VERIFY(wire().contains("planning review"));
+        QTRY_VERIFY(ready());
+        QCOMPARE(wire().count("relay_contract"), 1);
+        provider.stop();
     }
 
     void hostDispatchesOnlyWithEvidenceAndFencesDirtyHistory() {
@@ -618,7 +796,7 @@ class RepositoryFactsTest final : public QObject {
             };
         const QString user = QStringLiteral("  Où est le module ?\n");
         const auto send = [&](const QString& id, const QString& existing = "chat",
-                              const QJsonObject& options = {}) {
+                              const QJsonObject& options = {}, const QString& checkout = {}) {
             QJsonObject turn{
                 {"message_type", "session.start_turn"},
                 {"message_id", id},
@@ -626,7 +804,7 @@ class RepositoryFactsTest final : public QObject {
                  QJsonObject{{"prompt", user},
                              {"input", QJsonArray{QJsonObject{{"type", "text"}, {"text", user}}}},
                              {"client_message_id", id},
-                             {"worktree_path", f.root},
+                             {"worktree_path", checkout.isEmpty() ? f.root : checkout},
                              {"options", options}}}};
             if (!existing.isEmpty()) {
                 turn.insert("session_id", existing);
@@ -731,17 +909,24 @@ class RepositoryFactsTest final : public QObject {
         QTRY_VERIFY(idle());
         QCOMPARE(captured().last().first().toObject().value("text").toString(), user);
 
-        QVERIFY(ok(host.handleCommand({{"message_type", "session.compact"},
-                                       {"message_id", "compact-approved-history"},
-                                       {"session_id", session.id},
-                                       {"session_generation", 1},
-                                       {"payload", QJsonObject{}}},
-                                      "test-owner")));
-        QTRY_VERIFY(idle());
-        const auto compacted = ledger.read(usedWindow);
-        QVERIFY(compacted);
-        QCOMPARE(compacted->observationEpoch, 2);
-        QCOMPARE(compacted->receipts.last().delivery, Delivery::Accepted);
+        qint64 epoch = 1;
+        for (const auto& marker :
+             {QStringLiteral(".legacy-compact-first"), QStringLiteral(".legacy-compact-last")}) {
+            QVERIFY(write(providerLog + marker, {}));
+            const QString command = QStringLiteral("compact-approved-history-%1").arg(epoch);
+            QVERIFY(ok(host.handleCommand({{"message_type", "session.compact"},
+                                           {"message_id", command},
+                                           {"session_id", session.id},
+                                           {"session_generation", 1},
+                                           {"payload", QJsonObject{}}},
+                                          "test-owner")));
+            QTRY_VERIFY(idle());
+            const auto compacted = ledger.read(usedWindow);
+            QVERIFY(compacted);
+            QCOMPARE(compacted->observationEpoch, ++epoch);
+            QCOMPARE(compacted->receipts.last().delivery, Delivery::Accepted);
+            QVERIFY(QFile::remove(providerLog + marker));
+        }
         QVERIFY(ok(send("after-compact")));
         ++expected;
         QTRY_COMPARE(captured().size(), expected);
@@ -760,6 +945,14 @@ class RepositoryFactsTest final : public QObject {
         const auto switchRefused = send("refuse-switch", session.id, {{"provider", "claude"}});
         QCOMPARE(switchRefused.value("error_code").toString(), QStringLiteral("handoff_failed"));
         QVERIFY(!QFileInfo::exists(claudeLog));
+        const auto handover = host.handoverSession({{"message_type", "session.handover"},
+                                                    {"message_id", "refuse-handover"},
+                                                    {"session_id", session.id},
+                                                    {"session_generation", 1},
+                                                    {"payload", QJsonObject{}}});
+        QCOMPARE(handover.value("error_code").toString(),
+                 QStringLiteral("restricted_repository_history"));
+        QCOMPARE(captured().size(), expected);
         QJsonObject fork;
         host.forkSession({{"message_type", "session.fork"},
                           {"message_id", "refuse-fork"},
@@ -786,13 +979,26 @@ class RepositoryFactsTest final : public QObject {
         QVERIFY(write(f.root + "/component.json", baseFacts));
         bounded = true;
         boundedBootstrap = true;
-        const auto fresh = send("verified-bootstrap", {});
+        QVERIFY(git(f.root, {"worktree", "add", "-b", "linked", f.linked}));
+        QVERIFY(host.localRepositoryScope().enroll(f.owner, f.linked));
+        const auto fresh = send("verified-bootstrap", {}, {}, f.linked);
         QVERIFY(ok(fresh));
         ++expected;
         QTRY_COMPARE(captured().size(), expected);
         const auto firstTurn = captured().last();
         QVERIFY(firstTurn.first().toObject().value("text").toString().contains("relay_contract"));
         QCOMPARE(firstTurn.at(1).toObject().value("text").toString(), user);
+        QCOMPARE(firstTurn.first(), approvedInput.first());
+        const auto linkedId = fresh.value("session_id").toString();
+        QTRY_COMPARE(host.sessions_.constFind(linkedId)->stored.state, QStringLiteral("ready"));
+        const auto linkedWindow = usedWindow;
+        QVERIFY(linkedWindow.thread != exposed);
+        QVERIFY(ledger.read(linkedWindow));
+        boundedBootstrap = false;
+        QVERIFY(ok(send("linked-history", linkedId, {}, f.linked)));
+        ++expected;
+        QTRY_COMPARE(captured().size(), expected);
+        QCOMPARE(captured().last().first().toObject().value("text").toString(), user);
     }
 
     void localOwnerControlNegotiatesCapability() {

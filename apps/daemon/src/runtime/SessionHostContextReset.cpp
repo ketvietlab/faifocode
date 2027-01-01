@@ -10,6 +10,17 @@
 
 namespace faifocode::daemon {
 
+bool SessionHost::journalContextTransition(Session& session, const QString& type,
+                                           const QJsonObject& payload, QString* error) {
+    if (!session.deferredJournal.isEmpty()) {
+        *error = QStringLiteral("The local journal has events awaiting recovery.");
+        return false;
+    }
+    // The caller rolls back the native-thread selection on failure. A deferred replay
+    // would commit an event for a transition that no longer exists.
+    return flushDelta(session, error) && journalEvent(session, type, payload, error);
+}
+
 std::optional<SessionHost::FreshContextUndo>
 SessionHost::startFreshContext(Session& session, const QString& adapter, QString* transcript,
                                QString* error, bool boundedBriefingOnly) {
@@ -45,8 +56,7 @@ SessionHost::startFreshContext(Session& session, const QString& adapter, QString
 
 std::optional<QString> SessionHost::writeContextTranscript(const Session& session, QString* error) {
     const QString sessionId = session.stored.id;
-    if (const auto restricted = repositoryPrefixDelivery_.checkTransfer(sessionId);
-        !restricted.isEmpty()) {
+    if (const auto restricted = checkRepositoryTransfer(session.stored); !restricted.isEmpty()) {
         if (error)
             *error = restricted;
         return std::nullopt;
@@ -163,7 +173,7 @@ QString SessionHost::resetTeamContext(Session& session, const QString& hint) {
     if (!plan)
         return {};
     QString failure;
-    const auto transferRefusal = repositoryPrefixDelivery_.checkTransfer(sessionId);
+    const auto transferRefusal = checkRepositoryTransfer(session.stored);
     if (plan->resume) {
         auto target = repositoryPrefixTarget(session);
         target.thread = plan->resume->thread;
@@ -173,11 +183,11 @@ QString SessionHost::resetTeamContext(Session& session, const QString& hint) {
             return refusal;
         const auto undo = resumeContext(session, plan->resume->thread, plan->resume->lastTurnEnded,
                                         plan->resume->contextTokens);
-        if (!appendEvent(session, QStringLiteral("session.context_resumed"),
-                         {{QStringLiteral("reason"), plan->reason},
-                          {QStringLiteral("provider"), session.stored.adapter},
-                          {QStringLiteral("task_id"), plan->task}},
-                         &failure)) {
+        if (!journalContextTransition(session, QStringLiteral("session.context_resumed"),
+                                      {{QStringLiteral("reason"), plan->reason},
+                                       {QStringLiteral("provider"), session.stored.adapter},
+                                       {QStringLiteral("task_id"), plan->task}},
+                                      &failure)) {
             sessionsByThread_.remove(plan->resume->thread);
             undoFreshContext(session, undo);
             qWarning("Keeping the context of %s: %s", qUtf8Printable(sessionId),
@@ -201,11 +211,11 @@ QString SessionHost::resetTeamContext(Session& session, const QString& hint) {
                  qUtf8Printable(failure));
         return transferRefusal;
     }
-    if (!appendEvent(session, QStringLiteral("session.context_reset"),
-                     {{QStringLiteral("reason"), plan->reason},
-                      {QStringLiteral("provider"), session.stored.adapter},
-                      {QStringLiteral("task_id"), plan->task}},
-                     &failure)) {
+    if (!journalContextTransition(session, QStringLiteral("session.context_reset"),
+                                  {{QStringLiteral("reason"), plan->reason},
+                                   {QStringLiteral("provider"), session.stored.adapter},
+                                   {QStringLiteral("task_id"), plan->task}},
+                                  &failure)) {
         undoFreshContext(session, *undo);
         qWarning("Keeping the context of %s: %s", qUtf8Printable(sessionId),
                  qUtf8Printable(failure));
@@ -233,10 +243,10 @@ void SessionHost::startContextInWorktree(Session& session) {
         return;
     }
     // Stored at once: a restart before the next turn must not load the thread left behind.
-    if (!appendEvent(session, QStringLiteral("session.context_reset"),
-                     {{QStringLiteral("reason"), QStringLiteral("worktree_changed")},
-                      {QStringLiteral("provider"), session.stored.adapter}},
-                     &failure) ||
+    if (!journalContextTransition(session, QStringLiteral("session.context_reset"),
+                                  {{QStringLiteral("reason"), QStringLiteral("worktree_changed")},
+                                   {QStringLiteral("provider"), session.stored.adapter}},
+                                  &failure) ||
         !journal_->upsertSession(session.stored)) {
         undoFreshContext(session, *undo);
         qWarning("Keeping the context of %s: %s", qUtf8Printable(sessionId),

@@ -10,6 +10,7 @@
 #include <QFileInfo>
 #include <QJsonArray>
 #include <QJsonDocument>
+#include <QProcess>
 #include <QScopeGuard>
 #include <QSqlDatabase>
 #include <QSqlError>
@@ -395,15 +396,21 @@ class TeamRefreshTest final : public QObject {
         QTest::addColumn<bool>("turnFirst");
         // T-59: the agent picked in the conversation withdraws the switch still waiting.
         QTest::addColumn<bool>("chosen");
-        QTest::newRow("before the first turn") << false << false;
-        QTest::newRow("after the first turn") << true << false;
-        QTest::newRow("chosen in the conversation") << false << true;
+        QTest::addColumn<bool>("exposed");
+        QTest::newRow("before the first turn") << false << false << false;
+        QTest::newRow("after the first turn") << true << false << false;
+        QTest::newRow("chosen in the conversation") << false << true << false;
+#if defined(Q_OS_UNIX)
+        QTest::newRow("retained repository exposure then switch and switch back")
+            << true << false << true;
+#endif
     }
 
     // The default refresh keeps the history; a later handoff must not hand it to a provider.
     void aProviderChangeAfterARefreshCarriesNothingOld() {
         QFETCH(bool, turnFirst);
         QFETCH(bool, chosen);
+        QFETCH(bool, exposed);
         qputenv("FAIFOCODE_FAKE_CODEX_LOG_INPUT", "1");
         const auto quiet = qScopeGuard([] { qunsetenv("FAIFOCODE_FAKE_CODEX_LOG_INPUT"); });
         agent_test::Fixture fixture;
@@ -411,15 +418,38 @@ class TeamRefreshTest final : public QObject {
         const auto command = [&](const QJsonObject& request) {
             return fixture.host->handleCommand(request, "desktop-test");
         };
+        if (exposed) {
+            // Native Codex IDs are distinct across app-server lifetimes.
+            QFile uniqueThreads(fixture.codexLog + ".unique-threads");
+            QVERIFY(uniqueThreads.open(QIODevice::WriteOnly));
+            uniqueThreads.close();
+            const QString root = fixture.directory.path();
+            const auto git = [&](QStringList arguments) {
+                return QProcess::execute(
+                    "git", QStringList{"-C", root, "-c", "user.name=Fixture", "-c",
+                                       "user.email=fixture@example.invalid", "-c",
+                                       "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null"} +
+                               arguments);
+            };
+            QCOMPARE(git({"init", "-b", "integration"}), 0);
+            QFile facts(root + "/facts.json");
+            QVERIFY(facts.open(QIODevice::WriteOnly));
+            QVERIFY(facts.write(R"({"target":"old_round_fixture_target"})") > 0);
+            facts.close();
+            QCOMPARE(git({"add", "facts.json"}), 0);
+            QCOMPARE(git({"commit", "-m", "fixture"}), 0);
+        }
         const QJsonObject created = command(agent_test::request(
             "team.create",
             {{"repository", fixture.directory.path()},
              {"name", "Refresh"},
              {"goal", "Ship it"},
              {"integration_branch", "integration"},
-             {"plan", QJsonObject{{"leader", QJsonObject{{"provider", "claude"}}},
-                                  {"developers", QJsonObject{{"count", 1}, {"provider", "claude"}}},
-                                  {"reviewer", QJsonObject{{"provider", "claude"}}}}}}));
+             {"plan",
+              QJsonObject{{"leader", QJsonObject{{"provider", "claude"}}},
+                          {"developers",
+                           QJsonObject{{"count", 1}, {"provider", exposed ? "codex" : "claude"}}},
+                          {"reviewer", QJsonObject{{"provider", "claude"}}}}}}));
         QVERIFY2(created.value("ok").toBool(), qPrintable(agent_test::text(created)));
         const QString teamId = created["team"]["id"].toString();
         const QString leader = created["team"]["members"][0]["session_id"].toString();
@@ -438,7 +468,62 @@ class TeamRefreshTest final : public QObject {
         };
         QTRY_VERIFY_WITH_TIMEOUT(fixture.count(leader, "turn.completed") >= 1, 8000);
         QTRY_VERIFY_WITH_TIMEOUT(ready(leader), 8000);
+        if (exposed) {
+            using namespace repository_facts;
+            using namespace prefix_memory;
+            const LocalOwner owner{"fixture-owner", "fixture-machine", [] { return true; }};
+            const auto scope =
+                fixture.host->localRepositoryScope().enroll(owner, fixture.directory.path());
+            QVERIFY(scope);
+            const QJsonObject grant{{"account", "fixture-account"},
+                                    {"client", "desktop"},
+                                    {"endpoint", "fixture-endpoint"},
+                                    {"model", "fixture-model"},
+                                    {"provider", "codex"},
+                                    {"role", "developer"}};
+            auto& approvals = fixture.host->repositoryFactApprovals();
+            const auto preview = approvals.control(
+                owner, *scope, "preview",
+                {{"selection", QJsonArray{QJsonObject{{"path", "facts.json"},
+                                                      {"section", "facts"},
+                                                      {"fields", QJsonArray{"target"}}}}},
+                 {"destinations", QJsonArray{grant}}});
+            QVERIFY(preview.value("ok").toBool());
+            const auto approved = approvals.control(owner, *scope, "approve",
+                                                    {{"preview", preview.value("preview")},
+                                                     {"generation", preview.value("generation")}});
+            QVERIFY(approved.value("ok").toBool());
+            QVERIFY(approvals
+                        .control(owner, *scope, "enable",
+                                 {{"generation", approved.value("generation")},
+                                  {"roles", QJsonArray{"developer"}}})
+                        .value("ok")
+                        .toBool());
+            fixture.host->repositoryPrefixEvidenceSource_ =
+                [owner, scope, grant,
+                 developer](const RepositoryPrefixTarget& target,
+                            const QJsonObject&) -> std::optional<RepositoryPrefixEvidence> {
+                if (target.conversation != developer)
+                    return {};
+                Window window{owner.principal,   owner.machine,   scope->repository,
+                              "fixture-account", "codex",         "fixture-model",
+                              target.thread,     "before-refresh"};
+                BudgetReading budget{
+                    {Occupancy{window, 32000, 1000}, {}, 0, {}, {0, 0, 0, 300, 0, 0, 0, 50, 50}},
+                    {},
+                    1,
+                    target.turn};
+                return RepositoryPrefixEvidence{owner,
+                                                window,
+                                                grant,
+                                                budget,
+                                                [](const QByteArray& item) -> Bound { return item.size(); },
+                                                true};
+            };
+        }
         wake("Before the refresh");
+        if (exposed)
+            QVERIFY(agent_test::logText(fixture.codexLog).contains("old_round_fixture_target"));
 
         const QJsonObject got = command(agent_test::request("team.get", {{"team_id", teamId}}));
         const QJsonObject refreshed = command(agent_test::request(
@@ -446,11 +531,23 @@ class TeamRefreshTest final : public QObject {
             {{"team_id", teamId}, {"expected_revision", got["team"]["revision"].toInteger()}}));
         QVERIFY2(refreshed["ok"].toBool(), qPrintable(agent_test::text(refreshed)));
         fixture.restart();
+        if (exposed) {
+            const auto stored = storedSession(*fixture.journal, developer);
+            QVERIFY(stored);
+            QVERIFY(stored->threadId.isEmpty());
+            const auto floor = fixture.journal->contextFloor(developer, stored->generation);
+            QVERIFY(floor && floor->cursor > 0);
+            QVERIFY(fixture.host->checkRepositoryTransfer(*stored).isEmpty());
+            QVERIFY(!fixture.host->repositoryPrefixDelivery_.checkTransfer(developer).isEmpty());
+        }
         if (turnFirst)
             wake("After the refresh");
+        const QString destination = exposed ? "claude" : "codex";
+        const auto destinationLog = exposed ? fixture.claudeLog : fixture.codexLog;
+        const auto logStart = agent_test::logText(destinationLog).size();
         const QJsonObject switched = command(agent_test::request(
             "team.provider.set",
-            {{"team_id", teamId}, {"provider", "codex"}, {"members", QJsonArray{developer}}}));
+            {{"team_id", teamId}, {"provider", destination}, {"members", QJsonArray{developer}}}));
         QVERIFY2(switched["ok"].toBool(), qPrintable(agent_test::text(switched)));
         if (chosen) {
             const auto member = *storedSession(*fixture.journal, developer);
@@ -466,14 +563,28 @@ class TeamRefreshTest final : public QObject {
         } else {
             wake("On the other provider");
         }
-        QCOMPARE(storedSession(*fixture.journal, developer)->adapter, QStringLiteral("codex"));
+        QCOMPARE(storedSession(*fixture.journal, developer)->adapter, destination);
         const QByteArray transcript = agent_test::logText(
             QDir(fixture.directory.filePath("handoff/" + developer)).filePath("transcript.md"));
         QVERIFY2(!transcript.contains("Before the refresh"), transcript.constData());
         QCOMPARE(transcript.contains("After the refresh"), turnFirst);
         // With nothing said since the refresh there is no transcript to point at.
         QCOMPARE(!transcript.isEmpty(), turnFirst);
-        QCOMPARE(agent_test::logText(fixture.codexLog).contains("[FaifoCode handoff]"), turnFirst);
+        const auto handoff = agent_test::logText(destinationLog).mid(logStart);
+        QCOMPARE(handoff.contains("[FaifoCode handoff]"), turnFirst);
+        QVERIFY(!handoff.contains("old_round_fixture_target"));
+        if (exposed) {
+            const auto old = agent_test::logText(fixture.codexLog).size();
+            const auto switchedBack = command(agent_test::request(
+                "team.provider.set",
+                {{"team_id", teamId}, {"provider", "codex"}, {"members", QJsonArray{developer}}}));
+            QVERIFY2(switchedBack["ok"].toBool(), qPrintable(agent_test::text(switchedBack)));
+            wake("Back on Codex");
+            QCOMPARE(storedSession(*fixture.journal, developer)->adapter, QStringLiteral("codex"));
+            QVERIFY(!agent_test::logText(fixture.codexLog)
+                         .mid(old)
+                         .contains("old_round_fixture_target"));
+        }
     }
 
     // An unreadable list of media references releases nothing and keeps the cut for later.

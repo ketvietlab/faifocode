@@ -47,8 +47,7 @@ QString bounded(QString note) {
 
 QJsonObject SessionHost::handoverRefusal(const Session& session) const {
     const auto& stored = session.stored;
-    if (const auto restricted = repositoryPrefixDelivery_.checkTransfer(stored.id);
-        !restricted.isEmpty())
+    if (const auto restricted = checkRepositoryTransfer(stored); !restricted.isEmpty())
         return refused("restricted_repository_history", restricted);
     if (teams_ && teams_->teamOf(stored.id))
         return refused("team_member",

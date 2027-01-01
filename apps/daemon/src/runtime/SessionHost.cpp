@@ -1683,8 +1683,7 @@ QJsonObject SessionHost::startTurn(const QJsonObject& request, bool localClient,
     const bool planningAuthor = leaderTeam && leaderTeam->activePlanningRound();
     const bool planningReview = agentOrigin.value(QStringLiteral("planning_review")).toBool();
     if (handoverTurn) {
-        if (const auto restricted = repositoryPrefixDelivery_.checkTransfer(sessionId);
-            !restricted.isEmpty())
+        if (const auto restricted = checkRepositoryTransfer(it->stored); !restricted.isEmpty())
             return error(QStringLiteral("restricted_repository_history"), restricted);
     }
     if (planningAuthor && adapter != QStringLiteral("codex") && adapter != QStringLiteral("claude"))
@@ -1751,9 +1750,10 @@ QJsonObject SessionHost::startTurn(const QJsonObject& request, bool localClient,
         if (!undo)
             return failHandoff(writeError);
         QString changeError;
-        if (!appendEvent(*it, QStringLiteral("session.provider_changed"),
-                         {{QStringLiteral("from"), undo->adapter}, {QStringLiteral("to"), adapter}},
-                         &changeError)) {
+        if (!journalContextTransition(
+                *it, QStringLiteral("session.provider_changed"),
+                {{QStringLiteral("from"), undo->adapter}, {QStringLiteral("to"), adapter}},
+                &changeError)) {
             undoFreshContext(*it, *undo);
             return failHandoff(changeError);
         }
@@ -2910,7 +2910,7 @@ void SessionHost::handleProviderNotification(const QString& method, const QJsonO
     if (method == QStringLiteral("item/fileChange/patchUpdated"))
         return;
     if (method == "codex/event/context_compacted") {
-        noteNativeCompaction(*session, eventTurnId);
+        noteNativeCompaction(*session, eventTurnId, true);
         // The completed item of the same compaction may have told the team already.
         if (session->unpairedCompactionMarkers < 0)
             ++session->unpairedCompactionMarkers;

@@ -20,7 +20,7 @@ struct RepositoryPrefixTarget {
     QString conversation, thread, checkout, role;
     QString reviewCheckout, reviewHead;
     bool review = false;
-    qint64 context = 0, turn = 0;
+    qint64 context = 0, turn = 0, generation = 0, cursor = 0;
 };
 
 class RepositoryPrefixDelivery {
@@ -41,7 +41,8 @@ class RepositoryPrefixDelivery {
                                     const std::optional<RepositoryPrefixEvidence>& evidence);
     QString checkHistory(const RepositoryPrefixTarget& target,
                          const std::optional<RepositoryPrefixEvidence>& evidence);
-    QString checkTransfer(const QString& conversation) const;
+    QString checkTransfer(const QString& conversation, qint64 generation = 0,
+                          qint64 floor = 0) const;
     QString append(const RepositoryPrefixTarget& target, const Prepared& queued,
                    const std::optional<RepositoryPrefixEvidence>& evidence, QJsonArray& input,
                    std::optional<Candidate>& sent);

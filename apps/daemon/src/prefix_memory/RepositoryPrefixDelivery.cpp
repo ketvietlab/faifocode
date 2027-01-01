@@ -105,11 +105,20 @@ RepositoryPrefixDelivery::checkHistory(const RepositoryPrefixTarget& target,
     return {};
 }
 
-QString RepositoryPrefixDelivery::checkTransfer(const QString& conversation) const {
+QString RepositoryPrefixDelivery::checkTransfer(const QString& conversation, qint64 generation,
+                                                qint64 floor) const {
     const auto storage = exposures_.read();
-    if (!storage || storage->contains(conversationKey(conversation)))
+    if (!storage)
         return refusedHistory();
-    return {};
+    const auto record = storage->value(conversationKey(conversation));
+    if (record.isUndefined())
+        return {};
+    const auto marker = record.toObject();
+    const auto cursor = marker.value("cursor").toInteger();
+    if (generation > 0 && marker.value("generation").toInteger() == generation && cursor > 0 &&
+        cursor <= floor)
+        return {};
+    return refusedHistory();
 }
 
 QString RepositoryPrefixDelivery::append(const RepositoryPrefixTarget& target,
@@ -168,7 +177,8 @@ QString RepositoryPrefixDelivery::append(const RepositoryPrefixTarget& target,
     }
     const auto prior = *storage;
     storage->insert(key, identity(*current));
-    storage->insert(conversationKey(target.conversation), true);
+    storage->insert(conversationKey(target.conversation),
+                    QJsonObject{{"generation", target.generation}, {"cursor", target.cursor}});
     if (!exposures_.write(*storage)) {
         journal_.recordOutcome(current->window, candidate.attempt, Delivery::Rejected);
         return {};

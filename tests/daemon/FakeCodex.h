@@ -227,7 +227,8 @@ for line in sys.stdin:
             continue
         threads += 1
         thread_id = 'thread-' + str(threads)
-        if message['params'].get('config',{}).get('mcp_servers.faifocode_agents.env',{}).get('FAIFOCODE_AGENT_TRANSPORT_EPOCH'):
+        if (os.path.exists(log_path + '.unique-threads') or
+                message['params'].get('config',{}).get('mcp_servers.faifocode_agents.env',{}).get('FAIFOCODE_AGENT_TRANSPORT_EPOCH')):
             thread_id = 'thread-' + str(os.getpid()) + '-' + str(threads)
         keep_agent_server(thread_id, message['params'])
         keep_browser_server(thread_id, message['params'])
@@ -646,10 +647,17 @@ for line in sys.stdin:
         if os.path.exists(log_path + '.hold-compact'):
             held_compactions[turn_id] = thread_id
             continue
+        def legacy_compaction():
+            emit({'method': 'codex/event/context_compacted', 'params': {
+                'threadId': thread_id, 'turnId': turn_id}})
+        if os.path.exists(log_path + '.legacy-compact-first'):
+            legacy_compaction()
         if not os.path.exists(log_path + '.noop-compact'):
             emit({'method': 'item/completed', 'params': {
                 'threadId': thread_id, 'turnId': turn_id,
                 'item': {'id': 'compact-' + turn_id, 'type': 'contextCompaction'}}})
+        if os.path.exists(log_path + '.legacy-compact-last'):
+            legacy_compaction()
         emit({'method': 'thread/tokenUsage/updated', 'params': {
             'threadId': thread_id, 'turnId': turn_id,
             'tokenUsage': {'last': {'totalTokens': 20000}, 'modelContextWindow': 1000000}}})
