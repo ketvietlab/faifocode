@@ -2068,6 +2068,9 @@ class TeamLeaderCheckoutTest final : public QObject {
         for (const auto* url : {"acme/planning", "git@github.com:acme/planning.git",
                                 "http://github.com/acme/planning", "https://github.com/acme"})
             refusal("pr_preflight", with("repository", url), "invalid_payload", "\"repository\"");
+        auto renamed = target;
+        renamed.insert("repository_url", renamed.take("repository"));
+        refusal("pr_preflight", renamed, "invalid_payload", "no \"repository_url\" argument");
         refusal("pr_preflight", with("head", QJsonValue::Null), "invalid_payload", "\"head\"");
         refusal("pr_preflight", with("base", 1), "invalid_payload", "\"base\"");
         refusal("pr_preflight", with("number", 2), "stale_revision", "plan_pull_request.number");

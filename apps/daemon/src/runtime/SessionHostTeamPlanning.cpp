@@ -216,8 +216,12 @@ QString planningTargetArgumentProblem(const QJsonObject& payload) {
     if (repository.scheme() != "https" || repository.host().isEmpty() ||
         !repository.userInfo().isEmpty() ||
         repository.path().split(u'/', Qt::SkipEmptyParts).size() != 2)
-        return QStringLiteral("Set \"repository\" to the full HTTPS URL of the repository, such as "
-                              "https://host/owner/name.");
+        return QStringLiteral(
+                   "%1Set \"repository\" to the full HTTPS URL of the repository, such as "
+                   "https://host/owner/name.")
+            .arg(payload.contains("repository_url")
+                     ? QStringLiteral("There is no \"repository_url\" argument. ")
+                     : QString{});
     for (const auto* branch : {"head", "base"})
         if (payload.value(branch).toString().isEmpty())
             return QStringLiteral("Set \"%1\" to a branch name.").arg(branch);
