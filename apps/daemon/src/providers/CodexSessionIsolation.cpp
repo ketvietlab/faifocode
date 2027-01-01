@@ -15,7 +15,8 @@ const QString timedOut = QStringLiteral("Timed out.");
 }
 
 bool CodexAdapter::routeIsolatedCall(const QString& method, const QJsonObject& params,
-                                     Callback& callback, DispatchGuard& beforeDispatch) {
+                                     Callback& callback, DispatchGuard& beforeDispatch,
+                                     TurnDispatch& prepare) {
     if (isolatedWorker_)
         return false;
     const auto session = params.value("managedSessionId").toString();
@@ -25,7 +26,8 @@ bool CodexAdapter::routeIsolatedCall(const QString& method, const QJsonObject& p
         if (owner.isEmpty())
             return false;
         if (auto worker = sessionWorkers_.value(owner).adapter)
-            worker->call(method, params, std::move(callback), std::move(beforeDispatch));
+            worker->dispatchCall(method, params, std::move(callback), std::move(beforeDispatch),
+                                 std::move(prepare));
         else
             callback({}, "mutation_refresh_unavailable: The session app-server exited.");
         return true;

@@ -3719,6 +3719,11 @@ binary mode (`BinaryStdio.h`), because the C runtime would otherwise add `\r`.
 
 ## Repository prefix and private memory accounting
 
+The `faifocode_repository_facts_tests` host fixture captures Codex input on the ordinary production
+dispatch path using synthetic evidence. It exercises missing bounds, a deferred approved send,
+a retained-window turn and refusal after a dirty source edit. Use the Team context, Refresh,
+provider switch, handoff and worktree tests for the existing transition behavior.
+
 With `daemon-dev`, build and run `faifocode_optional_context_budget_tests` and
 `faifocode_optional_context_journal_tests`. The disabled baseline remains in
 `faifocode_repository_prefix_fixture_tests`. These tests use scripted usage and

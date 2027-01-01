@@ -10,6 +10,7 @@
 #include "runtime/ApprovalBroker.h"
 #include "runtime/CompactWindowPolicy.h"
 #include "runtime/ManagedTaskBridge.h"
+#include "teams/LeaderHandover.h"
 #include "teams/TeamCoordinator.h"
 
 #include <QDir>
@@ -157,6 +158,10 @@ void SessionHost::prepareTurn(const QString& sessionId, const qint64 generation,
                       QStringLiteral("The decision's original checkout is no longer available."));
         return;
     }
+    if (const auto history = checkRepositoryHistory(*it, options); !history.isEmpty()) {
+        failTurnStart(*it, history);
+        return;
+    }
     const qint64 decisionTurn = it->decisionLaunchPending ? it->stored.currentTurnSequence : 0;
     // Before the provider has the turn. One stopped while it started stays stopped.
     if (!it->stopRequested)
@@ -288,7 +293,19 @@ void SessionHost::prepareTurn(const QString& sessionId, const qint64 generation,
             syncProviderTitle(*current);
             beginTurn(sessionId, generation, input, options, retry);
         }),
-        retry ? retry->check : ProviderAdapter::DispatchGuard{});
+        [this, self = QPointer<SessionHost>(this), sessionId, generation, params, retry] {
+            if (!self)
+                return QStringLiteral("The session host has closed.");
+            if (retry) {
+                if (const auto error = retry->check(); !error.isEmpty())
+                    return error;
+            }
+            const auto current = sessions_.constFind(sessionId);
+            if (current == sessions_.cend() || current->stored.generation != generation ||
+                current->stored.threadId != params.value("threadId").toString())
+                return QStringLiteral("The session's execution context changed.");
+            return checkRepositoryHistory(*current, params);
+        });
 }
 
 void SessionHost::beginClaudeTurn(const QString& sessionId, const qint64 generation,
@@ -519,7 +536,21 @@ void SessionHost::beginTurn(const QString& sessionId, const qint64 generation,
                 if (!failure.isEmpty())
                     failTurnStart(*current, failure);
             }),
-            turnDispatchGuard(*it, it->submittedExecutionDirectory, retry));
+            [this, self = QPointer<SessionHost>(this), sessionId, generation,
+             thread = it->stored.threadId,
+             guard = turnDispatchGuard(*it, it->submittedExecutionDirectory, retry)] {
+                if (!self)
+                    return QStringLiteral("The session host has closed.");
+                if (guard) {
+                    if (const auto error = guard(); !error.isEmpty())
+                        return error;
+                }
+                const auto current = sessions_.constFind(sessionId);
+                if (current == sessions_.cend() || current->stored.generation != generation ||
+                    current->stored.threadId != thread)
+                    return QStringLiteral("The session's execution context changed.");
+                return checkRepositoryHistory(*current, {});
+            });
         return;
     }
     QJsonObject sandbox{{QStringLiteral("type"), sandboxType(options)}};
@@ -536,35 +567,72 @@ void SessionHost::beginTurn(const QString& sessionId, const qint64 generation,
             params.insert(key, value);
         }
     }
-    adapter_->call(QStringLiteral("turn/start"), params,
-                   whileAlive([this, sessionId, generation, turn = it->stored.currentTurnSequence](
-                                  const QJsonObject& result, const QString& providerError) {
-                       auto current = sessions_.find(sessionId);
-                       if (current == sessions_.end() || current->stored.generation != generation ||
-                           current->stored.currentTurnSequence != turn ||
-                           current->stored.state == QStringLiteral("interrupted")) {
-                           return;
-                       }
-                       current->startingTurn = false;
-                       if (!providerError.isEmpty()) {
-                           failTurnStart(*current, providerError);
-                           return;
-                       }
-                       // The provider has the turn, and with it the handoff note.
-                       noteTurnContextAccepted(*current);
-                       // turn/completed or a provider exit can arrive before this reply. Only a
-                       // turn that is still starting may become running; otherwise the session
-                       // would stay busy forever.
-                       if (current->stored.state != QStringLiteral("starting"))
-                           return;
-                       current->stored.turnId = result.value(QStringLiteral("turn"))
-                                                    .toObject()
-                                                    .value(QStringLiteral("id"))
-                                                    .toString();
-                       current->stored.state = QStringLiteral("running");
-                       journal_->upsertSession(current->stored);
-                   }),
-                   turnDispatchGuard(*it, params.value("cwd").toString(), retry));
+    const auto target = repositoryPrefixTarget(*it);
+    const bool writingHandover =
+        it->handoverTurn > 0 ||
+        (teams_ && teams_->handoverState(sessionId) == teams::handover::writing);
+    const auto evidence = writingHandover ? std::nullopt : repositoryPrefixEvidence(target, params);
+    const auto prepared = evidence && evidence->budget && evidence->count
+                              ? repositoryPrefixDelivery_.prepare(target, evidence)
+                              : std::nullopt;
+    const auto sent = std::make_shared<std::optional<prefix_memory::Candidate>>();
+    adapter_->startTurn(
+        params,
+        whileAlive([this, sessionId, generation, turn = target.turn, prepared,
+                    sent](const QJsonObject& result, const QString& providerError) {
+            if (providerError.isEmpty() && prepared && *sent)
+                repositoryPrefixDelivery_.accepted(prepared->window, **sent);
+            auto current = sessions_.find(sessionId);
+            if (current == sessions_.end() || current->stored.generation != generation ||
+                current->stored.currentTurnSequence != turn ||
+                current->stored.state == QStringLiteral("interrupted")) {
+                return;
+            }
+            current->startingTurn = false;
+            if (!providerError.isEmpty()) {
+                failTurnStart(*current, providerError);
+                return;
+            }
+            // The provider has the turn, and with it the handoff note.
+            noteTurnContextAccepted(*current);
+            // turn/completed or a provider exit can arrive before this reply. Only a
+            // turn that is still starting may become running; otherwise the session
+            // would stay busy forever.
+            if (current->stored.state != QStringLiteral("starting"))
+                return;
+            current->stored.turnId = result.value(QStringLiteral("turn"))
+                                         .toObject()
+                                         .value(QStringLiteral("id"))
+                                         .toString();
+            current->stored.state = QStringLiteral("running");
+            journal_->upsertSession(current->stored);
+        }),
+        turnDispatchGuard(*it, params.value("cwd").toString(), retry),
+        [this, self = QPointer<SessionHost>(this), target, generation, prepared,
+         executionPolicy = it->stored.executionPolicy,
+         sent](const QJsonObject& wire, QJsonArray& dispatchInput) {
+            if (!self)
+                return QStringLiteral("The session host has closed.");
+            const auto live = sessions_.constFind(target.conversation);
+            if (live == sessions_.cend() || live->stored.generation != generation ||
+                live->stored.currentTurnSequence != target.turn ||
+                live->stored.threadId != target.thread ||
+                (!live->stored.adapter.isEmpty() && live->stored.adapter != "codex"))
+                return QStringLiteral("The session's execution context changed.");
+            auto current = repositoryPrefixTarget(*live);
+            if (wire.value("cwd").toString() != current.checkout)
+                current.checkout.clear();
+            const auto currentEvidence = repositoryPrefixEvidence(current, wire);
+            const auto history = repositoryPrefixDelivery_.checkHistory(current, currentEvidence);
+            if (!history.isEmpty() || !prepared)
+                return history;
+            if (current.checkout != target.checkout || current.context != target.context ||
+                current.role != target.role || live->stored.executionPolicy != executionPolicy ||
+                live->stopRequested)
+                return QStringLiteral("The session's execution context changed.");
+            return repositoryPrefixDelivery_.append(current, *prepared, currentEvidence,
+                                                    dispatchInput, *sent);
+        });
 }
 
 void SessionHost::abandonTurnApprovals(const QString& sessionId) {

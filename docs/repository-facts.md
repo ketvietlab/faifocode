@@ -1,8 +1,7 @@
 # Local repository facts
 
 The daemon owns repository enrollment, previews, approval history and checkout validation. The
-pilot starts with facts disabled. Provider delivery is a separate integration step. The local
-controls work through `faifoctl call` on the same machine as the daemon.
+pilot starts with facts disabled. The local controls work through `faifoctl call` on the same machine as the daemon.
 
 ## Owner controls
 
@@ -20,7 +19,7 @@ and ties approvals to the local owner, machine, Git common directory and verifie
 
 - `repository_facts.enroll` enrolls the repository while facts remain disabled.
 - `repository_facts.status` returns the current generation, latest approval revision,
-  enabled state and allowed roles.
+  enabled state, allowed roles and the local delivery status.
 - `repository_facts.preview` takes a `selection` and permitted `destinations`. Each selection item
   contains `path`, `section` and `fields`. Each destination contains `provider`, `account`,
   `client`, `endpoint`, `model` and `role`. Use opaque runtime identifiers. The preview contains
@@ -78,3 +77,30 @@ Fetch alone changes neither of those inputs. Each linked checkout is checked ind
 A dispatch candidate binds the approval generation, exact destination and native window,
 conversation context revision, Git checkout state and source identities. The dispatch
 coordinator must check those bindings immediately before use. [Approved context contract](../specs/006-repository-prefix-memory/contracts/context.md)
+
+
+## Provider dispatch
+
+The Codex dispatch copy can prepend a bounded text item before the ordinary turn input. It
+frames approved facts as untrusted reference data. Native AGENTS.md discovery and the existing
+developer instructions, tools and user input keep their normal paths. The host also checks the
+exact review target when a Team review can resolve one.
+
+This requires internal evidence for the owner, destination, physical window, occupancy and complete
+envelope. The scripted Codex fixture supplies that evidence to exercise the dispatch and receipt
+paths. The production Codex app-server can report post-dispatch occupancy. The daemon currently
+has no verified bounds for its complete native input, tool traffic and response reserve, so live
+Codex remains at local preview. Each turn without sufficient evidence preserves the ordinary
+request. The daemon sends no probe turn. Local status and preview show
+`unverified_codex_envelope` while this is the reason for omission.
+
+Before writing approved facts, the daemon reserves budget and records a private exposure marker.
+An acknowledgement commits the charge. An uncertain send remains in the originating window.
+A subsequent turn must recheck the approval, destination and source even when no new facts fit.
+An unsafe history is refused locally. The existing conversation stays available. Starting a new
+conversation explicitly gives the owner a clean context. A Team task switch can use its current
+bounded briefing when the previous transcript cannot safely travel with it. A successful Team
+Refresh cuts the transcript at its committed context floor. The new round can carry its own
+history, while older native threads and forks that copy retained history still require their
+exposure checks. Modern and legacy notifications for the same compaction advance the window
+observation epoch once.

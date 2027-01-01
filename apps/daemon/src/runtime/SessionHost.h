@@ -6,6 +6,7 @@
 #include "agents/AgentToolLaunch.h"
 #include "memory/PrivateLessons.h"
 #include "memory/RepositoryFactApprovals.h"
+#include "prefix_memory/RepositoryPrefixDelivery.h"
 #include "providers/ProviderAdapter.h"
 #include "runtime/CodexApprovals.h"
 #include "runtime/JournalStorageJobs.h"
@@ -40,6 +41,9 @@
 #include <functional>
 #include <memory>
 #include <optional>
+
+class TeamContextResetTest;
+class TeamRefreshTest;
 
 namespace faifocode::daemon {
 
@@ -129,6 +133,8 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     [[nodiscard]] repository_facts::RepositoryFactApprovals& repositoryFactApprovals() {
         return repositoryFactApprovals_;
     }
+    [[nodiscard]] QString repositoryFactsDeliveryStatus() const;
+
     void privateMemoryCommand(const repository_facts::LocalOwner& owner, const QString& action,
                               const QJsonObject& payload, CommandCallback done);
     // As handleCommand, except that session.steer answers only once the provider has taken or
@@ -265,6 +271,9 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
 
   private:
     friend class ManagedTaskBridge;
+    friend class RepositoryFactsTest;
+    friend class ::TeamContextResetTest;
+    friend class ::TeamRefreshTest;
     friend class ManagedTaskIpcTest;
     friend class ManagedTaskOriginHostTest;
     friend class WorktreeRemovalHostTest;
@@ -307,6 +316,8 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
         qint64 providerCompactWindow{0};
         bool startingTurn{false};
         qint64 submittedContextRevision{0};
+        QString prefixCompactionTurn;
+        int prefixCompactionReports{0};
         qint64 submittedSourceCursor{0};
         QString submittedExecutionDirectory;
         QHash<QString, qint64> turnContexts;
@@ -1267,6 +1278,14 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     // thread. When the transcript cannot be written nothing changes: nullopt, `error` set.
     // The transcript of what the conversation still carries: "" when a team refresh closed all
     // of it, nothing with *error when it cannot be written.
+    prefix_memory::RepositoryPrefixTarget repositoryPrefixTarget(const Session& session) const;
+    std::optional<prefix_memory::RepositoryPrefixEvidence>
+    repositoryPrefixEvidence(const prefix_memory::RepositoryPrefixTarget& target,
+                             const QJsonObject& params) const;
+    bool journalContextTransition(Session& session, const QString& type, const QJsonObject& payload,
+                                  QString* error);
+    QString checkRepositoryTransfer(const StoredSession& session) const;
+    QString checkRepositoryHistory(const Session& session, const QJsonObject& params);
     std::optional<QString> writeContextTranscript(const Session& session, QString* error);
     // SessionHostLeaderHandover.cpp: moves every handover on as far as its leader allows, and
     // looks again later while one waits.
@@ -1290,7 +1309,8 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     bool finishSessionHandover(const QString& sessionId);
     QTimer handoverTimer_;
     std::optional<FreshContextUndo> startFreshContext(Session& session, const QString& adapter,
-                                                      QString* transcript, QString* error);
+                                                      QString* transcript, QString* error,
+                                                      bool boundedBriefingOnly = false);
     void undoFreshContext(Session& session, const FreshContextUndo& undo);
     // ADR 0142: the conversation goes back to `thread` of the same provider, the context a
     // team member left for the task it returns to; its current thread is retired as a fresh
@@ -1300,7 +1320,7 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     // T-1: a turn its team starts may begin a fresh context of the same provider
     // (TeamCoordinator::planContextReset); sets contextResetNote when it does. A failure keeps
     // the current thread and the turn runs on it.
-    void resetTeamContext(Session& session, const QString& taskHint);
+    QString resetTeamContext(Session& session, const QString& taskHint);
     // Whether `adapter` resumes its native thread in another worktree (Codex, Claude). Cursor
     // and Copilot are told the working directory once, when their session starts.
     [[nodiscard]] static bool resumesInAnotherWorktree(const QString& adapter);
@@ -1320,7 +1340,7 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     void dispatchPostTurnCompaction(const StoredSession& completed, qint64 teamId,
                                     const QString& role, const QString& task,
                                     const QJsonObject* checkoutResult = nullptr);
-    static void noteNativeCompaction(Session& session, const QString& turnId);
+    void noteNativeCompaction(Session& session, const QString& turnId, bool legacy = false);
     bool startCompaction(Session& session, const QString& source);
     [[nodiscard]] QJsonObject requestCompaction(Session& session, const QString& source,
                                                 const QString& messageId, const QString& text);
@@ -1461,6 +1481,10 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     quint64 memoryAccountEpoch_{0};
     repository_facts::LocalRepositoryScope localRepositoryScope_;
     repository_facts::RepositoryFactApprovals repositoryFactApprovals_;
+    prefix_memory::RepositoryPrefixDelivery repositoryPrefixDelivery_;
+    // Internal adapter evidence source. The current app-server cannot report the bounded
+    // envelope. There is no IPC setting or provider JSON field that enables this source.
+    prefix_memory::RepositoryPrefixDelivery::Resolve repositoryPrefixEvidenceSource_;
     OwnerWorkspaceGitQueue ownerWorkspaceGit_{[this] { return journal_->worktreePaths(); }};
     std::function<void()> ownerCheckoutRead_;
     std::function<void()> leaderPrepared_;

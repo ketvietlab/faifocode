@@ -608,9 +608,11 @@ yet. See [ADR 0030](decisions/0030-faifocomputer-agent-app.md) and
 
 The daemon's [repository fact controls](repository-facts.md) bind enrollment to a verified Git
 common directory and local owner peer. Repository evidence is parsed and approved within that
-scope. Before dispatch the coordinator must validate the candidate against the current execution
-checkout, consent and native destination. Private memory shares owner enrollment and keeps
-separate grants.
+scope. The Codex turn write boundary rechecks the execution checkout, consent and native
+destination. The separate local exposure record protects history reuse even when the turn has no
+optional payload. Eligible facts enter only the ordinary input copy after durable reservation.
+Production delivery stays in local preview until the adapter can verify the complete envelope.
+Private memory shares owner enrollment and keeps separate grants.
 
 
 The Pro daemon's SDD artifact reader validates a bounded Markdown subset from

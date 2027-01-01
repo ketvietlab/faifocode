@@ -224,6 +224,8 @@ std::optional<Checkout> inspectCheckout(const QString& executionRoot) {
         return {};
     checkout.revision =
         digest(gitLink + '\0' + index + '\0' + headStamp + '\0' + head + '\0' + *resolved);
+    if (resolved->endsWith('\n'))
+        checkout.head = QString::fromLatin1(resolved->chopped(1));
     return checkout;
 }
 

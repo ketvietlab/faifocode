@@ -28,6 +28,7 @@ struct Checkout {
     QByteArray gitIdentity;
     QByteArray commonIdentity;
     QByteArray revision;
+    QString head;
 
     bool operator==(const Checkout&) const = default;
 };
