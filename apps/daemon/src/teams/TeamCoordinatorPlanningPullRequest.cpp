@@ -128,7 +128,7 @@ QString TeamCoordinator::planningInstructions(const Team& team) {
 QString TeamCoordinator::planningTurnNote(const Team& team) {
     return team.planningPullRequestOpen()
                ? QStringLiteral(
-                     "Team planning: open on %1, no product code. Before PR to %2: "
+                     "Team planning: open on %1, no code. PR to %2 after "
                      "team_planning_pr_preflight(number=%3, repository=HTTPS URL, head, base); "
                      "review offer(number, head_commit). No tasks yet.")
                      .arg(team.planBranch(), team.integrationBranch,

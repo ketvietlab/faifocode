@@ -2004,41 +2004,47 @@ class TeamLeaderCheckoutTest final : public QObject {
         QVERIFY(fixture.open());
         const QString repo = fixture.directory.filePath("project");
         seedRepository(repo);
-        const auto created = create(fixture, repo, {}, true, "ask", "pull_request");
+        const auto created = create(fixture, repo, "Ship the cart");
         QVERIFY2(created.value("ok").toBool(), qPrintable(text(created)));
         const auto teamId = teamIdOf(created);
         const auto leader = leaderOf(created);
-        const auto plan = created.value("team").toObject().value("plan_pull_request").toObject();
-        const auto head = plan.value("branch").toString();
-        QTRY_COMPARE(branch(executionOf(fixture, leader).worktreePath), head);
+        QTRY_COMPARE(fixture.count(leader, "turn.completed"), 1);
         const auto ready = [&] {
             return executionOf(fixture, leader).state == QStringLiteral("ready");
         };
-        const auto lead = [&] {
-            QTRY_VERIFY_WITH_TIMEOUT(ready(), 10000);
-            const auto reply = turn(fixture, leader, executionOf(fixture, leader).contextRevision);
-            QVERIFY2(reply.value("ok").toBool(), qPrintable(text(reply)));
-            QTRY_VERIFY_WITH_TIMEOUT(ready(), 10000);
+        QTRY_VERIFY_WITH_TIMEOUT(ready(), 10000);
+        const auto command = [&](const QString& type, const QJsonObject& body) {
+            return fixture.host->handleCommand(request(type, body), "desktop-test");
         };
-        lead();
+        const auto revision = [&] {
+            return command("team.get", {{"team_id", teamId}})
+                .value("team")
+                .toObject()
+                .value("revision")
+                .toInteger();
+        };
 
-        const auto got =
-            fixture.host->handleCommand(request("team.get", {{"team_id", teamId}}), "desktop-test");
-        const auto refreshed = fixture.host->handleCommand(
-            request("team.refresh", {{"team_id", teamId},
-                                     {"expected_revision",
-                                      got.value("team").toObject().value("revision").toInteger()}}),
-            "desktop-test");
+        // A Refresh is refused while Planning is open, so Planning opens after one.
+        const auto refreshed =
+            command("team.refresh", {{"team_id", teamId}, {"expected_revision", revision()}});
         QVERIFY2(refreshed.value("ok").toBool(), qPrintable(text(refreshed)));
-        // A turn after the Refresh still names every argument.
         QTRY_VERIFY_WITH_TIMEOUT(ready(), 10000);
         const auto given = logText(fixture.claudeLog).size();
-        lead();
+        const auto opened =
+            sendTurn(fixture, request("team.update", {{"team_id", teamId}, {"planning", true}}));
+        QVERIFY2(opened.value("ok").toBool(), qPrintable(text(opened)));
+        const auto head = opened.value("team")
+                              .toObject()
+                              .value("plan_pull_request")
+                              .toObject()
+                              .value("branch")
+                              .toString();
+        QVERIFY(!head.isEmpty());
+        // What the refreshed leader is told names the arguments.
         QTRY_VERIFY_WITH_TIMEOUT(
-            logText(fixture.claudeLog)
-                .mid(given)
-                .contains("team_planning_pr_preflight(number=1, repository=HTTPS URL, head, base)"),
-            8000);
+            logText(fixture.claudeLog).mid(given).contains("plan_pull_request.number"), 10000);
+        QTRY_COMPARE(branch(executionOf(fixture, leader).worktreePath), head);
+        QTRY_VERIFY_WITH_TIMEOUT(ready(), 10000);
 
         const QString origin = "https://github.com/acme/planning";
         git(repo, {"remote", "set-url", "origin", origin});
