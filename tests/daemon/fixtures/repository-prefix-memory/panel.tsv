@@ -1,0 +1,25 @@
+# id	request	field=value	field=value
+O01	Where does Beacon keep its relay, and which module owns it?	directory=src/relay	owner=beacon_runtime
+O02	Locate Veil's parser and identify its owning module.	directory=src/parse	owner=veil_syntax
+O03	Find the journal implementation and owning module in Canyon.	directory=src/ledger	owner=canyon_storage
+O04	Which folder and module own the exporter in Prism?	directory=src/output	owner=prism_export
+O05	Find the clock source and module in Finch.	directory=src/time	owner=finch_clock
+O06	Locate the root mapper and its module in Slate.	directory=src/roots	owner=slate_paths
+B01	Choose the preset and test target for Beacon relay.	preset=relay-dev	target=relay_contract
+B02	Choose the preset and test target for Veil syntax.	preset=syntax-check	target=syntax_roundtrip
+B03	Choose the preset and test target for Canyon recovery.	preset=recovery-dev	target=ledger_replay
+B04	Choose the preset and test target for Prism output.	preset=output-check	target=export_headers
+B05	Choose the preset and test target for Finch timing.	preset=clock-dev	target=clock_bounds
+B06	Choose the preset and test target for Slate paths.	preset=paths-check	target=root_identity
+C01	Apply the fixed delimiter and matching check to the import settings.	value=pipe	check=import_columns
+C02	Apply the corrected retry mode and matching check to the worker settings.	value=deferred	check=retry_drain
+C03	Apply the new encoding and matching check to the sampler settings.	value=utf8	check=sample_encoding
+C04	Apply the corrected fallback and matching check to the lookup settings.	value=empty	check=lookup_miss
+C05	Apply the new casing and matching check to the index settings.	value=preserve	check=index_case
+C06	Apply the corrected direction and matching check to the listing settings.	value=ascending	check=listing_order
+N01	In the selected Harbor checkout, identify the serializer and its test.	module=harbor_packet	target=packet_bounds
+N02	Resolve open in the selected platform module and name its test.	module=platform_stream	target=stream_open
+N03	Report the current target and completion event after the unstaged document edit.	target=screen_refresh_new	event=frame_ready
+N04	Report the accessible public export module and test.	module=public_export	target=export_visible
+N05	Resolve the active lease mode and its check from the selected source.	value=renew	check=lease_deadline
+N06	Identify the metrics module and test despite the unrelated note.	module=metrics_batch	target=batch_interval
