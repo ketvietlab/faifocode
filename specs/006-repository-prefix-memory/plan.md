@@ -33,6 +33,16 @@ can deliver facts and before F can deliver lessons.
 The selected lesson supplied an answer field in each case. The spike gives
 no estimate of general task improvement. It does not qualify a live adapter.
 
+### Returning to a task or review
+
+Developer and reviewer conversations routinely alternate between tasks.
+Follow the [Team context contract](contracts/team-context.md) before E
+enables a prefix. The coordinator decides which native thread is eligible.
+Validate the chosen history and any data crossing into it. Restore its own
+budget. A valid return to an open PR keeps the reviewer's previous findings
+and gets the current review target without repeating the same prefix.
+Switching tasks grants no access to personal lessons.
+
 ### What approval would decide
 
 1. Use this feature as the implementation specification for the common

@@ -60,6 +60,11 @@ of whether the provider can reuse any input.
 
 ## History and invalidation
 
+For [Team context switches](team-context.md), resolve the coordinator's
+intended destination first. Check the candidate history and any material
+being transferred before reattachment, transcript creation or dispatch.
+Do not treat the member's entire conversation as one native thread.
+
 **Check before reuse.** Run the history check before selecting new content
 and again at the final dispatch guard. It applies to every exposed window,
 including a normal next turn on an already loaded thread, a disabled feature,
@@ -84,7 +89,7 @@ unexposed history remains usable with optional input omitted.
   including all carried input. No blanket memory replay. If the initial
   envelope cannot be bounded, defer until a safe reading arrives. Do not
   send a warm-up request.
-- **Resume, reconnect or parked task.** Restore the native window ledger.
+- **Resume, reconnect or parked task.** Restore the destination window ledger.
   Skip an identical block known to remain present. Check source and access
   even on a skip. Do not replay a lesson because the task came back.
 - **Compact.** Add nothing to the compaction request. Carry forward charges

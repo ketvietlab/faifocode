@@ -28,6 +28,14 @@ from comparisons on eligible paths.
 | C | Same facts plus an explicit owner lookup using a frozen query and selection rule. Include the interaction and evidence cost. |
 | D | Same facts plus automatic ranking, no explicit hints. Use only the original task inputs. Scripted mode only this round. |
 
+Use individual chat for the four-arm comparison. Separately replay the
+[Team task returns](contracts/team-context.md) with features off and with
+prefix only. Neither developer nor reviewer is eligible for private recall.
+Split the results by role and by actual path (same thread, parked return,
+fresh context or refusal). Count duplicate prefix sends, task-note overhead,
+read activity and restored charges. A stale or incorrect review target fails
+the case. Do not combine these results with the four-arm benefit estimates.
+
 Hold the task, checkout snapshot, model, effort, client version, native
 settings, account class, tools, permissions, window, time limit, unrelated
 history and rubric fixed within a comparison. Rotate A/B/C/D order using a

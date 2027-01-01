@@ -7,6 +7,7 @@
   Covers: FR-014/AS-014
   Accept: Freeze the 24-task minimum, lifecycle cases, independent corpus, scoring keys, metrics and missing-data rules in pilot.md. Record host and model file reads separately. No provider quota or new production delivery.
   Accept: Keep the two Luna examples out of scored tasks. Supply scripted observations for missing startup usage, two model steps in one turn, a continuing thread and the stale-history negative control.
+  Accept: Provide A to B to A fixtures with separate worktrees and thread markers for developer and reviewer, a changed review head, a dirty selected source and a policy that retains one window.
 - [ ] T002 [US2] Define the minimum local capability, scope and request boundaries used by B, C and D.
   Covers: FR-004/AS-004, FR-006/AS-006
   Accept: Provide fixtures for four roles on five active adapters plus the retired Cursor refusal, simulated consent revisions, exposure markers and deterministic serialized costs. Preserve original bytes, role tools, native instruction handling and unsupported-client behavior.
@@ -44,7 +45,8 @@
   Accept: Unknown counts, unbounded startup, wrong thread and malformed occupancy suppress additions. Missing cache telemetry alone never counts as a miss. Preserve user bytes and compact policy.
   Accept: Replay a 272,000 catalog window without pre-turn occupancy and a 258,400 post-dispatch reading. No warm-up or fixed ratio. Separate the 12,755 latest total from 25,364 turn input. Recover 12,691 input from 25,315 minus 12,624 on reuse. Duplicate updates change no totals.
 - [ ] T008 [US4] Persist and reconcile reservations and exposed generations across crashes and context changes.
-  Covers: FR-012/AS-012
+  Covers: FR-012/AS-012, FR-019/AS-019
+  Accept: Restore the original window's exposure and reservation state after parking and restart. A distinct B window never uses A's receipts. A reused window never resets charges on a task label change.
   Accept: Meet SC-004 with concurrent reads, retry, duplicate acceptance, definite rejection, unknown outcome, timeout, restart, compact, carried history and a verified new window. Charge actual resends.
   Verify: Run focused deterministic counter, journal recovery and concurrency tests. Supply hand-calculated expected charges and usage coverage for each state transition.
 
@@ -56,7 +58,9 @@
   Accept: Meet SC-002. Capture four roles across Codex, Claude, Copilot, Antigravity and Grok Build. Test qualified Codex input, unsupported peers, native AGENTS.md, missing bootstrap estimates, read-only role and scope changes. RetiredProvider must show no Cursor lookup or dispatch.
   Accept: Without proven bootstrap bounds, a clean first turn is byte-identical to baseline. Test deferred delivery after a verified reading, a separately bounded fresh start and no automatic replay of a prior selection.
 - [ ] T010 [US2] Reconcile delivery and restricted history at every context transition.
-  Covers: FR-005/AS-005, FR-016/AS-016
+  Covers: FR-005/AS-005, FR-016/AS-016, FR-018/AS-018
+  Accept: Meet SC-007 using contracts/team-context.md. Cover all three reset policies, developer thresholds and eviction, reviewer return at a new head after a long idle, planning review isolation, transcript failure and journal rollback. A valid return preserves the current note without resending the prefix.
+  Accept: Verify distinct role grants and ledgers on the same task worktree. A review naming another repository or head must never borrow facts from the wrong checkout.
   Accept: Exercise Team Refresh, reset, parked-task return, compact, fork, failed ACP history load, handoff and switching back. No replay on unverified history. Refuse unsafe transfer and offer a clean start.
   Accept: Meet SC-006 for history. Change a delivered source without moving HEAD. Even with no new payload, forward zero requests to the exposed thread. Preserve history on refusal. An owner-confirmed clean continuation carries no stale facts, summaries or pointers.
 - [ ] T011 [US1] Recheck checkout and grants after queueing and immediately before provider dispatch.
@@ -86,6 +90,7 @@
   Covers: FR-014/AS-014
   Accept: Meet SC-005. Reproduce the 1460-unit fixture, missing prices, unknown hit rate, zero passes, failed attempts and paired comparisons. Publish read, token, latency, accuracy, correction, cost and coverage results as synthetic.
   Accept: Split fresh and later delivery coverage, retain deferrals in the assigned arm and distinguish shell calls from actual file opens. Score missing and stale fields as failures even with zero reads.
+  Accept: Report developer and reviewer task returns separately by actual outcome. Keep private recall out of Team fixtures. Exercise A and B only for these roles.
 - [ ] T016 [US5] Verify pilot thresholds, stop behavior and recovery.
   Covers: FR-015/AS-015
   Accept: Demonstrate pass, tie, inconclusive, failed and safety-stop fixtures. Restore the prior safe stage after restart without losing erasure or accounting. Automatic delivery remains absent from production. No live provider calls.

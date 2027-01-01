@@ -12,3 +12,4 @@ from the implementation tasks after owner approval.
 - [x] Dependencies permit independent work without duplicate stores, parallel dispatch paths or an extra execution system.
 - [x] Planning changes only public documents. The authorized eight-turn Luna spike is recorded separately. Regression verification uses synthetic inputs and no provider quota.
 - [x] The spike maps to checks for stale retained history, first-turn eligibility and per-turn usage deltas.
+- [x] Developer and reviewer task returns preserve separate reset policies and check both the selected native window and transferred history.

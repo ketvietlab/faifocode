@@ -41,6 +41,7 @@ scripted adapter boundaries and varying one field at a time.
 - AS-005 After Team Refresh, context reset, compact, parked task resume or provider switch the next turn resolves current inputs. No lost-history fallback quietly reuses an earlier delivery receipt.
 - AS-006 A client or provider missing a safe channel, destination identity or usable counting evidence continues with ordinary prompts and explains the omission locally.
 - AS-016 After an unstaged edit, a previously exposed thread is unsafe even when the new turn adds nothing. No request reaches that thread. A clean continuation excludes old facts, summaries and references.
+- AS-018 A developer and a reviewer each switch from A to B and back. The developer can reach a reset threshold while the reviewer can resume the open PR. A new review head gets current evidence. Neither return can import invalid facts through a transcript.
 
 ### User Story 3 - Apply a lesson only where it belongs (Priority: P1)
 
@@ -63,6 +64,7 @@ reservations and a crash between dispatch and acknowledgement.
 - AS-012 A retry, simultaneous tool read, restart or compact neither double spends reserved capacity nor replays a known summary. Every actual retransmission costs context.
 - AS-013 Missing, malformed, stale or cross-thread occupancy suppresses unsafe additions. Missing cache counters alone yield unknown savings.
 - AS-017 A fresh thread with only catalog capacity gets no optional input. Later usage may qualify a subsequent turn. Two updates in a turn and a later turn on the same thread yield the correct separate occupancy and spend.
+- AS-019 Returning to A restores A's delivery and accounting state despite an intervening task and restart. A single retained native window across tasks keeps its charges.
 
 ### User Story 5 - Decide whether reuse helps (Priority: P2)
 
@@ -94,6 +96,8 @@ a failed attempt and a missing counter.
 - FR-015 [US5] Keep automatic matching experimental and apply predeclared quality, cost, latency, privacy and rollback gates. Covers AS-015.
 - FR-016 [US2] Validate all prior exposures before native history reuse, including when optional delivery is skipped. Preserve the original conversation on refusal. Covers AS-016.
 - FR-017 [US4] Prove bootstrap bounds before first-turn delivery. Distinguish current occupancy, cumulative thread usage, per-turn deltas and cached subsets. Covers AS-017.
+- FR-018 [US2] Preserve the coordinator's role-specific context policy. Validate the chosen thread, actual checkout, current review revision and transferred material before any reuse. Covers AS-018.
+- FR-019 [US4] Restore reservations and delivery records for the actual native window independently of task changes. Covers AS-019.
 
 ## Success Criteria
 
@@ -103,3 +107,4 @@ a failed attempt and a missing counter.
 - SC-004 Zero overspends or lost reservations at the specified boundaries, including concurrent calls. No forced compact or user truncation to fit context. Unknown counters remain unknown. FR-011, FR-012, FR-013.
 - SC-005 The scripted four-arm report reproduces the hand-calculated totals and stop decisions in the pilot, including missing evidence. Real-world benefit remains unproven pending a separately authorized panel. FR-014, FR-015.
 - SC-006 The scripted Luna replay sends zero requests to invalid histories and zero warm-up requests. The multi-step and resumed cases charge 25,364 and 12,691 input tokens respectively without counting cached tokens again. FR-016, FR-017.
+- SC-007 The [Team return cases](contracts/team-context.md) preserve valid context returns under all three reset policies. Zero wrong-thread dispatches, stale pointers, duplicate prefix sends on unchanged resumes or misplaced charges. FR-018, FR-019.
