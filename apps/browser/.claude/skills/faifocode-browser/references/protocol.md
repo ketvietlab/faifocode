@@ -346,6 +346,8 @@ omit bodies and headers in both detail modes.
 - Element: `index`, `tag`, `id?`, then per field: `attributes` (≤64, values ≤500), `scroll {top, left, width, height, clientWidth, clientHeight}` (the document's for `html`), `value` (form fields; `checked`, `values` when relevant; null otherwise), `bounds`, `text` (≤1000), `computedStyle {property: value}`
 
 Password, one-time-code and payment-card fields return `value: "[redacted]"` and omit the `value` attribute.
+For HTTP Basic sessions the worker redacts complete field values before applying
+display limits. A field too large to read safely returns `[redacted]`.
 
 `compact: true` bounds the reply to `maxBytes` (default 8192). `maxElements` is
 then the page size, at most 1000 matches are scanned, secrets are redacted in

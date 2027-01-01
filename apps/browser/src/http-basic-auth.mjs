@@ -72,7 +72,8 @@ export function basicAddressChecks(credentials) {
 
 export function basicRedactor({ username, password }, { short = true } = {}) {
   const pair = `${username}:${password}`;
-  const values = new Set([pair, username, password, Buffer.from(pair).toString("base64")]);
+  const token = Buffer.from(pair).toString("base64");
+  const values = new Set([pair, username, password, token, token.replace(/=+$/, "")]);
   for (const value of [...values]) values.add(encodeURIComponent(value));
   // Use a single pass so the replacement cannot be matched by a short credential.
   const escape = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");

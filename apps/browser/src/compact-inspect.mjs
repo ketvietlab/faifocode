@@ -44,17 +44,18 @@ export async function inspectCompact(service, record, {
     ...inspectionOptions(fields, LIMITS.maxNodes),
     maxAttributeChars: readChars, maxValueChars: readChars, maxTextChars: readChars,
   };
+  const { redactBasic } = record.semantic;
   let read;
   if (target) {
     const handle = service.requireFreshTarget(record, expectedSnapshotId, target.nodeRef);
     await service.verifyFingerprint(handle, record.fingerprints.get(target.nodeRef), target.nodeRef, record);
-    read = await inspectHandle(handle, options);
+    read = await inspectHandle(handle, options, redactBasic);
   } else {
     await assertValidSelector(record.page, selector, "selector");
-    const inspect = () => inspectLocator(record.page.locator(`css=${selector}`), options);
+    const inspect = () => inspectLocator(record.page.locator(`css=${selector}`), options, redactBasic);
     read = await (record.cursor ? record.cursor.withoutCursor(inspect) : inspect());
   }
-  const { redact } = await buildRedactor(record.page, service.filledSecrets, record.semantic.redactBasic);
+  const { redact } = await buildRedactor(record.page, service.filledSecrets, redactBasic);
   const perPage = maxElements ?? LIMITS.defaultInspectElements;
   const queryKey = signature([selector, target, expectedSnapshotId, fields, perPage, maxBytes]);
   const contentKey = signature([record.documentRevision, read]);

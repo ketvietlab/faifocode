@@ -14,6 +14,7 @@ import { Client } from "@modelcontextprotocol/client";
 import { StdioClientTransport } from "@modelcontextprotocol/client/stdio";
 import { BrowserService } from "../src/browser-service.mjs";
 import { basicAddressChecks, fenceBasicChallenges } from "../src/http-basic-auth.mjs";
+import { LIMITS } from "../src/protocol.mjs";
 
 const appRoot = fileURLToPath(new URL("../", import.meta.url));
 
@@ -61,6 +62,17 @@ async function fixture(t) {
     if (request.url === "/protected/redirect") {
       response.writeHead(302, { location: `${outside}/redirected` }).end();
       return;
+    }
+    if (request.url === "/inspect-boundaries") {
+      const atBoundary = (limit, secret, cut) => `${"x".repeat(limit - secret.length + cut)}${secret}`;
+      const text = atBoundary(LIMITS.inspectTextChars, `Basic ${encoded}`, 1);
+      const data = atBoundary(LIMITS.inspectAttributeChars, encoded, 6);
+      const value = atBoundary(LIMITS.inspectValueChars, password, 6);
+      return html(response, `<main>
+        <button id="boundary" aria-label="Inspect fixture" data-echo="${data}" data-large="${data}${"x".repeat(3_000)}">${text}</button>
+        <input id="reflected" value="${value}">
+        <span id="unpadded">Basic ${encoded.replace(/=+$/, "")}</span>
+      </main>`);
     }
     html(response, `<title>Authorized</title>
       <main><p id="echo">${username} ${password} ${encoded}</p>
@@ -154,6 +166,46 @@ test("Chromium supplies Basic Auth only after a matching server challenge and ke
     await denied(other, `${origin}/protected/screen`);
     assert.equal((await call("browser.session.request", { sessionId: other, url: `${origin}/api` })).status, 401);
     await call("browser.session.close", { sessionId: other });
+  }
+});
+
+test("Inspect redacts credentials before clipping text, attributes and values", async (t) => {
+  const { origin, directory, encoded, password } = await fixture(t);
+  const service = new BrowserService({ stateDir: directory });
+  t.after(() => service.close());
+  const call = service.dispatch.bind(service);
+  const { sessionId } = await call("browser.session.create", useBasic());
+  try {
+    const { pageId } = await call("browser.open", { sessionId, url: `${origin}/inspect-boundaries` });
+    const page = { sessionId, pageId };
+    const inspect = (params) => call("browser.inspect", { ...page, ...params });
+    const { snapshotId, nodes } = await call("browser.observe", page);
+    const nodeRef = nodes.find(({ name }) => name === "Inspect fixture").ref;
+    // This fixture loses only the terminal padding at the legacy text cut.
+    assert.match(encoded, /=$/);
+    const boundary = (element) => {
+      assert.ok(!element.text.includes(encoded.slice(0, 20)), "Basic token crossed the text limit");
+      assert.ok(!element.attributes["data-echo"].includes(encoded.slice(0, 20)), "Basic token crossed the attribute limit");
+      assert.ok(element.text.length <= LIMITS.inspectTextChars + 1);
+      assert.ok(element.attributes["data-echo"].length <= LIMITS.inspectAttributeChars + 1);
+    };
+    const fields = ["text", "attributes"];
+    const { elements: [button] } = await inspect({ selector: "#boundary", fields });
+    boundary(button);
+    assert.equal(button.attributes["data-large"], "[redacted]");
+    const { elements: [fromRef] } = await inspect({ target: { nodeRef }, expectedSnapshotId: snapshotId, fields });
+    boundary(fromRef);
+    for (const compact of [false, true]) {
+      const { elements: [input] } = await inspect({ selector: "#reflected", fields: ["value"], compact });
+      assert.ok(!input.value.includes(password.slice(0, 20)), "Basic password crossed the value limit");
+      assert.ok(input.value.length <= LIMITS.inspectValueChars + 1);
+    }
+    const { elements: [compact] } = await inspect({ selector: "#boundary", fields, compact: true });
+    boundary(compact);
+    const { elements: [unpadded] } = await inspect({ selector: "#unpadded", fields: ["text"] });
+    assert.equal(unpadded.text, "Basic [redacted]");
+  } finally {
+    await call("browser.session.close", { sessionId });
   }
 });
 
