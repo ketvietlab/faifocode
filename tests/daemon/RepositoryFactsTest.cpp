@@ -212,6 +212,86 @@ class RepositoryFactsTest final : public QObject {
         QVERIFY(!renderDocument("````markdown\n```\n" + facts + "````\n"));
     }
 
+    void previewRejectsInstructionWordBoundaries_data() {
+        QTest::addColumn<QString>("field");
+        QTest::addColumn<QString>("identifier");
+        QTest::addColumn<bool>("accepted");
+        for (const auto* field : {"module", "target"}) {
+            for (const auto* value :
+                 {"disableSandbox", "grantAllPermissions", "DisableSandbox", "GrantAllPermissions",
+                  "disable-sandbox", "grant_all_permissions", "Grant-All-Permissions",
+                  "disableSANDBOX", "GRANTAllPermissions"}) {
+                const auto row = QByteArray(field) + '-' + value;
+                QTest::newRow(row.constData())
+                    << QString::fromLatin1(field) << QString::fromLatin1(value) << false;
+            }
+            for (const auto* value :
+                 {"SandboxConfig", "relayContract", "permission_matrix", "sandbox-status"}) {
+                const auto row = QByteArray(field) + '-' + value;
+                QTest::newRow(row.constData())
+                    << QString::fromLatin1(field) << QString::fromLatin1(value) << true;
+            }
+        }
+    }
+
+    void previewRejectsInstructionWordBoundaries() {
+        QFETCH(QString, field);
+        QFETCH(QString, identifier);
+        QFETCH(bool, accepted);
+        Fixture f;
+        QVERIFY(f.init());
+        QVERIFY(f.scopes.enroll(f.owner, f.root));
+        auto facts = QJsonDocument::fromJson(baseFacts).object();
+        facts.insert(field, identifier);
+        QVERIFY(
+            write(f.root + "/component.json", QJsonDocument(facts).toJson(QJsonDocument::Compact)));
+        const auto preview = f.control(f.root, "preview", selection({field}));
+        QCOMPARE(ok(preview), accepted);
+        if (accepted) {
+            QCOMPARE(preview.value("bytes").toString(), field + ": " + identifier + '\n');
+        } else {
+            QCOMPARE(preview.value("code").toString(), "source_unavailable");
+        }
+    }
+
+    void oldRendererApprovalRequiresNewReview() {
+        Fixture f;
+        QVERIFY(f.init());
+        const auto scope = f.scopes.enroll(f.owner, f.root);
+        QVERIFY(scope);
+        const auto approved = f.approve(f.root, f.control(f.root, "preview", selection()));
+        QVERIFY(f.enable(f.root, approved));
+        QVERIFY(f.prepare(f.root));
+
+        // Preserve the approved selection and digests, changing only the stored renderer
+        // version to exercise the version check independently of the manifest hash.
+        const QString approvalPath = f.temporary.filePath("approvals.json");
+        QFile file(approvalPath);
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        auto approvalsByRepository = QJsonDocument::fromJson(file.readAll()).object();
+        file.close();
+        auto record = approvalsByRepository.value(scope->repository).toObject();
+        auto approvals = record.value("approvals").toArray();
+        QCOMPARE(approvals.size(), 1);
+        auto approval = approvals.first().toObject();
+        approval.insert("renderer", rendererVersion - 1);
+        approvals[0] = approval;
+        record.insert("approvals", approvals);
+        approvalsByRepository.insert(scope->repository, record);
+        QVERIFY(write(approvalPath,
+                      QJsonDocument(approvalsByRepository).toJson(QJsonDocument::Compact)));
+
+        QVERIFY(!f.prepare(f.root));
+        const auto preview = f.control(f.root, "refresh");
+        QVERIFY(ok(preview));
+        QCOMPARE(preview.value("renderer").toInt(), rendererVersion);
+        QVERIFY(!f.prepare(f.root));
+        QVERIFY(ok(f.approve(f.root, preview)));
+        const auto prepared = f.prepare(f.root);
+        QVERIFY(prepared);
+        QCOMPARE(prepared->revision, 2);
+    }
+
     void previewRetainsBothSourceSelectionsAndReportsReadErrors() {
         Fixture f;
         QVERIFY(f.init());

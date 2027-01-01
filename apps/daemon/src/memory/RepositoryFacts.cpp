@@ -25,14 +25,26 @@ bool safeValue(const QString& value) {
     static const QRegularExpression sensitive(
         QStringLiteral("(?:secret|password|credential|token|apikey|api[_-]?key|private[_-]?key|"
                        "ssh[_-]?key|bearer|ignore|override|execute|instruction|sudo|curl|wget|"
-                       "personal|email|phone|address|username|(?:^|[/_-])env(?:[./_-]|$)|"
-                       "(?:^|[/_ "
-                       "-])(?:run|send|upload|download|system|prompt|disable|enable|grant|revoke|"
-                       "bypass|unlock|allow|deny|escalate)(?:[./_ -]|$)|"
+                       "personal|email|phone|address|username|"
                        "(?:akia|asia)[a-z0-9]{16}|gh[pousr]_|xox[baprs]-|"
                        "[A-Za-z0-9]{24,}|[0-9]{7,})"),
         QRegularExpression::CaseInsensitiveOption);
-    return !sensitive.match(value).hasMatch();
+    if (sensitive.match(value).hasMatch())
+        return false;
+
+    // Case-sensitive word splitting must precede folding. The second boundary
+    // preserves a leading acronym in names such as GRANTAllPermissions.
+    static const QRegularExpression caseBoundary(
+        QStringLiteral("(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])"));
+    static const QRegularExpression separator(QStringLiteral("[ ./_-]+"));
+    static const QSet<QString> directiveWords{
+        "env",    "run",   "send",   "upload", "download", "system", "prompt", "disable",
+        "enable", "grant", "revoke", "bypass", "unlock",   "allow",  "deny",   "escalate"};
+    QString separated = value;
+    separated.replace(caseBoundary, QStringLiteral(" "));
+    const auto words = separated.toCaseFolded().split(separator, Qt::SkipEmptyParts);
+    return std::ranges::none_of(words,
+                                [](const QString& word) { return directiveWords.contains(word); });
 }
 
 bool safePath(const QString& path) {

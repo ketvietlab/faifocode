@@ -42,7 +42,7 @@ struct Rendered {
 
 inline constexpr qsizetype maximumFileBytes = 64 * 1024;
 inline constexpr qsizetype maximumFiles = 8;
-inline constexpr int rendererVersion = 2;
+inline constexpr int rendererVersion = 3;
 
 enum class SourceError { Unavailable, TooLarge, InvalidUtf8 };
 
