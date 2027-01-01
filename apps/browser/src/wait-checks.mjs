@@ -118,7 +118,7 @@ function judge(condition, scope, matches, redact) {
   return verdict(text === condition.from ? "fail" : "pass", `"${clip(text)}"`);
 }
 
-async function readCheck(page, condition, secretValues) {
+async function readCheck(page, condition, secretValues, redactBasic) {
   const { role, name, exact, in: within } = condition.target;
   if (within !== undefined) await assertValidSelector(page, within, "in");
   const roots = page.locator(`css=${within ?? "body"}`);
@@ -130,7 +130,7 @@ async function readCheck(page, condition, secretValues) {
     .evaluateAll(readMatches, SECRET_INPUTS);
   // Loading that started between the two reads makes the matches partial too.
   const after = await roots.evaluateAll(readScope);
-  const { redact } = await buildRedactor(page, secretValues);
+  const { redact } = await buildRedactor(page, secretValues, redactBasic);
   return { ...judge(condition, { ...after, busy: scope.busy || after.busy }, matches, redact), redact };
 }
 
@@ -156,7 +156,7 @@ export async function waitForCheck(service, session, record, condition, timeoutM
     service.turn.check();
     const revision = record.documentRevision;
     try {
-      const read = readCheck(page, condition, service.filledSecrets);
+      const read = readCheck(page, condition, service.filledSecrets, session.redactBasic);
       read.catch(() => {});
       const result = await bounded(read, Math.max(1, deadline - Date.now()), signal);
       if (result) {

@@ -108,22 +108,25 @@ export function inspectionOptions(fields, maxElements) {
 
 // URLs inside attribute values, text and values go through the same redaction as every other
 // URL the protocol returns.
-function redactElement(element) {
+function redactElement(element, scrub = (value) => value) {
   for (const key of ["attributes", "computedStyle"]) {
     if (!element[key]) continue;
-    for (const [name, value] of Object.entries(element[key])) element[key][name] = redactText(value, Infinity);
+    element[key] = Object.fromEntries(Object.entries(element[key]).map(([name, value]) =>
+      [scrub(name), redactText(scrub(value), Infinity)]));
   }
-  if (typeof element.text === "string") element.text = redactText(element.text, Infinity);
-  if (typeof element.value === "string") element.value = redactText(element.value, Infinity);
+  if (typeof element.text === "string") element.text = redactText(scrub(element.text), Infinity);
+  if (typeof element.value === "string") element.value = redactText(scrub(element.value), Infinity);
+  if (typeof element.id === "string") element.id = scrub(element.id);
+  if (element.values) element.values = element.values.map(scrub);
   return element;
 }
 
-export async function inspectLocator(locator, options) {
+export async function inspectLocator(locator, options, redactBasic) {
   const matchCount = await locator.count();
   const elements = matchCount === 0 ? [] : await locator.evaluateAll(readElements, options);
   return {
     matchCount,
-    elements: elements.map(redactElement),
+    elements: elements.map((element) => redactElement(element, redactBasic)),
     truncated: matchCount > elements.length,
   };
 }
@@ -136,7 +139,7 @@ const READ_ONE = new Function(
   return read([element], options);`,
 );
 
-export async function inspectHandle(handle, options) {
+export async function inspectHandle(handle, options, redactBasic) {
   const elements = await handle.evaluate(READ_ONE, options);
-  return { matchCount: elements.length, elements: elements.map(redactElement), truncated: false };
+  return { matchCount: elements.length, elements: elements.map((element) => redactElement(element, redactBasic)), truncated: false };
 }

@@ -54,7 +54,7 @@ export async function inspectCompact(service, record, {
     const inspect = () => inspectLocator(record.page.locator(`css=${selector}`), options);
     read = await (record.cursor ? record.cursor.withoutCursor(inspect) : inspect());
   }
-  const { redact } = await buildRedactor(record.page, service.filledSecrets);
+  const { redact } = await buildRedactor(record.page, service.filledSecrets, record.semantic.redactBasic);
   const perPage = maxElements ?? LIMITS.defaultInspectElements;
   const queryKey = signature([selector, target, expectedSnapshotId, fields, perPage, maxBytes]);
   const contentKey = signature([record.documentRevision, read]);

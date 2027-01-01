@@ -82,3 +82,14 @@ test("protocol rejects engine selectors, unknown fields and oversized inputs", (
   assert.throws(() => parseParams("browser.unknown", {}), (error) => error.code === "METHOD_NOT_FOUND");
   assert.ok(protocolSchema().methods["browser.act"].params);
 });
+
+test("session creation accepts only a named HTTP Basic Auth secret", () => {
+  const create = (params) => parseParams("browser.session.create", params);
+  assert.deepEqual(create({}), {});
+  assert.deepEqual(create({ httpBasicAuth: { secret: "test.basic" } }), { httpBasicAuth: { secret: "test.basic" } });
+  for (const httpBasicAuth of [null, {}, "test.basic", { secret: "bad alias" }, { secret: "ok", password: "fixture" }]) {
+    assert.throws(() => create({ httpBasicAuth }), { code: "INVALID_PARAMS" });
+  }
+  const { properties } = protocolSchema().methods["browser.session.create"].params.properties.httpBasicAuth;
+  assert.deepEqual(Object.keys(properties), ["secret"]);
+});

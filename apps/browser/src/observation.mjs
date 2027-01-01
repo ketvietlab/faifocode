@@ -513,7 +513,7 @@ export function bindDescriptors(descriptors, rootBounds, snapshotId, keepHandles
 export async function observePage(
   page,
   snapshotId,
-  { maxNodes, maxAriaChars, rootSelector, excludeSelector, visibleOnly = false, secretValues = [], keepHandles = true, parity } = {},
+  { maxNodes, maxAriaChars, rootSelector, excludeSelector, visibleOnly = false, secretValues = [], redactBasic, keepHandles = true, parity } = {},
 ) {
   if (parity) {
     const { observeParityPage } = await import("./parity-observation.mjs");
@@ -551,7 +551,14 @@ export async function observePage(
     );
     rawAria = parts.every((part) => part === null) ? null : parts.filter(Boolean).join("\n");
   }
-  const ariaSnapshotFull = rawAria === null ? null : redactSecrets(rawAria, secrets);
+  const ariaSnapshotFull = rawAria === null ? null : redactSecrets(redactBasic?.(rawAria) ?? rawAria, secrets);
+  if (redactBasic) {
+    for (const node of nodes) {
+      for (const key of ["name", "text", "stableId"]) {
+        if (typeof node[key] === "string") node[key] = redactBasic(node[key]);
+      }
+    }
+  }
   return {
     nodes,
     handles,

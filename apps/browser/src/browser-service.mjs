@@ -12,6 +12,9 @@ import { readNativeCapture } from "./native-capture.mjs";
 import { BrowserApiError, assertApi, toApiError } from "./errors.mjs";
 import { defaultBrowserCacheDir, enginePreference } from "./engine.mjs";
 import { OriginPolicy, safeUrl } from "./origin-policy.mjs";
+import {
+  basicAddressChecks, basicRedactor, fenceBasicChallenges, keepBasicInChromium, requireSafeBasicTracing, scrubBasicReply,
+} from "./http-basic-auth.mjs";
 import { addDevelopmentOrigins } from "./redaction.mjs";
 import { isNamedTarget, resolveTarget, targetSummary } from "./targets.mjs";
 import { LoginStore, fillSecret, filterState, withoutSecrets } from "./login-store.mjs";
@@ -169,6 +172,7 @@ export class BrowserService {
     return {
       protocolVersion: PROTOCOL_VERSION,
       designParity: { version: 1 },
+      httpBasicAuth: true,
       ...(this.windowMode && { window: this.windowMode }),
       engine: {
         adapter: "playwright",
@@ -321,12 +325,17 @@ export class BrowserService {
     allowedOrigins,
     evidenceContext = {},
     login,
+    httpBasicAuth,
   } = {}) {
     const policy = this.hostPolicy.narrow(allowedOrigins);
+    const credentials = httpBasicAuth === undefined ? null : await this.logins.httpBasic(httpBasicAuth.secret, policy);
+    if (credentials) requireSafeBasicTracing();
     const storageState = login === undefined ? undefined : filterState(await this.logins.load(login), policy);
     // Without its proxy a session could reach any origin, so none starts before it is loaded.
     const { startOriginProxy } = await loadPart("the origin proxy", () => import("./origin-proxy.mjs"));
     const { browser, window, mode, engine } = await this.ensureBrowser();
+    if (credentials) fenceBasicChallenges(browser);
+    const basicAddresses = basicAddressChecks(credentials);
     const sessionId = `session-${randomUUID()}`;
     const session = {
       sessionId,
@@ -336,6 +345,8 @@ export class BrowserService {
       policy,
       filledSecrets: this.filledSecrets,
       context: null,
+      redactBasic: credentials ? basicRedactor(credentials) : undefined,
+      redactBasicReply: credentials ? basicRedactor(credentials, { short: false }) : undefined,
       proxy: null,
       pages: new Map(),
       closedPages: window ? new Map() : null,
@@ -364,9 +375,9 @@ export class BrowserService {
     session.proxy = await startOriginProxy({
       allowsUrl: (url) => policy.allows(url),
       allowsAuthority: (authority) => policy.allowsAuthority(authority),
-      allowsAddress: (url, address) => policy.allowsAddress(url, address),
+      allowsAddress: (url, address) => policy.allowsAddress(url, address) && (basicAddresses.url?.(url, address) ?? true),
       allowsAuthorityAddress: (authority, address) =>
-        policy.allowsAuthorityAddress(authority, address),
+        policy.allowsAuthorityAddress(authority, address) && (basicAddresses.authority?.(authority, address) ?? true),
       onBlocked: (url) => {
         session.blockedRequestCount += 1;
         if (session.blockedRequests.length < 50) session.blockedRequests.push(safeUrl(url));
@@ -387,12 +398,16 @@ export class BrowserService {
         proxy: { server: session.proxy.server, bypass: "<-loopback>" },
         acceptDownloads: false,
         serviceWorkers: "block",
+        ...(credentials && { httpCredentials: { ...credentials, send: "unauthorized" } }),
         ...(storageState ? { storageState } : {}),
       };
       session.context = await browser.newContext(options);
+      if (credentials) keepBasicInChromium(session.context);
       session.semanticFactory = await prepareSemanticContext(session.context);
     } catch (error) {
-      await session.proxy.close();
+      await Promise.all([session.context?.close().catch(() => {}), session.proxy.close()]);
+      if (error instanceof BrowserApiError && error.code === "BASIC_AUTH_UNAVAILABLE") throw error;
+      if (credentials) throw new BrowserApiError("SESSION_CREATE_FAILED", "Could not start the HTTP Basic Auth session");
       throw toApiError(error, "SESSION_CREATE_FAILED");
     }
     session.context.on("page", (page) => this.pageAppeared(session, page));
@@ -409,6 +424,12 @@ export class BrowserService {
   async saveLogin({ sessionId, name }) {
     const session = this.getSession(sessionId);
     const state = filterState(await session.context.storageState({ indexedDB: true }), session.policy);
+    if (session.redactBasic) {
+      const json = JSON.stringify(state);
+      const safe = JSON.stringify(state, (_, value) => typeof value === "string" ? session.redactBasic(value) : value);
+      assertApi(safe === json && session.redactBasicReply(json) === json, "LOGIN_UNSAFE",
+        "The session storage contains HTTP Basic Auth credentials and cannot be saved");
+    }
     return { outcome: "saved", ...(await this.logins.save(name, state)) };
   }
 
@@ -478,7 +499,7 @@ export class BrowserService {
   }
 
   adoptPage(session, page) {
-    const semantic = new SemanticView(page, session.semanticFactory);
+    const semantic = new SemanticView(page, session.semanticFactory, session.redactBasic);
     const record = {
       pageId: `page-${randomUUID()}`,
       // Where the page stands among all pages in the order they were opened.
@@ -497,7 +518,7 @@ export class BrowserService {
       diagnostics: new PageDiagnostics(page, () => {
         semantic.clear({ preserveScope: true });
         if (record.semanticSnapshot) this.invalidate(record);
-      }),
+      }, session.redactBasic),
     };
     session.pageByHandle.set(page, record);
     session.pages.set(record.pageId, record);
@@ -776,7 +797,7 @@ export class BrowserService {
         sessionId,
         pageId: record.pageId,
         url: safeUrl(page.url()),
-        title: clip(await page.title().catch(() => ""), 300),
+        title: clip(await page.title().then((title) => session.redactBasic?.(title) ?? title).catch(() => ""), 300),
         documentRevision: record.documentRevision,
       };
     });
@@ -1218,10 +1239,10 @@ export class BrowserService {
           // Reading leaves the snapshot valid, so its refs stay usable for the next action.
           const handle = this.requireFreshTarget(record, expectedSnapshotId, target.nodeRef);
           await this.verifyFingerprint(handle, record.fingerprints.get(target.nodeRef), target.nodeRef, record);
-          return { sessionId, pageId, nodeRef: target.nodeRef, ...(await inspectHandle(handle, options)) };
+          return { sessionId, pageId, nodeRef: target.nodeRef, ...(await inspectHandle(handle, options, session.redactBasic)) };
         }
         await assertValidSelector(record.page, selector, "selector");
-        const inspect = () => inspectLocator(record.page.locator(`css=${selector}`), options);
+        const inspect = () => inspectLocator(record.page.locator(`css=${selector}`), options, session.redactBasic);
         const result = await (record.cursor ? record.cursor.withoutCursor(inspect) : inspect());
         return { sessionId, pageId, selector, ...result };
       } catch (error) {
@@ -1243,6 +1264,7 @@ export class BrowserService {
   }
 
   async captureLocked(session, record, { label, snapshotId, shot = {}, saveAs, overwrite, parityCapture }) {
+    assertApi(!session.redactBasic, "BASIC_AUTH_CAPTURE_UNAVAILABLE", "HTTP Basic Auth sessions cannot produce screenshots");
     const { takeScreenshot, saveCapture, isAltered } = await loadPart("capture", () => import("./capture.mjs"));
     let taken;
     try {
@@ -1468,6 +1490,7 @@ export class BrowserService {
 
   async dispatch(method, params = {}) {
     const input = parseParams(method, params);
+    const session = this.sessions.get(input.sessionId);
     try {
       const result = WHILE_STOPPED.has(method)
         ? await this.route(method, input)
@@ -1485,11 +1508,15 @@ export class BrowserService {
       // substitution could corrupt refs or exceed the byte budget.
       if (result?.view) redacted.view = result.view;
       if (result?.observation?.view) redacted.observation.view = result.observation.view;
-      return redacted;
+      return session?.redactBasic ? scrubBasicReply(redacted, session.redactBasic, session.redactBasicReply) : redacted;
     } catch (error) {
-      if (error instanceof BrowserApiError && this.filledSecrets.size) {
-        error.message = withoutSecrets(error.message, this.filledSecrets);
-        error.data = withoutSecrets(error.data, this.filledSecrets);
+      if (session?.redactBasic || (error instanceof BrowserApiError && this.filledSecrets.size)) {
+        const apiError = toApiError(error, "INTERNAL_ERROR");
+        const message = withoutSecrets(apiError.message, this.filledSecrets);
+        const data = withoutSecrets(apiError.data, this.filledSecrets);
+        apiError.message = session?.redactBasic?.(message) ?? message;
+        apiError.data = session?.redactBasic ? scrubBasicReply(data, session.redactBasic, session.redactBasicReply) : data;
+        throw apiError;
       }
       throw error;
     }

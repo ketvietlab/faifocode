@@ -23,11 +23,11 @@ const states = new Set([
   "required", "readonly", "invalid", "focused",
 ]);
 
-export async function buildRedactor(page, secretValues) {
+export async function buildRedactor(page, secretValues, redactBasic) {
   const fieldSecrets = await collectSecretValues(page);
   const secretCount = secretValues.size;
   const secrets = [...new Set([...fieldSecrets, ...secretValues])].sort((a, b) => b.length - a.length);
-  const redact = (value) => redactText(redactSecrets(value, secrets), Number.MAX_SAFE_INTEGER);
+  const redact = (value) => redactText(redactSecrets(redactBasic?.(value) ?? value, secrets), Number.MAX_SAFE_INTEGER);
   return { redact, secretCount };
 }
 
@@ -164,8 +164,9 @@ function renderChanges(baseline, candidate, options, snapshotId) {
 // One redacted baseline (pending or complete) and one continuation chain per
 // page. ElementHandles stay in the ordinary snapshot store.
 export class SemanticView {
-  constructor(page, factory) {
+  constructor(page, factory, redactBasic) {
     this.page = page;
+    this.redactBasic = redactBasic;
     this.factory = factory;
     this.epoch = 0;
     this.allocator = null;
@@ -269,7 +270,7 @@ export class SemanticView {
         "The snapshot already holds the maximum number of actionable refs. Read a fresh subtree.");
       if (!existing) extracted = await extractElements(collection, data, [id]);
       const element = existing?.element ?? extracted.get(query.key);
-      const names = existing ? null : await buildRedactor(this.page, secretValues);
+      const names = existing ? null : await buildRedactor(this.page, secretValues, this.redactBasic);
       const current = await this.collect(allocator, scope, [{ id, element }]);
       this.check(epoch, signal);
       assertApi(current.targetsMatch && current.overflow === latest.overflow && signature(current.metadata) === latest.signature &&
@@ -355,7 +356,7 @@ export class SemanticView {
       }
       assertApi(data.foundRoot, scope.rootKey !== null ? "STALE_VIEW" : "OBSERVATION_ROOT_NOT_FOUND",
         "Observation root was not found. Select a current scope.");
-      const { redact, secretCount } = await buildRedactor(this.page, secretValues);
+      const { redact, secretCount } = await buildRedactor(this.page, secretValues, this.redactBasic);
       const { nodes, fingerprints: targetFingerprints } = redactNodes(data, redact);
       const version = continuation ? previous.version : newVersion(scope);
       const contentLimited = data.metadata.some((node) => node.abbreviated);

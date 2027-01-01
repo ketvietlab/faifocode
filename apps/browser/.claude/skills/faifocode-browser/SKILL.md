@@ -108,6 +108,29 @@ Narrow sessions to what the task needs (`allowedOrigins: ["http://127.0.0.1:3000
 a page that redirects or embeds something unexpected then fails loudly instead
 of silently loading it.
 
+## HTTP Basic Auth and sign-in forms
+
+For a site that returns `401` with a Basic challenge, check that
+`browser_capabilities` reports `httpBasicAuth: true`. The user creates a private
+`secrets.json` entry with `type: "http-basic"`, `origin`, `username`, and
+`password`. Use the alias in `browser_create_session` and then open the
+protected URL. This example is for a test server on loopback.
+
+```json
+{"allowedOrigins":["http://127.0.0.1:3000"],"httpBasicAuth":{"secret":"local.basic"}}
+```
+
+Use HTTPS for remote sites. The origin must match exactly and be allowed by
+the host and session. Keep usernames and passwords in the private file.
+Basic aliases apply to Chromium pages, including their subresources, and
+screenshots and live previews are unavailable in these sessions.
+`browser_session_request` still uses cookies and caller-supplied headers.
+
+For HTML forms, use `browser_act` for each step. The `fill` action accepts a
+form secret alias for a password field at its configured origin. Save the login
+by name if the next session should start with those cookies and storage.
+HTTP Basic and form secrets use different entries.
+
 ## The core loop: observe → act → observe
 
 1. `browser.session.create` — pick the viewport and theme you mean to verify.

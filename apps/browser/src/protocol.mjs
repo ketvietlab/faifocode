@@ -314,6 +314,7 @@ export const PARAMS = Object.freeze({
     evidenceContext: evidenceContext.optional(),
     // Start signed in with what browser.login.save stored under this name.
     login: loginName.optional(),
+    httpBasicAuth: z.object({ secret: loginName }).strict().optional(),
   }).strict(),
   "browser.login.save": z.object({ sessionId: id, name: loginName }).strict(),
   "browser.login.list": z.object({}).strict(),

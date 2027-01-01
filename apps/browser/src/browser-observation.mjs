@@ -96,6 +96,7 @@ export async function observeBrowserPage(service, session, record, request, pari
         excludeSelector: scope.excludeSelector ?? undefined,
         visibleOnly: scope.visibleOnly ?? false,
         secretValues: [...service.filledSecrets],
+        redactBasic: session.redactBasic,
         keepHandles: !view,
       };
       if (parity) {
@@ -110,7 +111,7 @@ export async function observeBrowserPage(service, session, record, request, pari
     const collectAndCapture = async () => {
       await (!parity && record.cursor ? record.cursor.withoutCursor(collect) : collect());
       assertObservationCurrent(service, session, record, revision, signal);
-      const readTitle = () => record.page.title().catch(() => "");
+      const readTitle = () => record.page.title().then((title) => session.redactBasic?.(title) ?? title).catch(() => "");
       const page = semantic?.page ?? {
         url: safeUrl(record.page.url()), title: (await (parity ? clock.run(readTitle) : readTitle())).slice(0, 300),
       };

@@ -11,6 +11,19 @@ import { isLoopbackHost } from "./origin-policy.mjs";
 // context; it is no boundary against a process that can read the user's files.
 
 export const LOGIN_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
+const HTTP_BASIC = "http-basic";
+
+function basicOrigin(value) {
+  // Accept a bare origin, optionally followed by a slash. Reject URL syntax
+  // that WHATWG URL parsing would normalize away, such as an empty query.
+  if (typeof value !== "string" || !/^https?:\/\/[^/?#@\\\s]+\/?$/i.test(value)) return null;
+  try {
+    const url = new URL(value);
+    return url.protocol === "https:" || isLoopbackHost(url.hostname) ? url.origin : null;
+  } catch {
+    return null;
+  }
+}
 
 export function defaultStateDir(env = process.env, platform = process.platform) {
   if (env.FAIFOCODE_BROWSER_STATE_DIR) return env.FAIFOCODE_BROWSER_STATE_DIR;
@@ -97,29 +110,39 @@ export class LoginStore {
     return logins;
   }
 
-  async secrets() {
+  async readSecrets() {
     const file = path.join(this.directory, "secrets.json");
-    let stat;
+    let handle;
     try {
-      stat = await fs.stat(file);
+      handle = await fs.open(file, fs.constants.O_RDONLY | (fs.constants.O_NONBLOCK ?? 0));
     } catch {
       return new Map();
     }
-    // Windows has no group or other bits; the profile folder's own access list protects it.
-    assertApi(
-      process.platform === "win32" || (stat.mode & 0o077) === 0,
-      "SECRETS_UNSAFE",
-      "secrets.json is readable by others; make it private (chmod 600) first",
-    );
-    let entries;
     try {
-      entries = Object.entries(JSON.parse(await fs.readFile(file, "utf8")));
-    } catch {
-      // The parser's message quotes the file.
+      const stat = await handle.stat();
+      assertApi(stat.isFile(), "SECRETS_INVALID", "secrets.json must be a regular file");
+      // Windows uses the profile folder's access list. Check the same open file we read.
+      assertApi(
+        process.platform === "win32" || (stat.mode & 0o077) === 0,
+        "SECRETS_UNSAFE",
+        "secrets.json is readable by others; make it private (chmod 600) first",
+      );
+      try {
+        const parsed = JSON.parse(await handle.readFile("utf8"));
+        if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) return new Map(Object.entries(parsed));
+      } catch {
+        // The parser's message quotes the file.
+      }
       throw new BrowserApiError("SECRETS_INVALID", "secrets.json is not a JSON object");
+    } finally {
+      await handle.close();
     }
+  }
+
+  async secrets() {
     const secrets = new Map();
-    for (const [name, entry] of entries) {
+    for (const [name, entry] of await this.readSecrets()) {
+      if (!entry || entry.type === HTTP_BASIC) continue;
       let origin = null;
       try {
         origin = new URL(entry.origin).origin;
@@ -129,6 +152,18 @@ export class LoginStore {
       if (typeof entry.value === "string" && entry.value) secrets.set(name, { origin, value: entry.value });
     }
     return secrets;
+  }
+
+  async httpBasic(name, policy) {
+    const entry = (await this.readSecrets()).get(name);
+    assertApi(entry?.type === HTTP_BASIC, "SECRET_NOT_FOUND", "No HTTP Basic Auth secret matches the alias");
+    const { username, password } = entry;
+    const origin = basicOrigin(entry.origin);
+    const validText = (value) => typeof value === "string" && value.length > 0 && value.isWellFormed() && !/[\p{Cc}]/u.test(value);
+    assertApi(origin && validText(username) && !username.includes(":") && validText(password) && !Object.hasOwn(entry, "value"),
+      "SECRET_INVALID", "HTTP Basic Auth requires a valid HTTPS or HTTP loopback origin and username and password");
+    assertApi(policy.allows(origin), "SECRET_ORIGIN_MISMATCH", "The HTTP Basic Auth secret's origin is outside the session policy");
+    return { origin, username, password };
   }
 
   async secretNames() {

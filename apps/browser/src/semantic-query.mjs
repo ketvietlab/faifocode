@@ -227,7 +227,7 @@ export async function querySemantic(view, query, { sessionId, pageId, snapshotId
     view.check(epoch, signal);
     assertApi(data.foundRoot && data.overflow === latest.overflow && signature(data.metadata) === latest.signature,
       "STALE_VIEW", "The semantic scope changed. Read a fresh view.");
-    const { redact, secretCount } = await buildRedactor(view.page, secretValues);
+    const { redact, secretCount } = await buildRedactor(view.page, secretValues, view.redactBasic);
     const { nodes, fingerprints: targets } = redactNodes(data, redact);
     const plan = PLANS[query.type](indexTree(nodes), query, data.overflow);
     const existing = new Map([...fingerprints].filter(([, value]) => value.semantic)
