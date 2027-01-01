@@ -249,6 +249,47 @@ application data folder, `faifocode-browser`). `secrets.json` is written by the 
 
 See [the decision](../../docs/decisions/2026-12-30-browser-saved-logins.md) for what this protects.
 
+### HTTP Basic Auth
+
+For a server that answers with `401` and a Basic challenge, add a separate entry
+to the private `secrets.json` file. These are example values for a local test server.
+
+```json
+{
+  "local.basic": {
+    "type": "http-basic",
+    "origin": "http://127.0.0.1:3000",
+    "username": "fixture-user",
+    "password": "fixture-password"
+  }
+}
+```
+
+Check that `browser_capabilities` reports `httpBasicAuth: true`. Pass the alias
+when calling `browser_create_session` (JSON-RPC `browser.session.create`), then
+open the protected URL in that session.
+
+```json
+{
+  "allowedOrigins": ["http://127.0.0.1:3000"],
+  "httpBasicAuth": { "secret": "local.basic" }
+}
+```
+
+The origin must match the scheme, host and port allowed by both the host and
+the session. Use HTTPS for remote servers. HTTP is available on loopback for
+tests. Chromium answers the server's Basic challenge and can reuse its auth
+cache within that origin and session. The alias is for browser pages and their
+requests. `browser_session_request` keeps its cookie and explicit-header
+behavior. For a multi-step sign-in form, use the usual browser actions, an
+origin-bound form `secret` with `fill`, and saved cookies and storage if needed.
+
+HTTP Basic Auth sessions support text observations and actions. Screenshots
+and live previews are unavailable because an authenticated page can render a
+reflected credential into pixels. Use test accounts and a server you trust.
+
+### Screenshot results
+
 Screenshot-producing calls include a native MCP image
 content block, up to `FAIFOCODE_BROWSER_MAX_IMAGE_PIXELS` (default 4,000,000).
 The MCP facade returns the original local PNG as `browser_capture.path` or
@@ -327,7 +368,8 @@ policy (for example a popup) are tracked but refuse observe, act, and capture.
 `browser.session.request` supports login handshakes that are exposed only as an
 HTTP endpoint. It shares the browser context's cookie jar, refuses redirects,
 rejects `Cookie`, `Host`, and hop-by-hop headers, and returns neither response
-headers nor response bodies. The credentials themselves are still tool
+headers nor response bodies. A session's HTTP Basic alias never supplies this
+client with credentials. Explicit credentials are still tool
 arguments, so a caller that must keep them out of a model transcript has to
 perform this request on the host side.
 

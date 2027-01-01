@@ -10,6 +10,13 @@ target_include_directories(faifocode_private_lessons PUBLIC
     "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src>")
 target_link_libraries(faifocode_private_lessons PUBLIC Qt6::Core Qt6::Sql)
 faifocode_enable_warnings(faifocode_private_lessons)
+add_library(faifocode_optional_context STATIC
+    src/prefix_memory/OptionalContextBudget.cpp src/prefix_memory/OptionalContextBudget.h
+    src/prefix_memory/OptionalContextJournal.cpp src/prefix_memory/OptionalContextJournal.h)
+target_link_libraries(faifocode_optional_context PUBLIC Qt6::Core)
+target_include_directories(faifocode_optional_context PUBLIC
+    "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/src>")
+faifocode_enable_warnings(faifocode_optional_context)
 add_library(faifocode_daemon_core STATIC ${FAIFOCODE_DAEMON_CORE_SOURCES}
     src/providers/ClaudeCredentials.cpp src/providers/ClaudeCredentials.h
     src/providers/ClaudeAccountUsage.cpp src/providers/ClaudeAccountUsage.h
@@ -48,6 +55,7 @@ target_link_libraries(faifocode_daemon_core PUBLIC
     LibDataChannel::LibDataChannelStatic
     faifocode_peer_link
     faifocode_daemon_runner_peer
+    faifocode_optional_context
 )
 add_library(faifocode_daemon_runner_peer STATIC
     src/runner/peer/JobPeerSession.h src/runner/peer/JobPeerSessionJob.cpp

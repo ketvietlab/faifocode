@@ -68,6 +68,8 @@ export class BrowserTab {
   }
 
   add(session, record) {
+    // A site's authenticated content can paint a reflected secret anywhere.
+    if (session.redactBasic) return;
     if (this.pages.has(record.pageId) || record.loading || record.gone || record.page.isClosed()) return;
     const entry = { session, record, title: "", frames: 0, cast: null };
     this.pages.set(record.pageId, entry);

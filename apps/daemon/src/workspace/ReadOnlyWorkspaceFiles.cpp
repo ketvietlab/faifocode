@@ -45,7 +45,7 @@ bool isGitSegment(const QString& segment) {
 // worktree in between; descriptor-relative opens close that window. Non-blocking open keeps a
 // FIFO from stalling the daemon before fstat rejects it.
 OpenResult openBeneathDirectory(int directory, const QStringList& segments, QFile* file,
-                                qint64* size, QByteArray* stamp) {
+                                qint64* size, QByteArray* stamp, const bool requireSingleLink) {
     if (segments.isEmpty()) {
         ::close(directory);
         return OpenResult::Missing;
@@ -76,7 +76,8 @@ OpenResult openBeneathDirectory(int directory, const QStringList& segments, QFil
         ::close(directory);
         return OpenResult::Failed;
     }
-    if (!S_ISREG(status.st_mode)) {
+    if (!S_ISREG(status.st_mode) ||
+        (requireSingleLink && (status.st_nlink != 1 || !(status.st_mode & 0444)))) {
         ::close(directory);
         return OpenResult::NotRegular;
     }

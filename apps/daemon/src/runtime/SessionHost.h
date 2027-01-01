@@ -4,6 +4,7 @@
 #include "agents/AgentInstructions.h"
 #include "agents/AgentMutationOrigin.h"
 #include "agents/AgentToolLaunch.h"
+#include "memory/RepositoryFactApprovals.h"
 #include "providers/ProviderAdapter.h"
 #include "runtime/CodexApprovals.h"
 #include "runtime/JournalStorageJobs.h"
@@ -119,6 +120,14 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     [[nodiscard]] QJsonObject localEvent(const QJsonObject& event) const;
     // The registered checkouts the owner's fs.* and git.run operations may reach.
     [[nodiscard]] QStringList ownerWorkspaceRoots() const;
+    [[nodiscard]] std::optional<std::pair<QString, qint64>>
+    localRepositorySession(const QString& sessionId) const;
+    [[nodiscard]] repository_facts::LocalRepositoryScope& localRepositoryScope() {
+        return localRepositoryScope_;
+    }
+    [[nodiscard]] repository_facts::RepositoryFactApprovals& repositoryFactApprovals() {
+        return repositoryFactApprovals_;
+    }
     // As handleCommand, except that session.steer answers only once the provider has taken or
     // refused the text. A phone clears its draft on success, so "accepted" before the provider
     // answers lost the text whenever the provider then refused it. A steer whose provider never
@@ -1440,6 +1449,8 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     static constexpr int workspaceRepositoryThreads = 3;
     QThreadPool workspaceRepositoryGit_;
     QThreadPool workspaceWorktreeRemovals_;
+    repository_facts::LocalRepositoryScope localRepositoryScope_;
+    repository_facts::RepositoryFactApprovals repositoryFactApprovals_;
     OwnerWorkspaceGitQueue ownerWorkspaceGit_{[this] { return journal_->worktreePaths(); }};
     std::function<void()> ownerCheckoutRead_;
     std::function<void()> leaderPrepared_;

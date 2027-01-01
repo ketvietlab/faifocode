@@ -30,7 +30,7 @@ const sameEntry = (left, right) =>
   left.source?.line === right.source?.line &&
   left.source?.column === right.source?.column;
 
-function exceptionEntry(details) {
+function exceptionEntry(details, scrub) {
   const exception = details.exception ?? {};
   // "Uncaught (in promise)" is how Chromium reports an unhandled rejection.
   const kind = /in promise/i.test(details.text ?? "") ? "unhandledrejection" : "pageerror";
@@ -46,18 +46,19 @@ function exceptionEntry(details) {
   return {
     kind,
     level: "error",
-    text: redactText(description.split("\n")[0] || details.text || kind, LIMITS.logTextChars),
+    text: redactText(scrub(description.split("\n")[0] || details.text || kind), LIMITS.logTextChars),
     source: firstFrame
       ? location(firstFrame.url, firstFrame.lineNumber, firstFrame.columnNumber)
       : location(details.url, details.lineNumber ?? 0, details.columnNumber ?? 0),
-    ...(stack ? { stack: redactText(stack, LIMITS.logStackChars) } : {}),
+    ...(stack ? { stack: redactText(scrub(stack), LIMITS.logStackChars) } : {}),
   };
 }
 
 export class PageDiagnostics {
-  constructor(page, onDocumentLoad) {
+  constructor(page, onDocumentLoad, scrub = (value) => value) {
     this.page = page;
     this.onDocumentLoad = onDocumentLoad;
+    this.scrub = scrub;
     this.cdp = null;
     this.logs = [];
     this.network = [];
@@ -85,7 +86,7 @@ export class PageDiagnostics {
       this.addLog({
         kind: "console",
         level: CONSOLE_LEVELS.get(message.type()) ?? "log",
-        text: redactText(message.text(), LIMITS.logTextChars),
+        text: redactText(this.scrub(message.text()), LIMITS.logTextChars),
         source: location(url, lineNumber, columnNumber),
       });
     });
@@ -113,7 +114,7 @@ export class PageDiagnostics {
         if (frameId === this.mainFrameId) this.sameDocumentNavigations += 1;
       });
       cdp.on("Runtime.exceptionThrown", ({ exceptionDetails }) => {
-        this.addLog(exceptionEntry(exceptionDetails));
+        this.addLog(exceptionEntry(exceptionDetails, this.scrub));
       });
       await cdp.send("Page.enable");
       const { frameTree } = await cdp.send("Page.getFrameTree");
@@ -129,15 +130,16 @@ export class PageDiagnostics {
         this.addLog({
           kind: "pageerror",
           level: "error",
-          text: redactText(String(error?.message ?? error), LIMITS.logTextChars),
+          text: redactText(this.scrub(String(error?.message ?? error)), LIMITS.logTextChars),
           source: null,
-          ...(error?.stack ? { stack: redactText(error.stack, LIMITS.logStackChars) } : {}),
+          ...(error?.stack ? { stack: redactText(this.scrub(error.stack), LIMITS.logStackChars) } : {}),
         });
       });
     }
   }
 
   addLog(entry) {
+    if (entry.source) entry.source.url = this.scrub(entry.source.url);
     if (entry.level === "error") this.errorCount += 1;
     if (entry.level === "warning") this.warningCount += 1;
     const last = this.logs.at(-1);
@@ -161,7 +163,8 @@ export class PageDiagnostics {
     const response = failure ? null : await request.response().catch(() => null);
     const sizes = failure ? null : await request.sizes().catch(() => null);
     const timing = request.timing();
-    const url = safeUrl(request.url());
+    const url = this.scrub(safeUrl(request.url()));
+    if (failure) failure = this.scrub(failure);
     const status = response?.status() ?? null;
     this.network.push({
       seq: ++this.networkSequence,

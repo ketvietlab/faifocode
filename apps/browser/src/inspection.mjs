@@ -1,5 +1,6 @@
 import { redactText } from "./redaction.mjs";
 import { LIMITS } from "./protocol.mjs";
+import { BASIC_AUTH_TEXT_HEADROOM } from "./http-basic-auth.mjs";
 
 // browser.inspect reads named fields of elements the observation does not carry: attributes
 // (data-*, aria-busy), scroll position, form values and chosen computed styles. It is a fixed
@@ -19,7 +20,13 @@ function readElements(elements, options) {
   const round = (number) => Math.round(number * 100) / 100;
   const clip = (value, length) => {
     const text = String(value ?? "");
-    return text.length > length ? `${text.slice(0, length)}…` : text;
+    if (text.length <= length) return text;
+    if (options.extraReadChars) {
+      // Transfer a complete value within the larger read bound. A clipped
+      // credential might still be readable, so withhold an oversized value.
+      return text.length <= length + options.extraReadChars ? text : "[redacted]";
+    }
+    return `${text.slice(0, length)}…`;
   };
   const kebab = (name) => (name.startsWith("--") ? name : name.replace(/[A-Z]/g, (letter) => `-${letter.toLowerCase()}`));
   return elements.slice(0, options.maxElements).map((element, index) => {
@@ -108,22 +115,38 @@ export function inspectionOptions(fields, maxElements) {
 
 // URLs inside attribute values, text and values go through the same redaction as every other
 // URL the protocol returns.
-function redactElement(element) {
+function readOptions(options, scrub) {
+  // Only the mode and a fixed read allowance enter the page. The redactor and
+  // its credential data are held by the worker.
+  return scrub ? { ...options, extraReadChars: BASIC_AUTH_TEXT_HEADROOM } : options;
+}
+
+function redactElement(element, options, scrub) {
+  const readText = (value, limit = Infinity) => {
+    const text = redactText(scrub?.(value) ?? value, Infinity);
+    return scrub && text.length > limit ? `${text.slice(0, limit)}…` : text;
+  };
   for (const key of ["attributes", "computedStyle"]) {
     if (!element[key]) continue;
-    for (const [name, value] of Object.entries(element[key])) element[key][name] = redactText(value, Infinity);
+    const limit = key === "attributes" ? options.maxAttributeChars : Infinity;
+    element[key] = Object.fromEntries(Object.entries(element[key]).map(([name, value]) =>
+      [scrub?.(name) ?? name, readText(value, limit)]));
   }
-  if (typeof element.text === "string") element.text = redactText(element.text, Infinity);
-  if (typeof element.value === "string") element.value = redactText(element.value, Infinity);
+  if (typeof element.text === "string") element.text = readText(element.text, options.maxTextChars);
+  if (typeof element.value === "string") element.value = readText(element.value, options.maxValueChars);
+  if (scrub) {
+    if (typeof element.id === "string") element.id = scrub(element.id);
+    if (element.values) element.values = element.values.map((value) => readText(value, options.maxValueChars));
+  }
   return element;
 }
 
-export async function inspectLocator(locator, options) {
+export async function inspectLocator(locator, options, redactBasic) {
   const matchCount = await locator.count();
-  const elements = matchCount === 0 ? [] : await locator.evaluateAll(readElements, options);
+  const elements = matchCount === 0 ? [] : await locator.evaluateAll(readElements, readOptions(options, redactBasic));
   return {
     matchCount,
-    elements: elements.map(redactElement),
+    elements: elements.map((element) => redactElement(element, options, redactBasic)),
     truncated: matchCount > elements.length,
   };
 }
@@ -136,7 +159,7 @@ const READ_ONE = new Function(
   return read([element], options);`,
 );
 
-export async function inspectHandle(handle, options) {
-  const elements = await handle.evaluate(READ_ONE, options);
-  return { matchCount: elements.length, elements: elements.map(redactElement), truncated: false };
+export async function inspectHandle(handle, options, redactBasic) {
+  const elements = await handle.evaluate(READ_ONE, readOptions(options, redactBasic));
+  return { matchCount: elements.length, elements: elements.map((element) => redactElement(element, options, redactBasic)), truncated: false };
 }

@@ -33,6 +33,18 @@ void SessionHost::restoreWorkspaceForConversation(const StoredSession& session) 
                  qUtf8Printable(journal_->errorString()));
 }
 
+std::optional<std::pair<QString, qint64>>
+SessionHost::localRepositorySession(const QString& sessionId) const {
+    const auto session = sessions_.constFind(sessionId);
+    if (session == sessions_.cend() || !session->stored.archivedAt.isEmpty())
+        return {};
+    const QString directory = executionDirectory(*session);
+    if (directory.isEmpty() || directory != session->stored.worktreePath ||
+        !journal_->worktreePaths().contains(directory))
+        return {};
+    return std::pair{directory, session->stored.contextRevision};
+}
+
 QStringList SessionHost::ownerWorkspaceRoots() const { return journal_->worktreePaths(); }
 
 QJsonObject SessionHost::workspaceCatalog(const QString& type, const QJsonObject& payload) {

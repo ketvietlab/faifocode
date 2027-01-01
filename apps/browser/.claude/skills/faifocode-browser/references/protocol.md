@@ -37,7 +37,17 @@ returns the same contract as JSON Schema. Unknown fields are rejected.
 - `allowedOrigins` ≤32 entries: http(s) origins, `loopback`, or `*`; must fit the host ceiling
 - `evidenceContext` flat object (string ≤512, number, boolean, null), ≤4096 bytes; copied into every snapshot and capture
 - `login` name of a saved login to start from
+- `httpBasicAuth` optional strict `{secret}` object. `secret` is the alias of a host-configured
+  `type: "http-basic"` entry, with 1–64 letters, digits, dots, dashes or underscores, starting
+  with a letter or digit. `browser.capabilities.httpBasicAuth: true` advertises support.
 - → `{sessionId, environment, allowedOrigins}`
+
+The Basic alias binds Chromium's answer to a server Basic challenge to the
+configured HTTPS origin or HTTP loopback origin. Scheme, host and port must
+match and the origin must be allowed by the session policy. The Chromium
+context's auth cache ends with the session. Screenshot requests fail with
+`BASIC_AUTH_CAPTURE_UNAVAILABLE` and live previews are unavailable in these
+sessions. Host HTTP or Playwright credential-level debug tracing must be off.
 
 When the host sets `FAIFOCODE_BROWSER_WINDOW=1`, session creation and capabilities
 after launch also report `window.mode` (`window` or `headless`). A headless
@@ -46,11 +56,15 @@ fallback reports `window.fallback_reason` (`no-display`, `no-window-engine`, or
 
 `browser.login.save` `{sessionId, name}`, `browser.login.list` `{}` (login and secret names,
 origins and dates, never values), `browser.login.forget` `{name}`.
+Lists of form secrets omit HTTP Basic aliases. Saving a login writes cookies
+and storage only and refuses recognized Basic credentials reflected in storage
+(`LOGIN_UNSAFE`).
 
 `browser.session.request` — for login endpoints that set cookies
 - `sessionId`, `url`, `method` (`GET` default, `POST`, `PUT`, `PATCH`, `DELETE`), `headers`, `json` (not with GET/DELETE), `timeoutMs`
 - Rejected headers: `Cookie`, `Host`, `Content-Length`, hop-by-hop, `Proxy-*`
 - Redirects are not followed.
+- This cookie-sharing HTTP client does not use the Chromium HTTP Basic alias.
 - → `{outcome: accepted|rejected, sessionId, url, status, ok, redirected, contentType}`
 
 `browser.session.close` `{sessionId}` → `{outcome: closed, sessionId, blockedRequestCount}`. Deletes the session's snapshots, captures and diffs.
@@ -85,6 +99,10 @@ Result:
 - `ariaSnapshot` (password and one-time-code values redacted), `ariaSnapshotTruncated`, `ariaSnapshotSha256` (of the full text)
 - `nodes[]`: `ref`, `stableId`, `tag`, `role`, `name` (≤200), `level` (headings), `text` (≤300; empty for form fields), `states`, `bounds {x, y, width, height}` (CSS px relative to the root), `clipped`, `styles` (display, position, fontFamily, fontSize, fontWeight, lineHeight, letterSpacing, color, backgroundColor, borderTopWidth, borderTopColor, borderRadius, opacity, overflowX, overflowY)
 - `truncated`, `visibleNodeCount`, `subframeCount`, `captureId?`
+
+For HTTP Basic sessions, the worker redacts node text and accessible names
+before enforcing the response limits. Values too large to read whole within
+the collection bounds are replaced with `[redacted]`.
 
 States: `enabled`/`disabled`, `checked`, `mixed`, `expanded`/`collapsed`, `selected`, `pressed`, `current`, `required`, `readonly`, `invalid`, `focused`.
 
@@ -332,6 +350,8 @@ omit bodies and headers in both detail modes.
 - Element: `index`, `tag`, `id?`, then per field: `attributes` (≤64, values ≤500), `scroll {top, left, width, height, clientWidth, clientHeight}` (the document's for `html`), `value` (form fields; `checked`, `values` when relevant; null otherwise), `bounds`, `text` (≤1000), `computedStyle {property: value}`
 
 Password, one-time-code and payment-card fields return `value: "[redacted]"` and omit the `value` attribute.
+For HTTP Basic sessions the worker redacts complete field values before applying
+display limits. A field too large to read safely returns `[redacted]`.
 
 `compact: true` bounds the reply to `maxBytes` (default 8192). `maxElements` is
 then the page size, at most 1000 matches are scanned, secrets are redacted in
@@ -465,6 +485,9 @@ Finding kinds: `accessibility-tree` (`expectedSha256`, `actualSha256`, `firstDif
 | `WINDOW_MINIMIZED` | restore the Chrome window before capturing the page |
 | `SNAPSHOT_NOT_FOUND`, `CAPTURE_NOT_FOUND`, `EVIDENCE_MISMATCH`, `INVALID_RASTER_REGION`, `CAPTURE_DIMENSION_MISMATCH` | compare |
 | `ENGINE_ERROR`, `INTERNAL_ERROR` | unexpected; message is redacted to one line |
+| `SECRET_NOT_FOUND`, `SECRET_INVALID`, `SECRET_ORIGIN_MISMATCH` | Basic alias is absent, wrong type, malformed, or differs from the allowed origin |
+| `BASIC_AUTH_UNAVAILABLE` | credential-level tracing is enabled or the Chromium adapter cannot fence challenges |
+| `BASIC_AUTH_CAPTURE_UNAVAILABLE`, `LOGIN_UNSAFE` | a Basic session requested a capture, or recognizable credentials were found in storage |
 
 For `browser.open` and the `navigate` action, a main-document HTTP 502 fails with
 `NAVIGATION_FAILED`. When the worker's proxy records that it could not reach the

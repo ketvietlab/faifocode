@@ -184,6 +184,13 @@ set(FAIFOCODE_DAEMON_CORE_SOURCES
     src/cloud/RelayWakeups.cpp
     src/cloud/RelayWakeups.h
     src/ipc/LocalIpcServer.cpp
+    src/ipc/LocalIpcServerRepositoryFacts.cpp
+    src/memory/LocalOwnerPeer.cpp
+    src/memory/LocalRepositoryScope.cpp
+    src/memory/OwnerRepositoryFile.cpp
+    src/memory/RepositoryFacts.cpp
+    src/memory/RepositoryFactApprovals.cpp
+    src/memory/RepositoryFactsGit.cpp
     src/ipc/LocalIpcServerUpdate.cpp
     src/ipc/LocalIpcServer.h
     src/ipc/LocalIpcServerBrowserTabs.cpp

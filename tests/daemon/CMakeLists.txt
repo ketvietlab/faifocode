@@ -313,6 +313,10 @@ faifocode_add_daemon_test(faifocode_schedule_wake_tests ScheduleWakeTest.cpp)
 faifocode_add_daemon_test(faifocode_daemon_media_preview_tests McpMediaPreviewTest.cpp)
 faifocode_add_daemon_test(faifocode_context_harness_tests ContextHarnessTest.cpp)
 faifocode_add_daemon_test(faifocode_provider_deletion_tests ProviderDeletionTest.cpp)
+if(UNIX)
+    faifocode_add_daemon_test(faifocode_repository_facts_tests RepositoryFactsTest.cpp)
+endif()
+
 faifocode_add_daemon_test(faifocode_daemon_worktree_context_tests DaemonWorktreeContextTest.cpp)
 target_include_directories(faifocode_daemon_worktree_context_tests PRIVATE
     "${PROJECT_SOURCE_DIR}/core/tests")
@@ -597,6 +601,20 @@ faifocode_add_daemon_test(faifocode_cursor_grok_tests CursorGrokTest.cpp)
 faifocode_add_daemon_test(faifocode_cursor_catalog_bounds_tests CursorCatalogBoundsTest.cpp)
 faifocode_add_daemon_test(faifocode_daemon_session_fork_tests SessionForkTest.cpp)
 faifocode_add_daemon_test(faifocode_agent_messaging_tests AgentMessagingTest.cpp)
+find_package(Git QUIET)
+if(Git_FOUND AND Python3_Interpreter_FOUND)
+    add_test(NAME faifocode_repository_prefix_fixture_tests
+        COMMAND "${Python3_EXECUTABLE}" -B -E
+            "${CMAKE_CURRENT_LIST_DIR}/fixtures/repository-prefix-memory/test_fixtures.py")
+endif()
+qt_add_executable(faifocode_optional_context_budget_tests OptionalContextBudgetTest.cpp)
+target_link_libraries(faifocode_optional_context_budget_tests PRIVATE
+    faifocode_optional_context Qt6::Test)
+add_test(NAME faifocode_optional_context_budget_tests COMMAND faifocode_optional_context_budget_tests)
+qt_add_executable(faifocode_optional_context_journal_tests OptionalContextJournalTest.cpp)
+target_link_libraries(faifocode_optional_context_journal_tests PRIVATE
+    faifocode_optional_context Qt6::Test)
+add_test(NAME faifocode_optional_context_journal_tests COMMAND faifocode_optional_context_journal_tests)
 add_subdirectory(agent-background-tools)
 add_subdirectory(acp-isolation)
 faifocode_add_daemon_test(faifocode_agent_urgent_delivery_tests AgentUrgentDeliveryTest.cpp)

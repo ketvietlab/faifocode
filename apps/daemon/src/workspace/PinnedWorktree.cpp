@@ -76,4 +76,43 @@ bool PinnedWorktree::read(const QString& relativePath, const qint64 maximumBytes
     return bytes->size() <= maximumBytes && file.error() == QFileDevice::NoError;
 }
 
+bool PinnedWorktree::readSingleLink(const QString& relativePath, const qint64 maximumBytes,
+                                    QByteArray* bytes, QByteArray* stamp, bool* oversized) const {
+    if (oversized)
+        *oversized = false;
+#if defined(Q_OS_UNIX)
+    if (!inPlace() || workspace_file_access::relativeClean(relativePath) != relativePath)
+        return false;
+    const int directory = ::fcntl(directory_, F_DUPFD_CLOEXEC, 0);
+    if (directory < 0)
+        return false;
+    QFile file;
+    qint64 size = 0;
+    const auto result = workspace_file_access::openBeneathDirectory(
+        directory, relativePath.split(u'/'), &file, &size, stamp, true);
+    if (result != workspace_file_access::OpenResult::Opened)
+        return false;
+#if defined(Q_OS_MACOS)
+    if (workspace_file_access::openedPath(file) != root_ + u'/' + relativePath)
+        return false;
+#endif
+    if (size > maximumBytes) {
+        if (oversized)
+            *oversized = true;
+        return false;
+    }
+    *bytes = file.read(maximumBytes + 1);
+    struct stat status{};
+    return bytes->size() == size && file.error() == QFileDevice::NoError &&
+           ::fstat(file.handle(), &status) == 0 && status.st_nlink == 1 &&
+           (status.st_mode & 0444) && inPlace();
+#else
+    Q_UNUSED(relativePath);
+    Q_UNUSED(maximumBytes);
+    Q_UNUSED(bytes);
+    Q_UNUSED(stamp);
+    return false;
+#endif
+}
+
 } // namespace faifocode::daemon

@@ -581,13 +581,17 @@ void DaemonClient::authenticate() {
         scheduleReconnect();
         return;
     }
+    QJsonObject helloPayload{
+        {QStringLiteral("token"), QString::fromUtf8(token)},
+        {QStringLiteral("client_id"), clientId_},
+        {QStringLiteral("protocol_minor"), supportedProtocolMinor},
+        {QStringLiteral("transcript_activity_groups"), activityGroupsEnabled_}};
+    if (repositoryControlsEnabled_)
+        helloPayload.insert(QStringLiteral("local_repository_scope"), true);
     QueuedCall hello{
         {},
         QStringLiteral("daemon.hello"),
-        {{QStringLiteral("token"), QString::fromUtf8(token)},
-         {QStringLiteral("client_id"), clientId_},
-         {QStringLiteral("protocol_minor"), supportedProtocolMinor},
-         {QStringLiteral("transcript_activity_groups"), activityGroupsEnabled_}},
+        helloPayload,
         {},
         -1,
         [this](const QJsonObject& result, const QString& error) {

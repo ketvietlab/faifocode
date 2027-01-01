@@ -1,4 +1,5 @@
 import { BrowserApiError } from "./errors.mjs";
+import { BASIC_AUTH_TEXT_HEADROOM } from "./http-basic-auth.mjs";
 
 export const INTERESTING_SELECTOR = [
   "a",
@@ -49,8 +50,14 @@ export const SECRET_INPUTS = [
 // the function source. The accessible-name order follows the broad shape of
 // accname 1.2 (labelledby, aria-label, native label, content, title,
 // placeholder); it is still a heuristic, not a browser accessibility tree.
-export function descriptorScript(element, semantic = false, parity = null) {
+export function descriptorScript(element, semantic = false, parity = null, extraReadChars = 0) {
   const normalize = (value) => String(parity ? parity.limit(value) : value ?? "").replace(/\s+/g, " ").trim();
+  // Basic sessions pass a complete value or a placeholder to the worker.
+  const bounded = (value, limit) => {
+    if (extraReadChars) return value.length <= limit + extraReadChars ? value : "[redacted]";
+    const clipped = value.slice(0, limit);
+    return semantic ? clipped.replace(/[\ud800-\udbff]$/, "") : clipped;
+  };
   if (!element.isConnected) return null;
   if (element.closest("[aria-hidden='true'], [inert]")) return null;
   const rect = element.getBoundingClientRect();
@@ -247,9 +254,8 @@ export function descriptorScript(element, semantic = false, parity = null) {
   if (semantic) {
     // Cap data leaving the page. The flag distinguishes clipped evidence from a full label.
     const author = authorName();
-    const clipAtCharacter = (value) => value.slice(0, 1024).replace(/[\ud800-\udbff]$/, "");
     return {
-      tag, role, name: clipAtCharacter(name), author: clipAtCharacter(author), states, focusable,
+      tag, role, name: bounded(name, 1024), author: bounded(author, 1024), states, focusable,
       abbreviated: name.length > 1024 || author.length > 1024,
       bounds: { x: rect.x, y: rect.y, width: rect.width, height: rect.height },
     };
@@ -263,10 +269,11 @@ export function descriptorScript(element, semantic = false, parity = null) {
       null,
     tag,
     role,
-    name: parity ? parity.clip(name, 200) : name.slice(0, 200),
+    name: parity ? parity.clip(name, 200) : bounded(name, 200),
+    ...(extraReadChars && name.length > 200 + extraReadChars && { nameWithheld: true }),
     ...(role === "heading" ? { level: Number(aria("level")) || Number(tag.slice(1)) || null } : {}),
     // Field text is never read: it would expose typed values.
-    text: parity ? parity.clip(text, 300) : text.slice(0, 300),
+    text: parity ? parity.clip(text, 300) : bounded(text, 300),
     states,
     bounds: {
       x: round(rect.x),
@@ -298,6 +305,10 @@ export function descriptorScript(element, semantic = false, parity = null) {
     },
   };
 }
+
+// Read the legacy descriptor again with the same bounds used for observation.
+export const readLegacyDescriptor = new Function("element", "extraReadChars",
+  `return (${descriptorScript.toString()})(element, false, null, extraReadChars);`);
 
 // Playwright serializes page functions by source, so the descriptor is
 // embedded into the collector's source here in Node. Nothing is evaluated from
@@ -393,7 +404,7 @@ const COLLECT_NODES = new Function(
     if (seen.has(element) || excluded(element)) return;
     seen.add(element);
     if (element.matches(options.selector)) {
-      const descriptor = describe(element);
+      const descriptor = describe(element, false, null, options.extraReadChars);
       if (descriptor && (!options.visibleOnly || inView(element, descriptor.bounds))) {
         visibleNodeCount += 1;
         if (descriptors.length < options.limit) {
@@ -500,11 +511,13 @@ export function bindDescriptors(descriptors, rootBounds, snapshotId, keepHandles
       descriptor.bounds.y = Math.round((descriptor.bounds.y - rootBounds.y) * 100) / 100;
     }
     const ref = `${snapshotId}:${keepHandles ? "n" : "e"}${index + 1}`;
+    const { nameWithheld } = descriptor;
+    delete descriptor.nameWithheld;
     descriptor.ref = ref;
     nodes.push(descriptor);
     if (keepHandles) {
       handles.set(ref, elementHandles[index].asElement() ?? elementHandles[index]);
-      fingerprints.set(ref, { tag: descriptor.tag, role: descriptor.role, name: descriptor.name });
+      fingerprints.set(ref, { tag: descriptor.tag, role: descriptor.role, name: descriptor.name, ...(nameWithheld && { nameWithheld }) });
     }
   });
   return { nodes, handles, fingerprints };
@@ -513,7 +526,7 @@ export function bindDescriptors(descriptors, rootBounds, snapshotId, keepHandles
 export async function observePage(
   page,
   snapshotId,
-  { maxNodes, maxAriaChars, rootSelector, excludeSelector, visibleOnly = false, secretValues = [], keepHandles = true, parity } = {},
+  { maxNodes, maxAriaChars, rootSelector, excludeSelector, visibleOnly = false, secretValues = [], redactBasic, keepHandles = true, parity } = {},
 ) {
   if (parity) {
     const { observeParityPage } = await import("./parity-observation.mjs");
@@ -531,6 +544,7 @@ export async function observePage(
     exclude: excludeSelector ?? null,
     limit: maxNodes,
     visibleOnly,
+    extraReadChars: redactBasic ? BASIC_AUTH_TEXT_HEADROOM : 0,
   };
   const { descriptors, visibleNodeCount, elementHandles, rootCount, rootBounds } = keepHandles
     ? await collectLegacyNodes(page, locator, options)
@@ -551,7 +565,14 @@ export async function observePage(
     );
     rawAria = parts.every((part) => part === null) ? null : parts.filter(Boolean).join("\n");
   }
-  const ariaSnapshotFull = rawAria === null ? null : redactSecrets(rawAria, secrets);
+  const ariaSnapshotFull = rawAria === null ? null : redactSecrets(redactBasic?.(rawAria) ?? rawAria, secrets);
+  if (redactBasic) {
+    for (const node of nodes) {
+      node.name = redactBasic(node.name).slice(0, 200);
+      node.text = redactBasic(node.text).slice(0, 300);
+      if (typeof node.stableId === "string") node.stableId = redactBasic(node.stableId);
+    }
+  }
   return {
     nodes,
     handles,
