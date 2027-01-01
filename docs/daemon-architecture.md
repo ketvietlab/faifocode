@@ -1605,8 +1605,9 @@ operation. Search receipts are local and linked to the eligible lesson version.
 
 Forgetting commits the deletion marker before clearing the versions, source
 locators, indexes and receipts. Restart retries interrupted cleanup. The
-completed deletion count carries no lesson reference or text. The store has
-no provider, transcript, team, export or handoff integration.
+completed deletion count carries no lesson reference or text. The daemon
+records a content-free exposure marker before sending private input. The
+marker blocks transfer and survives forgetting a lesson and restarting.
 
 The local client opts in to `local_repository_scope` and `private_memory` in
 `daemon.hello`. The daemon returns `private_memory/1` for an authenticated
@@ -1628,6 +1629,21 @@ and returns an excerpt. The daemon rechecks the account, checkout, grant and
 lesson version before releasing private results. Permanent conversation
 deletion clears dependent lessons and the daemon reconciles deletion on
 restart.
+
+`private_memory.start_turn` submits a chat message with an explicit
+selection from the current lookup. It carries `selected` version references,
+a `format` of `summary` or `evidence`, and the ordinary message in `turn`.
+An evidence selection resolves one excerpt. The dispatch boundary rechecks
+the live account, checkout, lesson and grants. Recall spends first within
+the shared optional-context reservation. The repository prefix precedes
+private recall on the wire, and the required request keeps its order.
+
+`private_memory.delivery_receipt` reports source, match, destination, charge
+and outcome to the local owner for the current turn. Derived Codex text is
+available through this owner operation while the exposures are verifiable.
+Unverifiable history requires a clean conversation. Live Codex remains in
+local preview pending positive adapter evidence for the bounded envelope
+and private history isolation.
 
 ## Permanent deletion propagation and provider cleanup
 

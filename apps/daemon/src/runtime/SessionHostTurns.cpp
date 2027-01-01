@@ -575,13 +575,27 @@ void SessionHost::beginTurn(const QString& sessionId, const qint64 generation,
     const auto prepared = evidence && evidence->budget && evidence->count
                               ? repositoryPrefixDelivery_.prepare(target, evidence)
                               : std::nullopt;
-    const auto sent = std::make_shared<std::optional<prefix_memory::Candidate>>();
+    const auto recall = pendingPrivateRecall_.take(sessionId);
+    if (recall.turn == target.turn)
+        privateRecallReports_.insert(sessionId,
+                                     {recall, {}, QStringLiteral("unverified_adapter"), 0, {}});
+    const auto sent = std::make_shared<QVector<prefix_memory::Candidate>>();
+    const auto sentWindow = std::make_shared<std::optional<prefix_memory::Window>>();
     adapter_->startTurn(
         params,
-        whileAlive([this, sessionId, generation, turn = target.turn, prepared,
-                    sent](const QJsonObject& result, const QString& providerError) {
-            if (providerError.isEmpty() && prepared && *sent)
-                repositoryPrefixDelivery_.accepted(prepared->window, **sent);
+        whileAlive([this, sessionId, generation, turn = target.turn, sent,
+                    sentWindow](const QJsonObject& result, const QString& providerError) {
+            if (providerError.isEmpty() && *sentWindow)
+                for (const auto& candidate : *sent)
+                    repositoryPrefixDelivery_.accepted(**sentWindow, candidate);
+            auto report = privateRecallReports_.find(sessionId);
+            if (report != privateRecallReports_.end() && report->request.turn == turn &&
+                report->request.generation == generation) {
+                if (providerError.isEmpty() && report->charge > 0)
+                    report->outcome = QStringLiteral("accepted");
+                else if (!providerError.isEmpty() && report->charge == 0)
+                    report->outcome = QStringLiteral("dispatch_refused");
+            }
             auto current = sessions_.find(sessionId);
             if (current == sessions_.end() || current->stored.generation != generation ||
                 current->stored.currentTurnSequence != turn ||
@@ -590,7 +604,11 @@ void SessionHost::beginTurn(const QString& sessionId, const qint64 generation,
             }
             current->startingTurn = false;
             if (!providerError.isEmpty()) {
-                failTurnStart(*current, providerError);
+                const bool privateInput = !current->privateHistoryThread.isEmpty() &&
+                                          current->stored.threadId == current->privateHistoryThread;
+                failTurnStart(*current, privateInput
+                                            ? QStringLiteral("The private turn could not start.")
+                                            : providerError);
                 return;
             }
             // The provider has the turn, and with it the handoff note.
@@ -608,9 +626,9 @@ void SessionHost::beginTurn(const QString& sessionId, const qint64 generation,
             journal_->upsertSession(current->stored);
         }),
         turnDispatchGuard(*it, params.value("cwd").toString(), retry),
-        [this, self = QPointer<SessionHost>(this), target, generation, prepared,
-         executionPolicy = it->stored.executionPolicy,
-         sent](const QJsonObject& wire, QJsonArray& dispatchInput) {
+        [this, self = QPointer<SessionHost>(this), target, generation, prepared, recall,
+         executionPolicy = it->stored.executionPolicy, sent,
+         sentWindow](const QJsonObject& wire, QJsonArray& dispatchInput, bool& privateOutput) {
             if (!self)
                 return QStringLiteral("The session host has closed.");
             const auto live = sessions_.constFind(target.conversation);
@@ -623,15 +641,93 @@ void SessionHost::beginTurn(const QString& sessionId, const qint64 generation,
             if (wire.value("cwd").toString() != current.checkout)
                 current.checkout.clear();
             const auto currentEvidence = repositoryPrefixEvidence(current, wire);
-            const auto history = repositoryPrefixDelivery_.checkHistory(current, currentEvidence);
-            if (!history.isEmpty() || !prepared)
+            const bool privateReuse = verifyPrivateRecallHistory(recall, current, currentEvidence);
+            const auto history =
+                repositoryPrefixDelivery_.checkHistory(current, currentEvidence, privateReuse);
+            if (!history.isEmpty())
                 return history;
+            privateOutput = privateReuse;
+            const bool recallDue = recall.turn == target.turn && currentEvidence &&
+                                   currentEvidence->verifiedPrivateHistory &&
+                                   currentEvidence->budget && currentEvidence->count;
+            if (!prepared && !recallDue)
+                return QString{};
             if (current.checkout != target.checkout || current.context != target.context ||
                 current.role != target.role || live->stored.executionPolicy != executionPolicy ||
                 live->stopRequested)
                 return QStringLiteral("The session's execution context changed.");
-            return repositoryPrefixDelivery_.append(current, *prepared, currentEvidence,
-                                                    dispatchInput, *sent);
+            if (!currentEvidence)
+                return QStringLiteral("Message not sent: repository facts could not be verified.");
+            std::optional<prefix_memory::RepositoryPrefixDelivery::RecallBlock> block;
+            auto deliveredRecall = recall;
+            if (recallDue) {
+                auto report = privateRecallReports_.find(current.conversation);
+                if (report != privateRecallReports_.end())
+                    report->outcome = QStringLiteral("selection_unavailable");
+                const auto selected =
+                    resolvePrivateRecall(recall, current, *currentEvidence, recall.excerpt);
+                if (selected) {
+                    QStringList text;
+                    deliveredRecall.versions.clear();
+                    const auto exposures = privateRecallExposures_.value(current.thread);
+                    for (const auto& item : *selected) {
+                        const bool repeated = std::any_of(
+                            exposures.cbegin(), exposures.cend(), [&](const auto& exposure) {
+                                return exposure.request.excerpt == recall.excerpt &&
+                                       exposure.request.versions.contains(item.receipt.version);
+                            });
+                        const bool alreadyInInput = std::any_of(
+                            dispatchInput.cbegin(), dispatchInput.cend(), [&](const auto& input) {
+                                return input.toObject().value("text").toString().contains(
+                                    item.text);
+                            });
+                        const bool alreadyInPrefix =
+                            prepared && prepared->facts.rendered.bytes.contains(item.text.toUtf8());
+                        if (repeated || alreadyInInput || alreadyInPrefix ||
+                            text.contains(item.text))
+                            continue;
+                        text.append(item.text);
+                        deliveredRecall.versions.append(item.receipt.version);
+                    }
+                    if (report != privateRecallReports_.end())
+                        report->outcome = text.isEmpty() ? QStringLiteral("duplicate")
+                                                         : QStringLiteral("budget_unavailable");
+                    if (!text.isEmpty())
+                        block.emplace(prefix_memory::RepositoryPrefixDelivery::RecallBlock{
+                            text.join(u'\n'), [&] {
+                                return (!privateReuse || verifyPrivateRecallHistory(
+                                                             recall, current, currentEvidence)) &&
+                                       resolvePrivateRecall(deliveredRecall, current,
+                                                            *currentEvidence)
+                                           .has_value();
+                            }});
+                }
+            }
+            *sentWindow = currentEvidence->window;
+            const auto result = repositoryPrefixDelivery_.append(
+                current, prepared, *currentEvidence, block, dispatchInput, *sent);
+            if (result.isEmpty() && privateReuse &&
+                !verifyPrivateRecallHistory(recall, current, currentEvidence))
+                return QStringLiteral("Private memory in this history could not be verified.");
+            if (result.isEmpty())
+                for (const auto& candidate : *sent) {
+                    if (candidate.kind != prefix_memory::Kind::ExplicitRecall)
+                        continue;
+                    privateOutput = true;
+                    sessions_[current.conversation].privateHistoryThread = current.thread;
+                    auto& exposures = privateRecallExposures_[current.thread];
+                    exposures.append({deliveredRecall, currentEvidence->window});
+                    if (exposures.size() > 32)
+                        privateRecallExposures_.remove(current.thread);
+                    auto report = privateRecallReports_.find(current.conversation);
+                    if (report != privateRecallReports_.end()) {
+                        report->request = deliveredRecall;
+                        report->window = currentEvidence->window;
+                        report->charge = candidate.tokens;
+                        report->outcome = QStringLiteral("unknown");
+                    }
+                }
+            return result;
         });
 }
 
@@ -644,6 +740,7 @@ void SessionHost::abandonTurnApprovals(const QString& sessionId) {
 }
 
 void SessionHost::failTurnStart(Session& session, const QString& message) {
+    discardPendingPrivateRecall(session.stored);
     if (std::exchange(session.decisionLaunchPending, false))
         (void)journal_->claimDecisionLaunch(session.stored);
     session.mutationOrigin.revoke();
@@ -712,6 +809,7 @@ void SessionHost::providerStopped(const QString& adapterName, const QString& rea
         }
         session.attachedToProvider = false;
         session.startingTurn = false;
+        discardPendingPrivateRecall(session.stored);
         session.interruptPending = false;
         // The provider thread and its turn are gone: clear the turn and release its attachments,
         // as turn/completed would, so interrupts and attachment quotas do not stay stuck.
@@ -808,6 +906,7 @@ void SessionHost::sendKeptStop(Session& session) {
 }
 
 QJsonObject SessionHost::turnCompletion(Session& session, const QString& status) {
+    discardPendingPrivateRecall(session.stored);
     if (managedTasks_)
         managedTasks_->releaseStartReplies({session.stored.id, session.stored.generation, {}});
     session.interruptPending = false;

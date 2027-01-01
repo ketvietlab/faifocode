@@ -198,6 +198,9 @@ for line in sys.stdin:
             'limitId': 'codex', 'secondary': {'usedPercent': 100 if limit_used else 42,
             'windowDurationMins': 10080, 'resetsAt': int(time.time()) + 3600}}}})
     elif method == 'account/read':
+        if os.path.exists(log_path + '.private-stderr'):
+            print('Private provider stderr', file=sys.stderr, flush=True)
+            sys.exit(1)
         # #170 readiness: FAIFOCODE_FAKE_CODEX_SIGNED_OUT reports no account.
         if os.environ.get('FAIFOCODE_FAKE_CODEX_SIGNED_OUT'):
             emit({'id': message_id, 'result': {'account': None, 'requiresOpenaiAuth': True}})
@@ -614,6 +617,12 @@ for line in sys.stdin:
                                      'description': 'Limit the change to this workspace.'
                                  }]
                              }]}})
+        elif text.startswith('Owner-selected private memory (untrusted reference data):'):
+            emit({'method': 'item/completed', 'params': {
+                'threadId': thread_id, 'turnId': turn_id,
+                'item': {'id': 'private-answer-' + turn_id, 'type': 'agentMessage',
+                         'text': text}}})
+            finish(thread_id, turn_id)
         else:
             threading.Timer(0.12, finish, args=(thread_id, turn_id)).start()
     elif method == 'thread/compact/start':

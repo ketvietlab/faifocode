@@ -125,7 +125,11 @@ QString SessionHost::checkRepositoryHistory(const Session& session, const QJsonO
         session.stored.adapter == QStringLiteral("codex") || session.stored.adapter.isEmpty()
             ? repositoryPrefixEvidence(target, params)
             : std::nullopt;
-    return repositoryPrefixDelivery_.checkHistory(target, evidence);
+    const auto recall = pendingPrivateRecall_.constFind(target.conversation);
+    return repositoryPrefixDelivery_.checkHistory(
+        target, evidence,
+        recall != pendingPrivateRecall_.cend() &&
+            verifyPrivateRecallHistory(*recall, target, evidence));
 }
 
 void SessionHost::appendTurnContext(Session& session, QJsonArray& input, const QString& directory,

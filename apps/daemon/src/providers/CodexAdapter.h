@@ -49,7 +49,7 @@ class CodexAdapter final : public ProviderAdapter {
     void call(const QString& method, const QJsonObject& params, Callback callback,
               DispatchGuard beforeDispatch = {}) override;
     // Applied only to the ordinary turn's provider copy, at the write boundary.
-    using TurnDispatch = std::function<QString(const QJsonObject&, QJsonArray&)>;
+    using TurnDispatch = std::function<QString(const QJsonObject&, QJsonArray&, bool&)>;
     void startTurn(const QJsonObject& params, Callback callback, DispatchGuard beforeDispatch,
                    TurnDispatch prepare);
     // Version and support status of the Codex CLI (ADR 0015). Launches check it first and an
@@ -177,6 +177,7 @@ class CodexAdapter final : public ProviderAdapter {
     QProcess* process_{nullptr};
     ProviderLineReader stdoutReader_;
     QByteArray stderrBuffer_;
+    bool privateProcessOutput_{false};
     QHash<quint64, Callback> pending_;
     QHash<quint64, QString> pendingMethods_;
     compat::CapabilityNarrowing narrowing_;

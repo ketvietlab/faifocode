@@ -107,13 +107,18 @@ struct Receipt {
     unsigned reasons{0};
     int estimatedTokens{0};
 };
+struct SelectedSummary {
+    Receipt receipt;
+    Source source;
+    QString text;
+};
 struct Cleanup {
     qint64 pending{0};
     qint64 completed{0};
 };
 
 // A single daemon-thread connection in a private state directory. No request may choose the
-// directory. All returned content is for owner IPC only; this component has no delivery path.
+// directory. Callers must bind returned content to the authorized destination.
 class PrivateLessons final {
   public:
     static std::unique_ptr<PrivateLessons> open(const QString& stateDirectory, Authority authority);
@@ -132,6 +137,8 @@ class PrivateLessons final {
                                       const SearchRequest& request);
     [[nodiscard]] QString read(const Scope& scope, const QString& turn, const Version& version);
     [[nodiscard]] QList<Receipt> receipts(const Scope& scope, const QString& turn);
+    [[nodiscard]] std::optional<QList<SelectedSummary>>
+    selectSummaries(const Scope& scope, const QString& turn, const QList<Version>& selected);
 
     Status forget(const Scope& scope, const QString& id);
     // A verified host deletion, never a client-asserted event. Marks every dependent version,

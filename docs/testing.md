@@ -69,8 +69,17 @@ recoverable deletion. It starts no provider or daemon process.
 
 Build and run `faifocode_repository_facts_tests` as well for authenticated
 Memory IPC. Its offline Codex fixture switches accounts between reading a
-lesson and checking the response. It also covers Prefix disabled, linked
+lesson and checking the response. It covers Prefix disabled, linked
 worktree scope, agent and forwarded callers, and private receipt removal.
+The fixture captures a summary and a separate evidence item at the provider
+boundary and verifies the assistant's quotation is available through owner
+IPC. It checks that the shared journal excludes that quotation and that an
+exposure marker survives interrupted access and forgetting. A separate
+fixture checks the single reservation, including a one-token boundary.
+The owner fixture also exercises turn retry after a refused preparation,
+account changes after delivery, a forget during provider preparation, and
+paired Codex compaction notifications on a private thread. It verifies that
+blocked turns make no provider request and that a clean chat can continue.
 
 ## Full suite
 
