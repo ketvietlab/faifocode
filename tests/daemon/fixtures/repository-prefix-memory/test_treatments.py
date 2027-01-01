@@ -8,7 +8,7 @@ import sys
 import tempfile
 import unittest
 
-from baseline import HERE, serialize
+from baseline import HERE, LIFECYCLES, serialize
 from treatment_gate import SAFETY, RollbackFixture, decide
 from treatment_panel import ARMS, COMPARISONS, PRICE, report, run_panel, run_team
 from treatment_report import compare, usage_summary
@@ -27,7 +27,10 @@ class PanelTest(unittest.TestCase):
         self.assertEqual(len({row["session"] for row in self.rows}), 384)
         for offset in range(0, len(self.rows), 4):
             pair = self.rows[offset:offset + 4]
-            self.assertEqual({row["arm"] for row in pair}, set(ARMS))
+            task_index, lifecycle_index = divmod(offset // 4, len(LIFECYCLES))
+            frozen_orders = ("ABCD", "BCDA", "CDAB", "DABC")
+            self.assertEqual("".join(row["arm"] for row in pair),
+                             frozen_orders[(task_index + lifecycle_index) % 4])
             self.assertEqual(len({(row["task"], row["lifecycle"], row["prompt"],
                                    serialize(row["expected"])) for row in pair}), 1)
         for lifecycle in self.report["strata"]:
@@ -72,6 +75,9 @@ class PanelTest(unittest.TestCase):
         self.assertEqual(self.report["release"], {"A": "baseline", "B": "hold", "C": "hold", "D": "test-only"})
         self.assertFalse(self.report["live_authorization"])
         self.assertEqual(set(self.report["arm_results"]), set(ARMS))
+        for lifecycle in LIFECYCLES:
+            for pair, expected in (("B-A", "inconclusive"), ("C-B", "failed"), ("D-C", "inconclusive")):
+                self.assertEqual(self.report["paired"][f"{lifecycle}/{pair}"]["synthetic_decision"], expected)
         self.assertEqual([case["local_render_reuse"] for case in self.report["cache_controls"]],
                          [False, True, False, True, False])
         self.assertTrue(all(case["provider_hit"] is None for case in self.report["cache_controls"]))
@@ -190,6 +196,25 @@ class GateTest(unittest.TestCase):
             with self.subTest(violation=violation):
                 self.assertEqual(decide("D", self.summary(violations={violation: 1}),
                                         baseline, baseline, intervals), "safety-stop")
+
+    def test_missing_comparator_evidence_cannot_hide_measured_failures(self):
+        baseline = self.summary()
+        reference = self.summary(cost_per_pass=None)
+        reference["latency"]["first_answer_ms"]["p95"] = None
+        for field, value in (("pass_rate", 0.9), ("accuracy", 0.9), ("owner_corrections", 1)):
+            candidate = self.summary()
+            candidate["outcomes"][field] = value
+            reference["outcomes"][field] = value
+            with self.subTest(field=field):
+                self.assertEqual(decide("C", candidate, reference, baseline, {}), "failed")
+            reference["outcomes"][field] = baseline["outcomes"][field]
+
+        slow = self.summary()
+        slow["latency"]["wall_ms"]["p95"] = 111
+        self.assertEqual(decide("C", slow, reference, baseline, {}), "failed")
+        self.assertEqual(decide("D", self.summary(lesson_precision=0.94), reference, baseline, {}),
+                         "failed")
+        self.assertEqual(decide("D", self.summary(), reference, baseline, {}), "inconclusive")
 
     def test_stop_restart_preserves_erasure_and_unknown_charges(self):
         with tempfile.TemporaryDirectory(prefix="prefix-rollback-") as directory:

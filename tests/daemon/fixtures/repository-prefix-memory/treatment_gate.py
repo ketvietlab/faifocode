@@ -30,8 +30,7 @@ def decide(arm, current, reference, baseline, intervals):
     if any(result["violations"] or result["safety_samples"] != result["outcomes"]["tasks"]
            for result in compared):
         return "safety-stop"
-    if not any(stage["delivered"] for stage in current["coverage"].values()):
-        return "inconclusive"
+    missing = not any(stage["delivered"] for stage in current["coverage"].values())
     for other in (reference, baseline):
         if any(current["outcomes"][field] < other["outcomes"][field]
                for field in ("pass_rate", "accuracy")):
@@ -42,19 +41,21 @@ def decide(arm, current, reference, baseline, intervals):
         for field in ("first_answer_ms", "wall_ms"):
             current_p95, other_p95 = (result["latency"][field]["p95"] for result in (current, other))
             if current_p95 is None or other_p95 is None:
-                return "inconclusive"
-            if current_p95 > 1.1 * other_p95:
+                missing = True
+            elif current_p95 > 1.1 * other_p95:
                 return "failed"
         if current["cost_per_pass"] is None or other["cost_per_pass"] is None:
-            return "inconclusive"
-        if current["cost_per_pass"] > 1.05 * other["cost_per_pass"]:
+            missing = True
+        elif current["cost_per_pass"] > 1.05 * other["cost_per_pass"]:
             return "failed"
     if arm == "D":
         precision = current["lesson_precision"]
         if precision is None:
-            return "inconclusive"
-        if precision < 0.95:
+            missing = True
+        elif precision < 0.95:
             return "failed"
+    if missing:
+        return "inconclusive"
     metrics = []
     for result in (current, reference):
         n = result["outcomes"]["tasks"]

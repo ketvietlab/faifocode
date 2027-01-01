@@ -13,7 +13,7 @@ from treatment_report import compare, summarize
 from treatment_gate import decide
 
 ARMS = "ABCD"
-ORDERS = ("ABDC", "BCAD", "CDBA", "DACB")
+ORDERS = ("ABCD", "BCDA", "CDAB", "DABC")
 COMPARISONS = (("B", "A"), ("C", "B"), ("D", "C"), ("D", "A"), ("D", "B"))
 PRICE = {"input": 1, "cached_read": 0.2, "cache_write": 2, "output": 3}
 PRICE_BOOK = {"synthetic-codex": PRICE}

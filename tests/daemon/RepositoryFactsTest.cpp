@@ -1579,7 +1579,8 @@ class RepositoryFactsTest final : public QObject {
                                                            [&] { return allowed; }};
         const QJsonObject user{{"type", "text"}, {"text", "  Request unchanged\n"}};
         const auto send = [&](const QString& thread, qint64 turn, Tokens replyReserve,
-                              bool usePrefix, QStringList& outputOrder, QVector<Candidate>& sent) {
+                              std::optional<bool> expectedPrefix, QStringList& outputOrder,
+                              QVector<Candidate>& sent) {
             const Window window{
                 f.owner.principal, f.owner.machine, scope->repository,   "local-a", "codex",
                 "fixture",         thread,          "fixture-generation"};
@@ -1601,8 +1602,9 @@ class RepositoryFactsTest final : public QObject {
             sent.clear();
             outputOrder.clear();
             const auto prefix =
-                usePrefix ? activeDelivery->prepare(target, evidence) : std::nullopt;
-            QVERIFY(!usePrefix || prefix);
+                expectedPrefix ? activeDelivery->prepare(target, evidence) : std::nullopt;
+            if (expectedPrefix)
+                QCOMPARE(prefix.has_value(), *expectedPrefix);
             QVERIFY(
                 activeDelivery->append(target, prefix, evidence, recall, input, sent).isEmpty());
             QCOMPARE(input.last().toObject(), user);
@@ -1611,10 +1613,10 @@ class RepositoryFactsTest final : public QObject {
         };
         QStringList order;
         QVector<Candidate> sent;
-        send("memory-only", 1, 50, false, order, sent);
+        send("memory-only", 1, 50, std::nullopt, order, sent);
         QCOMPARE(sent.size(), 1);
         QCOMPARE(sent.first().kind, Kind::ExplicitRecall);
-        send("memory-only", 2, 50, false, order, sent);
+        send("memory-only", 2, 50, std::nullopt, order, sent);
         QVERIFY(sent.isEmpty());
         QCOMPARE(order, QStringList{user.value("text").toString()});
         send("both", 1, 50, true, order, sent);
@@ -1634,7 +1636,10 @@ class RepositoryFactsTest final : public QObject {
         const auto beforeDisable = f.control(f.root, "status");
         QVERIFY(
             ok(f.control(f.root, "disable", {{"generation", beforeDisable.value("generation")}})));
-        RepositoryPrefixDelivery restarted(f.scopes, f.approvals,
+        LocalRepositoryScope reopenedScopes(f.temporary.filePath("enrollments.json"));
+        RepositoryFactApprovals reopenedApprovals(f.temporary.filePath("approvals.json"),
+                                                  reopenedScopes);
+        RepositoryPrefixDelivery restarted(reopenedScopes, reopenedApprovals,
                                            f.temporary.filePath("exposure.json"),
                                            f.temporary.filePath("ledgers"));
         activeDelivery = &restarted;

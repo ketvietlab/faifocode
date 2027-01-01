@@ -85,7 +85,8 @@ The standalone arithmetic fixture measures 1,460 units and 1,200 tokens
 per pass, with a 30% cached-read share.
 
 B versus A and D versus C are inconclusive in all four strata. C versus B
-exceeds the latency limit in new chat, Refresh and compact, and is
-inconclusive on handoff. The report includes the D versus A and B paired
+exceeds the latency limit in new chat, Refresh and compact. On handoff,
+attempted owner lookups exceed the limit even though delivery is deferred
+and cost is unavailable. The report includes the D versus A and B paired
 differences. No live evaluation, savings, or model-quality claim follows
 from these scripted outcomes.
