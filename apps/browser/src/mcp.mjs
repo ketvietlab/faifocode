@@ -76,7 +76,7 @@ const comparisonImage = (result, args) =>
 
 const TOOLS = [
   ["browser_capabilities", "browser.capabilities", "Describe the canonical browser protocol, limits and engine."],
-  ["browser_create_session", "browser.session.create", "Create an isolated ephemeral Chromium context. allowedOrigins may only narrow the host policy."],
+  ["browser_create_session", "browser.session.create", "Create an isolated ephemeral Chromium context. allowedOrigins may only narrow the host policy. httpBasicAuth: {secret} opts into HTTP Basic challenges using a host-configured alias."],
   ["browser_save_login", "browser.login.save", "Save the session's cookies and storage under a name (say project.role), so browser_create_session with login starts signed in. Kept 7 days; the contents are never returned."],
   ["browser_logins", "browser.login.list", "List saved logins and the names and origins of the secrets a fill action may use. No contents."],
   ["browser_forget_login", "browser.login.forget", "Delete a saved login."],

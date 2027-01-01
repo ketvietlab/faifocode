@@ -222,13 +222,13 @@ export async function querySemantic(view, query, { sessionId, pageId, snapshotId
   const { scope } = latest;
   let collection, extracted;
   try {
-    collection = await view.page.evaluateHandle(collectSemantic, { allocate: allocator, scope, limit: LIMITS.maxViewScopeNodes });
+    collection = await view.page.evaluateHandle(collectSemantic, view.collectionOptions(allocator, scope));
     const data = await collectionData(collection);
     view.check(epoch, signal);
     assertApi(data.foundRoot && data.overflow === latest.overflow && signature(data.metadata) === latest.signature,
       "STALE_VIEW", "The semantic scope changed. Read a fresh view.");
-    const { redact, secretCount } = await buildRedactor(view.page, secretValues);
-    const { nodes, fingerprints: targets } = redactNodes(data, redact);
+    const { redact, secretCount } = await buildRedactor(view.page, secretValues, view.redactBasic);
+    const { nodes, fingerprints: targets } = redactNodes(data, redact, view.extraReadChars);
     const plan = PLANS[query.type](indexTree(nodes), query, data.overflow);
     const existing = new Map([...fingerprints].filter(([, value]) => value.semantic)
       .map(([ref, value]) => [value.semantic.id, ref]));

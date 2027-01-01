@@ -2,6 +2,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { assertApi, BrowserApiError } from "./errors.mjs";
 import { assertValidSelector, collectSecretValues, disposeHandles, redactSecrets } from "./observation.mjs";
 import { LIMITS } from "./protocol.mjs";
+import { BASIC_AUTH_TEXT_HEADROOM } from "./http-basic-auth.mjs";
 import { safeUrl, redactText } from "./redaction.mjs";
 import { jsonBytes } from "./reply-size.mjs";
 import { acquireSemanticAllocator, ALLOCATOR_FACTORY, collectSemantic, installSemanticAllocator } from "./semantic-collection.mjs";
@@ -23,11 +24,11 @@ const states = new Set([
   "required", "readonly", "invalid", "focused",
 ]);
 
-export async function buildRedactor(page, secretValues) {
+export async function buildRedactor(page, secretValues, redactBasic) {
   const fieldSecrets = await collectSecretValues(page);
   const secretCount = secretValues.size;
   const secrets = [...new Set([...fieldSecrets, ...secretValues])].sort((a, b) => b.length - a.length);
-  const redact = (value) => redactText(redactSecrets(value, secrets), Number.MAX_SAFE_INTEGER);
+  const redact = (value) => redactText(redactSecrets(redactBasic?.(value) ?? value, secrets), Number.MAX_SAFE_INTEGER);
   return { redact, secretCount };
 }
 
@@ -98,13 +99,17 @@ export async function collectionData(collection) {
 
 // What a reader may see of a collection: redacted text, and no claim that a node
 // without a verifiable ref is enabled.
-export function redactNodes(data, redact) {
+export function redactNodes(data, redact, extraReadChars = 0) {
+  const text = (value) => {
+    const redacted = redact(value);
+    return extraReadChars ? redacted.slice(0, 1024).replace(/[\ud800-\udbff]$/, "") : redacted;
+  };
   const fingerprints = new Map();
   const nodes = data.metadata.map((node) => {
     const fingerprint = targetSignature(data, node.id);
     if (fingerprint !== null) fingerprints.set(node.id, fingerprint);
     const actionable = fingerprint !== null;
-    return { ...node, name: redact(node.name), label: redact(node.label), actionable,
+    return { ...node, name: text(node.name), label: text(node.label), actionable,
       states: actionable ? node.states : node.states.filter((state) => state !== "enabled") };
   });
   return { nodes, fingerprints };
@@ -164,8 +169,10 @@ function renderChanges(baseline, candidate, options, snapshotId) {
 // One redacted baseline (pending or complete) and one continuation chain per
 // page. ElementHandles stay in the ordinary snapshot store.
 export class SemanticView {
-  constructor(page, factory) {
+  constructor(page, factory, redactBasic) {
     this.page = page;
+    this.redactBasic = redactBasic;
+    this.extraReadChars = redactBasic ? BASIC_AUTH_TEXT_HEADROOM : 0;
     this.factory = factory;
     this.epoch = 0;
     this.allocator = null;
@@ -217,10 +224,14 @@ export class SemanticView {
     if (!alive && this.allocator === allocator) await this.clear({ preserveScope: true });
   }
 
+  collectionOptions(allocator, scope) {
+    return { allocate: allocator, scope, limit: LIMITS.maxViewScopeNodes, extraReadChars: this.extraReadChars };
+  }
+
   async collect(allocator, scope, targets = []) {
     try {
       const result = await this.page.evaluate(collectSemantic, {
-        allocate: allocator, scope, limit: LIMITS.maxViewScopeNodes, targets, metadataOnly: true,
+        ...this.collectionOptions(allocator, scope), targets, metadataOnly: true,
       });
       return indexCollection(result);
     } catch (error) {
@@ -258,7 +269,7 @@ export class SemanticView {
     const { scope } = latest;
     let collection, extracted;
     try {
-      collection = await this.page.evaluateHandle(collectSemantic, { allocate: allocator, scope, limit: LIMITS.maxViewScopeNodes });
+      collection = await this.page.evaluateHandle(collectSemantic, this.collectionOptions(allocator, scope));
       const data = await collectionData(collection);
       this.check(epoch, signal);
       assertApi(data.foundRoot && data.indices.has(id) && data.overflow === latest.overflow &&
@@ -269,7 +280,7 @@ export class SemanticView {
         "The snapshot already holds the maximum number of actionable refs. Read a fresh subtree.");
       if (!existing) extracted = await extractElements(collection, data, [id]);
       const element = existing?.element ?? extracted.get(query.key);
-      const names = existing ? null : await buildRedactor(this.page, secretValues);
+      const names = existing ? null : await buildRedactor(this.page, secretValues, this.redactBasic);
       const current = await this.collect(allocator, scope, [{ id, element }]);
       this.check(epoch, signal);
       assertApi(current.targetsMatch && current.overflow === latest.overflow && signature(current.metadata) === latest.signature &&
@@ -344,7 +355,7 @@ export class SemanticView {
     const handles = new Map();
     const fingerprints = new Map();
     try {
-      const scopeOptions = { allocate: allocator, scope, limit: LIMITS.maxViewScopeNodes };
+      const scopeOptions = this.collectionOptions(allocator, scope);
       collection = await this.page.evaluateHandle(collectSemantic, scopeOptions);
       const data = await collectionData(collection);
       this.check(epoch, signal);
@@ -355,8 +366,8 @@ export class SemanticView {
       }
       assertApi(data.foundRoot, scope.rootKey !== null ? "STALE_VIEW" : "OBSERVATION_ROOT_NOT_FOUND",
         "Observation root was not found. Select a current scope.");
-      const { redact, secretCount } = await buildRedactor(this.page, secretValues);
-      const { nodes, fingerprints: targetFingerprints } = redactNodes(data, redact);
+      const { redact, secretCount } = await buildRedactor(this.page, secretValues, this.redactBasic);
+      const { nodes, fingerprints: targetFingerprints } = redactNodes(data, redact, this.extraReadChars);
       const version = continuation ? previous.version : newVersion(scope);
       const contentLimited = data.metadata.some((node) => node.abbreviated);
       const canSeed = !["outline", "interactive"].includes(view.mode);

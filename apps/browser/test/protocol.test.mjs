@@ -7,6 +7,7 @@ import { matchNodes } from "../src/comparator.mjs";
 import { toApiError } from "../src/errors.mjs";
 import { redactSecrets } from "../src/observation.mjs";
 import { OriginPolicy, safeUrl } from "../src/origin-policy.mjs";
+import { basicRedactor } from "../src/http-basic-auth.mjs";
 import { parseParams, protocolSchema } from "../src/protocol.mjs";
 
 test("sources contain no control bytes that make Git treat them as binary", async () => {
@@ -64,6 +65,17 @@ test("redaction covers query secrets, opaque path tokens and engine call logs", 
   );
 });
 
+test("a Basic Auth redactor sees the whole engine message before protocol clipping", () => {
+  const password = "fixture-only-password";
+  const scrub = basicRedactor({ username: "fixture-user", password });
+  const error = new Error(`${"x".repeat(301 - password.length)}${password}\nengine call log`);
+  const result = toApiError(error, "NAVIGATION_FAILED", scrub);
+  assert.equal(result.code, "NAVIGATION_FAILED");
+  assert.ok(!result.message.includes(password.slice(0, 12)));
+  assert.ok(!result.message.includes("engine call log"));
+  assert.ok(result.message.length <= 300);
+});
+
 test("protocol rejects engine selectors, unknown fields and oversized inputs", () => {
   const page = { sessionId: "session", pageId: "page" };
   for (const rootSelector of ["text=Hello", "main >> button", "//main", "xpath=//main", "internal:role=button"]) {
@@ -81,4 +93,15 @@ test("protocol rejects engine selectors, unknown fields and oversized inputs", (
   );
   assert.throws(() => parseParams("browser.unknown", {}), (error) => error.code === "METHOD_NOT_FOUND");
   assert.ok(protocolSchema().methods["browser.act"].params);
+});
+
+test("session creation accepts only a named HTTP Basic Auth secret", () => {
+  const create = (params) => parseParams("browser.session.create", params);
+  assert.deepEqual(create({}), {});
+  assert.deepEqual(create({ httpBasicAuth: { secret: "test.basic" } }), { httpBasicAuth: { secret: "test.basic" } });
+  for (const httpBasicAuth of [null, {}, "test.basic", { secret: "bad alias" }, { secret: "ok", password: "fixture" }]) {
+    assert.throws(() => create({ httpBasicAuth }), { code: "INVALID_PARAMS" });
+  }
+  const { properties } = protocolSchema().methods["browser.session.create"].params.properties.httpBasicAuth;
+  assert.deepEqual(Object.keys(properties), ["secret"]);
 });

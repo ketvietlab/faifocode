@@ -65,6 +65,7 @@ async function removeFailedCapture(service, capture) {
 
 export async function observeBrowserPage(service, session, record, request, parityLimitOverrides) {
   const { sessionId, pageId, view, detail, maxAriaChars, maxNodes, includeScreenshot, label, parity } = request;
+  assertApi(!includeScreenshot || !session.redactBasic, "BASIC_AUTH_CAPTURE_UNAVAILABLE", "HTTP Basic Auth sessions cannot produce screenshots");
   assertApi(!view || (detail === undefined && maxAriaChars === undefined), "INVALID_ARGUMENT",
     "view cannot be combined with detail or maxAriaChars");
   if (parity) {
@@ -96,6 +97,7 @@ export async function observeBrowserPage(service, session, record, request, pari
         excludeSelector: scope.excludeSelector ?? undefined,
         visibleOnly: scope.visibleOnly ?? false,
         secretValues: [...service.filledSecrets],
+        redactBasic: session.redactBasic,
         keepHandles: !view,
       };
       if (parity) {
@@ -110,7 +112,7 @@ export async function observeBrowserPage(service, session, record, request, pari
     const collectAndCapture = async () => {
       await (!parity && record.cursor ? record.cursor.withoutCursor(collect) : collect());
       assertObservationCurrent(service, session, record, revision, signal);
-      const readTitle = () => record.page.title().catch(() => "");
+      const readTitle = () => record.page.title().then((title) => session.redactBasic?.(title) ?? title).catch(() => "");
       const page = semantic?.page ?? {
         url: safeUrl(record.page.url()), title: (await (parity ? clock.run(readTitle) : readTitle())).slice(0, 300),
       };
@@ -216,7 +218,7 @@ export async function observeBrowserPage(service, session, record, request, pari
       throw new BrowserApiError(error?.name === "TimeoutError" ? "TIMEOUT" : "OBSERVATION_FAILED",
         "The browser could not complete the semantic view. Read a fresh tree.");
     }
-    throw toApiError(error, "OBSERVATION_FAILED");
+    throw toApiError(error, "OBSERVATION_FAILED", session.redactBasic);
   } finally {
     if (detailed?.stop) {
       const release = detailed.stop();
