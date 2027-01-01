@@ -588,11 +588,13 @@ void SessionHost::beginTurn(const QString& sessionId, const qint64 generation,
             if (providerError.isEmpty() && *sentWindow)
                 for (const auto& candidate : *sent)
                     repositoryPrefixDelivery_.accepted(**sentWindow, candidate);
-            if (providerError.isEmpty()) {
-                auto report = privateRecallReports_.find(sessionId);
-                if (report != privateRecallReports_.end() && report->request.turn == turn &&
-                    report->request.generation == generation && report->charge > 0)
+            auto report = privateRecallReports_.find(sessionId);
+            if (report != privateRecallReports_.end() && report->request.turn == turn &&
+                report->request.generation == generation) {
+                if (providerError.isEmpty() && report->charge > 0)
                     report->outcome = QStringLiteral("accepted");
+                else if (!providerError.isEmpty() && report->charge == 0)
+                    report->outcome = QStringLiteral("dispatch_refused");
             }
             auto current = sessions_.find(sessionId);
             if (current == sessions_.end() || current->stored.generation != generation ||
@@ -665,8 +667,6 @@ void SessionHost::beginTurn(const QString& sessionId, const qint64 generation,
                 const auto selected =
                     resolvePrivateRecall(recall, current, *currentEvidence, recall.excerpt);
                 if (selected) {
-                    if (report != privateRecallReports_.end())
-                        report->outcome = QStringLiteral("no_capacity_or_duplicate");
                     QStringList text;
                     deliveredRecall.versions.clear();
                     const auto exposures = privateRecallExposures_.value(current.thread);
@@ -689,6 +689,9 @@ void SessionHost::beginTurn(const QString& sessionId, const qint64 generation,
                         text.append(item.text);
                         deliveredRecall.versions.append(item.receipt.version);
                     }
+                    if (report != privateRecallReports_.end())
+                        report->outcome = text.isEmpty() ? QStringLiteral("duplicate")
+                                                         : QStringLiteral("budget_unavailable");
                     if (!text.isEmpty())
                         block.emplace(prefix_memory::RepositoryPrefixDelivery::RecallBlock{
                             text.join(u'\n'), [&] {
@@ -737,6 +740,7 @@ void SessionHost::abandonTurnApprovals(const QString& sessionId) {
 }
 
 void SessionHost::failTurnStart(Session& session, const QString& message) {
+    discardPendingPrivateRecall(session.stored);
     if (std::exchange(session.decisionLaunchPending, false))
         (void)journal_->claimDecisionLaunch(session.stored);
     session.mutationOrigin.revoke();
@@ -805,6 +809,7 @@ void SessionHost::providerStopped(const QString& adapterName, const QString& rea
         }
         session.attachedToProvider = false;
         session.startingTurn = false;
+        discardPendingPrivateRecall(session.stored);
         session.interruptPending = false;
         // The provider thread and its turn are gone: clear the turn and release its attachments,
         // as turn/completed would, so interrupts and attachment quotas do not stay stuck.
@@ -901,6 +906,7 @@ void SessionHost::sendKeptStop(Session& session) {
 }
 
 QJsonObject SessionHost::turnCompletion(Session& session, const QString& status) {
+    discardPendingPrivateRecall(session.stored);
     if (managedTasks_)
         managedTasks_->releaseStartReplies({session.stored.id, session.stored.generation, {}});
     session.interruptPending = false;

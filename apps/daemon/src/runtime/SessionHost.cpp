@@ -388,6 +388,7 @@ SessionHost::SessionHost(LocalJournal* journal, CodexAdapter* adapter,
             [this](const QString& method, const QJsonObject&) {
                 if (method == "account/updated") {
                     ++memoryAccountEpoch_;
+                    pendingPrivateRecall_.clear();
                     privateRecallReports_.clear();
                     privateRecallExposures_.clear();
                     catalogCache_.invalidate("codex");
@@ -2821,12 +2822,24 @@ void SessionHost::handleProviderNotification(const QString& method, const QJsonO
     }
     const bool privateHistory = !session->privateHistoryThread.isEmpty() &&
                                 session->privateHistoryThread == threadIdFrom(params);
+    const QString eventTurnId =
+        params.value("turnId").toString(params.value("turn").toObject().value("id").toString());
+    // A late notification for a terminally failed turn must not attach to a new start.
+    if (!eventTurnId.isEmpty() && eventTurnId == session->failedTurnId &&
+        eventTurnId != session->stored.turnId)
+        return;
     if (privateHistory && method != "turn/started" && method != "turn/completed" &&
         method != "error" && method != "thread/tokenUsage/updated" &&
         method != "codex/event/token_count") {
-        if (method == "item/completed") {
+        if (method == "codex/event/context_compacted") {
+            noteNativeCompaction(*session, eventTurnId, true);
+        } else if (method == "item/completed") {
             auto report = privateRecallReports_.find(session->stored.id);
             const auto item = params.value("item").toObject();
+            if (compacted(item)) {
+                noteNativeCompaction(*session, eventTurnId);
+                return;
+            }
             const auto turn = params.value("turnId").toString();
             if (report != privateRecallReports_.end() &&
                 report->window.thread == session->privateHistoryThread &&
@@ -2839,12 +2852,6 @@ void SessionHost::handleProviderNotification(const QString& method, const QJsonO
         }
         return;
     }
-    const QString eventTurnId =
-        params.value("turnId").toString(params.value("turn").toObject().value("id").toString());
-    // A late notification for a terminally failed turn must not attach to a new start.
-    if (!eventTurnId.isEmpty() && eventTurnId == session->failedTurnId &&
-        eventTurnId != session->stored.turnId)
-        return;
     if (method == QStringLiteral("turn/started") && !eventTurnId.isEmpty() &&
         (session->startingTurn || session->stored.turnId == eventTurnId) &&
         !session->turnContexts.contains(eventTurnId) && session->submittedContextRevision > 0) {

@@ -1489,6 +1489,7 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
         bool excerpt = false;
     };
     QHash<QString, PrivateRecallRequest> pendingPrivateRecall_;
+    void discardPendingPrivateRecall(const StoredSession& session);
     struct PrivateRecallReport {
         PrivateRecallRequest request;
         prefix_memory::Window window;

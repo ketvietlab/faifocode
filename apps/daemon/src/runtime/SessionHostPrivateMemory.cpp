@@ -472,6 +472,8 @@ void SessionHost::privateMemoryCommand(const repository_facts::LocalOwner& owner
                     return destination.project == scope.project &&
                            (level == "project" || destination.conversation == scope.conversation);
                 };
+                pendingPrivateRecall_.removeIf(
+                    [&](auto pending) { return affects(pending.value().scope); });
                 privateRecallReports_.removeIf(
                     [&](auto report) { return affects(report.value().request.scope); });
                 privateRecallExposures_.removeIf([&](auto exposure) {
@@ -535,6 +537,13 @@ void SessionHost::privateMemoryCommand(const repository_facts::LocalOwner& owner
     } else {
         probePrivateMemoryAccount(std::move(process));
     }
+}
+
+void SessionHost::discardPendingPrivateRecall(const StoredSession& session) {
+    const auto pending = pendingPrivateRecall_.find(session.id);
+    if (pending != pendingPrivateRecall_.end() &&
+        (pending->generation != session.generation || pending->turn <= session.currentTurnSequence))
+        pendingPrivateRecall_.erase(pending);
 }
 
 std::optional<QList<memory::SelectedSummary>> SessionHost::resolvePrivateRecall(

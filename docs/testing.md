@@ -76,6 +76,10 @@ boundary and verifies the assistant's quotation is available through owner
 IPC. It checks that the shared journal excludes that quotation and that an
 exposure marker survives interrupted access and forgetting. A separate
 fixture checks the single reservation, including a one-token boundary.
+The owner fixture also exercises turn retry after a refused preparation,
+account changes after delivery, a forget during provider preparation, and
+paired Codex compaction notifications on a private thread. It verifies that
+blocked turns make no provider request and that a clean chat can continue.
 
 ## Full suite
 
