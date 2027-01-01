@@ -107,6 +107,7 @@ class PrivateLessonsTest final : public QObject {
     void scopesAndDestinationsDoNotJoin();
     void saveRetriesAreDestinationScoped();
     void rankingAndDuplication();
+    void selectedSummariesRequireCurrentSearch();
     void ambiguousConflictingAndOverflow();
     void evidenceTimeAndPauseFence();
     void forgetInterruptsReadsAndResumesCleanup();
@@ -114,6 +115,25 @@ class PrivateLessonsTest final : public QObject {
     void sourceDeletionDuringRecallClearsStoredCopies();
     void refusesUnsafeStorage();
 };
+
+void PrivateLessonsTest::selectedSummariesRequireCurrentSearch() {
+    Fixture f;
+    f.open();
+    f.enable();
+    const auto version = f.approve("save", f.draft());
+    QVERIFY(!version.id.isEmpty());
+    QVERIFY(!f.store->selectSummaries(f.scope, "turn", {version}));
+    QCOMPARE(f.search("turn").matches.size(), 1);
+    const auto selected = f.store->selectSummaries(f.scope, "turn", {version, version});
+    QVERIFY(selected);
+    QCOMPARE(selected->size(), 1);
+    QCOMPARE(selected->first().text, f.draft().summary);
+    QCOMPARE(selected->first().source.path, f.draft().source.path);
+    QVERIFY(!f.store->selectSummaries(f.scope, "next", {version}));
+    QVERIFY(!f.store->selectSummaries(f.scope, "turn", {Version{"guessed", 1}}));
+    QCOMPARE(f.store->revoke(f.scope, version), Status::Applied);
+    QVERIFY(!f.store->selectSummaries(f.scope, "turn", {version}));
+}
 
 void PrivateLessonsTest::startsOffAndRequiresExactReview() {
     Fixture fixture;

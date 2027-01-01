@@ -614,6 +614,12 @@ for line in sys.stdin:
                                      'description': 'Limit the change to this workspace.'
                                  }]
                              }]}})
+        elif text.startswith('Owner-selected private memory (untrusted reference data):'):
+            emit({'method': 'item/completed', 'params': {
+                'threadId': thread_id, 'turnId': turn_id,
+                'item': {'id': 'private-answer-' + turn_id, 'type': 'agentMessage',
+                         'text': text}}})
+            finish(thread_id, turn_id)
         else:
             threading.Timer(0.12, finish, args=(thread_id, turn_id)).start()
     elif method == 'thread/compact/start':

@@ -7,6 +7,7 @@
 #include "providers/ClaudeAdapter.h"
 #include "providers/CodexAdapter.h"
 #include "runtime/SessionHost.h"
+#include "storage/JournalStorageReader.h"
 #include "storage/LocalJournal.h"
 
 #include <QCoreApplication>
@@ -18,6 +19,8 @@
 #include <QProcess>
 #include <QProcessEnvironment>
 #include <QScopeGuard>
+#include <QSqlDatabase>
+#include <QSqlQuery>
 #include <QTemporaryDir>
 #include <QUuid>
 #include <QtEndian>
@@ -1087,7 +1090,15 @@ class RepositoryFactsTest final : public QObject {
         QVERIFY(writeFakeCodex(script, log));
         QVERIFY(write(account, "original"));
         qputenv("FAIFOCODE_FAKE_CODEX_ACCOUNT_FIXTURE", QFile::encodeName(account));
-        const auto restore = qScopeGuard([] { qunsetenv("FAIFOCODE_FAKE_CODEX_ACCOUNT_FIXTURE"); });
+        const auto previousLogInput = qgetenv("FAIFOCODE_FAKE_CODEX_LOG_INPUT");
+        qputenv("FAIFOCODE_FAKE_CODEX_LOG_INPUT", "1");
+        const auto restore = qScopeGuard([&] {
+            qunsetenv("FAIFOCODE_FAKE_CODEX_ACCOUNT_FIXTURE");
+            if (previousLogInput.isNull())
+                qunsetenv("FAIFOCODE_FAKE_CODEX_LOG_INPUT");
+            else
+                qputenv("FAIFOCODE_FAKE_CODEX_LOG_INPUT", previousLogInput);
+        });
 
         LocalJournal journal(f.temporary.filePath("journal.sqlite"));
         QVERIFY(journal.isOpen());
@@ -1174,7 +1185,147 @@ class RepositoryFactsTest final : public QObject {
         QVERIFY(!ok(changed));
         QVERIFY(!changed.contains("excerpt"));
         QVERIFY(write(account, "original"));
+        using namespace prefix_memory;
+        std::optional<SessionHost::PrivateRecallRequest> selected;
+        host.repositoryPrefixEvidenceSource_ =
+            [&](const RepositoryPrefixTarget& target,
+                const QJsonObject&) -> std::optional<RepositoryPrefixEvidence> {
+            if (target.conversation != "owner-session")
+                return {};
+            const auto pending = host.pendingPrivateRecall_.constFind(target.conversation);
+            if (pending != host.pendingPrivateRecall_.cend())
+                selected = *pending;
+            if (!selected)
+                return {};
+            const auto& scope = selected->scope;
+            Window window{scope.owner, scope.machine, scope.project, scope.account,
+                          "codex",     "fixture",     target.thread, "private-fixture-window"};
+            const BudgetReading budget{
+                {Occupancy{window, 32000, 1000}, {}, 0, {}, {0, 0, 0, 100, 0, 0, 0, 50, 50}},
+                {},
+                1,
+                target.turn};
+            return RepositoryPrefixEvidence{
+                selected->owner,
+                window,
+                {{"provider", "codex"},
+                 {"account", scope.account},
+                 {"model", "fixture"},
+                 {"role", "chat"}},
+                budget,
+                [](const QByteArray& bytes) -> Bound { return bytes.size(); },
+                true,
+                true};
+        };
+        const auto send = [&](const QJsonObject& reference) {
+            return call("start_turn",
+                        {{"format", "summary"},
+                         {"selected", QJsonArray{reference}},
+                         {"turn", QJsonObject{{"prompt", "Run the component test"}}}});
+        };
+        QVERIFY(!ok(send({{"id", "guessed"}, {"version", 1}})));
+        QVERIFY(ok(send(version)));
+        QTRY_COMPARE(host.sessions_.value("owner-session").stored.state, QStringLiteral("ready"));
+        const auto receipt = call("delivery_receipt");
+        QVERIFY(ok(receipt));
+        QCOMPARE(receipt.value("outcome").toString(), QStringLiteral("accepted"));
+        QVERIFY(receipt.value("charged_tokens").toInt() > 0);
+        QCOMPARE(receipt.value("sources").toArray().size(), 1);
+        QVERIFY(receipt.value("answer").toString().contains("Check the component target"));
+        QFile captured(log);
+        QVERIFY(captured.open(QIODevice::ReadOnly));
+        QVERIFY(captured.readAll().contains("Check the component target"));
+        const auto preview = call("search", {{"paths", QJsonArray{"component.json"}}});
+        QCOMPARE(preview.value("matches").toArray().size(), 1);
+        QVERIFY(ok(call("start_turn",
+                        {{"format", "evidence"},
+                         {"selected", QJsonArray{version}},
+                         {"turn", QJsonObject{{"prompt", "Verify the component evidence"}}}})));
+        QTRY_COMPARE(host.sessions_.value("owner-session").stored.state, QStringLiteral("ready"));
+        const auto evidence = call("delivery_receipt");
+        QVERIFY(ok(evidence));
+        QCOMPARE(evidence.value("object_type").toString(), QStringLiteral("evidence"));
+        QVERIFY(evidence.value("answer").toString().contains("relay_contract"));
+        QVERIFY(!evidence.value("answer").toString().contains("Check the component target"));
+        const auto evidenceWire = captured.readAll();
+        QVERIFY(evidenceWire.contains("relay_contract"));
+        QVERIFY(!evidenceWire.contains("Check the component target"));
+        const auto stored = host.sessions_.value("owner-session").stored;
+        const auto transcript =
+            QJsonDocument(journal.eventsAfter(stored.id, stored.generation, 0, 1000))
+                .toJson(QJsonDocument::Compact);
+        QVERIFY(!transcript.contains("Check the component target"));
+        QVERIFY(!transcript.contains("relay_contract"));
+        QVERIFY(!transcript.contains("Owner-selected private memory"));
+        QVERIFY(!host.checkRepositoryTransfer(stored).isEmpty());
+        QJsonObject fork;
+        host.forkConversation(stored.id, stored.generation, {.forkId = "private-fork"},
+                              [&](const QJsonObject& result) { fork = result; });
+        QCOMPARE(fork.value("error_code").toString(),
+                 QStringLiteral("restricted_repository_history"));
+        QCOMPARE(
+            host.handoverRefusal(host.sessions_.value(stored.id)).value("error_code").toString(),
+            QStringLiteral("restricted_repository_history"));
+        QString exportError;
+        const auto exported = journal_reader::exportConversations(
+            journal.databasePath(), f.temporary.path(), [](int, int) { return true; },
+            &exportError);
+        QVERIFY2(exported, qPrintable(exportError));
+        const QDir exportFolder(exported->value("directory").toString());
+        bool foundOwner = false;
+        for (const auto& filename : exportFolder.entryList({"*.json"}, QDir::Files)) {
+            QFile file(exportFolder.filePath(filename));
+            QVERIFY(file.open(QIODevice::ReadOnly));
+            const auto bytes = file.readAll();
+            const auto conversation =
+                QJsonDocument::fromJson(bytes).object().value("conversation").toObject();
+            if (conversation.value("session_id") == stored.id) {
+                foundOwner = true;
+                QVERIFY(!bytes.contains("Check the component target"));
+                QVERIFY(!bytes.contains("Owner-selected private memory"));
+                QVERIFY(!bytes.contains("relay_contract"));
+            }
+        }
+        QVERIFY(foundOwner);
+        const auto target = host.repositoryPrefixTarget(host.sessions_.value("owner-session"));
+        const auto qualified = host.repositoryPrefixEvidence(target, {});
+        QVERIFY(selected);
+        QVERIFY(host.verifyPrivateRecallHistory(*selected, target, qualified));
+        const auto connection = QUuid::createUuid().toString();
+        const auto removeConnection =
+            qScopeGuard([&] { QSqlDatabase::removeDatabase(connection); });
+        {
+            auto database = QSqlDatabase::addDatabase("QSQLITE", connection);
+            database.setDatabaseName(f.temporary.filePath("private-lessons/lessons.sqlite"));
+            QVERIFY(database.open());
+            QSqlQuery query(database);
+            QVERIFY(query.exec("UPDATE versions SET deadline=deadline-2678400"));
+            QVERIFY(!host.verifyPrivateRecallHistory(*selected, target, qualified));
+            QVERIFY(!ok(call("delivery_receipt")));
+            QVERIFY(query.exec("UPDATE versions SET deadline=deadline+2678400"));
+        }
+        QVERIFY(host.verifyPrivateRecallHistory(*selected, target, qualified));
+        QVERIFY(write(f.root + "/component.json", changedFacts));
+        QVERIFY(!host.verifyPrivateRecallHistory(*selected, target, qualified));
+        QVERIFY(!ok(call("delivery_receipt")));
+        QVERIFY(write(f.root + "/component.json", baseFacts));
+        QVERIFY(!host.verifyPrivateRecallHistory(*selected, target, qualified));
+        const auto grant = call("grant", {{"level", "conversation"}});
+        QVERIFY(ok(call("set_grant", {{"level", "conversation"},
+                                      {"enabled", false},
+                                      {"expected_revision", grant.value("revision")}})));
+        QVERIFY(!ok(call("delivery_receipt")));
+        QVERIFY(!host.checkRepositoryHistory(host.sessions_.value("owner-session"), {}).isEmpty());
         QVERIFY(ok(call("forget", version)));
+        QVERIFY(!ok(call("delivery_receipt")));
+        QVERIFY(!host.checkRepositoryHistory(host.sessions_.value("owner-session"), {}).isEmpty());
+        RepositoryPrefixDelivery restored(host.localRepositoryScope(),
+                                          host.repositoryFactApprovals(),
+                                          journal.databasePath() + ".repository-exposures.json",
+                                          journal.databasePath() + ".optional-context");
+        QVERIFY(restored.privateHistory(stored.threadId));
+        QVERIFY(!restored.checkHistory(target, qualified).isEmpty());
+        QVERIFY(!restored.checkTransfer(stored.id).isEmpty());
         QVERIFY(call("preview", version).value("lesson").toObject().isEmpty());
         QVERIFY(call("receipts").value("receipts").toArray().isEmpty());
 
@@ -1204,6 +1355,83 @@ class RepositoryFactsTest final : public QObject {
         QVERIFY(afterDeletion.value("matches").toArray().isEmpty());
         QVERIFY(linked("preview", nestedVersion).value("lesson").toObject().isEmpty());
         QCOMPARE(linked("cleanup_status").value("completed").toInt(), 2);
+    }
+
+    void recallAndPrefixShareOneReservation() {
+        using namespace prefix_memory;
+        Fixture f;
+        QVERIFY(f.init());
+        const auto scope = f.scopes.enroll(f.owner, f.root);
+        QVERIFY(scope);
+        auto grant = destination;
+        grant.insert("role", "chat");
+        auto request = selection();
+        request.insert("destinations", QJsonArray{grant});
+        const auto approval = f.approve(f.root, f.control(f.root, "preview", request));
+        QVERIFY(ok(approval));
+        QVERIFY(ok(f.control(
+            f.root, "enable",
+            {{"generation", approval.value("generation")}, {"roles", QJsonArray{"chat"}}})));
+        RepositoryPrefixDelivery delivery(f.scopes, f.approvals,
+                                          f.temporary.filePath("exposure.json"),
+                                          f.temporary.filePath("ledgers"));
+        bool allowed = true;
+        const RepositoryPrefixDelivery::RecallBlock recall{"Synthetic lesson",
+                                                           [&] { return allowed; }};
+        const QJsonObject user{{"type", "text"}, {"text", "  Request unchanged\n"}};
+        const auto send = [&](const QString& thread, qint64 turn, Tokens replyReserve,
+                              bool usePrefix, QStringList& outputOrder, QVector<Candidate>& sent) {
+            const Window window{
+                f.owner.principal, f.owner.machine, scope->repository,   "local-a", "codex",
+                "fixture",         thread,          "fixture-generation"};
+            const RepositoryPrefixTarget target{.conversation = thread,
+                                                .thread = thread,
+                                                .checkout = f.root,
+                                                .role = "chat",
+                                                .context = 1,
+                                                .turn = turn};
+            const BudgetReading reading{
+                {Occupancy{window, 32000, 1000}, {}, 0, {}, {0, 0, 0, 0, 0, 0, 0, replyReserve, 0}},
+                {},
+                1,
+                turn};
+            const RepositoryPrefixEvidence evidence{
+                f.owner, window, grant, reading, [](const QByteArray&) -> Bound { return 1; },
+                true,    true};
+            QJsonArray input{user};
+            sent.clear();
+            outputOrder.clear();
+            const auto prefix = usePrefix ? delivery.prepare(target, evidence) : std::nullopt;
+            QVERIFY(!usePrefix || prefix);
+            QVERIFY(delivery.append(target, prefix, evidence, recall, input, sent).isEmpty());
+            QCOMPARE(input.last().toObject(), user);
+            for (const auto& item : input)
+                outputOrder.append(item.toObject().value("text").toString());
+        };
+        QStringList order;
+        QVector<Candidate> sent;
+        send("memory-only", 1, 50, false, order, sent);
+        QCOMPARE(sent.size(), 1);
+        QCOMPARE(sent.first().kind, Kind::ExplicitRecall);
+        send("memory-only", 2, 50, false, order, sent);
+        QVERIFY(sent.isEmpty());
+        QCOMPARE(order, QStringList{user.value("text").toString()});
+        send("both", 1, 50, true, order, sent);
+        QCOMPARE(sent.size(), 2);
+        QCOMPARE(sent.at(0).kind, Kind::Prefix);
+        QCOMPARE(sent.at(1).kind, Kind::ExplicitRecall);
+        QVERIFY(order.at(0).startsWith("Approved repository facts"));
+        QVERIFY(order.at(1).startsWith("Owner-selected private memory"));
+        send("one-token", 1, 30999, true, order, sent);
+        QCOMPARE(sent.size(), 1);
+        QCOMPARE(sent.at(0).kind, Kind::ExplicitRecall);
+        allowed = false;
+        send("paused", 1, 50, true, order, sent);
+        QCOMPARE(sent.size(), 1);
+        QCOMPARE(sent.at(0).kind, Kind::Prefix);
+        send("clean-rollback", 1, 50, false, order, sent);
+        QVERIFY(sent.isEmpty());
+        QCOMPARE(order, QStringList{user.value("text").toString()});
     }
 
     void accessAndLinkSwapAreFenced() {

@@ -267,6 +267,32 @@ QList<Receipt> PrivateLessons::receipts(const Scope& scope, const QString& turn)
     return receipts;
 }
 
+std::optional<QList<SelectedSummary>>
+PrivateLessons::selectSummaries(const Scope& scope, const QString& turn,
+                                const QList<Version>& selected) {
+    const auto fence = state_->access(scope);
+    if (!fence || selected.isEmpty() || selected.size() > 3)
+        return {};
+    const auto offered = receipts(scope, turn);
+    QList<SelectedSummary> summaries;
+    QList<Version> included;
+    for (const auto& version : selected) {
+        if (included.contains(version))
+            continue;
+        const auto receipt = std::find_if(offered.cbegin(), offered.cend(), [&](const auto& item) {
+            return item.version == version;
+        });
+        if (receipt == offered.cend())
+            return {};
+        const auto saved = state_->preview(scope, version);
+        if (!saved || !state_->current(scope, *saved, *fence))
+            return {};
+        included.append(version);
+        summaries.append({*receipt, saved->draft.source, saved->draft.summary});
+    }
+    return summaries;
+}
+
 QString PrivateLessons::read(const Scope& scope, const QString& turn, const Version& version) {
     const auto fence = state_->access(scope);
     if (!fence || !validIdentifier(turn))

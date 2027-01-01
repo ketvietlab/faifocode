@@ -388,6 +388,8 @@ SessionHost::SessionHost(LocalJournal* journal, CodexAdapter* adapter,
             [this](const QString& method, const QJsonObject&) {
                 if (method == "account/updated") {
                     ++memoryAccountEpoch_;
+                    privateRecallReports_.clear();
+                    privateRecallExposures_.clear();
                     catalogCache_.invalidate("codex");
                     // The CLI signed in, out or changed account: a sign-in, key or limit
                     // failure reported for the old account no longer applies.
@@ -443,6 +445,8 @@ SessionHost::SessionHost(LocalJournal* journal, CodexAdapter* adapter,
         }
         // Clients read a turn as running until its turn.completed arrives, so an interrupted
         // turn without one kept the phone's composer locked.
+        if (repositoryPrefixDelivery_.privateHistory(session.stored.threadId))
+            session.privateHistoryThread = session.stored.threadId;
         auto inserted = sessions_.insert(stored.id, session);
         if (inserted->stored.state == QStringLiteral("interrupted")) {
             const auto prompt = journal_
@@ -2132,6 +2136,8 @@ QJsonObject SessionHost::deleteSession(const QJsonObject& request, ThreadOwnersh
     }
     if (privateLessons_)
         privateLessons_->conversationDeleted(sessionId);
+    privateRecallReports_.remove(sessionId);
+    pendingPrivateRecall_.remove(sessionId);
     ownership->removeIf([&](const auto& owner) { return owner.first == sessionId; });
     publishDisabledSessionSchedules(sessionId);
     if (!threadId.isEmpty())
@@ -2813,6 +2819,26 @@ void SessionHost::handleProviderNotification(const QString& method, const QJsonO
     if (!acceptProviderNotification(session, method, params) || session == nullptr) {
         return;
     }
+    const bool privateHistory = !session->privateHistoryThread.isEmpty() &&
+                                session->privateHistoryThread == threadIdFrom(params);
+    if (privateHistory && method != "turn/started" && method != "turn/completed" &&
+        method != "error" && method != "thread/tokenUsage/updated" &&
+        method != "codex/event/token_count") {
+        if (method == "item/completed") {
+            auto report = privateRecallReports_.find(session->stored.id);
+            const auto item = params.value("item").toObject();
+            const auto turn = params.value("turnId").toString();
+            if (report != privateRecallReports_.end() &&
+                report->window.thread == session->privateHistoryThread &&
+                report->request.turn == session->stored.currentTurnSequence && !turn.isEmpty() &&
+                turn == session->stored.turnId && item.value("type") == "agentMessage") {
+                const auto answer = item.value("text").toString();
+                if (answer.size() <= 32 * 1024)
+                    report->answer = answer;
+            }
+        }
+        return;
+    }
     const QString eventTurnId =
         params.value("turnId").toString(params.value("turn").toObject().value("id").toString());
     // A late notification for a terminally failed turn must not attach to a new start.
@@ -3013,15 +3039,18 @@ void SessionHost::handleProviderNotification(const QString& method, const QJsonO
         session->fileChanges.clear();
         abandonTurnApprovals(session->stored.id);
         session->stored.turnId.clear();
-        session->stored.state = turn.value(QStringLiteral("status")).toString();
+        QString status = turn.value(QStringLiteral("status")).toString();
+        if (privateHistory && status != "completed" && status != "failed" &&
+            status != "interrupted")
+            status = QStringLiteral("failed");
+        session->stored.state = status;
         if (session->stored.state.isEmpty() || !session->compactionSource.isEmpty() ||
             session->stored.state == QStringLiteral("completed")) {
             session->stored.state = QStringLiteral("ready");
         }
         journal_->upsertSession(session->stored);
-        appendProviderEvent(
-            *session, QStringLiteral("turn.completed"),
-            turnCompletion(*session, turn.value(QStringLiteral("status")).toString()));
+        appendProviderEvent(*session, QStringLiteral("turn.completed"),
+                            turnCompletion(*session, status));
         releaseTurnAttachments(*session);
         closeTurnBrowserSessions(*session);
         refreshProviderTitle(session->stored.id, session->stored.generation);
@@ -3050,11 +3079,12 @@ void SessionHost::handleProviderNotification(const QString& method, const QJsonO
             abandonTurnApprovals(session->stored.id);
         }
         const QJsonObject providerError = params.value(QStringLiteral("error")).toObject();
-        QJsonObject failure{
-            {QStringLiteral("message"), providerError.value(QStringLiteral("message")).toString()}};
+        QJsonObject failure{{QStringLiteral("message"),
+                             privateHistory ? QStringLiteral("The private turn failed.")
+                                            : providerError.value("message").toString()}};
         // Codex's own reason, which runtime.error's `code` is classified from first (ADR 0110).
         const QJsonValue info = providerError.value(QStringLiteral("codexErrorInfo"));
-        if (!info.isUndefined() && !info.isNull())
+        if (!privateHistory && !info.isUndefined() && !info.isNull())
             failure.insert(QStringLiteral("provider_info"), info);
         if (willRetry)
             failure.insert(QStringLiteral("will_retry"), true);
@@ -3117,7 +3147,8 @@ void SessionHost::syncProviderTitle(Session& session) {
 void SessionHost::refreshProviderTitle(const QString& sessionId, const qint64 generation) {
     auto it = sessions_.find(sessionId);
     if (it == sessions_.end() || it->stored.generation != generation ||
-        it->stored.threadId.isEmpty() || it->stored.adapter != QStringLiteral("codex")) {
+        it->stored.threadId.isEmpty() || it->stored.adapter != QStringLiteral("codex") ||
+        it->stored.threadId == it->privateHistoryThread) {
         return;
     }
     const QString expectedTitle = it->stored.title;
@@ -3133,6 +3164,7 @@ void SessionHost::refreshProviderTitle(const QString& sessionId, const qint64 ge
             }
             auto current = self->sessions_.find(sessionId);
             if (current == self->sessions_.end() || current->stored.generation != generation ||
+                current->stored.threadId == current->privateHistoryThread ||
                 current->stored.title != expectedTitle) {
                 return;
             }
@@ -3157,7 +3189,7 @@ void SessionHost::refreshProviderTitle(const QString& sessionId, const qint64 ge
 void SessionHost::handleProviderRequest(const QJsonValue& requestId, const QString& method,
                                         const QJsonObject& params) {
     Session* session = sessionForThread(threadIdFrom(params));
-    if (session == nullptr) {
+    if (session == nullptr || session->privateHistoryThread == threadIdFrom(params)) {
         adapter_->respond(requestId, codex_requests::declinedResult(method));
         return;
     }

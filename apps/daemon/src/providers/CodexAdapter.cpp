@@ -78,7 +78,10 @@ CodexAdapter::CodexAdapter(const QString& executable, QObject* parent)
     connect(process_, &QProcess::started, this, &CodexAdapter::initialize);
     connect(process_, &QProcess::readyReadStandardOutput, this, &CodexAdapter::consumeStdout);
     connect(process_, &QProcess::readyReadStandardError, this, [this] {
-        stderrBuffer_.append(process_->readAllStandardError());
+        const auto bytes = process_->readAllStandardError();
+        if (privateProcessOutput_)
+            return;
+        stderrBuffer_.append(bytes);
         if (stderrBuffer_.size() > maximumStderrBytes) {
             stderrBuffer_.remove(0, stderrBuffer_.size() - maximumStderrBytes);
         }
@@ -370,6 +373,7 @@ void CodexAdapter::ensureStarted() {
     starting_ = true;
     stdoutReader_.clear();
     stderrBuffer_.clear();
+    privateProcessOutput_ = false;
     // Browser tools (ADR 0008) are read from the shared settings file on every start; a later
     // settings change restarts an idle provider through reloader_.
     launchedBrowserArguments_ = browserArguments();
@@ -479,10 +483,15 @@ void CodexAdapter::sendCall(const QString& method, const QJsonObject& params, Ca
         }
         const auto original = providerParams.value(QStringLiteral("input")).toArray();
         auto input = original;
-        const auto error = prepare(providerParams, input);
+        bool privateOutput = false;
+        const auto error = prepare(providerParams, input, privateOutput);
         if (!error.isEmpty()) {
             callback({}, error);
             return;
+        }
+        if (privateOutput) {
+            privateProcessOutput_ = true;
+            stderrBuffer_.clear();
         }
         if (input != original)
             providerParams.insert(QStringLiteral("input"), input);
@@ -607,7 +616,8 @@ void CodexAdapter::consumeLine(const QByteArray& line) {
         const QJsonObject error = object.value(QStringLiteral("error")).toObject();
         if (error.value(QStringLiteral("code")).toInt() == -32601)
             (void)narrowing_.methodNotFound(method);
-        callback({}, errorText(error));
+        callback({}, privateProcessOutput_ ? QStringLiteral("Codex rejected the request.")
+                                           : errorText(error));
     } else {
         callback(object.value(QStringLiteral("result")).toObject(), {});
     }

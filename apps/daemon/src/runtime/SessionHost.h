@@ -315,6 +315,7 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
         bool attachedToProvider{false};
         qint64 providerCompactWindow{0};
         bool startingTurn{false};
+        QString privateHistoryThread;
         qint64 submittedContextRevision{0};
         QString prefixCompactionTurn;
         int prefixCompactionReports{0};
@@ -1475,6 +1476,40 @@ class SessionHost final : public QObject, private AgentHostPort, private teams::
     void initializePrivateMemory();
     [[nodiscard]] std::optional<StoredSession> privateMemorySession(const QString& id) const;
     void probePrivateMemoryAccount(std::function<void(QString)> done);
+    struct PrivateRecallRequest {
+        repository_facts::LocalOwner owner;
+        memory::Scope scope;
+        QString searchTurn;
+        QList<memory::Version> versions;
+        QList<qint64> grantRevisions;
+        qint64 turn = 0;
+        qint64 generation = 0;
+        qint64 configuration = 0;
+        quint64 accountEpoch = 0;
+        bool excerpt = false;
+    };
+    QHash<QString, PrivateRecallRequest> pendingPrivateRecall_;
+    struct PrivateRecallReport {
+        PrivateRecallRequest request;
+        prefix_memory::Window window;
+        QString outcome;
+        qint64 charge = 0;
+        QString answer;
+    };
+    QHash<QString, PrivateRecallReport> privateRecallReports_;
+    struct PrivateRecallExposure {
+        PrivateRecallRequest request;
+        prefix_memory::Window window;
+    };
+    QHash<QString, QList<PrivateRecallExposure>> privateRecallExposures_;
+    [[nodiscard]] std::optional<QList<memory::SelectedSummary>>
+    resolvePrivateRecall(const PrivateRecallRequest& recall,
+                         const prefix_memory::RepositoryPrefixTarget& target,
+                         const prefix_memory::RepositoryPrefixEvidence& evidence,
+                         bool readExcerpt = false, bool retained = false);
+    [[nodiscard]] bool verifyPrivateRecallHistory(
+        const PrivateRecallRequest& recall, const prefix_memory::RepositoryPrefixTarget& target,
+        const std::optional<prefix_memory::RepositoryPrefixEvidence>& evidence);
     std::unique_ptr<memory::PrivateLessons> privateLessons_;
     std::function<bool(const memory::Scope&)> privateMemoryCurrent_;
     std::function<memory::Evidence(const memory::Source&, bool)> privateMemoryEvidence_;

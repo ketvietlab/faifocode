@@ -212,8 +212,22 @@ Reply operate(PrivateLessons& store, const Scope& scope, const repository_facts:
         QList<Version> references;
         for (const auto& receipt : store.receipts(scope, turn)) {
             auto item = versionJson(receipt.version);
+            const auto saved = store.preview(scope, receipt.version);
+            if (!saved)
+                continue;
+            const auto& source = saved->draft.source;
+            item.insert("object_type", "summary");
+            item.insert("source", QJsonObject{{"path", source.path},
+                                              {"symbol", source.symbol},
+                                              {"first_line", source.firstLine},
+                                              {"line_count", source.lineCount}});
             item.insert("reasons", int(receipt.reasons));
             item.insert("estimated_tokens", receipt.estimatedTokens);
+            item.insert("destination", QJsonObject{{"conversation", scope.conversation},
+                                                   {"provider", "codex"},
+                                                   {"account", scope.account}});
+            item.insert("charged_tokens", 0);
+            item.insert("outcome", "local_preview");
             receipts.append(item);
             references.append(receipt.version);
         }
@@ -308,8 +322,8 @@ void SessionHost::privateMemoryCommand(const repository_facts::LocalOwner& owner
                session->currentTurnSequence == initial->currentTurnSequence;
     };
     const auto self = QPointer<SessionHost>(this);
-    probePrivateMemoryAccount([this, self, current, repository, owner, initial, sessionId, action,
-                               payload, done = std::move(done)](const QString& account) mutable {
+    auto process = [this, self, current, repository, owner, initial, sessionId, action, epoch,
+                    payload, done = std::move(done)](const QString& account) mutable {
         if (!self)
             return;
         if (account.isEmpty() || !current() || !localRepositoryScope_.current(owner, *repository)) {
@@ -333,12 +347,138 @@ void SessionHost::privateMemoryCommand(const repository_facts::LocalOwner& owner
             [checkout = repository->checkout](const memory::Source& source, const bool excerpt) {
                 return readSource(checkout, source, excerpt);
             };
+        if (action == "start_turn") {
+            const auto format = payload.value("format").toString();
+            const auto requested = payload.value("selected").toArray();
+            if ((format != "summary" && format != "evidence") || requested.isEmpty() ||
+                requested.size() > 3 || (format == "evidence" && requested.size() != 1) ||
+                pendingPrivateRecall_.contains(sessionId)) {
+                done(unavailable());
+                return;
+            }
+            QList<Version> versions;
+            for (const auto& item : requested) {
+                const auto value = item.toObject();
+                versions.append({value.value("id").toString(), value.value("version").toInteger()});
+            }
+            QList<qint64> revisions;
+            {
+                QScopedValueRollback currentGuard(privateMemoryCurrent_, admission);
+                QScopedValueRollback evidenceGuard(privateMemoryEvidence_, evidence);
+                if (privateLessons_->selectSummaries(scope, turn, versions))
+                    revisions = grantFence(*privateLessons_, scope);
+            }
+            if (revisions.isEmpty() || !current() ||
+                !localRepositoryScope_.current(owner, *repository)) {
+                done(unavailable());
+                return;
+            }
+            QJsonObject input = payload.value("turn").toObject();
+            input.insert("worktree_path", initial->worktreePath);
+            input.insert("expected_context_revision", initial->contextRevision);
+            input.remove("options");
+            input.remove("desktop_retry");
+            input.remove("schedule_id");
+            input.remove("run_id");
+            // Only the authenticated owner operation can create this request. Keep the
+            // selected lesson references out of the normal request and journal.
+            pendingPrivateRecall_.insert(
+                sessionId,
+                {owner, scope, turn, versions, revisions, initial->currentTurnSequence + 1,
+                 initial->generation, initial->configurationRevision, epoch, format == "evidence"});
+            auto result = startTurn({{"session_id", sessionId},
+                                     {"session_generation", initial->generation},
+                                     {"payload", input}},
+                                    true);
+            if (!result.value("ok").toBool())
+                pendingPrivateRecall_.remove(sessionId);
+            done(result);
+            return;
+        }
+        if (action == "delivery_receipt") {
+            const auto report = privateRecallReports_.constFind(sessionId);
+            if (report == privateRecallReports_.cend() || report->request.scope != scope ||
+                report->request.turn != initial->currentTurnSequence ||
+                report->request.generation != initial->generation ||
+                report->request.configuration != initial->configurationRevision ||
+                report->request.accountEpoch != memoryAccountEpoch_) {
+                done(unavailable());
+                return;
+            }
+            QJsonArray sources;
+            {
+                QScopedValueRollback currentGuard(privateMemoryCurrent_, admission);
+                QScopedValueRollback evidenceGuard(privateMemoryEvidence_, evidence);
+                const auto selected =
+                    grantFence(*privateLessons_, scope) == report->request.grantRevisions
+                        ? privateLessons_->selectSummaries(scope, report->request.searchTurn,
+                                                           report->request.versions)
+                        : std::nullopt;
+                if (selected) {
+                    for (const auto& summary : *selected) {
+                        auto item = versionJson(summary.receipt.version);
+                        item.insert("path", summary.source.path);
+                        item.insert("symbol", summary.source.symbol);
+                        item.insert("reasons", int(summary.receipt.reasons));
+                        sources.append(item);
+                    }
+                }
+            }
+            if (sources.isEmpty() || !current() ||
+                !localRepositoryScope_.current(owner, *repository)) {
+                done(unavailable());
+                return;
+            }
+            if (report->charge > 0) {
+                const auto live = sessions_.constFind(sessionId);
+                const auto target = repositoryPrefixTarget(*live);
+                if (!verifyPrivateRecallHistory(report->request, target,
+                                                repositoryPrefixEvidence(target, {}))) {
+                    done(unavailable());
+                    return;
+                }
+            }
+            done({{"ok", true},
+                  {"object_type", report->request.excerpt ? "evidence" : "summary"},
+                  {"sources", sources},
+                  {"destination", QJsonObject{{"provider", "codex"},
+                                              {"account", scope.account},
+                                              {"conversation", scope.conversation}}},
+                  {"outcome", report->outcome},
+                  {"charged_tokens", report->charge},
+                  {"answer", report->answer}});
+            return;
+        }
         Reply reply;
         QList<qint64> fence;
         {
             QScopedValueRollback currentGuard(privateMemoryCurrent_, admission);
             QScopedValueRollback evidenceGuard(privateMemoryEvidence_, evidence);
             reply = operate(*privateLessons_, scope, repository->checkout, turn, action, payload);
+            if (reply.json.value("ok").toBool() && (action == "set_grant" || action == "edit" ||
+                                                    action == "revoke" || action == "forget")) {
+                const auto level = payload.value("level").toString();
+                const auto affects = [&](const Scope& destination) {
+                    if (destination.owner != scope.owner)
+                        return false;
+                    if (action != "set_grant")
+                        return destination.conversation == scope.conversation;
+                    if (level == "owner")
+                        return true;
+                    if (destination.machine != scope.machine)
+                        return false;
+                    if (level == "machine")
+                        return true;
+                    return destination.project == scope.project &&
+                           (level == "project" || destination.conversation == scope.conversation);
+                };
+                privateRecallReports_.removeIf(
+                    [&](auto report) { return affects(report.value().request.scope); });
+                privateRecallExposures_.removeIf([&](auto exposure) {
+                    return !exposure.value().isEmpty() &&
+                           affects(exposure.value().first().request.scope);
+                });
+            }
             privateLessons_->resumeCleanup();
             fence = grantFence(*privateLessons_, scope);
         }
@@ -377,7 +517,87 @@ void SessionHost::privateMemoryCommand(const repository_facts::LocalOwner& owner
                      ? reply.json
                      : unavailable());
         });
-    });
+    };
+    if (action == "start_turn" || action == "delivery_receipt") {
+        probePrivateMemoryAccount(
+            [this, self, process = std::move(process)](const QString& initialAccount) mutable {
+                if (!self)
+                    return;
+                if (initialAccount.isEmpty()) {
+                    process({});
+                    return;
+                }
+                probePrivateMemoryAccount([process = std::move(process),
+                                           initialAccount](const QString& verified) mutable {
+                    process(verified == initialAccount ? verified : QString{});
+                });
+            });
+    } else {
+        probePrivateMemoryAccount(std::move(process));
+    }
+}
+
+std::optional<QList<memory::SelectedSummary>> SessionHost::resolvePrivateRecall(
+    const PrivateRecallRequest& recall, const prefix_memory::RepositoryPrefixTarget& target,
+    const prefix_memory::RepositoryPrefixEvidence& adapter, bool readExcerpt, bool retained) {
+    const auto session = privateMemorySession(target.conversation);
+    const auto& scope = recall.scope;
+    if (!session || target.role != "chat" || target.conversation != scope.conversation ||
+        session->contextRevision != scope.contextRevision ||
+        session->configurationRevision != recall.configuration ||
+        (retained ? target.turn < recall.turn : target.turn != recall.turn) ||
+        target.generation != recall.generation || recall.accountEpoch != memoryAccountEpoch_ ||
+        !recall.owner.current() || adapter.window.principal != scope.owner ||
+        adapter.window.machine != scope.machine || adapter.window.repository != scope.project ||
+        adapter.window.account != scope.account || adapter.window.adapter != "codex" ||
+        adapter.window.thread != target.thread || adapter.destination.value("role") != "chat" ||
+        adapter.destination.value("provider") != adapter.window.adapter ||
+        adapter.destination.value("account") != adapter.window.account ||
+        adapter.destination.value("model") != adapter.window.model)
+        return {};
+    const auto repository = localRepositoryScope_.resolve(recall.owner, target.checkout);
+    if (!repository || repository->permissionRevision != scope.permissionRevision ||
+        repository->repository != scope.project ||
+        hash(repository->checkout.rootIdentity + '\0' + repository->checkout.gitIdentity) !=
+            scope.worktree)
+        return {};
+
+    const std::function<bool(const Scope&)> admission = [&](const Scope& tested) {
+        return tested == scope && recall.accountEpoch == memoryAccountEpoch_ &&
+               localRepositoryScope_.current(recall.owner, *repository);
+    };
+    const std::function<Evidence(const Source&, bool)> evidence =
+        [checkout = repository->checkout](const Source& source, bool excerpt) {
+            return readSource(checkout, source, excerpt);
+        };
+    QScopedValueRollback currentGuard(privateMemoryCurrent_, admission);
+    QScopedValueRollback evidenceGuard(privateMemoryEvidence_, evidence);
+    if (grantFence(*privateLessons_, scope) != recall.grantRevisions)
+        return {};
+    auto selected = privateLessons_->selectSummaries(scope, recall.searchTurn, recall.versions);
+    if (selected && readExcerpt) {
+        auto& summary = selected->first();
+        summary.text = privateLessons_->read(scope, recall.searchTurn, summary.receipt.version);
+        if (summary.text.isEmpty())
+            return {};
+    }
+    return selected;
+}
+
+bool SessionHost::verifyPrivateRecallHistory(
+    const PrivateRecallRequest& recall, const prefix_memory::RepositoryPrefixTarget& target,
+    const std::optional<prefix_memory::RepositoryPrefixEvidence>& evidence) {
+    if (!evidence || !evidence->verifiedPrivateHistory || recall.turn != target.turn ||
+        !recall.owner.current() || recall.scope.account != evidence->window.account)
+        return false;
+    const auto exposed = privateRecallExposures_.value(target.thread);
+    return !exposed.isEmpty() &&
+           std::all_of(exposed.cbegin(), exposed.cend(), [&](const auto& exposure) {
+               return exposure.window == evidence->window &&
+                      exposure.request.scope == recall.scope &&
+                      resolvePrivateRecall(exposure.request, target, *evidence, false, true)
+                          .has_value();
+           });
 }
 
 } // namespace faifocode::daemon
